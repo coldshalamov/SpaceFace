@@ -5,8 +5,9 @@ import { Vector3 } from 'three';
 import { contextUiAllowed } from '../src/data/inputContexts.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 
-test('Adventure quick load centers the restored player while the opening picture holds', async () => {
+async function checkRestore(speed) {
   const runtime = createAuthoritativeRuntime({ profileId: 'production', seed: 2013, nodeSafeOnly: true });
   try {
     const { state, bus } = runtime;
@@ -14,7 +15,7 @@ test('Adventure quick load centers the restored player while the opening picture
     state.mode = 'flight';
     state.settings.gameplay.tutorialHints = false;
     const player = runtime.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 120, z: -80 },
-      vel: { x: 0, z: 0 }, hull: 100, hullMax: 100, radius: 6, data: { defId: 'ship_kestrel' } });
+      vel: { x: -speed, z: 0 }, hull: 100, hullMax: 100, radius: 6, data: { defId: 'ship_kestrel' } });
     state.playerId = player.id;
     runtime.getSystem('world').newGame();
     runtime.getSystem('economy').newGame();
@@ -47,11 +48,26 @@ test('Adventure quick load centers the restored player while the opening picture
     bus.on('save:loaded', () => camera.snapToRestoredPlayer());
     save._restoreFrameYield = async () => {};
     assert(await save._restorePreparedEnvelopeAsync(prepared, 'quick'));
-    assert.notEqual(state.entities.get(state.playerId).occupantGeneration, savedLife);
+    const restored = state.entities.get(state.playerId);
+    assert.notEqual(restored.occupantGeneration, savedLife);
+    beginWorldFrame({ presentedS: state.simTime, jumped: true });
     camera.follow(0);
-    assert(Math.abs(projectedPlayer().x) < .05, 'the held opening camera keeps the restored player centered');
+    const opening = projectedPlayer();
+    if (speed === 0) assert(Math.abs(opening.x) < .05, 'the held opening centers a stopped ship');
+    else assert(opening.x < -.2, 'the held opening already leads the coasting ship');
     assert.equal(camera.getFieldBuildState().panX, 0);
+    const zoom = state.camera.displayedZoom;
+    for (let i = 1; i <= 120; i++) {
+      restored.pos.x += restored.vel.x / 60;
+      const frame = beginWorldFrame({ presentedS: state.simTime + i / 60, wallDt: 1 / 60 });
+      camera.follow(frame.dt, 1, null, null, frame.wallDt);
+      assert.ok(projectedPlayer().distanceTo(opening) < 1e-5, `no camera travel after reveal, frame ${i}`);
+      assert.ok(Math.abs(state.camera.displayedZoom - zoom) < 1e-5, 'zoom starts settled');
+    }
   } finally {
     runtime.dispose();
   }
-});
+}
+
+test('Adventure quick load centers the stopped ship on the held opening picture', () => checkRestore(0));
+test('Adventure quick load opens with the coasting ship already at settled framing', () => checkRestore(570));

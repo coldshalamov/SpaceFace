@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
+import { frameClock } from './worldFrame.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
 import { screenShakeScale } from './feel.js';
@@ -53,6 +54,7 @@ import {
   COMPOSITION_ZOOM_MAX,
   SPEED_ZOOM_SPEED_SMOOTHING_S,
   SPEED_ZOOM_MIN,
+  BOOST_CAMERA_ZOOM_TARGET,
   resolveChaseBaseZoom,
   recenterBiasScale,
   clampFocusToPlayerSafeRect,
@@ -581,6 +583,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   const _safeFocusOptionsScratch = { zoom: DEFAULT_ZOOM, fov: cam.fov, aspect: cam.aspect };
   const _safeFocusScratch = { x: 0, z: 0, clamped: false, safeX: 0, safeZ: 0 };
   const _framingView = {
+    snap: true,
+    worldRate: 1,
     frameOriginX: 0,
     frameOriginZ: 0,
     baseZoom: DEFAULT_ZOOM,
@@ -613,6 +617,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
     resetCameraFramingState(_framing, px, pz, _dynamicZoom);
+    // Entry, start, respawn and restore all land here. The first follow has
+    // the drawn hull, live subjects and lens needed to solve the actual shot.
+    _framingView.snap = true;
     resetCameraGlide(_glide);
     _exceptionalHold = 0;
     _anchorHoldValid = false;
@@ -1059,14 +1066,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
             acceptAnchor = meshAgrees || Math.hypot(dx - simDx, dz - simDz) <= budget;
           }
         }
-        if (acceptAnchor) {
-          _anchorHoldX = fx;
-          _anchorHoldZ = fz;
-          // The authority baseline stays global across frame-origin shifts.
-          _anchorHoldSimX = p.pos.x;
-          _anchorHoldSimZ = p.pos.z;
-          _anchorHoldValid = true;
-        } else {
+        if (!acceptAnchor) {
           fx = _anchorHoldX;
           fz = _anchorHoldZ;
           _playerLocalScratch.x = fx;
@@ -1087,6 +1087,23 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           );
           fx = _playerLocalScratch.x;
           fz = _playerLocalScratch.z;
+        }
+        // Record after any arrival snap so the next frame knows where travel began.
+        if (acceptAnchor) {
+          // Carry the spring with the drawn hull along its course, even when a
+          // presentation spans several ticks. Only corrections across the course
+          // (or a reposition while stopped) need the follow spring to catch up.
+          if (_anchorHoldValid && playerSpeed > 0) {
+            const travel = ((fx - _anchorHoldX) * vx + (fz - _anchorHoldZ) * vz) / (playerSpeed * playerSpeed);
+            _framing.playerSpring.x += travel * vx;
+            _framing.playerSpring.z += travel * vz;
+          }
+          _anchorHoldX = fx;
+          _anchorHoldZ = fz;
+          // The authority baseline stays global across frame-origin shifts.
+          _anchorHoldSimX = p.pos.x;
+          _anchorHoldSimZ = p.pos.z;
+          _anchorHoldValid = true;
         }
         // Authored base FOV (settings) drives composition geometry.
         const baseFov = Math.max(
@@ -1112,6 +1129,12 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _lastBaseZoom = currentBaseZoom;
 
         // CX-019: critically damped B + C + E framing + "the Line frames the swing".
+        // The veil requests one complete frame before uncovering it. Its world
+        // step can be zero, and earlier opening submits may have consumed a snap.
+        const veil = state.render?.loadSession?.veil;
+        const snap = _framingView.snap || !!veil?.reveal || veil?.holdsSim === true;
+        _framingView.snap = snap;
+        _framingView.worldRate = Number.isFinite(state.timeScale) ? frameClock(state).rate : 1;
         _framingView.worldDt = worldDt;
         _framingView.frameOriginX = frameOrigin.x;
         _framingView.frameOriginZ = frameOrigin.z;
@@ -1125,7 +1148,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // build view, so a fit falling while boost rises glides through one spring instead of
         // kinking where two separately damped values cross. Physics-earned overspeed and boost
         // only open the frame; the resting frame is the calibrated door distance.
-        _speedZoomSpeedEma = damp(
+        _speedZoomSpeedEma = snap ? playerSpeed : damp(
           _speedZoomSpeedEma,
           playerSpeed,
           1 / SPEED_ZOOM_SPEED_SMOOTHING_S,
@@ -1133,18 +1156,15 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         );
         const rawExceptional = _framingView.motionReduced ? 0 : readOwnedExceptionalSpeed(state);
         if (rawExceptional > 0) {
-          _exceptionalHold = Math.min(0.40, _exceptionalHold + frameDt);
+          _exceptionalHold = snap ? 0.40 : Math.min(0.40, _exceptionalHold + frameDt);
         } else {
           _exceptionalHold = 0;
         }
         const exceptionalSpeed = _exceptionalHold >= 0.40 ? rawExceptional : 0;
         _speedZoomFactor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1));
-        _boostZoomFactor = stepBoostZoomFactor(
-          _boostZoomFactor,
-          !!p.flags?.boosting,
-          frameDt,
-          _framingView.motionReduced,
-        );
+        _boostZoomFactor = snap
+          ? (p.flags?.boosting && !_framingView.motionReduced ? BOOST_CAMERA_ZOOM_TARGET : 1)
+          : stepBoostZoomFactor(_boostZoomFactor, !!p.flags?.boosting, frameDt, _framingView.motionReduced);
         _framingView.zoomOpening = _speedZoomFactor * _boostZoomFactor;
         _framingView.zoomFieldBuild = fbMult;
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
@@ -1152,7 +1172,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.groupFitZoomCap = resolveCombatCompositionZoomCap(p, {
           fov: baseFov, aspect: cam.aspect, tiltDeg: c.tilt || 60,
         });
-        _framingView.anchorVelocityScale = worldDt > 0 && wallStepDt > 0 ? worldDt / wallStepDt : 0;
         _framingView.options = resolveCameraFramingOptions(state, _framingView.options);
         // Legacy compatibility: an explicit lookAhead of 0 disabled the old lead and is still
         // honoured by tests and any mode that wants a dead-centre frame. Production leaves it null.
@@ -1166,6 +1185,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           _framingView,
           frameDt,
         );
+        _framingView.snap = false;
 
         const activeAttacker = framingOut.imminentThreatCount > 0
           || playerHasActiveAttackerFraming(state, p, _compositionSticky);
@@ -1179,7 +1199,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           ? vl.drive.cameraLeadWU
           : 0;
         if (!framingOut.lineActive && publishedLeadWU > 0 && playerSpeed > 1) {
-          const lead = publishedLeadWU * combatLookaheadScale;
+          const lead = publishedLeadWU * combatLookaheadScale * _framingView.worldRate;
           const leadX = (vx / playerSpeed) * lead;
           const leadZ = (vz / playerSpeed) * lead;
           framingOut.focusX += leadX;
@@ -1264,7 +1284,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           if (!framingOut.lineActive || framingOut.lockFit) {
             _safeFocusInputScratch.x = fx;
             _safeFocusInputScratch.z = fz;
-            _safeFocusOptionsScratch.zoom = _dynamicZoom;
+            _safeFocusOptionsScratch.zoom = snap ? framingOut.zoom : _dynamicZoom;
             _safeFocusOptionsScratch.fov = baseFov;
             _safeFocusOptionsScratch.aspect = cam.aspect;
             const safeFocus = clampFocusToPlayerSafeRect(

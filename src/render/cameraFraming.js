@@ -7,7 +7,7 @@ import {
   CAMERA_FRAMING_CONFIG,
   resolveCameraFramingOptions,
 } from '../data/cameraFraming.js';
-import { createLatchSpring, stepLatchSpring, stepBoostLag } from '../presentation/flightOverheadMath.js';
+import { BOOST_LAG_FRACTION, createLatchSpring, stepLatchSpring, stepBoostLag } from '../presentation/flightOverheadMath.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -636,6 +636,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.lineLastRelZ = 0;
   framingState.lineLastRadius = 0;
   framingState.lineLastTargetId = null;
+  framingState.tkReturnRemainS = 0;
   framingState.throwTargetId = null;
   framingState.throwRemainS = 0;
   framingState.throwImpacted = false;
@@ -688,6 +689,8 @@ export function reprojectCameraFramingState(framingState, dx, dz) {
   const ox = finiteOr(dx, 0);
   const oz = finiteOr(dz, 0);
   if (ox === 0 && oz === 0) return;
+  framingState.playerSpring.x += ox;
+  framingState.playerSpring.z += oz;
   framingState.output.focusX += ox;
   framingState.output.focusZ += oz;
 }
@@ -1158,6 +1161,10 @@ export function stepCameraFraming(
 ) {
   const cfg = config || CAMERA_FRAMING_CONFIG;
   const out = framingState.output;
+  // A cut uses this same composition solve, including the real target of each
+  // spring. Reset also clears momentum, even on a held (zero-dt) reveal.
+  const snap = view.snap === true;
+  const track = snap ? resetCriticalSpring2D : stepCriticalSpring2D;
   const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
   const px = finiteOr(playerLocalX, 0);
   const pz = finiteOr(playerLocalZ, 0);
@@ -1278,7 +1285,7 @@ export function stepCameraFraming(
   if (flybyFit) framingState.flybyReturnRemainS = Math.max(0, finiteOr(flybyCfgS.returnS, 0.6));
   else if (framingState.flybyReturnRemainS > 0) framingState.flybyReturnRemainS = Math.max(0, framingState.flybyReturnRemainS - step);
   const flybyReturning = !flybyFit && framingState.flybyReturnRemainS > 0;
-  stepCriticalSpring2D(
+  track(
     framingState.lineSpring,
     targetLineBiasX,
     targetLineBiasZ,
@@ -1442,7 +1449,7 @@ export function stepCameraFraming(
     targetThreatBiasX = bsx * screenW * lineThreatScale * mrThreatScale;
     targetThreatBiasZ = bsz * screenH * lineThreatScale * mrThreatScale;
   }
-  stepCriticalSpring2D(
+  track(
     framingState.threatSpring,
     targetThreatBiasX,
     targetThreatBiasZ,
@@ -1579,7 +1586,7 @@ export function stepCameraFraming(
       }
     }
   }
-  stepCriticalSpring2D(
+  track(
     framingState.groupSpring,
     groupGatePass ? groupFitOut.focusX - px : 0,
     groupGatePass ? groupFitOut.focusZ - pz : 0,
@@ -1591,12 +1598,13 @@ export function stepCameraFraming(
   // 3. Approach B: Velocity lead-ahead up to 18% of the screen in the travel direction.
   let targetLeadX = 0;
   let targetLeadZ = 0;
-  if (opts.leadAhead && playerSpeed > cfg.velocityLead.minSpeedWu) {
+  const presentedSpeed = playerSpeed * finiteOr(view.worldRate, 1);
+  if (opts.leadAhead && presentedSpeed > cfg.velocityLead.minSpeedWu) {
     const governed = player
       ? resolveGovernedCombatSpeed(player, state, player.maxSpeed || 120)
       : 120;
     const fullSpeed = Math.max(cfg.velocityLead.minSpeedWu + 1, governed * cfg.velocityLead.fullSpeedMult);
-    const speedFrac = clamp01((playerSpeed - cfg.velocityLead.minSpeedWu) / (fullSpeed - cfg.velocityLead.minSpeedWu));
+    const speedFrac = clamp01((presentedSpeed - cfg.velocityLead.minSpeedWu) / (fullSpeed - cfg.velocityLead.minSpeedWu));
     const dirX = pvx / playerSpeed;
     const dirZ = pvz / playerSpeed;
 
@@ -1615,7 +1623,7 @@ export function stepCameraFraming(
     targetLeadX = dirX * leadFrac * screenW;
     targetLeadZ = dirZ * leadFrac * screenH;
   }
-  stepCriticalSpring2D(
+  track(
     framingState.leadSpring,
     targetLeadX,
     targetLeadZ,
@@ -1624,16 +1632,13 @@ export function stepCameraFraming(
     cfg.springs.maxFocusSpeedWu,
   );
 
-  // 4. Assemble desired focus and clamp to the central-70% player safe zone. The base anchor
-  //    is the wall-clock player spring; the bias springs stay relative to the live hull.
-  const followSettleS = Math.max(1e-3, finiteOr(cfg.springs.followSettleS, 0.35));
-  const followLagS = Math.max(0, 2 / (CRITICAL_SETTLE_90 / followSettleS) - step * 0.5);
-  const presentedVelocityScale = clamp(finiteOr(view.anchorVelocityScale, 1), 0, 4);
-  stepCriticalSpring2D(
+  // 4. Follow the drawn position. Travel has already carried the spring with
+  // the hull, so there is no ramp lag to predict or add to the velocity lead.
+  track(
     framingState.playerSpring,
-    px + pvx * presentedVelocityScale * followLagS,
-    pz + pvz * presentedVelocityScale * followLagS,
-    followSettleS,
+    px,
+    pz,
+    cfg.springs.followSettleS,
     step,
     cfg.springs.maxFocusSpeedWu,
   );
@@ -1644,10 +1649,17 @@ export function stepCameraFraming(
   latch.playerX = px;
   latch.playerZ = pz;
   latch.motionReduced = !solo;
+  if (snap) {
+    // A latch already present on entry is not a fresh impact.
+    const spring = framingState.latchSpring;
+    spring.x = spring.z = spring.targetX = spring.targetZ = spring.hold = 0;
+    spring.wasLatched = latch.latched && latch.heavy && solo;
+  }
   const tug = stepLatchSpring(framingState.latchSpring, latch, finiteOr(view.worldDt, step));
   const pull = solo ? Math.min(1, 0.05 * screenH / Math.max(1, Math.hypot(tug.x, tug.z))) : 0;
-  framingState.boostLag = stepBoostLag(framingState.boostLag, solo && player?.flags?.boosting,
-    baseZoom, step, motionReduced);
+  const boosting = solo && player?.flags?.boosting;
+  framingState.boostLag = snap ? (boosting ? BOOST_LAG_FRACTION * baseZoom : 0)
+    : stepBoostLag(framingState.boostLag, boosting, baseZoom, step, motionReduced);
   // Fade direction through zero speed. A stopped or reversing boost must not flip the camera.
   const lag = solo ? framingState.boostLag / Math.max(playerSpeed, 25) : 0;
   // A passing group fit owns the focus outright (the legacy override replaced the biased
@@ -1779,7 +1791,7 @@ export function stepCameraFraming(
     : targetZoom > framingState.zoomSpring.value
     ? cfg.springs.zoomOutSettleS
     : cfg.springs.zoomInSettleS;
-  const liveZoom = stepCriticalSpring(
+  const liveZoom = snap ? resetCriticalSpring(framingState.zoomSpring, targetZoom).value : stepCriticalSpring(
     framingState.zoomSpring,
     targetZoom,
     zoomSettleS,
@@ -1792,7 +1804,7 @@ export function stepCameraFraming(
   // 6. Single-stage critically damped assembly (leadSpring + threatSpring + lineSpring are each
   //    critically damped; focusSpring decays any residual director-handoff offset smoothly to 0
   //    without adding a second cascaded lag stage), then enforce the central-70% hard clamp.
-  stepCriticalSpring2D(
+  track(
     framingState.focusSpring,
     0,
     0,

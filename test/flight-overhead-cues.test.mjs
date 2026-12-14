@@ -287,9 +287,9 @@ test('the chase camera lags on boost and springs toward a heavy asteroid latch',
   for (let i = 0; i < 40; i++) boost.cam.follow(0.05, 1);
   assert.ok(boost.cam.zoomDiagnostics().boostLag < 0.05);
 
-  const latched = chaseHarness({
-    tether: { active: true, targetId: 9, load: 0.8, phase: 'loaded' },
-  });
+  const latched = chaseHarness();
+  latched.cam.follow(0, 1); // A new latch during flight, not a latch restored on entry.
+  latched.state.player.tether = { active: true, targetId: 9, load: 0.8, phase: 'loaded' };
   latched.state.entities.set(9, {
     id: 9,
     type: 'asteroid',

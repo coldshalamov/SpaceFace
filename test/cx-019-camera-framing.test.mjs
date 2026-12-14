@@ -275,6 +275,7 @@ test('CX-019 threat bias pulls toward centroid of active threats within 1.2 scre
 test('CX-019 fight-extent zoom opens smoothly over ~0.8 s; armed flanks past the band ceiling widen through group fit rather than being cropped by the ±15% clamp (new rule)', () => {
   const baseZoom = 144;
   const { state, cam } = makeRig({ zoom: baseZoom });
+  cam.follow(0, 1); // The fight starts after the opening frame has settled.
   // Place active threats near the viewport edges so fight extent > 80% of view.
   const east = spawnHostile(state, 30, 118, 55);
   const west = spawnHostile(state, 31, -118, -50);

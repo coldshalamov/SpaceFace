@@ -606,7 +606,7 @@ test('group fit repositions an infeasible centroid before dropping a frameable a
     ];
     const hostiles = positions.map(([id, x, z]) => entity(id, x + origin.x, z + origin.z, 12,
       { data: { combat: { targetId: player.id } } }));
-    const state = stateFor(player, hostiles);
+    const state = stateFor(player);
     const cap = resolveCombatCompositionZoomCap(player, view());
     state.world = { frameOrigin: origin };
     state.camera = { zoom: 144, tilt: TILT, lookAhead: 400, lerp: 6, trauma: 0 };
@@ -614,6 +614,9 @@ test('group fit repositions an infeasible centroid before dropping a frameable a
     state.input = { aimWorld: null };
     const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
     camera.snapToPlayer();
+    camera.follow(0); // Finish the entry cut before testing the in-flight zoom slew.
+    for (const hostile of hostiles) state.entities.set(hostile.id, hostile);
+    state.entityList.push(...hostiles);
     let lastZoom = 144;
     for (let tick = 0; tick < 300; tick++) {
       camera.follow(DT);
