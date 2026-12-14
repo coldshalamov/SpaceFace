@@ -83,8 +83,11 @@ export function buildSlotSummary({ data = null, state = null, playtimeS = null }
   const activeIndex = Number.isInteger(player.activeShipIndex) ? player.activeShipIndex : 0;
   const activeShip = owned[activeIndex] || owned[0] || {};
   const build = typeof activeShip.defId === 'string' ? activeShip.defId : '';
-  const wave = state && state.run && Number.isInteger(state.run.wave) && state.run.wave >= 0
-    ? state.run.wave
+  // Adventure also initializes wave to zero. Only a live Swarm run has rounds.
+  const run = state && state.run;
+  const wave = run && run.kind === 'survival' && run.phase !== 'inactive'
+    && Number.isInteger(run.wave) && run.wave >= 0
+    ? run.wave
     : (data && data.run && Number.isInteger(data.run.wave) && data.run.wave >= 0 ? data.run.wave : null);
   const secs = Number.isFinite(playtimeS)
     ? playtimeS
@@ -104,11 +107,34 @@ export function normalizeSlotSummary(raw, derived) {
   const base = derived && typeof derived === 'object' ? derived : buildSlotSummary();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
   return {
-    round: Number.isInteger(raw.round) && raw.round >= 1 ? raw.round : base.round,
+    // Older campaign headers stamped Round 1 even though the save has no rounds.
+    round: base.round != null && Number.isInteger(raw.round) && raw.round >= 1 ? raw.round : base.round,
     build: typeof raw.build === 'string' && raw.build ? raw.build.slice(0, 80) : base.build,
     credits: Number.isFinite(raw.credits) ? Math.round(raw.credits) : base.credits,
     minutes: Number.isFinite(raw.minutes) && raw.minutes >= 0 ? Math.floor(raw.minutes) : base.minutes,
   };
+}
+
+// The title and Load can paint from a cached index without ever opening a
+// save envelope. These detached campaign cards predate the Swarm-only rule.
+function campaignCards(cards) {
+  for (const card of Object.values(cards || {})) {
+    if (card?.round != null) card.round = null;
+    if (card?.summary?.round != null) card.summary.round = null;
+  }
+  return cards;
+}
+
+/** One card reader before and after the worker takes over the title. */
+export function createCampaignSlotReader(readItem, save = null) {
+  // Delegate live slot getters and commands to the worker facade when present.
+  return Object.create(save, {
+    validatedSlotCards: { value: () => campaignCards(save?.validatedSlotCards() ?? null) },
+    index: { get() {
+      try { return campaignCards(JSON.parse(readItem(STORAGE_KEYS.indexKey))); }
+      catch { return null; }
+    } },
+  });
 }
 
 export function compareOccupiedSlotNewestFirst(a, b) {

@@ -18,6 +18,7 @@
 import { bootMark, bootMarkOnce } from '../core/bootTimeline.js';
 import { bootLedger } from '../core/loadSession.js';
 import { createBus } from '../core/eventBus.js';
+import { createCampaignSlotReader } from '../save/saveSlotIdentity.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 import { bootstrapProfileSettingsBeforeRegistry } from '../core/graphicsProfileBootstrap.js';
@@ -114,7 +115,10 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const bus = createBus();
   attachErrorBoundary({ getState: () => state });
   const timeEffects = createTimeEffects(state);
-  const ctx = { state, bus, three: null, registry: null, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'worker',
+  // Continue is already interactive while the worker registry streams in.
+  const save = createCampaignSlotReader(key => win.localStorage.getItem(key));
+  const registry = { get: name => name === 'save' ? save : null };
+  const ctx = { state, bus, three: null, registry, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'worker',
     // The doors are live from the first frame; a press on a screen that is not registered yet waits for it
     // behind the loading veil. uiRoot clears this once the game's screens are registered.
     gameStreaming: true };

@@ -59,7 +59,7 @@ function installHarness(storage) {
     meta: { playtimeS: 900, seed: 47, lastSavedAt: '' },
     save: { currentSlot: 'quick' },
     player: { credits: 4200, activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel', fittings: [] }] },
-    run: { wave: 2 },
+    run: { kind: 'survival', phase: 'active', wave: 2 },
     world: {
       currentSectorId: 'sector_helios_prime',
       sectors: { sector_helios_prime: { id: 'sector_helios_prime', name: 'Helios Prime' } },
@@ -74,8 +74,9 @@ function installHarness(storage) {
     setRunData(credits, playtimeS, wave) {
       save.state.meta.playtimeS = playtimeS;
       save.state.player.credits = credits;
-      save.state.run = { wave };
-      save.serializeData = () => makeData(credits, playtimeS);
+      save.state.run.wave = wave;
+      // A scored card needs the legacy run in its data. Campaign saves omit it.
+      save.serializeData = () => ({ ...makeData(credits, playtimeS), run: { ...save.state.run } });
     },
     restore() {
       save.state = original.state;

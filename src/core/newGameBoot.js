@@ -434,6 +434,8 @@ export function resetRunState(state, opts = {}) {
   // GOLD-LEDGER: the case board is run-scoped and lazy — a new run starts with no board key.
   delete state.shipLedger;
   state.world = fresh.world;
+  // The worker has no market ticker to clear chart memory from a prior load.
+  state.worldNews = {};
   state.jump = fresh.jump;
   state.fuel = fresh.fuel;
   state.nav = fresh.nav;

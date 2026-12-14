@@ -1928,11 +1928,12 @@ export const save = {
     };
   },
 
-  /** Absent/invalid section (pre-worldNews saves) leaves the bag untouched — fresh behavior. */
+  /** Replace the previous timeline's chart memory. An absent or invalid section starts an empty bag. */
   _restoreWorldNews(raw) {
-    if (!raw || typeof raw !== 'object') return;
     const state = this.state;
-    const bag = state.worldNews || (state.worldNews = {});
+    state.worldNews = {};
+    if (!raw || typeof raw !== 'object') return;
+    const bag = state.worldNews;
     if (Array.isArray(raw.markers)) {
       bag.markers = raw.markers
         .filter((row) => row && typeof row === 'object' && typeof row.id === 'string')
@@ -1947,6 +1948,9 @@ export const save = {
     if (Array.isArray(raw.dockLines)) bag.dockLines = raw.dockLines.slice(-12);
     if (Number.isFinite(raw.lastDigest)) bag.lastDigest = raw.lastDigest;
     if (Number.isFinite(raw.legendDay)) bag.legendDay = raw.legendDay;
+    // The chart lives on the page, outside the worker's state. Stage only the
+    // restored fields there until save:restoreCommitted accepts this load.
+    this.bus?.emit('save:worldNewsRestored', bag);
   },
 
   _serializeSignalInvestigation() {
@@ -8191,6 +8195,11 @@ export const save = {
       }
       yield 'industrial-disasters-restored';
 
+      // Recovery sites are transient. Clear both lists before sector:enter can
+      // materialize a pending loss in the very sector this save opens in.
+      this.state.interventions = [];
+      this.state.pendingInterventions = [];
+
       // 9. regenerate the saved sector's contents around the player.
       // world.deserialize already restored durable world.records and cleared residency bags.
       // enterSector → _applyResidencyPlan rematerializes FULL/REDUCED from records exactly once.
@@ -8413,8 +8422,7 @@ export const save = {
       yield* this._callDeserializeChunked('chronicler', data.chronicler);
       yield 'chronicler-restored';
       // The chart's own memory (witnessed wreck marks, courier pins, world-beat dedupe keys).
-      // Absent key (pre-worldNews saves) restores nothing — the bag starts fresh, exactly as
-      // every load behaved before this section existed.
+      // A save without this section starts with an empty bag.
       this._restoreWorldNews(data.worldNews);
       yield 'world-news-restored';
       // FB-114: the first-hour rail restores BEFORE save:loaded so onboarding's handler
@@ -8479,11 +8487,8 @@ export const save = {
       // PORT-PRO-FIVE TOWJAW: the adapter rebinding waits for the first fixed tick
       // after native entity owners have restored their bodies; absent slice no-ops.
       this._callDeserialize('towjaw', data.towjaw);
-      // Transient systems are not persisted: salvage wrecks are non-persistent entities (gone after
-      // load), drill sessions are closed on load, and SG-06 encounter commands/owner state are
-      // reconstructed from the live director. Clear tracking so stale cross-save references and
-      // pending commands from the prior session can't dangle into the loaded game.
-      this.state.interventions = [];
+      // Close the transient drill session and discard pending SG-06 commands.
+      // The live director reconstructs encounter state.
       this.state.drill = null;
       this.state.aiEncounter = { schemaVersion: AI_CONTRACT_VERSION, nextSeq: 1, commands: [] };
       // The pending-squad queue above is deliberately transient, but the caller's

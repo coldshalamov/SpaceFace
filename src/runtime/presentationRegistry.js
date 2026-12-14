@@ -4,6 +4,7 @@ import { DEFAULT_RUNTIME_PROFILE_ID } from './runtimeProfiles.js';
 import { isWorkerLaneSystemId, isMainLanePresentationSystemId } from './authoritativeSystemManifest.js';
 import { bindRuntimeToState } from './bindRuntimeToState.js';
 import { createSystemLifecycle, TEARDOWN_DEPENDENCIES } from './registryLifecycle.js';
+import { createCampaignSlotReader } from '../save/saveSlotIdentity.js';
 import { createLaneSystemFacade } from './laneSystemFacades.js';
 import { createGamepad } from '../systems/gamepad.js';
 import { laneKeepalive } from '../core/simLaneCommands.js';
@@ -99,6 +100,18 @@ function createEntries() {
 }
 // </generated:system-bindings>
 
+function bindWorldNewsRestore({ bus, state }) {
+  // World news belongs to the page and isn't a mirrored domain. A rejected
+  // load must leave the chart alone. A committed old save has no news receipt.
+  let pendingNews = null;
+  bus.on('save:restoring', () => { pendingNews = null; });
+  bus.on('save:worldNewsRestored', bag => { pendingNews = bag; });
+  bus.on('save:restoreCommitted', () => {
+    state.worldNews = pendingNews || {};
+    pendingNews = null;
+  });
+}
+
 export function createPresentationRegistry(ctx) {
   const gameplay = ctx.state?.settings?.gameplay || {};
   // Slot identities are descriptive only; all simulation owners live in the worker.
@@ -119,6 +132,8 @@ export function createPresentationRegistry(ctx) {
   const byName = new Map(systems.map(system => [system.name, system]));
   const simOwned = new Set(resolved.authoritativeSystemIds.filter(isWorkerLaneSystemId));
   const facade = createLaneSystemFacade(ctx);
+  const save = createCampaignSlotReader(key => localStorage.getItem(key), facade('save'));
+  bindWorldNewsRestore(ctx);
   const hud = resolved.authoritativeUpdateOrderIds.filter(isMainLanePresentationSystemId)
     .map(id => lookup.get(id)).filter(system => typeof system.update === 'function');
   const hudErrors = new Map();
@@ -126,7 +141,10 @@ export function createPresentationRegistry(ctx) {
   const lifecycle = createSystemLifecycle({ systems, context: ctx, dependencies: TEARDOWN_DEPENDENCIES });
   return {
     systems, updateOrder: [], runtimeManifest: resolved, ctx,
-    get(name) { return simOwned.has(name) ? facade(name) : byName.get(name); },
+    get(name) {
+      if (name === 'save') return save;
+      return simOwned.has(name) ? facade(name) : byName.get(name);
+    },
     init: lifecycle.init, initAsync: lifecycle.initAsync, destroy: lifecycle.destroy,
     keepalive(_dt = 0, wallDt = _dt) { laneKeepalive(wallDt); },
     renderUpdate(alpha, frameDt, presentationFrame = null) {

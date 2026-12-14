@@ -763,6 +763,7 @@ export function createMarketNews(ctx) {
     renderTicker();
   });
   on('game:newGame', () => {
+    state.worldNews = {};
     surfacedFreightLossIds.clear();
     surfacedPirateKills.clear();
     surfacedFreightArrivalIds.clear();

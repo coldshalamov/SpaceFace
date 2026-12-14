@@ -79,13 +79,14 @@ test('restore adopts the memory and the chart reads it back', () => {
     'Food is starved at Meridian Exchange.');
 });
 
-test('an absent or invalid section restores nothing — pre-worldNews saves start fresh', () => {
-  const state = { worldNews: { markers: [{ id: 'wreck:live', kind: 'wreck_ecology', name: 'Live', sectorId: 's', x: 1, z: 1 }] } };
+test('an absent or invalid section clears the previous timeline’s chart memory', () => {
+  const state = {};
   const save = makeSave(state);
-  save._restoreWorldNews(undefined);
-  save._restoreWorldNews(null);
-  save._restoreWorldNews('garbage');
-  assert.equal(state.worldNews.markers.length, 1, 'the live bag is untouched');
+  for (const raw of [undefined, null, 'garbage']) {
+    state.worldNews = bagWith();
+    save._restoreWorldNews(raw);
+    assert.deepEqual(state.worldNews, {});
+  }
   save._restoreWorldNews({ markers: [{ id: 'wreck:ok', kind: 'wreck_ecology', name: 'Ok', sectorId: 's', x: 2, z: 2 }, null, { nope: true }] });
   assert.equal(state.worldNews.markers.length, 1);
   assert.equal(state.worldNews.markers[0].id, 'wreck:ok', 'malformed rows drop, well-formed rows land');
