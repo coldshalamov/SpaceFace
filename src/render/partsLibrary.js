@@ -16320,7 +16320,7 @@ function registerAirframeFit(files, fit, kits = null) {
 registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_kestrel],
   { deck: 1.85, muzzle: [13.4, 1.33, 0] }, KESTREL_FACTION_KIT_BY_FACTION);
 registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_wasp, WHOLE_SHIP_FILE_BY_HOSTILE_ID.quiet_ghost],
-  { deck: 1.12, outboard: [-10.76, 0, 4.3], wakeX: -9.68 }, WASP_FACTION_KIT_BY_FACTION);
+  { deck: 1.12, outboard: [-10.76, 0, 4.3], wakeX: -9.68, twin: true }, WASP_FACTION_KIT_BY_FACTION);
 registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_mule],
   { deck: 1.08, outboard: [-5.71, -0.35, 2.25] }, MULE_FACTION_KIT_BY_FACTION);
 registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_drifter],

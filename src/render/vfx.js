@@ -13999,7 +13999,7 @@ export const vfx = {
           ? fleet.retainShip(e.id, profileId, hero, e.occupantGeneration)
           : fleet.admitShip(e.id, profileId, hero, e.occupantGeneration);
         if (!ship) continue;
-        const socketCount = this._writeProductionPlumeSockets(e, !hero);
+        const socketCount = this._writeProductionPlumeSockets(e, !hero || !e.view?.root);
         const driveInfo = this._engineDriveFor(e);
         fleet.setShipDrive(ship, driveInfo);
         if (hero && energy.plasmaStream) {

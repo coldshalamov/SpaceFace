@@ -340,8 +340,14 @@ const RIBBON_VERT = /* glsl */`
     vRadiusRatio = max(rr, 1.0);
     vTongue = tongue;
     vSide = aSide;
-    vWorldPos = world;
     vNormal = normalize(cross(tangent, acrossTan));
+    #ifdef USE_INSTANCING
+      // All bells share the hull's turn history. Apply each fitted bell's
+      // position and relative aim about the mouth, including its pitch.
+      world = (instanceMatrix * vec4(world - uNozzlePos, 1.0)).xyz;
+      vNormal = mat3(instanceMatrix) * vNormal;
+    #endif
+    vWorldPos = world;
 
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   }
@@ -537,8 +543,8 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       // as separate strands, they read as wires: each one becomes a bright line with a gap either side
       // and the plume turns into pen-and-ink. Overlapping sheets build a continuous volume, and what
       // the eye then picks out is the creases where individual sheets turn edge-on.
-      uWidthNear: { value: 0.95 },
-      uWidthFar: { value: 3.3 },
+      uWidthNear: { value: 0.95 * (opts.filamentScale ?? 1) },
+      uWidthFar: { value: 3.3 * (opts.filamentScale ?? 1) },
       uCurve: { value: 1.55 },
       uDrive: { value: 0 },
       uBoost: { value: 0 },
@@ -594,7 +600,16 @@ export class PlasmaRibbonPlume {
     this.material.uniforms.uRibbonCount.value = this.ribbons;
     this.jetLength = opts.jetLength != null ? opts.jetLength : JET_LENGTH_WU;
 
-    this.mesh = new T.Mesh(this.geometry, this.material);
+    if (opts.maxNozzles > 1) {
+      this.mesh = new T.InstancedMesh(this.geometry, this.material, opts.maxNozzles);
+      this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.mesh.count = 0;
+      this._bellAim = new T.Vector3();
+      this._bellTurn = new T.Quaternion();
+      this._bellPose = new T.Matrix4();
+    } else {
+      this.mesh = new T.Mesh(this.geometry, this.material);
+    }
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
     this.mesh.visible = false;
@@ -611,6 +626,7 @@ export class PlasmaRibbonPlume {
   reset() {
     this._time = 0;
     this.mesh.visible = false;
+    if (this.mesh.isInstancedMesh) this.mesh.count = 0;
   }
 
   /**
@@ -619,7 +635,7 @@ export class PlasmaRibbonPlume {
    *   direction exhaust leaves along
    * @param {object} env drive envelope: { spool, drive, boost, dash, jetLength, ... }
    */
-  update(dt, nozzle, env) {
+  update(dt, nozzle, env, bells = null, count = 1) {
     const d = Math.max(0, dt || 0);
     this._time += d;
 
@@ -630,6 +646,7 @@ export class PlasmaRibbonPlume {
     const live = env && env.live != null ? !!env.live : drive > 0.002;
     if (!nozzle || !live) {
       this.mesh.visible = false;
+      if (this.mesh.isInstancedMesh) this.mesh.count = 0;
       return;
     }
 
@@ -644,6 +661,17 @@ export class PlasmaRibbonPlume {
     else this._sideRef.normalize();
     u.uAft.value.copy(this._aft);
     u.uSideRef.value.copy(this._sideRef);
+    if (this.mesh.isInstancedMesh) {
+      this.mesh.count = count;
+      for (let i = 0; i < count; i++) {
+        const bell = bells ? bells[i] : nozzle;
+        this._bellAim.set(bell.aftX, bell.aftY, bell.aftZ);
+        this._bellTurn.setFromUnitVectors(this._aft, this._bellAim);
+        this._bellPose.makeRotationFromQuaternion(this._bellTurn).setPosition(bell.x, bell.y, bell.z);
+        this.mesh.setMatrixAt(i, this._bellPose);
+      }
+      this.mesh.instanceMatrix.needsUpdate = true;
+    }
 
     u.uTime.value = this._time % 3600;
     u.uDrive.value = drive;
@@ -708,10 +736,11 @@ export class PlasmaRibbonPlume {
   }
 
   contextLossResources() {
-    return [this.mesh, this.geometry, this.material].filter(Boolean);
+    return [this.mesh, this.mesh.instanceMatrix, this.geometry, this.material].filter(Boolean);
   }
 
   dispose() {
+    if (this.mesh.isInstancedMesh) this.mesh.dispose();
     this.geometry.dispose();
     this.material.dispose();
     if (this.mesh.parent) this.mesh.parent.remove(this.mesh);

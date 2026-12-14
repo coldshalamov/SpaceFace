@@ -150,6 +150,9 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
   ribbon: {
     jetLength: 17,
     throatRadius: 1.32,
+    // The luminous cord occupies the inner part of the bell. The collar and
+    // the throat lamp keep the physical radius, even on a twin drive.
+    filamentScale: 0.54,
     spread: 1.7,
     radiance: 1.55,
     opacity: 0.115,

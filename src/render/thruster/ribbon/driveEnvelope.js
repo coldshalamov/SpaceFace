@@ -32,13 +32,13 @@ export const EMIT_FLOOR = IDLE_FLOOR * 1.35;
 export const SPEED_SHARE = 0.25;
 
 /**
- * Time constants, in seconds. Wave G10: full throttle grows the plume inside 120 ms, and zero
- * throttle is dark inside a quarter second. Release stays slower than attack, so the drive still
- * cools instead of clipping off in one frame. Boost remains the faster blast.
+ * Time constants in seconds. A stopped or braking drive cuts quickly.
+ * On release in flight, the spring loses 97% of its pressure in 0.6 s.
  */
 export const RATES = Object.freeze({
   spoolRiseTau: 0.05,
   spoolFallTau: 0.06,
+  coastFallTau: 0.21,
   boostRiseTau: 0.018,
   boostFallTau: 0.26,
 });
@@ -159,7 +159,7 @@ export function resolveDriveTarget(throttle, speedNorm) {
  * Advance the envelope. Mutates `state`; allocates nothing.
  *
  * @param {object} state from createDriveEnvelope
- * @param {{throttle:number, speedNorm:number, boosting:boolean, dashFired:boolean, alive:boolean}} input
+ * @param {{throttle:number, speedNorm:number, boosting:boolean, dashFired:boolean, alive:boolean, coasting?:boolean}} input
  * @param {number} dt seconds
  */
 export function integrateDriveEnvelope(state, input, dt) {
@@ -169,7 +169,8 @@ export function integrateDriveEnvelope(state, input, dt) {
   const target = alive ? resolveDriveTarget(input.throttle, input.speedNorm) : 0;
   // Published so the plume slug can tell "the source is commanded" from "the source is dying".
   state.target = target;
-  const spoolTau = target > state.spool ? RATES.spoolRiseTau : RATES.spoolFallTau;
+  const spoolTau = target > state.spool ? RATES.spoolRiseTau
+    : alive && input.coasting ? RATES.coastFallTau : RATES.spoolFallTau;
   state.spool = stepSpoolSpring(state, target, SPRING_K / Math.max(spoolTau, 1e-4), d);
   // A settled cold drive is exactly zero so the cold-sleep gates can see it.
   if (target === 0 && state.spool < 1e-4 && Math.abs(state.spoolVel) < 1e-3) {

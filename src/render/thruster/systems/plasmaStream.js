@@ -176,7 +176,9 @@ export class PlasmaStreamSystem {
     //
     // They were previously one thing, which forced the plume to be two seconds long — hundreds of
     // world units at cruise — so it read as a tail welded to the hull and dragged around.
-    this._ribbons = new PlasmaRibbonPlume(this.THREE, this.recipe.ribbon || {});
+    const rib = this.recipe.ribbon || {};
+    this._filamentScale = rib.filamentScale ?? 1;
+    this._ribbons = new PlasmaRibbonPlume(this.THREE, { ...rib, maxNozzles: THROAT_COUNT });
     this._fittedDrive = null;
     this._driveCore = new this.THREE.Color();
     this._driveEdge = new this.THREE.Color();
@@ -211,8 +213,8 @@ export class PlasmaStreamSystem {
     this._clump = this.recipe.ribbon && this.recipe.ribbon.clump != null
       ? this.recipe.ribbon.clump : 0;
 
-    for (let i = 0; i < 4; i++) {
-      this._trails.push(new ContrailTrail(this.THREE, {}));
+    for (let i = 0; i < THROAT_COUNT; i++) {
+      this._trails.push(new ContrailTrail(this.THREE, { filamentScale: this._filamentScale }));
       this._trailNozzles.push({ x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 });
     }
     this._forge = new DriveForge(this.THREE, { count: this._trails.length });
@@ -230,8 +232,6 @@ export class PlasmaStreamSystem {
     this._plumeShape = { live: false, drive: 0, boost: 0, dash: 0, jetLength: 0, throatRadius: 0,
       spread: 0, radiance: 0, opacity: 0, centerData: null, centerCount: 0, shock: null, clump: 0 };
     this._ribbonShape = {};
-    this._ribbonNozzle = { x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 };
-    const rib = this.recipe.ribbon || {};
     const jet = this.recipe.jet || {};
     this._ribbonBase = {
       jetLength: rib.jetLength != null ? rib.jetLength : (jet.lengthWU != null ? jet.lengthWU : 17),
@@ -390,12 +390,15 @@ export class PlasmaStreamSystem {
     // Already fully cold and nothing commanded: skip envelope integrate + repeated reset().
     // The cold gate below still runs reset() once when first going dark; subsequent quiet
     // ticks were re-zeroing throats/trails/env every frame with no picture effect.
-    const commandedEarly = Math.max(throttle, drive, boost) > 0.001;
-    if (!commandedEarly && !this._active && !this.sampler.hasLive && !this.group.visible) {
+    const commanded = Math.max(throttle, drive, boost) > 0.001;
+    if (!commanded && !this._active && !this.sampler.hasLive && !this.group.visible) {
       return { live: 0, pathPoints: 0, continuous: true };
     }
     const frameDt = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
     const speed = Math.max(0, driveInfo && driveInfo.speed || 0);
+    // A coast keeps heat in the bell without treating velocity as thrust.
+    // Retros and a parked hull still cut the main drive.
+    const coasting = !commanded && speed > 4 && !driveInfo?.retroOnly && !(driveInfo?.reverse > 0.05);
     // Everything the plume shows is driven off the smoothed envelope, including the throat glow. The
     // previous raw `Math.max` of live inputs is what made pressing forward a one-frame jump from
     // idle to full — the "clips from small to big instantly" this construction exists to fix.
@@ -404,12 +407,15 @@ export class PlasmaStreamSystem {
       speedNorm: Math.max(0, Math.min(1, driveInfo && driveInfo.speedDrive || 0)),
       boosting: boost > 0.5,
       dashFired: !!(driveInfo && driveInfo.dashFired),
+      coasting,
       alive: true,
     }, frameDt);
     const activeDrive = this._env.spool;
     // Chamber heat: follows the spool up, cools on its own (slower) clock. The throat lamp and the
     // hull light read THIS, so neither is a boolean that flips at a third of its brightness.
-    this._throatGlow = Math.max(activeDrive, this._throatGlow * Math.exp(-frameDt / 0.12));
+    const idleGlow = coasting ? 0.22 : 0;
+    this._throatGlow = Math.max(activeDrive,
+      idleGlow + (this._throatGlow - idleGlow) * Math.exp(-frameDt / 0.12));
     if (this._throatGlow < 0.004) this._throatGlow = 0;
     this._time += frameDt;
     this._lastDrive = activeDrive;
@@ -450,7 +456,9 @@ export class PlasmaStreamSystem {
         throat.uColor.value.copy(jet.uMidColor.value);
       }
       const load = sustainedDriveLoad(activeDrive, boostSm, ignition);
-      jet.uCoreColor.value.setRGB(1, 0.99, 0.97).lerp(this._driveCore, load);
+      // Preserve the hot throat under load. The fitted drive tints the
+      // fringe much more strongly than the white centre of the burn.
+      jet.uCoreColor.value.setRGB(1, 0.99, 0.97).lerp(this._driveCore, load * 0.25);
       jet.uEdgeColor.value.copy(jet.uMidColor.value).multiplyScalar(0.4).lerp(this._driveEdge, load);
       rim.uCoreColor.value.copy(jet.uCoreColor.value);
       throat.uCoreColor.value.copy(jet.uCoreColor.value);
@@ -458,27 +466,34 @@ export class PlasmaStreamSystem {
 
     // One authority for "is the drive actually firing". The recipe used to carry its own idleFloor of
     // 0.04, below the envelope's idle glow of 0.06, so a parked ship read as emitting forever.
-    const emitting = activeDrive >= EMIT_FLOOR;
+    const emitting = activeDrive >= EMIT_FLOOR && this._env.target > EMIT_FLOOR;
     // The lamp is live while firing, or while the chamber is still cooling from a hotter state
     // than the spool (below 0.03 the lamp's shader energy is under 1% - nothing to see). A merely
     // idling spool (a tiny constant command) is not a lamp.
-    const throatLive = this._throatGlow > 0.03 && (emitting || this._throatGlow > activeDrive + 1e-6);
+    const throatLive = this._throatGlow > 0.03
+      && (activeDrive >= EMIT_FLOOR || this._throatGlow > activeDrive + 1e-6);
 
     const list = sockets && sockets.length ? sockets : null;
-    // Production sockets (ContinuousPlume convention): ax points opposite exhaust;
-    // jet extends along -ax. Default ax=+1 (ship +X) ⇒ exhaust -X.
+    // Every element uses the same fitted poses. Production ax points into
+    // the hull, so the flow leaves along -ax. Only a socketless hull falls back.
     const primary = list ? list[0] : this._fallbackNozzle;
-    let dirX = Number.isFinite(primary.ax) ? primary.ax : 1;
-    let dirY = Number.isFinite(primary.ay) ? primary.ay : 0;
-    let dirZ = Number.isFinite(primary.az) ? primary.az : 0;
-    const dLen = Math.hypot(dirX, dirY, dirZ) || 1;
-    dirX /= dLen; dirY /= dLen; dirZ /= dLen;
-    const ex = -dirX;
-    const ey = -dirY;
-    const ez = -dirZ;
-    const nx = primary.x || 0;
-    const ny = primary.y || 0;
-    const nz = primary.z || 0;
+    const nSock = list ? Math.min(list.length, this._trailNozzles.length) : 1;
+    for (let i = 0; i < nSock; i++) {
+      const socket = list ? list[i] : primary;
+      const bell = this._trailNozzles[i];
+      const ax = Number.isFinite(socket.ax) ? socket.ax : 1;
+      const ay = Number.isFinite(socket.ay) ? socket.ay : 0;
+      const az = Number.isFinite(socket.az) ? socket.az : 0;
+      const len = Math.hypot(ax, ay, az);
+      bell.x = socket.x || 0;
+      bell.y = socket.y || 0;
+      bell.z = socket.z || 0;
+      bell.aftX = len ? -ax / len : -1;
+      bell.aftY = len ? -ay / len : 0;
+      bell.aftZ = len ? -az / len : 0;
+    }
+    const nozzle = this._trailNozzles[0];
+    const { x: nx, y: ny, z: nz, aftX: ex, aftY: ey, aftZ: ez } = nozzle;
 
     const pathCfg = this.recipe.path || {};
     const spacing = pathCfg.sampleSpacingWU || 0.5;
@@ -501,7 +516,6 @@ export class PlasmaStreamSystem {
     // Nothing commanded, nothing left over: go fully cold. This tests the raw COMMAND, not the smoothed
     // envelope, because `reset()` zeroes the envelope — gating on the envelope meant a drive spooling up
     // from cold got reset every frame before it could cross the firing threshold, and never lit at all.
-    const commanded = Math.max(throttle, drive, boost) > 0.001;
     if (!commanded && !emitting && !this.sampler.hasLive && this._trailLiveCount() < 2
       && !this._slug.live && !throatLive) {
       this.reset();
@@ -511,15 +525,13 @@ export class PlasmaStreamSystem {
     const period = 1 / Math.max(12, pathCfg.sampleHz || 40);
     if (emitting) {
       this.sampler.follow(
-        nx, nz, Math.atan2(dirZ, dirX), dt, ownerId, spacing, disc, period,
+        nx, nz, Math.atan2(-ez, -ex), dt, ownerId, spacing, disc, period,
       );
       // Heading memory records ONLY while the drive is live: gas exists downstream of the bell
       // only while there is gas coming out of it. A released brake stops extending the memory;
       // what was recorded ages out on its own timestamps.
       this._lag.record(this._time, Math.atan2(ez, ex));
     }
-    const nSock = list ? Math.min(list.length, 4) : 1;
-    const rootMul = 1 + Math.min(0.4, (nSock - 1) * 0.1);
     const driveCfg = this.recipe.drive || {};
     const flashScale = a11y && a11y.reducedFlash ? 0.72 : 1;
     const motionScroll = a11y && a11y.reducedMotion ? 0.12 : 1;
@@ -528,12 +540,8 @@ export class PlasmaStreamSystem {
 
     // Boost is LENGTH and HEAT, not width. Width barely moves, so a boost reads as the plume
     // spearing out and going white rather than the whole cone inflating in place.
-    const boostLenMul = 1 + ((driveCfg.boostLengthMul != null ? driveCfg.boostLengthMul : 1.85) - 1)
-      * boostSm;
-    const boostW = 1 + ((driveCfg.boostWidthMul != null ? driveCfg.boostWidthMul : 1.08) - 1)
-      * boostSm;
-    const boostR = 1 + ((driveCfg.boostRadianceMul != null ? driveCfg.boostRadianceMul : 1.5) - 1)
-      * boostSm;
+    const boostLength = driveCfg.boostLengthMul ?? 1.85;
+    const boostLenMul = 1 + (boostLength - 1) * boostSm;
 
     const lengthFloor = jetCfg.driveLengthFloor != null ? jetCfg.driveLengthFloor : 0.45;
     const baseLen = jetCfg.lengthWU != null ? jetCfg.lengthWU : 14;
@@ -562,8 +570,6 @@ export class PlasmaStreamSystem {
     if (maxTrailCapWU > 0 && reachTarget > maxTrailCapWU) {
       reachTarget = maxTrailCapWU;
     }
-    const exitR = (jetCfg.exitRadiusWU != null ? jetCfg.exitRadiusWU : 1.32) * rootMul * boostW;
-    const collimate = jetCfg.boostCollimate != null ? jetCfg.boostCollimate : 0.28;
 
     // Path-thread release: while thrusting the live head is pinned at the nozzle; after cutoff the
     // spent sampler thread is drained and released, which is also what lets the system sleep.
@@ -581,20 +587,14 @@ export class PlasmaStreamSystem {
     this._prevNz = nz;
     this._hasNozzle = true;
 
-    const camD = Math.hypot(this._cam.x - nx, this._cam.y - ny, this._cam.z - nz);
-    // Minification compensation: additive filaments average toward black at the far chase camera.
-    const distRad = Math.max(1, Math.min(2.0, camD / 85));
-    const distOpa = Math.max(1, Math.min(1.45, camD / 110));
     this.group.visible = true;
 
     // ---- Element builds ----------------------------------------------------------------------
     // The exhaust is swept ribbon sheets. Two earlier constructions were rejected here — camera-facing
     // sheets, which cannot self-occlude, and an isotropic raymarched volume, which can only ever
     // produce soft shoulders and so always read as smoke (VFX standard, bans B3 and B12).
-    const nz2 = this._ribbonNozzle;
-    nz2.x = nx; nz2.y = ny; nz2.z = nz;
-    nz2.aftX = ex; nz2.aftY = ey; nz2.aftZ = ez;
     resolvePlumeShape(this._env, this._ribbonBase, this._ribbonShape);
+    this._ribbonShape.emitting = emitting;
     // Reduced flash damps the hot-fold radiance of the ribbon sheets (and the recorded wake that
     // consumes the same shape). Silhouette, length, flow and opacity are untouched: the standard
     // forbids using alpha as a throttle channel.
@@ -619,8 +619,8 @@ export class PlasmaStreamSystem {
     pShape.boost = rShape.boost;
     pShape.dash = rShape.dash;
     pShape.jetLength = Math.max(jetLen, 1e-3);
-    pShape.throatRadius = rShape.throatRadius;
-    pShape.spread = rShape.spread;
+    pShape.throatRadius = rShape.throatRadius * this._filamentScale;
+    pShape.spread = rShape.spread * this._filamentScale;
     pShape.radiance = slug.radiance * flareMul * dying.dim;
     pShape.opacity = rShape.opacity;
     // The shock-cell diamonds are standing waves AT THE LIP; a detached slug has left the lip.
@@ -639,7 +639,9 @@ export class PlasmaStreamSystem {
     // flow phase is a constant and the history has nothing to line its structure up with.
     this._ribbonShape.time = this._time;
     this._ribbonShape.recipe = this.recipe;
-    this._ribbonShape.maxVisibleSpanWU = maxTrailCapWU;
+    // The recorded cord reaches beyond the live jet. Give it the same
+    // cruise-to-boost length ratio, with the hull cap at full boost.
+    this._ribbonShape.maxVisibleSpanWU = maxTrailCapWU * boostLenMul / boostLength;
 
     // EXHAUST LAG. Every drawn frame rebuilds the spine from the current bell pose plus the
     // recorded heading history, so the root stays exactly on the bell even while the demand
@@ -674,32 +676,20 @@ export class PlasmaStreamSystem {
     // The jet, standing off the bell. Short by construction. Reduced motion slows the sheet's own
     // flow clock (the same 0.12 rate the retro jets use); throttle response and length stay live.
     this._ribbons.setCamera(this._camObj);
-    this._ribbons.update(frameDt * motionScroll, nz2, pShape);
+    this._ribbons.update(frameDt * motionScroll, nozzle, pShape, this._trailNozzles, nSock);
 
     // Leftover thruster light, one ghost per live bell, on the flown line only. Never advects along
     // the exhaust, so it cannot put a vertex anywhere that bell has not been.
-    const nTrail = list ? Math.min(list.length, this._trails.length) : 1;
     let trailLive = 0;
     for (let ti = 0; ti < this._trails.length; ti++) {
       const trail = this._trails[ti];
       const forge = this._forge;
-      if (ti >= nTrail) {
+      if (ti >= nSock) {
         trail.update(frameDt, null, this._ribbonShape);
         forge.update(null, null, this._ribbonShape, ti);
         continue;
       }
-      const sock = list ? list[ti] : this._fallbackNozzle;
-      const sx = Number.isFinite(sock.ax) ? sock.ax : 1;
-      const sy = Number.isFinite(sock.ay) ? sock.ay : 0;
-      const sz = Number.isFinite(sock.az) ? sock.az : 0;
-      const sl = Math.hypot(sx, sy, sz) || 1;
       const nz = this._trailNozzles[ti];
-      nz.x = sock.x || 0;
-      nz.y = sock.y || 0;
-      nz.z = sock.z || 0;
-      nz.aftX = -sx / sl;
-      nz.aftY = -sy / sl;
-      nz.aftZ = -sz / sl;
       trail.setCamera(this._camObj);
       trail.update(frameDt, nz, this._ribbonShape);
       const live = trail.liveSampleCount();
@@ -790,12 +780,13 @@ export class PlasmaStreamSystem {
    * True while the live jet or the throat lamp is still dying out after the command has gone.
    * The renderer's idle-sleep gate asks this so it does not `reset()` the stream (a hard hide) in
    * the middle of a release taper just because the commanded drive has already reached zero.
-   * Deliberately NOT true for the recorded contrail: that fades on its own age clock.
+   * Keep ticking the recorded wake through its last visible sample as well.
    */
   isFading() {
     return !this._disposed && !!this.group
       && !((this._env.target || 0) > EMIT_FLOOR)
-      && (this._slug.live || (this._throatGlow > 0.03 && this._throatGlow > this._env.spool + 1e-6));
+      && (this._slug.live || this._pointCount >= 2
+        || (this._throatGlow > 0.03 && this._throatGlow > this._env.spool + 1e-6));
   }
 
   /**

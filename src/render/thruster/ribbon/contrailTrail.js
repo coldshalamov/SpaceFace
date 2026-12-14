@@ -39,7 +39,7 @@ const HANDOFF_ENERGY_REF = (() => {
 })();
 
 /** Seconds an emitted history sample remains alive. */
-export const TRAIL_SECONDS = 1.2;
+export const TRAIL_SECONDS = 1.0;
 /**
  * Fixed texture/geometry capacity. At normal 60–144 Hz presentation rates this is comfortably above
  * the number of samples that can be born during TRAIL_SECONDS. If an extreme frame rate fills the
@@ -471,21 +471,20 @@ const TRAIL_FRAG = /* glsl */`
     float filament = 0.72 + vStaticTexture * 0.48;
     float birthEnergy = 0.55 + vDrive * 0.45 + vBoost * 0.18 + vDash * 0.34;
     // Coverage reaches zero with the finite sheet cap; the history's age fade still owns its life.
-    float spanFade = uMaxSpanWU > 0.0
-      ? (1.0 - smoothstep(uMaxSpanWU * 0.55, uMaxSpanWU, length(vWorldPos - uHeadPos)))
-      : 1.0;
+    float span = uMaxSpanWU > 0.0 ? length(vWorldPos - uHeadPos) / uMaxSpanWU : 0.0;
+    float spanFade = 1.0 - smoothstep(0.55, 1.0, span);
     if (spanFade <= 0.001) discard;
     float density = across * life * filament * birthEnergy * (1.0 + vCore * 0.6) * vRunout * spanFade;
 
     float alpha = clamp(uOpacity * 2.0 * density * (0.6 + spec * 1.1), 0.0, 1.0);
     if (alpha < 0.0015) discard;
 
-    // Cooling is also monotonic in age. Birth state is immutable metadata; the ship's current
-    // throttle can never brighten or dim an old sample. The sear phase is stretched so the burn
-    // reads as a white gash that then cools through cyan to the blue fringe over its full life —
-    // a hole burned in space taking about a second to close, not a tenth-of-a-second spark.
-    float heat = exp(-vAge * 3.4) * birthEnergy;
-    float sear = exp(-vAge * mix(9.0, 4.5, vCore)) * birthEnergy;
+    // A boost can cross the entire visible span in under 0.1 s. Age alone
+    // kept every sheet white out to the cut. Fit the same cooling ramp to
+    // the visible cord, then let age take over when the bell stops writing.
+    float cooling = max(vAge, span * 0.62);
+    float heat = exp(-cooling * 3.4) * birthEnergy;
+    float sear = exp(-cooling * mix(9.0, 4.5, vCore)) * birthEnergy;
     // ONE HEAD, NOT TWO (E5). The recorder's own sear peaks at age zero — right where the live jet
     // is already burning its head. Two independently bright heads read as a join. Standing the
     // recorder's sear down across the overlap leaves the jet as the single bright mouth, and the
@@ -657,6 +656,7 @@ export class ContrailTrail {
     this.samples = opts.samples || SAMPLE_COUNT;
     this.across = opts.across || STRAND_ACROSS;
     this.trailSeconds = opts.trailSeconds || TRAIL_SECONDS;
+    this._filamentScale = opts.filamentScale ?? 1;
     this._maxSpanWU = opts.maxVisibleSpanWU > 0 ? opts.maxVisibleSpanWU : 0;
 
     this.geometry = buildTrailGeometry(T, this.strands, this.samples, this.across);
@@ -854,7 +854,7 @@ export class ContrailTrail {
     const seamAge = Math.max(0, this._now - seamBirth);
     const capped = Math.min(seamAge, this.trailSeconds * SEAM_MAX_LIFE_FRACTION);
     u.uSeamAge.value = capped / this.trailSeconds;
-    u.uSeamHalfWidth.value = widthWU * 0.5;
+    u.uSeamHalfWidth.value = widthWU * 0.5 * this._filamentScale;
     const base = Number.isFinite(env.radiance) && env.radiance > 1e-4 ? env.radiance : 1;
     const energy = Number.isFinite(handoff.radiance)
       ? handoff.radiance / (base * HANDOFF_ENERGY_REF)
@@ -902,9 +902,9 @@ export class ContrailTrail {
       const driveNorm = Math.max(0, Math.min(1,
         (env && env.drive != null ? env.drive : env && env.spool) || 0));
       const baseThroat = throat / Math.max(0.72 + driveNorm * 0.28, 0.2);
-      u.uRadiusHead.value = baseThroat * 0.92;
-      u.uRadiusTail.value = baseThroat * 0.92 + 0.6;
-      u.uWidthHead.value = Math.max(1.1, baseThroat * 0.95);
+      u.uRadiusHead.value = baseThroat * 0.92 * this._filamentScale;
+      u.uRadiusTail.value = (baseThroat * 0.92 + 0.6) * this._filamentScale;
+      u.uWidthHead.value = Math.max(1.1, baseThroat * 0.95) * this._filamentScale;
       u.uWidthTail.value = u.uWidthHead.value * 1.4;
     }
     if (env && env.trailRadiance != null) u.uRadiance.value = env.trailRadiance;
@@ -945,7 +945,7 @@ export class ContrailTrail {
     const spin = env && Number.isFinite(env.spin) ? env.spin : 0;
     if (spin !== 0) this._helixPhase += spin * d;
     const wasEmitting = this._isEmitting;
-    const isEmitting = !!(nozzle && drive > floor);
+    const isEmitting = !!(nozzle && (env?.emitting ?? (drive > floor)));
     this._isEmitting = isEmitting;
 
     if (isEmitting) {

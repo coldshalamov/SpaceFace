@@ -4,6 +4,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
+import { createBus } from '../src/core/eventBus.js';
 import * as fleet from '../src/data/wholeShipVisualIdentity.js';
 import { buildComposedShip, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
 import { vfx } from '../src/render/vfx.js';
@@ -71,7 +72,7 @@ async function assemble(data) {
   const scene = new THREE.Scene(), owner = new THREE.Group();
   scene.add(owner);
   const { root } = buildComposedShip(entity, new Map([['hull', [record]]]), scene, owner, options);
-  return { point: name => root.getObjectByName('SOCKET_' + name)?.position,
+  return { entity, scene, root, point: name => root.getObjectByName('SOCKET_' + name)?.position,
     plumes: vfx._trailSocketObjects({ view: { root } }).map(node => node.position.z) };
 }
 
@@ -96,3 +97,84 @@ test('first-hour mounted hardware, ribbon and plasma sit on their own hull', asy
     assert.ok(express.point(role + '_Port').z < 0 && express.point(role + '_Starboard').z > 0);
   }
 });
+
+for (const [defId, bells] of [
+  ['ship_wasp', ['Trail_Port', 'Trail_Starboard']],
+  ['ship_kestrel', ['Engine_Main']],
+  ['ship_hornet', ['Engine_Port', 'Engine_Starboard']],
+]) {
+  test(`${defId} flies a jet and a fading path from each released bell`, async t => {
+    const { entity: player, scene, root } = await assemble({ defId });
+    Object.assign(player, { view: { root }, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+      rot: 0, maxSpeed: 195, hull: 100, hullMax: 100, flags: {} });
+    const state = { mode: 'flight', simTime: 0, playerId: player.id, player: {},
+      entities: new Map([[player.id, player]]), entityList: [player],
+      input: { moveZ: 1 }, render: { scene, camera: new THREE.PerspectiveCamera() },
+      settings: { video: { engineTrails: true, particleQuality: 'medium' } } };
+    const fx = Object.create(vfx);
+    fx.init({ state, bus: createBus(), helpers: {} });
+    t.after(() => fx.destroy());
+    const dt = 1 / 60;
+    const fly = (ticks, speed, turn = 0) => {
+      for (let i = 0; i < ticks; i++) {
+        state.simTime += dt;
+        player.rot += turn * dt;
+        player.vel.x = Math.cos(player.rot) * speed;
+        player.vel.z = Math.sin(player.rot) * speed;
+        player.pos.x += player.vel.x * dt;
+        player.pos.z += player.vel.z * dt;
+        player.presentationThrottle = state.input.moveZ;
+        root.position.set(player.pos.x, 0, player.pos.z);
+        root.rotation.set(0.14, -player.rot, 0.06, 'YXZ');
+        root.updateMatrixWorld(true);
+        fx._updateEnergy(dt);
+      }
+    };
+
+    fly(45, 195);
+    const stream = fx._energy.plasmaStream;
+    const jet = stream._ribbons, u = jet.material.uniforms;
+    const cruiseLength = u.uJetLength.value, cruiseHeat = u.uRadiance.value;
+    const cruiseSpan = stream._contrail.inspect().maxVisibleSpanWU;
+    player.flags.boosting = true;
+    fly(60, 390, 1.4);
+    assert.ok(jet.mesh.visible && jet.mesh.isInstancedMesh);
+    assert.equal(jet.mesh.count, bells.length);
+    assert.equal(stream._throat.count, bells.length);
+    assert.equal(stream._forge.mesh.count, bells.length);
+    const boostHeat = u.uRadiance.value;
+    assert.ok(u.uJetLength.value > cruiseLength && boostHeat > cruiseHeat);
+    assert.ok(stream._contrail.inspect().maxVisibleSpanWU > cruiseSpan);
+    assert.ok(stream.inspect().lag.tipBendRad > 0.1);
+    const ends = bells.map((name, i) => {
+      const socket = root.getObjectByName('SOCKET_' + name);
+      const pos = socket.getWorldPosition(new THREE.Vector3());
+      const pose = new THREE.Matrix4();
+      jet.mesh.getMatrixAt(i, pose);
+      assert.ok(new THREE.Vector3().setFromMatrixPosition(pose).distanceTo(pos) < 0.001, name);
+      const aim = new THREE.Vector3(-1, 0, 0).transformDirection(socket.matrixWorld);
+      assert.ok(u.uAft.value.clone().transformDirection(pose).dot(aim) > 0.9999, name);
+      const samples = stream._trails[i].samplePositions();
+      assert.ok(samples.length > 20);
+      assert.ok(new THREE.Vector3().copy(samples[0]).distanceTo(pos) < 0.001, name);
+      return samples[0];
+    });
+
+    player.flags.boosting = false;
+    state.input.moveZ = 0;
+    fly(6, 320, -2);
+    assert.ok(jet.mesh.visible && u.uRadiance.value < boostHeat);
+    fly(30, 110, -2);
+    assert.ok(!jet.mesh.visible && stream._throat.visible, 'coast has only the lit bell and fading history');
+    assert.ok(stream._throat.material.uniforms.uDrive.value < 0.3);
+    for (const [i, end] of ends.entries()) {
+      const last = stream._trails[i].samplePositions()[0];
+      assert.deepEqual([last.x, last.y, last.z], [end.x, end.y, end.z], 'no new trail or dragging on release');
+    }
+    fly(26, 75);
+    assert.ok(stream._trails.every(trail => !trail.mesh.visible));
+    assert.equal(stream._throat.count, bells.length, 'idle glow while coasting');
+    fly(45, 0);
+    assert.equal(stream._throat.visible, false, 'parked engine goes cold');
+  });
+}
