@@ -73,8 +73,8 @@ export const redKite = {
     });
     on('physics:impact', p => { if (this._run && (p?.playerInvolved || [p?.aId, p?.bId].includes(this._courier?.id))) this._run.clean = false; });
     on('entity:killed', p => { if (p?.id === this._courier?.id || p?.targetId === this._courier?.id) this._captureCourierLoss(); });
-    on('sector:exit', () => { this.abort('left_course'); });
-    on('save:restoring', () => { this._restoring = true; this.abort('continue'); this._courier = null; this._marks.clear(); });
+    on('sector:exit', () => { this._clearCourierFrame(); this.abort('left_course'); });
+    on('save:restoring', () => { this._restoring = true; this._clearCourierFrame(); this.abort('continue'); this._courier = null; this._marks.clear(); });
     on('save:loaded', () => this.afterContinue());
   },
   _player() { const e = this.state.entities.get(this.state.playerId); return e?.alive ? e : null; },
@@ -83,10 +83,15 @@ export const redKite = {
     return e?.alive && this.state.entities.get(e.id) === e && e.occupantGeneration === this._courierLife
       && e.data?.redKiteActorId === C.actorId ? e : null;
   },
+  _clearCourierFrame() {
+    const e = this._courier;
+    if (e && e.occupantGeneration === this._courierLife && Object.hasOwn(e, 'redKiteMotionFrame')) e.redKiteMotionFrame = null;
+  },
   _captureCourierLoss() {
     const e = this._courier;
     if (!e || this.state.entities.get(e.id) !== e || e.occupantGeneration !== this._courierLife || !(e.hull <= 0)) return;
     this._memory.courierDestroyed = true; this._memory.courierHull = 0; this._handoff = null;
+    this._clearCourierFrame();
     this.abort('courier_lost'); this._revision++;
   },
   _capture() {
@@ -251,8 +256,9 @@ export const redKite = {
   update(_dt, state) {
     if (this._restoring || state.mode !== 'flight' || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')) return;
     if (state.tick === this._lastTick) return; this._lastTick = state.tick;
+    if (this._courier && !this._currentCourier()) this._clearCourierFrame();
     this._capture(); this._materialize();
-    if (state.world?.currentSectorId !== C.sectorId) { this.abort('left_course'); return; }
+    if (state.world?.currentSectorId !== C.sectorId) { this._clearCourierFrame(); this.abort('left_course'); return; }
     const player = this._player(), run = this._run;
     if (player && !this._memory.lineUsed && getCombatKernel(this.ctx).attachments.listForEntity(player.id).some(a => a.state === 'active')) this._memory.lineUsed = true;
     if (ACTIVE.has(this._phase)) {
@@ -283,9 +289,17 @@ export const redKite = {
     }
     this._motor();
     if (state.simTime >= this._nextPayment) { this._nextPayment = state.simTime + 1; this._settleFirst(); }
+    const courier = this._currentCourier();
+    if (courier) {
+      if (!Object.hasOwn(courier, 'redKiteMotionFrame')) {
+        Object.defineProperty(courier, 'redKiteMotionFrame', { writable: true, configurable: true });
+      }
+      courier.redKiteMotionFrame = encodeRedKiteMotionFrame(courier.id, redKitePresentation(state, courier));
+    }
   },
   serialize() { this._capture(); return structuredClone(this._memory); },
   deserialize(raw) {
+    this._clearCourierFrame();
     this.abort('continue'); this._memory = normalizeRedKiteMemory(raw); this.state.redKite = this._memory;
     this._courier = null; this._marks.clear(); this._run = null; this._phase = 'await'; this._handoff = null;
     this._planner.byEntity.clear(); this._lastTick = -1; this._revision++; this._nextPayment = 0;
@@ -299,9 +313,10 @@ export const redKite = {
 };
 
 export function redKitePresentation(state, entity) {
+  if (!owners.has(state)) return readRedKiteMotionFrame(state, entity);
   const owner = owners.get(state), physics = owner?.ctx.registry?.get('physics'), native = physics?._sg02;
   const record = native?.records.get(entity?.id), age = state.tick - native?._simTick;
-  if (!owner || entity !== owner._currentCourier() || state.mode !== 'flight' || state.world?.currentSectorId !== C.sectorId
+  if (!owner || owner._memory.courierDestroyed || entity !== owner._currentCourier() || state.mode !== 'flight' || state.world?.currentSectorId !== C.sectorId
     || physics?._diag?.backend !== 'rapier-dynamic' || physics._diag.sg02Ready !== true
     || !physicsBodyNativeReady(entity) || record?.entity !== entity || !record.body
     || record._postStepReadTick !== native.tick || !Number.isInteger(native._simTick) || age < 0 || age > 2) return null;
@@ -310,8 +325,30 @@ export function redKitePresentation(state, entity) {
   const profile = resolveFlightProfile(entity, state), force = record.appliedForce;
   const forward = force.x * Math.cos(entity.rot) + force.z * Math.sin(entity.rot);
   const handoff = owner._handoff;
-  return { phase: owner._phase, throttle: Math.max(0, Math.min(1, forward / (profile.mass * profile.mainAccel))),
+  return { phase: owner._phase, tick: state.tick, ownerLife: entity.occupantGeneration,
+    throttle: Math.max(0, Math.min(1, forward / (profile.mass * profile.mainAccel))),
     angularAcceleration: record.appliedTorque.y / (record.effectiveInertiaY || record.spec.inertiaY),
     handoffReceipt: handoff && handoff.life === entity.occupantGeneration && Number.isInteger(handoff.atTick)
       && handoff.atTick <= state.tick && state.tick - handoff.atTick <= 42 ? { ...handoff } : null };
+}
+
+function encodeRedKiteMotionFrame(actorId, frame) {
+  if (!frame) return null;
+  const raw = JSON.stringify({ v: 1, actorId, ...frame });
+  return raw.length <= 4096 ? raw : null;
+}
+
+function readRedKiteMotionFrame(state, entity) {
+  if (state?.mode !== 'flight' || !entity?.alive) return null;
+  const raw = entity.redKiteMotionFrame;
+  if (typeof raw !== 'string' || raw.length > 4096) return null;
+  try {
+    const { v, actorId, ...frame } = JSON.parse(raw);
+    const age = state.tick - frame.tick;
+    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
+      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 3)
+      || !Number.isFinite(frame.throttle) || !Number.isFinite(frame.angularAcceleration)) return null;
+    frame.tick = state.tick;
+    return frame;
+  } catch { return null; }
 }

@@ -19,6 +19,10 @@ import { createScissorwakeVisualDriver, SCISSORWAKE_MOTION_NODES, SCISSORWAKE_AS
 import { secondRinse, secondRinsePresentation } from '../src/systems/secondRinse.js';
 import { SECOND_RINSE, localToWorld, blueSheetLocal } from '../src/data/secondRinse.js';
 import { createSecondRinseVisualDriver } from '../src/render/secondRinseVisuals.js';
+import { redKite, redKiteCourierSpec, redKitePresentation } from '../src/systems/redKite.js';
+import { RED_KITE, RED_KITE_START } from '../src/data/redKite.js';
+import { redKiteGateFrame } from '../src/characters/redKiteRules.js';
+import { createRedKiteVisualDriver, RED_KITE_MOTION_NODES } from '../src/render/redKiteVisuals.js';
 
 const dt = 1 / 60;
 const roundTrip = value => JSON.parse(JSON.stringify(value));
@@ -212,4 +216,48 @@ test('worker Second Rinse claps crooked on contact, turns between ticks and rese
   view.draw();
   assert.equal(view.live.secondRinseMotionFrame, null);
   assert.equal(blue.rotation.x, rest);
+});
+
+test('worker Red Kite banks on applied torque and opens both clamps on an accepted gate', t => {
+  const native = { tick: 1, _simTick: 120, records: new Map() };
+  const { sim, state, system } = worker(t, redKite, native);
+  sim.registry.get('physics')._diag = { backend: 'rapier-dynamic', sg02Ready: true };
+  state.world.currentSectorId = RED_KITE.sectorId;
+  system.deserialize({ ...system.serialize(), lineUsed: true });
+  const player = sim.spawn({ type: 'ship', radius: 8, pos: RED_KITE_START, data: { shipId: 'ship_hornet' } });
+  state.playerId = player.id;
+  const courier = sim.spawn(redKiteCourierSpec());
+  const record = { entity: courier, body: { handle: 42 }, effectiveInertiaY: courier.flightModel.inertia,
+    appliedForce: { x: 0, y: 0, z: 0 }, appliedTorque: { y: courier.flightModel.inertia * RED_KITE.yawAccel } };
+  native.records.set(courier.id, record);
+  const mirror = page(t, state);
+  const view = mirror.mount(courier, RED_KITE_MOTION_NODES, { redKiteAuthoredSource: {
+    assetId: RED_KITE.assetId, file: 'assets/ships/release/parts/wholeships/red_kite.glb' } },
+  createRedKiteVisualDriver);
+  const step = ticks => {
+    state.tick += ticks; state.simTime = state.tick * dt;
+    native._simTick = state.tick; record._postStepReadTick = ++native.tick;
+    system.update(dt, state); mirror.publish(); view.draw();
+  };
+  step(1);
+  const start = system.start();
+  assert.ok(start.ok, start.reason);
+  step(RED_KITE.countdownTicks);
+  const flap = view.root.getObjectByName('MOTION_RED_KITE_FLAP');
+  assert.ok(flap.rotation.x > 0);
+  const gate = redKiteGateFrame(0);
+  for (const offset of [-10, 10]) {
+    courier.pos.set(gate.pos.x + gate.nx * offset, 0, gate.pos.z + gate.nz * offset);
+    step(1);
+  }
+  checkFrame(courier, view, 'redKiteMotionFrame', mirror, redKitePresentation);
+  assert.equal(redKitePresentation(mirror.state, view.live).handoffReceipt.gateIndex, 0);
+  step(21);
+  const port = view.root.getObjectByName('MOTION_RED_KITE_CLAMP_PORT');
+  const starboard = view.root.getObjectByName('MOTION_RED_KITE_CLAMP_STARBOARD');
+  assert.ok(port.rotation.x < 0 && starboard.rotation.x > 0);
+  sim.bus.emit('sector:exit', { sectorId: RED_KITE.sectorId });
+  mirror.publish(); view.draw();
+  assert.equal(view.live.redKiteMotionFrame, null);
+  assert.equal(Math.abs(flap.rotation.x) + Math.abs(port.rotation.x) + Math.abs(starboard.rotation.x), 0);
 });
