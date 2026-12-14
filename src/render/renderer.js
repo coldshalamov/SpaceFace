@@ -11936,11 +11936,8 @@ export const render = {
       if (state.mode === 'loading') resumeAuthoredUpgradeQueueForLoadingHulls(scene);
       const existing = getLoadSession(this).opening.loadingAdmission;
       if (existing?.owns(state.entities?.get(state.playerId))) return getLoadSession(this).opening.loadingMeshesReady;
-      // The opening boundary: nothing the finished world registered may stand in for this cast.
-      // Again reissues ids 1 and 340.. at new lives, and the worker's last arena commit can carry this
-      // launch's admission, so the finished actors still hold those ids here (this runs at
-      // scenePrepared, before the boot reply resolves). Retire that picture, then retire its actors'
-      // roots, before the enqueue below skips every mounted id and the cast loads rootless.
+      // Again reuses ids. Retire the last picture and its roots before the
+      // opening queue treats any mounted id as already served.
       state.render.combatActors?.retireFinishedWorld?.();
       syncRepresentativeCombatActors(state, this);
       const world = state.world;
@@ -12020,6 +12017,20 @@ export const render = {
       if (!cohort) throw new Error('opening ship roster is unavailable');
       return admitRequiredOpeningShipMeshes(cohort, {
         isActive, renderer,
+        waitForBuilds: async ships => {
+          await getLoadSession(this).opening.loadingMeshesReady;
+          const assertCurrent = () => {
+            if (!isActive() || getLoadSession(this).opening.loadingAdmission !== cohort) {
+              throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
+            }
+          };
+          assertCurrent();
+          // A handback during staging may have put a ship back on the streaming queue.
+          // Take only those builds into the same finite, sliced opening drain.
+          const pending = ships.filter(e => !this._meshes.has(e.id) && this._meshBuildQueuedIds.has(e.id));
+          if (pending.length) await stageOpeningMeshes(this, pending, new Set(pending.map(e => e.id)),
+            enqueueMissingMeshBuildsSteps, assertCurrent, yieldToBrowser);
+        },
         rootFor: (entity) => this._meshes.get(entity.id),
         isBound: (entity, root) => {
           const current = resolveWorldPresentationEntity(state, entity.id);
