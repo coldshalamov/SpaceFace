@@ -174,7 +174,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'swarm:floorPadArmRequested',
   'title:arrivalGreeted',
   'toast',
-  'touch:guide',
   'towlineTable:assist',
   'towlineTable:course',
   'towlineTable:deliver',
@@ -197,6 +196,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'ui:endgameStayAshfall',
   'ui:endgameUnfiledJump',
   'ui:endgameUnfiledJumpConfirm',
+  'ui:endingArchiveOpen',
   'ui:entityRoute',
   'ui:factionPresenceService',
   'ui:firstRunSplash:active',
@@ -235,7 +235,9 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'uniqueWreck:choose',
   'vestaOreCache:choose',
   'voice:cancel',
+  'voice:dismiss',
   'voice:surface',
+  'warrant:acceptPayment',
   'world:abortJumpCharge',
   'world:playerRelocated',
   'world:requestJump',
@@ -253,10 +255,11 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
 //   entity:killed — worker->main kill-fact replay (simLaneMain emitEarlyKillFact); never a main intent; the bus.emit fallback at simLaneMain.js:1074 is not under suppressedForwardTypes and would echo every kill back into the worker
 //   render:canvas-replaced — main-side DOM surface handoff carries canvas nodes and must stay outside the worker lane
 //   game:started — lifecycle receipt — worker emits its own once post-boot (pendingGameStarted consumed at the first flight-mode apply); forwarding a main emit would double-fire sim subscribers
-//   ui:restockBombRack — dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship
-//   ui:endgameConfirm — dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship
-//   ui:endingArchiveOpen — dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship
-//   ui:heliosBay7Scan — dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship
+//   barkDirector:voice — shared bark receipt observed by the worker
+//   comms:popup — shared comms presentation receipt
+//   news:headline — market news republishes headlines from the simulation
+//   uniqueWreck:rumorHeard — both traffic and the station bar publish wreck rumor receipts
+//   voice:say — shared voice presentation request, distinct from player dismissal
 
 // Types covered by bespoke payload adapters rather than the generic
 // canonicalClone+entityRef-flatten pass.
@@ -320,9 +323,16 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'station:marketTradeIntentRetired',
   'station:marketTradeReceiptRecovered',
   'station:navigate',
+  'storage:health',
+  'survivalArena:stormPresented',
   'swarm:announce',
   'swarm:bossMove',
   'swarm:scoreboardToggle',
+  'swarm:teachRetired',
+  'touch:disabled',
+  'touch:enabled',
+  'touch:guide',
+  'touch:uiAction',
   'ui:bulkHaulTag',
   'ui:bulkHaulTagCleared',
   'ui:cancel',
@@ -335,7 +345,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:contextWheelToggle',
   'ui:cycleComponent',
   'ui:endgameConfirm',
-  'ui:endingArchiveOpen',
   'ui:entityDrawer',
   'ui:globalFind',
   'ui:heliosBay7Scan',
@@ -358,10 +367,8 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'uniqueWreck:rumorHeard',
   'vent',
   'voice:clear',
-  'voice:dismiss',
   'voice:say',
-  'warrant:acceptPayment',
   'watch:changed',
 ]);
 
-// provenance: census=199 dynamic=44 legacy=24 excluded=8 total=238 knownUnforwarded=91
+// provenance: census=239 dynamic=43 legacy=19 excluded=9 total=240 knownUnforwarded=95

@@ -1,12 +1,10 @@
 // S1 Phase-B stage 9 — event-surface census.
 //
-// Computes the sim-bus event boundary the same way stage-5 drew the write
-// census: worker import membership is the default, refined by the actual
-// presentation registry's factories and manifest capabilities. Importing a
-// node-safe prompt factory in the worker does not make its UI callbacks sim.
+// The production worker bus decides which events have sim listeners. Source
+// scanning locates emitters, including presentation factories in shared files.
 //
 // Emits a table (JSON + markdown) classifying every literal-string event type:
-//   subscribers : files with bus.on/bus.once('type') inside the worker set
+//   simSubscribers: registered worker handlers after system initialization
 //   mainEmitters: files OUTSIDE the worker set with bus.emit/bus.queue('type')
 //   simEmitters : files inside the worker set with bus.emit/bus.queue('type')
 //
@@ -28,6 +26,34 @@ const isCLI = process.argv[1] && import.meta.url === pathToFileURL(resolve(proce
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const ENTRY = resolve(ROOT, 'src/runtime/laneSimulationService.js');
+
+async function readWorkerSubscriptions() {
+  const { createSimHost } = await import('./simWorkerHost.mjs');
+  const lane = createSimHost();
+  try {
+    // Match buildSimInitPayload: bridgeAll captures emits directly. The
+    // selective bridge would itself register listeners for outbound receipts.
+    await lane.init({
+      profile: 'production', seed: 47, bridgeAll: true,
+      scenarioContract: JSON.parse(readFileSync(resolve(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8')),
+    });
+    const listeners = lane.host.bus._listeners;
+    if (!listeners?.size) throw new Error('Production worker bus has no registered listeners');
+    // Copy names, not callbacks or their closed-over simulation state.
+    return new Map(Array.from(listeners, ([type, handlers]) =>
+      [type, Array.from(handlers, fn => fn.name || '(anonymous)').sort()]));
+  } finally {
+    lane.shutdown();
+  }
+}
+
+// Keep a failed boot diagnosable in the JSON census. Never publish a
+// regex-only forward set or let the guard pass against one.
+export const workerSubscriptions = await readWorkerSubscriptions().catch(error => {
+  console.error('Worker subscription discovery failed. Falling back to source diagnostics only.', error);
+  if (isCLI) process.exitCode = 1;
+  return null;
+});
 
 function visit(node, fn) {
   if (!node || typeof node !== 'object') return;
@@ -348,7 +374,7 @@ function classifyArg(arg) {
   return resolveExprArg(a);
 }
 
-function scanFile(file) {
+function scanFile(file, scanSubscriptions) {
   const src = srcOf(file);
   const hits = [];
   const pushArgHits = (recv, verb, argSrc, line, offset) => {
@@ -362,14 +388,14 @@ function scanFile(file) {
   while ((m = CALL_RE.exec(src))) {
     const recv = m[1];
     const verb = m[2];
+    if (!scanSubscriptions && (verb === 'on' || verb === 'once')) continue;
     const line = src.slice(0, m.index).split('\n').length;
     pushArgHits(recv, verb, m[3], line, m.index);
   }
   // `X._listen('type' | IDENT.PROP, fn)` — the per-system bus.on wrapper.
   LISTEN_DEF_RE.lastIndex = 0;
-  const defMatch = LISTEN_DEF_RE.exec(src);
-  const listenIsBus = !defMatch || /\bbus\b/.test(src.slice(defMatch.index, defMatch.index + 320));
-  if (listenIsBus) {
+  const defMatch = scanSubscriptions && LISTEN_DEF_RE.exec(src);
+  if (scanSubscriptions && (!defMatch || /\bbus\b/.test(src.slice(defMatch.index, defMatch.index + 320)))) {
     LISTEN_RE.lastIndex = 0;
     while ((m = LISTEN_RE.exec(src))) {
       const line = src.slice(0, m.index).split('\n').length;
@@ -383,6 +409,7 @@ function scanFile(file) {
   ALIAS_RE.lastIndex = 0;
   while ((m = ALIAS_RE.exec(src))) {
     const verb = m[1] || m[2];
+    if (!scanSubscriptions && (verb === 'on' || verb === 'once')) continue;
     const window = src.slice(m.index, m.index + 320);
     if (/\bbus\b/.test(window)) aliases.add(verb);
   }
@@ -406,13 +433,13 @@ const workerRel = new Set([...workerSet].map((p) => relative(ROOT, p).replace(/\
 // The browser worker entry + the lane twin are main-side transport, not sim.
 workerRel.delete('src/core/wholeSimBrowserWorker.js');
 
-const types = new Map(); // type -> {subscribers:Set, mainEmitters:Set, simEmitters:Set}
+const types = new Map();
 const dynamicSites = [];
 const nonBusOn = new Map(); // suspicious .on receivers for eyeball review
 
 function typeRec(t) {
   let r = types.get(t);
-  if (!r) { r = { subscribers: new Set(), mainSubscribers: new Set(), mainEmitters: new Set(), simEmitters: new Set() }; types.set(t, r); }
+  if (!r) { r = { fallbackSubscribers: new Set(), mainSubscribers: new Set(), mainEmitters: new Set(), simEmitters: new Set() }; types.set(t, r); }
   return r;
 }
 
@@ -422,9 +449,8 @@ function typeRec(t) {
 const PRESENTATION_RE = /^(src\/(ui|render|audio|presentation)\/|src\/main\.js$)/;
 const isPresentationPath = (rel) => PRESENTATION_RE.test(rel);
 
-// Harness code: drives its own in-process sim on its own bus — emits never
-// touch the lane boundary. src/testing/** holds dev harnesses (balance harnesses live in scripts/lib/balance).
-const HARNESS_RE = /^src\/testing\//;
+// Dev harnesses and the worker's throwaway warm-up fight run on private buses.
+const HARNESS_RE = /^src\/(?:testing\/|sim\/runtime\/simRehearsal\.js$)/;
 const isHarnessPath = (rel) => HARNESS_RE.test(rel);
 
 const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runtime/presentationRegistry.js'));
@@ -432,9 +458,12 @@ const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runti
 const SRC = resolve(ROOT, 'src');
 for (const file of walk(SRC)) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');
-  for (const hit of scanFile(file)) {
-    const inPresentationFactory = presentationRanges.get(file)?.some(([start, end]) => start <= hit.offset && hit.offset < end);
-    const inWorker = workerRel.has(rel) && !isPresentationPath(rel) && !inPresentationFactory;
+  if (isHarnessPath(rel)) continue;
+  const workerModule = workerRel.has(rel) && !isPresentationPath(rel);
+  const ranges = presentationRanges.get(file);
+  for (const hit of scanFile(file, !workerSubscriptions || !workerModule || !!ranges)) {
+    const inWorker = workerModule && !ranges?.some(([start, end]) => start <= hit.offset && hit.offset < end);
+    if (workerSubscriptions && inWorker && (hit.verb === 'on' || hit.verb === 'once')) continue;
     const busish = busReceiver(hit.recv)
       // `X._listen('type', fn)` hits carry recv '<X>._listen' — the per-system
       // bus.on wrapper verified by scanFile's LISTEN_DEF_RE check.
@@ -442,11 +471,9 @@ for (const file of walk(SRC)) {
     if (hit.kind === 'literal') {
       if (hit.verb === 'on' || hit.verb === 'once') {
         if (hit.recv.startsWith('alias:') || busish) {
-          if (isHarnessPath(rel)) continue;
-          (inWorker ? typeRec(hit.type).subscribers : typeRec(hit.type).mainSubscribers).add(rel);
+          (inWorker ? typeRec(hit.type).fallbackSubscribers : typeRec(hit.type).mainSubscribers).add(rel);
         } else if (!nonBusOn.has(hit.recv)) nonBusOn.set(hit.recv, `${rel}:${hit.line}`);
       } else { // emit | queue
-        if (isHarnessPath(rel)) continue;
         const rec = typeRec(hit.type);
         if (inWorker) rec.simEmitters.add(rel);
         else rec.mainEmitters.add(rel);
@@ -455,31 +482,6 @@ for (const file of walk(SRC)) {
       dynamicSites.push({ file: rel, line: hit.line, recv: hit.recv, verb: hit.verb, arg: hit.type, side: inWorker ? 'sim' : 'main' });
     }
   }
-}
-
-// ---- output ----------------------------------------------------------------
-export const rows = [];
-for (const [t, r] of types) {
-  rows.push({
-    type: t,
-    simSubscribers: [...r.subscribers].sort(),
-    mainSubscribers: [...r.mainSubscribers].sort(),
-    mainEmitters: [...r.mainEmitters].sort(),
-    simEmitters: [...r.simEmitters].sort(),
-    needsForward: r.subscribers.size > 0 && r.mainEmitters.size > 0,
-  });
-}
-rows.sort((a, b) => a.type.localeCompare(b.type));
-
-const out = {
-  generatedAt: new Date().toISOString(),
-  workerModuleCount: workerRel.size,
-  rows,
-  dynamicSites: dynamicSites.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line),
-  nonBusOnReceivers: [...nonBusOn.entries()].sort(),
-};
-if (isCLI && !process.argv.includes('--forward-set') && !process.argv.includes('--markdown')) {
-  console.log(JSON.stringify(out, null, 1));
 }
 
 // ============================================================================
@@ -492,8 +494,8 @@ if (isCLI && !process.argv.includes('--forward-set') && !process.argv.includes('
 
 // Dynamic-type call sites the literal scan cannot bind, resolved by hand at
 // stage 9. Each entry: the resolved event type, where the emit comes from, and
-// why a literal scan missed it. Sim-side subscription was verified at the same
-// sites the literal census lists.
+// why a literal scan missed it. Subscription discovery is the same for these
+// emitters as it is for literal calls.
 const DYNAMIC_FORWARD = [
   { type: 'feat:earned', emitters: ['src/systems/achievements.js'], note: 'main achievement ledger emits via MASTERY_FEAT_EARNED_EVENT; sim swarmJuice presents the stamp' },
   { type: 'achievement:unlocked', emitters: ['src/systems/achievements.js'], note: 'main achievement ledger emits via ACHIEVEMENT_UNLOCKED_EVENT; sim chronicler subscribes through FACT_EVENTS' },
@@ -538,7 +540,6 @@ const DYNAMIC_FORWARD = [
   // Sim subscribers: onboarding.js + ships.js (literal bus.on).
   { type: 'ui:buyModule', emitters: ['src/ui/station/screens/shipworks.js'], note: 'emitFitIntent helper emit (shipworks fit intents)' },
   { type: 'ui:fitModule', emitters: ['src/ui/station/screens/shipworks.js'], note: 'emitFitIntent helper emit (shipworks fit intents)' },
-  { type: 'voice:cancel', emitters: ['src/ui/survivalHud.js'], note: 'Swarm HUD retraction; voiceArbiter is lane-sim-owned (nodeSafe, phase sim) though the census reads it as main' },
 ];
 
 // Stage-8's hand-maintained forward set carried these on purpose: replayed
@@ -548,9 +549,8 @@ const DYNAMIC_FORWARD = [
 const LEGACY_FORWARD = [
   // Preserve these existing public bridge contracts while current literal scanning
   // does not rediscover their dynamic or symmetric call sites. No new actions.
-  // CARGO-BUILD-1: sim-side subs live behind cargo.js's `subscribe(binding, 'type', fn)`
-  // helper, so the literal scan misses the HUD stack actions and Shipworks hold transfers.
-  'cargo:jettisonStack', 'cargo:mergeStacks', 'cargo:moveStack', 'cargo:sortBag', 'cargo:splitStack', 'ui:transferParkedCargo',
+  // twoShipsOneMistakeRuntime.watchFilm subscribes only during the encounter.
+  'toast',
   'encounter:resolved', 'industrialDisasters:command',
   'industrialDisasters:presentationReady', 'industrialDisasters:requirePresentation',
   'ledger:evidenceLinked', 'race:restart', 'rigWorkshop:choose',
@@ -586,19 +586,40 @@ const FORWARD_EXCLUDE = {
   'entity:killed': 'worker->main kill-fact replay (simLaneMain emitEarlyKillFact); never a main intent; the bus.emit fallback at simLaneMain.js:1074 is not under suppressedForwardTypes and would echo every kill back into the worker',
   'render:canvas-replaced': 'main-side DOM surface handoff carries canvas nodes and must stay outside the worker lane',
   'game:started': 'lifecycle receipt — worker emits its own once post-boot (pendingGameStarted consumed at the first flight-mode apply); forwarding a main emit would double-fire sim subscribers',
-  // Dead subscriptions verified stage-9 remediation: sim-side `bus.on` subs
-  // exist but NOTHING emits these types anywhere in src/. needsForward already
-  // fails (mainEmitters is empty), so these rows never forward — they are
-  // listed so the generated surface documents them as reviewed dead ends, not
-  // census gaps.
-  'ui:restockBombRack': 'dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship',
-  'ui:endgameConfirm': 'dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship',
-  'ui:endingArchiveOpen': 'dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship',
-  'ui:heliosBay7Scan': 'dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship',
+  // The worker also produces these presentation and rumor receipts. Finding
+  // observers of those facts on the worker does not make them new intents.
+  'barkDirector:voice': 'shared bark receipt observed by the worker',
+  'comms:popup': 'shared comms presentation receipt',
+  'news:headline': 'market news republishes headlines from the simulation',
+  'uniqueWreck:rumorHeard': 'both traffic and the station bar publish wreck rumor receipts',
+  'voice:say': 'shared voice presentation request, distinct from player dismissal',
 };
 
-// Existing committed main-only contracts, retained without enabling forwarding.
-const COMPAT_KNOWN_UNFORWARDED = ['comms:log', 'encounter:choiceOffered'];
+// A previously dormant subscription (e.g. the Ending Archive) can acquire
+// a real page emitter. Retain diagnostics without vetoing that new route.
+const COMPAT_KNOWN_UNFORWARDED = [
+  'comms:log', 'encounter:choiceOffered', 'ui:restockBombRack', 'ui:endgameConfirm', 'ui:heliosBay7Scan',
+];
+
+// Include registered types even when all their emitters use dynamic dispatch.
+if (workerSubscriptions) for (const type of workerSubscriptions.keys()) typeRec(type);
+for (const { type, emitters } of DYNAMIC_FORWARD) {
+  for (const file of emitters) typeRec(type).mainEmitters.add(file);
+}
+
+export const rows = [];
+for (const [type, r] of types) {
+  const simSubscribers = workerSubscriptions?.get(type) ?? [...r.fallbackSubscribers].sort();
+  rows.push({
+    type, simSubscribers,
+    mainSubscribers: [...r.mainSubscribers].sort(),
+    mainEmitters: [...r.mainEmitters].sort(),
+    simEmitters: [...r.simEmitters].sort(),
+    needsForward: simSubscribers.length > 0 && r.mainEmitters.size > 0,
+  });
+}
+rows.sort((a, b) => a.type.localeCompare(b.type));
+const sharedEmissions = rows.filter(r => r.mainEmitters.length && r.simEmitters.length);
 
 export function computeForwardSet() {
   const censusTypes = new Set();
@@ -610,16 +631,14 @@ export function computeForwardSet() {
   for (const t of excluded) all.delete(t);
   // KNOWN_UNFORWARDED — every type the census can prove does not need the lane:
   // main-emitted types with zero sim-side subscribers (main-only by
-  // construction) plus everything FORWARD_EXCLUDE documents (excluded
-  // lifecycle receipts and verified dead subscriptions). The lane-forward shim
+  // construction) plus reviewed receipts and dormant contracts. The lane-forward shim
   // counts emits absent from BOTH sets as genuinely uncovered — stage-9's
   // `unforwardedEmitCount === 0` gate then fails loudly when a new emit type
   // escapes the census instead of dead-ending silently.
-  const knownUnforwarded = new Set([...excluded, ...COMPAT_KNOWN_UNFORWARDED]);
+  const knownUnforwarded = new Set([...excluded, ...COMPAT_KNOWN_UNFORWARDED.filter(t => !all.has(t))]);
   // game:started stays OUT: on the worker lane any main-side emit of it is the
   // stage-9 double-fire bug class — the LANE-FWD gate must count it loudly,
-  // not file it under "known". Dead-subscription excludes (ui:restockBombRack
-  // et al.) stay in: an emit of those is reviewed dead-end traffic.
+  // not file it under "known".
   knownUnforwarded.delete('game:started');
   for (const r of rows) {
     if (r.mainEmitters.length > 0 && r.simSubscribers.length === 0 && !all.has(r.type)) knownUnforwarded.add(r.type);
@@ -676,9 +695,10 @@ function emitMarkdown(path) {
   L.push('');
   L.push('Generated by `node scripts/lib/eventSurfaceCensus.mjs --markdown`. Do not hand-edit.');
   L.push('');
-  L.push('Sim side defaults to the import closure of `src/runtime/laneSimulationService.js`, excluding');
+  L.push('Sim subscribers are handler names on the initialized production worker bus.');
+  L.push('Sim emitters default to the import closure of `src/runtime/laneSimulationService.js`, excluding');
   L.push('presentation paths (`src/ui/`, `src/render/`, `src/audio/`, `src/presentation/`,');
-  L.push('`src/main.js`) and harness paths (`src/testing/**`). Registered presentation factories');
+  L.push('`src/main.js`) and private harnesses (tests and warm-up). Registered presentation factories');
   L.push('are main-side according to the current manifest capability, even when node-safe.');
   L.push('Local event-parameter helpers are resolved by lexical binding. Main side = everything else.');
   L.push('');
@@ -724,7 +744,7 @@ function emitMarkdown(path) {
   L.push('| event type | main emitters | reason |');
   L.push('|---|---|---|');
   for (const r of rows) {
-    if (r.needsForward || r.mainEmitters.length === 0 || r.simSubscribers.length > 0) continue;
+    if (all.has(r.type) || r.mainEmitters.length === 0 || r.simSubscribers.length > 0) continue;
     L.push(`| \`${r.type}\` | ${r.mainEmitters.map((f) => `\`${f}\``).join('<br>')} | no sim-side subscribers |`);
   }
   L.push('');
@@ -734,7 +754,7 @@ function emitMarkdown(path) {
   L.push('adapters:');
   L.push('');
   for (const r of rows) {
-    if (r.simEmitters.size === 0 || r.mainSubscribers.size === 0) continue;
+    if (r.simEmitters.length === 0 || r.mainSubscribers.length === 0) continue;
     L.push(`- \`${r.type}\``);
   }
   L.push('');
@@ -752,5 +772,20 @@ function emitMarkdown(path) {
 
 const fwdFlag = process.argv.indexOf('--forward-set');
 const mdFlag = process.argv.indexOf('--markdown');
-if (isCLI && fwdFlag !== -1) emitForwardSetModule(resolve(ROOT, process.argv[fwdFlag + 1] || 'src/core/mainToSimEventSurface.js'));
-if (isCLI && mdFlag !== -1) emitMarkdown(resolve(ROOT, process.argv[mdFlag + 1] || 'design/perf/S1-EVENT-SURFACE.md'));
+if (isCLI && (fwdFlag !== -1 || mdFlag !== -1) && workerSubscriptions) {
+  const { all } = computeForwardSet();
+  console.log('Types emitted by both page and simulation (main → worker disposition):');
+  for (const { type } of sharedEmissions) console.log(`  ${type} [${all.has(type) ? 'forward' : 'skip'}]`);
+  if (fwdFlag !== -1) emitForwardSetModule(resolve(ROOT, process.argv[fwdFlag + 1] || 'src/core/mainToSimEventSurface.js'));
+  if (mdFlag !== -1) emitMarkdown(resolve(ROOT, process.argv[mdFlag + 1] || 'design/perf/S1-EVENT-SURFACE.md'));
+} else if (isCLI) {
+  console.log(JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    workerModuleCount: workerRel.size,
+    subscriptionSource: workerSubscriptions ? 'production worker' : 'regex fallback',
+    sharedEmissions: sharedEmissions.map(r => r.type),
+    rows,
+    dynamicSites: dynamicSites.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line),
+    nonBusOnReceivers: [...nonBusOn.entries()].sort(),
+  }, null, 1));
+}
