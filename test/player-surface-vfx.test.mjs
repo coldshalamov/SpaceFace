@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CONTACT_MARK_KINDS, HullScorchPool } from '../src/render/weapons/contactMarks.js';
+import { CONTACT_MARK_KINDS, HULL_SCORCH_CAPACITY, HullScorchPool } from '../src/render/weapons/contactMarks.js';
 import { planPlayerSurfaceSplash, surfaceResponseKind, PLAYER_SPLASH_QUALITY } from '../src/render/weapons/playerSurfaceSplash.js';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 
@@ -34,11 +34,11 @@ test('impact verbs select different materials without recoloring identical mecha
   assert.notEqual(surfaceResponseKind('disruptor'),surfaceResponseKind('concussion-slug'));
 });
 
-test('curved receiver marks share original 32-slot batch and do not create lights or simulations', () => {
+test('curved receiver marks share the one hull-mark batch and do not create lights or simulations', () => {
   const scene = new THREE.Scene(), pool = new HullScorchPool(scene);
   try {
     assert.equal(scene.children.length,1,'no new pass or scene hierarchy');
-    assert.equal(pool.capacity,32);
+    assert.equal(pool.capacity,HULL_SCORCH_CAPACITY,'the one hull-mark batch, not a second pass');
     assert.equal(pool.geometry.getAttribute('position').count,36,'5x5 curved patch');
     assert.ok(pool.geometry.getAttribute('aSurface'));
     assert.equal(pool.mesh.count,0);

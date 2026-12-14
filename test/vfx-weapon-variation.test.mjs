@@ -5,7 +5,7 @@ import { EnergyBoltPool } from '../src/render/weapons/energyBoltPool.js';
 import { WeaponRibbonPool, RIBBON_PROFILE } from '../src/render/weapons/ribbonPool.js';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { collectStatusAttachedVictims, planStatusAttachedEmit } from '../src/render/statusAttachedVfx.js';
-import { HullScorchPool } from '../src/render/weapons/contactMarks.js';
+import { ENEMY_HULL_SCORCH_MIN_LIFE_S, HullScorchPool } from '../src/render/weapons/contactMarks.js';
 
 function bolt(entityId, x) {
   return {
@@ -15,11 +15,13 @@ function bolt(entityId, x) {
   };
 }
 
-test('hull contact texture identity survives target motion, origin rebase, and packed slot changes', () => {
+test('hull contact texture identity survives pose motion, origin rebase, packed slot changes and the enemy scar floor', () => {
   const pool = new HullScorchPool(null, { capacity: 3 });
   try {
-    const first = pool.spawn({ targetId: 81, localX: 1, localZ: 3, life: 0.6 });
+    const first = pool.spawn({ localX: 1, localZ: 3, life: 0.6 });
     const retained = pool.spawn({ targetId: 82, localX: 2, localZ: 5, life: 2 });
+    assert.equal(pool.slots[retained].life, ENEMY_HULL_SCORCH_MIN_LIFE_S,
+      'an enemy hull scar keeps the 24 s readable floor');
     const seed = pool.slots[retained].seed;
     assert.notEqual(seed, pool.slots[first].seed);
     const pose = { x: 12, y: 0, z: 50, nx: 0, ny: 1, nz: 0 };

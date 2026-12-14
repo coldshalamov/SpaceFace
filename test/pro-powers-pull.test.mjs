@@ -7,6 +7,7 @@ import { PULL_LOOK, pullLensOffsetPx } from '../src/render/vfx/kit/powerPull.js'
 import { DistortionField } from '../src/render/weapons/distortionField.js';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
+import { PACKED_HDR_MODE, packedHdrTargetOptions } from '../src/render/post/postPresentation.js';
 
 function fixture(count = 1) {
   const scene = new THREE.Scene(), lights = new Map();
@@ -88,8 +89,11 @@ test('P4: existing post hook samples scene colour and existing cook warms the re
   const bloom=readFileSync(new URL('../src/render/post/spaceRenderGraph.js',import.meta.url),'utf8');
   const graph=readFileSync(new URL('../src/render/post/spaceRenderGraph.js',import.meta.url),'utf8');
   const cook=readFileSync(new URL('../src/render/vfx.js',import.meta.url),'utf8');
-  assert.match(bloom,/attachDistortionProducers/);assert.match(bloom,/sceneUv \+ distortion.xy/);
-  assert.match(bloom,/distortionRtOpts = \{\s+type: THREE.HalfFloatType/);
+  assert.match(bloom,/attachDistortionProducers/);
+  assert.match(bloom,/uv = clamp\(uv \+ distortion\.xy \* step\(1e-5, distortion\.z\)/,'signed distortion envelope bends the composite sample');
+  assert.match(bloom,/sampleSpaceIllustratedScene\(tScene, uv\)/,'the bent uv samples the scene colour');
+  assert.equal(packedHdrTargetOptions(PACKED_HDR_MODE.OFF, false).type,THREE.HalfFloatType,
+    'the distortion target is RGBA16F through the shared HDR target options');
   assert.match(graph,/distortionTarget = hdrTarget/);
   assert.match(cook,/const weaponDistortion = new DistortionField/);
   assert.match(cook,/group.add\(weaponDistortion.mesh\)/);

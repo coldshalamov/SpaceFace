@@ -1164,9 +1164,32 @@ test('active field-device geometry publishes each visible instance prefix', () =
   coordinator.disarm(epoch);
   assert.equal(batch.owner.diagnostics.requestedUploadBytes, 0);
 
+  // The sheet recipe is authored in the live presenter, not here. Present one field on a fresh
+  // owner, count the descriptors that producer submits, then require the three-field batch to
+  // hold exactly three complete copies: none dropped, none doubled by the batch owner.
+  const authoredFor = (fields) => {
+    const probeScene = new THREE.Scene();
+    const probe = Object.create(vfx);
+    probe._scene = probeScene;
+    probe._t = 2;
+    probe.state = { simTime: 2, settings: { video: {}, accessibility: {} }, fields: { active: fields } };
+    probe._initFieldGeometry();
+    const probeBatch = probe._fieldGeom.batch;
+    const submit = probeBatch.add.bind(probeBatch);
+    let added = 0;
+    probeBatch.add = (descriptor) => { added += 1; return submit(descriptor); };
+    probe._updateFieldGeometry(1 / 60);
+    probeBatch.add = submit;
+    assert.equal(probeBatch.count, added, 'the live sheet recipe submits every authored surface');
+    probeBatch.dispose();
+    return added;
+  };
+  const oneField = authoredFor([fixture.state.fields.active[0]]);
+  assert.ok(oneField > 0, 'one active sheet authors a surface recipe');
+
   fixture._updateFieldGeometry(1 / 60);
-  assert.equal(batch.count, 54, 'three active fields publish their full surface recipe');
-  assert.equal(batch.mesh.count, 54);
+  assert.equal(batch.count, oneField * 3, 'three active fields publish three complete surface recipes');
+  assert.equal(batch.mesh.count, batch.count);
 
   // The first processing-eligible traversal force-publishes each complete initialized attribute.
   epoch = coordinator.arm();
@@ -1207,9 +1230,14 @@ test('active field-device geometry publishes each visible instance prefix', () =
   }
   coordinator.disarm(epoch);
   const movedBytes = batch.owner.diagnostics.requestedUploadBytes - requestedBefore;
-  assert.equal(movedBytes, 2 * batch.count * 4 * Float32Array.BYTES_PER_ELEMENT);
-  assert.ok(movedBytes / fullBytes < 0.06,
-    'one moved field set requests more than 94% fewer geometry bytes than the allocated buffers');
+  // The contract is the visible prefix, not a fixed saving against the allocation: the share of
+  // the 224-slot buffers a moved field set costs grows with how many fields are live, so pin the
+  // exact accounting and that it stays inside the live prefix rather than the full allocation.
+  assert.equal(movedBytes, 2 * batch.count * 4 * Float32Array.BYTES_PER_ELEMENT,
+    'one moved field set uploads only the two live position prefixes');
+  assert.ok(batch.count < batch.capacity
+    && movedBytes < 2 * batch.capacity * 4 * Float32Array.BYTES_PER_ELEMENT,
+  'a moved field set never republishes the unreserved 224-slot position allocation');
 
   // Animating a stationary surface advances the shader clock without re-uploading descriptors.
   fixture.state.simTime += 1 / 60;

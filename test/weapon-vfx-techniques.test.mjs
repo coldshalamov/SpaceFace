@@ -129,15 +129,16 @@ test('distortion is a graph pass and stays off when nothing is live', () => {
   graph.dispose();
 });
 
-test('weapon depth binding follows the active graph route rather than a retained graph object', () => {
+test('weapon depth binding follows the live graph owner, not a removed settings switch', () => {
   const graph = { depthTexture: new THREE.Texture() };
-  const state = { settings: { video: { renderGraph: true } }, render: { renderGraph: graph } };
-  assert.equal(activeWeaponRenderGraph(state), graph);
+  const state = { settings: { video: { renderGraph: false } }, render: { renderGraph: graph } };
+  assert.equal(activeWeaponRenderGraph(state), graph,
+    'the live graph is the one owner of the route, whatever the retired settings switch says');
   assert.equal(weaponPresenterDepthTexture(graph), null,
     'the scene-target depth attachment must not feed back into its own bolt draw');
-  state.settings.video.renderGraph = false;
-  assert.equal(activeWeaponRenderGraph(state), null,
-    'switching to bloom/native must clear stale graph depth from weapon presentation');
+  state.settings.video.renderGraph = true;
+  assert.equal(activeWeaponRenderGraph(state), graph,
+    'toggling the removed switch cannot clear or re-route the live graph depth');
 });
 
 test('pulse chase-camera evidence: dash, barrel flipbook, and contact survive bloom-off', () => {

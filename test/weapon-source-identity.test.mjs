@@ -390,8 +390,13 @@ test('a sustained beam loads into a restrained work face at its authoritative co
     assert.match(source, /sfContactBand = smoothstep\(0\.\d+, 0\.\d+, vSfBeam\.x\)/,
       'beam must carry a bounded contact band');
     assert.match(source, /sfWorkFace/, 'beam contact must have animated internal work structure');
-    assert.match(source, /sfMuzzle = smoothstep\(0\.\d+, 0\.0, vSfBeam\.x\)/,
-      'the aperture still has a distinct source lip');
+    // The aperture (uv.x = 0) keeps a distinct source lip: a bounded muzzle term that is full
+    // strength at the origin and dies inside the first quarter of the beam, either smoothstep spelling.
+    const muzzle = source.match(
+      /sfMuzzle\s*=\s*(?:1\.0\s*-\s*smoothstep\(\s*0\.0\s*,\s*(0\.\d+)\s*,\s*vSfBeam\.x\s*\)|smoothstep\(\s*(0\.\d+)\s*,\s*0\.0\s*,\s*vSfBeam\.x\s*\))/,
+    );
+    assert.ok(muzzle, 'the aperture still has a distinct source lip');
+    assert.ok(Number(muzzle[1] ?? muzzle[2]) <= 0.25, 'the aperture still has a distinct source lip');
     assert.match(source, /sfCooling/, 'beam must expose a cooling phase after release');
     // Travelling packets ride world distance, so a moving target cannot stretch them.
     assert.match(source, /sin\(vSfAxial \* [\d.]+ - uSfTime \* [\d.]+\)/);
