@@ -3,7 +3,8 @@
 //      AFTERMATH / FIELD RESPONSE card never mounts inside a live Swarm round.
 //      Adventure is unchanged.
 //   2. swarm:bossHp is the boss bar's one truth — pooled hull across every champion
-//      body, and a census change (alive/total) emits even at an unchanged fraction.
+//      body against a fixed maximum, and a census change (alive/total) emits even at an
+//      unchanged fraction.
 //      The freeze the receipt caught had a second half: survivalResults stamped an
 //      unknown top-level `run.recentKillerLabels`, validateRunState rejected the run
 //      envelope, and every liveSwarmRun consumer (swarmJuice included) went deaf
@@ -152,7 +153,7 @@ function advance(h, ticks = 1) {
   }
 }
 
-test('a five-ace wing publishes pooled hull and the census on every change', () => {
+test('a five-ace wing publishes pooled hull against a fixed maximum and the census on every change', () => {
   const h = bootJuice(10);
   h.state.run.phase = 'wave_intro';
   h.bus.emit('run:wavePlanned', { wave: 10, plan: {} });
@@ -169,8 +170,8 @@ test('a five-ace wing publishes pooled hull and the census on every change', () 
   assert.equal(hps.at(-1).total, 5);
   assert.ok(Math.abs(hps.at(-1).frac - 1) < 0.001, 'full wing, full bar');
 
-  // Kill a full-health ace: the pooled fraction re-norms to an identical 1.0, so the
-  // OLD emit gate dropped this frame while the card's 5/5 → 4/5 should have moved.
+  // Kill a full-health ace: its 200 hull leaves the current total but stays in the fixed
+  // maximum (5 × 200), so the bar drops to 80% and the census moves to 4/5.
   const before = hps.length;
   wing[4].alive = false;
   h.bus.emit('entity:killed', {
@@ -182,16 +183,17 @@ test('a five-ace wing publishes pooled hull and the census on every change', () 
   assert.ok(hps.length > before, 'a census change emits even at an unchanged fraction');
   assert.equal(hps.at(-1).alive, 4);
   assert.equal(hps.at(-1).total, 5);
-  assert.ok(Math.abs(hps.at(-1).frac - 1) < 0.001, 'the survivors are still at full hull');
+  assert.ok(Math.abs(hps.at(-1).frac - 0.8) < 0.001,
+    `the fixed maximum keeps the dead ace's hull (${hps.at(-1).frac})`);
 
-  // Damage two bodies: pooled hull drops, the census holds.
+  // Damage two bodies: pooled hull drops, the census holds, dead ace still counts as 0.
   wing[0].hull = 100;
   wing[1].hull = 150;
   advance(h);
   hps = bossHpEmissions(h);
   assert.equal(hps.at(-1).alive, 4);
-  assert.ok(Math.abs(hps.at(-1).frac - ((100 + 150 + 200 + 200) / 800)) < 0.001,
-    `pooled over the living (${hps.at(-1).frac})`);
+  assert.ok(Math.abs(hps.at(-1).frac - ((100 + 150 + 200 + 200) / 1000)) < 0.001,
+    `pooled against the fixed arrival maximum (${hps.at(-1).frac})`);
 
   // A champion felled between sweeps still counts toward the census — its entity ref
   // stays in the ledger even after the world reaps it.

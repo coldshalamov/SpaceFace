@@ -1097,7 +1097,13 @@ export const survivalHud = {
       const bridgeMatches = !entityBoss
         || (liveName && bridgeBoss?.name === liveName && bridgeBoss.alive === entityBoss.count);
       const matchingBridge = bridgeMatches ? bridgeBoss : null;
-      const fracRaw = Number.isFinite(entityBoss?.pct) ? entityBoss.pct : matchingBridge?.frac;
+      // A shared-bar boss (the Corsair Wing et al.) gets its fixed-maximum fraction from
+      // the sim's one boss census: the entity bag cannot remember a dead member's full hull
+      // after the corpse is removed. A single hull still reads its live entity directly.
+      const sharedBar = matchingBridge && matchingBridge.total > 1
+        && Number.isFinite(matchingBridge.frac);
+      const fracRaw = sharedBar ? matchingBridge.frac
+        : Number.isFinite(entityBoss?.pct) ? entityBoss.pct : matchingBridge?.frac;
       const frac = Number.isFinite(fracRaw) ? Math.max(0, Math.min(1, fracRaw)) : 1;
       const move = swarmChainBridge.bossMove
         && (!swarmChainBridge.bossMoveUntil || simTime < swarmChainBridge.bossMoveUntil)

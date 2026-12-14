@@ -1228,7 +1228,11 @@ export const swarmJuice = {
 
   _addBossBody(entity) {
     if (!entity || this._boss.has(entity)) return;
-    this._boss.set(entity, { dead: entity.alive === false });
+    // The bar's maximum is fixed when the boss arrives: remember each member's full hull
+    // once, so a dead member keeps its share of the denominator while counting 0 health.
+    const hullMax = Number.isFinite(entity.hullMax) ? entity.hullMax
+      : (entity.data && Number.isFinite(entity.data.hullMax) ? entity.data.hullMax : 0);
+    this._boss.set(entity, { dead: entity.alive === false, hullMax: Math.max(0, hullMax) });
     if (entity.alive !== false) this._bossAlive += 1;
   },
 
@@ -1254,10 +1258,12 @@ export const swarmJuice = {
     let alive = 0;
     for (const [entity, row] of this._boss) {
       if (entity.alive === false) row.dead = true;
+      // Every member's full hull stays in the fixed maximum for the whole fight; a dead
+      // member counts 0 toward the current total, so the bar only ever goes down.
+      hullMax += row.hullMax;
       if (row.dead) continue;
       alive += 1;
       hull += Math.max(0, Number(entity.hull) || 0);
-      hullMax += Math.max(0, Number(entity.hullMax) || 0);
     }
     this._bossAlive = alive;
     let frac = hullMax > 0 ? Math.max(0, Math.min(1, hull / hullMax)) : (this._boss.size ? 0 : -1);

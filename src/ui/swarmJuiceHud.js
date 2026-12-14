@@ -741,9 +741,10 @@ export const swarmJuiceHud = {
       const instruction = move ? this._bossInstruction : '';
       this._text(dom.bossInstruction, instruction);
       setHidden(dom.bossInstruction, !instruction);
-      setScaleX(dom.bossFill, this._bossHp.frac);
-      setScaleX(dom.bossBurn, this._bossHp.frac);
-      const pctText = `${Math.round(Math.max(0, Math.min(1, this._bossHp.frac)) * 100)}%`;
+      const frac = Math.max(0, Math.min(1, this._bossHp.frac));
+      setScaleX(dom.bossFill, frac);
+      setScaleX(dom.bossBurn, frac);
+      const pctText = `${Math.round(frac * 100)}%`;
       const countText = this._bossHp.total > 1
         ? `${this._bossHp.alive}/${this._bossHp.total} · ${pctText}` : pctText;
       this._text(dom.bossCount, countText);
@@ -1199,6 +1200,7 @@ export const swarmJuiceHud = {
       };
     }
     this._bossHp = { name: p.name, frac: 1, alive: 1, total: 1 };
+    swarmChainBridge.bossHp = this._bossHp;
     this._bossDownUntil = 0;
   },
 
@@ -1210,6 +1212,9 @@ export const swarmJuiceHud = {
       alive: Number.isInteger(p.alive) ? p.alive : 1,
       total: Number.isInteger(p.total) ? p.total : 1,
     };
+    // Publish the fresh census to the layered HUD now: survivalHud updates before
+    // swarmJuiceHud in the UI order and must not read last frame's bar.
+    swarmChainBridge.bossHp = this._bossHp;
   },
 
   _paintBossDownWord(dom) {
@@ -1235,6 +1240,7 @@ export const swarmJuiceHud = {
     this._bossDownUntil = now + BOSSDOWN_TTL_S;
     if (this._dom) this._paintBossDownWord(this._dom);
     this._bossHp = null;
+    swarmChainBridge.bossHp = null;
   },
 
   // --- DOM ----------------------------------------------------------------------------
