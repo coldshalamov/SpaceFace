@@ -36,7 +36,8 @@ export function createPopInMeter(counts) {
         // A skipped tier replaces the silhouette. Adjacent, size-matched
         // detail bands retain it and are ordinary LOD transitions.
         if (drawn && row.drawn && level && row.level && level !== row.level
-            && diameter >= 2 && Math.abs(Number(level.at(-1)) - Number(row.level.at(-1))) > 1) {
+            && diameter >= 2 && ((level === 'lod0' && row.level === 'lod2')
+              || (level === 'lod2' && row.level === 'lod0'))) {
           miss(counts, 'lodJump');
         }
       }

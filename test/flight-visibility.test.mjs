@@ -48,6 +48,8 @@ test('a fast approach builds, compiles and uploads a prop before its first visib
   const work = [];
   owner.vf = { build: () => mesh };
   const gpu = {
+    render() { assert.fail('geometry should use direct buffer admission'); },
+    getRenderTarget() { return null; }, setRenderTarget() {},
     initTexture(map) { work.push(map); },
     initGeometryBuffers(geometries) { work.push(...geometries); },
   };
@@ -139,7 +141,7 @@ test('colour submission, including a refused draw, drives both the player ring a
   owner.renderer.renderLists = { get: () => list };
   const present = createFlightVisibility(owner, state.render.drawMisses);
   const trace = ensureFrameTruth(state);
-  const ring = ensureHitchRecorder(state, { frameTruth: trace, devTooling: false });
+  const ring = ensureHitchRecorder(state, { frameTruth: trace, devTooling: true });
   const draw = (x, refused = false) => {
     root.position.x = x;
     body.pos.x = x;

@@ -5738,7 +5738,7 @@ export function createAssetResidencyRegistry(options = {}) {
 
   function sortSoftEvictionCandidates(candidates) {
     candidates.sort((a, b) => (
-      (a.lastVisibleAtMs ?? -Infinity) - (b.lastVisibleAtMs ?? -Infinity)
+      (a.lastVisibleAtMs ?? -1) - (b.lastVisibleAtMs ?? -1)
         || softEvictionLeaseWeight(a) - softEvictionLeaseWeight(b)
         || entryCorridorRank(a) - entryCorridorRank(b)
         // Within the warm lease class (weight 1) release recency anti-correlates

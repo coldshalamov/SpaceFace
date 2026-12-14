@@ -5051,9 +5051,8 @@ function entityPredictedOnDeadlineGlass(entity, state, env = null) {
   // Near and solid is deadline work even when the camera rectangle has not caught it:
   // a body the player can hit inside the contact horizon may never arrive unready.
   if (entityInsideNearSolidDeadlineBand(entity, state)) return true;
-  return state.mode === 'flight'
-    ? inFlightLead(entity, state, null, env)
-    : entityTimeToGlassSeconds(entity, env || renderAdmissionEnv(state), state, RESIDENCY_LOOKAHEAD_S) <= RESIDENCY_LOOKAHEAD_S;
+  return entityTimeToGlassSeconds(entity, env || renderAdmissionEnv(state), state,
+    RESIDENCY_LOOKAHEAD_S) <= RESIDENCY_LOOKAHEAD_S;
 }
 
 /**
