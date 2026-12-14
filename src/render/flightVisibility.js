@@ -6,6 +6,7 @@ import { authoredOwnerDrawn } from './partsLibrary.js';
 import { createPropulsionVisibility } from './instanceLayer/propulsionVisibility.js';
 import { submitResidentPicture } from './instanceLayer/residentPicture.js';
 import { materializeBoundaryResolvingMarker } from './visualOverrides.js';
+import { representativeActorForId, structuralActorIsSuperseded } from './representativeCombatActors.js';
 
 export function createDrawMisses() {
   return {
@@ -31,12 +32,12 @@ export function createPopInMeter(counts, record) {
     nextLife = nextGeneration;
   }
 
-  function observe(id, life, drawn, inside, level, diameter, entity, crossing = false, cause) {
+  function observe(id, life, drawn, inside, level, diameter, entity, crossing = false, cause, mesh) {
     let row = previous.get(id);
     if (!row || row.life !== life) {
       const bornNow = firstNewLife != null && life >= firstNewLife && life < nextLife;
       if (frame > 1 && !row && drawn && inside && !bornNow && !crossing) miss('lateFirstDraw', entity, 'late build');
-      row = { life, drawn, level, inside, seen: frame, entity, shown: drawn, cause };
+      row = { life, drawn, level, inside, seen: frame, entity, shown: drawn, cause, mesh };
       previous.set(id, row);
     } else {
       if (inside && drawn && !row.shown) miss('lateFirstDraw', entity, row.cause || 'late build');
@@ -52,6 +53,7 @@ export function createPopInMeter(counts, record) {
       }
       row.seen = frame;
       row.entity = entity;
+      if (drawn) row.mesh = mesh;
       row.drawn = drawn;
       row.shown ||= drawn;
       row.inside = inside;
@@ -71,7 +73,7 @@ export function createPopInMeter(counts, record) {
     }
   }
   function clear() { previous.clear(); frame = 0; }
-  return { begin, observe, end, clear, has: id => previous.has(id) };
+  return { begin, observe, end, clear, has: id => previous.has(id), previous };
 }
 
 function markParents(object, stamp) {
@@ -119,8 +121,9 @@ export function createFlightVisibility(owner, counts) {
     const id = entity?.id ?? info?.presentationEntityId ?? info?.entityId;
     const type = entity?.type || info?.presentationEntityType;
     const asset = info?.presentationShipDefId || data?.defId || data?.placeId || data?.commodityId
-      || data?.sourceDefId || info?.authoredAssetId || info?.authoredVisualRoot || data?.kind
-      || program || type || root?.name || 'effect';
+      || data?.sourceDefId || data?.packagedPropFile || data?.payloadType || data?.typeId || data?.enemyId
+      || entity?.visualRecipe?.key || info?.assetId || info?.authoredAssetId || info?.combatCargoFile
+      || data?.kind || root?.name || root?.material?.name || program || type || 'effect';
     let distance = 0;
     if (view && (entity?.pos || (id != null && root))) {
       if (entity?.pos) point.set(entity.pos.x - (origin?.x || 0), entity.pos.y || 0, entity.pos.z - (origin?.z || 0));
@@ -146,7 +149,10 @@ export function createFlightVisibility(owner, counts) {
     const id = data?.presentationEntityId ?? data?.entityId;
     const entity = owner.state.entities?.get(id) || owner.state.render.combatActors?.entities?.get(id)
       || data?.admissionEntity;
-    record('lateCompile', entity, 'late compile', name, key, root);
+    const material = object?.material;
+    const label = object?.name || material?.name || (material?.uniforms
+      ? Object.keys(material.uniforms).slice(0, 6).join(',') : material?.type);
+    record('lateCompile', entity, 'late compile', label || name, key, root);
   };
   const meter = createPopInMeter(counts, record);
   const position = new Vector3();
@@ -173,6 +179,9 @@ export function createFlightVisibility(owner, counts) {
   }
   const priorView = new Matrix4(), priorProjection = new Matrix4(), priorOrigin = new Vector3();
   const tableRoots = new Map();
+  // Actual extra submissions for the one beat between the packet and the
+  // structural owner. Most frames never use these maps.
+  const carried = new Map(), carriedRows = new Map();
   let captured = false, priorTime;
   function markCrowd(root, batch) {
     if (batch?.__sfColourFrame === stamp) markParents(root, stamp);
@@ -219,12 +228,14 @@ export function createFlightVisibility(owner, counts) {
     const mesh = owner._meshes?.get(id);
     const current = mesh?.userData?.presentationOccupantGeneration;
     if (life != null && current != null && life !== current) return false;
-    return submitted(mesh) || submitted(owner._rebuildBridges?.get(id)?.mesh);
+    return submitted(mesh) || submitted(owner._rebuildBridges?.get(id)?.mesh) || submitted(carried.get(id));
   }
   const engines = createPropulsionVisibility(hasHull, counts);
   function startColour(list, crowd) {
     stamp++;
     tableRoots.clear();
+    carried.clear();
+    carriedRows.clear();
     markList(list.opaque, list.refused);
     markList(list.transmissive, list.refused);
     crowd?.visitSubmitted?.(markCrowd);
@@ -262,6 +273,7 @@ export function createFlightVisibility(owner, counts) {
     for (let i = 0; i < records.length; ++i) {
       const { entity, mesh } = records[i];
       const data = mesh.userData;
+      mesh.__sfCandidateFrame = stamp;
       const loan = mesh.__sfResidentLoan;
       if (loan && submitted(mesh)) {
         mesh.__sfResidentLoan = null;
@@ -269,20 +281,61 @@ export function createFlightVisibility(owner, counts) {
         continue;
       }
       if (mesh.__sfColourFrame === stamp || entity.alive === false || data.presentationConcealed
-          || (!loan && !data.asteroidInstanceBody && !data.resolvingMarker && !data.wantsBoundaryResolvingMarker)
+          || (!mesh.visible && !loan && !data.asteroidInstanceBody && !data.resolvingMarker && !data.wantsBoundaryResolvingMarker)
           || !WORLD_BODIES.has(entity.type) || tableRoots.has(entity.id) || hasHull(entity.id)) continue;
       const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
       if (project(pos, entity.radius || 1) < 0) continue;
-      const picture = loan || data.asteroidInstanceBody || data.resolvingMarker || materializeBoundaryResolvingMarker(mesh);
-      if (!picture) continue;
+      // A child sphere can fall just outside the frustum even when the
+      // owner's envelope straddles the edge. Submit its resident geometry
+      // directly in that case. The GPU clips to the original view.
+      const picture = loan || data.asteroidInstanceBody || data.resolvingMarker
+        || materializeBoundaryResolvingMarker(mesh) || mesh;
       if (pos !== mesh.position) {
         mesh.position.copy(pos);
         if (!mesh.matrixAutoUpdate) mesh.updateMatrix();
       }
-      if (submitResidentPicture(owner, picture, draw, mesh)) {
+      if (submitResidentPicture(owner, picture, draw, picture === mesh ? null : mesh)) {
         markParents(mesh, stamp);
-        counts.standInDraws++;
+        if (picture === mesh) counts.retainedDraws++;
+        else counts.standInDraws++;
       }
+    }
+  }
+  function carryBoundary(id, entity, mesh, draw) {
+    if (!mesh || !entity || entity.alive === false || entity._noMesh || mesh.userData.presentationConcealed
+        || mesh.__sfCandidateFrame === stamp || tableRoots.has(id) || carried.has(id)) return;
+    const leaf = mesh.userData.asteroidInstanceBody;
+    const pos = (leaf && owner._rockTablePosition?.(id, mesh)) || mesh.position;
+    if (project(pos, entity.radius || 1) < 0) return;
+    if (!submitted(mesh) && !submitted(owner._rebuildBridges?.get(id)?.mesh)) {
+      const picture = leaf || mesh.__sfResidentLoan || mesh.userData.resolvingMarker || mesh;
+      if (pos !== mesh.position) {
+        mesh.position.copy(pos);
+        if (!mesh.matrixAutoUpdate) mesh.updateMatrix();
+      }
+      if (!submitResidentPicture(owner, picture, draw, picture === mesh ? null : mesh)) return;
+      markParents(mesh, stamp);
+      counts.retainedDraws++;
+    }
+    carried.set(id, mesh);
+    carriedRows.set(id, entity);
+  }
+  function coverPublications(draw) {
+    // Reuse the contact query's swept set: a fast crossing can reach the
+    // screen in between two compact pose publications.
+    const world = owner._presentationWorld;
+    if (world && owner._contactHorizonIds) for (const id of owner._contactHorizonIds) {
+      const slot = world.getSlotForEntityId(id);
+      if (slot < 0 || world.doomed[slot]) continue;
+      carryBoundary(id, world.entityRefs[slot], world.meshRefs[slot], draw);
+    }
+    if (epoch !== owner.state.render.admissionRunGeneration) return;
+    for (const [id, row] of meter.previous) {
+      if (!row.drawn || !row.mesh || row.mesh.__sfCandidateFrame === stamp
+          || tableRoots.has(id) || carried.has(id) || !stillInside(id, row)) continue;
+      const current = owner._meshes?.get(id);
+      if (current?.__sfCandidateFrame === stamp) continue;
+      carryBoundary(id, row.entity, current || row.mesh, draw);
     }
   }
   function afterOpaque(scene, view, list, draw, attributes, target) {
@@ -295,6 +348,7 @@ export function createFlightVisibility(owner, counts) {
     height = owner.viewport.height;
     coverHandoffs(draw);
     coverArrivals(draw);
+    coverPublications(draw);
     return engines.select(list.transparent, attributes, target);
   }
   function afterTransparent(items, refused) {
@@ -317,8 +371,15 @@ export function createFlightVisibility(owner, counts) {
         || e._noMesh || e.mesh?.userData?.presentationConcealed) return false;
     const { state } = owner;
     // In worker flight the previous facade can outlive its removed body.
-    if (state.entities && !state.entities.has(id) && !state.world?.asteroidField?.byId?.has(id)
-        && !state.world?.dressing?.byId?.has(id) && !state.render?.combatActors?.entities?.has(id)) return false;
+    const field = state.world?.asteroidField?.byId?.get(id);
+    // A completed worker retirement supersedes an old structural mirror.
+    // A field handback still owns a physical rock, even without a live row.
+    const actor = representativeActorForId(state, id);
+    const structural = state.entities?.get(id);
+    const live = actor || field || state.world?.dressing?.byId?.get(id)
+      || (!structuralActorIsSuperseded(state, structural) && structural);
+    if (state.entities && (!live || live.alive === false || (live.occupantGeneration != null
+        && row.life != null && live.occupantGeneration !== row.life))) return false;
     const origin = owner._frameMembrane?.origin;
     position.set(e.pos.x - (origin?.x || 0), 0, e.pos.z - (origin?.z || 0));
     return project(position, e.radius || 1) === 1;
@@ -346,7 +407,7 @@ export function createFlightVisibility(owner, counts) {
       diameter = size;
     }
     meter.observe(entity.id, entity.occupantGeneration, drawn, location === 1, level, diameter, entity, crossing,
-      drawn ? undefined : pendingCause(mesh, stamp));
+      drawn ? undefined : pendingCause(mesh, stamp), mesh);
   }
   function present() {
     const { state, scene, renderer } = owner;
@@ -381,6 +442,7 @@ export function createFlightVisibility(owner, counts) {
       const entity = row?.liveEntityId == null ? row : state.entities?.get(row.liveEntityId);
       if (entity) observe(entity, mesh);
     }
+    for (const [id, mesh] of carried) observe(carriedRows.get(id), mesh);
     meter.end(stillInside);
     priorView.copy(camera.matrixWorldInverse);
     priorProjection.copy(camera.projectionMatrix);

@@ -355,3 +355,51 @@ test('two nozzles on one program bind independent histories and a held frame wri
   assert.equal(writes[2].buffer, trails[1]._path.buffer);
   for (const trail of trails) trail.dispose();
 });
+
+test('a field handback keeps drawing between publications, then yields to the returning owner', async () => {
+  const { owner, scene, ship, frame, counts } = await flightFixture();
+  const rock = ship(90);
+  rock.type = 'asteroid';
+  rock.occupantGeneration = 11;
+  const field = { id: rock.id, type: 'asteroid', pos: rock.pos.clone(), radius: 5, fieldResident: true };
+  let draws = 0;
+  rock.mesh.onAfterRender = () => draws++;
+  frame();
+  owner._entityFrame.records.length = 0;
+  owner.state.entities.delete(rock.id);
+  owner._meshes.delete(rock.id);
+  scene.remove(rock.mesh);
+  owner.state.world = { asteroidField: { byId: new Map([[rock.id, field]]) } };
+  frame();
+  frame();
+  assert.equal(draws, 3, 'the preceding mesh remains until the field row can submit');
+  const next = new THREE.Mesh(rock.mesh.geometry, rock.mesh.material);
+  next.onAfterRender = () => draws++;
+  scene.add(next);
+  owner._meshes.set(field.id, next);
+  owner._entityFrame.records.push({ entity: field, mesh: next });
+  frame();
+  assert.equal(draws, 4, 'the returning field gets exactly one turn');
+  assert.equal(counts.popIn, 0);
+  owner._entityFrame.records.length = 0;
+  owner.state.world.asteroidField.byId.clear();
+  scene.remove(next);
+  frame();
+  assert.equal(draws, 4, 'a departed field body is not resurrected');
+});
+
+test('the cargo envelope submits at the edge even when the child sphere misses the frustum', async () => {
+  const { ship, frame, counts } = await flightFixture();
+  const pod = ship(44);
+  pod.type = 'payload';
+  pod.radius = 5;
+  pod.mesh.position.x = 66;
+  let calls = 0;
+  pod.mesh.onAfterRender = () => calls++;
+  frame();
+  assert.equal(calls, 1);
+  pod.mesh.position.x = 12;
+  frame();
+  assert.equal(calls, 2);
+  assert.equal(counts.popIn, 0);
+});
