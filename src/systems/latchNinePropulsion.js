@@ -3,6 +3,7 @@ import {LATCH_GEOMETRY as G} from '../data/latchNineGeometry.js';
 import {readLatchNative,requestLatchPaddles} from '../core/latchNineNative.js';
 import {writeOwnedPhysicsControl,cancelOwnedPhysicsControl,physicsBodyNativeReady} from '../core/physicsAuthority.js';
 const live=new WeakMap();
+const mirroredFrames=new WeakMap();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function stepLatchPropulsion(state,entity,dt){
  const frame=readLatchNative(entity),service=entity?.data?.latchNineService,box=service?.box;
@@ -33,6 +34,12 @@ export function stepLatchPropulsion(state,entity,dt){
    presentation:Object.freeze({force:Object.freeze([...actual]),thrusters:Object.freeze(G.thrusters.map((t,i)=>Object.freeze({id:t.id,node:t.node,position:t.position,exhaust:t.exhaust,fraction:values[i]/t.maxForce})))}),
    worldForce:{x:c*actual[0]-s*actual[1],z:s*actual[0]+c*actual[1]},torqueY:actual[2]};
  live.set(entity,entry);
+ // Only the previously consumed submission may light the nozzles.
+ const consumed=latchPropulsionFrame(state,entity);
+ entity.latchNineMotionFrame=consumed?JSON.stringify({
+  v:1,actorId:entity.id,ownerLife:entity.occupantGeneration,tick:state.tick,
+  paddles:frame.angles,thrusters:consumed.thrusters.map(t=>t.fraction),
+ }):null;
  const phase=state.latchNine?.phase;
  requestLatchPaddles(entity,phase==='GUIDE'?[.55,.55,.55]:phase==='APPROACH'?[0,0,.48]:[0,0,0]);
  return true;
@@ -52,7 +59,33 @@ export function latchPropulsionFrame(state,entity){
  if(!['x','z'].every(k=>Math.abs(native.controlForce[k]-accepted.worldForce[k])<1e-5)||Math.abs(native.controlTorque.y-accepted.torqueY)>1e-5)return null;
  return accepted.presentation;
 }
-export function forgetLatchPropulsion(entity){const old=live.get(entity);if(old?.pending)cancelOwnedPhysicsControl(entity,old.pending.receipt);live.delete(entity);}
+export function forgetLatchPropulsion(entity){
+ const old=live.get(entity);
+ if(old?.pending)cancelOwnedPhysicsControl(entity,old.pending.receipt);
+ live.delete(entity);
+ if(entity)entity.latchNineMotionFrame=null;
+}
+
+// Presentation only. Share one decode between the driver, wake check and plume batch.
+export function readLatchNineMotionFrame(entity,state=null){
+ const raw=entity?.latchNineMotionFrame;
+ if(typeof raw!=='string'||raw.length>4096)return null;
+ let cached=mirroredFrames.get(entity);
+ if(cached?.raw!==raw){
+  let f;
+  try{f=JSON.parse(raw);}catch{return null;}
+  if(f?.v!==1||!Number.isSafeInteger(f.tick)||!Number.isSafeInteger(f.ownerLife)||f.ownerLife<1
+   ||!Array.isArray(f.paddles)||f.paddles.length!==G.paddles.length||!f.paddles.every(Number.isFinite)
+   ||!Array.isArray(f.thrusters)||f.thrusters.length!==G.thrusters.length
+   ||!f.thrusters.every(value=>Number.isFinite(value)&&value>=0&&value<=1))return null;
+  cached={raw,actorId:f.actorId,ownerLife:f.ownerLife,tick:f.tick,
+   frame:{angles:f.paddles,thrusters:f.thrusters.map(fraction=>({fraction}))}};
+  mirroredFrames.set(entity,cached);
+ }
+ if(cached.actorId!==entity.id||cached.ownerLife!==entity.occupantGeneration)return null;
+ if(state&&(!Number.isSafeInteger(state.tick)||state.tick<cached.tick||state.tick-cached.tick>3))return null;
+ return cached.frame;
+}
 
 export function latchPropulsionState(entity){return live.get(entity)?.state||null;}
 export function latchPropulsionFrameForEntity(entity){const state=latchPropulsionState(entity);return state?latchPropulsionFrame(state,entity):null;}

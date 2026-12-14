@@ -2,13 +2,26 @@ import {LATCH_GEOMETRY as G} from '../data/latchNineGeometry.js';
 import { worldNowFor } from './worldFrame.js';
 import {isLatchActor,LATCH_PLACE_FILE,latchPlaceTransform} from '../data/latchNineIdentity.js';
 import {readLatchNative} from '../core/latchNineNative.js';
-import {latchPropulsionFrameForEntity,latchPropulsionState} from '../systems/latchNinePropulsion.js';
+import {latchPropulsionFrameForEntity,latchPropulsionState,readLatchNineMotionFrame} from '../systems/latchNinePropulsion.js';
 import {cloneMaterialPreservingShaderHooks} from './materialClone.js';
 export {isLatchActor,LATCH_PLACE_FILE,latchPlaceTransform};
 const bindings=new WeakMap();
 let liveBindingCount=0;
 function inside(node,root){for(let n=node;n;n=n.parent){if(n.visible===false)return false;if(n===root)return true;}return false;}
-function active(entity){const state=latchPropulsionState(entity);for(const b of bindings.get(entity)||[]){if(b.retired||b.life!==entity.occupantGeneration||!inside(b.root,entity.mesh))continue;let top=b.root,visible=true;while(top){if(top.visible===false)visible=false;if(!top.parent)break;top=top.parent;}if(!visible)continue;if(!state?.render?.scene||top!==state.render.scene)continue;return b;}return null;}
+function active(entity,page=null){
+ const state=latchPropulsionState(entity)??page;
+ for(const b of bindings.get(entity)||[]){
+  if(b.retired||b.life!==entity.occupantGeneration||!inside(b.root,entity.mesh))continue;
+  let top=b.root,visible=true;
+  while(top){if(top.visible===false)visible=false;if(!top.parent)break;top=top.parent;}
+  // Authored motion supplies no state. A detached staging root is never a live scene.
+  if(visible&&(state?top===state.render?.scene:top.isScene===true))return b;
+ }
+ return null;
+}
+function propulsionFrame(entity,state){
+ return latchPropulsionState(entity)?latchPropulsionFrameForEntity(entity):readLatchNineMotionFrame(entity,state);
+}
 function sourceMatches(root){const source=root?.userData?.latchNineAuthoredSource;return source?.assetId==='SF_PLACE_LATCH_NINE'&&typeof source.file==='string'&&source.file.replace(/^.*assets\/ships\/(?:release\/)?parts\//,'')===LATCH_PLACE_FILE;}
 export function createLatchNineVisualDriver(root,entity){
  if(!isLatchActor(entity)||!sourceMatches(root))return null;
@@ -25,17 +38,26 @@ export function createLatchNineVisualDriver(root,entity){
  const activate=live=>{if(retired||!live||live.id!==identity.id||live.occupantGeneration!==identity.life||!isLatchActor(live)||!inside(root,live.mesh))return false;if(registered)return live===owner;owner=live;binding.entity=live;set=bindings.get(live);if(!set)bindings.set(live,set=new Set());if(!set.has(binding)){set.add(binding);liveBindingCount++;}registered=true;return true;};
  const clear=()=>{for(const sample of samples){sample.level=0;for(const {material} of sample.materials)material.emissiveIntensity=0;}};
  const nativeScratch={angles:[0,0,0],blocked:[false,false,false],controlForce:{},controlTorque:{}};
- const update=(live,a11y)=>{if(!registered&&entity.deferAuthoredMotionRegistration!==true)activate(live);const valid=live===owner&&active(owner)===binding;const native=valid?readLatchNative(owner,nativeScratch):null,frame=valid?latchPropulsionFrameForEntity(owner):null;
-  for(let i=0;i<rigs.length;i++){const r=rigs[i],angle=native?.angles[i]||0;r.node.quaternion.copy(r.rest);r.node.rotateY(-angle);r.node.updateMatrix();}
+ const update=(live,a11y)=>{
+  if(!registered&&entity.deferAuthoredMotionRegistration!==true)activate(live);
+  const valid=live===owner&&active(owner)===binding;
+  const frame=valid?propulsionFrame(owner):null;
+  const angles=valid?(frame?.angles??readLatchNative(owner,nativeScratch)?.angles):null;
+  for(let i=0;i<rigs.length;i++){const r=rigs[i],angle=angles?.[i]||0;r.node.quaternion.copy(r.rest);r.node.rotateY(-angle);r.node.updateMatrix();}
   for(let i=0;i<samples.length;i++){const sample=samples[i];sample.level=frame?.thrusters[i]?.fraction||0;for(const {material,maximum} of sample.materials)material.emissiveIntensity=maximum*sample.level*(a11y?.reducedFlash?.valueOf()? .55:1);}
  };
  return {activate,update,motionPadSpec:[{nodes:rigs.map(r=>r.node),chordFactor:0,tMax:Math.max(...G.paddles.map(p=>Math.hypot(p.width/2,p.length)-p.length))+.05}],dispose(){if(retired)return;clear();retired=true;binding.retired=true;if(set?.delete(binding))liveBindingCount--;if(set&&!set.size)bindings.delete(owner);for(const [node,material] of originalMaterials)node.material=material;for(const sample of samples)for(const {material} of sample.materials)material.dispose();originalMaterials.clear();},binding};
 }
-export function latchNinePropulsionAwake(state){if(liveBindingCount===0)return false;for(const entity of state?.entities?.values()||[])if(isLatchActor(entity)&&active(entity)&&latchPropulsionFrameForEntity(entity)?.thrusters.some(t=>t.fraction>0))return true;return false;}
+export function latchNinePropulsionAwake(state){
+ if(liveBindingCount===0)return false;
+ for(const entity of state?.entities?.values()||[])
+  if(isLatchActor(entity)&&active(entity,state)&&propulsionFrame(entity,state)?.thrusters.some(t=>t.fraction>0))return true;
+ return false;
+}
 export function createLatchNinePlumeBatch(plume,Vector3){
  const slots=G.thrusters.map(channel=>({channel,position:new Vector3(),axis:new Vector3(),sockets:[{x:0,y:0,z:0,ax:0,ay:0,az:0}],driveState:{plumeDrive:0,boostBlend:0,ignition:0},signals:{entityId:'latch:'+channel.id,throttle:0,boost:0,speedDrive:0}}));
  return {plume,slots,reset(){for(const slot of slots)slot.driveState.plumeDrive=slot.signals.throttle=0;plume.reset();},update(state,dt,a11y){plume.beginUpdate(a11y);let count=0;for(const entity of state.entities.values()){
-  if(!isLatchActor(entity))continue;const binding=active(entity),frame=latchPropulsionFrameForEntity(entity);if(!binding||!frame)continue;
+  if(!isLatchActor(entity))continue;const binding=active(entity,state),frame=binding&&propulsionFrame(entity,state);if(!frame)continue;
   for(let i=0;i<slots.length;i++){const slot=slots[i],sample=binding.samples[i],level=frame.thrusters[i].fraction;slot.driveState.plumeDrive=slot.signals.throttle=level;if(!(level>0)||!sample.meshes.some(m=>inside(m,entity.mesh)&&m.visible))continue;
    sample.socket.getWorldPosition(slot.position);slot.axis.fromArray(slot.channel.exhaust).transformDirection(sample.socket.parent.matrixWorld);const out=slot.sockets[0];out.x=slot.position.x;out.y=slot.position.y;out.z=slot.position.z;out.ax=-slot.axis.x;out.ay=-slot.axis.y;out.az=-slot.axis.z;
    slot.signals.entityId=entity.id;slot.signals.hullFrac=Number.isFinite(entity.hull)&&Number.isFinite(entity.hullMax)&&entity.hullMax>0?entity.hull/entity.hullMax:1;slot.signals.sputterPhase=worldNowFor(state);

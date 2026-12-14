@@ -283,6 +283,7 @@ const AUTHORED_MOTION_FRAME_FIELDS = Object.freeze([
   'palletJackMotionFrame', 'kilnbackMotionFrame', 'ilexArkMotionFrame',
   'mothlightMotionFrame', 'scissorwakeMotionFrame', 'secondRinseMotionFrame',
   'redKiteMotionFrame', 'towlineMotionFrame', 'borrowedVoiceMotionFrame',
+  'latchNineMotionFrame',
 ]);
 const SURVEYOR_SCAN_DEPLOY_AT = (machineKindById('surveyor_prism')?.scanPeriodS || 14) * 0.55;
 
