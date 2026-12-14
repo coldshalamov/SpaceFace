@@ -279,7 +279,7 @@ test('completing hauler ladder does not block peer origins or invent exclusive l
 
 // ── H0 broker desk ───────────────────────────────────────────────────────────
 
-test('H0-success: mission complete settles broker_desk with idempotent grant', () => {
+test('H0-success: missions pays Broker Desk and the ladder awards rep once', () => {
   const h = makeHarness();
   activateOnStep(h, 0);
   const missionId = leaf(h).steps.broker_desk.payload.missionId;
@@ -289,12 +289,14 @@ test('H0-success: mission complete settles broker_desk with idempotent grant', (
   h.bus.emit('mission:completed', { missionId, type: 'cargo_delivery' });
   assert.equal(leaf(h).steps.broker_desk.status, STEP_STATUS.DONE);
   assert.equal(leaf(h).stepId, 'bonded_convoy');
-  const grants1 = grantCreditsCount(h.intents);
-  assert.ok(grants1 >= 1);
+  const repCount = () => h.intents.filter(i => i.event === LADDER_REWARD_EVENTS.REP_DELTA).length;
+  assert.equal(grantCreditsCount(h.intents), 0, 'no second contract payment');
+  assert.equal(repCount(), 1);
 
   // Double complete same receipt path: step already advanced — no double grant for broker.
   h.bus.emit('mission:completed', { missionId, type: 'cargo_delivery' });
-  assert.equal(grantCreditsCount(h.intents), grants1);
+  assert.equal(grantCreditsCount(h.intents), 0);
+  assert.equal(repCount(), 1);
 });
 
 test('H0-fail-deadline: recover applies attemptMult 0.85', () => {

@@ -778,10 +778,16 @@ export function transitionCompleteStep(own, def, simTime, opts = {}) {
 
   const mult = attemptMultiplier(stepRt.failures);
   own.attemptMult = mult;
+  let rewards = stepDef.rewards;
+  if (opts.missionPaid === true) {
+    // The contract settled the credits. Keep the step's other rewards and the definition intact.
+    rewards = { ...rewards };
+    delete rewards.credits;
+  }
   const intents = buildRewardIntents(
     def.careerId,
     stepDef.id,
-    stepDef.rewards,
+    rewards,
     mult,
     `career:ladder:${def.careerId}:${stepDef.id}`,
   );

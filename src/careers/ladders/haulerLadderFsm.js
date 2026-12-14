@@ -632,7 +632,7 @@ export function createHaulerLadderSystem(opts = {}) {
         failStep(this.ladders, 'cargo_cracked');
         return;
       }
-      completeStep(this.ladders, this.bus, this.state);
+      completeStep(this.ladders, this.bus, this.state, { missionPaid: true });
     },
 
     _onMissionFailed(p) {

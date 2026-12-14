@@ -568,7 +568,7 @@ test('reload listener stability: destroy/init/deserialize does not double-pay', 
 
   h.bus.emit('mission:completed', { missionId, type: 'cargo_delivery' });
   const grants1 = grantCreditsCount(h.intents);
-  assert.ok(grants1 >= 1);
+  assert.equal(grants1, 0, 'after reload the contract still owns the Broker Desk payout');
   assert.equal(leaf(h.state, 'hauler').stepId, 'bonded_convoy');
 
   // Replay same mission complete after advance — no extra broker grant.
