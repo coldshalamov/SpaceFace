@@ -36,7 +36,7 @@ function makeFlightState(entities, extra = {}) {
   };
 }
 
-test('COMBAT-READ-2 Item 1: live Line crackle stays strictly inside span and tight to the core', () => {
+test('COMBAT-READ-2 Item 1: a bowed Line has no straight plasma strand between its fittings', () => {
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 12 };
   const target = { id: 2, type: 'asteroid', alive: true, pos: { x: 220, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 60 };
   const state = makeFlightState([player, target], {
@@ -64,22 +64,16 @@ test('COMBAT-READ-2 Item 1: live Line crackle stays strictly inside span and tig
     { fire: stubTex, smoke: stubTex, ring: stubTex, spark: stubTex, wisp: stubTex },
   );
   try {
-    sys._updateTetherCable(1 / 60);
     const cam = new THREE.PerspectiveCamera(45, 16 / 9, 1, 2000);
     cam.position.set(110, 144, 83);
     cam.lookAt(110, 0, 0);
     cam.updateMatrixWorld(true);
     state.render.camera = cam;
+    sys._updateTetherCable(1 / 60);
     sys._integrateSprites(1 / 60);
 
-    const bucket = sys._spriteBatches.flip.wisp;
-    assert.equal(bucket.mesh.count, 1, 'live Line publishes one flipWisp instance');
-    const lenWritten = bucket.scale.array[0];
-    const widthWritten = bucket.scale.array[1];
-    assert.ok(lenWritten > 100 && lenWritten < 220,
-      `flipWisp length (${lenWritten.toFixed(1)}) stays strictly inside the 220 WU chord and never blankets target/player`);
-    assert.ok(widthWritten > 3 && widthWritten <= 12,
-      `flipWisp width (${widthWritten.toFixed(1)}) hugs the cable tightly instead of painting a 46-WU translucent sheet`);
+    assert.ok(sys._tetherCable.mesh.visible && sys._tetherCable.curveFrame.slackBow !== 0);
+    assert.equal(sys._spriteBatches.flip.wisp.mesh.count, 0, 'only the curved ribbon spans the latch');
     assert.ok(sys._tetherCable.anchorCore.scale.x < 10,
       `anchorCore scale (${sys._tetherCable.anchorCore.scale.x.toFixed(2)}) stays a crisp welding bite, not a giant disc`);
     assert.ok(sys._tetherCable.glow.material.uniforms.uOpacity.value < 0.65,

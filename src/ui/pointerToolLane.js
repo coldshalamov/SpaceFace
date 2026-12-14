@@ -22,14 +22,10 @@ function pointerBeamLane(state, entity) {
     && !(entity.data && entity.data.opticMaterial));
 }
 
-function canAimAttachedThrow(state) {
-  return isThrowArmPayload(state);
-}
-
 export function initialMouseToolLane(state, id) {
-  // A held body: whatever the pointer is on, the Rope key lets it go.
-  if (canAimAttachedThrow(state)) return 'sling';
   if (id != null) {
+    // The key releases the rope anywhere. Only the held body owns that prompt.
+    if (state?.player?.tether?.targetId === id && isThrowArmPayload(state)) return 'sling';
     const entity = resolveWorldPresentationEntity(state, id);
     if (entity && pointerBeamLane(state, entity)) return 'beam';
   }

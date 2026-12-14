@@ -156,6 +156,14 @@ export function nozzleWorldFromRow(row, entity) {
 export function measuredHardpointFromRow(row, entity) {
   const bounds = row && row.bounds;
   if (!bounds || !bounds.min || !bounds.center) return null;
+  if (row.family === 'rock' && row.gameplay?.entityRadius > 0) {
+    // Procedural rocks are measured in world units at the census radius. Keep
+    // the aft bearing, but fit any protruding facet inside the collision ball.
+    const x = bounds.min[0], y = bounds.center[1], z = bounds.center[2];
+    const reference = row.gameplay.entityRadius;
+    const scale = finite(entity?.radius, reference) / Math.max(reference, Math.hypot(x, y, z));
+    return worldFromLocal(entity, { x: x * scale, y: y * scale, z: z * scale });
+  }
   const local = fittedSocketLocal(row, entity, [
     bounds.min[0],
     bounds.center[1],

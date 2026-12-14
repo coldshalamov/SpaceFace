@@ -9717,13 +9717,6 @@ export const vfx = {
     const lineVisual = readLineVisualProfile(this.state, this._lineVisualScratch ||= {});
     const reelTarget = tether && tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
     cable.reelGlow += (reelTarget - cable.reelGlow) * (1 - Math.exp(-(reelTarget > cable.reelGlow ? 11 : 6) * Math.max(0, dt || 0)));
-    if (live && chord > 30 && masslineA11y.animateMotion && this._spriteBatches?.flip) {
-      const w = this._tetherWisp ||= {};
-      w.ax = ax; w.az = az; w.bx = bx; w.bz = bz;
-      w.r = this._ctmp.r; w.g = this._ctmp.g; w.b = this._ctmp.b;
-      w.opacity = (0.04 + 0.05 * l) * cable.fade * masslineA11y.opacityScale;
-      this._tetherWispLive = true;
-    }
     // A throw on solution still brightens the line. Only the load can change its hue.
     const windowSol = this.state && this.state.massline2 && this.state.massline2.throw
       && this.state.massline2.throw.solution;
@@ -12208,8 +12201,8 @@ export const vfx = {
       this._leanEffects.advance(dt);
     }
     // The full sprite pass resets and recharges the overdraw budget; an idle one leaves it stale.
-    const spriteChargeFresh = this._liveSpriteCount > 0 || this._tetherWispLive;
-    if (this._liveSpriteCount > 0 || this._tetherWispLive || this._tetherWispPublished) {
+    const spriteChargeFresh = this._liveSpriteCount > 0;
+    if (spriteChargeFresh) {
       this._integrateSprites(dt);
       sub.sprites = 1;
     } else {
@@ -16773,8 +16766,7 @@ export const vfx = {
   },
 
   _integrateSprites(dt) {
-    if (this._liveSpriteCount <= 0 && !this._tetherWispLive) {
-      this._tetherWispPublished = false;
+    if (this._liveSpriteCount <= 0) {
       // Quiet settled flight: vfx.update still calls integrate when live===0.
       // After one reset+commit(0) across 4 buckets, mesh.count is already 0 —
       // re-assert + bindings sweep is pure CPU. Soft-GPU fps not claimed.
@@ -16954,29 +16946,6 @@ export const vfx = {
         s.seed,
         s.axis,
       );
-    }
-    // Line energy (LOOK-05C): one authored plasma-arc flipbook stretched along the live cable,
-    // looping its crackle at ~14 fps; the cable shader keeps owning the rope itself.
-    const wisp = this._tetherWisp;
-    if (this._tetherWispLive && wisp && this._spriteBatches.flip && camera && camera.matrixWorldInverse) {
-      this._tetherWispLive = false;
-      const e = camera.matrixWorldInverse.elements;
-      const dx = wisp.bx - wisp.ax, dz = wisp.bz - wisp.az;
-      // Chord projected onto the camera's screen axes gives the in-plane roll.
-      const roll = Math.atan2(e[1] * dx + e[9] * dz, e[0] * dx + e[8] * dz);
-      const len = Math.hypot(dx, dz);
-      const crackle = (this._t * 14) % 1;
-      // Keep the plasma-arc crackle strictly inside the bow-to-hitch span and tight to the core
-      // filament so it never overshoots onto the player ship or blankets the target hull.
-      const spanLen = Math.max(8, len * 0.88);
-      const spanWidth = Math.min(11, 4.2 + len * 0.025);
-      writeInstancedSpriteFields(
-        this._spriteBatches, 'flipWisp',
-        (wisp.ax + wisp.bx) * 0.5, 1.75, (wisp.az + wisp.bz) * 0.5,
-        spanLen, spanLen, spanWidth,
-        roll, wisp.r, wisp.g, wisp.b, wisp.opacity, crackle, 0, roll,
-      );
-      this._tetherWispPublished = true;
     }
     commitInstancedSpriteBuckets(this._spriteBatches);
   },

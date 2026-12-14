@@ -8,7 +8,7 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
-import { modelTruthRopeEnd, modelTruthRowForEntity } from '../src/data/modelTruth.js';
+import { modelTruthRopeEnd } from '../src/data/modelTruth.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { beginFrameRecord, sealFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
@@ -90,8 +90,6 @@ test('six seconds of a latched swing stay bolted to the displayed tow fitting an
   const writer = createRenderTableWriter(table, { groups: { tether: fillCommittedLine } });
   const world = createPresentationWorld(), display = createDisplaySample();
   t.after(() => { display.dispose(); fx.destroy(); });
-  const row = modelTruthRowForEntity(rock);
-  const scale = rock.radius / row.gameplay.entityRadius;
   let maxShip = 0, maxRock = 0;
   for (let i = 0; i < 360; i++) {
     if (i === 120) {
@@ -136,12 +134,13 @@ test('six seconds of a latched swing stay bolted to the displayed tow fitting an
     const a = frame.presented(ship.id, {}), b = frame.presented(rock.id, {});
     const socket = modelTruthRopeEnd({ ...ship, pos: a, rot: a.rot });
     const tow = new THREE.Vector3(socket.x, socket.y, socket.z);
-    const bite = new THREE.Vector3(row.bounds.min[0], 0, row.bounds.center[2]).multiplyScalar(scale)
+    const joint = state.combat.attachments.byId[state.player.tether.attachmentId];
+    const bite = new THREE.Vector3(joint.targetAnchorLocal.x, 0, joint.targetAnchorLocal.z)
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), -b.rot).add(new THREE.Vector3(b.x, 0, b.z));
     for (const mesh of [cable.mesh, cable.glow]) {
       const da = drawnEnd(mesh, false, frame.origin).distanceTo(tow);
       const db = drawnEnd(mesh, true, frame.origin).distanceTo(bite);
-      assert.ok(da <= 2 && db <= 2, 'frame ' + i + ' ship ' + da + ' rock ' + db);
+      assert.ok(da <= 2 && db <= 0.01, 'frame ' + i + ' ship ' + da + ' rock ' + db);
       maxShip = Math.max(maxShip, da); maxRock = Math.max(maxRock, db);
     }
   }

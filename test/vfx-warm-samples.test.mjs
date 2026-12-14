@@ -87,7 +87,7 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   line._mirror(state, rock.id, 0, 42, 'loaded');
   advance();
   listVariants();
-  assert.ok(variants.has('flipWisp'), 'a working Line publishes its wisp');
+  assert.ok(!variants.has('flipWisp'), 'a working Line has no separate straight sprite');
   const { mesh: ribbon, glow, band, anchorCore: hitch } = effects._tetherCable;
   const lineMeshes = [ribbon, glow, band, hitch];
   assert.ok(lineMeshes.every(drawable), 'the Line publishes a ribbon and hitch');
@@ -119,7 +119,7 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
     drewRupture ||= drawable(rupture);
   }
   assert.ok(drewRupture, 'the kill advances into a drawable rupture');
-  for (const kind of ['flipFire', 'flipSpark', 'flipWisp', 'puff']) {
+  for (const kind of ['flipFire', 'flipSpark', 'puff']) {
     assert.ok(variants.has(kind), `the fight drew ${kind}`);
   }
 

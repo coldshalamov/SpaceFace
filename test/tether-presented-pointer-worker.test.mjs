@@ -83,7 +83,8 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
   function spawn(type, x, z, radius, isPlayer = false) {
     const body = runtime.spawn({ type, team: 0, isPlayer, radius, mass: 200, hull: 500, hullMax: 500,
       pos: { x, z }, vel: { x: 0, z: 0 }, collides: true,
-      data: type === 'ship' ? { defId: 'ship_kestrel', fittings: [], ai: {}, intent: {} } : { name: 'Silicate Asteroid' } });
+      data: type === 'ship' ? { defId: 'ship_kestrel', fittings: [], ai: {}, intent: {} }
+        : type === 'asteroid' ? { name: 'Silicate Asteroid', typeId: 'ast_common_rock' } : {} });
     ensurePhysicsBodySpec(body);
     const root = new THREE.Mesh(new THREE.BoxGeometry(radius * 2, 2, radius * 2), new THREE.MeshBasicMaterial());
     root.position.set(x, 0, z);
@@ -186,6 +187,19 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
     }
     await press();
     assert.equal(state.player.tether.targetId, body.id, 'trial ' + trial + ' ' + JSON.stringify(denied));
+    if (trial === 0) {
+      const joint = state.combat.attachments.byId[state.player.tether.attachmentId];
+      assert.equal(joint.targetId, rock.id);
+      const { x, z } = joint.targetAnchorLocal;
+      const lever = Math.hypot(x, z);
+      t.diagnostic(`F latched ${rock.data.typeId}, radius ${rock.radius} WU, lever ${lever} WU`);
+      assert.ok(lever <= rock.radius, 'the physical joint lies inside the rock');
+      move(wreck.pos.x, wreck.pos.z);
+      draw();
+      assert.equal(ui.worldObject.diagnostics().hoverId, wreck.id);
+      assert.doesNotMatch(hint(), /LET GO/, 'hovering another body must not offer to release it');
+      assert.match(hudRoot.querySelector('.ml2-preview').textContent, /LATCHED · F · LET GO/);
+    }
     await release();
   }
   assert.equal(latched.length, 20);
