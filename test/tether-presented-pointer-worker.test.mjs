@@ -9,6 +9,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { installSimCommandSink, laneCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
+import { SECTORS } from '../src/data/sectors.js';
+import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
@@ -29,7 +31,7 @@ async function inWorker(fn) {
   }
 }
 
-test('worker F consumes the pictured rock, wreck or ship, including a move between pictures', async t => {
+test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, including a move between pictures', async t => {
   const clock = globalThis.performance;
   const { doc, hudRoot, restore } = installDom();
   t.after(restore);
@@ -80,11 +82,11 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
   const { state, runtime } = worker.host;
   state.mode = main.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  function spawn(type, x, z, radius, isPlayer = false) {
-    const body = runtime.spawn({ type, team: 0, isPlayer, radius, mass: 200, hull: 500, hullMax: 500,
+  function spawn(type, x, z, radius, options = {}) {
+    const body = runtime.spawn({ type, team: 0, radius, mass: 200, hull: 500, hullMax: 500,
       pos: { x, z }, vel: { x: 0, z: 0 }, collides: true,
       data: type === 'ship' ? { defId: 'ship_kestrel', fittings: [], ai: {}, intent: {} }
-        : type === 'asteroid' ? { name: 'Silicate Asteroid', typeId: 'ast_common_rock' } : {} });
+        : type === 'asteroid' ? { name: 'Silicate Asteroid', typeId: 'ast_common_rock' } : {}, ...options });
     ensurePhysicsBodySpec(body);
     const root = new THREE.Mesh(new THREE.BoxGeometry(radius * 2, 2, radius * 2), new THREE.MeshBasicMaterial());
     root.position.set(x, 0, z);
@@ -92,12 +94,19 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
     scene.add(root);
     return body;
   }
-  const player = spawn('ship', 0, 0, 7, true);
+  const player = spawn('ship', 0, 0, 7, { isPlayer: true, team: 1 });
   state.playerId = player.id;
   const rock = spawn('asteroid', 90, 0, 18);
   const pebble = spawn('asteroid', 60, 0, 4);
   const wreck = spawn('wreck', 0, -40, 9);
-  const ship = spawn('ship', -200, 0, 12);
+  const hostile = spawn('ship', -200, 0, 12, { team: 3 });
+  hostile.data.ai.hostileTeams = [player.team];
+  const friendly = spawn('ship', -130, -165, 12, { team: player.team });
+  const belt = SECTORS.find(sector => sector.id === 'sector_ceres_belt');
+  const spec = makeCatalogStationSpawnSpec(belt.stations.find(s => s.id === 'station_ceres'), belt,
+    { x: 0, z: 121 }, { x: 0, z: 0 });
+  const ceres = spawn(spec.type, spec.pos.x, spec.pos.z, spec.radius, spec);
+  const behindStation = spawn('asteroid', 0, 246, 12);
   const far = spawn('asteroid', 520, 0, 24);
   const nearFar = spawn('asteroid', 420, 0, 12);
   assert.ok(await inWorker(() => runtime.getSystem('physics').prepareBackend(state, { reset: true })));
@@ -122,7 +131,7 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
   // The headless host has no renderer. Populate the view from the real spawned
   // bodies and their presentation meshes. All picking runs in the production UI.
   main.playerId = player.id;
-  const bodies = [player, rock, pebble, wreck, ship, far, nearFar];
+  const bodies = [player, rock, pebble, wreck, hostile, friendly, ceres, behindStation, far, nearFar];
   const start = bodies.map(body => ({ ...body.pos }));
   let mark = null;
   Object.assign(main.render, { camera, canvas, scene, meshes, worldSubmittedFrames: 0,
@@ -170,8 +179,11 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
     await turn(1);
   }
   const hint = () => hudRoot.querySelector('.sf-woi__hint').textContent;
+  const meta = () => hudRoot.querySelector('.sf-woi__meta').textContent;
+  const card = hudRoot.querySelector('.sf-woi');
+  const catches = [rock, wreck, hostile, pebble, friendly, ceres];
   for (let trial = 0; trial < 20; trial++) {
-    const body = [rock, wreck, ship, pebble][trial % 4];
+    const body = catches[trial % catches.length];
     const x = body.pos.x + (body === rock ? -17 : (trial % 3) - 1);
     const z = body.pos.z;
     if (trial === 0) assert.ok(Math.abs(pebble.pos.x - x) < Math.abs(rock.pos.x - x));
@@ -180,6 +192,13 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
     if (trial !== 19) {
       draw();
       assert.equal(ui.worldObject.diagnostics().hoverId, body.id);
+      assert.equal(card.hidden, false);
+      if (body === ceres) {
+        assert.equal(hudRoot.querySelector('.sf-woi__name').textContent, 'Ceres Refinery');
+        assert.match(meta(), /121 m/);
+      }
+      if (body === hostile) assert.match(meta(), /Hostile/);
+      if (body === friendly) assert.match(meta(), /Ally/);
       assert.equal(mark?.selected.targetId, body.id, JSON.stringify({ trial, pick: main.render.linePointerAcquisition,
         hint: hint(), line: main.player.tether, verdict: main.masslineReleaseVerdict, denial: main.masslineDenial }));
       assert.match(hint(), /F · ROPE/, JSON.stringify({ trial, hint: hint(), pos: body.pos, player: player.pos,
@@ -198,7 +217,25 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
       draw();
       assert.equal(ui.worldObject.diagnostics().hoverId, wreck.id);
       assert.doesNotMatch(hint(), /LET GO/, 'hovering another body must not offer to release it');
-      assert.match(hudRoot.querySelector('.ml2-preview').textContent, /LATCHED · F · LET GO/);
+      const cue = hudRoot.querySelector('.ml2-preview');
+      function assertCueClearOf(rect) {
+        assert.equal(cue.style.display, 'block');
+        assert.match(cue.textContent, /LATCHED · F · LET GO/);
+        const [left, top] = cue.style.transform.match(/-?\d+(?=px)/g).map(Number);
+        assert.ok(top + 30 <= rect.y || top >= rect.y + rect.h
+          || left + 170 <= rect.x || left >= rect.x + rect.w, cue.style.transform);
+      }
+      assert.equal(card.hidden, false);
+      assertCueClearOf(ui.worldObject.hoverCardBounds());
+      // The held body slides under a wide HUD panel. Its one release cue must follow it
+      // to clear space, even when the panel edge is over 200px from the body.
+      const panel = { x: 520, y: 145, w: 420, h: 430 };
+      ui.hud = { getFlightTextObstacles: () => [panel] };
+      move(rock.pos.x, rock.pos.z);
+      draw();
+      assertCueClearOf(panel);
+      assert.equal(card.hidden, true, 'no second LET GO on the held body');
+      delete ui.hud;
     }
     await release();
   }
@@ -209,16 +246,37 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
   await press();
   assert.equal(state.player.tether.targetId, rock.id);
   await release();
+  move(behindStation.pos.x, behindStation.pos.z);
+  draw();
+  assert.equal(card.hidden, false);
+  assert.match(meta(), /246 m/);
+  assert.match(hint(), /BLOCKED · CHANGE ANGLE/);
+  assert.doesNotMatch(hint(), /F · ROPE/);
+  assert.equal(mark, null, 'the worker must decide a refused press independently of the card');
+  await press();
+  assert.equal(denied.at(-1).reason, 'blocked');
+  assert.equal(denied.at(-1).targetId, behindStation.id);
+  assert.equal(state.player.tether.active, false);
+  draw();
+  assert.equal(card.hidden, false);
+  assert.match(hint(), /BLOCKED · CHANGE ANGLE/);
+  assert.equal(hudRoot.querySelector('.ml2-preview').style.display, 'none', 'no duplicate denial over the card');
   move(far.pos.x, far.pos.z);
   draw();
-  assert.equal(mark.selected.targetId, far.id);
-  assert.match(hint(), /F · OUT OF REACH/);
+  assert.equal(ui.worldObject.diagnostics().hoverId, far.id);
+  assert.equal(mark, null);
+  assert.equal(card.hidden, false);
+  assert.match(meta(), /520 m/);
+  assert.match(hint(), /Out of reach/);
+  assert.doesNotMatch(hint(), /F · ROPE/);
   await press();
   assert.equal(denied.at(-1).reason, 'out-of-range');
   assert.equal(denied.at(-1).targetId, far.id);
   assert.equal(state.player.tether.active, false);
   draw();
-  assert.match(hudRoot.querySelector('.ml2-preview').textContent, /Out of reach · .+ 520 m · rope 390 m/);
+  assert.equal(card.hidden, false);
+  assert.match(meta(), /520 m/);
+  assert.match(hint(), /Out of reach · rope 390 m/);
   // A shelf row may trail its draw. The authority still sees 520 m, but
   // the response must repeat the distance printed on the card at the press.
   await turn(75);
@@ -231,7 +289,31 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
   draw(558);
   const name = hudRoot.querySelector('.sf-woi__name').textContent;
   assert.ok(name && name !== 'Target');
-  assert.equal(hudRoot.querySelector('.ml2-preview').textContent, `Out of reach · ${name} 558 m · rope 390 m`);
+  assert.equal(card.hidden, false);
+  assert.match(meta(), /558 m/);
+  assert.match(hint(), /Out of reach · rope 390 m/);
+  // Cross the reach boundary without moving the cursor or changing the picked life.
+  // The worker's standing preview can outlive its geometry between refreshes.
+  move(nearFar.pos.x, nearFar.pos.z);
+  draw();
+  await flush();
+  await turn(1);
+  const standing = state.masslineAcquisition;
+  assert.equal(standing?.selected?.targetId, nearFar.id, JSON.stringify({ aim: state.input.tetherPointer,
+    receipt: standing?.aim, reason: standing?.reason }));
+  assert.equal(standing.selected.status, 'ready');
+  nearFar.pos.x = 460;
+  await turn(1);
+  // Like the mesh mirror in draw(), carry the worker's actual preview across
+  // the headless harness, which has no combat draw packet.
+  main.masslineAcquisition = structuredClone(standing);
+  draw();
+  assert.equal(ui.worldObject.diagnostics().hoverId, nearFar.id);
+  assert.ok(standing.publishedTick < main.tick && standing.validUntil >= main.simTime);
+  assert.match(hint(), /Out of reach/);
+  await press();
+  assert.equal(denied.at(-1).targetId, nearFar.id);
+  assert.equal(denied.at(-1).reason, 'out-of-range');
   move(rock.pos.x, rock.pos.z + 70);
   draw();
   assert.equal(ui.worldObject.diagnostics().hoverId, null);

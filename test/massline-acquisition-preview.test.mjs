@@ -631,14 +631,15 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     state.player.tether = { active: true, targetId: anchor.id, restLength: 180 };
     hud.update(1 / 60, state);
     submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
-    assert.equal(preview.attributes['data-throw-cue'], '0', 'a held solid asteroid cannot be thrown');
+    assert.match(preview.textContent, /LET GO$/, 'even a solid anchor can be let go');
+    assert.equal(preview.style.display, 'block');
 
     const payload = target(21, 'payload', 200, 155, { mass: 20, radius: 7 });
     state.entities.set(payload.id, payload);
     state.player.tether.targetId = payload.id;
     hud.update(1 / 60, state);
     hud.paintSubmittedLineMark(state, submittedMark);
-    assert.equal(preview.attributes['data-throw-cue'], '1', 'a held cargo payload still shows its throw control');
+    assert.equal(preview.attributes['data-throw-cue'], '1', 'a held cargo payload shows the same release control');
     hud.destroy();
   } finally {
     if (previousDocument === undefined) delete globalThis.document;

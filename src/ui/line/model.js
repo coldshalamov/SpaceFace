@@ -135,6 +135,7 @@ export function bracketPaintText(read) {
 
 /** The out-of-range words a denial pill paints when there is no mark to draw the shape on. */
 export const DENIAL_TOO_FAR_WORDS = 'TOO FAR · FLY CLOSER';
+export const OUT_OF_REACH = 'Out of reach';
 
 /**
  * What a denial pill paints. Out of range is normally a shape on the denied body's mark; a Shift-Tab pick
@@ -472,7 +473,10 @@ export function throwPayloadRadius(throwState, state) {
 export const EMPTY_HUD_OBJECT = Object.freeze({});
 
 export function lineAcquisition(state) {
-  if (state.render?.linePointerAcquisition) return state.render.linePointerAcquisition;
+  return state.render?.linePointerAcquisition || publishedLineAcquisition(state);
+}
+
+export function publishedLineAcquisition(state) {
   const line = state.render?.combatLine;
   return line?.managed ? line.acquisition : state.masslineAcquisition;
 }
@@ -492,7 +496,8 @@ export function dartLessonIsCurrent(state, target) {
     && Number.isSafeInteger(until) && Number.isSafeInteger(state.tick) && state.tick < until;
 }
 
-const DEFAULT_LINE_REACH_WU = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard').maxLength;
+export const STANDARD_LINE = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard');
+const DEFAULT_LINE_REACH_WU = STANDARD_LINE.maxLength;
 
 /**
  * Maximum payout in world units, including the fitted spool and Swarm run modifier.

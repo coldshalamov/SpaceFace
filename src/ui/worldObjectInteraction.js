@@ -10,6 +10,8 @@ import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
 import { entityVisualCullRadius } from '../render/visualCullRadius.js';
 import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
+import { isMasslineObstructed } from '../world/asteroidField.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
 import { initialMouseToolLane } from './pointerToolLane.js';
@@ -25,8 +27,11 @@ import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
-import { LINE_EDGE_PX, isAttachable } from '../systems/tetherGameplay.js';
-import { latchTargetWithinReach, lineAcquisition } from './line/model.js';
+import { LINE_EDGE_PX, buildAcquisitionSnapshot, playerTetherSpoolOut } from '../systems/tetherGameplay.js';
+import { createMasslineRankScratch } from '../combat/masslineTargetScoring.js';
+import {
+  STANDARD_LINE, OUT_OF_REACH, bracketPaintText, lineAcquisition, publishedLineAcquisition, resolveMasslineBracketRead,
+} from './line/model.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 
 // Use the renderer's frame-local matrices throughout. In particular, an
@@ -162,9 +167,7 @@ function workToolHint(state, label, directAction, touchText) {
   return wheel ? `Hold ${wheel} → ${label}` : label;
 }
 
-// R12: the rope verb follows the acquisition verdict the latch itself uses (state.masslineAcquisition: a READY
-// receipt for this very body and occupant, still inside its window) - never the mining / inspect branch. A
-// bolted frame, a protected body or anything the latch refuses reads no rope verb at all.
+// A receipt only speaks for the life it names, while it is still current.
 export function ropeVerdictWord(state, entity, player) {
   const receipt = state && lineAcquisition(state);
   const sel = receipt && receipt.selected;
@@ -172,8 +175,11 @@ export function ropeVerdictWord(state, entity, player) {
   const life = occupantGenerationOf(entity);
   if (sel.occupantGeneration != null && life != null && sel.occupantGeneration !== life) return '';
   if (Number.isFinite(receipt.validUntil) && Number.isFinite(state.simTime) && state.simTime > receipt.validUntil) return '';
-  if (sel.reason === 'out-of-range') return 'OUT OF REACH';
-  if (sel.status !== 'ready') return '';
+  if (sel.status !== 'ready') {
+    if (!sel.reason) return '';
+    const read = resolveMasslineBracketRead(sel.status, sel.reason);
+    return read.state === 'OUT OF RANGE' ? OUT_OF_REACH : bracketPaintText(read);
+  }
   return lineRelationWord(entity, lineBodyMassT(player)) || 'ROPE';
 }
 
@@ -245,6 +251,18 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let viewportObserver = null;
 
   const pickAt = createPointerPicker(state, viewport);
+  const lineHost = {
+    _rankScratch: createMasslineRankScratch(),
+    helpers: {
+      isMasslineObstructed(request) {
+        if (ctx.helpers?.isMasslineObstructed) return ctx.helpers.isMasslineObstructed(request);
+        // A named pick only needs hull blockers. Skip gathering every dormant
+        // rock for a ranking report the pointer path never reads.
+        request.obstacles = indexedTypeScan(state, 'stations');
+        return isMasslineObstructed(request);
+      },
+    },
+  };
   const playerWorld = { x: 0, y: 0, z: 0 };
   let sampled = null;
 
@@ -277,6 +295,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   let tag = null;
+  const hoverBounds = { x: 0, y: 0, w: 0, h: 0 };
   if (hudRoot && typeof document !== 'undefined') {
     tag = createHoverTag(document);
     if (tag) hudRoot.appendChild(tag.el);
@@ -549,14 +568,17 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   function ropeVerbText(entity, player) {
+    if (displayedPlayerLine(state)) return '';
     const lineWord = ropeVerdictWord(state, entity, player);
     if (!lineWord) return '';
-    if (state.render?.linePointerAcquisition) {
-      return verbChip(state, 'tether', lineWord === 'OUT OF REACH' ? lineWord : 'ROPE');
+    const receipt = lineAcquisition(state);
+    if (receipt.selected.status !== 'ready') {
+      const reach = receipt.cardDenial?.reach;
+      return Number.isFinite(reach) ? `${lineWord} · rope ${formatDistance(reach)}` : lineWord;
     }
     // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
     // so the light lesson rock is the one thing that speaks.
-    const hushed = openingHushesLatchVerb(state, entity);
+    const hushed = !state.render?.linePointerAcquisition && openingHushesLatchVerb(state, entity);
     // The world tag names the press: `F · ROPE` on any body the Line can take, with the live key.
     // Who moves (TOW / TUG / ANCHOR) is the acquisition bracket's line, not this chip's.
     return hushed ? '' : verbChip(state, 'tether', 'ROPE');
@@ -631,18 +653,13 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // A Swarm centre callout (LATCHED, a kill word) owns the moment: the world chip steps aside
     // for its few seconds instead of printing over it.
     if (isSwarmGlass(state) && calloutVoiceLive()) { tag.el.hidden = true; return; }
-    const rawHint = beamHint(entity, player, seam && !ob.firedFollowups?.['seam:scan:hit']);
-    // Your own hull is never a thing to latch: the card names it, the verb stays off it.
-    // The held-body cue owns the verb only while it is actually painted. Keep identity and
-    // vitals here, and keep the ordinary hint if the cue is hidden by another HUD message.
-    const tether = state.player && state.player.tether;
-    const heldHere = isAdventureFlight(state) && tether?.active && tether.targetId === entity.id;
+    const heldHere = isAdventureFlight(state) && displayedPlayerLine(state)?.targetId === entity.id;
     const throwCue = heldHere ? ml2ThrowCueElement() : null;
     // The held body's tag already names the let-go press on this body. The hover card is the SAME
     // instruction, so it steps aside entirely while that tag is painted — matching the copy was too
     // fragile (a key-label refresh could leave two tags on one rock).
-    const throwShown = !!(throwCue && throwCue.style.display !== 'none');
-    if (throwShown) { tag.el.hidden = true; return; }
+    if (throwCue && throwCue.style.display !== 'none') { tag.el.hidden = true; return; }
+    const rawHint = beamHint(entity, player, seam && !ob.firedFollowups?.['seam:scan:hit']);
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
     const desktopVisor = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
@@ -656,7 +673,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         || sameLinePressChip(latchCue.textContent, rawHint.text)
         || latchCue.classList.contains('ml2-visor-latch') && !rawHint.beam);
     // A bracket that already names the rope verb keeps only the work-tool guidance on the hover tag.
-    const hint = relation === 'You' || throwShown ? { sling: false, beam: false, text: '' }
+    const hint = relation === 'You' ? { sling: false, beam: false, text: '' }
       : duplicateLatch ? (rawHint.beam && rawHint.wheelText ? { ...rawHint, text: rawHint.wheelText } : { sling: false, beam: false, text: '' })
       : rawHint;
     // In a Swarm round the glass keeps only the name and the verb on the object (rule 2); the
@@ -697,10 +714,41 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (tag.el.dataset.visorAnchor !== anchorMode) tag.el.dataset.visorAnchor = anchorMode;
     const pt = anchored ? projected : lastPoint || pointerPoint(null);
     if (pt) placeHoverTag(tag.el, pt.x, pt.y, width, height);
+    if (pt && displayedPlayerLine(state)) {
+      // Reserve the tag and drop leader at this picture's anchor. Like the Line
+      // caption, bound the type without a forced layout read after every move.
+      const chars = Math.max(tag.nameEl.textContent.length, tag.metaEl.textContent.length, hint.text.length);
+      const w = Math.min(width - 24, anchored ? 308 : 24 + chars * 12);
+      const h = anchored ? 128 : 96;
+      hoverBounds.x = Math.max(6, Math.min(pt.x - w / 2, width - w - 6));
+      hoverBounds.y = Math.max(4, Math.min(pt.y, height - 8) - h);
+      hoverBounds.w = w;
+      hoverBounds.h = h;
+    }
     tag.el.hidden = false;
   }
 
-  function presentLinePointer() {
+  function pointerLatchReason(player, aim) {
+    if (playerTetherSpoolOut(state, player)) return 'spool_out';
+    // The worker also knows about cooldowns and occupied sockets. Reuse its
+    // answer for this exact pick, never the previous frame's local hover.
+    const published = publishedLineAcquisition(state);
+    if (published?.aim?.active && published.validUntil >= state.simTime
+      && published.aim.pickId === aim.pickId && published.aim.pickGeneration === aim.pickGeneration) {
+      const reason = published.selected?.reason || published.reason || (published.selected ? null : 'no-target');
+      // F checks geometry again at the press, even inside the preview window.
+      if (published.publishedTick === state.tick || reason === 'cooldown' || reason === 'target_socket_unavailable') {
+        return reason;
+      }
+    }
+    // Between worker samples F resolves the submitted pick by id and generation.
+    // Give its pointer branch a world point so it never runs the no-pointer search.
+    const snapshot = buildAcquisitionSnapshot(lineHost, player, STANDARD_LINE, state, {}, null,
+      { ...aim, x: hoverWorld.x, z: hoverWorld.z });
+    return snapshot.denial;
+  }
+
+  function presentLinePointer(heldTargetId = null) {
     if (destroyed || !acceptingInput()) {
       clearPointer();
       setHover(null);
@@ -727,9 +775,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       const aim = { ...pick, active: true, screenX: pt.x, screenY: pt.y };
       let selected = null;
       if (entity?.pos) {
-        const reachable = latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld);
-        const reason = !reachable ? 'out-of-range'
-          : isAttachable(entity, player.id, state) ? null : 'not-tetherable';
+        const reason = pointerLatchReason(player, aim);
         selected = { targetId: entity.id, occupantGeneration: pick.pickGeneration, pointerPick: true,
           hostileContext: isHostileToPlayer(entity, player.team, state),
           status: reason || 'ready', reason };
@@ -739,10 +785,17 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
     state.render.linePointerAcquisition = receipt;
     publishHover();
-    const denial = state.masslineDenial;
-    if (entity && !(denial?.aim?.active && denial.targetId === entity.id && state.simTime < denial.untilSimTime
-        && Math.hypot(denial.aim.screenX - pt.x, denial.aim.screenY - pt.y) < LINE_EDGE_PX)) previewFor(entity);
-    else hidePreview();
+    if (!entity || entity.id === heldTargetId) hidePreview();
+    else {
+      // A refusal on this same body belongs in the card. Keep its identity and
+      // distance visible and leave the separate press pill for misses or a new aim.
+      const denial = state.masslineDenial;
+      if (tag && receipt?.selected?.reason && !isSwarmGlass(state)
+        && denial?.targetId === entity.id && denial.reason === receipt.selected.reason
+        && (denial.occupantGeneration == null || denial.occupantGeneration === pick.pickGeneration)
+        && state.simTime < denial.untilSimTime) receipt.cardDenial = denial;
+      previewFor(entity);
+    }
     return receipt;
   }
 
@@ -779,6 +832,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     tick,
     pointerPick,
     presentLinePointer,
+    hoverCardBounds: () => tag && !tag.el.hidden ? hoverBounds : null,
     destroy,
     diagnostics() {
       return {

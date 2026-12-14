@@ -44,6 +44,7 @@ import {
   resolveMasslineBracketRead,
   bracketReadText,
   denialPillPaintText,
+  OUT_OF_REACH,
   lineMarkSuppressed,
   bracketPaintText,
   massSeedPreviewRead,
@@ -74,7 +75,6 @@ import {
 } from './line/model.js';
 import { createMasslineCadenceReadout } from './masslineCadenceReadout.js';
 import { isWreckLike } from '../systems/scanner.js';
-import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { targetDisplayName } from './targetPanel.js';
 import { massSeedLatchPreview } from '../systems/massSeed.js';
 import { formatDistance, formatSpeed } from './units.js';
@@ -153,7 +153,7 @@ export function tetherCueRead(state) {
   const managed = state.render?.combatLine?.managed === true;
   const remoteActive = managed ? line?.remote === true : state.player?.remoteMassline?.active === true;
   const targetId = !remoteActive && line && line.targetId != null ? line.targetId : null;
-  if (targetId != null && isThrowArmPayload(state)) {
+  if (targetId != null) {
     const verb = throwActionCue(state);
     return { phase: 'latched', targetId, text: `LATCHED · ${verb}`, ariaLabel: `Latched. ${verb}.` };
   }
@@ -205,7 +205,7 @@ function rectsOverlap(a, b) {
 }
 
 // The bracket stays on its body; its words can move around the hull and the live HUD.
-export function placeBracketWords(mark, hull, label, viewport, hudObstacles = [], lifted = false) {
+export function placeBracketWords(mark, hull, label, viewport, hudObstacles = [], lifted = false, maxDistance = 200) {
   const w = Math.max(1, Number(label && label.w) || 1);
   const h = Math.max(1, Number(label && label.h) || 1);
   const gap = 16;
@@ -260,8 +260,8 @@ export function placeBracketWords(mark, hull, label, viewport, hudObstacles = []
     consider(8, vh - h - 8); consider(vw - w - 8, vh - h - 8);
     // Keep the mark and its accessible mass/denial read when a full-screen panel leaves no room.
     // A word parked in a far screen corner (over the touch controls, or over empty space) is not
-    // attached to its mark any more: past ~200 px it hides, and the mark keeps its aria label.
-    return best && bestDistance <= 200 * 200 ? best : { ...clamp(candidates[0]), hidden: true };
+    // attached to its mark any more. LET GO has no separate mark and needs the nearest clear seat.
+    return best && bestDistance <= maxDistance * maxDistance ? best : { ...clamp(candidates[0]), hidden: true };
   }
   const hx = hull.x + hull.w / 2;
   const hy = hull.y + hull.h / 2;
@@ -480,9 +480,9 @@ function collectLiveHudPanelRects(baseObstacles) {
   return out;
 }
 
-function placeHudBracketWords(owner, element, text, mark, player, w2s, viewport,
-  obstacles = owner._flightTextObstacles, lifted = false, subject = null) {
-  const padded = collectLiveHudPanelRects(obstacles).map((r) => ({
+function placeHudBracketWords(element, text, mark, player, w2s, viewport,
+  obstacles, lifted = false, subject = null, maxDistance) {
+  const padded = obstacles.map((r) => ({
     x: Number(r?.x ?? r?.left) - 8,
     y: Number(r?.y ?? r?.top) - 8,
     w: Number(r?.w ?? r?.width) + 16,
@@ -491,7 +491,7 @@ function placeHudBracketWords(owner, element, text, mark, player, w2s, viewport,
   const subjectRect = subjectHullScreenRect(subject, w2s);
   if (subjectRect) padded.push(subjectRect);
   return placeBracketWords(mark, playerHullScreenRect(player, w2s),
-    bracketWordSize(element, text, viewport, lifted), viewport, padded, lifted);
+    bracketWordSize(element, text, viewport, lifted), viewport, padded, lifted, maxDistance);
 }
 
 // INF-013 — compact relative-mass interpretation for the acquisition readout: which body is
@@ -1208,7 +1208,12 @@ export const masslineHud = {
   // The frame owner calls this only after an uncovered flight draw succeeded.
   paintSubmittedLineMark(state, previousMark = null, acquisition = lineAcquisition(state)) {
     const ui = this.registry?.get?.('ui');
-    const pointer = ui?.worldObject?.presentLinePointer?.();
+    // A held cue returns no acquisition mark. It still follows each picture.
+    // Lay out other hover cards first so the cue can sit clear of them.
+    const visibleLine = displayedPlayerLine(state);
+    const tethered = visibleLine && visibleLine.remote !== true
+      && (state.render?.combatLine?.managed || state.player?.remoteMassline?.active !== true);
+    const pointer = ui?.worldObject?.presentLinePointer?.(tethered && isAdventureFlight(state) ? visibleLine.targetId : null);
     if (pointer) acquisition = pointer;
     const dom = this._dom;
     const source = drawnPlayer(state) || state.entities?.get?.(state.playerId);
@@ -1232,13 +1237,9 @@ export const masslineHud = {
       this.clearSubmittedLineMark();
       previousMark = null;
     }
-    const line = state.render?.combatLine;
     const selected = acquisition?.selected;
     const followsActor = pointer || (selected?.status === 'ready' && drawnBodyForId(state, selected.targetId))
       || (previousMark?.selected.status === 'ready' && drawnBodyForId(state, previousMark.selected.targetId));
-    const visibleLine = previousMark && displayedPlayerLine(state);
-    const tethered = visibleLine && visibleLine.remote !== true
-      && (line?.managed || state.player?.remoteMassline?.active !== true);
     const now = globalThis.performance?.now() ?? Date.now();
     const press = this._linePressAck;
     if (press && (now >= press.until || visibleLine || !previousMark
@@ -1311,7 +1312,7 @@ export const masslineHud = {
     // (Clearing is the store step `retireLineReadouts`, run before this read; this function
     // only reads, so the same state always paints the same marks.)
     const denial = tethered ? null : state.masslineDenial;
-    if (denial && !lineMarkSuppressed(state) && finite(state.simTime) < finite(denial.untilSimTime)) {
+    if (denial && receipt?.cardDenial !== denial && !lineMarkSuppressed(state) && finite(state.simTime) < finite(denial.untilSimTime)) {
       this._renderDenialPill(dom, state, player, w2s, denial);
       // The words belong to the press pixel. The circle continues to follow
       // the next pick, including a move back onto a body during this message.
@@ -1356,9 +1357,8 @@ export const masslineHud = {
       if (seed?.type !== 'massSeed') return this._hideAcquisitionPreview(dom);
       return this._renderSeedLatchPreview(dom, state, player, w2s, seedAim, seed, source);
     }
-    // OPENING-1b (doc 20 rule 2): holding a throwable, the one world tag says the throw verb (live binding)
-    // on the held body, and lights while the rope's release window is open - Adventure, like Swarm.
-    if (tethered && isAdventureFlight(state) && isThrowArmPayload(state)) {
+    // F lets go of any held body, including a heavy anchor.
+    if (tethered && isAdventureFlight(state)) {
       return this._renderHeldThrowCue(dom, state, player, w2s);
     }
     if (!selected || tethered || higherWorldPromptActive() || lineMarkSuppressed(state, receipt)) return this._hideAcquisitionPreview(dom);
@@ -1447,7 +1447,7 @@ export const masslineHud = {
       obstacles.length = 0;
       obstacles.push(...liveObstacles, ...padRects);
     }
-    const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
+    const placed = placeHudBracketWords(dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, obstacles, visorLatch, target);
     const labelX = placed.x;
     const labelY = placed.y;
@@ -1509,6 +1509,9 @@ export const masslineHud = {
 
   _displayedAcquisition(state, source, receipt) {
     const { selected } = receipt;
+    // A hover refusal is advice. Let the worker check the press itself instead
+    // of turning a provisional UI denial into a command to reject the latch.
+    if (receipt.presentedPointer && selected.status !== 'ready') return null;
     return Object.freeze({
       submittedPicture: true,
       displayed: true,
@@ -1526,17 +1529,18 @@ export const masslineHud = {
 
   _renderHeldThrowCue(dom, state, player, w2s) {
     const read = tetherCueRead(state);
-    const held = read && state.entities && state.entities.get ? state.entities.get(read.targetId) : null;
+    const held = read && drawnBodyForId(state, read.targetId);
     if (!held || !held.pos || held.id === state.playerId) return this._hideAcquisitionPreview(dom);
     const screen = projectWorld(w2s, held.pos.x, held.pos.z);
     if (!finiteProjection(screen) || !screen.onScreen) return this._hideAcquisitionPreview(dom);
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
-    if (pointUnderHud(screen.x, screen.y, liveObstacles, 16)) return this._hideAcquisitionPreview(dom);
+    const hover = this.registry?.get?.('ui')?.worldObject?.hoverCardBounds?.();
+    if (hover) liveObstacles.push(hover);
     const text = read.text;
     resetPreviewStyles(dom, false, false, read.phase);
-    const placed = placeHudBracketWords(this, dom.previewEl, text, { x: screen.x, y: screen.y }, player, w2s,
+    const placed = placeHudBracketWords(dom.previewEl, text, { x: screen.x, y: screen.y }, player, w2s,
       { w: viewportExtent('innerWidth', 'clientWidth', 1440), h: viewportExtent('innerHeight', 'clientHeight', 900) },
-      liveObstacles, false, held);
+      liveObstacles, false, held, Infinity);
     setStyle(dom.previewMark, 'display', 'none');
     setStyle(dom.previewSourceMark, 'display', 'none');
     setStyle(dom.previewSvg, 'display', 'none');
@@ -1566,7 +1570,7 @@ export const masslineHud = {
     if (!offscreen && pointUnderHud(cueX, cueY, liveObstacles, 18)) return this._hideAcquisitionPreview(dom);
     const livePreview = massSeedLatchPreview(seed);
     const text = masslineSeedPreviewText(livePreview.word === 'HOLDS' ? preview : livePreview);
-    const placed = placeHudBracketWords(this, dom.previewEl, text,
+    const placed = placeHudBracketWords(dom.previewEl, text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
       offscreen ? null : seed);
     const holds = preview.word === 'HOLDS' && livePreview.word === 'HOLDS';
@@ -1634,10 +1638,10 @@ export const masslineHud = {
     const asked = denial.asked === true;
     const outOfReach = denial.reason === 'out-of-range' && Number.isFinite(denial.distance) && Number.isFinite(denial.reach);
     const paint = outOfReach
-      ? `Out of reach · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`
+      ? `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`
       : asked ? denialPillPaintText(read, false) : bracketPaintText(read);
     const text = paint || bracketReadText(read);
-    const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
+    const placed = placeHudBracketWords(dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
       offscreen || aim?.active ? null : denied);
     const labelX = placed.x;
@@ -1706,7 +1710,7 @@ export const masslineHud = {
       { plain: isAdventureFlight(state) || isSwarmGlass(state) });
     resetPreviewStyles(dom, false, false, verdict.severed === true ? 'cut-free' : '');
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
-    const placed = placeHudBracketWords(this, dom.previewEl, text,
+    const placed = placeHudBracketWords(dom.previewEl, text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
       offscreen ? null : graded);
     setStyle(dom.previewMark, 'display', 'block');
