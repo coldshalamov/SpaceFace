@@ -190,17 +190,22 @@ export function armHaulerStep(state, bus, registry, stepId, opts = {}) {
       if (posted && posted.ok && posted.missionId) {
         payload.missionId = posted.missionId;
         payload.missionPosted = true;
+        delete payload.missionPostReason;
       } else if (posted && !posted.ok) {
+        payload.missionPosted = false;
         payload.missionPostReason = posted.reason || 'post_failed';
+        payload.deadlineS = null;
       }
     }
   }
 
-  emitOn(bus, 'toast', {
-    text: params.acceptLine,
-    kind: 'info',
-    ttl: 3.5,
-  });
+  if (!payload.missionPostReason) {
+    emitOn(bus, 'toast', {
+      text: params.acceptLine,
+      kind: 'info',
+      ttl: 3.5,
+    });
+  }
 
   return { ok: true, stepId, missionId: payload.missionId, payload, intents, events };
 }
@@ -601,6 +606,11 @@ export function createHaulerLadderSystem(opts = {}) {
       const stepId = activeStepId(own);
       if (!stepId) return;
       const payload = ensureStepPayload(own, stepId);
+      // Arming runs inside STEP_ACTIVE dispatch. Resolve refusals on the next tick.
+      if (payload?.missionPostReason && !payload.missionPosted) {
+        failStep(this.ladders, 'contract_refused', { noFault: true });
+        return;
+      }
       if (!payload || !Number.isFinite(payload.deadlineS)) return;
       if (simTimeOf(this.state) > payload.deadlineS) {
         failStep(this.ladders, 'deadline');

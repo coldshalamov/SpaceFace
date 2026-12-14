@@ -883,7 +883,7 @@ export function transitionFailStep(own, def, simTime, opts = {}) {
   grantReceipt(own, receiptId);
 
   stepRt.status = STEP_STATUS.FAILED;
-  stepRt.failures += 1;
+  if (opts.noFault !== true) stepRt.failures += 1;
   stepRt.failedAtS = simTime;
   own.status = LADDER_STATUS.STEP_FAILED;
   own.failedAtS = simTime;
