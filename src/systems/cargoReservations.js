@@ -73,14 +73,32 @@ function playerPod(state, pod) {
     && (!data.cargoIdentity?.commodityId || data.cargoIdentity.commodityId === data.commodityId);
 }
 
+// Spawn data still describes the original lot after a partial pickup. Only the
+// worker's current seal list can tell the Market how much remains outside.
+const mirroredSeals = new WeakMap();
+function readMirroredSeals(pod) {
+  const raw = pod.contractSealsPublic;
+  if (typeof raw !== 'string' || raw.length > 1024) return null;
+  const cached = mirroredSeals.get(pod);
+  if (cached?.raw === raw) return cached.seals;
+  let seals;
+  try { seals = JSON.parse(raw); } catch { return null; }
+  if (!Array.isArray(seals) || seals.length > 8
+    || !seals.every(s => s?.missionId != null && Number.isSafeInteger(s.qty) && s.qty > 0)) return null;
+  mirroredSeals.set(pod, { raw, seals });
+  return seals;
+}
+
 function outboardUnits(state, mission, first = false) {
-  const pods = outboard.get(mission);
+  const bound = outboard.get(mission);
+  const pods = bound || (state?.render?.scene && (entityIndexLane(state, 'payloads') ?? state.entities?.values()));
   if (!pods) return first ? null : 0;
   let units = 0;
   for (const pod of pods) {
-    if (!playerPod(state, pod) || !Array.isArray(pod.data.contractSeals)
-      || pod.data.commodityId !== mission.params.cmdtyId) continue;
-    for (const seal of pod.data.contractSeals) {
+    if (!playerPod(state, pod) || pod.data.commodityId !== mission.params.cmdtyId) continue;
+    const seals = bound ? pod.data.contractSeals : readMirroredSeals(pod);
+    if (!Array.isArray(seals)) continue;
+    for (const seal of seals) {
       if (seal.missionId !== mission.id || !seal.qty) continue;
       if (first) return pod;
       units += seal.qty;

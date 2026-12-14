@@ -506,6 +506,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
     if (orchardPod !== VITAL_SHADOW_MISSING) set('orchardPodPublic', orchardPod);
     if (isPhysicalMachinery(e)) set('machineryEffectivePublic', machineryEffectivePublic(e, state));
     if (data.orchardKind === 'frame') set('orchardFramePosePublic', orchardFramePoseValue(e, state));
+    if (type === 'payload' && data.playerJettisonOrigin) set('contractSealsPublic', contractSealsValue(data));
   } else if (type === 'mine') {
     set('mineArmed', false);
   }
@@ -584,6 +585,19 @@ function orchardFramePoseValue(e, state) {
   const { kind, provenance, sourceSha, bindingRevision, poseRevision, progress, completedNativeTick, canonicalTick } = pose;
   const raw = JSON.stringify({ actorId: e.id, ownerLife: e.occupantGeneration, tick: state.tick,
     kind, provenance, sourceSha, bindingRevision, poseRevision, progress, completedNativeTick, canonicalTick });
+  return raw.length <= 1024 ? raw : null;
+}
+
+function contractSealsValue(data) {
+  if (!Array.isArray(data.contractSeals) || !data.contractSeals.length) return null;
+  const seals = [];
+  for (const seal of data.contractSeals) {
+    if (!Number.isSafeInteger(seal?.qty) || seal.qty <= 0) continue;
+    seals.push({ missionId: seal.missionId, qty: seal.qty });
+    if (seals.length === 8) break;
+  }
+  if (!seals.length) return null;
+  const raw = JSON.stringify(seals);
   return raw.length <= 1024 ? raw : null;
 }
 
@@ -962,6 +976,8 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
   v = externalShoveValue(e, state);
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   v = data.orchardKind === 'frame' ? orchardFramePoseValue(e, state) : VITAL_SHADOW_MISSING;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = type === 'payload' && data.playerJettisonOrigin ? contractSealsValue(data) : VITAL_SHADOW_MISSING;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   shadow.length = i;
   return changed;
