@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
 
+import { createBus } from '../src/core/eventBus.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { hasExplicitAuthoredGeologyPresentation } from '../src/core/presentationAdmission.js';
 import { defaultShipAppearance } from '../src/core/shipAppearance.js';
@@ -11,6 +12,7 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { presentationMeshMatchesEntity, render } from '../src/render/renderer.js';
+import { vfx } from '../src/render/vfx.js';
 import { structuralActorIsSuperseded, syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
 import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
@@ -76,6 +78,43 @@ function packetFixture(defId = 'ship_kestrel') {
   mesh.userData.presentationShipRecipeKey = packetActor.visualRecipe.key;
   return { id, native, source, state, scene, mesh, world, owner, view, packetActor, ship, publishPacket };
 }
+
+test('player exhaust follows the drawn packet hull after Continue leaves a parked view on the structural row', t => {
+  const { id, native, source, state, scene, mesh, owner, packetActor, publishPacket } = packetFixture();
+  const bell = new Group();
+  bell.name = 'SOCKET_Engine_Main';
+  bell.userData.spacefaceSocket = true;
+  bell.position.set(-13, 0.25, 0);
+  mesh.add(bell);
+  const parked = mesh.clone();
+  parked.position.set(-75, 0, 1585);
+  parked.updateMatrixWorld(true);
+  const player = { ...source, view: { root: parked } };
+  state.entities.set(id, player);
+  state.entityList.push(player);
+  Object.assign(state.render, { scene, camera: new PerspectiveCamera(), meshes: owner._meshes });
+  Object.assign(state, { input: { moveZ: 1 }, player: {}, settings: { video: {} } });
+  const fx = Object.create(vfx);
+  fx.init({ state, bus: createBus(), helpers: {} });
+  t.after(() => fx.destroy());
+  for (let i = 0; i < 30; i++) {
+    native.tick++;
+    state.simTime = native.tick / 60;
+    source.pos = { x: 120 + 3 * i, y: 0, z: 1540 };
+    source.rot = i / 45;
+    publishPacket();
+    syncRepresentativeCombatActors(state, owner);
+    const slot = owner._presentationWorld.getSlotForEntityId(id);
+    assert.ok(owner._applyPresentationPose(slot, mesh, 1));
+    mesh.updateMatrixWorld(true);
+    fx._updateEnergy(1 / 60);
+  }
+  assert.equal(packetActor.view.root, mesh);
+  assert.equal(player.view.root, parked);
+  const last = fx._energy.plasmaStream._contrail.samplePositions();
+  assert.ok(last.length > 2, 'the moving ship lays a path');
+  assert.ok(bell.getWorldPosition(new Vector3()).distanceTo(last[0]) < 0.001, 'wake starts at the drawn bell');
+});
 
 test('packet-first hull keeps its exact binding through delayed SPAWN and remap until handback', () => {
   const { id, native, source, state, mesh, world, owner, view, packetActor, publishPacket } = packetFixture();

@@ -13993,7 +13993,7 @@ export const vfx = {
           ? fleet.retainShip(e.id, profileId, hero, e.occupantGeneration)
           : fleet.admitShip(e.id, profileId, hero, e.occupantGeneration);
         if (!ship) continue;
-        const socketCount = this._writeProductionPlumeSockets(e, !hero || !e.view?.root);
+        const socketCount = this._writeProductionPlumeSockets(e, !hero);
         const driveInfo = this._engineDriveFor(e);
         fleet.setShipDrive(ship, driveInfo);
         if (hero && energy.plasmaStream) {
@@ -14164,9 +14164,15 @@ export const vfx = {
     return this._upsertPlayerPlumeEventLight(snapshot && snapshot.lights && snapshot.lights[0]);
   },
 
-  // Keep the fitted hero's real socket objects while mounted. During a
-  // viewless handoff the body query still has the fitted, pitched bells.
-  _writeProductionPlumeSockets(player, viaBodyQuery = !player?.view?.root) {
+  // Continue can leave the structural row holding the parked opening hull.
+  // Keep drive demand on that row, but sample the bells from the same actor
+  // the renderer posed for this frame, including its pitch and bank.
+  _writeProductionPlumeSockets(player, viaBodyQuery = false) {
+    if (player && player.id === this.state?.playerId) {
+      const actor = representativeActorForId(this.state, player.id);
+      if (actor?.view?.root && actor.occupantGeneration === player.occupantGeneration) player = actor;
+    }
+    viaBodyQuery ||= !player?.view?.root;
     const queried = viaBodyQuery && typeof this._queryBodySockets === 'function'
       ? this._queryBodySockets(player, BODY_SOCKET_ROLES.PLUME) : null;
     const authored = queried || this._trailSocketObjects(player);
