@@ -111,9 +111,12 @@ export async function buildCommittedHead({
     staging = await mkdtemp(join(buildRoot, `.rc-${short}-`));
     const cleanRoot = join(staging, 'source');
     await mkdir(cleanRoot);
+    // Git pads the final tar block. Drain it to EOF so an extractor exiting at
+    // the first zero record cannot close the pipe while Git is still writing.
+    const tar = windows ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
     await runStep(`Export ${short}`, [
       { command: 'git', args: ['archive', '--format=tar', commit], cwd: root },
-      { command: 'tar', args: ['-xf', '-'], cwd: cleanRoot },
+      { command: tar, args: ['--ignore-zeros', '-xf', '-'], cwd: cleanRoot },
     ], { deadline, streamTar: true });
     if (checks) {
       const fromExport = file => import(pathToFileURL(join(cleanRoot, 'scripts', file)).href);
