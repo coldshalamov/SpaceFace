@@ -18,6 +18,7 @@ import {
   CAREER_LADDER_EVENTS,
   LADDER_STATUS,
   STEP_STATUS,
+  emitOn,
   simTimeOf,
 } from './ladderShared.js';
 import {
@@ -38,6 +39,13 @@ import {
 const LEGAL_MARK = new Set(HUNTER_LEGAL_MARK_WORDS);
 const FORBIDDEN_MARK = new Set(HUNTER_FORBIDDEN_MARK_WORDS);
 const ROLE_HULL_STEP_ID = 'role_hull_capstone';
+const CHOICE_REFUSAL_LINES = {
+  mark_not_disabled: 'Disable the mark first, then take them in.',
+  requires_military_dock: 'File with law at a military dock.',
+  requires_blackmarket_dock: 'Sell dark at a black-market dock.',
+  capture_already_chosen: 'This warrant is already committed.',
+  execute_already_chosen: 'This warrant is already committed.',
+};
 
 function ownsRoleHull(state) {
   const owned = state && state.player && state.player.ownedShips;
@@ -344,9 +352,10 @@ export function createHunterLadderFsm(opts = {}) {
       });
       this._listen(CAREER_LADDER_EVENTS.STEP_ACTIVE, (p) => this._onStepActive(p));
       this._listen(CAREER_LADDER_EVENTS.CHOOSE, (p) => {
-        // UI may emit choose on the bus; prefer ladders.choose if present.
         if (p && p.careerId === HUNTER_LADDER_CAREER_ID && p.choiceId) {
-          this.choose(p.choiceId, p);
+          const result = this.choose(p.choiceId, p);
+          const text = result?.ok === false && CHOICE_REFUSAL_LINES[result.reason];
+          if (text) emitOn(this.bus, 'toast', { text, kind: 'warn', ttl: 3.5, channel: 'missionLog' });
         }
       });
       this._syncRoleHullCapstone();

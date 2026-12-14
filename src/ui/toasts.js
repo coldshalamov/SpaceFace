@@ -429,6 +429,13 @@ export function createToasts(ctx) {
       return true;
     }
     ensureConnected();
+    // The log hides the flight HUD. A new decision needs its own answer even if
+    // the pilot just tried the same choice or switched between two refusals.
+    const logHeading = channel === 'missionLog' && document.querySelector('#screens .sf-mlog > .k-title');
+    if (logHeading) {
+      const previous = live.find(r => r.channel === channel);
+      if (previous) dismiss(previous, { instant: true });
+    }
     // Grouping: if an identical toast (same text + kind) is already live and recent (within 2.5s of
     // its birth), collapse into it — bump a count badge and refresh its TTL instead of stacking N
     // copies ("Platinum x1" five times becomes "Platinum x1 ×5"). Keeps the feed readable under
@@ -482,7 +489,7 @@ export function createToasts(ctx) {
     // No live card folded — a text that already ran within the window stays dropped. A repeated
     // kill is the exception: it returns as the counted receipt, because a second body really did
     // go down and the count says so.
-    if (kind !== 'error' && !(kind === 'kill' && killCount > 1)) {
+    if (!logHeading && kind !== 'error' && !(kind === 'kill' && killCount > 1)) {
       const last = recentShown.get(text);
       if (last != null && now - last < REPEAT_DROP_MS) return false;
       if (recentShown.size > 64) {
@@ -540,7 +547,12 @@ export function createToasts(ctx) {
     }
     el._sfRec = rec;
     live.unshift(rec);
-    if (stage) {
+    if (logHeading) {
+      el.setAttribute('role', 'status');
+      el.removeAttribute('tabindex');
+      el.removeAttribute('aria-label');
+      logHeading.appendChild(el);
+    } else if (stage) {
       rec.stageHandle = stage.show('feed', el, { id: `toast:${++toastSeq}`, severity: kind, bare: true });
     } else {
       // newest on top; #toast-live is sr-only and rides to the end of the flex stack via prepend
@@ -561,7 +573,7 @@ export function createToasts(ctx) {
     while (live.length > MAX) dismiss(pickEvictionVictim(live));
     // Newest rides first in the shared flow — the lane's old prepend order — including a card
     // that promoted off the queue when an eviction just freed its seat.
-    const lane = stage && el.parentNode;
+    const lane = rec.stageHandle && el.parentNode;
     if (lane && lane.firstElementChild && lane.firstElementChild !== el) {
       lane.insertBefore(el, lane.firstElementChild);
     }
