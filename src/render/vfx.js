@@ -339,6 +339,9 @@ import { resolveRcsFirings, resolveActuatorScale, mainDriveDemand } from './rcsJ
 import { PROPULSION_PROFILES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
   resolveForceNeonScale,
+  MASSLINE_CABLE_BLUE,
+  MASSLINE_CABLE_RED,
+  resolveMasslineCableRedMix,
   resolveMasslineCableProfile,
   resolveMasslineCableRadiance,
   resolveMasslineFray,
@@ -972,11 +975,7 @@ export function resolveMasslineAccessibilityPolicy(settings) {
 }
 
 // ---- Massline presentation (grammar §9.2 / §9.2.1) ----
-// The rope is the signature verb and is meant to be the brightest object on screen.
-// NOTE ON THE COLOUR RAMP: the red end is RARE BY DESIGN. The line is deliberately near-unbreakable
-// (combatDefs tether_standard.breakTension, automaticBreakPolicy 'extreme_load_only') and a break is
-// an ENGINEERED event, not an ambient one. These constants read strain/load telemetry; none of them
-// touches a break threshold, and nothing here is tuned to make the red end easier to reach.
+// The cable takes its colour from the rated load. These cues animate the pull and release.
 const TETHER_RELEASE_FADE_RATE = 3.5;   // /s — clean release fades out quickly
 const TETHER_SNAP_FADE_RATE = 2.6;      // /s — a break holds long enough to show its recoil
 const TETHER_SNAP_WHIP_S = 0.30;        // seconds of violent recoil after a break
@@ -7106,10 +7105,7 @@ export const vfx = {
 
   // -------------------------------------------------------------------------
   // Tether cable (GDD §4.3): the player-facing read of the massline. A segmented additive ribbon
-  // between the ship's NOSE and the latched target: bows with slack, straightens and heats
-  // cyan→amber→red with tether.load / tether.phase (the presentation signals — sim writes, we
-  // read). Physical tether.strain is an UPPER path only, never the sole key: see the long note at
-  // the strain read in _updateTetherCable for why (it is ~1e-4 in real play). Runs a decaying
+  // between the ship's nose and the latched target. Bows with slack and runs a decaying
   // traveling wave for the first beat after latch (the "whip"). Cut = quick fade;
   // break = spark burst at both ends (tether:broke). Pure cosmetics — never touches sim state.
   // -------------------------------------------------------------------------
@@ -7129,11 +7125,11 @@ export const vfx = {
     // One shared material, three resident ribbons, one scratch centreline - all built once here.
     const strandMat = createMasslineRibbonMaterial({
       name: 'sf-tether-strands',
-      color: 0x39d0ff,
-      intensity: 3.4,
+      color: MASSLINE_CABLE_BLUE,
+      intensity: 0.8,
       opacity: 0,
       pulseSpeed: 3.1,
-      sheath: 0.2,
+      sheath: 1,
     });
     const strands = [];
     for (let k = 0; k < 3; k++) {
@@ -7146,16 +7142,14 @@ export const vfx = {
       strands.push({ surface, mesh: strandMesh });
     }
 
-    // Core draw: the white-hot filament. `sheath: 0` selects the tight cross-section that saturates
-    // to white and runs far above 1.0 in linear HDR, which is what clips through ACES and feeds the
-    // bloom bright pass. Grammar §9.2 — the taut Massline is meant to be the brightest thing here.
+    // The shader's coloured cross-section preserves the load hue even at full tension.
     const mat = createMasslineRibbonMaterial({
       name: 'sf-tether-core',
-      color: 0x39d0ff,
-      intensity: 6.2,
-      opacity: 0.78,
+      color: MASSLINE_CABLE_BLUE,
+      intensity: 1.35,
+      opacity: 0.9,
       pulseSpeed: 3.1,
-      sheath: 0,
+      sheath: 1,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = mat.name;
@@ -7165,14 +7159,12 @@ export const vfx = {
     this._scene.add(mesh);
 
     const glowGeo = sheath.geometry;
-    // Halo draw: the wide saturated sheath around the core. `sheath: 1` keeps the tension colour
-    // instead of washing to white, so the cable reads as a coloured volume with a white centre
-    // rather than as one flat tinted stripe.
+    // A faint skirt softens the edge of the same curve.
     const glowMat = createMasslineRibbonMaterial({
       name: 'sf-tether-halo',
-      color: 0x39d0ff,
-      intensity: 2.8,
-      opacity: 0.2,
+      color: MASSLINE_CABLE_BLUE,
+      intensity: 0.48,
+      opacity: 0.08,
       pulseSpeed: 2.4,
       sheath: 1,
     });
@@ -7187,18 +7179,16 @@ export const vfx = {
     // named open defect left in this family (VFX_POLISH_PASS_2026-09-18, "Tether band flashes are
     // plain additive cards"). Each is now a swept four-station profile (lip, crown, crown, lip)
     // three vertices wide, drawn with the Massline ribbon shader so its own cross-section term
-    // gives the ring a lit centre and darker flanks instead of a uniform card. sheath 0.6 keeps it
-    // a COLOURED body rather than a second white filament competing with the rope's own core, and
-    // it shares the compiled program with the two ribbon draws.
+    // gives the ring a lit centre and darker flanks. It shares the colour of the two ribbon draws.
     const BANDS = MASSLINE_CABLE_COLLAR_COUNT;
     const bandGeo = collars.geometry;
     const bandMat = createMasslineRibbonMaterial({
       name: 'sf-tether-ferrules',
-      color: 0xd7e6ff,
-      intensity: 1.6,
+      color: MASSLINE_CABLE_BLUE,
+      intensity: 0.7,
       opacity: 0.22,
       pulseSpeed: 2.4,
-      sheath: 0.6,
+      sheath: 1,
     });
     const band = new THREE.Mesh(bandGeo, bandMat);
     band.name = bandMat.name;
@@ -7228,12 +7218,12 @@ export const vfx = {
       core, sheath, collars, centerline,
       strands, strandMat,
       strandLine: createMasslineCenterline(MASSLINE_CABLE_SEGMENT_CAPACITY),
-      strandColor: new THREE.Color(),
+      redMix: 0,
       fray: resolveMasslineFray(0, false),
       // Resident scratch so the frame path stays allocation-free.
       profile: resolveMasslineCableProfile({}),
       profileInput: {
-        chord: 0, load: 0, taut: false, whip: 0, reel: 0,
+        chord: 0, load: 0, taut: false, whip: 0,
         bowMagnitude: 0, whipAmplitude: 0, shiverAmplitude: 0,
         whipCycles: 0, shiverCycles: 0, parting: false,
         collarCount: MASSLINE_CABLE_COLLAR_COUNT,
@@ -7268,12 +7258,9 @@ export const vfx = {
       stressFlashAt: -1,  // last endpoint stress flash (visualTime seconds)
       stressFlashEnd: false, // alternates which endpoint flashes
     };
-    this._tetherColorCool = new THREE.Color('#39d0ff');
-    this._tetherColorWarm = new THREE.Color('#ffb35c');
-    this._tetherColorHot = new THREE.Color('#ff5c5c');
+    this._tetherColorCool = new THREE.Color(MASSLINE_CABLE_BLUE);
+    this._tetherColorHot = new THREE.Color(MASSLINE_CABLE_RED);
     this._tetherColorWhite = new THREE.Color('#eaffff');
-    // The best-release window, drawn on the cable itself: a pale gold-white no load ramp produces.
-    this._tetherColorWindow = new THREE.Color('#fff2b8');
   },
 
   // -------------------------------------------------------------------------
@@ -9692,39 +9679,14 @@ export const vfx = {
     const motionTime = masslineA11y.animateMotion ? visualTime : 0;
     const pulseTime = masslineA11y.animatePulse ? visualTime : 0;
     const px = -dz / chord, pz = dx / chord;   // chord perpendicular
-    if (live && chord > 30 && masslineA11y.animateMotion
-      && this._spriteBatches && this._spriteBatches.flip) {
-      const w = this._tetherWisp || (this._tetherWisp = { ax: 0, az: 0, bx: 0, bz: 0, r: 1, g: 1, b: 1, opacity: 0 });
-      const wl = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth));
-      w.ax = ax; w.az = az; w.bx = bx; w.bz = bz;
-      // Cyan stays cyan; a working line warms the arc toward its load colour.
-      // Tight, load-driven opacity keeps the crackle hugging the core without blanketing targets.
-      const warm = Math.max(0, (wl - 0.45) / 0.55);
-      w.r = 0.85 + warm * 0.55; w.g = 0.96 - warm * 0.30; w.b = 1.0 - warm * 0.65;
-      w.opacity = (0.16 + 0.40 * wl) * cable.fade * masslineA11y.opacityScale;
-      this._tetherWispLive = true;
+    // Keep the last load colour through the release fade, including the snap recoil.
+    if (live) {
+      const attachment = this.state.combat?.attachments?.byId?.[attachmentId];
+      cable.redMix = resolveMasslineCableRedMix(tether, attachment, remote ? remoteTether : playerTether);
     }
+    this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.redMix);
 
-    // Slack bow from REAL slack (restLength - distance): a line reeled longer than the gap hangs
-    // lazy; a stretched line snaps straight. The bow lags the swing — it flips away from the
-    // player's tangential velocity so the cable trails like a real line under centripetal motion.
-    // WHY NOTHING HERE KEYS OFF tether.strain ALONE.
-    //
-    // tether.strain is the honest physical ratio lastTension / breakTension, and breakTension is
-    // 10500000 (src/data/combatDefs.js tether_standard) because the Massline is deliberately
-    // near-unbreakable. Measured with scripts/probe-tether-visual-drive.mjs — 640-mass asteroid
-    // latched, full main thrust opposing the line for 240 ticks, line HELD — strain peaked at
-    // 1.0e-4. Every threshold this file used to key on strain (taut > 0.7, overload > 0.95,
-    // sparks > 0.55, the shiver amplitude) was therefore unreachable dead code: the rope always
-    // rendered at its slack core width no matter how hard you pulled.
-    //
-    // The fix is NOT to renormalize strain — the enormous breakTension is a hand-tuned protected
-    // value and making the rope look about to snap during ordinary play re-introduces exactly the
-    // feeling that tuning removed. Instead the visible reads key off tether.load / tether.phase,
-    // which are presentation-oriented and actually vary in play (same probe: load 0 → 0.55, phase
-    // slack → capture → loaded). strainSmooth is kept and used as an UPPER path only: if physical
-    // strain ever does climb — an engineered extreme-load event — it overtakes the presentation
-    // read rather than being ignored. It never lowers it.
+    // Phase and swing energy still animate the cable even when the rated load is tiny.
     const strain = Math.max(0, Math.min(1.5, (tether && tether.strain) || 0));
     cable.strainSmooth += (strain - cable.strainSmooth) * Math.min(1, dt * 8);
     const loadRaw = tether && Number.isFinite(tether.load)
@@ -9735,8 +9697,7 @@ export const vfx = {
     const slack = Math.max(0, rest - chord);
     const tangential = sourceEnt.vel ? (sourceEnt.vel.x * px + sourceEnt.vel.z * pz) : 0;
     if (Math.abs(tangential) > 4) cable.bowSide = tangential > 0 ? -1 : 1;
-    // The bow flattens as the line works. Keyed off the smoothed load, not strainSmooth: against a
-    // 10.5M breakTension the old term was a constant 1.0 and the bow never straightened.
+    // Slack bows against the swing and flattens as the line pulls taut.
     const slackBow = bolusStyle ? bolusStyle.sag * cable.bowSide : Math.min(slack * 0.42, 24)
       * Math.max(0.15, 1 - Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth)))
       * cable.bowSide;
@@ -9744,7 +9705,7 @@ export const vfx = {
     // Whip waves. Two envelopes, because a latch and a break are not the same event:
     //   LATCH — a decaying traveling sine for ~0.55 s: the line settling onto its anchor.
     //   SNAP  — a much harder, faster, shorter recoil (~0.30 s) at roughly double the amplitude and
-    //           frequency, forced white-hot through uWhip. This is the violent whip the design asks
+    //           frequency, brightened through uWhip. This is the violent whip the design asks
     //           for; the line used to just vanish on break.
     const latchEnv = Math.max(0, 1 - cable.latchAge / 0.55);
     const snapEnv = Math.max(0, 1 - cable.snapAge / TETHER_SNAP_WHIP_S);
@@ -9755,30 +9716,23 @@ export const vfx = {
     // banding, and contact point remain; reduced motion/flash removes the whip/snap modulation itself.
     const transientScale = masslineA11y.pulseScale;
     const visualWhip = whipEnv * transientScale;
-    const visualSnap = snapEnv * transientScale;
     const whipFreq = snapping ? 46 : 26;
     const whipHarmonic = snapping ? 5 : 3;
     const whipAmp = whipEnv * Math.min(chord * (snapping ? 0.52 : 0.28), snapping ? 52 : 26)
       * masslineA11y.motionAmplitudeScale;
 
-    // Load color: cool cyan → amber → hot red with presentation load (rung 04) — a loaded line
-    // reads loaded even at low strain. Winch-active reel ramps a separate HDR glow read.
-    // `l` is the working read: presentation load, with physical strain able to overtake it.
     const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth));
     const lineVisual = readLineVisualProfile(this.state, this._lineVisualScratch ||= {});
     const reelTarget = tether && tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
     cable.reelGlow += (reelTarget - cable.reelGlow) * (1 - Math.exp(-(reelTarget > cable.reelGlow ? 11 : 6) * Math.max(0, dt || 0)));
-    if (l < 0.55) this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorWarm, l / 0.55);
-    else this._ctmp.lerpColors(this._tetherColorWarm, this._tetherColorHot, (l - 0.55) / 0.45);
-    if (bolusStyle && tether.phase !== 'overload') this._ctmp.setHex(bolusStyle.tint);
-    // Winching lifts the line's heat, but it must not erase the tension colour: with the shader's
-    // own reel term this used to triple-count and a fully-winched cable read as a plain white
-    // noodle, losing the one channel that tells you how hard it is pulling.
-    if (cable.reelGlow > 0.01) this._ctmp.lerp(this._tetherColorWhite, cable.reelGlow * 0.20);
-    // The release window shows on the rope (FEEL / doc 18 §2.3): while the throw solver says the
-    // release is on solution, the cable itself turns pale gold-white and its core burns hotter,
-    // so the best moment reads without a word. Steady (no pulse) under reduced flash; the colour
-    // and brightness shift stays because it is a state, not a flash.
+    if (live && chord > 30 && masslineA11y.animateMotion && this._spriteBatches?.flip) {
+      const w = this._tetherWisp ||= {};
+      w.ax = ax; w.az = az; w.bx = bx; w.bz = bz;
+      w.r = this._ctmp.r; w.g = this._ctmp.g; w.b = this._ctmp.b;
+      w.opacity = (0.04 + 0.05 * l) * cable.fade * masslineA11y.opacityScale;
+      this._tetherWispLive = true;
+    }
+    // A throw on solution still brightens the line. Only the load can change its hue.
     const windowSol = this.state && this.state.massline2 && this.state.massline2.throw
       && this.state.massline2.throw.solution;
     const windowOpen = !!(windowSol && windowSol.valid && windowSol.onSolution
@@ -9786,14 +9740,6 @@ export const vfx = {
     const windowTarget = windowOpen ? 1 : 0;
     cable.windowGlow += (windowTarget - cable.windowGlow)
       * (1 - Math.exp(-(windowTarget > cable.windowGlow ? 18 : 8) * Math.max(0, dt || 0)));
-    if (cable.windowGlow > 0.01) this._ctmp.lerp(this._tetherColorWindow, Math.min(0.85, cable.windowGlow * 0.85));
-    // A parting line is white-hot regardless of what load it was carrying a frame ago: the physical
-    // load telemetry is already gone by the time the break event lands.
-    if (visualSnap > 0) this._ctmp.lerp(this._tetherColorWhite, Math.min(1, visualSnap * 0.95));
-    // Taut / overload, re-keyed. `phase === 'loaded'` is the sim's own statement that the line is
-    // past capture and pulling, so it engages the instant the state does; the smoothed load gate is
-    // the continuous fallback (and the only path when a save predates tether.phase). Overload keeps
-    // its physical escape hatch — if strain ever really does approach the envelope, it still fires.
     const phase = tether && tether.phase;
     const taut = phase === 'loaded' || phase === 'overload' || cable.loadSmooth > TETHER_TAUT_LOAD;
     const overload = phase === 'overload' || l > TETHER_OVERLOAD_LOAD || cable.strainSmooth > 0.95;
@@ -9806,15 +9752,6 @@ export const vfx = {
     // Bloom is a spill control, not a switch: the cable still radiates with bloom disabled, while
     // the compositor applies the player's strength exactly once (see _bloomRadianceScale).
     const radiance = this._bloomRadianceScale();
-    // The core carries HEAT and the halo carries COLOUR. The core intensity is deliberately high
-    // enough that the filament clips through ACES — that white centre against the coloured falloff
-    // is the whole "liquid neon" read (grammar §9.2) and is what the old flat 4.8-7.4 could not do.
-    // UVP force-neon: taut / loaded lines push energy above hull-neutral; slack stays quieter.
-    const neon = resolveForceNeonScale('taut', this._forceNeonMetrics({ load: l }));
-    const neonMul = taut ? neon.energy : (1 + (neon.energy - 1) * 0.35);
-    // Row 492: the strain → emissive law for core and sheath lives in one pure mapper
-    // (resolveMasslineCableRadiance; exercised at chase-camera pixel numbers in
-    // test/zc-a34-line-visuals.test.mjs). Its internal energy is this same neonMul read.
     const cableRadiance = resolveMasslineCableRadiance(this._forceNeonMetrics({
       load: l, whip: visualWhip, reel: cable.reelGlow, taut,
     }), this._cableRadianceScratch ||= {});
@@ -9839,37 +9776,24 @@ export const vfx = {
       latchWave: transientScale > 0.01
         ? Math.min(1, cable.latchAge / TETHER_LATCH_WAVE_S)
         : 1,
-      overload: overload && masslineA11y.pulseScale > 0,
-      reel: cable.reelGlow * masslineA11y.pulseScale,
+      // The shared shader adds orange on overload and white on reel. Keep reel
+      // legible through pulse speed and light, with no competing colour ramp.
       pulseSpeed: masslineA11y.animatePulse
-        ? 2.8 + l * 1.4 + cable.reelGlow * 4.8 + neon.coreWhite * 1.2
+        ? 2.8 + l * 1.4 + cable.reelGlow * 4.8 + cableRadiance.coreWhite * 1.2
         : 0,
-      // Core: the filament cross-section (pow 9-18) concentrates almost all of this into the middle
-      // ~15% of the ribbon, so a number this size buys a two-to-four pixel white line, not a slab.
-      // The strain term inside the mapper (2.6·load, up from the old 1.7·load) keeps a heavy
-      // swing's filament a multi-pixel read at the shipping chase camera (tape 2026-10-21).
-      intensity: cableRadiance.core * (1 + cable.windowGlow * (masslineA11y.pulseScale > 0 ? 0.9 : 0.5)) * radiance * masslineA11y.radianceScale,
-      opacity: (taut ? 0.74 : 0.62) * cable.fade * masslineA11y.opacityScale,
+      intensity: cableRadiance.core * (1 + cable.windowGlow * 0.35) * radiance * masslineA11y.radianceScale,
+      opacity: 0.9 * cable.fade * masslineA11y.opacityScale,
     };
     updateEnergyMaterial(cable.mesh.material, ribbonFrame);
     updateEnergyMaterial(cable.glow.material, {
       ...ribbonFrame,
-      // Halo: tight and coloured. Its centre clears the bright-pass threshold for a crisp bloom
-      // skirt around the white filament without swelling into a translucent sheet over the fight.
       intensity: cableRadiance.sheath * radiance * masslineA11y.radianceScale,
-      opacity: (0.18 + 0.16 * l + cable.reelGlow * 0.14 + visualWhip * 0.14)
-        * cable.fade * masslineA11y.opacityScale,
+      opacity: (0.08 + 0.04 * l + visualWhip * 0.05) * cable.fade * masslineA11y.opacityScale,
     });
-    // Ferrules run on the same shader as the rope, so the load colour, the travelling pulse and the
-    // whip all arrive through one frame object rather than through a separate flat tint.
     updateEnergyMaterial(cable.band.material, {
       ...ribbonFrame,
-      intensity: (1.1 + l * 1.2 + cable.reelGlow * 0.9 + visualWhip * 1.3)
-        * radiance * neonMul * masslineA11y.radianceScale,
-      opacity: Math.min(0.9,
-        (0.20 + 0.42 * l + cable.reelGlow * 0.22 + visualWhip * 0.2
-          + (tether && tether.phase === 'capture' ? 0.08 : 0))
-          * cable.fade * masslineA11y.opacityScale),
+      intensity: (0.7 + l * 0.2 + visualWhip * 0.2) * radiance * masslineA11y.radianceScale,
+      opacity: (0.22 + 0.16 * l + visualWhip * 0.1) * cable.fade * masslineA11y.opacityScale,
     });
 
     // Visible strain, in geometry rather than in colour: a loaded line shivers. The amplitude is
@@ -9883,15 +9807,12 @@ export const vfx = {
     const shiverPhase = motionTime * 41;
     const shiverPhaseFast = motionTime * 97;
 
-    // ONE owner for the cable's shape: cross-section, ferrule cut and span count all come from the
-    // pure profile. Widths are unchanged from the authored relation (taut reads thinner than slack;
-    // load swells both draws), and no timing constant moves.
+    // The shared profile keeps the ribbon and ferrules on one scale.
     const profileInput = cable.profileInput;
     profileInput.chord = chord;
     profileInput.load = l;
     profileInput.taut = taut;
     profileInput.whip = visualWhip;
-    profileInput.reel = cable.reelGlow;
     profileInput.bowMagnitude = Math.abs(slackBow);
     profileInput.whipAmplitude = whipAmp;
     profileInput.shiverAmplitude = shiverAmp;
@@ -9939,8 +9860,7 @@ export const vfx = {
     const hitchBreath = 1 + l * 0.16
       + Math.sin(motionTime * (6 + l * 9)) * (0.03 + s * 0.09) * masslineA11y.motionAmplitudeScale;
     cable.anchorCore.position.set(mx, 1.64 + endpoints.by, mz);
-    // The hitch core is the white-hot point of contact — it stays near-white so the line reads as
-    // biting into the hull, the same core/halo split the rope itself uses.
+    // A small near-white point marks the bite at the hull.
     cable.anchorCore.scale.setScalar(Math.max(1.4, anchorScale * (0.44 + l * 0.16)) * hitchBreath);
     cable.anchorCore.rotation.y = -motionTime * (2.4 + l * 3.2);
     cable.anchorCore.material.color.copy(this._ctmp).lerp(this._tetherColorWhite,
@@ -9951,8 +9871,7 @@ export const vfx = {
     setTetherCableVisible(cable, true);
 
     // Fray: at 0.8 load, or while the line is parting, the rope unlays into three strands. The
-    // strands ride the same centreline (so whip and shiver carry them), take the rope's own hue
-    // brightened toward white, and never change the rope's width, colour or emissive.
+    // strands ride the same centreline and keep the cable colour.
     const fray = resolveMasslineFray(l, snapping, cable.fray);
     for (let k = 0; k < cable.strands.length; k++) {
       const strand = cable.strands[k];
@@ -9964,15 +9883,13 @@ export const vfx = {
         fray.offset * profile.sheathHalfWidth * 0.62, fray.turns,
         masslineA11y.animatePulse ? motionTime * 2.4 : 0);
       writeMasslineRibbonSurface(strand.surface, cable.strandLine,
-        Math.max(0.16, profile.coreHalfWidth * 0.5), 1.62);
+        profile.coreHalfWidth * 0.4, 1.62);
       strand.mesh.visible = true;
     }
     if (fray.count > 0) {
-      cable.strandColor.copy(this._ctmp).lerp(this._tetherColorWhite, 0.4);
       updateEnergyMaterial(cable.strandMat, {
         ...ribbonFrame,
-        color: cable.strandColor,
-        intensity: cableRadiance.core * 0.6 * radiance * masslineA11y.radianceScale,
+        intensity: cableRadiance.core * 0.4 * radiance * masslineA11y.radianceScale,
         opacity: Math.min(0.9, 0.4 + 0.5 * fray.amount) * cable.fade * masslineA11y.opacityScale,
       });
     }
