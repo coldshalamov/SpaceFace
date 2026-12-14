@@ -110,6 +110,10 @@ function pilotRadialShape(kind, player, state) {
   return UNBENT;
 }
 
+export function pilotFieldDurationMult(kind, player, state) {
+  return pilotRadialShape(kind, player, state).durationMult || 1;
+}
+
 /**
  * The kernel record a player Pull well, Shove repulsor, Rig cone or Rig skim scoop registers when it
  * deploys right now (ids, source and clock left to the caller). The deploys spread this, and the

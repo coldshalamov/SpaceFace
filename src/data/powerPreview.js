@@ -29,8 +29,8 @@ import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { bombRadialDirection, bombSurfaceFalloff, integrateBombDrift } from '../combat/bombDynamics.js';
 import { oneFeelPhaseTable, oneFeelPhaseAt } from './swarmFeelProfile.js';
 import {
-  activeFieldSnapshot, fieldBodyProfile, fieldEntityIsPrimed, fieldLifecyclePhase, fieldVelocityTermApplies,
-  isForceableFieldBody, playerFieldSpec, pullMarkTargetEligible,
+  activeFieldSnapshot, collectorFitted, fieldBodyProfile, fieldEntityIsPrimed, fieldLifecyclePhase, fieldVelocityTermApplies,
+  isForceableFieldBody, pilotFieldDurationMult, playerFieldSpec, pullMarkTargetEligible,
 } from '../core/fields/fieldReadModel.js';
 import { massSeedLaunchPlan, massSeedStakeTarget } from '../systems/massSeed.js';
 import { swarmFieldRadiusScale } from '../systems/playerModifiers.js';
@@ -283,7 +283,8 @@ function fieldMoves(state, player, spec, opts) {
   const { registry, live, drift = null, markTargetId = null, kicksById = null } = opts;
   const own = normalizeField({ ...spec, id: `preview:${spec.kind}` });
   const now = simNow(state);
-  const phases = oneFeelPhaseTable(own.kind);
+  const phases = oneFeelPhaseTable(own.kind, pilotFieldDurationMult(own.kind, player, state));
+  const durationS = phases ? phases.punchS + phases.fadeS : finite(spec.durationS, Infinity);
   const envelope = own.kind === 'sheet' ? Math.hypot(own.radius, finite(own.halfWidth)) : own.radius;
   const bodies = bodiesNear(state, own.center, envelope, (e) => fieldContainsPoint(own, e.pos.x, e.pos.z));
   const moves = [];
@@ -305,13 +306,13 @@ function fieldMoves(state, player, spec, opts) {
     const shrug = profile.anchored === true || couple <= FIELD_COUPLING.minShipCouple + 1e-9;
     const kicks = kicksById ? kicksById.get(e.id) || null : null;
     const path = fieldPath(e, profile, own, live, {
-      now, baseStrength: own.strength, expireS: phases ? phases.punchS + phases.fadeS : finite(spec.durationS, Infinity),
+      now, baseStrength: own.strength, expireS: durationS,
       drift, kicks, phases,
     });
     moves.push(moveRow(e, path, { shrug, marked }));
     seen.add(e.id);
   }
-  return { moves, seen };
+  return { moves, seen, durationS };
 }
 
 /**
@@ -363,8 +364,11 @@ function planPull(state, player, rail, opts) {
   const slot = rail[1];
   if (slot && slot.state === 'cooling') return { center: spec.center, radius: spec.radius, areas, moves: [], blocked: slot.why };
   const targetId = state.player && state.player.targetId;
-  const { moves } = fieldMoves(state, player, spec, { ...opts, live: liveFields(state), markTargetId: targetId });
-  return { center: spec.center, radius: spec.radius, areas, moves: sortAndCap(moves, spec.center.x, spec.center.z), blocked: null };
+  const { moves, durationS } = fieldMoves(state, player, spec, { ...opts, live: liveFields(state), markTargetId: targetId });
+  return {
+    center: spec.center, radius: spec.radius, areas, moves: sortAndCap(moves, spec.center.x, spec.center.z), blocked: null,
+    durationS: collectorFitted(state) ? null : durationS,
+  };
 }
 
 function planShove(state, player, rail, opts) {
@@ -633,7 +637,8 @@ function planRig(state, player, rail, opts) {
 
 /**
  * The preview plan for the held power (or `power`), or null:
- *   { power, tint, center, radius, areas, moves, blocked, note, host, etaS }
+ *   { power, tint, center, radius, areas, moves, blocked, note, host, etaS, durationS }
+ * `durationS` is the full lifetime of a projected Pull well, independent of the path horizon.
  * `areas` are the shapes the release makes — {kind:'ring'|'wedge'|'sheet'|'route', role, …}; role
  * 'field' is the power's own field, 'blast' a blast the release sets off, 'armed' one a later
  * Shove sets off, 'lock' the Pin anchor, 'trap', 'fold' a rig the release turns off.
@@ -672,5 +677,6 @@ export function powerPreviewPlan(state, power, opts = {}) {
     note: plan.note || null,
     host: plan.host || null,
     etaS: Number.isFinite(plan.etaS) ? plan.etaS : 0,
+    durationS: plan.durationS ?? null,
   });
 }

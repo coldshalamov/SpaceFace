@@ -147,10 +147,11 @@ export const ONE_FEEL = Object.freeze({
  * src/data/fields.js); every consumer of this table gets the same law, so the preview always
  * shows the law the press runs.
  */
-export function oneFeelPhaseTable(kind) {
+export function oneFeelPhaseTable(kind, durationMult = 1) {
+  let phases;
   if (kind === 'well') {
     const p = ONE_FEEL.pull;
-    return {
+    phases = {
       punchS: p.yankS,
       punchStrengthMult: p.yankStrengthMult,
       punchDampingMult: POWERS_PHYSICS.pull.yankDampingMult,
@@ -158,10 +159,9 @@ export function oneFeelPhaseTable(kind) {
       fadeS: p.holdS,
       fadeTo: 1,
     };
-  }
-  if (kind === 'repulsor') {
+  } else if (kind === 'repulsor') {
     const s = ONE_FEEL.shove;
-    return {
+    phases = {
       punchS: s.punchS,
       punchStrengthMult: s.punchStrengthMult,
       punchDampingMult: 1,
@@ -170,8 +170,12 @@ export function oneFeelPhaseTable(kind) {
       fadeS: s.bermS,
       fadeTo: 0,
     };
+  } else {
+    return null;
   }
-  return null;
+  // Vortex extends the hold, keeping the initial yank at its normal length.
+  if (durationMult !== 1) phases.fadeS = (phases.punchS + phases.fadeS) * durationMult - phases.punchS;
+  return phases;
 }
 
 /** Cooldown for a phased power under the one feel. */

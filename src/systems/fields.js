@@ -1,7 +1,7 @@
 import {
   FIELD_EMITTER_TYPE as EMITTER_TYPE, FIELD_PHASE_ACTIVE, FIELD_PHASE_DISSIPATING,
   fieldLifecyclePhase,
-  collectorFitted, playerFieldSpec, isForceableFieldBody, pullMarkTargetEligible,
+  collectorFitted, pilotFieldDurationMult, playerFieldSpec, isForceableFieldBody, pullMarkTargetEligible,
   fieldBodyMembershipProfile, fieldBodyProfile, fieldVelocityTermApplies, fieldEntityIsPrimed, gooStatus,
   EMPTY_SNAPSHOT,
 } from '../core/fields/fieldReadModel.js';
@@ -1498,7 +1498,7 @@ export const fields = {
     // kernel record, in Adventure exactly as in Swarm. Only the collector knot keeps its def.
     // POWERS-PHYSICS-1's tuning rides the same table when its switch is on, so the live field
     // and the preview read one law (never a second force path).
-    const swarmPhases = collector ? null : oneFeelPhaseTable(kind);
+    const swarmPhases = collector ? null : oneFeelPhaseTable(kind, pilotFieldDurationMult(kind, player, state));
     const deployDurationS = swarmPhases ? swarmPhases.punchS + swarmPhases.fadeS : def.durationS;
     // A01-05 Wide Bore take: power cooldowns read the run ledger's own multiplier.
     // OVH-01c2 conjurer_quick_cast: …and the pilot record's own (×0.75 with the node).

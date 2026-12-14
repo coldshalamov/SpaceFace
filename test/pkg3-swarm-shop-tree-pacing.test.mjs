@@ -18,7 +18,11 @@ import {
   playerFieldSpec, PILOT_VORTEX_RADIUS, PILOT_VORTEX_STRENGTH, PILOT_VORTEX_DURATION,
   PILOT_SHOVE_WAVE_RADIUS, PILOT_SHOVE_WAVE_STRENGTH,
 } from '../src/core/fields/fieldReadModel.js';
-import { pilotPowerCooldownScale } from '../src/systems/powerVerbs.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createSimulation } from '../src/core/sim.js';
+import { powerPreviewPlan } from '../src/data/powerPreview.js';
+import { fields } from '../src/systems/fields.js';
+import { pilotPowerCooldownScale, setHeldPower } from '../src/systems/powerVerbs.js';
 import { shouldAutoDozerPlow } from '../src/systems/plow.js';
 import { migrateHangar } from '../src/data/swarmHangar.js';
 import { installRunHulls } from '../src/systems/survivalRun.js';
@@ -154,6 +158,48 @@ test('Vortex: the Pull well is wider, a touch stronger, twice as long', () => {
   assert.ok(Math.abs(bent.radius / base.radius - PILOT_VORTEX_RADIUS) < 1e-9);
   assert.ok(Math.abs(bent.strength / base.strength - PILOT_VORTEX_STRENGTH) < 1e-9);
   assert.ok(Math.abs(bent.durationS / base.durationS - PILOT_VORTEX_DURATION) < 1e-9, 'the maelstrom lasts twice as long');
+});
+
+test('Vortex doubles the held and deployed Pull lifetime by extending only the hold, including Echo', () => {
+  for (const nodes of [[], ['conjurer_vortex'], ['conjurer_vortex', 'conjurer_echo']]) {
+    const expectedS = nodes.includes('conjurer_vortex') ? 6.4 : 3.2;
+    const sim = createSimulation({ seed: 4242, bus: createBus(), systems: [fields] });
+    try {
+      const { state } = sim;
+      state.mode = 'flight';
+      state.run = { ...pilotState(nodes).run, ruleset: 'swarm' };
+      state.playerId = sim.spawn({
+        type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+        rot: 0, radius: 12, hull: 200, hullMax: 200,
+      }).id;
+      state.settings.gameplay.powerFire = 'aim';
+      state.input.aimWorld = { x: 300, z: 0 };
+      setHeldPower(state, 'pull');
+      const preview = powerPreviewPlan(state);
+      assert.equal(preview.power, 'pull');
+      assert.equal(preview.blocked, null);
+
+      setHeldPower(state, null);
+      state.input.actions = { deployWell: true };
+      sim.step();
+      const first = Object.values(state.fields.deployed)[0];
+      assert.ok(first, 'the press deployed a well');
+      assert.ok(Math.abs(state.fields.cooldowns.well - first.deployedAt - 6) < 1e-9);
+      if (nodes.includes('conjurer_echo')) {
+        for (let i = 0; i < 31; i++) sim.step();
+      }
+      const wells = Object.values(state.fields.deployed);
+      assert.equal(wells.length, nodes.includes('conjurer_echo') ? 2 : 1);
+      for (const well of wells) {
+        const lifetime = well.expireAt - well.deployedAt;
+        assert.ok(Math.abs(lifetime - expectedS) < 1e-9, `expected ${expectedS}s, got ${lifetime}s`);
+        assert.equal(well.swarmFeelPhases.punchS, 1.2, 'the yank stays the same');
+        assert.ok(Math.abs(preview.durationS - lifetime) < 1e-9, 'the held preview matches the deployment');
+      }
+    } finally {
+      sim.dispose();
+    }
+  }
 });
 
 test('Shockwave: the Shove sweeps wider and recharges a quarter faster', () => {
