@@ -70,6 +70,10 @@ export const secondRinse = {
     const skiff = this.place();
     if (!skiff) return;
     this._tickContact(skiff);
+    if (!Object.hasOwn(skiff, 'secondRinseMotionFrame')) {
+      Object.defineProperty(skiff, 'secondRinseMotionFrame', { writable: true, configurable: true });
+    }
+    skiff.secondRinseMotionFrame = encodeSecondRinseMotionFrame(skiff, secondRinsePresentation(state, skiff));
   },
   place() {
     const state = this.state;
@@ -115,11 +119,14 @@ export const secondRinse = {
   _onLost(payload) {
     const id = payload?.entityId ?? payload?.id ?? payload?.targetId;
     const e = id != null ? this.state.entities.get(id) : payload?.entity;
+    const lost = payload?.entity ?? e;
+    if (lost && Object.hasOwn(lost, 'secondRinseMotionFrame')) lost.secondRinseMotionFrame = null;
     if (e?.data?.worldRecordId !== C.worldRecordId) return;
     if (this.helpers?.removeEntity && e.alive !== false) this.helpers.removeEntity(e.id);
   },
   _shelf() {
     const e = indexedWorldRecordEntity(this.state, C.worldRecordId);
+    if (e && Object.hasOwn(e, 'secondRinseMotionFrame')) e.secondRinseMotionFrame = null;
     if (e && this.helpers?.removeEntity) this.helpers.removeEntity(e.id);
     this._resetContact();
   },
@@ -269,6 +276,7 @@ export const secondRinse = {
 };
 
 export function secondRinsePresentation(state, entity) {
+  if (!owners.has(state)) return readSecondRinseMotionFrame(state, entity);
   if (!entity || entity.data?.secondRinseId !== 'hasp' || entity.alive === false) return null;
   const mem = state?.secondRinse;
   if (!mem || state.mode !== 'flight') return null;
@@ -280,4 +288,25 @@ export function secondRinsePresentation(state, entity) {
     clapAt: owner?._clapAt ?? null,
     cutAt: owner?._cutAt ?? null,
   };
+}
+
+function encodeSecondRinseMotionFrame(actor, frame) {
+  if (!frame) return null;
+  const raw = JSON.stringify({ v: 1, actorId: actor.id, ownerLife: actor.occupantGeneration,
+    tick: frame.tick, flag: frame.flag, clapAt: frame.clapAt, cutAt: frame.cutAt });
+  return raw.length <= 4096 ? raw : null;
+}
+
+function readSecondRinseMotionFrame(state, entity) {
+  if (state?.mode !== 'flight' || !entity?.alive) return null;
+  const raw = entity.secondRinseMotionFrame;
+  if (typeof raw !== 'string' || raw.length > 4096) return null;
+  try {
+    const { v, actorId, ...frame } = JSON.parse(raw);
+    const age = state.tick - frame.tick;
+    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
+      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 8)
+      || entity.data?.secondRinseId !== 'hasp' || !['open', 'crooked', 'cut'].includes(frame.flag)) return null;
+    return { flag: frame.flag, tick: state.tick, simTime: state.simTime, clapAt: frame.clapAt, cutAt: frame.cutAt };
+  } catch { return null; }
 }

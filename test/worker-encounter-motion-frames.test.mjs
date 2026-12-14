@@ -16,6 +16,9 @@ import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
 import { createScissorwakeVisualDriver, SCISSORWAKE_MOTION_NODES, SCISSORWAKE_ASSET_ID } from '../src/render/scissorwakeVisuals.js';
+import { secondRinse, secondRinsePresentation } from '../src/systems/secondRinse.js';
+import { SECOND_RINSE, localToWorld, blueSheetLocal } from '../src/data/secondRinse.js';
+import { createSecondRinseVisualDriver } from '../src/render/secondRinseVisuals.js';
 
 const dt = 1 / 60;
 const roundTrip = value => JSON.parse(JSON.stringify(value));
@@ -59,7 +62,13 @@ function page(t, workerState) {
     clock();
     applyEntityVitals(model, roundTrip(collectEntityVitals(workerState, shadow)));
   }
-  return { state, mount, clock, publish };
+  // Capture the retiring vitals while the actor still has a receiver. A dead
+  // row is discarded by the game and no longer accepts driver updates.
+  function publishBeforeRemoval(system) {
+    const helpers = system.helpers;
+    system.helpers = { ...helpers, removeEntity(...args) { publish(); return helpers.removeEntity(...args); } };
+  }
+  return { state, mount, clock, publish, publishBeforeRemoval };
 }
 
 function checkFrame(source, view, field, mirror, read, maxAge = 3) {
@@ -172,4 +181,35 @@ test('worker Scissorwake winds the spool and opens the page blades after introdu
   assert.equal(view.live.scissorwakeMotionFrame, null);
   assert.equal(blade.rotation.y, 0);
   assert.equal(Math.abs(spool.rotation.z), 0);
+});
+
+test('worker Second Rinse claps crooked on contact, turns between ticks and resets on sector exit', t => {
+  const { sim, state, system } = worker(t, secondRinse);
+  state.world.currentSectorId = SECOND_RINSE.sectorId;
+  const player = sim.spawn({ type: 'ship', radius: 8, pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const skiff = system.place();
+  const mirror = page(t, state);
+  const view = mirror.mount(skiff, [], {}, createSecondRinseVisualDriver);
+  const blue = view.root.getObjectByName('second-rinse-blue-sheet');
+  const step = point => {
+    Object.assign(player.pos, localToWorld(skiff.pos, skiff.rot, point));
+    state.tick += 6; state.simTime = state.tick * dt;
+    system.update(6 * dt, state); mirror.publish();
+  };
+  step({ x: 0, z: 110 });
+  view.draw();
+  const rest = blue.rotation.x;
+  const corners = blueSheetLocal(state.simTime + 6 * dt, 'open');
+  step({ x: (corners[0].x + corners[2].x) / 2, z: (corners[0].z + corners[2].z) / 2 });
+  assert.equal(state.secondRinse.flag, 'crooked');
+  checkFrame(skiff, view, 'secondRinseMotionFrame', mirror, secondRinsePresentation, 8);
+  assert.equal(secondRinsePresentation(mirror.state, view.live).clapAt, state.simTime);
+  mirror.clock(5); view.draw();
+  assert.ok(blue.rotation.x > rest && blue.rotation.x < rest + .6, 'the clap is in progress');
+  mirror.publishBeforeRemoval(system);
+  sim.bus.emit('sector:exit', { sectorId: SECOND_RINSE.sectorId });
+  view.draw();
+  assert.equal(view.live.secondRinseMotionFrame, null);
+  assert.equal(blue.rotation.x, rest);
 });
