@@ -257,11 +257,7 @@ const FRAGMENT_SHADER = /* glsl */`
   }
 `;
 
-function dynamicAttribute(length, itemSize) {
-  const attribute = new THREE.InstancedBufferAttribute(new Float32Array(length), itemSize);
-  attribute.setUsage(THREE.DynamicDrawUsage);
-  return attribute;
-}
+const SCORCH_STRIDE = 24;
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
@@ -303,13 +299,15 @@ export class HullScorchPool {
     }));
     // 5x5 receiver curvature: 36 vertices per slot, 1152 at existing 32-slot saturation.
     this.geometry = new THREE.PlaneGeometry(1, 1, 5, 5);
-    this.pos = dynamicAttribute(this.capacity * 3, 3);
-    this.normal = dynamicAttribute(this.capacity * 3, 3);
-    this.size = dynamicAttribute(this.capacity * 4, 4);
-    this.color = dynamicAttribute(this.capacity * 3, 3);
-    this.mark = dynamicAttribute(this.capacity * 3, 3);
-    this.surface = dynamicAttribute(this.capacity * 4, 4);
-    this.skid = dynamicAttribute(this.capacity * 4, 4);
+    this.stream = new THREE.InstancedInterleavedBuffer(new Float32Array(this.capacity * SCORCH_STRIDE), SCORCH_STRIDE);
+    this.stream.setUsage(THREE.DynamicDrawUsage);
+    this.pos = new THREE.InterleavedBufferAttribute(this.stream, 3, 0);
+    this.normal = new THREE.InterleavedBufferAttribute(this.stream, 3, 3);
+    this.size = new THREE.InterleavedBufferAttribute(this.stream, 4, 6);
+    this.color = new THREE.InterleavedBufferAttribute(this.stream, 3, 10);
+    this.mark = new THREE.InterleavedBufferAttribute(this.stream, 3, 13);
+    this.surface = new THREE.InterleavedBufferAttribute(this.stream, 4, 16);
+    this.skid = new THREE.InterleavedBufferAttribute(this.stream, 4, 20);
     this.geometry.setAttribute('aPos', this.pos);
     this.geometry.setAttribute('aNormal', this.normal);
     this.geometry.setAttribute('aSize', this.size);
@@ -343,15 +341,7 @@ export class HullScorchPool {
     this.dynamicBufferOwner = scene ? registerDynamicBufferOwner(scene, {
       id: 'weapon-hull-scorch',
       mesh: this.mesh,
-      attributes: [
-        { name: 'position', attribute: this.pos },
-        { name: 'normal', attribute: this.normal },
-        { name: 'size', attribute: this.size },
-        { name: 'color', attribute: this.color },
-        { name: 'mark', attribute: this.mark },
-        { name: 'surface', attribute: this.surface },
-        { name: 'skid', attribute: this.skid },
-      ],
+      attributes: [{ name: 'scorch', attribute: this.stream }],
     }) : null;
     if (scene) scene.add(this.mesh);
   }
@@ -503,29 +493,19 @@ export class HullScorchPool {
         s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceY : 0,
         s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceZ : 0,
         s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceRadius : 0);
-      if (this.dynamicBufferOwner) {
-        markDynamicBufferItems(this.dynamicBufferOwner, 0, drawn);
-        markDynamicBufferItems(this.dynamicBufferOwner, 1, drawn);
-        markDynamicBufferItems(this.dynamicBufferOwner, 2, drawn);
-        markDynamicBufferItems(this.dynamicBufferOwner, 3, drawn);
-        markDynamicBufferItems(this.dynamicBufferOwner, 4, drawn);
-        markDynamicBufferItems(this.dynamicBufferOwner, 5, drawn);
-        markDynamicBufferItems(this.dynamicBufferOwner, 6, drawn);
-      }
       drawn++;
     }
     this.live = alive;
     if (this.dynamicBufferOwner) {
+      if (drawn) markDynamicBufferItems(this.dynamicBufferOwner, 0, 0, drawn);
       commitDynamicBufferOwner(this.dynamicBufferOwner, drawn);
     } else {
       this.mesh.count = drawn;
-      this.pos.needsUpdate = true;
-      this.normal.needsUpdate = true;
-      this.size.needsUpdate = true;
-      this.color.needsUpdate = true;
-      this.mark.needsUpdate = true;
-      this.surface.needsUpdate = true;
-      this.skid.needsUpdate = true;
+      if (drawn) {
+        this.stream.clearUpdateRanges();
+        this.stream.addUpdateRange(0, drawn * SCORCH_STRIDE);
+        this.stream.needsUpdate = true;
+      }
     }
     this.mesh.visible = drawn > 0;
     return drawn;

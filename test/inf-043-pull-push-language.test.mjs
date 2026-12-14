@@ -24,11 +24,10 @@ const cast = (kind) => {
 };
 const CX = 30, CZ = -25;
 const sparks = (fx) => {
-  const [A, V, , , , F] = fx.sparks.arrays;
+  const [A, V, , , , F] = fx.sparks.attrs;
   const out = [];
   for (let i = 0; i < fx.sparks.highWater; i++) {
-    const o = i * 4;
-    out.push({ x: A[o], z: A[o + 2], vx: V[o], vz: V[o + 2], accel: F[o + 2] });
+    out.push({ x: A.getX(i), z: A.getZ(i), vx: V.getX(i), vz: V.getZ(i), accel: F.getZ(i) });
   }
   return out;
 };

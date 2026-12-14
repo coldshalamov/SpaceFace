@@ -830,6 +830,8 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
   assert.notEqual(waspBucket.mesh.material.uniforms.uSlot, bruiserBucket.mesh.material.uniforms.uSlot, 'each kind reads its own slot');
   assert.ok(waspBucket.mesh.renderOrder > fm.marksMesh.renderOrder, 'marks first, then shadows over them');
   assert.equal(waspBucket.mesh.instanceMatrix.usage, THREE.DynamicDrawUsage);
+  assert.deepEqual(waspBucket.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 10 * 16 }]);
+  assert.deepEqual(bruiserBucket.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 3 * 16 }]);
 
   // Instance 0 is the tumbling, thrown Wasp: its footprint keeps the share of each hull axis the
   // deck sees, at the hull's own size, and it is stretched +40%.

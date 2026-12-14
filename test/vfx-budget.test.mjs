@@ -57,6 +57,28 @@ test('GasVolumeField caps raymarch steps and overlapping volumes under vfxBudget
   gas.dispose();
 });
 
+test('SparkField streams only births on both sides of the ring, retaining spans until the draw', () => {
+  const sparks = new SparkField(new THREE.Scene(), { capacity: 8 });
+  const p = sparkSpec();
+  for (let i = 0; i < 7; i++) sparks.emit(p);
+  sparks.update(0);
+  const stream = sparks.geometry.getAttribute('aA').data;
+  assert.equal(sparks.geometry.getAttribute('aF').data, stream);
+  stream.onUploadCallback();
+  sparks.emit(p);
+  sparks.emit(p);
+  sparks.update(0);
+  assert.deepEqual(stream.updateRanges, [{ start: 7 * 24, count: 24 }, { start: 0, count: 24 }]);
+  sparks.emit(p);
+  sparks.update(0);
+  assert.deepEqual(stream.updateRanges, [{ start: 7 * 24, count: 24 }, { start: 0, count: 48 }]);
+  stream.onUploadCallback();
+  const version = stream.version;
+  sparks.update(0.1);
+  assert.equal(stream.version, version, 'motion is shader driven');
+  sparks.dispose();
+});
+
 test('SparkField trims dead tail and caps active ring and puff/glow overdraw under vfxBudget', () => {
   const scene = new THREE.Scene();
   const sparks = new SparkField(scene);
@@ -68,7 +90,7 @@ test('SparkField trims dead tail and caps active ring and puff/glow overdraw und
     if (sparks.emit(p) >= 0) acceptedPuffs++;
   }
   assert.equal(acceptedPuffs, VFX_BUDGET.sparkMaxPuffsPerFrame, 'per-frame puff overdraw capped');
-  assert.ok(sparks.arrays[2][0] <= VFX_BUDGET.sparkMaxPuffScale, 'puff scale clamped');
+  assert.ok(sparks.attrs[2].getX(0) <= VFX_BUDGET.sparkMaxPuffScale, 'puff scale clamped');
 
   // Emit 1200 streaks with short life: under budget ring stays within sparkMaxInstances.
   p.shape = SPARK_SHAPE.STREAK; p.blend = SPARK_ADD; p.size0 = 2; p.size1 = 1; p.life = 0.2;

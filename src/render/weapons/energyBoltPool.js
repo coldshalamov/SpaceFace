@@ -28,14 +28,7 @@ export function boltRankWidthScale(totalRanks) {
   return 1 + Math.min(0.6, ranks * 0.1);
 }
 
-const BOLT_POS = 0;
-const BOLT_PREV = 1;
-const BOLT_AXIS = 2;
-const BOLT_SIZE = 3;
-const BOLT_COLOR = 4;
-const BOLT_SHEATH = 5;
-const BOLT_LIMITS = 6;
-const BOLT_VARIATION = 7;
+const BOLT_STRIDE = 24;
 
 // Cosmetic identity survives draw sorting, origin shifts and re-admission. Never consume the
 // simulation RNG to make two rounds of the same weapon breathe differently.
@@ -453,25 +446,21 @@ const FRAGMENT_SHADER = /* glsl */`
   }
 `;
 
-function dynamicAttribute(length, itemSize) {
-  const attribute = new THREE.InstancedBufferAttribute(new Float32Array(length), itemSize);
-  attribute.setUsage(THREE.DynamicDrawUsage);
-  return attribute;
-}
-
 export class EnergyBoltPool {
   constructor(scene, options = {}) {
     this.capacity = Math.max(1, options.capacity || ENERGY_BOLT_CAPACITY);
     this.scene = scene;
     this.geometry = createSpindleGeometry(3);
-    this.pos = dynamicAttribute(this.capacity * 3, 3);
-    this.prev = dynamicAttribute(this.capacity * 3, 3);
-    this.axis = dynamicAttribute(this.capacity * 3, 3);
-    this.size = dynamicAttribute(this.capacity * 4, 4);
-    this.color = dynamicAttribute(this.capacity * 3, 3);
-    this.sheath = dynamicAttribute(this.capacity * 3, 3);
-    this.limits = dynamicAttribute(this.capacity * 3, 3);
-    this.variation = dynamicAttribute(this.capacity * 2, 2);
+    this.stream = new THREE.InstancedInterleavedBuffer(new Float32Array(this.capacity * BOLT_STRIDE), BOLT_STRIDE);
+    this.stream.setUsage(THREE.DynamicDrawUsage);
+    this.pos = new THREE.InterleavedBufferAttribute(this.stream, 3, 0);
+    this.prev = new THREE.InterleavedBufferAttribute(this.stream, 3, 3);
+    this.axis = new THREE.InterleavedBufferAttribute(this.stream, 3, 6);
+    this.size = new THREE.InterleavedBufferAttribute(this.stream, 4, 9);
+    this.color = new THREE.InterleavedBufferAttribute(this.stream, 3, 13);
+    this.sheath = new THREE.InterleavedBufferAttribute(this.stream, 3, 16);
+    this.limits = new THREE.InterleavedBufferAttribute(this.stream, 3, 19);
+    this.variation = new THREE.InterleavedBufferAttribute(this.stream, 2, 22);
     this.geometry.setAttribute('aBoltPos', this.pos);
     this.geometry.setAttribute('aBoltPrev', this.prev);
     this.geometry.setAttribute('aBoltAxis', this.axis);
@@ -540,30 +529,18 @@ export class EnergyBoltPool {
     this._camera = null;
     this._time = 0;
     this.totalRanks = 0;
-    this._instanceAttributes = [
-      this.pos, this.prev, this.axis, this.size, this.color, this.sheath, this.limits, this.variation,
-    ];
     this._sortDepth = new Float64Array(this.capacity);
     this._sortOrder = new Uint32Array(this.capacity);
     this._sortOrderScratch = new Uint32Array(this.capacity);
     this._sortDestinations = new Uint32Array(this.capacity);
-    this._sortAttributeScratch = new Float32Array(this.capacity * 4);
+    this._sortAttributeScratch = new Float32Array(this.stream.array.length);
     this._sortEntityScratch = new Int32Array(this.capacity);
     this._sortGenerationScratch = new Float64Array(this.capacity);
     this._remapEntity = (index, id) => this.byEntity.set(id, this._sortDestinations[index]);
     this.dynamicBufferOwner = scene ? registerDynamicBufferOwner(scene, {
       id: 'weapon-energy-bolts',
       mesh: this.mesh,
-      attributes: [
-        { name: 'position', attribute: this.pos },
-        { name: 'prev', attribute: this.prev },
-        { name: 'axis', attribute: this.axis },
-        { name: 'size', attribute: this.size },
-        { name: 'color', attribute: this.color },
-        { name: 'sheath', attribute: this.sheath },
-        { name: 'limits', attribute: this.limits },
-        { name: 'variation', attribute: this.variation },
-      ],
+      attributes: [{ name: 'bolt', attribute: this.stream }],
     }) : null;
     if (scene) scene.add(this.mesh);
   }
@@ -676,16 +653,6 @@ export class EnergyBoltPool {
       Number.isFinite(headCapLength) && headCapLength > 0 ? headCapLength : DEFAULT_HEAD_CAP_LENGTH,
       Number.isFinite(headCapWidth) && headCapWidth > 0 ? headCapWidth : DEFAULT_HEAD_CAP_WIDTH,
     );
-    if (this.dynamicBufferOwner) {
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_POS, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_PREV, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_AXIS, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_SIZE, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_COLOR, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_SHEATH, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_LIMITS, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_VARIATION, index);
-    }
     return index;
   }
 
@@ -701,33 +668,28 @@ export class EnergyBoltPool {
     const u = this.material.uniforms;
     const worldPerPxPerDist = u.uTanHalfFov.value * 2 / Math.max(u.uViewportHeight.value, 1);
     const minLengthPixels = u.uMinLengthPixels.value;
-    const pos = this.pos.array;
-    const prev = this.prev.array;
-    const boltAxis = this.axis.array;
-    const size = this.size.array;
-    const limits = this.limits.array;
+    const { pos, prev, axis, size, limits } = this;
     const depth = this._sortDepth;
     let order = this._sortOrder;
     let scratch = this._sortOrderScratch;
     let sorted = true;
     for (let i = 0; i < count; i++) {
-      const offset = i * 3;
       // Camera-space Z increases towards the camera: most negative draws first. Sort on the
       // centre of the streak the vertex shader actually draws — curr - axis * dash / 2, the
       // dash being the capped head glow or the swept segment, whichever is longer — not on
       // (curr + prev) / 2, which sits elsewhere whenever the head outreaches the sweep.
-      const cx = pos[offset], cy = pos[offset + 1], cz = pos[offset + 2];
-      let dx = cx - prev[offset], dy = cy - prev[offset + 1], dz = cz - prev[offset + 2];
+      const cx = pos.getX(i), cy = pos.getY(i), cz = pos.getZ(i);
+      let dx = cx - prev.getX(i), dy = cy - prev.getY(i), dz = cz - prev.getZ(i);
       let swept = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (swept < 0.08) {
-        dx = boltAxis[offset]; dy = boltAxis[offset + 1]; dz = boltAxis[offset + 2];
+        dx = axis.getX(i); dy = axis.getY(i); dz = axis.getZ(i);
         swept = 0;
       }
       const axisLen = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (axisLen > 1e-5) { dx /= axisLen; dy /= axisLen; dz /= axisLen; } else { dx = 1; dy = 0; dz = 0; }
       const ex = eyeX - cx, ey = eyeY - cy, ez = eyeZ - cz;
       const worldPerPx = Math.sqrt(ex * ex + ey * ey + ez * ez) * worldPerPxPerDist;
-      const head = Math.min(Math.max(size[i * 4], worldPerPx * minLengthPixels), limits[offset + 1]);
+      const head = Math.min(Math.max(size.getX(i), worldPerPx * minLengthPixels), limits.getY(i));
       const halfDash = Math.max(head, swept) * 0.5;
       depth[i] = (cx - dx * halfDash) * view[2] + (cy - dy * halfDash) * view[6]
         + (cz - dz * halfDash) * view[10] + view[14];
@@ -762,17 +724,13 @@ export class EnergyBoltPool {
     // Preserve the original map keys, including callers that use string entity IDs.
     this.byEntity.forEach(this._remapEntity);
     const values = this._sortAttributeScratch;
-    for (let attrIndex = 0; attrIndex < this._instanceAttributes.length; attrIndex++) {
-      const attribute = this._instanceAttributes[attrIndex];
-      const { array, itemSize } = attribute;
-      for (let i = 0; i < count; i++) {
-        const source = order[i] * itemSize;
-        const target = i * itemSize;
-        for (let c = 0; c < itemSize; c++) values[target + c] = array[source + c];
-      }
-      for (let i = 0; i < count * itemSize; i++) array[i] = values[i];
-      if (this.dynamicBufferOwner) markDynamicBufferItems(this.dynamicBufferOwner, attrIndex, 0, count);
+    const data = this.stream.array;
+    for (let i = 0; i < count; ++i) {
+      const source = order[i] * BOLT_STRIDE;
+      const dest = i * BOLT_STRIDE;
+      for (let c = 0; c < BOLT_STRIDE; ++c) values[dest + c] = data[source + c];
     }
+    for (let i = 0; i < count * BOLT_STRIDE; ++i) data[i] = values[i];
     // instanceMatrix is deliberately identical for every slot; the shader uses the attributes above.
     return true;
   }
@@ -790,17 +748,15 @@ export class EnergyBoltPool {
     }
     this._sortBackToFront();
     if (this.dynamicBufferOwner) {
+      if (this.writeCount) markDynamicBufferItems(this.dynamicBufferOwner, 0, 0, this.writeCount);
       commitDynamicBufferOwner(this.dynamicBufferOwner, this.writeCount);
     } else {
       this.mesh.count = this.writeCount;
-      this.pos.needsUpdate = true;
-      this.prev.needsUpdate = true;
-      this.axis.needsUpdate = true;
-      this.size.needsUpdate = true;
-      this.color.needsUpdate = true;
-      this.sheath.needsUpdate = true;
-      this.limits.needsUpdate = true;
-      this.variation.needsUpdate = true;
+      if (this.writeCount) {
+        this.stream.clearUpdateRanges();
+        this.stream.addUpdateRange(0, this.writeCount * BOLT_STRIDE);
+        this.stream.needsUpdate = true;
+      }
     }
     this.mesh.visible = this.writeCount > 0;
     this._publishedReady = true;
@@ -823,26 +779,22 @@ export class EnergyBoltPool {
   _withBodyHidden(identity, draw) {
     const index = this._presentedBodyIndex(identity);
     if (index < 0) return false;
-    const offset = index * 3;
-    const saved = [this.pos.array.slice(offset, offset + 3), this.prev.array.slice(offset, offset + 3)];
-    const attributes = [this.pos, this.prev];
+    const offset = index * BOLT_STRIDE;
+    const saved = this.stream.array.slice(offset, offset + 6);
     this._diagnosticActive = true;
     try {
       // The shader uses custom endpoint attributes, not instanceMatrix. Move only this body
       // outside clip space; its draw order, material, count and every other instance stay intact.
-      for (const attribute of attributes) {
-        attribute.array.fill(1e12, offset, offset + 3);
-        attribute.clearUpdateRanges(); attribute.needsUpdate = true;
-      }
+      this.stream.array.fill(1e12, offset, offset + 6);
+      this.stream.clearUpdateRanges();
+      this.stream.needsUpdate = true;
       draw();
       return true;
     } finally {
-      for (let i = 0; i < attributes.length; i++) {
-        attributes[i].array.set(saved[i], offset);
-        // Full refresh is intentional: an offscreen draw may have consumed pending upload ranges.
-        // The next draw must see all original endpoints, including this restored instance.
-        attributes[i].clearUpdateRanges(); attributes[i].needsUpdate = true;
-      }
+      this.stream.array.set(saved, offset);
+      // A diagnostic draw may have consumed pending uploads. Restore the full stream.
+      this.stream.clearUpdateRanges();
+      this.stream.needsUpdate = true;
       this._diagnosticActive = false;
     }
   }

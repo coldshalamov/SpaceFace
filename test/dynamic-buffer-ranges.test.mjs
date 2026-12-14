@@ -600,11 +600,7 @@ test('live sprite and trail owners publish only their packed prefixes after init
   let epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   for (const bucket of [sprites.glow, sprites.ring, sprites.smoke, sprites.combustion]) {
-    for (const attribute of [
-      bucket.position, bucket.scale, bucket.roll, bucket.color, bucket.opacity, bucket.phase, bucket.axis,
-    ]) {
-      acknowledgeInitial(attribute);
-    }
+    acknowledgeInitial(bucket.stream);
   }
   for (const attribute of [trails.mesh.instanceMatrix, trails.colorAttribute, trails.opacityAttribute]) {
     acknowledgeInitial(attribute);
@@ -625,31 +621,20 @@ test('live sprite and trail owners publish only their packed prefixes after init
   });
   commitTrailStreakInstances(trails, 2, { scroll: 0.2, time: 1.5 });
 
-  assert.equal(sprites.combustion.position.updateRanges.length, 0);
+  assert.equal(sprites.combustion.stream.updateRanges.length, 0);
   assert.equal(trails.mesh.instanceMatrix.updateRanges.length, 0);
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
 
-  assert.deepEqual(sprites.combustion.position.updateRanges, [{ start: 0, count: 6 }]);
-  assert.deepEqual(sprites.combustion.scale.updateRanges, [{ start: 0, count: 4 }]);
-  assert.deepEqual(sprites.combustion.roll.updateRanges, [{ start: 0, count: 2 }]);
-  assert.deepEqual(sprites.combustion.color.updateRanges, [{ start: 0, count: 6 }]);
-  assert.deepEqual(sprites.combustion.opacity.updateRanges, [{ start: 0, count: 2 }]);
-  assert.deepEqual(sprites.combustion.phase.updateRanges, [{ start: 0, count: 4 }]);
-  assert.deepEqual(sprites.combustion.axis.updateRanges, [{ start: 0, count: 2 }]);
+  assert.deepEqual(sprites.combustion.stream.updateRanges, [{ start: 0, count: 26 }]);
+  assert.equal(sprites.combustion.position.data, sprites.combustion.axis.data);
   assert.deepEqual(trails.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 32 }]);
   assert.deepEqual(trails.colorAttribute.updateRanges, [{ start: 0, count: 6 }]);
   assert.deepEqual(trails.opacityAttribute.updateRanges, [{ start: 0, count: 2 }]);
-  assert.equal(sprites.glow.position.updateRanges.length, 0);
+  assert.equal(sprites.glow.stream.updateRanges.length, 0);
 
   for (const attribute of [
-    sprites.combustion.position,
-    sprites.combustion.scale,
-    sprites.combustion.roll,
-    sprites.combustion.color,
-    sprites.combustion.opacity,
-    sprites.combustion.phase,
-    sprites.combustion.axis,
+    sprites.combustion.stream,
     trails.mesh.instanceMatrix,
     trails.colorAttribute,
     trails.opacityAttribute,
@@ -657,7 +642,7 @@ test('live sprite and trail owners publish only their packed prefixes after init
   coordinator.disarm(epoch);
 });
 
-test('dense one-times and five-times fanout stays at 31 ranges and charges packed bytes', () => {
+test('dense one-times and five-times fanout stays at seven ranges and charges packed bytes', () => {
   const capacity = 96;
   const scene = new THREE.Scene();
   const coordinator = createDynamicBufferCoordinator(scene);
@@ -667,15 +652,7 @@ test('dense one-times and five-times fanout stays at 31 ranges and charges packe
   const trails = initTrailStreakPool(scene, capacity);
   const buckets = [sprites.glow, sprites.ring, sprites.smoke, sprites.combustion];
   const allAttributes = [
-    ...buckets.flatMap((bucket) => [
-      bucket.position,
-      bucket.scale,
-      bucket.roll,
-      bucket.color,
-      bucket.opacity,
-      bucket.phase,
-      bucket.axis,
-    ]),
+    ...buckets.map(bucket => bucket.stream),
     trails.mesh.instanceMatrix,
     trails.colorAttribute,
     trails.opacityAttribute,
@@ -709,7 +686,7 @@ test('dense one-times and five-times fanout stays at 31 ranges and charges packe
     resetInstancedSpriteBuckets(sprites);
     for (const kind of [false, true, 'smoke', 'combustion']) {
       assert.equal(writeInstancedSpriteFields(
-        sprites, kind, 1, 2, 3, 4, 5, 1, 0, 1, 0.5, 0.25, 0.8,
+        sprites, kind, population, 2, 3, 4, 5, 1, 0, 1, 0.5, 0.25, 0.8,
       ), true);
     }
     commitInstancedSpriteBuckets(sprites);
@@ -736,11 +713,11 @@ test('dense one-times and five-times fanout stays at 31 ranges and charges packe
     );
     assert.equal(
       coordinator.getDiagnostics().updateRangePublications - publicationsBefore,
-      31,
-      'four seven-attribute sprite buckets plus one three-attribute trail pool still publish once each',
+      7,
+      'each sprite bucket publishes one interleaved range alongside the three trail attributes',
     );
-    assert.equal(allAttributes.reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 31);
-    assert.deepEqual(listWork, { indexOf: 0, splice: 26 },
+    assert.equal(allAttributes.reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 7);
+    assert.deepEqual(listWork, { indexOf: 0, splice: 2 },
       'ordered writes append and each final published binding pops without a search');
 
     const expectedBytes = (4 * (3 + 2 + 1 + 3 + 1 + 2 + 1) + population * (16 + 3 + 1))

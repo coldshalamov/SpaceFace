@@ -510,6 +510,49 @@ function supersedeIncompleteEpoch(coordinator, epoch, reason) {
   }
 }
 
+// Direct draws (no scene coordinator) own a stable attribute and one outstanding
+// range. Compare only the candidate rows against what WebGL actually consumed.
+// A hidden draw cannot acknowledge a write, so keep its range until it does.
+export function createAttributePublisher(attribute) {
+  const array = attribute.array;
+  const stride = bufferItemSize(attribute);
+  const resident = new array.constructor(array.length);
+  const range = { start: 0, count: 0 };
+  let initialized = false;
+  attribute.onUpload(() => {
+    if (!initialized || attribute.updateRanges.length || !range.count) {
+      // Initial bufferData and context recovery upload the entire array.
+      resident.set(array);
+      initialized = true;
+      if (attribute.updateRanges[0] === range) attribute.clearUpdateRanges();
+    } else {
+      // Three clears the public list before acknowledging bufferSubData.
+      const end = range.start + range.count;
+      for (let i = range.start; i < end; ++i) resident[i] = array[i];
+    }
+    range.count = 0;
+  });
+  return function publish(first, count) {
+    if (count <= 0) return 0;
+    let start = first * stride;
+    let end = start + count * stride;
+    if (initialized) {
+      while (start < end && array[start] === resident[start]) ++start;
+      while (start < end && array[end - 1] === resident[end - 1]) --end;
+      if (start === end) return 0;
+    }
+    if (attribute.updateRanges[0] === range) {
+      start = Math.min(start, range.start);
+      end = Math.max(end, range.start + range.count);
+    }
+    range.start = start;
+    range.count = end - start;
+    attribute.updateRanges[0] = range;
+    attribute.needsUpdate = true;
+    return range.count * array.BYTES_PER_ELEMENT;
+  };
+}
+
 export function createDynamicComponentSpan(componentCapacity) {
   const capacity = Math.max(0, Math.floor(Number(componentCapacity) || 0));
   return { capacity, start: capacity, end: 0, logicalComponents: 0 };

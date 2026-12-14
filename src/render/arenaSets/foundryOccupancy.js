@@ -3,8 +3,8 @@ import * as THREE from 'three';
 /**
  * The hall's solid footprint grid: walls and machines (static) plus the round's bank plates (moving).
  * One RG8 texture over the stored-light bounds: R is 255 inside a solid, G is the soft contact shadow
- * the deck takes beside a solid (a blurred copy of R with the solid interior cleared). The CPU splat
- * reads `solidAt` to stop a pool at a wall; the fragment shaders read the texture for the contact shadow
+ * the deck takes beside a solid (a blurred copy of R with the solid interior cleared). The CPU checks
+ * each light's origin. The splat shader marches the same grid, and surfaces read it for contact shadows
  * and to keep a lit face on its own side of a wall. Re-upload happens when a footprint changes, never
  * per frame.
  */
@@ -83,7 +83,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
   const banks = [];
   return {
     texture,
-    width, height, cellX, cellZ,
+    minX, minZ, width, height, cellX, cellZ,
     /** Static boxes: [x, z, halfX, halfZ, yaw]. Call once, then `flush`. */
     setStatic(boxes) {
       staticSolid.fill(0);
@@ -106,7 +106,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
     },
     /**
      * Line of sight over the grid: true when a solid lies on the segment (the target texel itself counts). This is
-     * the CPU twin of the fragment shader's occupancy march; the splat write and the tests both call it.
+     * the CPU twin of the fragment shader's occupancy march; using the same solid cell boundaries.
      */
     segmentBlocked(fromX, fromZ, toX, toZ, step = Math.min(cellX, cellZ) * 0.75) {
       const dx = toX - fromX;

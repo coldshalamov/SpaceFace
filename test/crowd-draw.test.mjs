@@ -244,6 +244,11 @@ test('wreck fractures, private paint, glass and occupant reuse follow the bound 
   }
   for (let i = 0; i < 4; i++) salvage.push(spawn(i + 10, 10 + i));
   assert.equal(draw().calls, 5);
+  const carrier = scene.children.find(mesh => mesh.isInstancedMesh && mesh.geometry === plate);
+  carrier.instanceMatrix.onUploadCallback();
+  const version = carrier.instanceMatrix.version;
+  assert.equal(draw().calls, 5);
+  assert.equal(carrier.instanceMatrix.version, version, 'stationary crowd poses stay resident');
   salvage[0].joint.rotation.y = 0.85;
   salvage[1].body.material = steel.clone();
   salvage[2].joint.add(new THREE.Mesh(plate, steel));

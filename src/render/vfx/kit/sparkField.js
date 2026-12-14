@@ -23,7 +23,7 @@ export const SPARK_ADD = 0;
 export const SPARK_MATTER = 1;
 
 const NAMES = ['aA', 'aV', 'aS', 'aC0', 'aC1', 'aF'];
-const STRIDE = 4;
+const STRIDE = NAMES.length * 4;
 
 const VERTEX = /* glsl */`
 attribute vec4 aA;  // origin xyz, birth
@@ -200,15 +200,21 @@ export class SparkField {
   constructor(scene, { capacity = SPARK_CAPACITY, name = 'SF_Kit_SparkField' } = {}) {
     this.capacity = capacity;
     this.geometry = quad();
-    this.arrays = [];
-    this.attrs = [];
-    for (const n of NAMES) {
-      const arr = new Float32Array(capacity * STRIDE);
-      const attr = new THREE.InstancedBufferAttribute(arr, STRIDE).setUsage(THREE.DynamicDrawUsage);
-      this.geometry.setAttribute(n, attr);
-      this.arrays.push(arr);
-      this.attrs.push(attr);
-    }
+    // A birth writes all six vec4s together. Keep one record per particle,
+    // with at most a tail and head span outstanding across the ring seam.
+    this.stream = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * STRIDE), STRIDE);
+    this.stream.setUsage(THREE.DynamicDrawUsage);
+    this.attrs = NAMES.map((name, i) => {
+      const view = new THREE.InterleavedBufferAttribute(this.stream, 4, i * 4);
+      this.geometry.setAttribute(name, view);
+      return view;
+    });
+    this.tail = { start: 0, count: 0 };
+    this.head = { start: 0, count: 0 };
+    this.stream.onUpload(() => {
+      this.stream.clearUpdateRanges();
+      this.tail.count = this.head.count = 0;
+    });
     // Every slot starts dead (birth far in the future never happens: life 0 makes t >= 1).
     this.material = createSparkMaterial();
     this.mesh = new THREE.Mesh(this.geometry, this.material);
@@ -221,9 +227,7 @@ export class SparkField {
     this.highWater = 0;
     this.liveUntil = -1;
     this.time = 0;
-    this.dirtyLo = -1;
-    this.dirtyHi = -1;
-    this.dirtyWrap = false;
+    this.dirty = false;
     this.emitted = 0;
     this.endTimes = new Float32Array(capacity);
     this._budgetActive = false;
@@ -266,15 +270,18 @@ export class SparkField {
     const i = this.cursor % ringCap;
     this.cursor = (i + 1) % ringCap;
     if (i + 1 > this.highWater) this.highWater = i + 1;
-    const o = i * STRIDE;
-    const [A, V, S, C0, C1, F] = this.arrays;
-    A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = p.birth;
-    V[o] = p.vx; V[o + 1] = p.vy; V[o + 2] = p.vz; V[o + 3] = p.life;
-    S[o] = size0; S[o + 1] = size1; S[o + 2] = p.drag; S[o + 3] = p.stretch;
-    C0[o] = p.r0; C0[o + 1] = p.g0; C0[o + 2] = p.b0; C0[o + 3] = p.shape;
-    C1[o] = p.r1; C1[o + 1] = p.g1; C1[o + 2] = p.b1; C1[o + 3] = p.blend;
-    F[o] = p.cx; F[o + 1] = p.cz; F[o + 2] = p.accel; F[o + 3] = p.swirl;
-    if (this.dirtyLo < 0) { this.dirtyLo = i; this.dirtyHi = i; } else if (i < this.dirtyLo) { this.dirtyWrap = true; this.dirtyHi = Math.max(this.dirtyHi, i); } else this.dirtyHi = Math.max(this.dirtyHi, i);
+    const attrs = this.attrs;
+    attrs[0].setXYZW(i, p.x, p.y, p.z, p.birth);
+    attrs[1].setXYZW(i, p.vx, p.vy, p.vz, p.life);
+    attrs[2].setXYZW(i, size0, size1, p.drag, p.stretch);
+    attrs[3].setXYZW(i, p.r0, p.g0, p.b0, p.shape);
+    attrs[4].setXYZW(i, p.r1, p.g1, p.b1, p.blend);
+    attrs[5].setXYZW(i, p.cx, p.cz, p.accel, p.swirl);
+    const start = i * STRIDE;
+    if (!this.tail.count) this.tail.start = start;
+    if (start < this.tail.start) this.head.count = Math.max(this.head.count, start + STRIDE);
+    else this.tail.count = Math.max(this.tail.count, start + STRIDE - this.tail.start);
+    this.dirty = true;
     const end = p.birth + p.life;
     this.endTimes[i] = end;
     if (end > this.liveUntil) this.liveUntil = end;
@@ -290,17 +297,7 @@ export class SparkField {
     if (typeof budgetActive === 'boolean') this._budgetActive = budgetActive;
     this.material.uniforms.uTime.value = time;
     this.material.uniforms.uFlash.value = reducedFlash ? 0.55 : 1;
-    if (this.dirtyLo >= 0) {
-      const uploadCap = this._budgetActive ? Math.min(this.capacity, Math.max(this.highWater, VFX_BUDGET.sparkMaxInstances)) : this.capacity;
-      for (const attr of this.attrs) {
-        attr.clearUpdateRanges();
-        if (this.dirtyWrap) attr.addUpdateRange(0, uploadCap * STRIDE);
-        else attr.addUpdateRange(this.dirtyLo * STRIDE, (this.dirtyHi - this.dirtyLo + 1) * STRIDE);
-        attr.needsUpdate = true;
-      }
-      this.dirtyLo = this.dirtyHi = -1;
-      this.dirtyWrap = false;
-    }
+    if (this.dirty) this._publish();
     const live = time < this.liveUntil;
     let drawCount = live ? this.highWater : 0;
     if (live && this._budgetActive) {
@@ -321,20 +318,26 @@ export class SparkField {
     else u.set(0, 0, 0, 0);
   }
 
+  _publish() {
+    const ranges = this.stream.updateRanges;
+    ranges[0] = this.tail;
+    if (this.head.count) ranges[1] = this.head;
+    else ranges.length = 1;
+    this.stream.needsUpdate = true;
+    this.dirty = false;
+  }
+
   /** Floating-origin rebase: shift every origin and field centre. */
   reproject(dx, dz) {
-    if (!dx && !dz) return;
-    const [A, , , , , F] = this.arrays;
-    for (let i = 0; i < this.highWater; i++) {
-      const o = i * STRIDE;
-      A[o] += dx; A[o + 2] += dz;
-      F[o] += dx; F[o + 1] += dz;
+    if ((!dx && !dz) || !this.highWater) return;
+    const data = this.stream.array;
+    for (let i = 0; i < this.highWater * STRIDE; i += STRIDE) {
+      data[i] += dx; data[i + 2] += dz;
+      data[i + 20] += dx; data[i + 21] += dz;
     }
-    for (const attr of [this.attrs[0], this.attrs[5]]) {
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0, this.highWater * STRIDE);
-      attr.needsUpdate = true;
-    }
+    this.tail.start = this.head.count = 0;
+    this.tail.count = this.highWater * STRIDE;
+    this._publish();
   }
 
   liveEstimate() {
@@ -346,16 +349,13 @@ export class SparkField {
     this.cursor = 0;
     this.highWater = 0;
     this.liveUntil = -1;
-    this.dirtyLo = -1;
-    this.dirtyHi = -1;
-    this.dirtyWrap = false;
+    // The visible prefix now starts empty and every future slot is replaced in full.
+    this.dirty = false;
+    this.head.count = this.tail.count = 0;
+    this.stream.clearUpdateRanges();
     this.endTimes.fill(0);
     this._framePuffs = 0;
     this._frameGlows = 0;
-    for (const arr of this.arrays[1].length ? [this.arrays[1]] : []) for (let i = 3; i < arr.length; i += STRIDE) arr[i] = 0;
-    this.attrs[1].clearUpdateRanges();
-    this.attrs[1].addUpdateRange(0, this.capacity * STRIDE);
-    this.attrs[1].needsUpdate = true;
     this.geometry.instanceCount = 0;
     this.mesh.visible = false;
   }

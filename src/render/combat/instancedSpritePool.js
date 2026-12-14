@@ -10,18 +10,13 @@ import {
   registerDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
 
-const SPRITE_POSITION = 0;
-const SPRITE_SCALE = 1;
-const SPRITE_ROLL = 2;
-const SPRITE_COLOR = 3;
-const SPRITE_OPACITY = 4;
+// Every field travels with the same sprite. One instance row, one dirty span.
+const SPRITE_STRIDE = 13;
 
 const LOD_ROWS = 6;
 const LOD_COLUMNS = 4;
 // Projected diameter below this fraction of the view height uses the coarse carrier (~0.045 = 32 px at 720p).
 export const LOD_SCREEN_FRACTION = 0.045;
-const SPRITE_PHASE = 5;
-const SPRITE_AXIS = 6;
 
 // Public names are retained for the admission/pooling contract; no bucket is a billboard.
 export function createInstancedSpriteBuckets(
@@ -216,21 +211,28 @@ export function writeInstancedSpriteFields(
   }
   assertDynamicBufferOwnerWritable(bucket.dynamicBufferOwner);
   bucket.writeCount = index + 1;
-  bucket.position.setXYZ(index, Number.isFinite(x) ? x : 0, Number.isFinite(y) ? y : 0, Number.isFinite(z) ? z : 0);
-  bucket.scale.setXY(index, effScaleX, effScaleY);
-  bucket.roll.setX(index, Number.isFinite(roll) ? roll : 0);
-  bucket.color.setXYZ(index, Number.isFinite(r) ? r : 0, Number.isFinite(g) ? g : 0, Number.isFinite(b) ? b : 0);
-  bucket.opacity.setX(index, Math.max(0, Number.isFinite(opacity) ? opacity : 0));
-  bucket.phase.setXY(index, Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0)),
-    Number.isFinite(seed) ? seed - Math.floor(seed) : 0);
-  bucket.axis.setX(index, Number.isFinite(axis) ? axis : 0);
-  markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_POSITION, index);
-  markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_SCALE, index);
-  markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_ROLL, index);
-  markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_COLOR, index);
-  markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_OPACITY, index);
-  markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_PHASE, index);
-  markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_AXIS, index);
+  const row = bucket.row;
+  row[0] = Number.isFinite(x) ? x : 0;
+  row[1] = Number.isFinite(y) ? y : 0;
+  row[2] = Number.isFinite(z) ? z : 0;
+  row[3] = effScaleX;
+  row[4] = effScaleY;
+  row[5] = Number.isFinite(roll) ? roll : 0;
+  row[6] = Number.isFinite(r) ? r : 0;
+  row[7] = Number.isFinite(g) ? g : 0;
+  row[8] = Number.isFinite(b) ? b : 0;
+  row[9] = Math.max(0, Number.isFinite(opacity) ? opacity : 0);
+  row[10] = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  row[11] = Number.isFinite(seed) ? seed - Math.floor(seed) : 0;
+  row[12] = Number.isFinite(axis) ? axis : 0;
+  const data = bucket.stream.array, offset = index * SPRITE_STRIDE;
+  // A hidden slot can have had its pending range clipped by a shorter commit.
+  let changed = index >= bucket.mesh.count;
+  for (let i = 0; !changed && i < SPRITE_STRIDE; ++i) changed = data[offset + i] !== row[i];
+  if (changed) {
+    data.set(row, offset);
+    markDynamicBufferItems(bucket.dynamicBufferOwner, 0, index);
+  }
   return true;
 }
 
@@ -265,20 +267,20 @@ export function commitInstancedSpriteBuckets(buckets) {
 function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, flipFamily = null, geoOpts = null, sharedMaterial = null) {
   const volume = !flipFamily && (id === 'smoke' || id === 'combustion');
   const geometry = flipFamily ? createFlipbookGeometry() : (volume ? new THREE.BoxGeometry(1, 1, 1) : createVfxEventGeometry(geoOpts || {}));
-  const position = dynamicAttribute(capacity * 3, 3);
-  const scale = dynamicAttribute(capacity * 2, 2);
-  const roll = dynamicAttribute(capacity, 1);
-  const color = dynamicAttribute(capacity * 3, 3);
-  const opacity = dynamicAttribute(capacity, 1);
-  const phase = dynamicAttribute(capacity * 2, 2);
-  const axis = dynamicAttribute(capacity, 1);
-  geometry.setAttribute('aSpritePosition', position);
-  geometry.setAttribute('aSpriteScale', scale);
-  geometry.setAttribute('aSpriteRoll', roll);
-  geometry.setAttribute('aSpriteColor', color);
-  geometry.setAttribute('aSpriteOpacity', opacity);
-  geometry.setAttribute('aSpritePhase', phase);
-  geometry.setAttribute('aSpriteAxis', axis);
+  const stream = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * SPRITE_STRIDE), SPRITE_STRIDE);
+  stream.setUsage(THREE.DynamicDrawUsage);
+  const field = (name, size, offset) => {
+    const attr = new THREE.InterleavedBufferAttribute(stream, size, offset);
+    geometry.setAttribute(name, attr);
+    return attr;
+  };
+  const position = field('aSpritePosition', 3, 0);
+  const scale = field('aSpriteScale', 2, 3);
+  const roll = field('aSpriteRoll', 1, 5);
+  const color = field('aSpriteColor', 3, 6);
+  const opacity = field('aSpriteOpacity', 1, 9);
+  const phase = field('aSpritePhase', 2, 10);
+  const axis = field('aSpriteAxis', 1, 12);
 
   const material = sharedMaterial || (flipFamily ? createFlipbookMaterial(flipFamily, texture) : createTransientVfxMaterial(id, radiance, volume ? texture : null));
   // The bucket owns this material exclusively. Keep empty batches out of Three's render list;
@@ -302,15 +304,7 @@ function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, fl
   const dynamicBufferOwner = registerDynamicBufferOwner(scene, {
     id: `combat-sprite-${id}`,
     mesh,
-    attributes: [
-      { name: 'position', attribute: position },
-      { name: 'scale', attribute: scale },
-      { name: 'roll', attribute: roll },
-      { name: 'color', attribute: color },
-      { name: 'opacity', attribute: opacity },
-      { name: 'phase', attribute: phase },
-      { name: 'axis', attribute: axis },
-    ],
+    attributes: [{ name: 'sprite', attribute: stream }],
   });
   return {
     id,
@@ -320,6 +314,9 @@ function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, fl
     // traversing the bucket mesh without walking arbitrary uniform dictionaries.
     texture,
     mesh,
+    stream,
+    row: new Float32Array(SPRITE_STRIDE),
+    range: { start: 0, count: 0 },
     position,
     scale,
     roll,
@@ -333,12 +330,6 @@ function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, fl
     committedWriteCount: -1,
     committedVisible: null,
   };
-}
-
-function dynamicAttribute(length, itemSize) {
-  const attribute = new THREE.InstancedBufferAttribute(new Float32Array(length), itemSize);
-  attribute.setUsage(THREE.DynamicDrawUsage);
-  return attribute;
 }
 
 function commitFlipBucket(bucket) {
@@ -370,11 +361,9 @@ function commitBucket(bucket, materialVisible = null) {
   }
   bucket.mesh.count = bucket.writeCount;
   bucket.mesh.material.visible = visible;
-  bucket.position.needsUpdate = true;
-  bucket.scale.needsUpdate = true;
-  bucket.roll.needsUpdate = true;
-  bucket.color.needsUpdate = true;
-  bucket.opacity.needsUpdate = true;
-  bucket.phase.needsUpdate = true;
-  bucket.axis.needsUpdate = true;
+  if (bucket.writeCount) {
+    bucket.range.count = bucket.writeCount * SPRITE_STRIDE;
+    bucket.stream.updateRanges[0] = bucket.range;
+    bucket.stream.needsUpdate = true;
+  }
 }

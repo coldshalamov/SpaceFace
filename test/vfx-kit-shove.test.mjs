@@ -59,7 +59,7 @@ test('Shove casts a ring-free front to the TRUE field edge with a frame-0 peak, 
   assert.equal(h.calls.distortion.length, 3);
   assert.ok(h.calls.distortion.every(front => front.mode === 2 && front.arcSpan < Math.PI));
   assert.equal(h.calls.light[0].color, '#ffd9a0');
-  for (let i = 0; i < fx.sparks.highWater; i++) assert.notEqual(fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW);
+  for (let i = 0; i < fx.sparks.highWater; i++) assert.notEqual(fx.sparks.attrs[3].getW(i), SPARK_SHAPE.GLOW);
   fx.dispose();
 });
 
@@ -110,9 +110,9 @@ test('origin rebase moves live particles and echoes together', () => {
   const fx = new PowerFx(new THREE.Scene(), host());
   const s = state();
   fx.onFieldDeployed({ fieldId: 'f3', kind: 'repulsor', center: { x: 10, z: 10 }, radius: 120 }, s);
-  const x0 = fx.sparks.arrays[0][0];
+  const x0 = fx.sparks.attrs[0].getX(0);
   fx.reproject(-500, 250);
-  assert.equal(fx.sparks.arrays[0][0], x0 - 500);
+  assert.equal(fx.sparks.attrs[0].getX(0), x0 - 500);
   assert.equal(fx.echoes.get('f3').x, 10 - 500);
   fx.dispose();
 });
@@ -139,8 +139,8 @@ test('Pull drains toward a point with inward spiral motes and no contracting rin
   s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
   assert.equal(fx.stats.shells, 0, 'no rings around things, owner 2026-11-23');
   let inward = 0;
-  const F = fx.sparks.arrays[5];
-  for (let i = 0; i < fx.sparks.highWater; i++) if (F[i * 4 + 2] > 0) inward++;
+  const F = fx.sparks.attrs[5];
+  for (let i = 0; i < fx.sparks.highWater; i++) if (F.getZ(i) > 0) inward++;
   assert.equal(inward, 16, 'sixteen inward motes are admitted per 0.2 s, with at most 64 live');
   assert.equal(h.calls.light.length, 1);
   s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
@@ -159,16 +159,16 @@ test('Bomb has a brief ignition, cooling fire, momentum carrying debris and one 
   const fx = new PowerFx(new THREE.Scene(), h);
   fx.update(0, state());
   fx.bomb(0, 0, 30, 'c1');
-  const C1 = fx.sparks.arrays[4];
+  const C1 = fx.sparks.attrs[4];
   let soot = 0;
   let light = 0;
-  for (let i = 0; i < fx.sparks.highWater; i++) { if (C1[i * 4 + 3] >= 0.8) soot++; else if (C1[i * 4 + 3] <= 0.2) light++; }
+  for (let i = 0; i < fx.sparks.highWater; i++) { if (C1.getW(i) >= 0.8) soot++; else if (C1.getW(i) <= 0.2) light++; }
   assert.ok(soot >= 8, 'dark soot that darkens what is behind it (alpha matter)');
   assert.ok(light >= 60, 'additive fire, sparks and embers');
   let flash = false; let scorch = false;
   for (let i = 0; i < fx.sparks.highWater; i++) {
-    const life = fx.sparks.arrays[1][i * 4 + 3];
-    if (life <= 0.12 && fx.sparks.arrays[3][i * 4] >= 12) flash = true;
+    const life = fx.sparks.attrs[1].getW(i);
+    if (life <= 0.12 && fx.sparks.attrs[3].getX(i) >= 12) flash = true;
   }
   for (let i = 0; i < fx.sheets.capacity; i++) {
     if (fx.sheets.arrays[3][i * 4 + 3] === SHEET_KIND.HEAT_SHIMMER && fx.sheets.arrays[1][i * 4 + 3] === 6) scorch = true;
@@ -201,9 +201,9 @@ test('Pin on a body: a bolt travels the real path, and a taut cable is redrawn f
   const s = state({ entities: new Map([[9, body]]), massSeedStakes: { list: [] } });
   fx.update(0, s);
   fx.stakeCast({ targetId: 9, from: { x: 0, z: 0 }, to: { x: 100, z: 0 }, startAt: 1, endAt: 1.11 }, s);
-  const A = fx.sparks.arrays[0];
+  const A = fx.sparks.attrs[0];
   let last = 0;
-  for (let i = 0; i < fx.sparks.highWater; i++) last = Math.max(last, A[i * 4 + 3]);
+  for (let i = 0; i < fx.sparks.highWater; i++) last = Math.max(last, A.getW(i));
   assert.ok(Math.abs(last - (fx.time + 0.11)) < 1e-4, 'the bolt head reaches the body when the sim says it lands');
   fx.staked({ targetId: 9, pos: { x: 100, z: 40 } }, s);
   s.massSeedStakes.list = [{ targetId: 9, pos: { x: 100, z: 40 }, started: true }];

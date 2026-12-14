@@ -23,7 +23,7 @@ test('idle sprite materials leave the render list and reactivate without overrid
   smoke.mesh.visible=true;
   coordinator.handleContextLost();coordinator.handleContextRestored();
   const epoch=coordinator.arm();scene.onBeforeRender({},scene,new THREE.PerspectiveCamera(),null);
-  assert.ok(smoke.position.updateRanges.length>0,'reactivated material is eligible for restored-context publication');
+  assert.ok(smoke.stream.updateRanges.length>0,'reactivated material is eligible for restored-context publication');
   coordinator.disarm(epoch);
   assert.equal(smoke.mesh.count,1);assert.equal(smoke.mesh.material.visible,true);
 });

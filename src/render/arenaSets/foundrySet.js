@@ -1868,7 +1868,7 @@ function* createFoundrySetSteps(scene, {
   const rocksReady = preloadThemedRocks({ arenaId: FOUNDRY_ARENA_ID, renderer, isActive: active, signal, loadPart, owner });
   const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady, steelReady, backdrop.ready, stripsReady]).then(([, , bake]) => {
     if (!bake || !active()) return;
-    storedLight = createFoundryStoredLight(bake, own, backdrop.rim);
+    storedLight = createFoundryStoredLight(bake, own, backdrop.rim, renderer);
     lightBakeStats = {
       width: bake.width, height: bake.height, bakeMs: bake.bakeMs, cacheHit: bake.cacheHit === true,
       // Where the hall's light came from, so a cold-launch receipt can prove the shipped bake
@@ -1886,6 +1886,7 @@ function* createFoundrySetSteps(scene, {
       ...FOUNDRY_WORK_POOLS]);
     storedLight.eventLight.setMachineWarnings(WARNING_LIGHTS.map(({ x, z, reach }) => ({ x, z, reach })));
     publishBankSolids();
+    storedLight.eventLight.warm();
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill
     // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.

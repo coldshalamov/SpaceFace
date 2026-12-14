@@ -61,11 +61,11 @@ test('P5: all fifty struck bodies streak without a per-body draw and deck matter
   const f=fixture(50),initial=f.fx.sparks.emitted;
   for(const body of f.bodies){body.vel.x=body.pos.x*2;body.vel.z=body.pos.z*2;}
   f.step(1);assert.equal(f.fx.sparks.emitted-initial,100);
-  const [A,V]=f.fx.sparks.arrays;
+  const [A,V]=f.fx.sparks.attrs;
   for(let i=0;i<64;i++){
-    const o=i*4;assert.ok(A[o+1]>=FOUNDRY_FLOOR_TOP_Y&&A[o+1]<FOUNDRY_FLOOR_TOP_Y+1);
-    assert.ok(A[o]*V[o]+A[o+2]*V[o+2]>0,'outward deck velocity');
-    assert.ok(A[o+3]>=0&&A[o+3]<=.35,'dust birth follows the front');
+    assert.ok(A.getY(i)>=FOUNDRY_FLOOR_TOP_Y&&A.getY(i)<FOUNDRY_FLOOR_TOP_Y+1);
+    assert.ok(A.getX(i)*V.getX(i)+A.getZ(i)*V.getZ(i)>0,'outward deck velocity');
+    assert.ok(A.getW(i)>=0&&A.getW(i)<=.35,'dust birth follows the front');
   }
   assert.equal(f.fx.sparks.mesh.isInstancedMesh,undefined,'one instanced geometry pool, not a mesh per particle');
   assert.equal(f.fx.sparks.geometry.isInstancedBufferGeometry,true);

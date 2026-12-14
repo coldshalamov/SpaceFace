@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAttributePublisher } from '../dynamicBufferRanges.js';
 import { createStructuredBurstGeometry } from './structuredBurstGeometry.js';
 import { spawnImpactStructuralBeats } from './causalStructuralBurst.js';
 import { resolveImpactPresentation } from '../../presentation/causalVfxGrammar.js';
@@ -150,6 +151,9 @@ class StructuralPool {
     this._spawnEnd = new THREE.Color();
     this._euler = new THREE.Euler();
     this._initializeDeadInstances();
+    this.publishPhase = this.phase && createAttributePublisher(this.phase);
+    this.publishMatrix = createAttributePublisher(this.mesh.instanceMatrix);
+    this.publishColor = createAttributePublisher(this.mesh.instanceColor);
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
 
@@ -350,9 +354,9 @@ class StructuralPool {
       drawIndex++;
     }
     if (drawIndex > 0) {
-      if (this.phase) this.phase.needsUpdate = true;
-      this.mesh.instanceMatrix.needsUpdate = true;
-      this.mesh.instanceColor.needsUpdate = true;
+      if (this.phase) this.publishPhase(0, drawIndex);
+      this.publishMatrix(0, drawIndex);
+      this.publishColor(0, drawIndex);
     }
     this.mesh.count = drawIndex;
     this.mesh.visible = drawIndex > 0;

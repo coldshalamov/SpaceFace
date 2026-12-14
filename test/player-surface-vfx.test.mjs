@@ -47,8 +47,8 @@ test('curved receiver marks share original 32-slot batch and do not create light
     assert.equal(pool.slots.filter(s=>s.alive).length,1);
     pool.update(.12,()=>({x:8,y:0,z:0,nx:1,ny:0,nz:0,surfaceX:0,surfaceY:0,surfaceZ:0,surfaceRadius:9}));
     assert.equal(pool.mesh.count,1);
-    assert.equal(pool.surface.array[3],9);
-    assert.ok(pool.mark.array[0]>4 && pool.mark.array[0]<5);
+    assert.equal(pool.surface.getW(0),9);
+    assert.ok(pool.mark.getX(0)>4 && pool.mark.getX(0)<5);
     pool.update(1.2,()=>({x:8,y:0,z:0,nx:1,ny:0,nz:0}));
     assert.equal(pool.live,0);
     assert.equal(pool.mesh.count,0);
@@ -85,7 +85,7 @@ test('player asteroid hit attaches the bright material reaction, while NPC hits 
     assert.equal(reactions.length,1);
     assert.equal(reactions[0].markKind,CONTACT_MARK_KINDS.thermalSeat);
     p.scorches.update(.05,s=>p._resolveScorchPose(s));
-    assert.equal(p.scorches.surface.array[3],18);
+    assert.equal(p.scorches.surface.getW(0),18);
     p.handleHit({...hit,projectileId:23},false);
     assert.equal(p.scorches.slots.filter(s=>s.alive && s.surfaceSplash).length,1,'cooldown suppresses duplicates');
     state.simTime+=.12;

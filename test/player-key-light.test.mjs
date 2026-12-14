@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
-import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from '../src/render/arenaSets/foundryEventLight.js';
+import { eventPass } from './fixtures/foundryEventPass.mjs';
+import { FOUNDRY_EVENT_TEXEL_WU } from '../src/render/arenaSets/foundryEventLight.js';
 import { createFlightOverheadPresentation } from '../src/render/flightOverheadPresentation.js';
 import { NocturneRuntime } from '../src/render/nocturne/runtime.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
@@ -109,17 +110,15 @@ test('the renderer keeps the key through hitstop and clears it when the player m
 });
 
 function deckRgb(field, x, z) {
-  const { width, data } = field.texture.image;
   const column = Math.round((x - field.rect.x) / FOUNDRY_EVENT_TEXEL_WU);
   const row = Math.round((z - field.rect.y) / FOUNDRY_EVENT_TEXEL_WU);
-  const offset = (row * width + column) * 4;
-  return Array.from(data.subarray(offset, offset + 3), THREE.DataUtils.fromHalfFloat);
+  return field.sample(field.rect.x + column * FOUNDRY_EVENT_TEXEL_WU, field.rect.y + row * FOUNDRY_EVENT_TEXEL_WU);
 }
 
 test('the player source warms nearby Foundry texels and the pool moves and dims with it', (t) => {
   const { runtime, cues, state, player, mesh } = setup(t);
   state.run = { kind: 'survival', arenaId: FOUNDRY_ARENA_ID };
-  const field = createFoundryEventLight();
+  const field = eventPass();
   t.after(() => field.dispose());
   const camera = { position: new THREE.Vector3() };
   const update = () => field.update(1 / 60, runtime.registry, camera, null);

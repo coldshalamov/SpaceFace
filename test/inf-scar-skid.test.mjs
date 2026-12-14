@@ -100,10 +100,10 @@ test('the pool carries the skid through spawn and writes it with the rotated pos
     }
     return { x: -10, y: 0, z: -12, nx: 1, ny: 0, nz: 0, skidX: 0, skidY: 0, skidZ: 0 };
   });
-  assert.ok(Math.abs(pool.skid.array[slot * 4 + 2] + 1) < 1e-5, 'the skid axis reaches the shader attribute');
-  assert.ok(Math.abs(pool.skid.array[slot * 4 + 3] - 2.1) < 1e-5, 'the stretch reaches the shader attribute');
+  assert.ok(Math.abs(pool.skid.getZ(slot) + 1) < 1e-5, 'the skid axis reaches the shader attribute');
+  assert.ok(Math.abs(pool.skid.getW(slot) - 2.1) < 1e-5, 'the stretch reaches the shader attribute');
   const other = (slot + 1) % pool.capacity;
-  assert.equal(pool.skid.array[other * 4 + 3], 1, 'a mark without skid stays round');
+  assert.equal(pool.skid.getW(other), 1, 'a mark without skid stays round');
   pool.dispose();
 });
 
@@ -134,23 +134,24 @@ for (const managed of [false, true]) {
       const slot = pool.spawn({ ...spec, skidX: 1 });
       pool.update(0);
       publish();
-      const version = pool.skid.version;
-      const normal = Array.from(pool.normal.array);
-      const size = Array.from(pool.size.array);
+      const stream = pool.geometry.getAttribute('aSkid').data;
+      const version = stream.version;
+      const normal = new THREE.Vector3().fromBufferAttribute(pool.normal, 0);
+      const size = new THREE.Vector4().fromBufferAttribute(pool.size, 0);
       assert.equal(pool.spawn({ ...spec, skidZ: -1 }), slot, 'the occupied slot is reused');
       pool.update(0);
       assert.equal(pool.skid.getZ(0), -1, 'the reused slot writes the new skid');
-      assert.deepEqual(Array.from(pool.normal.array), normal, 'the surface normal is unchanged');
-      assert.deepEqual(Array.from(pool.size.array), size, 'the mark size and heat are unchanged');
+      assert.deepEqual(new THREE.Vector3().fromBufferAttribute(pool.normal, 0), normal, 'the surface normal is unchanged');
+      assert.deepEqual(new THREE.Vector4().fromBufferAttribute(pool.size, 0), size, 'the mark size and heat are unchanged');
       if (managed) {
-        const binding = pool.dynamicBufferOwner.bindings.find(({ attribute }) => attribute === pool.skid);
+        const binding = pool.dynamicBufferOwner.bindings.find(({ attribute }) => attribute === stream);
         assert.equal(binding.forceFull, false, 'initial publication cannot mask a missing dirty mark');
-        assert.deepEqual([binding.pending.start, binding.pending.end], [0, 4],
-          'the changed skid owns a four-component pending upload');
+        assert.deepEqual([binding.pending.start, binding.pending.end], [0, 24],
+          'the changed skid travels with its mark in one row');
         publish();
         assert.equal(pool.dynamicBufferOwner.invalid, false);
       }
-      assert.equal(pool.skid.version, version + 1, 'skid advances its own upload version');
+      assert.equal(stream.version, version + 1, 'skid advances the row upload version');
     } finally {
       pool.dispose();
       disposeDynamicBufferCoordinator(coordinator);

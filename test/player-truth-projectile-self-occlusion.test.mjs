@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { EnergyBoltPool } from '../src/render/weapons/energyBoltPool.js';
 import { installPlayerTruthReader } from '../src/testing/playerTruth/reader.js';
 
@@ -11,6 +12,34 @@ function write(pool, id = 8, occupantGeneration = 3, y = 0) {
     length: 5, width: 2, intensity: 2, variant: 0, coreR: 1, coreG: 1, coreB: 1,
     sheathR: 1, sheathG: 1, sheathB: 1 });
 }
+
+test('the live scene streams both bolt endpoints and appearance in one active row', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const pool = new EnergyBoltPool(scene, { capacity: 4 });
+  try {
+    const stream = pool.geometry.getAttribute('aBoltPos').data;
+    assert.equal(pool.geometry.getAttribute('aBoltVariation').data, stream);
+    assert.equal(pool.dynamicBufferOwner.bindings.length, 1);
+    for (const y of [0, 9]) {
+      pool.beginFrame();
+      write(pool, 8, 3, y);
+      pool.commit();
+      const epoch = coordinator.arm();
+      try {
+        scene.onBeforeRender({}, scene, camera, null);
+        assert.deepEqual(stream.updateRanges, [{ start: 0, count: y ? 24 : 4 * 24 }]);
+        assert.equal(pool.pos.getY(0), y);
+        stream.clearUpdateRanges();
+        stream.onUploadCallback();
+      } finally { coordinator.disarm(epoch); }
+    }
+    assert.equal(pool.dynamicBufferOwner.invalid, false);
+  } finally {
+    pool.dispose();
+    disposeDynamicBufferCoordinator(coordinator);
+  }
+});
 
 // Controlled raster tests the real reader's mask/owner transaction contract, not native pixels.
 // A separate isolated WebGL fixture exercises the authored shader and actual readbacks.
@@ -43,7 +72,7 @@ function fixture({ other = false, enemy = false, stale = false, count = 1, drawE
     readRenderTargetPixels(_target, _x, _y, w, h, out) {
       out.fill(0);
       let live = false;
-      for (let i = 0; i < pool.mesh.count; i++) live ||= pool.mesh.visible && pool.pos.array[i * 3] < 1e9;
+      for (let i = 0; i < pool.mesh.count; i++) live ||= pool.mesh.visible && pool.pos.getX(i) < 1e9;
       if (live) for (let y = 28; y <= 36; y++) for (let x = 28; x <= 36; x++) {
         const k = (y * w + x) * 4; out[k] = out[k + 1] = out[k + 2] = 255; out[k + 3] = 255;
       }
@@ -135,13 +164,15 @@ test('sorted instance provenance is exact and rejects mixed, recycled, tagged an
   try {
     pool.beginFrame(); write(pool, 8, 3, 50); write(pool, 9, 4, 0); pool.commit();
     assert.equal(pool.entityIds[0], 9, 'actual draw sort changes the written order');
-    const before = pool.pos.array.slice(); const order = pool.entityIds.slice();
+    const stream = pool.geometry.getAttribute('aBoltPos').data;
+    assert.equal(pool.geometry.getAttribute('aBoltPrev').data, stream);
+    const before = stream.array.slice(); const order = pool.entityIds.slice();
     assert.equal(withProjectileBodyHidden([pool.mesh], identity(8, 3), () => {
-      assert.equal(pool.pos.array[pool.byEntity.get(8) * 3], Math.fround(1e12));
-      assert.equal(pool.pos.array[pool.byEntity.get(9) * 3], 0);
+      assert.equal(pool.pos.getX(pool.byEntity.get(8)), Math.fround(1e12));
+      assert.equal(pool.pos.getX(pool.byEntity.get(9)), 0);
       assert.equal(withProjectileBodyHidden([pool.mesh], identity(9, 4), () => assert.fail()), false);
     }), true);
-    assert.deepEqual(pool.pos.array, before); assert.deepEqual(pool.entityIds, order);
+    assert.deepEqual(stream.array, before); assert.deepEqual(pool.entityIds, order);
     assert.equal(withProjectileBodyHidden([pool.mesh], identity(8, 4), () => assert.fail()), false);
     const copied = pool.mesh.clone();
     assert.equal(withProjectileBodyHidden([copied], identity(), () => assert.fail()), false);

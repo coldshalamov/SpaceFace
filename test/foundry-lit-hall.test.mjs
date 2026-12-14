@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, buildFoundryLevelRows, foundryOccupancyBoxes,
 } from '../src/render/arenaSets/foundryLevelArchitecture.js';
-import { createFoundryEventLight } from '../src/render/arenaSets/foundryEventLight.js';
+import { eventPass } from './fixtures/foundryEventPass.mjs';
 import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
 import {
   FOUNDRY_DECK_FILL_RATIO, FOUNDRY_HEMI_FILL, FOUNDRY_HEMI_GROUND, FOUNDRY_HEMI_SKY,
@@ -119,15 +119,14 @@ test('T6 a source on one side of a wall contributes nothing on the far side, and
   assert.equal(occ.segmentBlocked(-30, 0, 30, 0), true, 'a segment through the wall is blocked');
   assert.equal(occ.segmentBlocked(-30, 0, -10, 20), false, 'a segment on one side is clear');
   assert.equal(occ.segmentBlocked(-30, 60, 30, 60), false, 'past the wall end the way is open');
-  const light = createFoundryEventLight();
+  const light = eventPass();
   light.setOccupancy(occ);
   light.setSustained([{ x: -30, z: 0, radius: 80, colorHex: 0xffffff, intensity: 1, steady: true }]);
   light.update(0.016, { sources: [] }, { position: { x: 0, z: 0 } }, null);
-  const { data } = light.texture.image;
   const read = (x, z) => {
     const col = Math.floor((x - light.rect.x) * light.rect.z * 96);
     const row = Math.floor((z - light.rect.y) * light.rect.w * 78);
-    return THREE.DataUtils.fromHalfFloat(data[(row * 96 + col) * 4]);
+    return light.sample(light.rect.x + col * 8, light.rect.y + row * 8)[0];
   };
   assert.ok(read(-30, 0) > 0.5, 'the near side is lit');
   assert.equal(read(24, 0), 0, 'the far side of the wall gets zero from a source on the other side');

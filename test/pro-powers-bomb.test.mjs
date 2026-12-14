@@ -97,17 +97,16 @@ test('P7 the Foundry shock stays on plating and the scorch fades for six seconds
 
 test('P7 kicked fragments retain host momentum and ignition has no halo sprite', () => {
   const f = fixture(); detonate(f);
-  const [, V, S, C0] = f.fx.sparks.arrays;
+  const [, V, S, C0] = f.fx.sparks.attrs;
   let fragments = 0, ignition = 0;
   for (let i = 0; i < f.fx.sparks.highWater; i++) {
-    const o = i * 4;
-    assert.notEqual(C0[o + 3], SPARK_SHAPE.GLOW);
-    if (C0[o + 3] === SPARK_SHAPE.CHIP) {
-      fragments++; assert.equal(S[o + 2], 0, 'no drag destroys thrown momentum');
-      assert.ok(Math.hypot(V[o] - 13, V[o + 2] + 9) >= 89.99);
-      assert.ok(V[o + 3] >= 2);
+    assert.notEqual(C0.getW(i), SPARK_SHAPE.GLOW);
+    if (C0.getW(i) === SPARK_SHAPE.CHIP) {
+      fragments++; assert.equal(S.getZ(i), 0, 'no drag destroys thrown momentum');
+      assert.ok(Math.hypot(V.getX(i) - 13, V.getZ(i) + 9) >= 89.99);
+      assert.ok(V.getW(i) >= 2);
     }
-    if (C0[o] >= 12) { ignition++; assert.ok(V[o + 3] <= 0.08); assert.ok(S[o] <= 3); }
+    if (C0.getX(i) >= 12) { ignition++; assert.ok(V.getW(i) <= 0.08); assert.ok(S.getX(i) <= 3); }
   }
   assert.equal(fragments, 24); assert.equal(ignition, 1);
   f.fx.dispose();

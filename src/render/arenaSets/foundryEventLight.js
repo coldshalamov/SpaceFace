@@ -6,7 +6,6 @@ export const FOUNDRY_EVENT_TEXEL_WU = 8;
 export const FOUNDRY_EVENT_SPAN_X = FOUNDRY_EVENT_WIDTH * FOUNDRY_EVENT_TEXEL_WU;
 export const FOUNDRY_EVENT_SPAN_Z = FOUNDRY_EVENT_HEIGHT * FOUNDRY_EVENT_TEXEL_WU;
 export const FOUNDRY_EVENT_CAP = 48;
-const HALF_MAX = 65504;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const channel = (hex, shift) => ((hex >> shift) & 255) / 255;
@@ -61,20 +60,88 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
   };
 }
 
-/** Camera-local splat field for moving and transient Foundry lights. RGB is intensity-weighted linear HDR colour, stored half float. */
-export function createFoundryEventLight() {
+// Rasterize the small camera window once. Deck, walls and hulls keep sampling
+// the same linearly filtered RGBA16F map, including its original texel origin.
+const eventFragment = /* glsl */`
+  uniform vec4 splats[${FOUNDRY_EVENT_CAP * 2}];
+  uniform int count;
+  uniform vec4 rect, grid;
+  uniform sampler2D solids;
+
+  bool blocked(vec2 p) {
+    ivec2 cell = ivec2(floor((p - grid.xy) * grid.zw));
+    return all(greaterThanEqual(cell, ivec2(0))) && all(lessThan(cell, textureSize(solids, 0)))
+      && texelFetch(solids, cell, 0).r > 0.5;
+  }
+
+  void main() {
+    const float texel = ${FOUNDRY_EVENT_TEXEL_WU.toFixed(1)};
+    vec2 at = rect.xy + (gl_FragCoord.xy - 0.5) * texel;
+    vec3 light = vec3(0.0);
+    for (int i = 0; i < count; ++i) {
+      vec4 pool = splats[2*i];
+      vec2 delta = at - pool.xy;
+      vec2 d = delta * pool.z;
+      float q = dot(d, d);
+      if (q >= 1.0) continue;
+      // Same 3/4-texel march as segmentBlocked, including the end cell.
+      int steps = max(1, int(ceil(length(delta) / (texel * 0.75))));
+      bool shadow = false;
+      if (grid.z > 0.0) {
+        for (int k = 1; k <= steps; ++k) {
+          if (blocked(pool.xy + delta * (float(k) / float(steps)))) { shadow = true; break; }
+        }
+      }
+      if (!shadow) light += splats[2*i+1].rgb * ((1.0 - q) * (1.0 - q));
+    }
+    gl_FragColor = vec4(min(light, vec3(65504.0)), 1.0);
+  }
+`;
+
+export function createFoundryEventLight(renderer) {
   const width = FOUNDRY_EVENT_WIDTH;
   const height = FOUNDRY_EVENT_HEIGHT;
   const texel = FOUNDRY_EVENT_TEXEL_WU;
-  const data = new Uint16Array(width * height * 4);
-  const accum = new Float32Array(width * height * 3);
-  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+  const target = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+  });
+  const texture = target.texture;
   texture.name = 'Foundry event light splats';
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
-  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.generateMipmaps = false;
   const rect = new THREE.Vector4(0, 0, 1 / FOUNDRY_EVENT_SPAN_X, 1 / FOUNDRY_EVENT_SPAN_Z);
+  const splats = new Float32Array(FOUNDRY_EVENT_CAP * 8);
+  const spans = Array.from({ length: FOUNDRY_EVENT_CAP + 1 }, (_, n) => splats.subarray(0, Math.max(1, n) * 8));
+  const uniforms = {
+    splats: { value: spans[0] }, count: { value: 0 }, rect: { value: rect },
+    solids: { value: null }, grid: { value: new THREE.Vector4(0, 0, 0, 0) },
+  };
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    name: 'Foundry event light', uniforms, depthTest: false, depthWrite: false,
+    blending: THREE.NoBlending, toneMapped: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: eventFragment,
+  }));
+  quad.frustumCulled = false;
+  const passCamera = new THREE.Camera();
+
+  function draw(n) {
+    uniforms.count.value = n;
+    uniforms.splats.value = spans[n];
+    if (!renderer?.setRenderTarget) return;
+    const previous = renderer.getRenderTarget();
+    const face = renderer.getActiveCubeFace?.() ?? 0;
+    const level = renderer.getActiveMipmapLevel?.() ?? 0;
+    const clear = renderer.autoClear;
+    try {
+      renderer.autoClear = false;
+      renderer.setRenderTarget(target);
+      if (renderer.renderQuadPass) renderer.renderQuadPass(quad, passCamera);
+      else renderer.render(quad, passCamera);
+    } finally {
+      renderer.setRenderTarget(previous, face, level);
+      renderer.autoClear = clear;
+    }
+  }
   const seen = new WeakMap();
   const frameSplats = [];
   const point = new THREE.Vector3();
@@ -160,8 +227,7 @@ export function createFoundryEventLight() {
 
     if (frameSplats.length === 0) {
       if (!lit) return { active: 0, uploaded: false, centerX, centerZ };
-      data.fill(0);
-      texture.needsUpdate = true;
+      draw(0);
       lit = false;
       return { active: 0, uploaded: true, centerX, centerZ };
     }
@@ -179,44 +245,23 @@ export function createFoundryEventLight() {
     const minZ = centerZ - FOUNDRY_EVENT_SPAN_Z * 0.5;
     rect.set(minX, minZ, 1 / FOUNDRY_EVENT_SPAN_X, 1 / FOUNDRY_EVENT_SPAN_Z);
 
-    accum.fill(0);
+    let count = 0;
     for (const splat of frameSplats) {
-      const fade = Math.max(0, 1 - splat.age / splat.ttl);
-      const strength = splat.intensity * fade;
-      if (strength <= 0) continue;
-      const cx = (splat.x - minX) / texel;
-      const cy = (splat.z - minZ) / texel;
-      // A pool stops at a wall: a source inside a solid lights nothing, and a texel that is solid or has
-      // no clear line from the source (checked over the occupancy grid) receives nothing from it.
-      if (occupancy && occupancy.solidAt(splat.x, splat.z)) continue;
-      const radiusPx = Math.max(1, splat.radius / texel);
-      const x0 = Math.max(0, Math.floor(cx - radiusPx));
-      const x1 = Math.min(width - 1, Math.ceil(cx + radiusPx));
-      const y0 = Math.max(0, Math.floor(cy - radiusPx));
-      const y1 = Math.min(height - 1, Math.ceil(cy + radiusPx));
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const dx = (x - cx) / radiusPx;
-          const dy = (y - cy) / radiusPx;
-          const q = dx * dx + dy * dy;
-          if (q >= 1) continue;
-          if (occupancy && occupancy.segmentBlocked(splat.x, splat.z, minX + x * texel, minZ + y * texel, texel * 0.75)) continue;
-          const falloff = (1 - q) * (1 - q);
-          const offset = (y * width + x) * 3;
-          accum[offset] += splat.r * strength * falloff;
-          accum[offset + 1] += splat.g * strength * falloff;
-          accum[offset + 2] += splat.b * strength * falloff;
-        }
-      }
+      const strength = splat.intensity * Math.max(0, 1 - splat.age / splat.ttl);
+      if (strength <= 0 || occupancy?.solidAt(splat.x, splat.z)) continue;
+      const radius = splat.radius;
+      if (splat.x + radius <= minX || splat.z + radius <= minZ
+          || splat.x - radius >= minX + FOUNDRY_EVENT_SPAN_X
+          || splat.z - radius >= minZ + FOUNDRY_EVENT_SPAN_Z) continue;
+      const base = count++ * 8;
+      splats[base] = splat.x;
+      splats[base + 1] = splat.z;
+      splats[base + 2] = 1 / radius;
+      splats[base + 4] = splat.r * strength;
+      splats[base + 5] = splat.g * strength;
+      splats[base + 6] = splat.b * strength;
     }
-    const one = THREE.DataUtils.toHalfFloat(1);
-    for (let i = 0, j = 0; i < accum.length; i += 3, j += 4) {
-      data[j] = THREE.DataUtils.toHalfFloat(clamp(accum[i], 0, HALF_MAX));
-      data[j + 1] = THREE.DataUtils.toHalfFloat(clamp(accum[i + 1], 0, HALF_MAX));
-      data[j + 2] = THREE.DataUtils.toHalfFloat(clamp(accum[i + 2], 0, HALF_MAX));
-      data[j + 3] = one;
-    }
-    texture.needsUpdate = true;
+    draw(count);
     lit = true;
     return { active: frameSplats.length, uploaded: true, centerX, centerZ };
   }
@@ -225,8 +270,14 @@ export function createFoundryEventLight() {
     texture,
     rect,
     update,
-    /** The wall and machine footprints that stop a pool: any object with `solidAt(x, z)` in hall space. */
-    setOccupancy(next) { occupancy = next; },
+    // Link this pass alongside the hall before its first visible frame.
+    warm() { draw(0); },
+    setOccupancy(next) {
+      occupancy = next;
+      uniforms.solids.value = next?.texture ?? null;
+      if (next) uniforms.grid.value.set(next.minX, next.minZ, 1 / next.cellX, 1 / next.cellZ);
+      else uniforms.grid.value.set(0, 0, 0, 0);
+    },
     /** Persistent hall-space sources: [{ x, z, radius, colorHex, intensity, steady? }]. They never age out; `steady` ones ignore the flare dial (floor work pools). */
     setSustained(list) {
       sustained = list.map(item => ({
@@ -258,6 +309,6 @@ export function createFoundryEventLight() {
     /** The live flare: the set feeds its dial (flicker and hearth swell) here once per frame. */
     setSustainedGain(gain) { sustainedGain = Math.max(0, gain); },
     get activeCount() { return lit ? frameSplats.length : 0; },
-    dispose() { texture.dispose(); },
+    dispose() { target.dispose(); quad.geometry.dispose(); quad.material.dispose(); },
   };
 }

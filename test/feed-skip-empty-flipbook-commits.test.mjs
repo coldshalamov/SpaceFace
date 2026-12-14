@@ -10,9 +10,7 @@ import {
 } from '../src/render/combat/instancedSpritePool.js';
 import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
 
-const attrsOf = (bucket) => [
-  bucket.position, bucket.scale, bucket.roll, bucket.color, bucket.opacity, bucket.phase, bucket.axis,
-];
+const attrsOf = bucket => [bucket.stream];
 const flipOf = (buckets) => Object.values(buckets.flip);
 
 function makeBuckets(withCoordinator) {
@@ -59,8 +57,8 @@ test('quiet flight submits zero empty flipbook commits after the first hide (fal
   for (const bucket of flipOf(buckets)) {
     assert.equal(bucket.mesh.count, 0);
     assert.equal(bucket.mesh.material.visible, false);
-    assert.deepEqual(attrsOf(bucket).map((a) => a.version), [1, 1, 1, 1, 1, 1, 1],
-      'first empty commit still runs and flags every attribute once');
+    assert.deepEqual(attrsOf(bucket).map((a) => a.version), [0],
+      'the first empty commit only hides the mesh');
   }
 
   emptyFrame(buckets);
@@ -69,7 +67,7 @@ test('quiet flight submits zero empty flipbook commits after the first hide (fal
   for (const bucket of flipOf(buckets)) {
     assert.equal(bucket.mesh.count, 0);
     assert.equal(bucket.mesh.material.visible, false);
-    assert.deepEqual(attrsOf(bucket).map((a) => a.version), [1, 1, 1, 1, 1, 1, 1],
+    assert.deepEqual(attrsOf(bucket).map((a) => a.version), [0],
       'unchanged empty buckets are not recommitted: no needsUpdate churn');
   }
 
@@ -79,17 +77,17 @@ test('quiet flight submits zero empty flipbook commits after the first hide (fal
   commitInstancedSpriteBuckets(buckets);
   assert.equal(buckets.flip.spark.mesh.count, 1);
   assert.equal(buckets.flip.spark.mesh.material.visible, true);
-  assert.deepEqual(attrsOf(buckets.flip.spark).map((a) => a.version), [2, 2, 2, 2, 2, 2, 2]);
+  assert.deepEqual(attrsOf(buckets.flip.spark).map((a) => a.version), [1]);
 
   emptyFrame(buckets);
   assert.equal(buckets.flip.spark.mesh.count, 0, 'transition commit clears the stale instance count');
   assert.equal(buckets.flip.spark.mesh.material.visible, false);
-  assert.deepEqual(attrsOf(buckets.flip.spark).map((a) => a.version), [3, 3, 3, 3, 3, 3, 3],
-    'the clearing commit runs exactly once');
+  assert.deepEqual(attrsOf(buckets.flip.spark).map((a) => a.version), [1],
+    'clearing a live bucket does not write invisible rows');
 
   emptyFrame(buckets);
   emptyFrame(buckets);
-  assert.deepEqual(attrsOf(buckets.flip.spark).map((a) => a.version), [3, 3, 3, 3, 3, 3, 3],
+  assert.deepEqual(attrsOf(buckets.flip.spark).map((a) => a.version), [1],
     'quiet frames after the clear submit nothing again');
 });
 
@@ -131,9 +129,8 @@ test('coordinator pending uploads survive quiet skips until consumed; live-to-em
   assert.equal(buckets.flip.smoke.mesh.count, 0);
 
   epoch = renderEpoch(scene, coordinator, camera);
-  assert.deepEqual(fire.position.updateRanges, [{ start: 0, count: 6 }]);
-  assert.deepEqual(fire.scale.updateRanges, [{ start: 0, count: 4 }]);
-  assert.equal(buckets.flip.smoke.position.updateRanges.length, 0, 'quiet siblings publish nothing');
+  assert.deepEqual(fire.stream.updateRanges, [{ start: 0, count: 26 }]);
+  assert.equal(buckets.flip.smoke.stream.updateRanges.length, 0, 'quiet siblings publish nothing');
   for (const attribute of attrsOf(fire)) ackUpdate(attribute);
   coordinator.disarm(epoch);
 
@@ -143,7 +140,7 @@ test('coordinator pending uploads survive quiet skips until consumed; live-to-em
   assert.equal(fire.mesh.material.visible, false);
 
   epoch = renderEpoch(scene, coordinator, camera);
-  assert.equal(fire.position.updateRanges.length, 0, 'retirement after consumption needs no upload range');
+  assert.equal(fire.stream.updateRanges.length, 0, 'retirement after consumption needs no upload range');
   coordinator.disarm(epoch);
 
   emptyFrame(buckets);
@@ -166,7 +163,7 @@ test('coordinator pending uploads survive quiet skips until consumed; live-to-em
   assert.equal(fire.position.getX(0), 9, 'slot 0 is reused with the new write');
 
   epoch = renderEpoch(scene, coordinator, camera);
-  assert.deepEqual(fire.position.updateRanges, [{ start: 0, count: 3 }]);
+  assert.deepEqual(fire.stream.updateRanges, [{ start: 0, count: 13 }]);
   for (const attribute of attrsOf(fire)) ackUpdate(attribute);
   coordinator.disarm(epoch);
 });
@@ -193,7 +190,7 @@ test('context recovery pending uploads are preserved across quiet skips', () => 
   assert.equal(fire.mesh.material.visible, false);
 
   epoch = renderEpoch(scene, coordinator, camera);
-  assert.equal(fire.position.updateRanges.length, 1, 'restored-context full upload still publishes');
+  assert.equal(fire.stream.updateRanges.length, 1, 'restored-context full upload still publishes');
   for (const bucket of flipOf(buckets)) {
     for (const attribute of attrsOf(bucket)) ackInitial(attribute);
   }

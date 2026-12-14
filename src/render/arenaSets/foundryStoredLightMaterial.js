@@ -172,10 +172,9 @@ function makeTexture(bytes, width, height) {
   return texture;
 }
 
-export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0)) {
+export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), renderer = null) {
   const layers = own(makeTexture(bake.layers, bake.width, bake.height));
-  const eventLight = createFoundryEventLight();
-  own(eventLight.texture);
+  const eventLight = own(createFoundryEventLight(renderer));
   const occupancy = createFoundryOccupancy(bake);
   own(occupancy.texture);
   eventLight.setOccupancy(occupancy);

@@ -8,37 +8,33 @@
 // Drawn as ONE instanced draw of flat quads on the play plane, below the hulls (depth-tested, so a
 // hull always covers its own pool). Cost: one draw, one quad per ship.
 import * as THREE from 'three';
+import { createAttributePublisher } from '../../dynamicBufferRanges.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
 import { entityIndexLane } from '../../../core/entityIndexRead.js';
 
 export const MARKER_CAPACITY = 900;
-const TYPE_POOL = 0;
 
 const VERTEX = /* glsl */`
 attribute vec4 mA; // centre xyz (local), half size (WU)
-attribute vec4 mB; // colour rgb (HDR), type
-attribute vec4 mC; // heading (rad), alpha, inner radius fraction, spin phase
-uniform float uTime;
+attribute float mAlpha;
 varying vec2 vUv;
-varying vec4 vColor;
+varying float vAlpha;
 void main(){
-  float c=cos(mC.x),s=sin(mC.x);
   vec2 q=position.xy;
-  vec2 r=vec2(q.x*c-q.y*s,q.x*s+q.y*c)*mA.w;
-  vec3 world=mA.xyz+vec3(r.x,0.0,r.y);
+  vec3 world=mA.xyz+vec3(q.x,0.0,q.y)*mA.w;
   vUv=q;
-  vColor=vec4(mB.rgb,mC.y);
+  vAlpha=mAlpha;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.0);
 }`;
 
 const FRAGMENT = /* glsl */`
 varying vec2 vUv;
-varying vec4 vColor;
+varying float vAlpha;
 void main(){
   // Contact pool: darkens what is under the ship, soft edge, no hard disc, no colour added.
   float r=length(vUv);
   float a=(1.0-smoothstep(0.25,1.0,r));
-  a=a*a*vColor.a;
+  a=a*a*vAlpha;
   if(a<0.002)discard;
   gl_FragColor=vec4(0.0,0.0,0.0,a);
 }`;
@@ -55,7 +51,6 @@ export function createMarkerMaterial() {
     name: 'SF_Kit_ShipMarkers',
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: { uTime: { value: 0 } },
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -101,25 +96,16 @@ export function isBossShip(e) {
   return !!(row && row.brain === 'tactical' && row.cost >= 16);
 }
 
-export const TEAM_COLORS = Object.freeze({
-  player: [1.9, 1.45, 0.75],
-  hostile: [2.1, 0.42, 0.26],
-  neutral: [0.45, 0.85, 1.05],
-});
-
 export class ShipMarkers {
   constructor(scene, { capacity = MARKER_CAPACITY } = {}) {
     this.capacity = capacity;
     this.geometry = quad();
-    this.a = new Float32Array(capacity * 4);
-    this.b = new Float32Array(capacity * 4);
-    this.c = new Float32Array(capacity * 4);
-    this.attrA = new THREE.InstancedBufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage);
-    this.attrB = new THREE.InstancedBufferAttribute(this.b, 4).setUsage(THREE.DynamicDrawUsage);
-    this.attrC = new THREE.InstancedBufferAttribute(this.c, 4).setUsage(THREE.DynamicDrawUsage);
-    this.geometry.setAttribute('mA', this.attrA);
-    this.geometry.setAttribute('mB', this.attrB);
-    this.geometry.setAttribute('mC', this.attrC);
+    // The contact shadow uses only the center, radius and opacity.
+    this.stream = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 5), 5);
+    this.stream.setUsage(THREE.DynamicDrawUsage);
+    this.geometry.setAttribute('mA', new THREE.InterleavedBufferAttribute(this.stream, 4, 0));
+    this.geometry.setAttribute('mAlpha', new THREE.InterleavedBufferAttribute(this.stream, 1, 4));
+    this.publish = createAttributePublisher(this.stream);
     this.material = createMarkerMaterial();
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.name = 'SF_Kit_ShipMarkers';
@@ -132,12 +118,11 @@ export class ShipMarkers {
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
 
-  _push(x, y, z, half, rgb, type, heading, alpha, phase, pattern = 0) {
+  _push(x, y, z, half, alpha) {
     if (this.count >= this.capacity) return;
-    const o = this.count * 4;
-    this.a[o] = x; this.a[o + 1] = y; this.a[o + 2] = z; this.a[o + 3] = half;
-    this.b[o] = rgb[0]; this.b[o + 1] = rgb[1]; this.b[o + 2] = rgb[2]; this.b[o + 3] = type;
-    this.c[o] = heading; this.c[o + 1] = alpha; this.c[o + 2] = pattern; this.c[o + 3] = phase;
+    const data = this.stream.array, o = this.count * 5;
+    data[o] = x; data[o + 1] = y; data[o + 2] = z;
+    data[o + 3] = half; data[o + 4] = alpha;
     this.count++;
   }
 
@@ -179,20 +164,11 @@ export class ShipMarkers {
         // its own hull lights and the minimap. All that stays in the world is the soft dark contact
         // shadow, which only darkens what is under a hull so its silhouette separates from a bright
         // floor or nebula; it adds no shape and no colour of its own.
-        if (isPlayer) {
-          this._push(x, y - 0.3, z, rad * 1.9, TEAM_COLORS.player, TYPE_POOL, 0, 0.45, 0);
-        } else if (hostile) {
-          this._push(x, y - 0.3, z, rad * 1.9, TEAM_COLORS.hostile, TYPE_POOL, 0, jobStyleFor(e).pool * 0.8, 0);
-        } else {
-          this._push(x, y - 0.3, z, rad * 1.9, TEAM_COLORS.neutral, TYPE_POOL, 0, 0.3, 0);
-        }
+        const alpha = isPlayer ? 0.45 : hostile ? jobStyleFor(e).pool * 0.8 : 0.3;
+        this._push(x, y - 0.3, z, rad * 1.9, alpha);
       }
     }
-    const n = Math.max(1, this.count) * 4;
-    this.attrA.clearUpdateRanges(); this.attrA.addUpdateRange(0, n); this.attrA.needsUpdate = true;
-    this.attrB.clearUpdateRanges(); this.attrB.addUpdateRange(0, n); this.attrB.needsUpdate = true;
-    this.attrC.clearUpdateRanges(); this.attrC.addUpdateRange(0, n); this.attrC.needsUpdate = true;
-    this.material.uniforms.uTime.value = time;
+    this.publish(0, this.count);
     this.geometry.instanceCount = this.count;
     this.mesh.visible = this.count > 0;
     return this.count;
@@ -201,8 +177,8 @@ export class ShipMarkers {
   /** One hidden draw so the program links and the buffers upload before any fight. */
   warm() {
     this.count = 0;
-    this._push(0, -5000, 0, 0.01, [0, 0, 0], 0, 0, 0, 0);
-    this.attrA.needsUpdate = true; this.attrB.needsUpdate = true; this.attrC.needsUpdate = true;
+    this._push(0, -5000, 0, 0.01, 0);
+    this.publish(0, 1);
     this.geometry.instanceCount = 1;
     this.mesh.visible = true;
   }

@@ -19,6 +19,7 @@
 //   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
 import * as THREE from 'three';
+import { createAttributePublisher } from './dynamicBufferRanges.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
@@ -2044,6 +2045,9 @@ export function createFloorMarksSystem(scene, options = {}) {
   rectAttr.setUsage(THREE.DynamicDrawUsage);
   paramsAttr.setUsage(THREE.DynamicDrawUsage);
   stateAttr.setUsage(THREE.DynamicDrawUsage);
+  const publishRect = createAttributePublisher(rectAttr);
+  const publishParams = createAttributePublisher(paramsAttr);
+  const publishState = createAttributePublisher(stateAttr);
   markGeo.setAttribute('aMarkRect', rectAttr);
   markGeo.setAttribute('aMarkParams', paramsAttr);
   markGeo.setAttribute('aMarkState', stateAttr);
@@ -2270,6 +2274,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     mesh.renderOrder = 3;
     mesh.visible = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bucket.publishShadow = createAttributePublisher(mesh.instanceMatrix);
     mesh.userData.floorMarksSystem = true;
     root.add(mesh);
     stampFloorPool(mesh, bucket.key, bucket.capacity);
@@ -3296,7 +3301,10 @@ export function createFloorMarksSystem(scene, options = {}) {
    */
   function syncMarks() {
     let drawn = marksShown;
+    let first = ring.capacity, last = -1;
     if (ring.fullSync) {
+      first = 0;
+      last = ring.capacity - 1;
       drawn = 0;
       for (let i = 0; i < ring.capacity; i++) {
         const shown = writeMarkInstance(i);
@@ -3309,6 +3317,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     } else {
       for (let c = 0; c < ring.changedCount; c++) {
         const i = ring.changedList[c];
+        first = Math.min(first, i);
+        last = Math.max(last, i);
         ring.changedFlag[i] = 0;
         const shown = writeMarkInstance(i);
         drawn += shown - ring.syncedVisible[i];
@@ -3320,11 +3330,10 @@ export function createFloorMarksSystem(scene, options = {}) {
     // Every slot is an instance; the empty ones never leave the vertex shader.
     markGeo.instanceCount = ring.capacity;
     marksMesh.visible = drawn > 0 && marksUniforms.uAtlas.value !== blank;
-    if (drawn > 0) {
-      rectAttr.needsUpdate = true;
-      paramsAttr.needsUpdate = true;
-      stateAttr.needsUpdate = true;
-    }
+    const changed = last - first + 1;
+    publishRect(first, changed);
+    publishParams(first, changed);
+    publishState(first, changed);
     ring._dirty = false;
     stats.marksActive = ring.activeCount;
     stats.marksReused = ring.reusedCount;
@@ -3411,7 +3420,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       bucket.mesh.count = bucket.count;
       bucket.mesh.visible = bucket.count > 0;
       if (bucket.count > 0) {
-        bucket.mesh.instanceMatrix.needsUpdate = true;
+        bucket.publishShadow(0, bucket.count);
         draws += 1;
       }
     }

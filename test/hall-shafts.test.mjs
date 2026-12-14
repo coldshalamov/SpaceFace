@@ -36,8 +36,11 @@ test('a real opening gate and GPU impact feed the existing quarter-scale flight 
         assert.equal(u.tHallDepth.value, graph.depthTexture);
         assert.equal(u.uHallSource.value.x, set.gateOpen);
         assert.equal(u.uHallGate.value.x, FOUNDRY_GATE_FACE_X);
-        assert.equal(u.tHallDust.value.image.width, HALL_GRID);
-        assert.ok(u.tHallDust.value.image.data.some(n => n > 0));
+        const dust = u.uHallDust.value;
+        assert.equal(dust, pool.hallShafts.dust);
+        assert.equal(dust.byteLength, HALL_GRID * HALL_GRID);
+        assert.equal(dust[8 * 4 + 1] & 255, Math.round(255 * .035 * Math.exp(-3.8 / 60)));
+        assert.equal(u.uHallDust.needsUpdate, true);
         assert.ok(mat.fragmentShader.includes('i < ' + HALL_STEPS + ';'));
         taps.push([target.width, target.height]);
       }
@@ -52,11 +55,12 @@ test('a real opening gate and GPU impact feed the existing quarter-scale flight 
     assert.deepEqual(taps, [[320, 180]], qualityPreset);
     taps.length = 0;
     graph.render(new THREE.Scene(), camera);
+    assert.equal(graph.bloomDownsampleMaterial.uniforms.uHallDust.needsUpdate, false);
     assert.equal(taps.length, 0, 'no leaked shaft when the same graph draws Adventure');
     graph.dispose();
   }
   frame(2);
-  assert.equal(pool.hallShafts.dust.image.data.some(n => n > 0), false);
+  assert.equal(pool.hallShafts.dust.some(n => n > 0), false);
   set.dispose();
   assert.equal(pool.hallShafts, null);
 });

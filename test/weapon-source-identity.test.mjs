@@ -282,7 +282,11 @@ test('wake cross-sections are authored per family and phased on distance, not on
 test('a released wake unravels from the head, and idle slots stop re-uploading', () => {
   const pool = new WeaponRibbonPool(null, { capacity: 64, segments: 8 });
   const publish = () => {
-    for (const attribute of pool._dynamicAttributes) attribute.clearUpdateRanges();
+    for (const attribute of pool._dynamicAttributes) {
+      if (attribute.updateRanges.length === 0) continue;
+      attribute.clearUpdateRanges();
+      attribute.onUploadCallback();
+    }
   };
   pool.spawn({ entityId: 1, x: 0, y: 0.3, z: 0, width: 0.6, colorHead: '#fff', colorTail: '#08f', linger: 0.2 });
   pool.spawn({ entityId: 2, x: 0, y: 0.3, z: 9, width: 0.6, colorHead: '#fff', colorTail: '#08f', linger: 0.2 });
@@ -299,6 +303,8 @@ test('a released wake unravels from the head, and idle slots stop re-uploading',
     `two of 64 wakes must not cost a full buffer: ${liveBytes}/${pool.fullUploadBytes}`);
   publish();
 
+  pool.update(0, { x: 0, y: 55, z: -144 });
+  assert.equal(pool.uploadedBytesLastFrame, 0, 'settled wake vertices stay resident during hitstop');
   // While the round is still feeding it, the wake is brightest at the head.
   assert.ok(pool.alpha[0] > pool.alpha[5 * pool.sectionVertices], 'a live wake is densest at the round');
 

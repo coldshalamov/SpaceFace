@@ -61,6 +61,7 @@ import { composePoseOffset } from './poseOffsets.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
+  createAttributePublisher,
   markDynamicBufferItems,
   registerDynamicBufferOwner,
   releaseDynamicBufferOwner,
@@ -700,7 +701,7 @@ export function createInstanceLayer(options) { return new InstanceLayer(options)
 export function createCrowdRange(scene, geometry, material, label, options) {
   const range = {
     geometry, material, label, mesh: null, pending: null, capacity: 0,
-    matrixRange: newRange(), colorRange: newRange(), rows: [],
+    publishMatrices: null, publishColors: null, rows: [],
     cast: options.cast, receive: options.receive, order: options.order,
     pulse: options.pulse, chip: options.chip, localMatrix: options.localMatrix,
     lastUse: 0, refs: 0, retryAt: 0,
@@ -784,6 +785,8 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       range.mesh.count = 0;
       range.pending = null;
       range.capacity = range.mesh.instanceMatrix.count;
+      range.publishMatrices = createAttributePublisher(range.mesh.instanceMatrix);
+      range.publishColors = range.pulse ? createAttributePublisher(range.mesh.instanceColor) : null;
     }
     return range.mesh?.parent === scene && poolBatchDrawReady(range.mesh)
       && (!range.cast || range.mesh.castShadow) ? range.capacity : 0;
@@ -796,8 +799,8 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     mesh.count = count;
     mesh.visible = count > 0;
     if (count) {
-      publishRange(mesh.instanceMatrix, range.matrixRange, 0, count - 1, MAT);
-      if (mesh.instanceColor) publishRange(mesh.instanceColor, range.colorRange, 0, count - 1, COL);
+      range.publishMatrices(0, count);
+      if (range.publishColors) range.publishColors(0, count);
     }
   };
 
@@ -805,6 +808,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     retire(range.pending);
     retire(range.mesh);
     range.mesh = range.pending = null;
+    range.publishMatrices = range.publishColors = null;
     range.capacity = range.retryAt = 0;
     range.rows.length = 0;
   };

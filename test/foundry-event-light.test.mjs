@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import {
   FOUNDRY_EVENT_CAP,
-  createFoundryEventLight,
   foundryGroundEventSpec,
 } from '../src/render/arenaSets/foundryEventLight.js';
+import { eventPass as createFoundryEventLight } from './fixtures/foundryEventPass.mjs';
 import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
 
 function sourceFor(spec, x = 0, z = 0, priority = 3) {
@@ -17,9 +17,7 @@ function registry(sources) {
 }
 
 function centrePixel(field) {
-  const width = 96;
-  const offset = (39 * width + 48) * 4;
-  return [...field.texture.image.data.slice(offset, offset + 3)].map(THREE.DataUtils.fromHalfFloat);
+  return field.sample(0, 0);
 }
 
 test('Foundry event splats warm the deck immediately and fade out', () => {
@@ -28,6 +26,9 @@ test('Foundry event splats warm the deck immediately and fade out', () => {
   const sources = [sourceFor(spec)];
   const camera = { position: { x: 0, z: 0 } };
 
+  field.warm();
+  const version = field.texture.version;
+  assert.ok(field.texture.isRenderTargetTexture);
   const first = field.update(0, registry(sources), camera, null);
   assert.equal(first.active, 1);
   assert.equal(first.uploaded, true);
@@ -37,11 +38,12 @@ test('Foundry event splats warm the deck immediately and fade out', () => {
 
   field.update(spec.ttl * 0.5, registry(sources), camera, null);
   const halfway = centrePixel(field);
-  assert.ok(halfway[0] < 0.6, `the kill splat fades inside its ttl, got ${halfway[0]}`);
+  assert.ok(Math.abs(halfway[0] - r * 0.5) < 1e-5, `the kill splat fades inside its ttl, got ${halfway[0]}`);
 
   field.update(spec.ttl, registry(sources), camera, null);
   assert.deepEqual(centrePixel(field), [0, 0, 0]);
   const quiet = field.update(1 / 60, registry([]), camera, null);
+  assert.equal(field.texture.version, version, 'lighting never publishes a CPU texture');
   assert.equal(quiet.uploaded, false, 'a quiet field does not upload every frame');
   field.dispose();
 });
@@ -109,11 +111,7 @@ test('a pool stops at a wall: texels behind a solid row stay dark, texels in fro
   field.setOccupancy(occupancy);
   const spec = { colorHex: 0xffffff, intensity: 1, ttl: 5, radius: 100 };
   field.update(0, registry([sourceFor(spec)]), { position: { x: 0, z: 0 } }, null);
-  const texel = (dz) => {
-    // centre pixel is (48, 39) at hall (0, 0); one texel is 8 WU
-    const offset = ((39 + dz) * 96 + 48) * 4;
-    return THREE.DataUtils.fromHalfFloat(field.texture.image.data[offset]);
-  };
+  const texel = dz => field.sample(0, dz * 8)[0];
   assert.ok(texel(-3) > 0.1, 'in front of the wall (the source side) the pool keeps its usual falloff');
   assert.equal(texel(7), 0, 'behind the wall row (56 WU out) nothing arrives from this source');
   field.dispose();
@@ -124,7 +122,7 @@ test('a pool stops at a wall: texels behind a solid row stay dark, texels in fro
   everywhere.flush();
   inside.setOccupancy(everywhere);
   const result = inside.update(0, registry([sourceFor(spec)]), { position: { x: 0, z: 0 } }, null);
-  assert.equal(inside.texture.image.data[(39 * 96 + 48) * 4], 0, 'a source inside a solid is dropped entirely');
+  assert.equal(inside.sample(0, 0)[0], 0, 'a source inside a solid is dropped entirely');
   assert.equal(result.active, 1);
   inside.dispose();
 });

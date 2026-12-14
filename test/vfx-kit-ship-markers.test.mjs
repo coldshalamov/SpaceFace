@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { ShipMarkers } from '../src/render/vfx/kit/shipMarkers.js';
 
 const toLocal = (x, z, out) => { out.x = x; out.z = z; return out; };
-const TYPE_POOL = 0;
 
 // The game's teams: the player flies team 0, enemies team 1, civilian traffic team 2.
 const cast = () => {
@@ -25,9 +24,21 @@ test('every ship gets exactly one contact shadow and nothing else, in every HUD 
     const state = cast();
     for (let i = 0; i < 10; i++) m.update(state, toLocal, 0.05 * i, false, 0.3, attention);
     assert.equal(m.count, 4, `${attention}: four ships, one quad each; rocks get none`);
-    for (let i = 0; i < m.count; i++) {
-      assert.equal(m.b[i * 4 + 3], TYPE_POOL, `${attention}: quad ${i} is a contact shadow, never a ring or chevron`);
-    }
+    const centers = m.geometry.getAttribute('mA'), opacity = m.geometry.getAttribute('mAlpha');
+    assert.equal(centers.data, opacity.data);
+    assert.equal(opacity.getX(0), Math.fround(0.45));
+    assert.equal(opacity.getX(3), Math.fround(0.3));
+    const stream = centers.data;
+    stream.onUploadCallback();
+    const version = stream.version;
+    m.update(state, toLocal);
+    assert.equal(stream.version, version, 'stationary ships do not republish their shadows');
+    state.entityList[1].pos.x += 4;
+    m.update(state, toLocal);
+    assert.deepEqual(stream.updateRanges, [{ start: 5, count: 1 }]);
+    state.entityList[2].pos.z += 1;
+    m.update(state, toLocal);
+    assert.deepEqual(stream.updateRanges, [{ start: 5, count: 8 }], 'pending writes survive an undrawn frame');
     m.dispose();
   }
 });

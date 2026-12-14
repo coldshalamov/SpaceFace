@@ -62,12 +62,12 @@ test('P4: all fifty accelerating bodies streak and a well has no more than 64 li
   const f=fixture(50);
   for(const body of f.bodies){body.vel.x=-body.pos.x;body.vel.z=-body.pos.z;}
   f.step(1);
-  const [A,V,,C]=f.fx.sparks.arrays;
-  let streaks=0;for(let i=0;i<f.fx.sparks.highWater;i++)if(C[i*4+3]===0)streaks++;
+  const [A,V,,C]=f.fx.sparks.attrs;
+  let streaks=0;for(let i=0;i<f.fx.sparks.highWater;i++)if(C.getW(i)===0)streaks++;
   assert.equal(streaks,100,'two surface streaks on every accelerated body');
   for(let tick=2;tick<=72;tick++){
     f.step(tick);let motes=0;
-    for(let i=0;i<f.fx.sparks.highWater;i++)if(C[i*4+3]===4&&A[i*4+3]<=f.fx.time&&A[i*4+3]+V[i*4+3]>f.fx.time)motes++;
+    for(let i=0;i<f.fx.sparks.highWater;i++)if(C.getW(i)===4&&A.getW(i)<=f.fx.time&&A.getW(i)+V.getW(i)>f.fx.time)motes++;
     assert.ok(motes<=64,`live debris=${motes} at tick ${tick}`);
   }
   assert.equal(f.lights.size,1);f.fx.dispose();

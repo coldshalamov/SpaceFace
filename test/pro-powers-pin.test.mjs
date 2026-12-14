@@ -34,8 +34,8 @@ test('P6 Pin builds and prewarms existing pooled geometry without a GPU', () => 
   assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 4);
   assert.equal(JSON.stringify(f.body), before);
   assert.equal(PIN_COLOR, '#9ff7ff');
-  for (let i = 0; i < f.fx.sparks.highWater; i++) assert.notEqual(f.fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW);
-  const last = Math.max(...Array.from({ length: f.fx.sparks.highWater }, (_, i) => f.fx.sparks.arrays[0][i * 4 + 3]));
+  for (let i = 0; i < f.fx.sparks.highWater; i++) assert.notEqual(f.fx.sparks.attrs[3].getW(i), SPARK_SHAPE.GLOW);
+  const last = Math.max(...Array.from({ length: f.fx.sparks.highWater }, (_, i) => f.fx.sparks.attrs[0].getW(i)));
   assert.ok(Math.abs(last - 0.1) < 1e-6, 'the bolt terminates on the authoritative arrival tick');
   f.fx.dispose();
 });

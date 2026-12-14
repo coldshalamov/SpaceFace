@@ -9,11 +9,9 @@ const halls = new WeakMap();
 
 export function createHallShafts(scene, root, gate, floor, fixtures) {
   const counts = new Float32Array(HALL_GRID * HALL_GRID);
-  const pixels = new Uint8Array(counts.length);
-  const dust = new THREE.DataTexture(pixels, HALL_GRID, HALL_GRID, THREE.RedFormat);
-  dust.name = 'Foundry airborne particulate';
-  dust.minFilter = dust.magFilter = THREE.LinearFilter;
-  dust.needsUpdate = true;
+  // One uvec4 per row, four R8 cells per word. Keep the original quantization
+  // and bilinear sampling without changing a texture during the bloom chain.
+  const dust = new Uint32Array(counts.length / 4);
   const aperture = new THREE.Vector4(gate.x - gate.dir * gate.hx, gate.z, gate.doorHalfWidth, floor);
   const source = new THREE.Vector4();
   const furnace = new THREE.Vector4();
@@ -45,12 +43,15 @@ export function createHallShafts(scene, root, gate, floor, fixtures) {
       if (dirty || (active && dt > 0)) {
         const decay = Math.exp(-3.8 * Math.max(0, dt));
         active = dirty = false;
-        for (let i = 0; i < counts.length; i++) {
-          const value = counts[i] *= decay;
-          pixels[i] = Math.round(255 * value);
-          if (pixels[i]) active = true;
+        for (let i = 0; i < counts.length; i += 4) {
+          let word = 0;
+          for (let j = 0; j < 4; ++j) {
+            const value = counts[i + j] *= decay;
+            word |= Math.round(255 * value) << (8 * j);
+          }
+          dust[i >> 2] = word;
+          if (word) active = true;
         }
-        dust.needsUpdate = true;
       }
       if (worldToHall) toHall.copy(worldToHall);
       else toHall.makeTranslation(-root.position.x, 0, -root.position.z);
@@ -73,7 +74,6 @@ export function createHallShafts(scene, root, gate, floor, fixtures) {
     dispose() {
       if (pool?.hallShafts === hall) pool.hallShafts = null;
       if (halls.get(scene) === hall) halls.delete(scene);
-      dust.dispose();
     },
   };
   halls.set(scene, hall);
@@ -82,7 +82,7 @@ export function createHallShafts(scene, root, gate, floor, fixtures) {
 
 export function hallUniforms(empty) {
   return {
-    tHallDepth: empty, tHallDust: empty, uHallGain: 0, uHallSource: new THREE.Vector4(),
+    tHallDepth: empty, uHallDust: new Uint32Array(HALL_GRID * 4), uHallGain: 0, uHallSource: new THREE.Vector4(),
     uHallGate: new THREE.Vector4(), uHallMouth: new THREE.Vector4(), uClipToHall: new THREE.Matrix4(),
   };
 }
@@ -91,11 +91,13 @@ export function bindHallShafts(u, scene, camera, depth, empty, divisor, levels) 
   const hall = halls.get(scene);
   if (!hall?.root.visible || !hall.root.parent || !hall.source.w
       || (!hall.source.x && !hall.furnace.w) || !depth || !camera?.projectionMatrixInverse) {
-    u.tHallDepth.value = u.tHallDust.value = empty;
+    u.tHallDepth.value = empty;
+    u.uHallDust.needsUpdate = false;
     return -1;
   }
   u.tHallDepth.value = depth;
-  u.tHallDust.value = hall.dust;
+  u.uHallDust.value = hall.dust;
+  u.uHallDust.needsUpdate = true;
   u.uHallSource.value.copy(hall.source);
   u.uHallGate.value.copy(hall.aperture);
   u.uHallMouth.value.copy(hall.furnace);
@@ -104,7 +106,21 @@ export function bindHallShafts(u, scene, camera, depth, empty, divisor, levels) 
 }
 
 export const HALL_SHAFT_GLSL = /* glsl */`
-  uniform sampler2D tHallDepth, tHallDust;
+  uniform sampler2D tHallDepth;
+  uniform highp uvec4 uHallDust[${HALL_GRID}];
+
+  float hallCell(ivec2 p) {
+    uint word = uHallDust[p.y][p.x >> 2];
+    return float((word >> uint((p.x & 3) * 8)) & 255u) / 255.0;
+  }
+
+  float hallDust(vec2 uv) {
+    vec2 p = clamp(uv * ${HALL_GRID.toFixed(1)} - 0.5, 0.0, ${(HALL_GRID - 1).toFixed(1)});
+    ivec2 lo = ivec2(p), hi = min(lo + 1, ivec2(${HALL_GRID - 1}));
+    vec2 f = fract(p);
+    return mix(mix(hallCell(lo), hallCell(ivec2(hi.x, lo.y)), f.x),
+               mix(hallCell(ivec2(lo.x, hi.y)), hallCell(hi), f.x), f.y);
+  }
   uniform mat4 uClipToHall;
   uniform vec4 uHallSource, uHallGate, uHallMouth;
   uniform float uHallGain;
@@ -134,7 +150,7 @@ export const HALL_SHAFT_GLSL = /* glsl */`
         float height = (h - 41.0 + .136 * q.x) / (12.0 + q.x * .055);
         float envelope = 1.0 - smoothstep(.18, 1.0, lane * lane + height * height);
         float grate = .55 + .45 * smoothstep(.26, .4, abs(fract(lane * 2.5) - .5));
-        float dust = texture2D(tHallDust, q / ${SPAN.toFixed(1)} + vec2(.25, .5)).r;
+        float dust = hallDust(q / ${SPAN.toFixed(1)} + vec2(.25, .5));
         float drift = .90 + .10 * sin(q.x * .06 + q.y * .08 + uHallSource.z);
         float light = open * envelope * grate * drift * (.62 + dust * 1.35)
           * (1.0 - smoothstep(80.0, 330.0, q.x));

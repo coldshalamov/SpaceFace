@@ -89,7 +89,7 @@ test('PowerFx Bomb seats scorch below raised fire, tracks player clearance, and 
   }
   assert.ok(scorchSlot >= 0 && firstFire > scorchSlot, 'the surface decal draws before the raised fire');
   for (let i = 0; i < fx.sparks.highWater; i++) {
-    assert.notEqual(fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW, 'Bomb has no radial halo sprite');
+    assert.notEqual(fx.sparks.attrs[3].getW(i), SPARK_SHAPE.GLOW, 'Bomb has no radial halo sprite');
   }
 
   // Rewind (Again -> new round at simTime 0): clears prior run death explosion completely.

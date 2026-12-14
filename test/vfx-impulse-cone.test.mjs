@@ -224,11 +224,11 @@ function kitBlastAxes(fx) {
   const kit = fx._powerFx;
   const out = { kit, plusX: false, minusX: false, soot: 0, fronts: 0 };
   if (!kit) return out;
-  const A = kit.sparks.arrays[0]; const V = kit.sparks.arrays[1]; const C1 = kit.sparks.arrays[4];
+  const V = kit.sparks.attrs[1]; const C1 = kit.sparks.attrs[4];
   for (let i = 0; i < kit.sparks.highWater; i++) {
-    const vx = V[i * 4]; const vz = V[i * 4 + 2]; const sp = Math.hypot(vx, vz);
+    const vx = V.getX(i); const vz = V.getZ(i); const sp = Math.hypot(vx, vz);
     if (sp > 1) { if (vx / sp > 0.97) out.plusX = true; if (vx / sp < -0.97) out.minusX = true; }
-    if (C1[i * 4 + 3] >= 0.8) out.soot++;
+    if (C1.getW(i) >= 0.8) out.soot++;
   }
   for (let i = 0; i < kit.shells.highWater; i++) if (kit.shells.arrays[3][i * 4] === 0) out.fronts++;
   return out;

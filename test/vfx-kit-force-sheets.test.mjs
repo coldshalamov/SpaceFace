@@ -447,7 +447,7 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
   fxPin.time = 2.0;
   emitPinStakeCast(fxPin, { from: { x: 0, z: 0 }, to: { x: 120, z: 0 }, startAt: 2.12, endAt: 7.12 }, state);
   let lastSparkBirth = 0;
-  for (let i = 0; i < fxPin.sparks.highWater; i++) lastSparkBirth = Math.max(lastSparkBirth, fxPin.sparks.arrays[0][i * 4 + 3]);
+  for (let i = 0; i < fxPin.sparks.highWater; i++) lastSparkBirth = Math.max(lastSparkBirth, fxPin.sparks.attrs[0].getW(i));
   assert.ok(Math.abs(lastSparkBirth - 2.12) < 1e-4, `Pin stakeCast uses real flightS = startAt - now (${lastSparkBirth})`);
 
   fxPin.sheets.beginSustained();
