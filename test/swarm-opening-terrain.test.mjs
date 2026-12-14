@@ -8,6 +8,7 @@ import {
 } from '../src/data/swarmOpeningTerrain.js';
 import { planSwarmTerrainStock, SWARM_DEBRIS_MAX } from '../src/systems/swarmArena.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { ROCK_BODIES, ROCK_SUBSTANCES } from '../src/data/rockSubstances.js';
 
 const layout = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
 const stage = wave => stageFor({ arenaId: 'helios_core', wave, lineTier: 0 });
@@ -126,7 +127,8 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
     environmentMaterialOf: e => e.data?.material,
     environmentSurfaceData: (material, data) => ({ ...data, material }),
     withBankStone: x => x, applyRockSubstance: () => 1, asteroidColliderRadius: (_, r) => r,
-    ROCK_PLACE_SUBSTANCES: ['basalt'], swarmPlacementIsClear: () => clearance,
+    ROCK_PLACE_SUBSTANCES: ['basalt'], ROCK_BODIES, ROCK_SUBSTANCES,
+    swarmPlacementIsClear: () => clearance,
     SWARM_DEBRIS_MAX, FOUNDRY_ARENA_ID,
     OPENING_LESSON_RELEASE_TICKS: 180,
     createBroodEngine: () => ({ clear() {}, prepareWave() {}, spawnWave() {} }),
