@@ -9031,9 +9031,13 @@ function WebGLRenderList() {
 	const opaque = [];
 	const transmissive = [];
 	const transparent = [];
+	// Listing a candidate precedes lazy linking. Remember unresolved draws
+	// against their actual render pass so they cannot count as visible.
+	const refused = new Set();
 
 	function init() {
 
+		refused.clear();
 		renderItemsIndex = 0;
 
 		opaque.length = 0;
@@ -9171,6 +9175,7 @@ function WebGLRenderList() {
 		opaque: opaque,
 		transmissive: transmissive,
 		transparent: transparent,
+		refused,
 
 		init: init,
 		push: push,
@@ -18315,10 +18320,12 @@ class WebGLRenderer {
 			if ( program === null ) {
 
 				_sfUnreadyDrawSerial ++;
+				currentRenderList?.refused.add( object );
 				return false;
 
 			}
 
+			if ( currentRenderList?.refused.size ) currentRenderList.refused.delete( object );
 			state.setMaterial( material, frontFaceCW );
 
 			// Texture uploads during program setup can call an onUpdate hook.

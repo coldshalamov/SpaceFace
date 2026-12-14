@@ -20,19 +20,24 @@ function miss(counts, kind) {
 // concealment and a crossing at the screen edge are not streaming holes.
 export function createPopInMeter(counts) {
   const previous = new Map();
-  let frame = 0;
-  function begin() { frame++; }
+  let frame = 0, firstNewLife, nextLife;
+  function begin(nextGeneration) {
+    frame++;
+    firstNewLife = nextLife;
+    nextLife = nextGeneration;
+  }
 
   function observe(id, life, drawn, inside, level, diameter, entity) {
     let row = previous.get(id);
     if (!row || row.life !== life) {
-      if (frame > 1 && !row && drawn && inside) miss(counts, 'lateFirstDraw');
+      const bornNow = firstNewLife != null && life >= firstNewLife && life < nextLife;
+      if (frame > 1 && !row && drawn && inside && !bornNow) miss(counts, 'lateFirstDraw');
       row = { life, drawn, level, inside, seen: frame, entity, shown: drawn };
       previous.set(id, row);
     } else {
+      if (inside && drawn && !row.shown) miss(counts, 'lateFirstDraw');
       if (inside && row.inside) {
         if (!drawn && row.drawn) miss(counts, 'disappeared');
-        if (drawn && !row.shown) miss(counts, 'lateFirstDraw');
         // A skipped tier replaces the silhouette. Adjacent, size-matched
         // detail bands retain it and are ordinary LOD transitions.
         if (drawn && row.drawn && level && row.level && level !== row.level
@@ -64,16 +69,21 @@ export function createPopInMeter(counts) {
   return { begin, observe, end, clear };
 }
 
-function markList(list, stamp, residency) {
+function markParents(object, stamp) {
+  while (object && !object.isScene && object.__sfColourFrame !== stamp) {
+    object.__sfColourFrame = stamp;
+    object = object.parent;
+  }
+}
+
+function markList(list, stamp, residency, refused) {
   for (let i = 0; i < list.length; ++i) {
-    let object = list[i].object;
+    const object = list[i].object;
     if (!object || (object.isInstancedMesh && !object.count) || object.userData?.sharedContactShadow
-        || residency?.refusedThisFrame?.(object)) continue;
+        || (object.isBatchedMesh && !object._multiDrawCount)
+        || refused?.has(object) || residency?.refusedThisFrame?.(object)) continue;
     // Shared ancestors are visited just once, even on a many-part station.
-    while (object && !object.isScene && object.__sfColourFrame !== stamp) {
-      object.__sfColourFrame = stamp;
-      object = object.parent;
-    }
+    markParents(object, stamp);
   }
 }
 
@@ -92,10 +102,28 @@ function rockDrawn(pool, id, stamp) {
   return false;
 }
 
+// Transient effects and shots intentionally appear and expire inside the view.
+const WORLD_BODIES = new Set([
+  'asteroid', 'ship', 'wreck', 'station', 'place', 'drone', 'beacon', 'cargo', 'pickup',
+  'payload', 'fauna', 'planet', 'debris', 'mine', 'satellite', 'gate', 'prop', 'container', 'structure',
+]);
+
 export function createFlightVisibility(owner, counts) {
   const meter = createPopInMeter(counts);
   const position = new Vector3();
   let stamp = 0, camera, height, width, diameter, epoch;
+  function markRigid(source, batch, index, visible) {
+    if (!visible || batch.__sfColourFrame !== stamp) return;
+    const ids = batch._indirectTexture?.image?.data;
+    if (!ids) return;
+    // Index the actual multi-draw once per cohort, including per-surface culling.
+    if (batch.__sfSlotFrame !== stamp) {
+      batch.__sfSlotFrame = stamp;
+      if (!(batch.__sfSlots?.length >= ids.length)) batch.__sfSlots = new Uint32Array(ids.length);
+      for (let i = 0; i < batch._multiDrawCount; ++i) batch.__sfSlots[ids[i]] = stamp;
+    }
+    if (batch.__sfSlots[index] === stamp) markParents(source, stamp);
+  }
   function project(p, radius) {
     position.copy(p).applyMatrix4(camera.matrixWorldInverse);
     diameter = radius * camera.projectionMatrix.elements[5] * height / Math.max(1, -position.z);
@@ -127,14 +155,16 @@ export function createFlightVisibility(owner, counts) {
     height = owner.viewport.height;
     const list = renderer.renderLists.get(scene, 0);
     stamp++;
-    markList(list.opaque, stamp, owner._residencyManager);
-    markList(list.transmissive, stamp, owner._residencyManager);
-    markList(list.transparent, stamp, owner._residencyManager);
-    meter.begin();
+    markList(list.opaque, stamp, owner._residencyManager, list.refused);
+    markList(list.transmissive, stamp, owner._residencyManager, list.refused);
+    markList(list.transparent, stamp, owner._residencyManager, list.refused);
+    owner._rigidOpaqueBatchController?.visitActiveSources(markRigid);
+    meter.begin(state.nextOccupantGeneration);
     for (let i = 0; i < records.length; ++i) {
       const { entity, mesh } = records[i];
       const data = mesh.userData;
-      if (entity.id === state.playerId || entity.alive === false || data.presentationConcealed) continue;
+      if (entity.id === state.playerId || entity.alive === false || data.presentationConcealed
+          || !WORLD_BODIES.has(entity.type)) continue;
       const pos = (data.asteroidInstanceBody && owner._rockTablePosition(entity.id, mesh)) || mesh.position;
       const location = project(pos, entity.radius || 1);
       if (location < 0) continue;

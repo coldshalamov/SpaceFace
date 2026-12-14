@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { stampOccupantGeneration } from '../src/core/entity.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { ensureHitchRecorder } from '../src/core/hitchRecorder.js';
 import { ensureFrameTruth } from '../src/core/frameTruth.js';
@@ -166,7 +167,28 @@ test('colour submission, including a refused draw, drives both the player ring a
   root.userData.lod.resolve(5);
   root.userData.lod.resolve(5);
   draw(0);
+  const batch = new THREE.BatchedMesh(1, 24, 36, leaf.material);
+  const instance = batch.addInstance(batch.addGeometry(leaf.geometry));
+  batch.sortObjects = batch.perObjectFrustumCulled = false;
+  batch.onBeforeRender(owner.renderer, owner.scene, camera, batch.geometry, batch.material);
+  owner._rigidOpaqueBatchController = {
+    visitActiveSources(visit) { visit(leaf, batch, instance, true); },
+  };
+  list.opaque[0].object = batch;
+  draw(0);
+  list.opaque[0].object = leaf;
+  draw(0);
+  batch.dispose();
   draw(120);
+  // A newly spawned ship can legitimately begin its life on screen.
+  stampOccupantGeneration(state, {});
+  draw(120);
+  body.id = 5;
+  stampOccupantGeneration(state, body);
+  draw(1);
+  body.id = 6;
+  body.type = 'fx';
+  draw(1);
   const { drawMisses } = ring.ringReport().proof;
   assert.equal(drawMisses.lateFirstDraw, 1);
   assert.equal(drawMisses.disappeared, 1);
