@@ -199,6 +199,17 @@ test('F with only distant bodies leaves the line empty and briefly answers at th
   const [x, y] = dom.previewEl.style.transform.match(/-?\d+(?=px)/g).map(Number);
   assert.ok(Math.abs(x - 990) < 180 && Math.abs(y - 320) < 80, dom.previewEl.style.transform);
   for (let tick = 0; tick < 90; tick++) h.step();
+  hud.retireLineReadouts(h.state);
+  assert.equal(h.state.masslineDenial, null, 'an expired press cannot reappear when the save clock rewinds');
+  draw();
+  assert.equal(dom.previewEl.style.display, 'none');
+  h.lift('KeyF');
+  h.press('KeyF');
+  h.step();
+  draw();
+  assert.equal(dom.previewEl.style.display, 'block');
+  h.bus.emit('save:restoring', {});
+  assert.equal(h.state.masslineDenial, null, 'a live press belongs only to the flight it came from');
   draw();
   assert.equal(dom.previewEl.style.display, 'none');
 });

@@ -1110,7 +1110,10 @@ export const masslineHud = {
 
   _clearLineReceipt() {
     this.clearSubmittedLineMark();
-    if (this.state) this.state.masslineReleaseVerdict = null;
+    if (this.state) {
+      this.state.masslineDenial = null;
+      this.state.masslineReleaseVerdict = null;
+    }
     clearHudSignature(this.state, 'masslineHud');
   },
 
@@ -1249,7 +1252,10 @@ export const masslineHud = {
     const remoteActive = managedLine ? displayedLine?.remote === true
       : state.player?.remoteMassline?.active === true;
     const tethered = !!displayedLine && !remoteActive;
-    if (state.masslineDenial && tethered) state.masslineDenial = null;
+    const denial = state.masslineDenial;
+    if (denial && (tethered || finite(state.simTime) >= finite(denial.untilSimTime))) {
+      state.masslineDenial = null;
+    }
     if (lineVerdictRetired(state, tethered, receipt)) state.masslineReleaseVerdict = null;
     const verdict = state.masslineReleaseVerdict;
     if (verdict && (isSwarmGlass(state) || finite(state.simTime) >= finite(verdict.untilSimTime))) {
