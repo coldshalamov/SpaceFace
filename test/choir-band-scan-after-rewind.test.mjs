@@ -3,6 +3,8 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { CHOIR_SITES } from '../src/data/factions/choir.js';
+import { bandRadio, GHOST_DWELL_S, GHOST_SCAN_INTERVAL_S } from '../src/systems/bandRadio.js';
+import { cloak } from '../src/systems/cloak.js';
 import { choirResonance } from '../src/systems/faction_choir.js';
 
 test('Vesta sites respect the scan interval and rise on the first update after loading an earlier save', t => {
@@ -31,4 +33,41 @@ test('Vesta sites respect the scan interval and rise on the first update after l
   tick();
   assert.ok(liveShrine());
   assert.equal(owner._siteScanAt, 10 + CHOIR_SITES.scanGapS);
+});
+
+test('the Band scans immediately after rewind and listens for the full dwell on the loaded clock', t => {
+  const sim = createSimulation({ seed: 621, systems: [cloak, bandRadio] });
+  t.after(() => sim.dispose());
+  const { state, registry } = sim;
+  const owner = registry.get('bandRadio');
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_vesta_forge';
+  state.player.ownedShips = [{ fittings: ['mod_cloak_mk1'] }];
+  state.player.activeShipIndex = 0;
+  state.playerId = sim.spawn({ type: 'ship', team: 0, isPlayer: true }).id;
+  for (const x of [500, 600]) {
+    sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 },
+      data: { ai: { wingId: 'pack', archetype: 'pirate', perceptionRange: 900 } } });
+  }
+  state.simTime = 10;
+  state.input.actions = { cloakToggle: true };
+  registry.get('cloak').update(1 / 60, state);
+  state.input.actions.cloakToggle = false;
+  const earlier = owner.serialize();
+  const tick = () => owner.update(1 / 60, state);
+  state.simTime = 900;
+  tick();
+  assert.equal(owner._ghostDwell.pack.sinceS, 900);
+  state.simTime += GHOST_SCAN_INTERVAL_S / 2;
+  tick();
+  assert.equal(owner._nextGhostScanAtS, 900 + GHOST_SCAN_INTERVAL_S);
+  state.simTime = 10;
+  owner.deserialize(earlier);
+  tick();
+  assert.equal(owner._nextGhostScanAtS, 10 + GHOST_SCAN_INTERVAL_S);
+  assert.equal(owner._ghostDwell.pack.sinceS, 10);
+  assert.equal(state.bandRadio.ghost.overheard.pack, undefined);
+  state.simTime += GHOST_DWELL_S;
+  tick();
+  assert.equal(state.bandRadio.ghost.overheard.pack.atS, state.simTime);
 });

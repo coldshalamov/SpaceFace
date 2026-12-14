@@ -324,6 +324,19 @@ test('retained production owners discard the previous campaign before the openin
       assert.equal(owner._scanCache, null);
       assert.equal(owner._restoredFromSave, false);
     }],
+    ['bandRadio', owner => {
+      owner.deserialize({ channelId: 'the_margin', ghost: { spent: { toll: { atS: 895, sectorId } } } });
+      owner.update(1 / 60, state);
+      assert.equal(state.bandRadio.channelId, 'the_margin');
+      assert.ok(state.bandRadio.ghost.spent.toll);
+      assert.ok(owner._nextGhostScanAtS > state.simTime);
+    }, owner => {
+      assert.equal(state.bandRadio.channelId, null);
+      assert.deepEqual(state.bandRadio.ghost.spent, {});
+      assert.equal(owner._nextGhostScanAtS, 0);
+      assert.deepEqual(owner._ghostDwell, {});
+      assert.equal(owner._ghostHint, null);
+    }],
   ];
 
   for (const [id, prepare] of cases) {

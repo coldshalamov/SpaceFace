@@ -4,6 +4,7 @@
 // arbiter and emits audio-bed intents. The numbers station cannot create a wreck rumor: it waits
 // for a matching, root-supplied canonical band:bearingResolved receipt.
 
+import { isScanDue } from '../core/runReset.js';
 import { hash32 } from '../core/rng.js';
 import { weatherForecast } from '../data/seasonalWeather.js';
 import { WEATHER_SECTOR_IDS, rockStreamFrontRow } from '../data/environmentalMachinery.js';
@@ -628,9 +629,7 @@ export const bandRadio = {
       }
     });
     this._recentNearMissTimes = [];
-    this._ghostDwell = {};
-    this._ghostHint = null;
-    this._ghostHintToasted = {};
+    this._clearGhostListening();
     this._nextGhostScanAtS = 0;
     const onNearMiss = (payload) => {
       if (!payload) return;
@@ -698,9 +697,8 @@ export const bandRadio = {
     this._lastStatusSignature = null;
     this._lastBedSignature = null;
     this._bearingRequestEmitted = false;
-    this._ghostDwell = {};
-    this._ghostHint = null;
-    this._ghostHintToasted = {};
+    this._clearGhostListening();
+    this._nextGhostScanAtS = 0;
     this._emitBed({ active: false, reason: 'new-game' });
     this._nextLandmarkProximitySampleAtS = 0;
     this._emitStatus();
@@ -722,6 +720,9 @@ export const bandRadio = {
 
   deserialize(data) {
     this.state.bandRadio = normalizeBandRadioState(data);
+    // The saved ledger owns heard and spent orders. An in-progress listen belongs to
+    // the old roster and its start time may still be in the future after loading.
+    this._clearGhostListening();
     this._clearSourceProximity();
     this._nextLandmarkProximitySampleAtS = 0;
     this._bearingRequestEmitted = false;
@@ -1343,6 +1344,12 @@ export const bandRadio = {
     return Array.isArray(state && state.entityList) ? state.entityList : [];
   },
 
+  _clearGhostListening() {
+    this._ghostDwell = {};
+    this._ghostHint = null;
+    this._ghostHintToasted = {};
+  },
+
   _ghostPackId(entity) { return packIdForEntity(entity); },
 
   _ghostPackMembers(packId) {
@@ -1479,12 +1486,10 @@ export const bandRadio = {
     if (!state) return;
     const inRun = state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive';
     if (inRun || state.mode !== 'flight' || (state.ui && state.ui.docked)) {
-      this._ghostDwell = {};
-      this._ghostHint = null;
-      this._ghostHintToasted = {};
+      this._clearGhostListening();
       return;
     }
-    if (now < finite(this._nextGhostScanAtS, 0)) return;
+    if (!isScanDue(now, this._nextGhostScanAtS, GHOST_SCAN_INTERVAL_S)) return;
     this._nextGhostScanAtS = now + GHOST_SCAN_INTERVAL_S;
     const own = this._ensureState();
     const ghost = own.ghost;
