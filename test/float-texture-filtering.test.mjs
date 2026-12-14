@@ -57,27 +57,22 @@ test('contrail path and state rings stay Float32 but are NEAREST-filtered', () =
   trail.dispose?.();
 });
 
-test('plasma spine stays Float32, NEAREST-filtered, and the ribbon shader blends stations itself', () => {
+test('plasma streams full-precision spine positions through vertex uniforms and blends neighbouring stations', () => {
   const stream = new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
-  const texture = stream._centerTex;
-  assert.equal(texture.type, THREE.FloatType, 'the spine is render-frame positions: full float precision');
-  assert.ok(texture.image.data instanceof Float32Array);
-  assert.equal(texture.magFilter, THREE.NearestFilter, 'plasma spine magFilter must be NEAREST');
-  assert.equal(texture.minFilter, THREE.NearestFilter, 'plasma spine minFilter must be NEAREST');
-  assert.equal(texture.generateMipmaps, false);
-  assertFilterableEverywhere(texture, 'plasma spine');
-
-  // The vertex shader samples the spine at fractional stations, so it must do the linear blend
-  // itself: two taps at exact texel centres, mixed by the fractional station.
   const plume = new PlasmaRibbonPlume(THREE, {});
+  plume.update(1/60, { x: 2, y: 0, z: 3, aftX: 1, aftZ: 0 },
+    { drive: 1, centerCount: stream._centerCount, centerData: stream._centerData });
+  assert.ok(stream._centerData instanceof Float32Array);
+  assert.equal(plume.material.uniforms.uCenters.value, stream._centerData);
+  assert.equal(plume.material.defines.SF_SPINE_STATIONS * 4, stream._centerData.length);
+  assert.equal(plume.material.uniforms.uUseLag.value, 1);
   const shader = plume.material.vertexShader;
   const body = shader.slice(shader.indexOf('vec3 lagCenter(float station)'));
   assert.ok(body.length > 0, 'lagCenter is missing from the ribbon vertex shader');
   const fn = body.slice(0, body.indexOf('\n  }') + 4);
   assert.match(fn, /float i0 = floor\(s\);/);
   assert.match(fn, /float i1 = min\(i0 \+ 1\.0, uCenterCount - 1\.0\);/);
-  assert.match(fn, /texture2D\(uCenterTex, vec2\(\(i0 \+ 0\.5\) \/ uCenterCount, 0\.5\)\)/);
-  assert.match(fn, /texture2D\(uCenterTex, vec2\(\(i1 \+ 0\.5\) \/ uCenterCount, 0\.5\)\)/);
+  assert.ok(fn.includes('uCenters[int(i0)]') && fn.includes('uCenters[int(i1)]'));
   assert.match(fn, /return mix\(a, b, s - i0\);/,
     'lagCenter must interpolate between stations in the shader, not rely on a float LINEAR filter');
   plume.dispose?.();

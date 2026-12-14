@@ -194,20 +194,6 @@ export class PlasmaStreamSystem {
     this._lag = createExhaustLag();
     this._centerCount = this._ribbons.stations || STATION_COUNT;
     this._centerData = new Float32Array(this._centerCount * 4);
-    // Full 32-bit float (the spine is render-frame positions; half float would make the jet
-    // jitter), NEAREST-filtered: RGBA32F does not filter on iPhone GPUs (no
-    // OES_texture_float_linear) and a LINEAR float texture there samples zero, which collapsed the
-    // jet onto the render origin. The ribbon shader blends neighbouring stations itself
-    // (plasmaRibbons.js lagCenter), so the spine is identical on every device.
-    this._centerTex = new this.THREE.DataTexture(
-      this._centerData, this._centerCount, 1, this.THREE.RGBAFormat, this.THREE.FloatType,
-    );
-    this._centerTex.magFilter = this.THREE.NearestFilter;
-    this._centerTex.minFilter = this.THREE.NearestFilter;
-    this._centerTex.generateMipmaps = false;
-    this._centerTex.wrapS = this.THREE.ClampToEdgeWrapping;
-    this._centerTex.wrapT = this.THREE.ClampToEdgeWrapping;
-    this._centerTex.needsUpdate = true;
     this._lagTipBend = 0;
     this._lagTipAgeS = 0;
     // Shock/clump structure object fed to the ribbon material (allocated once, filled from the
@@ -242,7 +228,7 @@ export class PlasmaStreamSystem {
     // What the ribbon plume actually reads (the slug-adjusted shape); `_ribbonShape` stays the
     // envelope shape the recorded contrail, forge and jet/history handoff consume.
     this._plumeShape = { live: false, drive: 0, boost: 0, dash: 0, jetLength: 0, throatRadius: 0,
-      spread: 0, radiance: 0, opacity: 0, centerTex: null, centerCount: 0, shock: null, clump: 0 };
+      spread: 0, radiance: 0, opacity: 0, centerData: null, centerCount: 0, shock: null, clump: 0 };
     this._ribbonShape = {};
     this._ribbonNozzle = { x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 };
     const rib = this.recipe.ribbon || {};
@@ -360,7 +346,6 @@ export class PlasmaStreamSystem {
       if (Array.isArray(owned)) for (const resource of owned) add(resource);
     };
     add(this.group);
-    add(this._centerTex);
     addProvider(this._ribbons);
     for (const trail of this._trails || []) addProvider(trail);
     addProvider(this._forge);
@@ -386,10 +371,7 @@ export class PlasmaStreamSystem {
     this._contrail = null;
     this._forge = null;
     this._lag = null;
-    if (this._centerTex) {
-      this._centerTex.dispose();
-      this._centerTex = null;
-    }
+    this._centerData = null;
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
     if (this._throat) {
       this._throat.geometry.dispose();
@@ -682,12 +664,9 @@ export class PlasmaStreamSystem {
       rootOffset: slug.rootOffset,
       maxBendRad: lagCfg.maxBendRad != null ? lagCfg.maxBendRad : 1.4,
     });
-    this._centerTex.needsUpdate = true;
-    this._ribbonShape.centerTex = this._centerTex;
-    this._ribbonShape.centerCount = this._centerCount;
     this._ribbonShape.shock = this._shock;
     this._ribbonShape.clump = this._clump;
-    pShape.centerTex = this._centerTex;
+    pShape.centerData = this._centerData;
     pShape.centerCount = this._centerCount;
     pShape.shock = this._shock;
     pShape.clump = this._clump;

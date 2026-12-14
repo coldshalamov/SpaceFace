@@ -141,7 +141,7 @@ const RIBBON_VERT = /* glsl */`
   // Lagged centerline (exhaustLag.js). When uUseLag is 0 the jet is the straight nozzle-local
   // extrusion it always was; the plasma stream binds the world-space spine it integrates from the
   // bell's heading history, so a turn bends the jet instead of swinging it like a bolted tail.
-  uniform sampler2D uCenterTex;
+  uniform highp vec4 uCenters[SF_SPINE_STATIONS];
   uniform float uUseLag;
   uniform float uCenterCount;
 
@@ -164,17 +164,14 @@ const RIBBON_VERT = /* glsl */`
 
   ${NOISE_GLSL}
 
-  // The lagged spine at a fractional station. The spine is a full-precision RGBA32F texture, and
-  // 32-bit float textures do not filter on every WebGL2 device (iPhone GPUs lack
-  // OES_texture_float_linear), so it is NEAREST-filtered and the two neighbouring stations are
-  // read at their exact texel centres and blended here: the same result as a hardware linear
-  // filter, on every device, at full float precision.
+  // The moving spine fits in the WebGL2 vertex uniform budget. Read the
+  // original Float32 positions directly and interpolate at the same stations.
   vec3 lagCenter(float station) {
     float s = clamp(station, 0.0, uCenterCount - 1.0);
     float i0 = floor(s);
     float i1 = min(i0 + 1.0, uCenterCount - 1.0);
-    vec3 a = texture2D(uCenterTex, vec2((i0 + 0.5) / uCenterCount, 0.5)).xyz;
-    vec3 b = texture2D(uCenterTex, vec2((i1 + 0.5) / uCenterCount, 0.5)).xyz;
+    vec3 a = uCenters[int(i0)].xyz;
+    vec3 b = uCenters[int(i1)].xyz;
     return mix(a, b, s - i0);
   }
 
@@ -512,7 +509,9 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
   // near green and the whole thing desaturates to pale grey on the way through ACES.
   const mid = opts.midColor || [0.09, 0.55, 1.0];
   const edge = opts.edgeColor || [0.12, 0.07, 0.70];
+  const stations = opts.stations || STATION_COUNT;
   return new T.ShaderMaterial({
+    defines: { SF_SPINE_STATIONS: stations },
     uniforms: {
       uStationCount: { value: STATION_COUNT },
       uRibbonCount: { value: RIBBON_COUNT },
@@ -557,7 +556,7 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       uCamPos: { value: new T.Vector3() },
       // Lagged centerline. Default OFF: every consumer that does not bind a spine (retro jets,
       // lab pages, unit tests) renders the straight analytic jet.
-      uCenterTex: { value: null },
+      uCenters: { value: new Float32Array(stations * 4) },
       uUseLag: { value: 0 },
       uCenterCount: { value: 2 },
       // Shock-cell train and petal clumping. Zero by default: the player stream opts in from its
@@ -653,8 +652,8 @@ export class PlasmaRibbonPlume {
 
     // Optional lagged spine + authored shock/clump structure. Absent env fields leave the
     // shipped analytic straight jet untouched.
-    if (env.centerTex && env.centerCount >= 2) {
-      u.uCenterTex.value = env.centerTex;
+    if (env.centerData && env.centerCount >= 2) {
+      u.uCenters.value = env.centerData;
       u.uCenterCount.value = env.centerCount;
       u.uUseLag.value = 1;
     } else {

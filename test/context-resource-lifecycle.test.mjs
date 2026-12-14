@@ -447,16 +447,15 @@ test('VFX providers publish off-graph tier and raw texture resources', () => {
   assert.ok(rcsResources.includes(rcsTexture), 'owned RCS texture must be published');
 
   const plasma = Object.create(PlasmaStreamSystem.prototype);
-  const centerTexture = { isTexture: true, name: 'plasma-center-field' };
   const contrailTexture = { isTexture: true, name: 'plasma-path-field' };
   plasma.group = { isObject3D: true, name: 'plasma-root' };
-  plasma._centerTex = centerTexture;
+  plasma._centerData = new Float32Array(56 * 4);
   plasma._ribbons = { contextLossResources: () => [{ isBufferGeometry: true }] };
   plasma._trails = [{ contextLossResources: () => [contrailTexture] }];
   plasma._forge = null;
   plasma._throat = null;
   const plasmaResources = plasma.contextLossResources();
-  assert.ok(plasmaResources.includes(centerTexture), 'plasma center texture must be published');
+  assert.ok(!plasmaResources.includes(plasma._centerData), 'uniform values need no GPU resource recovery');
   assert.ok(plasmaResources.includes(contrailTexture), 'contrail path texture must be published');
 
   const gas = createGasSystem(new THREE.Scene());

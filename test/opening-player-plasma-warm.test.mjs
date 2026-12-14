@@ -35,7 +35,8 @@ test('finite player warm owns only the production plasma and shades both forge f
     assert.equal(stream._forge.material.forceSinglePass, true);
     assert.equal(stream._throat.material.side, THREE.DoubleSide);
     assert.equal(stream._throat.material.forceSinglePass, true);
-    assert.ok(f.owner._vfxContextLossResources().includes(stream._centerTex));
+    assert.equal(stream._ribbons.material.uniforms.uCenters.value, stream._centerData);
+    assert.ok(f.owner._vfxContextLossResources().includes(stream._ribbons.material));
     assert.equal(warm.releaseWarmSamples(), true);
     assert.equal(stream.group.visible, false);
     assert.equal(warm.isActive(), false);
