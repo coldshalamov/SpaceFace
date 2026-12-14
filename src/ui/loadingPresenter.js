@@ -1032,7 +1032,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     };
     release.raf = raf(check);
   }
-  function hide({ completed = true, releaseAfterReveal = false } = {}) {
+  function hide({ completed = true, releaseAfterReveal = false, revealedRestore = null } = {}) {
     const tStart = now();
     clearResidentLift(renderOwner());
     if (!releaseAfterReveal || disposed) releaseHoldNow();
@@ -1055,7 +1055,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       retiring.destroy(); terminalArt = null; retainedCanvas = null;
     } else if (retiring === terminalArt) needsPointerBridge = true;
     if (hideTimer !== null) clearTimeout(hideTimer);
-    if (releaseAfterReveal) releaseHoldAfterWorldSubmit();
+    // The world loop only calls veil.reveal on the exact restored pilot's draw.
+    // That is the picture we just uncovered. Publish it before waking the worker,
+    // without racing a second draw against the fallback timer.
+    if (revealedRestore && revealedRestore === currentContinueAdmission()) {
+      revealedRestore.uncoveredFrame = revealedRestore.submittedFrame;
+      releaseHoldNow();
+    } else if (releaseAfterReveal) releaseHoldAfterWorldSubmit();
     const tRelease = now();
     hideTimer = setTimeout(() => {
       hideTimer = null;
@@ -1261,7 +1267,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         if (render) getLoadSession(render).veil.preroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident: admission.resident() };
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
-        const reveal = () => {
+        const reveal = (revealedRestore = null) => {
           if (render) getLoadSession(render).veil.liftAt = Math.round(clockNow());
           const firstPictureAt = render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined;
           if (!armoryPresented && !openingArmoryReview?.mounted && !disposed && !startupFailure && visible()
@@ -1272,13 +1278,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
             overlay.dataset.firstPlayableFrameAt = String(firstPictureAt);
           }
           // The ring reached completion above, before its finish animation.
-          hide({ completed: false, releaseAfterReveal: !armoryPresented });
+          hide({ completed: false, releaseAfterReveal: !armoryPresented, revealedRestore });
         };
         const requestReveal = () => {
           const veil = render && getLoadSession(render).veil;
           // The world loop owns the last frame. A screen-only host or the
           // opening armory has no world submission to request.
-          if (!armoryPresented && veil?.openingSubmitted) veil.reveal = reveal;
+          if (!armoryPresented && veil?.openingSubmitted) veil.reveal = () => reveal(continueAdmission);
           else reveal();
         };
         // A resident lift has no needle left to finish, and neither does an exact Adventure opening:

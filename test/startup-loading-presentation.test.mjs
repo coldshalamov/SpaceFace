@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { getLoadSession, replaceLoadSession } from '../src/core/loadSession.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
-import { render as renderer, runWebGlContextRestoreRebuild, scheduleFirstPlayablePaintRelease } from '../src/render/renderer.js';
-import { captureContextRecoverySubmission, commitContextRecoverySubmission } from '../src/render/contextResourceLifecycle.js';
+import { render as renderer, runWebGlContextRestoreRebuild } from '../src/render/renderer.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -718,7 +717,8 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
   }
 });
 
-test('Continue reserves hidden frames for loading and fades only after the full reveal submit', async () => {
+test('Continue releases the restored pilot on the full reveal submit even if the next frame stalls', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let time = 0, token = 0;
   const raf = new Map();
   const host = {
@@ -742,22 +742,21 @@ test('Continue reserves hidden frames for loading and fades only after the full 
     render: { renderer: { info: { render: { frame: 0 } }, getContext: () => ({ isContextLost: () => false }) },
       worldSubmittedFrames: 0, contextRecovery: { generation: 0, losses: 0 } } };
   const calls = [];
-  let refuse = true, afterPaint;
+  let refuse = true, afterPaint, failures = 0;
+  const pilot = { parent: {}, visible: true, userData: { presentationOccupantGeneration: 3 } };
   const render = {
-    state, renderer: state.render.renderer, _contextRecovery: state.render.contextRecovery,
+    state, bus, renderer: state.render.renderer, _contextRecovery: state.render.contextRecovery,
+    _meshes: new Map([[7, pilot]]), cam: { obj: {} }, _dynamicBuffers: { arm: () => null },
     _rendererLifecycle: { setTimeout(fn) { afterPaint = fn; } },
     serviceOpeningMeshes() { calls.push('admission'); },
     submitOpeningPicture: renderer.submitOpeningPicture,
     prepareFrame: renderer.prepareFrame,
     _preparePresentedFrame() { calls.push('prepare'); return true; },
-    drawPreparedFrame() {
+    drawPreparedFrame: renderer.drawPreparedFrame,
+    _renderPostRoute() {
       calls.push('draw');
       if (refuse) return false;
       this.renderer.info.render.frame++;
-      const recovery = captureContextRecoverySubmission(this);
-      if (recovery) commitContextRecoverySubmission(this, recovery);
-      else state.render.worldSubmittedFrames++;
-      scheduleFirstPlayablePaintRelease(this);
       return true;
     },
   };
@@ -782,7 +781,14 @@ test('Continue reserves hidden frames for loading and fades only after the full 
     assert.equal(label.textContent, 'Opening your save');
     state.mode = 'loading';
     bus.emit('mode:changed', { previousMode: 'menu', mode: 'loading' });
-    replaceLoadSession(render, state, { kind: 'restore' });
+    const load = replaceLoadSession(render, state, { kind: 'restore' });
+    load.picture.diagnosticsDeferred = true;
+    state.world = { currentSectorId: 'helios', enterSerial: 2 };
+    state.render.admissionRunGeneration = 5;
+    const restore = state.render.continueAdmission = {
+      admission: 5, submittedFrame: 0, uncoveredFrame: 0, fail: () => { failures++; },
+      picture: { admission: 5, sectorId: 'helios', enterSerial: 2, playerId: 7, playerGeneration: 3 },
+    };
     pump();
     assert.equal(runRenderUpdatePhase(phase), false);
     assert.equal(render.prepareFrame(1, 0), false);
@@ -807,11 +813,20 @@ test('Continue reserves hidden frames for loading and fades only after the full 
     refuse = true;
     pump();
     assert.equal(overlay.classList.contains('hidden'), false, 'a refused reveal retains the cover');
-    calls.length = 0;
     refuse = false;
+    pilot.visible = false;
+    pump();
+    assert.equal(overlay.classList.contains('hidden'), false, 'a draw without the restored pilot cannot reveal');
+    assert.equal(load.veil.holdsSim, true);
+    calls.length = 0;
+    pilot.visible = true;
     pump();
     assert.deepEqual(calls, ['consume', 'prepare', 'vfx', 'draw', 'feel', 'hud']);
     assert.equal(overlay.classList.contains('hidden'), true);
+    t.mock.timers.tick(2000); // The next animation frame arrives after the old reveal timeout.
+    assert.equal(failures, 0, 'a slow next draw must not turn a playable Continue into startup failure');
+    assert.equal(restore.uncoveredFrame, state.render.worldSubmittedFrames);
+    assert.equal(load.veil.holdsSim, false);
     assert.equal(loop.getDiagnostics().frameErrorCount, 0);
   } finally {
     presenter.destroy();
