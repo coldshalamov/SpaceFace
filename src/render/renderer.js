@@ -8,7 +8,7 @@ import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { lookupAsset } from './assetIndex.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
-import { prepareAdventureSector } from './instanceLayer/sectorResidency.js';
+import { adventureSectorRequests, prepareAdventureSector } from './instanceLayer/sectorResidency.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
@@ -11949,9 +11949,13 @@ export const render = {
         }) : promise
     );
     state.render.beginOpeningLoadingAdmission = () => {
-      // A same-session restore may inherit the previous flight's queue hold before
-      // the loading cohort discovers its player boundary.
-      if (state.mode === 'loading') resumeAuthoredUpgradeQueueForLoadingHulls(scene);
+      // Select the queue on entry and when the exact pass rejoins. Swarm
+      // drains the entire arena, including off-camera props. Continue and
+      // F9 need the restored hulls while distant effects keep streaming.
+      if (state.mode === 'loading') {
+        if (state.run?.kind === 'survival') resumeAuthoredUpgradeQueueAfterOpening(scene);
+        else resumeAuthoredUpgradeQueueForLoadingHulls(scene);
+      }
       const existing = getLoadSession(this).opening.loadingAdmission;
       if (existing?.owns(state.entities?.get(state.playerId))) return getLoadSession(this).opening.loadingMeshesReady;
       // Again reuses ids. Retire the last picture and its roots before the
@@ -20303,9 +20307,19 @@ export const render = {
     const serial = world.enterSerial, generation = state.render.admissionRunGeneration;
     const properties = this.renderer.properties;
     const current = this._adventureSector;
-    if (current?.world === world && current.serial === serial && current.report.sectorId === sectorId
-        && current.generation === generation && current.properties === properties && current.lease.isActive()) {
-      return current.ready;
+    if (current?.report.sectorId === sectorId && current.properties === properties && current.lease.isActive()) {
+      if (current.world === world && current.serial === serial && current.generation === generation) return current.ready;
+      // Continue and F9 replace the world, not the renderer's sector lease.
+      // Reuse only a completed cast covering every requested package. The
+      // new occupants still bind, pose and pass exact admission below.
+      const report = current.report;
+      if (state.mode === 'loading' && !this._nextAdventureSector && !report.pending && !report.superseded
+          && report.prepared === report.requested && isActive()
+          && adventureSectorRequests(state, sectorId).every(({ url, slot }) =>
+            current.prepared.has(authoredPartCacheKey(url, slot)))) {
+        Object.assign(current, { world, serial, generation });
+        return current.ready;
+      }
     }
     const ready = prepareAdventureSector(this, sectorId, {
       isActive: () => isActive() && state.world === world && world.currentSectorId === sectorId
@@ -27907,7 +27921,10 @@ export const render = {
           assertOwnerCurrent();
           if (late === null) throw new Error('opening first-picture camera unavailable');
           if (late.length === 0) {
-            if (!preparedHandoffCohort) {
+            // A Swarm census is provisional. Parking the queue here would
+            // leave the subsequent roster and boundary drains waiting on
+            // the very jobs they must finish before the first flight.
+            if (!preparedHandoffCohort && !survivalRunHoldsArena(this.state)) {
               preparationStage = 'authored-boundary-cohort';
               preparedHandoffCohort = true;
               // The queue head can be the very ship whose wait has expired.
@@ -28189,9 +28206,11 @@ export const render = {
     });
   },
 
-  // The opening cohort stages its own builds. Only the stepped teardown
-  // and retained-mesh reattach previously depended on a presentation tick.
+  // The arena roster can still be attaching after the provisional picture
+  // is posed. Feed its decoder slots from the load, without advancing flight.
   serviceOpeningMeshes(frameDt, load) {
+    if (survivalRunHoldsArena(this.state) && this.state.render.liveSectorGpuAdmission
+        && !load.holds.graphPublicationFrozen) pumpAuthoredUpgradeQueue(this.scene);
     if (load.holds.deferMeshStreaming || load.picture.prepared) return;
     if (this._residentReattachIter || this._reconcileIter || this._meshReconcileDirty) {
       tryPresentedCall(this, 'residency-service', tailResidencyService, undefined, frameDt);

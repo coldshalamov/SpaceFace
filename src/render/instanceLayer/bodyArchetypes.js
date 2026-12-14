@@ -4,7 +4,10 @@
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
 import { createCrowdRange, writeCrowdPart } from './instanceLayer.js';
-import { bindSurfaceRow, surfaceKey } from './instanceAppearance.js';
+import { bindSurfaceRow, installSurfaceAppearance, surfaceKey } from './instanceAppearance.js';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
+import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
 import { instanceLampPhase } from '../lampBus.js';
 import { composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES } from '../creditChipBatch.js';
 
@@ -52,6 +55,63 @@ function fittingKey(row) {
   const lod = /^LOD[0-9]+/i.exec(leaf.name)?.[0] || '';
   return actor.category + ':' + lod + ':' + (+row.cast) + (+row.receive) + ':' + row.order
     + ':' + (+!!geometry.index) + ':' + layout.join(',') + ':' + key;
+}
+
+// The first duplicate can arrive well after the opening picture. Compile
+// both layouts of an eligible finish while the cast is still behind the
+// veil. Only the real carriers allocate instance streams and draw them.
+export function crowdProgramLayouts(roots, { foundry, packages, seen = new Set() } = {}) {
+  const draws = [];
+  const palette = new THREE.DataTexture();
+  const untinted = [];
+  const finishes = [];
+  const visit = leaf => {
+    const source = leaf.material;
+    if (!leaf.isMesh || leaf.isInstancedMesh || leaf.isBatchedMesh || leaf.isSkinnedMesh
+        || !leaf.geometry?.attributes.position || !source?.isMeshStandardMaterial
+        || surfaceKey(source) === null) return;
+    const key = canonicalProgramSpecimenSignature(source, leaf);
+    if (seen.has(key)) return;
+    seen.add(key);
+    let draw = leaf;
+    if (packages) {
+      // The sector lease holds raw package materials. Apply the same policy
+      // as prepareAuthoredVisualPipelines without changing the borrowed kit.
+      draw = new THREE.Mesh(leaf.geometry, cloneMaterialPreservingShaderHooks(source));
+      canonicalizeAuthoredProgramState(draw);
+      draws.push(draw);
+    }
+    finishes.push(draw);
+    if (foundry && retainedFoundryBodyLightOwnerKey(source.onBeforeCompile) === undefined) {
+      untinted.push(new THREE.Mesh(draw.geometry, draw.material));
+    }
+  };
+  for (const root of roots) root?.traverse?.(visit);
+  const release = foundry?.tintExemplars?.(untinted);
+  if (release) finishes.push(...untinted);
+  try {
+    for (const draw of finishes) {
+      const material = installSurfaceAppearance(cloneMaterialPreservingShaderHooks(draw.material), palette);
+      const single = new THREE.InstancedMesh(draw.geometry, material, 0);
+      const batch = new THREE.BatchedMesh(1, 0, 0, material);
+      // compile() reads the attribute layout. Never addGeometry or copy a
+      // station's vertices just to bind its multi-draw program.
+      batch.geometry.attributes = { ...draw.geometry.attributes };
+      draws.push(single, batch);
+    }
+  } finally {
+    release?.();
+  }
+  return {
+    draws,
+    dispose() {
+      for (const draw of draws) {
+        if (!draw.isBatchedMesh) draw.material.dispose();
+        draw.dispose?.();
+      }
+      palette.dispose();
+    },
+  };
 }
 
 function hardwareRoot(root) {

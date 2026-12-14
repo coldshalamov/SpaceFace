@@ -2,6 +2,7 @@
 // package alone does not own a GPU picture. Lease its actual buffers and bind
 // its materials against the flight target before releasing the transition.
 import { AdditiveBlending, Group, InstancedMesh, Mesh } from 'three';
+import { crowdProgramLayouts } from './bodyArchetypes.js';
 import { buildSolsticeVisual } from '../characters/solsticeModel.js';
 import { createAuthoredAssetLease, authoredPartCacheKey } from '../assetLoader.js';
 import { collectSectorCastSpecs, resolveSectorCastItemLoadSpec } from '../sectorArchetypeBank.js';
@@ -84,7 +85,7 @@ function wreckLayouts(holder, materials) {
   return layouts;
 }
 
-async function admit(owner, subjects, isActive, pace) {
+async function admit(owner, subjects, isActive, pace, finishes) {
   const { renderer, scene, cam } = owner;
   // The second copy of a packaged part promotes both owners to an instance
   // pool. Bind that vertex layout against the actual material now. These
@@ -97,12 +98,19 @@ async function admit(owner, subjects, isActive, pace) {
     seen.add(draw.material);
     layouts.push(new InstancedMesh(draw.geometry, draw.material, 0));
   });
-  const result = await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts, {
-    isActive, yieldToMain: pace,
-    upload: () => prepareStartupGpuResidency(renderer, subjects, {
-      isActive, yieldToMain: pace, includeGeometry: true, includeEmpty: true, adoptCurrentTextureUploads: true,
-    }),
-  });
+  const crowd = finishes && crowdProgramLayouts(subjects, { packages: true, seen: finishes });
+  if (crowd) layouts.push(...crowd.draws);
+  let result;
+  try {
+    result = await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts, {
+      isActive, yieldToMain: pace,
+      upload: () => prepareStartupGpuResidency(renderer, subjects, {
+        isActive, yieldToMain: pace, includeGeometry: true, includeEmpty: true, adoptCurrentTextureUploads: true,
+      }),
+    });
+  } finally {
+    crowd?.dispose();
+  }
   if (isActive() && (result.skipped || !result.buffers || result.buffers.partial || result.buffers.geometryResidency?.partial)) {
     throw new Error('Adventure sector upload incomplete');
   }
@@ -157,6 +165,7 @@ export async function prepareAdventureSector(owner, sectorId, {
     // dropped cargo or wrecks outside the predicted cast need another pass.
     if (adopt) await incoming.ready;
     if (!active()) return report;
+    const finishes = new Set();
     const cast = adventureSectorRequests(state, sectorId);
     const requests = cast.filter(spec => !prepared.has(authoredPartCacheKey(spec.url, spec.slot)));
     report.requested = cast.length;
@@ -208,7 +217,7 @@ export async function prepareAdventureSector(owner, sectorId, {
         const wreck = wreckLayouts(holder, wreckMaterials);
         if (wreck) subjects.push(wreck);
       }
-      await prepare(owner, subjects, active, pace);
+      await prepare(owner, subjects, active, pace, finishes);
       if (active()) {
         prepared.add(authoredPartCacheKey(requests[i].url, requests[i].slot));
         report.prepared++;

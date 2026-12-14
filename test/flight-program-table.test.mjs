@@ -319,6 +319,7 @@ test('shared rocks bind once per layout and retain instance colour and deformati
 });
 
 function loadFixture() {
+  const bindings = [];
   const renderer = {
     domElement: new EventTarget(), info: { programs: [] },
     properties: new WeakMap(), extensions: { get: () => ({}) },
@@ -328,6 +329,7 @@ function loadFixture() {
       calls.push(['issue', target, lights]);
       const materials = new Set();
       view.traverse(draw => {
+        bindings.push(draw);
         materials.add(draw.material);
         selected.add(program);
       });
@@ -343,7 +345,7 @@ function loadFixture() {
     calls.push(['reflect']);
   } };
   renderer.compile.collectsPrograms = true;
-  return { renderer, calls, program, release() { ready = true; } };
+  return { renderer, calls, bindings, program, release() { ready = true; } };
 }
 
 test('one real-target issue overlaps uploads, then reflects a shared program after completion', async () => {
@@ -376,7 +378,7 @@ test('the current picture is touched before pool leaves and never reads the prev
   fixture.release();
   const state = { mode: 'loading', render: {} };
   const scene = new THREE.Scene();
-  const picture = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const picture = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   const reserve = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   scene.add(reserve, picture);
   const owner = { state, _shadowDepthEnabled: () => false, _shadowDepthLight: () => null,
@@ -397,7 +399,11 @@ test('the current picture is touched before pool leaves and never reads the prev
     programCompileSubjects: [{ programKey: 'basic', leafId: picture.id }],
     pooledResourceSubjects: [picture, reserve],
   });
-  assert.deepEqual(seen.map(mesh => mesh.id), [picture.id, reserve.id]);
+  const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().includes('sf-body-surface-v1'));
+  assert.ok(finishes.some(mesh => mesh.isBatchedMesh));
+  assert.ok(finishes.some(mesh => mesh.isInstancedMesh));
+  assert.deepEqual(seen.map(mesh => mesh.id), [picture.id, reserve.id],
+    'future crowd finishes compile on the live target without synthetic uploads or touches');
   assert.equal(receipt.result.touched, 2);
   assert.equal(receipt.programTable.table, 1);
 });

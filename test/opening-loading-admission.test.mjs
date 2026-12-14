@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
+import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls,
+  enqueueBoundaryUpgrade, resumeAuthoredUpgradeQueueAfterOpening, describeAuthoredUpgradeQueue,
+  prepareFirstQueuedAuthoredBoundaryForOpening } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, releaseOpeningGraphPublication, enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
 import { openingPreparedLeafKey, openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
@@ -62,7 +64,7 @@ function loadingOwnerFixture() {
     render: { admissionRunGeneration: 1, renderer: {} }, contextRestoreSeq: 0 };
   const built = [];
   const scene = new THREE.Scene();
-  const owner = { state, _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
+  const owner = { state, scene, _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
     _meshBuildQueueHead: 0, _sessionLiveSectorCookedId: 'sector_helios_prime',
     _frameMembrane: { toLocal(pos, out) { out.x = pos.x; out.z = pos.z; return out; } },
     *_drainMeshBuildQueueSteps(budget, { openingQueue }) {
@@ -84,12 +86,12 @@ function loadingOwnerFixture() {
     'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
     'stageOpeningMeshes', 'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
     'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene',
-    'syncRepresentativeCombatActors', source.slice(start, end))
+    'syncRepresentativeCombatActors', 'resumeAuthoredUpgradeQueueAfterOpening', source.slice(start, end))
     .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
       () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
       createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
       () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene,
-      syncRepresentativeCombatActors);
+      syncRepresentativeCombatActors, resumeAuthoredUpgradeQueueAfterOpening);
   let loadingListener;
   const listenerStart = source.indexOf("onBus('mode:changed', ({ mode } = {}) => {");
   const listenerEnd = source.indexOf("onBus('jump:arrive'", listenerStart);
@@ -105,6 +107,37 @@ function loadingOwnerFixture() {
       openingLoadingModeResetAction, queueMicrotask, () => {}, releaseOpeningGraphPublication);
   return { state, owner, player, spindle, pelican, distant, built, loadingListener };
 }
+
+for (const kind of ['survival', 'adventure']) test(
+  kind === 'survival' ? 'Swarm can drain a queued arena prop when the exact picture rejoins without a world frame'
+    : 'Continue keeps ambient jobs out of the exact handoff when it rejoins the opening cohort', async t => {
+  const { state, owner } = loadingOwnerFixture();
+  const oldRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1;
+  t.after(() => {
+    if (oldRaf) globalThis.requestAnimationFrame = oldRaf;
+    else delete globalThis.requestAnimationFrame;
+  });
+  state.run = { kind, phase: 'wave' };
+  owner.serviceOpeningMeshes = renderSystem.serviceOpeningMeshes;
+  await state.render.beginOpeningLoadingAdmission();
+  const boundary = new THREE.Group();
+  owner.scene.add(boundary);
+  let started = 0;
+  enqueueBoundaryUpgrade(owner.scene, {
+    boundary, entity: { id: 111, type: 'fx', alive: true, pos: { x: -5000, z: 0 }, mesh: boundary },
+    assetUrls: ['assets/arena.glb'], run: async () => { started++; },
+  });
+  state.render.liveSectorGpuAdmission = true;
+  resumeAuthoredUpgradeQueueAfterOpening(owner.scene);
+  await state.render.beginOpeningLoadingAdmission();
+  assert.equal(describeAuthoredUpgradeQueue(owner.scene).pending, 1);
+  getLoadSession(state).serviceFrame(state, owner, 1 / 60);
+  if (kind === 'adventure') await prepareFirstQueuedAuthoredBoundaryForOpening(owner.scene);
+  await flush();
+  assert.equal(started, kind === 'survival' ? 1 : 0);
+  assert.equal(describeAuthoredUpgradeQueue(owner.scene).pending, kind === 'survival' ? 0 : 1);
+});
 
 test('loading cohort schedules valid runway actors outside the camera before the authored gate', async () => {
   const { state, owner, spindle, pelican, distant, built } = loadingOwnerFixture();

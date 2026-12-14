@@ -41,6 +41,7 @@ import {
 import {
   openingLoadPolicy,
 } from './openingLoadPolicy.js';
+import { crowdProgramLayouts } from './instanceLayer/bodyArchetypes.js';
 import {
   collectAsteroidInstancePoolRoots,
   registerAsteroidBaseLeaf,
@@ -65,15 +66,19 @@ export function createFlightCook(owner, {
   touchExactTargetSubjects, mintTouchDrawableSession, warmOpeningShadowPipelines,
   createOpeningSpecimenCohort,
 }) {
-  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain }) => {
+  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies }) => {
     const restore = armAdmissionShadows({
       renderer, light: owner._shadowDepthLight(), enabled: owner._shadowDepthEnabled(),
     });
+    let crowd;
     try {
       syncVisiblePointLightBudget(scene, state.settings?.video);
-      return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, roots,
+      if (bodies) crowd = crowdProgramLayouts(bodies, { foundry: owner._foundrySet });
+      const layouts = crowd?.draws.length ? roots.concat(crowd.draws) : roots;
+      return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts,
         { isActive, upload, leavesOnly, yieldToMain });
     } finally {
+      crowd?.dispose();
       restore();
     }
   };
@@ -120,7 +125,7 @@ export function createFlightCook(owner, {
     let receipt;
     if (draws.length) {
       if (owner._envMap) for (const draw of draws) bindEnvironmentToStandardMaterials(draw, owner._envMap);
-      receipt = await run(draws, { isActive: active, leavesOnly: true, yieldToMain: pace });
+      receipt = await run(draws, { isActive: active, leavesOnly: true, yieldToMain: pace, bodies: draws });
       assertActive();
       result.issued = receipt.issued;
       const session = await mintTouchDrawableSession(scene);
@@ -235,7 +240,8 @@ export function createFlightCook(owner, {
         }
       }
       const programs = options.skipCompile ? { skipped: true, buffers: await upload() }
-        : await run(tableRoots, { isActive: active, upload, yieldToMain: pace });
+        : await run(tableRoots, { isActive: active, upload, yieldToMain: pace,
+          bodies: warm ? [...bodies, ...owner._rosterPrewarmRoots] : null });
       if (!active()) return superseded;
       const { buffers } = programs;
       if (!buffers || buffers.partial || buffers.contextLost || buffers.geometryResidency?.partial

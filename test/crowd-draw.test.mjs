@@ -25,7 +25,7 @@ import { createScrapClearFlight, SCRAP_FLIGHT_CAP } from '../src/render/scrapCle
 import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame, classifyRenderEntity, beginRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { createCrowdDraw, crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
@@ -415,6 +415,14 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   }
   const load = getLoadSession(state);
   load.holds.graphPublicationFrozen = true;
+  const warm = crowdProgramLayouts(ships, { foundry: hall });
+  t.after(() => warm.dispose());
+  const recipe = mesh => {
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    mesh.material.onBeforeCompile(shader);
+    return [!!mesh.isBatchedMesh, mesh.material.customProgramCacheKey(), shader.vertexShader, shader.fragmentShader].join('|');
+  };
+  const warmed = new Set(warm.draws.map(recipe));
   draw(); // the round tints the bound ships before submission
   load.holds.graphPublicationFrozen = false;
   const joint = ships[0].getObjectByName('MOTION_KESTREL_IRIS_2');
@@ -444,6 +452,8 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   playerBatch.material.onBeforeCompile(shader);
   assert.ok(shader.uniforms.foundryLayers && shader.uniforms.sfBodyPalette);
+  assert.ok(warmed.has(recipe(playerBatch)), 'the opening roster warms the Foundry multi-draw finish');
+  assert.ok(warmed.has(recipe(carrier)), 'the opening roster warms the instanced Wasp finish');
   const paint = carrier.geometry.attributes.sfBodyLight;
   const initial = paint.getX(0);
   hullHitFlashBook.noteHit(2, 3, 1, 12);

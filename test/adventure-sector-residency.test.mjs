@@ -5,6 +5,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
 import { levelStackFor, enemyHullFiles } from '../src/render/contentManifest.js';
 import { resolveSectorCastItemLoadSpec } from '../src/render/sectorArchetypeBank.js';
+import { render } from '../src/render/renderer.js';
 import { prepareAdventureSector } from '../src/render/instanceLayer/sectorResidency.js';
 
 test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station cast until Helios is ready', async () => {
@@ -38,9 +39,19 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
     });
   };
   const sectorId = 'sector_ceres_belt';
-  const first = await start(sectorId);
+  const ready = start(sectorId);
+  owner._adventureSector.ready = ready;
+  const first = await ready;
   assert.equal(first.prepared, first.requested);
   assert.equal(first.superseded, false);
+  owner.renderer = {};
+  owner._renderGraph = {};
+  state.run = { kind: 'adventure' };
+  state.mode = 'loading';
+  state.render.admissionRunGeneration = 2;
+  assert.equal(render._prepareAdventureSector.call(owner, () => true), ready,
+    'a new Continue with the whole Ceres cast resident reuses its completed lease');
+  assert.equal(state.render.sectorAdmissions.length, 1);
   for (const level of levelStackFor({ mode: 'adventure', sectorId })) {
     for (const row of level.rows) for (const file of row.files) {
       const spec = resolveSectorCastItemLoadSpec(file);
