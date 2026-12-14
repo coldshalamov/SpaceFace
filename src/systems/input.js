@@ -898,10 +898,12 @@ function projectMouseAim(host) {
 function sampleMouseTetherPointer(host, state) {
   if (!host._screen.active || state.input?.autoFire) return null;
   if (!host.helpers?.raycastToPlane) return host._laneTetherPointer;
-  if (!host._tetherPointerOnCanvas) return null;
+  if (!host._tetherPointerOnCanvas || shouldNeutralizeFlightInput(state, modalInputActive())) return null;
   const hit = host.helpers.raycastToPlane(host._ndc, host._tetherRayHit ||= { x: 0, z: 0 });
-  return Number.isFinite(hit?.x) && Number.isFinite(hit?.z)
-    ? { x: hit.x, z: hit.z, active: true, screenX: host._screen.x, screenY: host._screen.y } : null;
+  if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return null;
+  const { x: screenX, y: screenY } = host._screen;
+  const pick = host._inputContext?.registry?.get?.('ui')?.worldObject?.pointerPick?.(screenX, screenY);
+  return { x: hit.x, z: hit.z, active: true, screenX, screenY, ...pick };
 }
 
 export function domPointerMoveEvent(host, d = {}) {

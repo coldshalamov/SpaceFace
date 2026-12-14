@@ -31,7 +31,7 @@ async function inWorker(fn) {
   }
 }
 
-test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, including a move between pictures', async t => {
+async function pointerScene(t, populate, zoom = 1) {
   const clock = globalThis.performance;
   const { doc, hudRoot, restore } = installDom();
   t.after(restore);
@@ -45,10 +45,14 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   const dispatch = (target, event) => {
     for (const handler of target._listeners.get(event.type) || []) handler(event);
   };
+  canvas.dispatchEvent = event => dispatch(canvas, event);
   Object.assign(window, { setInterval, clearInterval, setTimeout, clearTimeout, performance: clock,
+    PointerEvent: Event,
     requestAnimationFrame, cancelAnimationFrame, getComputedStyle,
     addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) });
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 1, 2000);
+  camera.zoom = zoom;
+  camera.updateProjectionMatrix();
   camera.position.set(0, 800, 0);
   camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
@@ -61,7 +65,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   const ui = {};
   const registry = new Map([['ui', ui], ['masslineHud', hud]]);
   const helpers = {
-    raycastToPlane(ndc, out) { out.x = ndc.x * 640; out.z = -ndc.y * 360; return out; },
+    raycastToPlane(ndc, out) { out.x = ndc.x * 640 / zoom; out.z = -ndc.y * 360 / zoom; return out; },
     worldToScreen(pos) {
       const v = new THREE.Vector3(pos.x, 0, pos.z).project(camera);
       return { x: (v.x + 1) * 640, y: (1 - v.y) * 360, onScreen: Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 };
@@ -96,19 +100,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   }
   const player = spawn('ship', 0, 0, 7, { isPlayer: true, team: 1 });
   state.playerId = player.id;
-  const rock = spawn('asteroid', 90, 0, 18);
-  const pebble = spawn('asteroid', 60, 0, 4);
-  const wreck = spawn('wreck', 0, -40, 9);
-  const hostile = spawn('ship', -200, 0, 12, { team: 3 });
-  hostile.data.ai.hostileTeams = [player.team];
-  const friendly = spawn('ship', -130, -165, 12, { team: player.team });
-  const belt = SECTORS.find(sector => sector.id === 'sector_ceres_belt');
-  const spec = makeCatalogStationSpawnSpec(belt.stations.find(s => s.id === 'station_ceres'), belt,
-    { x: 0, z: 121 }, { x: 0, z: 0 });
-  const ceres = spawn(spec.type, spec.pos.x, spec.pos.z, spec.radius, spec);
-  const behindStation = spawn('asteroid', 0, 246, 12);
-  const far = spawn('asteroid', 520, 0, 24);
-  const nearFar = spawn('asteroid', 420, 0, 12);
+  const targets = populate(spawn, player);
   assert.ok(await inWorker(() => runtime.getSystem('physics').prepareBackend(state, { reset: true })));
   const latched = [], denied = [];
   worker.host.bus.on('tether:latched', p => latched.push(p.targetId));
@@ -131,7 +123,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   // The headless host has no renderer. Populate the view from the real spawned
   // bodies and their presentation meshes. All picking runs in the production UI.
   main.playerId = player.id;
-  const bodies = [player, rock, pebble, wreck, hostile, friendly, ceres, behindStation, far, nearFar];
+  const bodies = [player, ...Object.values(targets)];
   const start = bodies.map(body => ({ ...body.pos }));
   let mark = null;
   Object.assign(main.render, { camera, canvas, scene, meshes, worldSubmittedFrames: 0,
@@ -139,20 +131,24 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   const ctx = { state: main, bus, helpers, registry };
   ui.worldObject = createWorldObjectInteraction(ctx);
   hud.init(ctx);
-  function move(x, z) {
+  function move(x, z, target = canvas) {
     const { x: clientX, y: clientY } = helpers.worldToScreen({ x, z });
-    const event = { type: 'mousemove', target: canvas, clientX, clientY, movementX: 0, movementY: 0 };
-    dispatch(events, event);
-    dispatch(canvas, event);
+    // Mouse pointer motion followed by its compatibility event. Only the real
+    // target gets the target phase, so the test cannot put a HUD move on the canvas.
+    for (const type of ['pointermove', 'mousemove']) {
+      const event = { type, pointerType: 'mouse', target, clientX, clientY, movementX: 0, movementY: 0 };
+      dispatch(events, event);
+      dispatch(target, event);
+    }
   }
-  function draw(farDrawX = far.pos.x) {
+  function draw(farDrawX) {
     for (const body of bodies) {
       // The worker entity's generation is non-enumerable. Mirror it like the
       // actual presentation lane so a recycled id cannot supply the name.
       main.entities.set(body.id, { ...body, occupantGeneration: body.occupantGeneration, pos: { ...body.pos } });
       meshes.get(body.id).position.set(body.pos.x, 0, body.pos.z);
     }
-    meshes.get(far.id).position.x = farDrawX;
+    if (farDrawX != null) meshes.get(targets.far.id).position.x = farDrawX;
     scene.updateMatrixWorld(true);
     main.render.worldSubmittedFrames++;
     ui.worldObject.tick();
@@ -181,6 +177,86 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   const hint = () => hudRoot.querySelector('.sf-woi__hint').textContent;
   const meta = () => hudRoot.querySelector('.sf-woi__meta').textContent;
   const card = hudRoot.querySelector('.sf-woi');
+  return { state, main, ui, player, targets, doc, hudRoot, card, hint, meta, latched, denied,
+    move, draw, press, release, turn, flush, dispatch, events, canvas, get mark() { return mark; } };
+}
+
+test('worker F and the card follow the mouse across the HUD and forget it on a real exit', async t => {
+  const scene = await pointerScene(t, spawn => {
+    const ship = (name, x, z) => spawn('ship', x, z, 9,
+      { team: 1, data: { name, defId: 'ship_kestrel', fittings: [], ai: {}, intent: {} } });
+    return {
+      nose: ship('Cutter', 110, 0),
+      deck: ship('Dory', -50, 155),
+      bar: ship('Tern', 30, -168),
+      mission: ship('Kite', -245, -88),
+      gap: ship('Ibis', 29, 157),
+    };
+  }, 2);
+  const { doc, hudRoot, card, targets, state, canvas, events, dispatch, move, draw, press, release } = scene;
+  const deck = hudRoot.appendChild(doc.createElement('div'));
+  const button = deck.appendChild(doc.createElement('button'));
+  deck.appendChild(doc.createElement('button'));
+  const bar = hudRoot.appendChild(doc.createElement('header'));
+  const mission = hudRoot.appendChild(doc.createElement('article'));
+  const point = (target, body) => move(body.pos.x, body.pos.z, target);
+  draw();
+  point(canvas, targets.nose);
+  draw();
+  dispatch(canvas, { type: 'pointerleave', target: canvas, relatedTarget: button, clientX: 540, clientY: 670 });
+  for (const [element, body] of [[button, targets.deck], [bar, targets.bar], [mission, targets.mission], [deck, targets.gap]]) {
+    point(element, body);
+    draw();
+    assert.equal(card.hidden, false, body.data.name);
+    assert.equal(card.querySelector('.sf-woi__name').textContent, body.data.name);
+    assert.equal(scene.mark?.selected.targetId, body.id);
+    await press();
+    assert.equal(state.player.tether.targetId, body.id, JSON.stringify({ target: body.data.name,
+      pointer: state.input.tetherPointer, denial: scene.denied.at(-1), latched: scene.latched }));
+    await release();
+  }
+  point(mission, targets.mission);
+  draw();
+  point(button, targets.deck);
+  await press();
+  assert.equal(state.player.tether.targetId, targets.deck.id, 'the HUD move before the next picture wins');
+  await release();
+  for (const leave of [
+    () => dispatch(events, { type: 'pointerleave', target: window, relatedTarget: null }),
+    () => dispatch(events, { type: 'blur', target: window }),
+    () => move(320, 0, deck),
+  ]) {
+    point(button, targets.deck);
+    draw();
+    assert.equal(scene.mark?.selected.targetId, targets.deck.id);
+    leave();
+    await press();
+    assert.equal(card.hidden, true);
+    assert.equal(state.input.tetherPointer, null);
+    assert.equal(state.player.tether.targetId, targets.nose.id, 'the ship faces the Cutter');
+    await release();
+  }
+});
+
+test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, including a move between pictures', async t => {
+  const scene = await pointerScene(t, (spawn, player) => {
+    const rock = spawn('asteroid', 90, 0, 18);
+    const pebble = spawn('asteroid', 60, 0, 4);
+    const wreck = spawn('wreck', 0, -40, 9);
+    const hostile = spawn('ship', -200, 0, 12, { team: 3 });
+    hostile.data.ai.hostileTeams = [player.team];
+    const friendly = spawn('ship', -130, -165, 12, { team: player.team });
+    const belt = SECTORS.find(sector => sector.id === 'sector_ceres_belt');
+    const spec = makeCatalogStationSpawnSpec(belt.stations.find(s => s.id === 'station_ceres'), belt,
+      { x: 0, z: 121 }, { x: 0, z: 0 });
+    const ceres = spawn(spec.type, spec.pos.x, spec.pos.z, spec.radius, spec);
+    const behindStation = spawn('asteroid', 0, 246, 12);
+    const far = spawn('asteroid', 520, 0, 24);
+    const nearFar = spawn('asteroid', 420, 0, 12);
+    return { rock, pebble, wreck, hostile, friendly, ceres, behindStation, far, nearFar };
+  });
+  const { state, main, ui, player, targets, hudRoot, card, hint, meta, latched, denied, move, draw, press, release, turn, flush } = scene;
+  const { rock, pebble, wreck, hostile, friendly, ceres, behindStation, far, nearFar } = targets;
   const catches = [rock, wreck, hostile, pebble, friendly, ceres];
   for (let trial = 0; trial < 20; trial++) {
     const body = catches[trial % catches.length];
@@ -199,7 +275,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
       }
       if (body === hostile) assert.match(meta(), /Hostile/);
       if (body === friendly) assert.match(meta(), /Ally/);
-      assert.equal(mark?.selected.targetId, body.id, JSON.stringify({ trial, pick: main.render.linePointerAcquisition,
+      assert.equal(scene.mark?.selected.targetId, body.id, JSON.stringify({ trial, pick: main.render.linePointerAcquisition,
         hint: hint(), line: main.player.tether, verdict: main.masslineReleaseVerdict, denial: main.masslineDenial }));
       assert.match(hint(), /F · ROPE/, JSON.stringify({ trial, hint: hint(), pos: body.pos, player: player.pos,
         owner: main.playerId, origin: main.world.frameOrigin, playerId: state.playerId }));
@@ -242,7 +318,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   assert.equal(latched.length, 20);
   move(69, 0); // Three pixels to the large rock's edge and five to the pebble.
   draw();
-  assert.equal(mark.selected.targetId, rock.id);
+  assert.equal(scene.mark.selected.targetId, rock.id);
   await press();
   assert.equal(state.player.tether.targetId, rock.id);
   await release();
@@ -252,7 +328,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   assert.match(meta(), /246 m/);
   assert.match(hint(), /BLOCKED · CHANGE ANGLE/);
   assert.doesNotMatch(hint(), /F · ROPE/);
-  assert.equal(mark, null, 'the worker must decide a refused press independently of the card');
+  assert.equal(scene.mark, null, 'the worker must decide a refused press independently of the card');
   await press();
   assert.equal(denied.at(-1).reason, 'blocked');
   assert.equal(denied.at(-1).targetId, behindStation.id);
@@ -264,7 +340,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   move(far.pos.x, far.pos.z);
   draw();
   assert.equal(ui.worldObject.diagnostics().hoverId, far.id);
-  assert.equal(mark, null);
+  assert.equal(scene.mark, null);
   assert.equal(card.hidden, false);
   assert.match(meta(), /520 m/);
   assert.match(hint(), /Out of reach/);
@@ -324,7 +400,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   assert.equal(latched.length, 21);
   move(rock.pos.x, rock.pos.z + 38);
   draw();
-  assert.equal(mark?.selected.targetId, rock.id, 'the last miss cannot hide the next pick');
+  assert.equal(scene.mark?.selected.targetId, rock.id, 'the last miss cannot hide the next pick');
   assert.match(hint(), /F · ROPE/);
   assert.equal(hudRoot.querySelector('.ml2-preview').textContent, 'Nothing to rope');
   move(330, 240);

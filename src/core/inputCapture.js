@@ -329,24 +329,36 @@ export function isTouchPointer(event) {
 }
 
 export function flightPointerDescriptor(e, canvas, state) {
+  const neutralize = shouldNeutralizeFlightInput(state, modalInputActive());
+  const overFlightCanvas = flightPointerOnCanvas(e, canvas, neutralize);
+  if (!neutralize && canvas && e.target !== canvas && (e.type === 'pointermove' || e.type === 'mousemove')) {
+    // The hover card listens on the canvas itself. Send only its over/leave
+    // notification, never a second motion sample or a press through a HUD button.
+    if (overFlightCanvas) {
+      const type = typeof window !== 'undefined' && 'PointerEvent' in window ? 'pointerover' : 'mouseover';
+      canvas.dispatchEvent?.(Object.assign(new Event(type), { clientX: e.clientX, clientY: e.clientY }));
+    } else {
+      canvas.dispatchEvent?.(new Event('mouseleave'));
+    }
+  }
   return {
     type: e.type,
     clientX: e.clientX,
     clientY: e.clientY,
     movementX: e.movementX,
     movementY: e.movementY,
-    overFlightCanvas: flightPointerOnCanvas(e, canvas),
+    overFlightCanvas,
     uiCommand: isUiCommandTarget(e.target),
-    neutralize: shouldNeutralizeFlightInput(state, modalInputActive()),
+    neutralize,
   };
 }
 
-export function flightPointerOnCanvas(event, canvas) {
-  if (!canvas) return true;
-  if (event.target !== canvas) return false;
-  const bounds = canvas.getBoundingClientRect?.();
-  return !bounds || (event.clientX >= bounds.left && event.clientX < bounds.right
-    && event.clientY >= bounds.top && event.clientY < bounds.bottom);
+export function flightPointerOnCanvas(event, canvas, neutralize = modalInputActive()) {
+  if (neutralize || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return false;
+  // A HUD plate can own the click without taking the world under the pointer away from F.
+  const bounds = canvas?.getBoundingClientRect?.();
+  return !bounds || (event.clientX >= bounds.left && event.clientX < (bounds.right ?? bounds.left + bounds.width)
+    && event.clientY >= bounds.top && event.clientY < (bounds.bottom ?? bounds.top + bounds.height));
 }
 
 export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, onPointerLeave, onMouseCancel, suppressContextMenu }) {
@@ -369,8 +381,15 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   };
   const leave = (e) => {
     if (isTouchPointer(e)) return;
-    onPointerLeave?.(e);
+    if (!e.relatedTarget || !flightPointerOnCanvas(e, canvas)) onPointerLeave?.(e);
     if (e.buttons && captured != null && !canvas?.hasPointerCapture?.(captured)) lost(e);
+  };
+  const leaveWindow = (e) => {
+    // Leaving via the HUD can send only pointerout on its last button.
+    // A destination inside the page is just a transition between elements.
+    if (!canvas || e.relatedTarget || isTouchPointer(e)) return;
+    onPointerLeave?.(e);
+    canvas.dispatchEvent?.(new Event('mouseleave'));
   };
   const mouseDown = (event) => {
     if (isTouchPointer(event)) return;
@@ -383,6 +402,8 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     surface.addEventListener?.('mousedown', mouseDown);
     surface.addEventListener?.('pointerdown', pointerDown);
     surface.addEventListener?.('pointerleave', leave);
+    windowTarget?.addEventListener?.('pointerout', leaveWindow, true);
+    windowTarget?.addEventListener?.('pointerleave', leaveWindow);
     surface.addEventListener?.('lostpointercapture', lost);
     windowTarget?.addEventListener?.('pointerup', pointerUp, true);
     if (suppressContextMenu) surface.addEventListener?.('contextmenu', contextMenu);
@@ -392,6 +413,8 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     surface.removeEventListener?.('mousedown', mouseDown);
     surface.removeEventListener?.('pointerdown', pointerDown);
     surface.removeEventListener?.('pointerleave', leave);
+    windowTarget?.removeEventListener?.('pointerout', leaveWindow, true);
+    windowTarget?.removeEventListener?.('pointerleave', leaveWindow);
     surface.removeEventListener?.('lostpointercapture', lost);
     windowTarget?.removeEventListener?.('pointerup', pointerUp, true);
     if (!disposed) lost();

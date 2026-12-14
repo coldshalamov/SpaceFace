@@ -2837,8 +2837,9 @@ export function createSimLaneRuntime({
   }
 
   function captureTetherPointer(projected) {
-    if (state.mode !== 'flight' || state.input?.autoFire || state.render?.contextRecovery?.simPaused
-      || !tetherPointerOnCanvas) return { active: false };
+    // A screen can open after the last move, before this projection or press.
+    if (!tetherPointerOnCanvas || state.mode !== 'flight' || state.input?.autoFire || state.input?.blocked
+      || state.render?.contextRecovery?.simPaused || state.ui?.screenStack?.length || modalInputActive()) return { active: false };
     const hit = projected === undefined ? raycastCursor(undefined, undefined, true) : projected;
     if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return { active: false };
     // Carry the visible life (including an explicit miss) on both the continuous
