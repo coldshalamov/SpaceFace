@@ -175,12 +175,46 @@ test('after the first observation, only the unlinked variant misses the draw, in
   renderer.dispose();
 });
 
-test('folded hulls switch buffers without uploading static state again and keep live paint', () => {
+test('a geometry admission uploads two shared stores and preserves each draw and edit offset', () => {
+  const { canvas, context, draws } = createContext();
+  context.STATIC_DRAW = THREE.StaticDrawUsage;
+  const uploads = [], offsets = [], updates = [], releases = [];
+  context.bufferData = (target, data) => uploads.push([target, data.byteLength]);
+  context.vertexAttribPointer = (...args) => offsets.push(args[5]);
+  context.bufferSubData = (target, offset) => updates.push([target, offset]);
+  context.deleteBuffer = buffer => releases.push(buffer);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const scene = new THREE.Scene();
+  const a = new THREE.PlaneGeometry(), b = new THREE.PlaneGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  const first = new THREE.Mesh(a, material);
+  scene.add(first, new THREE.Mesh(b, material));
+  renderer.initGeometryBuffers([a, b], []);
+  renderer.initGeometryBuffers([a, b], []);
+  assert.deepEqual(uploads, [[context.ARRAY_BUFFER, 256], [context.ELEMENT_ARRAY_BUFFER, 24]]);
+  renderer.render(scene, camera);
+  assert.deepEqual(draws.map(row => row[3]), [0, 12]);
+  assert.ok(offsets.includes(128));
+  scene.remove(first);
+  a.dispose();
+  assert.equal(releases.length, 0);
+  b.attributes.position.addUpdateRange(3, 3);
+  b.attributes.position.needsUpdate = true;
+  renderer.render(scene, camera);
+  assert.deepEqual(updates, [[context.ARRAY_BUFFER, 140]]);
+  assert.equal(draws.at(-1)[3], 12);
+  b.dispose();
+  assert.equal(releases.length, 2);
+  renderer.dispose();
+});
+
+test('folded hulls share aligned ranges without uploading static state again and keep live paint', () => {
   const { canvas, context } = createContext();
   const writes = [], binds = [], releases = [];
   context.getUniformBlockIndex = () => 0;
-  context.bindBufferBase = (target, point, buffer) => binds.push(buffer);
-  context.bufferData = (target, data) => { if (target === context.UNIFORM_BUFFER) writes.push(data.slice()); };
+  context.bindBufferRange = (target, point, buffer, offset, size) => binds.push({ buffer, offset, size });
   context.bufferSubData = (target, offset, data) => { if (target === context.UNIFORM_BUFFER) writes.push(data.slice()); };
   context.deleteBuffer = buffer => releases.push(buffer);
   const renderer = new THREE.WebGLRenderer({ canvas, context });
@@ -198,6 +232,9 @@ test('folded hulls switch buffers without uploading static state again and keep 
   assert.deepEqual([...writes[0].slice(52, 56)], [1, 0, 0, 1]);
   assert.deepEqual([...writes[1].slice(52, 56)], [0, 0, 1, 1]);
   assert.equal(binds.length, 4);
+  assert.equal(binds[0].buffer, binds[1].buffer);
+  assert.equal(binds[0].offset, 0);
+  assert.equal(binds[1].offset, 256);
   assert.deepEqual(binds.slice(2), binds.slice(0, 2));
   b.color.setHex(0x00ff00);
   b.opacity = 0.5;
@@ -205,9 +242,10 @@ test('folded hulls switch buffers without uploading static state again and keep 
   assert.equal(writes.length, 3);
   assert.deepEqual([...writes[2].slice(52, 56)], [0, 1, 0, 0.5]);
   a.dispose();
-  assert.ok(releases.includes(binds[0]));
+  assert.ok(!releases.includes(binds[0].buffer));
+  b.dispose();
+  assert.ok(releases.includes(binds[1].buffer));
   renderer.dispose();
-  assert.ok(releases.includes(binds[1]));
 });
 
 test('opening variants compile each shared stage once per context and still link each distinct pair', () => {

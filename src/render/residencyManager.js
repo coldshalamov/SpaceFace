@@ -10933,8 +10933,10 @@ function* createGeometryWorkItemsSteps(drawables, options = {}) {
 }
 
 function* partitionGeometryWorkSteps(work, options = {}) {
+  // One unsliced admission can fill a shared vertex/index pair. Keep the
+  // existing byte ceiling and the smaller yield interval for paced work.
   const maxDrawables = Math.max(1, Number(options.geometryBatchDrawables)
-    || STARTUP_GEOMETRY_BATCH_DRAWABLES);
+    || (options.unSliced ? 64 : STARTUP_GEOMETRY_BATCH_DRAWABLES));
   const maxBytes = Math.max(1, Number(options.geometryBatchBytes)
     || STARTUP_GEOMETRY_BATCH_BYTES);
   const batches = [];

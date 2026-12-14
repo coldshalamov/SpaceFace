@@ -449,17 +449,77 @@ function WebGLAttributes( gl, info ) {
 
 	const buffers = new WeakMap();
 
-	function createBuffer( attribute, bufferType ) {
+	// A residency pass brings a group of primitives in together. Keep their
+	// vertex and index data in separate, aligned stores (WebGL forbids mixing
+	// those targets). Dynamic and externally owned attributes stay independent.
+	function uploadPages( geometries ) {
+
+		const vertices = new Set(), indices = new Set();
+		function collect( attribute, set ) {
+
+			if ( attribute?.isInterleavedBufferAttribute ) attribute = attribute.data;
+			if ( attribute && ! attribute.isGLBufferAttribute && attribute.usage === gl.STATIC_DRAW &&
+				attribute.array?.byteLength && ! buffers.has( attribute ) ) set.add( attribute );
+
+		}
+
+		for ( const geometry of geometries ) {
+
+			for ( const name in geometry.attributes ) collect( geometry.attributes[ name ], vertices );
+			collect( geometry.index, indices );
+
+		}
+
+		uploadPage( vertices, gl.ARRAY_BUFFER );
+		uploadPage( indices, gl.ELEMENT_ARRAY_BUFFER );
+
+	}
+
+	function uploadPage( entries, target ) {
+
+		if ( entries.size < 2 ) return;
+		let bytes = 0;
+		for ( const entry of entries ) bytes += ( entry.array.byteLength + 3 ) & ~ 3;
+
+		const data = new Uint8Array( bytes );
+		let offset = 0;
+		for ( const { array } of entries ) {
+
+			data.set( new Uint8Array( array.buffer, array.byteOffset, array.byteLength ), offset );
+			offset += ( array.byteLength + 3 ) & ~ 3;
+
+		}
+
+		const page = { buffer: gl.createBuffer(), refs: entries.size };
+		gl.bindBuffer( target, page.buffer );
+		gl.bufferData( target, data, gl.STATIC_DRAW );
+		info.spacefaceSubmission( 'bufferUploads' );
+		offset = 0;
+		for ( const entry of entries ) {
+
+			const record = createBuffer( entry, target, page, offset );
+			buffers.set( entry, record );
+			offset += ( record.size + 3 ) & ~ 3;
+
+		}
+
+	}
+
+	function createBuffer( attribute, bufferType, page = null, offset = 0 ) {
 
 		const array = attribute.array;
 		const usage = attribute.usage;
 		const size = array.byteLength;
 
-		const buffer = gl.createBuffer();
+		const buffer = page ? page.buffer : gl.createBuffer();
 
-		gl.bindBuffer( bufferType, buffer );
-		gl.bufferData( bufferType, array, usage );
-		info.spacefaceSubmission( 'bufferUploads' );
+		if ( ! page ) {
+
+			gl.bindBuffer( bufferType, buffer );
+			gl.bufferData( bufferType, array, usage );
+			info.spacefaceSubmission( 'bufferUploads' );
+
+		}
 
 		attribute.onUploadCallback();
 
@@ -516,7 +576,7 @@ function WebGLAttributes( gl, info ) {
 		}
 
 		return {
-			buffer: buffer,
+			buffer, page, offset,
 			type: type,
 			bytesPerElement: array.BYTES_PER_ELEMENT,
 			version: attribute.version,
@@ -525,7 +585,7 @@ function WebGLAttributes( gl, info ) {
 
 	}
 
-	function updateBuffer( buffer, attribute, bufferType ) {
+	function updateBuffer( buffer, attribute, bufferType, offset ) {
 
 		const array = attribute.array;
 		const updateRanges = attribute.updateRanges;
@@ -535,7 +595,7 @@ function WebGLAttributes( gl, info ) {
 		if ( updateRanges.length === 0 ) {
 
 			// Not using update ranges
-			gl.bufferSubData( bufferType, 0, array );
+			gl.bufferSubData( bufferType, offset, array );
 
 		} else {
 
@@ -587,7 +647,7 @@ function WebGLAttributes( gl, info ) {
 
 				const range = updateRanges[ i ];
 
-				gl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT,
+				gl.bufferSubData( bufferType, offset + range.start * array.BYTES_PER_ELEMENT,
 					array, range.start, range.count );
 
 			}
@@ -618,7 +678,7 @@ function WebGLAttributes( gl, info ) {
 
 		if ( data ) {
 
-			gl.deleteBuffer( data.buffer );
+			if ( ! data.page || -- data.page.refs === 0 ) gl.deleteBuffer( data.buffer );
 
 			buffers.delete( attribute );
 
@@ -677,7 +737,7 @@ function WebGLAttributes( gl, info ) {
 
 			}
 
-			updateBuffer( data.buffer, attribute, bufferType );
+			updateBuffer( data.buffer, attribute, bufferType, data.offset );
 
 			data.version = attribute.version;
 
@@ -689,6 +749,7 @@ function WebGLAttributes( gl, info ) {
 
 		get: get,
 		remove: remove,
+		uploadPages,
 		update: update
 
 	};
@@ -711,7 +772,7 @@ var aomap_fragment = "#ifdef USE_AOMAP\n\tfloat ambientOcclusion = ( texture2D( 
 
 var aomap_pars_fragment = "#ifdef USE_AOMAP\n\tuniform sampler2D aoMap;\n\tuniform float aoMapIntensity;\n#endif";
 
-var batching_pars_vertex = "#ifdef USE_BATCHING\n\t#if ! defined( GL_ANGLE_multi_draw )\n\t#define gl_DrawID _gl_DrawID\n\tuniform int _gl_DrawID;\n\t#endif\n\tuniform highp sampler2D batchingTexture;\n\tuniform highp usampler2D batchingIdTexture;\n\tmat4 getBatchingMatrix( const in float i ) {\n\t\tint size = textureSize( batchingTexture, 0 ).x;\n\t\tint j = int( i ) * 4;\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\tvec4 v1 = texelFetch( batchingTexture, ivec2( x, y ), 0 );\n\t\tvec4 v2 = texelFetch( batchingTexture, ivec2( x + 1, y ), 0 );\n\t\tvec4 v3 = texelFetch( batchingTexture, ivec2( x + 2, y ), 0 );\n\t\tvec4 v4 = texelFetch( batchingTexture, ivec2( x + 3, y ), 0 );\n\t\treturn mat4( v1, v2, v3, v4 );\n\t}\n\tfloat getIndirectIndex( const in int i ) {\n\t\tint size = textureSize( batchingIdTexture, 0 ).x;\n\t\tint x = i % size;\n\t\tint y = i / size;\n\t\treturn float( texelFetch( batchingIdTexture, ivec2( x, y ), 0 ).r );\n\t}\n#endif\n#ifdef USE_BATCHING_COLOR\n\tuniform sampler2D batchingColorTexture;\n\tvec4 getBatchingColor( const in float i ) {\n\t\tint size = textureSize( batchingColorTexture, 0 ).x;\n\t\tint j = int( i );\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\treturn texelFetch( batchingColorTexture, ivec2( x, y ), 0 );\n\t}\n#endif";
+var batching_pars_vertex = "#ifdef USE_BATCHING\n\t#if ! defined( GL_ANGLE_multi_draw )\n\t#define gl_DrawID _gl_DrawID\n\tuniform int _gl_DrawID;\n\t#endif\n\tuniform highp sampler2D batchingTexture;\n\tuniform highp mat4 sfBatchPose[gl_MaxVertexUniformVectors >= 512 ? 64 : 16];\n\tuniform bool sfBatchInline;\n\tuniform highp usampler2D batchingIdTexture;\n\tmat4 getBatchingMatrix( const in float i ) {\n\t\tif ( sfBatchInline ) return sfBatchPose[int(i)];\n\t\tint size = textureSize( batchingTexture, 0 ).x;\n\t\tint j = int( i ) * 4;\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\tvec4 v1 = texelFetch( batchingTexture, ivec2( x, y ), 0 );\n\t\tvec4 v2 = texelFetch( batchingTexture, ivec2( x + 1, y ), 0 );\n\t\tvec4 v3 = texelFetch( batchingTexture, ivec2( x + 2, y ), 0 );\n\t\tvec4 v4 = texelFetch( batchingTexture, ivec2( x + 3, y ), 0 );\n\t\treturn mat4( v1, v2, v3, v4 );\n\t}\n\tfloat getIndirectIndex( const in int i ) {\n\t\tint size = textureSize( batchingIdTexture, 0 ).x;\n\t\tint x = i % size;\n\t\tint y = i / size;\n\t\treturn float( texelFetch( batchingIdTexture, ivec2( x, y ), 0 ).r );\n\t}\n#endif\n#ifdef USE_BATCHING_COLOR\n\tuniform sampler2D batchingColorTexture;\n\tvec4 getBatchingColor( const in float i ) {\n\t\tint size = textureSize( batchingColorTexture, 0 ).x;\n\t\tint j = int( i );\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\treturn texelFetch( batchingColorTexture, ivec2( x, y ), 0 );\n\t}\n#endif";
 
 var batching_vertex = "#ifdef USE_BATCHING\n\tmat4 batchingMatrix = getBatchingMatrix( getIndirectIndex( gl_DrawID ) );\n#endif";
 
@@ -2368,7 +2429,7 @@ function WebGLBindingStates( gl, attributes ) {
 								type,
 								normalized,
 								stride * bytesPerElement,
-								( offset + ( size / programAttribute.locationSize ) * i ) * bytesPerElement,
+								( attribute.offset || 0 ) + ( offset + ( size / programAttribute.locationSize ) * i ) * bytesPerElement,
 								integer
 							);
 
@@ -2410,7 +2471,7 @@ function WebGLBindingStates( gl, attributes ) {
 								type,
 								normalized,
 								size * bytesPerElement,
-								( size / programAttribute.locationSize ) * i * bytesPerElement,
+								( attribute.offset || 0 ) + ( size / programAttribute.locationSize ) * i * bytesPerElement,
 								integer
 							);
 
@@ -4795,10 +4856,12 @@ function WebGLIndexedBufferRenderer( gl, extensions, info ) {
 
 	}
 
-	let type, bytesPerElement;
+	let type, bytesPerElement, baseOffset;
+	let offsets = new Int32Array( 0 );
 
 	function setIndex( value ) {
 
+		baseOffset = value.offset || 0;
 		type = value.type;
 		bytesPerElement = value.bytesPerElement;
 
@@ -4806,7 +4869,7 @@ function WebGLIndexedBufferRenderer( gl, extensions, info ) {
 
 	function render( start, count ) {
 
-		gl.drawElements( mode, count, type, start * bytesPerElement );
+		gl.drawElements( mode, count, type, baseOffset + start * bytesPerElement );
 
 		info.update( count, mode, 1 );
 
@@ -4816,7 +4879,7 @@ function WebGLIndexedBufferRenderer( gl, extensions, info ) {
 
 		if ( primcount === 0 ) return;
 
-		gl.drawElementsInstanced( mode, count, type, start * bytesPerElement, primcount );
+		gl.drawElementsInstanced( mode, count, type, baseOffset + start * bytesPerElement, primcount );
 
 		info.update( count, mode, primcount );
 
@@ -4827,6 +4890,13 @@ function WebGLIndexedBufferRenderer( gl, extensions, info ) {
 		if ( drawCount === 0 ) return;
 
 		const extension = extensions.get( 'WEBGL_multi_draw' );
+		if ( baseOffset ) {
+
+			if ( offsets.length < drawCount ) offsets = new Int32Array( drawCount );
+			for ( let i = 0; i < drawCount; i ++ ) offsets[ i ] = baseOffset + starts[ i ];
+			starts = offsets;
+
+		}
 		extension.multiDrawElementsWEBGL( mode, counts, 0, type, starts, 0, drawCount );
 
 		let elementCount = 0;
@@ -5117,6 +5187,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		// Never bind a new index into a live draw's vertex array.
 		bindingStates.reset();
+		attributes.uploadPages( buffers );
 
 		for ( const geometry of buffers ) {
 
@@ -16429,8 +16500,35 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	// Flight materials share one binding point, never one per hull. Each
 	// buffer belongs to the material properties of this WebGL context.
-	let flightPoint, boundFlightBuffer;
-	const flightBuffers = new Set();
+	let flightPoint, boundFlightBlock;
+	const flightPages = new Set();
+	const availablePages = new Set();
+	const alignment = gl.getParameter( gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT );
+
+	// The material layout is fixed for this context. A released range can be
+	// reused without reallocating a buffer or disturbing any other material.
+	function allocateFlightMaterial( floats ) {
+
+		const data = new Float32Array( floats );
+		let page = availablePages.values().next().value;
+		if ( ! page ) {
+
+			const stride = Math.ceil( data.byteLength / alignment ) * alignment;
+			page = { buffer: gl.createBuffer(), free: [], stride };
+			gl.bindBuffer( gl.UNIFORM_BUFFER, page.buffer );
+			gl.bufferData( gl.UNIFORM_BUFFER, stride * 64, gl.DYNAMIC_DRAW );
+			info.spacefaceSubmission?.( 'bufferUploads' );
+			for ( let i = 63; i >= 0; i -- ) page.free.push( i * stride );
+			flightPages.add( page );
+			availablePages.add( page );
+
+		}
+
+		const offset = page.free.pop();
+		if ( page.free.length === 0 ) availablePages.delete( page );
+		return { data, ints: new Int32Array( data.buffer ), page, offset };
+
+	}
 
 	function bindFlightMaterial( factory, program, material, properties ) {
 
@@ -16445,25 +16543,23 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		let block = properties.sfMaterialBlock;
 		if ( ! block ) {
 
-			const data = new Float32Array( factory.materialFloats );
-			block = properties.sfMaterialBlock = { data, ints: new Int32Array( data.buffer ), buffer: gl.createBuffer() };
-			flightBuffers.add( block.buffer );
-			factory.writeMaterialBlock( block, material, properties.uniforms );
-			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
-			gl.bufferData( gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW );
-			info.spacefaceSubmission?.( 'bufferUploads' );
-
-		} else if ( factory.writeMaterialBlock( block, material, properties.uniforms ) ) {
-
-			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
-			gl.bufferSubData( gl.UNIFORM_BUFFER, 0, block.data );
+			block = properties.sfMaterialBlock = allocateFlightMaterial( factory.materialFloats );
 
 		}
 
-		if ( boundFlightBuffer !== block.buffer ) {
+		const changed = factory.writeMaterialBlock( block, material, properties.uniforms );
+		if ( changed || ! block.initialized ) {
 
-			gl.bindBufferBase( gl.UNIFORM_BUFFER, flightPoint, block.buffer );
-			boundFlightBuffer = block.buffer;
+			gl.bindBuffer( gl.UNIFORM_BUFFER, block.page.buffer );
+			gl.bufferSubData( gl.UNIFORM_BUFFER, block.offset, block.data );
+			block.initialized = true;
+
+		}
+
+		if ( boundFlightBlock !== block ) {
+
+			gl.bindBufferRange( gl.UNIFORM_BUFFER, flightPoint, block.page.buffer, block.offset, block.data.byteLength );
+			boundFlightBlock = block;
 
 		}
 
@@ -16471,10 +16567,20 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	function releaseFlightMaterial( block ) {
 
-		if ( block && flightBuffers.delete( block.buffer ) ) {
+		const page = block?.page;
+		if ( ! flightPages.has( page ) ) return;
+		if ( boundFlightBlock === block ) boundFlightBlock = null;
+		block.page = null;
+		page.free.push( block.offset );
+		if ( page.free.length === 64 ) {
 
-			gl.deleteBuffer( block.buffer );
-			if ( boundFlightBuffer === block.buffer ) boundFlightBuffer = null;
+			availablePages.delete( page );
+			flightPages.delete( page );
+			gl.deleteBuffer( page.buffer );
+
+		} else {
+
+			availablePages.add( page );
 
 		}
 
@@ -16864,9 +16970,10 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 		}
 
-		for ( const buffer of flightBuffers ) gl.deleteBuffer( buffer );
-		flightBuffers.clear();
-		boundFlightBuffer = flightPoint = undefined;
+		for ( const page of flightPages ) gl.deleteBuffer( page.buffer );
+		flightPages.clear();
+		availablePages.clear();
+		boundFlightBlock = flightPoint = undefined;
 		allocatedBindingPoints = [];
 		buffers = {};
 		updateList = {};
@@ -20571,8 +20678,14 @@ class WebGLRenderer {
 
 			if ( object.isBatchedMesh ) {
 
-				p_uniforms.setOptional( _gl, object, 'batchingTexture' );
-				p_uniforms.setValue( _gl, 'batchingTexture', object._matricesTexture, textures );
+				// Per-frame small rigid transforms already live in a packed mat4
+				// array. Let the linked shader's uniform capacity choose the carrier.
+				// Large cohorts still use the full-size matrix texture.
+				const poses = object._matricesTexture.image.data;
+				const inline = poses.length <= ( p_uniforms.map.sfBatchPose?.size || 0 ) * 16;
+				p_uniforms.setValue( _gl, 'sfBatchInline', inline );
+				if ( inline ) p_uniforms.setValue( _gl, 'sfBatchPose', poses );
+				p_uniforms.setValue( _gl, 'batchingTexture', inline ? null : object._matricesTexture, textures );
 
 				p_uniforms.setOptional( _gl, object, 'batchingIdTexture' );
 				p_uniforms.setValue( _gl, 'batchingIdTexture', object._indirectTexture, textures );
