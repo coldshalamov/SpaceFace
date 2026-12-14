@@ -23,6 +23,13 @@ import { redKite, redKiteCourierSpec, redKitePresentation } from '../src/systems
 import { RED_KITE, RED_KITE_START } from '../src/data/redKite.js';
 import { redKiteGateFrame } from '../src/characters/redKiteRules.js';
 import { createRedKiteVisualDriver, RED_KITE_MOTION_NODES } from '../src/render/redKiteVisuals.js';
+import { makeShipEntitySpec, ships } from '../src/systems/ships.js';
+import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { getCombatKernel } from '../src/combat/kernel.js';
+import { towlineTable, towlineCrewPresentation } from '../src/systems/towlineTable.js';
+import { TOWLINE_TABLE, TOWLINE_MEMBERS } from '../src/data/towlineTable.js';
+import { createTowlineTableVisualDriver, TOWLINE_MOTION_NODES } from '../src/render/towlineTableVisuals.js';
 
 const dt = 1 / 60;
 const roundTrip = value => JSON.parse(JSON.stringify(value));
@@ -42,7 +49,7 @@ function worker(t, owner, native = null) {
 function page(t, workerState) {
   const model = createReadModel(), shadow = new Map(), scene = new THREE.Scene();
   const state = { mode: 'flight', entities: model.entities, render: { scene },
-    world: { frameOrigin: { x: 0, z: 0 } } };
+    world: { currentSectorId: workerState.world.currentSectorId, frameOrigin: { x: 0, z: 0 } } };
   function mount(source, names, metadata, createDriver, prepare = null) {
     const root = new THREE.Group();
     Object.assign(root.userData, metadata);
@@ -260,4 +267,57 @@ test('worker Red Kite banks on applied torque and opens both clamps on an accept
   mirror.publish(); view.draw();
   assert.equal(view.live.redKiteMotionFrame, null);
   assert.equal(Math.abs(flap.rotation.x) + Math.abs(port.rotation.x) + Math.abs(starboard.rotation.x), 0);
+});
+
+test('worker Towline Table closes Mara’s jaws on a live joint and parks them on crew loss', t => {
+  const handles = new Map(), native = { tick: 900, _simTick: 120, records: new Map() };
+  const physics = { name: 'physics', init() {
+    this._sg02 = native; this._diag = { backend: 'rapier-dynamic', sg02Ready: true };
+  } };
+  const sim = createSimulation({ seed: 806, systems: [ships, spawnBudget, physics, npcJobsRuntime, towlineTable],
+    helpers: { combatPhysics: {
+      createAttachment({ attachmentId }) {
+        const handle = { id: attachmentId }; handles.set(attachmentId, handle); return handle;
+      },
+      cutAttachment: ({ attachmentId }) => handles.delete(attachmentId),
+      getAttachmentTelemetry: ({ attachmentId }) => handles.get(attachmentId) || null,
+    } } });
+  t.after(() => sim.dispose());
+  const state = sim.state, system = sim.registry.get('towlineTable');
+  Object.assign(state, { mode: 'flight', tick: 120, simTime: 2 });
+  state.world.currentSectorId = TOWLINE_TABLE.sectorId;
+  sim.registry.get('ships').newGame();
+  state.missions = { completedLog: [{ type: 'salvage_retrieval', success: 1, count: 1, totalCr: 0 }] };
+  state.playerId = sim.spawn(makeShipEntitySpec('ship_kestrel', {
+    isPlayer: true, player: state.player, pos: { x: 0, z: 330 }, fittings: [] })).id;
+  sim.spawn({ type: 'station', team: 2, pos: { x: 0, z: 0 }, radius: 40, mass: 1e9, hull: 1e9,
+    physicsBody: { schemaVersion: 1, dynamic: false, shape: 'ball', radius: 40, mass: 1e9 },
+    data: { stationId: TOWLINE_TABLE.stationId, dockRadius: 110 } });
+  system.update(dt, state);
+  const member = TOWLINE_MEMBERS.find(m => m.id === 'mara');
+  const crew = system._find(member.id), load = system._find(member.id, 'cleanup');
+  const mirror = page(t, state);
+  const view = mirror.mount(crew, TOWLINE_MOTION_NODES.mara, { towlineAuthoredSource: {
+    assetId: member.assetId, file: 'assets/ships/release/parts/wholeships/towline_mara.glb' } },
+  createTowlineTableVisualDriver);
+  for (const entity of state.entityList) {
+    native.records.set(entity.id, { entity, body: { handle: entity.id + 10 }, _postStepReadTick: native.tick,
+      proxyId: entity.physicsBody?.collisionProxyManifest?.id, revision: entity.physicsBody?.revision || 0 });
+  }
+  const result = getCombatKernel(system.ctx).attachments.create({ defId: 'attachment_massline',
+    ownerId: crew.id, targetId: load.id, sourceWorld: crew.pos, targetWorld: load.pos });
+  assert.ok(result.ok, result.reason);
+  state.tick++; state.simTime = state.tick * dt;
+  system.update(dt, state); mirror.publish();
+  checkFrame(crew, view, 'towlineMotionFrame', mirror, towlineCrewPresentation);
+  const frame = towlineCrewPresentation(mirror.state, view.live);
+  assert.equal(frame.attachmentId, result.attachment.id);
+  assert.deepEqual(frame.lineEndpoints.target, { x: load.pos.x, z: load.pos.z });
+  mirror.clock(2); view.draw();
+  const jaw = view.root.getObjectByName('MOTION_TOWLINE_JAW_PORT');
+  assert.ok(jaw.rotation.y > 0);
+  sim.bus.emit('entity:killed', { id: crew.id, type: crew.type, pos: crew.pos, killerId: state.playerId });
+  mirror.publish(); view.draw();
+  assert.equal(view.live.towlineMotionFrame, null);
+  assert.equal(jaw.rotation.y, 0);
 });

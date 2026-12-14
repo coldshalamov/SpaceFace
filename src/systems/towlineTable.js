@@ -3,6 +3,7 @@ import { TOWLINE_TABLE as C, TOWLINE_MEMBERS, towlineActorId, towlineCleanupId, 
 import { makeShipEntitySpec } from './ships.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
+import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { resolveDockRange } from '../core/dockRange.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor, proxyOuterRadiusWu, hullEnvelopeWu, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
@@ -238,7 +239,8 @@ _lost(e){if(!e||this._retired.has(e)||e.data?.persistenceOwner!==C.owner)return;
   const id=e.data.towlineMemberId,kind=e.data.towlineBody,r=this._row.members[id],bound=this._bindings.get(key(id,kind));
   if(!r||!['crew','cleanup'].includes(kind)||bound&&(bound.e!==e||bound.life!==e.occupantGeneration)
     ||!bound&&this.state.entities.get(e.id)!==e)return;
-  if(kind==='crew'){if(r.status==='lost')return;r.status='lost';r.hull=0;if(r.benefit)r.benefit.status='void';this._cancel(id);
+  if(kind==='crew'){if(Object.hasOwn(e,'towlineMotionFrame'))e.towlineMotionFrame=null;
+    if(r.status==='lost')return;r.status='lost';r.hull=0;if(r.benefit)r.benefit.status='void';this._cancel(id);
     this.helpers.spawnBudget?.releaseEntity(e.id,e);this._say(id,'This crew member is lost. Their berth stays empty; no replacement service is issued.');
   }else if(!sourceTerminal.has(r.source.status)){r.source.status='destroyed';r.source.hull=0;this._say(id,'The original obstruction was destroyed. No recovery receipt was earned.');}
   this._bindings.delete(key(id,kind));this._row.revision++;
@@ -247,6 +249,7 @@ _capture(){for(const m of TOWLINE_MEMBERS){const r=this._row.members[m.id],crew=
   if(crew){r.pose=pose(crew);r.hull=crew.hull;}if(body){r.source.pose=pose(body);r.source.hull=body.hull;}}},
 _shelve(){this._capture();for(const m of TOWLINE_MEMBERS){const b=this._row.members[m.id].benefit;if(b?.status==='active')b.status='paused';
   this._cancel(m.id);for(const kind of ['crew','cleanup']){const e=this._find(m.id,kind);if(!e)continue;this._retired.add(e);this._bindings.delete(key(m.id,kind));
+    if(kind==='crew'&&Object.hasOwn(e,'towlineMotionFrame'))e.towlineMotionFrame=null;
     this.helpers.removeEntity(e.id);if(kind==='crew')this.helpers.spawnBudget?.releaseEntity(e.id,e);}}},
 _availableMember(target){return TOWLINE_MEMBERS.find(m=>!this._targetGate(m.id,target))?.id;},
 offer(id,targetId){const m=this._member(id),r=this._row.members[id],player=this._player(),crew=this._find(id),body=this._find(id,'cleanup');if(!m||!r||!player)return false;
@@ -274,6 +277,14 @@ update(_dt,state){if(this._restoring)return;
     if(this._deliveryGate(m.id,'crew'))this.deliver(m.id,this._row.revision,'crew');
     this._observeAssist(m.id);this._cleanup(m.id);
   }
+  for(const m of TOWLINE_MEMBERS){
+    const crew=this._bindings.get(key(m.id,'crew'))?.e;
+    if(!crew)continue;
+    if(!Object.hasOwn(crew,'towlineMotionFrame')){
+      Object.defineProperty(crew,'towlineMotionFrame',{writable:true,configurable:true});
+    }
+    crew.towlineMotionFrame=encodeTowlineMotionFrame(crew.id,towlineCrewPresentation(state,crew));
+  }
   if(state.simTime>=this._nextOffer){this._nextOffer=state.simTime+90;const p=this._player(),near=TOWLINE_MEMBERS.find(m=>distance(p?.pos,this._find(m.id)?.pos)<160);
     if(near)this.offer(near.id);}
 },
@@ -286,9 +297,13 @@ newGame(){this._shelve();this._row=freshTowlineTable();this.state.towlineTable=t
 destroy(){this._shelve();for(const off of this._subs||[])off();this._subs=[];owners.delete(this.state);},
 };
 
-export function towlineCrewPresentation(state,entity){const owner=owners.get(state),id=entity?.data?.towlineMemberId,m=owner?._member(id);
-  if(!m||owner._find(id)!==entity||entity.alive===false)return null;
-  const r=owner._row.members[id],entry=owner._lease(id),target=r.benefit?.status==='active'?owner._targetFor(id):owner._find(id,'cleanup'),line=owner._line(entity,target);
+export function towlineCrewPresentation(state,entity){
+  if(!owners.has(state))return readTowlineMotionFrame(state,entity);
+  const owner=owners.get(state),id=entity?.data?.towlineMemberId,m=owner._member(id);
+  if(!m||state.mode!=='flight'||owner._find(id)!==entity||entity.alive===false)return null;
+  const r=owner._row.members[id],entry=owner._lease(id);
+  const target=r.benefit?.status==='active'?owner._targetFor(id):sourceTerminal.has(r.source.status)?null:owner._find(id,'cleanup');
+  const line=owner._line(entity,target);
   const native=owner._native(entity),bodyOwner=owner.ctx.registry?.get('physics')?._sg02,
     age=Number.isFinite(bodyOwner?._simTick)?state.tick-bodyOwner._simTick:Infinity;
   const nativeBodyReady=!!native&&native.proxyId===(entity.physicsBody?.collisionProxyManifest?.id||null)
@@ -296,11 +311,38 @@ export function towlineCrewPresentation(state,entity){const owner=owners.get(sta
   const targetNative=owner._native(target),targetBodyReady=!!targetNative&&targetNative.proxyId===(target.physicsBody?.collisionProxyManifest?.id||null)
     &&targetNative.revision===(target.physicsBody?.revision||0)&&targetNative._postStepReadTick===bodyOwner.tick&&age>=0&&age<=2;
   const readyLine=nativeBodyReady&&targetBodyReady?line:null;
+  const lineEndpoints=readyLine?{
+    source:entityLocalPointToWorld(readyLine.ownerId===entity.id?entity:target,readyLine.sourceAnchorLocal),
+    target:entityLocalPointToWorld(readyLine.targetId===entity.id?entity:target,readyLine.targetAnchorLocal),
+  }:null;
   const receipt=r.source.status==='cleared'&&validTowlineReceipt(r.source.receipt,id)&&r.source.receipt.at<=state.simTime?r.source.receipt:null;
   const dx=(target?.vel?.x||0)-entity.vel.x,dz=(target?.vel?.z||0)-entity.vel.z;
   return {memberId:id,phase:r.status==='lost'?'lost':readyLine?'tow':entry?.towAssist?'approach':r.source.status==='player'?'witness':'berth',tick:state.tick,
     ownerLife:entity.occupantGeneration,simTime:state.simTime,sourceRevision:owner._row.revision,nativeBodyReady,
     nativeJointReady:!!readyLine,attachmentId:readyLine?.id||null,lineLength:readyLine?distance(entity.pos,target.pos):null,
     relativeTowSpeed:readyLine?Math.hypot(dx,dz):0,relativeLineSpeed:readyLine?((target.pos.x-entity.pos.x)*dx+(target.pos.z-entity.pos.z)*dz)/Math.max(1,distance(entity.pos,target.pos)):0,
+    lineEndpoints,sourceReceipt:receipt?{id:receipt.id,sourceId:receipt.sourceId,memberId:id,stationId:receipt.stationId,by:receipt.by,at:receipt.at}:null,
     receiptId:receipt?.id||null,benefitStatus:r.benefit?.status||null};
+}
+
+function encodeTowlineMotionFrame(actorId, frame) {
+  if (!frame) return null;
+  const raw = JSON.stringify({ v: 1, actorId, ...frame });
+  return raw.length <= 4096 ? raw : null;
+}
+
+function readTowlineMotionFrame(state, entity) {
+  if (state?.mode !== 'flight' || !entity?.alive) return null;
+  const raw = entity.towlineMotionFrame;
+  if (typeof raw !== 'string' || raw.length > 4096) return null;
+  try {
+    const { v, actorId, ...frame } = JSON.parse(raw);
+    const age = state.tick - frame.tick;
+    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
+      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 3)
+      || frame.memberId !== entity.data?.towlineMemberId) return null;
+    frame.tick = state.tick;
+    frame.simTime = state.simTime;
+    return frame;
+  } catch { return null; }
 }
