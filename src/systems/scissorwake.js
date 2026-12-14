@@ -7,6 +7,7 @@ const owners = new WeakMap();
 // Read-only facts from the tactical/cut owners. A restored hull earns a fresh cue;
 // renderer poses never create a crossing or advance the doctrine.
 export function scissorwakePresentation(state, entity) {
+  if (!owners.has(state)) return readScissorwakeMotionFrame(state, entity);
   const owner = owners.get(state), cue = owner?._presentation.get(entity?.id);
   if (!cue || state.entities.get(entity.id) !== entity || !entity.alive
     || cue.entity !== entity || cue.life !== entity.occupantGeneration || cue.tick > state.tick
@@ -26,6 +27,27 @@ export function scissorwakePresentation(state, entity) {
       && record._postStepReadTick === native.tick && Number.isInteger(native._simTick) && age >= 0 && age <= 2
       && record.proxyId === entity.physicsBody?.collisionProxyManifest?.id
       && record.revision === entity.physicsBody?.revision };
+}
+
+function encodeScissorwakeMotionFrame(actorId, frame) {
+  if (!frame) return null;
+  const raw = JSON.stringify({ v: 1, actorId, ...frame });
+  return raw.length <= 4096 ? raw : null;
+}
+
+function readScissorwakeMotionFrame(state, entity) {
+  if (state?.mode !== 'flight' || !entity?.alive) return null;
+  const raw = entity.scissorwakeMotionFrame;
+  if (typeof raw !== 'string' || raw.length > 4096) return null;
+  try {
+    const { v, actorId, ...frame } = JSON.parse(raw);
+    const age = state.tick - frame.tick;
+    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
+      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 3)
+      || !Number.isSafeInteger(frame.phaseStartTick) || frame.phaseStartTick > frame.tick) return null;
+    frame.tick = state.tick;
+    return frame;
+  } catch { return null; }
 }
 
 export const scissorwakeEncounter = Object.freeze({
@@ -91,15 +113,30 @@ export const scissorwake = {
       phaseStartTick: previous?.entity === entity && previous.life === entity.occupantGeneration && previous.phase === payload.phase
         ? previous.phaseStartTick : payload.tick, tick: payload.tick });
   },
-  newGame() { this._row = { introduced: false, lineUse: 0 }; this._nextRequest = 0; this._presentation?.clear(); },
-  destroy() { this._unsub?.(); this._phaseSub?.(); this._newRun?.(); owners.delete(this.state); this._presentation.clear(); },
+  _clearCues() {
+    for (const { entity, life } of this._presentation.values()) {
+      if (entity.occupantGeneration === life && Object.hasOwn(entity, 'scissorwakeMotionFrame')) entity.scissorwakeMotionFrame = null;
+    }
+    this._presentation.clear();
+  },
+  newGame() { this._row = { introduced: false, lineUse: 0 }; this._nextRequest = 0; this._clearCues(); },
+  destroy() { this._unsub?.(); this._phaseSub?.(); this._newRun?.(); this._clearCues(); owners.delete(this.state); },
   serialize() { return { ...this._row }; },
   deserialize(row) {
     this._row = { introduced: row?.introduced === true, lineUse: Math.max(0, Math.min(C.lineUseSeconds, Number(row?.lineUse) || 0)) };
     this._nextRequest = 0;
-    this._presentation.clear();
+    this._clearCues();
   },
   update(dt, state) {
+    // The introduction gate closes just as the cutter starts fighting. The
+    // committed pass and its recovery continue between doctrine phase events.
+    for (const [id, { entity, life }] of this._presentation) {
+      if (!Object.hasOwn(entity, 'scissorwakeMotionFrame')) {
+        Object.defineProperty(entity, 'scissorwakeMotionFrame', { writable: true, configurable: true });
+      }
+      entity.scissorwakeMotionFrame = encodeScissorwakeMotionFrame(id, scissorwakePresentation(state, entity));
+      if (!entity.alive || entity.occupantGeneration !== life || state.entities.get(id) !== entity) this._presentation.delete(id);
+    }
     if (this._row.introduced || state.mode !== 'flight' || (state.run?.kind === 'survival' && state.run.phase !== 'inactive') || state.ui?.docked) return;
     const player = state.entities.get(state.playerId);
     if (!player?.alive) return;

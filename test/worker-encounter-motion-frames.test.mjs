@@ -10,6 +10,12 @@ import { normalizeActivity } from '../src/ai/doctrine.js';
 import { MOTHLIGHT, MOTH_ENEMY } from '../src/data/mothlight.js';
 import { mothlight, mothlightPresentation } from '../src/systems/mothlight.js';
 import { createMothlightVisualDriver, MOTHLIGHT_MOTION_NODES } from '../src/render/mothlightVisuals.js';
+import { scissorwake, scissorwakePresentation } from '../src/systems/scissorwake.js';
+import { SCISSORWAKE } from '../src/data/scissorwake.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
+import { createScissorwakeVisualDriver, SCISSORWAKE_MOTION_NODES, SCISSORWAKE_ASSET_ID } from '../src/render/scissorwakeVisuals.js';
 
 const dt = 1 / 60;
 const roundTrip = value => JSON.parse(JSON.stringify(value));
@@ -125,4 +131,45 @@ test('worker Mothlight lights the false lamp and opens the real iris on the page
   assert.equal(main.live.mothlightMotionFrame, null);
   assert.equal(iris.rotation.y, 0);
   glow.geometry.dispose(); glow.material.dispose();
+});
+
+test('worker Scissorwake winds the spool and opens the page blades after introduction, then clears', t => {
+  const native = { tick: 771, _simTick: 120, records: new Map() };
+  const { sim, state, system } = worker(t, scissorwake, native);
+  system.deserialize({ introduced: true });
+  const player = sim.spawn({ type: 'ship', mass: 28, radius: 8, hull: 100, pos: { x: 0, z: 0 }, data: {} });
+  const anchor = sim.spawn({ type: 'asteroid', mass: 640, radius: 8, hull: 100, pos: { x: 120, z: 0 }, data: {} });
+  const cutter = sim.spawn(makeEnemySpawnSpec(SCISSORWAKE.enemyId, 5, { x: 60, z: 70 }));
+  state.playerId = player.id; player.isPlayer = true; ensureCombatState(state);
+  const attachments = createAttachmentService({ state, bus: sim.bus, catalog: createCombatCatalog(),
+    helpers: { combatPhysics: { createAttachment: spec => ({ id: spec.attachmentId }), cutAttachment: () => true } } });
+  const line = attachments.create({ defId: 'tether_standard', ownerId: player.id, targetId: anchor.id,
+    sourceWorld: { x: 0, z: 0 }, targetWorld: { x: 120, z: 0 } });
+  assert.ok(line.ok);
+  const mirror = page(t, state);
+  const view = mirror.mount(cutter, SCISSORWAKE_MOTION_NODES, { scissorwakeAuthoredSource: {
+    assetId: SCISSORWAKE_ASSET_ID, file: 'assets/ships/release/parts/wholeships/scissorwake.glb' } },
+  createScissorwakeVisualDriver);
+  const attackLine = { origin: { x: 60, z: 70 }, dir: { x: 0, z: -1 },
+    range: SCISSORWAKE.passRangeWu, halfWidth: SCISSORWAKE.bladeRadiusWu };
+  sim.bus.emit('ai:doctrinePhase', { doctrineId: SCISSORWAKE.doctrineId, entityId: cutter.id,
+    phase: 'spool_cue', tick: state.tick, targetId: player.id, attackLine });
+  applySpecialistCounterplay({ state, specialist: cutter, enemyId: SCISSORWAKE.enemyId,
+    tick: state.tick, doctrinePhase: 'spool_cue', attachments,
+    doctrine: { phaseStartedTick: state.tick, cutterAttachmentId: line.attachment.id, attackLine } });
+  state.tick += SCISSORWAKE.windupTicks / 2; state.simTime = state.tick * dt;
+  native._simTick = state.tick;
+  native.records.set(cutter.id, { entity: cutter, body: { handle: 42 }, _postStepReadTick: native.tick,
+    proxyId: cutter.physicsBody.collisionProxyManifest.id, revision: cutter.physicsBody.revision });
+  system.update(dt, state); mirror.publish();
+  checkFrame(cutter, view, 'scissorwakeMotionFrame', mirror, scissorwakePresentation);
+  view.draw();
+  const blade = view.root.getObjectByName('MOTION_SCISSORWAKE_BLADE_PORT');
+  const spool = view.root.getObjectByName('MOTION_SCISSORWAKE_SPOOL');
+  assert.ok(blade.rotation.y > .1 && Math.abs(spool.rotation.z) > .1);
+  system.newGame();
+  mirror.publish(); view.draw();
+  assert.equal(view.live.scissorwakeMotionFrame, null);
+  assert.equal(blade.rotation.y, 0);
+  assert.equal(Math.abs(spool.rotation.z), 0);
 });
