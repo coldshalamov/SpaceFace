@@ -484,9 +484,8 @@ export const survivalRewards = {
     const run = liveRun(this.state); if (!run) return;
     const r = this._ensure(); const wave = payload?.wave ?? run.wave;
     const planned = wave === this._planWave;
-    const zeroStartSwarm = isSwarmRuleset(run.ruleset) && run.telemetry?.zeroScrapOpening === true
-      && !run.practice && run.telemetry?.circuit == null;
-    if (zeroStartSwarm && (!planned || run.phase !== 'active' || wave !== run.wave || payload?.runWave !== wave)) return;
+    const swarmClearPays = isSwarmRuleset(run.ruleset) && run.telemetry?.circuit == null;
+    if (swarmClearPays && (!planned || run.phase !== 'active' || wave !== run.wave || payload?.runWave !== wave)) return;
     if (r.clearedWaves[wave]) return;
     r.clearedWaves[wave] = true;
     if (this.state.stunts?.combo) resetRound(this.state.stunts.combo, this.state.tick);
@@ -494,8 +493,8 @@ export const survivalRewards = {
     // The XP purse belongs to exactly the planned wave — a cleared receipt for a wave we
     // hold no live plan for still scores but invents no XP (CRU-014).
     const baseXp = planned ? (this._plan?.rewards?.xp || 0) : 0;
-    // The zero-Scrap opening earns its floor-gun budget by clearing rounds (design/game/17 §3).
-    const baseCredits = zeroStartSwarm && payload.completionKind === 'cohort' && payload.starved === false && payload.admitted > 0
+    // Every Swarm run outside the Circuit earns Scrap for clearing a cohort (04_SWARM §5).
+    const baseCredits = swarmClearPays && payload.completionKind === 'cohort' && payload.starved === false && payload.admitted > 0
       ? Math.round(SWARM_CLEAR_SCRAP_PER_ROUND * wave * this._creditScale(run)) : 0;
     let xp = baseXp;
     let credits = baseCredits;

@@ -67,7 +67,7 @@ A mode of an ordinary Swarm run, picked at the Bench through `run:circuitChoiceR
 **Quotas**
 - Course rounds owe `SWARM_ROUND_BUDGET`: 10, 16, 20, 24, 18, 26, 28, 30, 32, 22, then 30 to 40 climbing, boss rounds lighter (round 30 owes 30).
 - Past round 30, `swarmQuota` is `max(concurrent + 8, min(26+4w, 4+6w))`, bounded by `SWARM_QUOTA_DELIVERABLE = 42` below round 16 and `SWARM_QUOTA_CAP = 48` from round 16 up. A quota above 42 stops the room rebuilding between breaths.
-- A clear pays `swarmRewards(w)`: XP `64 + 14*w`, credits `2 * quota` (+40 on a boss).
+- A clear pays XP `64 + 14*w` and Scrap `50*w` (`SWARM_CLEAR_SCRAP_PER_ROUND`), scaled by the credited-kill share, on every Swarm run outside the Circuit.
 
 **Roster clock** (`SWARM_ROSTER`, `fromWave`): Wasp 1, Reaver 2, Choir Zealot 4, Dart 5, Jackal 6, Lancer 8, Warden 9, Corsair 10, Ghost 12, Cutter 13, Screen 14, Lawman 15, Tether Raider 16, Bruiser 18, Anchor 22. 
 

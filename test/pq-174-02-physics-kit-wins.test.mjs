@@ -5,6 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards, estimateBoardScore } from '../src/systems/survivalRewards.js';
+import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { createComboState, recordTrick, bankActive } from '../src/systems/stuntCombo.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 function boot() {
@@ -12,16 +13,23 @@ function boot() {
   state.playerId = 0;
   runSession.init({ state, bus }); survivalRewards.init({ state, bus });
   bus.on('loot:drop', p => drops.push(p));
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 17402, arenaId: 'helios_core' });
+  const setup = { kind: 'survival', ruleset: 'swarm', seed: 17402, arenaId: 'helios_core' };
+  bus.emit('run:beginRequested', setup);
   let phase = 'loadout';
   for (const nextPhase of ['arena_intro', 'wave_intro', 'active']) {
     bus.emit('run:transitionRequested', { expectedPhase: phase, nextPhase }); phase = nextPhase;
   }
   state.stunts.combo = createComboState();
+  state.run.wave = 1;
   noteSwarmPilotAction(state);
-  bus.emit('run:wavePlanned', { wave: 1, plan: { rewards: { credits: 12, xp: 10 } } });
+  bus.emit('run:wavePlanned', { wave: 1, plan: planWave({ ...setup, wave: 1 }) });
   let nextId = 1;
-  return { state, bus, drops, kill({ weaponId = 'wpn_pulse_laser_s', playerOwned = true, threatClass = 'fodder' } = {}) {
+  function clear() {
+    const killed = nextId - 1;
+    bus.emit('run:waveCleared', { wave: 1, runWave: 1, completionKind: 'cohort',
+      requested: killed, admitted: killed, killed, starved: false });
+  }
+  return { state, bus, drops, clear, kill({ weaponId = 'wpn_pulse_laser_s', playerOwned = true, threatClass = 'fodder' } = {}) {
     const victim = { id: nextId++, alive: true, type: 'ship', pos: { x: 40, z: 0 }, data: { runCohort: 'survival', runWave: 1, threatClass } };
     state.entities.set(victim.id, victim); bus.emit('entity:spawned', { entity: victim }); victim.alive = false;
     const receipt = { id: victim.id, killerId: playerOwned ? 0 : 999, tick: state.tick, weaponId };
@@ -35,18 +43,21 @@ test('live kill producers pay every gun and player-owned collision the same immu
     for (const weaponId of ['wpn_pulse_laser_s', 'wpn_autocannon_m', 'wpn_concussion_cannon_m', null, 'future_tool']) h.kill({ weaponId });
     assert.equal(h.state.run.score, 500); assert.equal(h.state.run.credits, 0);
     assert.equal(h.drops.length, 5); assert.ok(h.drops.every(p => p.items[0].credits === 10));
-    h.bus.emit('run:waveCleared', { wave: 1 });
-    assert.equal(h.state.run.credits, 50); assert.equal(h.state.run.score, 500, 'clearing grants no unrelated score');
-    h.bus.emit('run:waveCleared', { wave: 1 }); assert.equal(h.state.run.credits, 50);
+    h.clear();
+    assert.equal(h.state.run.credits, 100, 'five chips plus 50 Scrap for a full round-one clear');
+    assert.equal(h.state.run.score, 500, 'clearing grants no unrelated score');
+    h.clear();
+    assert.equal(h.state.run.credits, 100, 'a duplicate pays neither chips nor clear Scrap twice');
   } finally { h.close(); }
 });
-test('room kills earn cash but no personal score; a boss pays like a boss, independent of level', () => {
+test('an unowned kill earns nothing and halves the clear pay alongside a credited boss kill', () => {
   const h = boot();
   try {
     h.kill({ playerOwned: false }); h.kill({ threatClass: 'boss' });
     assert.equal(h.state.run.score, 2000);
     // Release list 2026-11-19: "Bosses pay a real reward" — the boss class pays x5 in Swarm (200 -> 1000).
-    h.bus.emit('run:waveCleared', { wave: 1 }); assert.equal(h.state.run.credits, 1010);
+    h.clear();
+    assert.equal(h.state.run.credits, 1025, 'the boss pays 1000 and one of two kills earns 25 clear Scrap');
   } finally { h.close(); }
 });
 test('one physical pickup, destroyed pickup and missing spawn all settle the same entitlement exactly once', () => {
@@ -55,20 +66,24 @@ test('one physical pickup, destroyed pickup and missing spawn all settle the sam
     h.kill(); const item = h.drops[0].items[0];
     const chip = { id: 50, type: 'pickup', alive: true, data: { ...item } }; h.state.entities.set(50, chip);
     h.bus.emit('entity:spawned', { entity: chip });
-    h.bus.emit('pickup:collected', { pickupId: 50 }); h.bus.emit('entity:destroyed', { id: 50 });
+    h.bus.emit('pickup:collected', { pickupId: 50, collectorId: h.state.playerId }); h.bus.emit('entity:destroyed', { id: 50 });
     assert.equal(h.state.run.credits, 10);
     h.kill(); const chip2 = { id: 51, type: 'pickup', alive: true, data: { ...h.drops[1].items[0] } }; h.state.entities.set(51, chip2);
     h.bus.emit('entity:spawned', { entity: chip2 }); h.bus.emit('entity:destroyed', { id: 51 });
     assert.equal(h.state.run.credits, 10, 'despawn is not collection');
-    h.kill(); h.bus.emit('run:waveCleared', { wave: 1 }); assert.equal(h.state.run.credits, 30);
-    h.bus.emit('pickup:collected', { pickupId: 51 }); assert.equal(h.state.run.credits, 30);
+    h.kill(); h.clear();
+    assert.equal(h.state.run.credits, 80, 'three chips settle once alongside the full clear pay');
+    h.bus.emit('pickup:collected', { pickupId: 51, collectorId: h.state.playerId });
+    assert.equal(h.state.run.credits, 80);
   } finally { h.close(); }
 });
 test('mid-round death loses uncollected cash and reload preserves delivered entitlement deduplication', () => {
   const h = boot();
   try {
     h.kill(); const saved = survivalRewards.serialize(); survivalRewards.deserialize(saved);
-    h.bus.emit('player:death', {}); h.bus.emit('run:waveCleared', { wave: 1 });
+    h.bus.emit('player:death', {});
+    h.bus.emit('run:endRequested', { outcome: 'defeat', reason: 'player_death' });
+    h.clear();
     assert.equal(h.state.run.credits, 0);
   } finally { h.close(); }
 });
@@ -85,9 +100,10 @@ test('worked A bank pays actual run score once and cumulative stipend caps at tw
     bankActive(h.state.stunts.combo); h.bus.emit('stunt:styleBanked', {});
     assert.equal(h.state.run.score, 760); assert.equal(h.state.run.credits, 6);
     h.bus.emit('stunt:styleBanked', {}); assert.equal(h.state.run.score, 760);
-    h.bus.emit('run:waveCleared', { wave: 1 }); assert.equal(h.state.run.credits, 36);
+    h.clear();
+    assert.equal(h.state.run.credits, 86, 'the stipend and three chips stack with 50 clear Scrap');
     survivalRewards.init({ state: h.state, bus: h.bus }); h.bus.emit('stunt:styleBanked', {});
-    assert.equal(h.state.run.score, 760); assert.equal(h.state.run.credits, 36);
+    assert.equal(h.state.run.score, 760); assert.equal(h.state.run.credits, 86);
   } finally { h.close(); }
 });
 test('stipend uses cumulative floor across banks, not independent per-bank rounding', () => {

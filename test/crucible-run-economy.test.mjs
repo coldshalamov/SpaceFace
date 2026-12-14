@@ -211,12 +211,16 @@ test('a cohort kill pays run XP and score; a bystander kill inside the arena pay
   assert.equal(harness.state.run.xp, xpBefore, 'an unowned room accident pays the run nothing');
 });
 
-test('clearing a wave pays the authored XP purse for exactly that wave', () => {
+test('a legacy Swarm start earns clear XP only for the active planned round with a matching runWave', () => {
   const harness = boot();
-  beginSurvival(harness);
-  const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 1, act: 0, difficulty: 1, mutators: [], buildSummary: null });
+  beginSurvival(harness).wave = 1;
+  const plan = planWave({ seed: SEED, arenaId: ARENA, ruleset: 'swarm', wave: 1 });
   harness.bus.emit('run:wavePlanned', { wave: 1, plan });
-  harness.bus.emit('run:waveCleared', { wave: 1, requested: 6, admitted: 6, starved: false });
+  const count = plan.swarm.killTarget;
+  const clear = { wave: 1, completionKind: 'cohort', requested: count, admitted: count, killed: count, starved: false };
+  harness.bus.emit('run:waveCleared', clear);
+  assert.equal(harness.state.run.xp, 0, 'a receipt missing runWave cannot claim the first hand');
+  harness.bus.emit('run:waveCleared', { ...clear, runWave: 1 });
 
   // Swarm scales the purse by credited kills (none here), and a round-1 clear never pays under
   // the first hand's floor, so clearing round 1 always reaches level 2.
@@ -224,17 +228,17 @@ test('clearing a wave pays the authored XP purse for exactly that wave', () => {
   assert.equal(harness.state.run.xp, clearXp);
   assert.equal(harness.state.run.score, WAVE_CLEAR_SCORE * 1);
 
-  // A cleared receipt for a wave we have no plan for still scores, but invents no XP.
-  harness.bus.emit('run:waveCleared', { wave: 2, requested: 8, admitted: 8, starved: false });
+  harness.bus.emit('run:waveCleared', { ...clear, wave: 2, runWave: 2 });
   assert.equal(harness.state.run.xp, clearXp);
-  assert.equal(harness.state.run.score, WAVE_CLEAR_SCORE * 1 + WAVE_CLEAR_SCORE * 2);
+  assert.equal(named(harness.emitted, 'run:awarded').length, 1, 'an unplanned round earns nothing');
 });
 
 test('a Swarm clear sends the nearest paid live chip poses across the worker bridge', () => {
   const h = boot();
   const { state, bus } = h;
   const run = beginSurvival(h, 'active', { ruleset: 'swarm', zeroScrapOpening: false });
-  const wave = run.wave;
+  const wave = 1;
+  run.wave = wave;
   const plan = planWave({ seed: SEED, arenaId: ARENA, ruleset: 'swarm', wave });
   bus.emit('run:wavePlanned', { wave, plan });
   const mintChip = (x) => {
@@ -336,14 +340,16 @@ test('a new Easy Swarm that only shoots can afford the named wall gun after thre
   assert.equal(state.run.seed, 4242);
 });
 
-test('the new round payout requires an ordinary active Swarm cohort that genuinely cleared', () => {
-  for (const [name, overrides] of [
-    ['legacy start', { zeroScrapOpening: false }],
-    ['checkpoint', { startWave: 6 }],
-    ['practice', { practice: true }],
-    ['circuit', {}],
-    ['starved', {}],
-    ['ended', {}],
+test('every active Swarm start outside the Circuit earns its credited share of a genuine cohort clear', () => {
+  for (const [name, overrides, pays] of [
+    ['legacy start', { zeroScrapOpening: false }, true],
+    ['checkpoint', { startWave: 11 }, true],
+    ['practice', { practice: true }, true],
+    ['weekly', { weeklyMutatorId: 'gravity_slalom' }, true],
+    ['ghost race', { ghostHash: 1234 }, true],
+    ['circuit', {}, false],
+    ['starved', {}, false],
+    ['ended', {}, false],
   ]) {
     const harness = boot(4242);
     const { state, bus } = harness;
@@ -354,24 +360,33 @@ test('the new round payout requires an ordinary active Swarm cohort that genuine
     if (name === 'circuit') state.run.telemetry.circuit = createCircuitState();
     const plan = planWave({ ...setup, arenaId: ARENA, wave });
     bus.emit('run:wavePlanned', { wave, plan });
-    if (name === 'ended') bus.emit('run:endRequested', { outcome: 'defeat', reason: 'player_death' });
-    const before = state.run.credits;
     const count = plan.swarm.killTarget;
     const starved = name === 'starved';
+    const admitted = starved ? 0 : count;
+    const credited = name === 'practice' ? Math.floor(admitted / 2) : admitted;
+    for (let i = 0; i < admitted; i++) {
+      killIt(harness, spawnCohortEnemy(harness, { wave }), i < credited ? state.playerId : 999);
+    }
+    survivalRewards.sweepChips(); // Isolate the round payout from kill pay.
+    if (name === 'ended') bus.emit('run:endRequested', { outcome: 'defeat', reason: 'player_death' });
+    const before = state.run.credits;
     bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', requested: count,
-      admitted: starved ? 0 : count, killed: starved ? 0 : count, starved });
-    assert.equal(state.run.credits, before, name);
+      admitted, killed: admitted, starved });
+    const expected = pays ? Math.round(Math.round(50 * wave * 0.75) * credited / admitted) : 0;
+    assert.equal(state.run.credits - before, expected, `${name} earns ${expected} clear Scrap on Easy`);
   }
 });
 
 test('a whole run of awards never touches campaign credits or the campaign boundary', () => {
   const harness = boot();
   const before = snapshotCampaignBoundary(harness.state);
-  beginSurvival(harness);
-  const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 1, act: 0, difficulty: 1, mutators: [], buildSummary: null });
+  beginSurvival(harness).wave = 1;
+  const plan = planWave({ seed: SEED, arenaId: ARENA, ruleset: 'swarm', wave: 1 });
   harness.bus.emit('run:wavePlanned', { wave: 1, plan });
-  for (let i = 0; i < 6; i++) killIt(harness, spawnCohortEnemy(harness, { level: 1, wave: 1 }));
-  harness.bus.emit('run:waveCleared', { wave: 1, requested: 6, admitted: 6, starved: false });
+  const count = plan.swarm.killTarget;
+  for (let i = 0; i < count; i++) killIt(harness, spawnCohortEnemy(harness));
+  harness.bus.emit('run:waveCleared', { wave: 1, runWave: 1, completionKind: 'cohort',
+    requested: count, admitted: count, killed: count, starved: false });
   harness.bus.emit('run:awardRequested', { credits: 120, reason: 'chips' });
 
   assert.ok(harness.state.run.credits > 0);
