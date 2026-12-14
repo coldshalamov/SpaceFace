@@ -12146,7 +12146,6 @@ export function createSectorEnterMaterializer({
   FIRST_FLIGHT_ROCK_COOK_CAP,
   PACED_FRAME_BUDGET_MS,
   RUNTIME_MESH_BUILD_BUDGET,
-  adventureJumpDeferredStockReady,
   armSectorArrivalPublishRelease,
   asteroidFirstFlightCookKey,
   beginOpeningCookLedger,
@@ -12273,10 +12272,6 @@ export function createSectorEnterMaterializer({
       const touchCensusGeneration = this._liveSectorCookGeneration;
       if (cookOwner) cookOwner.generation = this._liveSectorCookGeneration;
       const cookStale = captureLiveSectorCookStale();
-      const cookEntry = Object.freeze({
-        enterSerial: state.world?.enterSerial,
-        sectorId: state.world?.currentSectorId,
-      });
       const cookSuperseded = { skipped: true, reason: 'sector-superseded', sectorId: cookSectorId || null };
       let jumpLedger = null;
       try {
@@ -12817,8 +12812,7 @@ export function createSectorEnterMaterializer({
           this._sectorArchetypeBank.noteTouchDraw(cookOwner.sectorId, cookOwner.enterEpoch);
         }
         await this._admitAdventureFlightStock(() => !cookStale() && getLoadSession(state).holds.sectorShellAdmission === true,
-          performance.now() + 8000, yieldLiveSectorGpu, 'jump', () => !cookStale(),
-          () => adventureJumpDeferredStockReady(state, cookEntry));
+          yieldLiveSectorGpu, 'jump');
         if (cookStale()) return cookSuperseded;
         // cook.buffers stays skipped for the run70 TDR, but scene-level instance pools have no
         // per-subject admission owner: chunks published during this window would otherwise first

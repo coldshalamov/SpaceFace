@@ -8,6 +8,7 @@ import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { lookupAsset } from './assetIndex.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
+import { prepareAdventureSector } from './instanceLayer/sectorResidency.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
@@ -353,7 +354,6 @@ import {
   adventureRaidReserveRows,
   adventureTrafficVisualReserveRows,
   FIRST_ADVENTURE_TRAFFIC_KEY,
-  splitAdventureTrafficVisualReserveRows,
 } from '../runtime/adventureTrafficRecipes.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { planFoundryGeologyReserve } from '../runtime/foundryVisualReservePlan.js';
@@ -642,10 +642,7 @@ import {
   watchOpeningHandles,
 } from '../core/loadSession.js';
 import {
-  adventureJumpDeferredStockReady,
   adventureOpeningControlWindowHoldsStreaming,
-  adventureOpeningDeferredStockReady,
-  waitForAdventureDeferredStockOpen,
 } from './deferredAdventureStock.js';
 import {
   attributePoseJump,
@@ -3671,7 +3668,9 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     // them so the hold's own exempt machinery owns the seam's commits.
     abandonResidencyPoll(owner);
     abandonReconcile(owner);
-    owner._sectorHandoffStreamHoldS = Math.max(0, owner._sectorHandoffStreamHoldS - dt);
+    const loadingCast = owner._adventureSector?.report;
+    const waiting = loadingCast?.pending && loadingCast.sectorId === owner._sectorHandoffSectorId;
+    owner._sectorHandoffStreamHoldS = Math.max(waiting ? dt : 0, owner._sectorHandoffStreamHoldS - dt);
     // The identically-lengthed jump-arrival hold below keeps an exempt collect+drain+decode
     // beat every 100 ms so the cohort materializing inside the window mounts behind the
     // blend. A continuous seam materializes the same FULL-extras cohort inside its hold
@@ -8453,6 +8452,8 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   if (contextLost) {
     try { residency?.handleContextLost?.(); } catch (_) { /* best effort */ }
   }
+  owner._adventureSector?.lease.release('renderer-destroyed');
+  owner._adventureSector = null;
   try { owner._sectorArchetypeBank?.dispose?.('renderer-destroyed'); } catch (_) { /* best effort */ }
   // Restore temporary diagnostic overrides before disposing the scene they reference.
   try { state?.render?.perfEntityIsolation?.restore?.(); } catch (_) { /* best effort */ }
@@ -13513,6 +13514,10 @@ export const render = {
         return { skipped: true, reason: state.mode !== 'loading' ? 'not-loading' : 'park-only' };
       }
       const recookSectorId = state.world && state.world.currentSectorId;
+      if (recookSectorId && state.run?.kind === 'adventure') {
+        await this._prepareAdventureSector(() => !recookStale());
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+      }
       // Same-sector evidence must stay valid across the whole keep-GPU path: a
       // sector:enter landing inside the 4s drain or just before the rehearsal makes
       // the resident set (and the sector this veil belongs to) stale mid-flight.
@@ -13836,7 +13841,7 @@ export const render = {
             if (this._assetResidency && typeof this._assetResidency.pinSectorResidency === 'function') {
               this._assetResidency.pinSectorResidency(recookSectorId);
             }
-            if (this._sectorArchetypeBank) {
+            if (this._sectorArchetypeBank && state.run?.kind !== 'adventure') {
               const bank = this._sectorArchetypeBank;
               observePipelineAdmission(bank.prepareSectorCast({
                 sectorId: recookSectorId,
@@ -14637,7 +14642,7 @@ export const render = {
           inFlight: upgrades?.inFlight,
           compiling: upgrades?.compiling,
         });
-      if (!recook && this._sectorArchetypeBank && sectorId) {
+      if (!recook && this._sectorArchetypeBank && sectorId && state.run?.kind !== 'adventure') {
         // Kick off background closed-cast residency warm for remaining sector dressing/rocks/ships
         // after opening composition settles, bounded at low concurrency so it never delays reveal.
         const castBankStarted = prepareNow();
@@ -15815,7 +15820,6 @@ export const render = {
     FIRST_FLIGHT_ROCK_COOK_CAP,
     PACED_FRAME_BUDGET_MS,
     RUNTIME_MESH_BUILD_BUDGET,
-    adventureJumpDeferredStockReady,
     armSectorArrivalPublishRelease,
     asteroidFirstFlightCookKey,
     beginOpeningCookLedger,
@@ -16948,10 +16952,7 @@ export const render = {
           reason: 'opening-submission-plan-owns-first-picture',
         })
         : continuous === true
-          ? Promise.resolve({
-            skipped: true,
-            reason: 'continuous-sector-handoff-defers-pipeline-precompile',
-          })
+          ? this._prepareAdventureSector(rendererGenerationIsActive)
           : (() => {
             const entryStale = captureLiveSectorCookStale();
             // Only this invocation may stamp its receipt: a provider can synchronously
@@ -16964,7 +16965,7 @@ export const render = {
               loadReady: arrivalLoad ? arrivalLoad.gate : null,
             };
             const precompile = gpu.software
-              ? Promise.resolve({ skipped: true, reason: 'software renderer uses bounded on-demand pipeline admission' })
+              ? this._prepareAdventureSector(rendererGenerationIsActive)
               : (typeof state.render.runArrivalMaterialization === 'function'
                 ? state.render.runArrivalMaterialization(sector, enterEpoch, cookOwner)
                 : Promise.resolve({ skipped: true, reason: 'live-scene-cook-owns-next-sector', sectorId: exactSectorId }));
@@ -17052,9 +17053,7 @@ export const render = {
       pipelinePrecompile.catch((error) => {
         stormWarn('sector-arrival-failed-retaining-procedural', '[render] sector arrival failed; retaining procedural bodies', error);
       });
-      // Off-glass dressing and field rocks the live world holds (not in the closed stack) top up at
-      // low concurrency once the arrival settles, as before.
-      if (this._sectorArchetypeBank) {
+      if (this._sectorArchetypeBank && state.run?.kind !== 'adventure') {
         const bank = this._sectorArchetypeBank;
         Promise.resolve(pipelinePrecompile).catch(() => null).then(() => {
           if (!rendererGenerationIsActive() || !state.world || state.world.currentSectorId !== exactSectorId) return;
@@ -20256,54 +20255,47 @@ export const render = {
     return root;
   },
 
-  async _admitAdventureFlightStock(ownerIsActive, deadline, yieldToMain, picture,
-    postPictureIsActive = null, postPictureReady = null) {
+  _prepareAdventureSector(isActive, yieldToMain = yieldToBrowser) {
+    const { state } = this;
+    const world = state.world, sectorId = world?.currentSectorId;
+    if (state.run?.kind !== 'adventure' || !sectorId || !this._renderGraph) return Promise.resolve(null);
+    const serial = world.enterSerial, generation = state.render.admissionRunGeneration;
+    const properties = this.renderer.properties;
+    const current = this._adventureSector;
+    if (current?.world === world && current.serial === serial && current.report.sectorId === sectorId
+        && current.generation === generation && current.properties === properties && current.lease.isActive()) {
+      return current.ready;
+    }
+    const ready = prepareAdventureSector(this, sectorId, {
+      isActive: () => isActive() && state.world === world && world.currentSectorId === sectorId
+        && world.enterSerial === serial && this.renderer?.properties === properties,
+      yieldToMain,
+    });
+    Object.assign(this._adventureSector, { world, serial, generation, properties, ready });
+    return ready;
+  },
+
+  async _admitAdventureFlightStock(ownerIsActive, yieldToMain, picture) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
-    const allRows = adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe);
-    if (!allRows.length) return;
-    // The exact gate buys only the traffic stock the spawned world can claim. Possible later
-    // starter-shift hulls are still prepared, but after the picture instead of inside it.
-    const { rows, deferredRows } = splitAdventureTrafficVisualReserveRows(
-      allRows, state.entityList, representativeCombatRecipeForEntity);
-    rows.push(...adventureRaidReserveRows(state, representativeCombatActorRecipe));
+    await this._prepareAdventureSector(ownerIsActive, yieldToMain);
+    if (!ownerIsActive()) return;
+    const rows = [
+      ...adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe),
+      ...adventureRaidReserveRows(state, representativeCombatActorRecipe),
+    ];
+    if (!rows.length) return;
     const start = performance.now();
-    let done = rows.length === 0;
-    const active = () => ownerIsActive() && performance.now() < deadline;
-    const reserve = rows.length
-      ? observePipelineAdmission(this._prepareFlightStockReserve(rows, active).finally(() => { done = true; }))
-      : null;
-    while (!done && active()) await Promise.race([reserve, yieldToMain()]);
-    const result = done && reserve ? await reserve : null;
-    const ensureTrafficActors = () => {
-      for (const actor of state.render.combatActors?.entities.values() || []) {
-        if (isAdventureEntryTraffic(actor, state)) this._ensureRepresentativeActor(actor);
-      }
-    };
-    if (result && ownerIsActive()) ensureTrafficActors();
-    recordOpeningCookStep(state.render, `${picture}.adventureFlightReserve`, start,
-      rows.length === 0 ? 'skipped' : done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
-      result ? { target: result.target, staged: result.staged, missing: result.missing } : { target: 0, deferred: deferredRows.length });
-    if (deferredRows.length && typeof postPictureIsActive === 'function' && typeof postPictureReady === 'function') {
-      const warm = (async () => {
-        const pictureExists = picture !== 'exact'
-          || await waitForAdventureDeferredStockOpen(
-            () => Number.isFinite(getLoadSession(state).paint.firstPlayableFrameAt), yieldToBrowser,
-            { isActive: postPictureIsActive });
-        if (!pictureExists) return null;
-        const open = await waitForAdventureDeferredStockOpen(postPictureReady, yieldToBrowser, {
-          isActive: postPictureIsActive,
-        });
-        if (!open) return null;
-        const warmActive = () => postPictureIsActive();
-        const warmResult = await this._prepareFlightStockReserve(deferredRows, warmActive, null, null, null, {
-          reportKey: 'adventureDeferredFlightReserve',
-        }).catch(() => null);
-        if (warmResult && postPictureIsActive() && postPictureReady()) ensureTrafficActors();
-        return warmResult;
-      })();
-      observePipelineAdmission(warm);
+    const result = await this._prepareFlightStockReserve(rows, ownerIsActive, null, null, null, {
+      sliceYield: createSlicedYield(yieldToMain, { sliceMs: 4 }),
+    });
+    if (!result || !ownerIsActive()) return;
+    for (const actor of state.render.combatActors?.entities.values() || []) {
+      if (isAdventureEntryTraffic(actor, state)) this._ensureRepresentativeActor(actor);
     }
+    recordOpeningCookStep(state.render, picture + '.adventureFlightReserve', start,
+      result.missing ? 'incomplete' : 'resolved',
+      { target: result.target, staged: result.staged, missing: result.missing });
   },
 
   /** Programs die with the context and with a new admission run; the family ledger follows both. */
@@ -27669,18 +27661,9 @@ export const render = {
       await renderState?.beginOpeningLoadingAdmission?.();
       assertOwnerCurrent();
       preparationStage = 'adventure-flight-stock';
-      const flightStockDeadline = performance.now() + 8000;
-      const openingEntry = Object.freeze({
-        enterSerial: ownerState.world?.enterSerial,
-        sectorId: ownerState.world?.currentSectorId,
-      });
       await this._admitAdventureFlightStock(
         () => ownerIsCurrent() && (ownerState.mode === 'loading' || getLoadSession(renderState).veil.holdsSim === true),
-        flightStockDeadline,
-                yieldToBrowser,
-        'exact',
-        () => ownerEntryIsCurrent(),
-        () => adventureOpeningDeferredStockReady(ownerState, performance.now(), 2000, openingEntry),
+        yieldToBrowser, 'exact',
       );
       assertOwnerCurrent();
       // Seat maps before capturing program/resource identities. Required work has an outer
