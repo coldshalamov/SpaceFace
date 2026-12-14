@@ -1,14 +1,15 @@
-// LOADING-02 (design/overhaul/08_INTERFACE.md section 3, ledger A6): a launch (Swarm, New Game,
-// Continue) covers its load with a real picture of the place it is going, its name, one progress line
-// and one controls card. The boot film's wireframe sweep belongs to the cold boot only.
+// LOADING-02 (design/overhaul/08_INTERFACE.md section 3, ledger A6) as the owner re-ruled it on
+// 2026-12-14: a launch (Swarm, New Game, Continue) covers its load with the owner's boot movie
+// full-screen, its destination words, one progress line and one controls card. The still place
+// pictures are gone; the film is the backdrop of every loading screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import {
-  LOADING_SCENE_ART, LOADING_SCENE_LINE, PCT_STALL_MS, createLoadingPresenter, swarmSceneLine,
+  LOADING_SCENE_LINE, PCT_STALL_MS, createLoadingPresenter, swarmSceneLine,
 } from '../src/ui/loadingPresenter.js';
 import {
   FLIGHT_CARD_FOOTER, FLIGHT_CARD_TITLE, flightCardRows, flightCardRowText,
@@ -20,12 +21,6 @@ const ROOT = new URL('../', import.meta.url);
 const SRC = readFileSync(new URL('src/ui/loadingPresenter.js', ROOT), 'utf8');
 const CSS = readFileSync(new URL('styles/intro.css', ROOT), 'utf8');
 const BRAND_CSS = readFileSync(new URL('styles/brand-mark.css', ROOT), 'utf8');
-
-test('every launch picture is a file that ships', () => {
-  for (const [scene, rel] of Object.entries(LOADING_SCENE_ART)) {
-    assert.ok(existsSync(new URL(rel, ROOT)), `${scene} picture ${rel} exists`);
-  }
-});
 
 // WEB-FIRST-RUN-1: the loading card a stranger reads is fixed player copy — the words below are
 // the packet's, and every key is resolved from the live input map so a rebind never teaches a
@@ -112,13 +107,16 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   }
 });
 
-test('a launch shows the place picture; the film belongs to the cold boot', () => {
-  const why = 'a launch shows the place picture; the film belongs to the cold boot (08_INTERFACE section 2, reversing e02ee47)';
-  assert.match(SRC, /if \(placeShown\) \{\s*\/\/ The film stays paused under a place[^]*?const film = artwork\(\);\s*if \(film !== NO_ART\) \{ film\.stop\(\); detachPointer\(\);[^}]*\}\s*return;/, why);
-  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-video, \.boot-canvas, \.boot-meta, \.boot-instrument, \.boot-scrim\) \{ display:none !important; \}/, why);
+test('a launch keeps the owner\'s loading film playing behind the card and shows no scene picture', () => {
+  const why = 'the loading video plays behind every launch card; the still place pictures are gone (owner, 2026-12-14)';
+  assert.doesNotMatch(SRC, /LOADING_SCENE_ART|boot-dest__art|boot-dest__shade|film\.stop\(\)/, why);
+  assert.doesNotMatch(CSS, /\.boot-dest__art|\.boot-dest__shade|boot-dest-drift/, why);
+  // The film and its legibility scrim stay; the boot-only canvases, meta and ring go.
+  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-canvas:not\(\.boot-video\), \.boot-meta, \.boot-instrument\) \{ display:none !important; \}/, why);
+  assert.match(CSS, /^\.boot-scrim \{/m, 'the legibility scrim covers the film on a launch too');
   // Owner call: the game logotype gets a hero role on every loading screen, not just the cold
-  // boot. On a launch veil it is a top-centre poster header over the place picture (the film,
-  // canvas, meta, ring and scrim stay boot-only above); on the cold boot it runs wide.
+  // boot. On a launch veil it is a top-centre poster header over the film; on the cold boot it
+  // runs wide.
   assert.match(CSS, /\[data-loading-scene\] \.boot-wordmark \{\s*display:block; position:fixed; left:50%; top:clamp\(24px, 4\.5vh, 48px\); transform:translateX\(-50%\);\s*width:min\(56vw, 520px\)/, 'the launch logotype is a top-centre header');
   assert.match(CSS, /#boot-overlay \.boot-wordmark \{\s*display:block; width:min\(84vw, 620px\)/, 'the boot logotype is hero-sized, not a 380 px caption');
   // The punk spray tag is deliberately incongruous against the clean Heinlein-military screen;
@@ -126,11 +124,71 @@ test('a launch shows the place picture; the film belongs to the cold boot', () =
   // size it looks like a stray smudge, so the veil tag stays in the 220 px class, like the title's.
   assert.match(BRAND_CSS, /\.sf-mark--veil \{\s*--sf-mark-size: clamp\(144px, 22vh, 224px\)/, 'the veil spray tag is poster-sized, not a badge');
   assert.doesNotMatch(CSS, /\[data-loading-scene\]\.boot-video-live/, why);
-  // The place plate keeps a slow endless drift (a 100 s cold start must never look frozen) and its shade.
-  assert.match(CSS, /\.boot-dest__art\.is-ready \{ opacity:1; animation:boot-dest-drift 48s ease-in-out infinite alternate/, why);
-  assert.match(CSS, /\.boot-dest__shade \{/, why);
   // A Continue before its sector is named reads as the verb the player pressed.
   assert.match(SRC, /const RESTORE_DESTINATION = 'Continue';/);
+});
+
+// The check the owner asked for: through the live presenter, a launch leaves the film element
+// visible and playing behind the card, and creates no scene picture. The fixture is the same
+// native video the boot uses (presented frames prove playback).
+test('the live presenter starts the film on a launch and never seeks or hides it', async () => {
+  class Element extends EventTarget {
+    constructor(tag = 'div') {
+      super(); this.tagName = tag; this.style = {}; this.dataset = {}; this.attrs = new Map();
+      this.classes = new Set(); this.children = []; this.parentNode = null;
+      this.classList = { contains: (v) => this.classes.has(v), add: (v) => this.classes.add(v), remove: (v) => this.classes.delete(v) };
+    }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.get(k) ?? null; }
+    removeAttribute(k) { this.attrs.delete(k); }
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+    insertBefore(c, ref) { c.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; }
+    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentNode = null; }
+    get firstChild() { return this.children[0] || null; }
+    querySelector() { return null; }
+    querySelectorAll() { return []; }
+  }
+  class Video extends Element {
+    constructor() { super('video'); this._time = 4; this.duration = 17.5; this.readyState = 4; this.paused = true; this.loads = 0; this.seeks = 0; this.frames = new Map(); this.serial = 0; }
+    play() { this.paused = false; return Promise.resolve(); }
+    pause() { this.paused = true; }
+    load() { this.loads++; }
+    set src(v) { this._src = v; } get src() { return this._src || ''; } get currentSrc() { return this._src || ''; }
+    set currentTime(v) { this.seeks++; this._time = v; } get currentTime() { return this._time || 0; }
+    requestVideoFrameCallback(fn) { this.frames.set(++this.serial, fn); return this.serial; }
+    cancelVideoFrameCallback(id) { this.frames.delete(id); }
+    present(t) { const work = [...this.frames.values()]; this.frames.clear(); for (const fn of work) fn(0, { mediaTime: t }); }
+  }
+  const overlay = new Element('div'), video = new Video(), html = new Element('html'), doc = new Element('document'), host = {};
+  overlay.classList.add('hidden'); overlay.style.display = 'none';
+  Object.assign(host, { performance: { now: () => 1000 }, setTimeout: (fn) => setTimeout(fn, 0), clearTimeout, setInterval: (fn) => setInterval(fn, 1000), clearInterval });
+  Object.assign(doc, {
+    defaultView: host, documentElement: html, hidden: false,
+    createElement: (tag) => new Element(tag),
+    getElementById: (id) => (id === 'boot-overlay' ? overlay : id === 'boot-intro-video' ? video : null),
+  });
+  const bus = createBus();
+  const presenter = createLoadingPresenter({ bus, document: doc, state: { mode: 'loading', settings: {} } });
+  try {
+    bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
+    assert.equal(overlay.dataset.loadingScene, 'swarm', 'the launch slate is latched');
+    assert.equal(video.paused, false, 'the film is playing behind the card');
+    assert.notEqual(video.style.visibility, 'hidden', 'the film element is visible');
+    assert.equal(video.seeks, 0, 'a launch resumes the retained player without a seek');
+    assert.equal(video.loads, 1, 'the retained element is reused, not reloaded');
+    video.present(4.1); video.present(4.2);
+    assert.equal(overlay.dataset.bootVisualState, 'video', 'two presented frames prove the film is live');
+    const flat = [];
+    const walk = (n) => { flat.push(n); for (const c of n.children) walk(c); };
+    walk(overlay);
+    assert.ok(!flat.some((n) => n.className === 'boot-dest'), 'no scene picture root is built');
+    assert.ok(!flat.some((n) => /boot-dest__art|boot-dest__shade/.test(n.className)), 'no still art or its shade');
+    const line = flat.find((n) => n.className === 'boot-dest__line');
+    assert.ok(line, 'the launch caption still prints');
+    assert.match(line.textContent, /Round 1 · Madame Kiln’s Foundry/);
+  } finally {
+    presenter.destroy();
+  }
 });
 
 test('non-flight modes hide flight HUD and COMMS chrome so a blank HUD never leaks during menu or loading', () => {

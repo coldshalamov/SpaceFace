@@ -8,7 +8,6 @@ import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
 import { bootLedger, getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
-import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
   FLIGHT_CARD_TITLE,
@@ -69,24 +68,10 @@ const ROUTE_DISPLAY_NAMES = Object.freeze({ Crucible: 'Swarm' });
 // two different runs, so the slate names the one launching. 'scored' is the Gauntlet's internal id
 // and stays internal exactly the way "Crucible" does.
 const CRUCIBLE_RULESET_DISPLAY_NAMES = Object.freeze({ [SWARM_RULESET]: 'Swarm', scored: 'Gauntlet' });
-// LOADING-02 (design/overhaul/08_INTERFACE.md §3, ledger A6): a launch shows a real picture of where
-// the player is going, a progress line and one controls card — never the boot film's wireframe sweep.
-// The cold boot keeps its authored film; every New Game / Continue / Swarm launch gets its place.
-const assetUrl = (rel) => {
-  try { return new URL('../../' + rel, import.meta.url).href; } catch { return rel; }
-};
-export const LOADING_SCENE_ART = Object.freeze({
-  swarm: SWARM_ARENA_ART.helios_core,
-  // Continue (and any Adventure launch that is not a fresh embark) opens on the harbor it returns to.
-  adventure: 'assets/ui/generated/stations/station_helios.webp',
-  // A new Adventure opens on 47-A's release: the cuff left on the bench, the gate open, the issued
-  // tug waiting on the apron. Its caption is the release docket (the ship you were issued).
-  release: 'assets/ui/generated/codex/entries/47a-release-x3.webp',
-  space: 'assets/ui/backdrops/backdrop-space.jpg',
-});
-// Where a picture holds its subject when the frame crops it (object-position; centre otherwise). The
-// 3:2 release loses its sky first, so the walking prisoner stays under the wordmark, never behind it.
-const LOADING_SCENE_FOCUS = Object.freeze({ [LOADING_SCENE_ART.release]: '50% 0%' });
+// LOADING-02 (design/overhaul/08_INTERFACE.md §3, ledger A6): a launch shows a progress line and one
+// controls card, never the boot film's wireframe sweep on top of nothing. The film itself is the
+// screen: the owner's boot movie plays full-screen behind the card from the moment the veil rises
+// (owner, 2026-12-14: the video belongs on every loading screen, not only the cold boot).
 export const LOADING_SCENE_LINE = Object.freeze({
   // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
   // fallback for a launch that names no room (the picture falls back to the Foundry with it).
@@ -369,8 +354,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   overlay.setAttribute('aria-live', 'off');
   label?.setAttribute?.('role', 'status'); label?.setAttribute?.('aria-live', 'polite');
   let terminalArt = null, retainWorkerArt = false, retainedCanvas = null;
-  // The film was stopped under a place: a cold-boot stage that follows without a hide restarts it.
-  let artPausedUnderPlace = false;
   let retainedPointerMove = null, needsPointerBridge = false;
   let hideTimer = null, activeStage = null, revealRaf = null, revealPollTimer = null, revealDeadlineTimer = null, revealStageTimer = null;
   let workTimer = null, pendingWork = null, pendingWorkReceipt = null, accumulator = null, disposed = false;
@@ -406,12 +389,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let loadPending = false;
   let restoredNamed = false;
   let loadingSlot = null;
-  // LOADING-02: the place this launch is going ('swarm' | 'adventure' | 'restore' | 'space'), its
-  // picture, the launch's own caption, and the nodes that show them. null = the cold boot (the
-  // authored film plays).
+  // LOADING-02: the route this launch is going ('swarm' | 'adventure' | 'restore' | 'space') and its
+  // own caption. The backdrop is the owner's boot film under every loading screen; null = the cold
+  // boot (same film, no launch slate).
   let scene = null;
-  let sceneArt = '';
-  let sceneFocus = '';
   let sceneLine = '';
   let sceneNodes = null;
   const visible = () => overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
@@ -445,12 +426,22 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     veil.pollCost = null;
   }
 
-  /** The launch picture and its shade, built once behind the lockup. */
+  /** The launch's own caption, in the lockup under the destination title. The place picture that
+   *  used to sit behind it is gone: the boot film is the launch backdrop now (owner, 2026-12-14). */
   function ensureSceneNodes() {
     if (sceneNodes) return sceneNodes;
     if (!document || typeof document.createElement !== 'function') return null;
-    // Decoration: a shim document without full DOM methods simply gets no picture.
-    try { return buildSceneNodes(); } catch (_) { return null; }
+    // Decoration: a shim document without full DOM methods simply gets no caption.
+    try {
+      const line = make('span', 'boot-dest__line');
+      line.setAttribute('data-loading-scene-line', '');
+      const host = lockup || overlay;
+      const dest = destinationNode();
+      if (dest && dest.parentNode === host && typeof host.insertBefore === 'function') host.insertBefore(line, dest.nextSibling);
+      else host?.appendChild?.(line);
+      sceneNodes = { line };
+      return sceneNodes;
+    } catch (_) { return null; }
   }
   const make = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -459,25 +450,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return node;
   };
   const add = (parent, ...kids) => { for (const kid of kids) parent.appendChild(kid); return parent; };
-  function buildSceneNodes() {
-    const root = make('div', 'boot-dest');
-    root.setAttribute('aria-hidden', 'true');
-    const art = make('img', 'boot-dest__art');
-    art.alt = '';
-    art.decoding = 'async';
-    const shade = make('div', 'boot-dest__shade');
-    add(root, art, shade);
-    if (typeof overlay.insertBefore === 'function') overlay.insertBefore(root, overlay.firstChild || null);
-    else overlay.appendChild?.(root);
-    const line = make('span', 'boot-dest__line');
-    line.setAttribute('data-loading-scene-line', '');
-    const host = lockup || overlay;
-    const dest = destinationNode();
-    if (dest && dest.parentNode === host && typeof host.insertBefore === 'function') host.insertBefore(line, dest.nextSibling);
-    else host?.appendChild?.(line);
-    sceneNodes = { root, art, line };
-    return sceneNodes;
-  }
   // --- the one teaching card (WEB-FIRST-RUN-1) -------------------------------------------------
   // It belongs to every loading screen — the cold boot a stranger sees first and each launch
   // afterwards. The rows are resolved from the live binding map, so a rebind is taught honestly.
@@ -543,27 +515,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       flightCardList.appendChild(li);
     }
   }
-  /** Latch where this launch is going. The picture starts decoding at once, before the veil needs it;
-   *  `line` is this launch's own caption and overrides the kind's default words. */
-  function setScene(kind, artRel, line) {
+  /** Latch where this launch is going; `line` is this launch's own caption and overrides the kind's
+   *  default words. The backdrop itself is the owner's boot film (see show()). */
+  function setScene(kind, line) {
     scene = kind || null;
-    const rel = scene ? artRel || LOADING_SCENE_ART[scene === 'restore' ? 'adventure' : scene] || LOADING_SCENE_ART.space : '';
-    sceneArt = rel ? assetUrl(rel) : '';
-    sceneFocus = LOADING_SCENE_FOCUS[rel] || '';
     sceneLine = scene && typeof line === 'string' && line ? line : '';
     if (scene) paintScene();
   }
   function paintScene() {
     const nodes = ensureSceneNodes();
     if (!nodes) return;
-    if (sceneArt && nodes.art.getAttribute?.('src') !== sceneArt) {
-      nodes.art.classList?.remove('is-ready');
-      nodes.art.src = sceneArt;
-      if (nodes.art.style) nodes.art.style.objectPosition = sceneFocus;
-      const ready = () => nodes.art.classList?.add('is-ready');
-      if (typeof nodes.art.decode === 'function') nodes.art.decode().then(ready, ready);
-      else ready();
-    }
     const words = sceneLine || LOADING_SCENE_LINE[scene] || '';
     if (nodes.caption !== words) {
       nodes.caption = words;
@@ -577,7 +538,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }
     paintFlightCard();
   }
-  /** Show the place (a launch) or give the overlay back to the boot film (null). */
+  /** Mark the overlay as a launch (the film is its backdrop) or give it back to the cold boot. */
   function applyScene(on) {
     if (on && scene) {
       paintScene();
@@ -586,13 +547,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       delete overlay.dataset.loadingScene;
     }
   }
-  // Every door's picture is warm in the cache well before it is pressed: Swarm, a new Adventure, Continue.
-  host.setTimeout?.(() => {
-    if (disposed || typeof host.Image !== 'function') return;
-    for (const rel of [LOADING_SCENE_ART.swarm, LOADING_SCENE_ART.release, LOADING_SCENE_ART.adventure]) {
-      try { const warm = new host.Image(); warm.decoding = 'async'; warm.src = assetUrl(rel); } catch (_) { /* decoration */ }
-    }
-  }, 3000);
 
   /** The one destination span, found in the authored lockup or created beside its label. Reuses the
    *  shell's own type (`.boot-detail`); no inline layout and no new stylesheet. */
@@ -665,7 +619,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     restoredNamed = false;
     loadingSlot = null;
     paintDestination();
-    scene = null; sceneArt = ''; sceneFocus = ''; sceneLine = '';
+    scene = null; sceneLine = '';
     applyScene(false);
   }
   /** An Adventure embark names the pilot's picks; a bare payload is a toy/sandbox launch. */
@@ -695,11 +649,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       setDestination(routeName, rulesetName || routeName);
       if (mark === 'crucibleLaunch') {
         const arenaId = setup && setup.survivalSetup && setup.survivalSetup.arenaId;
-        // The caption follows the launch exactly like the picture: a Swarm run names the room it
-        // is entering, a Gauntlet names itself — the slate must never promise a Foundry round to a
-        // run that happens somewhere (or as something) else.
-        setScene('swarm', SWARM_ARENA_ART[arenaId] || LOADING_SCENE_ART.swarm,
-          swarmSceneLine(setup && setup.survivalRuleset, arenaId, setup && setup.survivalSetup && setup.survivalSetup.wave));
+        // The caption follows the launch: a Swarm run names the room it is entering, a
+        // Gauntlet names itself — the slate must never promise a Foundry round to a run that
+        // happens somewhere (or as something) else.
+        setScene('swarm', swarmSceneLine(setup && setup.survivalRuleset, arenaId,
+          setup && setup.survivalSetup && setup.survivalSetup.wave));
       } else setScene('space');
       return;
     }
@@ -710,7 +664,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     ordinaryAdventureLaunch = true;
     if (launchRender) launchRender.adventureOpeningControlWindow = true;
     refreshOrdinaryDestination();
-    setScene('adventure', LOADING_SCENE_ART.release, releaseDocket(opts));
+    setScene('adventure', releaseDocket(opts));
   }
   function beginRestore(payload = {}) {
     const restoreRender = renderOwner();
@@ -988,10 +942,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ordinarySectorName = '';
       ordinarySectorUnnamed = false;
       setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
-      scene = null; sceneArt = ''; sceneFocus = ''; sceneLine = '';
+      scene = null; sceneLine = '';
     }
-    // LOADING-02 / UI-VEIL-1 (08_INTERFACE section 2): a launch with a known place shows its lit
-    // picture; the boot film belongs to the cold boot (and the opening-screen wait) only.
+    // LOADING-02 / UI-VEIL-1 (08_INTERFACE section 2): a launch names its place and keeps its card;
+    // the backdrop under both the cold boot and every launch is the owner's boot film.
     const placeShown = !bootStage && !openingScreenStage && !!scene;
     applyScene(placeShown);
     ring?.report(stage, { reset: fresh }); ring?.start();
@@ -999,17 +953,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
     }
-    if (placeShown) {
-      // The film stays paused under a place; its owner is kept for the next cold boot. The entry
-      // shell starts the shared film before this presenter adopts it, so a launch that is the
-      // presenter's first show adopts the owner here rather than leaving it decoding unseen.
-      const film = artwork();
-      if (film !== NO_ART) { film.stop(); detachPointer(); artPausedUnderPlace = true; }
-      return;
-    }
-    const needsStart = wasHidden || !terminalArt || artPausedUnderPlace;
-    artPausedUnderPlace = false;
-    const art = artwork(); if (needsStart) art.start(); attachPointer();
+    // The film plays under the card on every screen. A launch resumes the retained player where the
+    // last one left it (no seek, no reload) instead of jumping to a new part of the loop.
+    const needsStart = wasHidden || !terminalArt;
+    const art = artwork(); if (needsStart) art.start({ resume: placeShown }); attachPointer();
     const shown = Number(ring?.snapshot().shown);
     const staged = Number(stage.progress);
     art.updateProgress({ ...stage, progress: Number.isFinite(shown) ? shown : (Number.isFinite(staged) ? staged : 0) });
@@ -1092,7 +1039,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const tClass = now();
     ring?.stop();
     const retiring = terminalArt || NO_ART; retiring.stop(); detachPointer();
-    artPausedUnderPlace = false; resetStall();
+    resetStall();
     const tArt = now();
     if (retiring === terminalArt && !retainWorkerArt) {
       retiring.destroy(); terminalArt = null; retainedCanvas = null;

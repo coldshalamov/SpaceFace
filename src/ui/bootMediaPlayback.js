@@ -409,7 +409,7 @@ export function createBootMediaPlayback({ video, host = globalThis, timeoutMs = 
   const ctl = {
     ready,
     playbackReady,
-    start() {
+    start(options = {}) {
       if (disposed) return ready;
       if (wanted) return ready; // idempotence is the central playback invariant
       wanted = true;
@@ -430,7 +430,9 @@ export function createBootMediaPlayback({ video, host = globalThis, timeoutMs = 
       // Preserve the parse-time stream during the first handoff. Seeking before
       // its opening frames arrive can turn an ordinary preload into a range
       // request and park the visible movie while the decoder re-buffers.
-      if (selected || !ownsElement(sources.normal)) applyStartOffset();
+      // A resume (a launch veil over the retained player) keeps the paused frame:
+      // the film continues where the cold boot left it instead of cutting.
+      if (!options.resume && (selected || !ownsElement(sources.normal))) applyStartOffset();
       refresh(); return ready;
     },
     stop() { wanted = false; disarmGestureRetry(); pause(); upgradeTransport(); },

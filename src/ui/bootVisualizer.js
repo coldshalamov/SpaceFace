@@ -129,7 +129,7 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
   const ctl = {
     ready: media.ready,
     playbackReady: media.playbackReady,
-    start() { if (disposed) return media.ready; wanted = true; media.start(); if (media.inspect().failed) fallback(); refresh(); return media.ready; },
+    start(options) { if (disposed) return media.ready; wanted = true; media.start(options); if (media.inspect().failed) fallback(); refresh(); return media.ready; },
     stop() { wanted = false; media.stop(); art?.stop(); stopClock(); },
     // The boot film is decoration: any key/click dismisses it. Scoped to the
     // boot veil by bootEntry's listener — later loading movies reuse this owner

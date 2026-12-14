@@ -549,19 +549,19 @@ html.sf-reduce-motion .boot-ring__emblem { animation:none; }
   .boot-ring__emblem { display:none; }
 }
 
-/* -- LOADING-02 / UI-VEIL-1: a launch shows its place (design/overhaul/08_INTERFACE.md section 2) ----
-   New Game, Continue and a Swarm launch cover the load with a real picture of where the player is
-   going (the lit Foundry room, the Helios harbour), its name, one progress line and one controls card.
-   The boot film, its ring, its clock and its scrim belong to the cold boot only (the presenter sets
-   data-loading-scene for a launch, clears it for boot stages, and keeps the film paused under it). */
-#boot-overlay .boot-dest, #boot-overlay .boot-dest__line { display:none; }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-dest { display:block; position:absolute; inset:0; z-index:0; pointer-events:none; background:var(--bg); }
-#boot-overlay#boot-overlay[data-loading-scene] :is(.boot-video, .boot-canvas, .boot-meta, .boot-instrument, .boot-scrim) { display:none !important; }
+/* -- LOADING-02 / UI-VEIL-1: a launch keeps its card over the owner's film (design/overhaul/08_INTERFACE §2) ----
+   New Game, Continue and a Swarm launch cover the load with the owner's boot movie full-screen, the
+   place's name, one progress line and one controls card. The film, its scrim and the logotype are the
+   same assets the cold boot has always shown (owner, 2026-12-14: the loading video belongs on every
+   loading screen); the ring, clock and terminal canvas stay cold-boot-only. The presenter sets
+   data-loading-scene for a launch and clears it for boot stages. */
+#boot-overlay .boot-dest__line { display:none; }
+#boot-overlay#boot-overlay[data-loading-scene] :is(.boot-canvas:not(.boot-video), .boot-meta, .boot-instrument) { display:none !important; }
 /* The logotype rides every launch veil as a poster header — top-centre over the
-   place picture, clear of the destination title (bottom left) and the controls
-   card (bottom right). Fixed against the viewport because the lockup it lives in
-   is the bottom-left stack; the scene shade's top gradient keeps it legible over
-   bright art. It fades and rises in once per launch. */
+   film, clear of the destination title (bottom left) and the controls card
+   (bottom right). Fixed against the viewport because the lockup it lives in
+   is the bottom-left stack; the boot scrim's top gradient keeps it legible over
+   the picture. It fades and rises in once per launch. */
 #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark {
   display:block; position:fixed; left:50%; top:clamp(24px, 4.5vh, 48px); transform:translateX(-50%);
   width:min(56vw, 520px); z-index:2; pointer-events:none;
@@ -570,18 +570,6 @@ html.sf-reduce-motion .boot-ring__emblem { animation:none; }
   from { opacity:0; transform:translateX(-50%) translateY(10px); }
   to { opacity:1; transform:translateX(-50%) translateY(0); } }
 html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { animation:none; }
-.boot-dest__art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transform:scale(1.05); transform-origin:60% 45%;
-  transition:opacity .45s cubic-bezier(.16, 1, .3, 1); }
-.boot-dest__art.is-ready { opacity:1; animation:boot-dest-drift 48s ease-in-out infinite alternate; will-change:transform; }
-/* A cold Swarm start runs ~100 s: the picture keeps a slow push and pan the whole time (transform
-   only, so it costs the main thread nothing) and so never reads as a frozen build. */
-@keyframes boot-dest-drift { from { transform:scale(1.07) translate3d(1.2%, .6%, 0); } to { transform:scale(1.035) translate3d(-1.2%, -.6%, 0); } }
-html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none; will-change:auto; }
-.boot-dest__shade { position:absolute; inset:0;
-  background:
-    linear-gradient(0deg, rgb(5 6 9 / .94) 0%, rgb(5 6 9 / .62) 24%, rgb(5 6 9 / 0) 56%),
-    linear-gradient(90deg, rgb(5 6 9 / .6) 0%, rgb(5 6 9 / 0) 48%),
-    linear-gradient(180deg, rgb(5 6 9 / .45) 0%, rgb(5 6 9 / 0) 18%); }
 /* the name, the line, the stage sentence and the progress line: lower left */
 #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup {
   left:48px; right:auto; bottom:clamp(40px, 8vh, 72px); transform:none; z-index:2;
