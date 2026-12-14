@@ -10,6 +10,7 @@ export {
 import { consumeCeresBreakerControl, publishCeresWorkfleetActuation } from './ceresWorkfleet.js';
 import { isSwarmCoverLive } from './swarmCoverSeek.js';
 import { isPlayerSaucer } from '../data/saucer.js';
+import { SOLSTICE } from '../data/solstice.js';
 import { saucerVelocity } from '../core/flight/saucerControl.js';
 import { queueSaucerVelocity } from '../core/physicsAuthority.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
@@ -555,6 +556,11 @@ export const flightV3 = {
       const burnerTopSpeedPct = finite(entity.boost && entity.boost.topSpeedPct, 0);
       if (boosting && burnerTopSpeedPct > 0) {
         profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1) * (1 + burnerTopSpeedPct) };
+      }
+      // The lantern may stream out before the charge expires.
+      if (boosting && entity.flags?.lumenCharged
+          && finite(state && state.simTime, 0) < finite(entity.flags.lumenChargeUntil, 0)) {
+        profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1) * SOLSTICE.chargeSpeedMult };
       }
       // OVH-01c1 juggernaut_run_up — each unbroken second of boost raises the cap by 20 %
       // of base top speed, ×2 at 5 s; a broken boost drops the bonus. The counter rides a
