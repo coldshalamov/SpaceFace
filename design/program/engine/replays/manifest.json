@@ -46,7 +46,7 @@
   },
   {
    "id": "swarm-r4",
-   "ticks": 600,
+   "ticks": 1200,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -55,11 +55,12 @@
    },
    "driver": {
     "kind": "bot",
-    "persona": "gunner:ordinary"
+    "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm Foundry round 4",
+   "covers": "Swarm Foundry round 4 through the first refill after a hostile falls",
    "mustHappen": {
     "run:waveMaterialized": 4,
+    "run:waveProgress": 1,
     "combat:damage": 1,
     "entity:killed": 1,
     "run:awarded": 1
@@ -93,7 +94,7 @@
   },
   {
    "id": "boss-corsair_wing",
-   "ticks": 500,
+   "ticks": 2200,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -104,7 +105,7 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss corsair_wing (round 10)",
+   "covers": "Swarm round 10 through the fall of all five Corsair Wing raiders and the round clear",
    "mustHappen": {
     "swarm:announce": 1,
     "swarm:bossHp": 1,
@@ -350,7 +351,7 @@
   },
   {
    "id": "swarm-r12-tape",
-   "ticks": 700,
+   "ticks": 1200,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -361,11 +362,12 @@
     "kind": "bot",
     "persona": "gunner:ordinary"
    },
-   "covers": "Swarm late crowded round 12, flown by the pilot bot (the old input tape was recorded against the hall before the Foundry rebuild; it stays the perf scoreboard's fixed fixture)",
+   "covers": "Swarm round 12 through the inbound warning and the wave's reinforcement surge (the pre-rebuild tape remains the performance fixture)",
    "mustHappen": {
     "ai:encounterCommand": 1,
     "ai:encounterPhase": 1,
-    "ai:reinforcementScheduled": 1,
+    "swarm:pressureTelegraph": 1,
+    "swarm:pressureSpend": 1,
     "combat:damage": 1,
     "entity:killed": 1,
     "run:waveMaterialized": 4
