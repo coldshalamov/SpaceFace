@@ -7,7 +7,7 @@ import { CERES_WORKFLEET_CONTRACT as CERES } from '../data/ceresWorkfleet.js';
 import { ceresWorkfleetRoleForEntity } from '../data/ceresWorkfleetIdentity.js';
 // Stormshift's three machinery families and Ceres's three exact workfleet identities
 // share one presentation receipt. No other ships or wrecks opt in through a state string.
-// Receipts are process-local: a saved ready string is never visual authority.
+// The worker owns the effective proxy. The page must independently admit its authored binding.
 const FAMILIES = Object.freeze({
   latch_nine: Object.freeze(['place_latch_nine']),
   anvil_storage_saddle: Object.freeze(['foundation','intact','damaged'].map(s=>`place_stormshift_storage_saddle_${s}`)),
@@ -175,12 +175,22 @@ export function machineryHasEffectivePresentation(entity, state = effective.get(
   if (!isPhysicalMachinery(entity)) return true;
   const place = machineryPresentationPlace(entity, state);
   const receipt=effective.get(entity),body=entity.physicsBody;
+  if (!receipt && state && browserStates.has(state)) {
+    // Match the entire wire value against the local binding, including the cradle's keeper mask.
+    return !!place && entity.machineryEffectivePublic === `${place}|${selectedCradleLayout(entity, state) || ''}`
+      && entity.collides === true && physicsBodyNativeReady(entity);
+  }
   return !!place && receipt?.state === state && receipt.place === place
     && receipt.life === entity.occupantGeneration && receipt.body === body
     && receipt.proxy === body?.collisionProxyManifest && receipt.revision === body?.revision
     && receipt.layout === selectedCradleLayout(entity, state)
     && (ceresWorkfleetRoleForEntity(entity) !== 'cradle' || !!receipt.layout)
     && body !== false && entity.collides === true && physicsBodyNativeReady(entity);
+}
+export function machineryEffectivePublic(entity, state) {
+  const receipt = effective.get(entity);
+  if (!receipt || !machineryHasEffectivePresentation(entity, state)) return null;
+  return `${receipt.place}|${receipt.layout || ''}`;
 }
 export function machineryDesiredPresentationReady(entity, state = effective.get(entity)?.state) {
   if (!isPhysicalMachinery(entity)) return true;

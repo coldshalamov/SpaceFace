@@ -26,6 +26,7 @@ import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { ceresWorkfleetRoleForEntity } from '../data/ceresWorkfleetIdentity.js';
 import { readCeresCradlePublicLayout } from '../core/ceresWorkfleetLayoutAdmission.js';
 import { readCeresWorkfleetPublicActuation } from '../core/ceresWorkfleetActuation.js';
+import { isPhysicalMachinery, machineryEffectivePublic } from '../core/machineryPresentation.js';
 import { applyBudgetedLabPackage, applyPreparedCrucibleSetup, applySandboxSetup } from '../ui/sandbox/sandboxSetup.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { runNewGameSimBoot } from '../core/newGameBoot.js';
@@ -501,6 +502,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
     if (mawRadius !== VITAL_SHADOW_MISSING) set('mawPresentationRadius', mawRadius);
     const orchardPod = data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
     if (orchardPod !== VITAL_SHADOW_MISSING) set('orchardPodPublic', orchardPod);
+    if (isPhysicalMachinery(e)) set('machineryEffectivePublic', machineryEffectivePublic(e, state));
   } else if (type === 'mine') {
     set('mineArmed', false);
   }
@@ -933,6 +935,8 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
     retired.kraken = true;
   }
   if (shadow[i] !== krakenFrame) { shadow[i] = krakenFrame; changed = true; } i++;
+  v = isPhysicalMachinery(e) ? machineryEffectivePublic(e, state) : VITAL_SHADOW_MISSING;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   shadow.length = i;
   return changed;
 }
