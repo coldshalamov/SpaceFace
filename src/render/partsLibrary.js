@@ -671,6 +671,25 @@ export function collectAuthoredInstancePoolRoots(scene) {
   return roots;
 }
 
+/** In-flight package-pool promotions: a ship publishes its hull on root readiness, and each
+ * pooled part moves onto its instanced chunk when that chunk's own preparation settles. The
+ * opening capture waits these out, so no promotion swaps a direct leaf for a scene chunk
+ * between the plan's walk and its producer census. */
+export function pendingAuthoredInstancePoolPromotions(scene) {
+  const state = scene && sceneStates.get(scene);
+  if (!state) return EMPTY_ARRAY;
+  let pending = null;
+  for (const pool of state.pools.values()) {
+    for (const chunk of pool.chunks) {
+      const admission = chunk && chunk.packageAdmission;
+      if (!admission || admission.cancelled || admission.prepared || admission.activated
+          || !admission.preparation) continue;
+      (pending ||= []).push(admission.preparation);
+    }
+  }
+  return pending || EMPTY_ARRAY;
+}
+
 // A prepared pool may be detached when the context dies. Collect its roots
 // with the scene, and copy the lost context's listeners before adding any
 // environment-specific registrations. Never classify callbacks by name.

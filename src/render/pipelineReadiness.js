@@ -157,6 +157,19 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
   };
 }
 
+// A ship publishes its hull on root readiness and moves each pooled part onto its instanced
+// chunk as that chunk's own preparation lands. A move inside the capture changes the drawn leaves
+// between the plan's walk and its producer census, and the census refuses the plan, so every
+// capture starts only once the promotions in flight have landed.
+async function settleOpeningPoolPromotions(render, assertActive) {
+  for (;;) {
+    const pending = typeof render.pendingPoolPromotions === 'function' ? render.pendingPoolPromotions() : null;
+    if (!pending || pending.length === 0) return;
+    await Promise.allSettled(pending);
+    assertActive();
+  }
+}
+
 /** Admit the opening roster's actual ship boundaries before the picture is sealed. */
 export async function admitRequiredOpeningShipMeshes(cohort, { rootFor, isBound, admit, renderer, isActive = () => true }) {
   const ships = cohort.entities().filter((entity) => entity.type === 'ship' && entity.alive !== false);
@@ -479,6 +492,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       }
       assertActive();
       startPhase('capture');
+      await awaited(settleOpeningPoolPromotions(render, assertActive));
       render.openingFirstPicturePlanFailure = null;
       let plan;
       if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
@@ -747,6 +761,7 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
       throw new Error('mobile opening first-picture preparation failed');
     }
     assertActive();
+    await settleOpeningPoolPromotions(render, assertActive);
     if (strict) render.openingFirstPicturePlanFailure = null;
     let plan;
     if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {

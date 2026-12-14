@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import * as RetailTHREE from '../vendor/three.module.js';
 import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
-import { createUnreadyDrawableGuard, retireScenePipelineReadinessPrograms } from '../src/render/pipelineReadiness.js';
+import { createUnreadyDrawableGuard, prepareMobileOpeningFirstPicture, retireScenePipelineReadinessPrograms } from '../src/render/pipelineReadiness.js';
 
 import {
   derivePilotSemanticManifest,
@@ -32,6 +32,7 @@ import {
   getFlightRootTemplateCacheDiagnostics,
   invalidatePartsLibraryCaches,
   parkFoundryFlightBoundary,
+  pendingAuthoredInstancePoolPromotions,
   reconcileFoundryFlightBoundaries,
   preloadAuthoredPartLibrary,
   prepareAuthoredInstancePoolsForContextLoss,
@@ -2584,6 +2585,81 @@ test('an authored hull publishes before its pending package pool and attaches it
       'the pooled part swaps onto the linked instanced draw once armed');
     assert.equal(currentEligible.isMesh, false);
     assert.equal(incoming.userData.authoredAssetState, 'authored');
+    scene.remove(current, incoming);
+  } finally {
+    poolPreparation.resolve();
+    for (const child of [...scene.children]) scene.remove(child);
+    invalidatePartsLibraryCaches(renderer);
+    restoreRuntime();
+  }
+});
+
+test('an opening captures its plan only after every in-flight pool promotion has landed', async () => {
+  // Again reuses the cooked arena: the new cast's hulls publish on root readiness while their
+  // pooled parts are still preparing. A promotion that lands inside the capture swaps a direct
+  // leaf for a scene chunk between the plan's walk and its census, and the launch fails.
+  const renderer = {};
+  const scene = new THREE.Scene();
+  const fixture = await packageShipFixture();
+  const poolPreparation = deferred();
+  let poolTarget = null;
+  const options = {
+    releaseMode: true,
+    libraryScope: 'render-package-opening-pool-promotion-test',
+    bootstrapPlan: {},
+    loadAuthoredPart: async () => fixture.record,
+    prepareAuthoredPipelines: async (subject) => {
+      if (subject?.isInstancedMesh) {
+        poolTarget = subject;
+        await poolPreparation.promise;
+      }
+      return { skipped: false };
+    },
+    prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+  };
+  const restoreRuntime = installAuthoredAdmissionRuntime(scene, options);
+  await preloadAuthoredPartLibrary(renderer, options);
+
+  try {
+    const current = await admitPackageShip('opening-pool-current', 0, renderer, scene, options);
+    const incoming = startPackageShip('opening-pool-incoming', 40, renderer, scene, options);
+    for (let turn = 0; turn < 80 && !(poolTarget && incoming.userData.authoredAssetState === 'authored'); turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(incoming.userData.authoredAssetState, 'authored', 'the hull is published, so the ship gate passes it');
+    assert.ok(poolTarget && poolTarget.parent === null, 'its pooled part is still preparing off the scene');
+    assert.equal(pendingAuthoredInstancePoolPromotions(scene).length, 1, 'the in-flight promotion is visible');
+    const incomingEligible = authoredPackageInstance(incoming).nodes.get('eligible');
+
+    const plan = { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] };
+    const seen = [];
+    const look = () => ({ chunkDrawn: poolTarget.parent === scene, leafDirect: incomingEligible.isMesh });
+    const render = {
+      // The renderer's own port: state.render.pendingPoolPromotions.
+      pendingPoolPromotions: () => pendingAuthoredInstancePoolPromotions(scene),
+      async prepareOpeningFirstPicture() {
+        // The promotion lands a few turns into the opening, as it does on the probe's Again.
+        setTimeout(() => poolPreparation.resolve(), 0);
+        return true;
+      },
+      *captureOpeningSubmissionPlanSteps() {
+        seen.push(look());
+        yield;
+        seen.push(look());
+        return plan;
+      },
+      async drainOpeningSubmissionPlan() { return { materials: 1 }; },
+      async prepareOpeningGpuResources() { return { skipped: false, openingSubmissionPlan: plan }; },
+    };
+    const result = await prepareMobileOpeningFirstPicture(render, {
+      yieldToMain: () => new Promise((resolve) => setTimeout(resolve, 0)),
+    });
+    assert.equal(result.plan, plan);
+    assert.deepEqual(seen, [
+      { chunkDrawn: true, leafDirect: false },
+      { chunkDrawn: true, leafDirect: false },
+    ], 'the capture walks one settled draw form from its first step to its last');
+    assert.equal(pendingAuthoredInstancePoolPromotions(scene).length, 0);
     scene.remove(current, incoming);
   } finally {
     poolPreparation.resolve();

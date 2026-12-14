@@ -193,6 +193,7 @@ import {
   authoredPrewarmRequestsForEntities,
   initialWholeShipLodForBoundary,
   collectAuthoredInstancePoolRoots,
+  pendingAuthoredInstancePoolPromotions,
   collectPreparedAuthoredCompileRoots,
   disposePreparedAuthoredBoundary,
   getAuthoredInstancePoolDiagnostics,
@@ -8101,7 +8102,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'nocturne', 'headlights',
   'gpuTimers', 'diagnostics', 'resetPostTelemetrySample', 'warmPostProcess',
   'compileObjectPipelines', 'prepareAuthoredGpuResidency', 'pendingAuthoredGpuResidency',
-  'touchSubjectExactTarget', 'openingResourceContext',
+  'touchSubjectExactTarget', 'openingResourceContext', 'pendingPoolPromotions',
   'beginOpeningLoadingAdmission', 'prepareRequiredOpeningShipMeshes', 'isRequiredOpeningEntity', 'trackOpeningLoadingWork', 'resolveAuthoredReadinessRoot',
   'describeOpeningCast', 'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
   'yieldToNextPresent', 'prepareOpeningFirstPicture',
@@ -13140,6 +13141,7 @@ export const render = {
       lightSigFor: () => this._depthCollectLightSig(scene),
       stagingName: 'SF_OpeningShadowPipelineAdmission',
     }, yieldToBrowser);
+    state.render.pendingPoolPromotions = () => pendingAuthoredInstancePoolPromotions(this.scene);
     state.render.captureOpeningSubmissionPlanSteps = () => (function* () {
       // The census legs span browser yields — a world flip inside the window
       // would otherwise commit rows minted under two epochs into the new
