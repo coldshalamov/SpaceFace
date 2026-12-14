@@ -17,6 +17,7 @@ import { matchingQualityPreset, applyQualityPreset } from '../src/core/videoSett
 import {
   settingsScreen, SETTINGS_RESET_PAGES, SETTINGS_RESET_COPY, settingsPageResetPlan,
 } from '../src/ui/screens/settings.js';
+import { dispatch, installDom } from './helpers/mini-dom.mjs';
 
 const DEFAULTS = createGameState(0).settings;
 
@@ -63,9 +64,11 @@ test('every page reset lists its shipped values and never a key it must keep', (
   }
   assert.ok(!access.includes('root.locale'), 'Access reset keeps the language');
   assert.ok(access.includes('accessibility.textScale') && access.includes('root.uiScale'));
+  assert.ok(access.includes('video.screenShake'), 'Access resets the shake slider it owns');
 
   const video = keysFor('Video');
   assert.ok(!video.includes('video.motionReduce'), 'Video reset keeps the mirrored motion switch');
+  assert.ok(!video.includes('video.screenShake'), 'Video reset leaves the shake mirror alone');
   assert.ok(!video.includes('video.shadowsDefaultVersion'));
   assert.ok(!video.includes('video.vsync'), 'Video reset never writes the retired VSync key back');
 
@@ -143,17 +146,51 @@ test('Video: the picture returns to the shipped preset through the preset contra
   settingsScreen._resetPage(ctx, 'Video');
 
   for (const key of Object.keys(DEFAULTS.video)) {
-    if (key === 'motionReduce') continue;
+    if (key === 'motionReduce' || key === 'screenShake') continue;
     assert.deepEqual(settings.video[key], DEFAULTS.video[key], `video.${key} is back to the shipped value`);
   }
   assert.equal(matchingQualityPreset(settings.video), 'medium', 'the Quality mode lamp reads Balanced');
   assert.equal(settings.video.motionReduce, true, 'the motion mirror is kept');
+  assert.equal(settings.video.screenShake, 20, 'the shake mirror is kept');
   assert.equal(settings.accessibility.motionPreference, 'reduce');
   assert.ok(events.length > 0 && events.every((e) => e.section === 'video'));
   assert.ok(Object.values(count(events.map((e) => e.key))).every((n) => n === 1),
     'the preset and the residual pass never publish the same key twice');
   for (const key of ['resolution', 'fov', 'qualityPreset']) assert.ok(keysOf(events, 'video').includes(key));
   assert.deepEqual(settings.controls.bindings, { boost: ['KeyB'] });
+});
+
+test('Screen shake survives Reset this page in Video and returns to default in Access', async (t) => {
+  const dom = installDom();
+  const { ctx, state, events } = rig();
+  t.mock.method(settingsScreen, '_confirmReset', async () => true);
+  t.after(() => {
+    settingsScreen.dispose();
+    dom.restore();
+  });
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  settingsScreen.mount(root, { ...ctx, registry: { get: () => null }, helpers: {} });
+  const access = root.querySelector('#sf-settings-tab-access');
+  const reset = () => root.querySelector('[data-sf-row="reset-this-page"]').click();
+  const slider = () => root.querySelector('[data-sf-row="screen-shake"] input');
+  access.click();
+  slider().value = '25';
+  dispatch(slider(), 'change');
+  assert.equal(state.settings.video.screenShake, 25);
+
+  root.querySelector('#sf-settings-tab-video').click();
+  reset();
+  await Promise.resolve();
+  assert.equal(state.settings.video.screenShake, 25);
+  access.click();
+  assert.equal(slider().getAttribute('aria-valuetext'), '25%');
+  reset();
+  await Promise.resolve();
+  assert.equal(state.settings.video.screenShake, DEFAULTS.video.screenShake);
+  assert.equal(slider().getAttribute('aria-valuetext'), DEFAULTS.video.screenShake + '%');
+  assert.deepEqual(events.filter((e) => e.section === 'video' && e.key === 'screenShake').map((e) => e.value),
+    [25, DEFAULTS.video.screenShake]);
 });
 
 test('Gameplay: assists, autosave and cameras return; difficulty, scheme and bindings follow their own rules', () => {

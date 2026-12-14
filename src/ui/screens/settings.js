@@ -585,7 +585,7 @@ export const INTERFACE_KEY_OWNERS = (() => {
 //
 // What a reset never touches, because it is not that page's preference to give back:
 //  - Audio: the default-mute migration stamp.
-//  - Video: motionReduce (the mirror of the motion choice made under Access), the shadows
+//  - Video: motionReduce and screenShake (both mirrors of Access settings), the shadows
 //    migration stamp, and the retired vsync key (the loop is display-paced either way; an old
 //    profile's stored value is ignored, never written back). The Video picture goes back through
 //    applyQualityPreset, not key by key, so the pinned keys stay consistent and the lamp lights.
@@ -595,7 +595,7 @@ export const INTERFACE_KEY_OWNERS = (() => {
 //    and the language.
 const RESET_SKIP = Object.freeze({
   audio: Object.freeze(['defaultMuteVersion']),
-  video: Object.freeze(['motionReduce', 'shadowsDefaultVersion', 'vsync']),
+  video: Object.freeze(['motionReduce', 'screenShake', 'shadowsDefaultVersion', 'vsync']),
   gameplay: Object.freeze(['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']),
   accessibility: Object.freeze(['motionPreference', 'motionAsked', 'motionPrompted', 'motionDefaultVersion']),
 });
@@ -616,7 +616,7 @@ const RESET_PAGES = Object.freeze({
   Video: Object.freeze({ sections: ['video'], preset: true }),
   Gameplay: Object.freeze({ sections: ['gameplay'], extras: [['controls', 'flightMode']] }),
   Capture: Object.freeze({ sections: ['capture'] }),
-  Access: Object.freeze({ sections: ['accessibility'], extras: [[null, 'uiScale']] }),
+  Access: Object.freeze({ sections: ['accessibility'], extras: [[null, 'uiScale'], ['video', 'screenShake']] }),
 });
 export const SETTINGS_RESET_PAGES = Object.freeze(Object.keys(RESET_PAGES));
 
