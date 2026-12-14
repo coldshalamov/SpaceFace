@@ -2034,6 +2034,8 @@ export const traffic = {
     this._unsubs.push(this.bus.on('combat:fire', (p) => this._onCombatFire(p || {})));
     this._unsubs.push(this.bus.on('law:incidentOpened', (p) => this._onLawIncidentOpened(p || {})));
     this._unsubs.push(this.bus.on('save:restoring', () => {
+      this._trafficRadioNextAt = Object.create(null);
+      this._trafficRadioSeq = 0;
       captureCeresWorkfleetHardware(this);clearCeresWorkfleetControls(this.state);
       invalidateMachineryPresentation(this.state);
       // Invalidate before the save owner starts destructive restore. Old synchronous owner stacks

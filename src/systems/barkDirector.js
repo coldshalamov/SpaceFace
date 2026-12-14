@@ -813,13 +813,25 @@ export const barkDirector = {
     this._onStuntTrick = payload => { this.noteBarkWake(); this._speakStunt(payload || {}); };
     this._onStuntSurface = payload => this._stuntSurface(payload || {});
     this._onStuntLoad = () => {
-      const record=stuntRecognitionRecord(ensureState(this.state));
+      const own = ensureState(this.state);
+      const record = stuntRecognitionRecord(own);
       for(const pending of record.pending)if(pending.status==='submitted')pending.status='queued';
       record.safeSince=null;this._voiceBusyUntil=0;this._stuntDangerUntil=0;
       if (this._bodyNearMisses) this._bodyNearMisses.clear();
       // A restored clock can rewind: the radio's ten-minute line memory is session memory, not
       // a save fact, so it starts clean rather than muting lines whose stamp is in the future.
       clearRadioMemory(this.state);
+      // Keep real pauses on Continue. Only a rewind can put a deadline more than
+      // its full cooldown ahead of the restored clock.
+      const now = Number(this.state?.simTime) || 0;
+      if (own.postCombatSilenceUntil > now + POST_COMBAT_SILENCE_S) own.postCombatSilenceUntil = 0;
+      for (const sectorId of Object.keys(own.ambientBySector)) {
+        const ambient = ambientRecord(own, sectorId);
+        if (ambient.nextAt > now + AMBIENT_MAX_GAP_S) ambient.nextAt = 0;
+        if (ambient.scanNextAt > now + SCAN_AMBIENT_GAP_S) ambient.scanNextAt = 0;
+      }
+      const hull = hullRecognitionRecord(own);
+      if (hull.nextAt > now + HULL_RECOGNITION_GAP_S) hull.nextAt = 0;
     };
     this._onStuntLoad();
     this._onStuntDamage = payload => { if ((payload.targetId ?? payload.victimId) === this.state?.playerId) this._stuntDangerUntil = (this.state.tick || 0) + 72; };

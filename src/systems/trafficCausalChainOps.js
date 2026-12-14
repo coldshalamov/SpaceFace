@@ -3237,6 +3237,8 @@ export const trafficCausalChainOps = {
 
   newGame() {
     this._nextDepotDispatchAt = 0;
+    this._trafficRadioNextAt = Object.create(null);
+    this._trafficRadioSeq = 0;
     this._depotWatchRequested = new Set();
     this._releaseCeresMinerHaulerHandoffControls(
       this.state && this.state.traffic && this.state.traffic.ceresMinerHaulerHandoff,

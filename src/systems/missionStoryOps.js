@@ -62,6 +62,8 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { localizeText } from '../localization/sourceText.js';
 
 const CONTRACT_47A_SKIM_MASS_T = 12.4;
+const INTERLUDE_SCAN_S = 4;
+const INTERLUDE_RETRY_S = 45;
 
 // W-BOOKS-3-4 (§34.7 Books 3–4): VARIANCE ADJUSTMENT's Hawser seam reads honest — three
 // strain spikes hold, the fourth lets go. The counter runs on the live tether:strain
@@ -2121,9 +2123,9 @@ export const missionStoryOps = {
     const story = state && state.story;
     if (!story || !Array.isArray(CAMPAIGN_INTERLUDES)) return false;
     const now = state.simTime || 0;
-    this._interludeScanAt = this._interludeScanAt || 0;
-    if (now < this._interludeScanAt) return false;
-    this._interludeScanAt = now + 4;
+    // A deadline beyond its full window belongs to the clock before a rewind.
+    if (now < this._interludeScanAt && this._interludeScanAt - now <= INTERLUDE_SCAN_S) return false;
+    this._interludeScanAt = now + INTERLUDE_SCAN_S;
     const director = this.registry && this.registry.get && this.registry.get('encounterDirector');
     if (!director || typeof director.requestAuthoredEncounter !== 'function') return false;
     // The quiet stage holds one interlude at a time — but lane violence never blocks a
@@ -2155,7 +2157,7 @@ export const missionStoryOps = {
       }
       if (!anchor) anchor = { x: player.pos.x + def.anchorOffset.x, z: player.pos.z + def.anchorOffset.z };
       const requestAt = this._interludeRetryAt[def.id] || 0;
-      if (now < requestAt) continue;
+      if (now < requestAt && requestAt - now <= INTERLUDE_RETRY_S) continue;
       const res = director.requestAuthoredEncounter({
         shapeId: def.shapeId,
         encounterId: `${CAMPAIGN_INTERLUDE_ENCOUNTER_PREFIX}${def.id}`,
@@ -2167,7 +2169,7 @@ export const missionStoryOps = {
         data: { interlude: def.id, citation: def.citation },
       });
       if (!res || !res.ok) {
-        this._interludeRetryAt[def.id] = now + 45;
+        this._interludeRetryAt[def.id] = now + INTERLUDE_RETRY_S;
         continue;
       }
       if (res.reused !== true) {
@@ -3217,6 +3219,8 @@ export const missionStoryOps = {
     this._navRefreshT = 0;
     this._lastWaypointRouteKey = null;
     this._lastWaypointRouteAt = 0;
+    this._interludeScanAt = 0;
+    this._interludeRetryAt = {};
     // Session latch — the dock:undocked clear never runs across a quit-while-docked New Game.
     this._lastDockedStation = null;
     if (!campaign || racingSession) return;
