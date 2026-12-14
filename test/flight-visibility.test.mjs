@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createPresentationJournal } from '../src/core/presentationJournal.js';
+import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
@@ -75,6 +77,37 @@ test('a fast approach builds, compiles and uploads a prop before its first visib
   assert.ok(work.includes(mesh) && work.includes(texture) && work.includes(geometry));
   player.pos.x = 790;
   assert.equal(geometryGpuResident(geometry), true);
+});
+
+test('a published wreck gets its first boundary before the pose query without draining the ambient queue', () => {
+  const { owner, state, body } = flight();
+  body.type = 'wreck';
+  body.pos.x = 10;
+  const approach = { ...body, id: 3, type: 'payload', pos: { x: 800, z: 0 }, occupantGeneration: 4 };
+  state.entities.set(approach.id, approach);
+  state.entityList.push(approach);
+  const world = owner._presentationWorld = createPresentationWorld();
+  const journal = createPresentationJournal(64);
+  const publisher = createPresentationPublisher(world, state, { journal });
+  const built = [];
+  owner.vf = { build(entity) {
+    built.push(entity.id);
+    return new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  } };
+  owner._drainMeshBuildQueue = render._drainMeshBuildQueue;
+  owner._meshBuildQueue.push(99);
+  owner._meshBuildQueuedIds.add(99);
+  journal.recordSpawn(1, approach);
+  journal.recordSpawn(1, body);
+  publisher.consume(null, { atomic: true });
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.deepEqual(built, [body.id]);
+  assert.equal(body.mesh?.parent, owner.scene);
+  assert.equal(world.meshRefs[world.getSlotForEntityId(body.id)], body.mesh);
+  assert.equal(owner._meshBuildQueueHead, 0);
+  assert.equal(owner._meshBuildQueuedIds.has(approach.id), true);
+  render._drainMeshBuildQueue.call(owner, Infinity);
+  assert.deepEqual(built, [body.id, approach.id], 'the retry queue does not rebuild the mounted body');
 });
 
 test('both poll paths retain an on-screen body and a brief reversal restarts the eviction grace period', () => {

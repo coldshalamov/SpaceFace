@@ -22904,6 +22904,7 @@ export const render = {
     const world = this._presentationWorld;
     const pending = world?.pendingMeshBindings;
     if (!pending?.size) return false;
+    let arrivals, scan;
     const start = performance.now();
     let visited = 0;
     for (const slot of pending) {
@@ -22923,9 +22924,18 @@ export const render = {
       try {
         if (mesh) {
           if (!retainsPacketActorBinding(this, world, slot, entity, mesh)) this._bindPresentationMesh(entity, mesh);
-        } else if (entity.type === 'ship' && this.state.mode === 'flight'
-            && entity.occupantGeneration != null && entity.occupantGeneration === generation) {
-          if (!this._tryMountPreparedFlightStock(entity)) this._admitSpawnedBody(entity);
+        } else if (this.state.mode === 'flight' && entity.occupantGeneration != null
+            && entity.occupantGeneration === generation && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) {
+          if (entity.type === 'ship' && this._tryMountPreparedFlightStock(entity)) continue;
+          if (entity.type === 'ship') this._admitSpawnedBody(entity);
+          if (!this.vf || !entity.pos || entityRidesConcealed(entity, this.state)
+              || !Number.isFinite(getLoadSession(this.state).paint.firstPlayableFrameAt)) continue;
+          scan ??= makeHoldExemptScanContext(this.state);
+          const onGlass = entityIsOnReadableGlassScan(entity, this.state, scan);
+          if (!onGlass && !inFlightLead(entity, this.state, scan)) continue;
+          // Keep the ordinary queue as the retry owner if this picture's slice expires.
+          enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
+          if (onGlass && (arrivals?.length || 0) < RUNTIME_MESH_BUILD_BUDGET) (arrivals ??= []).push(id);
         }
       } catch (error) {
         // Isolate a bad body. The residency owner can restore it without
@@ -22935,6 +22945,12 @@ export const render = {
         laneWarn(this.state, 'presentationRebind', '[render] presentation bind failed', id, error);
       }
     }
+    // A new wreck or released cargo may already fill the view. Build its usual
+    // drawable boundary before the pose query, using the same timed admission
+    // slice as the opening picture. Never drain unrelated work on this path.
+    if (arrivals) this._drainMeshBuildQueue(RUNTIME_MESH_BUILD_BUDGET, {
+      openingQueue: arrivals, skipSweptDiscovery: true,
+    });
     return pending.size !== 0;
   },
 
@@ -23900,12 +23916,12 @@ export const render = {
     return built;
   },
 
-  _drainMeshBuildQueue(buildBudget) {
+  _drainMeshBuildQueue(buildBudget, options) {
     // A bare/fixture owner can carry this driver without the Steps twin — the
     // twin body only touches this.* state, so run it off the module literal.
     const steps = typeof this._drainMeshBuildQueueSteps === 'function'
       ? this._drainMeshBuildQueueSteps : render._drainMeshBuildQueueSteps;
-    const iterator = steps.call(this, buildBudget);
+    const iterator = steps.call(this, buildBudget, options);
     this._drainBuildSeen = 0;
     try {
       let step = iterator.next();
@@ -24199,7 +24215,7 @@ export const render = {
         // work buried behind a skip prefix otherwise waits ~prefix-length calls.
         // Hoist it once per drain — ordering only; later calls still bound the
         // builds through this same slice check.
-        if (!hoistedDeadlineBuilds
+        if (!openingQueue && !hoistedDeadlineBuilds
             && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) {
           hoistedDeadlineBuilds = true;
           yield* driveHoist(this);
