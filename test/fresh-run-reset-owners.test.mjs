@@ -4,7 +4,12 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
-import { VESTA_DERELICT_SALVAGE_SOURCE } from '../src/data/sectorZones.js';
+import { resetRunState } from '../src/core/newGameBoot.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
+import { FLAVOR_PACKS } from '../src/data/flavor/index.generated.js';
+import { addEnvironmentHeat } from '../src/systems/environmentMaterials.js';
+import { zonesForSector, VESTA_DERELICT_SALVAGE_SOURCE } from '../src/data/sectorZones.js';
 import { lawSecurity as lawSecurityProto } from '../src/systems/lawSecurity.js';
 import { npcJobsRuntime as npcJobsRuntimeProto } from '../src/systems/npcJobsRuntime.js';
 import { salvage as salvageProto } from '../src/systems/salvage.js';
@@ -122,4 +127,124 @@ test('canonical New Game resets the retained bounty schedule and outcome ledger 
   state.mode = 'flight'; state.simTime = 0;
   system.update(1 / 60, state);
   assert.equal(state.bountyHunt.nextStageAt, QUARRY_TUNING.firstStageDelayS);
+});
+
+test('retained production owners discard the previous campaign before the opening sector', t => {
+  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 4242 });
+  t.after(() => runtime.dispose());
+  const { state } = runtime;
+  const registry = { get: id => runtime.getSystem(id) };
+  const sectorId = 'sector_helios_prime';
+  const zoneId = zonesForSector(sectorId)[0].id;
+  const stationId = 'station_helios';
+  state.world.currentSectorId = sectorId;
+  state.mode = 'flight';
+  state.run.kind = 'adventure';
+
+  // Each row leaves a real receipt or pending operation on the retained instance.
+  const cases = [
+    ['mail', owner => {
+      owner._witness('dock:docked', { stationId });
+      owner.update(1, state);
+      owner.update(0.5, state);
+      assert.ok(state.mail.delivered.length && state.mail.events.length);
+    }, owner => {
+      assert.deepEqual(state.mail.delivered, []);
+      assert.deepEqual(state.mail.events, []);
+      assert.equal(owner._accumS, 0);
+    }],
+    ['worldClock', owner => {
+      state.simTime = 0;
+      owner.update(1, state);
+      assert.ok(state.calendar.emitted.some(key => key.startsWith('festival:')));
+      assert.ok(owner._heliosWatchId);
+    }, owner => {
+      assert.deepEqual(state.calendar.emitted, []);
+      assert.equal(owner._heliosWatchId, null);
+    }],
+    ['recoveryEncounter', owner => {
+      const wreck = { id: 'old-wreck', sectorId, pos: { x: 10, z: 10 } };
+      owner._hailForRope(wreck, wreck, { pos: { x: 0, z: 0 } });
+      assert.ok(owner._ropeHailed.has(wreck.id));
+      owner._complete(wreck, 'rescue', {});
+      assert.ok(state.recoveryEncounters.outcomes['old-wreck']);
+    }, owner => {
+      assert.deepEqual(state.recoveryEncounters.records, {});
+      assert.deepEqual(state.recoveryEncounters.outcomes, {});
+      assert.deepEqual(state.recoveryEncounters.receipts, []);
+      assert.equal(state.recoveryEncounters.activeId, null);
+      assert.equal(owner._ropeHailed.size, 0);
+    }],
+    ['pirateParley', owner => {
+      owner._bribed({ squadId: 'toll', factionId: 'faction_reach', said: [], bribeUnits: 2 });
+      assert.equal(state.pirateParley.crews.faction_reach.paid, 1);
+    }, () => assert.deepEqual(state.pirateParley, { crews: {}, squads: {} })],
+    ['pirateDisengage', owner => {
+      runtime.spawn({ type: 'ship', team: 1, hull: 20, hullMax: 100,
+        data: { ai: { archetype: 'pirate', squadId: 'toll' } } });
+      owner.update(1, state);
+      state.simTime += 2;
+      owner.update(1, state);
+      assert.equal(state.pirateDisengage.squads.toll.disengaged, true);
+    }, () => assert.deepEqual(state.pirateDisengage, { baselines: {}, squads: {} })],
+    ['stationServices', owner => {
+      state.ui.docked = true;
+      state.ui.dockedStationId = stationId;
+      assert.ok(owner.enqueuePlayerJob({ stationId, type: 'repair', units: 10, meta: { cost: 9 } }));
+      state.ui.docked = false;
+      state.ui.dockedStationId = null;
+    }, () => {
+      assert.equal(state.stationServices.player, null);
+      assert.equal(state.stationServices.seq, 0);
+    }],
+    ['stationContacts', owner => {
+      owner._noteDeed({ sectorId, encounterId: 'convoy', outcome: 'defended' });
+      assert.ok(state.stationLife.deeds[sectorId]);
+      assert.ok(state.stationLife.rescueNotices[sectorId]);
+    }, () => assert.deepEqual(state.stationLife, { traffic: [], rescueNotices: {}, deeds: {} })],
+    ['ambushSignatures', owner => {
+      state.encounterDirector.pending = [{ sectorId, zoneId, encounterId: 'trap', kind: 'ambush_snare' }];
+      owner.update(1, state);
+      owner._onScanPulse({ pos: state.ambushSignatures.tells['ambushTell:trap'].pos });
+      assert.equal(state.ambushSignatures.lastScan.encounterId, 'trap');
+    }, () => {
+      assert.deepEqual(state.ambushSignatures.tells, {});
+      assert.equal(state.ambushSignatures.lastScan, null);
+    }],
+    ['pirateRumor', owner => {
+      owner._onEncounterResolved({ sectorId, zoneId, shape: 'named_hunter', outcome: 'defeated' });
+      assert.ok(Object.values(state.pirateRumor.zones)[0].routeFeedbackUntil > state.simTime);
+    }, () => assert.deepEqual(state.pirateRumor.zones, {})],
+    ['v2FlavorRuntime', owner => {
+      owner.helpers = { ...owner.helpers, voice: { say: () => true } };
+      owner._presentLandmark(FLAVOR_PACKS.landmark_lore.entries[0], {});
+      assert.equal(state.v2Flavor.presentedReceipts.length, 1);
+    }, () => {
+      assert.deepEqual(state.v2Flavor.presentedReceipts, []);
+      assert.deepEqual(state.v2Flavor.roamingByEncounter, {});
+    }],
+    ['environmentMaterials', () => {
+      const rock = runtime.spawn({ type: 'asteroid', data: { material: 'crystal' } });
+      addEnvironmentHeat(state, rock, 60);
+      assert.equal(state.materialReactions[0].id, rock.id);
+    }, () => {
+      assert.deepEqual(state.materialReactions, []);
+      assert.deepEqual(state.materialBlasts, []);
+    }],
+  ];
+
+  for (const [id, prepare] of cases) {
+    state.simTime = 900;
+    const owner = registry.get(id);
+    assert.ok(owner, id);
+    prepare(owner);
+  }
+  resetRunState(state, { seed: 4243 });
+  const reset = new Set();
+  assert.equal(resetFreshRunSystems(registry, { afterEach(id) { reset.add(id); } }), true);
+  for (const id of PRODUCTION_INIT_ORDER) {
+    if (typeof registry.get(id)?.newGame !== 'function' || id === 'ships' || id === 'aftermathWrecks') continue;
+    assert.ok(reset.has(id), `${id} was left out of the retained runtime reset`);
+  }
+  for (const [id, , check] of cases) check(registry.get(id));
 });

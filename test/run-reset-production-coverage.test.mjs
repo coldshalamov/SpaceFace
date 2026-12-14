@@ -1,15 +1,11 @@
-// Bounded production reset contract: run/Swarm owners plus the world/encounter
-// dependencies exercised by retained Retry. This is deliberately not a blanket
-// reset of every system, presentation cache, or intentionally persistent session ledger.
+// Check the scheduled reset pass as well as the independent lifecycle events.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FRESH_RUN_SYSTEMS } from '../src/core/runReset.js';
+import { resetFreshRunSystems } from '../src/core/runReset.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { SYSTEM_CAPABILITIES } from '../src/runtime/authoritativeSystemManifest.js';
+import { PRODUCTION_INIT_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 
-const RELATED = new Set(['terrainAnchors', 'travelLanes', 'bountyHunt', 'aftermathWrecks',
-  'fields', 'environmentalMachinery', 'encounterDirector', 'ships']);
 const EVENT_OWNED = Object.freeze({
   survivalAnnounce: { event: 'run:started', method: '_reset', reason: 'Per-run announcement state resets on the accepted run start; boss-defeat deduplication intentionally remains session-scoped.' },
   survivalRun: { event: 'run:started', method: '_resetMachine', reason: 'The accepted run start owns phase-clock and launch setup.' },
@@ -51,41 +47,28 @@ test('production swarmJuice resets through both retained run-boundary subscripti
     runtime.dispose();
   }
 });
-const MAIN_OWNED = Object.freeze({
-  ships: 'main.startNewGame explicitly calls ships.newGame after canonical state/system reset and before applying the starter and building the player.',
-});
 
-function relevant(id) {
-  return (/^(run|survival|swarm)/.test(id) || RELATED.has(id))
-    && SYSTEM_CAPABILITIES[id]?.capability !== 'hud';
-}
-
-test('relevant production newGame owners require canonical registration or an explicit lifecycle exception', () => {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true });
-  assert.equal(new Set(FRESH_RUN_SYSTEMS).size, FRESH_RUN_SYSTEMS.length,
-    'canonical reset must not invoke the same owner twice');
-  for (const id of FRESH_RUN_SYSTEMS) {
-    assert.equal(typeof table.get(id)?.newGame, 'function',
-      `${id} canonical registration must resolve to a real production newGame method`);
+test('New Game calls each scheduled production reset once, except the two separate boot steps', () => {
+  const table = getNodeSystemFactoryTable();
+  const called = [];
+  // Feed the actual factory table through the same registry seam as the worker. Browser-only
+  // adapters can also be checked here without initializing a DOM or mutating singleton owners.
+  resetFreshRunSystems({ get(id) {
+    const owner = table.get(id);
+    if (typeof owner?.newGame === 'function') return { newGame() { called.push(id); } };
+    return null;
+  } });
+  assert.equal(new Set(called).size, called.length, 'a factory alias must never reset an owner twice');
+  for (const id of PRODUCTION_INIT_ORDER) {
+    if (typeof table.get(id)?.newGame !== 'function') continue;
+    assert.equal(called.includes(id), id !== 'ships' && id !== 'aftermathWrecks', id);
   }
-  const seen = new Set();
-  for (const [id, system] of table) {
-    if (!relevant(id) || typeof system?.newGame !== 'function') continue;
-    seen.add(id);
-    const canonical = FRESH_RUN_SYSTEMS.includes(id);
-    const exception = EVENT_OWNED[id] || MAIN_OWNED[id];
-    assert.ok(canonical || exception, `${id}.newGame has no declared fresh-run owner`);
-    assert.ok(!(canonical && exception), `${id} must not silently gain a second reset owner`);
-  }
-  for (const id of [...RELATED, 'runSession', 'survivalWave', 'survivalArena']) {
-    assert.ok(seen.has(id), `${id} must remain represented by the production factory table`);
-  }
-  for (const id of [...Object.keys(EVENT_OWNED), ...Object.keys(MAIN_OWNED)]) {
-    assert.ok(seen.has(id), `${id} exception must not become an unverified stale allowlist entry`);
+  for (const id of [...Object.keys(EVENT_OWNED), 'ships']) {
+    assert.equal(typeof table.get(id)?.newGame, 'function', id);
   }
 });
 
-test('declared event-owned reset exceptions are actually wired on the retained production runtime', () => {
+test('run and game boundary events are actually wired on the retained production runtime', () => {
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 4242 });
   try {
     const seen = new Map();
