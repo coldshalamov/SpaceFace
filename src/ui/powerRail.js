@@ -445,11 +445,12 @@ function activePlayerFieldKind(fields, kind) {
   return false;
 }
 
+// The one writer of the Plow load is the sim (`systems/plow.js` ensurePlow/tickPlow): `held` is
+// the array of rocks the wedge is carrying, and the presentation projection publishes that same
+// array. The count is its length; there is no separate numeric key.
 function readPlowRockCount(fields) {
-  if (!fields || typeof fields !== 'object') return 0;
-  const raw = fields.plowRockCount ?? fields.plowHeldCount ?? fields.coneHeldCount ?? fields.coneRocks;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  const held = fields && typeof fields === 'object' ? fields.plow?.held : null;
+  return Array.isArray(held) ? held.length : 0;
 }
 
 export function readRailModel(state, nowS) {
@@ -657,7 +658,7 @@ function dryFittedBomb(cells) {
   return null;
 }
 
-// PLOW reads the sustained bow wedge state (and held rock count when published by the sim).
+// PLOW reads the sustained bow wedge state and the load the sim is actually holding.
 function rigSlotState(state) {
   const fields = state && state.fields;
   const plowRunning = !!(fields && (fields.coneActive || activePlayerFieldKind(fields, 'cone')));

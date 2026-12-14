@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { FLIGHT_POWER_COPY, readRailModel } from '../src/ui/powerRail.js';
+import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
+import { fields } from '../src/systems/fields.js';
 import {
   consumePowerCaption,
   createCooldownTracker,
@@ -63,15 +65,42 @@ test('HUD-POWER-BAR: six tiles share one plain-word grammar with no forbidden ja
   assert.equal(ord['4'].count, 4, 'Bomb carries numeric stock count for ×4 badge');
 });
 
-test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded Plow live on the tiles', () => {
+test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded Plow live on the tiles', { timeout: 180_000 }, async () => {
   const bindings = { pull: ['Digit1'], shove: ['Digit2'], pin: ['Digit3'], bomb: ['Digit4'], rig: ['Digit5'], tether: ['KeyF'] };
+
+  // Loaded Plow: the tile must count the rocks the REAL Plow is holding. Switch the Plow on
+  // through the fields system and fly through a seeded rock field (setup from
+  // test/plow-capture.test.mjs); writing a held array or a count by hand proves nothing.
+  const host = await bootRealPath({
+    seed: 4242,
+    systems: ['actions', 'flightV3', 'collisionConsequences', fields, 'physics'],
+    hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, isPlayer: true }],
+  });
+  try {
+    const st = host.state;
+    let s = 4242;
+    const rnd = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
+    for (let i = 0; i < 40; i++) {
+      host.spawnObstacle({ pos: { x: 160 + rnd() * 700, z: (rnd() - 0.5) * 260 }, radius: 9 + rnd() * 9, mass: 20 + rnd() * 60, dynamic: true });
+    }
+    host.step(2);
+    st.input.actions.toggleClearingCone = true;
+    host.step(240, { before: () => writeRealPathInput(st, { moveZ: 1 }) });
+    const plowHeld = st.fields?.plow?.held?.length || 0;
+    assert.ok(plowHeld > 0, `the real Plow gathered rocks (held ${plowHeld})`);
+    const loaded = readOrdnanceModel(st, createCooldownTracker(), bindings);
+    assert.equal(loaded['5'].label, 'Launch', 'Loaded Plow reads Launch');
+    assert.equal(loaded['5'].plowCount, plowHeld, 'Loaded Plow carries the rocks the sim is holding');
+    assert.equal(loaded['5'].running, true, 'Active Plow carries active ring');
+  } finally {
+    host.dispose();
+  }
+
   const state = baseState({
     simTime: 100,
     fields: {
       active: [{ kind: 'well', tag: 'player', expireAt: 105 }],
       cooldowns: { repulsor: 104.2 },
-      coneActive: true,
-      plowRockCount: 3,
     },
     massSeed: { phase: 'active', expireAt: 112 },
     player: {
@@ -89,9 +118,6 @@ test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded 
   assert.equal(ord['4'].label, 'Detonate', 'Armed charge flips Bomb tile label to Detonate');
   assert.equal(ord['4'].detonate, true, 'Armed charge sets pulsing detonate state');
   assert.equal(ord['4'].count, 4, 'Armed charge keeps stock count visible');
-  assert.equal(ord['5'].label, 'Launch', 'Loaded Plow reads Launch');
-  assert.equal(ord['5'].plowCount, 3, 'Loaded Plow carries rock count');
-  assert.equal(ord['5'].running, true, 'Active Plow carries active ring');
   assert.equal(ord['6'].running, true, 'Active Line carries active ring');
 });
 
