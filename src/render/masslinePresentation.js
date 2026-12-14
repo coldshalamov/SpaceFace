@@ -5,6 +5,7 @@
 
 import { INACTIVE_TUMBLE_VFX_PLAN } from './inactiveVfxPlan.js';
 import { worldNowFor } from './worldFrame.js';
+import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
 
 import { TUMBLE_STATUS_ID, tumbleAxis } from '../combat/tumbleStatus.js';
 export { TUMBLE_STATUS_ID };
@@ -868,14 +869,28 @@ export function resolveMasslineWhipGlow(tether = null) {
 // ---------------------------------------------------------------------------
 export const MASSLINE_LINE_COLOR = Object.freeze({ r: 0.49, g: 0.89, b: 1.0 });
 
+export const MASSLINE_CABLE_BLUE = 0x39d0ff;
+export const MASSLINE_CABLE_RED = 0xff3030;
+
+// Only the rated load can turn a line red. The committed pose omits the HUD's
+// tensionEstimate, so pair it with the same hold if the attachment isn't present.
+// tether.load includes capture and swing glow, and strain misses stored recoil.
+export function resolveMasslineCableRedMix(tether, attachment, mirror) {
+  const ratio = attachment?.state === 'active' && attachment.targetId === tether.targetId
+    ? attachment.loadRatio : undefined;
+  const estimate = mirror?.active && mirror.attachmentId === tether.attachmentId
+    && mirror.targetId === tether.targetId ? mirror.tensionEstimate : 0;
+  const t = clamp01((finite(ratio, finite(estimate)) - LINE_ENVELOPE.warnRatio)
+    / (1 - LINE_ENVELOPE.warnRatio));
+  return t * t * (3 - 2 * t);
+}
+
 // ---------------------------------------------------------------------------
 // Cable surface profile (VFX_TECHNIQUE_STANDARD §3 "Loaded Massline").
 //
 // The pure tension -> SHAPE mapping for the drawn line. Everything here is a geometric channel:
 // how finely the curve is sampled, how thick each cross-section is, and how the load ferrules are
-// cut. Colour is resolved elsewhere (resolveForceNeonScale + the ribbon shader) and is deliberately
-// NOT the only load read — width, ferrule profile and curve sampling all move with load on their
-// own, so the line still reads loaded in greyscale.
+// cut. The curve and ferrules still show a pull in greyscale.
 //
 // No Three, no clock, no GameState. src/render/masslineCableSurface.js turns these numbers into
 // resident buffers; vfx.js owns the live endpoints and feeds them in.
@@ -904,13 +919,10 @@ export const MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX = 2.5;
 /**
  * Fraction of the ribbon strip's projected width that reads as the visible core.
  *
- * The ribbon shader concentrates the hot filament into the middle of the strip (pow 3..18
- * cross-section: broad at slack, needle-thin under load), and the 60-degree deck tilt
- * foreshortens a depth-running ribbon by sin(60) = 0.866, so ~35% of the strip's projected width
- * is the readable core in the worst orientation. Using the conservative fraction makes the floor
- * over-deliver slightly at slack, where the core is broader, and never under-deliver.
+ * The coloured ribbon uses the shader's soft cross-section throughout the pull.
+ * Its slack half-maximum is about 40% of the strip. The edges fall away under load.
  */
-export const MASSLINE_CABLE_CORE_SCREEN_FRACTION = 0.35;
+export const MASSLINE_CABLE_CORE_SCREEN_FRACTION = 0.4;
 
 /**
  * Visible core pixels for a ribbon of `halfWidth` world units at `worldPerPixel` world units per
@@ -925,10 +937,7 @@ export function masslineCableScreenWidthPx(halfWidth, worldPerPixel) {
 
 /**
  * Width multiplier that raises the ribbon's visible core to MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX at
- * the current camera. The gate is the visible core, not the full strip: the shader's white-hot
- * filament is what the player reads, so the strip must be widened until that filament clears the
- * floor. Returns exactly 1 for an unknown view or when the authored widths already clear it, so the
- * floor never shrinks the rope.
+ * the current camera. Returns 1 for an unknown view or a strip already above the floor.
  */
 export function resolveMasslineScreenWidthScale(profile, view = {}) {
   const worldPerPixel = view ? view.worldPerPixel : 0;
@@ -967,7 +976,7 @@ const CABLE_COLLAR_LENGTH_REFERENCE = 24 * 3.2;
  * Inputs are all already-resolved presentation truth from the live cable:
  *   chord            world-unit distance between the two RENDERED attachment points
  *   load / taut      the presentation load read (tether.load, phase-floored) and its taut gate
- *   whip / reel      the latch/snap recoil envelope and the winch read, both 0..1
+ *   whip             the latch/snap recoil envelope, 0..1
  *   bowMagnitude     peak lateral slack bow, world units (already signed-away)
  *   whipAmplitude    peak lateral whip displacement, world units
  *   shiverAmplitude  peak lateral load shiver, world units
@@ -980,7 +989,6 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
   const load = clamp01(finite(input.load, 0));
   const taut = input.taut === true;
   const whip = clamp01(finite(input.whip, 0));
-  const reel = clamp01(finite(input.reel, 0));
   const parting = input.parting === true;
   const collarCount = Math.max(1, Math.trunc(finite(input.collarCount, 10)));
   const bow = Math.abs(finite(input.bowMagnitude, 0));
@@ -1009,16 +1017,10 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
     Math.min(capacity, Math.max(sagittaNeed, waveNeed)),
   );
 
-  // Cross-section. The authored relation is unchanged: a taut line reads THINNER than a slack one,
-  // and load swells both draws so a heavy pull is legible in silhouette alone. The load terms are
-  // sized for the shipping chase camera (~144 WU, 50° vFOV, 60° tilt ≈ 6.4 px per in-plane world
-  // unit at 1600×1000): the ribbon shader's pow 9–18 cross-section concentrates the core into its
-  // middle ~15%, and at the old 0.08 load term that filament stayed under a pixel wide at FULL
-  // strain — the hairline the 2026-10-21 tape measured at play distance (frames 0042/0379). At
-  // load 1 the core filament now spans ≈2 px and the sheath ≈22 px (before the line-class width
-  // multiplier), while a quiet line keeps exactly the widths it always had.
-  const coreHalfWidth = (taut ? 0.26 : 0.34) + load * 0.80 + whip * 0.08;
-  const sheathHalfWidth = 0.62 + 1.10 * load + whip * 0.45 + reel * 0.30;
+  // Let the 2.5 px floor set the width at chase distance, even under load. At
+  // close range preserve a little tightening and recoil. Keep the glow tucked in.
+  const coreHalfWidth = (taut ? 0.12 : 0.14) + load * 0.03 + whip * 0.015;
+  const sheathHalfWidth = coreHalfWidth * 1.25;
 
   // Load ferrules. Length is deliberately keyed off the CHORD against a fixed reference, never off
   // the live span count — otherwise adaptive tessellation would silently resize the hardware.
@@ -1044,7 +1046,7 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
   // which is exactly where the energy is supposed to go.
   const release = parting ? clamp01(whip) : 0;
   const grip = 1 - release;
-  const collarCrownHalfWidth = coreHalfWidth * 1.34 + 0.08 + load * 0.30;
+  const collarCrownHalfWidth = coreHalfWidth * (1.18 + load * 0.28);
   const collarLipHalfWidth = coreHalfWidth * (0.94 - 0.34 * load * grip)
     + (collarCrownHalfWidth - coreHalfWidth * 0.94) * release * 0.75;
   // Plateau fraction: how much of the ferrule's length is crown rather than ramp. A slack ferrule
@@ -1073,13 +1075,8 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
 }
 
 /**
- * Row 492: the strain → EMISSIVE law for the drawn cable, in one pure place.
- *
- * The cross-section widths above made strain readable in silhouette; this makes it read in light.
- * The core (the white-hot filament) and the sheath (the coloured halo) both scale their intensity
- * with the same working load read the widths use, multiplied by the force-neon energy so a taut
- * line sits strictly above hull-neutral. vfx.js applies its own radiance/accessibility scales on
- * top; `motionReduce`/`flashReduce` damp the neon energy exactly as resolveForceNeonScale does.
+ * The shader adds a travelling pulse and a latch wave. Leave them headroom
+ * so a working line keeps its colour through tone mapping and bloom.
  */
 export function resolveMasslineCableRadiance(input = {}, out = {}) {
   const load = clamp01(finite(input.load, 0));
@@ -1091,10 +1088,9 @@ export function resolveMasslineCableRadiance(input = {}, out = {}) {
     flashReduce: input.flashReduce === true,
   });
   const energy = input.taut === true ? neon.energy : 1 + (neon.energy - 1) * 0.35;
-  // Core filament: hotter than the old 1.7·load law so a heavy swing's bright centre keeps a
-  // multi-pixel read through the chase camera's AA, not a sub-pixel shimmer (tape 2026-10-21).
-  out.core = (2.2 + load * 2.6 + reel * 1.5 + whip * 2.1) * energy;
-  out.sheath = (1.5 + load * 2.2 + reel * 1.2 + whip * 1.7) * energy;
+  out.core = 1.35 + (energy - 1) * 0.18 + reel * 0.12 + whip * 0.2;
+  out.sheath = 0.48 + (energy - 1) * 0.08 + reel * 0.08 + whip * 0.1;
+  out.coreWhite = neon.coreWhite;
   out.energy = energy;
   return out;
 }

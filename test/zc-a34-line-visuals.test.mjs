@@ -1,22 +1,17 @@
-// ZC-A34 / build_map §33 row 492 — "The Line you can see". The tape of 2026-10-21 (frames 0042,
-// 0379) measured the tether as a hairline at the shipping chase camera. This test evidences the
-// parameter mapping that fixes it: strain → cable width (silhouette), strain → cable emissive
-// (light), release-arc visibility while the Line is merely held, and the latch rim wearing the
-// Line's own colour as light.
-//
-// Why a unit test and not a shot pair: scripts/flight-look.mjs stages only thrust/boost/fire acts
-// (no tether latch) and scripts/fleet-look.mjs renders hulls with no tether at all, so neither
-// harness can stage a latched line. The pixel model below is derived from the shipping camera
-// (src/render/camera.js + src/render/tabletopPolicy.js DEFAULT_ZOOM 144 WU, 50° vertical FOV,
-// 60° tilt) at the owner machine class viewport from docs/visual-assets/LOOK.md (1600×1000).
-// FH1-FIGHT-READ-1: the old world-width law alone left the slack Line a ~1 px hairline, so the
-// applied profile now has a screen-space floor (masslinePresentation.resolveMasslineScreenWidthScale);
-// this test pins both the authored world relation and the applied floor.
+// The live player cable, release preview and latched body.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
-import { applyLineClassCableProfile } from '../src/render/lineVisualProfile.js';
-import { MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX, MASSLINE_LINE_COLOR, masslineCableScreenWidthPx, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance, resolveTetherCableView, tetherEndpointIsStale } from '../src/render/masslinePresentation.js';
+import { stepLineEnvelope } from '../src/core/constraints/masslineController.js';
+import { computeTetherLoad, constraintLoadRatio, stepTensionEstimate } from '../src/systems/tetherGameplay.js';
+import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
+import { COMBAT_DRAW_ATTACHMENT } from '../src/runtime/combatDrawPacket.js';
+import { vfx } from '../src/render/vfx.js';
+import {
+  MASSLINE_LINE_COLOR, masslineCableScreenWidthPx, resolveForceNeonScale,
+  resolveMasslineCableRadiance, resolveTetherCableView, tetherEndpointIsStale,
+} from '../src/render/masslinePresentation.js';
 import { worldSizeForPixels } from '../src/render/weapons/pixelFloor.js';
 import {
   createMasslineReleaseArcPlan,
@@ -28,75 +23,63 @@ import {
   resolveMasslineLatchRimPlan,
 } from '../src/render/masslineLatchRim.js';
 
-// --- the chase-camera pixel model -------------------------------------------------------------
-const CHASE_WU = 144;   // src/render/tabletopPolicy.js DEFAULT_ZOOM (flight-look's default zoom)
-const V_FOV_RAD = 50 * Math.PI / 180;   // src/render/camera.js default fov
-const TILT_RAD = 60 * Math.PI / 180;    // chase tilt, src/render/camera.js
-const VIEWPORT_H = 1000;                // docs/visual-assets/LOOK.md owner machine class 1600×1000
-// A width lying in the play plane, perpendicular to the view axis, projects at sin(tilt).
-const PX_PER_WU = (VIEWPORT_H / (2 * CHASE_WU * Math.tan(V_FOV_RAD / 2))) * Math.sin(TILT_RAD);
-// The screen-space floor is calibrated in un-tilted camera pixels (the same units the game's
-// worldSizeForPixels helper uses); the tilt factor above remains for the authored world read.
-const CHASE_WORLD_PER_PIXEL = worldSizeForPixels(CHASE_WU, 1, 50, VIEWPORT_H);
-const px = (wu) => wu * PX_PER_WU;
+test('a held rope stays thin and blue until its rated load warns, then turns red even for stored recoil', () => {
+  const body = (id, x) => ({
+    id, alive: true, occupantGeneration: 1, radius: 6, rot: 0,
+    pos: { x, z: 0 }, vel: { x: 0, z: 0 },
+  });
+  const ship = body(1, 0), rock = body(2, 120);
+  const link = { id: 'att_000001', state: 'active', ownerId: 1, targetId: 2, ownerGeneration: 1, targetGeneration: 1 };
+  const tether = { active: true, targetId: 2, attachmentId: link.id, restLength: 120, strain: 0 };
+  const combatLine = createCommittedLineView();
+  const columns = { attachmentCapacity: 1, attachments: new Float64Array(COMBAT_DRAW_ATTACHMENT.STRIDE) };
+  const state = {
+    playerId: 1, entities: new Map([[1, ship], [2, rock]]), player: { tether },
+    combat: { attachments: { byId: { [link.id]: link } } },
+    render: { combatLine, camera: { position: { x: 60, y: 145.5, z: 0 }, fov: 50 }, viewport: { height: 1080 } },
+    settings: {}, simTime: 1,
+  };
+  const owner = Object.assign(Object.create(vfx), {
+    state, helpers: { player: () => ship }, _scene: new THREE.Scene(), _ctmp: new THREE.Color(),
+    _spawnLocalXZ: {}, _entityLocalXZ: {}, _renderInterpolationAlpha: () => 1,
+    _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
+  });
+  owner._initTetherCable();
 
-test('row 492: strain swells the cable cross-section enough to read at the chase camera', () => {
-  const chord = 120;
-  const quiet = resolveMasslineCableProfile({ chord, load: 0, taut: false });
-  const strained = resolveMasslineCableProfile({ chord, load: 1, taut: true, whip: 0, reel: 0 });
-
-  // The quiet line keeps its authored widths exactly (slack base 0.34, taut base 0.26).
-  assert.equal(quiet.coreHalfWidth, 0.34);
-  assert.equal(quiet.sheathHalfWidth, 0.62);
-  // At full strain (taut, load 1) the load terms carry the width: 0.26 + 0.80 and 0.62 + 1.10.
-  // Before this row the load terms were 0.08 / 0.55 — full core width moved only 0.52 → 0.68 WU,
-  // a filament under a pixel wide at the chase camera (the measured hairline).
-  assert.equal(strained.coreHalfWidth, 0.26 + 0.80);
-  assert.equal(strained.sheathHalfWidth, 0.62 + 1.10);
-
-  // Monotone in load, and the authored grammar survives: taut still reads thinner than slack at
-  // equal load, so a quiet line is never fatter than a working one.
-  let previous = -1;
-  for (let load = 0; load <= 1.0001; load += 0.1) {
-    const p = resolveMasslineCableProfile({ chord, load, taut: false });
-    assert.ok(p.coreHalfWidth >= previous, 'core width must grow with load');
-    assert.ok(p.sheathHalfWidth >= previous, 'sheath width must grow with load');
-    previous = p.coreHalfWidth;
+  function draw(tension, storedLoad, phase = 'loaded', mirrorOnly = false) {
+    const envelope = stepLineEnvelope({}, { tension, ratedTension: 100, storedLoad, storedRating: 100 });
+    link.loadRatio = envelope.loadRatio;
+    tether.phase = phase;
+    tether.strain = tension / 100;
+    tether.load = computeTetherLoad(phase, tether.strain);
+    tether.tensionEstimate = stepTensionEstimate(0, constraintLoadRatio(link), 0.25);
+    const attachmentCount = fillCommittedLine(state, columns, 0);
+    combatLine.apply({ attachments: columns.attachments, attachmentCount, epoch: 1 });
+    assert.ok(combatLine.tether);
+    if (mirrorOnly) delete state.combat.attachments.byId[link.id];
+    owner._updateTetherCable(1 / 60);
+    const { mesh, glow, core } = owner._tetherCable;
+    assert.ok(mesh.visible);
+    const p = core.positions;
+    const halfWidth = Math.hypot(p[0] - p[3], p[2] - p[5]) / 2;
+    const pixelSize = worldSizeForPixels(144, 1, 50, 1080);
+    assert.ok(Math.abs(masslineCableScreenWidthPx(halfWidth, pixelSize) - 2.5) < 0.001);
+    const uniforms = mesh.material.uniforms;
+    assert.equal(uniforms.uSheath.value, 1, 'keep the authored colour through the travelling pulse');
+    assert.equal(uniforms.uOverload.value, 0, 'the shader must not mix amber into the warning');
+    const color = uniforms.uColor.value.getHex();
+    assert.equal(glow.material.uniforms.uColor.value.getHex(), color);
+    return color;
   }
-  const slack = resolveMasslineCableProfile({ chord, load: 0, taut: false });
-  const tautQuiet = resolveMasslineCableProfile({ chord, load: 0, taut: true });
-  assert.ok(tautQuiet.coreHalfWidth < slack.coreHalfWidth);
 
-  // Pixel read at the shipping chase camera (~6.45 px per in-plane WU at 1600×1000).
-  assert.ok(PX_PER_WU > 6 && PX_PER_WU < 7, `px model drifted: ${PX_PER_WU}`);
-  // The raw profile is a world-width law; the applied profile is what the player sees and it must
-  // clear the FH1 2.5 px screen floor at the chase camera.
-  const appliedQuiet = applyLineClassCableProfile({
-    coreHalfWidth: quiet.coreHalfWidth,
-    sheathHalfWidth: quiet.sheathHalfWidth,
-    collarCrownHalfWidth: quiet.collarCrownHalfWidth,
-    collarLipHalfWidth: quiet.collarLipHalfWidth,
-  }, { width: 1, heat: 0, worldPerPixel: CHASE_WORLD_PER_PIXEL });
-  assert.ok(
-    masslineCableScreenWidthPx(appliedQuiet.coreHalfWidth, CHASE_WORLD_PER_PIXEL)
-      >= MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX,
-    'the applied slack Line must read at least 2.5 px at the chase camera',
-  );
-  // The coloured sheath (the halo skirt) grows with strain too: ~15 px -> ~22 px full width.
-  assert.ok(px(appliedQuiet.sheathHalfWidth * 2) < px(strained.sheathHalfWidth * 2));
-  assert.ok(appliedQuiet.coreHalfWidth < strained.coreHalfWidth,
-    'a working line still reads fatter than a slack one after the floor');
-
-  // The line-class width multiplier still applies on top (lineProgression cableWidth 1..2.5).
-  const scaled = applyLineClassCableProfile(
-    { coreHalfWidth: strained.coreHalfWidth, sheathHalfWidth: strained.sheathHalfWidth },
-    { width: 2, heat: 0 },
-  );
-  assert.equal(scaled.coreHalfWidth, strained.coreHalfWidth * 2);
-  assert.equal(scaled.sheathHalfWidth, strained.sheathHalfWidth * 2);
-
-  // Load ferrules swell with the same read (one language: collar crown carries the load).
-  assert.ok(strained.collarCrownHalfWidth > quiet.collarCrownHalfWidth);
+  assert.equal(draw(0, 0, 'slack'), 0x39d0ff);
+  state.massline2 = { throw: { solution: { valid: true, onSolution: true } } };
+  assert.equal(draw(55, 0), 0x39d0ff, 'an ordinary tow in a release window stays blue');
+  const warning = draw(0, 88);
+  assert.ok((warning >> 16) > 0x39 && (warning & 255) < 255 && (warning & 255) > 0x30);
+  assert.equal(draw(100, 0), 0xff3030);
+  assert.equal(draw(0, 100), 0xff3030, 'stored reaction alone can reach the limit');
+  assert.equal(draw(0, 130, 'loaded', true), 0xff3030, 'the matching HUD mirror carries the same envelope');
 });
 
 test('row 492: strain raises the cable emissive (core filament and sheath halo)', () => {
@@ -106,11 +89,8 @@ test('row 492: strain raises the cable emissive (core filament and sheath halo)'
   // The internal neon energy is the same force-neon law vfx.js multiplies by.
   assert.equal(strained.energy, resolveForceNeonScale('taut', { load: 1 }).energy);
   assert.ok(strained.energy > 2 && strained.energy <= 2.5);   // 1.15 + 1.35·load, taut
-  // Values at the ends of the law: slack-quiet core 2.2·1.0525 (energy stays near hull-neutral
-  // off-taut); fully strained taut core 4.8·2.5 (the old core law peaked at 3.9·2.5).
-  assert.ok(Math.abs(quiet.core - 2.2 * (1 + 0.15 * 0.35)) < 1e-9);
-  assert.equal(strained.core, (2.2 + 2.6) * 2.5);
-  assert.equal(strained.sheath, (1.5 + 2.2) * 2.5);
+  assert.ok(quiet.core > 0 && strained.core < 2, 'the pulse has headroom without a white-hot beam');
+  assert.ok(strained.sheath < 1, 'the glow stays faint at full load');
 
   // Monotone in load; strain, whip and reel each add light, never remove it.
   let previousCore = 0;
