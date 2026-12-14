@@ -12389,11 +12389,12 @@ export const vfx = {
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
         if (!e || !e.alive || (e.type !== 'pickup' && e.type !== 'payload') || !e.pos) continue;
+        // A resting drop is never trailed: test its speed before the camera-focus range read.
+        const vx = (e.vel && e.vel.x) || 0, vz = (e.vel && e.vel.z) || 0;
+        if (vx * vx + vz * vz < LOOT_MAGNET_MIN_SPEED * LOOT_MAGNET_MIN_SPEED) continue;
         const pdx = e.pos.x - player.pos.x, pdz = e.pos.z - player.pos.z;
         const focus = lootMagnetFocusDelta(state, player.pos, e.pos, _lootMagnetFocusScratch);
-        if (!shouldDrawLootMagnetTrail(pdx, pdz, focus.x, focus.z, tableWu)) continue;
-        const vx = (e.vel && e.vel.x) || 0, vz = (e.vel && e.vel.z) || 0;
-        if (vx * vx + vz * vz >= LOOT_MAGNET_MIN_SPEED * LOOT_MAGNET_MIN_SPEED) return true;
+        if (shouldDrawLootMagnetTrail(pdx, pdz, focus.x, focus.z, tableWu)) return true;
       }
     }
     return false;
