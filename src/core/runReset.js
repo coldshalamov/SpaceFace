@@ -30,6 +30,12 @@ export const FRESH_RUN_SYSTEMS = Object.freeze(PRODUCTION_INIT_ORDER
   .filter(id => !separateBootSteps.has(id))
   .sort((a, b) => (rank.get(a) ?? rank.size) - (rank.get(b) ?? rank.size)));
 
+// A retained system's next scan may belong to a later timeline. A real cooldown
+// can never have more than its entire interval remaining.
+export function isScanDue(now, nextAt, interval) {
+  return !(now < nextAt && nextAt - now <= interval);
+}
+
 export function resetFreshRunSystems(registry, options = {}) {
   if (!registry || typeof registry.get !== 'function') return true;
   const afterEach = typeof options.afterEach === 'function' ? options.afterEach : null;

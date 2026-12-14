@@ -7,6 +7,7 @@ import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js
 import { resetRunState } from '../src/core/newGameBoot.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
+import { CHOIR_BELL_HEAD } from '../src/data/factions/choir.js';
 import { FLAVOR_PACKS } from '../src/data/flavor/index.generated.js';
 import { addEnvironmentHeat } from '../src/systems/environmentMaterials.js';
 import { zonesForSector, VESTA_DERELICT_SALVAGE_SOURCE } from '../src/data/sectorZones.js';
@@ -230,6 +231,28 @@ test('retained production owners discard the previous campaign before the openin
     }, () => {
       assert.deepEqual(state.materialReactions, []);
       assert.deepEqual(state.materialBlasts, []);
+    }],
+    ['choirResonance', owner => {
+      state.world.currentSectorId = 'sector_vesta_forge';
+      const held = runtime.spawn({ type: 'asteroid', vel: { x: 100, z: 0 } });
+      const holder = runtime.spawn({ type: 'ship', data: { lineHeadId: CHOIR_BELL_HEAD.id } });
+      holder.tether = { active: true, targetId: held.id };
+      owner.update(1 / 60, state);
+      const shrine = state.entityList.find(e => e.data?.choirShrine);
+      shrine.alive = false;
+      owner._onKilled({ id: shrine.id, factionId: shrine.factionId });
+      assert.ok(state.choir.sites.down[shrine.data.choirSiteId] > state.simTime);
+      assert.ok(Object.keys(state.choir.sites.relics).length);
+      assert.ok(owner._siteScanAt > state.simTime && owner._pulseAt.size && owner._bellSpoke.size);
+      assert.equal(owner._ringAt.get(holder.id), state.simTime);
+      state.world.currentSectorId = sectorId;
+    }, owner => {
+      assert.deepEqual(state.choir.sites, { down: {}, relics: {} });
+      assert.equal(owner._siteSector, null);
+      assert.equal(owner._siteScanAt, 0);
+      assert.equal(owner._pulseAt.size, 0);
+      assert.equal(owner._ringAt.size, 0);
+      assert.equal(owner._bellSpoke.size, 0);
     }],
   ];
 

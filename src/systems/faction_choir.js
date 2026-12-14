@@ -43,6 +43,7 @@ import {
   CHOIR_SITES,
 } from '../data/factions/choir.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { isScanDue } from '../core/runReset.js';
 import { hash32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { makeShipEntitySpec } from './ships.js';
@@ -520,6 +521,16 @@ export const choirResonance = {
       ];
     }
     this._bellSpoke = new Set(); // bellIds whose first pulse already spoke the pulse line
+    ensureChoirState(this.state);
+  },
+
+  newGame() {
+    this._siteSector = null;
+    this._siteScanAt = 0;
+    this._pulseAt.clear();
+    this._ringAt.clear();
+    this._bellSpoke.clear();
+    this.state.choir = null;
     ensureChoirState(this.state);
   },
 
@@ -1655,7 +1666,7 @@ export const choirResonance = {
     const table = sectorId && Object.prototype.hasOwnProperty.call(CHOIR_SITES.sectors, sectorId)
       ? CHOIR_SITES.sectors[sectorId] : null;
     if (!table || typeof this.helpers.spawnEntity !== 'function') return;
-    if (this._siteSector === sectorId && state.simTime < (this._siteScanAt ?? -1)) return;
+    if (this._siteSector === sectorId && !isScanDue(state.simTime, this._siteScanAt, CHOIR_SITES.scanGapS)) return;
     this._siteSector = sectorId;
     this._siteScanAt = state.simTime + CHOIR_SITES.scanGapS;
     const c = ensureChoirState(state);
