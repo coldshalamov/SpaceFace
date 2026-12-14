@@ -161,9 +161,15 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     const g = typeof el.getContext === 'function' ? el.getContext('2d') : null;
     return g && typeof g.fillText === 'function' ? g : null;
   }
+  // A caller that paints the same word style every frame (the threat halo's edge tags) passes a
+  // frozen options object: its specs are kept per text, so a hit is two map reads instead of
+  // building the font and key strings for every word of every frame.
+  let stableSpecs = new WeakMap();
+  let stableSpecsFont = '';
   function clearSprites() {
     sprites.clear();
     spareSprite = null;
+    stableSpecs = new WeakMap();
   }
   // A face that lands after a word was rasterised would leave that word in the fallback face.
   const fonts = typeof document !== 'undefined' && document.fonts && typeof document.fonts.addEventListener === 'function' ? document.fonts : null;
@@ -247,8 +253,21 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     return spec;
   }
 
+  function stableSpec(text, o) {
+    if (stableSpecsFont !== dataFont) { stableSpecs = new WeakMap(); stableSpecsFont = dataFont; }
+    let byText = stableSpecs.get(o);
+    if (!byText) { byText = new Map(); stableSpecs.set(o, byText); }
+    let spec = byText.get(text);
+    if (!spec) {
+      if (byText.size >= 64) byText.clear();
+      spec = wordSpec(text, o);
+      byText.set(text, spec);
+    }
+    return spec;
+  }
+
   function wordSprite(text, o) {
-    const spec = wordSpec(text, o);
+    const spec = Object.isFrozen(o) ? stableSpec(text, o) : wordSpec(text, o);
     let sprite = sprites.get(spec.key);
     if (sprite !== undefined) {
       // Most recently used last: the oldest word is the one that goes when the table is full.
@@ -910,15 +929,30 @@ function haloTagBox(rec, w) {
   return [x - w / 2, y + 15];
 }
 
-function drawHaloTag(ctx, layer, rec) {
+// The edge tags' two word styles, rebuilt only when the palette, face or text scale moves; frozen,
+// so the layer keeps their sprite specs per word instead of rebuilding them every frame.
+const haloTagStyles = new WeakMap();
+function haloTagWords(layer) {
   const c = layer.colors;
   const size = 12 * (c.textScale || 1);
   const face = c.faceRead || c.readFont;
+  let words = haloTagStyles.get(layer);
+  if (!words || words.red !== c.red || words.ink !== c.ink || words.size !== size || words.face !== face) {
+    words = {
+      red: c.red, ink: c.ink, size, face,
+      kindWord: Object.freeze({ fill: c.red, size, weight: 700, family: face, tracking: .01, shadow: 'soft' }),
+      distWord: Object.freeze({ fill: c.ink, size, weight: 600, family: face, tracking: .01, shadow: 'soft' }),
+    };
+    haloTagStyles.set(layer, words);
+  }
+  return words;
+}
+
+function drawHaloTag(ctx, layer, rec) {
   const kind = rec.tagKind || '';
   const dist = rec.tagDist || '';
   // Kind and distance are separate words: a closing pack changes only its distance sprite.
-  const kindWord = { fill: c.red, size, weight: 700, family: face, tracking: .01, shadow: 'soft' };
-  const distWord = { fill: c.ink, size, weight: 600, family: face, tracking: .01, shadow: 'soft' };
+  const { kindWord, distWord } = haloTagWords(layer);
   const kw = kind ? layer.textWidth(kind, kindWord) : 0;
   const dw = dist ? layer.textWidth(dist, distWord) : 0;
   const w = Math.ceil(8 + kw + 6 + dw + 8);
