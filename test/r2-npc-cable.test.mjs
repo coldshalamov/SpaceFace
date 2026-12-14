@@ -11,6 +11,7 @@ import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorke
 import { vfx, resolveMasslineAccessibilityPolicy } from '../src/render/vfx.js';
 import { presentedAnchorXZ } from '../src/render/presentedAnchor.js';
 import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
+import { noteBodyDrawn } from '../src/render/entityMeshVisibility.js';
 
 async function fixture(t) {
   const stepHook = { fn: null };
@@ -88,6 +89,9 @@ async function fixture(t) {
       targetWorld: { x: target.pos.x - 5, z: target.pos.z },
     });
     assert.equal(result.ok, true, result.reason);
+    // This worker harness runs VFX without the renderer's body submission sweep.
+    noteBodyDrawn(owner.id, true);
+    t.after(() => noteBodyDrawn(owner.id, false));
     return result.attachment;
   };
   const draw = () => system.update(1 / 60);
@@ -213,9 +217,10 @@ test('real worker batch: cap six, nearest first, cull both offscreen, preserve p
   assert.equal(pool.parent, null, 'teardown removes all pooled meshes');
 });
 
-for (const [label, x, expected] of [
-  ['crosses the view with both endpoints offscreen', 0, 1],
-  ['stays entirely outside the view', 10000, 0],
+for (const [label, x, bodySubmitted, expected] of [
+  ['crosses the view but neither endpoint draws', 0, false, 0],
+  ['crosses the view with one submitted body', 0, true, 1],
+  ['stays entirely outside the view', 10000, true, 0],
 ]) {
   test(`NPC cable frustum: a 300-WU line ${label}`, t => {
     const scene = new THREE.Scene();
@@ -242,9 +247,11 @@ for (const [label, x, expected] of [
     );
     assert.equal(frustum.containsPoint(new THREE.Vector3(x, 1.5, -150)), false);
     assert.equal(frustum.containsPoint(new THREE.Vector3(x, 1.5, 150)), false);
-    assert.equal(frustum.containsPoint(new THREE.Vector3(x, 1.5, 0)), expected === 1);
+    assert.equal(frustum.containsPoint(new THREE.Vector3(x, 1.5, 0)), x === 0);
+    noteBodyDrawn(2, bodySubmitted);
+    t.after(() => noteBodyDrawn(2, false));
     fx.update(state);
     assert.equal(fx.group.children.filter(cable => cable.visible).length, expected,
-      'visibility follows the cable span, including when neither endpoint is on screen');
+      'the span must intersect the view and at least one end body must draw');
   });
 }
