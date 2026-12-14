@@ -1125,14 +1125,12 @@ export function createSimLaneRuntime({
     combatFrameView.line.applyTable(slot, worldEpoch);
   }
 
-  function syncCombatDrawAdmission() {
-    if (!combatDrawEnabled || currentDrawAdmission()) return;
+  // Drop the accepted picture and every packet up to `epoch`: the facade stays dark until a
+  // later epoch's first commit, as it is before a launch from the title.
+  function retireCombatPicture(epoch = 0) {
     poseFacadePending = true;
     closeCombatPictureSource();
-    // New Game, Again and Continue stage their first scene while their clock is held.
-    // The previous epoch cannot mask the new world's prepared births in that window.
-    combatDrawAdmissionGeneration = drawAdmissionGeneration();
-    combatDrawRetiredEpoch = Math.max(combatDrawRetiredEpoch, combatDrawObservation?.epoch ?? 0);
+    combatDrawRetiredEpoch = Math.max(combatDrawRetiredEpoch, combatDrawObservation?.epoch ?? 0, epoch);
     if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
     combatFrameReceiver?.retire(combatDrawRetiredEpoch);
     combatDrawObservation = null;
@@ -1141,6 +1139,46 @@ export function createSimLaneRuntime({
     dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
     state.masslineAcquisition = null;
+  }
+
+  function syncCombatDrawAdmission() {
+    if (!combatDrawEnabled || currentDrawAdmission()) return;
+    // New Game, Again and Continue stage their first scene while their clock is held.
+    // The previous epoch cannot mask the new world's prepared births in that window.
+    combatDrawAdmissionGeneration = drawAdmissionGeneration();
+    retireCombatPicture();
+  }
+
+  // Occupant lives only grow, across runs too: a row whose id now holds a newer mirrored life
+  // was drawn from a world that has ended.
+  function mirroredLifeSupersedes(id, generation) {
+    const live = readModel.entities.get(id);
+    return Number.isSafeInteger(generation) && Number.isSafeInteger(live?.occupantGeneration)
+      && live.occupantGeneration > generation;
+  }
+
+  // Launch boundary, called once the new run's world is mirrored here (the newGameBoot reply).
+  // The worker adopts a new admission on its next commit, and that commit can still be of the
+  // finished world: Swarm Again's last arena frame carried the new run's admission with ids 1 and
+  // 340.. at their finished lives, the loading clock then held every newer commit, and the opening
+  // waited on those rows until the stall watch failed it. Retire a finished world's picture, accepted
+  // or still unread in the table, so the opening is judged as a launch from the title is.
+  function retireFinishedWorldCombatPicture() {
+    if (laneClosed || !combatDrawEnabled) return false;
+    let epoch = 0;
+    for (const actor of combatActorView.byId.values()) {
+      if (mirroredLifeSupersedes(actor.id, actor.occupantGeneration)) {
+        epoch = combatActorView.epoch;
+        break;
+      }
+    }
+    const slot = renderTableReader?.latest(renderTableOut).slot;
+    if (slot?.valid && slot.combat && mirroredLifeSupersedes(slot.playerId, slot.playerOccupantGeneration)) {
+      epoch = Math.max(epoch, slot.combat.epoch);
+    }
+    if (!(epoch > combatDrawRetiredEpoch)) return false;
+    retireCombatPicture(epoch);
+    return true;
   }
   const flightPictureStale = createFlightPictureWatchdog();
   function resetFlightPictureHold() {
@@ -3510,6 +3548,7 @@ export function createSimLaneRuntime({
     },
     getLifecycleGeneration: () => lifecycleGeneration,
     openCombatPictureSource,
+    retireFinishedWorldCombatPicture,
     getPendingCompletedTickCount: () => completedCount
       + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
     isClosed: () => laneClosed,
