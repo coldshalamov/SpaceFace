@@ -726,7 +726,7 @@ test('overlapping bodies use frontmost drawn depth and range follows the drawn p
   });
 });
 
-test('the card and input reuse one hit per submitted frame, including an empty hit', () => {
+test('the card and input reuse a miss across submissions until the pixel or camera changes', () => {
   withWorldObjectHarness(({ state, canvas, woi }) => {
     state.render.worldSubmittedFrames = 1;
     canvas.dispatch('mousemove', { target: canvas, clientX: 20, clientY: 20 });
@@ -736,6 +736,55 @@ test('the card and input reuse one hit per submitted frame, including an empty h
     assert.equal(woi.diagnostics().picks, 1);
     state.render.worldSubmittedFrames++;
     woi.presentLinePointer();
-    assert.equal(woi.diagnostics().picks, 2, 'a new frame can move a body under a still cursor');
+    assert.equal(woi.diagnostics().picks, 1, 'presenting the same picture does not repeat the mesh walk');
+    const { camera } = state.render;
+    for (let i = 1; i <= 4; ++i) {
+      camera.position.x = i * 0.1;
+      camera.updateMatrixWorld(true);
+      state.render.worldSubmittedFrames++;
+      woi.presentLinePointer();
+      assert.equal(woi.diagnostics().picks, i < 4 ? 1 : 2, 'small pans accumulate from the last ray');
+    }
+    camera.zoom = 1.1;
+    camera.updateProjectionMatrix();
+    state.render.worldSubmittedFrames++;
+    woi.presentLinePointer();
+    assert.equal(woi.diagnostics().picks, 3, 'a projection change also moves the ray');
+    canvas.dispatch('mousemove', { target: canvas, clientX: 500, clientY: 400 });
+    woi.presentLinePointer();
+    assert.equal(woi.diagnostics().picks, 4, 'a new pixel picks immediately, even within a submission');
+    assert.equal(woi.pointerPick(500, 400).pickId, woi.diagnostics().hoverId);
+  });
+});
+
+test('a ship crossing a stationary miss becomes the hover and F target together', () => {
+  withWorldObjectHarness(({ state, woi, canvas, hostile, rock }) => {
+    const render = state.render;
+    render.worldSubmittedFrames = 1;
+    canvas.dispatch('mousemove', { target: canvas, clientX: 500, clientY: 400 });
+    render.meshes.get(rock.id).visible = false;
+    assert.equal(woi.presentLinePointer().aim.pickId, null);
+    render.meshes.get(hostile.id).position.set(0, 0, 0);
+    render.scene.updateMatrixWorld(true);
+    render.worldSubmittedFrames++;
+    assert.equal(woi.presentLinePointer().aim.pickId, hostile.id);
+    assert.equal(woi.diagnostics().hoverId, hostile.id);
+  });
+});
+
+test('a retained hover still updates the range and follows the current occupant', () => {
+  withWorldObjectHarness(({ state, woi, canvas, rock }) => {
+    const render = state.render;
+    render.worldSubmittedFrames = 1;
+    canvas.dispatch('mousemove', { target: canvas, clientX: 500, clientY: 400 });
+    assert.equal(woi.presentLinePointer().aim.pickDistance, 40);
+    state.entities.get(state.playerId).pos.z = -60;
+    render.worldSubmittedFrames++;
+    assert.equal(woi.presentLinePointer().aim.pickDistance, 60);
+    assert.equal(woi.diagnostics().picks, 1);
+    rock.occupantGeneration = 42;
+    render.worldSubmittedFrames++;
+    assert.equal(woi.presentLinePointer().aim.pickGeneration, 42);
+    assert.equal(woi.diagnostics().picks, 2);
   });
 });

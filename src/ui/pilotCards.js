@@ -728,7 +728,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       // moved to Re-roll or Later on that control.
       const active = doc?.activeElement;
       const column = cards.indexOf(active);
-      const focusInHand = !current || column >= 0 || !active || active === doc.body;
+      // The screen manager owns opening focus after the hidden mount becomes
+      // visible. Standalone hands and subsequent deals own their own focus.
+      const focusInHand = current ? column >= 0 || !active || active === doc.body
+        : host?.dataset?.screen !== PILOT_CARDS_SCREEN_ID;
       const pick = pending?.index ?? Math.max(0, column);
       generation += 1;
       hand.replaceChildren();

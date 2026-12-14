@@ -39,6 +39,7 @@ import { displayedPlayerLine } from '../core/inputCapture.js';
 // Limit the detailed ray and projected edge tests to the cursor neighbourhood.
 function createPointerPicker(state, viewport) {
   const nearby = new Map();
+  const poses = new WeakMap();
   const ray = createWorldObjectPicker({ state, getViewport: () => viewport, getMeshes: () => nearby });
   const leaves = [];
   const corners = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));
@@ -74,7 +75,33 @@ function createPointerPicker(state, viewport) {
     return maxX < 0 || minX > width || maxY < 0 || minY > height ? Infinity : best;
   }
 
-  return function pick(x, y) {
+  // Even with the camera parked a ship can fly into a stationary ray. Check
+  // just the activity owner's moving bodies against the previous projection.
+  // No leaf tests or static mesh walk until the cursor moves relative to one.
+  function crossed(x, y, pxPerUnit, slop) {
+    const { meshes, activityFrame } = state.render;
+    if (!view || !meshes || x < 0 || y < 0 || x >= viewport.width || y >= viewport.height) return false;
+    const moving = activityFrame?.exactDynamicEntities || indexedTypeScan(state, 'shipLike');
+    for (const e of moving) {
+      if (!e || e.id === state.playerId || !isSelectableWorldObject(e)) continue;
+      const root = meshes.get(e.id);
+      if (!root?.visible || (state.render.scene && !root.parent)) continue;
+      const body = root.userData?.asteroidInstanceBody;
+      const member = body ? readAsteroidDraw(body, draw) : undefined;
+      if (member === null || (member && (member.entityId !== e.id || member.ownerRoot !== root))) continue;
+      const matrix = member ? draw : root.matrixWorld;
+      const prev = nearby.get(e.id) === root && poses.get(root);
+      point.setFromMatrixPosition(matrix);
+      if (prev && point.distanceToSquared(prev) * pxPerUnit * pxPerUnit < slop * slop) continue;
+      point.applyMatrix4(view);
+      const radius = LINE_EDGE_PX + (e.radius || 0) * pxPerUnit;
+      if (Math.abs((1 + point.x) * viewport.width / 2 - x) <= radius
+        && Math.abs((1 - point.y) * viewport.height / 2 - y) <= radius) return true;
+    }
+    return false;
+  }
+
+  function pick(x, y) {
     const { camera, meshes, scene } = state.render;
     const { width, height } = viewport;
     if (!camera || !meshes || x < 0 || y < 0 || x >= width || y >= height) return null;
@@ -107,6 +134,9 @@ function createPointerPicker(state, viewport) {
           || Math.abs((1 - point.y) * height / 2 - y) > span) continue;
       }
       nearby.set(id, root);
+      let pose = poses.get(root);
+      if (!pose) poses.set(root, pose = point.clone());
+      pose.setFromMatrixPosition(matrix);
     }
     // The renderer's leaf picker resolves the nearest visible surface in depth order.
     const hit = ray.pick(x, y);
@@ -127,7 +157,8 @@ function createPointerPicker(state, viewport) {
       }
     }
     return best == null ? null : resolveWorldPresentationEntity(state, best);
-  };
+  }
+  return { pick, crossed };
 }
 
 // The world tag now says `<key> · Rope` while the acquisition bracket may say `<key> · ANCHOR` on the
@@ -250,7 +281,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let viewportObserved = false;
   let viewportObserver = null;
 
-  const pickAt = createPointerPicker(state, viewport);
+  const picker = createPointerPicker(state, viewport);
   const lineHost = {
     _rankScratch: createMasslineRankScratch(),
     helpers: {
@@ -416,23 +447,66 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     sampled = null;
   }
 
-  // The same sample answers the submitted HUD, the worker's cursor projection
-  // and a key edge. A new pixel between submissions can still be picked now.
+  // Cache the ray, including a miss, against the last pose actually picked.
+  // Small camera shake is sub-pixel noise; a slow pan must accumulate. Scale
+  // the tolerance to the flight plane so zooming in never makes picks sticky.
+  const pickSlopPx = 3;
+  let lastPose, lastProjection;
+  function movedSincePick(camera, entity) {
+    if (!camera || camera !== sampled.camera) return true;
+    const pose = camera.matrixWorld.elements;
+    const proj = camera.projectionMatrix.elements;
+    const prev = lastPose.elements;
+    const lens = lastProjection.elements;
+    const half = Math.max(viewport.width, viewport.height) / 2;
+    const focal = Math.max(viewport.width * proj[0], viewport.height * proj[5]) / 2;
+    const pxPerUnit = camera.isOrthographicCamera ? focal : focal / Math.max(1, Math.abs(prev[13]));
+    const shift = Math.max(Math.abs(pose[12] - prev[12]), Math.abs(pose[13] - prev[13]), Math.abs(pose[14] - prev[14]));
+    const turn = Math.max(Math.abs(pose[0] - prev[0]), Math.abs(pose[1] - prev[1]), Math.abs(pose[2] - prev[2]),
+      Math.abs(pose[8] - prev[8]), Math.abs(pose[9] - prev[9]), Math.abs(pose[10] - prev[10]));
+    const zoom = Math.max(Math.abs(proj[0] / lens[0] - 1), Math.abs(proj[5] / lens[5] - 1),
+      Math.abs(proj[8] - lens[8]), Math.abs(proj[9] - lens[9]));
+    if (shift * pxPerUnit + turn * (camera.isOrthographicCamera ? half : focal) + zoom * half >= pickSlopPx) return true;
+    // A moving or retired subject must not drag its card (or the F pick)
+    // away from a stationary cursor. Only inspect the one cached occupant.
+    if (sampled.pick.pickId == null) {
+      return picker.crossed(sampled.x - viewport.left, sampled.y - viewport.top, pxPerUnit, pickSlopPx);
+    }
+    const root = state.render.meshes?.get(sampled.pick.pickId);
+    if (!isSelectableWorldObject(entity) || occupantGenerationOf(entity) !== sampled.pick.pickGeneration
+      || !root?.visible || root !== sampled.root || (state.render.scene && !root.parent)) return true;
+    readPresentedWorldPosition(state, entity, hoverWorld);
+    return Math.max(Math.abs(hoverWorld.x - sampled.hitX), Math.abs(hoverWorld.z - sampled.hitZ)) * pxPerUnit >= pickSlopPx;
+  }
+
+  // The submitted HUD, the worker's cursor projection and a key edge share a
+  // hit. The range and receipt still describe the current submission.
   let pickCount = 0;
   function pointerPick(x, y) {
-    const frame = state.render?.worldSubmittedFrames;
-    if (sampled && sampled.frame === frame && sampled.x === x && sampled.y === y) return sampled.pick;
+    const { worldSubmittedFrames: frame, camera, meshes } = state.render;
+    const samePixel = sampled && sampled.x === x && sampled.y === y;
+    if (samePixel && frame != null && sampled.frame === frame) return sampled.pick;
     if (viewportDirty || !viewportObserved) refreshViewport();
-    pickCount++;
-    const entity = pickAt(x - viewport.left, y - viewport.top);
-    const pick = { pickId: entity?.id ?? null, pickGeneration: occupantGenerationOf(entity) };
-    const player = state.entities?.get?.(state.playerId);
-    if (entity?.pos) readPresentedWorldPosition(state, entity, hoverWorld);
+    let entity = samePixel && sampled.pick.pickId != null ? presentableSubject(state, sampled.pick.pickId) : null;
+    if (!samePixel || sampled.meshes !== meshes || movedSincePick(camera, entity)) {
+      pickCount++;
+      entity = picker.pick(x - viewport.left, y - viewport.top);
+      if (camera) {
+        lastPose = (lastPose || camera.matrixWorld.clone()).copy(camera.matrixWorld);
+        lastProjection = (lastProjection || camera.projectionMatrix.clone()).copy(camera.projectionMatrix);
+      }
+      if (entity?.pos) readPresentedWorldPosition(state, entity, hoverWorld);
+      sampled = { x, y, camera, meshes, root: entity && meshes.get(entity.id), hitX: hoverWorld.x, hitZ: hoverWorld.z,
+        pick: { pickId: entity?.id ?? null, pickGeneration: occupantGenerationOf(entity) } };
+    }
+    sampled.frame = frame;
+    sampled.entity = entity;
+    const pick = sampled.pick;
+    const player = entity && state.entities?.get?.(state.playerId);
     if (entity?.pos && player?.pos) {
       readPresentedWorldPosition(state, player, playerWorld);
       pick.pickDistance = Math.hypot(hoverWorld.x - playerWorld.x, hoverWorld.z - playerWorld.z);
     }
-    sampled = { frame, x, y, entity, pick };
     return pick;
   }
 
@@ -805,7 +879,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     sweepDeadSubjects();
     // The submitted Line pass owns the pick once the renderer is running.
     if (state.render?.worldSubmittedFrames == null) {
-      sampled = null;
       presentLinePointer();
     } else if (!acceptingInput()) cancelAll('inactive');
   }

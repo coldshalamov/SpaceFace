@@ -169,16 +169,6 @@ export function createScreenManager(ctx) {
       if (active === last || !rec.el.contains(active)) { ev.preventDefault(); first.focus(); }
     }
   }
-  function _focusFirst() {
-    const topId = stack[stack.length - 1];
-    const rec = topId && registry.get(topId);
-    if (!rec || !rec.el) return;
-    const items = _focusableInside(rec.el);
-    const target = items[0] || rec.el;
-    try { target.focus({ preventScroll: true }); } catch (e) {
-      try { target.focus(); } catch (_) { /* no focus target available */ }
-    }
-  }
   // Opener is restorable only when still connected, visible, and not inert/disabled.
   // Hidden or detached openers fall through to the deterministic top-screen fallback.
   function _isRestorableOpener(el) {
@@ -197,9 +187,8 @@ export function createScreenManager(ctx) {
     }
     return true;
   }
-  function _restoreFocus(el, visibleRoot) {
-    if (!_isRestorableOpener(el)) return false;
-    if (visibleRoot && !visibleRoot.contains(el)) return false;
+  function focusControl(el) {
+    if (document.activeElement === el) return true;
     try {
       el.focus({ preventScroll: true });
     } catch (e) {
@@ -207,14 +196,37 @@ export function createScreenManager(ctx) {
     }
     return document.activeElement === el;
   }
-  function _ensureFocusIn(rec) {
-    if (!rec || !rec.el) return;
-    const active = document.activeElement;
-    // `autoFocus:false` lets a screen (the galaxy map, for example) choose its own initial
-    // control during onShow. It must never permit focus to remain in the covered dialog that is
-    // now aria-hidden/inert. Preserve an explicit in-screen choice; otherwise use the common
-    // first-operable/root fallback.
-    if (!active || !rec.el.contains(active) || !_isRestorableOpener(active)) _focusFirst();
+  let pendingFocus = null;
+  function cancelPendingFocus() {
+    pendingFocus?.disconnect();
+    pendingFocus = null;
+  }
+  function focusShownScreen(rec, opener = null) {
+    if (!rec?.el || rec !== registry.get(top())) return;
+    cancelPendingFocus();
+    const root = rec.el;
+    const initial = document.activeElement;
+    const settle = () => {
+      if (destroyed || rec !== registry.get(top()) || rec.el !== root || root.inert) return;
+      // On return, the opener beats an onShow default. A newer choice by the
+      // player while layout was pending always wins.
+      const active = document.activeElement;
+      const inScreen = active && root.contains(active) && _isRestorableOpener(active);
+      if (inScreen && (active !== initial || !opener)) return;
+      if (_isRestorableOpener(opener) && root.contains(opener) && focusControl(opener)) return;
+      if (!inScreen) focusControl(_focusableInside(root)[0] || root);
+    };
+    // The initial size delivery is after layout, before paint. Focusing the
+    // freshly mounted dialog synchronously would lay out the whole HUD first.
+    const Observer = document.defaultView?.ResizeObserver;
+    if (!Observer) { settle(); return; }
+    const observer = new Observer(() => {
+      if (pendingFocus !== observer) return;
+      cancelPendingFocus();
+      settle();
+    });
+    pendingFocus = observer;
+    observer.observe(root);
   }
   // one document-level trap listener (active whenever a modal is open)
   document.addEventListener('keydown', _trapKeydown);
@@ -517,12 +529,6 @@ export function createScreenManager(ctx) {
       .replace(/\b\w/g, (char) => char.toUpperCase());
   }
 
-  function clearModalFocus() {
-    const active = document.activeElement;
-    if (!active || active === document.body) return;
-    if (screensRoot && screensRoot.contains(active) && typeof active.blur === 'function') active.blur();
-  }
-
   // Reconcile the request unconditionally. A new game/load resets transient effects, so a visible
   // stack must repair its request even while pauseEmitted still reflects the same boundary.
   // pauseEmitted gates only the aggregate event pair.
@@ -607,7 +613,7 @@ export function createScreenManager(ctx) {
     // After onShow AND refresh: the content being scrolled has to exist before an offset means
     // anything. Restoring earlier silently clamps to 0 on an empty container.
     restoreScroll(id, rec);
-    _ensureFocusIn(rec);
+    focusShownScreen(rec);
   }
 
   function popScreen() {
@@ -634,6 +640,7 @@ export function createScreenManager(ctx) {
 
     stack.pop();
     const restoreTarget = focusStack.pop();
+    cancelPendingFocus();
     syncVisibility();
     const next = activeDef();
     if (next && next.onShow) { try { next.onShow(ctx); } catch (e) { console.error(e); } }
@@ -645,11 +652,11 @@ export function createScreenManager(ctx) {
       restoreScroll(nextId, nextRec);
       // Prefer the captured opener when still connected, visible, and inside the top screen.
       // Invalid openers → deterministic first focusable in the exposed screen (locked root menu too).
-      if (!_restoreFocus(restoreTarget, nextRec && nextRec.el)) _ensureFocusIn(nextRec);
+      focusShownScreen(nextRec, restoreTarget);
     } else {
-      // Empty stack: restore outside-screens opener (HUD / previous control) when still valid.
-      const canRestoreOutsideScreens = restoreTarget && (!screensRoot || !screensRoot.contains(restoreTarget));
-      if (!canRestoreOutsideScreens || !_restoreFocus(restoreTarget, null)) clearModalFocus();
+      // Hiding and making #screens inert already releases its active control.
+      // An explicit blur here would synchronously lay out the returning flight.
+      if (_isRestorableOpener(restoreTarget) && !screensRoot?.contains(restoreTarget)) focusControl(restoreTarget);
     }
   }
 
@@ -659,7 +666,7 @@ export function createScreenManager(ctx) {
       if (closing && closing.onHide) { try { closing.onHide(ctx); } catch (e) { console.error(e); } }
       stack.pop();
       focusStack.pop();
-      clearModalFocus();
+      cancelPendingFocus();
     }
     pushScreen(id);
   }
@@ -678,8 +685,8 @@ export function createScreenManager(ctx) {
       stack.pop();
     }
     focusStack.length = 0;
+    cancelPendingFocus();
     syncVisibility();
-    clearModalFocus();
   }
 
   // Full teardown for a screen the player has permanently left (Launch into flight, a completed
@@ -801,6 +808,7 @@ export function createScreenManager(ctx) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    cancelPendingFocus();
     document.removeEventListener('keydown', _trapKeydown);
     if (screensRoot) {
       shieldedPointerEvents.forEach((type) => {

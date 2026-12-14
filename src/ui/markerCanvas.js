@@ -1,5 +1,6 @@
 import { HUD_TEXT_FLOOR_PX } from './hudSize.js';
 import { setAttr } from './kit/bind.js';
+import { watchPalette } from './accessibility.js';
 // One full-screen 2D canvas for non-interactive flight world markers.
 // The HUD writes CSS-pixel geometry; this module owns resizing, DPR scaling and the palette.
 export function createMarkerCanvas(host, { before = null, label = 'Flight world markers' } = {}) {
@@ -14,7 +15,6 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
   let width = 0;
   let height = 0;
   let dpr = 1;
-  let paletteAt = 0;
   const colors = Object.create(null);
   let dataFont = 'monospace';
   let readFont = 'sans-serif';
@@ -23,7 +23,8 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
   // by the player's text-size setting. A custom-property read returns the unresolved expression, so
   // the canvas resolves both through one hidden probe inside the HUD: inherited tokens plus a real
   // computed font-size/font-family, exactly what the DOM labels it replaced were drawn with.
-  let styleRoot = host;
+  // uiRoot inserts the shared canvas immediately before #hud. Embedded HUDs own it directly.
+  const styleRoot = before || host;
   let probe = null;
   function ensureProbe() {
     if (probe && probe.isConnected !== false && probe.parentNode === styleRoot) return probe;
@@ -41,36 +42,7 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     return probe;
   }
 
-  function useStyleRoot(el) {
-    if (!el || el === styleRoot) return;
-    styleRoot = el;
-    if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
-    probe = null;
-    paletteAt = -Infinity;
-  }
-
-  // The palette is a table built once and rebuilt only when something that feeds the tokens changed:
-  // the root's class and style attributes (settings, text scale, colour-blind mode, theme), the body
-  // class, or the HUD root's class. Reading those attributes touches no layout; the style read below
-  // (getComputedStyle + token reads) forces one, so it no longer runs on a timer inside the frame.
-  let paletteSig = null;
-  function paletteSignature() {
-    const root = typeof document !== 'undefined' ? document.documentElement : null;
-    const body = typeof document !== 'undefined' ? document.body : null;
-    return [
-      root && root.className, root && typeof root.getAttribute === 'function' ? root.getAttribute('style') : '',
-      body && body.className, styleRoot && styleRoot.className,
-    ].join('|');
-  }
-  function refreshPalette(force = false) {
-    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
-    if (!force) {
-      if (paletteAt !== -Infinity && paletteAt > 0 && now - paletteAt < 250) return; // a burst of class flips settles first
-      const sig = paletteSignature();
-      if (paletteAt !== -Infinity && paletteSig !== null && sig === paletteSig) return;
-      paletteSig = sig;
-    } else paletteSig = paletteSignature();
-    paletteAt = now;
+  function refreshPalette() {
     const source = ensureProbe() || document.documentElement;
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(source) : null;
     const read = (name, fallback) => {
@@ -129,11 +101,8 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     canvas.style.height = `${h}px`;
   }
 
-  function begin(hudRoot = null) {
+  function begin() {
     if (!ctx) return null;
-    if (hudRoot) useStyleRoot(hudRoot);
-    resize();
-    refreshPalette();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.lineJoin = 'round';
@@ -347,10 +316,37 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
 
   function clear() {
     if (!ctx) return;
-    resize();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
   }
+
+  // Resolve the Deckplate scale (viewport units) and inherited ink on mount and
+  // actual changes only. A settings pass can change several tokens together.
+  let destroyed = false;
+  let pending = false;
+  function paletteChanged() {
+    if (pending || destroyed) return;
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      if (!destroyed) refreshPalette();
+    });
+  }
+  function onResize() {
+    resize();
+    paletteChanged();
+  }
+  const win = document.defaultView || globalThis.window;
+  const root = document.documentElement;
+  const unwatch = watchPalette(root, paletteChanged);
+  // kit/temperature.js changes --k-signal via this one theme attribute.
+  const theme = root && win?.MutationObserver ? new win.MutationObserver(paletteChanged) : null;
+  theme?.observe(root, { attributes: true, attributeFilter: ['data-k-temp'] });
+  win?.addEventListener?.('resize', onResize);
+  const sheets = ['sf-deckplate-style', 'sf-hud-style'].map(id => document.getElementById?.(id));
+  for (const sheet of sheets) sheet?.addEventListener?.('load', paletteChanged);
+  resize();
+  refreshPalette();
 
   return {
     el: canvas,
@@ -362,10 +358,14 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     textWidth,
     snap,
     setLabel,
-    refreshPalette,
     get width() { return width; },
     get height() { return height; },
     destroy() {
+      destroyed = true;
+      unwatch();
+      theme?.disconnect();
+      win?.removeEventListener?.('resize', onResize);
+      for (const sheet of sheets) sheet?.removeEventListener?.('load', paletteChanged);
       if (fonts) fonts.removeEventListener('loadingdone', clearSprites);
       clearSprites();
       if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
@@ -1237,7 +1237,7 @@ export function drawMasslineMarks(ctx, layer, ml, project, now) {
 
 export function paintFlightMarkers(layer, source = {}) {
   if (!layer) return false;
-  const ctx = layer.begin(source.root || null);
+  const ctx = layer.begin();
   if (!ctx) return false;
   const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
   const reduced = !!source.reducedMotion;

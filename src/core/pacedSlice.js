@@ -211,23 +211,34 @@ export function createFrameTaskScheduler(options = {}) {
   function run() {
     const spentOnEntry = pacedFrameSpend();
     const budget = Math.max(0, PACED_FRAME_BUDGET_MS - spentOnEntry);
-    const ceilingReached = forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS;
+    const ceilingReached = spentOnEntry >= FORCED_FRAME_BUDGET_MS;
     const startedAt = now();
-    due.length = 0;
+    let count = 0;
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
       const waited = startedAt - task.lastRunAt;
       if (!task.requested && waited < task.intervalMs) continue;
       // Lateness in intervals: a 30 Hz job two intervals late outranks a 4 Hz job one interval late.
       task.lateness = task.requested ? Infinity : waited / task.intervalMs;
-      due.push(task);
+      // The HUD has a handful of jobs. Insert into the reusable buffer in
+      // deadline order, keeping registration order for exact ties (including
+      // simultaneous requests), without allocating a sort buffer every frame.
+      let j = count++;
+      while (j > 0) {
+        const prev = due[j - 1];
+        if (prev.lateness > task.lateness ||
+          (prev.lateness === task.lateness && prev.priority >= task.priority)) break;
+        due[j] = prev;
+        j--;
+      }
+      due[j] = task;
     }
-    if (!due.length) { lastRunCostMs = 0; return 0; }
-    due.sort((a, b) => (b.lateness - a.lateness) || (b.priority - a.priority));
+    if (!count) { lastRunCostMs = 0; return 0; }
     let spent = 0;
     let ranOverBudget = false;
-    for (let i = 0; i < due.length; i++) {
+    for (let i = 0; i < count; i++) {
       const task = due[i];
+      due[i] = null;
       const t = now();
       spent = t - startedAt;
       if ((i > 0 || ceilingReached) && spent >= budget) {

@@ -134,10 +134,24 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
 
   const doc = fakeDom();
   doc.addEventListener = doc.removeEventListener = () => {};
+  const focusMoves = [];
+  let deliverLayout;
+  doc.defaultView = { ResizeObserver: class {
+    constructor(callback) { this.callback = callback; }
+    observe() { deliverLayout = this.callback; }
+    disconnect() { deliverLayout = null; }
+  } };
   const createElement = doc.createElement;
   doc.createElement = (tag) => {
     const element = createElement(tag);
     element.ownerDocument = doc;
+    element.isConnected = true;
+    element.contains = (node) => findAll(element, child => child === node).length > 0;
+    element.querySelectorAll = (selector) => selector.includes('button') ? findButtons(element) : [];
+    element.focus = (options) => {
+      focusMoves.push({ element, options });
+      doc.activeElement = element;
+    };
     element.append = (...children) => {
       for (const child of children) {
         if (typeof child !== 'string') element.appendChild(child);
@@ -198,6 +212,12 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
   bus.emit('swarm:scoreboardToggle', {});
   breath.tick();
   assert.equal(manager.top(), pilotCardsScreen.id);
+  assert.equal(focusMoves.length, 0, 'mounting the hidden hand never forces focus');
+  deliverLayout();
+  breath.tick();
+  assert.equal(focusMoves.length, 1, 'the first visible hand receives focus exactly once');
+  assert.deepEqual(focusMoves[0].options, { preventScroll: true });
+  assert.equal(doc.activeElement, findButtons(screens)[0]);
   assert.ok(!findButtons(screens).some((button) => button.dataset.action === 'later'));
   assert.equal(pilotCardsScreen.onEscape(), true);
   backdrop.click();
@@ -224,6 +244,7 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
   pumpUiFrame(pickAt + 16);
   const second = findButtons(screens).find(button => button.dataset.nodeId === SWARM_RANK_SHOT_ID);
   assert.ok(second && second !== shot, 'the next rank can be taken on the first frame after the deal');
+  assert.equal(doc.activeElement, findButtons(screens)[0], 'the keyboard and pad keep their column on a redeal');
   assert.ok(findAll(second, node => node.dataset.held === '1').length, 'the newly dealt card shows its earned rank');
   const lastPickAt = performance.now();
   assert.equal(pilotCardsScreen.onKey({ key: '1' }), true);

@@ -106,8 +106,8 @@ if (timeMode) {
 // API call (getBoundingClientRect(s), getComputedStyle, offset/client/scroll geometry). 30 warmup
 // frames are discarded. The ms figure is the hud.frame() CPU segment alone (the lane the 11-07
 // ledger called UI p95 11-18 ms); DOM writes and layout reads are counted over the whole
-// presented-frame interval ending at that call, so HUD work the frame schedules onto rAF between
-// presents is counted too.
+// presented-frame interval ending at that call. Keep a separate count inside hud.frame: the
+// interval also includes ResizeObserver deliveries on layout the browser has already computed.
 async function runFlightHudFightTime() {
   const { startBenchServer } = await import('./lib/benchServer.mjs');
   const { loadPlaywright } = await import('./lib/load-playwright.mjs');
@@ -128,18 +128,31 @@ async function runFlightHudFightTime() {
       () => window.BENCH && window.BENCH.state && window.__benchHud && typeof window.__benchHud.frame === 'function',
       null, { timeout: args.timeoutMs });
     const started = Date.now();
+    const cdp = await context.newCDPSession(page);
+    const events = [];
+    cdp.on('Tracing.dataCollected', ({ value }) => {
+      for (const e of value) {
+        if (e.name === 'Layout' || e.name === 'UpdateLayoutTree' || e.name.startsWith('hud-read-')) events.push(e);
+      }
+    });
+    const complete = new Promise(resolve => cdp.once('Tracing.tracingComplete', resolve));
+    await cdp.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing', transferMode: 'ReportEvents' });
     const result = await page.evaluate(flightHudFightTapeMain);
+    await cdp.send('Tracing.end');
+    if ((await complete).dataLossOccurred) throw new Error('flight HUD bench trace lost data');
     if (pageErrors.length) throw new Error(`flight HUD bench page errors: ${pageErrors.join('; ')}`);
     if (!result || result.frames !== 600 || result.ms.length !== 600) {
       throw new Error(`flight HUD bench incomplete: ${JSON.stringify(result && { frames: result.frames, measured: result.ms?.length })}`);
     }
+    const forcedLayoutReads = forcedReadsByFrame(events, result.layoutReads);
     const summary = {
       ms: { p50: benchPercentile(result.ms, 0.5), p95: benchPercentile(result.ms, 0.95),
         mean: round3(meanOf(result.ms)), max: round3(Math.max(...result.ms)) },
       domWrites: { mean: round3(meanOf(result.domWrites)), p50: benchPercentile(result.domWrites, 0.5),
         p95: benchPercentile(result.domWrites, 0.95), max: Math.max(...result.domWrites), total: result.domWrites.reduce((n, v) => n + v, 0) },
-      layoutReads: { mean: round3(meanOf(result.layoutReads)), p50: benchPercentile(result.layoutReads, 0.5),
-        p95: benchPercentile(result.layoutReads, 0.95), max: Math.max(...result.layoutReads), total: result.layoutReads.reduce((n, v) => n + v, 0) },
+      layoutReads: readSummary(result.layoutReads),
+      frameLayoutReads: readSummary(result.frameLayoutReads),
+      forcedLayoutReads: readSummary(forcedLayoutReads),
     };
     const report = {
       schema: 'spaceface.flightHudFightTime.v1', bench: 'flight-hud-fight',
@@ -149,13 +162,16 @@ async function runFlightHudFightTime() {
       summary, layoutReadApis: result.layoutByApi, hostiles: result.hostiles,
       topWriteOwners: result.topWriteOwners || [],
       ms: result.ms, domWrites: result.domWrites, layoutReads: result.layoutReads,
+      frameLayoutReads: result.frameLayoutReads, forcedLayoutReads,
     };
     const outDir = path.resolve(ROOT, args.out || '.devshots/ui-bench');
     mkdirSync(outDir, { recursive: true });
     const file = path.join(outDir, 'time-flight-hud-fight.json');
     writeFileSync(file, JSON.stringify(report, null, 2) + '\n');
     console.log(`flight-hud-fight ui.frame p50 ${summary.ms.p50} ms p95 ${summary.ms.p95} ms mean ${summary.ms.mean} ms max ${summary.ms.max} ms (${result.frames} frames, ${result.warmup} warmup discarded, ${args.viewport.width}x${args.viewport.height})`);
-    console.log(`flight-hud-fight DOM writes/frame mean ${summary.domWrites.mean} p95 ${summary.domWrites.p95} max ${summary.domWrites.max} | forced-layout reads/frame mean ${summary.layoutReads.mean} p95 ${summary.layoutReads.p95} max ${summary.layoutReads.max}`);
+    console.log(`flight-hud-fight DOM writes/frame mean ${summary.domWrites.mean} p95 ${summary.domWrites.p95} max ${summary.domWrites.max} | layout reads including callbacks mean ${summary.layoutReads.mean} p95 ${summary.layoutReads.p95} max ${summary.layoutReads.max}`);
+    console.log(`flight-hud-fight hud.frame style/layout reads mean ${summary.frameLayoutReads.mean} p95 ${summary.frameLayoutReads.p95} max ${summary.frameLayoutReads.max}`);
+    console.log(`flight-hud-fight forced style/layout reads including callbacks mean ${summary.forcedLayoutReads.mean} p95 ${summary.forcedLayoutReads.p95} max ${summary.forcedLayoutReads.max}`);
     for (const owner of report.topWriteOwners) console.log(`flight-hud-fight top write owner ${owner.owner}: ${owner.count} writes (${owner.perFrame}/frame)`);
     console.log(`flight-hud-fight report ${path.relative(ROOT, file)}`);
   } finally {
@@ -170,6 +186,32 @@ function benchPercentile(values, p) {
 }
 function meanOf(values) { return values.length ? values.reduce((n, v) => n + v, 0) / values.length : 0; }
 function round3(v) { return Math.round(v * 1000) / 1000; }
+function readSummary(values) {
+  return { mean: round3(meanOf(values)), p50: benchPercentile(values, 0.5), p95: benchPercentile(values, 0.95),
+    max: Math.max(...values), total: values.reduce((n, v) => n + v, 0) };
+}
+
+// Each bracket is one API call, even if it forces both a style pass and a layout.
+// Include deferred work between frames. Keep the raw API counts above for comparison.
+function forcedReadsByFrame(events, reads) {
+  if (!events.some(e => e.name === 'UpdateLayoutTree' || e.name === 'Layout')) {
+    throw new Error('Missing browser layout events in the flight HUD trace');
+  }
+  let open = null, forced = false;
+  const hits = [];
+  for (const e of events.sort((a, b) => a.ts - b.ts)) {
+    if (e.name === 'hud-read-start') { open = e; forced = false; }
+    else if (e.name === 'hud-read-end') { hits.push(+forced); open = null; }
+    else if (open && e.pid === open.pid && e.tid === open.tid) forced = true;
+  }
+  if (open || hits.length !== reads.reduce((n, v) => n + v, 0)) throw new Error('Incomplete HUD layout trace');
+  let i = 0;
+  return reads.map(count => {
+    let total = 0;
+    while (count-- > 0) total += hits[i++];
+    return total;
+  });
+}
 
 // Runs INSIDE the bench page; serialized by Playwright, so it must not close over Node state.
 async function flightHudFightTapeMain() {
@@ -225,27 +267,38 @@ async function flightHudFightTapeMain() {
   // Counters: layout reads are the API calls that can force style/layout work when the tree is
   // dirty; DOM writes are the mutations the HUD actually lands (a same-value write lands none).
   const layout = { total: 0, byApi: Object.create(null) };
+  let bucketWrites = false;
   const restores = [];
-  const counted = (api) => { layout.total++; layout.byApi[api] = (layout.byApi[api] || 0) + 1; };
+  const counted = (api, fn, target, args) => {
+    if (!bucketWrites) return fn.apply(target, args);
+    layout.total++;
+    layout.byApi[api] = (layout.byApi[api] || 0) + 1;
+    performance.mark('hud-read-start');
+    try { return fn.apply(target, args); } finally { performance.mark('hud-read-end'); }
+  };
   const wrapMethod = (obj, name) => {
     const orig = obj[name];
     if (typeof orig !== 'function') return;
-    obj[name] = function (...a) { counted(name); return orig.apply(this, a); };
+    obj[name] = function (...a) { return counted(name, orig, this, a); };
     restores.push(() => { obj[name] = orig; });
   };
   wrapMethod(Element.prototype, 'getBoundingClientRect');
   wrapMethod(Element.prototype, 'getClientRects');
   if (typeof Range !== 'undefined') { wrapMethod(Range.prototype, 'getBoundingClientRect'); wrapMethod(Range.prototype, 'getClientRects'); }
-  wrapMethod(Window.prototype, 'getComputedStyle');
+  // Chromium exposes getComputedStyle on window and offset geometry on HTMLElement.
+  // Wrapping their base prototypes silently missed both classes of forced reads.
+  wrapMethod(window, 'getComputedStyle');
+  // Token resolution can be lazy, after getComputedStyle itself has returned.
+  wrapMethod(CSSStyleDeclaration.prototype, 'getPropertyValue');
   for (const name of ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft', 'clientWidth', 'clientHeight',
     'clientTop', 'clientLeft', 'scrollWidth', 'scrollHeight', 'scrollTop', 'scrollLeft']) {
-    let proto = Element.prototype, desc = null;
+    let proto = HTMLElement.prototype, desc = null;
     while (proto && !desc) { desc = Object.getOwnPropertyDescriptor(proto, name); if (!desc) proto = Object.getPrototypeOf(proto); }
     if (!desc || typeof desc.get !== 'function') continue;
     const original = desc;
-    Object.defineProperty(Element.prototype, name, { configurable: true, enumerable: original.enumerable,
-      get() { counted(name); return original.get.call(this); } });
-    restores.push(() => Object.defineProperty(Element.prototype, name, original));
+    Object.defineProperty(proto, name, { configurable: true, enumerable: original.enumerable,
+      get() { return counted(name, original.get, this); } });
+    restores.push(() => Object.defineProperty(proto, name, original));
   }
   const observerRoot = document.getElementById('ui-root') || document.getElementById('hud');
   const observer = new MutationObserver(() => {});
@@ -253,7 +306,6 @@ async function flightHudFightTapeMain() {
   // Top write owners (fh2-perf-fight-hud-bench): bucket every drained mutation by the element it
   // lands on, so the report names which lane still writes the DOM per frame in a fight.
   const writeBuckets = new Map();
-  let bucketWrites = false;
   const drainWrites = () => {
     const records = observer.takeRecords();
     if (bucketWrites) for (const rec of records) {
@@ -325,7 +377,7 @@ async function flightHudFightTapeMain() {
     }
   };
 
-  const ms = [], domWrites = [], layoutReads = [];
+  const ms = [], domWrites = [], layoutReads = [], frameLayoutReads = [];
   // One tape frame per presented frame, like the live loop: pacing on rAF keeps the HUD's
   // wall-clock cadence families (slow/overlay passes) firing at their real rates, instead of
   // compressing 600 frames into one long task whose cadence count depends on machine load.
@@ -345,9 +397,11 @@ async function flightHudFightTapeMain() {
     for (let f = WARMUP; f < WARMUP + FRAMES; f++) {
       await nextPresentedFrame();
       applyTapeFrame(f);
+      const frameStartReads = layout.total;
       const t0 = performance.now();
       try { hud.frame(DT); } catch (error) { throw new Error(`tape frame ${f - WARMUP}: ${error.message}`); }
       ms.push(Math.round((performance.now() - t0) * 1000) / 1000);
+      frameLayoutReads.push(layout.total - frameStartReads);
       domWrites.push(drainWrites());
       layoutReads.push(layout.total - readsBefore);
       readsBefore = layout.total;
@@ -358,7 +412,7 @@ async function flightHudFightTapeMain() {
   }
   return {
     tape: 'seeded swarm6 fight: player weave + 6 orbiting hostiles + 2 rocks, hull/shield/heat/boost/target cycling, combat:damage every 7f/23f, ai:telegraph every 180f (seed 73311)',
-    frames: FRAMES, warmup: WARMUP, ms, domWrites, layoutReads,
+    frames: FRAMES, warmup: WARMUP, ms, domWrites, layoutReads, frameLayoutReads,
     layoutByApi: { ...layout.byApi }, hostiles: hostiles.map((e) => e.id),
     topWriteOwners: [...writeBuckets.entries()]
       .map(([owner, count]) => ({ owner, count, perFrame: Math.round(count / FRAMES * 100) / 100 }))

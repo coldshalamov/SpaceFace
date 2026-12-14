@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createMarkerCanvas, paintFlightMarkers } from '../src/ui/markerCanvas.js';
+import { applyAccessibility, applyTextScaleFromSettings } from '../src/ui/accessibility.js';
+import { fakeDom } from './helpers/fake-dom.mjs';
 
 function fakeContext() {
   const calls = [];
@@ -99,6 +101,70 @@ test('the canvas layer sizes backing pixels at device pixel ratio and cleans its
     globalThis.window = oldWindow;
     globalThis.getComputedStyle = oldGetComputedStyle;
   }
+});
+
+test('the shared marker palette follows applied settings, not combat classes or geometry writes', async (t) => {
+  const saved = { document: globalThis.document, window: globalThis.window, getComputedStyle: globalThis.getComputedStyle };
+  t.after(() => Object.assign(globalThis, saved));
+  const doc = globalThis.document = fakeDom();
+  const win = globalThis.window = new EventTarget();
+  win.innerWidth = 1280;
+  win.innerHeight = 720;
+  const root = doc.documentElement = doc.createElement('html');
+  const host = doc.createElement('div');
+  const hud = doc.createElement('div');
+  for (const parent of [host, hud]) {
+    parent.removeChild = child => { parent.children.splice(parent.children.indexOf(child), 1); child.parentNode = null; };
+  }
+  host.appendChild(hud);
+  const create = doc.createElement;
+  doc.createElement = (tag) => {
+    const node = create(tag);
+    if (tag === 'canvas') node.getContext = fakeContext;
+    return node;
+  };
+  let reads = 0;
+  globalThis.getComputedStyle = (probe) => {
+    assert.equal(probe.parentNode, hud, 'the probe inherits #hud ink even when the canvas is a sibling');
+    reads++;
+    return { getPropertyValue: key => root.style[key] || '', fontSize: '14px' };
+  };
+  const settings = { accessibility: {} };
+  applyAccessibility(settings);
+  const layer = createMarkerCanvas(host, { before: hud });
+  assert.equal(layer.colors.hostile, '#ff5038');
+  for (let i = 0; i < 12; i++) {
+    root.style.setProperty('--sf-leftcontext-bottom', i + 'px');
+    hud.classList.toggle('sf-hud--glitch', i % 2 === 0);
+    layer.begin();
+  }
+  settings.accessibility.captions = false;
+  applyAccessibility(settings);
+  await Promise.resolve();
+  assert.equal(reads, 1);
+  settings.accessibility.colorblindMode = 'protanopia';
+  applyAccessibility(settings);
+  await Promise.resolve();
+  assert.equal(layer.colors.hostile, '#ff7a18');
+  settings.accessibility.highContrast = true;
+  applyAccessibility(settings);
+  await Promise.resolve();
+  assert.equal(reads, 3);
+  settings.accessibility.textScale = 1.3;
+  applyTextScaleFromSettings(settings);
+  await Promise.resolve();
+  assert.equal(layer.colors.textScale, 1.3);
+  win.innerWidth = 1440;
+  win.dispatchEvent(new Event('resize'));
+  await Promise.resolve();
+  assert.equal(layer.width, 1440);
+  assert.equal(reads, 5);
+  layer.destroy();
+  settings.accessibility.highContrast = false;
+  applyAccessibility(settings);
+  win.dispatchEvent(new Event('resize'));
+  await Promise.resolve();
+  assert.equal(reads, 5, 'a destroyed canvas no longer listens');
 });
 
 test('flight marker drawing reads plain mark records and paints the migrated families', () => {

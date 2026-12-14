@@ -81,6 +81,30 @@ export function flashIntensityIsReduced(intensity) {
 /** Runtime OS/browser forced-colors state. This is deliberately not a saved setting. */
 export function getForcedColorsActive() { return _forcedColorsActive; }
 
+// Canvas ink inherits these same CSS tokens. Notify at the writers, including live
+// text-size drags and OS changes, without observing unrelated root style writes.
+const paletteInputs = new WeakMap();
+function paletteFor(root) {
+  let inputs = paletteInputs.get(root);
+  if (!inputs) paletteInputs.set(root, inputs = { listeners: new Set() });
+  return inputs;
+}
+
+export function watchPalette(root, listener) {
+  if (!root) return () => {};
+  const inputs = paletteFor(root);
+  inputs.listeners.add(listener);
+  return () => inputs.listeners.delete(listener);
+}
+
+function paletteInput(root, key, value) {
+  if (!root) return;
+  const inputs = paletteFor(root);
+  if (inputs[key] === value) return;
+  inputs[key] = value;
+  for (const listener of inputs.listeners) listener();
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Colorblind palettes. Keyed by mode; each maps the document-root to a set of CSS custom properties.
 // These drive the CSS-var-based UI (status bars, badges, alert severities). `none` is the identity
@@ -348,6 +372,7 @@ function systemForcedColorsActive() {
 function applyForcedColors(root) {
   _forcedColorsActive = systemForcedColorsActive();
   if (root && root.classList) root.classList.toggle('sf-forced-colors', _forcedColorsActive);
+  paletteInput(root, 'forcedColors', _forcedColorsActive);
   return _forcedColorsActive;
 }
 
@@ -448,6 +473,7 @@ export function applyAccessibility(settings, target) {
   // FB-100: the HUD's own scale/opacity keys ride the same boot + settings:changed path so a
   // saved pair survives Continue exactly like --ui-scale.
   applyHudPresentationFromSettings(settings, root);
+  paletteInput(root, 'vision', `${mode}:${highContrast}:${dyslexia}`);
 
   return { motionReduced: motion.reduced, motionPreference: motion.preference, flashReduced: _flashReduced,
     flashIntensity: _flashIntensity,
@@ -486,6 +512,7 @@ export function applyTextScaleFromSettings(settings, fallbackRoot) {
   if (!el) el = fallbackRoot;
   if (!el || !el.style || typeof el.style.setProperty !== 'function') return scale;
   el.style.setProperty('--sf-text-scale', String(scale));
+  paletteInput(el, 'textScale', scale);
   // the screens' own fixed sizes follow the same variable (one owner; nothing runs at 100%)
   syncTextScaleOwner(scale, el.ownerDocument || (typeof document !== 'undefined' ? document : null));
   return scale;

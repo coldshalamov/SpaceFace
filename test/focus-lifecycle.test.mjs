@@ -310,6 +310,7 @@ function makeBus() {
   const mgr = createScreenManager({ state, bus });
 
   let pauseA = null;
+  let resume = null;
   let settingsB = null;
   mgr.register({
     id: 'pause',
@@ -318,11 +319,12 @@ function makeBus() {
       pauseA.id = 'pause-a';
       pauseA.textContent = 'Settings';
       el.appendChild(pauseA);
-      const other = document.createElement('button');
-      other.id = 'pause-other';
-      other.textContent = 'Resume';
-      el.appendChild(other);
+      resume = document.createElement('button');
+      resume.id = 'pause-other';
+      resume.textContent = 'Resume';
+      el.appendChild(resume);
     },
+    onShow() { resume.focus(); },
   });
   mgr.register({
     id: 'settings',
@@ -335,13 +337,13 @@ function makeBus() {
   });
 
   mgr.pushScreen('pause');
-  assert.equal(document.activeElement, pauseA);
+  assert.equal(document.activeElement, resume, 'the opening screen can choose its own default');
   pauseA.focus();
   mgr.pushScreen('settings');
   assert.equal(document.activeElement, settingsB, 'nested push focuses new screen');
 
   mgr.popScreen();
-  assert.equal(document.activeElement, pauseA, 'pop restores captured opener in exposed top screen');
+  assert.equal(document.activeElement, pauseA, 'pop restores the opener even when onShow chose a default');
 }
 
 {

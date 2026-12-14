@@ -237,7 +237,17 @@ test('a framed refresh publishes once in the batched pass, and a resize republis
   const bottomRect = { left: 480, top: 700, width: 320, height: 140 };
   const panels = [rectPanel(1, stats, bottomRect)];
   const doc = insetDoc(panels, stats, clock, { w: 1280, h: 864 }, true);
+  let viewportReads = 0;
+  for (const obj of [doc.documentElement, doc.defaultView]) {
+    for (const key of (obj === doc.defaultView ? ['innerWidth', 'innerHeight'] : ['clientWidth', 'clientHeight'])) {
+      let value = obj[key];
+      Object.defineProperty(obj, key, {
+        get() { viewportReads++; return value; }, set(next) { value = next; },
+      });
+    }
+  }
   const avoid = createAvoidRects(doc);
+  viewportReads = 0;
 
   refreshDueAvoidRects(doc); // the UI frame owns the read point
   avoid.get();               // first read is direct and publishes
@@ -260,13 +270,16 @@ test('a framed refresh publishes once in the batched pass, and a resize republis
   assert.equal(stats.rectReads, 2, 'one batched read pass, not one per get');
   avoid.get(); avoid.get();
   assert.equal(stats.rectReads, 2, 'steady gets reuse the pass and publish nothing new');
+  assert.equal(viewportReads, 0, 'no viewport measurement in the frame or in a dirty snapshot flush');
 
   // A viewport resize (the window shrinks to 720p, panel top follows) republishes on the next get.
   bottomRect.top = 540;
   bottomRect.height = 164;
   doc._setViewport(1280, 720);
   doc._fireResize();
+  viewportReads = 0;
   avoid.get();
+  assert.equal(viewportReads, 0, 'resize already supplied the new viewport before the first frame');
   closeTo(getFrameInsets().bottom, (720 - 540) / 720, 'resize republishes against the new viewport');
   assert.equal(stats.rectReads, 3);
   setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });

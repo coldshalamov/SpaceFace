@@ -111,22 +111,6 @@ export function frameInsetsFromRects(rects, viewportWidth, viewportHeight) {
   return insets;
 }
 
-function viewportSize(doc) {
-  const view = doc?.defaultView;
-  const root = doc?.documentElement;
-  const w = Number(root?.clientWidth || view?.innerWidth || 0);
-  const h = Number(root?.clientHeight || view?.innerHeight || 0);
-  return w > 0 && h > 0 ? { w, h } : null;
-}
-
-// Publish the bands the default HUD snapshot just measured. Reuses those rectangles — no new DOM
-// reads — and runs only when a refresh replaces the rows, so a steady frame does no work here.
-function publishFrameInsets(doc, rows) {
-  const size = viewportSize(doc);
-  if (!size) return;
-  setFrameInsets(frameInsetsFromRects(rows.map(({ rect }) => rect), size.w, size.h));
-}
-
 const DEFAULT_TTL_MS = 800;
 const defaultQuery = AVOID_SELECTORS.join(',');
 // The Swarm centre column's live children change with every callout; the column itself is stable,
@@ -445,9 +429,22 @@ function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
   let askedAt = -Infinity;
   let asked = false;
   const invalidate = () => { dirty = true; };
+  // The flight surface fills the window. Cache its CSS-pixel size at mount and
+  // resize, never make a snapshot flush layout to measure the document root.
+  const view = doc?.defaultView;
+  let width, height;
+  function cacheViewport() {
+    if (query !== defaultQuery) return;
+    width = view ? view.innerWidth : doc?.documentElement?.clientWidth;
+    height = view ? view.innerHeight : doc?.documentElement?.clientHeight;
+  }
+  function publishFrameInsets() {
+    if (width > 0 && height > 0) setFrameInsets(frameInsetsFromRects(rows.map(({ rect }) => rect), width, height));
+  }
+  cacheViewport();
   // A viewport resize moves every panel at once: re-read on the very next get().
-  const invalidateNow = () => { at = -Infinity; keptNodes.els = null; };
-  doc?.defaultView?.addEventListener?.('resize', invalidateNow, { passive: true });
+  const invalidateNow = () => { cacheViewport(); at = -Infinity; keptNodes.els = null; };
+  view?.addEventListener?.('resize', invalidateNow, { passive: true });
   // A webfont arriving after the first paint changes every label's box without a resize or a
   // panel opening, so the cached rects would keep steering labels into text that has since grown
   // (HUD-RATE-1: cache on "resize, panel open/close or font change" — this is the font change).
@@ -465,7 +462,7 @@ function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
     asked = false;
     rows = readRectRows(doc, query, exclude, keptNodes);
     dirty = false;
-    if (query === defaultQuery) publishFrameInsets(doc, rows);
+    publishFrameInsets();
   };
   const snapshot = {
     get(t, proactive = false, rectMemo = null) {
@@ -492,7 +489,7 @@ function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
         rows = readRectRows(doc, query, exclude, keptNodes, rectMemo);
         at = t;
         dirty = false;
-        if (query === defaultQuery) publishFrameInsets(doc, rows);
+        publishFrameInsets();
       }
       return rows;
     },
