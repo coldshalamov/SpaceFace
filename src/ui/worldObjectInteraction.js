@@ -407,6 +407,12 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     pickCount++;
     const entity = pickAt(x - viewport.left, y - viewport.top);
     const pick = { pickId: entity?.id ?? null, pickGeneration: occupantGenerationOf(entity) };
+    const player = state.entities?.get?.(state.playerId);
+    if (entity?.pos) readPresentedWorldPosition(state, entity, hoverWorld);
+    if (entity?.pos && player?.pos) {
+      readPresentedWorldPosition(state, player, playerWorld);
+      pick.pickDistance = Math.hypot(hoverWorld.x - playerWorld.x, hoverWorld.z - playerWorld.z);
+    }
     sampled = { frame, x, y, entity, pick };
     return pick;
   }
@@ -586,8 +592,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
     const range = beamRangeFor(player, state);
     if (range != null && player && player.pos && entity.pos) {
-      const d = Math.hypot(hoverWorld.x - playerWorld.x, hoverWorld.z - playerWorld.z);
-      if (d > range + (entity.radius || 0)) {
+      if (sampled.pick.pickDistance > range + (entity.radius || 0)) {
         return { sling: false, text: `${beamVerbWord(entity)} · ${denialText(DENIAL.OUT_OF_RANGE)}`, beam: false };
       }
     }
@@ -621,11 +626,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         : (player.team !== 0 && entity.team === player.team) || entity.data?.ownerId === player.id
           ? 'Ally'
           : 'Neutral';
-    let rangeTxt = '';
-    if (player && player.pos && entity.pos) {
-      const d = Math.hypot(hoverWorld.x - playerWorld.x, hoverWorld.z - playerWorld.z);
-      rangeTxt = ' · ' + formatDistance(d);
-    }
+    const distance = sampled.pick.pickDistance;
+    const rangeTxt = Number.isFinite(distance) ? ' · ' + formatDistance(distance) : '';
     // A Swarm centre callout (LATCHED, a kill word) owns the moment: the world chip steps aside
     // for its few seconds instead of printing over it.
     if (isSwarmGlass(state) && calloutVoiceLive()) { tag.el.hidden = true; return; }
@@ -720,8 +722,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const entity = sampled.entity;
     setHover(entity);
     const player = state.entities?.get?.(state.playerId);
-    if (player?.pos) readPresentedWorldPosition(state, player, playerWorld);
-    if (entity?.pos) readPresentedWorldPosition(state, entity, hoverWorld);
     let receipt = null;
     if (physical && player?.pos && !displayedPlayerLine(state)) {
       const aim = { ...pick, active: true, screenX: pt.x, screenY: pt.y };

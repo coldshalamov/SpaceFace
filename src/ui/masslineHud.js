@@ -965,7 +965,10 @@ export const masslineHud = {
         this.state.masslineDenial = {
           reason,
           targetId,
-          distance: p?.distance,
+          // A dormant body's structural pose can differ from its draw. Echo
+          // the distance the pilot pressed on, keeping admission in the sim.
+          distance: p?.aim?.pickId === targetId && p?.aim?.pickGeneration === p?.occupantGeneration
+            && Number.isFinite(p?.aim?.pickDistance) ? p.aim.pickDistance : p?.distance,
           reach: p?.reach,
           occupantGeneration: p?.occupantGeneration,
           aim: p?.aim,

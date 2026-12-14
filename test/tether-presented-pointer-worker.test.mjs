@@ -135,11 +135,14 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
     dispatch(events, event);
     dispatch(canvas, event);
   }
-  function draw() {
+  function draw(farDrawX = far.pos.x) {
     for (const body of bodies) {
-      main.entities.set(body.id, { ...body, pos: { ...body.pos } });
+      // The worker entity's generation is non-enumerable. Mirror it like the
+      // actual presentation lane so a recycled id cannot supply the name.
+      main.entities.set(body.id, { ...body, occupantGeneration: body.occupantGeneration, pos: { ...body.pos } });
       meshes.get(body.id).position.set(body.pos.x, 0, body.pos.z);
     }
+    meshes.get(far.id).position.x = farDrawX;
     scene.updateMatrixWorld(true);
     main.render.worldSubmittedFrames++;
     ui.worldObject.tick();
@@ -202,6 +205,19 @@ test('worker F consumes the pictured rock, wreck or ship, including a move betwe
   assert.equal(state.player.tether.active, false);
   draw();
   assert.match(hudRoot.querySelector('.ml2-preview').textContent, /Out of reach · .+ 520 m · rope 390 m/);
+  // A shelf row may trail its draw. The authority still sees 520 m, but
+  // the response must repeat the distance printed on the card at the press.
+  await turn(75);
+  move(558, 0);
+  draw(558);
+  assert.match(hudRoot.querySelector('.sf-woi__meta').textContent, /558 m/);
+  await press();
+  assert.equal(denied.at(-1).targetId, far.id);
+  assert.equal(state.player.tether.active, false);
+  draw(558);
+  const name = hudRoot.querySelector('.sf-woi__name').textContent;
+  assert.ok(name && name !== 'Target');
+  assert.equal(hudRoot.querySelector('.ml2-preview').textContent, `Out of reach · ${name} 558 m · rope 390 m`);
   move(rock.pos.x, rock.pos.z + 70);
   draw();
   assert.equal(ui.worldObject.diagnostics().hoverId, null);
