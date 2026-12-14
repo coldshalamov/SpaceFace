@@ -121,7 +121,9 @@ export const sweepingLineOps = {
       this.bus.on('freight:cargoSpilled', (p) => this._onSweepSpill(p));
       this.bus.on('physics:impact', (p) => this._onSweepImpact(p));
       this.bus.on('sector:exit', () => this._sweepReset());
-      this.bus.on('save:loaded', () => this._sweepReset());
+      // Restore clears the outgoing hulls. Drop the old job IDs before a saved
+      // ship can reclaim one, or sector cleanup will dismiss that ship on Continue.
+      this.bus.on('save:restoring', () => this._sweepMemory.clear());
     }
   },
 
