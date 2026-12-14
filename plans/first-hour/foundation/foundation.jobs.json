@@ -13154,7 +13154,8 @@
   "leadNotes": [
    "Test only on copies: .devshots/save-audit/copy-2026-12-14-owner-old-saves and .devshots/save-audit/copy-2026-12-14-owner-browser-storage. Never open %APPDATA%/SpaceFace.",
    "Absorbs LIFE-31 (encode once, one slot repository) and LIFE-10 (browser store commits only if current).",
-   "Over 90 min: the packet asks for a committed working slice by minute 90 (AGENTS.md 90-minute rule)."
+   "Over 90 min: the packet asks for a committed working slice by minute 90 (AGENTS.md 90-minute rule).",
+   "SAVE-3B review nits to settle in the new slot model: exit-save suppression keys on the last-saved slot, so after the first autosave deleting Auto turns the exit save off again (saveSystem.js:4463); deleting the manual slot being flown suppresses the exit save; a failed Earlier-autosave load selects the healthy Auto row with Restore backup (saveLoad.js:1321). In the campaign model: deleting a slot never deletes the flight being flown; quitting always writes the campaign's autosave."
   ],
   "plannedWave": 2
  },
@@ -13438,7 +13439,9 @@
   "sources": [
    ".devshots/foundation/orphans/"
   ],
-  "leadNotes": [],
+  "leadNotes": [
+   "A first attempt (stopped 12-14 16:20 by the owner's wind-down) dropped the orphan hunks and was landing the spawned-mesh admission concern (resolved spawns queue through the mesh builder after the first playable frame; moving meshless neighbours re-check per 64-unit cell). Its partial work: .devshots/foundation/orphans/renderer.js.at-stop-1620.patch and render-orphans-1-docs-test.at-stop-1620.patch. renderer.js and partsLibrary.js now equal HEAD; the original orphans are renderer.js.cb515523d79.patch and partsLibrary.js.cb515523d79.patch. Land the concerns worth landing from those patches; the end state is unchanged."
+  ],
   "verify": {
    "ok": true,
    "problems": "",
