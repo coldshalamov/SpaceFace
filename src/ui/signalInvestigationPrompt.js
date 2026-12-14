@@ -17,12 +17,20 @@ const RESULT_TTL_S = 10;
 
 const DECK_ID_RESULT = 'signal:results';
 const DECK_ID_CODEX = 'signal:codex';
+// Spectrum publishes its own `signal:scanResults` row on the tick after every player pulse while
+// a case is open. Sharing the scanner's card id made that row replace the SCAN RETURN card — and
+// its Track button — for every Ceres pulse. Spectrum returns get their own card so the two stack.
+const DECK_ID_SPECTRUM = 'signal:spectrum';
 // The capability verdict lives on its own decision: a scan result card is replaced wholesale
 // by the next `signal:scanResults` batch (Spectrum publishes its own row after the scanner),
 // and a replaceable row is where a door read goes to die. The verdict is durable knowledge —
 // the fit did or did not open a named door — so only a later batch that carries verdict parts
 // may refresh it; every other publisher leaves it standing until it expires.
 const DECK_ID_CAPABILITY = 'signal:capability';
+
+function deckIdFor(id) {
+  return String(id || '').startsWith('spectrum:') ? DECK_ID_SPECTRUM : DECK_ID_RESULT;
+}
 
 function safeRecord(payload) {
   const row = payload && payload.primary;
@@ -165,8 +173,9 @@ export function createSignalInvestigationPrompt(ctx = {}) {
     }
     const record = safeRecord(payload);
     if (!record) return false;
+    const deckId = deckIdFor(record.id);
     return deck.offerDecision({
-      id: DECK_ID_RESULT,
+      id: deckId,
       kind: 'info',
       sender: 'SCAN RETURN',
       statusFlag: `CONFIDENCE ${Math.round(record.confidence * 100)}%`,
@@ -188,7 +197,7 @@ export function createSignalInvestigationPrompt(ctx = {}) {
         const focus = record.tracks.find(track => choiceId === `focus:${track.key}`);
         if (focus) return bus.emit('spectrum:focus', { key: focus.key, source });
         if (choiceId !== 'track') return false;
-        deck.updateDecision(DECK_ID_RESULT, { choices: [] });
+        deck.updateDecision(deckId, { choices: [] });
         return bus.emit(record.manualInvestigation ? 'signal:investigate' : 'signal:track',
           { signalId: record.id, source });
       },
@@ -197,7 +206,7 @@ export function createSignalInvestigationPrompt(ctx = {}) {
 
   const showTracked = (payload) => {
     const deck = deckFor();
-    if (deck) deck.resolveDecision(DECK_ID_RESULT);
+    if (deck) deck.resolveDecision(deckIdFor(payload && (payload.signalId || payload.id)));
     if (!payload || !payload.classification) return false;
     return !!bus.emit('toast', {
       text: `Course plotted to the ${String(payload.classification).toLowerCase()}. Follow the objective marker.`,
@@ -208,7 +217,7 @@ export function createSignalInvestigationPrompt(ctx = {}) {
 
   const showInvestigating = (payload) => {
     const deck = deckFor();
-    if (deck) deck.resolveDecision(DECK_ID_RESULT);
+    if (deck) deck.resolveDecision(deckIdFor(payload && (payload.signalId || payload.id)));
     if (!payload || !payload.classification) return false;
     return !!bus.emit('toast', {
       text: `Investigating the ${String(payload.classification).toLowerCase()}. No course set — fly to the return yourself.`,
@@ -220,6 +229,7 @@ export function createSignalInvestigationPrompt(ctx = {}) {
   const showInvestigated = (payload) => {
     const deck = deckFor();
     if (!payload) return false;
+    if (deck) deck.resolveDecision(deckIdFor(payload.signalId || payload.id));
     const codexTarget = tethysCodexTargetForCompletion(state, payload);
     if (codexTarget && deck) {
       requestCodexDiscovery(codexTarget);
@@ -249,9 +259,13 @@ export function createSignalInvestigationPrompt(ctx = {}) {
 
   function track(source = 'click') {
     const deck = deckFor();
-    if (!deck || !deck.hasDecision(DECK_ID_RESULT)) return false;
+    if (!deck) return false;
+    // A spectrum card is never the track verb's target: the scanner record on the SCAN RETURN
+    // card is. Spectrum returns are investigated manually (no course set).
+    const deckId = deck.hasDecision(DECK_ID_RESULT) ? DECK_ID_RESULT : DECK_ID_SPECTRUM;
+    if (!deck.hasDecision(deckId)) return false;
     // The decision's own onChoose normalizes the intent; routing through the deck keeps one verb.
-    return deck.choose(DECK_ID_RESULT, 'track', source);
+    return deck.choose(deckId, 'track', source);
   }
 
   function openCodex(source = 'click') {
@@ -266,6 +280,13 @@ export function createSignalInvestigationPrompt(ctx = {}) {
   bus.on('signal:tracked', showTracked);
   bus.on('signal:investigating', showInvestigating);
   bus.on('signal:investigated', showInvestigated);
+  // The deck clears every card on a sector exit; the adapter resolves its own spectrum card too
+  // so a host without the deck's lifecycle listener never leaves a stale Ceres row standing.
+  const onSectorExit = () => {
+    const deck = deckFor();
+    if (deck) deck.resolveDecision(DECK_ID_SPECTRUM);
+  };
+  bus.on('sector:exit', onSectorExit);
   // The old hide-on-recovery:started / pirateParley:demand / law:distressRaised subscriptions are
   // retired: the deck stacks coexisting surfaces instead of erasing them.
 
@@ -276,7 +297,7 @@ export function createSignalInvestigationPrompt(ctx = {}) {
       const deck = deckFor();
       if (!deck) return false;
       return deck.resolveDecision(DECK_ID_RESULT) | deck.resolveDecision(DECK_ID_CODEX)
-        | deck.resolveDecision(DECK_ID_CAPABILITY);
+        | deck.resolveDecision(DECK_ID_CAPABILITY) | deck.resolveDecision(DECK_ID_SPECTRUM);
     },
     destroy: () => {
       // Teardown owns its open decisions too — a torn-down adapter must not leave its
@@ -286,11 +307,13 @@ export function createSignalInvestigationPrompt(ctx = {}) {
         deck.resolveDecision(DECK_ID_RESULT);
         deck.resolveDecision(DECK_ID_CODEX);
         deck.resolveDecision(DECK_ID_CAPABILITY);
+        deck.resolveDecision(DECK_ID_SPECTRUM);
       }
       for (const [event, handler] of [
         ['signal:scanResults', showResults], ['scan:capabilityVerdicts', showCapabilityVerdicts],
         ['signal:tracked', showTracked],
         ['signal:investigating', showInvestigating], ['signal:investigated', showInvestigated],
+        ['sector:exit', onSectorExit],
       ]) {
         try { bus.off && bus.off(event, handler); } catch (_) {}
       }

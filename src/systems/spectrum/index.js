@@ -132,22 +132,24 @@ export const spectrum = {
     this._ensureLive();
     const model = state && state.spectrum;
     if (!model || !model.caseId) return;
+    // A live tow pays off inside refreshSpectrumBodies (live.js observes the prop's real pose),
+    // so the receipt baseline is taken before that refresh: a case finished by the tow speaks in
+    // the same step it finished, exactly like a brake payoff below.
+    const before = model.receipts.length;
     if (model.liveBound) refreshSpectrumBodies(model, state);
     if (this._pendingResult) { this.bus.emit('signal:scanResults', this._pendingResult); this._pendingResult = null; }
-    let before = -1;
     if (!model.resolved && state.mode === 'flight' && state.timeScale > 0) {
       driveSpectrumBodies(model, state, _dt);
       if (state.input?.actions?.brake || state.input?.brake) {
         const player = playerOf(state);
         if (player?.pos) {
-          before = model.receipts.length;
           applyBrake(model, player.pos, player.vel || { x: 0, z: 0 }, state.simTime || 0);
         }
       }
     }
-    // A braking frame publishes and announces the same post-brake view.
+    // A payoff frame publishes and announces the same post-payoff view.
     state.spectrumPublic = publicSpectrum(model);
-    if (before >= 0) this._flushReceipts(before);
+    this._flushReceipts(before);
     if (model.resolved) this._emitResolved(state.spectrumPublic);
   },
 
@@ -249,10 +251,11 @@ export const spectrum = {
     if (!player || payload.scannerId !== player.id || !Number.isSafeInteger(payload.seq)
       || payload.seq <= this._pulseSeq || state.mode !== 'flight' || !(state.timeScale > 0)) return;
     this._pulseSeq = payload.seq;
+    // The refresh can finish a tow that arrived on this pulse; keep its receipts in this step.
+    const before = model.receipts.length;
     if (model.liveBound) refreshSpectrumBodies(model, state);
     const origin = payload.pos || (player && player.pos);
-    if (!origin) return;
-    const before = model.receipts.length;
+    if (!origin) { this._flushReceipts(before); return; }
     const view = applyMeasure(
       model,
       origin,

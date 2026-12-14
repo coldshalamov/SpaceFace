@@ -384,12 +384,14 @@ test('the scan prompt paints the door verdict on the presented primary across a 
   }
 });
 
-test('the door verdict survives the production route where spectrum overwrites the result card', () => {
+test('the door verdict survives the production route where spectrum answers the same pulse', () => {
   // Codex review-5: with registered [scanner, spectrum, scanReveal], a live spectrum case
   // answers the same pulse with its own signal:scanResults — "FAINT · 0 WU · PASS 1 —
-  // Occluded" — which replaces the signal:results decision wholesale. The verdict must ride
-  // its own decision so the final player-visible route still carries it. Helios Prime is a
-  // placed spectrum sector: the case arms itself on the first flight tick, no fixture help.
+  // Occluded". Before HUNT-FIX-WORLD-5 that row replaced the signal:results decision wholesale,
+  // so the verdict had to ride its own decision. Spectrum now takes its own card
+  // (signal:spectrum) and the SCAN RETURN card keeps the scanner's row; the verdict still rides
+  // signal:capability because a replaceable row is where a door read goes to die.
+  // Helios Prime is a placed spectrum sector: the case arms itself on the first flight tick.
   const starter = starterFit();
   const spec = ONE_OFF_BY_ID.get('oneoff_great_tanker');
   const t = bootScan(spec.sectorId, { withSpectrum: true });
@@ -401,14 +403,18 @@ test('the door verdict survives the production route where spectrum overwrites t
     refit(t, starter);
     pulse(t);
 
-    // The overwrite really happened: the latest scan-return card is the spectrum row, not
-    // the verdict batch — this is the negative control proving the route was exercised.
+    // Both rows really painted: the scanner's row on the SCAN RETURN card and the spectrum row
+    // on its own card — the negative control proving the route was exercised.
     const result = prompt.latest('signal:results');
-    assert.ok(result, 'spectrum published its return onto the result card');
-    assert.doesNotMatch(result.detail, /tow class|not yet|ready/i,
-      'the result card no longer carries the door verdict — the overwrite is real');
+    assert.ok(result, 'the scanner published its return onto the result card');
+    const spectrumRow = prompt.latest('signal:spectrum');
+    assert.ok(spectrumRow, 'the spectrum return has its own card');
+    for (const row of [result, spectrumRow]) {
+      assert.doesNotMatch(row.detail, /tow class|not yet|ready/i,
+        'no scan-return card carries the door verdict — it lives on its own decision');
+    }
 
-    // And the verdict is still on the deck, on its own decision the overwrite cannot touch.
+    // And the verdict is still on the deck, on its own decision the scan rows cannot touch.
     // Helios carries more than one gated wreck inside the reveal radius, so the card may
     // list several doors — every one of them refused on the starter fit.
     const card = prompt.capability();
@@ -423,8 +429,8 @@ test('the door verdict survives the production route where spectrum overwrites t
     const opened = prompt.capability();
     assert.match(opened.detail, /800 t of tow class\. Your line will take it — ready\./,
       'the refit flips the surviving Tanker verdict to ready');
-    assert.doesNotMatch(prompt.latest('signal:results').detail, /ready|tow class/i,
-      'the second spectrum return still replaced the result card');
+    assert.doesNotMatch(prompt.latest('signal:spectrum').detail, /ready|tow class/i,
+      'the second spectrum return stayed on its own card, never the verdict');
   } finally {
     prompt.detach();
   }
