@@ -10,6 +10,8 @@
  * three.module.js and carry every hunk forward (or retire its caller). Hunks are findable by
  * "SpaceFace", "spaceface", "_sf" and "__sf". addons/utils/WorkerPool.js is patched too (end).
  * Flight programs: the renderer-installed factory selects the same recipe at compile and draw.
+ *  getProgram keeps materialProperties.sfVariantUniforms: a cached variant draws with the uniforms
+ *  it was bound with, so a define round trip keeps src/render/programTable.js effect stamps.
  *
  * Scene graph and matrices
  *  - Object3D.castShadow accessor, _shadowCasterRegistry, eachShadowCaster, exported
@@ -20005,6 +20007,15 @@ class WebGLRenderer {
 
 			if ( program !== undefined ) {
 
+				// SpaceFace: a material has one uniforms slot but one program per variant, and the
+				// flight table binds each shared variant its own uniforms (sfEffectMode, sfEffectOutput,
+				// samplers). A define round trip (the composite's SF_ATMOSPHERE / SF_SLOW_TIME_MASK)
+				// must return to the uniforms that variant was bound with, or its upload list loses
+				// sfEffectMode and the shared post program draws another pass's branch: the composite
+				// then presented bloom over a black world.
+				const sfBound = materialProperties.sfVariantUniforms?.get( program );
+				if ( sfBound !== undefined ) materialProperties.uniforms = sfBound;
+
 				_this.spacefaceProgramFactory?.bind( parameters, materialProperties.uniforms );
 
 				// early out if program and light state is identical
@@ -20037,6 +20048,7 @@ class WebGLRenderer {
 				_this.spacefaceProgramFactory?.onBinding?.( program.program );
 
 				materialProperties.uniforms = parameters.uniforms;
+				( materialProperties.sfVariantUniforms ??= new WeakMap() ).set( program, parameters.uniforms );
 
 			}
 
