@@ -159,3 +159,76 @@ for (const [define, event, set] of ROUND_TRIPS) {
     h.dispose();
   });
 }
+
+async function flightFixture() {
+  const { createDrawMisses, createFlightVisibility } = await import('../src/render/flightVisibility.js');
+  const { canvas, context } = recordingContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1000);
+  camera.position.z = 100;
+  const counts = createDrawMisses();
+  const state = { mode: 'flight', entities: new Map(), render: { drawMisses: counts }, playerId: 1 };
+  const owner = {
+    scene, renderer, state, cam: { obj: camera }, _renderGraph: { sceneTarget: null },
+    viewport: { width: 64, height: 64 }, _meshes: new Map(), _entityFrame: { records: [] },
+  };
+  function ship(id) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    const entity = { id, type: 'ship', pos: mesh.position, mesh };
+    state.entities.set(id, entity);
+    owner._meshes.set(id, mesh);
+    scene.add(mesh);
+    owner._entityFrame.records.push({ entity, mesh });
+    return entity;
+  }
+  const present = createFlightVisibility(owner, counts);
+  return { scene, counts, ship, owner, frame() { renderer.render(scene, camera); present(); } };
+}
+
+test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes only with their own hull', async () => {
+  const { PlasmaStreamSystem } = await import('../src/render/thruster/systems/plasmaStream.js');
+  const { ContinuousPlumeSystem } = await import('../src/render/thruster/systems/continuousPlume.js');
+  const { listThrusterRecipePacks } = await import('../src/render/thruster/recipes/registry.js');
+  const { createRibbonTrailBatch } = await import('../src/render/engineTrailSurfaces.js');
+  const { scene, ship, frame, counts } = await flightFixture();
+  const player = ship(1), first = ship(2), second = ship(3);
+  const plasma = new PlasmaStreamSystem(THREE);
+  plasma.attach(scene);
+  const sockets = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }];
+  for (let i = 0; i < 5; i++) {
+    plasma.update(1/60, sockets, { drive: 1, throttle: 1, boost: 0, speed: 160, speedDrive: 0.6 }, {}, player);
+  }
+  const batch = createRibbonTrailBatch(scene, { capacity: 2, nSeg: 8 });
+  const fleet = new ContinuousPlumeSystem(THREE, listThrusterRecipePacks()[0].main, { maxSockets: 2 });
+  scene.add(fleet.group);
+  fleet.beginUpdate({});
+  for (const e of [first, second]) {
+    const lane = batch.acquire('#fff', 1);
+    lane.follow(0, 0, 0, 1/60, e, 1, 100, 0.01);
+    lane.follow(10, 0, 0, 1/60, e, 1, 100, 0.01);
+    lane.rebuild(1, 0, 1, 1);
+    fleet.writeEntity(1/60, 1, sockets, { entityId: e.id, throttle: 1 },
+      { plumeDrive: 1, boostBlend: 0, ignition: 0 }, 1);
+  }
+  fleet.endUpdate(1/60);
+  let plasmaDraws = 0, layers = 0, trailIndices = 0;
+  plasma.group.traverse(o => { if (o.isMesh) o.onAfterRender = () => ++plasmaDraws; });
+  fleet.group.traverse(o => { if (o.isMesh) o.onAfterRender = () => { layers += o.count; }; });
+  batch.mesh.onAfterRender = (r, s, c, g, m, group) => { trailIndices += group.count; };
+  frame();
+  const full = layers;
+  assert.ok(plasmaDraws && full && trailIndices === 2 * 7 * 6, JSON.stringify({plasmaDraws,full,trailIndices}));
+  first.mesh.visible = player.mesh.visible = false;
+  plasmaDraws = layers = trailIndices = 0;
+  frame();
+  assert.equal(plasmaDraws, 0);
+  assert.equal(layers, full / 2);
+  assert.equal(trailIndices, 7 * 6);
+  second.mesh.visible = false;
+  layers = trailIndices = 0;
+  frame();
+  assert.equal(layers + trailIndices, 0);
+  assert.equal(counts.plumeFrames, 2);
+  assert.equal(counts.plumeWithoutHull, 0);
+});

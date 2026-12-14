@@ -1008,6 +1008,7 @@ function createRibbonLane(sink) {
     getMaterial() { return sink.getMaterial(); },
     /** Owner-root accessor for measurement isolation (do not mutate topology). */
     getMesh() { return sink.getMesh(); },
+    get hull() { return ownerIdentity; },
     inspect() {
       return {
         capacity: nSeg,
@@ -1251,6 +1252,8 @@ export function createRibbonTrailBatch(scene, options = {}) {
 
   const slots = [];
   const freeSlots = [];
+  mesh.__sfRibbonLanes = slots;
+  mesh.__sfRibbonStride = (nSeg - 1) * 6;
   const colorScratch = new THREE.Color();
 
   const batch = {

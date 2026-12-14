@@ -303,6 +303,7 @@ export class PlasmaStreamSystem {
     this._throat = createThroatMesh(T, throatColor);
     this._throat.name = 'sf-plasma-throat';
     this.group.add(this._throat);
+    this.group.traverse(node => { if (node.isMesh) node.__sfDriveGroup = this.group; });
 
     scene.add(this.group);
     return this.group;
@@ -384,6 +385,9 @@ export class PlasmaStreamSystem {
 
   update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0, profileId = null) {
     if (this._disposed || !this.group) return { live: 0, pathPoints: 0, continuous: true };
+    // All bells, throat lamps and contrails share this draw owner, including
+    // their cooling frames after the throttle is released.
+    this.group.__sfDriveOwner = owner;
     const drive = Math.max(0, driveInfo && driveInfo.drive || 0);
     const throttle = Math.max(0, driveInfo && driveInfo.throttle || 0);
     const boost = Math.max(0, driveInfo && driveInfo.boost || 0);

@@ -19832,7 +19832,23 @@ class WebGLRenderer {
 
 			if ( opaqueObjects.length > 0 ) renderObjects( opaqueObjects, scene, camera );
 			if ( transmissiveObjects.length > 0 ) renderObjects( transmissiveObjects, scene, camera );
-			if ( transparentObjects.length > 0 ) renderObjects( transparentObjects, scene, camera );
+			// The flight pass can now resolve actual hull submissions, including
+			// refused links and batched slots, before submitting transparent exhaust.
+			const flight = _this.sfFlightColour;
+			const selected = flight?.afterOpaque( scene, camera, currentRenderList, renderQuadObject, attributes, _gl.ARRAY_BUFFER );
+			if ( selected ) {
+
+				try {
+
+					if ( selected.length ) renderObjects( selected, scene, camera );
+
+				} finally {
+
+					flight.afterTransparent( selected, currentRenderList.refused );
+
+				}
+
+			} else if ( transparentObjects.length > 0 ) renderObjects( transparentObjects, scene, camera );
 
 			// Ensure depth buffer writing is enabled so it can be cleared on next render
 

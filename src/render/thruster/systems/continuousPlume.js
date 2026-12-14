@@ -456,6 +456,8 @@ export class PlumeSlotPool {
         if (this.activeCount >= this.capacity) break;
         const slot = this.slots[this.activeCount++];
         slot.alive = true;
+        slot.hullId = signals?.entityId;
+        slot.hullLife = signals?.generation;
         slot.socketIndex = s;
         slot.layerIndex = li;
         slot.layerRole = role;
@@ -818,6 +820,7 @@ export class ContinuousPlumeSystem {
       }
       mesh.frustumCulled = false;
       mesh.name = `plume-layer:${role}`;
+      mesh.__sfDriveSlots = new Array(capacity);
       mesh.userData.spacefaceQualityTierGeometries = QUALITY_TIERS.map((tier) => tierBuffers[tier].geo);
       mesh.renderOrder = 20 + li;
       mesh.visible = this.pool._layerEnabled[li] === 1;
@@ -1038,6 +1041,7 @@ export class ContinuousPlumeSystem {
         if (!batch) continue;
         const w = batch.writeCount;
         if (w >= batch.capacity) continue;
+        batch.mesh.__sfDriveSlots[w] = s;
         markDynamicBufferItems(batch.dynamicBufferOwner, 0, w);
         const oi = w * 3;
         const a = w * 4;

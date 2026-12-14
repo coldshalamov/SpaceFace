@@ -3,11 +3,13 @@
 // walk, no extra cull pass and no per-draw JS hook on the raw flight path.
 import { Matrix4, Vector3 } from 'three';
 import { authoredOwnerDrawn } from './partsLibrary.js';
+import { createPropulsionVisibility } from './instanceLayer/propulsionVisibility.js';
 
 export function createDrawMisses() {
   return {
     popIn: 0, lateFirstDraw: 0, disappeared: 0, lodJump: 0,
     overflow: 0, lateBuild: 0, lateCompile: 0, hiddenAgain: 0,
+    plumeFrames: 0, plumeWithoutHull: 0,
   };
 }
 
@@ -207,17 +209,44 @@ export function createFlightVisibility(owner, counts) {
       }
     }
   }
-  function capture(crowd) {
-    const { renderer, scene, state } = owner;
-    if (state.mode !== 'flight' || !renderer?.renderLists || !scene) return;
-    const list = renderer.renderLists.get(scene, 0);
+  function submitted(mesh) {
+    return !!mesh && (mesh.__sfColourFrame === stamp || authoredOwnerDrawn(owner.scene, mesh, stamp));
+  }
+  function hasHull(id, life) {
+    if (id == null) return false;
+    const mesh = owner._meshes?.get(id);
+    const current = mesh?.userData?.presentationOccupantGeneration;
+    if (life != null && current != null && life !== current) return false;
+    return submitted(mesh) || submitted(owner._rebuildBridges?.get(id)?.mesh);
+  }
+  const engines = createPropulsionVisibility(hasHull, counts);
+  function startColour(list, crowd) {
     stamp++;
     tableRoots.clear();
     markList(list.opaque, list.refused);
     markList(list.transmissive, list.refused);
-    markList(list.transparent, list.refused);
     crowd?.visitSubmitted?.(markCrowd);
     owner._rigidOpaqueBatchController?.visitActiveSources?.(markRigid);
+  }
+  function afterOpaque(scene, view, list, draw, attributes, target) {
+    if (scene !== owner.scene || view !== owner.cam?.obj || scene.overrideMaterial
+        || owner.state.mode !== 'flight' || owner.renderer.__sfExactTargetTouch
+        || owner.renderer.getRenderTarget() !== owner._renderGraph?.sceneTarget) return null;
+    startColour(list, owner._crowdDraw);
+    return engines.select(list.transparent, attributes, target);
+  }
+  function afterTransparent(items, refused) {
+    engines.finish(items, refused);
+    markList(items, refused);
+    captured = true;
+  }
+  owner.renderer.sfFlightColour = { afterOpaque, afterTransparent };
+  function capture(crowd) {
+    const { renderer, scene, state } = owner;
+    if (captured || state.mode !== 'flight' || !renderer?.renderLists || !scene) return;
+    const list = renderer.renderLists.get(scene, 0);
+    startColour(list, crowd);
+    markList(list.transparent, list.refused);
     captured = true;
   }
   function stillInside(id, row) {
@@ -239,8 +268,7 @@ export function createFlightVisibility(owner, counts) {
     const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
     const location = project(pos, entity.radius || 1);
     if (location < 0) return;
-    const drawn = mesh.__sfColourFrame === stamp || authoredOwnerDrawn(owner.scene, mesh, stamp)
-      || owner._rebuildBridges?.get(entity.id)?.mesh?.__sfColourFrame === stamp;
+    const drawn = submitted(mesh) || submitted(owner._rebuildBridges?.get(entity.id)?.mesh);
     const level = data.wholeShipLodActiveLevel || data.inFileShipTierLevel || data.lod?.level;
     let crossing = false;
     if (drawn && location === 1 && priorTime != null && !meter.has(entity.id)) {
