@@ -38,7 +38,7 @@ assert.doesNotMatch(authoredSrc, /tether:reelMax/, "B1 must not listen for dead 
 assert.match(src, /'Rope it\.'/, "rope entry uses the neutral rope verb on target acquire");
 assert.match(src, /on:\s*'tether:latched', line: 'Press the Rope key again to let go\.'/,
   "the latch follow-up teaches the second press to let go");
-assert.match(src, /Press \$\{hold\} again to let go\./, "the taught key line names press-again-to-let-go");
+assert.match(src, /Press \$\{key\} again to let go\./, "the taught key line names press-again-to-let-go");
 assert.doesNotMatch(authoredSrc, /Let go to throw/i, "the retired throw line is gone from onboarding");
 assert.doesNotMatch(authoredSrc, /Hold to reel in|hold to reel/i, "F no longer teaches hold-to-reel");
 assert.match(attachmentSrc, /bus\.emit\('tether:reel'/, "attachments.reel is the production tether:reel emitter");
