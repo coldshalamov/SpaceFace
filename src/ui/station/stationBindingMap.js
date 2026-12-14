@@ -113,6 +113,7 @@ export const STATION_CONTROLS = Object.freeze({
   'payload-buy': { label: 'Buy' },
   'payload-sell': { label: 'Sell' },
   unload: { label: 'Unload' },
+  'repeat-remainder': { label: 'Repeat remainder' },
 });
 
 function escapeAttr(value) {
@@ -171,6 +172,8 @@ function inferStationControlId(attrs) {
   if (has(/\bsx-trade__go--buy\b/) || (has(/data-mode="buy"/) && has(/\bsx-trade__go\b/))) return 'buy';
   if (has(/\bsx-trade__go--sell\b/) || has(/data-mode="sell"/)) return 'sell';
   if (has(/data-mode="buy"/)) return 'for-sale';
+  // Before the data-q rules: the repeat-remainder key shares the quantity dial's classes.
+  if (has(/data-repeat-remainder=/)) return 'repeat-remainder';
   if (has(/data-q="-1"/)) return 'fewer';
   if (has(/data-q="1"/)) return 'more';
   if (has(/data-q="max"/)) return 'max';

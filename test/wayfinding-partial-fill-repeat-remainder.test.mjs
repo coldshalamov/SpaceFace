@@ -16,6 +16,7 @@ import {
 } from '../src/ui/station/tradeReceipt.js';
 import { marketTradeHtml } from '../src/ui/views/marketPresentation.js';
 import { applyRepeatRemainder, marketRepeatRemainderOffer } from '../src/ui/station/screens/market.js';
+import { bindStationMarkup } from '../src/ui/station/stationBindingMap.js';
 
 const CMDTY = 'cmdty_ore_iron';
 const STATION = 'station_test';
@@ -158,6 +159,29 @@ test('one tap restores 4 into the controls and leaves settlement untouched', () 
     mode: 'sell', qty: 6, canAct: true, receiptHtml: '', totalLabel: 'Sale proceeds', totalText: '', note: '', limit: 10,
   });
   assert.doesNotMatch(plain, /data-repeat-remainder/, 'no partial, no verb');
+});
+
+test('a part-filled lot draws a Repeat remainder key the station binder can label', () => {
+  const { state } = settlePartial();
+  // The live market reads the stamped slot straight off the ui key (market.js full render);
+  // the offer is the same value marketTradeHtml receives there.
+  const offer = marketRepeatRemainderOffer(state.ui[MARKET_REPEAT_REMAINDER_KEY], {
+    selectedId: CMDTY, mode: 'sell', stationId: STATION,
+  });
+  assert.deepEqual(offer, { commodityId: CMDTY, side: 'sell', qty: 4 });
+  const bound = bindStationMarkup(marketTradeHtml({
+    mode: 'sell', qty: offer.qty, canAct: true, receiptHtml: '',
+    totalLabel: 'Sale proceeds', totalText: '40 cr', note: '', limit: 10,
+    repeatRemainder: offer,
+  }));
+  const button = /<button[^>]*data-repeat-remainder="1"[^>]*>/.exec(bound);
+  assert.ok(button, 'the repeat key must ship in the trade console');
+  assert.match(button[0], /data-station-control="repeat-remainder"/, 'the binder labels it instead of throwing');
+  assert.match(button[0], /data-control-label="Repeat remainder"/);
+  // The verifier's direct case: the same markup, no receipt, still binds.
+  assert.doesNotThrow(() => bindStationMarkup(marketTradeHtml({
+    mode: 'buy', qty: 4, canAct: true, receiptHtml: '', repeatRemainder: { qty: 4 },
+  })));
 });
 
 test('a changed quote requires a requote; a dead quote does too', () => {
