@@ -638,10 +638,12 @@ export function resolveObjectiveEdgePlacement(width, height, player, target, mar
   return result;
 }
 
+const TARGET_EDGE_LABEL_MAX_WIDTH = 280; // .sf-objarrow__label in hudStyles.js
+
 // The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
 // selected bearing against cached instrument, minimap and touch boxes, keeping the camera angle.
 export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null) {
-  const labelWidth = Math.min(280, Math.max(80, String(text || '').length * 8));
+  const labelWidth = Math.min(TARGET_EDGE_LABEL_MAX_WIDTH, Math.max(80, String(text || '').length * 8));
   const edge = marker.edge, minY = 40, maxY = Math.max(minY, height - 50);
   const x = marker.x;
   let y = marker.y;
@@ -651,12 +653,12 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
   else { left = Math.min(left, x + 8 - labelWidth / 2); right = Math.max(right, x + 8 + labelWidth / 2); }
   const above = edge === 'bottom' ? 36 : 10;
   const below = edge === 'top' ? 52 : 26;
-  const touch = Array.isArray(obstacles) ? obstacles : [];
-  for (let pass = 0; pass <= touch.length + 1; pass++) {
+  const cards = Array.isArray(obstacles) ? obstacles : [];
+  for (let pass = 0; pass <= cards.length + 1; pass++) {
     let blocked = null;
-    for (let i = 0; i <= touch.length + 1; i++) {
-      const rect = i === 0 ? radar : i === 1 ? instruments : touch[i - 2];
-      if (!rect || (i >= 2 && rect.owner !== 'touch-control')) continue;
+    for (let i = 0; i <= cards.length + 1; i++) {
+      const rect = i === 0 ? radar : i === 1 ? instruments : cards[i - 2];
+      if (!rect || (i >= 2 && rect.owner !== 'touch-control' && rect.owner !== 'swarm-callout')) continue;
       if (left < rect.right && right > rect.left && y - above < rect.bottom && y + below > rect.top) {
         blocked = rect; break;
       }
@@ -668,6 +670,13 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
     y = clamped;
   }
   marker.y = y;
+  // Warnings are placed later in this frame. Share the whole footprint without a layout read.
+  if (marker.bounds) {
+    marker.bounds.x = left;
+    marker.bounds.y = y - above;
+    marker.bounds.width = right - left;
+    marker.bounds.height = above + below;
+  }
   return marker;
 }
 
@@ -2685,7 +2694,7 @@ export function createHud(ctx, alerts) {
   targetEdge.setAttribute('role', 'img');
   targetEdge.innerHTML = arrow.innerHTML;
   const targetEdgeLabel = targetEdge.querySelector('.sf-objarrow__label');
-  const targetMarkerRecord = {};
+  const targetMarkerRecord = { bounds: {} };
   const targetEdgeClassify = {};
   // These edge markers are presenters, not detached model objects. They must enter the HUD tree
   // when the HUD mounts; otherwise perfect edge geometry is written into nodes nobody can see.
@@ -3790,6 +3799,7 @@ export function createHud(ctx, alerts) {
     }
     const measuredLeft = objectiveEdgeObstacles().left;
     if (measuredLeft) reserved.push(measuredLeft);
+    if (targetEdge.style.display !== 'none') reserved.push(targetMarkerRecord.bounds);
     const floorLabelStart = reserved.length;
     const floorLabels = swarm ? floatingText.getFloorPadLabelRects() : null;
     if (floorLabels) {
@@ -4327,13 +4337,16 @@ export function createHud(ctx, alerts) {
         setAttr(root, 'data-target-xy', '');
         // Same presenter as the roster/panel: an unscanned wreck-like keeps its broadcast
         // callsign but never leaks its private name or scan label onto the edge ribbon.
-        const name = String(targetDisplayName(tgt)).replace(/\s+/g, ' ').trim().slice(0, 26);
+        const fullName = String(targetDisplayName(tgt)).replace(/\s+/g, ' ').trim();
+        const name = fullName.length > 26 ? `${fullName.slice(0, 25).trimEnd()}…` : fullName;
         // fh2-feel-swarm-curve-17: a selected champion's edge arrow carries its
         // trick beside its name, the same short words the hull plate wears.
         const championPlate = championNameplateFor(tgt);
-        const text = `TARGET${marker.aft ? ' AFT' : ''} · ${name}${championPlate ? ` · ${championPlate.trick}` : ''}${lockedMass ? ` · ${lockedMass.text}` : ''} · ${formatDistance(marker.distance)}`;
+        const prefix = `TARGET${marker.aft ? ' AFT' : ''} · `;
+        const suffix = `${championPlate ? ` · ${championPlate.trick}` : ''}${lockedMass ? ` · ${lockedMass.text}` : ''} · ${formatDistance(marker.distance)}`;
+        const text = prefix + name + suffix;
         setText(targetEdgeLabel, text);
-        setAttr(targetEdge, 'aria-label', text);
+        setAttr(targetEdge, 'aria-label', name === fullName ? text : prefix + fullName + suffix);
         setDataEdge(targetEdge, marker.edge);
         setArrowAngle(targetEdge, marker.angleRad);
         // The chevron wears the lock class (hostile red / object grey / friendly blue): the
@@ -4361,6 +4374,11 @@ export function createHud(ctx, alerts) {
         edgeY = seated.y;
         const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
         if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
+        // Top and bottom captions centre on the 16px glyph box. Leave 8px at either corner.
+        if (marker.edge === 'top' || marker.edge === 'bottom') {
+          const half = TARGET_EDGE_LABEL_MAX_WIDTH / 2;
+          edgeX = Math.max(half, Math.min(edgeX, window.innerWidth - half - 16));
+        }
         marker.x = edgeX; marker.y = edgeY;
         avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), window.innerHeight,
           rightBox, orreryBox || obstacles.rail);
@@ -5868,9 +5886,6 @@ export function createHud(ctx, alerts) {
       ? state.entities.get(state.playerId)
       : null;
     captureLeanFrame(p, frameDt);
-    const swarmTells = hudLeanView.swarmGlass;
-    // Lean: a frame with no live tell skips the whole pass (the pass itself has nothing to place).
-    if (!swarmTells && anyLiveTell()) updateDoctrineTells(frameDt, false);
 
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
@@ -6004,9 +6019,8 @@ export function createHud(ctx, alerts) {
 
     // --- world-space DOM overlays: batch transform/opacity writes ---
     if (overlayTick) floatingText.update(overlayPassDt || frameDt);
-    // Floor labels publish their painted seats in the overlay pass. The warning yields to
-    // those seats, and the floor pass never uses a warning's position in return.
-    if (swarmTells && anyLiveTell()) updateDoctrineTells(frameDt, true);
+    // The warning yields to this frame's selected bearing and Swarm floor labels.
+    if (anyLiveTell()) updateDoctrineTells(frameDt, hudLeanView.swarmGlass);
 
     // directional damage indicators advance + reposition on the overlay cadence.
     if (overlayTick) dmgInd.tick(overlayPassDt || frameDt, helpers);

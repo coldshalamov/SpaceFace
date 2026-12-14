@@ -68,7 +68,8 @@ export const CRUCIBLE_HIDDEN_PANELS = Object.freeze([
   // Campaign objective furniture: the beacon key on the radar and the off-screen goal arrow both
   // point at a waypoint in a sector the player is not in and cannot go to.
   '.sf-radar-objective-key',
-  '.sf-objarrow',
+  // Tab reuses the goal chevron, but the selected contact belongs to this fight.
+  '.sf-objarrow:not(.sf-target-edge)',
   // Mission tracker, navigation readout and objective line. Only present when a campaign mission
   // is live, which it can be — a run is launched from a save that has one.
   '.sf-mission-tracker',

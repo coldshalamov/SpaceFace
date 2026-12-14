@@ -1260,7 +1260,7 @@ export function paintFlightMarkers(layer, source = {}) {
     const pip = source.sensePips[i];
     drawTextPlate(ctx, layer, pip.text, pip.x, pip.y, pip.tint);
   }
-  drawObjectiveLike(ctx, layer, source.targetEdge, source.targetEdgeLabel);
+  // The mounted target edge owns its class-coloured chevron and obstacle-aware caption.
   drawObjectiveLike(ctx, layer, source.arrow, source.arrowLabel);
   drawTargetArcs(ctx, layer, source);
   drawAimTag(ctx, layer, source.lineTargetTag, source.lineTargetText);

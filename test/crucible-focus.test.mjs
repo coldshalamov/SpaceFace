@@ -42,10 +42,12 @@ test('it hides campaign furniture and nothing that is about the fight', () => {
   assert.ok(hidden.has('#sf-sector-law'), 'no jurisdiction in an arena');
   assert.ok(hidden.has('#sf-comms'), 'nobody in the Crucible is talking to you');
   assert.ok(hidden.has('#sf-sector-postcard'), 'the player is in a match, not visiting a place');
-  assert.ok(hidden.has('.sf-objarrow'), 'the objective is in another sector');
+  assert.ok(hidden.has('.sf-objarrow:not(.sf-target-edge)'), 'hide campaign goals while keeping the selected bearing');
   assert.ok(hidden.has('.sf-radar-objective-key'), 'and so is the beacon on the radar');
   // The things the mode is actually played with must never be on the list.
   for (const keep of [
+    '.sf-objarrow',    // shared by the campaign goal and the combat lock
+    '.sf-target-edge',
     '.sf-crun',        // the Crucible's own readout
     '.sf-overview',    // the contacts strip — knowing what is behind you IS the game
     '.sf-bars',        // hull and shield
