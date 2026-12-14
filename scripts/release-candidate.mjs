@@ -169,7 +169,13 @@ export async function buildCommittedHead({
         if (!(await lstat(buildRoot)).isDirectory() || !(await lstat(staging)).isDirectory()) {
           throw new Error('Unsafe release staging path');
         }
-        await rm(staging, { recursive: true, force: true });
+        // Windows keeps a just-closed Electron or scanner handle on the export for a moment (EBUSY on
+        // 12-14). Retry, and never let a leftover temp folder turn a verified candidate into a failure.
+        try {
+          await rm(staging, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+        } catch (error) {
+          console.warn(`[release] could not remove ${staging} (${error.code || error.message}); leaving it for the next run`);
+        }
       }
     } finally {
       await lock?.release();
