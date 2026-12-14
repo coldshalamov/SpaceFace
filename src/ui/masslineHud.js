@@ -77,7 +77,9 @@ import { isWreckLike } from '../systems/scanner.js';
 import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { targetDisplayName } from './targetPanel.js';
 import { massSeedLatchPreview } from '../systems/massSeed.js';
-import { formatSpeed } from './units.js';
+import { formatDistance, formatSpeed } from './units.js';
+import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
+import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { verbChip } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
@@ -556,6 +558,10 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-preview-mark.ml2-bridle-source { color:var(--dp-lamp, #f2b950); }
 #sf-ml2 .ml2-preview-mark.ml2-bridle-source i { inset:2px; transform:none; box-shadow:0 0 9px currentColor; }
 #sf-ml2 .ml2-preview-mark.ml2-bridle-target { color:#ffb547; }
+#hud #sf-ml2 .ml2-preview-mark[data-bracket-shape="pointer"] { color:#c2c8cc; transition:none; }
+#hud #sf-ml2 .ml2-preview-mark[data-bracket-shape="pointer"][data-hostile="1"] { color:var(--dp-danger,#ff5038); }
+#hud #sf-ml2 .ml2-preview-mark[data-bracket-shape="pointer"] i {
+  transform:none; border-radius:50%; background:none; box-shadow:0 0 3px #070b10,inset 0 0 3px #070b10; }
 #sf-ml2 .ml2-preview-mark.ml2-offscreen { filter:drop-shadow(0 0 7px rgba(2,6,11,0.92)); }
 #sf-ml2 .ml2-preview { position:absolute; left:0; top:0; min-width:94px;
   transform:translate3d(-9999px,-9999px,0); padding:6px 9px 5px 9px;
@@ -959,6 +965,9 @@ export const masslineHud = {
         this.state.masslineDenial = {
           reason,
           targetId,
+          distance: p?.distance,
+          reach: p?.reach,
+          occupantGeneration: p?.occupantGeneration,
           aim: p?.aim,
           untilSimTime: now + MASSLINE_DENIAL_PILL_S,
           asked,
@@ -1195,6 +1204,9 @@ export const masslineHud = {
 
   // The frame owner calls this only after an uncovered flight draw succeeded.
   paintSubmittedLineMark(state, previousMark = null, acquisition = lineAcquisition(state)) {
+    const ui = this.registry?.get?.('ui');
+    const pointer = ui?.worldObject?.presentLinePointer?.();
+    if (pointer) acquisition = pointer;
     const dom = this._dom;
     const source = drawnPlayer(state) || state.entities?.get?.(state.playerId);
     const w2s = this.helpers?.worldToScreen;
@@ -1219,7 +1231,7 @@ export const masslineHud = {
     }
     const line = state.render?.combatLine;
     const selected = acquisition?.selected;
-    const followsActor = (selected?.status === 'ready' && drawnBodyForId(state, selected.targetId))
+    const followsActor = pointer || (selected?.status === 'ready' && drawnBodyForId(state, selected.targetId))
       || (previousMark?.selected.status === 'ready' && drawnBodyForId(state, previousMark.selected.targetId));
     const visibleLine = previousMark && displayedPlayerLine(state);
     const tethered = visibleLine && visibleLine.remote !== true
@@ -1235,7 +1247,7 @@ export const masslineHud = {
     }
     this._submittedPreviewDirty = false;
     this._submittedPreviewAt = now;
-    const hud = this.registry?.get?.('ui')?.hud;
+    const hud = ui?.hud;
     this.retireLineReadouts(state, acquisition);
     const mark = this._updateAcquisitionPreview(dom, state, source, w2s, hud, acquisition) ?? null;
     if (this._linePressAck && (mark?.selected?.status !== 'ready'
@@ -1297,7 +1309,20 @@ export const masslineHud = {
     // only reads, so the same state always paints the same marks.)
     const denial = tethered ? null : state.masslineDenial;
     if (denial && !lineMarkSuppressed(state) && finite(state.simTime) < finite(denial.untilSimTime)) {
-      return this._renderDenialPill(dom, state, player, w2s, denial);
+      this._renderDenialPill(dom, state, player, w2s, denial);
+      // The words belong to the press pixel. The circle continues to follow
+      // the next pick, including a move back onto a body during this message.
+      if (receipt?.presentedPointer && receipt.selected && !higherWorldPromptActive()) {
+        const picked = acquisitionDisplayTarget(state, receipt.selected);
+        if (!picked) return;
+        const pose = readPresentedWorldPosition(state, picked, this._pointerWorld ||= {});
+        const screen = projectWorld(w2s, pose.x, pose.z);
+        if (finiteProjection(screen) && screen.onScreen
+          && !pointUnderHud(screen.x, screen.y, collectLiveHudPanelRects(this._flightTextObstacles), 18)) {
+          return this._paintPointerCircle(dom, state, source, receipt, screen);
+        }
+      }
+      return;
     }
     // CV-THROW-1: a fresh release verdict owns the slot while it lives — the grade lands at
     // the body that was let go, which is where the pilot's eye already is.
@@ -1337,12 +1362,14 @@ export const masslineHud = {
     const target = acquisitionDisplayTarget(state, selected);
     // During the opening, the lesson body owns the passive aim cue. Denials from
     // a real press are still painted by the earlier receipt path.
-    if (!target || openingHushesLatchVerb(state, target)) return this._hideAcquisitionPreview(dom);
+    if (!target || (!receipt.presentedPointer && openingHushesLatchVerb(state, target))) return this._hideAcquisitionPreview(dom);
     // The aim tag names a thing to grab: never the pilot's own hull, nor anything riding on it.
     if (target.id === state.playerId || (player && player.pos && Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) < 16)) {
       return this._hideAcquisitionPreview(dom);
     }
-    const targetScreen = projectWorld(w2s, target.pos.x, target.pos.z);
+    const pose = receipt.presentedPointer
+      ? readPresentedWorldPosition(state, target, this._pointerWorld ||= {}) : target.pos;
+    const targetScreen = projectWorld(w2s, pose.x, pose.z);
     if (!targetScreen || !Number.isFinite(targetScreen.x) || !Number.isFinite(targetScreen.y)) {
       return this._hideAcquisitionPreview(dom);
     }
@@ -1366,7 +1393,7 @@ export const masslineHud = {
     // A latch caption must only point at a body the Line can actually take. Swarm's starter line
     // has a fixed reach and the radar ring draws that same number; a receipt that says ready for
     // a Wasp beyond it would promise a grab the press cannot make.
-    if (ready && isSwarmGlass(state) && !latchTargetWithinReach(state, player, target)) {
+    if (ready && !receipt.presentedPointer && isSwarmGlass(state) && !latchTargetWithinReach(state, player, target)) {
       return this._hideAcquisitionPreview(dom);
     }
     const readyDart = ready && target.alive === true && target.data?.lootTableId === 'detonator_dart'
@@ -1379,6 +1406,13 @@ export const masslineHud = {
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
     const seedText = masslineSeedPreviewText(seedPreview);
+    if (receipt.presentedPointer && !dartCaption && !seedText) {
+      setStyle(dom.previewEl, 'display', 'none');
+      setStyle(dom.previewSvg, 'display', 'none');
+      setText(dom.previewEl, '');
+      setAttr(dom.previewEl, 'data-target-id', String(selected.targetId));
+      return this._paintPointerCircle(dom, state, source, receipt, targetScreen);
+    }
     // F4: a latchable body with mass answers the swing question on the same caption line.
     // fh2-feel-verbs-line-aim-mass-tag: the prompt carries the ratio tag (x1.4 HEAVY) as its
     // mass read on every glass — the relation word remains only as the no-mass fallback (a
@@ -1415,17 +1449,7 @@ export const masslineHud = {
     const labelX = placed.x;
     const labelY = placed.y;
 
-    setStyle(dom.previewMark, 'display', 'block');
-    setStyle(dom.previewSourceMark, 'display', 'none');
-    setStyle(dom.previewMark, 'transform', `translate3d(${Math.round(cueX)}px, ${Math.round(cueY)}px, 0)`);
-    setClass(dom.previewMark, 'ml2-bridle-target', false);
-    setClass(dom.previewMark, 'ml2-offscreen', offscreen);
-    setClass(dom.previewMark, 'ml2-mark-protected', selected.status === 'protected');
-    setClass(dom.previewMark, 'ml2-mark-unavailable', !ready && selected.status !== 'protected');
-    setBracketShape(dom.previewMark, bracketShapeId(read));
-    setAttr(dom.previewMark, 'aria-hidden', 'false');
-    setAttr(dom.previewMark, 'role', 'img');
-    setAttr(dom.previewMark, 'aria-label', offscreen ? `${text}, offscreen` : text);
+    this._paintAcquisitionMark(dom, receipt, targetScreen, read, text);
 
     // 08 §4: the words sit on the body under the cursor, never over empty space. A target past the
     // screen edge keeps only its rim pin (the direction); its words return when it is in view.
@@ -1454,6 +1478,30 @@ export const masslineHud = {
       setClass(dom.previewEl, `ml2-preview-${name}`, selected.status === name);
     }
     return this._displayedAcquisition(state, source, receipt);
+  },
+
+  _paintPointerCircle(dom, state, source, receipt, screen) {
+    const { selected } = receipt;
+    const read = resolveMasslineBracketRead(selected.status, selected.reason);
+    this._paintAcquisitionMark(dom, receipt, screen, read, bracketReadText(read));
+    return this._displayedAcquisition(state, source, receipt);
+  },
+
+  _paintAcquisitionMark(dom, receipt, screen, read, text) {
+    const { selected, presentedPointer } = receipt;
+    const mark = dom.previewMark;
+    setStyle(dom.previewSourceMark, 'display', 'none');
+    setStyle(mark, 'display', 'block');
+    setStyle(mark, 'transform', `translate3d(${Math.round(screen.x)}px, ${Math.round(screen.y)}px, 0)`);
+    setClass(mark, 'ml2-bridle-target', false);
+    setClass(mark, 'ml2-offscreen', false);
+    setClass(mark, 'ml2-mark-protected', !presentedPointer && selected.status === 'protected');
+    setClass(mark, 'ml2-mark-unavailable', !presentedPointer && selected.status !== 'ready' && selected.status !== 'protected');
+    setBracketShape(mark, presentedPointer ? 'pointer' : bracketShapeId(read));
+    setAttr(mark, 'data-hostile', selected.hostileContext ? '1' : '0');
+    setAttr(mark, 'aria-hidden', 'false');
+    setAttr(mark, 'role', 'img');
+    setAttr(mark, 'aria-label', text);
   },
 
   _displayedAcquisition(state, source, receipt) {
@@ -1560,8 +1608,10 @@ export const masslineHud = {
     // One rope mark: no pill while a lock is held or telekinesis is aiming.
     if (lineMarkSuppressed(state)) return this._hideAcquisitionPreview(dom);
     // The authority emits target-lost when the marked life is gone. Its id may now name another body.
-    const denied = denial.reason !== 'target-lost' && denial.targetId != null
-      ? state.entities?.get?.(denial.targetId) : null;
+    const subject = denial.reason !== 'target-lost' && denial.targetId != null
+      ? resolveWorldPresentationEntity(state, denial.targetId) : null;
+    const denied = denial.occupantGeneration == null || denial.occupantGeneration === subject?.occupantGeneration
+      ? subject : null;
     const aim = denial.aim;
     const anchor = denied?.pos || aim || player.pos;
     const screen = Number.isFinite(aim?.screenX) && Number.isFinite(aim?.screenY)
@@ -1578,16 +1628,18 @@ export const masslineHud = {
     const cueY = pinned ? pinned.y : screen.y;
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     const read = resolveMasslineBracketRead('invalid', denial.reason);
-    const text = bracketReadText(read);
-    // Out of reach always speaks (TOO FAR · FLY CLOSER) beside the mark's shape, on screen or pinned to the edge.
     const asked = denial.asked === true;
-    const paint = asked ? denialPillPaintText(read, false) : bracketPaintText(read);
+    const outOfReach = denial.reason === 'out-of-range' && Number.isFinite(denial.distance) && Number.isFinite(denial.reach);
+    const paint = outOfReach
+      ? `Out of reach · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`
+      : asked ? denialPillPaintText(read, false) : bracketPaintText(read);
+    const text = paint || bracketReadText(read);
     const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
-      offscreen ? null : denied);
+      offscreen || aim?.active ? null : denied);
     const labelX = placed.x;
     const labelY = placed.y;
-    const markClear = denied && !pointUnderHud(cueX, cueY, liveObstacles, 14);
+    const markClear = denied && !aim?.active && !pointUnderHud(cueX, cueY, liveObstacles, 14);
     setStyle(dom.previewMark, 'display', markClear ? 'block' : 'none');
     setAttr(dom.previewMark, 'aria-hidden', markClear ? 'false' : 'true');
     if (markClear) {

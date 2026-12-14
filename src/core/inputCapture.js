@@ -213,6 +213,11 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
 
 function sameLineAim(previous, current) {
   const active = current?.active === true;
+  if (active && 'pickId' in current) {
+    return previous?.active === true && previous.pickId === current.pickId
+      && previous.pickGeneration === current.pickGeneration
+      && previous.screenX === current.screenX && previous.screenY === current.screenY;
+  }
   return (previous?.active === true) === active
     && (!active || (previous.x === current.x && previous.z === current.z));
 }

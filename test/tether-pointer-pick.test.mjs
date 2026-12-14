@@ -115,21 +115,27 @@ for (const [name, x] of [['mouse movement', 1010], ['camera motion under the sam
   });
 }
 
-for (const [name, options, point] of [
-  ['empty space still ranks all bodies in reach', {}, { x: 95, z: 550 }],
-  ['a body past reach yields to the closest body within reach', { far: true }, { x: 95, z: 1200 }],
+for (const [name, options, point, reason] of [
+  ['empty space refuses even with a reachable rock nearby', {}, { x: 95, z: 550 }, 'no-target'],
+  ['a distant rock does not yield to another body', { far: true }, { x: 95, z: 1200 }, 'out-of-range'],
+  ['a blocked body refuses without a substitute', { blocked: true }, { x: 95, z: 108 }, 'blocked'],
 ]) {
   test(name, async (t) => {
     const h = await latchFixture(t, options);
-    const target = options.far ? h.near : h.pointed;
     h.aimAt(point, 990, h.hostile.pos);
     h.step();
-    const { selected } = h.publishLineMark();
-    assert.equal(selected.targetId, target.id);
-    assert.equal(selected.pointerPick, true);
+    const targetId = reason === 'no-target' ? undefined : h.pointed.id;
+    const { selected } = lineAcquisition(h.state);
+    assert.equal(selected?.targetId, targetId);
+    if (selected) {
+      assert.equal(selected.reason, reason);
+      h.publishLineMark();
+    }
     h.press('KeyF');
     h.step();
-    assert.equal(h.state.player.tether.targetId, target.id, JSON.stringify(h.denials));
+    assert.equal(h.state.player.tether.active, false);
+    assert.equal(h.denials[0].targetId, targetId);
+    assert.equal(h.denials[0].reason, reason);
   });
 }
 
@@ -138,8 +144,6 @@ for (const [name, options, point, expected] of [
     { hostilePos: { x: 792, z: 864 } }, { x: 99, z: 108 }, 'pointed'],
   ['equal cursor distances prefer the closer body to the ship, even at higher id',
     { nearPos: { x: 205, z: 108 } }, { x: 150, z: 108 }, 'pointed'],
-  ['a blocked body yields to the nearest latchable neighbour',
-    { blocked: true }, { x: 95, z: 108 }, 'near'],
   ['screen distance resolves a tilted view where world distance would disagree',
     { nearPos: { x: 125, z: 38 }, tilted: true }, { x: 95, z: 38 }, 'pointed'],
 ]) {
@@ -178,13 +182,13 @@ test('F with only distant bodies leaves the line empty and briefly answers at th
   finally { delete globalThis.document; }
   h.aimAt(h.near.pos);
   h.step();
-  assert.equal(lineAcquisition(h.state).selected, null);
+  assert.equal(lineAcquisition(h.state).selected.targetId, h.near.id);
   h.press('KeyF');
   h.step();
   assert.equal(h.state.player.tether.active, false);
   assert.equal(h.denials.length, 1);
-  assert.equal(h.denials[0].reason, 'no-target');
-  assert.equal(h.denials[0].targetId, undefined);
+  assert.equal(h.denials[0].reason, 'out-of-range');
+  assert.equal(h.denials[0].targetId, h.near.id);
   assert.equal(h.denials[0].lineActionReceipt.phase, 'latch');
   const el = () => ({ style: {}, attrs: {}, textContent: '',
     setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; },
@@ -193,7 +197,8 @@ test('F with only distant bodies leaves the line empty and briefly answers at th
   const dom = { previewEl: el(), previewMark: el(), previewSourceMark: el(), previewSvg: el() };
   const draw = () => hud._updateAcquisitionPreview(dom, h.state, h.p, () => ({ x: 200, y: 400, onScreen: true }));
   draw();
-  assert.equal(dom.previewEl.textContent, 'Nothing in reach');
+  assert.match(dom.previewEl.textContent, /^Out of reach · .+ 450 m · rope 390 m$/);
+  assert.ok(Math.abs(h.state.masslineDenial.untilSimTime - h.state.simTime + SIM_DT - 1.2) < 1e-6);
   assert.equal(dom.previewEl.style.display, 'block');
   assert.equal(dom.previewMark.style.display, 'none');
   const [x, y] = dom.previewEl.style.transform.match(/-?\d+(?=px)/g).map(Number);

@@ -636,10 +636,10 @@ test('H3: press during hysteresis hold latches the current aim, not the standing
     'explicit press must beat hysteresis and latch the candidate under current aim');
 });
 
-test('H4: pointer distance has no cutoff for a body in Line reach', () => {
+test('H4: pointer forgiveness ends 48 pixels from the edge of the rock', () => {
   const p = player();
   const rock = asteroid(40, 150, 0, { radius: 14 });
-  for (const miss of [0, 29, 80, 240, 900]) {
+  for (const miss of [0, 29, 48, 49, 80, 240, 900]) {
     const h = buildClutterHarness([rock], {
       player: p,
       aimWorld: { x: 150 + rock.radius + miss, z: 0 },
@@ -648,6 +648,10 @@ test('H4: pointer distance has no cutoff for a body in Line reach', () => {
     });
     settleReceipt(h);
     const selected = h.state.masslineAcquisition?.selected;
+    if (miss > 48) {
+      assert.equal(selected, null);
+      continue;
+    }
     assert.equal(selected?.targetId, rock.id, `${miss} wu beyond the rock`);
     assert.equal(selected.pointerPick, true);
     assert.equal(selected.status, 'ready');
@@ -670,10 +674,11 @@ test('H5: when all candidates are blocked the cursor promises no latch', () => {
   settleReceipt(h);
   const receipt = h.state.masslineAcquisition;
   assert.ok(receipt, 'receipt must exist');
-  assert.equal(receipt.selected, null);
+  assert.equal(receipt.selected.targetId, rockB.id);
+  assert.equal(receipt.selected.status, 'blocked');
   fireLatch(h);
   assert.equal(h.events.latched.length, 0);
-  assert.equal(h.events.denied[0]?.reason, 'no-target');
+  assert.equal(h.events.denied[0]?.reason, 'blocked');
 });
 
 // ── Clutter matrix: 8 candidates, scripted aim, intent-truth assertions ──────────────────────
@@ -883,5 +888,5 @@ test('ACQUISITION_REFRESH_S throttle means the receipt does not update every fra
   // The receipt is eventually refreshed:
   for (let i = 0; i < 5; i++) stepTick(h);
   const refreshedId = h.state.masslineAcquisition?.selected?.targetId;
-  assert.equal(refreshedId, rock.id, 'after the throttle, the receipt reflects current geometry');
+  assert.equal(refreshedId, undefined, 'the rock has left the pointer and its 48px margin');
 });

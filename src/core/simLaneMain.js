@@ -1869,6 +1869,7 @@ export function createSimLaneRuntime({
   let lastGamepadFrame = null, lastGamepadPrompt = null, lastGamepadGeneration = -1;
   let lastCursorX = null, lastCursorZ = null, lastCursorGeneration = -1;
   let lastTetherX = null, lastTetherZ = null;
+  let lastPickId, lastPickGeneration;
   let lastCameraFrame = null, lastCameraGeneration = -1;
   // The sink's return value is what the caller receives — for rpc descriptors
   // that is a promise resolved/rejected off the wire ack (laneRpc callers
@@ -2839,9 +2840,12 @@ export function createSimLaneRuntime({
     if (state.mode !== 'flight' || state.input?.autoFire || state.render?.contextRecovery?.simPaused
       || !tetherPointerOnCanvas) return { active: false };
     const hit = projected === undefined ? raycastCursor(undefined, undefined, true) : projected;
-    return Number.isFinite(hit?.x) && Number.isFinite(hit?.z)
-      ? { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y }
-      : { active: false };
+    if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return { active: false };
+    // Carry the visible life (including an explicit miss) on both the continuous
+    // projection and the key edge, even when the mouse moved since submission.
+    const pick = registry?.get?.('ui')?.worldObject?.pointerPick?.(cursorScreen.x, cursorScreen.y);
+    return { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y,
+      ...pick };
   }
 
   function appendCursorProjection(force) {
@@ -2858,8 +2862,11 @@ export function createSimLaneRuntime({
     const tetherZ = tetherPointer.z ?? null;
     if (x == null && z == null && tetherX == null && tetherZ == null && lastTetherX == null && lastTetherZ == null) return;
     if (!force && lastCursorGeneration === lifecycleGeneration && lastCursorX === x && lastCursorZ === z
-      && lastTetherX === tetherX && lastTetherZ === tetherZ) return;
+      && lastTetherX === tetherX && lastTetherZ === tetherZ
+      && lastPickId === tetherPointer.pickId && lastPickGeneration === tetherPointer.pickGeneration) return;
     envelopeRing.pushControl({ type: 'cursorProjection', x, z, tetherPointer });
+    lastPickId = tetherPointer.pickId;
+    lastPickGeneration = tetherPointer.pickGeneration;
     lastTetherX = tetherX; lastTetherZ = tetherZ;
     lastCursorX = x; lastCursorZ = z; lastCursorGeneration = lifecycleGeneration;
   }

@@ -763,7 +763,7 @@ test('a marked F edge explicitly refuses an expired, recycled or obstructed life
   }
 });
 
-test('a marked body that leaves reach before F yields to the closest body still in reach', () => {
+test('a marked body that leaves reach before F is refused by id with no replacement', () => {
   const h = createSteppedHarness();
   stepRuntime(h, (state) => {
     state.input.aimIntentActive = true;
@@ -776,8 +776,10 @@ test('a marked body that leaves reach before F yields to the closest body still 
     state.input.actions.tetherFire = true;
     state.input.actions.tetherPreview = tetherPreview;
   });
-  assert.equal(h.created[0]?.targetId, h.left.id);
-  assert.equal(h.denied.length, 0);
+  assert.equal(h.created.length, 0);
+  assert.equal(h.denied[0].reason, 'out-of-range');
+  assert.equal(h.denied[0].targetId, h.right.id);
+  assert.equal(h.denied[0].distance, 600);
 });
 
 test('an F press explains a lost target beside the pilot without marking its replacement', t => {
@@ -932,7 +934,9 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
         });
         if (outcome === 'attached' || outcome === 'no packet') assert.equal(h.created[0]?.targetId, seed.id);
         else if (outcome === 'out-of-range') {
-          assert.ok([h.left.id, h.right.id].includes(h.created[0]?.targetId), 'F falls back inside reach');
+          assert.equal(h.created.length, 0);
+          assert.equal(h.denied[0].targetId, seed.id);
+          assert.equal(h.denied[0].reason, 'out-of-range');
         } else if (outcome === 'locking' || hidden) {
           assert.notEqual(h.created[0]?.targetId, seed.id, 'an unshown seed is never what F takes');
         } else {

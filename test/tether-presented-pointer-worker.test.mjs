@@ -1,0 +1,225 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { installSimCommandSink, laneCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
+import { ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
+import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { installDom } from './helpers/hud-fake-dom.mjs';
+
+const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
+
+// The page and the worker share a process here. Only the lane can deliver the page's input.
+async function inWorker(fn) {
+  const { document, window } = globalThis;
+  const sink = laneCommandSink();
+  uninstallSimCommandSink();
+  delete globalThis.document;
+  delete globalThis.window;
+  try { return await fn(); }
+  finally {
+    Object.assign(globalThis, { document, window });
+    if (sink) installSimCommandSink(sink);
+  }
+}
+
+test('worker F consumes the pictured rock, wreck or ship, including a move between pictures', async t => {
+  const clock = globalThis.performance;
+  const { doc, hudRoot, restore } = installDom();
+  t.after(restore);
+  globalThis.performance = clock;
+  const canvas = doc.createElement('canvas');
+  canvas.id = 'gl-canvas';
+  doc.body.appendChild(canvas);
+  const width = 1280, height = 720;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: width, bottom: height, width, height });
+  const events = doc.createElement('div');
+  const dispatch = (target, event) => {
+    for (const handler of target._listeners.get(event.type) || []) handler(event);
+  };
+  Object.assign(window, { setInterval, clearInterval, setTimeout, clearTimeout, performance: clock,
+    requestAnimationFrame, cancelAnimationFrame, getComputedStyle,
+    addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) });
+  const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 1, 2000);
+  camera.position.set(0, 800, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const scene = new THREE.Scene();
+  const meshes = new Map();
+  const main = createGameState(47);
+  const bus = createBus();
+  const hud = Object.create(masslineHud);
+  const ui = {};
+  const registry = new Map([['ui', ui], ['masslineHud', hud]]);
+  const helpers = {
+    raycastToPlane(ndc, out) { out.x = ndc.x * 640; out.z = -ndc.y * 360; return out; },
+    worldToScreen(pos) {
+      const v = new THREE.Vector3(pos.x, 0, pos.z).project(camera);
+      return { x: (v.x + 1) * 640, y: (1 - v.y) * 360, onScreen: Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 };
+    },
+  };
+  const posts = [];
+  let receive, lean;
+  const worker = createSimHost({ onStep: state => lean.onStep(state) });
+  const lane = createSimLaneRuntime({ state: main, bus, registry, helpers,
+    flags: { lane: 'worker', sab: false, warnings: [] },
+    channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { posts.push(msg); }, terminate() {} }) });
+  t.after(() => { ui.worldObject?.destroy(); hud.destroy(); lane.close(); worker.shutdown(); });
+  const init = posts.shift();
+  lean = createLeanWorkerHarness({ init, host: worker.host });
+  const ready = await inWorker(() => worker.init({ ...init, scenarioContract }));
+  receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready, leanTransport: lean.ready }));
+  await lane.readyPromise;
+  const { state, runtime } = worker.host;
+  state.mode = main.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  function spawn(type, x, z, radius, isPlayer = false) {
+    const body = runtime.spawn({ type, team: 0, isPlayer, radius, mass: 200, hull: 500, hullMax: 500,
+      pos: { x, z }, vel: { x: 0, z: 0 }, collides: true,
+      data: type === 'ship' ? { defId: 'ship_kestrel', fittings: [], ai: {}, intent: {} } : { name: 'Silicate Asteroid' } });
+    ensurePhysicsBodySpec(body);
+    const root = new THREE.Mesh(new THREE.BoxGeometry(radius * 2, 2, radius * 2), new THREE.MeshBasicMaterial());
+    root.position.set(x, 0, z);
+    meshes.set(body.id, root);
+    scene.add(root);
+    return body;
+  }
+  const player = spawn('ship', 0, 0, 7, true);
+  state.playerId = player.id;
+  const rock = spawn('asteroid', 90, 0, 18);
+  const pebble = spawn('asteroid', 60, 0, 4);
+  const wreck = spawn('wreck', 0, -40, 9);
+  const ship = spawn('ship', -200, 0, 12);
+  const far = spawn('asteroid', 520, 0, 24);
+  const nearFar = spawn('asteroid', 420, 0, 12);
+  assert.ok(await inWorker(() => runtime.getSystem('physics').prepareBackend(state, { reset: true })));
+  const latched = [], denied = [];
+  worker.host.bus.on('tether:latched', p => latched.push(p.targetId));
+  worker.host.bus.on('tether:latchDenied', p => denied.push(p));
+  let seq = 0;
+  async function turn(steps, msg = { commands: [], generation: 0 }) {
+    const reply = await inWorker(() => worker.tick({ ...msg, kind: 'tick', tick: ++seq, steps }));
+    reply.commandSequence = msg.commandSequence ?? 0;
+    lean.publish(reply, { deliver: receive });
+    pumpLane(lane);
+  }
+  async function flush() {
+    lane.runner.prepareWithoutAdvance();
+    while (posts.length) {
+      const msg = posts.shift();
+      if (msg.kind === 'clockCommand') await turn(1, msg);
+    }
+  }
+  await turn(3);
+  // The headless host has no renderer. Populate the view from the real spawned
+  // bodies and their presentation meshes. All picking runs in the production UI.
+  main.playerId = player.id;
+  const bodies = [player, rock, pebble, wreck, ship, far, nearFar];
+  const start = bodies.map(body => ({ ...body.pos }));
+  let mark = null;
+  Object.assign(main.render, { camera, canvas, scene, meshes, worldSubmittedFrames: 0,
+    getSubmittedLineMark: () => mark });
+  const ctx = { state: main, bus, helpers, registry };
+  ui.worldObject = createWorldObjectInteraction(ctx);
+  hud.init(ctx);
+  function move(x, z) {
+    const { x: clientX, y: clientY } = helpers.worldToScreen({ x, z });
+    const event = { type: 'mousemove', target: canvas, clientX, clientY, movementX: 0, movementY: 0 };
+    dispatch(events, event);
+    dispatch(canvas, event);
+  }
+  function draw() {
+    for (const body of bodies) {
+      main.entities.set(body.id, { ...body, pos: { ...body.pos } });
+      meshes.get(body.id).position.set(body.pos.x, 0, body.pos.z);
+    }
+    scene.updateMatrixWorld(true);
+    main.render.worldSubmittedFrames++;
+    ui.worldObject.tick();
+    hud.update(1 / 60, main);
+    mark = hud.paintSubmittedLineMark(main, mark);
+  }
+  async function press(code = 'KeyF', shiftKey = false) {
+    for (const type of ['keydown', 'keyup']) {
+      dispatch(events, { type, target: doc.body, key: code, code, shiftKey, repeat: false });
+      await flush();
+    }
+    await turn(2);
+  }
+  async function release() {
+    await press();
+    await turn(17);
+    assert.equal(state.player.tether.active, false, 'second F detaches');
+    // Reset the scene after each real release boost so every trial starts at
+    // the specified distances. No input, acquisition or attachment is reset.
+    for (const [i, body] of bodies.entries()) {
+      Object.assign(body.pos, start[i]);
+      body.vel.x = body.vel.z = 0;
+    }
+    await turn(1);
+  }
+  const hint = () => hudRoot.querySelector('.sf-woi__hint').textContent;
+  for (let trial = 0; trial < 20; trial++) {
+    const body = [rock, wreck, ship, pebble][trial % 4];
+    const x = body.pos.x + (body === rock ? -17 : (trial % 3) - 1);
+    const z = body.pos.z;
+    if (trial === 0) assert.ok(Math.abs(pebble.pos.x - x) < Math.abs(rock.pos.x - x));
+    if (trial === 19) { move(rock.pos.x, rock.pos.z); draw(); }
+    move(x, z);
+    if (trial !== 19) {
+      draw();
+      assert.equal(ui.worldObject.diagnostics().hoverId, body.id);
+      assert.equal(mark?.selected.targetId, body.id, JSON.stringify({ trial, pick: main.render.linePointerAcquisition,
+        hint: hint(), line: main.player.tether, verdict: main.masslineReleaseVerdict, denial: main.masslineDenial }));
+      assert.match(hint(), /F · ROPE/, JSON.stringify({ trial, hint: hint(), pos: body.pos, player: player.pos,
+        owner: main.playerId, origin: main.world.frameOrigin, playerId: state.playerId }));
+    }
+    await press();
+    assert.equal(state.player.tether.targetId, body.id, 'trial ' + trial + ' ' + JSON.stringify(denied));
+    await release();
+  }
+  assert.equal(latched.length, 20);
+  move(69, 0); // Three pixels to the large rock's edge and five to the pebble.
+  draw();
+  assert.equal(mark.selected.targetId, rock.id);
+  await press();
+  assert.equal(state.player.tether.targetId, rock.id);
+  await release();
+  move(far.pos.x, far.pos.z);
+  draw();
+  assert.equal(mark.selected.targetId, far.id);
+  assert.match(hint(), /F · OUT OF REACH/);
+  await press();
+  assert.equal(denied.at(-1).reason, 'out-of-range');
+  assert.equal(denied.at(-1).targetId, far.id);
+  assert.equal(state.player.tether.active, false);
+  draw();
+  assert.match(hudRoot.querySelector('.ml2-preview').textContent, /Out of reach · .+ 520 m · rope 390 m/);
+  move(rock.pos.x, rock.pos.z + 70);
+  draw();
+  assert.equal(ui.worldObject.diagnostics().hoverId, null);
+  await press();
+  assert.equal(denied.at(-1).reason, 'no-target');
+  draw();
+  assert.equal(hudRoot.querySelector('.ml2-preview').textContent, 'Nothing to rope');
+  assert.equal(latched.length, 21);
+  move(rock.pos.x, rock.pos.z + 38);
+  draw();
+  assert.equal(mark?.selected.targetId, rock.id, 'the last miss cannot hide the next pick');
+  assert.match(hint(), /F · ROPE/);
+  assert.equal(hudRoot.querySelector('.ml2-preview').textContent, 'Nothing to rope');
+  move(330, 240);
+  draw();
+  await press('Tab', true);
+  const selected = state.player.targetId;
+  assert.equal(state.player.targetKind, 'object');
+  await press();
+  assert.equal(state.player.tether.targetId, selected, 'a deliberate object selection fills empty space');
+});

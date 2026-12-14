@@ -459,12 +459,12 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
     const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
     assert.equal(tag.children[0].textContent, '47-A sample');
     // R17: Scan and Mine are real bound keys now — the hint names the direct key, not the wheel.
-    assert.equal(hint.textContent, 'C · Scan');
+    assert.equal(hint.textContent, 'F · ROPE · C · Scan');
 
     state.onboarding.firedFollowups['seam:scan:hit'] = true;
     state.settings.controls.bindings = { contextWheel: ['KeyG'] };
     tick();
-    assert.equal(hint.textContent, 'G · Mine Beam');
+    assert.equal(hint.textContent, 'F · ROPE · G · Mine Beam');
 
     rock.occupantGeneration += 1;
     tick();
@@ -472,7 +472,7 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
   });
 });
 
-test('a Swarm bracket that already names the Line press owns that instruction', () => {
+test('the pointer card keeps the current rope verb in Swarm', () => {
   withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hudEl }) => {
     state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
     rock.occupantGeneration = 41;
@@ -494,7 +494,7 @@ test('a Swarm bracket that already names the Line press owns that instruction', 
     tick();
     const tag = hudEl.children[0];
     const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
-    assert.equal(hint.textContent, '', 'the fight tag does not print a second copy of the bracket rope press');
+    assert.equal(hint.textContent, 'F · ROPE', 'the new card owns the verb even before the old label clears');
   });
 });
 
@@ -558,7 +558,7 @@ test('cached bounds never freeze the raycast — a moved world target still upda
     assert.equal(woi.diagnostics().hoverId, rock.id);
 
     const over = pointOn(hostile);
-    state.input.pointerScreen.x = over.x;
+    state.input.pointerScreen.x = Math.min(VP.width - 1, over.x);
     state.input.pointerScreen.y = over.y;
     woi.tick(1 / 60);
     assert.equal(woi.diagnostics().hoverId, hostile.id,
@@ -577,50 +577,20 @@ test('cached bounds never freeze the raycast — a moved world target still upda
   });
 });
 
-test('world sweep under a still cursor is latched — hover never strobes at pick rate', () => {
-  withWorldObjectHarness(({ state, canvas, woi, tick, pointOn, rock, hostile }) => {
-    const realPerf = globalThis.performance;
-    let now = realPerf.now();
-    globalThis.performance = { now: () => now };
-    try {
-      const pt = pointOn(rock);
-      state.input.pointerScreen = { x: pt.x, y: pt.y, active: true };
-      canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
-      woi.tick(1 / 60);
-      assert.equal(woi.diagnostics().hoverId, rock.id, 'precondition: the rock is hovered');
-
-      // The world sweeps: the rock leaves and the hostile slides under the MOTIONLESS cursor.
-      rock.pos.x = 200; rock.pos.z = 200;
-      state.render.meshes.get(rock.id).position.set(200, 0, 200);
-      hostile.pos.x = 0; hostile.pos.z = 0;
-      state.render.meshes.get(hostile.id).position.set(0, 0, 0);
-      state.render.scene.updateMatrixWorld(true);
-
-      // Idle repicks run at the HUD readout rate (hudRates.js, 5 Hz) while something is hovered.
-      // Idle-cadence repick 1 sees the hostile once — a single sighting must not switch.
-      woi.tick(0.2);
-      assert.equal(woi.diagnostics().hoverId, rock.id,
-        'one pick under a still cursor does not retarget the hover');
-
-      // Repick 2 agrees — the sweep is real, not jitter, so the hover follows.
-      woi.tick(0.2);
-      assert.equal(woi.diagnostics().hoverId, hostile.id,
-        'a sustained sweep retargets after two agreeing picks');
-
-      // Everything sweeps away: the empty pick holds through the grace window, then drops.
-      hostile.pos.x = 250; hostile.pos.z = 250;
-      state.render.meshes.get(hostile.id).position.set(250, 0, 250);
-      state.render.scene.updateMatrixWorld(true);
-      woi.tick(0.2);
-      assert.equal(woi.diagnostics().hoverId, hostile.id,
-        'a first empty pick does not blink the hover off');
-      now += 200;
-      woi.tick(0.2);
-      assert.equal(woi.diagnostics().hoverId, null,
-        'a sustained empty pick retires the hover');
-    } finally {
-      globalThis.performance = realPerf;
-    }
+test('the next picture drops a stale rock when another body or empty sky moves under the cursor', () => {
+  withWorldObjectHarness(({ state, canvas, woi, pointOn, rock, hostile }) => {
+    const pt = pointOn(rock);
+    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
+    woi.tick();
+    assert.equal(woi.diagnostics().hoverId, rock.id);
+    state.render.meshes.get(rock.id).position.set(200, 0, 200);
+    state.render.meshes.get(hostile.id).position.set(0, 0, 0);
+    state.render.scene.updateMatrixWorld(true);
+    woi.tick();
+    assert.equal(woi.diagnostics().hoverId, hostile.id, 'the drawn pose wins over stale sim positions');
+    state.render.meshes.get(hostile.id).visible = false;
+    woi.tick();
+    assert.equal(woi.diagnostics().hoverId, null, 'no hover grace on an absent draw');
   });
 });
 
@@ -741,23 +711,36 @@ test('destroy disconnects the observer once and drops the invalidation listeners
   });
 });
 
-test('a still cursor over empty space under a still view never re-raycasts; a moving view does, at the readout rate', () => {
-  // HUD frame cost: hover picking walks every mesh root, so it runs only when its answer can change.
-  withWorldObjectHarness(({ state, canvas, woi }) => {
-    const pt = { x: 20, y: 20 };
-    state.input.pointerScreen = { x: pt.x, y: pt.y, active: true };
-    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
-    woi.tick(1 / 60);
-    assert.equal(woi.diagnostics().hoverId, null, 'precondition: nothing under the cursor');
-    const settled = woi.diagnostics().picks;
-    for (let i = 0; i < 120; i++) woi.tick(1 / 60);
-    assert.equal(woi.diagnostics().picks, settled, 'two still seconds cost no picks');
+test('overlapping bodies use frontmost drawn depth and range follows the drawn pose', () => {
+  withWorldObjectHarness(({ state, canvas, woi, rock, hostile, hudEl }) => {
+    const render = state.render;
+    render.worldSubmittedFrames = 1;
+    rock.pos.x = 3700;
+    const front = render.meshes.get(hostile.id);
+    front.position.set(0, 15, 0);
+    render.scene.updateMatrixWorld(true);
+    canvas.dispatch('mousemove', { target: canvas, clientX: 500, clientY: 400 });
+    woi.presentLinePointer();
+    assert.equal(woi.diagnostics().hoverId, hostile.id);
+    front.visible = false;
+    render.worldSubmittedFrames++;
+    woi.presentLinePointer();
+    assert.equal(woi.diagnostics().hoverId, rock.id);
+    assert.match(hudEl.children[0].children[1].textContent, /40 m/);
+    assert.equal(render.linePointerAcquisition.selected.targetId, rock.id);
+  });
+});
 
-    state.render.camera.position.x += 5;
-    state.render.camera.updateMatrixWorld(true);
-    for (let i = 0; i < 60; i++) woi.tick(1 / 60);
-    const moved = woi.diagnostics().picks - settled;
-    assert.ok(moved >= 1, 'a view that moved under the cursor repicks');
-    assert.ok(moved <= 1, 'one view move is one pick, not a pick per frame');
+test('the card and input reuse one hit per submitted frame, including an empty hit', () => {
+  withWorldObjectHarness(({ state, canvas, woi }) => {
+    state.render.worldSubmittedFrames = 1;
+    canvas.dispatch('mousemove', { target: canvas, clientX: 20, clientY: 20 });
+    woi.presentLinePointer();
+    assert.equal(woi.diagnostics().hoverId, null);
+    assert.equal(woi.pointerPick(20, 20).pickId, null);
+    assert.equal(woi.diagnostics().picks, 1);
+    state.render.worldSubmittedFrames++;
+    woi.presentLinePointer();
+    assert.equal(woi.diagnostics().picks, 2, 'a new frame can move a body under a still cursor');
   });
 });

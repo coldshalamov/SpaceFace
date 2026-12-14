@@ -7,6 +7,8 @@ import { isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { targetDisplayName } from '../targetPanel.js';
 import { tetherReachScale } from '../../combat/attachments.js';
 import { INPUT_WINDOWS } from '../../data/inputWindows.js';
+import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
+import { resolveWorldPresentationEntity } from '../../world/presentationSources.js';
 import { presentedXZ } from '../../render/frameView.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
 
@@ -19,7 +21,7 @@ const _drawnOverlays = new Map();
 const _drawnXZ = { x: 0, z: 0 };
 export function drawnBodyForId(state, id) {
   if (id == null) return null;
-  const entity = state?.entities?.get?.(id);
+  const entity = resolveWorldPresentationEntity(state, id);
   if (!entity || entity.alive === false || !entity.pos) return null;
   if (!presentedXZ(state, entity, _drawnXZ)) return null;
   let ov = _drawnOverlays.get(id);
@@ -48,6 +50,7 @@ export const MASSLINE_VERDICT_PILL_S = 1.8;
 export function releaseVerdictYieldsToAim(state, acquisition = state?.masslineAcquisition) {
   const verdict = state && state.masslineReleaseVerdict;
   const sel = acquisition?.selected;
+  if (verdict && acquisition?.presentedPointer && sel) return true;
   if (!verdict || !sel || sel.status !== 'ready' || sel.targetId == null || sel.targetId === verdict.targetId) return false;
   const age = finite(state.simTime) - (finite(verdict.untilSimTime) - MASSLINE_VERDICT_PILL_S);
   return age > 0.6;
@@ -73,7 +76,7 @@ export const DENIAL_NEXT_ACTION = Object.freeze({
   'ONE HEAVY ENDPOINT MAX': 'PICK A LIGHTER PAIR',
   'WOULD FORM LOOP': 'CUT THE ACTIVE LINE FIRST',
   'CUT ACTIVE LINE': 'CUT THE ACTIVE LINE FIRST',
-  'Nothing in reach': 'MOVE CLOSER',
+  'Nothing to rope': 'AIM AT A BODY',
   'LINE FAILED': 'CHECK THE FIT AND RETRY',
   'MACHINE, NOT CARGO': 'HAUL THE LOOSE FREIGHT INSTEAD',
   'SCRIPTED MOTION': 'PICK A PHYSICAL BODY',
@@ -98,7 +101,7 @@ export const BRACKET_DENIAL_REASON = Object.freeze({
   'ONE HEAVY ENDPOINT MAX': 'ONE FIXTURE MAX',
   'WOULD FORM LOOP': 'WOULD FORM LOOP',
   'CUT ACTIVE LINE': 'CUT ACTIVE LINE',
-  'Nothing in reach': 'Nothing in reach',
+  'Nothing to rope': 'Nothing to rope',
   'LINE FAILED': 'NO LINE FORMED',
   'MACHINE, NOT CARGO': 'MACHINERY · ROPE LOOSE CARGO',
   'SCRIPTED MOTION': 'FIXED IN PLACE · PICK ANOTHER',
@@ -151,8 +154,9 @@ export function lineMarkSuppressed(state, receipt = lineAcquisition(state || {})
   if (player.telekinesis?.phase === 'aim') return true;
   if (player.targetId == null) return false;
   const denial = state.masslineDenial;
-  if (denial?.reason === 'no-target' && state.simTime < denial.untilSimTime) return false;
+  if ((denial?.aim?.active || denial?.reason === 'no-target') && state.simTime < denial.untilSimTime) return false;
   const pick = receipt?.selected;
+  if (pick?.pointerPick && pick.targetId !== player.targetId) return false;
   return pick?.status !== 'ready' || pick.targetId === player.targetId;
 }
 
@@ -468,6 +472,7 @@ export function throwPayloadRadius(throwState, state) {
 export const EMPTY_HUD_OBJECT = Object.freeze({});
 
 export function lineAcquisition(state) {
+  if (state.render?.linePointerAcquisition) return state.render.linePointerAcquisition;
   const line = state.render?.combatLine;
   return line?.managed ? line.acquisition : state.masslineAcquisition;
 }
@@ -487,12 +492,10 @@ export function dartLessonIsCurrent(state, target) {
     && Number.isSafeInteger(until) && Number.isSafeInteger(state.tick) && state.tick < until;
 }
 
-const DEFAULT_LINE_REACH_WU = 390;
+const DEFAULT_LINE_REACH_WU = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard').maxLength;
 
 /**
- * The Line's live latch reach in world units: the base reach times the fitted spool (hull upgrade
- * and Swarm run modifier, capped at 6x) times the tether reach scale. One read for every presenter
- * that names the reach: the minimap's Line ring, the latch caption below and the selection sigil.
+ * Maximum payout in world units, including the fitted spool and Swarm run modifier.
  */
 export function lineReachForEntity(state, entity) {
   if (!entity) return DEFAULT_LINE_REACH_WU;
@@ -507,19 +510,16 @@ export function lineReachForEntity(state, entity) {
 }
 
 /**
- * A ready latch callout is a promise: this press will grab that body. In a Swarm fight the
- * acquisition receipt can outlive the gap it was published in, and a Wasp at the edge of the
- * frame can be past the Line's actual reach while the receipt still says ready. The minimap's
- * Line ring reads the same live reach (lineReachForEntity), so the caption reads the same number:
- * a target outside it never wears the latch word. Mirrors the latch's own surface distance (hull radius
- * included).
+ * A ready latch callout uses the same surface distance and acquisition margin as the worker.
+ * The submitted frame can supply drawn positions ahead of the structural mirror.
  */
-export function latchTargetWithinReach(state, player, target) {
-  if (!player?.pos || !target?.pos) return false;
-  const reach = lineReachForEntity(state, player);
+export function latchTargetWithinReach(state, player, target, from = player?.pos, to = target?.pos) {
+  if (!from || !to) return false;
+  // The payout spool affects joint travel, not acquisition.
+  const reach = DEFAULT_LINE_REACH_WU * tetherReachScale(state, player);
   const radius = Math.max(0, Number(target.radius) || 0);
   // The same test the sim's acquisition admission uses: the reach widened by the table margin.
-  return Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) <= reach * (1 + INPUT_WINDOWS.rangeMarginFrac) + radius;
+  return Math.hypot(to.x - from.x, to.z - from.z) <= reach * (1 + INPUT_WINDOWS.rangeMarginFrac) + radius;
 }
 
 // VERB-29: the orbit assist publishes a live ship→anchor radius on every player flight frame
@@ -562,7 +562,7 @@ export function previewStatusCopy(status, reason) {
   if (r === 'attachment_cycle') return 'WOULD FORM LOOP';
   if (r === 'controller_attachment_limit' || r === 'owner_attachment_limit') return 'CUT ACTIVE LINE';
   // M3: the previously-silent denials. "no words" was the bug — never fall through to nothing.
-  if (r === 'no-target' || r === 'no_target') return 'Nothing in reach';
+  if (r === 'no-target' || r === 'no_target') return 'Nothing to rope';
   if (r === 'create_failed' || r === 'unknown_attachment_def'
     || r === 'attachment_authority_unavailable' || r === 'authority_unavailable') {
     return 'LINE FAILED';

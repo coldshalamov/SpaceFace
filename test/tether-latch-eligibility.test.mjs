@@ -1311,7 +1311,7 @@ test('direct line outcomes retain only the matching current input receipt', () =
   assert.deepEqual(h.events.cut.at(-1).lineActionReceipt, receipt);
 });
 
-test('a selected rock beyond reach leaves F empty and the pill says Nothing in reach', () => {
+test('without a pointer or reachable body the pill says Nothing to rope', () => {
   for (const x of [560, 694, 1500]) {
     const rock = asteroid(40, { pos: { x, z: 0 }, radius: 20, mass: 640 });
     const h = buildHarness([rock], {
@@ -1325,7 +1325,7 @@ test('a selected rock beyond reach leaves F empty and the pill says Nothing in r
     assert.equal(h.events.denied[0].reason, 'no-target');
     assert.equal(h.events.denied[0].targetId, undefined);
     assert.equal(denialPillPaintText(resolveMasslineBracketRead('invalid', h.events.denied[0].reason), false),
-      'Nothing in reach');
+      'Nothing to rope');
   }
 });
 

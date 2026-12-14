@@ -5,7 +5,9 @@ import { verbChip } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from './navigationWaypoint.js';
 import { calloutVoiceLive } from './calloutVoice.js';
-import { createWorldObjectPicker } from '../render/worldObjectPicking.js';
+import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldObject } from '../render/worldObjectPicking.js';
+import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
+import { entityVisualCullRadius } from '../render/visualCullRadius.js';
 import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -23,10 +25,104 @@ import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
-import { HUD_RATES } from './hudRates.js';
+import { LINE_EDGE_PX, isAttachable } from '../systems/tetherGameplay.js';
+import { latchTargetWithinReach, lineAcquisition } from './line/model.js';
+import { displayedPlayerLine } from '../core/inputCapture.js';
 
-function hasOwn(o, k) {
-  return !!o && Object.prototype.hasOwnProperty.call(o, k);
+// Use the renderer's frame-local matrices throughout. In particular, an
+// instanced rock's proxy may still be parked at an old world position.
+// Limit the detailed ray and projected edge tests to the cursor neighbourhood.
+function createPointerPicker(state, viewport) {
+  const nearby = new Map();
+  const ray = createWorldObjectPicker({ state, getViewport: () => viewport, getMeshes: () => nearby });
+  const leaves = [];
+  const corners = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));
+  let view, draw, point;
+
+  function edgeDistance(leaf, matrix, x, y) {
+    const geo = leaf.geometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const box = geo.boundingBox;
+    if (!box || box.isEmpty()) return Infinity;
+    const { width, height } = viewport;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let best = Infinity;
+    // The silhouette of a projected box is bounded by its twelve edges.
+    // A point outside it is closest to one of these segments, never its centre.
+    for (let i = 0; i < 8; i++) {
+      point.set((i & 1 ? box.max : box.min).x, (i & 2 ? box.max : box.min).y,
+        (i & 4 ? box.max : box.min).z).applyMatrix4(matrix).applyMatrix4(view);
+      if (point.z < -1 || point.z > 1) return Infinity;
+      const a = corners[i];
+      a.x = (1 + point.x) * width / 2;
+      a.y = (1 - point.y) * height / 2;
+      minX = Math.min(a.x, minX); maxX = Math.max(a.x, maxX);
+      minY = Math.min(a.y, minY); maxY = Math.max(a.y, maxY);
+      for (let bit = 1; bit <= 4; bit *= 2) {
+        if (!(i & bit)) continue;
+        const b = corners[i ^ bit];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        best = Math.min(best, (x - a.x - t * dx) ** 2 + (y - a.y - t * dy) ** 2);
+      }
+    }
+    return maxX < 0 || minX > width || maxY < 0 || minY > height ? Infinity : best;
+  }
+
+  return function pick(x, y) {
+    const { camera, meshes, scene } = state.render;
+    const { width, height } = viewport;
+    if (!camera || !meshes || x < 0 || y < 0 || x >= width || y >= height) return null;
+    view ||= camera.projectionMatrix.clone();
+    draw ||= camera.matrixWorld.clone();
+    point ||= camera.position.clone();
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const focal = Math.max(width * camera.projectionMatrix.elements[0], height * camera.projectionMatrix.elements[5]) / 2;
+    nearby.clear();
+    for (const [id, root] of meshes) {
+      if (!root?.visible || id === state.playerId || (scene && !root.parent)) continue;
+      const body = root.userData?.asteroidInstanceBody;
+      const member = body ? readAsteroidDraw(body, draw) : undefined;
+      if (member === null || (member && (member.entityId !== id || member.ownerRoot !== root))) continue;
+      const entity = resolveWorldPresentationEntity(state, id);
+      if (!isSelectableWorldObject(entity)) continue;
+      const generation = member?.generation ?? root.userData?.presentationOccupantGeneration;
+      if (generation != null && generation !== entity.occupantGeneration) continue;
+      const matrix = member ? draw : root.matrixWorld;
+      point.setFromMatrixPosition(matrix).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -point.z;
+      const radius = Math.max(entityVisualCullRadius(entity, root),
+        (body || root).geometry?.boundingSphere?.radius * matrix.getMaxScaleOnAxis() || 0);
+      if (depth + radius < camera.near || depth - radius > camera.far) continue;
+      if (radius > 0 && depth > radius) {
+        point.applyMatrix4(camera.projectionMatrix);
+        const scale = camera.isOrthographicCamera ? 1 : (1 + Math.max(Math.abs(point.x), Math.abs(point.y))) / (depth - radius);
+        const span = LINE_EDGE_PX + radius * focal * scale;
+        if (Math.abs((1 + point.x) * width / 2 - x) > span
+          || Math.abs((1 - point.y) * height / 2 - y) > span) continue;
+      }
+      nearby.set(id, root);
+    }
+    // The renderer's leaf picker resolves the nearest visible surface in depth order.
+    const hit = ray.pick(x, y);
+    if (hit && !hit.approx) return hit.entity;
+    let best = null, distance = LINE_EDGE_PX ** 2;
+    for (const [id, root] of nearby) {
+      let parent = root.parent;
+      while (parent?.visible && parent !== scene) parent = parent.parent;
+      if (scene && parent !== scene) continue;
+      for (const leaf of collectPresentedBodyLeaves(root, leaves)) {
+        const member = readAsteroidDraw(leaf, draw);
+        if (member === null || (member && (member.entityId !== id || member.ownerRoot !== root))) continue;
+        const d = edgeDistance(leaf, member ? draw : leaf.matrixWorld, x, y);
+        if (d < distance || (d === distance && (best == null || id < best))) {
+          distance = d;
+          best = id;
+        }
+      }
+    }
+    return best == null ? null : resolveWorldPresentationEntity(state, best);
+  };
 }
 
 // The world tag now says `<key> · Rope` while the acquisition bracket may say `<key> · ANCHOR` on the
@@ -70,12 +166,14 @@ function workToolHint(state, label, directAction, touchText) {
 // receipt for this very body and occupant, still inside its window) - never the mining / inspect branch. A
 // bolted frame, a protected body or anything the latch refuses reads no rope verb at all.
 export function ropeVerdictWord(state, entity, player) {
-  const receipt = state && state.masslineAcquisition;
+  const receipt = state && lineAcquisition(state);
   const sel = receipt && receipt.selected;
-  if (!entity || !sel || sel.status !== 'ready' || sel.targetId !== entity.id) return '';
+  if (!entity || !sel || sel.targetId !== entity.id) return '';
   const life = occupantGenerationOf(entity);
   if (sel.occupantGeneration != null && life != null && sel.occupantGeneration !== life) return '';
   if (Number.isFinite(receipt.validUntil) && Number.isFinite(state.simTime) && state.simTime > receipt.validUntil) return '';
+  if (sel.reason === 'out-of-range') return 'OUT OF REACH';
+  if (sel.status !== 'ready') return '';
   return lineRelationWord(entity, lineBodyMassT(player)) || 'ROPE';
 }
 
@@ -144,98 +242,20 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   const viewport = { width: 1, height: 1, left: 0, top: 0 };
   let viewportDirty = true;
   let viewportObserved = false;
-  // Consumed by the next repick: a layout invalidation (scroll/resize/observer) is a real
-  // layout change, not world sweep — the hover it produces is trusted immediately.
-  let viewportInvalidated = false;
   let viewportObserver = null;
 
-  const picker = createWorldObjectPicker({
-    state,
-    getViewport: () => viewport,
-  });
+  const pickAt = createPointerPicker(state, viewport);
+  const playerWorld = { x: 0, y: 0, z: 0 };
+  let sampled = null;
 
   const hoverPresentation = createWorldObjectHoverPresentation(state);
 
   let hoverId = null;
   let hoverEntity = null;
-  // Hover latch state (see applyHoverPick): pick-rate subject swaps strobe the glow/nameplate
-  // while the world sweeps under a still cursor in fast flight.
-  let hoverCandidateId = null;
-  let hoverCandidateStreak = 0;
-  let hoverEmptySinceMs = 0;
   let hoverGeneration = null;
   let hoverTintPublished = null;
   let insideCanvas = false;
   let lastPoint = null;
-  // A motionless cursor does not need a full scene re-raycast every frame — the pick walks every
-  // presented leaf (~0.6 ms on the iGPU floor, pure CPU). Repick immediately when the pointer
-  // moved; while it sits still the world under it is re-sampled at ~8 Hz, an imperceptible lag
-  // for hover feedback. Click/gesture picks stay synchronous and are untouched.
-  let repickIdleS = Infinity;
-  // HUD-FRAME-BREADTH: the scene raycast runs on the HUD's budgeted 'hover-pick' job at 8 Hz
-  // where a scheduler is live; a pointer jump > 48 px, a viewport invalidation or the first
-  // pick requests it so it still lands on this presented frame. Without a live scheduler the
-  // elapsed gate below behaves exactly as before.
-  let hoverPickJobRanAt = -Infinity;
-  let queuedHoverPick = null;
-  let hoverPickTask;
-  function hoverPickJob() {
-    if (hoverPickTask !== undefined) return hoverPickTask;
-    hoverPickTask = null;
-    try {
-      const tasks = ctx && ctx.registry && typeof ctx.registry.get === 'function'
-        && ctx.registry.get('ui') && ctx.registry.get('ui').hud
-        && ctx.registry.get('ui').hud.frameTasks;
-      if (tasks && typeof tasks.register === 'function') {
-        hoverPickTask = tasks.register('hover-pick', () => {
-          hoverPickJobRanAt = (typeof performance !== 'undefined' && performance.now)
-            ? performance.now() : Date.now();
-          const job = queuedHoverPick;
-          queuedHoverPick = null;
-          if (!job || destroyed || !acceptingInput()) return;
-          const hit = pickAt(job.pt);
-          applyHoverPick(hit && hit.entity ? hit.entity : null, job.deliberate);
-          publishHover();
-        }, { hz: HUD_RATES.readouts });
-      }
-    } catch (_) { hoverPickTask = null; }
-    return hoverPickTask;
-  }
-  let lastRepickX = null;
-  let lastRepickY = null;
-  // Hover picking walks every mesh root (render/worldObjectPicking.js), so it runs only when its
-  // answer can change: the pointer moved, the view moved under a still pointer by at least
-  // HOVER_VIEW_SHIFT_PX, or something is hovered (it may slide out from under the cursor) — and
-  // never faster than the HUD readout rate (hudRates.js), except a jump / first pick / layout change.
-  const HOVER_PICK_INTERVAL_S = 1 / HUD_RATES.readouts;
-  const HOVER_VIEW_SHIFT_PX = 2;
-  const pickedView = { x: NaN, y: NaN, z: NaN, qx: NaN, qy: NaN, qz: NaN, qw: NaN, zoom: NaN, fov: NaN };
-  function notePickedView() {
-    const cam = state.render && state.render.camera;
-    const p = cam && cam.position, q = cam && cam.quaternion;
-    if (!p) { pickedView.x = NaN; return; }
-    pickedView.x = p.x; pickedView.y = p.y; pickedView.z = p.z;
-    pickedView.qx = q ? q.x : 0; pickedView.qy = q ? q.y : 0; pickedView.qz = q ? q.z : 0; pickedView.qw = q ? q.w : 1;
-    pickedView.zoom = Number.isFinite(cam.zoom) ? cam.zoom : 1;
-    pickedView.fov = Number.isFinite(cam.fov) ? cam.fov : 50;
-  }
-  /** How far (px) the picture has moved under a still pointer since the last pick. */
-  function viewShiftSincePickPx() {
-    const cam = state.render && state.render.camera;
-    const p = cam && cam.position, q = cam && cam.quaternion;
-    if (!p || !Number.isFinite(pickedView.x)) return Infinity;
-    if (q && (Math.abs(q.x - pickedView.qx) + Math.abs(q.y - pickedView.qy)
-      + Math.abs(q.z - pickedView.qz) + Math.abs(q.w - pickedView.qw)) > 1e-4) return Infinity;
-    const zoom = Number.isFinite(cam.zoom) ? cam.zoom : 1;
-    const fov = Number.isFinite(cam.fov) ? cam.fov : 50;
-    if (zoom !== pickedView.zoom || fov !== pickedView.fov) return Infinity;
-    // Distance to the play plane stands in for depth: px per world unit at that depth.
-    const depth = Math.max(1, Math.abs(p.y));
-    const pxPerUnit = (viewport.height || 1) * zoom / (2 * depth * Math.tan((fov * Math.PI) / 360));
-    const lateral = Math.hypot(p.x - pickedView.x, p.z - pickedView.z) * pxPerUnit;
-    const dolly = (Math.abs(p.y - pickedView.y) / depth) * (viewport.height || 1) * 0.5;
-    return lateral + dolly;
-  }
   let previewTextKey = '';
   // The massline preview elements live under the persistent #sf-ml2 mount. Keep each found
   // element while it stays connected — the document queries ran on every hovered-entity frame.
@@ -320,43 +340,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     hoverEntity = entity || null;
     hoverId = hoverEntity ? hoverEntity.id : null;
     hoverGeneration = entity ? occupantGenerationOf(entity) : null;
-    hoverCandidateId = null;
-    hoverCandidateStreak = 0;
-    hoverEmptySinceMs = 0;
-  }
-
-  // Hover latch: in fast flight the WORLD moves under a cursor that is still or drifting, so a
-  // raw per-repick swap strobes the hull glow and the nameplate between hulls (or in and out of
-  // hover) at pick rate. Micro-movement and idle-cadence picks go through the latch: a new
-  // subject must survive two consecutive picks before it is believed, an empty pick must persist
-  // 150 ms before the hover drops. A deliberate pointer jump (>6 px since the last pick) or the
-  // first pick of a session switches immediately — press-time picking is unaffected either way.
-  const HOVER_SWEEP_MOVE_PX = 6;
-  function applyHoverPick(entity, deliberateMove) {
-    if (deliberateMove) {
-      setHover(entity);
-      return;
-    }
-    const nextId = entity ? entity.id : null;
-    if (nextId === hoverId) {
-      hoverCandidateId = null;
-      hoverCandidateStreak = 0;
-      hoverEmptySinceMs = 0;
-      return;
-    }
-    if (nextId == null) {
-      if (!hoverEmptySinceMs) hoverEmptySinceMs = performance.now();
-      if (performance.now() - hoverEmptySinceMs >= 150) setHover(null);
-      return;
-    }
-    hoverEmptySinceMs = 0;
-    if (nextId === hoverCandidateId) {
-      hoverCandidateStreak += 1;
-      if (hoverCandidateStreak >= 2) setHover(entity);
-    } else {
-      hoverCandidateId = nextId;
-      hoverCandidateStreak = 1;
-    }
   }
 
   function hoverTint() {
@@ -384,6 +367,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   function cancelAll(reason, { dropSelection = false } = {}) {
+    clearPointer();
     if (dropSelection) clearSelectionMeta();
     setHover(null);
     publishHover();
@@ -410,18 +394,26 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   function markViewportDirty() {
     if (destroyed) return;
     viewportDirty = true;
-    viewportInvalidated = true;
-    // A layout change can move the body under a motionless cursor — bypass the idle
-    // repick cadence so the next tick re-measures and raycasts fresh.
-    repickIdleS = Infinity;
+    sampled = null;
   }
 
+  // The same sample answers the submitted HUD, the worker's cursor projection
+  // and a key edge. A new pixel between submissions can still be picked now.
   let pickCount = 0;
-  function pickAt(pt) {
-    if (!pt) return null;
-    pickCount += 1;
+  function pointerPick(x, y) {
+    const frame = state.render?.worldSubmittedFrames;
+    if (sampled && sampled.frame === frame && sampled.x === x && sampled.y === y) return sampled.pick;
     if (viewportDirty || !viewportObserved) refreshViewport();
-    return picker.pick(pt.x - viewport.left, pt.y - viewport.top);
+    pickCount++;
+    const entity = pickAt(x - viewport.left, y - viewport.top);
+    const pick = { pickId: entity?.id ?? null, pickGeneration: occupantGenerationOf(entity) };
+    sampled = { frame, x, y, entity, pick };
+    return pick;
+  }
+
+  function clearPointer() {
+    sampled = null;
+    if (state.render) state.render.linePointerAcquisition = null;
   }
 
   function onPointerMove(e) {
@@ -432,12 +424,16 @@ export function createWorldObjectInteraction(ctx, screenManager) {
 
   function onCanvasLeave() {
     insideCanvas = false;
+    lastPoint = null;
+    clearPointer();
     setHover(null);
     publishHover();
     hidePreview();
   }
 
   function onBlur() {
+    insideCanvas = false;
+    lastPoint = null;
     cancelAll('window-blur');
   }
 
@@ -497,9 +493,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       if (destroyed || previousCanvas !== canvas || !nextCanvas || nextCanvas === canvas) return;
       insideCanvas = false;
       lastPoint = null;
-      lastRepickX = null;
-      lastRepickY = null;
-      queuedHoverPick = null;
       cancelAll('canvas-replaced');
       bindCanvas(nextCanvas);
     }));
@@ -544,8 +537,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       if (!subject || (hoverGeneration != null && generation != null && generation !== hoverGeneration)) {
         // A still cursor needs a fresh hit before it can name the new occupant.
         setHover(null);
-        queuedHoverPick = null;
-        lastRepickX = null;
+        clearPointer();
       } else hoverEntity = subject;
     }
   }
@@ -553,6 +545,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   function ropeVerbText(entity, player) {
     const lineWord = ropeVerdictWord(state, entity, player);
     if (!lineWord) return '';
+    if (state.render?.linePointerAcquisition) {
+      return verbChip(state, 'tether', lineWord === 'OUT OF REACH' ? lineWord : 'ROPE');
+    }
     // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
     // so the light lesson rock is the one thing that speaks.
     const hushed = openingHushesLatchVerb(state, entity);
@@ -591,7 +586,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
     const range = beamRangeFor(player, state);
     if (range != null && player && player.pos && entity.pos) {
-      const d = Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z);
+      const d = Math.hypot(hoverWorld.x - playerWorld.x, hoverWorld.z - playerWorld.z);
       if (d > range + (entity.radius || 0)) {
         return { sling: false, text: `${beamVerbWord(entity)} · ${denialText(DENIAL.OUT_OF_RANGE)}`, beam: false };
       }
@@ -628,7 +623,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
           : 'Neutral';
     let rangeTxt = '';
     if (player && player.pos && entity.pos) {
-      const d = Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z);
+      const d = Math.hypot(hoverWorld.x - playerWorld.x, hoverWorld.z - playerWorld.z);
       rangeTxt = ' · ' + formatDistance(d);
     }
     // A Swarm centre callout (LATCHED, a kill word) owns the moment: the world chip steps aside
@@ -653,7 +648,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
     const latchCue = (disabledRaider || masslineVisor || isSwarmGlass(state)) && !rawHint.sling
       ? ml2LatchCueElement() : null;
-    const duplicateLatch = latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
+    const duplicateLatch = !state.render?.linePointerAcquisition && latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
       && (latchCue.textContent === rawHint.text
         || sameLinePressChip(latchCue.textContent, rawHint.lineText)
         || sameLinePressChip(latchCue.textContent, rawHint.text)
@@ -693,7 +688,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const width = typeof innerWidth === 'number' ? innerWidth : 1200;
     const height = typeof innerHeight === 'number' ? innerHeight : 800;
     const projected = desktopVisor && entity.pos
-      ? ctx.helpers?.worldToScreen?.(readPresentedWorldPosition(state, entity, hoverWorld), hoverProjection) : null;
+      ? ctx.helpers?.worldToScreen?.(hoverWorld, hoverProjection) : null;
     const anchored = projected?.onScreen && projected.x >= 155 && projected.x <= width - 155
       && projected.y >= 128 && projected.y <= height - 20;
     const anchorMode = anchored ? '1' : '0';
@@ -703,76 +698,69 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     tag.el.hidden = false;
   }
 
-  function tick(dt) {
-    if (destroyed) return;
-    hoverPresentation.update();
-    if (!acceptingInput()) {
-      queuedHoverPick = null;
+  function presentLinePointer() {
+    if (destroyed || !acceptingInput()) {
+      clearPointer();
       setHover(null);
       publishHover();
       hidePreview();
-      return;
+      return null;
     }
-    sweepDeadSubjects();
-    const pt = insideCanvas || pointerLocked() ? pointerPoint(null) : null;
     const inp = state.input;
-    const ps = inp && inp.pointerScreen;
-    if (!pt || !ps || !ps.active) {
-      repickIdleS = Infinity;
-      lastRepickX = null;
-      lastRepickY = null;
-      queuedHoverPick = null;
-      setHover(null);
-    } else {
-      repickIdleS += Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
-      const moved = lastRepickX == null
-        || Math.abs(pt.x - lastRepickX) > 0.5
-        || Math.abs(pt.y - lastRepickY) > 0.5;
-      // Without a ResizeObserver the cached bounds can lie at any time; only the
-      // observed path may sit out a repick.
-      // Raycasting the whole scene is the expensive part of this tick. Pointer drift
-      // repicks at the HUD readout rate; a jump (> 48 px), layout change, or first pick is
-      // immediate. A still pointer repicks only when the view moved under it or something is
-      // hovered (it can slide away), at the same rate — never on a bare clock.
-      const sweep = lastRepickX == null || viewportInvalidated
-        || Math.abs(pt.x - lastRepickX) > 48
-        || Math.abs(pt.y - lastRepickY) > 48;
-      const due = repickIdleS >= HOVER_PICK_INTERVAL_S;
-      const answerCanChange = moved || !!hoverEntity || hoverCandidateId != null
-        || viewShiftSincePickPx() >= HOVER_VIEW_SHIFT_PX;
-      if (sweep || !viewportObserved || (due && answerCanChange)) {
-        repickIdleS = 0;
-        const deliberateMove = viewportInvalidated || lastRepickX == null
-          || Math.abs(pt.x - lastRepickX) > HOVER_SWEEP_MOVE_PX
-          || Math.abs(pt.y - lastRepickY) > HOVER_SWEEP_MOVE_PX;
-        viewportInvalidated = false;
-        lastRepickX = pt.x;
-        lastRepickY = pt.y;
-        notePickedView();
-        const task = hoverPickJob();
-        const nowMs = (typeof performance !== 'undefined' && performance.now)
-          ? performance.now() : Date.now();
-        const schedulerLive = !!task
-          && nowMs - hoverPickJobRanAt < 250;
-        if (schedulerLive) {
-          queuedHoverPick = { pt, deliberate: deliberateMove };
-          // A jump, invalidation or first pick lands on this presented frame's job run;
-          // idle repicks simply wait for the 8 Hz cadence.
-          if (deliberateMove) task.request();
-        } else {
-          const hit = pickAt(pt);
-          applyHoverPick(hit && hit.entity ? hit.entity : null, deliberateMove);
-        }
-      }
+    const physical = insideCanvas && !pointerLocked() && !inp?.autoFire && !inp?.aimFromStick;
+    // The worker's pointerScreen may still describe an earlier frame. Mouse
+    // input uses the raw canvas event, just like captureTetherPointer.
+    const pt = physical && state.render.worldSubmittedFrames != null ? lastPoint
+      : insideCanvas || pointerLocked() ? pointerPoint(null) : null;
+    if (!pt) {
+      onCanvasLeave();
+      return null;
     }
+    const pick = pointerPick(pt.x, pt.y);
+    const entity = sampled.entity;
+    setHover(entity);
+    const player = state.entities?.get?.(state.playerId);
+    if (player?.pos) readPresentedWorldPosition(state, player, playerWorld);
+    if (entity?.pos) readPresentedWorldPosition(state, entity, hoverWorld);
+    let receipt = null;
+    if (physical && player?.pos && !displayedPlayerLine(state)) {
+      const aim = { ...pick, active: true, screenX: pt.x, screenY: pt.y };
+      let selected = null;
+      if (entity?.pos) {
+        const reachable = latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld);
+        const reason = !reachable ? 'out-of-range'
+          : isAttachable(entity, player.id, state) ? null : 'not-tetherable';
+        selected = { targetId: entity.id, occupantGeneration: pick.pickGeneration, pointerPick: true,
+          hostileContext: isHostileToPlayer(entity, player.team, state),
+          status: reason || 'ready', reason };
+      }
+      receipt = { aim, selected, id: 'pointer:' + sampled.frame, publishedTick: state.tick,
+        validUntil: state.simTime, presentedPointer: true };
+    }
+    state.render.linePointerAcquisition = receipt;
     publishHover();
-    if (hoverEntity) previewFor(hoverEntity);
+    const denial = state.masslineDenial;
+    if (entity && !(denial?.aim?.active && denial.targetId === entity.id && state.simTime < denial.untilSimTime
+        && Math.hypot(denial.aim.screenX - pt.x, denial.aim.screenY - pt.y) < LINE_EDGE_PX)) previewFor(entity);
     else hidePreview();
+    return receipt;
+  }
+
+  function tick() {
+    if (destroyed) return;
+    hoverPresentation.update();
+    sweepDeadSubjects();
+    // The submitted Line pass owns the pick once the renderer is running.
+    if (state.render?.worldSubmittedFrames == null) {
+      sampled = null;
+      presentLinePointer();
+    } else if (!acceptingInput()) cancelAll('inactive');
   }
 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    clearPointer();
     laneSetComponentSelection(state, null, null);
     bindCanvas(null);
     for (const { target, type, fn, options } of listeners) {
@@ -789,6 +777,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
 
   return {
     tick,
+    pointerPick,
+    presentLinePointer,
     destroy,
     diagnostics() {
       return {
