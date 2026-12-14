@@ -20,13 +20,14 @@ test('ordinary Foundry refill stock covers the ladder tiers a wave can enter', (
   );
   const late = stock(12);
   // fh2-look-world-arena-rock-themes: the Foundry mass is slag with junk scrap as its second
-  // family; boulders and monoliths are slag. Every place carries the greatest allowance an
-  // ordinary tier grants.
-  assert.equal(late.size, 4);
-  assert.equal(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0), 32);
+  // family; boulders and monoliths are slag. RED-TESTS-4 also restores the arena's declared
+  // metal family as its own themed pebble (the opener is where a new pilot first ropes metal).
+  // Every place carries the greatest allowance an ordinary tier grants.
+  assert.equal(late.size, 5);
+  assert.equal(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0), 40);
   assert.ok(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0) >= SWARM_DEBRIS_MAX,
     'the authored stock covers one full arena batch');
-  for (const recipe of ['slag_pebble', 'slag_boulder', 'slag_monolith', 'junk_pebble']) {
+  for (const recipe of ['slag_pebble', 'slag_boulder', 'slag_monolith', 'junk_pebble', 'metallic_ore_pebble']) {
     assert.equal(late.get(`place_rock_${recipe}`), 8, recipe);
   }
   for (const wave of [1, 2, 3]) {

@@ -102,18 +102,23 @@ test('old material tags infer the five families and mining RNG is independent of
   assert.equal(environmentMaterialOf({ type: 'asteroid', data: { typeId: 'ast_crystalline' } }), 'crystal');
   assert.equal(environmentMaterialOf({ type: 'asteroid', data: { opticMaterial: 'metal' } }), 'metal');
   assert.equal(environmentMaterialOf({ type: 'wreck', data: {} }), 'debris');
-  const h = boot(); const world = Object.create(worldSystem); world.init(h.ctx);
-  const rng = mulberry32(300); const twin = mulberry32(300);
   const samples = [];
   for (let i = 0; i < 32; i++) {
+    // A clear field isolates the spawn's own draw shape: clearance retries (638aa087ad9,
+    // "every spawn is clear") add two candidate draws per blocked spot, which is a different
+    // RNG consumer than material stamping. One rock per fresh field consumes the five
+    // geology draws and nothing else.
+    const h = boot(); const world = Object.create(worldSystem); world.init(h.ctx);
+    let draws = 0;
+    const stream = mulberry32(300 + i);
+    const rng = () => { draws++; return stream(); };
     const rock = world._spawnAsteroid({ id: 'f_test', type: 'ast_common_rock' }, { _homeSectorId: 'sector_ceres_belt' }, { x: 0, z: 0 }, 400, rng, null, null, null, i);
-    for (let draw = 0; draw < 5; draw++) twin(); // angle, distance, ore HP, size, spin
+    assert.equal(draws, 5, 'angle, distance, ore HP, size, spin: material stamping consumes no geology RNG');
     // Row 509: the deterministic substance roll owns break-truth material on scatter rocks;
     // the surface pick is only a base layer the substance may override (applyRockSubstance).
     assert.equal(rock.data.material, ROCK_SUBSTANCES[rockSubstanceForSlot(42, 'f_test', i)].envMaterial);
     samples.push(rock.data.material);
   }
-  assert.equal(rng(), twin(), 'material stamping consumes no extra geology RNG');
   assert.ok(new Set(samples).size >= 3, 'ordinary belts contain material pockets');
 });
 
@@ -179,10 +184,12 @@ test('impact speed 60 triggers crystal fracture and volatile blasts ignite neigh
   assert.equal(h.state.materialReactions.length, 0);
 });
 
-test('eight-job limit and material save/restore retain partial heat and pending stable identities', () => {
+test('fracture searches drain two a tick, the eight-job cap holds for cook-offs, and material save/restore keeps partial heat and pending identities', () => {
   const h = boot();
   for (let i = 0; i < 10; i++) addEnvironmentHeat(h.state, body(h, 'crystal', i * 200), 48);
-  h.owner.update(1 / 60);
+  // SIM-STEP-2 (17ec3893aaa): a split searches the native world for clear room, so at most
+  // two fracture searches run per tick; the rest keep queue order and wait their turn.
+  for (let tick = 0; tick < 4; tick++) h.owner.update(1 / 60);
   assert.equal(h.state.entityList.filter(e => e.data?.fractured && !e.data.materialFragment).length, 8);
   assert.equal(h.state.materialReactions.length, 2);
   const saved = h.owner.serialize();
@@ -197,6 +204,14 @@ test('eight-job limit and material save/restore retain partial heat and pending 
   applyResourceBodyToEntity(restored, normalizeResourceBodyRecord(JSON.parse(JSON.stringify(record))));
   assert.equal(restored.data.material, 'metal'); assert.equal(restored.heat, 15);
   assert.equal(restored.data.materialCondition.reacted, false);
+  // The eight-job cap still bounds one tick for work that needs no fracture search:
+  // ten volatile cook-offs resolve eight in queue order and leave two for the next tick.
+  const cap = boot();
+  for (let i = 0; i < 10; i++) addEnvironmentHeat(cap.state, body(cap, 'volatile', i * 200), 36);
+  cap.owner.update(1 / 60);
+  assert.equal(cap.state.entityList.filter(e => e.data?.cooked).length, 8, 'at most eight reactions resolve per tick');
+  assert.equal(cap.state.materialReactions.length, 2);
+  cap.owner.destroy();
 });
 
 test('an instantaneous material blast retains compact recipients beyond the shared promotion budget', () => {

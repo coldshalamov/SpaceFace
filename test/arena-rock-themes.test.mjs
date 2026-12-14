@@ -195,7 +195,7 @@ test('the real wave-1 field mints only the room’s themed bodies', () => {
   }
 });
 
-test('a rock wears the surface of its themed body, not the slot it was rolled from', () => {
+test('a rock is cast in a themed body of its own material family', () => {
   const spawnRocks = (arenaId, material, count = 24) => {
     const h = bootSwarm(arenaId);
     const out = [];
@@ -208,31 +208,39 @@ test('a rock wears the surface of its themed body, not the slot it was rolled fr
     }
     return out;
   };
-  // Foundry: a third of its loose rocks roll the metal slot, but every themed body is slag or junk.
-  const foundry = spawnRocks('helios_core', 'metal');
-  for (const rock of foundry) {
+  // Foundry: the metal slot is real metal (the opener is where a new pilot first ropes it),
+  // cast in the room's metallic-ore body; slag answers the rock slot. The old themed pick
+  // rolled any body and silently deleted the material the arena's mass table declares.
+  const foundryMetal = spawnRocks('helios_core', 'metal');
+  for (const rock of foundryMetal) {
     const d = rock.data;
-    assert.notEqual(d.material, 'metal', 'slag and junk are not metal');
-    assert.ok(!(d.reflectivity >= 0.5), `a Foundry ${d.substance} rock does not reflect (reflectivity ${d.reflectivity})`);
-    assert.notEqual(d.surfaceMaterial, 'mirror');
-    assert.notEqual(d.opticMaterial, 'metal');
-    assert.ok(!(d.conductivity >= 0.95) || d.material === 'debris', 'no metal conductivity on slag');
+    assert.equal(d.substance, 'metallic_ore', 'the Foundry metal slot casts metallic ore');
+    assert.equal(d.material, 'metal');
+    assert.equal(d.reflectivity, 1, 'metal reflects');
+    assert.equal(d.opticMaterial, 'metal');
+    assert.equal(d.conductivity, 1, 'metal conducts');
+    assert.equal(rock.type, 'asteroid', 'the type decision stays on the rolled material');
   }
-  // The type decision stays on the rolled material: nothing here became a wreck.
-  assert.ok(foundry.every((rock) => rock.type === 'asteroid'));
-  // Lagrange: a crystal body keeps its diamond optics even when the slot rolled plain rock,
-  // and its reef-metal bodies still reflect like the dark metal they look like.
-  const lagrange = spawnRocks('lagrange_crucible', 'rock', 48);
-  const crystals = lagrange.filter((rock) => rock.data.substance === 'crystal');
-  const metals = lagrange.filter((rock) => rock.data.substance === 'reef_metal');
-  assert.ok(crystals.length > 0 && metals.length > 0, 'both Lagrange families appear');
-  for (const rock of crystals) {
-    assert.equal(rock.data.material, 'crystal');
-    assert.equal(rock.data.opticMaterial, 'diamond');
-  }
-  for (const rock of metals) {
-    assert.equal(rock.data.reflectivity, 1, 'reef metal reflects');
-  }
+  const foundryRock = spawnRocks('helios_core', 'rock');
+  assert.ok(foundryRock.every((rock) => rock.data.substance === 'slag'),
+    'the Foundry rock slot casts its slag body');
+  // Lagrange: every declared family answers with its own body. Crystal is a future body in
+  // the room's row, but FIX-03's placeholder hold-out keeps it out of every spawned rock.
+  const lagrangeRock = spawnRocks('lagrange_crucible', 'rock');
+  assert.ok(lagrangeRock.every((rock) => rock.data.substance === 'silicate'),
+    'the Lagrange rock slot casts silicate');
+  const lagrangeMetal = spawnRocks('lagrange_crucible', 'metal');
+  assert.ok(lagrangeMetal.every((rock) => rock.data.substance === 'reef_metal'),
+    'the Lagrange metal slot casts reef metal');
+  for (const rock of lagrangeMetal) assert.equal(rock.data.reflectivity, 1, 'reef metal reflects');
+  const lagrangeVolatile = spawnRocks('lagrange_crucible', 'volatile');
+  assert.ok(lagrangeVolatile.every((rock) => rock.data.substance === 'cooked_rock'),
+    'the Lagrange volatile slot casts cooked rock');
+  // Cryo: ice and its second pebble family answer their own slots.
+  const cryoIce = spawnRocks('cryo_drift', 'cryo');
+  assert.ok(cryoIce.every((rock) => rock.data.substance === 'ice'));
+  const cryoRock = spawnRocks('cryo_drift', 'rock');
+  assert.ok(cryoRock.every((rock) => rock.data.substance === 'silicate'));
 });
 
 // fh2-look-world-arena-rock-themes-preload: each arena's stage set makes its themed rocks

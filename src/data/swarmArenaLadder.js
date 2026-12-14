@@ -101,12 +101,19 @@ export const OPENING_THROWABLE_NUDGE_TRIES = 8;
 // monoliths from slag. lagrange: dark scorched reef metal, crystal as the second pebble
 // family; boulders and monoliths from reef metal. cryo: glassy ice with silicate as the
 // second pebble family; boulders and monoliths from ice.
+//
+// Every row also carries one body for each material family its arena's SWARM_ARENA_MASS row
+// declares (foundry rock/metal, lagrange rock/metal/volatile): the spawner casts a requested
+// material in a body of its own family, so a row without that body would silently delete the
+// opportunity (the Foundry had lost its metal, the opener where a new pilot first ropes it).
 export const ARENA_ROCK_BODY_IDS = Object.freeze({
   helios_core: Object.freeze([
-    'rock_slag_pebble', 'rock_junk_pebble', 'rock_slag_boulder', 'rock_slag_monolith',
+    'rock_slag_pebble', 'rock_junk_pebble', 'rock_metallic_ore_pebble',
+    'rock_slag_boulder', 'rock_slag_monolith',
   ]),
   lagrange_crucible: Object.freeze([
-    'rock_reef_metal_pebble', 'rock_crystal_pebble', 'rock_reef_metal_boulder', 'rock_reef_metal_monolith',
+    'rock_reef_metal_pebble', 'rock_crystal_pebble', 'rock_silicate_pebble', 'rock_cooked_rock_pebble',
+    'rock_reef_metal_boulder', 'rock_reef_metal_monolith',
   ]),
   cryo_drift: Object.freeze([
     'rock_ice_pebble', 'rock_silicate_pebble', 'rock_ice_boulder', 'rock_ice_monolith',

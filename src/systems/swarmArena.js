@@ -63,7 +63,7 @@ export function arenaDebrisSubstance(arenaId, material, rng) {
   }
   return pickDebrisSubstance(material, rng);
 }
-import { ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
+import { ROCK_BODIES, ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
 import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
 import { ARENA_ROCK_BODY_IDS, SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables, rockBodyIdsFor, themedRockBodyFor } from '../data/swarmArenaLadder.js';
@@ -434,6 +434,16 @@ function isThemedArenaRock(entity, arenaId) {
   const placeId = entity && entity.data && entity.data.placeId;
   return typeof placeId === 'string' && placeId.startsWith('place_')
     && row.includes(placeId.slice('place_'.length));
+}
+
+const ROCK_BODY_SUBSTANCE = new Map(ROCK_BODIES.map((body) => [body.id, body.substance]));
+/** The material family a themed body answers to (the same table the mass rotation reads). */
+function themedBodyFamily(bodyId) {
+  const substance = ROCK_BODY_SUBSTANCE.get(bodyId);
+  for (const [family, substances] of Object.entries(DEBRIS_SUBSTANCE_BY_MATERIAL)) {
+    if (substances.includes(substance)) return family;
+  }
+  return ROCK_SUBSTANCES[substance] ? ROCK_SUBSTANCES[substance].envMaterial : null;
 }
 
 function debrisSizeBand(layout) {
@@ -2284,7 +2294,15 @@ export const swarmArena = {
     // does not shift. The same roll picks the themed family, or the fallback substance when
     // a size class has no themed body.
     const themedRoll = themedIds.length ? (rng ? rng() : 0) : null;
-    const themedBody = themedRoll == null ? null : themedRockBodyFor(themedIds, sizeClass, themedRoll);
+    // A requested material is cast in a body of its own family whenever the room has one.
+    // The theme row is the room's look, not a second material authority: a metal slot that
+    // rolled any themed body would silently delete the metal opportunity (the Foundry's
+    // opener lost its metal this way). A family with no body of this size class keeps the
+    // room's ordinary look, never an unthemed body.
+    const familyIds = themedIds.filter((id) => themedBodyFamily(id) === material);
+    const themedBody = themedRoll == null ? null
+      : themedRockBodyFor(familyIds, sizeClass, themedRoll)
+        || themedRockBodyFor(themedIds, sizeClass, themedRoll);
     // Row 495: the debris field wears the hand-made rock family. The rolled env material
     // picks the matching substance (slag rides the everyday-rock slot; wreck-material slots
     // stay dead hulls) and the stamped substance answers density, restitution and break
