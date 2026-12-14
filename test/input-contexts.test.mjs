@@ -22,6 +22,7 @@ import {
 import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
+import { contextWheelSlices } from '../src/ui/contextWheel.js';
 
 const player = (extra = {}) => ({ id: 1, team: 0, hull: 100, hullMax: 100, ...extra });
 const enemy = (extra = {}) => ({ id: 2, team: 1, alive: true, ...extra });
@@ -115,6 +116,16 @@ test('flight admits every flight verb; combat admits the fight set plus the low-
   const wounded = lowHullState({ player: { targetId: 2 } });
   assert.equal(contextActionAllowed(wounded, 'travelBurn'), true, 'low-hull flee');
   assert.equal(contextActionAllowed(wounded, 'cruise'), false, 'the flee is one verb, not the flight set');
+});
+
+test('HUNT-FIX-LOCAL-1: a fight admits Auto-Aim and the wheel still seats it', () => {
+  // Auto-Aim's own lock is what makes the combat context, so a fight that refuses it is the one
+  // place the pilot cannot switch the stick off (and cannot switch it on mid-fight).
+  const combat = state({ player: { targetId: 2 } });
+  assert.equal(inputContextFor(combat), 'combat');
+  assert.equal(contextActionAllowed(combat, 'autoFire'), true, 'a locked fight admits Auto-Aim');
+  const slices = contextWheelSlices(combat).map((slice) => slice.action);
+  assert.ok(slices.includes('autoFire'), `the Auto-Aim slice is reachable in combat: ${slices.join(',')}`);
 });
 
 test('station and map have no flight verbs', () => {

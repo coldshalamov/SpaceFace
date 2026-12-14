@@ -96,7 +96,10 @@ export const CONTEXT_WHEEL_VERBS = Object.freeze({
 // except the low-hull flee below (X5 #10): a pilot about to die may always light the long burn.
 export const COMBAT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost',
-  'fire', 'countermeasure', 'bomb', 'reelIn', 'reelOut', 'massline', 'tether',
+  // Auto-Aim is a fight verb: it is on the wheel in flight, and the guns' lock it produces is
+  // exactly the combat context, so a fight that hides it is the one place the pilot cannot undo
+  // it. Swarm keeps its own set (swarmControls.js) and never admits autoFire.
+  'fire', 'autoFire', 'countermeasure', 'bomb', 'reelIn', 'reelOut', 'massline', 'tether',
   'pull', 'shove', 'pin', 'rig', 'scanPulse', 'telekinesis', 'cloak', 'gyreSnare',
   'cycleBomb', 'jettisonLot', 'deployShieldPylon', 'contextWheel', 'scoop',
   // CONTROLLER-1: the pad's Tab / Shift-Tab stay live in a fight — picking the next hostile
