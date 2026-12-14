@@ -10,6 +10,7 @@ import {
   yieldToBrowser,
 } from './residencyManager.js';
 import {
+  retainedWormholePipeline,
   syncVisiblePointLightBudget,
 } from './precompile.js';
 import {
@@ -74,7 +75,8 @@ export function createFlightCook(owner, {
     try {
       syncVisiblePointLightBudget(scene, state.settings?.video);
       if (bodies) crowd = crowdProgramLayouts(bodies, { foundry: owner._foundrySet });
-      const layouts = crowd?.draws.length ? roots.concat(crowd.draws) : roots;
+      const layouts = roots.concat(crowd?.draws || []);
+      if (state.run?.kind === 'adventure') layouts.push(retainedWormholePipeline(renderer));
       return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts,
         { isActive, upload, leavesOnly, yieldToMain });
     } finally {

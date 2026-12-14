@@ -20525,7 +20525,9 @@ export const render = {
    */
   async _settleLeanManifestProof(isStale) {
     const state = this.state;
-    if (!state || !state.render || !this.renderer) return null;
+    // The shared recook already joined Adventure's sector lease. A restore
+    // has no Swarm roster to prove and must not wait for unrelated warm jobs.
+    if (!state?.render || !this.renderer || state.run?.kind === 'adventure') return null;
     const run = state.run || {};
     const player = state.entities?.get?.(state.playerId) || null;
     const playerShipId = (player && player.data && typeof player.data.defId === 'string') ? player.data.defId : null;

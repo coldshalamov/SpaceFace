@@ -1522,10 +1522,19 @@ export function createLateCombatPipelineWarmupGroup() {
   return group;
 }
 
-function addLateWorldPipelineWarmup(root) {
-  // These exact procedural owners can first appear well after the opening flight route: the rare
-  // deep-field wormhole and the 47-A evidence spindle. Retain their tiny materials beside the
-  // canopy probes so their driver programs cannot be evicted before the late world reveal.
+// The exact Adventure route can bypass the broad scene precompile. Bind
+// the same off-scene quad to the flight target and keep its program alive
+// even if the first wormhole is several minutes away.
+export function retainedWormholePipeline(renderer) {
+  let root = pipelineKeepAliveByRenderer.get(renderer);
+  if (!root) {
+    root = new THREE.Group();
+    retainPipelineWarmup(renderer, root);
+  }
+  return root.getObjectByName('SF_Precompile_L5b_Wormhole') || addWormholePipeline(root);
+}
+
+function addWormholePipeline(root) {
   const wormholeTexture = warmupTexture([3, 5, 12, 255], THREE.SRGBColorSpace);
   const wormhole = createWormholePipelineMesh({
     size: 2,
@@ -1533,6 +1542,11 @@ function addLateWorldPipelineWarmup(root) {
     name: 'SF_Precompile_L5b_Wormhole',
   });
   root.add(wormhole);
+  return wormhole;
+}
+
+function addLateWorldPipelineWarmup(root) {
+  addWormholePipeline(root);
   const spindle = build47aScenarioProp({
     radius: 10,
     data: { assetRef: 'asset.slice.47a_spindle' },

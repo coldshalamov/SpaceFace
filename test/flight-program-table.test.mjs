@@ -376,7 +376,7 @@ test('a lost context cannot certify a pending load', async () => {
 test('the current picture is touched before pool leaves and never reads the previous sector plan', async () => {
   const fixture = loadFixture();
   fixture.release();
-  const state = { mode: 'loading', render: {} };
+  const state = { mode: 'loading', run: { kind: 'adventure' }, render: {} };
   const scene = new THREE.Scene();
   const picture = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   const reserve = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
@@ -402,6 +402,9 @@ test('the current picture is touched before pool leaves and never reads the prev
   const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().includes('sf-body-surface-v1'));
   assert.ok(finishes.some(mesh => mesh.isBatchedMesh));
   assert.ok(finishes.some(mesh => mesh.isInstancedMesh));
+  const wormhole = fixture.bindings.find(mesh => mesh.name === 'SF_Precompile_L5b_Wormhole');
+  assert.ok(wormhole?.material.uniforms.uL1, 'the exact Adventure target warms the late background lens');
+  assert.equal(scene.getObjectByName(wormhole.name), undefined);
   assert.deepEqual(seen.map(mesh => mesh.id), [picture.id, reserve.id],
     'future crowd finishes compile on the live target without synthetic uploads or touches');
   assert.equal(receipt.result.touched, 2);

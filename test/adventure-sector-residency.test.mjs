@@ -52,6 +52,8 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
   assert.equal(render._prepareAdventureSector.call(owner, () => true), ready,
     'a new Continue with the whole Ceres cast resident reuses its completed lease');
   assert.equal(state.render.sectorAdmissions.length, 1);
+  assert.equal(await render._settleLeanManifestProof.call(owner, () => false), null,
+    'the completed Adventure lease does not start a Swarm roster wait on reload');
   for (const level of levelStackFor({ mode: 'adventure', sectorId })) {
     for (const row of level.rows) for (const file of row.files) {
       const spec = resolveSectorCastItemLoadSpec(file);
