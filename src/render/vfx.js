@@ -304,6 +304,7 @@ import {
   VFX_WAKE_PHASE_AFTER,
   buildVfxWakeTable,
   createVfxWakeRegistry,
+  indexMembershipEpoch,
 } from './vfx/vfxWakeRegistry.js';
 import {
   BODY_SOCKET_ROLES,
@@ -3176,21 +3177,41 @@ export const vfx = {
   _smokeProtectedHulls() {
     if (this._smokeProtectedFrame === true) return this._smokeProtectedList;
     const state = this.state;
-    const list = [];
+    const list = this._smokeProtectedList || (this._smokeProtectedList = []);
+    list.length = 0;
     const player = smokeProtectedHull(state, state && state.playerId);
     if (player) list.push(player);
-    const entities = state && state.entityList;
-    if (Array.isArray(entities)) {
-      for (let i = 0; i < entities.length; i++) {
-        const e = entities[i];
-        if (!e || e.alive === false || e.id === state.playerId) continue;
-        const data = e.data;
-        if (!data || data.boss == null) continue;
+    // A hull is stamped a boss once, at spawn (capitalBossRecord.stampBoss), so the boss ids can
+    // only change with the non-projectile membership. Walk the whole entity list on a membership
+    // change only; every other frame resolves the few cached ids (alive is re-read each frame, so
+    // a boss that dies mid-fight drops out on the very next frame). Unknown membership walks.
+    const epoch = indexMembershipEpoch(state);
+    const bossIds = this._smokeBossIds || (this._smokeBossIds = []);
+    const index = state && state.entityIndex;
+    if (epoch === null || epoch !== this._smokeBossEpoch || index !== this._smokeBossIndex) {
+      bossIds.length = 0;
+      const entities = state && state.entityList;
+      if (Array.isArray(entities)) {
+        for (let i = 0; i < entities.length; i++) {
+          const e = entities[i];
+          if (!e || e.id === state.playerId) continue;
+          const data = e.data;
+          if (!data || data.boss == null) continue;
+          bossIds.push(e.id);
+        }
+      }
+      this._smokeBossEpoch = epoch;
+      this._smokeBossIndex = index;
+    }
+    const entities = state && state.entities;
+    if (bossIds.length > 0 && entities && typeof entities.get === 'function') {
+      for (let i = 0; i < bossIds.length; i++) {
+        const e = entities.get(bossIds[i]);
+        if (!e || e.alive === false || e.data == null || e.data.boss == null) continue;
         list.push(e);
       }
     }
     this._smokeProtectedFrame = true;
-    this._smokeProtectedList = list;
     return list;
   },
 
@@ -6517,8 +6538,21 @@ export const vfx = {
     if (!this.state) return 0;
     if (!this._beaconLampLife) this._beaconLampLife = new BeaconLampLayer();
     const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
+    // Beacons join and leave only with the non-projectile membership: walk the contacts for them on
+    // a membership change, then hand the layer the few beacons (it keeps its own alive/pos check).
+    const epoch = indexMembershipEpoch(this.state);
+    const beacons = this._beaconLampScan || (this._beaconLampScan = []);
+    const index = this.state.entityIndex;
+    if (epoch === null || epoch !== this._beaconLampScanEpoch || index !== this._beaconLampScanIndex) {
+      beacons.length = 0;
+      for (const entity of indexedTypeScan(this.state, 'radarContacts')) {
+        if (entity && entity.type === 'beacon') beacons.push(entity);
+      }
+      this._beaconLampScanEpoch = epoch;
+      this._beaconLampScanIndex = index;
+    }
     return this._beaconLampLife.update(
-      indexedTypeScan(this.state, 'radarContacts'),
+      beacons,
       Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t,
       accessibility.id !== 'full',
     );
@@ -11632,24 +11666,10 @@ export const vfx = {
       this._shipMarkers = new ShipMarkers(this._scene);
     }
     const time = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0;
-    // The chevron points where the nose points: the front weapon socket relative to the hull.
-    let heading = null;
-    const me = this.state.entities && this.state.entities.get ? this.state.entities.get(this.state.playerId) : null;
-    const sock = me && this.helpers && typeof this.helpers.socketWorldPos === 'function'
-      ? this.helpers.socketWorldPos(me.id, 'SOCKET_Weapon_Front') : null;
-    if (sock && me.pos && Math.hypot(sock.x - me.pos.x, sock.z - me.pos.z) > 0.5) heading = Math.atan2(sock.z - me.pos.z, sock.x - me.pos.x);
     if (!this._shipMarkerLocalize) this._shipMarkerLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
-    // The HUD's attention state (src/ui/hud.js publishes data-hud-attention): calm flight fades
-    // the player's ring; fights and the teaching window keep it.
-    let attention = 'fight';
-    if (typeof document !== 'undefined') {
-      if ((!this._hudAttentionEl || !this._hudAttentionEl.isConnected) && !((this._hudAttentionLook = (this._hudAttentionLook || 0) + 1) % 30)) {
-        this._hudAttentionEl = document.querySelector('[data-hud-attention]');
-      }
-      const a = this._hudAttentionEl && this._hudAttentionEl.getAttribute('data-hud-attention');
-      if (a) attention = a;
-    }
-    this._shipMarkers.update(this.state, this._shipMarkerLocalize, time, this._isReduced(), heading, attention);
+    // Only the soft contact shadow is left (no ring or chevron, owner 2026-11-23): it reads neither
+    // the nose heading nor the HUD attention, so neither is resolved here.
+    this._shipMarkers.update(this.state, this._shipMarkerLocalize, time, this._isReduced());
   },
   _updatePowerFx(dt) {
     if (!this._powerFx) {

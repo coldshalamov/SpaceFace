@@ -9,6 +9,7 @@
 // hull always covers its own pool). Cost: one draw, one quad per ship.
 import * as THREE from 'three';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
+import { entityIndexLane } from '../../../core/entityIndexRead.js';
 
 export const MARKER_CAPACITY = 900;
 const TYPE_POOL = 0;
@@ -148,7 +149,10 @@ export class ShipMarkers {
    */
   update(state, toLocal, time = 0, reduced = false, playerHeading = null, attention = 'fight') { // eslint-disable-line no-unused-vars
     this.count = 0;
-    const list = state && state.entityList;
+    // Only ships wear a shadow: read the ships lane, not the whole sector's entity list (rocks,
+    // bolts, pickups). The darkening is premultiplied black, so instance order cannot change a
+    // pixel. A state without a ready index (fixtures, the first frame) walks the list.
+    const list = entityIndexLane(state, 'ships') || (state && state.entityList);
     const playerId = state && state.playerId;
     const me = state && state.entities && state.entities.get ? state.entities.get(playerId) : null;
     const myTeam = me && me.team != null ? me.team : 1;

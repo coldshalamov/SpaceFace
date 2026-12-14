@@ -8,11 +8,27 @@ const SURFACE = /(?:^|_)(?:Lights_(?:Warm|Cyan)|HOOK_NAV_(?:PORT|STARBOARD))$/;
 export const STATION_NIGHT_STATION_CAP = 16;
 export const STATION_NIGHT_SURFACE_CAP = 64;
 export const STATION_NIGHT_REFRESH_S = 1;
+// A settled station root is walked in full ever more rarely (1, 2, 4 ... 16 s); a change to its
+// graft key (direct children, their child counts, the authored asset state) walks it at once.
+export const STATION_NIGHT_FULL_SCAN_MAX_S = 16;
 export const STATION_NIGHT_GAIN = 1.35;
 // The trade hub's cyan wayfinding is continuous curved geometry. At full emission bloom merges it
 // into one target-like ring around the docking hub; held just above the bloom floor its separate
 // lamp fixtures read as station lights instead. Warm windows and nav lamps keep the readability gain.
 export const STATION_NIGHT_CYAN_INTENSITY = 1.2;
+
+// Cheap structural fingerprint of a station root: its direct children and their child counts.
+// An authored model grafted under the root (or one level below it) changes it.
+function graftKey(root) {
+  const kids = root.children;
+  if (!kids) return 0;
+  let key = kids.length;
+  for (let i = 0; i < kids.length; i++) {
+    const grand = kids[i] && kids[i].children;
+    key = (Math.imul(key, 31) + (grand ? grand.length : 0) + 1) | 0;
+  }
+  return key;
+}
 
 export class StationNightLightLayer {
   constructor() {
@@ -21,6 +37,8 @@ export class StationNightLightLayer {
     this.sector = null;
     this.activeSlot = null;
     this.visit = (node) => this._visit(node);
+    this.created = 0;
+    this._known = [];
   }
   _visit(node) {
     const slot = this.activeSlot;
@@ -41,6 +59,18 @@ export class StationNightLightLayer {
     }
     node.material = clone;
     slot.surfaces.set(node, { original, clone });
+    this.created++;
+  }
+  // Re-assert the clones on the surfaces this slot already owns (another owner may have swapped a
+  // material). Bounded by STATION_NIGHT_SURFACE_CAP; no tree walk.
+  _revisit(slot) {
+    const known = this._known;
+    known.length = 0;
+    for (const node of slot.surfaces.keys()) known.push(node);
+    this.activeSlot = slot;
+    for (let i = 0; i < known.length; i++) this._visit(known[i]);
+    this.activeSlot = null;
+    known.length = 0;
   }
   _release(slot) {
     for (const [mesh, row] of slot.surfaces) {
@@ -61,17 +91,33 @@ export class StationNightLightLayer {
       let slot = this.slots.get(entity);
       if (slot && slot.root !== root) { this._release(slot); this.slots.delete(entity); slot = null; }
       if (!slot) {
-        slot = { root, surfaces: new Map(), seen: epoch, nextScan: -Infinity };
+        slot = { root, surfaces: new Map(), seen: epoch, nextScan: -Infinity, nextFull: -Infinity,
+          fullEvery: STATION_NIGHT_REFRESH_S, key: -1, asset: undefined };
         this.slots.set(entity, slot);
       }
       slot.seen = epoch;
       admitted++;
-      // Authored GLBs can graft under a retained station root after its first frame.
-      // A bounded periodic rescan finds them without allocating or traversing every frame.
+      // Authored GLBs can graft under a retained station root after its first frame. Once a
+      // second, check the root's graft key and re-assert the owned surfaces; walk the whole tree
+      // only when the key moved or the settled back-off interval ran out.
       if (now >= slot.nextScan || now < slot.nextScan - STATION_NIGHT_REFRESH_S) {
-        this.activeSlot = slot;
-        root.traverse(this.visit);
-        this.activeSlot = null;
+        const key = graftKey(root);
+        const asset = root.userData ? root.userData.authoredAssetState : undefined;
+        const moved = key !== slot.key || asset !== slot.asset;
+        if (moved || now >= slot.nextFull || now < slot.nextFull - slot.fullEvery) {
+          const before = this.created;
+          this.activeSlot = slot;
+          root.traverse(this.visit);
+          this.activeSlot = null;
+          slot.fullEvery = moved || this.created !== before
+            ? STATION_NIGHT_REFRESH_S
+            : Math.min(STATION_NIGHT_FULL_SCAN_MAX_S, slot.fullEvery * 2);
+          slot.nextFull = now + slot.fullEvery;
+          slot.key = key;
+          slot.asset = asset;
+        } else {
+          this._revisit(slot);
+        }
         slot.nextScan = now + STATION_NIGHT_REFRESH_S;
       }
     }

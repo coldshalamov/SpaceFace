@@ -240,11 +240,13 @@ export class FieldForcePresentation {
       if(!sig)continue;
       const style=BURST_STYLE[s.kind]||sig;
       this._position(s);
-      this._environment(s,state);
+      // Cull before the environment query: an off-screen field draws nothing, so it must not pay
+      // for the nearby-body search (the bounded lane scan) or the body uniform writes.
       if(cull){
         this.sphere.center.set(this.local.x,0.45,this.local.z);this.sphere.radius=s.radius*1.12;
         if(!this.frustum.intersectsSphere(this.sphere)){stats.culled++;continue;}
       }
+      this._environment(s,state);
       this.slot=s;this.cycle=FIELD_LIFECYCLES[shapeOfFieldKind(s.kind)];this.releasing=s.release>=0;
       this.accent=style.accent;
       this.tint=COLORS.get(style.color);this.alpha=0.88+(s.field.engaged?0.12:0);
