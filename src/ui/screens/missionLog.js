@@ -344,6 +344,17 @@ function tenderWindowClock(m, simTime) {
   };
 }
 
+/**
+ * The Active row's timer and tone: the tender's intake window when the run has one (the card,
+ * dial and trace read the same clock), otherwise the ordinary mission deadline. A tender window
+ * never takes the threat tone — the close re-prices the run, it does not expire it.
+ */
+function rowClock(m, simTime) {
+  const windowClock = tenderWindowClock(m, simTime);
+  if (windowClock) return { remaining: windowClock.remainingS, isWindow: true };
+  return { remaining: Math.max(0, (Number(m && m.deadline_s) || 0) - simTime), isWindow: false };
+}
+
 /** The share of a contract's clock still left (null when it has no clock). */
 function missionClockFrac(m, simTime) {
   const windowClock = tenderWindowClock(m, simTime);
@@ -2967,13 +2978,13 @@ export const missionLogScreen = {
     const items = [];
     const urgentIds = new Set();
     for (const m of activeMissions) {
-      const remaining = Math.max(0, (m.deadline_s || 0) - simTime);
-      if (remaining > 0 && remaining < 120) urgentIds.add(m.id);
+      const clock = rowClock(m, simTime);
+      if (!clock.isWindow && clock.remaining > 0 && clock.remaining < 120) urgentIds.add(m.id);
       const reward = Math.max(0, Number(m.reward_cr) || 0);
       items.push({
         id: m.id,
         name: missionTitle(m),
-        sub: [objectiveText(m), remaining > 0 ? fmtTime(remaining) : ''].filter(Boolean).join(' · '),
+        sub: [objectiveText(m), clock.remaining > 0 ? fmtTime(clock.remaining) : ''].filter(Boolean).join(' · '),
         num: reward > 0 ? '+' + reward.toLocaleString() : '',
         selected: !this._commissionSelection && m.id === this._focusedId,
       });
@@ -3000,7 +3011,7 @@ export const missionLogScreen = {
         // The row's summary is the objective plus a timer. The chosen mission's card beside the list says
         // the objective itself, so on the selected row only the objective part steps back (consoleStandard
         // hides `.sf-mlog-row-obj` when aria-selected) and the timer stays. Text content is unchanged.
-        const remaining = Math.max(0, (m.deadline_s || 0) - simTime);
+        const remaining = rowClock(m, simTime).remaining;
         const clock = remaining > 0 ? fmtTime(remaining) : '';
         const objective = objectiveText(m);
         if (objective && sub.textContent === [objective, clock].filter(Boolean).join(' · ')) {
