@@ -957,9 +957,7 @@ async function bootBody(handoff = null) {
     // cache instead of re-linking under the loading veil. Never awaited and
     // never gates anything; the task-queue yield between bursts keeps input and
     // menu paint live on software GL, where a link is a synchronous CPU stretch.
-    // A mid-warm New Game press does not strand the work: the queue finishes
-    // alongside the cook and both write the same program cache, so remaining
-    // bursts are still useful admission rather than duplication.
+    // Play hands unfinished work to the opening cook. Both use the graph target.
     if (state.render?.renderer && state.render.scene && state.render.camera) {
       const warmOwner = state.render;
       // Two dwell lanes share one job shape: the global program set, and the Adventure opening sector's
@@ -969,15 +967,9 @@ async function bootBody(handoff = null) {
         now: () => performance.now(),
         isLive: () => state.mode === 'menu' && state.render === warmOwner,
         gpu: warmOwner,
-        loadModules: () => Promise.all([
-          import('./render/precompile.js'),
-          import('./render/compilePipelinesSafely.js'),
-        ]),
+        registry,
+        loadPrecompile: () => import('./render/precompile.js'),
         bootMark,
-        // Warm the graph target variant used by the opening drain and flight.
-        compileUnit: (node) => warmOwner._compilePostRoute(
-          'renderGraph', node, warmOwner.camera, warmOwner.scene),
-        proofPasses: () => ['offscreen'],
       });
       bus.on('mode:changed', ({ mode } = {}) => {
         if (mode === 'menu') warmLanes.reoffer();
@@ -1309,7 +1301,10 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       if (preparedOpeningRoom) {
         // A graphics Retry gets a new admission generation over the same fitted player.
         // Await the queued loading mode on its owning lane before invoking any room gates.
-        physicsPrep = laneRpc('physicsPrep');
+        physicsPrep = laneRpc('physicsPrep', {
+          launchGeneration: transitionToken.generation,
+          playerGeneration: preparedOpeningRoom.occupantGeneration,
+        });
         await physicsPrep;
         if (!isCurrent()) return;
         if (!liveOpeningRoom() || state.mode !== 'loading') {

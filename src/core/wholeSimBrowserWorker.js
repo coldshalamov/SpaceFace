@@ -461,14 +461,16 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
   const changedWorld = changedPlayer || sector !== combatDrawSector
     || state.entities !== combatDrawEntities || enterSerial !== combatDrawEnterSerial;
   if (changedWorld && state.camera?.fieldRunwayFrame) state.camera.fieldRunwayFrame = null;
-  if (stagedAdmission !== null || !combatDrawEpoch || changedWorld || combatDrawAdmission !== requestedDrawAdmission) {
+  // Clock control can announce Again while the last arena is still stepping. The
+  // prepared world owns the stamp carried by the roster, outcomes and attached
+  // pictures. A sector or pilot change within that world keeps its launch stamp.
+  if (stagedAdmission !== null || !combatDrawEpoch || changedWorld) {
     retireStagedCombatPicture('epoch-changed');
     combatDrawLifecycle = -1;
     combatSequence = 0;
     const epoch = combatDrawEpoch + 1;
-    const admissionGeneration = stagedAdmission ?? requestedDrawAdmission;
     combatDrawEpoch = epoch;
-    combatDrawAdmission = admissionGeneration;
+    if (stagedAdmission !== null) combatDrawAdmission = stagedAdmission;
     combatDrawSector = sector;
     combatDrawPlayer = player;
     combatDrawEntities = state.entities;
@@ -664,6 +666,7 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
   onAsyncSaveReady: requestAsyncSaveReply,
   onStep: onSimStep,
   onFlightCommit: (state, commits) => publishCombatDraw(state, commits),
+  onWorldPrepared: ensureCombatDrawWorld,
   onRestorePicture: publishRestorePicture,
   onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
   onFlightOutcome: captureRequiredCombatOutcome,

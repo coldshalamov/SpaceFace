@@ -69,7 +69,9 @@ export function structuralActorIsSuperseded(state, entity) {
   // immediately replaces. That race is what drew freight stowaways (team 2, not hostiles) late.
   if (state?.run?.kind === 'survival' && entity.type === 'ship' && entity.isPlayer !== true
       && swarmShipHasRecipe(entity)) return true;
-  const retiredLife = ledgers.get(state)?.retired.get(entity.id);
+  const ledger = ledgers.get(state);
+  const retiredLife = ledger && ledger.admission === state.render.admissionRunGeneration
+    ? ledger.retired.get(entity.id) : null;
   return retiredLife != null && Number.isSafeInteger(entity.occupantGeneration)
     && entity.occupantGeneration <= retiredLife;
 }
@@ -79,12 +81,13 @@ export function syncRepresentativeCombatActors(state, owner) {
   let ledger = ledgers.get(state);
   if (view?.active !== true) {
     if (ledger) {
-      for (const actor of ledger.bound.values()) owner._retireRepresentativeActor(actor, false);
+      const finished = ledger.admission !== state.render.admissionRunGeneration;
+      for (const actor of ledger.bound.values()) owner._retireRepresentativeActor(actor, finished);
       ledgers.delete(state);
     }
     return;
   }
-  if (ledger && ledger.epoch !== view.epoch) {
+  if (ledger && (ledger.epoch !== view.epoch || ledger.admission !== state.render.admissionRunGeneration)) {
     ledger.retired.clear();
     const sameAdmission = ledger.view === view
       && ledger.admission === state.render.admissionRunGeneration
@@ -108,7 +111,7 @@ export function syncRepresentativeCombatActors(state, owner) {
         clearEntityMeshReference(actor, mesh);
         continue;
       }
-      ledger.retired.set(id, actor.occupantGeneration);
+      if (sameAdmission) ledger.retired.set(id, actor.occupantGeneration);
       owner._retireRepresentativeActor(actor, true);
     }
     ledger.bound.clear();

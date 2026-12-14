@@ -172,8 +172,16 @@ function settleOpeningPoolPromotions(render, assertActive) {
 }
 
 /** Admit the opening roster's actual ship boundaries before the picture is sealed. */
-export async function admitRequiredOpeningShipMeshes(cohort, { rootFor, isBound, admit, renderer, isActive = () => true }) {
+export async function admitRequiredOpeningShipMeshes(cohort, {
+  rootFor, isBound, waitForBuilds, admit, renderer, isActive = () => true,
+}) {
   const ships = cohort.entities().filter((entity) => entity.type === 'ship' && entity.alive !== false);
+  // The opening drain yields between builds. Join it once for the whole cast
+  // before capturing any roots, and never follow a replacement launch's ids.
+  if (waitForBuilds && ships.some(ship => !rootFor(ship))) {
+    await waitForBuilds(ships);
+    if (!isActive()) throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
+  }
   const progress = renderer && ships.length ? beginBootWork(renderer, 'actors', ships.length) : null;
   let completed = 0;
   await Promise.all(ships.map(async (entity) => {

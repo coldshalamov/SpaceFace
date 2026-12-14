@@ -7,10 +7,9 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
-import { compileScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
+import { render } from '../src/render/renderer.js';
 import { registerTitleWarmLanes } from '../src/render/titlePipelineWarm.js';
 import * as precompile from '../src/render/precompile.js';
-import * as compileModule from '../src/render/compilePipelinesSafely.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 
@@ -75,14 +74,10 @@ function fakeGpu() {
   const keyLight = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(keyLight);
   const sceneTarget = { isWebGLRenderTarget: true, name: 'rtScene' };
-  // The host object: the one post-route compile both the title warm and the opening drain call.
-  const owner = {
-    renderer, scene, camera: new THREE.PerspectiveCamera(50, 1, 0.1, 10000),
-    _selectPostRoute: () => 'bloom',
-    _compilePostRoute: (route, subject, camera, lighting) => compileScenePipelinesForRenderTarget(
-      renderer, route === 'bloom' ? sceneTarget : null, subject, camera, lighting),
-  };
-  return { renderer, linked, log, scene, owner, camera: owner.camera, stagingSizes };
+  // Match the game: state.render exposes handles, only the render system owns the graph compile.
+  const handles = { renderer, scene, camera: new THREE.PerspectiveCamera(50, 1, 0.1, 10000) };
+  const owner = Object.assign(Object.create(render), { renderer, state: { render: handles }, _renderGraph: { sceneTarget } });
+  return { renderer, linked, log, scene, owner, handles, camera: handles.camera, stagingSizes };
 }
 
 function rig({ hasSave = false, fakeGlobal = false, gate = null } = {}) {
@@ -94,11 +89,10 @@ function rig({ hasSave = false, fakeGlobal = false, gate = null } = {}) {
   const gpu = fakeGpu();
   const marks = [];
   const lanes = registerTitleWarmLanes({
-    runner, now: () => clock, isLive: () => live.on, gpu: gpu.owner,
-    loadModules: async () => { loads.started++; if (loads.gate) await loads.gate; return [fakeGlobal ? quickGlobal(gpu) : precompile, compileModule]; },
+    runner, now: () => clock, isLive: () => live.on, gpu: gpu.handles,
+    registry: new Map([[render.name, gpu.owner]]),
+    loadPrecompile: async () => { loads.started++; if (loads.gate) await loads.gate; return fakeGlobal ? quickGlobal(gpu) : precompile; },
     bootMark: (name, detail) => marks.push(detail ? `${name}:${detail}` : name),
-    compileUnit: (node) => gpu.owner._compilePostRoute(gpu.owner._selectPostRoute(), node, gpu.camera, gpu.scene),
-    proofPasses: () => ['offscreen'],
   });
   let ticks = 0;
   const drive = async (until, maxFrames = 6000) => {
@@ -146,9 +140,9 @@ async function drain(r, builders) {
   for (const build of builders) {
     const live = build();
     r.gpu.scene.add(live);
-    await r.gpu.owner._compilePostRoute(r.gpu.owner._selectPostRoute(), live, r.gpu.camera, r.gpu.scene);
+    await r.gpu.owner._compilePostRoute('renderGraph', live, r.gpu.camera, r.gpu.scene);
     await precompile.prepareDirectionalShadowPipelineVariant(r.gpu.renderer, r.gpu.scene, live,
-      (subject) => r.gpu.owner._compilePostRoute(r.gpu.owner._selectPostRoute(), subject, r.gpu.camera, r.gpu.scene));
+      (subject) => r.gpu.owner._compilePostRoute('renderGraph', subject, r.gpu.camera, r.gpu.scene));
     live.removeFromParent();
   }
   return r.gpu.log.slice(before);

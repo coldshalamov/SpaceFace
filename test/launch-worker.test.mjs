@@ -5,7 +5,12 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { describeGameStartFailure, requireLaunchPublication, runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
 
 test('only the acknowledged launch can hand its pilot to flight', async t => {
-  const host = await createSimTestHost({ boot: null });
+  const prepared = [];
+  const host = await createSimTestHost({ boot: null, hostOptions: {
+    onWorldPrepared(state, generation) {
+      prepared.push([generation, state.entities.get(state.playerId).occupantGeneration]);
+    },
+  } });
   t.after(() => host.dispose());
   const guard = createRunTransitionGuard();
   const entered = [];
@@ -45,6 +50,7 @@ test('only the acknowledged launch can hand its pilot to flight', async t => {
   assert.deepEqual(entered, []);
   const current = await boot(second);
   const { playerId, playerGeneration, sectorId } = current.publication;
+  assert.deepEqual(prepared, [[first.generation, old.publication.playerGeneration], [second.generation, playerGeneration]]);
   assert.equal(playerId, host.state.playerId);
   assert.equal(playerGeneration, host.state.entities.get(playerId).occupantGeneration);
   assert.equal(sectorId, host.state.world.currentSectorId);
@@ -55,4 +61,8 @@ test('only the acknowledged launch can hand its pilot to flight', async t => {
   assert.throws(() => requireLaunchPublication({ ...host.state, entities: new Map() }, second, current));
   assert.equal((await start(second, current)).enteredFlight, true);
   assert.deepEqual(entered, [second.generation]);
+  const retry = guard.begin();
+  await host.send(0, { kind: 'rpc', id: 'retry', op: 'physicsPrep',
+    args: { launchGeneration: retry.generation, playerGeneration } });
+  assert.deepEqual(prepared.at(-1), [retry.generation, playerGeneration], 'graphics Retry keeps the prepared pilot');
 });

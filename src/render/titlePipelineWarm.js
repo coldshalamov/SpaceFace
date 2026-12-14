@@ -38,8 +38,8 @@ export function titleWarmUnits(subject) {
  * job stands down (every link would be a synchronous main-thread stretch) and the veil pays.
  */
 export function createTitleWarmJob({
-  isLive, isAborted, gpu, loadModules, launch, bootMark = () => {}, markName = 'title-pipeline-warm',
-  onStart = () => {}, onEnd = () => {}, compileUnit = null,
+  isLive, isAborted, gpu, loadPrecompile, launch, bootMark = () => {}, markName = 'title-pipeline-warm',
+  onStart = () => {}, onEnd = () => {}, compileUnit,
 }) {
   return async ({ yieldToMain }) => {
     onStart();
@@ -48,18 +48,17 @@ export function createTitleWarmJob({
     let completed = false;
     try {
       if (!isLive()) return;
-      let precompile; let compileModule;
+      let precompile;
       try {
-        [precompile, compileModule] = await loadModules();
+        precompile = await loadPrecompile();
       } catch (error) { console.warn(`[boot] ${markName} failed`, error); return; }
-      if (!precompile || !compileModule || !isLive()) return;
-      const { renderer, scene, camera } = gpu;
+      if (!precompile || !isLive()) return;
+      const { renderer } = gpu;
       if (!renderer.extensions?.get?.('KHR_parallel_shader_compile')) {
         bootMark(`${markName}-done`, 'no-parallel-compile');
         completed = true; // it can never succeed on this GPU
         return;
       }
-      const compileSafely = compileModule.compileScenePipelinesSafely;
       const preparePipelines = async (subject) => {
         for (const unit of titleWarmUnits(subject)) {
           // A New Game press stops the queue cold: the warm must not burn CPU inside the cook's gate
@@ -70,8 +69,7 @@ export function createTitleWarmJob({
           }
           // `compileUnit` is the host's own post-route compile (the one the opening drain calls), so the
           // program variant linked here is the variant the flight world draws.
-          if (compileUnit) await compileUnit(unit.node);
-          else await compileSafely(renderer, unit.node, camera, scene);
+          await compileUnit(unit.node);
           await yieldToMain();
         }
       };
@@ -100,13 +98,13 @@ export function createTitleWarmJob({
  * door only picks who starts next: global by default, Adventure first when its door is focused or
  * hovered. Swarm or Continue focus keeps the Adventure job from starting.
  *
- * `compileUnit(node)` links one unit through the host's post-route compile; `proofPasses()` names the
- * variant that route links, for the manifest proof.
+ * The registered renderer owns the graph. The public GPU handles supply its camera and scene.
  */
 export function registerTitleWarmLanes({
-  runner, now, isLive, gpu, loadModules, bootMark = () => {}, compileUnit = null,
-  proofPasses = () => undefined,
+  runner, now, isLive, gpu, registry, loadPrecompile, bootMark = () => {},
 }) {
+  const render = registry.get('render');
+  const compileUnit = node => render._compilePostRoute('renderGraph', node, gpu.camera, gpu.scene);
   let globalDone = false;
   let adventureDone = false;
   let active = null; // 'global' | 'adventure' while that job is started and not ended
@@ -114,7 +112,7 @@ export function registerTitleWarmLanes({
   const adventureWanted = () => door() !== 'swarm' && door() !== 'continue';
   const adventureStartsFirst = () => door() === 'adventure' && !adventureDone;
   const job = (id, markName, launch, onDone) => createTitleWarmJob({
-    isLive, isAborted: () => runner.isAborted(), gpu, loadModules, bootMark, markName, launch, compileUnit,
+    isLive, isAborted: () => runner.isAborted(), gpu, loadPrecompile, bootMark, markName, launch, compileUnit,
     onStart: () => { active = id; },
     onEnd: (completed) => { if (active === id) active = null; if (completed) onDone(); runner.wake(); },
   });
@@ -126,7 +124,7 @@ export function registerTitleWarmLanes({
         incremental: true,
         preparePipelines,
         yieldToMain,
-        proofPasses: proofPasses(),
+        proofPasses: ['offscreen'],
         // The plume noise bake and the effects salvo fill the runner's 4 ms tick (3 ms of work, then park).
         dwellSliceMs: 3,
         retainWarmupOnEarlyExit: true,
@@ -144,7 +142,7 @@ export function registerTitleWarmLanes({
         incremental: true,
         preparePipelines,
         yieldToMain,
-        proofPasses: proofPasses(),
+        proofPasses: ['offscreen'],
       }), () => { adventureDone = true; }),
     runner,
     now,
@@ -155,7 +153,7 @@ export function registerTitleWarmLanes({
     reoffer() { globalDone = false; adventureDone = false; },
     /** Flight began: the opening drain has linked the plan, so the kept probes can go. */
     async release() {
-      try { const [precompile] = await loadModules(); precompile.releaseAdventureOpeningWarm?.(gpu.renderer); }
+      try { const precompile = await loadPrecompile(); precompile.releaseAdventureOpeningWarm?.(gpu.renderer); }
       catch { /* best effort */ }
     },
   };

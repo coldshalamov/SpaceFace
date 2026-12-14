@@ -1,6 +1,6 @@
 // Swarm Again launches the next run while the worker still holds the finished arena. The worker
-// adopts the new admission on its next commit, so that commit portrays the finished world under the
-// new run's admission: ids 1 and 340.. at their finished lives. The opening is staged at
+// must keep that world's admission on every commit until the new boot prepares the next pilot.
+// The opening is staged at
 // game:scenePrepared, before the boot reply resolves, so it met those rows: the finished actors still
 // held ids 1 and 340.., the cast enqueue skipped every mounted id, and the required-ship check failed
 // ("opening ship 342 has no bound mesh") on the second or third Again. This drives the real worker
@@ -54,6 +54,7 @@ export function publish(state, journal) {
 }
 // The clock control and command handlers both carry main's admission through this.
 export const admit = acceptDrawAdmission;
+export const prepared = ensureCombatDrawWorld;
 ` };
   } });
   try { return await import(url.href); } finally { hook.deregister(); }
@@ -209,22 +210,27 @@ test('three Agains in a row: each opening stages its own cast, never the finishe
     // Again: Launch takes a new admission and the veil goes up.
     view.render.admissionRunGeneration = cycle;
     view.mode = 'loading';
-    // The worker adopts the admission on its next commit, still of the finished arena.
+    // Clock control already knows the new admission. The finished arena even changes
+    // epoch before boot, but cannot claim the next world's admission.
     worker.admit({ admissionGeneration: cycle });
+    finished.state.world.enterSerial++;
     finished.state.tick++;
     worker.publish(finished.state, finished.journal);
     // Cycle 1 presents that commit before the new world lands; the later cycles still hold it unread.
     if (cycle === 1) {
       frame();
-      assert.equal(actors().active, true, 'the finished arena\'s commit passes as the new run\'s picture');
-      assert.equal(actors().entities.get(342).occupantGeneration, 4);
+      assert.equal(actors().active, false, 'a late commit is dropped before the new roster even exists');
+      assert.equal(actors().entities.has(342), false);
     }
     const next = arena(firstLife);
     const cast = mirror(next, cycle);
 
     // game:scenePrepared: the opening boundary stages the cast before the boot reply resolves.
     builtLives.length = 0;
-    await view.render.beginOpeningLoadingAdmission();
+    const staging = view.render.beginOpeningLoadingAdmission();
+    // Join the real opening queue before its first asynchronous drain can install a root.
+    const checking = view.render.prepareRequiredOpeningShipMeshes({ isActive: () => true });
+    await Promise.all([staging, checking]);
     assert.equal(actors().active, false, `cycle ${cycle}: no finished picture stands in for the cast`);
     assert.deepEqual(builtLives.map(([id]) => id).sort((a, b) => a - b), [1, 340, 341, 342],
       `cycle ${cycle}: the opening builds every cast member, none skipped as already mounted`);
@@ -245,6 +251,7 @@ test('three Agains in a row: each opening stages its own cast, never the finishe
 
     // The new world's first commit lands above what was retired, and the fight draws again.
     view.mode = 'flight';
+    worker.prepared(next.state, cycle);
     worker.publish(next.state, next.journal);
     frame();
     assert.equal(actors().active, true, `cycle ${cycle}: the new run's first commit is accepted`);

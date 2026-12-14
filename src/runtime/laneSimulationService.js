@@ -1522,7 +1522,7 @@ export function createContinueAdmissionGate() {
   };
 }
 
-export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlightSpawn, onFlightOutcome, onWavePlanned, onRestorePicture, poseTableOwnsTransforms } = {}) {
+export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlightSpawn, onFlightOutcome, onWavePlanned, onWorldPrepared, onRestorePicture, poseTableOwnsTransforms } = {}) {
   const continueGate = createContinueAdmissionGate();
   // The save system's synchronous localStorage contract runs against a staged
   // snapshot in worker realms (browser worker, node worker_threads): main
@@ -2224,7 +2224,15 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         }
         return result;
       }],
-      ['physicsPrep', (args) => preparePhysicsBackend(registry, state, (args && args.backend) || 'rapier-dynamic')],
+      ['physicsPrep', async (args) => {
+        const result = await preparePhysicsBackend(registry, state, (args && args.backend) || 'rapier-dynamic');
+        // A graphics Retry reuses the fitted room. Only that same pilot can carry it forward.
+        if (Number.isSafeInteger(args?.launchGeneration)
+            && state.entities.get(state.playerId)?.occupantGeneration === args.playerGeneration) {
+          onWorldPrepared?.(state, args.launchGeneration);
+        }
+        return result;
+      }],
       // Sandbox/lab ops converted off the direct-call surface. Each replays the
       // same sequence the call site ran synchronously under SIM_LANE=main.
       // The lab's Let go: the same cut F makes. The body keeps its own momentum.
@@ -2307,6 +2315,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
               playerGeneration: player?.occupantGeneration,
               sectorId: state.world?.currentSectorId,
             };
+            onWorldPrepared?.(state, result.publication.launchGeneration);
           }
           host.pendingGameStarted = {
             newGamePlus: (args && args.newGamePlus) || null,
