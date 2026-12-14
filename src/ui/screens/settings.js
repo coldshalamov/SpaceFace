@@ -1661,9 +1661,7 @@ export const settingsScreen = {
     }, 'Arrow keys always also work for movement.');
   },
 
-  // Capture the next keydown as the new binding for `action`. Only ONE code per action in the UI
-  // (we keep arrow-cluster compatibility by leaving movement's secondary arrow code alone if the
-  // primary is being rebound — simplest mental model: "set the WASD key").
+  // Capture a new primary key. A swap can change either slot of the displaced action.
   _capture(ctx, btn, action, live, base) {
     if (this._capturing) return;
     this._capturing = true;
@@ -1691,43 +1689,10 @@ export const settingsScreen = {
       ev.preventDefault(); ev.stopPropagation();
       // Escape cancels; Backspace resets this action to default.
       if (ev.code === 'Escape') { done(false); return; }
-      if (ev.code === 'Backspace' || ev.code === 'Delete') {
-        // J4: restoring the default must pass the same conflict rule as an ordinary rebind —
-        // a key the player deliberately gave another verb keeps its owner; the reset names it.
-        // F-CONTROLS-01: "another verb" includes the interface — a default that lands on a
-        // reserved code (stock travelBurn ships KeyH while Help owns h/H) is refused rather
-        // than silently reinstalling a dead or double-firing seat.
-        const def = (base && base[action]) || DEFAULT_BINDINGS[action] || [];
-        // Interface-owned defaults still refuse (there is no verb to swap with). A default now
-        // deliberately owned by another flight verb swaps instead: that verb takes this action's
-        // current primary (or explicit unbind), never a silent duplicate.
-        const interfaceClash = def.map((code) => INTERFACE_KEY_OWNERS.get(code)).find(Boolean);
-        if (interfaceClash) {
-          const conflict = settingsInUseLabel(interfaceClash);
-          btn.textContent = conflict;
-          announceBindingConflict(btn, conflict);
-          cue('deny');
-          setTimeout(() => done(false), 900);
-          return;
-        }
-        const clashOther = REBINDABLE.find((other) => other !== action
-          && def.some((code) => (live[other] || []).includes(code)));
-        if (clashOther) {
-          const prevPrimary = (live[action] || [])[0] || null;
-          this._commitBind(ctx, clashOther, prevPrimary ? prevPrimary : [], live, base);
-        }
-        this._commitBind(ctx, action, null, live, base);
-        done(true);
-        return;
-      }
-      // Conflict check: the same code must not appear ANYWHERE in another action's binding —
-      // checking only index 0 let a rebind collide with a secondary (e.g. binding an action to
-      // ArrowUp while movement still keeps ArrowUp as its secondary), so one key fired two verbs.
-      // Interface keys first (F-CONTROLS-01): the UI router claims these codes unconditionally —
-      // overlay keys only preventDefault(), which the window-level flight adapter ignores, and
-      // modal keys flip ui-modal-open under the same press — so the interface owner is the
-      // terminal claim even when a rebindable row also holds the code.
-      const interfaceVerb = INTERFACE_KEY_OWNERS.get(ev.code);
+      const reset = ev.code === 'Backspace' || ev.code === 'Delete';
+      const taken = reset ? (base && base[action]) || DEFAULT_BINDINGS[action] || [] : [ev.code];
+      // Interface shortcuts cannot swap. Refuse the entire change before touching a flight key.
+      const interfaceVerb = taken.map((code) => INTERFACE_KEY_OWNERS.get(code)).find(Boolean);
       if (interfaceVerb) {
         const conflict = settingsInUseLabel(interfaceVerb);
         btn.textContent = conflict;
@@ -1736,19 +1701,22 @@ export const settingsScreen = {
         setTimeout(() => done(false), 900);
         return;
       }
-      let swapOther = null;
+      // A reset can reclaim both keys, even from different verbs. Give away the old primary
+      // once, in the first vacated slot, and only if this row is letting it go.
+      const prevPrimary = (live[action] || [])[0];
+      let replacement = taken.includes(prevPrimary) ? null : prevPrimary;
       for (const other of REBINDABLE) {
         if (other === action) continue;
-        if ((live[other] || []).includes(ev.code)) { swapOther = other; break; }
+        const codes = live[other] || [];
+        const slot = codes.findIndex((code) => taken.includes(code));
+        if (slot < 0) continue;
+        const partner = codes.slice();
+        partner[slot] = replacement;
+        replacement = null;
+        const partnerList = [...new Set(partner.filter((code) => code && !taken.includes(code)))];
+        this._commitBind(ctx, other, partnerList, live, base);
       }
-      if (swapOther) {
-        // Conflict swaps (fh2-gap-accessibility-pack): the other verb takes this action's
-        // previous primary — or an explicit unbind when this action had none — so the pressed
-        // code is never silently duplicated and never silently refused.
-        const prevPrimary = (live[action] || [])[0] || null;
-        this._commitBind(ctx, swapOther, prevPrimary ? prevPrimary : [], live, base);
-      }
-      this._commitBind(ctx, action, ev.code, live, base);
+      this._commitBind(ctx, action, reset ? null : ev.code, live, base);
       done(true);
     };
     const onClickAway = (ev) => { if (ev.target !== btn) done(false); };
@@ -1770,14 +1738,12 @@ export const settingsScreen = {
       delete s.controls.bindings[action]; // reset to default
       live[action] = def.slice();
     } else if (Array.isArray(code)) {
-      // Explicit list (a swap partner with no primary to give): [] is a real unbind, stored
-      // as-is so the default cannot silently re-claim a code this swap just gave away.
+      // Store the partner's exact list, including [] when its last key was taken.
       s.controls.bindings[action] = code.slice();
       live[action] = code.slice();
     } else {
-      // keep the arrow-cluster secondary if the default had one and it's not the code being set
-      const secondary = def.length > 1 ? def[1] : null;
-      const arr = (secondary && secondary !== code) ? [code, secondary] : [code];
+      // Keep the live secondary. Its default may already have been given to another verb.
+      const arr = [code, ...(live[action] || def).slice(1).filter((key) => key !== code)];
       s.controls.bindings[action] = arr;
       live[action] = arr;
     }

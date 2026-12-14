@@ -200,7 +200,7 @@ test('J4 (swap rule): a per-action reset swaps while its default code is deliber
     const btn = fakeBtn();
     settingsScreen._capture(ctx, btn, 'forward', live, base);
     listeners.keydown[0](keyEvent('Backspace'));
-    assert.deepEqual(committed, [['scanPulse', 'KeyQ'], ['forward', null]],
+    assert.deepEqual(committed, [['scanPulse', ['KeyQ']], ['forward', null]],
       'the reset swaps: the deliberate owner takes forward\u2019s current primary, forward restores');
     assert.equal(settingsScreen._capturing, false);
 

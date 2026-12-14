@@ -13,9 +13,10 @@ import { screenShakeScale } from '../src/render/feel.js';
 import { settingsScreen, uiScaleRow, shakeRow, REBINDABLE } from '../src/ui/screens/settings.js';
 import { audio } from '../src/audio/audioSystem.js';
 import { createBus } from '../src/core/eventBus.js';
-import { DEFAULTS as INPUT_DEFAULTS, resolveActionCodes } from '../src/data/inputBindingLabels.js';
+import { DEFAULTS as INPUT_DEFAULTS, activeScheme, formatBindingCode, resolveActionCodes } from '../src/data/inputBindingLabels.js';
 import { resolveGamepadBindings, GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 import { getGamepadCaptureHandler, setGamepadCaptureHandler } from '../src/ui/bindings.js';
+import { installDom } from './helpers/mini-dom.mjs';
 
 function fakeRoot() {
   const vars = new Map();
@@ -158,6 +159,8 @@ test('Hearing: turning one key caption off through _set silences only that sound
 
 // --- Controls: real capture handlers with the real commit paths. ---
 function fakeWindow() {
+  // A single window target has no bubble phase. Node retains capture listeners removed with
+  // the browser's boolean third argument, so dispatch only to the currently registered handlers.
   const listeners = { keydown: [], mousedown: [] };
   globalThis.window = {
     addEventListener(type, fn) { listeners[type]?.push(fn); },
@@ -166,8 +169,10 @@ function fakeWindow() {
       const i = list.indexOf(fn);
       if (i >= 0) list.splice(i, 1);
     },
+    dispatchEvent(event) {
+      for (const fn of listeners[event.type].slice()) fn(event);
+    },
   };
-  return listeners;
 }
 function fakeBtn() {
   const classes = new Set();
@@ -178,38 +183,82 @@ function fakeBtn() {
   };
 }
 
-test('Controls: a keyboard conflict swaps places and the swapped key fires the real action', () => {
-  const listeners = fakeWindow();
-  const state = createGameState(779);
-  state.settings.controls = { bindings: null, flightMode: 'assisted' };
-  const bus = createBus();
-  const ctx = { state, bus, gamepad: {} };
-  const base = INPUT_DEFAULTS.BINDINGS;
-  const live = {};
-  for (const action of REBINDABLE) live[action] = (base[action] || []).slice();
-  const forwardDefault = base.forward[0];
-  const scanDefault = base.scanPulse[0];
-  const realRender = settingsScreen._render;
-  settingsScreen._render = function () {};
-  try {
-    settingsScreen._capture(ctx, fakeBtn(), 'forward', live, base);
-    listeners.keydown[0]({ code: scanDefault, preventDefault() {}, stopPropagation() {} });
-    assert.equal(settingsScreen._capturing, false, 'a swap closes the listen, no refusal');
-    // Both verbs kept a key, and the real input resolver now fires forward on scan's old key.
-    assert.ok(resolveActionCodes({ settings: state.settings }, 'forward').includes(scanDefault));
-    assert.ok(resolveActionCodes({ settings: state.settings }, 'scanPulse').includes(forwardDefault));
-    // Persistence: the swapped map round-trips a save-shaped copy unchanged.
-    const restored = JSON.parse(JSON.stringify(state.settings.controls.bindings));
-    const restoredSettings = { controls: { bindings: restored } };
-    assert.ok(resolveActionCodes({ settings: restoredSettings }, 'forward').includes(scanDefault));
-    // No duplicate: each code resolves to exactly one of the pair.
-    const fwd = resolveActionCodes({ settings: state.settings }, 'forward');
-    const scan = resolveActionCodes({ settings: state.settings }, 'scanPulse');
-    assert.ok(!(fwd.includes(scanDefault) && scan.includes(scanDefault)), 'never silently duplicated');
-  } finally {
-    settingsScreen._render = realRender;
+function openControls(t) {
+  const dom = installDom();
+  fakeWindow();
+  t.after(() => {
+    settingsScreen.onHide();
+    settingsScreen.dispose();
+    dom.restore();
     delete globalThis.window;
+  });
+  const state = createGameState(779);
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  settingsScreen.mount(root, { state, bus: createBus(), registry: { get: () => null }, helpers: {} });
+  root.querySelector('#sf-settings-tab-controls').click();
+  const button = (row) => root.querySelector(`[data-sf-row="${row}"] button`);
+  function bind(row, code) {
+    const btn = button(row);
+    btn.click();
+    assert.equal(btn.textContent, 'Press a key…');
+    window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code }));
+    assert.equal(settingsScreen._capturing, false);
+    const owners = new Map();
+    for (const action of REBINDABLE) {
+      for (const key of resolveActionCodes(state, action)) {
+        assert.ok(!owners.has(key), `${key} assigned to both ${owners.get(key)} and ${action}`);
+        owners.set(key, action);
+      }
+    }
   }
+  function check(row, action, expected) {
+    assert.deepEqual(resolveActionCodes(state, action), expected);
+    assert.equal(button(row).textContent, expected.map((code) => formatBindingCode(code)).join(' / '));
+  }
+  return { state, base: INPUT_DEFAULTS.SCHEMES[activeScheme(state)], bind, check };
+}
+
+test('Controls: taking the second steering key leaves the first one steering, even after another swap', (t) => {
+  const { state, base, bind, check } = openControls(t);
+  const [left, arrow] = base.yawLeft;
+  const [forward, up] = base.forward;
+  bind('throttle-up', arrow);
+  check('throttle-up', 'forward', [arrow, up]);
+  check('steer-left-turn', 'yawLeft', [left, forward]);
+  const restored = JSON.parse(JSON.stringify(state.settings.controls.bindings));
+  assert.deepEqual(resolveActionCodes({ settings: { controls: { bindings: restored } } }, 'yawLeft'), [left, forward]);
+  bind('steer-left-turn', base.scanPulse[0]);
+  check('steer-left-turn', 'yawLeft', [base.scanPulse[0], forward]);
+  check('scanner-pulse', 'scanPulse', [left]);
+});
+
+test('Controls: swapping primary keys keeps both secondary keys', (t) => {
+  const { base, bind, check } = openControls(t);
+  bind('throttle-up', base.yawLeft[0]);
+  check('throttle-up', 'forward', [base.yawLeft[0], base.forward[1]]);
+  check('steer-left-turn', 'yawLeft', [base.forward[0], base.yawLeft[1]]);
+});
+
+test('Controls: Backspace reclaims a secondary slot and returns only a key the reset releases', (t) => {
+  const { state, base, bind, check } = openControls(t);
+  bind('throttle-up', base.yawLeft[1]);
+  bind('throttle-up', 'Backspace');
+  check('throttle-up', 'forward', base.forward);
+  check('steer-left-turn', 'yawLeft', base.yawLeft);
+  assert.ok(!Object.hasOwn(state.settings.controls.bindings, 'forward'));
+
+  bind('throttle-up', base.yawLeft[1]);
+  bind('steer-left-turn', 'Backspace');
+  check('steer-left-turn', 'yawLeft', base.yawLeft);
+  check('throttle-up', 'forward', [base.forward[1]]);
+});
+
+test('Controls: a previously unbound action takes only its chosen key', (t) => {
+  const { base, bind, check } = openControls(t);
+  bind('reel-the-line-in', base.yawLeft[1]);
+  check('reel-the-line-in', 'reelIn', [base.yawLeft[1]]);
+  check('steer-left-turn', 'yawLeft', [base.yawLeft[0]]);
 });
 
 test('Controls: a pad conflict swaps through the real pad commit and resolver', () => {
