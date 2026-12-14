@@ -442,6 +442,7 @@ export const story = {
     }
     const s = this.state.story;
     this._ensureState();
+    if ((Number(this.state.simTime) || 0) < (s.narrativeCalmUntilS || 0)) return false;
     if (this._writtenFinaleHoldsChannel()) return;
     if (s.endgameResolved && s.endgameChoice) {
       const line = endingAmbientLine(s.endgameChoice, s.endingAmbientIndex);
