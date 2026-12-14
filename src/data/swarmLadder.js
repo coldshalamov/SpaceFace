@@ -36,7 +36,7 @@ import { swarmSpecialistBriefForEnemy } from './swarmSpecialists.js';
 
 /** One zone is ten rounds; the champion rides the authored boss cadence (first at wave 5). */
 export const SWARM_ZONE_LENGTH = 10;
-const SWARM_LAST_CLEARABLE_ZONE = Math.floor(SWARM_WAVE_MAX / SWARM_ZONE_LENGTH) - 1;
+export const SWARM_LAST_CLEARABLE_ZONE = Math.floor(SWARM_WAVE_MAX / SWARM_ZONE_LENGTH) - 1;
 
 /** The four authored names. A fifth zone repeats the first under a numeral. */
 export const SWARM_ZONE_NAMES = Object.freeze(['The Pack', 'The Wing', 'The Anvil', 'The Choir']);
@@ -159,7 +159,13 @@ export function swarmArenaIsUnlocked(ladder, arenaId) {
   return swarmLadderStarTotal(ladder) >= gate;
 }
 
-/** The star a checkpoint start pays toward — the first wave of the zone. */
+/** Later zones keep their history, but only the course's own zones offer fresh starts. */
+export function swarmLadderCheckpoint(rec) {
+  return Number.isInteger(rec?.checkpoint) && rec.checkpoint > 0
+    ? Math.min(rec.checkpoint, SWARM_LAST_CLEARABLE_ZONE) : 0;
+}
+
+/** The first wave of the chosen zone. */
 export function swarmCheckpointStartWave(zoneIndex) {
   const idx = Number.isInteger(zoneIndex) && zoneIndex >= 0 ? zoneIndex : 0;
   return idx * SWARM_ZONE_LENGTH + 1;
@@ -279,7 +285,7 @@ export function migrateSwarmLadder(raw) {
     out.arenas[arenaId] = {
       zones,
       bestWave: Number.isInteger(rec.bestWave) && rec.bestWave > 0 ? rec.bestWave : 0,
-      checkpoint: Number.isInteger(rec.checkpoint) && rec.checkpoint > 0 ? rec.checkpoint : 0,
+      checkpoint: swarmLadderCheckpoint(rec),
     };
   }
   return out;
@@ -346,8 +352,9 @@ export function applySwarmLadderResult(ladder, facts = {}) {
     delta.newStars += Math.max(0, stars - prev.stars);
     maxCleared = Math.max(maxCleared, z);
   }
-  if (maxCleared >= 0 && maxCleared + 1 > (arena.checkpoint || 0)) {
-    arena.checkpoint = maxCleared + 1;
+  const checkpoint = Math.min(maxCleared + 1, SWARM_LAST_CLEARABLE_ZONE);
+  if (checkpoint > arena.checkpoint) {
+    arena.checkpoint = checkpoint;
     delta.newCheckpoint = {
       zoneIndex: arena.checkpoint,
       startWave: swarmCheckpointStartWave(arena.checkpoint),

@@ -54,7 +54,7 @@ import { normalizeSwarmStake, swarmStakeFor } from '../data/swarmStakes.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
-import { SWARM_BOSS_FIRST } from '../data/swarmMode.js';
+import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
@@ -351,11 +351,16 @@ export const runSession = {
     const next = createRunState({ kind, ruleset, seed });
     next.phase = 'loadout';
     if (request && request.arenaId != null) next.arenaId = request.arenaId;
+    const resume = request && request.resume && typeof request.resume === 'object'
+      ? request.resume : null;
     // SWARM-04: a checkpoint start. The phase machine plans `run.wave + 1`, so the run's
     // counter parks on the wave BEFORE the bought entry point — a start at Round 11 means
     // wave sits at 10 until the first plan lands. Swarm only: the arc, the block and the
     // circuit always open at their authored first wave.
-    const startWave = Number.isInteger(request && request.startWave) ? request.startWave : 0;
+    // A fresh opening draft must still have a round to play. Deep runs resume at their saved wave.
+    const requestedWave = Number.isInteger(request?.startWave) ? request.startWave : 0;
+    const startWave = !resume && isSwarmRuleset(ruleset)
+      ? Math.min(requestedWave, SWARM_WAVE_MAX) : requestedWave;
     const zeroScrapOpening = kind === 'survival' && isSwarmRuleset(ruleset)
       && request?.zeroScrapOpening === true && startWave <= 1 && request.openArmoryBeforeRound1 !== false
       && !request.practice && !request.dailyDateKey && !request.weeklyMutatorId && request.ghostHash == null;
@@ -369,8 +374,6 @@ export const runSession = {
     // pilot and mutator list restore on top, so the commit below — and every later owner read —
     // sees an ordinary valid run. The resumed wave is the record's own start boundary
     // (run.wave at the draft that opened the round), never a mid-fight position.
-    const resume = request && request.resume && typeof request.resume === 'object'
-      ? request.resume : null;
     let resumePilot = null;
     if (resume && next.kind === 'survival' && isSwarmRuleset(ruleset)) {
       const rr = resume.run && typeof resume.run === 'object' ? resume.run : null;

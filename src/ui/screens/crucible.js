@@ -57,6 +57,7 @@ import {
   SWARM_LADDER_ARENA_ORDER,
   swarmCheckpointPurseFor,
   swarmCheckpointStartWave,
+  swarmLadderCheckpoint,
   swarmLadderStarTotal,
   swarmZoneChainTarget,
   swarmZoneFor,
@@ -457,7 +458,7 @@ export function doorGoalLines(profile, ladder) {
   for (const rec of Object.values(arenas)) {
     if (!rec || typeof rec !== 'object') continue;
     if (Number.isInteger(rec.bestWave) && rec.bestWave > bestWave) bestWave = rec.bestWave;
-    if (Number.isInteger(rec.checkpoint) && rec.checkpoint > checkpoint) checkpoint = rec.checkpoint;
+    checkpoint = Math.max(checkpoint, swarmLadderCheckpoint(rec));
   }
   const openById = new Map(unlockLadderRows(profile).map((row) => [row.id, row.open]));
   let next = null;
@@ -1797,8 +1798,7 @@ export const crucibleScreen = {
       }
       const rec = ladderArenaRec();
       const zones = rec.zones;
-      const checkpoint = Number.isInteger(rec.checkpoint) && rec.checkpoint > 0
-        ? rec.checkpoint : 0;
+      const checkpoint = swarmLadderCheckpoint(rec);
       if (!Number.isInteger(startWave) || startWave < 1
         || swarmZoneIndexFor(startWave) > checkpoint) {
         startWave = swarmCheckpointStartWave(checkpoint);
