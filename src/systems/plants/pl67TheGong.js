@@ -3,6 +3,8 @@
 // Invariants: deterministic (state.simTime); spawn through helpers.spawnEntity; stun stamps
 // read by the existing status path; damp impulses through queuePhysicsImpulse.
 
+import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
+
 export const PL67_RING_EVENT = 'plants:pl67:gongRing';
 
 export const PL67_TUNING = Object.freeze({
@@ -51,9 +53,12 @@ export const pl67TheGong = {
   update(dt, state) {
     if (!state || !state.run) return;
     if (state.run.arenaId !== PL67_TUNING.arenaId) return;
+    if (state.run.phase === 'ended' || state.run.phase === 'victory') return;
     let gong = this._gongId != null && state.entities ? state.entities.get(this._gongId) : null;
     if ((!gong || gong.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
-      const anchor = (state.run && state.run.arenaAnchor) || { x: 0, z: 0 };
+      const hall = activeFoundryHall(state);
+      if (!hall && isFoundryHallRun(state)) return;
+      const anchor = hall?.at ?? { x: 0, z: 0 };
       gong = this.helpers.spawnEntity({
         type: 'prop', mass: 0, radius: 18, collides: true, immortal: true,
         pos: { x: anchor.x + PL67_TUNING.gongPos.x, z: anchor.z + PL67_TUNING.gongPos.z }, vel: { x: 0, z: 0 },
@@ -87,12 +92,13 @@ export const pl67TheGong = {
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     // Only a player-thrown body rings it: any canonical throw stamp the rope leaves behind.
     if (!isPlayerThrown(striker.data, p, s.playerId, now)) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
     if (closing < PL67_TUNING.impactMinWuS) return;
     if (now - this._lastRingAt < PL67_TUNING.cooldownS) return;
     this._lastRingAt = now;
     const gong = s.entities && s.entities.get(gongId);
-    const center = gong && gong.pos ? gong.pos : PL67_TUNING.gongPos;
+    if (!gong?.pos) return;
+    const center = gong.pos;
     let stunned = 0;
     const physics = s.physics;
     const list = Array.isArray(s.entityList) ? s.entityList : [];

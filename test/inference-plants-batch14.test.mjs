@@ -1,6 +1,9 @@
 // Batch 14 plants: PL-84..92 world-reacts-2 + PL-93/95..100 secrets-2 — every outcome branch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRunState } from '../src/core/runState.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { SWARM_FLOOR_PLANS } from '../src/data/swarmFloor.js';
 import { core } from '../src/core/coreSystem.js';
 
 import { pl84GoodTurn, PL84_PUSHED_EVENT, PL84_TUNING as T84 } from '../src/systems/plants/pl84GoodTurn.js';
@@ -347,24 +350,25 @@ test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', ()
 
 test('PL-93: KILN 7 towed to the Forge silences Kiln for a round', () => {
   const h = boot(pl93KilnSeven, 'swarm');
-  h.state.run = {
-    kind: 'survival', wave: 2, phase: 'active',
-    arenaAnchor: { x: 0, z: 0 }, forgePos: { x: 300, z: -200 },
-  };
+  h.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+  Object.assign(h.state.run, { arenaId: 'helios_core', wave: 2, phase: 'active' });
+  const { at } = ensureFoundryHall(h.state);
   tick(h.inst, h.state, 0.2);
   const wreck = h.state.entityList.find((e) => e.data.pl93KilnSeven);
   assert.ok(wreck, 'the weathered wreck');
   assert.equal(wreck.data.scanLabel, 'KILN 7');
-  assert.equal(wreck.pos.x, T93.wreckOffset.x, 'rests at the yard offset');
-  assert.equal(wreck.pos.z, T93.wreckOffset.z);
+  assert.equal(wreck.pos.x, at.x + T93.wreckOffset.x, 'rests at the yard offset');
+  assert.equal(wreck.pos.z, at.z + T93.wreckOffset.z);
   // Left alone: Kiln talks as usual.
   tick(h.inst, h.state, 2);
   assert.equal(h.bus.find(PL93_SILENCED_EVENT).length, 0);
   // Towed to the pad.
-  wreck.pos.x = 300; wreck.pos.z = -200;
+  const forge = SWARM_FLOOR_PLANS.helios_core.forge;
+  wreck.pos.x = at.x + forge.dx;
+  wreck.pos.z = at.z + forge.dz;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL93_SILENCED_EVENT).length, 1);
-  assert.equal(h.state.run.kilnSilentUntilWave, 3, 'one whole round of silence');
+  assert.equal(h.state.run.telemetry.kilnSilentUntilWave, 3, 'one whole round of silence');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'KILN 7 reaches the Forge. Kiln goes completely quiet for a round.'));
   h.inst.destroy();
 });

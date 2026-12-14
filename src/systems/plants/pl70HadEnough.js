@@ -7,6 +7,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
+import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
 
 export const PL70_ESCAPED_EVENT = 'plants:pl70:escaped';
 export const PL70_RETURNED_EVENT = 'plants:pl70:returned';
@@ -55,14 +56,12 @@ export const pl70HadEnough = {
     this._returnedForWave = new Set();
   },
 
-  _gatePos(state) {
-    const anchor = (state.run && state.run.arenaAnchor) || { x: 0, z: 0 };
-    return { x: anchor.x, z: anchor.z - 430 };
-  },
-
   update(dt, state) {
     if (!state || !state.run || state.run.kind !== 'survival') return;
     if (state.run.phase !== 'active') return;
+    const hall = activeFoundryHall(state);
+    if (!hall && isFoundryHallRun(state)) return;
+    const anchor = hall?.at ?? { x: 0, z: 0 };
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const wave = Number(state.run.wave) || 0;
     const ships = queryLane(state, 'ships', shipScratch);
@@ -80,7 +79,6 @@ export const pl70HadEnough = {
     if (survivor && wave > Number(survivor.escapedWave || 0) && wave % 5 === 0
       && !this._returnedForWave.has(wave) && typeof this.helpers?.spawnEntity === 'function') {
       this._returnedForWave.add(wave);
-      const anchor = (state.run && state.run.arenaAnchor) || { x: 0, z: 0 };
       const returned = this.helpers.spawnEntity({
         type: 'ship', team: 2, mass: 30, radius: 7,
         pos: { x: anchor.x, z: anchor.z - 400 }, vel: { x: 0, z: 40 },
@@ -102,7 +100,7 @@ export const pl70HadEnough = {
     if (!last.data) last.data = {};
     const alreadyFleeing = last.data.pl70Fleeing === true;
     if (!alreadyFleeing && !smallWoundedHostile(last, now)) return;
-    const gate = this._gatePos(state);
+    const gate = { x: anchor.x, z: anchor.z - 430 };
     if (!alreadyFleeing) {
       last.data.pl70Fleeing = true;
     }

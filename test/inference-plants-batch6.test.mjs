@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 
 import { pl02FenderBender, PL02_ALARM_EVENT, PL02_DESCRIBED_EVENT } from '../src/systems/plants/pl02FenderBender.js';
 import { pl08Applause, PL08_APPLAUSE_EVENT } from '../src/systems/plants/pl08Applause.js';
@@ -238,27 +239,27 @@ test('PL-12: drifting too fast never quiets the room', () => {
 });
 
 test('PL-15: a player-thrown enemy hitting the box seat bills the glass, Kiln escalating', () => {
-  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 3 };
-  const { state, bus, helpers, inst } = boot(pl15BoxSeat, { mode: 'flight', run });
+  const { state, bus, helpers, inst } = boot(pl15BoxSeat, { run: swarmRun(3) });
+  const { at } = ensureFoundryHall(state);
   assert.ok(inBoxSeatZone({ x: 0, z: -340 }));
   const now = state.simTime;
   const enemy = helpers.spawnEntity({
-    type: 'ship', team: 2, pos: { x: 5, z: -338 },
+    type: 'ship', team: 2, pos: { x: at.x + 5, z: at.z - 338 },
     data: { thrownByPlayerUntil: now + 2 },
   });
-  bus.emit('physics:impact', { aId: enemy.id, bId: 999, closingSpeed: 12 });
+  bus.emit('physics:impact', { aId: enemy.id, bId: 999, preSolveClosingSpeed: 12 });
   const hits = bus.find(PL15_BOX_SEAT_EVENT);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].payload.line, 'Mind the glass.');
   state.simTime += 1;
   enemy.data.thrownByPlayerUntil = state.simTime + 2;
-  bus.emit('physics:impact', { aId: enemy.id, bId: 999, closingSpeed: 12 });
+  bus.emit('physics:impact', { aId: enemy.id, bId: 999, preSolveClosingSpeed: 12 });
   // second victim needed — per-victim dedupe
   const enemy2 = helpers.spawnEntity({
-    type: 'ship', team: 2, pos: { x: 5, z: -338 },
+    type: 'ship', team: 2, pos: { x: at.x + 5, z: at.z - 338 },
     data: { thrownByPlayerUntil: state.simTime + 2 },
   });
-  bus.emit('physics:impact', { aId: enemy2.id, bId: 999, closingSpeed: 12 });
+  bus.emit('physics:impact', { aId: enemy2.id, bId: 999, preSolveClosingSpeed: 12 });
   const lines = bus.find(PL15_BOX_SEAT_EVENT).map((e) => e.payload.line);
   assert.ok(lines.includes("That's coming out of your deposit."), 'Kiln escalates on repeat glass');
   inst.destroy();
@@ -332,17 +333,17 @@ test('PL-66: barrels spawn per round, detonate on hard impact, and chain into si
 });
 
 test('PL-67: a player-thrown body ringing the gong stuns and damps enemies in earshot', () => {
-  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2 };
-  const { state, bus, helpers, inst } = boot(pl67TheGong, { mode: 'flight', run });
+  const { state, bus, helpers, inst } = boot(pl67TheGong, { run: swarmRun(2) });
+  const { at } = ensureFoundryHall(state);
   tick(inst, state, 0.2);
   const gong = state.entityList.find((e) => e.data && e.data.isTheGong);
   assert.ok(gong, 'gong hangs in the Foundry');
-  const enemy = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 30, z: -240 }, vel: { x: 20, z: 0 }, mass: 30 });
+  const enemy = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: at.x + 30, z: at.z - 240 }, vel: { x: 20, z: 0 }, mass: 30 });
   const striker = helpers.spawnEntity({
-    type: 'ship', team: 2, pos: { x: 0, z: -238 },
+    type: 'ship', team: 2, pos: { x: at.x, z: at.z - 238 },
     data: { thrownByPlayerUntil: state.simTime + 2 },
   });
-  bus.emit('physics:impact', { aId: gong.id, bId: striker.id, closingSpeed: 20 });
+  bus.emit('physics:impact', { aId: gong.id, bId: striker.id, preSolveClosingSpeed: 20 });
   const rings = bus.find(PL67_RING_EVENT);
   assert.equal(rings.length, 1, 'gong rings');
   assert.ok(enemy.data.stunUntil > state.simTime, 'enemies stamped with stunUntil');
@@ -350,8 +351,8 @@ test('PL-67: a player-thrown body ringing the gong stuns and damps enemies in ea
   // unthrown contact does not ring
   bus.events.length = 0;
   state.simTime += 9; // past cooldown
-  const random = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 0, z: -238 }, data: {} });
-  bus.emit('physics:impact', { aId: gong.id, bId: random.id, closingSpeed: 20 });
+  const random = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: at.x, z: at.z - 238 }, data: {} });
+  bus.emit('physics:impact', { aId: gong.id, bId: random.id, preSolveClosingSpeed: 20 });
   assert.equal(bus.find(PL67_RING_EVENT).length, 0, 'only a thrown body rings it');
   inst.destroy();
 });
@@ -411,41 +412,45 @@ test('the three Static lines exist with their exact authored text', async () => 
 
 test('Batch 7: canonical throw stamps (lastThrowerId / energisedBy) trigger PL-15 and PL-67 on anchored arenas', () => {
   // tether:releaseRated now stamps thrownByPlayerUntil + lastThrowerId on every player release.
-  const arenaAnchor = { x: 1500, z: -800 };
-  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2, arenaAnchor };
+  function inHall(plant) {
+    const h = boot(plant, { run: swarmRun(2) });
+    h.player.pos = { x: 1500, z: -800 };
+    h.hall = ensureFoundryHall(h.state);
+    return h;
+  }
 
   // PL-15: a body carrying only lastThrowerId still bills the glass, at the anchored rim.
-  const h15 = boot(pl15BoxSeat, { mode: 'flight', run });
+  const h15 = inHall(pl15BoxSeat);
   const enemy15 = h15.helpers.spawnEntity({
     type: 'ship', team: 2,
-    pos: { x: arenaAnchor.x + 5, z: arenaAnchor.z - 338 },
+    pos: { x: h15.hall.at.x + 5, z: h15.hall.at.z - 338 },
     data: { lastThrowerId: 1 },
   });
-  h15.bus.emit('physics:impact', { aId: enemy15.id, bId: 999, closingSpeed: 12 });
+  h15.bus.emit('physics:impact', { aId: enemy15.id, bId: 999, preSolveClosingSpeed: 12 });
   assert.equal(h15.bus.find(PL15_BOX_SEAT_EVENT).length, 1, 'lastThrowerId attribution bills the glass');
   h15.inst.destroy();
 
   // PL-15: the same stamp at the UNANCHORED spot misses — the zone moved with the room.
-  const h15b = boot(pl15BoxSeat, { mode: 'flight', run });
+  const h15b = inHall(pl15BoxSeat);
   const off = h15b.helpers.spawnEntity({
     type: 'ship', team: 2, pos: { x: 5, z: -338 }, data: { lastThrowerId: 1 },
   });
-  h15b.bus.emit('physics:impact', { aId: off.id, bId: 999, closingSpeed: 12 });
+  h15b.bus.emit('physics:impact', { aId: off.id, bId: 999, preSolveClosingSpeed: 12 });
   assert.equal(h15b.bus.find(PL15_BOX_SEAT_EVENT).length, 0, 'zone is anchored to the room');
   h15b.inst.destroy();
 
   // PL-67: a body carrying only the energised pair rings the gong hung at the arena anchor.
-  const h67 = boot(pl67TheGong, { mode: 'flight', run });
+  const h67 = inHall(pl67TheGong);
   tick(h67.inst, h67.state, 0.2);
   const gong = h67.state.entityList.find((e) => e.data && e.data.isTheGong);
   assert.ok(gong, 'gong spawned');
-  assert.equal(gong.pos.x, arenaAnchor.x + 0, 'gong hangs at the anchored position');
-  assert.equal(gong.pos.z, arenaAnchor.z - 240);
+  assert.equal(gong.pos.x, h67.hall.at.x, 'gong hangs at the anchored position');
+  assert.equal(gong.pos.z, h67.hall.at.z - 240);
   const striker = h67.helpers.spawnEntity({
-    type: 'ship', team: 2, pos: { x: arenaAnchor.x, z: arenaAnchor.z - 238 },
+    type: 'ship', team: 2, pos: { x: h67.hall.at.x, z: h67.hall.at.z - 238 },
     data: { energisedUntil: h67.state.simTime + 2, energisedBy: 1 },
   });
-  h67.bus.emit('physics:impact', { aId: gong.id, bId: striker.id, closingSpeed: 20 });
+  h67.bus.emit('physics:impact', { aId: gong.id, bId: striker.id, preSolveClosingSpeed: 20 });
   assert.equal(h67.bus.find(PL67_RING_EVENT).length, 1, 'energisedBy attribution rings the gong');
   h67.inst.destroy();
 });

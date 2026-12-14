@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState, validateRunState, validateRunStateForTick } from '../src/core/runState.js';
+import { SWARM_FLOOR_PLANS } from '../src/data/swarmFloor.js';
+import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
 import { pl64TheHeckler } from '../src/systems/plants/pl64TheHeckler.js';
 import { pl69KilnsTip, PL69_CAUGHT_EVENT } from '../src/systems/plants/pl69KilnsTip.js';
 import { pl70HadEnough } from '../src/systems/plants/pl70HadEnough.js';
+import { pl93KilnSeven } from '../src/systems/plants/pl93KilnSeven.js';
 
 function activeSwarm(t, plant, wave = 2) {
   const seed = 4242;
@@ -18,6 +21,7 @@ function activeSwarm(t, plant, wave = 2) {
   Object.assign(state.run, { arenaId: 'helios_core', phase: 'wave_intro', wave, retireToken: 1 });
   bus.emit('run:transitionRequested', { expectedPhase: 'wave_intro', nextPhase: 'active', tick: state.tick });
   assert.equal(state.run.phase, 'active');
+  ensureFoundryHall(state);
   return sim;
 }
 
@@ -68,14 +72,31 @@ test('PL-69: only the pilot catching the gold Wasp earns a token and the run sta
 test('PL-70: the wounded last ship escaping through the gate keeps the run playable', (t) => {
   const sim = activeSwarm(t, pl70HadEnough);
   const { state } = sim;
+  const { at } = activeFoundryHall(state);
   const last = sim.spawn({
     type: 'ship', team: 2, mass: 30, hull: 20, hullMax: 60,
-    pos: { x: 0, z: -430 }, vel: { x: 0, z: 0 },
+    pos: { x: at.x, z: at.z - 430 }, vel: { x: 0, z: 0 },
   });
   sim.step();
   assert.equal(last.alive, false);
   const survivor = state.run.telemetry.pl70ScarfSurvivor;
   assert.equal(survivor.scarf, true);
   assert.equal(survivor.escapedWave, 2);
+  assertPlayable(sim);
+});
+
+test('PL-93: towing KILN 7 to the Forge keeps the run playable', (t) => {
+  const sim = activeSwarm(t, pl93KilnSeven);
+  const { state } = sim;
+  const { at } = activeFoundryHall(state);
+  sim.step();
+  const wreck = state.entityList.find(e => e.data?.pl93KilnSeven);
+  assert.ok(wreck);
+  const forge = SWARM_FLOOR_PLANS.helios_core.forge;
+  wreck.pos.x = at.x + forge.dx;
+  wreck.pos.z = at.z + forge.dz;
+  sim.step();
+  assert.equal(wreck.data.deliveredToForge, true);
+  assert.equal(state.run.telemetry.kilnSilentUntilWave, 3);
   assertPlayable(sim);
 });

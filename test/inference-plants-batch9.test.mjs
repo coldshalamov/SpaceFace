@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 
 import { pl61Stowaway, PL61_DISLODGED_EVENT, PL61_ARRIVED_EVENT } from '../src/systems/plants/pl61Stowaway.js';
 import { pl64TheHeckler, PL64_SILENCED_EVENT } from '../src/systems/plants/pl64TheHeckler.js';
@@ -68,7 +69,8 @@ function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = 
   inst.init({ state, bus, helpers, registry: { get: registryGet || (() => null) } });
   const player = helpers.spawnEntity({ id: 1, type: 'ship', team: 1, mass: 60, pos: { x: 0, z: 0 } });
   state.entities.set(1, player);
-  return { state, bus, helpers, inst, player };
+  const hall = ensureFoundryHall(state);
+  return { state, bus, helpers, inst, player, hall };
 }
 
 function tick(inst, state, seconds) {
@@ -140,9 +142,9 @@ test('PL-64: an enemy hull through the heckler silences it; next round it return
   tick(h.inst, h.state, 0.2);
   const drone = h.state.entityList.find((e) => e.data && e.data.pl64Heckler);
   assert.ok(drone, 'heckler on the rail');
-  assert.equal(drone.pos.x, 240, 'rail position anchored');
-  const enemy = h.helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 235, z: -330 } });
-  h.bus.emit('physics:impact', { aId: drone.id, bId: enemy.id, closingSpeed: 12 });
+  assert.deepEqual(drone.pos, { x: h.hall.at.x + 240, z: h.hall.at.z - 330 }, 'rail position anchored');
+  const enemy = h.helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: drone.pos.x - 5, z: drone.pos.z } });
+  h.bus.emit('physics:impact', { aId: drone.id, bId: enemy.id, preSolveClosingSpeed: 12 });
   assert.equal(h.bus.find(PL64_SILENCED_EVENT).length, 1, 'silenced');
   assert.equal(drone.alive, false);
   assert.equal(h.state.run.telemetry.pl64TapedUp, true, 'taped-up return persisted on the run');
@@ -160,10 +162,10 @@ test('PL-64: a player-thrown rock also silences it (canonical attribution)', () 
   tick(h.inst, h.state, 0.2);
   const drone = h.state.entityList.find((e) => e.data && e.data.pl64Heckler);
   const rock = h.helpers.spawnEntity({
-    type: 'asteroid', pos: { x: 238, z: -330 },
+    type: 'asteroid', pos: { x: drone.pos.x - 2, z: drone.pos.z },
     data: { thrownByPlayerUntil: h.state.simTime + 3, lastThrowerId: 1 },
   });
-  h.bus.emit('physics:impact', { aId: rock.id, bId: drone.id, closingSpeed: 14 });
+  h.bus.emit('physics:impact', { aId: rock.id, bId: drone.id, preSolveClosingSpeed: 14 });
   assert.equal(h.bus.find(PL64_SILENCED_EVENT).length, 1);
   h.inst.destroy();
 });
@@ -253,7 +255,7 @@ test('PL-70: the last wounded small hull flees, escapes through the gate, and th
   const h = boot(pl70HadEnough, { run: swarmRun() });
   const last = h.helpers.spawnEntity({
     type: 'ship', team: 2, mass: 30, hull: 20, hullMax: 60,
-    pos: { x: 0, z: -100 }, vel: { x: 0, z: 0 },
+    pos: { x: h.hall.at.x, z: h.hall.at.z - 100 }, vel: { x: 0, z: 0 },
   });
   tick(h.inst, h.state, 0.5);
   assert.equal(last.data.pl70Fleeing, true, 'it breaks off');
@@ -286,6 +288,7 @@ test('PL-70: the scarf survivor returns on the next boss wave wearing the scarf'
   const scarf = h.state.entityList.find((e) => e.data && e.data.pl70Scarf === true);
   assert.ok(scarf, 'it is back');
   assert.equal(scarf.data.displayName, 'Soot');
+  assert.deepEqual(scarf.pos, { x: h.hall.at.x, z: h.hall.at.z - 400 });
   assert.equal(h.bus.find(PL70_RETURNED_EVENT).length, 1);
   assert.ok(h.bus.find('toast').some((e) => /Soot is back\. Wearing a scarf\./.test(e.payload.text)));
   h.inst.destroy();

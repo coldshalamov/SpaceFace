@@ -1,7 +1,9 @@
 // PL-64 The heckler — a spectator drone on the arena rail with opinions. Put a body through
 // it and it goes quiet; next round it is back on the rail, taped up.
-// Invariants: anchored to state.run.arenaAnchor; canonical throw attribution shared with the
+// Invariants: anchored to the Foundry hall; canonical throw attribution shared with the
 // box seat and the gong; the taped-up return lives on run.telemetry.pl64TapedUp.
+
+import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
 
 export const PL64_SILENCED_EVENT = 'plants:pl64:silenced';
 
@@ -45,49 +47,40 @@ export const pl64TheHeckler = {
     on('run:ended', () => { this._droneId = null; });
   },
 
-  _railPos(state) {
-    const anchor = (state.run && state.run.arenaAnchor) || { x: 0, z: 0 };
-    return { x: anchor.x + PL64_TUNING.railOffset.x, z: anchor.z + PL64_TUNING.railOffset.z };
-  },
-
   update(dt, state) {
     if (!state || !state.run || state.run.kind !== 'survival') return;
+    if (state.run.phase === 'ended' || state.run.phase === 'victory') return;
     const wave = Number(state.run.wave) || 0;
     const droneGone = this._droneId == null
       || !state.entities || !state.entities.get(this._droneId)
       || state.entities.get(this._droneId).alive === false;
-    // New round, drone down: it comes back taped up.
-    if (wave !== this._wave) {
-      const returning = state.run.telemetry?.pl64TapedUp === true && droneGone;
+    if (!droneGone) {
       this._wave = wave;
-      if (returning && typeof this.helpers?.spawnEntity === 'function') {
-        const pos = this._railPos(state);
-        const drone = this.helpers.spawnEntity({
-          type: 'prop', mass: PL64_TUNING.droneMass, radius: PL64_TUNING.droneRadius,
-          pos, vel: { x: 0, z: 0 },
-          data: { pl64Heckler: true, tapedUp: true, nonHostile: true, scanLabel: 'HECKLER DRONE' },
-        });
-        if (drone && drone.id != null) {
-          this._droneId = drone.id;
-          if (this.bus) {
-            this.bus.emit('toast', { text: 'Back on the rail. Taped up.', kind: 'info', ttl: 3.0 });
-          }
-        }
-      }
+      return;
     }
-    if (!droneGone) return;
-    if (this._droneId != null) return; // knocked out this round — returns next wave
+    const hall = activeFoundryHall(state);
+    if (!hall && isFoundryHallRun(state)) return;
+    const anchor = hall?.at ?? { x: 0, z: 0 };
+    const tapedUp = state.run.telemetry?.pl64TapedUp === true;
+    const returning = wave !== this._wave && tapedUp;
+    this._wave = wave;
+    if (this._droneId != null && !returning) return;
     if (typeof this.helpers?.spawnEntity !== 'function') return;
-    const pos = this._railPos(state);
+    const pos = { x: anchor.x + PL64_TUNING.railOffset.x, z: anchor.z + PL64_TUNING.railOffset.z };
     const drone = this.helpers.spawnEntity({
       type: 'prop', mass: PL64_TUNING.droneMass, radius: PL64_TUNING.droneRadius,
       pos, vel: { x: 0, z: 0 },
       data: {
         pl64Heckler: true, nonHostile: true, scanLabel: 'HECKLER DRONE',
-        tapedUp: state.run.telemetry?.pl64TapedUp === true,
+        tapedUp,
       },
     });
-    if (drone && drone.id != null) this._droneId = drone.id;
+    if (drone && drone.id != null) {
+      this._droneId = drone.id;
+      if (returning && this.bus) {
+        this.bus.emit('toast', { text: 'Back on the rail. Taped up.', kind: 'info', ttl: 3.0 });
+      }
+    }
   },
 
   _onImpact(p) {

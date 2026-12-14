@@ -2,6 +2,8 @@
 // Put a thrown enemy through it and Kiln bills you for the glass.
 // Invariants: deterministic (state.simTime); event-driven; session state on `this`.
 
+import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
+
 export const PL15_BOX_SEAT_EVENT = 'plants:pl15:boxSeat';
 
 export const PL15_TUNING = Object.freeze({
@@ -71,7 +73,9 @@ export const pl15BoxSeat = {
     // The honest read: a player-thrown enemy body arrives in the zone — either flagged on the
     // impact or carrying a throw stamp the tether release left on its data.
     const now0 = Number.isFinite(s.simTime) ? s.simTime : 0;
-    const anchor = (s.run && s.run.arenaAnchor) || { x: 0, z: 0 };
+    const hall = activeFoundryHall(s);
+    if (!hall && isFoundryHallRun(s)) return;
+    const anchor = hall?.at ?? { x: 0, z: 0 };
     const center = { x: anchor.x + PL15_TUNING.center.x, z: anchor.z + PL15_TUNING.center.z };
     let victim = null;
     for (const id of [aId, bId]) {
@@ -82,7 +86,7 @@ export const pl15BoxSeat = {
         && inBoxSeatZone(e.pos, center)) { victim = e; break; }
     }
     if (!victim) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
     if (closing < PL15_TUNING.impactMinWuS) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     if (this._perVictim.size >= PL15_TUNING.memoryCap) this._perVictim.delete(this._perVictim.keys().next().value);
