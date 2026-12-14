@@ -2,6 +2,7 @@
 // package alone does not own a GPU picture. Lease its actual buffers and bind
 // its materials against the flight target before releasing the transition.
 import { Group, InstancedMesh } from 'three';
+import { buildSolsticeVisual } from '../characters/solsticeModel.js';
 import { createAuthoredAssetLease, authoredPartCacheKey } from '../assetLoader.js';
 import { collectSectorCastSpecs, resolveSectorCastItemLoadSpec } from '../sectorArchetypeBank.js';
 import {
@@ -94,6 +95,17 @@ export async function prepareAdventureSector(owner, sectorId, {
     lease = incoming.lease;
   } else if (incoming) incoming.lease.release('sector-diverted');
   lease ??= createAuthoredAssetLease(owner.renderer, { sectorId, role: 'sector-prewarm' });
+  // Procedural encounters have no GLB entry. Retain their actual program
+  // owners, including dormant beam and shockwave materials, with the cast.
+  const encounter = [];
+  if (!adopt) {
+    const assets = lease;
+    lease = { ...assets, release(reason) {
+      for (const root of encounter) root.userData.disposeSolstice();
+      encounter.length = 0;
+      return assets.release(reason);
+    } };
+  }
   const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true };
   const prepared = adopt ? incoming.prepared : new Set();
   const sector = owner[slot] = { lease, report, prepared, properties: owner.renderer?.properties };
@@ -114,7 +126,18 @@ export async function prepareAdventureSector(owner, sectorId, {
     report.requested = cast.length;
     report.carried = report.prepared = cast.length - requests.length;
     await pace();
-    if (!adopt && active()) await prepare(owner, [warm], active, pace);
+    if (!adopt && active()) {
+      await prepare(owner, [warm], active, pace);
+      for (const solsticePart of ['core', 'prism', 'wisp']) {
+        await pace();
+        if (!active()) return report;
+        const model = buildSolsticeVisual({ type: 'ship', data: { solsticePart, solsticeIndex: 1 } });
+        encounter.push(model);
+        canonicalizeObjectSurfaceProgramKeys(model);
+        if (scene.environment) bindEnvironmentToStandardMaterials(model, scene.environment);
+        await prepare(owner, [model], active, pace);
+      }
+    }
     // Overlap the next decode with GPU work, yielding between
     // packages and within large multi-part stations.
     const load = spec => lease.load(spec.url, { slot: spec.slot, optional: true }).catch(() => null);

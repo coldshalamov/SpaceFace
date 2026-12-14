@@ -125,7 +125,7 @@ export function createFlightVisibility(owner, counts) {
       || entity?.visualRecipe?.key || info?.assetId || info?.authoredAssetId || info?.combatCargoFile
       || data?.kind || root?.name || root?.material?.name || program || type || 'effect';
     let distance = 0;
-    if (view && (entity?.pos || (id != null && root))) {
+    if (view && (entity?.pos || (root && (id != null || info?.presentationEntityType)))) {
       if (entity?.pos) point.set(entity.pos.x - (origin?.x || 0), entity.pos.y || 0, entity.pos.z - (origin?.z || 0));
       else point.copy(root.position);
       point.applyMatrix4(view.matrixWorldInverse);
@@ -281,7 +281,10 @@ export function createFlightVisibility(owner, counts) {
         continue;
       }
       if (mesh.__sfColourFrame === stamp || entity.alive === false || data.presentationConcealed
-          || (!mesh.visible && !loan && !data.asteroidInstanceBody && !data.resolvingMarker && !data.wantsBoundaryResolvingMarker)
+          // A placed prop can publish its pose before its pooled root is
+          // switched on. The first opaque silhouette is already available.
+          || (!mesh.visible && !loan && !data.asteroidInstanceBody && !data.resolvingMarker
+            && !data.wantsBoundaryResolvingMarker && !(entity.type === 'beacon' && entity.data?.placeId))
           || !WORLD_BODIES.has(entity.type) || tableRoots.has(entity.id) || hasHull(entity.id)) continue;
       const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
       if (project(pos, entity.radius || 1) < 0) continue;
@@ -390,12 +393,18 @@ export function createFlightVisibility(owner, counts) {
         || !WORLD_BODIES.has(entity.type)) return;
     const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
     const location = project(pos, entity.radius || 1);
-    if (location < 0) return;
+    if (location < 0) {
+      // A turn or collision can invalidate reverse velocity extrapolation.
+      // Prefer the actual preceding picture for an already tracked body.
+      mesh.__sfOutsideFrame = stamp;
+      mesh.__sfOutsideLife = entity.occupantGeneration;
+      return;
+    }
     const drawn = submitted(mesh) || submitted(owner._rebuildBridges?.get(entity.id)?.mesh)
       || (entity.type === 'asteroid' && tableRoots.has(entity.id));
     const level = data.wholeShipLodActiveLevel || data.inFileShipTierLevel || data.lod?.level;
-    let crossing = false;
-    if (drawn && location === 1 && priorTime != null && !meter.has(entity.id)) {
+    let crossing = mesh.__sfOutsideFrame === stamp - 1 && mesh.__sfOutsideLife === entity.occupantGeneration;
+    if (!crossing && drawn && location === 1 && priorTime != null && !meter.has(entity.id)) {
       // At speed an edge can cross the whole silhouette between submissions.
       // Count the first draw as late only if the prior view could see it.
       const origin = owner._frameMembrane?.origin;

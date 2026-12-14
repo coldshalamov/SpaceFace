@@ -12,7 +12,7 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
   const { state } = sim;
   const owner = { state, scene: new THREE.Scene() };
   const geometry = new THREE.BoxGeometry(), material = new THREE.MeshBasicMaterial();
-  const staged = new Set(), released = [];
+  const staged = new Set(), released = [], encounters = [];
   let finish;
   const last = new Promise(resolve => { finish = resolve; });
   const start = (sectorId, approach = false) => {
@@ -26,6 +26,10 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
       lease, approach, yieldToMain: async () => {},
       prepare: async (_, [root, picture]) => {
         if (root.userData.openingWarmExemplar) return;
+        if (root.userData.solstice) {
+          encounters.push(root);
+          return;
+        }
         assert.equal(picture.userData.admissionStandInHull, true);
         assert.equal(root.children[0].geometry, geometry);
         staged.add(root.children[0].name);
@@ -42,6 +46,10 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
       const spec = resolveSectorCastItemLoadSpec(file);
       if (spec) assert.ok(staged.has(spec.url), row.id + ' ' + spec.url);
     }
+  }
+  assert.equal(encounters.length, 3);
+  for (const effect of ['bloom_shockwave', 'volumetric_beam_cone', 'beam_filament_core', 'resonance_aura_1']) {
+    assert.ok(encounters.some(root => root.getObjectByName(effect)), effect);
   }
   const files = [...staged].join('\n');
   for (const file of enemyHullFiles('patrol_lawman')) assert.ok(files.includes(file));
@@ -64,4 +72,7 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
   assert.ok(report.carried > 0, 'the crossing reuses the destination buffers prepared on approach');
   assert.equal(report.prepared, report.requested);
   assert.deepEqual(released, [sectorId]);
+  assert.equal(encounters.length, 6);
+  assert.ok(encounters.slice(0, 3).every(root => root.userData.solsticeDisposed));
+  assert.ok(encounters.slice(3).every(root => !root.userData.solsticeDisposed));
 });

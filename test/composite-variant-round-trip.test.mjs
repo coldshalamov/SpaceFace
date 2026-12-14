@@ -403,3 +403,40 @@ test('the cargo envelope submits at the edge even when the child sphere misses t
   assert.equal(calls, 2);
   assert.equal(counts.popIn, 0);
 });
+
+test('a placed yard prop draws on its first pose before its pooled root turns on', async () => {
+  const { ship, frame, counts } = await flightFixture();
+  frame();
+  const prop = ship(77);
+  prop.type = 'beacon';
+  prop.data = { placeId: 'place_ore_bulk_container' };
+  prop.mesh.visible = false;
+  prop.occupantGeneration = 1;
+  let draws = 0;
+  prop.mesh.onAfterRender = () => draws++;
+  frame();
+  assert.equal(draws, 1);
+  prop.mesh.visible = true;
+  frame();
+  assert.equal(draws, 2);
+  assert.equal(counts.disappeared, 0);
+});
+
+test('a turn back from outside the view uses the last actual pose, and still counts a missed interior picture', async () => {
+  const { owner, ship, frame, counts } = await flightFixture();
+  const pilot = ship(9);
+  pilot.occupantGeneration = 9;
+  owner.state.simTime = 1;
+  pilot.mesh.position.x = 100;
+  frame();
+  pilot.mesh.position.x = 0;
+  owner.state.simTime += 1 / 60;
+  frame();
+  assert.equal(counts.popIn, 0);
+  const missing = ship(10);
+  missing.mesh.visible = false;
+  frame();
+  missing.mesh.visible = true;
+  frame();
+  assert.equal(counts.lateFirstDraw, 1);
+});
