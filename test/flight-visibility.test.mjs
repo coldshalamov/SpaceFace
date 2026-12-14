@@ -95,6 +95,7 @@ test('a published wreck gets its first boundary before the pose query without dr
     return new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   } };
   owner._drainMeshBuildQueue = render._drainMeshBuildQueue;
+  owner._queueHiddenSubtreeFreeze = render._queueHiddenSubtreeFreeze;
   owner._meshBuildQueue.push(99);
   owner._meshBuildQueuedIds.add(99);
   journal.recordSpawn(1, approach);
@@ -106,7 +107,7 @@ test('a published wreck gets its first boundary before the pose query without dr
   assert.equal(world.meshRefs[world.getSlotForEntityId(body.id)], body.mesh);
   assert.equal(owner._meshBuildQueueHead, 0);
   assert.equal(owner._meshBuildQueuedIds.has(approach.id), true);
-  render._drainMeshBuildQueue.call(owner, Infinity);
+  assert.equal(render._drainMeshBuildQueue.call(owner, Infinity), 1);
   assert.deepEqual(built, [body.id, approach.id], 'the retry queue does not rebuild the mounted body');
 });
 
