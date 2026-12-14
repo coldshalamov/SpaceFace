@@ -209,7 +209,7 @@ test('chamfer rim intersection lands on the octagon perimeter including diagonal
   assert.ok((w - corner.x) + (h - corner.y) >= cut - 0.5);
 });
 
-test('flightMinimap caches static and room offscreen layers across steady draws and rebuilds on range/sector change', () => {
+function minimapFixture(overrides = {}) {
   const noop = () => {};
   const fakeCtx = () => ({
     save: noop, restore: noop, clearRect: noop, fillRect: noop, strokeRect: noop,
@@ -221,6 +221,7 @@ test('flightMinimap caches static and room offscreen layers across steady draws 
     createRadialGradient: () => ({ addColorStop: noop }),
     createConicGradient: () => ({ addColorStop: noop }),
     createPattern: () => ({}),
+    ...overrides,
   });
   const fakeDoc = {
     createElement() {
@@ -234,6 +235,31 @@ test('flightMinimap caches static and room offscreen layers across steady draws 
   };
 
   const mm = createChartMinimap(fakeDoc, 1, noop);
+  return { mm, fakeCtx };
+}
+
+test('Adventure pins southern contacts above the legend and keeps courses out of its text', () => {
+  const pins = [];
+  let legendY;
+  const { mm } = minimapFixture({
+    fillText(text, x, y) { if (text === 'HOSTILE') legendY = y; },
+    translate(x, y) { if (x === 180 && y > 120) pins.push(y); },
+  });
+  const south = { id: 2, type: 'ship', pos: { x: 0, z: -600 }, data: {} };
+  mm.paint({
+    player: { id: 1, pos: { x: 0, z: 0 } }, range: 600, nowMs: 1000,
+    hostile: [{ entity: south, distanceSq: 600 ** 2 }],
+    courses: [{ pos: south.pos }],
+    reducedMotion: true, isSwarm: false,
+  });
+  assert.ok(pins.length, 'the off-edge hostile still has a bearing');
+  assert.ok(Math.max(...pins) + 8 < legendY - 14, 'the pin clears the legend type');
+  assert.equal(mm.findCourse({ clientX: 180, clientY: legendY - 6 }), null);
+  mm.dispose();
+});
+
+test('flightMinimap caches static and room offscreen layers across steady draws and rebuilds on range/sector change', () => {
+  const { mm, fakeCtx } = minimapFixture();
   const basePayload = {
     player: { id: 1, pos: { x: 0, z: 0 }, vel: { x: 20, z: 0 }, rot: 0 },
     range: 600,

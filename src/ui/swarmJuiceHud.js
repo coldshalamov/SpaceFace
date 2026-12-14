@@ -33,7 +33,7 @@ import {
 } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
-import { arcadeEffectsLevel, kilnMomentLine } from '../data/swarmJuice.js';
+import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_ZONE_BARKS } from '../data/barks.js';
 import { visibleTeachingCardId } from './swarmTeaching.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
@@ -41,9 +41,14 @@ import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
 
+export { kilnSilentFor };
+
 const STYLE_ID = 'sf-sj-css';
 const POPUP_POOL = 40;
 const IMPACT_POPUP_LIFE_S = IMPACT_CHAIN.wordEndS - IMPACT_CHAIN.wordS;
+const SCORE_HEIGHT = 26;
+const WORD_HEIGHT = 41;
+const IMPACT_GAP = 8;
 const CALL_TTL_S = 1.25;
 const TIER_TTL_S = 1.4;
 const SLAM_LINGER_S = 0.75;
@@ -229,19 +234,6 @@ export function swarmZonePlate(zone) {
     starsEarned: stars,
     kiln: bark && typeof bark.text === 'string' ? bark.text : null,
   });
-}
-
-/**
- * PLANT-REWARDS-1 — PL-93 tows KILN 7 to the Forge and the host goes quiet: the plant writes
- * `run.telemetry.kilnSilentUntilWave`, and every Kiln line this layer speaks skips while the
- * round is at or under that wave. Absent, zero or malformed telemetry leaves her speaking —
- * exactly yesterday's behaviour. Pure and DOM-free: the headless lane reads it too.
- */
-export function kilnSilentFor(state, wave) {
-  const until = state?.run?.telemetry?.kilnSilentUntilWave;
-  if (!Number.isFinite(until) || until <= 0) return false;
-  if (!Number.isFinite(wave)) return false;
-  return wave <= until;
 }
 
 /**
@@ -898,17 +890,36 @@ export const swarmJuiceHud = {
       if (!onScreen) continue;
       p.entry.x = screen.x; p.entry.y = screen.y;
       const age = Math.max(0, now - p.atS) / IMPACT_POPUP_LIFE_S;
-      const line = p.kind === 'score' ? -26 : 8;
-      const x = Math.round(screen.x);
-      const y = Math.round(screen.y + line - (reduced ? 0 : 22 * age));
-      if (p.x !== x || p.y !== y) {
-        p.x = x; p.y = y;
-        p.node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
-      }
+      p.lineY = Math.round(screen.y - (reduced ? 0 : 22 * age));
       const opacity = reduced ? 1 : Math.min(1, (1 - age) * 2.5);
       if (p.opacity !== opacity) {
         p.opacity = opacity;
         p.node.style.opacity = String(opacity);
+      }
+    }
+    // A kill scores at the hull centre, but the one big word can land at a
+    // different contact point. Reserve its row after projection and drift.
+    for (const p of this._popups) {
+      if (p.node.hidden) continue;
+      const x = Math.round(p.entry.x);
+      let y = p.lineY - SCORE_HEIGHT;
+      if (p.kind !== 'score') {
+        y = p.lineY + IMPACT_GAP;
+        // Moving the one word keeps distinct scores at their own hulls. Each
+        // step clears another row, including one below the original contact.
+        for (let i = 0; i < this._popups.length; i++) {
+          const score = this._popups[i];
+          if (score.kind !== 'score' || score.node.hidden
+            || Math.abs(x - score.entry.x) >= p.halfWidth + score.halfWidth) continue;
+          if (y < score.lineY + IMPACT_GAP && y + WORD_HEIGHT + IMPACT_GAP > score.lineY - SCORE_HEIGHT) {
+            y = score.lineY + IMPACT_GAP;
+            i = -1;
+          }
+        }
+      }
+      if (p.x !== x || p.y !== y) {
+        p.x = x; p.y = y;
+        p.node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
       }
     }
   },
@@ -984,7 +995,9 @@ export const swarmJuiceHud = {
     node.textContent = popup.text;
     node.dataset.cause = popup.cause;
     node.dataset.kind = popup.kind;
-    const record = { ...popup, node, entry: adm.entry, x: NaN, y: NaN, opacity: NaN };
+    // Bound a glyph by its line height, avoiding a layout read for every kill.
+    const halfWidth = popup.text.length * (popup.kind === 'score' ? SCORE_HEIGHT : WORD_HEIGHT) / 2;
+    const record = { ...popup, node, entry: adm.entry, halfWidth, x: NaN, y: NaN, opacity: NaN };
     adm.entry.evict = () => this._removeImpactPopup(record);
     this._popups.push(record);
   },
@@ -1661,13 +1674,13 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__bossdowncause[hidden] { display:none; }
 /* — the kill popups — */
 .sf-sj__pops { position:absolute; inset:0; }
-.sf-sj__pop { position:absolute; top:0; left:0; font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
+.sf-sj__pop { position:absolute; top:0; left:0; line-height:${WORD_HEIGHT}px; font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:850; font-size:26px; letter-spacing:.14em; paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85); text-transform:uppercase; font-variant-numeric:tabular-nums;
   color:var(--dp-ink, var(--sf-paper)); text-shadow:var(--dp-etch-shadow, 0 1px 2px rgb(0 0 0 / .8));
   will-change:transform, opacity; white-space:nowrap; }
 .sf-sj__pop[data-kind="multi"], .sf-sj__pop[data-kind="hero"] {
   font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); }
-.sf-sj__pop[data-kind="score"] { font-size:21px; letter-spacing:.06em; }
+.sf-sj__pop[data-kind="score"] { font-size:21px; line-height:${SCORE_HEIGHT}px; letter-spacing:.06em; }
 .sf-sj__pop[data-kind="hero"] { font-size:34px; color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__pop[data-cause="terrain"], .sf-sj__pop[data-cause="collision"],
 .sf-sj__pop[data-cause="explosive"] { color:var(--dp-lamp-hot, #ffd98c); }

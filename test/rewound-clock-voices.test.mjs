@@ -116,6 +116,26 @@ test('save:loaded keeps current voice windows and releases old combat, hail, sca
   assert.deepEqual(deadlines(), [0, 0, 0, 0]);
 });
 
+test('a scan takes the speaker’s turn on Continue but cannot block its greeting after a rewind', () => {
+  const { state, bus, ship, init } = flight();
+  const director = init(barkDirector);
+  const crew = ship(60, 2, { trafficRole: 'miner', ai: { lawful: true, fsm: 'scan' } });
+  const heard = [];
+  bus.on('barkDirector:voice', line => heard.push([line.entityId, line.situation]));
+  state.simTime = 900;
+  director.update(DT, state);
+  assert.deepEqual(heard, [[crew.id, 'scan']]);
+  crew.data.ai = {};
+  for (const now of [903, 10]) {
+    state.simTime = now;
+    state.tick = now * 60;
+    loaded(bus);
+    director.update(DT, state);
+    assert.equal(heard.length, now === 903 ? 1 : 2);
+  }
+  assert.deepEqual(heard[1], [crew.id, 'patrol-greeting']);
+});
+
 test('lane chatter restarts after the first-sighting stagger on New Game and save:restoring', () => {
   for (const boundary of ['newGame', 'save:restoring']) {
     const { state, bus, ship, init } = flight();

@@ -2,6 +2,7 @@
 // Put a thrown enemy through it and Kiln bills you for the glass.
 // Invariants: deterministic (state.simTime); event-driven; session state on `this`.
 
+import { kilnSilentFor } from '../../data/swarmJuice.js';
 import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
 
 export const PL15_BOX_SEAT_EVENT = 'plants:pl15:boxSeat';
@@ -95,7 +96,7 @@ export const pl15BoxSeat = {
     this._hits += 1;
     const line = this._hits === 1 ? 'Mind the glass.' : "That's coming out of your deposit.";
     this.bus.emit(PL15_BOX_SEAT_EVENT, { victimId: victim.id, hits: this._hits, line, t: now });
-    this.bus.emit('comms:popup', {
+    if (!kilnSilentFor(s, s.run?.wave)) this.bus.emit('comms:popup', {
       id: `plants:pl15:kiln:${this._hits}`, sender: 'KILN', category: 'traffic',
       text: line, ttl: 5, persist: false,
     });

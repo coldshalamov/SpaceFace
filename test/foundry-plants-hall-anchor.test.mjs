@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { SWARM_FLOOR_PLANS } from '../src/data/swarmFloor.js';
+import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
-import { PL15_BOX_SEAT_EVENT } from '../src/systems/plants/pl15BoxSeat.js';
+import { pl15BoxSeat, PL15_BOX_SEAT_EVENT } from '../src/systems/plants/pl15BoxSeat.js';
+import { pl69KilnsTip, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT } from '../src/systems/plants/pl69KilnsTip.js';
 import { PL70_ESCAPED_EVENT } from '../src/systems/plants/pl70HadEnough.js';
 import { pl93KilnSeven, PL93_SILENCED_EVENT, PL93_TUNING } from '../src/systems/plants/pl93KilnSeven.js';
 import plantsRuntime from '../src/systems/plants/plantsRuntime.js';
@@ -146,6 +148,45 @@ test('KILN 7 and its Forge delivery happen once per Foundry run, including a sam
     bus.emit('game:exitToMenu', {});
   }
 });
+
+for (const catchTip of [true, false]) {
+  test(`KILN 7 silences crane, box seat and ${catchTip ? 'caught' : 'lost'} Wasp without cancelling their events`, t => {
+    const sim = setup(t, [survivalRun, survivalArena, pl93KilnSeven, pl15BoxSeat, pl69KilnsTip]);
+    const { state, bus } = sim;
+    bus.emit('run:beginRequested', foundry);
+    startRound(sim);
+    const { at } = activeFoundryHall(state);
+    const { dx, dz } = SWARM_FLOOR_PLANS.helios_core.forge;
+    state.run.wave = 6;
+    Object.assign(tagged(state, 'pl93KilnSeven')[0].pos, offset(at, dx, dz));
+    sim.step();
+    assert.equal(state.run.telemetry.kilnSilentUntilWave, 7);
+    const lines = [], actions = [];
+    bus.on('voice:say', p => { if (p.id === 'foundry:crane:first') lines.push(p.text); });
+    bus.on('comms:popup', p => { if (p.sender === 'KILN') lines.push(p.text); });
+    for (const event of [PL15_BOX_SEAT_EVENT, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT, 'foundry:craneWarning']) {
+      bus.on(event, () => actions.push(event));
+    }
+    state.run.wave = 7;
+    bus.emit('run:wavePlanned', { wave: 7, plan: planOrdinarySwarmRound(state.run, 7) });
+    sim.step();
+    const enemy = sim.spawn({ type: 'ship', team: 2, pos: offset(at, 0, -340), mass: 30 });
+    stampPlayerThrow(state, enemy);
+    bus.emit('physics:impact', { aId: enemy.id, bId: 999, preSolveClosingSpeed: 12 });
+    const [wasp] = tagged(state, 'goldTipWasp');
+    if (catchTip) bus.emit('tether:latched', { sourceId: state.playerId, targetId: wasp.id });
+    else bus.emit('entity:killed', { id: wasp.id, type: wasp.type, killerId: state.playerId, pos: wasp.pos });
+    if (catchTip) assert.equal(state.run.telemetry.freeForgeCharges, 1);
+    const arena = sim.registry.get('survivalArena');
+    for (const elapsed of [6.1, 4]) {
+      state.simTime += elapsed;
+      arena.update(1 / 60, state);
+    }
+    assert.deepEqual(actions, [PL15_BOX_SEAT_EVENT, catchTip ? PL69_CAUGHT_EVENT : PL69_WASTED_EVENT,
+      'foundry:craneWarning']);
+    assert.deepEqual(lines, []);
+  });
+}
 
 test('KILN 7 never spawns outside Foundry Swarm', (t) => {
   const sim = setup(t, [survivalRun, pl93KilnSeven]);

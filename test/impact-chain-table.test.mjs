@@ -67,11 +67,11 @@ function flight(t, kind) {
     beginWorldFrame({ presentedS: presentedTick / 60, wallDt: 1 / 60 });
     hud.update(1 / 60, state);
   };
-  const kill = (tick, mass = 16, killerId = player.id, bountyCr = 0) => {
+  const kill = (tick, mass = 16, killerId = player.id, bountyCr = 0, z = -4) => {
     step(tick);
     const id = state.nextEntityId++;
     const victim = {
-      id, mass, radius: 8, type: 'ship', alive: true, team: 1, pos: { x: id * 80, z: -4 },
+      id, mass, radius: 8, type: 'ship', alive: true, team: 1, pos: { x: id * 80, z },
       data: { runCohort: kind === 'survival' ? 'survival' : null, bountyCr, stuntThreat: { baseScore: 120 } },
     };
     state.entities.set(id, victim);
@@ -133,16 +133,37 @@ test('Adventure shows the bounty at the destroyed body with Swarm arcade effects
   assert.equal(popup.node.style.transform, transform, 'reduced motion keeps the popup anchored');
 });
 
-test('the plough producer stops at contact and an Adventure hero gets one stencil after 60 ms', (t) => {
-  const { state, bus, step, kill, visible, stopTicks } = flight(t, 'adventure');
-  const victim = kill(60);
+function ploughThrough(state, bus, victim, pos) {
   const body = { id: 900, vel: { x: 480, z: 0 } };
   state.entities.set(body.id, body);
   state.player.tether = { active: true, targetId: body.id };
   trackPloughReleases(state);
   state.player.tether.active = false;
   trackPloughReleases(state);
-  ploughKill(state, body, { bus, pos: victim.pos, normal: { x: 1, z: 0 }, mass: victim.mass });
+  ploughKill(state, body, { bus, pos, normal: { x: 1, z: 0 }, mass: victim.mass });
+}
+
+test('a Swarm impact at the near edge of a hull clears both nearby scores throughout the rise', t => {
+  const { state, bus, step, kill, visible } = flight(t, 'survival');
+  kill(60, 16, state.playerId, 0, 32);
+  const victim = kill(60);
+  ploughThrough(state, bus, victim, { x: victim.pos.x, z: victim.pos.z - 32 });
+  for (const tick of [64, 80, 107]) {
+    step(tick);
+    const scores = visible().filter(p => p.kind === 'score');
+    const word = visible().find(p => p.kind === 'hero');
+    assert.deepEqual(scores.map(p => p.text), ['+120', '+120']);
+    assert.ok(word?.text);
+    const top = p => Number(/translate\(\d+px, (-?\d+)px/.exec(p.node.style.transform)[1]);
+    assert.ok(Math.abs(top(scores[0]) - top(scores[1])) >= 26);
+    assert.ok(scores.every(score => top(score) + 26 + 8 <= top(word)), `scores clear the stencil on tick ${tick}`);
+  }
+});
+
+test('the plough producer stops at contact and an Adventure hero gets one stencil after 60 ms', (t) => {
+  const { state, bus, step, kill, visible, stopTicks } = flight(t, 'adventure');
+  const victim = kill(60);
+  ploughThrough(state, bus, victim, victim.pos);
   assert.deepEqual(stopTicks, [60]);
   step(63);
   assert.deepEqual(visible(), []);

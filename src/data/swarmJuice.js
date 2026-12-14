@@ -345,6 +345,14 @@ export function kilnHostsArena(arenaId) {
   return arenaId === KILN_HOST_ARENA_ID;
 }
 
+/** Towing KILN 7 to the Forge silences the host through the promised round. */
+export function kilnSilentFor(state, wave) {
+  const until = state?.run?.telemetry?.kilnSilentUntilWave;
+  if (!Number.isFinite(until) || until <= 0) return false;
+  if (!Number.isFinite(wave)) return false;
+  return wave <= until;
+}
+
 /** Round-start lines for rounds 2–10 (boss rounds speak on the boss card instead). */
 export const KILN_START_LINES = Object.freeze({
   2: 'Second helping. Mind both doors.',

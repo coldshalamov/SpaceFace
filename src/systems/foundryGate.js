@@ -168,7 +168,6 @@ const CAPITAL_SKIP_SEAT_S = 3;
 const SEAT_RINGS = Object.freeze([FOUNDRY_CAPITAL_SEAT_WU, 340, 420]);
 const SEAT_ANGLES = 16;
 const CAPITAL_BOXES = new WeakMap();
-const CAPITAL_SOLIDS = new WeakMap();
 const PRESS_APPROACHES = new WeakMap();
 const PRESS_APPROACH_SECONDS = 24;
 const PRESS_APPROACH_ARRIVAL_WU = 16;
@@ -176,35 +175,27 @@ const PRESS_APPROACH_TURN_WU = 60;
 const contactNormalScratch = { x: 0, z: 0 };
 const backoffScratch = { x: 0, z: 0 };
 
-function machineBoxes(hall) {
-  let boxes = CAPITAL_BOXES.get(hall);
-  if (!boxes) {
-    boxes = hall.solids
-      .filter((piece) => piece.hallPiece === 'obstacle' || piece.hallPiece === 'gatehouse')
-      .map((piece) => ({ x: piece.pos.x, z: piece.pos.z, hx: piece.halfX, hz: piece.halfZ }));
-    CAPITAL_BOXES.set(hall, boxes);
+// The hall is fixed except for breakCover, which removes one solid per breach.
+// Rebuild both views together on the first query after a break.
+function hallBoxes(hall) {
+  const cached = CAPITAL_BOXES.get(hall);
+  if (cached && cached.solids.length === hall.solids.length) return cached;
+  const boxes = { solids: [], machines: [] };
+  for (const piece of hall.solids) {
+    let hx = Number(piece.halfX);
+    let hz = Number(piece.halfZ);
+    if (!Number.isFinite(hx) || !Number.isFinite(hz)) {
+      const w = Number(piece.halfWidth) || Number(piece.radius) || 0;
+      const d = Number(piece.halfDepth) || w;
+      const alongX = !piece.normal || Math.abs(piece.normal.z) > 0.5;
+      hx = alongX ? w : d;
+      hz = alongX ? d : w;
+    }
+    const box = { x: piece.pos.x, z: piece.pos.z, hx, hz };
+    boxes.solids.push(box);
+    if (piece.hallPiece === 'obstacle' || piece.hallPiece === 'gatehouse') boxes.machines.push(box);
   }
-  return boxes;
-}
-
-/** Every hall solid as a world XZ box (the live colliders' own footprint; walls are plates). */
-function hallSolidBoxes(hall) {
-  let boxes = CAPITAL_SOLIDS.get(hall);
-  if (!boxes) {
-    boxes = hall.solids.map((piece) => {
-      let hx = Number(piece.halfX);
-      let hz = Number(piece.halfZ);
-      if (!Number.isFinite(hx) || !Number.isFinite(hz)) {
-        const w = Number(piece.halfWidth) || Number(piece.radius) || 0;
-        const d = Number(piece.halfDepth) || w;
-        const alongX = !piece.normal || Math.abs(piece.normal.z) > 0.5;
-        hx = alongX ? w : d;
-        hz = alongX ? d : w;
-      }
-      return { x: piece.pos.x, z: piece.pos.z, hx, hz };
-    });
-    CAPITAL_SOLIDS.set(hall, boxes);
-  }
+  CAPITAL_BOXES.set(hall, boxes);
   return boxes;
 }
 
@@ -261,8 +252,9 @@ export function prepareFoundryPressApproach(state, route, hullRadius) {
   const points = route.via.map((p) => ({ x: hall.at.x + p.x, z: hall.at.z + p.z }));
   points.push({ x: press.pos.x + route.offset.x, z: press.pos.z + route.offset.z });
   const radius = hullRadius + 8;
-  const boxes = hallSolidBoxes(hall);
-  const clear = (from, to) => segmentClearOfSolids(from.x, from.z, to.x, to.z, radius, boxes);
+  const boxes = hallBoxes(hall).solids;
+  // The approach may still be in flight when a panel comes down.
+  const clear = (from, to) => segmentClearOfSolids(from.x, from.z, to.x, to.z, radius, hallBoxes(hall).solids);
   for (let i = 0; i < points.length; i++) {
     const point = points[i];
     if (onMachine(boxes, point.x, point.z, radius) || (i > 0 && !clear(points[i - 1], point))) return null;
@@ -308,7 +300,7 @@ function capitalContactNormal(hall, entity, radius, out) {
   let bestDist = Infinity;
   let bestX = 0;
   let bestZ = 0;
-  for (const b of hallSolidBoxes(hall)) {
+  for (const b of hallBoxes(hall).solids) {
     const nx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, entity.pos.x));
     const nz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, entity.pos.z));
     const d = Math.hypot(entity.pos.x - nx, entity.pos.z - nz);
@@ -493,8 +485,7 @@ function gateExitLeg(hall, entity, leg) {
 
 function chooseCapitalSeatWith(hall, entity, pilot, leg, avoidPad, opts = {}) {
   const r = Math.max(10, Number(entity.radius) || 40);
-  const boxes = machineBoxes(hall);
-  const solids = hallSolidBoxes(hall);
+  const { machines: boxes, solids } = hallBoxes(hall);
   const grid = navGrid(hall, boxes, r, pilot, avoidPad);
   // A boss lifted into the gatehouse bay starts its path at the door's mouth (the bay's own cells
   // are walled in); anywhere else it starts where it is.
@@ -600,7 +591,7 @@ function capitalBackoffPoint(hall, entity, contact, radius, out) {
       nz = -Math.sin(rot);
     }
   }
-  const boxes = machineBoxes(hall);
+  const boxes = hallBoxes(hall).machines;
   for (const scale of [CAPITAL_BACKOFF_R, 1, 0.5]) {
     const x = entity.pos.x + nx * radius * scale;
     const z = entity.pos.z + nz * radius * scale;

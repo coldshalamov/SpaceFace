@@ -1,4 +1,4 @@
-// Drill helpers for the live 3D asteroid dig (src/ui/asteroid/*): cargo and tier copy,
+// Drill helpers for the live 3D asteroid dig (src/ui/asteroid/*): tier copy,
 // the input controller, particle bursts, and the gas-shake curve. The old 2D drill
 // screen that used to live here is deleted; mining opens the 3D asteroid works.
 import {
@@ -11,20 +11,6 @@ import { commodityDisplayName } from '../commodityNames.js';
 import { MODULES } from '../../data/modules.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { formatBindingCode, resolveActionCodes } from '../../data/inputBindingLabels.js';
-
-/** A full hold leaves the unpaid units in the vein. The screen must not call that waste. */
-export const DRILL_CARGO_FULL_BANNER =
-  'CARGO HOLDS FULL â€” the ore you could not take is still in that vein. Retract the rig to offload.';
-
-export function drillCargoFullActivity(name) {
-  const ore = name || 'That';
-  return `${ore} vein held â€” cargo full, ore still in the vein`;
-}
-
-export function drillCargoFullAnnouncement(name) {
-  const ore = name || 'That';
-  return `Cargo holds full. ${ore} ore is still in that vein.`;
-}
 
 const DRILL_ORE_IDS = new Set(ORES.map((ore) => ore.id));
 

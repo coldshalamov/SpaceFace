@@ -133,6 +133,7 @@ import { isHostileToPlayer } from './scannerReadModel.js';
 import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
+import { kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_CRANE_LINE } from '../data/barks.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
@@ -2367,7 +2368,7 @@ export const survivalArena = {
       radius: body.radius, releaseAt: crane.releaseAt, wave: this._wave });
     // Once per hall: the hall record outlives its rounds and is rebuilt only for a new run.
     const hall = this._hall;
-    if (hall && !hall.craneLineSaid) {
+    if (hall && !hall.craneLineSaid && !kilnSilentFor(this.state, this._wave)) {
       hall.craneLineSaid = true;
       this._emit('voice:say', { channel: 'objective', id: 'foundry:crane:first', text: KILN_CRANE_LINE,
         ttl: 4, speakerName: 'Kiln' });

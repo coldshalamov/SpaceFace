@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
-import { foundryBreachId } from '../src/data/foundryHall.js';
+import { foundryBreachId, FOUNDRY_START_PRESS_ID } from '../src/data/foundryHall.js';
+import { prepareFoundryPressApproach } from '../src/systems/foundryGate.js';
 import { queryRoomSolid } from '../src/core/entityQuery.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import * as THREE from 'three';
@@ -22,6 +23,15 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   bus.on('physics:impact', e => contacts.push([e.aId, e.bId, e.preSolveClosingSpeed]));
   const target = covers.find(s => s.id === 'foundry_start_ingots_5');
   const panel = queryRoomSolid(state, 'survival-room-w0-' + target.id);
+  const press = hall.presses.find(p => p.id === FOUNDRY_START_PRESS_ID);
+  const approachTo = ({ x, z }) => prepareFoundryPressApproach(state, {
+    via: [], offset: { x: x - press.pos.x, z: z - press.pos.z },
+  }, 8);
+  const from = { x: target.pos.x, z: target.pos.z + target.halfZ + 24 };
+  const approach = approachTo(from);
+  assert.ok(approach);
+  assert.equal(approach.clear(from, target.pos), false);
+  assert.equal(approachTo(target.pos), null, 'the patch blocks a new route');
   const rows = buildFoundryLevelRows();
   const { start } = rows.breaches.find(b => b.piece.id === target.id);
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), rows.blocks.length);
@@ -47,6 +57,8 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   assert.equal(events[0].rammed, false);
   assert.equal(kills.includes(panel.id), false);
   assert.ok(!state.entities.has(panel.id));
+  assert.equal(approach.clear(from, target.pos), true, 'a route already under way sees the hole');
+  assert.ok(approachTo(target.pos), 'new routes can use the breach immediately');
   const wall = covers.find(s => s.obstacle === 'bed' && s.halfX > s.halfZ);
   const { x, z } = wall.pos;
   const rock = runtime.spawn({ type: 'asteroid', radius: 12, mass: 65, hull: 500, hullMax: 500,

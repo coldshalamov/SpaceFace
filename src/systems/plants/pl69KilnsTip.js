@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // the free token rides run.telemetry.freeForgeCharges — written here as the plant's owned row, never credits.
 
+import { kilnSilentFor } from '../../data/swarmJuice.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PL69_CAUGHT_EVENT = 'plants:pl69:tipCaught';
@@ -85,7 +86,7 @@ export const pl69KilnsTip = {
     const freeForgeCharges = (telemetry?.freeForgeCharges || 0) + 1;
     if (telemetry && Object.getPrototypeOf(telemetry) === Object.prototype) telemetry.freeForgeCharges = freeForgeCharges;
     this.bus.emit(PL69_CAUGHT_EVENT, { waspId, freeForgeCharges, t: now });
-    this.bus.emit('comms:popup', {
+    if (!kilnSilentFor(s, s.run?.wave)) this.bus.emit('comms:popup', {
       id: 'plants:pl69:caught', sender: 'KILN', category: 'traffic',
       text: 'Caught the tip. The Forge owes you one.', ttl: 5, persist: false,
     });
@@ -102,7 +103,7 @@ export const pl69KilnsTip = {
     this._settled = true;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this.bus.emit(PL69_WASTED_EVENT, { waspId, t: now });
-    this.bus.emit('comms:popup', {
+    if (!kilnSilentFor(s, s.run?.wave)) this.bus.emit('comms:popup', {
       id: 'plants:pl69:wasted', sender: 'KILN', category: 'traffic',
       text: 'That was a tip, not a target.', ttl: 5, persist: false,
     });

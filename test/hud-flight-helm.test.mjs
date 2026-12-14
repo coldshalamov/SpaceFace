@@ -255,6 +255,34 @@ test('each assist that steers is named in plain words, and the pilot flying alon
   assert.equal(resolveFlightSteerer(docked), null);
 });
 
+test('at 720p the full berth offer clears the Ceres replies and follows the station again when they close', () => {
+  const dom = installDom();
+  try {
+    const state = world({ stations: [{ ...station(10, 453, 0), name: 'Helios Station' }] });
+    const root = dom.document.createElement('div');
+    const deck = { owner: 'decision', left: 902, top: 64, right: 1258, bottom: 440 };
+    let open = true;
+    const at = { x: 768, y: 318, onScreen: true };
+    const helm = createFlightHelm(root, state, { worldToScreen: () => at, decisionRect: () => open ? deck : null });
+    const chip = root.querySelector('.sf-helm-offer');
+    Object.defineProperty(chip, 'offsetWidth', { value: 312 });
+    const place = () => {
+      helm.frame(1 / 30, 1280, 720);
+      assert.equal(chip.hidden, false);
+      assert.match(chip.querySelector('.sf-helm-offer__name').textContent, /Helios Station/);
+      return Number(/translate3d\((\d+)px/.exec(chip.style.transform)[1]);
+    };
+    assert.ok(place() + chip.offsetWidth < at.x);
+    at.x = 1800;
+    assert.ok(place() + chip.offsetWidth <= deck.left - 8, 'the edge arrow clears the whole reply stack');
+    open = false;
+    assert.ok(place() > deck.left, 'the edge is available again');
+    helm.destroy();
+  } finally {
+    dom.restore();
+  }
+});
+
 test('a chip clamped toward the top-left column steps right of the furniture, never over it', () => {
   // Minutes-15-40 evidence: the hold readout wraps to a second line and the market wire grows
   // under it, so the old drop-to-y-200 still printed the chip over the hold text. The column is

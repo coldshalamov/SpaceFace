@@ -827,6 +827,13 @@ export const barkDirector = {
       if (own.postCombatSilenceUntil > now + POST_COMBAT_SILENCE_S) own.postCombatSilenceUntil = 0;
       for (const sectorId of Object.keys(own.ambientBySector)) {
         const ambient = ambientRecord(own, sectorId);
+        if (ambient.lastAt > now) {
+          // The last turn at the mic belongs to the discarded timeline. Even a
+          // short rewind can leave its next hail inside the maximum gap.
+          ambient.lastAt = 0;
+          ambient.lastEntityId = null;
+          ambient.nextAt = 0;
+        }
         if (ambient.nextAt > now + AMBIENT_MAX_GAP_S) ambient.nextAt = 0;
         if (ambient.scanNextAt > now + SCAN_AMBIENT_GAP_S) ambient.scanNextAt = 0;
       }
@@ -3291,8 +3298,8 @@ export const barkDirector = {
     // The last speaker waits out a double gap before answering again — an open channel rotates
     // to a different hull instead of one ship greeting every lull.
     if (situation === 'patrol-greeting' && ambient.lastEntityId === (entity && entity.id)
-      && now - (Number(ambient.lastAt) || 0) < gap * 2) {
-      rememberSuppressed(own, entity, situation, now, (Number(ambient.lastAt) || 0) + gap * 2, 'speaker-rotation');
+      && now >= ambient.lastAt && now - ambient.lastAt < gap * 2) {
+      rememberSuppressed(own, entity, situation, now, ambient.lastAt + gap * 2, 'speaker-rotation');
       return true;
     }
     // The gate stamps on acceptance, not on the attempt — a refused say did not take the

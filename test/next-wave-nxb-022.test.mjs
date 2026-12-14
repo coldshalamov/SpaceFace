@@ -1,7 +1,6 @@
 // Extraction keeps every freed unit: accepted cargo, the same vein or a parked spill, or an
 // explicit played-out destruction. A full hold must not delete the bite or charge it twice.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -9,7 +8,7 @@ import {
   PICKUP_ACCEPTANCE_RETRY_S,
   pickupAcceptanceRetryBlocks,
 } from '../src/core/pickupAcceptance.js';
-import { addCargo, cargo as cargoBase, removeCargo } from '../src/systems/cargo.js';
+import { addCargo, cargo as cargoBase, removeCargo, slotFitFor } from '../src/systems/cargo.js';
 import {
   applyClearedTiles,
   applyVeinRemainders,
@@ -21,11 +20,7 @@ import { asteroidSites, makeSiteRecord } from '../src/systems/asteroidSites.js';
 import { fieldMemoryReadout } from '../src/systems/fieldDepletion.js';
 import { BEAM_VENT_BONUS_MAX, mining as miningBase } from '../src/systems/mining.js';
 import { miningYieldReportedAmount } from '../src/ui/floatingText.js';
-import {
-  DRILL_CARGO_FULL_BANNER,
-  drillCargoFullActivity,
-  drillCargoFullAnnouncement,
-} from '../src/ui/screens/drill.js';
+import { drillHoldBanner } from '../src/ui/asteroid/asteroidScreen.js';
 
 const SILICATE = COMMODITIES.find((row) => row.id === 'cmdty_silicate');
 const IRON = COMMODITIES.find((row) => row.id === 'cmdty_ore_iron');
@@ -580,20 +575,19 @@ test('a claimed rock keeps the unpaid vein and the pool after the body is gone',
   assert.equal(replay[vein.col][vein.row].yieldU, unpaid);
 });
 
-test('the drill screen says a full hold left the ore in the vein', () => {
-  const name = 'Silicate';
-  assert.match(DRILL_CARGO_FULL_BANNER, /still in that vein/);
-  assert.doesNotMatch(DRILL_CARGO_FULL_BANNER, /wast/i);
-  assert.match(drillCargoFullActivity(name), /still in the vein/);
-  assert.match(drillCargoFullAnnouncement(name), /still in that vein/);
-  assert.doesNotMatch(drillCargoFullActivity(name), /wast/i);
-  assert.doesNotMatch(drillCargoFullAnnouncement(name), /wast/i);
-  const src = readFileSync(new URL('../src/ui/screens/drill.js', import.meta.url), 'utf8');
-  assert.equal(src.includes('wastes ore'), false);
-  assert.equal(src.includes('ore wasted'), false);
-  assert.equal(src.includes('DRILL_CARGO_FULL_BANNER'), true);
-  assert.equal(src.includes('drillCargoFullActivity('), true);
-  assert.equal(src.includes('drillCargoFullAnnouncement('), true);
+test('the live drill refusal and the next hold refresh both explain where the ore stays', () => {
+  const { state, cargo, events } = drillHarness();
+  assert.equal(drill.begin(42), true);
+  armVein(standAboveVein(state).tile);
+  assert.equal(drillHoldBanner(cargo, state.drill), '');
+  const fit = slotFitFor(state, SILICATE.id);
+  assert.equal(addCargo(state, SILICATE.id, fit), fit);
+  bore(80, () => state.drill.remainderHold > 0);
+  const refusal = events.find(e => e.type === 'drill:cargoFull').payload;
+  const banner = drillHoldBanner(cargo, state.drill, refusal);
+  assert.match(banner, /Hold full.*ore stays in the vein.*offload/i);
+  assert.equal(drillHoldBanner(cargo, state.drill), banner);
+  drill.end();
 });
 
 test('a partial vent bonus reports a full hold once', () => {

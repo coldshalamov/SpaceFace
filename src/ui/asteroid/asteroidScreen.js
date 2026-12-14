@@ -608,6 +608,15 @@ export function siteDrawerModel({
   };
 }
 
+// A bore leaves the unpaid cut in place. A charge destroys its cell.
+export function drillHoldBanner(cargo, drill, refusal = null) {
+  if (refusal?.via === 'blast') return 'Hold full. Excess blasted ore lost.';
+  if (cargo?.capVolume > 0 && Number(cargo.usedVolume) >= cargo.capVolume) {
+    return 'Hold full. Ore stays in the vein. Leave to offload.';
+  }
+  return refusal || drill?.remainderHold > 0 ? 'No room. Ore stays in the vein.' : '';
+}
+
 export const asteroidScreen = {
   id: 'drill',
 
@@ -2829,13 +2838,15 @@ export const asteroidScreen = {
       if (toWork && renderer3d) renderer3d.setZoomRegister('work');
     }
 
-    // ---------- crest alert slot (one line, severity-colored) ----------
+    // ---------- crest alert slot (severity-colored) ----------
     let bannerKind = null;
+    let lastRefusal = null;
     function showBanner(kind, text, severity = 'warn') {
       if (bannerKind === kind && hudCache.alertText === text) return;
       bannerKind = kind;
       hudCache.alertText = text;
       alertEl.textContent = text;
+      alertEl.style.whiteSpace = kind === 'cargo' ? 'normal' : '';
       alertEl.className = `aw-alert live ${severity}`;
     }
     function clearBanner(kind) {
@@ -2889,9 +2900,10 @@ export const asteroidScreen = {
     unsubs.push(ctx.bus.on('drill:rockDepleted', (p) => {
       showBanner('depleted', 'Played out — no ore until it recovers', 'warn');
     }));
-    unsubs.push(ctx.bus.on('drill:cargoFull', () => {
+    unsubs.push(ctx.bus.on('drill:cargoFull', (p) => {
       if (renderer3d) renderer3d.notify('cargoFull');
-      showBanner('cargo', 'Hold full — leave to offload', 'bad');
+      lastRefusal = p;
+      showBanner('cargo', drillHoldBanner(state.player.cargo, state.drill, p), 'bad');
     }));
     unsubs.push(ctx.bus.on('drill:chargePlanted', (p) => {
       if (renderer3d) renderer3d.notify('chargePlanted', { col: p.col, row: p.row });
@@ -3086,8 +3098,9 @@ export const asteroidScreen = {
       const pct = cap > 0 ? Math.round((used / cap) * 100) : 0;
       const full = cap > 0 && used >= cap;
       setBar(hudEls.holdFill, 'hb', pct, full ? 'full' : (pct >= 75 ? 'hot' : ''));
-      if (full) showBanner('cargo', 'Hold full — leave to offload', 'bad');
-      else if (d.remainderHold > 0) showBanner('cargo', 'No room for this ore', 'bad');
+      if (!full) lastRefusal = null;
+      const holdBanner = drillHoldBanner(cargo, d, lastRefusal);
+      if (holdBanner) showBanner('cargo', holdBanner, 'bad');
       else clearBanner('cargo');
 
       if (d.gasGuard && d.field?.[d.gasGuard.col]?.[d.gasGuard.row]?.type === 'gas') {
@@ -3403,6 +3416,7 @@ export const asteroidScreen = {
         motionReduce: !!(state.settings && state.settings.video && state.settings.video.motionReduce),
       });
       bannerKind = null;
+      lastRefusal = null;
       entryFailure = null;
       alertEl.textContent = '';
       alertEl.className = 'aw-alert';

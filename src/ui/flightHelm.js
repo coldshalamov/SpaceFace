@@ -150,7 +150,7 @@ html[data-sf-mobile-flight="1"] .sf-helm-mode { bottom:auto; top:calc(70px + var
  * Mount the helm into the flight HUD root.
  * @param {HTMLElement} root  #hud
  * @param {object} state
- * @param {{ worldToScreen?: Function, dockInRange?: () => boolean, attention?: () => string }} hooks
+ * @param {{ worldToScreen?: Function, dockInRange?: () => boolean, attention?: () => string, decisionRect?: Function }} hooks
  */
 export function createFlightHelm(root, state, hooks = {}) {
   const doc = root.ownerDocument || document;
@@ -267,7 +267,12 @@ export function createFlightHelm(root, state, hooks = {}) {
     const at = project(scratchWorld, sOffer);
     if (!at) { hideOffer(); return; }
     setHidden(offer, false);
-    if (!offerW) { offerW = offer.offsetWidth || 200; offerH = offer.offsetHeight || 32; }
+    if (!offerW) {
+      // Reserve the bearing arrow even if the previous station was on screen.
+      clearAttr(arrow, 'hidden');
+      offerW = offer.offsetWidth || 200;
+      offerH = offer.offsetHeight || 32;
+    }
     // The safe field for a world prompt: below the top chips and objective strip, above the
     // instrument band (power bar, cluster, minimap), inset from both sides.
     const top = 96;
@@ -306,6 +311,16 @@ export function createFlightHelm(root, state, hooks = {}) {
     if (x < column && y < 320) {
       if (column + 8 + offerW <= right) x = column + 8;
       else y = Math.min(bottom - offerH, 320);
+    }
+    // Numbered replies own the right side of the glass. Use the HUD's cached
+    // bounds so following a moving berth never forces another layout read.
+    const deck = hooks.decisionRect?.();
+    if (deck && y < deck.bottom + 8 && y + offerH > deck.top - 8
+      && x < deck.right + 8 && x + offerW > deck.left - 8) {
+      const limit = Math.floor(deck.left - 8 - offerW);
+      const beside = onScreen ? Math.round(at.x - 34 - offerW) : limit;
+      const minX = y < 320 ? column + 8 : left;
+      x = Math.max(left, Math.min(limit, Math.max(minX, beside)));
     }
     setStyle(offer, 'transform', `translate3d(${x}px,${y}px,0)`);
     if (rot != null) {

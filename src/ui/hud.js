@@ -2498,6 +2498,7 @@ export function createHud(ctx, alerts) {
   const flightHelm = createFlightHelm(root, state, {
     worldToScreen: (w, o) => (helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen(w, o) : null),
     dockInRange: () => helmDockInRange,
+    decisionRect: decisionDeckBox,
     attention: () => root.getAttribute('data-hud-attention') || 'calm',
   });
   if (typeof window !== 'undefined' && window.addEventListener) {
@@ -4147,11 +4148,7 @@ export function createHud(ctx, alerts) {
     if (panelObstacles.rail && panelObstacles.rail !== panelObstacles.orrery) markClipRects.push(panelObstacles.rail);
     const utilRect = utilityRow && utilityRow.style.display !== 'none' ? cachedMarkClipBox(markClipCache.util, utilityRow) : null;
     if (utilRect) markClipRects.push(utilRect);
-    if (markClipCache.deckEl === undefined || (markClipCache.deckEl && !markClipCache.deckEl.isConnected)) {
-      markClipCache.deckEl = typeof document !== 'undefined' ? document.getElementById('sf-prompt-deck') : null;
-    }
-    const deckEl = markClipCache.deckEl;
-    const deckRect = deckEl && !deckEl.hidden ? cachedMarkClipBox(markClipCache.deck, deckEl) : null;
+    const deckRect = decisionDeckBox();
     if (deckRect) markClipRects.push(deckRect);
     const crunEl = roundPanelElement();
     const crunRect = crunEl && !crunEl.hidden && crunEl.style?.display !== 'none'
@@ -6424,13 +6421,7 @@ export function createHud(ctx, alerts) {
     consider('utility', utilityRow);
     // The stage seats decisions beside #hud. Observe swaps and wrapping on the same deck,
     // and publish the full stack (including the last numbered reply) to the edge solvers.
-    const deck = document.getElementById('sf-prompt-deck');
-    if (deck !== observedDecisionDeck) {
-      if (observedDecisionDeck) overlayLayoutObserver?.unobserve?.(observedDecisionDeck);
-      observedDecisionDeck = deck;
-      if (deck) overlayLayoutObserver?.observe(deck);
-    }
-    consider('decision', deck);
+    consider('decision', decisionDeckElement());
     consider('radar', rightDock, measured.right);
     consider('hud-rail', measured.railEl, measured.rail);
     consider('orrery', measured.orreryEl, measured.orrery);
@@ -6533,6 +6524,9 @@ export function createHud(ctx, alerts) {
   let touchOverlayObserver = null;
   if (typeof ResizeObserver === 'function') {
     overlayLayoutObserver = new ResizeObserver(entries => {
+      if (observedDecisionDeck && entries.some(entry => entry.target === observedDecisionDeck)) {
+        markClipCache.deck.el = null;
+      }
       if (entries.length && entries.every(entry => externalFlightCaptions.has(entry.target))) {
         invalidateTransientOverlayGeometry();
       } else invalidateAndPlaceHudOverlays();
@@ -7496,8 +7490,21 @@ export function createHud(ctx, alerts) {
     util: { el: null, at: -Infinity, box: null, asked: false },
     deck: { el: null, at: -Infinity, box: null, asked: false },
     crun: { el: null, at: -Infinity, box: null, asked: false },
-    deckEl: undefined,
   };
+  function decisionDeckElement() {
+    if (observedDecisionDeck?.isConnected) return observedDecisionDeck;
+    if (observedDecisionDeck) overlayLayoutObserver?.unobserve?.(observedDecisionDeck);
+    observedDecisionDeck = document.getElementById('sf-prompt-deck');
+    if (observedDecisionDeck) overlayLayoutObserver?.observe(observedDecisionDeck);
+    return observedDecisionDeck;
+  }
+  // Decisions can open before the next throttled text snapshot. Both marks and
+  // the helm need the whole reply stack from the first visible frame.
+  function decisionDeckBox() {
+    if (!observedDecisionDeck && !document.body?.classList?.contains('sf-flight-decision-open')) return null;
+    const deck = decisionDeckElement();
+    return deck && !deck.hidden ? cachedMarkClipBox(markClipCache.deck, deck) : null;
+  }
   function cachedMarkClipBox(slot, el) {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (slot.el !== el) { slot.el = el; slot.at = now; slot.asked = false; slot.box = plateBox(el); return slot.box; }

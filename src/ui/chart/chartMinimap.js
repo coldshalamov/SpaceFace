@@ -208,6 +208,7 @@ const COLOR_REF_RING = 'rgba(170, 212, 228, 0.14)';
 // src/render/selectionSigil.js — hostile red, friendly blue, cargo grey), so the colours a locked
 // contact wears in the world are named on the scope. This is not the tactical job palette:
 // CONTACT_JOB_PALETTE's eight job hues still carry enemy jobs on the scope itself.
+const LEGEND_MIN_WIDTH = 260;
 export const MINIMAP_SIGIL_LEGEND = Object.freeze([
   Object.freeze({ key: 'hostile', label: 'HOSTILE', color: '#ff2a3d' }),
   Object.freeze({ key: 'friendly', label: 'FRIENDLY', color: '#2eaaff' }),
@@ -1247,7 +1248,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // Sigil legend, one line at bottom-left opposite the range figure: three swatches naming the
     // lock colours the scope's own contacts are judged by. Only where the line fits beside the
     // range label; the small chart stays icons-and-rings only.
-    if (width >= 260) {
+    if (width >= LEGEND_MIN_WIDTH) {
       g.font = canvasFont(600, textPx, 'data');
       g.textAlign = 'left';
       g.textBaseline = 'bottom';
@@ -1517,6 +1518,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // North-up keeps bearing reading instantaneous in both Adventure and Swarm
     const rotation = 0;
+    // Keep the world projection centred. The legend owns the bottom strip of
+    // the glass, so clip there and pin bearings to that same visible rim.
+    const contactHeight = width >= LEGEND_MIN_WIDTH ? height - Math.ceil(textPx) - 12 : height;
     const scopeR = Math.min(width, height) * 0.43;
     const scale = scopeR / Math.max(100, range);
     // The phone's 96 px box draws every mark smaller so a fight still reads as separate ships;
@@ -1578,7 +1582,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     }
     ctx.clearRect(0, 0, width, height);
     ctx.save();
-    defineChamferPath(ctx, width, height, 1.5, cut);
+    defineChamferPath(ctx, width, contactHeight, 1.5, cut);
     ctx.clip();
     chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale, state });
     ctx.restore();
@@ -1591,7 +1595,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     }
 
     ctx.save();
-    defineChamferPath(ctx, width, height, 1.5, cut);
+    defineChamferPath(ctx, width, contactHeight, 1.5, cut);
     ctx.clip();
 
     if (roomCtx && Number.isFinite(roomScale) && roomScale > 0) {
@@ -1692,7 +1696,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         const mine = mines[i];
         if (!mine || !mine.pos || mine.alive === false) continue;
         const at = project(mine.pos.x, mine.pos.z);
-        if (!pointInsideChamfer(at.x, at.y, width, height, 6, cut)) continue;
+        if (!pointInsideChamfer(at.x, at.y, width, contactHeight, 6, cut)) continue;
         if (!drawnMines) drawnMines = [];
         drawnMines.push(at.x, at.y, clamp((mine.data?.triggerRadius || 55) * scale, 5, 22));
       }
@@ -1791,7 +1795,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       ctx.beginPath();
       for (let i = 0; i < ghosts.length; i += 1) {
         const at = project(ghosts[i].entity.pos.x, ghosts[i].entity.pos.z);
-        if (!pointInsideChamfer(at.x, at.y, width, height, 8, cut)) continue;
+        if (!pointInsideChamfer(at.x, at.y, width, contactHeight, 8, cut)) continue;
         ctx.moveTo(at.x + 2.8, at.y);
         ctx.arc(at.x, at.y, 2.8, 0, TAU);
       }
@@ -1815,7 +1819,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const color = mark.gate ? TACTICAL_MAP_PALETTE.gate : TACTICAL_MAP_PALETTE.station;
       const at = project(entity.pos.x, entity.pos.z);
       const distW = Math.sqrt(mark.distanceSq || 0);
-      if (pointInsideChamfer(at.x, at.y, width, height, 11, cut)) {
+      if (pointInsideChamfer(at.x, at.y, width, contactHeight, 11, cut)) {
         registerHoverable(entity, role, at.x, at.y, color, distW);
         if (!namedPort) namedPort = entity.data?.name || entity.name || (mark.gate ? 'Gate' : 'Station');
         if (entity.data?.services?.includes('trade')) market = true;
@@ -1833,7 +1837,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const course = courses[i];
       if (!course || !course.pos) continue;
       const at = project(course.pos.x, course.pos.z);
-      if (!pointInsideChamfer(at.x, at.y, width, height, 11, cut)) continue;
+      if (!pointInsideChamfer(at.x, at.y, width, contactHeight, 11, cut)) continue;
       pickedCourses.push(course);
       const fresh = sweepFreshness(at.x, at.y);
       ctx.save();
@@ -1864,7 +1868,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const entity = mark && mark.entity;
       if (!entity || !entity.pos || entity.alive === false || entity.type === 'mine') continue;
       const at = project(entity.pos.x, entity.pos.z);
-      if (!pointInsideChamfer(at.x, at.y, width, height, 10, cut)) continue;
+      if (!pointInsideChamfer(at.x, at.y, width, contactHeight, 10, cut)) continue;
       const selected = entity.id === targetId || mark.selected;
       const role = classifyContactRole(entity);
       // DEMO-SWARM-HUD-1 Item 5: Adventure ambient civilian traffic has no place in a Swarm arena;
@@ -1950,7 +1954,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const at = project(entity.pos.x, entity.pos.z);
       const distW = Math.sqrt(mark.distanceSq || 0);
       const selected = entity.id === targetId;
-      if (!pointInsideChamfer(at.x, at.y, width, height, 10, cut)) {
+      if (!pointInsideChamfer(at.x, at.y, width, contactHeight, 10, cut)) {
         rimHostileCandidates.push({ entity, at, distW, selected });
         continue;
       }
@@ -2007,7 +2011,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // Lead aim crosshair for selected target when ballistic intercept exists
     if (leadAimPos && targetId != null && !blind) {
       const lp = project(leadAimPos.x, leadAimPos.z);
-      if (pointInsideChamfer(lp.x, lp.y, width, height, 8, cut)) {
+      if (pointInsideChamfer(lp.x, lp.y, width, contactHeight, 8, cut)) {
         ctx.save();
         ctx.strokeStyle = COLOR_COURSE;
         ctx.globalAlpha = 0.85;
@@ -2040,7 +2044,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const ang = Math.atan2(dy, dx);
       if (usedInfraAngles.some((a) => Math.abs(Math.atan2(Math.sin(ang - a), Math.cos(ang - a))) < 0.22)) continue;
       usedInfraAngles.push(ang);
-      const rimPt = intersectChamferRim(cx, cy, dx, dy, width, height, 8, cut);
+      const rimPt = intersectChamferRim(cx, cy, dx, dy, width, contactHeight, 8, cut);
       const closeness = clamp(1 - Math.max(0, item.distW - range) / (range * 2.5), 0.35, 1.0);
       drawOffEdgeRimPin(ctx, rimPt, item.role, item.color, closeness, item.entity.id === targetId);
       registerHoverable(item.entity, item.role, rimPt.x, rimPt.y, item.color, item.distW);
@@ -2058,7 +2062,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const ang = Math.atan2(dy, dx);
       if (!item.selected && usedHostileAngles.some((a) => Math.abs(Math.atan2(Math.sin(ang - a), Math.cos(ang - a))) < 0.18)) continue;
       usedHostileAngles.push(ang);
-      const rimPt = intersectChamferRim(cx, cy, dx, dy, width, height, 7.5, cut);
+      const rimPt = intersectChamferRim(cx, cy, dx, dy, width, contactHeight, 7.5, cut);
       const closeness = clamp(1 - Math.max(0, item.distW - range) / (range * 2.5), 0.35, 1.0);
       const rimClassified = classifyContactRole(item.entity);
       const rimRole = rimClassified === 'civilian' ? 'skirmish' : rimClassified;
@@ -2077,11 +2081,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const dx = projT.x - cx;
       const dy = projT.y - cy;
       const distPx = Math.hypot(dx, dy);
-      const onChart = pointInsideChamfer(projT.x, projT.y, width, height, 13, cut);
+      const onChart = pointInsideChamfer(projT.x, projT.y, width, contactHeight, 13, cut);
       // The notch's tip points outward 7.5 px from its anchor; an inset of 14 keeps the whole notch
       // inside the frame with a clear gap to the bezel.
       const rimPt = distPx > 1e-3
-        ? intersectChamferRim(cx, cy, dx, dy, width, height, 14, cut)
+        ? intersectChamferRim(cx, cy, dx, dy, width, contactHeight, 14, cut)
         : { x: cx, y: 16, angle: -Math.PI / 2 };
 
       // Subtle dashed amber course corridor from ship to objective/rim
@@ -2145,8 +2149,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const bdy = bt.y - cy;
       const blen = Math.hypot(bdx, bdy);
       if (blen > 16) {
-        const end = pointInsideChamfer(bt.x, bt.y, width, height, 12, cut)
-          ? bt : intersectChamferRim(cx, cy, bdx, bdy, width, height, 12, cut);
+        const end = pointInsideChamfer(bt.x, bt.y, width, contactHeight, 12, cut)
+          ? bt : intersectChamferRim(cx, cy, bdx, bdy, width, contactHeight, 12, cut);
         ctx.save();
         // A dark underlay keeps the lane legible where it crosses a rock field.
         ctx.strokeStyle = 'rgba(4, 12, 18, 0.75)';
@@ -2176,7 +2180,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         continue;
       }
       const intensity = Math.pow(1 - age / HIT_FLASH_MS, 1.55) * hit.strength;
-      drawHitRimFlash(ctx, cx, cy, width, height, hit.angle, intensity, hit.layer, cut, reducedMotion || reduceFlash);
+      drawHitRimFlash(ctx, cx, cy, width, contactHeight, hit.angle, intensity, hit.layer, cut, reducedMotion || reduceFlash);
     }
 
     // 12b. An arriving group, named before contact: its jobs as glyphs along the top rim with the one
@@ -2225,8 +2229,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     occupiedRects.push(
       { x: cx - 15, y: cy - 15, w: 30, h: 30 },
       { x: width * 0.5 - 16, y: 2, w: 32, h: 24 },
-      { x: width - 78, y: height - 26, w: 72, h: 22 },
     );
+    if (contactHeight === height) occupiedRects.push({ x: width - 78, y: height - 26, w: 72, h: 22 });
     if (blind) occupiedRects.push({ x: 10, y: 6, w: 124, h: 20 });
     for (let i = 0; i < countRectN; i += 1) occupiedRects.push(countRects[i]);
 
@@ -2241,7 +2245,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const boxW = tw + padX * 2;
       // Prefer a slot that covers no contact; only if none exists, accept covering contacts (never
       // another label or the frame).
-      const solveOpts = { width, height, margin: 8, chamfer: cut, markRadius };
+      const solveOpts = { width, height: contactHeight, margin: 8, chamfer: cut, markRadius };
       labelObstacles.length = 0;
       for (let i = 0; i < occupiedRects.length; i += 1) labelObstacles.push(occupiedRects[i]);
       for (let i = 0; i < hoverTargets.length; i += 1) {
