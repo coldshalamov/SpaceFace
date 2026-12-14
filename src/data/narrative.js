@@ -6,10 +6,11 @@
 // tables and fires comms:popup / graffiti:show / hud:phase events at the right beats. The UI
 // overlays (src/ui/comms.js, graffiti, endgame choice) render whatever those events carry.
 //
-// This module is PURE DATA — no imports, no state mutation, no DOM. Systems/UI consume it.
+// This module is pure data with no system imports, state mutation or DOM access.
 //
 // DESIGN PRINCIPLE (from COMMS doc): "Most popups are not for the player. Some are. The ones that
 // are for the player are the ones that don't address them by name." Everything here honours that.
+import { COMMODITY_LEGALITY_BY_ID } from './commodities.js';
 
 // ── The Tessera — starting ship history ──────────────────────────────────────────────────────
 // The ghost ship. You just got out of a galactic prison colony. Your friend owed you a favor.
@@ -588,18 +589,15 @@ export const HELIOS_BAY7 = Object.freeze({
 // These read state defensively so the data tables above can reference them without importing systems.
 function hasContraband(s) {
   const items = (s.player && s.player.cargo && s.player.cargo.items) || {};
-  // contraband/restricted commodity ids begin with cmdty_ and are flagged in commodities data, but
-  // for the comms condition we use a conservative heuristic: any known contraband id present.
-  const CONTRABAND = ['cmdty_contraband', 'cmdty_stimulants', 'cmdty_exotics', 'cmdty_black_market_tech'];
-  return CONTRABAND.some((id) => items[id] > 0);
+  return Object.keys(items).some((id) => items[id] > 0 && COMMODITY_LEGALITY_BY_ID.get(id) === 'contraband');
 }
 function inHighSecurity(s) {
   const sec = currentSectorDef(s);
   return !!(sec && sec.security >= 0.6);
 }
 function sectorDwellS(s) {
-  return (s.world && s.world._sectorEnterSimTime != null)
-    ? Math.max(0, (s.simTime || 0) - s.world._sectorEnterSimTime) : 0;
+  const enteredAt = s.sectorSim?.sectors?.[s.world?.currentSectorId]?.lastEnterSimT;
+  return Number.isFinite(enteredAt) ? Math.max(0, (s.simTime || 0) - enteredAt) : 0;
 }
 function currentSectorDef(s) {
   const id = s.world && s.world.currentSectorId;
