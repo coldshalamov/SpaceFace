@@ -1781,6 +1781,26 @@ export function enqueueMissingMeshBuilds(entityList, meshes, queuedIds, queue, s
 }
 
 /**
+ * The opening's own staging enqueue. A new run reissues the numeric ids a finished opening's roots
+ * are still keyed by (Again rebuilds the same arena from id 1), and the plain enqueue skips every
+ * mounted id, so Again's whole cast waited unbuilt behind the loading screen. A root that belongs
+ * to another occupant leaves through the ordinary destroyed-mesh owner first; each opening then
+ * builds its own cast, and nothing a finished opening left mounted can block the next one.
+ */
+export function openingCastEnqueue(owner) {
+  return function* enqueueOpeningCast(entityList, meshes, queuedIds, queue) {
+    for (const entity of entityList) {
+      const root = entity && meshes.get(entity.id);
+      if (!root || presentationMeshMatchesEntity(entity, root, owner.state)) continue;
+      releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, entity.id, root);
+      owner._detachDestroyedEntityMesh(entity.id, root);
+      yield;
+    }
+    return yield* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue);
+  };
+}
+
+/**
  * Generator twin of enqueueMissingMeshBuilds — yields once per row inside each
  * walk and once per enqueue, so a cook/poll driver can spread the two list-wide
  * classify passes + two sorts across the slice clock instead of paying them
@@ -8103,7 +8123,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'compileObjectPipelines', 'prepareAuthoredGpuResidency', 'pendingAuthoredGpuResidency',
   'touchSubjectExactTarget', 'openingResourceContext',
   'beginOpeningLoadingAdmission', 'prepareRequiredOpeningShipMeshes', 'isRequiredOpeningEntity', 'trackOpeningLoadingWork', 'resolveAuthoredReadinessRoot',
-  'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
+  'describeOpeningCast', 'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
   'yieldToNextPresent', 'prepareOpeningFirstPicture',
   'captureOpeningSubmissionPlan', 'drainOpeningSubmissionPlan', 'captureOpeningPipelinePlan',
   'drainOpeningPipelinePlan', 'captureOpeningGpuResidencyPlan', 'drainOpeningGpuResidencyPlan',
@@ -11945,13 +11965,38 @@ export const render = {
       if (!keepSectorProofs) getLoadSession(this).picture.preparedLeaves = new WeakMap();
       const entities = cohort.entities();
       const ready = stageOpeningMeshes(this, entities, new Set(entities.map(e => e.id)),
-        enqueueMissingMeshBuildsSteps, () => {
+        openingCastEnqueue(this), () => {
           if (!active()) throw new Error('opening mesh preparation was superseded');
         }, yieldToBrowser).then(() => true);
+      this._openingCastStage = 'staging';
+      ready.then(() => { if (getLoadSession(this).opening.loadingAdmission === cohort) this._openingCastStage = 'staged'; },
+        (error) => { if (getLoadSession(this).opening.loadingAdmission === cohort) this._openingCastStage = `failed: ${error?.message || error}`; });
       getLoadSession(this).opening.loadingMeshesReady = observePipelineAdmission(ready);
       // Subject compiles/uploads overlap library loading. The post-visual readiness gate
       // starts the broad sector cook once its composition prerequisites have committed.
       return ready;
+    };
+    // A player bundle has no debug hook: a launch still staging after 25 s prints this beside its
+    // readiness verdict, so a stalled opening names which cast member lacks a root and why.
+    state.render.describeOpeningCast = () => {
+      const session = getLoadSession(this);
+      const cohort = session.opening.loadingAdmission;
+      const cast = (cohort ? cohort.entities() : []).filter(e => e?.type === 'ship').slice(0, 8).map((entity) => {
+        const root = this._meshes.get(entity.id);
+        const actor = representativeActorForId(state, entity.id);
+        return { id: entity.id, life: entity.occupantGeneration ?? null,
+          rootLife: root ? (root.userData?.presentationOccupantGeneration ?? 'unstamped') : null,
+          bound: !!root && entity.mesh === root, status: root?.userData?.authoredAssetState ?? null,
+          actor: actor ? (actor === entity ? 'self' : actor.mesh === root ? 'bound' : 'unbound') : null,
+          queued: this._meshBuildQueuedIds.has(entity.id), error: entity._meshBuildLastError || null };
+      });
+      return { stage: this._openingCastStage ?? null, keepGpu: session.keepGpu === true,
+        ownsPlayer: cohort ? cohort.owns(state.entities?.get(state.playerId)) : null,
+        actors: state.render.combatActors?.active === true,
+        builds: this._meshBuildQueue.length - this._meshBuildQueueHead,
+        reattach: !!this._residentReattachIter, reconcile: !!this._reconcileIter,
+        reconcileDirty: this._meshReconcileDirty === true,
+        faults: Object.keys(this._presentedFaults || {}), lanes: Object.keys(state.render.laneFaults || {}), cast };
     };
     state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
       const cohort = getLoadSession(this).opening.loadingAdmission;

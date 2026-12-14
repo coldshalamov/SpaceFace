@@ -1911,7 +1911,8 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, b
     readiness = authoredVisualReadiness(state);
     if (!heartbeatLogged && nowMs() - started > 25000) {
       heartbeatLogged = true;
-      console.warn('[SpaceFace] authored visuals still staging after 25s', readiness);
+      console.warn('[SpaceFace] authored visuals still staging after 25s', readiness,
+        state.render?.describeOpeningCast?.() ?? null);
       if (bus && typeof bus.emit === 'function') {
         bus.emit('game:loadingProgress', {
           id: 'authored-visuals',
