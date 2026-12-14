@@ -75,7 +75,8 @@ function berthReadiness(state, m) {
   const blocked = unsatisfiedRequiredConditions(m);
   if (blocked.length) return { ready: false, reason: blocked[0].pendingText || 'Required contract condition is not yet satisfied' };
   let p = (m && m.params) || {};
-  if (m.type === 'escort' || !p.cmdtyId) return { ready: true };
+  if (m.type === 'escort') return m._escorteeArrived === true ? { ready: true } : { ready: false, reason: 'Escort: wait for the convoy to dock' };
+  if (!p.cmdtyId) return { ready: true };
   const tracked = m.preloadedCargo === true && (Number(p.qty) > 0 || p.sealAccounted === true);
   // Docking accounts an old/uninitialized seal before checking delivery. Mirror that
   // normalization in a read-only view; stale remaining/delivered fields are not authority.
