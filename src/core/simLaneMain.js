@@ -1157,12 +1157,13 @@ export function createSimLaneRuntime({
       && live.occupantGeneration > generation;
   }
 
-  // Launch boundary, called once the new run's world is mirrored here (the newGameBoot reply).
-  // The worker adopts a new admission on its next commit, and that commit can still be of the
-  // finished world: Swarm Again's last arena frame carried the new run's admission with ids 1 and
-  // 340.. at their finished lives, the loading clock then held every newer commit, and the opening
-  // waited on those rows until the stall watch failed it. Retire a finished world's picture, accepted
-  // or still unread in the table, so the opening is judged as a launch from the title is.
+  // Opening boundary: the renderer calls this (combatActors.retireFinishedWorld) before it stages a
+  // new opening's cast, once that world is mirrored here. The worker adopts a new admission on its
+  // next commit, and that commit can still be of the finished world: Swarm Again's last arena frame
+  // carried the new run's admission with ids 1 and 340.. at their finished lives. Staged against it,
+  // the cast skipped every id the finished actors still held and the opening failed its required
+  // ships. Retire a finished world's picture, accepted or still unread in the table, so every opening
+  // is judged as a launch from the title is.
   function retireFinishedWorldCombatPicture() {
     if (laneClosed || !combatDrawEnabled) return false;
     let epoch = 0;
@@ -1666,6 +1667,7 @@ export function createSimLaneRuntime({
             removedAt: combatActorView.removedAt,
             coversStructuralHandback,
             noteFacadeAnglesChanged,
+            retireFinishedWorld: retireFinishedWorldCombatPicture,
           };
           state.render.combatActors = combatActors;
           combatBeams = {
@@ -3548,7 +3550,6 @@ export function createSimLaneRuntime({
     },
     getLifecycleGeneration: () => lifecycleGeneration,
     openCombatPictureSource,
-    retireFinishedWorldCombatPicture,
     getPendingCompletedTickCount: () => completedCount
       + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
     isClosed: () => laneClosed,

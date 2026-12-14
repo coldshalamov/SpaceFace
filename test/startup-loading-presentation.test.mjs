@@ -374,6 +374,7 @@ test('a mounted opening Swarm armory releases the veil without a world submissio
   const presenter = createLoadingPresenter({ document, bus, state });
   try {
     bus.emit('game:new', { crucibleLaunch: true });
+    bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
     bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     pump();
@@ -596,6 +597,7 @@ test('the exact Adventure opening paint receipt does not require a later rendere
     const state = { mode: 'loading', render: trackedRender({ renderer: { info }, worldSubmittedFrames: 0 }) };
     const presenter = createLoadingPresenter({ document, bus, state });
     bus.emit('game:new', { name: 'Pilot', shipId: 'kestrel' });
+    bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
     bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
@@ -607,6 +609,48 @@ test('the exact Adventure opening paint receipt does not require a later rendere
     }
     assert.equal(overlay.classList.contains('hidden'), true,
       'the opening paint receipt is enough even when the mode handoff baselined that same frame');
+    presenter.destroy();
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+});
+
+test('Again: the finished arena\'s flight edge, queued ahead of the launch\'s loading edge, keeps the veil up', () => {
+  const rafQueue = new Map();
+  let nextRaf = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
+  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  const pump = (n) => {
+    for (let i = 0; i < n; i++) {
+      const current = [...rafQueue.values()];
+      rafQueue.clear();
+      for (const fn of current) fn(i * 16.7);
+    }
+  };
+  try {
+    const bus = createBus();
+    const overlay = fakeElement();
+    const document = { getElementById: () => overlay, querySelector: () => null };
+    const info = { render: { frame: 10 } };
+    // The finished run is still on screen and still presenting frames.
+    const state = { mode: 'flight', render: trackedRender({ renderer: { info }, worldSubmittedFrames: 3 }) };
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 50;
+    const presenter = createLoadingPresenter({ document, bus, state });
+    bus.emit('run:ended', {});
+    bus.emit('game:new', { crucibleLaunch: true });
+    assert.equal(overlay.classList.contains('hidden'), false, 'Again covers the arena on the press');
+    // The Run over plate closes and resumes the finished arena: the worker echoes that flight edge
+    // before it echoes the launch's loading edge.
+    bus.emit('mode:changed', { mode: 'flight' });
+    info.render.frame += 4;
+    pump(PREROLL_SMOOTH_FRAMES + 4);
+    assert.equal(overlay.classList.contains('hidden'), false, 'the finished arena never shows through the launch veil');
+    state.mode = 'loading';
+    bus.emit('mode:changed', { mode: 'loading' });
+    assert.equal(overlay.classList.contains('hidden'), false);
     presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;

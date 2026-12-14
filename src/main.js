@@ -708,7 +708,6 @@ async function bootBody(handoff = null) {
           {
             loadingPresenter, preparedOpeningRoom,
             workerIsUsable: () => !!laneCommandSink() && !simLaneRuntime.runner.isClosed(),
-            retireFinishedWorldCombatPicture: simLaneRuntime.runner.retireFinishedWorldCombatPicture,
             onOpeningRoomFailure(readPreparedRoom) {
               retryPreparedOpeningRoom = () => {
                 retryPreparedOpeningRoom = null;
@@ -1279,7 +1278,7 @@ const SIM_WORKER_SLOW_TEXT = 'The simulation is taking too long to start. Restar
 
 // Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
-  loadingPresenter, preparedOpeningRoom, workerIsUsable, onOpeningRoomFailure, retireFinishedWorldCombatPicture,
+  loadingPresenter, preparedOpeningRoom, workerIsUsable, onOpeningRoomFailure,
 }) {
   // The dynamic authority's bring-up (Rapier WASM compile + world construction) is pure CPU
   // work with no dependency on authored assets or the GPU cook. Kicked at scenePrepared it
@@ -1341,9 +1340,6 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         writeBootMark('sf:boot:new-game-boot');
         if (!isCurrent()) return;
         requireLaunchPublication(state, transitionToken, bootResult);
-        // The new world is mirrored now. A combat picture of the finished run (Again's last arena
-        // frame, stamped with this launch's admission) must not stand in for its cast while loading.
-        retireFinishedWorldCombatPicture();
         // state.ui is main-owned — the boot's reset ran against the worker's
         // copy, so replay the same ui write here or the menu screens pinned on
         // screenStack would hold shouldFreezeFlightSubmit open forever.

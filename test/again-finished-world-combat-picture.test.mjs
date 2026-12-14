@@ -1,19 +1,29 @@
 // Swarm Again launches the next run while the worker still holds the finished arena. The worker
 // adopts the new admission on its next commit, so that commit portrays the finished world under the
-// new run's admission: ids 1 and 340.. at their finished lives. The loading clock then holds every
-// newer commit, and the opening waited on those rows until the stall watch failed it. This drives the
-// real worker publisher (wholeSimBrowserWorker.js), the real main lane (simLaneMain.js) and the
-// renderer's real readiness resolver (openingAuthoredRoot) through three Again launches; only the
-// mirrored structural cast (what the newGameBoot reply applies) and the renderer's root owner are
-// stand-ins.
+// new run's admission: ids 1 and 340.. at their finished lives. The opening is staged at
+// game:scenePrepared, before the boot reply resolves, so it met those rows: the finished actors still
+// held ids 1 and 340.., the cast enqueue skipped every mounted id, and the required-ship check failed
+// ("opening ship 342 has no bound mesh") on the second or third Again. This drives the real worker
+// publisher (wholeSimBrowserWorker.js), the real main lane (simLaneMain.js), the renderer's real
+// opening boundary and required-ship check (renderer.js source, as it ships) and the real
+// representative ledger through three Again launches; only the mirrored structural cast (what the
+// newGameBoot reply applies) and the renderer's per-root build/retire bodies are stand-ins.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
-import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
-import { openingAuthoredRoot } from '../src/render/renderer.js';
+import { syncRepresentativeCombatActors, representativeActorForId, structuralActorIsSuperseded }
+  from '../src/render/representativeCombatActors.js';
+import { openingAuthoredRoot, enqueueMissingMeshBuildsSteps } from '../src/render/renderer.js';
+import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
+import { createOpeningLoadingAdmission, admitRequiredOpeningShipMeshes } from '../src/render/pipelineReadiness.js';
+import { isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
+import { resolveWorldPresentationEntity as resolveStructuralPresentationEntity } from '../src/world/presentationSources.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { defaultShipAppearance } from '../src/core/shipAppearance.js';
@@ -68,101 +78,184 @@ function arena(firstLife) {
   return { state, journal, cast: [player, ...wasps] };
 }
 
-test('Again judges each new cast as a first launch does, not by the finished arena\'s combat rows', async t => {
+// The renderer's opening owner as it ships: the source of beginOpeningLoadingAdmission and
+// prepareRequiredOpeningShipMeshes, bound to a root owner whose build and retire bodies stand in for
+// the GPU work (they keep the same id/life bookkeeping the real ones keep).
+function openingOwner(state) {
+  const scene = new THREE.Scene();
+  const builtLives = [];
+  const root = (entity) => {
+    const mesh = new THREE.Group();
+    mesh.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()));
+    Object.assign(mesh.userData, { authoredAssetState: 'authored', presentationEntityId: entity.id,
+      presentationEntityType: entity.type, presentationOccupantGeneration: entity.occupantGeneration });
+    return mesh;
+  };
+  const owner = { state, scene, _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
+    _meshBuildQueueHead: 0, _sessionLiveSectorCookedId: 'swarm_foundry', _presentationWorld: null,
+    _frameMembrane: { toLocal(pos, out) { out.x = pos.x; out.z = pos.z; return out; } },
+    mount(entity, mesh) {
+      const old = this._meshes.get(entity.id);
+      if (old && old !== mesh) scene.remove(old);
+      this._meshes.set(entity.id, mesh);
+      scene.add(mesh);
+      entity.mesh = mesh;
+      entity.view = { root: mesh };
+    },
+    // The build drain over the opening's own queue: a mounted id is already served.
+    *_drainMeshBuildQueueSteps(budget, { openingQueue }) {
+      assert.equal(budget, Infinity);
+      for (const id of openingQueue) {
+        const entity = resolveWorldPresentationEntity(state, id);
+        if (!entity || entity.alive === false || this._meshes.get(id)) continue;
+        this.mount(entity, root(entity));
+        builtLives.push([id, entity.occupantGeneration]);
+        yield;
+      }
+    },
+    _ensureRepresentativeActor(actor) {
+      const mounted = this._meshes.get(actor.id);
+      if (mounted?.userData.presentationOccupantGeneration === actor.occupantGeneration) {
+        actor.mesh = mounted;
+        mounted.userData.combatActorEpoch = state.render.combatActors.epoch;
+        return;
+      }
+      const mesh = root(actor);
+      mesh.userData.combatActorEpoch = state.render.combatActors.epoch;
+      this.mount(actor, mesh);
+    },
+    // A finished life's root leaves its id; the reborn occupant queues its own build.
+    _retireRepresentativeActor(actor) {
+      const mesh = this._meshes.get(actor.id);
+      if (mesh?.userData.presentationOccupantGeneration === actor.occupantGeneration) {
+        scene.remove(mesh);
+        this._meshes.delete(actor.id);
+      }
+      const replacement = resolveStructuralPresentationEntity(state, actor.id);
+      if (replacement && !this._meshes.get(actor.id) && !this._meshBuildQueuedIds.has(actor.id)) {
+        this._meshBuildQueuedIds.add(actor.id);
+        this._meshBuildQueue.push(actor.id);
+      }
+    },
+    _handBackRepresentativeActor(actor) { this._retireRepresentativeActor(actor); },
+  };
+  const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const resolverStart = source.indexOf('function resolveWorldPresentationEntity(state, id) {');
+  const resolverEnd = source.indexOf('\n}', resolverStart) + 2; // the file mixes CRLF and LF
+  const start = source.indexOf('state.render.beginOpeningLoadingAdmission = () => {');
+  const end = source.lastIndexOf('\n', source.indexOf('openingCohort = createOpeningAdmissionCohort();', start));
+  assert.ok(resolverStart > 0 && start > resolverEnd && end > start, 'the real opening owner exists');
+  let resolveWorldPresentationEntity;
+  new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ', 'rendererGenerationIsActive',
+    'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission', 'stageOpeningMeshes',
+    'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser', 'entityVisualCullRadius',
+    'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene',
+    'syncRepresentativeCombatActors', 'getLoadSession', 'representativeActorForId', 'structuralActorIsSuperseded',
+    'resolveStructuralPresentationEntity', 'admitRequiredOpeningShipMeshes', 'renderer', 'requestAuthoredUpgrade',
+    'publishPreparedAuthoredBoundary', 'exportResolver',
+    `${source.slice(resolverStart, resolverEnd)}\nexportResolver(resolveWorldPresentationEntity);\n${source.slice(start, end)}`)
+    .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
+      () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
+      createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
+      () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, () => {}, scene,
+      syncRepresentativeCombatActors, getLoadSession, representativeActorForId, structuralActorIsSuperseded,
+      resolveStructuralPresentationEntity, admitRequiredOpeningShipMeshes, null, async () => {}, () => {},
+      (fn) => { resolveWorldPresentationEntity = fn; });
+  return { owner, builtLives };
+}
+
+test('three Agains in a row: each opening stages its own cast, never the finished arena\'s rows', async t => {
   const worker = await workerFixture(t);
   const posts = [];
   let receive;
   const view = { entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, mode: 'flight',
     render: {}, meta: { seed: 1 }, input: {}, ui: { screenStack: [] }, run: { kind: 'survival' },
-    tick: 0, simTime: 0, accumulator: 0, timeScale: 1, world: {} };
+    tick: 0, simTime: 0, accumulator: 0, timeScale: 1, contextRestoreSeq: 0, playerId: 1,
+    world: { currentSectorId: 'swarm_foundry', enterSerial: 0 },
+    camera: { zoom: 144, liveZoom: 528, fov: 50, aspect: 1.88, tilt: 60 } };
   const lane = createSimLaneRuntime({ state: view, registry: {}, bus: createBus(), clockMode: 'worker-local',
     flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
     channelFactory: () => ({ post: m => posts.push(m), onMessage(h) { receive = h; }, terminate() {} }),
   });
   t.after(() => lane.close());
   receive({ kind: 'ready', seq: posts[0].seq, ...worker.connect(posts[0].renderTable, msg => receive(msg)) });
-  const draw = () => lane.runner.prepareWithoutAdvance();
   const actors = () => view.render.combatActors;
-
-  // The renderer's root owner: it records what the live ledger asks of it.
-  const ensured = [];
-  const retired = [];
-  const owner = { state: view, _meshes: new Map(), _presentationWorld: null,
-    _ensureRepresentativeActor(actor) { ensured.push(actor); },
-    _retireRepresentativeActor(actor) { retired.push(actor); },
-    _handBackRepresentativeActor(actor) { retired.push(actor); } };
-  // What the newGameBoot reply leaves on main: the new run's structural cast, each with its own root.
-  const mirror = (world) => {
+  const { owner, builtLives } = openingOwner(view);
+  // One presented frame: the lane projects its picture, the renderer syncs the representative ledger.
+  const frame = () => { lane.runner.prepareWithoutAdvance(); syncRepresentativeCombatActors(view, owner); };
+  // What the newGameBoot reply leaves on main: the new run's structural cast, no roots yet.
+  const mirror = (world, serial) => {
     view.entities.clear();
     for (const entity of world.cast) {
       view.entities.set(entity.id, { id: entity.id, type: 'ship', alive: true, isPlayer: entity.isPlayer === true,
-        occupantGeneration: entity.occupantGeneration, data: entity.data, mesh: { userData: { authoredAssetState: 'authored' } } });
+        occupantGeneration: entity.occupantGeneration, data: entity.data, pos: { ...entity.pos } });
     }
-    return [...view.entities.values()];
+    view.entityList = [...view.entities.values()];
+    view.world = { currentSectorId: 'swarm_foundry', enterSerial: serial };
+    return view.entityList;
   };
 
   let finished = arena(1);
-  mirror(finished);
+  mirror(finished, 0);
   worker.publish(finished.state, finished.journal);
-  draw();
+  frame();
   assert.equal(actors().active, true, 'the first run draws from its combat picture');
-  syncRepresentativeCombatActors(view, owner);
+  for (const id of [1, 340, 341, 342]) {
+    assert.equal(owner._meshes.get(id)?.userData.presentationOccupantGeneration, view.entities.get(id).occupantGeneration,
+      `the finished run's actor ${id} holds its id with a root`);
+  }
 
   for (const [cycle, firstLife] of [[1, 403], [2, 805], [3, 1207]]) {
-    // Again: Launch takes a new admission; main retires the run's picture at once.
+    // Again: Launch takes a new admission and the veil goes up.
     view.render.admissionRunGeneration = cycle;
-    draw();
-    assert.equal(actors().active, false);
+    view.mode = 'loading';
     // The worker adopts the admission on its next commit, still of the finished arena.
     worker.admit({ admissionGeneration: cycle });
     finished.state.tick++;
     worker.publish(finished.state, finished.journal);
-    // Cycle 1 accepts that commit before the new world lands; the later cycles still hold it unread.
+    // Cycle 1 presents that commit before the new world lands; the later cycles still hold it unread.
     if (cycle === 1) {
-      draw();
+      frame();
       assert.equal(actors().active, true, 'the finished arena\'s commit passes as the new run\'s picture');
-      assert.equal(actors().entities.get(1).occupantGeneration, 1);
-      syncRepresentativeCombatActors(view, owner);
+      assert.equal(actors().entities.get(342).occupantGeneration, 4);
     }
     const next = arena(firstLife);
-    const cast = mirror(next);
-    if (cycle === 1) {
-      for (const entity of cast) {
-        assert.equal(openingAuthoredRoot(owner, entity), null,
-          `without the handover ${entity.id} reads 'missing': the stall the release smoke hit`);
-      }
+    const cast = mirror(next, cycle);
+
+    // game:scenePrepared: the opening boundary stages the cast before the boot reply resolves.
+    builtLives.length = 0;
+    await view.render.beginOpeningLoadingAdmission();
+    assert.equal(actors().active, false, `cycle ${cycle}: no finished picture stands in for the cast`);
+    assert.deepEqual(builtLives.map(([id]) => id).sort((a, b) => a - b), [1, 340, 341, 342],
+      `cycle ${cycle}: the opening builds every cast member, none skipped as already mounted`);
+    for (const [id, life] of builtLives) {
+      assert.equal(life, view.entities.get(id).occupantGeneration, `cycle ${cycle}: ${id} built at its new life`);
     }
 
-    // Launch boundary (main.js, after requireLaunchPublication).
-    retired.length = 0;
-    assert.equal(lane.runner.retireFinishedWorldCombatPicture(), true, `cycle ${cycle} retires the finished arena`);
-    draw();
-    assert.equal(actors().active, false, `cycle ${cycle}: no combat picture while the new cast loads`);
-    syncRepresentativeCombatActors(view, owner);
-    if (cycle === 1) {
-      assert.deepEqual(retired.map(a => [a.id, a.occupantGeneration]), [[1, 1], [340, 2], [341, 3], [342, 4]],
-        'the live ledger retires every finished-life root, so the new occupants build their own');
-    }
-    for (const entity of cast) {
-      assert.equal(openingAuthoredRoot(owner, entity), entity.mesh,
-        `cycle ${cycle}: ${entity.id} resolves its own structural root`);
-    }
-
-    // The finished arena commits once more before the worker builds the new world: still refused.
+    // Loading frames run, and the finished arena commits once more: still refused.
     finished.state.tick++;
     worker.publish(finished.state, finished.journal);
-    draw();
+    frame();
     assert.equal(actors().active, false);
+    // The readiness gate's required-ship check passes on the cast's own roots.
+    await view.render.prepareRequiredOpeningShipMeshes({ isActive: () => true });
+    for (const entity of cast) {
+      assert.equal(openingAuthoredRoot(owner, entity), entity.mesh, `cycle ${cycle}: ${entity.id} resolves its own root`);
+    }
 
     // The new world's first commit lands above what was retired, and the fight draws again.
+    view.mode = 'flight';
     worker.publish(next.state, next.journal);
-    draw();
+    frame();
     assert.equal(actors().active, true, `cycle ${cycle}: the new run's first commit is accepted`);
     assert.equal(actors().entities.get(1).occupantGeneration, firstLife);
-    assert.equal(actors().entities.get(340).occupantGeneration, firstLife + 1);
-    assert.equal(lane.runner.retireFinishedWorldCombatPicture(), false, 'a picture of the current world is kept');
+    assert.equal(actors().entities.get(342).occupantGeneration, firstLife + 3);
+    assert.equal(actors().retireFinishedWorld(), false, 'a picture of the current world is kept');
     assert.equal(actors().active, true);
-    syncRepresentativeCombatActors(view, owner);
+    for (const id of [1, 340, 341, 342]) {
+      assert.equal(owner._meshes.get(id)?.userData.presentationOccupantGeneration, firstLife + (id === 1 ? 0 : id - 339),
+        `cycle ${cycle}: ${id} draws its new life`);
+    }
     finished = next;
   }
 });

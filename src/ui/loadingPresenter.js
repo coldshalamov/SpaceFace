@@ -381,6 +381,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // smooth-frame check but with a shorter run and cap. A run that ended and was not left (no
   // exit to the menu) makes the next Crucible launch an Again.
   let endedRunWaiting = false, againLaunch = false;
+  // Mode edges arrive in command order. A flight edge ahead of a pressed launch's loading edge is
+  // the world being left (Again's plate resumes the finished arena as it closes): it must not lift
+  // the launch veil onto that arena.
+  let launchLoadingEdge = true;
   // LAUNCH-4: renderer program census when this launch's veil rose (see createRevealAdmission).
   let veilProgramBaseline = null;
   const clearResidentLift = (render) => {
@@ -1508,11 +1512,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     bus.on('mode:changed', ({ mode } = {}) => {
       if (state?.mode != null && state.mode !== mode) return;
       if (mode === 'loading') {
+        launchLoadingEdge = true;
         if (openingArmoryReview?.mounted) return;
         clearStartupFailure();
         show(activeStage || launchStage(), 'mode-changed');
       }
       else if (mode === 'flight') {
+        if (newGamePending && !launchLoadingEdge) return;
         newGamePending = false;
         if (startupFailure && state?.mode === 'flight') clearStartupFailure();
         if (!startupFailure) { activeStage = null; hideAfterFirstFlightFrame(); }
@@ -1575,6 +1581,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       againLaunch = endedRunWaiting && !!(opts && opts.crucibleLaunch);
       endedRunWaiting = false;
       newGamePending = true;
+      launchLoadingEdge = false;
       beginNewGame(opts && typeof opts === 'object' ? opts : {});
       // HITCH-HUNT-3: the picture is up on the press, in the same task as the click, not ~0.8 s
       // later when the worker's mirrored mode comes back. See launchStage().

@@ -51,6 +51,7 @@ const { values } = parseArgs({ args, options: {
   'again-pad-trace': { type: 'boolean' },
   'again-cycles': { type: 'string' },
   'again-fly-s': { type: 'string' },
+  'swarm-menu-cycles': { type: 'string' },
   'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
   'input-latency-rate': { type: 'string' },
@@ -72,6 +73,7 @@ if (values.help) {
   console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
   console.log('  On a player bundle (no source) each cycle retires from the pause, presses Again and checks the HUD speed rises under W.');
   console.log('  Add --again-pad-trace to record the exact opening seal and packaged shop-pad admission phases.');
+  console.log('  --route-only --swarm-menu-cycles=3 retires each run, goes to the Menu, opens the Swarm door and launches round 1 again.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
@@ -95,6 +97,7 @@ const againPadTrace = values['again-pad-trace'] === true;
 if (againPadTrace && !swarmAgainOnly) throw new Error('--again-pad-trace requires --swarm-again-only');
 const againCycles = Number(values['again-cycles'] ?? 1);
 const againFlySeconds = Math.max(0, Number(values['again-fly-s'] ?? 0) || 0);
+const menuCycles = values['swarm-menu-cycles'] === undefined ? 0 : Number(values['swarm-menu-cycles']);
 const swarmArena = values['swarm-arena'];
 if (swarmArena !== undefined && !['lagrange_crucible', 'cryo_drift'].includes(swarmArena)) {
   throw new Error('Use --swarm-arena=lagrange_crucible or --swarm-arena=cryo_drift');
@@ -160,6 +163,10 @@ if (swarmAgainOnly && (!routeOnly || swarmLaunchOnly || swarmArena || flightCade
   throw new Error('--swarm-again-only requires --route-only with no other Swarm capture route');
 }
 if (againPadTrace && !sourceRoot) throw new Error('--again-pad-trace requires a source checkout');
+if (values['swarm-menu-cycles'] !== undefined && (!routeOnly || swarmAgainOnly || swarmLaunchOnly || swarmArena || flightCadence
+    || adventureOnly || inputLatencyRate !== null || !Number.isInteger(menuCycles) || menuCycles < 1 || menuCycles > 10)) {
+  throw new Error('--swarm-menu-cycles must be an integer from 1 to 10 with --route-only and no other Swarm route');
+}
 if (values['again-cycles'] !== undefined && (!swarmAgainOnly || !Number.isInteger(againCycles) || againCycles < 1 || againCycles > 10)) {
   throw new Error('--again-cycles must be an integer from 1 to 10 with --route-only --swarm-again-only');
 }
@@ -185,6 +192,7 @@ const rootLabel = path.basename(webRoot).replace(/[^\w-]/g, '-') || 'root';
 const label = values.label ?? (swarmArena ? `${rootLabel}-${swarmArena}${swarmLaunchOnly ? '-launch' : ''}`
   : swarmLaunchOnly ? `${rootLabel}-swarm-launch`
   : swarmAgainOnly ? `${rootLabel}-swarm-again`
+  : menuCycles ? `${rootLabel}-swarm-menu`
   : matureSwarmCadence ? `${rootLabel}-swarm-cadence-120`
   : useElectron ? `${rootLabel}-electron` : rootLabel);
 if (!/^[\w-]+$/.test(label)) throw new Error('Use letters, digits, underscores or hyphens for --label');
@@ -234,7 +242,7 @@ async function checkAdventureDoor() {
   await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
   await captureScreen('07-adventure-pause.png');
 }
-const probeBudgetMs = routeOnly ? 295000 + (againCycles - 1) * 200000 : 600000;
+const probeBudgetMs = routeOnly ? 295000 + (againCycles - 1 + menuCycles) * 200000 : 600000;
 const T = (ms) => {
   const left = Math.floor(probeBudgetMs - (performance.now() - startedAt));
   if (left <= 0) throw new Error('Play route exceeded its time budget');
@@ -338,7 +346,10 @@ async function captureScreen(name) {
 function readFlightState() {
   // The HUD publishes the ship's speed as #hud[data-speed] (the speed dial left the deck on 12-13);
   // a build from before that still carries the dial's meter.
-  const published = document.querySelector('#hud')?.getAttribute('data-speed');
+  const hudRoot = document.querySelector('#hud');
+  const published = hudRoot?.getAttribute('data-speed');
+  // The slow pass writes the nose bearing beside the speed: both frozen means the HUD reads a dead player.
+  const nose = hudRoot?.getAttribute('data-nose') ?? null;
   const reading = published ?? document.querySelector('#hud [role="meter"][aria-label="Speed"]')?.getAttribute('aria-valuenow');
   const speed = reading == null || reading === '' ? null : Number(reading);
   const state = window.SF?.state;
@@ -357,7 +368,7 @@ function readFlightState() {
     if (entity !== player && entity.alive
       && (entity.type === 'ship' || entity.type === 'asteroid' || entity.type === 'station')) bodies++;
   }
-  return { speed, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
+  return { speed, nose, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
     neighbours: neighbours.sort((a, b) => a.gap - b.gap).slice(0, 6),
     incident: state?.player?.heatLastIncident ?? null,
     arenaId: state?.run?.arenaId ?? null, round: state?.run?.wave ?? null,
@@ -450,7 +461,8 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
     const deadline = waitingSince + T(180000);
     const waitForDoor = (mark) => page.waitForFunction(waitForPlayerBuildFlightDom, mark,
       { timeout: Math.max(1, deadline - performance.now()) }).then(consumePageConditionValue);
-    let observation = await waitForDoor(door === 'SWARM' ? { allowArmory: true, mark: domReadyMark } : domReadyMark);
+    let observation = await waitForDoor(door === 'SWARM' || door === 'SWARM_MENU'
+      ? { allowArmory: true, mark: domReadyMark } : domReadyMark);
     if (observation?.openingArmory) {
       const draft = page.locator('#screens [data-screen="crucibleDraft"][aria-modal="true"]');
       const launch = draft.getByRole('button', { name: /^Launch round 1\b/ });
@@ -661,11 +673,20 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   const first = await flightPicture(beforeFrame);
   await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
   await page.keyboard.down('KeyW');
+  const pressedAtMs = await page.evaluate(() => performance.now()).catch(() => null);
   let after;
   let second;
   try {
     await page.waitForTimeout(T(1600));
     after = await page.evaluate(readFlightState);
+    // A player bundle reads the HUD's 10 Hz speed. On a loaded host the sim worker can sit silent for
+    // a second or two, so one sample at 1.6 s judged a flying ship dead: keep W held and read again
+    // until the speed rises, within a bound. A HUD or ship that never moves still fails.
+    for (const giveUpAt = performance.now() + T(8000); !sourceRoot && !(after.speed > before.speed)
+      && performance.now() < giveUpAt;) {
+      await page.waitForTimeout(250);
+      after = await page.evaluate(readFlightState);
+    }
     if (door === 'ADVENTURE' && openingEvidence[door]) {
       openingEvidence[door].firstBurn = { simTime: after.time, player: after.player, neighbours: after.neighbours };
     }
@@ -691,7 +712,8 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
   } else {
     record(`${door}_THRUST`, Number.isFinite(before.speed) && Number.isFinite(after.speed) && after.speed > before.speed,
-      `HUD speed ${before.speed} → ${after.speed}`);
+      `HUD speed ${before.speed} → ${after.speed} ${Number.isFinite(pressedAtMs)
+        ? `${Math.round(after.wallAtMs - pressedAtMs)} ms into W` : ''}, nose ${before.nose} → ${after.nose}`);
   }
   // A kill can deal a hand between the screenshot and Escape. Wait on both
   // visible outcomes so the probe still exercises an actual pause after taking it.
@@ -1086,6 +1108,26 @@ async function runPlayerAgainCycles(beforeLaunch) {
   }
 }
 
+// The hangar route beside Again: retire to the Run over plate, take Menu, open the Swarm door and
+// launch round 1. It tears the run down through the title, so it is the reference Again must match.
+async function runPlayerMenuCycles(beforeLaunch) {
+  await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeLaunch);
+  for (let cycle = 1; cycle <= menuCycles; cycle++) {
+    stage = `Swarm retire (menu cycle ${cycle})`;
+    await retireSwarm();
+    record('SWARM_RUN_OVER', true, `menu cycle ${cycle}: retiring the run reaches the Run over plate`);
+    stage = `Swarm from the menu (cycle ${cycle})`;
+    await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
+    await pressTitleAction(page, 'swarm', { timeout: T(30000) });
+    const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
+    await launchButton.waitFor({ state: 'visible', timeout: T(30000) });
+    const beforeMenuLaunch = await observeBeforeLaunch();
+    await launchButton.click({ timeout: T(30000) });
+    const n = String(cycle).padStart(2, '0');
+    await checkFlight('SWARM_MENU', `04e-menu-${n}-a.png`, `04f-menu-${n}-b.png`, beforeMenuLaunch);
+  }
+}
+
 async function runSwarmAgainCycles() {
   const gpuWork = await withPlaywrightDeadline(T(2000), () => new Error('Again WebGL counters did not respond'),
     () => page.evaluate(installAgainWebGlCounters))
@@ -1468,6 +1510,8 @@ try {
     } else if (swarmLaunchOnly) {
       if (coldLaunch) await checkSwarmColdLaunch(launchSwarm, beforeSwarmLaunch, captureSwarmReveal);
       else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
+    } else if (menuCycles) {
+      await runPlayerMenuCycles(beforeSwarmLaunch);
     } else if (swarmAgainOnly && !sourceRoot) {
       await runPlayerAgainCycles(beforeSwarmLaunch);
     } else if (swarmAgainOnly) {
@@ -1566,7 +1610,7 @@ function writeReport(ok) {
     swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
     ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),
     doorTimes,
-    scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
+    scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : menuCycles ? 'swarm-menu' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
     consoleErrors, consoleWarnings, pageErrors, failedRequests, httpErrors, serverLog,
   }, null, 2) + '\n');
@@ -1576,6 +1620,6 @@ const failed = results.filter((r) => !r.pass);
 writeReport(failed.length === 0);
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
   : adventureOnly ? 'Adventure route check passed' : inputLatencyRate !== null ? 'Swarm input latency capture completed'
-    : swarmAgainOnly ? 'Swarm Again control check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
+    : swarmAgainOnly ? 'Swarm Again control check passed' : menuCycles ? 'Swarm Menu relaunch check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
     : matureSwarmCadence ? 'Swarm cadence capture completed' : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);

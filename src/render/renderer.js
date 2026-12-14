@@ -11906,9 +11906,12 @@ export const render = {
       if (state.mode === 'loading') resumeAuthoredUpgradeQueueForLoadingHulls(scene);
       const existing = getLoadSession(this).opening.loadingAdmission;
       if (existing?.owns(state.entities?.get(state.playerId))) return getLoadSession(this).opening.loadingMeshesReady;
-      // Stage the cast against the combat-actor view as it stands now. When Launch retired a finished
-      // arena's picture (Again), its rows' roots still hold the reissued ids until the next frame's
-      // sync, and the enqueue below skips every mounted id; retire them first so the cast builds.
+      // The opening boundary: nothing the finished world registered may stand in for this cast.
+      // Again reissues ids 1 and 340.. at new lives, and the worker's last arena commit can carry this
+      // launch's admission, so the finished actors still hold those ids here (this runs at
+      // scenePrepared, before the boot reply resolves). Retire that picture, then retire its actors'
+      // roots, before the enqueue below skips every mounted id and the cast loads rootless.
+      state.render.combatActors?.retireFinishedWorld?.();
       syncRepresentativeCombatActors(state, this);
       const world = state.world;
       const renderState = state.render;
