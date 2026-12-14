@@ -30,6 +30,7 @@ import {
   HUNTER_LADDER_PACKAGE_TIMER_S,
   HUNTER_LADDER_PURSUIT_CONTACT_TICKS,
   HUNTER_LADDER_PURSUIT_RANGE_SQ,
+  HUNTER_LADDER_SKILL_PROOF,
   createHunterLadderDefinition,
   validateHunterLadderDefinition,
 } from './hunterLadderDefs.js';
@@ -326,6 +327,11 @@ export function createHunterLadderFsm(opts = {}) {
       this._listen(EV.COMBAT_OUTCOME, (p) => this._onCombatOutcome(p));
       this._listen(EV.DOCK_DOCKED, (p) => this._onDocked(p));
       this._listen(EV.MISSION_ACCEPTED, (p) => this._onMissionAccepted(p));
+      this._listen('mission:completed', (p) => {
+        if (p?.type === 'bounty_hunt') {
+          this.ladders?.noteSkillProof?.(HUNTER_LADDER_SKILL_PROOF.BOUNTY_HUNT_COMPLETE, 1);
+        }
+      });
       this._listen(EV.SHIP_PURCHASED, (p) => {
         if (p && p.defId === HUNTER_ROLE_HULL_DEF_ID) this._syncRoleHullCapstone();
       });

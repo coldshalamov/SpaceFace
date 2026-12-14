@@ -29,6 +29,7 @@ import {
   HAULER_LADDER_CAREER_ID,
   HAULER_LADDER_DEF,
   HAULER_ROLE_HULL_DEF_ID,
+  HAULER_SKILL_PROOF_KEY,
   HAULER_LADDER_STORY_PREFIX,
   HAULER_STEP_PARAMS,
   buildHaulerLadderMissionOffer,
@@ -607,6 +608,7 @@ export function createHaulerLadderSystem(opts = {}) {
     },
 
     _onMissionCompleted(p) {
+      if (p?.type === 'cargo_delivery') this.ladders?.noteSkillProof?.(HAULER_SKILL_PROOF_KEY, 1);
       const own = leafOf(this.state);
       const stepId = activeStepId(own);
       if (!stepId) return;
