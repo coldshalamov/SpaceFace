@@ -409,14 +409,29 @@ export function createSaveBlobStore({ indexedDB } = {}) {
     };
   }
 
-  async function deleteBlob(key) {
-    if (classifySaveBlobKey(key) === null) return { ok: false, reason: 'bad_store_key' };
+  async function deleteBlobs(keys, allAdventure = false) {
+    if (!Array.isArray(keys) || keys.some(key => !classifySaveBlobKey(key))) return { ok: false, reason: 'bad_store_key' };
     const db = await openDb();
     const tx = db.transaction([BLOB_STORE, RECEIPT_STORE], 'readwrite');
-    tx.objectStore(BLOB_STORE).delete(key);
-    tx.objectStore(RECEIPT_STORE).delete(key);
-    await transactionToPromise(tx);
-    return { ok: true, key, deleted: true };
+    const done = transactionToPromise(tx);
+    const receipts = tx.objectStore(RECEIPT_STORE);
+    const blobs = tx.objectStore(BLOB_STORE);
+    const doomed = new Set(keys);
+    if (allAdventure) {
+      for (const row of await requestToPromise(receipts.getAll())) {
+        if (classifySaveBlobKey(row?.key)) doomed.add(row.key);
+      }
+    }
+    for (const key of doomed) {
+      blobs.delete(key);
+      receipts.delete(key);
+    }
+    await done;
+    return { ok: true, deleted: true };
+  }
+
+  async function deleteBlob(key) {
+    return { ...await deleteBlobs([key]), key };
   }
 
   async function listReceipts() {
@@ -435,6 +450,7 @@ export function createSaveBlobStore({ indexedDB } = {}) {
     put: putBlob,
     get: getBlob,
     delete: deleteBlob,
+    deleteBlobs,
     list: listReceipts,
     ...createGenerationOperations(openDb, isSaveSlotId, SAVE_BLOB_MAX_BYTES),
   };

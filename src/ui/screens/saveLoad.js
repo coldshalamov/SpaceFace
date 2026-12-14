@@ -23,6 +23,8 @@ import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { pluralWord } from '../numberFormat.js';
 import { SAVE_IMPORT_MAX_BYTES, saveImportByteLength, selectLatestOccupiedSlot } from '../../save/saveSystem.js';
 import { removeSaveBlobKey } from '../../save/saveBlobStore.js';
+import { earlierSaveLine, isUnavailableAdventure } from '../../save/saveSlotIdentity.js';
+import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
@@ -294,6 +296,7 @@ function normalize(idx) {
 }
 
 function slotLabel(id) {
+  if (id === 'm2-seamless-world') return 'Legacy world';
   if (id === 'quick' || id === 'autosave' || id === 'auto') return id[0].toUpperCase() + id.slice(1);
   return 'Slot ' + id;
 }
@@ -369,8 +372,15 @@ export function saveCountLine(slots, now = Date.now()) {
   return count + (n === 1 ? ' save' : ' saves') + (flown ? ' · last flown ' + flown : '');
 }
 
+function unavailableLine(meta) {
+  if (meta.reason === 'mixed_history') return 'Check this flight before loading. Earlier autosave unavailable.';
+  return meta.reason === 'swarm_run' ? "Swarm run, can't be continued in Adventure" : "Older version, can't be continued";
+}
+
 export function slotSummaryLines(meta) {
   if (!isOccupied(meta)) return { context: 'Empty slot', detail: 'No save data yet' };
+  if (isUnavailableAdventure(meta)) return { context: 'Saved game', detail: unavailableLine(meta) };
+  if (meta.integrity === 'recovery') return { context: earlierSaveLine(meta, shipLabel), detail: fmtSavedAt(meta) };
   if (meta.reason === 'newer_version') return { context: 'Saved game', detail: 'This save is from a newer version of SpaceFace' };
   const context = [
     meta && meta.sectorName,
@@ -414,6 +424,10 @@ export function slotConfirmSummary(meta) {
  * slot, the same summary, and the same warning. Never let a second caller write its own wording.
  */
 export function loadConfirmBody(id, meta) {
+  if (meta?.reason === 'mixed_history') {
+    const flight = [meta.sectorName, meta.shipName && shipLabel(meta.shipName), fmtPlaytime(meta.playtimeS)].filter(Boolean).join(' · ');
+    return 'The earlier autosave could not be verified. This flight may be from a different run. Load ' + flight + '? Unsaved progress will be lost.';
+  }
   return 'Loading will replace your current game with ' + slotLabel(id) + ': ' + slotConfirmSummary(meta) + '. Unsaved progress is lost.';
 }
 
@@ -504,6 +518,8 @@ export function slotModeLabel(meta) {
  */
 export function slotRowSubLine(meta, noteText) {
   if (!isOccupied(meta)) return 'Empty slot';
+  if (isUnavailableAdventure(meta)) return unavailableLine(meta);
+  if (meta.integrity === 'recovery') return earlierSaveLine(meta, shipLabel);
   if (meta.reason === 'newer_version') return 'This save is from a newer version of SpaceFace';
   const played = fmtPlaytime(meta && meta.playtimeS).replace(/ /g, '\u00A0');
   const headRound = meta && meta.summary && Number.isInteger(meta.summary.round) ? meta.summary.round
@@ -561,6 +577,12 @@ export function shouldOfferNewGameShortcut(meta, saveAllowed) {
  *  never answer a verb the slot does not offer. */
 function stageActions(meta, occupied, saveAllowed) {
   const items = [];
+  if (isUnavailableAdventure(meta)) {
+    if (meta.reason === 'mixed_history') items.push({ action: 'load', label: 'Load', primary: true });
+    if (!saveAllowed) items.push({ action: 'newGame', label: 'New game', primary: !items.length });
+    items.push({ action: 'delete', label: 'Delete', danger: true });
+    return items;
+  }
   if (occupied) {
     if (meta.reason !== 'newer_version') items.push({ action: 'load', label: 'Load', primary: true });
     if (saveAllowed && meta.reason !== 'newer_version') items.push({ action: 'save', label: 'Save here' });
@@ -1433,11 +1455,9 @@ export const saveLoadScreen = {
     const ids = ['quick'];
     if (slots.autosave || slots.auto) ids.push(slots.autosave ? 'autosave' : 'auto');
     for (let i = 1; i <= SLOT_COUNT - 1; i++) ids.push(String(i));
-    // Include only standard player-facing extras from the index. Anything else in the store
-    // (dev harness worlds like "m2-seamless-world", import scratch slots) is internal: it has
-    // no save/load actions of its own and rendered as an incomplete row, so it is filtered.
+    // Old installs shipped a named world. Keep it reachable alongside numbered slots.
     Object.keys(slots).forEach((k) => {
-      if (!ids.includes(k) && /^(quick|autosave|auto|\d+)$/.test(k)) ids.push(k);
+      if (!ids.includes(k) && /^(quick|autosave|auto|m2-seamless-world|\d+)$/.test(k)) ids.push(k);
     });
     if (!refs.selected || !ids.includes(refs.selected)) {
       refs.selected = (ctx.state.save && ctx.state.save.currentSlot && ids.includes(ctx.state.save.currentSlot))
@@ -1623,16 +1643,18 @@ export const saveLoadScreen = {
     const occupied = isOccupied(meta);
     this._renderFailurePlate(ctx, id, meta);
     const saveAllowed = refs.saveAllowed;
-    const saved = occupied ? readSlotSaveData(ctx, id) : null;
+    // The primary blob belongs to the rejected run, not to the earlier ship.
+    const saved = occupied && !isUnavailableAdventure(meta) && meta.integrity !== 'recovery'
+      ? readSlotSaveData(ctx, id) : null;
     // A memo miss defers the whole fill — the blob materializes lazily inside the
     // settle task (or the spec arm's worker parse fills it first).
     if (saved && !saved.data && !saved.attempted) scheduleSlotDataFill(ctx, id);
     const saveData = saved && saved.data;
     const currentSlot = ctx && ctx.state && ctx.state.save && ctx.state.save.currentSlot;
-    const portrait = occupied
+    const portrait = occupied && !isUnavailableAdventure(meta)
       ? buildSavePortrait({
         data: saveData,
-        state: (!saveData && currentSlot === id) ? ctx.state : null,
+        state: (!saveData && currentSlot === id && meta.integrity !== 'recovery') ? ctx.state : null,
         meta,
         shipName: shipDisplayName(ctx, slotShipId(meta, saveData && saveData.player)),
       })
@@ -1647,7 +1669,7 @@ export const saveLoadScreen = {
     // file; on an empty slot at the title, none (the page stands beside the unlit save mark).
     const livePlayer = ctx && ctx.state && ctx.state.player;
     // ORRERY: an empty slot shows its empty berth (the strip's scrub passes through the open ones too)
-    const defId = occupied
+    const defId = isUnavailableAdventure(meta) ? null : occupied
       ? (portrait && portrait.hull && portrait.hull.id) || slotShipId(meta, saveData && saveData.player)
       : (saveAllowed && !refs.orr ? slotShipId(null, livePlayer) : null);
     const liveShip = !occupied && saveAllowed ? activeOwnedShip(livePlayer) : null;
@@ -1685,7 +1707,8 @@ export const saveLoadScreen = {
 
     const emptyCopy = occupied ? null : emptySlotDetailCopy(saveAllowed);
     paintEntityLine(refs.shipName, occupied && defId ? 'hull:' + defId : null,
-      occupied ? ((portrait && portrait.hull.line) || shipDisplayName(ctx, defId)) : emptyCopy.heading);
+      isUnavailableAdventure(meta) ? slotLabel(id)
+        : occupied ? ((portrait && portrait.hull.line) || shipDisplayName(ctx, defId)) : emptyCopy.heading);
     // The hull name is a consistent Tab stop in both directions: paintEntityLine strips the
     // stop when the painted slot has no hull link, which made the stop appear and vanish as
     // the rows took focus. The link role/class still come only from a real entity ref.
@@ -1708,7 +1731,8 @@ export const saveLoadScreen = {
     } else if (refs.portrait.parentNode) {
       refs.portrait.remove();
     }
-    const objective = occupied ? slotObjectiveSummary(meta) : '';
+    const objective = isUnavailableAdventure(meta) ? unavailableLine(meta)
+      : occupied ? earlierSaveLine(meta, shipLabel) || slotObjectiveSummary(meta) : '';
     refs.objective.textContent = occupied
       ? (objective || 'Saved game')
       : emptyCopy.sentence;
@@ -1996,7 +2020,15 @@ export const saveLoadScreen = {
   },
 
   async _act(ctx, action, id, meta, occupied) {
-    if (action === 'newGame') { nav(ctx, 'pushScreen', 'newGame'); return; }
+    if (isUnavailableAdventure(meta) && (action === 'save' || (action === 'load' && meta.reason !== 'mixed_history'))) return;
+    if (action === 'newGame') {
+      if (Object.values(refs.slots).some(isOccupied) && !await confirm({
+        title: 'Start a new game?', body: 'The next autosave will replace your current autosave. Manual saves stay on disk.',
+        confirmLabel: 'New game', cancelLabel: 'Back',
+      })) return;
+      nav(ctx, 'pushScreen', 'newGame');
+      return;
+    }
     if (action === 'load') {
       const ok = await confirm({
         title: 'Load this save?',
@@ -2009,7 +2041,7 @@ export const saveLoadScreen = {
       // The loading shell is about to cover the stage: stop the hull now; mount() frees its context.
       refs.markLoadRequested();
       if (this.hull) this.hull.deactivate();
-      ctx.bus.emit('game:load', { slot: id });
+      ctx.bus.emit('game:load', meta?.reason === 'mixed_history' ? { slot: id, confirmedSavedAt: meta.savedAt } : { slot: id });
       return;
     }
     if (action === 'save') {
@@ -2069,8 +2101,9 @@ export const saveLoadScreen = {
   async _deleteSlotNow(ctx, id) {
       const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
       let deleted = false;
-      if (sys && typeof sys.deleteSlot === 'function') { try { sys.deleteSlot(id); deleted = true; } catch (e) {} }
-      if (!deleted) {
+      if (sys && typeof sys.deleteSlot === 'function') {
+        try { deleted = (await sys.deleteSlot(id)) !== false; } catch (e) {}
+      } else {
         // Bare-storage fallback: removing only the primary leaves the recovery copy and the index
         // row behind, and the deleted slot resurrects on the next render/Continue scan.
         try {
@@ -2079,6 +2112,7 @@ export const saveLoadScreen = {
             // store's copy from resurrecting a slot deleted on this bare path.
             removeSaveBlobKey(localStorage, LS_PREFIX + id);
             removeSaveBlobKey(localStorage, RECOVERY_PREFIX + id);
+            if (id === 'auto') removeSaveBlobKey(localStorage, STORAGE_KEYS.olderAutosaveKey);
             const idxRaw = localStorage.getItem(LS_PREFIX + 'index');
             if (idxRaw) {
               const idx = JSON.parse(idxRaw);

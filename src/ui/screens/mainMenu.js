@@ -12,7 +12,7 @@ import { requestCodexTab } from '../codexRequests.js';
 import { coreText } from '../localizedCoreCopy.js';
 import { canQuit, requestQuit } from '../quitGame.js';
 import { el, words, settle, stamp, reducedMotion, cue, bindFocusLadder } from '../kit/index.js';
-import { isSaveSlotId, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
+import { earlierSaveLine, isSaveSlotId, isUnavailableAdventure, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { isPhoneLayout } from '../phoneLayout.js';
@@ -470,6 +470,7 @@ function refreshSwarmBestBadge(button) {
  *  what is in the save, from its header summary when the writer stamped one. */
 function continueDoorLine(meta) {
   if (!meta) return '';
+  if (meta.integrity === 'recovery') return earlierSaveLine(meta, shipDisplayName);
   const parts = [];
   if (meta.shipName) parts.push(shipDisplayName(meta.shipName));
   if (meta.sectorName) parts.push(meta.sectorName);
@@ -1019,10 +1020,10 @@ export const mainMenuScreen = {
       case 'newGame': {
         // TITLE-01: with a save on disk the door is Continue and New Game is its secondary key; starting over
         // asks first, so a fumbled press cannot walk a returning player away from their run.
-        if (this._latestSave) {
+        if (this._latestSave || this._hasUnavailableSave) {
           this._confirm({
             title: 'Start a new game?',
-            body: 'Your latest save stays on disk until you save over it. Continue picks it up instead.',
+            body: 'Start fresh with a new ship and empty hold. The next autosave will replace your current autosave. Manual saves stay on disk.',
             confirmLabel: 'New game',
             cancelLabel: 'Back',
           }).then((ok) => { if (ok) pushWhenReady(ctx, 'newGame', 'New game'); });
@@ -1163,7 +1164,8 @@ export const mainMenuScreen = {
     const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
     const syncPending = !!(sys && typeof sys.isSharedStoreSyncPending === 'function' && sys.isSharedStoreSyncPending());
     const slots = readSaveIndex(ctx);
-    const scannedLatest = latestSave(slots);
+    this._hasUnavailableSave = Object.values(slots).some(isUnavailableAdventure);
+    const scannedLatest = latestSave(slots) || this._hasUnavailableSave;
     const latest = latestContinueSave(slots);
     // Continue reads this cache instead of re-scanning localStorage on the click frame —
     // save:store-synced/save:completed re-render refreshes it, same horizon the summary shows.

@@ -102,6 +102,13 @@ pad's dual-rumble actuator; `settings.accessibility.haptics` is `off`, `low` or 
 the two shells see one set of saves. Gamepad and touch settings live in the profile
 (`settings.controls.gamepad`, `settings.accessibility.haptics`), not in a save slot.
 
+Swarm keeps its records separately. Adventure rejects Swarm runs at write and restore.
+Continue prefers a verified earlier copy when a slot is unusable. An old Round 1 label by
+itself can belong to Adventure. If its history conflicts and no earlier world verifies,
+Load offers the current flight with a warning. Delete clears the slot and its backups.
+Settings → Gameplay → Erase all Adventure saves requires a hold and keeps settings,
+achievements and Swarm progress.
+
 ## 3. Rules and numbers in force
 
 - Ports: `PLAYER_PORT` 41788, `DEV_PORT` 8123, `START_TIMEOUT_MS` 120000 (`launch.mjs`).

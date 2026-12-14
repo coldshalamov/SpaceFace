@@ -2451,6 +2451,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       ['saveDelete', (args) => {
         const s = registry.get('save');
         if (!s || typeof s.deleteSlot !== 'function') return { ok: false, reason: 'save-system-unavailable' };
+        if (args?.allAdventure === true) return { ok: true, result: s.eraseAdventureSaves() };
         return { ok: true, result: s.deleteSlot((args && args.slot) || undefined) };
       }],
       // cargo:jettison is a main-side UI emit whose handler used to call

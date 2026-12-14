@@ -154,7 +154,8 @@ export function createLaneSystemFacade(ctx) {
           delete: (slot) => laneRpc('saveDelete', { slot: slot === undefined ? null : slot }),
           // saveLoad.js's delete path — the delete must reach the worker's save
           // system (staged store + index), not just main's localStorage.
-          deleteSlot: (slot) => laneRpc('saveDelete', { slot: slot === undefined ? null : slot }),
+          deleteSlot: (slot) => laneRpc('saveDelete', { slot }).then(ack => ack?.result?.result === true),
+          eraseAdventureSaves: () => laneRpc('saveDelete', { allAdventure: true }).then(ack => ack?.result?.result === true),
           // File import: the File lives main-side (DOM), the envelope load is
           // sim-owned. Reads the file here, then routes through saveImport.
           importFile: (file, cb, slot) => {

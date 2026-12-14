@@ -881,6 +881,22 @@ export const settingsScreen = {
   // The seam the focused test replaces; the shipped route is the kit confirm.
   _confirmReset(opts) { return confirm(opts); },
 
+  async _eraseAdventureSaves(ctx) {
+    const ok = await this._confirmReset({
+      title: 'Erase all Adventure saves?',
+      body: 'Permanently delete every Adventure save and its backups. Settings, achievements and Swarm progress stay. This cannot be undone.',
+      confirmLabel: 'Erase all', cancelLabel: 'Keep saves', danger: true, holdToConfirm: true,
+    });
+    if (!ok) return;
+    const save = ctx.registry?.get?.('save');
+    let erased = false;
+    try { erased = await save?.eraseAdventureSaves?.(); } catch { /* report below */ }
+    ctx.bus.emit('toast', {
+      text: erased ? 'Adventure saves erased' : 'Could not erase all Adventure saves. Try again.',
+      kind: erased ? 'info' : 'warn', ttl: 4,
+    });
+  },
+
   _askBindingReset(which) {
     return this._confirmReset({
       title: `Reset ${which}?`, body: `This replaces your custom ${which} with the defaults.`,
@@ -1207,6 +1223,8 @@ export const settingsScreen = {
       rowToggle('Velocity vectoring assist', () => g.velocityVectoring !== false, (v) => this._set(ctx, 'gameplay', 'velocityVectoring', v));
       build.note('Turn your drift toward the nose while thrusting. Off leaves momentum unassisted.');
       rowSelect('Autosave', () => String(g.autosaveIntervalS), [['0', 'Off'], ['60', '60s'], ['120', '120s'], ['300', '300s']], (v) => this._set(ctx, 'gameplay', 'autosaveIntervalS', parseInt(v, 10)));
+      build.word('Erase all Adventure saves', () => this._eraseAdventureSaves(ctx),
+        'Deletes Adventure saves and backups. Keeps settings, achievements and Swarm progress.');
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
       // Damage numbers are on by default; floatingText suppresses on `=== false`.
       rowToggle('Damage numbers', () => g.damageNumbers !== false, (v) => this._set(ctx, 'gameplay', 'damageNumbers', v));

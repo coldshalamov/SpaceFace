@@ -1,5 +1,6 @@
 import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
+import { adventureSaveIssue } from './saveSlotIdentity.js';
 import { isSafeSlotThumbnail } from './slotStill.js';
 import { createSaveBlobStore } from './saveBlobStore.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
@@ -186,6 +187,8 @@ export function validateSaveJson(raw, currentVersion) {
   if (envelope.checksum && fnv1a(JSON.stringify(envelope.data)) !== envelope.checksum) {
     return { ok: false, reason: 'checksum' };
   }
+  const reason = adventureSaveIssue(envelope);
+  if (reason) return { ok: false, reason };
   const player = envelope.data.entities && envelope.data.entities.player;
   if (!player || typeof player !== 'object') return { ok: false, reason: 'no_player' };
   if (player.type && player.type !== 'ship') return { ok: false, reason: 'invalid_player' };
@@ -244,6 +247,8 @@ export function restorePrepareSaveJson(raw, currentVersion) {
   if (envelope.checksum && fnv1a(JSON.stringify(envelope.data)) !== envelope.checksum) {
     return { ok: false, reason: 'checksum' };
   }
+  const reason = adventureSaveIssue(envelope);
+  if (reason) return { ok: false, reason };
   const player = envelope.data.entities && envelope.data.entities.player;
   if (!player || typeof player !== 'object') return { ok: false, reason: 'no_player' };
   if (player.type && player.type !== 'ship') return { ok: false, reason: 'invalid_player' };
@@ -666,7 +671,10 @@ function handleSaveWorkerRequestCore(request, { asyncFinal } = {}) {
           () => done({ type: 'blob', ok: false, key: payload.key, reason: 'store_get_failed' }));
     }
     if (request.type === 'store_delete') {
-      return store.delete(payload.key)
+      const deletion = Array.isArray(payload.keys)
+        ? store.deleteBlobs(payload.keys, payload.allAdventure === true)
+        : store.delete(payload.key);
+      return deletion
         .then((r) => done({ type: 'stored_delete', key: payload.key, deleted: !!r.ok }),
           () => done({ type: 'error', reason: 'store_delete_failed' }));
     }
@@ -720,6 +728,8 @@ export function cardEnvFromEnvelope(env) {
   }
   return {
     fmt: env.fmt,
+    slot: env.slot,
+    summary: env.summary,
     version: env.version,
     savedAt: env.savedAt,
     playtimeS: env.playtimeS,

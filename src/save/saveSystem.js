@@ -16,6 +16,10 @@ import {
 import { cinderglassJobFlagsForSave } from '../features/cinderglassJob/physical.js';
 import { normalizeSurveyMemory } from '../data/surveyCartography.js';
 import {
+  adventureSaveIssue,
+  campaignCards,
+  conflictingAutosave,
+  isUnavailableAdventure,
   buildSlotSummary,
   compareOccupiedSlotNewestFirst,
   isUnsafePlainKey,
@@ -25,6 +29,7 @@ import {
   slotMetaBeats,
   slotMetaScore,
 } from './saveSlotIdentity.js';
+import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
 import { PLANET_SITE } from '../data/planets.js';
@@ -404,6 +409,8 @@ export const save = {
     this.registry = ctx.registry;
     this._ephemeralRacing = false;     // lifetime-owned, never serialized into a campaign
     this._temporaryCampaignState = null;
+    this._erasedPlayer = null;
+    this._loggedTemporarySave = false;
     this._retainTemporaryCampaignState();
     this._restoring = false;           // guards autosave re-entrancy during load / boot enterSector
     this._pendingRunTransition = null; // latest load/new-game request queued by restore event re-entry
@@ -495,13 +502,13 @@ export const save = {
       if (laneCommandSink && laneCommandSink()) return false;
       const load = () => (p && p.restoreBackup) === true
         ? this.restoreBackup((p && p.slot) || 'quick')
-        : this.load((p && p.slot) || 'latest');
+        : this.load((p && p.slot) || 'latest', { confirmedSavedAt: p?.confirmedSavedAt });
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
       // The painted defer path swallows a promise (nextPaint().then(restore).catch), so the
       // worker-pool restore lane can take it; the immediate fallback keeps the sync contract.
       const loadDeferred = () => (p && p.restoreBackup) === true
         ? this.restoreBackup((p && p.slot) || 'quick')
-        : this.load((p && p.slot) || 'latest', { preferAsync: true });
+        : this.load((p && p.slot) || 'latest', { preferAsync: true, confirmedSavedAt: p?.confirmedSavedAt });
       if (typeof defer === 'function' && defer(loadDeferred) === true) return;
       load();
     });
@@ -640,6 +647,7 @@ export const save = {
       this._publishSharedStoreStatus();
     });
     bus.on('save:loaded', () => {
+      this._erasedPlayer = null;
       this._epochOpenedByNew = false;
       this._ephemeralRacing = false;
       this.state.physicsVenueSession = false;
@@ -837,7 +845,7 @@ export const save = {
     return stamped.gen;
   },
 
-  _removeBlobKey(key) {
+  _removeBlobKey(key, batch = null) {
     if (classifySaveBlobKey(key) === null) {
       localStorage.removeItem(key);
       return 0;
@@ -852,7 +860,8 @@ export const save = {
       this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
     }
     this._dropBlobCache(key);
-    this._scheduleBlobDelete(key);
+    if (batch) batch.push(key);
+    else this._scheduleBlobDelete(key);
     return stamped?.gen ?? 0;
   },
 
@@ -1413,7 +1422,7 @@ export const save = {
       const profileRaw = typeof keys[PROFILE_SETTINGS_KEY] === 'string' ? keys[PROFILE_SETTINGS_KEY] : null;
       // A third envelope must not make an otherwise valid primary-and-rollback PUT exceed
       // the store's request limit or keep the primary waiting for an optional history write.
-      const historyPatch = Object.hasOwn(keys, OLDER_AUTOSAVE_KEY) ? { [OLDER_AUTOSAVE_KEY]: keys[OLDER_AUTOSAVE_KEY] } : null;
+      const historyPatch = typeof keys[OLDER_AUTOSAVE_KEY] === 'string' ? { [OLDER_AUTOSAVE_KEY]: keys[OLDER_AUTOSAVE_KEY] } : null;
       if (historyPatch) delete keys[OLDER_AUTOSAVE_KEY];
       const storeWrite = pushSharedPlayerStore(keys, { keepalive: true, serialize: profileRaw !== null, expectedPrimary });
       if (historyPatch) pushSharedPlayerStore(historyPatch, { serialize: true }).catch(() => {});
@@ -1488,7 +1497,7 @@ export const save = {
     const activePaced = this._activePacedSave?.promise;
     if (activePaced && !(await activePaced)) return { ok: false, reason: 'pending-save-failed' };
     const state = this.state;
-    const eligible = state && (state.mode === 'flight' || state.mode === 'paused') && !this._campaignSaveSuppressed()
+    const eligible = state && (state.mode === 'flight' || state.mode === 'paused') && !this._campaignAutosaveSuppressed()
       && !this._restoring && !this._playerDead
       && state.jump?.state !== 'CHARGING' && state.jump?.state !== 'JUMPING';
     if (eligible && !(await this.requestExitAutosave({ paced: true }))) return { ok: false, reason: 'exit-save-failed' };
@@ -1509,6 +1518,12 @@ export const save = {
   update(dt, state) {
     const st = state || this.state;
     if (!st || this._restoring || st.mode !== 'flight') return;
+    // Only the immediate trip from Pause to the title/desktop is suppressed.
+    if (this._erasedPlayer) {
+      this._erasedPlayer = null;
+      this._lastAutosavePlaytime = st.meta?.playtimeS || 0;
+      this._lastUnloadHomePlaytimeS = this._lastAutosavePlaytime;
+    }
     if (isCatchupPresentationSkip(st) || shouldSerializeDuringPresent()) return;
     const intervalS = (st.settings?.gameplay && st.settings.gameplay.autosaveIntervalS) || 0;
     if (intervalS > 0 && st.meta && (st.meta.playtimeS - this._lastAutosavePlaytime) >= intervalS) {
@@ -2250,7 +2265,7 @@ export const save = {
     if (!raw) return null;
     const verdict = await this._prepareEnvelopeMetaAsync(raw);
     if (verdict?.ok) return slotCardFromEnvelopeData(AUTOSAVE_SLOT, verdict.cardEnv || this._prepareEnvelopeMeta(raw), null);
-    if (!isGzippedSaveText(raw)) return null;
+    if (isUnavailableAdventure(verdict) || !isGzippedSaveText(raw)) return null;
     const prepared = await this._prepareEnvelopeStringAsync(raw);
     return prepared.ok ? slotCardFromEnvelopeData(AUTOSAVE_SLOT, prepared.env, null) : null;
   },
@@ -2732,6 +2747,9 @@ export const save = {
   },
 
   _writeSlot(slot, envelope, options = {}) {
+    if (this._campaignSaveSuppressed() || adventureSaveIssue(envelope)) {
+      return { ok: false, reason: 'temporary_session', bytes: 0, stringifyMs: 0, storageMs: 0, indexMs: 0 };
+    }
     if (typeof localStorage === 'undefined') {
       return { ok: false, reason: 'no_storage', bytes: 0, stringifyMs: 0, storageMs: 0, indexMs: 0 };
     }
@@ -3105,6 +3123,7 @@ export const save = {
   _publishSaveResult(slot, envelope, write, timing) {
     this._recordSaveTiming(timing);
     if (write && write.ok) {
+      this._erasedPlayer = null;
       // The verified primary supersedes a prior IDB pointer. Retiring it earlier
       // would strand a good generation on quota or read-back failure.
       const pointerKey = SAVE_POINTER_PREFIX + slot;
@@ -3489,7 +3508,7 @@ export const save = {
     const recovered = this._scanRecoverySlots(indexed, scanned, raws);
     const merged = mergeSlotIndexes(indexed, scanned);
     for (const slot in recovered) {
-      merged[slot] = Object.assign({}, merged[slot] || {}, recovered[slot], {
+      merged[slot] = Object.assign({}, recovered[slot], {
         slot,
         recoveryAvailable: true,
         integrity: 'recovery',
@@ -3558,7 +3577,7 @@ export const save = {
     }
     const merged = mergeSlotIndexes(indexed, scanned);
     for (const slot in recovered) {
-      merged[slot] = Object.assign({}, merged[slot] || {}, recovered[slot], {
+      merged[slot] = Object.assign({}, recovered[slot], {
         slot,
         recoveryAvailable: true,
         integrity: 'recovery',
@@ -3621,7 +3640,7 @@ export const save = {
       delete out[slot]._recoveryCard;
     }
     this._scheduleSlotIndexValidation(sig);
-    return out;
+    return campaignCards(out);
   },
 
   // Once per write generation: verify every stored blob off the menu's critical path. Hash-
@@ -3683,12 +3702,14 @@ export const save = {
           // Retain every primary blob keyed by storage key — the speculation lane below
           // resolves through LS_PREFIX+slot and needs trusted and untrusted alike.
           if (!isRecovery) primaryRaws.set(key, raw);
-          if (typeof trustHash === 'string' && fnv1a(raw) === trustHash) {
+          if (trustedCampaignCard(isRecovery ? card?._recoveryCard : card)
+              && typeof trustHash === 'string' && fnv1a(raw) === trustHash) {
             verdicts[slot] = Object.assign(verdicts[slot] || {}, { [kind]: true });
             continue;
           }
           jobs.push(Promise.resolve(this._prepareEnvelopeMetaAsync(raw)).then((v) => {
             verdicts[slot] = Object.assign(verdicts[slot] || {}, { [kind]: !!(v && v.ok) });
+            if (!isRecovery && isUnavailableAdventure(v)) verdicts[slot].reason = v.reason;
             if (v && v.cardEnv) {
               if (isRecovery) {
                 recoveryEnvs[slot] = v.cardEnv;
@@ -3724,7 +3745,7 @@ export const save = {
           const newer = newerSaveCard(slot, primaryRaws.get(LS_PREFIX + slot));
           if (newer) {
             merged[slot] = newer;
-          } else if (v.primary && card) {
+          } else if (v.primary && card && trustedCampaignCard(card)) {
             const clean = Object.assign({}, card);
             delete clean._blobHash;
             delete clean._recoveryBlobHash;
@@ -3742,9 +3763,11 @@ export const save = {
             const recoveryCard = slotCardFromEnvelopeData(slot, env, null) || card?._recoveryCard;
             if (recoveryCard) merged[slot] = { ...recoveryCard, slot, recoveryAvailable: true, integrity: 'recovery' };
             if (env) cardDatas[slot] = cardDataFromEnvelope(env);
+          } else if (v.reason) {
+            merged[slot] = unavailableSlot(slot, card, v.reason);
           }
         }
-        if (!merged[AUTOSAVE_SLOT] && !verdicts[AUTOSAVE_SLOT]?.primary && !verdicts[AUTOSAVE_SLOT]?.recovery) {
+        if (!verdicts[AUTOSAVE_SLOT]?.primary && !verdicts[AUTOSAVE_SLOT]?.recovery) {
           const older = await this._olderAutosaveCardAsync(this._readOlderAutosave(collectedRaws));
           if (('gen:' + _saveStoreGeneration) !== sig) return;
           if (older) merged[AUTOSAVE_SLOT] = { ...older, recoveryAvailable: true, integrity: 'recovery' };
@@ -3942,7 +3965,7 @@ export const save = {
   // output a slot card never reads: clonePlain. The scanned env is a scratch parse owned by the
   // caller, so migrations mutate it in place; a real load still re-validates everything through
   // _prepareEnvelopeString before a single byte is restored.
-  _prepareEnvelopeMeta(raw) {
+  _prepareEnvelopeMeta(raw, verdict = null) {
     if (!raw || typeof raw !== 'string') return null;
     try {
       if (saveImportByteLength(raw) > SAVE_IMPORT_MAX_BYTES) return null;
@@ -3953,6 +3976,11 @@ export const save = {
       if (!env.data || typeof env.data !== 'object') return null;
       if (!preflightSaveImport(env).ok) return null;
       if (env.checksum && fnv1a(safeStringify(env.data)) !== env.checksum) return null;
+      const reason = adventureSaveIssue(env) || this._historyWarning(env);
+      if (reason) {
+        if (verdict) verdict.reason = reason;
+        return null;
+      }
       if (!runMigrations(env.data, versionRead.version)) return null;
       if (!normalizeRestorableData(env.data).ok) return null;
       return env;
@@ -3985,7 +4013,7 @@ export const save = {
         const newer = newerSaveCard(slot, raw);
         if (newer) { out[slot] = newer; continue; }
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (indexCard && typeof indexCard._blobHash === 'string' && typeof raw === 'string') {
+        if (trustedCampaignCard(indexCard) && typeof indexCard._blobHash === 'string' && typeof raw === 'string') {
           if (fnv1a(raw) === indexCard._blobHash) {
             const trusted = Object.assign({}, indexCard);
             delete trusted._blobHash;
@@ -3993,7 +4021,12 @@ export const save = {
             continue;
           }
         }
-        const env = this._prepareEnvelopeMeta(raw);
+        const verdict = {};
+        const env = this._prepareEnvelopeMeta(raw, verdict);
+        if (verdict.reason) {
+          out[slot] = unavailableSlot(slot, indexCard, verdict.reason);
+          continue;
+        }
         if (env) {
           // Card straight off the envelope: _prepareEnvelopeMeta already ran the checksum before
           // migrating in place, so slotMetaFromEnvelope's duplicate re-verify would read the
@@ -4042,7 +4075,7 @@ export const save = {
         const newer = newerSaveCard(slot, raw);
         if (newer) { out[slot] = newer; continue; }
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (indexCard && typeof indexCard._blobHash === 'string' && typeof raw === 'string'
+        if (trustedCampaignCard(indexCard) && typeof indexCard._blobHash === 'string' && typeof raw === 'string'
             && fnv1a(raw) === indexCard._blobHash) {
           const trusted = Object.assign({}, indexCard);
           delete trusted._blobHash;
@@ -4062,13 +4095,15 @@ export const save = {
           Promise.resolve(this._prepareEnvelopeMetaAsync(raw)).then((verdict) => {
             const env = verdict && verdict.ok
               ? (verdict.cardEnv || this._prepareEnvelopeMeta(raw)) : null;
-            if (env) {
+            if (isUnavailableAdventure(verdict)) {
+              out[slot] = unavailableSlot(slot, indexed[slot], verdict.reason);
+            } else if (env) {
               // Card straight off the envelope, same as the sync twin — the checksum already
               // ran inside the meta, so the post-migration re-verify can never misfire. The
               // worker's cardEnv projection carries the card fields without a second parse.
               const meta = slotCardFromEnvelopeData(slot, env, null);
               if (meta) out[slot] = meta;
-            } else {
+            } else if (!isUnavailableAdventure(verdict)) {
               const peek = this._peekSaveEnvelope(raw);
               const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
               if (meta) out[slot] = meta;
@@ -4096,11 +4131,11 @@ export const save = {
       for (const [key, raw] of entries) {
         if (!key || !key.startsWith(RECOVERY_PREFIX)) continue;
         const slot = key.slice(RECOVERY_PREFIX.length);
-        if (!isSaveSlotId(slot) || primarySlots[slot]) continue;
+        if (!isSaveSlotId(slot) || (primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
         // The rotation stamps the recovery copy's fingerprint on the slot's index card, so a
         // fresh-generation scan hash-compares instead of re-parsing a multi-MB backup.
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (indexCard && typeof indexCard._recoveryBlobHash === 'string' && typeof raw === 'string'
+        if (trustedCampaignCard(indexCard?._recoveryCard) && typeof indexCard._recoveryBlobHash === 'string' && typeof raw === 'string'
             && fnv1a(raw) === indexCard._recoveryBlobHash && indexCard._recoveryCard) {
           out[slot] = clonePlain(indexCard._recoveryCard);
           continue;
@@ -4111,14 +4146,17 @@ export const save = {
           if (meta) out[slot] = meta;
           continue;
         }
+        if (isUnavailableAdventure(primarySlots[slot])) continue;
         const peek = this._peekSaveEnvelope(raw);
         const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
         if (meta) out[slot] = meta;
       }
-      if (!primarySlots[AUTOSAVE_SLOT] && !out[AUTOSAVE_SLOT]) {
+      if ((!primarySlots[AUTOSAVE_SLOT] || isUnavailableAdventure(primarySlots[AUTOSAVE_SLOT])) && !out[AUTOSAVE_SLOT]) {
         const oldest = this._readOlderAutosave(raws);
         if (oldest) {
-          const card = this._olderAutosaveCard(oldest, this._prepareEnvelopeMeta(oldest));
+          const env = this._prepareEnvelopeMeta(oldest);
+          const card = !env && isUnavailableAdventure(primarySlots[AUTOSAVE_SLOT])
+            ? null : this._olderAutosaveCard(oldest, env);
           if (card) out[AUTOSAVE_SLOT] = card;
         }
       }
@@ -4147,9 +4185,9 @@ export const save = {
       for (const [key, raw] of entries) {
         if (!key || !key.startsWith(RECOVERY_PREFIX)) continue;
         const slot = key.slice(RECOVERY_PREFIX.length);
-        if (!isSaveSlotId(slot) || primarySlots[slot]) continue;
+        if (!isSaveSlotId(slot) || (primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (indexCard && typeof indexCard._recoveryBlobHash === 'string' && typeof raw === 'string'
+        if (trustedCampaignCard(indexCard?._recoveryCard) && typeof indexCard._recoveryBlobHash === 'string' && typeof raw === 'string'
             && fnv1a(raw) === indexCard._recoveryBlobHash && indexCard._recoveryCard) {
           out[slot] = clonePlain(indexCard._recoveryCard);
         } else {
@@ -4167,7 +4205,7 @@ export const save = {
             if (env) {
               const meta = slotCardFromEnvelopeData(slot, env, null);
               if (meta) out[slot] = meta;
-            } else {
+            } else if (!isUnavailableAdventure(verdict)) {
               const peek = this._peekSaveEnvelope(raw);
               const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
               if (meta) out[slot] = meta;
@@ -4175,7 +4213,7 @@ export const save = {
           })));
         if (i + 4 < pendingVerdicts.length) await this._restoreFrameYield();
       }
-      if (!primarySlots[AUTOSAVE_SLOT] && !out[AUTOSAVE_SLOT]) {
+      if ((!primarySlots[AUTOSAVE_SLOT] || isUnavailableAdventure(primarySlots[AUTOSAVE_SLOT])) && !out[AUTOSAVE_SLOT]) {
         const card = await this._olderAutosaveCardAsync(this._readOlderAutosave(raws));
         if (card) out[AUTOSAVE_SLOT] = card;
       }
@@ -4394,16 +4432,63 @@ export const save = {
   },
 
   deleteSlot(slot) {
+    if (!isSaveSlotId(slot)) return false;
+    return this._deleteAdventureSlots(new Set([slot]));
+  },
+
+  eraseAdventureSaves() {
+    // Include recovery-only, pointer-only and unindexed older worlds. Never
+    // sweep sf.save.* indiscriminately: it also stores records and achievements.
     try {
+      if (this.isSharedStoreSyncPending()) return false;
+      const slots = new Set(Object.keys(normalizeSlotIndex(this._readIndex())));
+      const collect = key => {
+        const family = classifySaveBlobKey(key);
+        if (family === 'older') slots.add(AUTOSAVE_SLOT);
+        else if (family) slots.add(key.slice((family === 'primary' ? LS_PREFIX : RECOVERY_PREFIX).length));
+        else if (key?.startsWith(SAVE_POINTER_PREFIX)) {
+          const slot = key.slice(SAVE_POINTER_PREFIX.length);
+          if (isSaveSlotId(slot)) slots.add(slot);
+        }
+      };
+      for (let i = 0; i < localStorage.length; i++) collect(localStorage.key(i));
+      for (const key of this._blobRawCache?.keys() || []) collect(key);
+      if (this._activePacedSave) this._activePacedSave.superseded = true;
+      slots.add(AUTOSAVE_SLOT);
+      return this._deleteAdventureSlots(slots, true);
+    } catch { return false; }
+  },
+
+  _deleteAdventureSlots(slots, allAdventure = false) {
+    try {
+      if (typeof localStorage === 'undefined') return false;
+      if (slots.has(AUTOSAVE_SLOT)) {
+        this._cancelActiveAutosave('superseded', { immediate: true });
+        // Leaving through Pause or closing the window must not recreate a
+        // deleted autosave. Resuming flight re-arms normal autosaves.
+        this._erasedPlayer = this.state?.player;
+      }
+      if (slots.has(this._activePacedSave?.slot)) this._activePacedSave.superseded = true;
       installSaveStoreWriteTracking();
       const generationBefore = _saveStoreGeneration;
-      if (typeof localStorage !== 'undefined') {
-        // Deleting a slot deletes both stores: _removeBlobKey bumps the stamp,
-        // removes the legacy bytes and schedules the IndexedDB delete.
+      const idx = normalizeSlotIndex(this._readIndex());
+      const patch = {};
+      const blobKeys = [];
+      for (const slot of slots) {
         this._retireSlotPointer(slot);
-        this._removeBlobKey(LS_PREFIX + slot);
-        this._removeBlobKey(RECOVERY_PREFIX + slot);
-        if (slot === AUTOSAVE_SLOT) this._removeBlobKey(OLDER_AUTOSAVE_KEY);
+        const keys = [LS_PREFIX + slot, RECOVERY_PREFIX + slot];
+        if (slot === AUTOSAVE_SLOT) keys.push(OLDER_AUTOSAVE_KEY);
+        for (const key of keys) {
+          this._removeBlobKey(key, blobKeys);
+          patch[key] = null;
+        }
+        delete idx[slot];
+        if (this.state?.save?.currentSlot === slot) this.state.save.currentSlot = null;
+      }
+      // The sim worker relays localStorage removals, but the page has no
+      // matching blob delete. Retire all legacy bodies in one transaction.
+      if (typeof Worker === 'function') {
+        this._trackBlobMirror(this._blobStoreRequest('store_delete', { keys: blobKeys, allAdventure }));
       }
       // A delete is a self-describing mutation — it needs no blob verification. The
       // removeItems already bumped the generation, so consulting _slotIndexWithFallback
@@ -4411,29 +4496,25 @@ export const save = {
       // click task just to land one key removal. Write the index row directly and splice
       // the merged cache under the new generation instead — same shape the screen's own
       // bare-storage fallback produces.
-      const idx = normalizeSlotIndex(this._readIndex());
-      delete idx[slot];
-      const patch = {
-        [LS_PREFIX + slot]: null,
-        [RECOVERY_PREFIX + slot]: null,
-        ...(slot === AUTOSAVE_SLOT ? { [OLDER_AUTOSAVE_KEY]: null } : null),
-        [INDEX_KEY]: JSON.stringify(idx),
-      };
-      if (typeof localStorage !== 'undefined') localStorage.setItem(INDEX_KEY, patch[INDEX_KEY]);
+      patch[INDEX_KEY] = JSON.stringify(idx);
+      localStorage.setItem(INDEX_KEY, patch[INDEX_KEY]);
       const cache = this._slotIndexCache;
       const sig = saveStoreSignatureAfterWrite(generationBefore, patch);
       if (sig && cache?.sig === 'gen:' + generationBefore) {
         const merged = { ...cache.merged };
-        delete merged[slot];
         const cardDatas = { ...cache.cardDatas };
-        delete cardDatas[slot];
+        for (const slot of slots) {
+          delete merged[slot];
+          delete cardDatas[slot];
+        }
         this._slotIndexCache = { ...cache, sig, merged, cardDatas };
       }
       this._queueSharedStoreMirror(patch);
       // The main-thread unload-home holder must learn a deleted autosave is gone, or its
       // unload flush would resurrect the deleted save from held bytes.
-      this.bus?.emit?.('save:deleted', { slot });
-    } catch (err) { /* ignore */ }
+      for (const slot of slots) this.bus?.emit?.('save:deleted', { slot });
+      return true;
+    } catch (err) { return false; }
   },
 
   // ── autosave ───────────────────────────────────────────────────────────────────────────────
@@ -4450,11 +4531,14 @@ export const save = {
    * `lab` counts too: a Combat Lab session is the same ephemeral state by another name.
    */
   _campaignSaveSuppressed() {
-    if (this._temporaryCampaignState) return true;
-    if (this._ephemeralRacing === true || this.state?.physicsVenue?.active === true) return true;
-    const run = this.state && this.state.run;
-    if (!run || run.phase === 'inactive') return false;
-    return run.kind === 'survival' || run.kind === 'lab';
+    const run = this.state?.run;
+    const temporary = this._temporaryCampaignState || this.state?.player?.combatProfile === 'crucible'
+      || (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab'));
+    if (temporary && !this._loggedTemporarySave) {
+      this._loggedTemporarySave = true;
+      console.info('[save] Adventure slots protected during temporary flight');
+    }
+    return !!temporary || this._ephemeralRacing === true || this.state?.physicsVenue?.active === true;
   },
 
   _retainTemporaryCampaignState(force = false) {
@@ -4469,7 +4553,7 @@ export const save = {
   },
 
   _campaignAutosaveSuppressed() {
-    return this._campaignSaveSuppressed();
+    return (!!this._erasedPlayer && this._erasedPlayer === this.state?.player) || this._campaignSaveSuppressed();
   },
 
   /**
@@ -4551,7 +4635,7 @@ export const save = {
    *    requestAutosave already refuses both, and this must not be the loophole that doesn't.
    */
   requestExitAutosave(options = {}) {
-    if (this._campaignSaveSuppressed()) return false;
+    if (this._campaignAutosaveSuppressed()) return false;
     if (this._restoring) return false;
     const state = this.state;
     if (!state) return false;
@@ -5092,6 +5176,7 @@ export const save = {
   },
 
   _beginRunEpoch(_reason = 'run') {
+    this._loggedTemporarySave = false;
     if (this.state && this.state.save) this.state.save.lastRecovery = null;
     this._cancelCeresEntityReferenceRestore();
     this._cancelCeresAttachmentRestore();
@@ -6209,7 +6294,7 @@ export const save = {
   _autosaveTransactionCurrent(job, snapshot, tx) {
     if (!tx || tx.finished || this._activeAutosaveTransaction?.tx !== tx) return false;
     if (tx.cancelReason || tx.runEpoch !== this._runEpoch || this._restoring
-      || job.restoreSequence !== this._restoreSequence) {
+      || job.restoreSequence !== this._restoreSequence || this._campaignSaveSuppressed()) {
       const reason = tx.cancelReason || 'superseded';
       tx.cancelReason = reason;
       if (tx.primaryWritten && !tx.rollbackDone) {
@@ -6363,6 +6448,19 @@ export const save = {
     return promoted;
   },
 
+  // Index disagreement changes automatic selection only. It cannot invalidate an
+  // import, a rollback, or a verified world the player explicitly chose in Load.
+  _historyWarning(env) {
+    if (env?.slot !== AUTOSAVE_SLOT || env.summary?.round !== 1) return null;
+    return conflictingAutosave(env, this._readIndex().auto) ? 'mixed_history' : null;
+  },
+
+  _slotCandidate(slot, prepared, options = null) {
+    if (slot !== AUTOSAVE_SLOT || !prepared?.ok || !this._historyWarning(prepared.env)) return prepared;
+    if (options?.confirmedSavedAt && options.confirmedSavedAt === prepared.env.savedAt) return prepared;
+    return { ok: false, reason: 'mixed_history' };
+  },
+
   /** Load a slot (or 'latest'). Validates fully before any destructive restore; a live run is
    *  snapshotted for one rollback attempt if restore fails. Returns true only for an accepted load. */
   load(slot, options = null) {
@@ -6382,7 +6480,7 @@ export const save = {
       }
     } catch (_) { /* inaccessible storage follows the normal error path */ }
     if ((hasPointer || options?.preferAsync === true) && typeof this.loadAsync === 'function') {
-      return this.loadAsync(slot);
+      return this.loadAsync(slot, options);
     }
     slot = slot || 'quick';
     // INF-091: the Continue route resolves 'latest' past a dead newest slot. Compute the skip
@@ -6424,10 +6522,10 @@ export const save = {
     // primaryRawSeen names the exact bytes a failed verdict was reached on, so promotion can
     // prove the slot still holds them.
     let primaryRawSeen = raw;
-    const primary = (specHit && spec.prepared && spec.prepared.ok === true)
+    const primary = this._slotCandidate(slot, (specHit && spec.prepared && spec.prepared.ok === true)
       ? spec.prepared
       : this._prepareEnvelopeString(primaryRawSeen = specHit
-        ? (spec.readRaw ? spec.readRaw() : spec.raw) : raw);
+        ? (spec.readRaw ? spec.readRaw() : spec.raw) : raw), options);
     if (primary.ok) {
       return this._restorePreparedEnvelope(primary, slot,
         skippedNewer ? { skippedNewer } : undefined);
@@ -6435,7 +6533,7 @@ export const save = {
     // A compressed envelope cannot decode on this synchronous lane — the worker restore
     // lane owns it. Keep the caller's bool contract via the async load entry.
     if (primary.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
-      return this.loadAsync(slot);
+      return this.loadAsync(slot, options);
     }
 
     if (primary.reason === 'newer_version') {
@@ -6448,7 +6546,7 @@ export const save = {
     let backupRaw = null;
     try { backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot); }
     catch (err) { /* primary failure below remains the player-facing reason */ }
-    let backup = this._prepareEnvelopeString(backupRaw);
+    let backup = this._slotCandidate(slot, this._prepareEnvelopeString(backupRaw));
     let recoveryKey = RECOVERY_PREFIX + slot;
     const nearerRaw = backupRaw;
     if (slot === AUTOSAVE_SLOT && !backup.ok && backup.reason !== 'compressed_envelope') {
@@ -6456,7 +6554,7 @@ export const save = {
       if (oldest) {
         recoveryKey = OLDER_AUTOSAVE_KEY;
         backupRaw = oldest;
-        backup = this._prepareEnvelopeString(backupRaw);
+        backup = this._slotCandidate(slot, this._prepareEnvelopeString(backupRaw));
       }
     }
     if (!backup.ok && backup.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
@@ -6466,7 +6564,8 @@ export const save = {
       const restored = this._restorePreparedEnvelope(backup, slot, Object.assign(
         { emitError: false, recovered: true }, skippedNewer ? { skippedNewer } : null));
       if (restored) {
-        const promoted = this._promoteRecoveryCopy(slot, backup, backupRaw, primaryRawSeen, recoveryKey, nearerRaw);
+        const promoted = !isUnavailableAdventure(primary)
+          && this._promoteRecoveryCopy(slot, backup, backupRaw, primaryRawSeen, recoveryKey, nearerRaw);
         this._publishRecovery({
           slot,
           source: 'previous_generation',
@@ -6562,7 +6661,7 @@ export const save = {
    * and the restore itself still run on main in the same order; a missing/failed worker falls
    * back to the synchronous prepare, so this cannot regress correctness — only cost.
    */
-  async loadAsync(slot) {
+  async loadAsync(slot, options = null) {
     slot = slot || 'quick';
     // Stamp before the latest-slot scan and every await. A newer restore can commit while the
     // scan/prepare is suspended; all loser outcomes below must resolve handled without publishing
@@ -6690,6 +6789,7 @@ export const save = {
       // promoted over a newer playable primary, the race this recheck exists to prevent.
       raw = freshRaw;
     }
+    primary = this._slotCandidate(slot, primary, options);
     if (primary.ok && primaryGenerationStable) {
       // The envelope tells us exactly which ships/stations/places the saved sector will
       // rematerialize — start those authored decodes now so they overlap the chunked
@@ -6742,7 +6842,7 @@ export const save = {
         if (confirmedPrimary.ok && confirmedBackup.ok
           && confirmedPrimary.raw === candidatePrimaryRaw
           && confirmedBackup.raw === candidateBackupRaw) {
-          primary = candidatePrimary;
+          primary = this._slotCandidate(slot, candidatePrimary, options);
           backup = candidateBackup;
           backupRaw = candidateBackupRaw;
           selectedPrimaryRaw = candidatePrimaryRaw;
@@ -6780,6 +6880,7 @@ export const save = {
     }
     let recoveryKey = RECOVERY_PREFIX + slot;
     const nearerRaw = backupRaw;
+    backup = this._slotCandidate(slot, backup);
     if (slot === AUTOSAVE_SLOT && !backup.ok) {
       const oldest = readStoredSave(OLDER_AUTOSAVE_KEY);
       if (oldest.ok && oldest.raw) {
@@ -6801,7 +6902,7 @@ export const save = {
         }
         recoveryKey = OLDER_AUTOSAVE_KEY;
         backupRaw = oldest.raw;
-        backup = candidate;
+        backup = this._slotCandidate(slot, candidate);
       }
     }
     if (backup.ok) {
@@ -6822,7 +6923,8 @@ export const save = {
         // player is in, so there is nothing to promote and no repair to announce.
         if (acceptEpoch !== this._runEpoch || acceptSeq !== restoreSeqBefore
           || this._restoreSequence !== restoreSeqBefore + 1) return true;
-        const promoted = this._promoteRecoveryCopy(slot, backup, backupRaw, selectedPrimaryRaw, recoveryKey, nearerRaw);
+        const promoted = !isUnavailableAdventure(primary)
+          && this._promoteRecoveryCopy(slot, backup, backupRaw, selectedPrimaryRaw, recoveryKey, nearerRaw);
         this._publishRecovery({
           slot,
           source: 'previous_generation',
@@ -6853,6 +6955,17 @@ export const save = {
   // gate set (parse/format/version/bounds/checksum/preflight/player) but returns no envelope —
   // the doomed slot's multi-MB clone never crosses postMessage, and the main thread never
   // yields for migrations/normalize on a verdict it will not restore.
+  async _fallbackEnvelopeMeta(raw) {
+    if (isGzippedSaveText(raw)) {
+      const decoded = await decodeSaveEnvelopeText(raw);
+      if (!decoded.ok) return decoded;
+      raw = decoded.text;
+    }
+    const verdict = { ok: false, reason: 'load_failed' };
+    const meta = this._prepareEnvelopeMeta(raw, verdict);
+    return meta ? { ok: true, cardEnv: meta } : verdict;
+  },
+
   _prepareEnvelopeMetaAsync(raw) {
     if (!raw) return Promise.resolve({ ok: false, reason: 'no_save' });
     if (typeof raw !== 'string') return Promise.resolve({ ok: false, reason: 'parse_failed' });
@@ -6861,8 +6974,7 @@ export const save = {
       return Promise.resolve(importLimitFailure('import_too_large', SAVE_IMPORT_MAX_BYTES, bytes));
     }
     if (typeof this._requestSaveWorker !== 'function' || typeof Worker !== 'function') {
-      const meta = this._prepareEnvelopeMeta(raw);
-      return Promise.resolve(meta ? { ok: true, cardEnv: meta } : { ok: false, reason: 'load_failed' });
+      return this._fallbackEnvelopeMeta(raw);
     }
     return new Promise((resolve) => {
       let settled = false;
@@ -6881,11 +6993,11 @@ export const save = {
       if (!prepared) {
         // Timeout/wedged-worker fallback: keep the env this parse already paid for — the
         // card consult consumes cardEnv instead of re-parsing the same multi-MB blob.
-        const meta = this._prepareEnvelopeMeta(raw);
-        return meta ? { ok: true, cardEnv: meta } : { ok: false, reason: 'load_failed' };
+        return this._fallbackEnvelopeMeta(raw);
       }
       if (!prepared.ok) return { ok: false, reason: prepared.reason || 'load_failed' };
-      return { ok: true, cardEnv: prepared.cardEnv || null };
+      const reason = this._historyWarning(prepared.cardEnv);
+      return reason ? { ok: false, reason } : { ok: true, cardEnv: prepared.cardEnv || null };
     });
   },
 
@@ -7204,6 +7316,8 @@ export const save = {
         const computed = fnv1a(safeStringify(env.data));
         if (computed !== env.checksum) return { ok: false, reason: 'checksum' };
       }
+      const reason = adventureSaveIssue(env);
+      if (reason) return { ok: false, reason };
       await this._restoreFrameYield();
       let data = clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
@@ -7259,6 +7373,8 @@ export const save = {
       }
 
       // Caller-owned imports still need isolation. Rollback already owns this snapshot.
+      const reason = !detached && adventureSaveIssue(env);
+      if (reason) return { ok: false, reason };
       const data = detached ? env.data : clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
       const normalized = normalizeRestorableData(data);
@@ -11099,8 +11215,22 @@ function mergeSlotIndexes(indexed, scanned) {
   return out;
 }
 
+// A legacy hash proves the bytes, not whether the old writer admitted an arena.
+function trustedCampaignCard(card) {
+  return !!card && card.round == null && card.summary?.round == null && !adventureSaveIssue(card);
+}
+
+function unavailableSlot(slot, card, reason) {
+  if (reason === 'mixed_history' && card) {
+    return { slot, savedAt: card.savedAt, playtimeS: card.playtimeS,
+      sectorName: card.sectorName, shipName: card.shipName, credits: card.credits, reason };
+  }
+  return { slot, savedAt: card?.savedAt || '', playtimeS: card?.playtimeS ?? 0, reason };
+}
+
 function mergeSlotMeta(indexed, scanned) {
-  if (scanned && scanned.reason === 'newer_version') return scanned;
+  if (isUnavailableAdventure(scanned) || scanned?.reason === 'newer_version') return scanned;
+  if (scanned && indexed && !trustedCampaignCard(indexed)) return scanned;
   if (!indexed) return scanned || null;
   if (!scanned) return indexed;
   const indexedScore = slotMetaScore(indexed);
@@ -11225,7 +11355,7 @@ export function slotCardFromEnvelopeData(slot, env, sectorNameOf = null) {
     build: summary.build,
     minutes: summary.minutes,
     credits: Number.isFinite(player.credits) ? player.credits : undefined,
-    sectorName: named || (sector && (sector.name || sector.id)) || sectorId || '',
+    sectorName: named || sector?.name || SECTOR_NAME_BY_ID.get(sectorId) || sector?.id || sectorId || '',
     shipName: activeShip.defId || '',
     navObjectiveSummary: navSummary,
     missionSummary,

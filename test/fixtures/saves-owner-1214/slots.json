@@ -1,0 +1,472 @@
+{
+  "3": {
+    "fmt": "spaceface-save",
+    "version": 14,
+    "savedAt": "2026-06-27T13:15:00.000Z",
+    "playtimeS": 3660,
+    "slot": "3",
+    "data": {
+      "meta": {
+        "seed": 47,
+        "playtimeS": 3660,
+        "createdAt": "2026-06-27T13:15:00.000Z",
+        "lastSavedAt": "2026-06-27T13:15:00.000Z"
+      },
+      "player": {
+        "credits": 12345,
+        "ownedShips": [],
+        "activeShipIndex": 0
+      },
+      "cargo": {
+        "items": {},
+        "capVolume": 40,
+        "capMass": 60
+      },
+      "economy": {},
+      "factions": {},
+      "world": {
+        "currentSectorId": "sector_helios_prime",
+        "fuel": {
+          "current": 100,
+          "max": 100
+        }
+      },
+      "entities": {
+        "player": {
+          "type": "ship",
+          "alive": true,
+          "pos": {
+            "x": 0,
+            "z": 0
+          },
+          "data": {
+            "defId": "ship_kestrel_runner"
+          },
+          "hull": 120,
+          "hullMax": 120,
+          "shield": 40,
+          "shieldMax": 40,
+          "cap": 140,
+          "capMax": 140
+        },
+        "persistent": [],
+        "simTime": 0,
+        "tick": 0
+      },
+      "missions": {
+        "boards": {},
+        "active": [],
+        "completedLog": [],
+        "nextId": 1,
+        "story": {
+          "beatIndex": 0
+        }
+      },
+      "automation": {},
+      "crafting": {
+        "queues": {}
+      },
+      "settings": {}
+    }
+  },
+  "quick": {
+    "fmt": "spaceface-save",
+    "version": 14,
+    "savedAt": "2026-09-22T16:08:48.372Z",
+    "playtimeS": 23,
+    "slot": "quick",
+    "checksum": "c5f69b89",
+    "data": {
+      "meta": {
+        "version": 14,
+        "seed": 2822826300,
+        "playtimeS": 23,
+        "createdAt": "",
+        "lastSavedAt": "2026-09-22T16:08:48.350Z"
+      },
+      "player": {
+        "credits": 5000,
+        "activeShipIndex": 0,
+        "heat": 0,
+        "wantedTier": "none",
+        "ownedShips": [
+          {
+            "defId": "ship_kestrel",
+            "fittings": [
+              "wpn_pulse_laser_s",
+              "mod_shield_booster_s",
+              "mod_engine_ion_m",
+              null,
+              "mod_mining_laser_s",
+              null,
+              null
+            ]
+          }
+        ]
+      },
+      "cargo": {
+        "items": {
+          "cmdty_unclassified_composite": 1
+        },
+        "capVolume": 250,
+        "capMass": 60
+      },
+      "economy": {},
+      "factions": {},
+      "world": {
+        "currentSectorId": "sector_vesta_forge",
+        "fuel": {
+          "current": 100,
+          "max": 100
+        }
+      },
+      "entities": {
+        "player": {
+          "type": "ship",
+          "id": 1,
+          "alive": true,
+          "pos": {
+            "x": 292.46826171875,
+            "z": 13042.775939941406
+          },
+          "vel": {
+            "x": 0,
+            "z": 0
+          },
+          "hull": 140,
+          "hullMax": 140,
+          "shield": 345,
+          "shieldMax": 345,
+          "cap": 80,
+          "capMax": 80,
+          "rot": 1.6581070566406186,
+          "data": {
+            "defId": "ship_kestrel"
+          }
+        },
+        "persistent": [],
+        "simTime": 23.1333333333333,
+        "tick": 1450
+      },
+      "missions": {
+        "active": [
+          {
+            "id": "m_1",
+            "type": "salvage_retrieval",
+            "title": "Contract 47-A: Mass Variance Sample",
+            "stationId": "station_helios",
+            "params": {
+              "cmdtyId": "cmdty_47a_assay_sample",
+              "qty": 1,
+              "sampleRecovered": false,
+              "samplePos": null,
+              "massAcceptT": 12.4,
+              "massDeliverT": 0,
+              "authorization": "APPROVED: VALE, D. / MID-SECTOR ADMIN / REF 44-C",
+              "code": "VALE-ALA-47A",
+              "contractId": "47-A"
+            }
+          }
+        ],
+        "completedLog": []
+      },
+      "settings": {}
+    }
+  },
+  "m2-seamless-world": {
+    "fmt": "spaceface-save",
+    "version": 11,
+    "savedAt": "2026-07-14T20:20:52.842Z",
+    "playtimeS": 3,
+    "slot": "m2-seamless-world",
+    "checksum": "c39f58ea",
+    "data": {
+      "meta": {
+        "version": 11,
+        "seed": 663603265,
+        "playtimeS": 3,
+        "createdAt": "",
+        "lastSavedAt": "2026-07-14T20:20:52.827Z"
+      },
+      "player": {
+        "credits": 5000,
+        "activeShipIndex": 0,
+        "heat": 0,
+        "ownedShips": [
+          {
+            "defId": "ship_kestrel",
+            "fittings": [
+              "wpn_pulse_laser_s",
+              "mod_shield_booster_s",
+              "mod_engine_ion_m",
+              null,
+              "mod_mining_laser_s",
+              null
+            ]
+          }
+        ]
+      },
+      "cargo": {
+        "items": {},
+        "capVolume": 40,
+        "capMass": 60
+      },
+      "economy": {},
+      "factions": {},
+      "world": {
+        "currentSectorId": "sector_tethys_junction",
+        "fuel": {
+          "current": 100,
+          "max": 100
+        }
+      },
+      "entities": {
+        "player": {
+          "type": "ship",
+          "id": 1,
+          "alive": true,
+          "pos": {
+            "x": 12499.858184814453,
+            "z": -3199.9527587890625
+          },
+          "vel": {
+            "x": -0.04363636299967766,
+            "z": 0.014545455574989319
+          },
+          "hull": 140,
+          "hullMax": 140,
+          "shield": 115,
+          "shieldMax": 115,
+          "cap": 80,
+          "capMax": 80,
+          "rot": 0,
+          "data": {
+            "defId": "ship_kestrel"
+          }
+        },
+        "persistent": [],
+        "simTime": 3.9666666666666575,
+        "tick": 238
+      },
+      "missions": {
+        "active": [
+          {
+            "id": "m_1",
+            "type": "salvage_retrieval",
+            "title": "Contract 47-A: Recover the Sample",
+            "stationId": "station_helios",
+            "params": {
+              "cmdtyId": "cmdty_47a_assay_sample",
+              "qty": 1,
+              "sampleRecovered": false,
+              "samplePos": null
+            }
+          }
+        ],
+        "completedLog": []
+      },
+      "settings": {}
+    }
+  },
+  "auto": {
+    "fmt": "spaceface-save",
+    "version": 32,
+    "savedAt": "2026-12-14T04:10:29.497Z",
+    "playtimeS": 153,
+    "slot": "auto",
+    "summary": {
+      "round": 1,
+      "build": "ship_wasp",
+      "credits": 5404,
+      "minutes": 2
+    },
+    "checksum": "f8a55e1c",
+    "data": {
+      "meta": {
+        "version": 32,
+        "seed": 3119504061,
+        "playtimeS": 153,
+        "createdAt": "",
+        "lastSavedAt": "2026-12-14T04:10:29.419Z"
+      },
+      "player": {
+        "credits": 5404,
+        "activeShipIndex": 0,
+        "heat": 1,
+        "wantedTier": "impound",
+        "ownedShips": [
+          {
+            "defId": "ship_wasp",
+            "fittings": [
+              "wpn_pulse_laser_s",
+              "wpn_pulse_laser_s",
+              "mod_shield_liner_s",
+              "mod_engine_ion_m",
+              "mod_ram_plate",
+              null
+            ]
+          }
+        ]
+      },
+      "cargo": {
+        "items": {
+          "cmdty_unclassified_composite": 1,
+          "cmdty_crystal_lumin": 2,
+          "cmdty_ore_copper": 1
+        },
+        "capVolume": 120,
+        "capMass": 60
+      },
+      "economy": {},
+      "factions": {},
+      "world": {
+        "currentSectorId": "sector_ceres_belt",
+        "fuel": {
+          "current": 100,
+          "max": 100
+        }
+      },
+      "entities": {
+        "player": {
+          "type": "ship",
+          "id": 1,
+          "alive": true,
+          "pos": {
+            "x": -17075.48974609375,
+            "z": 14728.033203125
+          },
+          "vel": {
+            "x": -568.8665161132812,
+            "z": 30.26805877685547
+          },
+          "hull": 90,
+          "hullMax": 90,
+          "shield": 225,
+          "shieldMax": 225,
+          "cap": 140,
+          "capMax": 140,
+          "rot": 3.088435281263201,
+          "data": {
+            "defId": "ship_wasp"
+          }
+        },
+        "persistent": [],
+        "simTime": 153.56666666668102,
+        "tick": 9214
+      },
+      "missions": {
+        "active": [
+          {
+            "id": "m_1",
+            "type": "salvage_retrieval",
+            "title": "Bring back the 47-A sample",
+            "stationId": "station_helios",
+            "params": {
+              "cmdtyId": "cmdty_47a_assay_sample",
+              "qty": 1,
+              "sampleRecovered": false,
+              "samplePos": null,
+              "massAcceptT": 12.4,
+              "massDeliverT": 0,
+              "authorization": "APPROVED: VALE, D. / MID-SECTOR ADMIN / REF 44-C",
+              "code": "VALE-ALA-47A",
+              "contractId": "47-A",
+              "sampleBodyPos": {
+                "x": 408,
+                "z": -160
+              }
+            }
+          }
+        ],
+        "completedLog": []
+      },
+      "settings": {}
+    }
+  },
+  "index": {
+    "3": {
+      "slot": "3",
+      "savedAt": "2026-06-27T13:15:00.000Z",
+      "playtimeS": 3660,
+      "credits": 12345,
+      "sectorName": "Tethys Gate",
+      "shipName": "ship_kestrel_runner",
+      "objectiveSummary": "Route: Tethys Trade Hub - Provisions",
+      "version": 14
+    },
+    "auto": {
+      "slot": "auto",
+      "savedAt": "2026-12-14T04:10:29.497Z",
+      "playtimeS": 153,
+      "summary": {
+        "round": 1,
+        "build": "ship_wasp",
+        "credits": 5404,
+        "minutes": 2
+      },
+      "round": 1,
+      "build": "ship_wasp",
+      "minutes": 2,
+      "credits": 5404,
+      "sectorName": "Ceres Belt",
+      "shipName": "ship_wasp",
+      "navObjectiveSummary": "",
+      "missionSummary": "Mission: Bring back the 47-A sample",
+      "storySummary": "Story: Cold Start - Contract 47-A: sample the 12.4t mass discrepancy, dock Helios. Payment wi...",
+      "objectiveSummary": "Mission: Bring back the 47-A sample",
+      "mode": "adventure",
+      "version": 32,
+      "_blobHash": "31da7719",
+      "_recoveryCard": {
+        "slot": "auto",
+        "savedAt": "2026-12-13T20:13:16.571Z",
+        "playtimeS": 726,
+        "summary": {
+          "round": null,
+          "build": "ship_kestrel",
+          "credits": 5000,
+          "minutes": 12
+        },
+        "round": null,
+        "build": "ship_kestrel",
+        "minutes": 12,
+        "credits": 5000,
+        "sectorName": "Helios Prime",
+        "shipName": "ship_kestrel",
+        "navObjectiveSummary": "Objective: Helios Station",
+        "missionSummary": "Mission: Bring back the 47-A sample",
+        "storySummary": "Story: Cold Start - Contract 47-A: sample the 12.4t mass discrepancy, dock Helios. Payment wi...",
+        "objectiveSummary": "Objective: Helios Station",
+        "mode": "adventure",
+        "version": 26
+      },
+      "_recoveryBlobHash": "615ebc94"
+    },
+    "quick": {
+      "slot": "quick",
+      "savedAt": "2026-09-22T16:08:48.372Z",
+      "playtimeS": 23,
+      "credits": 5000,
+      "sectorName": "Vesta Forge",
+      "shipName": "ship_kestrel",
+      "navObjectiveSummary": "Tutorial: Training Derelict",
+      "missionSummary": "Mission: Contract 47-A: Mass Variance Sample",
+      "storySummary": "Story: Cold Start - Contract 47-A: sample the 12.4t mass discrepancy, dock Helios. Payment wi...",
+      "objectiveSummary": "Tutorial: Training Derelict",
+      "version": 14
+    },
+    "m2-seamless-world": {
+      "slot": "m2-seamless-world",
+      "savedAt": "2026-07-14T20:20:52.842Z",
+      "playtimeS": 3,
+      "credits": 5000,
+      "sectorName": "Tethys Junction",
+      "shipName": "ship_kestrel",
+      "navObjectiveSummary": "Tutorial: Beacon",
+      "missionSummary": "Mission: Contract 47-A: Recover the Sample",
+      "storySummary": "Story: Cold Start - Follow the 47-A mass signal, sample the discrepancy, then dock at Helios...",
+      "objectiveSummary": "Tutorial: Beacon",
+      "version": 11
+    }
+  }
+}

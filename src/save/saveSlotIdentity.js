@@ -10,10 +10,57 @@ export function isSaveSlotId(slot, {
   crucibleMetaStorageKey = STORAGE_KEYS.crucibleMetaKey,
 } = {}) {
   return typeof slot === 'string' && slot.length > 0 && slot !== 'index'
+    && !slot.startsWith(STORAGE_KEYS.tombstoneInfix)
     && !isUnsafePlainKey(slot)
     && savePrefix + slot !== achievementsStorageKey
     && savePrefix + slot !== crucibleMetaStorageKey
     && savePrefix + slot !== STORAGE_KEYS.crucibleResumeKey;
+}
+
+// The old writer counted the inactive Adventure wave as Round 1. Every starter
+// (including Wasp) can fly in both modes. The live Swarm kit, unlike a hull id,
+// leaves a durable combatProfile even though the writer omits state.run.
+export function adventureSaveIssue(record) {
+  const data = record?.data;
+  const run = data?.run;
+  const round = record?.summary?.round ?? record?.round;
+  // Pre-v31 migration records can contain just a draft modifier ledger, with
+  // neither an arena nor a world. Those still go through the rig migration.
+  const liveRun = run && run.phase !== 'inactive' && (run.ruleset === 'swarm'
+    || (run.kind === 'survival' && (record.version >= 31 || run.arenaId || data.world?.currentSectorId)));
+  if (data?.player?.combatProfile === 'crucible'
+    || liveRun || record?.mode === 'swarm' || record?.mode === 'crucible'
+    || (Number.isInteger(round) && round > 1)) return 'swarm_run';
+  // The early demo stub named a retired hull and had no ship to migrate.
+  if (record?.version <= 14 && (data
+    ? !data.player?.ownedShips?.length && data.entities?.player?.data?.defId === 'ship_kestrel_runner'
+    : record.shipName === 'ship_kestrel_runner')) return 'older_version';
+  return null;
+}
+
+export function isUnavailableAdventure(card) {
+  return card?.reason === 'swarm_run' || card?.reason === 'older_version' || card?.reason === 'mixed_history';
+}
+
+// On older installs a new, short Round 1 flight can sit over a longer
+// Adventure from another build. Don't silently resume it or assume the
+// advertised earlier world still exists. Only actual backup bytes can win.
+export function conflictingAutosave(record, indexCard) {
+  const earlier = indexCard?._recoveryCard;
+  return record?.slot === 'auto' && record.summary?.round === 1
+    && earlier?.summary?.round === null && earlier.mode === 'adventure'
+    && record.version > earlier.version && record.playtimeS < earlier.playtimeS
+    && !!record.summary.build && record.summary.build === indexCard.shipName
+    && !!earlier.shipName && earlier.shipName !== record.summary.build;
+}
+
+export function earlierSaveLine(meta, shipName) {
+  if (meta?.integrity !== 'recovery') return '';
+  const minutes = meta.minutes ?? Math.floor(meta.playtimeS / 60);
+  return [meta.slot === 'auto' ? 'Earlier autosave' : 'Earlier save', meta.sectorName,
+    meta.shipName === 'ship_kestrel' ? 'Kestrel' : meta.shipName && shipName(meta.shipName),
+    Number.isFinite(minutes) && minutes + ' min']
+    .filter(Boolean).join(' · ');
 }
 
 function isOccupiedSlotMeta(meta) {
@@ -52,7 +99,7 @@ export function selectLatestOccupiedSlot(slots, isSlotId = isSaveSlotId) {
   for (const key of Object.keys(slots)) {
     if (!isSlotId(key)) continue;
     const meta = slots[key];
-    if (!isOccupiedSlotMeta(meta)) continue;
+    if (!isOccupiedSlotMeta(meta) || isUnavailableAdventure(meta)) continue;
     const candidate = {
       slot: key,
       savedAt: meta.savedAt,
@@ -117,8 +164,10 @@ export function normalizeSlotSummary(raw, derived) {
 
 // The title and Load can paint from a cached index without ever opening a
 // save envelope. These detached campaign cards predate the Swarm-only rule.
-function campaignCards(cards) {
+export function campaignCards(cards) {
   for (const card of Object.values(cards || {})) {
+    const issue = adventureSaveIssue(card) || (conflictingAutosave(card, card) && 'mixed_history');
+    if (issue) card.reason = issue;
     if (card?.round != null) card.round = null;
     if (card?.summary?.round != null) card.summary.round = null;
   }
