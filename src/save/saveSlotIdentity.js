@@ -17,20 +17,19 @@ export function isSaveSlotId(slot, {
     && savePrefix + slot !== STORAGE_KEYS.crucibleResumeKey;
 }
 
-// The old writer counted the inactive Adventure wave as Round 1. Every starter
-// (including Wasp) can fly in both modes. The live Swarm kit, unlike a hull id,
-// leaves a durable combatProfile even though the writer omits state.run.
+// Older Adventure saves can carry both Round 1 and a leaked Crucible loadout.
 export function adventureSaveIssue(record) {
   const data = record?.data;
   const run = data?.run;
-  const round = record?.summary?.round ?? record?.round;
-  // Pre-v31 migration records can contain just a draft modifier ledger, with
-  // neither an arena nor a world. Those still go through the rig migration.
-  const liveRun = run && run.phase !== 'inactive' && (run.ruleset === 'swarm'
-    || (run.kind === 'survival' && (record.version >= 31 || run.arenaId || data.world?.currentSectorId)));
-  if (data?.player?.combatProfile === 'crucible'
-    || liveRun || record?.mode === 'swarm' || record?.mode === 'crucible'
-    || (Number.isInteger(round) && round > 1)) return 'swarm_run';
+  // The pre-v31 rig migration reads a draft ledger whose wave numbers
+  // belong to the fitted modifiers. It has neither an arena nor a world.
+  const legacyLedger = record?.version < 31 && run?.phase === 'draft' && Array.isArray(run.modifiers)
+    && !run.ruleset && !run.arenaId && !data.world?.currentSectorId;
+  const liveRun = !legacyLedger && run?.phase && run.phase !== 'inactive'
+    && (run.ruleset === 'swarm' || run.kind === 'survival');
+  if (liveRun || record?.mode === 'swarm' || record?.mode === 'crucible'
+    || [record?.summary?.round, record?.round, run?.round].some(round => Number.isInteger(round) && round > 1)
+    || (!legacyLedger && Number.isInteger(run?.wave) && run.wave > 0)) return 'swarm_run';
   // The early demo stub named a retired hull and had no ship to migrate.
   if (record?.version <= 14 && (data
     ? !data.player?.ownedShips?.length && data.entities?.player?.data?.defId === 'ship_kestrel_runner'
@@ -39,25 +38,13 @@ export function adventureSaveIssue(record) {
 }
 
 export function isUnavailableAdventure(card) {
-  return card?.reason === 'swarm_run' || card?.reason === 'older_version' || card?.reason === 'mixed_history';
+  return card?.reason === 'swarm_run' || card?.reason === 'older_version';
 }
 
-// On older installs a new, short Round 1 flight can sit over a longer
-// Adventure from another build. Don't silently resume it or assume the
-// advertised earlier world still exists. Only actual backup bytes can win.
-export function conflictingAutosave(record, indexCard) {
-  const earlier = indexCard?._recoveryCard;
-  return record?.slot === 'auto' && record.summary?.round === 1
-    && earlier?.summary?.round === null && earlier.mode === 'adventure'
-    && record.version > earlier.version && record.playtimeS < earlier.playtimeS
-    && !!record.summary.build && record.summary.build === indexCard.shipName
-    && !!earlier.shipName && earlier.shipName !== record.summary.build;
-}
-
-export function earlierSaveLine(meta, shipName) {
+export function earlierSaveLine(meta, shipName, includeLabel = true) {
   if (meta?.integrity !== 'recovery') return '';
   const minutes = meta.minutes ?? Math.floor(meta.playtimeS / 60);
-  return [meta.slot === 'auto' ? 'Earlier autosave' : 'Earlier save', meta.sectorName,
+  return [includeLabel && (meta.slot === 'auto' ? 'Earlier autosave' : 'Earlier save'), meta.sectorName,
     meta.shipName === 'ship_kestrel' ? 'Kestrel' : meta.shipName && shipName(meta.shipName),
     Number.isFinite(minutes) && minutes + ' min']
     .filter(Boolean).join(' · ');
@@ -166,7 +153,7 @@ export function normalizeSlotSummary(raw, derived) {
 // save envelope. These detached campaign cards predate the Swarm-only rule.
 export function campaignCards(cards) {
   for (const card of Object.values(cards || {})) {
-    const issue = adventureSaveIssue(card) || (conflictingAutosave(card, card) && 'mixed_history');
+    const issue = adventureSaveIssue(card);
     if (issue) card.reason = issue;
     if (card?.round != null) card.round = null;
     if (card?.summary?.round != null) card.summary.round = null;

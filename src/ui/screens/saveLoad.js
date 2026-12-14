@@ -24,6 +24,7 @@ import { pluralWord } from '../numberFormat.js';
 import { SAVE_IMPORT_MAX_BYTES, saveImportByteLength, selectLatestOccupiedSlot } from '../../save/saveSystem.js';
 import { removeSaveBlobKey } from '../../save/saveBlobStore.js';
 import { earlierSaveLine, isUnavailableAdventure } from '../../save/saveSlotIdentity.js';
+import { saveErrorText } from '../saveFeedback.js';
 import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
@@ -54,6 +55,7 @@ import {
 } from './saveNotices.js';
 
 const SLOT_COUNT = 5;        // quick + 4 manual slots shown
+const EARLIER_AUTO = 'earlier-auto'; // Load-only row, never a storage slot.
 const LS_PREFIX = 'sf.save.';
 const RECOVERY_PREFIX = 'sf.recovery.';
 const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
@@ -295,7 +297,29 @@ function normalize(idx) {
   return idx || {};
 }
 
+export function loadRowIds(slots) {
+  const ids = ['quick'];
+  if (slots.autosave) ids.push('autosave');
+  if (slots.auto) ids.push('auto');
+  if (slots.auto?.earlierAutosave) ids.push(EARLIER_AUTO);
+  for (let i = 1; i <= SLOT_COUNT - 1; i++) ids.push(String(i));
+  // Old installs shipped a named world. Keep it reachable alongside numbered slots.
+  for (const id of Object.keys(slots)) {
+    if (!ids.includes(id) && /^(m2-seamless-world|\d+)$/.test(id)) ids.push(id);
+  }
+  return ids;
+}
+
+function loadRowMeta(slots, id) {
+  return id === EARLIER_AUTO ? slots.auto.earlierAutosave : slots[id];
+}
+
+export function loadSlotIntent(id, meta) {
+  return id === EARLIER_AUTO ? { slot: 'auto', earlierAutosave: meta.savedAt } : { slot: id };
+}
+
 function slotLabel(id) {
+  if (id === EARLIER_AUTO) return 'Earlier autosave';
   if (id === 'm2-seamless-world') return 'Legacy world';
   if (id === 'quick' || id === 'autosave' || id === 'auto') return id[0].toUpperCase() + id.slice(1);
   return 'Slot ' + id;
@@ -373,7 +397,6 @@ export function saveCountLine(slots, now = Date.now()) {
 }
 
 function unavailableLine(meta) {
-  if (meta.reason === 'mixed_history') return 'Check this flight before loading. Earlier autosave unavailable.';
   return meta.reason === 'swarm_run' ? "Swarm run, can't be continued in Adventure" : "Older version, can't be continued";
 }
 
@@ -424,10 +447,7 @@ export function slotConfirmSummary(meta) {
  * slot, the same summary, and the same warning. Never let a second caller write its own wording.
  */
 export function loadConfirmBody(id, meta) {
-  if (meta?.reason === 'mixed_history') {
-    const flight = [meta.sectorName, meta.shipName && shipLabel(meta.shipName), fmtPlaytime(meta.playtimeS)].filter(Boolean).join(' · ');
-    return 'The earlier autosave could not be verified. This flight may be from a different run. Load ' + flight + '? Unsaved progress will be lost.';
-  }
+  if (id === EARLIER_AUTO) return 'Load ' + slotConfirmSummary(meta) + '? Unsaved progress will be lost.';
   return 'Loading will replace your current game with ' + slotLabel(id) + ': ' + slotConfirmSummary(meta) + '. Unsaved progress is lost.';
 }
 
@@ -575,11 +595,11 @@ export function shouldOfferNewGameShortcut(meta, saveAllowed) {
 /** The stage's verb row for a slot: Load, Save here, Delete — or New game on an empty slot at the
  *  title. One list feeds both the rendered words and the screen's key handler, so a shortcut can
  *  never answer a verb the slot does not offer. */
-function stageActions(meta, occupied, saveAllowed) {
+export function stageActions(meta, occupied, saveAllowed, id) {
   const items = [];
+  if (id === EARLIER_AUTO) return [{ action: 'load', label: 'Load', primary: true }];
   if (isUnavailableAdventure(meta)) {
-    if (meta.reason === 'mixed_history') items.push({ action: 'load', label: 'Load', primary: true });
-    if (!saveAllowed) items.push({ action: 'newGame', label: 'New game', primary: !items.length });
+    if (!saveAllowed) items.push({ action: 'newGame', label: 'New game', primary: true });
     items.push({ action: 'delete', label: 'Delete', danger: true });
     return items;
   }
@@ -1287,7 +1307,7 @@ export const saveLoadScreen = {
     const LOAD_STAGE_REASONS = new Set([
       'load_failed', 'restore_prepare_failed',
       'read_failed', 'no_save', 'no_data', 'parse_failed', 'bad_format', 'checksum',
-      'newer_version', 'migration_failed', 'invalid_player', 'save_size_limit',
+      'newer_version', 'older_version', 'swarm_run', 'migration_failed', 'invalid_player', 'save_size_limit',
     ]);
     const unsubLoadFailed = ctx.bus.on('save:error', (payload = {}) => {
       const reason = payload && payload.reason;
@@ -1298,6 +1318,7 @@ export const saveLoadScreen = {
         ? String(payload.slot)
         : (refs && refs.selected);
       if (refs && failSlot && (loadRequested || String(failSlot) === String(refs.selected))) {
+        if (refs.selected === EARLIER_AUTO || isUnavailableAdventure(payload)) refs.selected = failSlot;
         refs._loadFailure = { slot: String(failSlot), reason: reason || 'load_failed' };
       }
       if (!loadRequested) return;
@@ -1452,13 +1473,7 @@ export const saveLoadScreen = {
     this._slSig = this._slInputs(ctx);
     const slots = readSlots(ctx);
     const saveAllowed = canSave(ctx);
-    const ids = ['quick'];
-    if (slots.autosave || slots.auto) ids.push(slots.autosave ? 'autosave' : 'auto');
-    for (let i = 1; i <= SLOT_COUNT - 1; i++) ids.push(String(i));
-    // Old installs shipped a named world. Keep it reachable alongside numbered slots.
-    Object.keys(slots).forEach((k) => {
-      if (!ids.includes(k) && /^(quick|autosave|auto|m2-seamless-world|\d+)$/.test(k)) ids.push(k);
-    });
+    const ids = loadRowIds(slots);
     if (!refs.selected || !ids.includes(refs.selected)) {
       refs.selected = (ctx.state.save && ctx.state.save.currentSlot && ids.includes(ctx.state.save.currentSlot))
         ? ctx.state.save.currentSlot
@@ -1485,14 +1500,14 @@ export const saveLoadScreen = {
     const latestSlot = latestOccupiedSlot(slots);
 
     const items = ids.map((id) => {
-      const meta = slots[id];
+      const meta = loadRowMeta(slots, id);
       const occupied = isOccupied(meta);
       const summary = slotSummaryLines(meta);
       const note = this._notices && this._notices[id];
       return {
         id,
-        name: (meta && meta.label) || slotLabel(id),
-        sub: occupied
+        name: id === EARLIER_AUTO ? slotLabel(id) : (meta && meta.label) || slotLabel(id),
+        sub: id === EARLIER_AUTO ? earlierSaveLine(meta, shipLabel, false) : occupied
           ? slotRowSubLine(meta, note && note.text)
           : [summary.context, note && note.text].filter(Boolean).join(' · '),
         num: occupied ? fmtCredits(meta.credits) : '',
@@ -1520,9 +1535,9 @@ export const saveLoadScreen = {
         const frame = el('span', 'sf-slot-frame');
         frame.setAttribute('aria-hidden', 'true');
         frame.appendChild(el('span', 'sf-slot-berth'));
-        const filed = slots[item.id];
+        const filed = loadRowMeta(slots, item.id);
         const still = filed && typeof filed.thumbnail === 'string' ? filed.thumbnail : null;
-        const art = item.occupied ? (still || hullPosterUrl(slotShipId(slots[item.id], null), 'side')) : null;
+        const art = item.occupied && !isUnavailableAdventure(filed) ? (still || hullPosterUrl(slotShipId(filed, null), 'side')) : null;
         if (art) {
           const img = el('img', 'sf-slot-thumb');
           img.alt = '';
@@ -1626,7 +1641,7 @@ export const saveLoadScreen = {
     // during the dwell (saveSystem self-gates to frozen/menu and to occupied slots). The
     // stage read already materialized the bytes this generation, so the arm rides the memo's
     // raw instead of a second getItem on the same click task.
-    if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') {
+    if (id !== EARLIER_AUTO && ctx && ctx.bus && typeof ctx.bus.emit === 'function') {
       const picked = _slotDataMemo.get(id) || null;
       ctx.bus.emit('save:loadSpeculationTarget', {
         slot: id,
@@ -1639,7 +1654,8 @@ export const saveLoadScreen = {
   _renderStage(ctx) {
     if (!refs) return;
     const id = refs.selected;
-    const meta = refs.slots[id];
+    const meta = loadRowMeta(refs.slots, id);
+    refs.bExport.disabled = id === EARLIER_AUTO;
     const occupied = isOccupied(meta);
     this._renderFailurePlate(ctx, id, meta);
     const saveAllowed = refs.saveAllowed;
@@ -1693,7 +1709,7 @@ export const saveLoadScreen = {
     const notice = this._notices && this._notices[id];
     // Each reading is its own unbreakable run, so a narrow column wraps between them, never mid-phrase.
     const contextParts = [
-      slotLabel(id) + ' save',
+      id === EARLIER_AUTO ? slotLabel(id) : slotLabel(id) + ' save',
       ...badges.filter((badge) => !/^v\d/.test(badge)),
       occupied && (flown ? 'flown ' + flown : 'filed'),
     ].filter(Boolean);
@@ -1788,7 +1804,7 @@ export const saveLoadScreen = {
     }
 
     // The save's words: Load, Save here, Delete — or New game on an empty slot at the title.
-    const items = stageActions(meta, occupied, saveAllowed);
+    const items = stageActions(meta, occupied, saveAllowed, id);
     if (refs._actCtx?.id !== id || !occupied) {
       refs._deleteHold?.cancel();
       refs._deletePadSlot = null;
@@ -1814,9 +1830,10 @@ export const saveLoadScreen = {
       refs.labelInput = input;
     }
     if (refs.labelField.parentNode !== (refs.captionStack || refs.caption)) (refs.captionStack || refs.caption).insertBefore(refs.labelField, refs.actions);
-    refs.labelField.hidden = !saveAllowed;
-    refs.labelField.style.display = saveAllowed ? 'grid' : 'none';
-    refs.labelInput.disabled = !saveAllowed;
+    const canName = items.some(item => item.action === 'save');
+    refs.labelField.hidden = !canName;
+    refs.labelField.style.display = canName ? 'grid' : 'none';
+    refs.labelInput.disabled = !canName;
     if (refs.labelInput && document.activeElement !== refs.labelInput) {
       const next = (occupied && meta && meta.label) || '';
       if (refs.labelInput.value !== next) refs.labelInput.value = next;
@@ -1909,8 +1926,8 @@ export const saveLoadScreen = {
     refs._failPlateSig = sig;
     plate.innerHTML = '';
     plate.hidden = false;
-    const line = loadFailureLine(fail);
-    plate.appendChild(el('p', 'sf-slot-failure__text', line ? line.text : 'Could not load this save.'));
+    const line = isUnavailableAdventure(fail) ? saveErrorText(fail) : loadFailureLine(fail)?.text;
+    plate.appendChild(el('p', 'sf-slot-failure__text', line || 'Could not load this save.'));
     const items = [];
     if (backupAvailable) items.push({ action: 'restore', label: 'Restore backup', primary: true });
     items.push({ action: 'exportBroken', label: 'Export broken file' });
@@ -2020,7 +2037,8 @@ export const saveLoadScreen = {
   },
 
   async _act(ctx, action, id, meta, occupied) {
-    if (isUnavailableAdventure(meta) && (action === 'save' || (action === 'load' && meta.reason !== 'mixed_history'))) return;
+    if (isUnavailableAdventure(meta) && (action === 'save' || action === 'load')) return;
+    if (id === EARLIER_AUTO && action !== 'load') return;
     if (action === 'newGame') {
       if (Object.values(refs.slots).some(isOccupied) && !await confirm({
         title: 'Start a new game?', body: 'The next autosave will replace your current autosave. Manual saves stay on disk.',
@@ -2041,7 +2059,7 @@ export const saveLoadScreen = {
       // The loading shell is about to cover the stage: stop the hull now; mount() frees its context.
       refs.markLoadRequested();
       if (this.hull) this.hull.deactivate();
-      ctx.bus.emit('game:load', meta?.reason === 'mixed_history' ? { slot: id, confirmedSavedAt: meta.savedAt } : { slot: id });
+      ctx.bus.emit('game:load', loadSlotIntent(id, meta));
       return;
     }
     if (action === 'save') {
@@ -2178,7 +2196,7 @@ export const saveLoadScreen = {
       rejectOversize(fileBytes);
       return;
     }
-    const slot = importDestination(refs && refs.selected, refs && refs.ids);
+    const slot = importDestination(refs?.selected === EARLIER_AUTO ? 'auto' : refs?.selected, refs?.ids);
     const destinationWord = armImportDestination(slot);
     const confirmed = await confirm({
       title: 'Import save file?',
@@ -2243,7 +2261,7 @@ export const saveLoadScreen = {
     if (!id || !Array.isArray(refs.ids) || !refs.ids.includes(id)) return false;
     const live = refs._actCtx;
     if (!live || live.id !== id) return false;
-    const actions = new Set(stageActions(live.meta, live.occupied, canSave(ctx)).map((item) => item.action));
+    const actions = new Set(stageActions(live.meta, live.occupied, canSave(ctx), id).map((item) => item.action));
     const letter = key.toLowerCase();
     if (letter === 'l') {
       if (!actions.has('load')) return false;
@@ -2269,6 +2287,7 @@ export const saveLoadScreen = {
       return true;
     }
     if (letter === 'e') {
+      if (id === EARLIER_AUTO) return false;
       if (typeof refs._exportAction === 'function') refs._exportAction();
       return true;
     }

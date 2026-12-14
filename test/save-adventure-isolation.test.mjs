@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
+import { settleLaneStorageCheck } from '../src/sim/runtime/simRealm.js';
 import { createBus } from '../src/core/eventBus.js';
 import { crucibleHullSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { SAVE_GZIP_FORMAT, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { fnv1a } from '../src/save/checksum.js';
-import { latestContinueSave, mainMenuScreen } from '../src/ui/screens/mainMenu.js';
-import { loadConfirmBody, slotRowSubLine } from '../src/ui/screens/saveLoad.js';
+import { latestContinueSave, mainMenuScreen, presentTitleContinueLoadFailure } from '../src/ui/screens/mainMenu.js';
+import { loadRowIds, loadSlotIntent, slotRowSubLine, stageActions } from '../src/ui/screens/saveLoad.js';
+import { createCampaignSlotReader } from '../src/save/saveSlotIdentity.js';
 import { settingsScreen } from '../src/ui/screens/settings.js';
 import slots from './fixtures/saves-owner-1214/slots.json' with { type: 'json' };
 import v26 from './fixtures/saves/continue-v26-free.json' with { type: 'json' };
@@ -38,8 +40,8 @@ function earlierAdventure() {
   return sealed({ ...env, slot: 'auto', savedAt, playtimeS });
 }
 
-async function fromKeys(t, keys) {
-  const h = await createSimTestHost({ boot: null, initExtra: { initialSharedStoreKeys: keys } });
+async function fromKeys(t, keys, hostOptions) {
+  const h = await createSimTestHost({ boot: null, hostOptions, initExtra: { initialSharedStoreKeys: keys } });
   t.after(() => h.dispose());
   const save = h.registry.get('save');
   await save._saveBootPrime;
@@ -70,6 +72,7 @@ test('the Swarm door, forced checkpoints, exit and run over never write Adventur
   assert.equal(h.state.run.ruleset, 'swarm');
   const captured = writer.serialize('auto');
   assert.equal(captured.data.player.combatProfile, 'crucible');
+  assert.equal(captured.mode, 'swarm');
   h.state.meta.playtimeS = 3600;
   writer.update(1 / 60, h.state);
   for (const event of ['dock:docked', 'dock:undocked', 'jump:arrive', 'mission:completed',
@@ -101,9 +104,9 @@ test('the Swarm door, forced checkpoints, exit and run over never write Adventur
 
 test('Continue and Load choose the verified earlier world, preserving the rejected primary', async t => {
   const keys = ownerKeys();
-  const mixed = structuredClone(slots.auto);
-  mixed.data.player.combatProfile = 'crucible';
-  keys['sf.save.auto'] = sealed(mixed);
+  const run = structuredClone(slots.auto);
+  run.summary.round = 2;
+  keys['sf.save.auto'] = sealed(run);
   const index = structuredClone(slots.index);
   index.auto._blobHash = fnv1a(keys['sf.save.auto']);
   keys['sf.save.index'] = JSON.stringify(index);
@@ -128,21 +131,71 @@ test('Continue and Load choose the verified earlier world, preserving the reject
   assert.equal(save._rawForBlobKey('sf.recovery.auto'), keys['sf.recovery.auto']);
 });
 
-test('old slots with a working hull migrate, a retired hull stays deletable and cannot load', async t => {
+test('Continue takes the owner’s newest Round 1 Wasp, even before the index is validated', async t => {
   const keys = ownerKeys();
-  // Both old generations in the copy are compressed and share the same history.
-  keys['sf.recovery.auto'] = compressed(keys['sf.save.auto']);
-  keys['sf.recovery.index'] = compressed(keys['sf.save.auto']);
+  const title = createCampaignSlotReader(key => keys[key]);
+  assert.equal(latestContinueSave(title.index).slot, 'auto');
   const { h, save } = await fromKeys(t, keys);
   const cards = save.listSlots();
-  assert.equal(cards.auto.reason, 'mixed_history');
-  assert.match(loadConfirmBody('auto', cards.auto), /different run.*Ceres Belt.*Wasp/);
-  assert.equal(latestContinueSave(cards).slot, 'quick');
-  assert.equal(await save.loadAsync('auto'), false, 'a card alone cannot prove recovery');
+  assert.equal(loadRowIds(cards).includes('earlier-auto'), false, 'the index alone cannot supply a backup');
+  const latest = latestContinueSave(cards);
+  assert.equal(latest.slot, 'auto');
+  assert.equal(latest.meta.version, 32);
+  assert.equal(latest.meta.summary.minutes, 2);
+  assert.match(slotRowSubLine(latest.meta), /Wasp.*Ceres Belt.*2m/);
+  assert.equal(await save.loadAsync('latest'), true);
+  assert.equal(h.state.world.currentSectorId, 'sector_ceres_belt');
+  assert.equal(h.state.entities.get(h.state.playerId).data.defId, 'ship_wasp');
+  assert.equal(h.state.meta.playtimeS, 153);
+});
+
+test('a leaked profile clears on load and the earlier autosave is a separate, read-only Load choice', async t => {
+  const keys = ownerKeys();
+  const campaign = structuredClone(slots.auto);
+  campaign.data.player.combatProfile = 'crucible';
+  keys['sf.save.auto'] = compressed(sealed(campaign));
+  keys['sf.recovery.auto'] = compressed(earlierAdventure());
+  const { h, save } = await fromKeys(t, keys);
+  const cards = save.listSlots();
+  assert.equal(latestContinueSave(cards).meta.shipName, 'ship_wasp');
+  assert.equal(await save.loadAsync('latest'), true);
+  assert.equal(h.state.player.combatProfile, undefined);
+  assert.equal(h.state.world.currentSectorId, 'sector_ceres_belt');
+  assert.equal(save._campaignSaveSuppressed(), false);
+  const rows = loadRowIds(cards);
+  const id = rows[rows.indexOf('auto') + 1];
+  const earlier = cards.auto.earlierAutosave;
+  assert.equal(slotRowSubLine(earlier), 'Earlier autosave · Helios Prime · Kestrel · 12 min');
+  assert.deepEqual(stageActions(earlier, true, true, id).map(item => item.action), ['load']);
+  const loaded = new Promise(resolve => h.bus.on('save:loaded', resolve));
+  h.bus.emit('game:load', loadSlotIntent(id, earlier));
+  await loaded;
+  assert.equal(h.state.world.currentSectorId, 'sector_helios_prime');
+  assert.equal(save._rawForBlobKey('sf.save.auto'), keys['sf.save.auto']);
+});
+
+test('an active run and a retired hull explain the refusal on the title and offer Delete in Load', async t => {
+  const keys = ownerKeys();
+  const run = structuredClone(slots.auto);
+  run.data.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 0 };
+  keys['sf.save.auto'] = sealed(run);
+  const { h, save } = await fromKeys(t, keys);
+  const cards = save.listSlots();
   assert.equal(slotRowSubLine(cards[3]), "Older version, can't be continued");
-  assert.equal(latestContinueSave({ 3: cards[3] }), null);
-  assert.equal(await save.loadAsync('3'), false);
-  assert.equal(save.deleteSlot('3'), true);
+  assert.equal(latestContinueSave(cards).slot, 'quick');
+  let failure;
+  h.bus.on('save:error', payload => { failure = payload; });
+  for (const [id, reason, words] of [['auto', 'swarm_run', /Autosave.*Swarm.*Adventure/],
+    ['3', 'older_version', /Slot 3.*older version/]]) {
+    assert.equal(cards[id].reason, reason);
+    assert.equal(await save.loadAsync(id), false);
+    assert.equal(failure.reason, reason);
+    const plate = { setAttribute() {} };
+    assert.equal(presentTitleContinueLoadFailure(plate, failure), true);
+    assert.match(plate.textContent, words);
+    assert.deepEqual(stageActions(cards[id], true, false, id).map(item => item.action), ['newGame', 'delete']);
+    assert.equal(save.deleteSlot(id), true);
+  }
   for (const [slot, sector] of [['quick', 'sector_vesta_forge'], ['m2-seamless-world', 'sector_tethys_junction']]) {
     assert.equal(await save.loadAsync(slot), true);
     assert.equal(h.state.world.currentSectorId, sector);
@@ -150,6 +203,41 @@ test('old slots with a working hull migrate, a retired hull stays deletable and 
     assert.equal(ship.data.defId, 'ship_kestrel');
     assert.ok(ship.alive && ship.hull > 0 && Number.isFinite(ship.pos.x));
   }
+});
+
+test('deleting Auto from slot 2 keeps its exit autosave and leaves the manual save intact', async t => {
+  const keys = ownerKeys();
+  keys['sf.save.2'] = sealed({ ...slots.quick, slot: '2' });
+  const disk = { ...keys };
+  let relay;
+  const { h, save } = await fromKeys(t, keys, { onAsyncSaveReady: () => relay?.() });
+  assert.equal(await save.loadAsync('2'), true);
+  await h.send(1, { kind: 'mode', mode: 'flight' });
+  await h.send(0, { kind: 'mode', mode: 'paused' });
+  assert.equal(h.state.save.currentSlot, '2');
+  assert.equal(save.deleteSlot('auto'), true);
+  // This host runs without a browser. Acknowledge the worker's actual check
+  // only after applying its writes to the disposable main-side store.
+  relay = () => {
+    for (const { op, key, value } of h.lane.drainStorageOps() || []) {
+      if (op === 'set') disk[key] = value;
+      if (op === 'remove') delete disk[key];
+      if (op === 'check') settleLaneStorageCheck(key, {
+        ok: Object.entries(value).every(([k, v]) => (disk[k] ?? null) === v),
+      });
+    }
+  };
+  relay();
+  assert.equal(disk['sf.save.auto'], undefined);
+  h.bus.emit('game:exitToMenu', { source: 'pause' });
+  assert.equal(await save._activePacedSave?.promise, true);
+  const exit = await restorePrepareSaveJsonAsync(disk['sf.save.auto'], CURRENT_VERSION);
+  assert.equal(exit.env.data.world.currentSectorId, 'sector_vesta_forge');
+  assert.equal(exit.env.data.meta.seed, h.state.meta.seed);
+  assert.equal(disk['sf.save.2'], keys['sf.save.2']);
+  assert.equal(await save.loadAsync('2'), true);
+  assert.equal(save.deleteSlot('2'), true);
+  assert.equal(save.requestExitAutosave(), false);
 });
 
 test('a real New Game after loading a wanted pilot starts as clean as the first launch', async t => {
@@ -170,7 +258,7 @@ test('a real New Game after loading a wanted pilot starts as clean as the first 
     return snapshot();
   };
   const fresh = await launch();
-  assert.equal(await save.loadAsync('auto', { confirmedSavedAt: slots.auto.savedAt }), true);
+  assert.equal(await save.loadAsync('auto'), true);
   const loaded = snapshot();
   assert.equal(loaded.wanted, 'impound');
   assert.equal(loaded.hull, 'ship_wasp');
@@ -188,6 +276,7 @@ test('a real New Game after loading a wanted pilot starts as clean as the first 
   assert.equal(confirmations, 1);
   assert.deepEqual(opened, ['newGame']);
   assert.deepEqual(await launch(), fresh);
+  assert.equal(save.save('auto'), true);
   await h.send(0, { kind: 'mode', mode: 'paused' });
   assert.equal(save.deleteSlot('auto'), true);
   assert.equal(save.requestExitAutosave(), false);

@@ -18,7 +18,6 @@ import { normalizeSurveyMemory } from '../data/surveyCartography.js';
 import {
   adventureSaveIssue,
   campaignCards,
-  conflictingAutosave,
   isUnavailableAdventure,
   buildSlotSummary,
   compareOccupiedSlotNewestFirst,
@@ -500,17 +499,14 @@ export const save = {
       // (staged sf.* bytes). Restoring here would parse the envelope on main —
       // exactly the stall the lane exists to remove — into a dead mirror.
       if (laneCommandSink && laneCommandSink()) return false;
-      const load = () => (p && p.restoreBackup) === true
-        ? this.restoreBackup((p && p.slot) || 'quick')
-        : this.load((p && p.slot) || 'latest', { confirmedSavedAt: p?.confirmedSavedAt });
+      const load = (preferAsync) => p?.restoreBackup === true
+        ? this.restoreBackup(p.slot || 'quick')
+        : this.load(p?.slot || 'latest', { preferAsync, earlierAutosave: p?.earlierAutosave });
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
       // The painted defer path swallows a promise (nextPaint().then(restore).catch), so the
       // worker-pool restore lane can take it; the immediate fallback keeps the sync contract.
-      const loadDeferred = () => (p && p.restoreBackup) === true
-        ? this.restoreBackup((p && p.slot) || 'quick')
-        : this.load((p && p.slot) || 'latest', { preferAsync: true, confirmedSavedAt: p?.confirmedSavedAt });
-      if (typeof defer === 'function' && defer(loadDeferred) === true) return;
-      load();
+      if (typeof defer === 'function' && defer(() => load(true)) === true) return;
+      load(false);
     });
     // A screen that knows which slot the player is about to load names it here so the
     // envelope can start decoding during dwell — pause arms 'quick' (the F9 target), the
@@ -1790,6 +1786,9 @@ export const save = {
       savedAt: new Date().toISOString(),
       playtimeS: Math.floor(state.meta.playtimeS || 0),
       slot: slot || state.save.currentSlot || 'quick',
+      // The snapshot omits state.run. Keep a captured first wave identifiable
+      // even if a delayed write reaches the slot after the run has ended.
+      ...(state.run?.kind === 'survival' && state.run.phase !== 'inactive' ? { mode: 'swarm' } : {}),
       summary: buildSlotSummary({ data, state, playtimeS: state.meta.playtimeS }),
       checksum: fnv1a(json),
       data,
@@ -3389,6 +3388,9 @@ export const save = {
       }
       idx[slot] = persisted;
       const json = JSON.stringify(idx);
+      if (slot === AUTOSAVE_SLOT && persisted._recoveryCard) {
+        card.earlierAutosave = earlierAutosaveCard(card, persisted._recoveryCard);
+      }
       try { localStorage.setItem(INDEX_KEY, json); }
       catch (err) { return { card, json: null, blobHash: persisted._blobHash }; } // The persisted index is best-effort.
       return { card, json, blobHash: persisted._blobHash };
@@ -3508,11 +3510,7 @@ export const save = {
     const recovered = this._scanRecoverySlots(indexed, scanned, raws);
     const merged = mergeSlotIndexes(indexed, scanned);
     for (const slot in recovered) {
-      merged[slot] = Object.assign({}, recovered[slot], {
-        slot,
-        recoveryAvailable: true,
-        integrity: 'recovery',
-      });
+      merged[slot] = withRecovery(slot, scanned[slot] && merged[slot], recovered[slot]);
     }
     // Stale index entries must not make Continue advertise a dead slot.
     for (const slot in merged) {
@@ -3577,11 +3575,7 @@ export const save = {
     }
     const merged = mergeSlotIndexes(indexed, scanned);
     for (const slot in recovered) {
-      merged[slot] = Object.assign({}, recovered[slot], {
-        slot,
-        recoveryAvailable: true,
-        integrity: 'recovery',
-      });
+      merged[slot] = withRecovery(slot, scanned[slot] && merged[slot], recovered[slot]);
     }
     for (const slot in merged) {
       if (!scanned[slot] && !recovered[slot]) delete merged[slot];
@@ -3758,19 +3752,20 @@ export const save = {
             const env = cardEnvs[slot] || this._prepareEnvelopeMeta(primaryRaws.get(LS_PREFIX + slot));
             const meta = env && slotCardFromEnvelopeData(slot, env, null);
             if (meta) merged[slot] = meta;
-          } else if (v.recovery) {
-            const env = recoveryEnvs[slot];
-            const recoveryCard = slotCardFromEnvelopeData(slot, env, null) || card?._recoveryCard;
-            if (recoveryCard) merged[slot] = { ...recoveryCard, slot, recoveryAvailable: true, integrity: 'recovery' };
-            if (env) cardDatas[slot] = cardDataFromEnvelope(env);
           } else if (v.reason) {
             merged[slot] = unavailableSlot(slot, card, v.reason);
           }
+          if (v.recovery && !newer && (!v.primary || slot === AUTOSAVE_SLOT)) {
+            const env = recoveryEnvs[slot];
+            const recoveryCard = slotCardFromEnvelopeData(slot, env, null) || card?._recoveryCard;
+            if (recoveryCard) merged[slot] = withRecovery(slot, merged[slot], recoveryCard);
+            if (!v.primary && env) cardDatas[slot] = cardDataFromEnvelope(env);
+          }
         }
-        if (!verdicts[AUTOSAVE_SLOT]?.primary && !verdicts[AUTOSAVE_SLOT]?.recovery) {
+        if (!verdicts[AUTOSAVE_SLOT]?.recovery) {
           const older = await this._olderAutosaveCardAsync(this._readOlderAutosave(collectedRaws));
           if (('gen:' + _saveStoreGeneration) !== sig) return;
-          if (older) merged[AUTOSAVE_SLOT] = { ...older, recoveryAvailable: true, integrity: 'recovery' };
+          if (older) merged[AUTOSAVE_SLOT] = withRecovery(AUTOSAVE_SLOT, merged[AUTOSAVE_SLOT], older);
         }
         const cache = this._slotIndexCache;
         if (cache && cache.sig === sig && cache.authoritative) return;
@@ -3976,7 +3971,7 @@ export const save = {
       if (!env.data || typeof env.data !== 'object') return null;
       if (!preflightSaveImport(env).ok) return null;
       if (env.checksum && fnv1a(safeStringify(env.data)) !== env.checksum) return null;
-      const reason = adventureSaveIssue(env) || this._historyWarning(env);
+      const reason = adventureSaveIssue(env);
       if (reason) {
         if (verdict) verdict.reason = reason;
         return null;
@@ -4131,7 +4126,7 @@ export const save = {
       for (const [key, raw] of entries) {
         if (!key || !key.startsWith(RECOVERY_PREFIX)) continue;
         const slot = key.slice(RECOVERY_PREFIX.length);
-        if (!isSaveSlotId(slot) || (primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
+        if (!isSaveSlotId(slot) || (slot !== AUTOSAVE_SLOT && primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
         // The rotation stamps the recovery copy's fingerprint on the slot's index card, so a
         // fresh-generation scan hash-compares instead of re-parsing a multi-MB backup.
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
@@ -4146,16 +4141,16 @@ export const save = {
           if (meta) out[slot] = meta;
           continue;
         }
-        if (isUnavailableAdventure(primarySlots[slot])) continue;
+        if (primarySlots[slot]) continue;
         const peek = this._peekSaveEnvelope(raw);
         const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
         if (meta) out[slot] = meta;
       }
-      if ((!primarySlots[AUTOSAVE_SLOT] || isUnavailableAdventure(primarySlots[AUTOSAVE_SLOT])) && !out[AUTOSAVE_SLOT]) {
+      if (!out[AUTOSAVE_SLOT]) {
         const oldest = this._readOlderAutosave(raws);
         if (oldest) {
           const env = this._prepareEnvelopeMeta(oldest);
-          const card = !env && isUnavailableAdventure(primarySlots[AUTOSAVE_SLOT])
+          const card = !env && primarySlots[AUTOSAVE_SLOT]
             ? null : this._olderAutosaveCard(oldest, env);
           if (card) out[AUTOSAVE_SLOT] = card;
         }
@@ -4185,7 +4180,7 @@ export const save = {
       for (const [key, raw] of entries) {
         if (!key || !key.startsWith(RECOVERY_PREFIX)) continue;
         const slot = key.slice(RECOVERY_PREFIX.length);
-        if (!isSaveSlotId(slot) || (primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
+        if (!isSaveSlotId(slot) || (slot !== AUTOSAVE_SLOT && primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
         if (trustedCampaignCard(indexCard?._recoveryCard) && typeof indexCard._recoveryBlobHash === 'string' && typeof raw === 'string'
             && fnv1a(raw) === indexCard._recoveryBlobHash && indexCard._recoveryCard) {
@@ -4205,7 +4200,7 @@ export const save = {
             if (env) {
               const meta = slotCardFromEnvelopeData(slot, env, null);
               if (meta) out[slot] = meta;
-            } else if (!isUnavailableAdventure(verdict)) {
+            } else if (!primarySlots[slot] && !isUnavailableAdventure(verdict)) {
               const peek = this._peekSaveEnvelope(raw);
               const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
               if (meta) out[slot] = meta;
@@ -4213,7 +4208,7 @@ export const save = {
           })));
         if (i + 4 < pendingVerdicts.length) await this._restoreFrameYield();
       }
-      if ((!primarySlots[AUTOSAVE_SLOT] || isUnavailableAdventure(primarySlots[AUTOSAVE_SLOT])) && !out[AUTOSAVE_SLOT]) {
+      if (!out[AUTOSAVE_SLOT]) {
         const card = await this._olderAutosaveCardAsync(this._readOlderAutosave(raws));
         if (card) out[AUTOSAVE_SLOT] = card;
       }
@@ -4462,10 +4457,10 @@ export const save = {
   _deleteAdventureSlots(slots, allAdventure = false) {
     try {
       if (typeof localStorage === 'undefined') return false;
-      if (slots.has(AUTOSAVE_SLOT)) {
-        this._cancelActiveAutosave('superseded', { immediate: true });
-        // Leaving through Pause or closing the window must not recreate a
-        // deleted autosave. Resuming flight re-arms normal autosaves.
+      if (slots.has(AUTOSAVE_SLOT)) this._cancelActiveAutosave('superseded', { immediate: true });
+      // Pause can delete another flight's Auto. Only suppress the exit save
+      // when it would bring back the flight the player just erased.
+      if (allAdventure || slots.has(this.state?.save?.currentSlot)) {
         this._erasedPlayer = this.state?.player;
       }
       if (slots.has(this._activePacedSave?.slot)) this._activePacedSave.superseded = true;
@@ -4532,7 +4527,7 @@ export const save = {
    */
   _campaignSaveSuppressed() {
     const run = this.state?.run;
-    const temporary = this._temporaryCampaignState || this.state?.player?.combatProfile === 'crucible'
+    const temporary = this._temporaryCampaignState
       || (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab'));
     if (temporary && !this._loggedTemporarySave) {
       this._loggedTemporarySave = true;
@@ -6448,19 +6443,6 @@ export const save = {
     return promoted;
   },
 
-  // Index disagreement changes automatic selection only. It cannot invalidate an
-  // import, a rollback, or a verified world the player explicitly chose in Load.
-  _historyWarning(env) {
-    if (env?.slot !== AUTOSAVE_SLOT || env.summary?.round !== 1) return null;
-    return conflictingAutosave(env, this._readIndex().auto) ? 'mixed_history' : null;
-  },
-
-  _slotCandidate(slot, prepared, options = null) {
-    if (slot !== AUTOSAVE_SLOT || !prepared?.ok || !this._historyWarning(prepared.env)) return prepared;
-    if (options?.confirmedSavedAt && options.confirmedSavedAt === prepared.env.savedAt) return prepared;
-    return { ok: false, reason: 'mixed_history' };
-  },
-
   /** Load a slot (or 'latest'). Validates fully before any destructive restore; a live run is
    *  snapshotted for one rollback attempt if restore fails. Returns true only for an accepted load. */
   load(slot, options = null) {
@@ -6479,7 +6461,7 @@ export const save = {
         if (localStorage.key(i)?.startsWith(SAVE_POINTER_PREFIX)) { hasPointer = true; break; }
       }
     } catch (_) { /* inaccessible storage follows the normal error path */ }
-    if ((hasPointer || options?.preferAsync === true) && typeof this.loadAsync === 'function') {
+    if ((hasPointer || options?.preferAsync === true || options?.earlierAutosave) && typeof this.loadAsync === 'function') {
       return this.loadAsync(slot, options);
     }
     slot = slot || 'quick';
@@ -6522,10 +6504,10 @@ export const save = {
     // primaryRawSeen names the exact bytes a failed verdict was reached on, so promotion can
     // prove the slot still holds them.
     let primaryRawSeen = raw;
-    const primary = this._slotCandidate(slot, (specHit && spec.prepared && spec.prepared.ok === true)
+    const primary = (specHit && spec.prepared && spec.prepared.ok === true)
       ? spec.prepared
       : this._prepareEnvelopeString(primaryRawSeen = specHit
-        ? (spec.readRaw ? spec.readRaw() : spec.raw) : raw), options);
+        ? (spec.readRaw ? spec.readRaw() : spec.raw) : raw);
     if (primary.ok) {
       return this._restorePreparedEnvelope(primary, slot,
         skippedNewer ? { skippedNewer } : undefined);
@@ -6546,7 +6528,7 @@ export const save = {
     let backupRaw = null;
     try { backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot); }
     catch (err) { /* primary failure below remains the player-facing reason */ }
-    let backup = this._slotCandidate(slot, this._prepareEnvelopeString(backupRaw));
+    let backup = this._prepareEnvelopeString(backupRaw);
     let recoveryKey = RECOVERY_PREFIX + slot;
     const nearerRaw = backupRaw;
     if (slot === AUTOSAVE_SLOT && !backup.ok && backup.reason !== 'compressed_envelope') {
@@ -6554,7 +6536,7 @@ export const save = {
       if (oldest) {
         recoveryKey = OLDER_AUTOSAVE_KEY;
         backupRaw = oldest;
-        backup = this._slotCandidate(slot, this._prepareEnvelopeString(backupRaw));
+        backup = this._prepareEnvelopeString(backupRaw);
       }
     }
     if (!backup.ok && backup.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
@@ -6789,8 +6771,8 @@ export const save = {
       // promoted over a newer playable primary, the race this recheck exists to prevent.
       raw = freshRaw;
     }
-    primary = this._slotCandidate(slot, primary, options);
-    if (primary.ok && primaryGenerationStable) {
+    const earlierAutosave = slot === AUTOSAVE_SLOT && options?.earlierAutosave;
+    if (!earlierAutosave && primary.ok && primaryGenerationStable) {
       // The envelope tells us exactly which ships/stations/places the saved sector will
       // rematerialize — start those authored decodes now so they overlap the chunked
       // restore instead of starting cold at each spawn event inside it.
@@ -6842,7 +6824,7 @@ export const save = {
         if (confirmedPrimary.ok && confirmedBackup.ok
           && confirmedPrimary.raw === candidatePrimaryRaw
           && confirmedBackup.raw === candidateBackupRaw) {
-          primary = this._slotCandidate(slot, candidatePrimary, options);
+          primary = candidatePrimary;
           backup = candidateBackup;
           backupRaw = candidateBackupRaw;
           selectedPrimaryRaw = candidatePrimaryRaw;
@@ -6862,7 +6844,7 @@ export const save = {
         return false;
       }
     }
-    if (primary.ok) {
+    if (!earlierAutosave && primary.ok) {
       if (this.bus && this.bus.emit) {
         this.bus.emit('save:envelopePrepared', { slot, data: primary.data });
       }
@@ -6880,7 +6862,6 @@ export const save = {
     }
     let recoveryKey = RECOVERY_PREFIX + slot;
     const nearerRaw = backupRaw;
-    backup = this._slotCandidate(slot, backup);
     if (slot === AUTOSAVE_SLOT && !backup.ok) {
       const oldest = readStoredSave(OLDER_AUTOSAVE_KEY);
       if (oldest.ok && oldest.raw) {
@@ -6902,8 +6883,14 @@ export const save = {
         }
         recoveryKey = OLDER_AUTOSAVE_KEY;
         backupRaw = oldest.raw;
-        backup = this._slotCandidate(slot, candidate);
+        backup = candidate;
       }
+    }
+    // A chosen earlier flight is a read, never a repair of the current Auto.
+    // If the rotation moved while the confirmation was open, don't load a different flight.
+    if (earlierAutosave && (!backup.ok || backup.env.savedAt !== earlierAutosave)) {
+      this.bus.emit('save:error', { slot, reason: 'load_failed', error: 'The earlier autosave changed. Choose a save again.' });
+      return false;
     }
     if (backup.ok) {
       if (this.bus && this.bus.emit) {
@@ -6914,10 +6901,11 @@ export const save = {
       const restoreSeqBefore = this._restoreSequence;
       let deferredSuperseded = false;
       const restored = await this._restorePreparedEnvelopeAsync(backup, slot, Object.assign(
-        { emitError: false, recovered: true, requireCommit: true,
+        { emitError: !!earlierAutosave, recovered: !earlierAutosave, requireCommit: true,
           onDeferredSuperseded: () => { deferredSuperseded = true; } },
         skippedNewer ? { skippedNewer } : null,
         { acceptSeq, acceptEpoch, rollbackSnapshot, rollbackSnapshotError }));
+      if (earlierAutosave) return restored || deferredSuperseded;
       if (restored) {
         // A newer load took over this one: its world, not the recovered copy, is what the
         // player is in, so there is nothing to promote and no repair to announce.
@@ -6996,8 +6984,7 @@ export const save = {
         return this._fallbackEnvelopeMeta(raw);
       }
       if (!prepared.ok) return { ok: false, reason: prepared.reason || 'load_failed' };
-      const reason = this._historyWarning(prepared.cardEnv);
-      return reason ? { ok: false, reason } : { ok: true, cardEnv: prepared.cardEnv || null };
+      return { ok: true, cardEnv: prepared.cardEnv || null };
     });
   },
 
@@ -7377,7 +7364,7 @@ export const save = {
       if (reason) return { ok: false, reason };
       const data = detached ? env.data : clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
-      const normalized = normalizeRestorableData(data);
+      const normalized = normalizeRestorableData(data, { rollback: detached });
       if (!normalized.ok) return { ok: false, reason: normalized.reason };
       return { ok: true, env, data, version: ver };
     } catch (err) {
@@ -7787,7 +7774,7 @@ export const save = {
       const migrated = env.data;
       if (!runMigrations(migrated, ver)) throw new Error('rollback_snapshot_invalid:migration_failed');
       await this._restoreFrameYield();
-      const normalized = normalizeRestorableData(migrated);
+      const normalized = normalizeRestorableData(migrated, { rollback: true });
       if (!normalized.ok) throw new Error('rollback_snapshot_invalid:' + normalized.reason);
       return { data: migrated, slot };
     } catch (err) {
@@ -10225,7 +10212,7 @@ function hasRestorablePlayer(data) {
   return !!(player && typeof player === 'object');
 }
 
-function normalizeRestorableData(data) {
+function normalizeRestorableData(data, { rollback = false } = {}) {
   if (!data || typeof data !== 'object') return { ok: false, reason: 'no_data' };
   if (!hasRestorablePlayer(data)) return { ok: false, reason: 'no_player' };
   migrateDrillSection(data);
@@ -10243,6 +10230,9 @@ function normalizeRestorableData(data) {
   if (savedPlayer.type && savedPlayer.type !== 'ship') return { ok: false, reason: 'invalid_player' };
 
   data.player = normalizePlayerSaveRecord(data.player, savedPlayer);
+  // Old Adventure builds leaked the arena kit. An in-memory rollback, however,
+  // can be restoring an actual temporary flight after a failed load.
+  if (!rollback && data.player.combatProfile === 'crucible') delete data.player.combatProfile;
   data.cargo = normalizeCargoSaveRecord(data.cargo);
   data.salvage = data.salvage && typeof data.salvage === 'object' && !Array.isArray(data.salvage)
     ? data.salvage
@@ -11221,11 +11211,22 @@ function trustedCampaignCard(card) {
 }
 
 function unavailableSlot(slot, card, reason) {
-  if (reason === 'mixed_history' && card) {
-    return { slot, savedAt: card.savedAt, playtimeS: card.playtimeS,
-      sectorName: card.sectorName, shipName: card.shipName, credits: card.credits, reason };
-  }
   return { slot, savedAt: card?.savedAt || '', playtimeS: card?.playtimeS ?? 0, reason };
+}
+
+// A second Load row belongs to Auto. It never enters the slot index or competes for Continue.
+function earlierAutosaveCard(primary, backup) {
+  return backup.savedAt && slotMetaScore(backup) < slotMetaScore(primary)
+    ? { ...backup, slot: AUTOSAVE_SLOT, integrity: 'recovery' } : null;
+}
+
+function withRecovery(slot, primary, backup) {
+  if (primary && !isUnavailableAdventure(primary)) {
+    if (slot !== AUTOSAVE_SLOT || primary.reason) return primary;
+    const earlierAutosave = earlierAutosaveCard(primary, backup);
+    return earlierAutosave ? { ...primary, earlierAutosave } : primary;
+  }
+  return { ...backup, slot, recoveryAvailable: true, integrity: 'recovery' };
 }
 
 function mergeSlotMeta(indexed, scanned) {

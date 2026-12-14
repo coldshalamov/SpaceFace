@@ -74,6 +74,8 @@ function saveErrorReasonText(payload = {}) {
     case 'checksum':
       return slot + ' is corrupt or not a SpaceFace save';
     case 'newer_version': return 'This save is from a newer version of SpaceFace';
+    case 'swarm_run': return slot + ' is a Swarm run. It can’t be continued in Adventure.';
+    case 'older_version': return slot + ' is from an older version of SpaceFace and can’t be continued.';
     case 'migration_failed': return 'Could not upgrade ' + slot;
     case 'invalid_player': return slot + ' has no playable ship';
     case 'serialize_failed':
@@ -151,7 +153,7 @@ function saveErrorReasonText(payload = {}) {
 
 const titleSaveReadFailureReasons = new Set([
   'no_save', 'read_failed', 'parse_failed', 'bad_format', 'no_data', 'checksum',
-  'newer_version', 'migration_failed', 'invalid_player', 'no_player',
+  'newer_version', 'older_version', 'swarm_run', 'migration_failed', 'invalid_player', 'no_player',
   'invalid_orchard_history', 'invalid_orchard_custody', 'import_too_large',
   'import_depth_limit', 'import_node_limit', 'import_collection_limit', 'import_cycle',
   'import_persistent_entity_limit', 'compressed_envelope', 'restore_prepare_failed', 'load_failed',
