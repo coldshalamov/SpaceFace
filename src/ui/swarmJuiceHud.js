@@ -323,6 +323,11 @@ export const swarmJuiceHud = {
     // fh2-u-line-techniques — the detector's near-miss receipt for its one-line card.
     this._unsubs.push(this.bus.on('swarm:lineTechniqueNear', (p) => this._onLineTechniqueNear(p)));
     this._unsubs.push(this.bus.on('swarm:announce', (p) => this._onAnnounce(p)));
+    this._unsubs.push(this.bus.on('run:objectiveKill', (p) => {
+      if (typeof p?.word === 'string' && p.word) {
+        this._onAnnounce({ kind: 'bossdown', text: p.word.toUpperCase(), count: 1 });
+      }
+    }));
     this._unsubs.push(this.bus.on('swarm:roundSlam', (p) => this._onSlam(p)));
     this._unsubs.push(this.bus.on('swarm:roundClear', (p) => this._onClear(p)));
     this._unsubs.push(this.bus.on('swarm:bossIntro', (p) => this._onBossIntro(p)));
@@ -565,6 +570,9 @@ export const swarmJuiceHud = {
     let beat = '';
     if (this._clear && (firstClear || level === 'off')) beat = 'clear';
     else if (simNow < this._bossDownUntil) beat = 'bossDown';
+    // A Circuit commander has only the call. Its kill also clears the round, and the
+    // tally would outlast the name if it took the lane first.
+    else if (this._calls[0]?.kind === 'bossdown') beat = 'call';
     else if (!zonePlateHeld && (this._slam || (simNow < this._fightUntil && this._fightWord))) beat = 'slam';
     else if (this._card && (this._card.shownAt == null || simNow < this._card.until)) beat = 'card';
     else if (this._clear) beat = 'clear';
