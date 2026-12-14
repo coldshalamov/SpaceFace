@@ -66,14 +66,14 @@ function strainColors(entity) {
   };
 }
 
-// How much of the strain colour tints the generated skin (the skin is a light neutral; 1 = the old flat colour).
-const TISSUE_TINT_MIX = 0.78;
+// Blend in linear light. A large white floor washes out dark folds and strain colours.
+const TISSUE_TINT_MIX = 0.94;
 
 function tissueMat(color) {
   const material = new THREE.MeshStandardMaterial({
     color,
     normalScale: new THREE.Vector2(0.9, 0.9),
-    roughness: 0.85, metalness: 0.0,
+    roughness: 0.63, metalness: 0.0,
     emissive: 0x1a1408, emissiveIntensity: 0.15,
   });
   bindCreatureSkin(material, 'tissue', (skin) => {

@@ -167,7 +167,7 @@ function applyBeamShaderStructure(material, shared, role) {
   float sfWorkFace = sfContactBand * (0.28 + 0.72 * sfFaceRidge) * (0.60 + 0.40 * sfFaceFold);
 
   // The aperture remains a small source lip; it no longer has to carry the whole beam's read.
-  float sfMuzzle = smoothstep(0.12, 0.0, vSfBeam.x);
+  float sfMuzzle = 1.0 - smoothstep(0.0, 0.12, vSfBeam.x);
   float sfEnergy = sfLoadedBody * (0.72 + 0.28 * sfTravel * uSfPulse)
     + sfWorkFace * 0.66 + sfMuzzle * 0.32;
   // Thermal laser: continuous hot filament with smooth red walls, not traveling packets.
@@ -184,7 +184,9 @@ function applyBeamShaderStructure(material, shared, role) {
     sfArrival = 0.65 + 0.35 * smoothstep(0.0, 0.065, sfAge);
     diffuseColor.a *= sfEdge;
   }
-  diffuseColor.rgb *= sfEnergy * sfArrival * sfCooling * (0.18 + 0.82 * sfDrain);
+  // Straight alpha already gates the arriving front. Multiplying the core
+  // by arrival twice painted a dark line over the deck during ignition.
+  diffuseColor.rgb *= sfEnergy * sfCooling * (0.18 + 0.82 * sfDrain);
   diffuseColor.a *= clamp(sfArrival * sfCooling * (0.26 + 0.74 * sfDrain), 0.0, 1.0);
 }`);
     } else {
@@ -206,7 +208,7 @@ function applyBeamShaderStructure(material, shared, role) {
   float sfContactBand = smoothstep(0.62, 0.98, vSfBeam.x);
   float sfFaceFold = 0.5 + 0.5 * sin(vSfBeam.y * 10.0 - uSfTime * 29.0 + vSfAxial * 0.8);
   float sfWorkFace = sfContactBand * (0.20 + 0.80 * sfFaceFold);
-  float sfMuzzle = smoothstep(0.2, 0.0, vSfBeam.x);
+  float sfMuzzle = 1.0 - smoothstep(0.0, 0.2, vSfBeam.x);
   float sfEnergy = sfSheath * (0.26 + 0.74 * sfTravel * uSfPulse) + sfWorkFace * 0.42
     + 0.25 * sfMuzzle * sfSheath;
   if (vSfThermal > 0.5) {
@@ -216,7 +218,7 @@ function applyBeamShaderStructure(material, shared, role) {
     sfEnergy = sfAura * (0.95 + 0.68 * sfSeat * uSfPulse);
     sfArrival = 0.65 + 0.35 * smoothstep(0.0, 0.065, sfAge);
   }
-  diffuseColor.rgb *= sfEnergy * sfArrival * sfCooling * (0.16 + 0.84 * sfDrain);
+  diffuseColor.rgb *= sfEnergy * sfCooling * (0.16 + 0.84 * sfDrain);
   diffuseColor.a *= clamp(sfArrival * sfCooling * (0.20 + 0.80 * sfDrain), 0.0, 1.0);
 }`);
     }

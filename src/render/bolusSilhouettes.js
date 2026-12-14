@@ -2,6 +2,7 @@
 // The collider stays a ball. These shapes are what the mesh builder wears.
 // A stopped louse, fingerling, or mite gains two splayed cards and nothing else.
 
+// Coral soft tissue, ivory cutting edges and cool nacre in the swimmers.
 const TISSUE = 0x8a5048;
 const TENDON = 0x5a2828;
 const SUTURE = 0xf4f1ea;
@@ -621,7 +622,7 @@ function teethRow(id, color, anchors) {
 function buildKnob() {
   return {
     parts: [
-      volDome('knob_bulb', 0x8e5446, {
+      volDome('knob_bulb', 0xbe5944, {
         offset: [0.0, 0.06, 0.0],
         rx: 0.50,
         rz: 0.32,
@@ -633,7 +634,7 @@ function buildKnob() {
         ventralY: (r, th) => -0.18 * (1 - r * r) + 0.02 * Math.cos(5 * th) * r,
         rimRound: 0.14,
       }),
-      volLobe('knob_root', 0x5c2e28, [
+      volLobe('knob_root', 0x542338, [
         [-0.82, -0.05, -0.05, 0.075, 0.065],
         [-0.32, -0.02, 0.04, 0.15, 0.12],
         [0.32, -0.02, 0.02, 0.145, 0.115],
@@ -646,7 +647,7 @@ function buildKnob() {
 function buildTendon() {
   return {
     parts: [
-      volLobe('tendon_strap', 0x603a30, [
+      volLobe('tendon_strap', 0xa62f4c, [
         [-0.92, -0.02, -0.06, 0.115, 0.092],
         [-0.48, 0.02, 0.04, 0.09, 0.08],
         [0.0, 0.04, 0.06, 0.102, 0.088],
@@ -659,7 +660,7 @@ function buildTendon() {
 
 function buildTooth() {
   const knob = buildKnob();
-  const barb = volLobe('tooth_barb', 0xb59c80, [
+  const barb = volLobe('tooth_barb', 0xe6cf96, [
     [0.08, 0.04, 0.0, 0.085, 0.075],
     [0.54, 0.12, 0.08, 0.095, 0.08],
     [0.98, 0.15, 0.19, 0.072, 0.062],
@@ -691,18 +692,18 @@ function buildSuture() {
 function buildTendril() {
   return {
     parts: [
-      volLobe('tendril_stem', 0x7a473b, [
+      volLobe('tendril_stem', 0x613550, [
         [-0.78, 0.0, -0.04, 0.085, 0.072],
         [-0.34, 0.03, 0.04, 0.13, 0.10],
         [0.14, 0.01, 0.0, 0.115, 0.092],
       ], { folds: 5, depth: 0.15, rings: 14, sides: 12 }),
-      volLobe('fork_a', 0x905849, [
+      volLobe('fork_a', 0xf58b63, [
         [0.02, 0.01, 0.02, 0.095, 0.078],
         [0.40, 0.10, 0.25, 0.11, 0.07],
         [0.78, 0.15, 0.40, 0.082, 0.05],
         [1.04, 0.10, 0.32, 0.038, 0.028],
       ], { folds: 5, depth: 0.18, rings: 14, sides: 10 }),
-      volLobe('fork_b', 0x6b3d33, [
+      volLobe('fork_b', 0xc74662, [
         [0.02, -0.01, -0.02, 0.092, 0.076],
         [0.38, -0.09, -0.23, 0.105, 0.068],
         [0.76, -0.14, -0.38, 0.078, 0.048],
@@ -715,13 +716,13 @@ function buildTendril() {
 function buildLantern() {
   return {
     parts: [
-      volLobe('lantern_shaft', 0x70483a, [
+      volLobe('lantern_shaft', 0x583043, [
         [0.0, 0.04, -0.03, 0.095, 0.08],
         [0.02, 0.22, -0.04, 0.078, 0.068],
         [0.07, 0.39, -0.01, 0.065, 0.058],
         [0.04, 0.52, 0.03, 0.048, 0.042],
       ], { folds: 4, depth: 0.12, rings: 14, sides: 12 }),
-      volDome('lantern_sac', 0x805043, {
+      volDome('lantern_sac', 0xd07a38, {
         offset: [0, 0.04, 0],
         rx: 0.54,
         rz: 0.25,
@@ -755,14 +756,14 @@ function buildLantern() {
 function buildFingerling() {
   return {
     parts: [
-      foldedLobe('fingerling_sliver', 0x8d5b47, [
+      foldedLobe('fingerling_sliver', 0x88b6af, [
         [-0.96, 0.0, 0.05, 0.04, 0.035],
         [-0.45, 0.02, -0.05, 0.11, 0.095],
         [0.10, 0.03, 0.05, 0.135, 0.115],
         [0.60, 0.02, -0.02, 0.115, 0.10],
         [0.98, 0.0, 0.02, 0.045, 0.04],
       ], { folds: 4, depth: 0.15, rings: 14, sides: 10 }),
-      foldedLobe('fingerling_crest', 0x6b3f33, [
+      foldedLobe('fingerling_crest', 0x43567d, [
         [-0.64, 0.05, -0.02, 0.07, 0.06],
         [-0.20, 0.10, 0.02, 0.085, 0.07],
         [0.24, 0.08, 0.01, 0.065, 0.055],
@@ -784,7 +785,7 @@ function buildLouse() {
   }
   return {
     parts: [
-      volDome('louse_coin', 0x743942, {
+      volDome('louse_coin', 0x983759, {
         rx: 0.78,
         rz: 0.48,
         radialRings: 12,
@@ -795,7 +796,7 @@ function buildLouse() {
         ventralY: (r) => -0.06 * (1 - r * r),
         rimRound: 0.16,
       }),
-      mergeRawParts('louse_legs', 0x4b2128, legs),
+      mergeRawParts('louse_legs', 0x411637, legs),
     ],
   };
 }
@@ -803,7 +804,7 @@ function buildLouse() {
 function buildDrum() {
   return {
     parts: [
-      volDome('drum_skin', 0x845245, {
+      volDome('drum_skin', 0xd5966c, {
         rx: 0.92,
         rz: 0.46,
         radialRings: 12,
@@ -814,7 +815,7 @@ function buildDrum() {
         ventralY: (r, th) => -0.15 * (1 - r * r) + 0.018 * Math.cos(6 * th) * r,
         rimRound: 0.15,
       }),
-      volTorus('drum_rim', 0x523129, {
+      volTorus('drum_rim', 0x53263b, {
         R: 0.88,
         rxScale: 1.0,
         rzScale: 0.52,
@@ -849,24 +850,24 @@ function buildValve() {
     [0.40, -0.03, -0.16, 0.15, 0.105],
     [0.84, 0.0, 0.0, 0.09, 0.08],
   ], { folds: 5, depth: 0.15, rings: 16, sides: 12 });
-  return { parts: [mergeRawParts('valve_lip', 0x9a6070, [upperLip, lowerLip])] };
+  return { parts: [mergeRawParts('valve_lip', 0xc25374, [upperLip, lowerLip])] };
 }
 
 function buildGlove() {
   return {
     parts: [
-      flesh('glove_palm', 0x7d4c3b, [-0.10, 0.02, 0.02], [0.46, 0.16, 0.36], 5, 0.15),
-      foldedLobe('glove_digit_0', 0x956450, [
+      flesh('glove_palm', 0x803752, [-0.10, 0.02, 0.02], [0.46, 0.16, 0.36], 5, 0.15),
+      foldedLobe('glove_digit_0', 0xd68e82, [
         [0.12, 0.03, -0.18, 0.095, 0.08],
         [0.54, 0.09, -0.26, 0.085, 0.072],
         [0.92, 0.04, -0.32, 0.048, 0.042],
       ], { folds: 4, depth: 0.14, rings: 8, sides: 8 }),
-      foldedLobe('glove_digit_1', 0x956450, [
+      foldedLobe('glove_digit_1', 0xd68e82, [
         [0.14, 0.04, 0.02, 0.10, 0.085],
         [0.62, 0.08, 0.05, 0.09, 0.075],
         [1.04, 0.02, 0.08, 0.05, 0.045],
       ], { folds: 4, depth: 0.14, rings: 8, sides: 8 }),
-      foldedLobe('glove_digit_2', 0x956450, [
+      foldedLobe('glove_digit_2', 0xd68e82, [
         [0.06, 0.01, 0.20, 0.095, 0.08],
         [0.44, 0.04, 0.38, 0.082, 0.07],
         [0.78, -0.02, 0.52, 0.045, 0.04],
@@ -903,7 +904,7 @@ function buildHauler() {
     ], { folds: 3, depth: 0.09, rings: 12, sides: 10, squareness: 0.55, tipTaper: 0.32 }));
     ribPoints.push([Math.cos(a) * rx * 0.86, -0.01, Math.sin(a) * rz * 0.86, 0.09, 0.082]);
   }
-  parts.push(volLobe('hauler_rib', 0x4b2e28, ribPoints, { folds: 4, depth: 0.12, rings: 18, sides: 10, tipTaper: 0.3 }));
+  parts.push(volLobe('hauler_rib', 0x502438, ribPoints, { folds: 4, depth: 0.12, rings: 18, sides: 10, tipTaper: 0.3 }));
   return { parts };
 }
 
@@ -1011,13 +1012,13 @@ function buildRib() {
 function buildBezoar() {
   return {
     parts: [
-      foldedLobe('bezoar_stone', 0x745846, [
+      foldedLobe('bezoar_stone', 0x696578, [
         [-0.84, -0.02, -0.03, 0.05, 0.04],
         [-0.30, 0.02, -0.02, 0.27, 0.20],
         [0.22, 0.01, 0.02, 0.24, 0.18],
         [0.80, -0.01, 0.03, 0.05, 0.04],
       ], { folds: 5, depth: 0.18, rings: 12, sides: 10 }),
-      prism('bezoar_lump', 0x94745c, [0.04, 0.02, 0.0], [0.12, 0.40, -0.02], 0.17, 5),
+      prism('bezoar_lump', 0xc9aa72, [0.04, 0.02, 0.0], [0.12, 0.40, -0.02], 0.17, 5),
     ],
   };
 }
@@ -1030,13 +1031,13 @@ function buildMite() {
   ], { folds: 3, depth: 0.10, rings: 8, sides: 8 }));
   return {
     parts: [
-      volLobe('mite_body', 0x5d2a38, [
+      volLobe('mite_body', 0x8d3152, [
         [-0.36, -0.01, 0.0, 0.055, 0.045],
         [-0.12, 0.02, 0.0, 0.14, 0.105],
         [0.18, 0.03, 0.0, 0.155, 0.115],
         [0.38, 0.01, 0.0, 0.07, 0.055],
       ], { folds: 5, depth: 0.14, rings: 12, sides: 10 }),
-      mergeRawParts('mite_palps', 0x3d1924, palps),
+      mergeRawParts('mite_palps', 0x43183c, palps),
     ],
   };
 }
@@ -1044,7 +1045,7 @@ function buildMite() {
 function buildNerve() {
   return {
     parts: [
-      flesh('nerve_cord', 0x704236, [0, 0.07, 0.03], [1.08, 0.16, 0.18], 5, 0.16),
+      flesh('nerve_cord', 0xec8651, [0, 0.07, 0.03], [1.08, 0.16, 0.18], 5, 0.16),
     ],
   };
 }
@@ -1095,24 +1096,24 @@ function buildRing() {
 function buildHairball() {
   return {
     parts: [
-      volLobe('hair_0', 0x834c40, [
+      volLobe('hair_0', 0xbd6a50, [
         [-0.78, -0.04, -0.14, 0.055, 0.05],
         [-0.34, 0.14, 0.20, 0.078, 0.068],
         [0.18, 0.10, -0.18, 0.082, 0.07],
         [0.74, -0.02, 0.16, 0.052, 0.046],
       ], { folds: 4, depth: 0.14, rings: 16, sides: 10 }),
-      volLobe('hair_1', 0x834c40, [
+      volLobe('hair_1', 0xbd6a50, [
         [-0.66, 0.08, 0.18, 0.052, 0.046],
         [-0.14, -0.10, -0.22, 0.075, 0.065],
         [0.34, 0.14, 0.18, 0.072, 0.062],
         [0.78, 0.02, -0.12, 0.048, 0.042],
       ], { folds: 4, depth: 0.14, rings: 16, sides: 10 }),
-      volLobe('hair_2', 0x834c40, [
+      volLobe('hair_2', 0xbd6a50, [
         [-0.54, -0.10, 0.06, 0.05, 0.045],
         [0.0, 0.16, 0.06, 0.07, 0.06],
         [0.54, -0.08, -0.08, 0.05, 0.045],
       ], { folds: 4, depth: 0.14, rings: 12, sides: 10 }),
-      volDome('hair_knot', 0x42201d, {
+      volDome('hair_knot', 0x51213d, {
         rx: 0.46,
         rz: 0.30,
         radialRings: 10,
@@ -1130,14 +1131,14 @@ function buildHairball() {
 function buildBaleen() {
   return {
     parts: [
-      foldedLobe('baleen_ribbon', 0x824e3d, [
+      foldedLobe('baleen_ribbon', 0x759698, [
         [-0.56, 0.06, -0.18, 0.13, 0.055],
         [-0.28, -0.02, 0.21, 0.16, 0.06],
         [0.0, 0.05, -0.22, 0.17, 0.062],
         [0.28, -0.03, 0.21, 0.16, 0.06],
         [0.56, 0.04, -0.17, 0.13, 0.055],
       ], { folds: 4, depth: 0.16, rings: 18, sides: 10 }),
-      foldedLobe('baleen_keel', 0x5c362c, [
+      foldedLobe('baleen_keel', 0x394568, [
         [-0.46, 0.02, 0.06, 0.08, 0.055],
         [-0.16, -0.04, -0.10, 0.095, 0.06],
         [0.16, 0.03, 0.10, 0.095, 0.06],
@@ -1150,8 +1151,8 @@ function buildBaleen() {
 function buildFloater() {
   return {
     parts: [
-      flesh('floater_sac', 0x825140, [0.02, 0.08, 0.02], [0.54, 0.32, 0.24], 5, 0.18),
-      foldedLobe('floater_nipple', 0x633b30, [
+      flesh('floater_sac', 0x86b8ad, [0.02, 0.08, 0.02], [0.54, 0.32, 0.24], 5, 0.18),
+      foldedLobe('floater_nipple', 0x54406a, [
         [-0.04, -0.08, -0.06, 0.15, 0.13],
         [-0.14, -0.28, -0.18, 0.105, 0.095],
         [-0.22, -0.46, -0.32, 0.05, 0.045],
@@ -1164,7 +1165,7 @@ function buildBlister() {
   const lantern = buildLantern();
   return {
     parts: lantern.parts.map(clonePart).concat([
-      flesh('blister_cap', 0xa87962, [0.3, 0.21, 0], [0.25, 0.22, 0.2], 4, 0.1),
+      flesh('blister_cap', 0xe57e64, [0.3, 0.21, 0], [0.25, 0.22, 0.2], 4, 0.1),
     ]),
   };
 }
@@ -1173,7 +1174,7 @@ function buildCyst() {
   const floater = buildFloater();
   return {
     parts: floater.parts.map(clonePart).concat([
-      flesh('cyst_node', 0xb69f82, [-0.28, 0.18, 0.06], [0.26, 0.22, 0.19], 4, 0.12),
+      flesh('cyst_node', 0xd8c591, [-0.28, 0.18, 0.06], [0.26, 0.22, 0.19], 4, 0.12),
     ]),
   };
 }
@@ -1181,8 +1182,8 @@ function buildCyst() {
 function buildPolyp() {
   return {
     parts: [
-      flesh('polyp_stalk', 0x704338, [0, 0.25, 0], [0.18, 0.12, 0.1], 3),
-      flesh('polyp_head', 0x8f5945, [0, 0.02, 0], [0.5, 0.2, 0.25], 6, 0.2),
+      flesh('polyp_stalk', 0x6c3551, [0, 0.25, 0], [0.18, 0.12, 0.1], 3),
+      flesh('polyp_head', 0xd65a4c, [0, 0.02, 0], [0.5, 0.2, 0.25], 6, 0.2),
     ],
   };
 }
@@ -1191,19 +1192,19 @@ function buildConcretion() {
   const stone = buildBezoar();
   return {
     parts: stone.parts.map(clonePart).concat([
-      flesh('concretion_grit', 0x9c7b62, [0.36, 0.03, 0.15], [0.24, 0.15, 0.17], 4, 0.18),
+      flesh('concretion_grit', 0xd0b26f, [0.36, 0.03, 0.15], [0.24, 0.15, 0.17], 4, 0.18),
     ]),
   };
 }
 
 function buildPapilla() {
-  return { parts: [flesh('papilla_bud', 0x956450, [0.1, 0.06, 0], [0.36, 0.3, 0.19], 5, 0.18), flesh('papilla_neck', 0x704338, [0, -0.25, 0], [0.2, 0.13, 0.1], 3)] };
+  return { parts: [flesh('papilla_bud', 0xdd7770, [0.1, 0.06, 0], [0.36, 0.3, 0.19], 5, 0.18), flesh('papilla_neck', 0x77334f, [0, -0.25, 0], [0.2, 0.13, 0.1], 3)] };
 }
 
 function buildHush() {
   return {
     parts: [
-      volLobe('hush_pin', 0xa8967c, [
+      volLobe('hush_pin', 0xb4b8ab, [
         [-0.48, 0.01, 0.0, 0.11, 0.095],
         [-0.08, 0.03, 0.03, 0.105, 0.09],
         [0.38, 0.01, -0.02, 0.078, 0.068],
@@ -1226,7 +1227,7 @@ function buildHush() {
 }
 
 function buildSpur() {
-  const spike = flesh('spur_spike', 0x8b5b47, [0, 0.32, 0], [0.15, 0.56, 0.1], 3, 0.12);
+  const spike = flesh('spur_spike', 0xe0bd83, [0, 0.32, 0], [0.15, 0.56, 0.1], 3, 0.12);
   for (let i = 0; i < spike.positions.length; i += 3) {
     const taper = 1 - 0.55 * Math.max(0, (spike.positions[i + 1] - 0.32) / 0.56);
     spike.positions[i] *= taper;
@@ -1238,14 +1239,14 @@ function buildSpur() {
 function buildFrenum() {
   return {
     parts: [
-      volLobe('frenum_strap', 0x764539, [
+      volLobe('frenum_strap', 0xab465c, [
         [-0.86, -0.02, -0.10, 0.08, 0.065],
         [-0.40, 0.04, 0.08, 0.145, 0.105],
         [0.02, 0.06, -0.04, 0.155, 0.115],
         [0.44, 0.03, 0.10, 0.14, 0.10],
         [0.88, -0.02, -0.08, 0.075, 0.06],
       ], { folds: 5, depth: 0.15, rings: 16, sides: 12, keel: 0.24, ventralScale: 0.82 }),
-      volLobe('frenum_bridle', 0x542c25, [
+      volLobe('frenum_bridle', 0x512139, [
         [-0.56, 0.03, 0.02, 0.065, 0.055],
         [-0.14, 0.09, -0.02, 0.085, 0.07],
         [0.24, 0.08, 0.04, 0.08, 0.065],
@@ -1270,13 +1271,13 @@ function buildComb() {
   }
   return {
     parts: [
-      foldedLobe('comb_back', 0x7a4b3a, [
+      foldedLobe('comb_back', 0x5a3343, [
         [-0.64, 0.01, 0.02, 0.12, 0.11],
         [-0.22, 0.07, 0.01, 0.15, 0.13],
         [0.22, 0.07, -0.01, 0.15, 0.13],
         [0.64, 0.01, 0.02, 0.12, 0.11],
       ], { folds: 5, depth: 0.15, rings: 12, sides: 10 }),
-      teethRow('comb_teeth', 0x9e725c, teeth),
+      teethRow('comb_teeth', 0xedcd92, teeth),
     ],
   };
 }
@@ -1284,13 +1285,13 @@ function buildComb() {
 function buildUvula() {
   return {
     parts: [
-      volLobe('uvula_root', 0x6e4035, [
+      volLobe('uvula_root', 0x652448, [
         [-0.58, 0.14, -0.08, 0.105, 0.095],
         [-0.22, 0.22, -0.03, 0.155, 0.12],
         [0.22, 0.22, -0.03, 0.155, 0.12],
         [0.58, 0.14, -0.08, 0.105, 0.095],
       ], { folds: 5, depth: 0.14, rings: 14, sides: 12 }),
-      volLobe('uvula_drop', 0x8e5342, [
+      volLobe('uvula_drop', 0xca4763, [
         [0.0, 0.21, -0.02, 0.145, 0.115],
         [0.04, 0.03, 0.09, 0.17, 0.135],
         [0.08, -0.17, 0.18, 0.145, 0.11],
@@ -1303,13 +1304,13 @@ function buildUvula() {
 function buildCrook() {
   return {
     parts: [
-      foldedLobe('crook_staff', 0x825140, [
+      foldedLobe('crook_staff', 0x835362, [
         [-0.62, -0.04, -0.10, 0.095, 0.085],
         [-0.22, 0.02, -0.05, 0.12, 0.105],
         [0.18, 0.04, 0.02, 0.125, 0.11],
         [0.44, 0.02, 0.06, 0.105, 0.09],
       ], { folds: 5, depth: 0.15, rings: 12, sides: 10 }),
-      foldedLobe('crook_hook', 0x6b4133, [
+      foldedLobe('crook_hook', 0xdebd8a, [
         [0.32, 0.02, 0.04, 0.105, 0.09],
         [0.54, 0.06, 0.22, 0.115, 0.10],
         [0.46, 0.04, 0.42, 0.105, 0.09],
@@ -1322,8 +1323,8 @@ function buildCrook() {
 function buildPleat() {
   return {
     parts: [
-      flesh('pleat_a', 0x8c5a46, [0, 0.1, -0.09], [0.73, 0.12, 0.14], 5, 0.18),
-      flesh('pleat_b', 0x603b30, [0, -0.08, 0.16], [0.66, 0.13, 0.17], 5, 0.18),
+      flesh('pleat_a', 0xb97d86, [0, 0.1, -0.09], [0.73, 0.12, 0.14], 5, 0.18),
+      flesh('pleat_b', 0x5b324a, [0, -0.08, 0.16], [0.66, 0.13, 0.17], 5, 0.18),
     ],
   };
 }
@@ -1331,14 +1332,14 @@ function buildPleat() {
 function buildLip() {
   return {
     parts: [
-      volLobe('lip_rim', 0x9b6d57, [
+      volLobe('lip_rim', 0xde8368, [
         [-0.86, 0.02, -0.12, 0.085, 0.07],
         [-0.42, 0.10, 0.10, 0.14, 0.11],
         [0.04, 0.12, 0.16, 0.155, 0.12],
         [0.46, 0.09, 0.08, 0.135, 0.105],
         [0.86, 0.01, -0.12, 0.08, 0.065],
       ], { folds: 5, depth: 0.14, rings: 18, sides: 12, keel: 0.18 }),
-      volLobe('lip_fold', 0x6b3d33, [
+      volLobe('lip_fold', 0x751e49, [
         [-0.70, -0.05, -0.02, 0.085, 0.075],
         [-0.24, -0.07, 0.12, 0.135, 0.11],
         [0.24, -0.07, 0.11, 0.135, 0.11],
@@ -1351,8 +1352,8 @@ function buildLip() {
 function buildScale() {
   return {
     parts: [
-      flesh('scale_plate', 0x755443, [0.3, 0.05, 0.08], [0.52, 0.47, 0.15], 4, 0.12),
-      flesh('scale_root', 0x694135, [0, -0.34, 0], [0.32, 0.1, 0.09], 3),
+      flesh('scale_plate', 0x548683, [0.3, 0.05, 0.08], [0.52, 0.47, 0.15], 4, 0.12),
+      flesh('scale_root', 0x303659, [0, -0.34, 0], [0.32, 0.1, 0.09], 3),
     ],
   };
 }
@@ -1360,8 +1361,8 @@ function buildScale() {
 function buildPearl() {
   return {
     parts: [
-      flesh('pearl_core', 0xb29a7b, [0, -0.02, 0], [0.16, 0.43, 0.13], 3, 0.08),
-      flesh('pearl_seat', 0x704338, [0, -0.5, 0], [0.4, 0.1, 0.09], 4, 0.15),
+      flesh('pearl_core', 0xe4edce, [0, -0.02, 0], [0.16, 0.43, 0.13], 3, 0.08),
+      flesh('pearl_seat', 0x693552, [0, -0.5, 0], [0.4, 0.1, 0.09], 4, 0.15),
     ],
   };
 }
@@ -1369,8 +1370,8 @@ function buildPearl() {
 function buildMote() {
   return {
     parts: [
-      flesh('mote_sliver', 0x8b5c48, [0, 0, 0], [0.32, 0.07, 0.065], 3, 0.12),
-      flesh('mote_spark', 0xa7795e, [0.32, 0.01, 0.02], [0.085, 0.07, 0.055], 3, 0.1),
+      flesh('mote_sliver', 0xbe7162, [0, 0, 0], [0.32, 0.07, 0.065], 3, 0.12),
+      flesh('mote_spark', 0xffe19f, [0.32, 0.01, 0.02], [0.085, 0.07, 0.055], 3, 0.1),
     ],
   };
 }

@@ -2,21 +2,35 @@
   "schema": "spaceface.generatedArt.v1",
   "set": "creature skins",
   "use": "src/render/creatureSkinLibrary.js: 'tissue' is worn by every alien fauna body (faunaVisuals.js tissueMat, tinted by the strain colour); 'nacre' by the Verge-Layer machines (machineVisuals.js metalMat, tinted by the pale-metal colour).",
-  "date": "2026-10-03",
-  "generator": "OpenAI image generation via codex exec -m gpt-5.5 (ChatGPT account); tools/art/imagegen_variants.py (3 variants per job, each taken from its own session folder), reviewed by eye, then tools/art/finish_generated.py tile",
   "license": "Generated for SpaceFace by the project; no third-party source image supplied.",
-  "finishing": "1254 px source resized to 512, seamless by offset-and-blend, normal map derived from the high-passed albedo luminance",
   "files": {
     "tissue": {
-      "files": ["tissue_basecolor.jpg", "tissue_normal.png"],
-      "chosen": "skin_tissue v1 (of 3; v3 returned a round vignetted patch, not a tile)",
-      "subject": "pale desaturated alien living tissue: branching translucent veins under soft mottled skin, pores and folds, a slight wet sheen, near-neutral so the strain colour tints it"
+      "files": [
+        "tissue_basecolor.jpg",
+        "tissue_normal.png"
+      ],
+      "subject": "Opal membranes with branching ribs and pearl spots, tinted by species",
+      "date": "2026-12-14",
+      "generator": "OpenAI built-in imagegen",
+      "sourceSha256": "4469b85073c0d9d7cbbe25bf29169196d6c80f8faa50e86964ecd5b8f5226db2",
+      "prompt": "Single square seamless tile for the skin of an otherworldly deep-space manta ray or living starship in a sci-fi game, filling the ENTIRE square. Orthographic microscopic material scan of exotic iridescent alien integument, no object silhouette. Art direction: bioluminescent deep sea and opal cuttlefish. An elegant bold flowing network of curved ivory and pale silvery blue branching ribs dividing a field of cool slate indigo and luminous misty cyan into irregular long interlocking tapered forms, like the veins of translucent dragonfly wings flowing diagonally across an abalone shell. A sparse trail of tiny pale pearl spots along some ribs. Large shapes: only 5 or 6 major flowing channels across the whole square, lots of smooth quiet pearl midtone areas in between. Light overall, about 70 percent bright pearl-silver and cool opal, 20 percent medium steel blue and 10 percent inky blue-black narrow clefts, crisp contrast survives reduction. Organic functional anatomy not abstraction. Do not draw a literal animal or wing. Restrained cool hue shifts, near-neutral pale albedo meant to take a color tint. Perfectly tileable top-bottom and left-right. Flat shadowless base color, no light source, no shiny highlights or cast shadows, no scale bars, no decorative border, no central focal point, no text.",
+      "finishing": "512 square. Cosine blend across 25 texels at the edges. Tangent normals from wraparound luminance differences with a 1.4 gain.",
+      "sha256": {
+        "tissue_basecolor.jpg": "1d45d5f0aa3ee2656a397467a6a01b6784e59955ecbb9ba827709a48d6ab5806",
+        "tissue_normal.png": "a6943f472286353cbacc2901b1b216e81e971b0f30413b6e1af3bc12a951dd19"
+      }
     },
     "nacre": {
-      "files": ["nacre_basecolor.jpg", "nacre_normal.png"],
+      "files": [
+        "nacre_basecolor.jpg",
+        "nacre_normal.png"
+      ],
       "chosen": "skin_nacre v1 (of 3), centre 760 px crop: every variant came back as a round vignetted patch, so only the clean centre is kept",
-      "subject": "pale mother-of-pearl nacre plating of an ancient precise machine civilisation: overlapping growth-line layers, hairline seams, a faint teal and lilac shimmer, no wear"
+      "subject": "pale mother-of-pearl nacre plating of an ancient precise machine civilisation: overlapping growth-line layers, hairline seams, a faint teal and lilac shimmer, no wear",
+      "generator": "OpenAI image generation via codex exec -m gpt-5.5 (ChatGPT account); tools/art/imagegen_variants.py (3 variants per job, each taken from its own session folder), reviewed by eye, then tools/art/finish_generated.py tile",
+      "finishing": "1254 px source resized to 512, seamless by offset-and-blend, normal map derived from the high-passed albedo luminance",
+      "prompt": "A flat-lit, shadowless, perfectly top-down orthographic square material swatch, 1024 by 1024, seamlessly tileable, no perspective, no horizon, no text, no objects. A surface texture of <per-skin subject above>.",
+      "date": "2026-10-03"
     }
-  },
-  "prompt": "A flat-lit, shadowless, perfectly top-down orthographic square material swatch, 1024 by 1024, seamlessly tileable, no perspective, no horizon, no text, no objects. A surface texture of <per-skin subject above>."
+  }
 }

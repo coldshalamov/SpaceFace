@@ -5,8 +5,7 @@ import { decodeOpeningImages } from './textureBank.js';
 // Generated, seamless surface maps for the two creature-like bodies that were flat-coloured primitives: the
 // alien fauna (faunaVisuals.js `tissueMat`, every species body) and the Verge-Layer machines
 // (machineVisuals.js `metalMat`, pale nacre plating). Each is a 512 px albedo plus a normal map derived from
-// it; the strain / palette colour still tints the albedo. Source images, review and finishing live in
-// tools/art/imagegen_variants.py + tools/art/finish_generated.py; provenance in the manifest beside them.
+// it; the strain / palette colour still tints the albedo. The manifest beside the maps records the source and finishing for each pair.
 const ROOT = '/assets/ships/release/surfaces/creature-skins/';
 
 export const CREATURE_SKIN_ASSETS = Object.freeze({
@@ -16,7 +15,7 @@ export const CREATURE_SKIN_ASSETS = Object.freeze({
 
 // Fauna bodies are stretched spheres (u wraps once around, v runs pole to pole), machines are boxes and
 // cylinders (one 0..1 UV span per face): integer repeats keep every wrap seam invisible.
-export const CREATURE_SKIN_REPEAT = Object.freeze({ tissue: [3, 2], nacre: [2, 2] });
+export const CREATURE_SKIN_REPEAT = Object.freeze({ tissue: [2, 1], nacre: [2, 2] });
 
 let readySkins = null;
 let readyPromise = null;
