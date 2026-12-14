@@ -1,7 +1,7 @@
 // PL-69 Kiln's tip — round seven, a gold Wasp crosses the floor without firing. Catch it on
 // the Line and the Forge owes you a free slot. Shoot it and you get nothing but the noise.
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
-// the free token rides run.freeForgeCharges — written here as the plant's owned row, never credits.
+// the free token rides run.telemetry.freeForgeCharges — written here as the plant's owned row, never credits.
 
 import { hash32 } from '../../core/rng.js';
 
@@ -77,11 +77,14 @@ export const pl69KilnsTip = {
     if (waspId == null || this._settled) return;
     const targetId = p.targetId != null ? p.targetId : p.target;
     if (targetId !== waspId) return;
-    if (p.entityId != null && p.entityId !== s.playerId && p.latcherId !== s.playerId) return;
+    const latcher = p.sourceId ?? p.entityId ?? p.latcherId;
+    if (latcher != null && latcher !== s.playerId) return;
     this._settled = true;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
-    if (s.run) s.run.freeForgeCharges = (s.run.freeForgeCharges || 0) + 1;
-    this.bus.emit(PL69_CAUGHT_EVENT, { waspId, freeForgeCharges: s.run ? s.run.freeForgeCharges : 1, t: now });
+    const telemetry = s.run?.telemetry;
+    const freeForgeCharges = (telemetry?.freeForgeCharges || 0) + 1;
+    if (telemetry && Object.getPrototypeOf(telemetry) === Object.prototype) telemetry.freeForgeCharges = freeForgeCharges;
+    this.bus.emit(PL69_CAUGHT_EVENT, { waspId, freeForgeCharges, t: now });
     this.bus.emit('comms:popup', {
       id: 'plants:pl69:caught', sender: 'KILN', category: 'traffic',
       text: 'Caught the tip. The Forge owes you one.', ttl: 5, persist: false,

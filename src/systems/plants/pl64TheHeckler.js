@@ -1,7 +1,7 @@
 // PL-64 The heckler — a spectator drone on the arena rail with opinions. Put a body through
 // it and it goes quiet; next round it is back on the rail, taped up.
 // Invariants: anchored to state.run.arenaAnchor; canonical throw attribution shared with the
-// box seat and the gong; the taped-up return is persisted on the run record, never on a wall clock.
+// box seat and the gong; the taped-up return lives on run.telemetry.pl64TapedUp.
 
 export const PL64_SILENCED_EVENT = 'plants:pl64:silenced';
 
@@ -58,7 +58,7 @@ export const pl64TheHeckler = {
       || state.entities.get(this._droneId).alive === false;
     // New round, drone down: it comes back taped up.
     if (wave !== this._wave) {
-      const returning = state.run.pl64TapedUp === true && droneGone;
+      const returning = state.run.telemetry?.pl64TapedUp === true && droneGone;
       this._wave = wave;
       if (returning && typeof this.helpers?.spawnEntity === 'function') {
         const pos = this._railPos(state);
@@ -84,7 +84,7 @@ export const pl64TheHeckler = {
       pos, vel: { x: 0, z: 0 },
       data: {
         pl64Heckler: true, nonHostile: true, scanLabel: 'HECKLER DRONE',
-        tapedUp: state.run.pl64TapedUp === true,
+        tapedUp: state.run.telemetry?.pl64TapedUp === true,
       },
     });
     if (drone && drone.id != null) this._droneId = drone.id;
@@ -103,7 +103,7 @@ export const pl64TheHeckler = {
     const striker = s.entities && s.entities.get(strikerId);
     if (!striker) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
     if (closing < PL64_TUNING.knockoutMinClosingWuS) return;
     // An enemy hull counts outright; anything else must be a player-thrown body.
     const enemyHull = striker.type === 'ship' && striker.team === 2;
@@ -115,7 +115,8 @@ export const pl64TheHeckler = {
         this.bus.emit('entity:retired', { id: drone.id, cause: 'plants:pl64:silenced', t: now });
       }
     }
-    if (s.run) s.run.pl64TapedUp = true;
+    const telemetry = s.run?.telemetry;
+    if (telemetry && Object.getPrototypeOf(telemetry) === Object.prototype) telemetry.pl64TapedUp = true;
     this.bus.emit(PL64_SILENCED_EVENT, { droneId: this._droneId, strikerId, t: now });
     this.bus.emit('vfx:burst', { kind: 'drone_pop', pos: drone && drone.pos ? { x: drone.pos.x, z: drone.pos.z } : null });
     this.bus.emit('audio:sfx', { id: 'heckler_pop' });

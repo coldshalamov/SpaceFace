@@ -2,6 +2,7 @@
 // exercised deterministically through its real bus seams.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRunState } from '../src/core/runState.js';
 
 import { pl61Stowaway, PL61_DISLODGED_EVENT, PL61_ARRIVED_EVENT } from '../src/systems/plants/pl61Stowaway.js';
 import { pl64TheHeckler, PL64_SILENCED_EVENT } from '../src/systems/plants/pl64TheHeckler.js';
@@ -78,7 +79,10 @@ function tick(inst, state, seconds) {
   }
 }
 
-const SWARM_RUN = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 2, arenaAnchor: { x: 0, z: 0 } };
+function swarmRun(wave = 2) {
+  const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+  return Object.assign(run, { arenaId: 'helios_core', phase: 'active', wave });
+}
 
 test('all 7 batch-9 plant modules are registered in plantsRuntime', async () => {
   for (const plant of [pl61Stowaway, pl64TheHeckler, pl65LooseContainer, pl68Leftovers,
@@ -99,7 +103,7 @@ test('all 7 batch-9 plant modules are registered in plantsRuntime', async () => 
 
 // ─── PL-61 Stowaway ───
 test('PL-61: stowaway rides the freight and hops off behind the player', () => {
-  const h = boot(pl61Stowaway, { run: { ...SWARM_RUN } });
+  const h = boot(pl61Stowaway, { run: swarmRun() });
   const container = h.helpers.spawnEntity({
     type: 'container', pos: { x: -200, z: 0 }, vel: { x: 40, z: 0 },
     data: { freightContainer: true },
@@ -116,7 +120,7 @@ test('PL-61: stowaway rides the freight and hops off behind the player', () => {
 });
 
 test('PL-61: a player-driven shove dislodges the stowaway early, spun outward', () => {
-  const h = boot(pl61Stowaway, { run: { ...SWARM_RUN } });
+  const h = boot(pl61Stowaway, { run: swarmRun() });
   const container = h.helpers.spawnEntity({
     type: 'container', pos: { x: -200, z: 0 }, vel: { x: 40, z: 0 },
     data: { freightContainer: true },
@@ -132,7 +136,7 @@ test('PL-61: a player-driven shove dislodges the stowaway early, spun outward', 
 
 // ─── PL-64 The heckler ───
 test('PL-64: an enemy hull through the heckler silences it; next round it returns taped up', () => {
-  const h = boot(pl64TheHeckler, { run: { ...SWARM_RUN } });
+  const h = boot(pl64TheHeckler, { run: swarmRun() });
   tick(h.inst, h.state, 0.2);
   const drone = h.state.entityList.find((e) => e.data && e.data.pl64Heckler);
   assert.ok(drone, 'heckler on the rail');
@@ -141,21 +145,18 @@ test('PL-64: an enemy hull through the heckler silences it; next round it return
   h.bus.emit('physics:impact', { aId: drone.id, bId: enemy.id, closingSpeed: 12 });
   assert.equal(h.bus.find(PL64_SILENCED_EVENT).length, 1, 'silenced');
   assert.equal(drone.alive, false);
-  assert.equal(h.state.run.pl64TapedUp, true, 'taped-up return persisted on the run');
-  // Player shoving it personally does NOT silence it.
-  h.inst.destroy();
-
-  const h2 = boot(pl64TheHeckler, { run: { ...SWARM_RUN, pl64TapedUp: true, wave: 3 } });
-  tick(h2.inst, h2.state, 0.2);
-  const back = h2.state.entityList.find((e) => e.data && e.data.pl64Heckler);
+  assert.equal(h.state.run.telemetry.pl64TapedUp, true, 'taped-up return persisted on the run');
+  h.state.run.wave = 3;
+  tick(h.inst, h.state, 0.2);
+  const back = h.state.entityList.find((e) => e.alive && e.data?.pl64Heckler);
   assert.ok(back, 'drone returned next round');
   assert.equal(back.data.tapedUp, true, 'taped up');
-  assert.ok(h2.bus.find('toast').some((e) => /Taped up/.test(e.payload.text)), 'the taped-up line');
-  h2.inst.destroy();
+  assert.ok(h.bus.find('toast').some((e) => /Taped up/.test(e.payload.text)), 'the taped-up line');
+  h.inst.destroy();
 });
 
 test('PL-64: a player-thrown rock also silences it (canonical attribution)', () => {
-  const h = boot(pl64TheHeckler, { run: { ...SWARM_RUN } });
+  const h = boot(pl64TheHeckler, { run: swarmRun() });
   tick(h.inst, h.state, 0.2);
   const drone = h.state.entityList.find((e) => e.data && e.data.pl64Heckler);
   const rock = h.helpers.spawnEntity({
@@ -169,7 +170,7 @@ test('PL-64: a player-thrown rock also silences it (canonical attribution)', () 
 
 // ─── PL-65 Loose container ───
 test('PL-65: the tenth string pops loose under a hard bump and spills volatile barrels', () => {
-  const h = boot(pl65LooseContainer, { run: { ...SWARM_RUN } });
+  const h = boot(pl65LooseContainer, { run: swarmRun() });
   const container = h.helpers.spawnEntity({
     type: 'container', pos: { x: 50, z: 50 }, vel: { x: 0, z: 0 },
     data: { freightContainer: true, stringIndex: 20 },
@@ -188,7 +189,7 @@ test('PL-65: the tenth string pops loose under a hard bump and spills volatile b
 });
 
 test('PL-65: a Massline yank on the container pops it too; non-tenth strings stay latched', () => {
-  const h = boot(pl65LooseContainer, { run: { ...SWARM_RUN } });
+  const h = boot(pl65LooseContainer, { run: swarmRun() });
   const ordinary = h.helpers.spawnEntity({
     type: 'container', pos: { x: 0, z: 0 }, data: { freightContainer: true, stringIndex: 7 },
   });
@@ -204,7 +205,7 @@ test('PL-65: a Massline yank on the container pops it too; non-tenth strings sta
 
 // ─── PL-68 Leftovers ───
 test('PL-68: the Iron Maw jaw stays on the floor and snaps on fast bodies, three times then spent', () => {
-  const h = boot(pl68Leftovers, { run: { ...SWARM_RUN } });
+  const h = boot(pl68Leftovers, { run: swarmRun() });
   const maw = h.helpers.spawnEntity({
     type: 'ship', team: 2, pos: { x: 100, z: 100 },
     data: { enemyTypeId: 'iron_maw_boss' },
@@ -233,7 +234,7 @@ test('PL-68: the Iron Maw jaw stays on the floor and snaps on fast bodies, three
 });
 
 test('PL-68: slow or friendly bodies never trip the jaw', () => {
-  const h = boot(pl68Leftovers, { run: { ...SWARM_RUN } });
+  const h = boot(pl68Leftovers, { run: swarmRun() });
   const maw = h.helpers.spawnEntity({
     type: 'ship', team: 2, pos: { x: 0, z: 0 }, data: { defId: 'iron-maw' },
   });
@@ -249,7 +250,7 @@ test('PL-68: slow or friendly bodies never trip the jaw', () => {
 
 // ─── PL-70 Had enough ───
 test('PL-70: the last wounded small hull flees, escapes through the gate, and the wave is not stuck', () => {
-  const h = boot(pl70HadEnough, { run: { ...SWARM_RUN } });
+  const h = boot(pl70HadEnough, { run: swarmRun() });
   const last = h.helpers.spawnEntity({
     type: 'ship', team: 2, mass: 30, hull: 20, hullMax: 60,
     pos: { x: 0, z: -100 }, vel: { x: 0, z: 0 },
@@ -270,7 +271,7 @@ test('PL-70: the last wounded small hull flees, escapes through the gate, and th
   assert.equal(escaped.length, 1, 'it escaped through the gate');
   assert.equal(last.alive, false, 'retired cleanly — wave-clear accounting can complete');
   assert.ok(h.bus.find('entity:retired').some((e) => e.payload.cause === 'plants:pl70:escaped'));
-  const survivor = h.state.run.pl70ScarfSurvivor;
+  const survivor = h.state.run.telemetry.pl70ScarfSurvivor;
   assert.ok(survivor && survivor.scarf === true, 'scarf ledger stored on the run');
   assert.ok(['Patch', 'Soot', 'Tins', 'Brim', 'Rivet'].includes(survivor.name), 'deterministic name pool');
   assert.equal(survivor.escapedWave, 2);
@@ -278,9 +279,9 @@ test('PL-70: the last wounded small hull flees, escapes through the gate, and th
 });
 
 test('PL-70: the scarf survivor returns on the next boss wave wearing the scarf', () => {
-  const h = boot(pl70HadEnough, {
-    run: { ...SWARM_RUN, wave: 5, pl70ScarfSurvivor: { name: 'Soot', scarf: true, escapedWave: 2 } },
-  });
+  const run = swarmRun(5);
+  run.telemetry.pl70ScarfSurvivor = { name: 'Soot', scarf: true, escapedWave: 2 };
+  const h = boot(pl70HadEnough, { run });
   tick(h.inst, h.state, 0.2);
   const scarf = h.state.entityList.find((e) => e.data && e.data.pl70Scarf === true);
   assert.ok(scarf, 'it is back');
@@ -291,7 +292,7 @@ test('PL-70: the scarf survivor returns on the next boss wave wearing the scarf'
 });
 
 test('PL-70: healthy or heavy last hostiles never break', () => {
-  const h = boot(pl70HadEnough, { run: { ...SWARM_RUN } });
+  const h = boot(pl70HadEnough, { run: swarmRun() });
   h.helpers.spawnEntity({
     type: 'ship', team: 2, mass: 30, hull: 55, hullMax: 60, pos: { x: 0, z: -100 }, vel: { x: 0, z: 0 },
   });

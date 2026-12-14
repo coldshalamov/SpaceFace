@@ -3,7 +3,7 @@
 // wearing a scarf.
 // Invariants: deterministic names off state.rng/wave index; escape removes the body through the
 // ordinary retirement seam so wave-clear accounting never sticks; the survivor ledger lives on
-// state.run.pl70ScarfSurvivor — bounded, plain, serialized with the run.
+// state.run.telemetry.pl70ScarfSurvivor.
 
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
@@ -75,7 +75,8 @@ export const pl70HadEnough = {
     ships.length = 0;
 
     // ── The return: boss wave after an escape, the scarf comes back with the wave. ──
-    const survivor = state.run.pl70ScarfSurvivor;
+    const telemetry = state.run.telemetry;
+    const survivor = telemetry?.pl70ScarfSurvivor;
     if (survivor && wave > Number(survivor.escapedWave || 0) && wave % 5 === 0
       && !this._returnedForWave.has(wave) && typeof this.helpers?.spawnEntity === 'function') {
       this._returnedForWave.add(wave);
@@ -120,7 +121,9 @@ export const pl70HadEnough = {
         // Out the gate: retire through the ordinary seam so the wave can complete.
         last.alive = false;
         const name = scarfNameFor(state, wave);
-        state.run.pl70ScarfSurvivor = { name, scarf: true, escapedWave: wave };
+        if (telemetry && Object.getPrototypeOf(telemetry) === Object.prototype) {
+          telemetry.pl70ScarfSurvivor = { name, scarf: true, escapedWave: wave };
+        }
         if (this.bus) {
           this.bus.emit('entity:retired', { id: last.id, cause: 'plants:pl70:escaped', t: now });
           this.bus.emit(PL70_ESCAPED_EVENT, { entityId: last.id, name, wave, t: now });

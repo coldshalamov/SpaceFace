@@ -2,6 +2,7 @@
 // deterministically through its real bus seams.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRunState } from '../src/core/runState.js';
 
 import { pl02FenderBender, PL02_ALARM_EVENT, PL02_DESCRIBED_EVENT } from '../src/systems/plants/pl02FenderBender.js';
 import { pl08Applause, PL08_APPLAUSE_EVENT } from '../src/systems/plants/pl08Applause.js';
@@ -17,6 +18,11 @@ import { pl69KilnsTip, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT } from '../src/syste
 import { radioObserverPlant as radioObserver, RADIO_CERES_BELL_TWICE_EVENT } from '../src/systems/plants/radioObserver.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import plantsRuntime, { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+
+function swarmRun(wave) {
+  const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+  return Object.assign(run, { arenaId: 'helios_core', phase: 'active', wave });
+}
 
 function makeBus() {
   const handlers = new Map();
@@ -351,26 +357,26 @@ test('PL-67: a player-thrown body ringing the gong stuns and damps enemies in ea
 });
 
 test('PL-69: the round-7 gold Wasp pays a Free Forge token on the Line, nothing to guns', () => {
-  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 7, freeForgeCharges: 0 };
+  const run = swarmRun(7);
   const { state, bus, inst } = boot(pl69KilnsTip, { mode: 'flight', run });
   tick(inst, state, 0.2);
   const wasp = state.entityList.find((e) => e.data && e.data.goldTipWasp);
   assert.ok(wasp, 'gold wasp crosses round 7');
   assert.equal(wasp.data.name, 'Gold Wasp');
   assert.equal(wasp.data.neverFires, true);
-  bus.emit('tether:latched', { entityId: 1, targetId: wasp.id });
-  assert.equal(run.freeForgeCharges, 1, 'free forge token awarded');
+  bus.emit('tether:latched', { sourceId: state.playerId, targetId: wasp.id });
+  assert.equal(run.telemetry.freeForgeCharges, 1, 'free forge token awarded');
   assert.equal(bus.find(PL69_CAUGHT_EVENT).length, 1);
   inst.destroy();
 });
 
 test('PL-69: shooting the gold Wasp awards nothing', () => {
-  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 7, freeForgeCharges: 0 };
+  const run = swarmRun(7);
   const { state, bus, inst } = boot(pl69KilnsTip, { mode: 'flight', run });
   tick(inst, state, 0.2);
   const wasp = state.entityList.find((e) => e.data && e.data.goldTipWasp);
   bus.emit('entity:killed', { id: wasp.id, killerId: 1, cause: 'weapon' });
-  assert.equal(run.freeForgeCharges, 0, 'no token for guns');
+  assert.equal(run.telemetry.freeForgeCharges, undefined, 'no token for guns');
   assert.equal(bus.find(PL69_WASTED_EVENT).length, 1);
   inst.destroy();
 });
