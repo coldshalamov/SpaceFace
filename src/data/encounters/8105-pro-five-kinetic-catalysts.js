@@ -1,7 +1,7 @@
 // Optional salvage engineering at Vesta's existing dead freighter. No starter
 // relocation, no hostile ambush, no extra input, no auto-granted fitting.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { KINETIC_CATALYST_TRIAL_RUNTIME } from '../../features/kineticCatalysts/fieldTrial.js';
+import { KINETIC_CATALYST_TRIAL_RUNTIME, TRIAL_CONFIG } from '../../features/kineticCatalysts/fieldTrial.js';
 
 export const encounterOrder = 8105;
 export const trigger = deepFreeze({
@@ -9,7 +9,8 @@ export const trigger = deepFreeze({
   zoneTypes: ['derelict_field'], script: 'selfRegistered', pressureCost: 6,
   cooldownS: 1800, proximity: true,
   earlyWindowGuaranteeDay: 0, earlyDelayS: [20, 50],
-  gates: { sectorIds: ['sector_ceres_belt'] },
+  anchorZoneId: TRIAL_CONFIG.zoneId,
+  gates: { sectorIds: [TRIAL_CONFIG.sectorId] },
 });
 export const runtime = KINETIC_CATALYST_TRIAL_RUNTIME;
 export default defineEncounter(trigger, {

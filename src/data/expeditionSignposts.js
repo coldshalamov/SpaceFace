@@ -16,13 +16,13 @@ export const PRO_FIVE_SIGNPOSTS = Object.freeze([
   Object.freeze({
     id: 'blackbox',
     encounterId: 'blackbox_runs',
-    title: 'BLACKBOX RUNS - Cruiser Graveyard',
-    sectorId: 'sector_io_reach',
-    sectorName: 'Io Reach',
-    zoneName: 'the cruiser graveyard',
-    barRumor: 'A graveyard of old cruisers out in the Io Reach. Black boxes still whisper in there.',
-    chartNote: 'Cruiser Graveyard - derelict field, Io Reach',
-    nearbyHubs: Object.freeze(['station_io']),
+    title: 'BLACKBOX RUNS - Morrowglass',
+    sectorId: 'sector_vesta_forge',
+    sectorName: 'Vesta Forge',
+    zoneName: 'Dead Freighter Drift',
+    barRumor: 'Morrowglass still calls from Dead Freighter Drift in Vesta Forge. Three busted holds between you and her black box.',
+    chartNote: 'BLACKBOX RUNS - Dead Freighter Drift, Vesta Forge',
+    nearbyHubs: Object.freeze(['station_forge']),
   }),
   Object.freeze({
     id: 'convoy_raid',
@@ -37,25 +37,25 @@ export const PRO_FIVE_SIGNPOSTS = Object.freeze([
   }),
   Object.freeze({
     id: 'storm_chase',
-    encounterId: 'pro_five_storm_chase',
+    encounterId: 'glasswake_storm_chase',
     title: 'GLASSWAKE - ride the eye',
-    sectorId: 'sector_pallas_drift',
-    sectorName: 'Pallas Drift',
-    zoneName: 'the charged front',
-    barRumor: 'A charged front crosses the Pallas Drift. Ride the eye with a sealed bottle and come home rich.',
-    chartNote: 'GLASSWAKE - mining belt, Pallas Drift',
-    nearbyHubs: Object.freeze(['station_pallas']),
+    sectorId: 'sector_vesta_forge',
+    sectorName: 'Vesta Forge',
+    zoneName: 'Dead Freighter Drift',
+    barRumor: 'Glasswake rolls through Dead Freighter Drift in Vesta Forge. Ride the eye and bring the storm back in a bottle.',
+    chartNote: 'GLASSWAKE - Dead Freighter Drift, Vesta Forge',
+    nearbyHubs: Object.freeze(['station_forge']),
   }),
   Object.freeze({
     id: 'kinetic_catalysts',
     encounterId: 'kinetic_catalysts_trial',
-    title: 'Kinetic Catalysts - the Abandoned Driller',
-    sectorId: 'sector_ceres_belt',
-    sectorName: 'Ceres Belt',
-    zoneName: 'the abandoned driller',
-    barRumor: 'An abandoned driller in the Ceres derelict field still holds the kinetic catalysts.',
-    chartNote: 'Kinetic Catalysts - derelict field, Ceres Belt',
-    nearbyHubs: Object.freeze(['station_ceres']),
+    title: 'Kinetic Catalysts - fitting trial',
+    sectorId: 'sector_vesta_forge',
+    sectorName: 'Vesta Forge',
+    zoneName: 'Dead Freighter Drift',
+    barRumor: 'A fitter at Dead Freighter Drift in Vesta Forge has three kinetic catalysts. Bring an empty mount and pick one to keep.',
+    chartNote: 'Kinetic Catalysts - Dead Freighter Drift, Vesta Forge',
+    nearbyHubs: Object.freeze(['station_forge']),
   }),
 ]);
 
@@ -84,8 +84,7 @@ export function expeditionBarRumorRowsForSector(sectorId, neighbors = [], statio
     if (near.has(row.sectorId)) { out.push(row); continue; }
     if (stationId && Array.isArray(row.nearbyHubs) && row.nearbyHubs.includes(stationId)) out.push(row);
   }
-  // Always seed the core hubs' talk even without a neighbor map: the five expeditions span
-  // Vesta, Io, Ceres and Pallas, and bar talk at the major hubs crosses the lane.
+  // Seed the core hubs' talk even without a neighbor map.
   if (!out.length && (sectorId === 'sector_helios_prime' || sectorId === 'sector_tethys_junction')) {
     out.push(PRO_FIVE_SIGNPOSTS[0]);
   }

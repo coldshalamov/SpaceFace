@@ -1,5 +1,6 @@
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { BLACKBOX_RUNS_RUNTIME } from '../../features/derelictExpedition/encounterRuntime.js';
+import { BLACKBOX_RUNS_SITE } from '../../features/derelictExpedition/site.js';
 
 export const encounterOrder = 8102;
 export const trigger = deepFreeze({
@@ -7,7 +8,8 @@ export const trigger = deepFreeze({
   zoneTypes: ['derelict_field'], script: 'selfRegistered', pressureCost: 8,
   cooldownS: 300, proximity: true,
   earlyWindowGuaranteeDay: 0, earlyDelayS: [20, 50],
-  gates: { sectorIds: ['sector_io_reach'] },
+  anchorZoneId: BLACKBOX_RUNS_SITE.zoneId,
+  gates: { sectorIds: [BLACKBOX_RUNS_SITE.sectorId] },
 });
 export const runtime = BLACKBOX_RUNS_RUNTIME;
 

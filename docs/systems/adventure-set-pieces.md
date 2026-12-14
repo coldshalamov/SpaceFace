@@ -76,8 +76,7 @@ In Adventure the player finds optional jobs in fixed spots, each solved by physi
 
 ## 5. Traps
 
-- **Three expedition gates disagree with their sites.** `encounterDirector` filters triggers by `gates.sectorIds`, while the owner's own check wants Vesta. GLASSWAKE (`8104`) is gated to `sector_pallas_drift` while `STORM_CHASE_SITE` and its `wrong_sector` guard want `sector_vesta_forge`. BLACKBOX RUNS (`8102`) is gated to `sector_io_reach` while `BLACKBOX_RUNS_SITE` and its `fire` want Vesta. Kinetic Catalysts (`8105`) is gated to `sector_ceres_belt` while `TRIAL_CONFIG` wants Vesta. As written, none of the three can be offered by the director. `PRO_FIVE_SIGNPOSTS` also points the bar and Chart at those gate sectors, so a pilot is sent where it cannot be offered. Job `content.sites-last-venues` covers the fix.
-- The signpost for GLASSWAKE uses encounter id `pro_five_storm_chase`, while the trigger id is `glasswake_storm_chase` (`STORM_CHASE_ENCOUNTER_ID`).
+- **Fixed 2026-12-14** — triggers and signposts follow the sites for BLACKBOX RUNS, GLASSWAKE (`glasswake_storm_chase`) and Kinetic Catalysts at Dead Freighter Drift in Vesta Forge.
 - Occupant generations are fresh after Continue. Custody binds back only through each save owner's remap with exact tags. Binding by entity id alone is wrong.
 - Rewards settle through keyed, one-time receipts (`rewardReceipts`, paid records). A new payout path goes through the economy owner, with no caller-supplied amount.
 - A body that has left the sector is lost, not respawned. Restore code does not mint a replacement original.

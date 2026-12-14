@@ -4632,7 +4632,10 @@ function pickZoneFor(enc, zonesByType, rng, sectorId) {
   const matches = [];
   for (const zt of enc.zoneTypes) {
     const zs = zonesByType.get(zt);
-    if (zs && zs.length) for (const z of zs) matches.push(z);
+    // Fixed sites need their own field even when another zone shares its type.
+    if (zs) for (const z of zs) {
+      if (!enc.anchorZoneId || z.id === enc.anchorZoneId) matches.push(z);
+    }
   }
   if (!matches.length) return null;
   return matches[Math.floor(rng() * matches.length) % matches.length];

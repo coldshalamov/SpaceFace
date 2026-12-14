@@ -23,15 +23,17 @@ test('bar rumor rows carry sector ids and respect nearbyHubs stations', () => {
   const inSector = expeditionBarRumorRowsForSector('sector_vesta_forge', []);
   assert.ok(inSector.some((row) => row.sectorId === 'sector_vesta_forge'));
   assert.ok(inSector.every((row) => row.barRumor && row.sectorId && row.chartNote));
-  // A bar at station_io hears the Io Reach rumor even with no neighbor map — nearbyHubs alive.
-  const atIoHub = expeditionBarRumorRowsForSector('sector_helios_prime', [], 'station_io');
-  assert.ok(atIoHub.some((row) => row.sectorId === 'sector_io_reach'), 'hub talk carries the expedition rumor');
+  // Forge Foundry carries Vesta's leads even without a neighbor map.
+  const atForge = expeditionBarRumorRowsForSector('sector_helios_prime', [], 'station_forge');
+  assert.deepEqual(atForge, inSector);
+  assert.ok(atForge.some((row) => row.id === 'blackbox'), 'Forge pilots hear about Morrowglass');
+  assert.deepEqual(expeditionBarRumorRowsForSector('sector_io_reach', [], 'station_io'), []);
   // The string API stays compatible.
   const strings = expeditionBarRumorsForSector('sector_vesta_forge', []);
   assert.ok(strings.every((r) => typeof r === 'string'));
   // Chart signposts read for the inspector.
   const signposts = expeditionSignpostsForSector('sector_ceres_belt');
-  assert.ok(signposts.length >= 2, 'Ceres carries convoy + catalyst leads');
+  assert.deepEqual(signposts.map((sp) => sp.id), ['convoy_raid'], 'Ceres carries only the convoy lead');
   assert.ok(signposts.every((sp) => typeof sp.chartNote === 'string' && sp.chartNote.length > 0));
 });
 

@@ -1,15 +1,16 @@
 // GLASSWAKE: a deliberate, geographically bounded expedition from Vesta's outer derelict drift.
 // Include this module in the generated encounter catalog during local integration.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { STORM_CHASE_ENCOUNTER_RUNTIME, STORM_CHASE_ENCOUNTER_ID } from '../../features/stormChase/runtime.js';
+import { STORM_CHASE_ENCOUNTER_RUNTIME, STORM_CHASE_ENCOUNTER_ID, STORM_CHASE_SITE } from '../../features/stormChase/runtime.js';
 
 export const encounterOrder = 8104;
 export const trigger = deepFreeze({
   id: STORM_CHASE_ENCOUNTER_ID, tier: 'ambient', deck: 'civilian', weight: 0.8,
-  zoneTypes: ['mining_belt', 'ambush_lane'], script: 'selfRegistered', pressureCost: 8,
+  zoneTypes: ['derelict_field'], script: 'selfRegistered', pressureCost: 8,
   cooldownS: 900, proximity: true,
   earlyWindowGuaranteeDay: 0, earlyDelayS: [20, 50],
-  gates: { sectorIds: ['sector_pallas_drift'] },
+  anchorZoneId: STORM_CHASE_SITE.zoneId,
+  gates: { sectorIds: [STORM_CHASE_SITE.sectorId] },
 });
 export const runtime = STORM_CHASE_ENCOUNTER_RUNTIME;
 export default defineEncounter(trigger, {

@@ -10,6 +10,10 @@ import {
   builderAdjacencyMult, builderBonusDroneSlots, builderUpkeepScale, builderStorageMult, builderRaidWearScale,
 } from '../src/data/pilotWork.js';
 import { SHIPS } from '../src/data/ships.js';
+import { trigger as towjaw } from '../src/data/encounters/8101-pro-five-towjaw.js';
+import { trigger as blackbox } from '../src/data/encounters/8102-pro-five-derelict-expedition.js';
+import { trigger as storm } from '../src/data/encounters/8104-pro-five-storm-chase.js';
+import { trigger as catalysts } from '../src/data/encounters/8105-pro-five-kinetic-catalysts.js';
 import {
   PRO_FIVE_SIGNPOSTS, expeditionSignpostsForSector, expeditionBarRumorsForSector,
 } from '../src/data/expeditionSignposts.js';
@@ -108,26 +112,14 @@ test('tier 2-5 ship prices are the rebalanced rows and stay monotonic', () => {
   }
 });
 
-test('the five expeditions spread across distinct sectors with early triggers', async () => {
-  const fs = await import('node:fs');
-  const files = {
-    towjaw: fs.readFileSync('src/data/encounters/8101-pro-five-towjaw.js', 'utf8'),
-    blackbox: fs.readFileSync('src/data/encounters/8102-pro-five-derelict-expedition.js', 'utf8'),
-    convoy: fs.readFileSync('src/data/encounters/8103-pro-five-convoy-raid.js', 'utf8'),
-    storm: fs.readFileSync('src/data/encounters/8104-pro-five-storm-chase.js', 'utf8'),
-    catalysts: fs.readFileSync('src/data/encounters/8105-pro-five-kinetic-catalysts.js', 'utf8'),
-  };
-  assert.match(files.towjaw, /sector_vesta_forge/, 'Towjaw keeps Vesta');
-  assert.match(files.blackbox, /sector_io_reach/, 'BLACKBOX moved to Io');
-  assert.match(files.blackbox, /earlyDelayS: \[20, 50\]/);
-  assert.match(files.catalysts, /sector_ceres_belt/, 'Catalysts moved to Ceres');
-  assert.match(files.catalysts, /earlyDelayS: \[20, 50\]/);
-  assert.match(files.storm, /sector_pallas_drift/, 'GLASSWAKE moved to Pallas');
-  assert.match(files.storm, /zoneTypes: \['mining_belt', 'ambush_lane'\]/);
-  assert.match(files.storm, /earlyDelayS: \[20, 50\]/);
-  // No two derelict-field expeditions stack in Vesta any more.
-  const vestaDerelicts = [files.blackbox, files.catalysts, files.storm].filter((f) => /sector_vesta_forge/.test(f));
-  assert.equal(vestaDerelicts.length, 0, 'no expedition still gated on Vesta besides Towjaw');
+test('the three derelict expeditions are gated to Vesta, where their sites are', () => {
+  assert.deepEqual(towjaw.gates.sectorIds, ['sector_vesta_forge']);
+  for (const trigger of [blackbox, storm, catalysts]) {
+    assert.deepEqual(trigger.gates.sectorIds, ['sector_vesta_forge'], trigger.id);
+    assert.deepEqual(trigger.zoneTypes, ['derelict_field'], trigger.id);
+    assert.equal(trigger.earlyWindowGuaranteeDay, 0);
+    assert.deepEqual(trigger.earlyDelayS, [20, 50]);
+  }
 });
 
 test('signposts cover all five expeditions and bar rumors reach their sectors', () => {
@@ -135,11 +127,16 @@ test('signposts cover all five expeditions and bar rumors reach their sectors', 
   for (const row of PRO_FIVE_SIGNPOSTS) {
     assert.ok(row.barRumor.length > 20 && row.chartNote.length > 5 && row.sectorName.length > 2);
   }
-  assert.equal(expeditionSignpostsForSector('sector_ceres_belt').length, 2, 'Ceres hosts convoy + catalysts');
-  const rumors = expeditionBarRumorsForSector('sector_ceres_belt', []);
-  assert.equal(rumors.length, 2, 'the Ceres bar hears both its expeditions');
-  assert.ok(expeditionBarRumorsForSector('sector_io_reach', []).length >= 1);
-  assert.ok(expeditionBarRumorsForSector('sector_pallas_drift', []).length >= 1);
+  const vesta = expeditionSignpostsForSector('sector_vesta_forge');
+  for (const trigger of [blackbox, storm, catalysts]) {
+    const row = vesta.find((sp) => sp.encounterId === trigger.id);
+    assert.equal(row?.sectorName, 'Vesta Forge', trigger.id);
+    assert.equal(row.zoneName, 'Dead Freighter Drift');
+    assert.deepEqual(row.nearbyHubs, ['station_forge']);
+  }
+  const ceres = expeditionSignpostsForSector('sector_ceres_belt');
+  assert.deepEqual(ceres.map((sp) => sp.id), ['convoy_raid']);
+  assert.deepEqual(expeditionBarRumorsForSector('sector_ceres_belt', []), [ceres[0].barRumor]);
   // Neighboring sectors hear the talk one jump out.
-  assert.ok(expeditionBarRumorsForSector('sector_nowhere', ['sector_ceres_belt']).length >= 2);
+  assert.deepEqual(expeditionBarRumorsForSector('sector_nowhere', ['sector_ceres_belt']), [ceres[0].barRumor]);
 });
