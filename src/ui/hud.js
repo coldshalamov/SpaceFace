@@ -2892,6 +2892,23 @@ export function createHud(ctx, alerts) {
     return helpers.worldToScreen(targetProjectionWorld, targetProjectionScreen);
   }
 
+  // The nose's screen bearing in degrees (0 = screen right, 90 = screen down), published for play
+  // checks on the player build, which has no debug hook and turns the hull with the turn keys.
+  const noseProjectionWorld = { x: 0, y: 0, z: 0 };
+  const noseProjectionScreen = { x: 0, y: 0, onScreen: false };
+  function noseScreenBearing(p) {
+    if (!p || !p.pos || !Number.isFinite(p.rot) || typeof helpers.worldToScreen !== 'function') return '';
+    noseProjectionWorld.x = p.pos.x; noseProjectionWorld.y = 0; noseProjectionWorld.z = p.pos.z;
+    const a = helpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
+    if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return '';
+    const ax = a.x, ay = a.y;
+    noseProjectionWorld.x = p.pos.x + Math.cos(p.rot) * 40;
+    noseProjectionWorld.z = p.pos.z + Math.sin(p.rot) * 40;
+    const b = helpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
+    if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return '';
+    return String(Math.round(Math.atan2(b.y - ay, b.x - ax) * 180 / Math.PI));
+  }
+
   function targetPixelRadius(pos, worldRadius, center) {
     targetRadiusWorld.x = pos.x + worldRadius;
     targetRadiusWorld.y = 0;
@@ -4171,6 +4188,9 @@ export function createHud(ctx, alerts) {
       ? massTag(tgt, lineBodyMassT(p)) : null;
     if (tgt && tgt.alive && cueAnchor && Number.isFinite(cueAnchor.x)
       && Number.isFinite(cueAnchor.z) && helpers.worldToScreen) {
+      // The held target and its hull share, so play checks can prove shots land and kill.
+      setAttr(root, 'data-target-id', String(tid));
+      setAttr(root, 'data-target-hull', tgt.hullMax ? String(Math.round(100 * Math.max(0, Number(tgt.hull) || 0) / tgt.hullMax)) : '');
       const proj = projectTargetCenter(cueAnchor);
       // The arrow gate is the camera framing's own verdict: framing.targetOffFrame is true only
       // when a held lock still does not fit the frame inset rectangle at the hull-size ceiling.
@@ -4244,6 +4264,8 @@ export function createHud(ctx, alerts) {
       setDisplay(targetEdge, false);
       setClass(lockDiamond, 'visible', markStillLive(lockDiamond));
       setAttr(root, 'data-target-xy', '');
+      setAttr(root, 'data-target-id', '');
+      setAttr(root, 'data-target-hull', '');
     }
 
     updateGravityMarkOverlays(p);
@@ -5265,6 +5287,7 @@ export function createHud(ctx, alerts) {
       // and the player build has no debug hook, so play checks read motion here (slow pass, 10 Hz).
       const v = p.vel;
       setAttr(root, 'data-speed', v ? String(Math.round(Math.hypot(Number(v.x) || 0, Number(v.z) || 0))) : '0');
+      setAttr(root, 'data-nose', noseScreenBearing(p));
       if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
     }
   }
