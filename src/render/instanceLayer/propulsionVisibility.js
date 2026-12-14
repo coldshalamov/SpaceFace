@@ -1,6 +1,9 @@
 // Flight exhaust is transparent. Resolve it after opaque submission, while
 // the same world target, camera and temporary crowd slots are still bound.
-export function createPropulsionVisibility(hasHull, counts) {
+export function createPropulsionVisibility(hasHull, counts, player) {
+  function driveOwner(group) {
+    return group.__sfPlayerDrive ? player() : group.__sfDriveOwner;
+  }
   const selected = [], ranges = [], compacted = [];
   let rangeCount = 0;
 
@@ -68,7 +71,7 @@ export function createPropulsionVisibility(hasHull, counts) {
     for (let i = 0; i < items.length; ++i) {
       const item = items[i], mesh = item.object;
       if (mesh.__sfDriveGroup) {
-        const hull = mesh.__sfDriveGroup.__sfDriveOwner;
+        const hull = driveOwner(mesh.__sfDriveGroup);
         if (!hull || !hasHull(hull.id, hull.occupantGeneration)) continue;
       } else if (mesh.__sfDriveSlot) {
         if (!hasHull(mesh.__sfDriveSlot.entityId)) continue;
@@ -90,7 +93,7 @@ export function createPropulsionVisibility(hasHull, counts) {
       if (refused?.has(object)) continue;
       if (object.__sfDriveGroup) {
         submitted = true;
-        const hull = object.__sfDriveGroup.__sfDriveOwner;
+        const hull = driveOwner(object.__sfDriveGroup);
         if (!hasHull(hull?.id, hull?.occupantGeneration)) orphan = true;
       } else if (object.__sfDriveSlot) {
         submitted = true;

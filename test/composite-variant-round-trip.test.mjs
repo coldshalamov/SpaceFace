@@ -200,6 +200,12 @@ test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes 
   for (let i = 0; i < 5; i++) {
     plasma.update(1/60, sockets, { drive: 1, throttle: 1, boost: 0, speed: 160, speedDrive: 0.6 }, {}, player);
   }
+  const { PlayerRetroJets, applyPlayerRetroVolume } = await import('../src/render/thruster/systems/playerRetroVolume.js');
+  const retro = new PlayerRetroJets(THREE);
+  retro.attach(scene);
+  for (let i = 0; i < 5; ++i) applyPlayerRetroVolume(retro, sockets, 1, 1 / 60, {});
+  let retroDraws = 0;
+  retro.group.traverse(o => { if (o.isMesh) o.onAfterRender = () => ++retroDraws; });
   const jets = new OverflowRibbonJets(THREE);
   jets.attach(scene);
   const braking = jets.claim(first.id, 0, 0);
@@ -227,13 +233,17 @@ test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes 
   frame();
   const full = layers;
   assert.equal(brakes, 1);
-  brakes = 0;
+  assert.ok(retroDraws > 0);
+  applyPlayerRetroVolume(retro, sockets, 0, 1 / 60, {});
+  assert.ok(retro.group.visible, 'a brake release still has live exhaust');
+  retroDraws = brakes = 0;
   assert.ok(plasmaDraws && full && trailIndices === 2 * 7 * 6, JSON.stringify({plasmaDraws,full,trailIndices}));
   first.mesh.visible = player.mesh.visible = false;
   plasmaDraws = layers = trailIndices = 0;
   frame();
   assert.equal(plasmaDraws, 0);
   assert.equal(brakes, 0);
+  assert.equal(retroDraws, 0);
   assert.equal(layers, full / 2);
   assert.equal(trailIndices, 7 * 6);
   second.mesh.visible = false;

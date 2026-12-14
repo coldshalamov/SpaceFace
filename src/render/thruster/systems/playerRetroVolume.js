@@ -264,6 +264,10 @@ export class PlayerRetroJets {
     this._forge.mesh.name = `${this.name}-forge`;
     this._forge.attach(this.group);
 
+    // The pair and its release tail are player-only. Both ribbons and the
+    // nozzle glow have to follow the same submitted hull as the main drive.
+    this.group.__sfPlayerDrive = true;
+    this.group.traverse(node => { if (node.isMesh) node.__sfDriveGroup = this.group; });
     scene.add(this.group);
     return this.group;
   }

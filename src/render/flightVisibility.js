@@ -232,7 +232,7 @@ export function createFlightVisibility(owner, counts) {
     if (life != null && current != null && life !== current) return false;
     return submitted(mesh) || submitted(owner._rebuildBridges?.get(id)?.mesh) || submitted(carried.get(id));
   }
-  const engines = createPropulsionVisibility(hasHull, counts);
+  const engines = createPropulsionVisibility(hasHull, counts, () => owner.state.entities?.get(owner.state.playerId));
   function startColour(list, crowd) {
     stamp++;
     tableRoots.clear();
