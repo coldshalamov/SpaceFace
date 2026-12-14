@@ -647,15 +647,6 @@ ${NG} .sf-ng-options__sum { min-height:48px !important; }
 @media (max-height:860px) {
   ${NG} .orr-ng-gap { height:9px; }
 }
-
-/* A screen a thumb can reach (a tablet held landscape, a touch laptop) that lays the desk stage: the open Options
-   fold's fields are thumb targets, 44px like Back, over every desk band's tighter rows (the phone page takes the
-   same floor from the phone sheet). Last in the sheet so it outranks the bands at the same weight. */
-@media (any-pointer:coarse) {
-  ${NGD} .orr-ng-input,
-  ${NGD} :is(.orr-ng-key--small, .orr-ng-key--legend) { min-height:44px !important; }
-  ${NGD} .orr-stopscale--y > .orr-stopscale__row > li > .k-word { min-height:44px !important; height:44px !important; }
-}
 `;
 
 // The phone sheets lay the touch page (keyed on the touch flag and their own media); these rules finish the
@@ -664,7 +655,17 @@ const NG_PHONE ='html:root[data-sf-mobile="1"] body #screens > .k-screen.orr-new
 // the phone's own static row only: where the yard seats the row (orr-yard--name-row, a tablet held landscape,
 // a touch laptop) the names stand in the same tray as on a desk, not in thirds with phone gaps
 const NG_PHONE_ROW = `${NG_PHONE} .orr-turntable:not(.orr-yard--name-row) > .orr-turntable__row`;
+// a touch screen that lays the desk stage (a tablet held landscape, a touch laptop with the touch deck on)
+const NG_TOUCH_DESK = `${NG_PHONE}:not(.${NEW_GAME_PHONE_CLASS})`;
 export const NEW_GAME_PHONE_CSS = `
+/* On a touch screen that lays the desk stage every key and field is a thumb target, 44px like Back, over every desk
+   band's tighter rows (the phone page takes the same floor from the phone sheet). The hull tray gives back the
+   height its keys gain, so the yard seats the hull exactly where it stands on a desk. */
+${NG_TOUCH_DESK} .orr-ng-input,
+${NG_TOUCH_DESK} :is(.orr-ng-key--small, .orr-ng-key--legend) { min-height:44px !important; }
+${NG_TOUCH_DESK} .orr-stopscale--y > .orr-stopscale__row > li > .k-word { min-height:44px !important; height:44px !important; }
+${NG_TOUCH_DESK} .orr-yard.orr-yard--name-row > .orr-turntable__row > li { padding-top:5px !important; padding-bottom:4px !important; }
+
 ${NG_PHONE_ROW} { gap:12px !important; justify-content:space-between !important; }
 /* the chosen hull's gold dash hangs on its own key, not on the yard's top edge (the phone sheet sets the keys static) */
 ${NG_PHONE_ROW} > li { flex:1 1 auto !important; min-width:max-content !important; position:relative !important; }

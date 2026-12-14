@@ -800,7 +800,12 @@ test('New Game has one sheet: the tray keys off the yard\'s seat and the desk ru
   assert.ok(NEW_GAME_LAYOUT_CSS.includes(`.orr-newgame.orr-newgame:not(.${NEW_GAME_PHONE_CLASS})`),
     'the desk rules stand down only where the screen laid its phone page');
   for (const rule of NEW_GAME_PHONE_CSS.match(/[^{}]*orr-turntable__row[^{]*\{/g) || []) {
-    assert.match(rule, /\.orr-turntable:not\(\.orr-yard--name-row\) > \.orr-turntable__row/, `phone row rule stands down under a seated tray: ${rule.trim()}`);
+    // a phone row rule stands down under a seated tray; the one touch rule that does reach the seated tray names it
+    // and stands down on the phone page (it only gives back the height the tray's 44px keys gain)
+    const seatedTouch = /\.orr-yard\.orr-yard--name-row > \.orr-turntable__row/.test(rule)
+      && rule.includes(`:not(.${NEW_GAME_PHONE_CLASS})`);
+    assert.ok(seatedTouch || /\.orr-turntable:not\(\.orr-yard--name-row\) > \.orr-turntable__row/.test(rule),
+      `phone row rule stands down under a seated tray: ${rule.trim()}`);
   }
 });
 
