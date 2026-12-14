@@ -61,7 +61,7 @@ import {
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
-import { createPointerRay, pointerSensitivity } from './pointerRay.js';
+import { createPointerRay } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { applySharedPlayerStoreCapability, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
 import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
@@ -2849,15 +2849,10 @@ export function createSimLaneRuntime({
   }
 
   function appendCursorProjection(force) {
-    const mouse = state.settings?.controls?.mouse;
-    const sharedRay = !mouse?.invertY && pointerSensitivity(mouse) === 1;
-    // Keep the last renderer ray on the existing gun projection. The Line can reuse
-    // that ray when the pilot has no sensitivity or invert transform.
-    const rawLine = sharedRay ? null : captureTetherPointer();
     const hit = raycastCursor();
     const x = Number.isFinite(hit?.x) ? hit.x : null;
     const z = Number.isFinite(hit?.z) ? hit.z : null;
-    const tetherPointer = rawLine || captureTetherPointer(hit ?? null);
+    const tetherPointer = captureTetherPointer(hit ?? null);
     const tetherX = tetherPointer.x ?? null;
     const tetherZ = tetherPointer.z ?? null;
     if (x == null && z == null && tetherX == null && tetherZ == null && lastTetherX == null && lastTetherZ == null) return;

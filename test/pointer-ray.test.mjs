@@ -8,7 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 import { beginWorldFrame } from '../src/render/worldFrame.js';
 
-test('pointer ray preserves the input calibration and the independent physical Line ray', () => {
+test('free aim and the Line follow the physical cursor regardless of combat stick calibration', () => {
   let seed = 893;
   const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   let zoom, pan;
@@ -24,10 +24,9 @@ test('pointer ray preserves the input calibration and the independent physical L
     const x = i % 37 ? w * random() : null, y = h * random();
     const physical = i % 3 === 0;
     zoom = random() * 300; pan = random() * 500;
-    const sensitivity = !physical && Number.isFinite(mouse.sensitivity) && mouse.sensitivity > 0 ? mouse.sensitivity : 1;
     const centered = (!physical && state.input.autoFire) || x == null;
-    const nx = centered || w <= 0 ? 0 : (x / w * 2 - 1) * sensitivity;
-    const ny = centered || h <= 0 ? 0 : (1 - y / h * 2) * sensitivity * (!physical && mouse.invertY ? -1 : 1);
+    const nx = centered || w <= 0 ? 0 : x / w * 2 - 1;
+    const ny = centered || h <= 0 ? 0 : 1 - y / h * 2;
     const point = ray.screenToGround(x, y, w, h, state, physical);
     assert.equal(point.x, nx * zoom + pan);
     assert.equal(point.z, ny * zoom - pan);
@@ -37,13 +36,13 @@ test('pointer ray preserves the input calibration and the independent physical L
 test('the lane feeds a single camera sample to the telekinesis box and the reticle while panning', async t => {
   let pan = 0, cursorHits = 0;
   const helpers = { raycastToPlane(ndc, out) {
-    if (ndc.x === 0.5 && ndc.y === 0) cursorHits++;
+    if (ndc.x === 0.5 && ndc.y === 0.5) cursorHits++;
     out.x = ndc.x * 100 + pan; out.z = ndc.y * 100;
     return out;
   } };
   const state = {
     mode: 'flight', playerId: 1, player: { telekinesis: { phase: 'aim', boxes: [], level: 1 } },
-    entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, render: {},
+    entities: new Map(), entityList: [], settings: { controls: { mouse: { sensitivity: 3, invertY: true } } }, render: {},
     meta: { seed: 1 }, input: {}, ui: { screenStack: [] }, tick: 0, simTime: 0, accumulator: 0, timeScale: 0.03,
   };
   let receive, init;
@@ -68,13 +67,15 @@ test('the lane feeds a single camera sample to the telekinesis box and the retic
   await lane.readyPromise;
   vfx._initTelekinesisVfx.call(host);
   vfx._initTargetReticle.call(host);
-  laneDomEvent({ type: 'mousemove', clientX: 900, clientY: 400, overFlightCanvas: true });
+  laneDomEvent({ type: 'mousemove', clientX: 900, clientY: 200, overFlightCanvas: true });
   for (pan of [0, 23]) {
     cursorHits = 0;
     beginWorldFrame({ wallDt: 1 / 60, free: true });
     vfx._updateVerbMarks.call(host);
     assert.equal(cursorHits, 1);
     assert.equal(host._telekinesisVfx._debug.cursor.x, 50 + pan);
+    assert.equal(host._telekinesisVfx._debug.cursor.z, 50);
     assert.equal(state.render.pointerWorld.x, 50 + pan);
+    assert.equal(state.render.pointerWorld.z, 50);
   }
 });

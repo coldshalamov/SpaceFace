@@ -2,13 +2,19 @@
 //
 // Packet done-when: an expo curve exists and is monotonic; the right stick's deadzone is
 // its own axis; aim and fly sensitivity scale DERIVED intent only (gp.axes stay the raw
-// deadzoned truth); mouse sensitivity and invert-Y live under controls.mouse and the
-// invert flips aim sign; 'linear' + sensitivity 1 reproduces the shipped numbers exactly.
+// deadzoned truth); controls.mouse shapes only relative combat-stick motion.
+// 'linear' + sensitivity 1 reproduces the shipped numbers exactly.
 // Run: node --test test/fb-aim-pad-response.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { setLaneViewport } from '../src/core/inputCapture.js';
+import { createPointerRay } from '../src/core/pointerRay.js';
+import { toggleAutoTarget } from '../src/combat/autoTargetMode.js';
+import { TELEKINESIS_NODE_ID } from '../src/data/pilotRecord.js';
+import { dynamicFlightStickRadius } from '../src/systems/dynamicFlightStick.js';
 import {
   createGamepad,
   applyRadialDeadzone,
@@ -122,13 +128,15 @@ test('an absent deadzoneRight inherits the shared deadzone (shipped feel)', () =
 
 // --- Derived intent (never the raw axes) --------------------------------------------
 
+const raycastToPlane = (ndc) => ({ x: ndc.x * 100, z: -ndc.y * 100 });
+
 function makeHost(gp) {
   const host = Object.create(input);
   host._keys = Object.create(null);
   host._ndc = { x: 0, y: 0 };
   host._screen = { x: 0, y: 0, active: false };
   host._m0 = host._m1 = host._m2 = false;
-  host.helpers = { raycastToPlane: (ndc) => ({ x: ndc.x * 100, z: -ndc.y * 100 }) };
+  host.helpers = { raycastToPlane };
   host.bus = { emit() {} };
   host.gamepad = gp;
   host.touch = null;
@@ -200,20 +208,49 @@ test('aim sensitivity shapes pad aim intent only', () => {
   assert.equal(gp.axes.rightX, 0.6, 'the raw aim axis is untouched');
 });
 
-test('mouse sensitivity and invert-Y shape the derived cursor channel only', () => {
+test('the cursor ignores sensitivity and invert-Y while combat stick mouse motion scales and flips', (t) => {
   const state = flightState();
-  const host = makeHost(null);
-  host._ndc.x = 0.4; host._ndc.y = 0.5;
-  host.update(1 / 60, state);
-  assert.ok(Math.abs(state.input.mouseNdc.x - 0.4) < 1e-9
-    && Math.abs(state.input.mouseNdc.y - 0.5) < 1e-9, 'shipped cursor response');
+  state.settings.controls.mouse = { sensitivity: 3, invertY: true };
+  state.settings.controls.gamepad.enabled = false;
+  state.player.pilot = { nodes: [TELEKINESIS_NODE_ID] };
+  const bus = createBus();
+  const host = Object.create(input);
+  const previousWindow = globalThis.window;
+  globalThis.window = new EventTarget();
+  setLaneViewport(1280, 720);
+  t.after(() => {
+    host.destroy();
+    setLaneViewport(null, null);
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  });
+  host.init({ state, bus, helpers: { raycastToPlane } });
+  const tick = () => { state.tick++; host.update(1 / 60, state); };
+  const mouse = (type, fields) => window.dispatchEvent(Object.assign(new Event(type),
+    { clientX: 960, clientY: 180 }, fields));
+  mouse('mousemove');
+  mouse('mousedown', { button: 2 });
+  tick();
 
-  state.settings.controls.mouse = { sensitivity: 2, invertY: true };
-  state.tick += 1;
-  host.update(1 / 60, state);
-  assert.ok(Math.abs(state.input.mouseNdc.x - 0.8) < 1e-9, 'sensitivity scales the cursor axis');
-  assert.ok(Math.abs(state.input.mouseNdc.y - (-1.0)) < 1e-9, 'invertY flips the aim sign');
-  assert.equal(host._ndc.y, 0.5, 'the raw pointer NDC is untouched');
+  const { pointerScreen, aimWorld, mouseNdc, telekinesisEdges } = state.input;
+  assert.deepEqual([pointerScreen.x, pointerScreen.y], [960, 180]);
+  assert.deepEqual([mouseNdc.x, mouseNdc.y], [0.5, 0.5]);
+  assert.deepEqual([aimWorld.x, aimWorld.z], [50, -50], 'guns aim under the drawn pointer');
+  assert.deepEqual(telekinesisEdges, [{ kind: 'right', pressed: true, x: 50, z: -50 }]);
+  const ray = createPointerRay(raycastToPlane);
+  assert.deepEqual(ray.screenToGround(pointerScreen.x, pointerScreen.y, 1280, 720, state),
+    { x: 50, z: -50 }, 'the worker and telekinesis projection agrees with the gun');
+  mouse('mouseup', { button: 2 });
+
+  toggleAutoTarget(state, bus);
+  tick();
+  mouse('mousemove', { movementX: 12, movementY: 8 });
+  tick();
+  const radius = dynamicFlightStickRadius(1280, 720);
+  const stick = state.input.autoTargetVector;
+  assert.equal(stick.active, true);
+  assert.equal(stick.screenX, 36 / radius);
+  assert.equal(stick.screenY, -24 / radius);
 });
 
 test('fresh defaults carry the shipped feel', () => {

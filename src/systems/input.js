@@ -823,7 +823,9 @@ function stickViewport() {
 
 function recordAutoTargetStick(host, movementX, movementY) {
   const { width, height } = stickViewport();
-  return recordDynamicFlightStick(host, movementX, movementY, width, height);
+  const mouse = host.state.settings?.controls?.mouse;
+  const speed = normalizePadSensitivity(mouse?.sensitivity);
+  return recordDynamicFlightStick(host, movementX * speed, movementY * (mouse?.invertY ? -speed : speed), width, height);
 }
 
 function publishAutoTargetStick(host, inp) {
@@ -887,14 +889,9 @@ export function domKeyEvent(host, d = {}) {
   });
 }
 
-function projectMouseAim(host, state) {
-  const mouse = state.settings?.controls?.mouse || {};
-  const sens = normalizePadSensitivity(mouse.sensitivity);
-  const ndc = host._aimNdc || (host._aimNdc = { x: 0, y: 0 });
-  ndc.x = host._ndc.x * sens;
-  ndc.y = host._ndc.y * sens * (mouse.invertY ? -1 : 1);
+function projectMouseAim(host) {
   return host.helpers?.raycastToPlane
-    ? host.helpers.raycastToPlane(ndc, host._rayHit || (host._rayHit = { x: 0, z: 0 }))
+    ? host.helpers.raycastToPlane(host._ndc, host._rayHit || (host._rayHit = { x: 0, z: 0 }))
     : host._laneCursorProjection;
 }
 
@@ -2688,12 +2685,10 @@ export const input = {
       if (!pointerAim && ((gp && gp.isConnected()) || touchActive)) inp.aimFromIdleStick = true;
       else if (inp.aimFromIdleStick) delete inp.aimFromIdleStick;
       // Mouse aim is INDEPENDENT of the nose: weapons gimbal toward the cursor (Phase 2).
-      // FB-004: the raw _ndc stays the device truth; sensitivity and Y inversion apply to the
-      // derived aim channel only (amplified or flipped NDC still raycasts — the aim just points
-      // further out or mirrored across the horizon).
+      // Free aim follows the drawn cursor. Only relative combat-stick motion has speed and inversion.
       const keepBearing = !pointerAim && this._aimSource && Number.isFinite(inp.aimAngle);
-      const hit = keepBearing ? aimWorld : projectMouseAim(this, state);
-      const aimNdc = keepBearing ? inp.mouseNdc : this._aimNdc;
+      const hit = keepBearing ? aimWorld : projectMouseAim(this);
+      const aimNdc = keepBearing ? inp.mouseNdc : this._ndc;
       const w = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : { x: 0, z: 0 };
       aimWorld.x = w.x; aimWorld.z = w.z;
       if (p && p.pos) inp.aimAngle = Math.atan2(w.z - p.pos.z, w.x - p.pos.x);

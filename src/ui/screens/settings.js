@@ -1516,16 +1516,15 @@ export const settingsScreen = {
     },
       [['xb', 'Xbox — A B X Y'], ['ds', 'DualShock — ✕ ◯ □ △'], ['fh', 'Field Hardware — Ⓐ Ⓑ Ⓧ Ⓨ']],
       (v) => this._set(ctx, 'controls', 'gamepad', { ...gp(), glyphSet: v }));
-    // FB-004: pointer aim gets the same two axes — a sensitivity multiplier on the derived
-    // cursor channel and a Y inversion, both independent of the sticks.
+    // These settings apply to relative mouse motion in combat-stick mode.
     if (!s.controls.mouse || typeof s.controls.mouse !== 'object') {
       s.controls.mouse = { sensitivity: 1, invertY: false };
     }
     const mo = () => s.controls.mouse;
-    build.slider('Mouse aim sensitivity', () => mo().sensitivity ?? 1,
+    build.slider('Combat stick mouse speed', () => mo().sensitivity ?? 1,
       0.25, 3, 0.05, (x) => `${Math.round(x * 100)}%`,
       (v, persist) => this._set(ctx, 'controls', 'mouse', { ...mo(), sensitivity: v }, persist));
-    build.toggle('Invert mouse Y (aim)', () => !!mo().invertY,
+    build.toggle('Invert mouse Y (combat stick)', () => !!mo().invertY,
       (v) => this._set(ctx, 'controls', 'mouse', { ...mo(), invertY: v }));
     // Matches src/systems/gamepad.js GAMEPAD_DEFAULT_BINDINGS + UI route: Start/menu → pause
     // only; Mission Log is chosen from the Pause menu (no direct gamepad missionLog action).
