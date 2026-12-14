@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "391d73da1b7630defe0670705e3c9b0631717eb1ff2b9f32dbc1abdb1ff902f3",
+  "contentHash": "dcc26f12c2c68c2d5812158ee6e99ee98729b31bc2c9f5200a617b83a438dcc7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -145,16 +145,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c29917d9c8e603e754d9d1e8e8668eaf6b6c30b912ad8e17971793283c59afef",
+      "geometryHash": "07e174d9037d394aa523e2e759dbde75f9688ba9da3b87d82fc93d616cfc80a4",
       "id": "sf.render.arc-coil.node.lod0-deadmetal-recess.primitive.0",
-      "indexCount": 2904,
+      "indexCount": 2874,
       "indexed": true,
       "materialHash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_recess",
       "nodeId": "sf.render.arc-coil.node.lod0-deadmetal-recess",
       "primitiveIndex": 0,
-      "vertexCount": 1270
+      "vertexCount": 1252
     },
     {
       "bounds": {
@@ -894,8 +894,8 @@
     }
   },
   "render": {
-    "bytes": 119556,
-    "sha256": "9d0c8716feadb2c7ad7758b2d452003b388c02aa44e6f4884819a2ef9eb6f1e5",
+    "bytes": 119364,
+    "sha256": "bcec6ac0752c6bdf3f3984072b9beedaf23931b289ef20950e71f43187f396df",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1217,7 +1217,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/hazard-totems/arc-coil.glb"
   },
-  "runtimeHash": "429167f675f6ac7d312a3f6c5fff5ff47459f3be5a80770830fd5a4215cbdad5",
+  "runtimeHash": "1d672839bc84075e49aa0d6686647ba62b9157a92985847ef5e2e7a3b15b9da2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

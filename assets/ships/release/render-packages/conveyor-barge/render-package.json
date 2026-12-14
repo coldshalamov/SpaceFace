@@ -473,7 +473,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5bd4a40b525fc3d6eee464372814a4301062805ba0234dc1e106697fd103b47d",
+  "contentHash": "a09b07ffc694425a2bc9ddf51f422411c5b04506af18fee1e9820be19a8c15cc",
   "dynamicGroups": [
     {
       "id": "sf.render.conveyor-barge.mesh.lod0-hook-nav-port.dynamic",
@@ -571,16 +571,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8f246833c3a944b3c41c5679e8585ed3264b6f259fbffee35a6df85acd147a62",
+      "geometryHash": "8878a0a9638c8ca6b9f75042f411dc7b00410f06d73cde38e2c48061a8b910b8",
       "id": "sf.render.conveyor-barge.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 648,
+      "indexCount": 630,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.conveyor-barge.mesh.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 248
+      "vertexCount": 246
     },
     {
       "bounds": {
@@ -3273,7 +3273,7 @@
     }
   },
   "render": {
-    "bytes": 275232,
+    "bytes": 275204,
     "resources": [
       {
         "bytes": 18369,
@@ -3330,7 +3330,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "60bde0b28fa8d651be8bfbf61b80612ca7a4a273d8594a77b3c86f8ac8deda51",
+    "sha256": "70fb85719034ad5c38f7a35925c143f60204853b0a8a3c03e74affc70221557d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5064,7 +5064,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_conveyor_barge.glb"
   },
-  "runtimeHash": "d4bb60481b8c0ff27b709946a798c8cebfe77bb9f3b98708c9a9e46a55e98722",
+  "runtimeHash": "87ac68c639993c35e92e232998a1afb0352ebfb158bd2a9f13f6135710b9ab68",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

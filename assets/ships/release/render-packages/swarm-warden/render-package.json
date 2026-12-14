@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b8759c75221899d7cd52cd01331891fc119138b95b3a06948a12b2d7ed0e57e0",
+  "contentHash": "97875f1691485e240ad5157abec2817d26a7d00cb6d54e3d24a4c0c4aa268f8c",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-warden.node.lod0-hook-drive-core.dynamic",
@@ -886,16 +886,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "effa4b4a1f2c1fb2a09930b06716755e304b0d1b1f979dd642cf922909d8fd89",
+      "geometryHash": "238cbdc3005c726de307761af4ced0ebd93e5f51909037ae86cd5af7fc6b2a5a",
       "id": "sf.render.swarm-warden.node.lod0-armor.primitive.0",
-      "indexCount": 2289,
+      "indexCount": 2274,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 661
+      "vertexCount": 656
     },
     {
       "bounds": {
@@ -1086,16 +1086,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2d4d5ef8e32a7d4b3d8c1fd009fa13ab0a2296240d5a90fb8c0cf1e6499de0c7",
+      "geometryHash": "8f3b5ae703ea41bd146b77bf99331e19f34ae12fa16f3b221ec5ef5197537431",
       "id": "sf.render.swarm-warden.node.lod0-motion-warden-shield-port-armor.primitive.0",
-      "indexCount": 1452,
+      "indexCount": 1422,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_WARDEN_SHIELD_PORT_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod0-motion-warden-shield-port-armor",
       "primitiveIndex": 0,
-      "vertexCount": 495
+      "vertexCount": 477
     },
     {
       "bounds": {
@@ -1186,16 +1186,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a4a3ada3c64fd9579ffa73a405c403b5d443dc252b4a55967b91f1affc001da6",
+      "geometryHash": "09c8578444e514602a45504144deb7d7caeb2919117ff6af6b84e2c36808e7e0",
       "id": "sf.render.swarm-warden.node.lod0-motion-warden-shield-starboard-armor.primitive.0",
-      "indexCount": 1452,
+      "indexCount": 1422,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_WARDEN_SHIELD_STARBOARD_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod0-motion-warden-shield-starboard-armor",
       "primitiveIndex": 0,
-      "vertexCount": 486
+      "vertexCount": 468
     },
     {
       "bounds": {
@@ -1486,16 +1486,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f09885828e6cc0ee4f44484f7d9b6c7905fc12e9eae7426799e67007c0f9c61d",
+      "geometryHash": "c1fda3d978cc308d2143e6bfc2c88757049e92a9a9e8ae107f4bdf21b01f6225",
       "id": "sf.render.swarm-warden.node.lod1-motion-warden-shield-port-armor.primitive.0",
-      "indexCount": 702,
+      "indexCount": 672,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_WARDEN_SHIELD_PORT_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod1-motion-warden-shield-port-armor",
       "primitiveIndex": 0,
-      "vertexCount": 272
+      "vertexCount": 252
     },
     {
       "bounds": {
@@ -1586,16 +1586,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "29c6e5bd572caf54aea0abdaa8f67f63d4fae6b06f1ad9b27f9a0610150396ff",
+      "geometryHash": "7a8887f1724b3d0d07e5016e75d3703faa2f29d87ee8bf89e8eb0e7979248e2b",
       "id": "sf.render.swarm-warden.node.lod1-motion-warden-shield-starboard-armor.primitive.0",
-      "indexCount": 711,
+      "indexCount": 681,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_WARDEN_SHIELD_STARBOARD_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod1-motion-warden-shield-starboard-armor",
       "primitiveIndex": 0,
-      "vertexCount": 277
+      "vertexCount": 258
     },
     {
       "bounds": {
@@ -1886,16 +1886,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "39ba08dcc57298ae94b65a62c0e2736050fbdb90f6bf8a1709b6ec8d39c057fa",
+      "geometryHash": "898f2c4cdcfc11c015c1cbdc697e86d1eb77d0f2ae5a12e847c0d3bdd0f0cb8c",
       "id": "sf.render.swarm-warden.node.lod2-motion-warden-shield-port-armor.primitive.0",
-      "indexCount": 324,
+      "indexCount": 294,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_WARDEN_SHIELD_PORT_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod2-motion-warden-shield-port-armor",
       "primitiveIndex": 0,
-      "vertexCount": 165
+      "vertexCount": 146
     },
     {
       "bounds": {
@@ -1986,16 +1986,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "be233fe8188adcd2cd1128fda58bcf4c10cf39adb96d2762b3141cc3a3d25ab7",
+      "geometryHash": "49f2db0944af91e294fdc6ce40df2207b7d34cce97a80a00e69a8be60ed402a2",
       "id": "sf.render.swarm-warden.node.lod2-motion-warden-shield-starboard-armor.primitive.0",
-      "indexCount": 342,
+      "indexCount": 312,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_WARDEN_SHIELD_STARBOARD_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod2-motion-warden-shield-starboard-armor",
       "primitiveIndex": 0,
-      "vertexCount": 175
+      "vertexCount": 156
     },
     {
       "bounds": {
@@ -5522,7 +5522,7 @@
     }
   },
   "render": {
-    "bytes": 247636,
+    "bytes": 246232,
     "resources": [
       {
         "bytes": 5381,
@@ -5561,7 +5561,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "22fa9e6d4cc9eb3da94baf34a956f81661ee49988e1e3bf2de485a7169abca0a",
+    "sha256": "61a26d7e6fce1e2ce8ced127788c6ba31c35011b5614384b497bec39f853dccc",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9066,7 +9066,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_warden.glb"
   },
-  "runtimeHash": "e0b00a7aaf9817e3c29bbdb7a58943558d5a877d2605bf2610f3b23f0f51b097",
+  "runtimeHash": "3e137dbc87527105d1571e5aa885441ab4e2d0befd08480aa2f4f392135897a4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2f97cd9db3bbbc8c8b3a8d50aae36a3854b7cdc6982bd6cd0a50912c02bc20d7",
+  "contentHash": "acd9939e11f4e1e92b5efe0815d63ca2752bdbc14a976b823d134d50b9a47a0a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -682,16 +682,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fefaa19d0a0cc9c64715b68856dc379580b727f07c86da4a53c45bf349f0e9e1",
+      "geometryHash": "6aaefe17b2a0f23703c98d1c5b1b785e7479290d5b0664d8417053ebd040ab44",
       "id": "sf.render.rock-ice-monolith.mesh.lod0-stone.primitive.0",
-      "indexCount": 4092,
+      "indexCount": 4083,
       "indexed": true,
       "materialHash": "d3c0b0425ce10dd027a5878d9a8879b61dc40ce7c5a42a82d3e0c06c1e525990",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod0-stone",
       "primitiveIndex": 0,
-      "vertexCount": 2825
+      "vertexCount": 2822
     },
     {
       "bounds": {
@@ -1697,7 +1697,7 @@
         "uri": "../_shared/images/a07be91bcc79ed8840a0320429f420ee7e4436583528ae061cefa266a501a6d4.ktx2"
       }
     ],
-    "sha256": "f7a86c279353382edd93c2012b3bbd38fe8d217797b62c17a5c27887af6b627b",
+    "sha256": "8acd2ee147170fddec0a74fffb2a7f9e40ed9f78cbe94a4b654368526ed1c882",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2742,7 +2742,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_ice_monolith.glb"
   },
-  "runtimeHash": "dd6a8dc0b502d9d325623f2bd8f895c9905e85eb4c43215adcb8443b00055159",
+  "runtimeHash": "256bbcb361cd3ca681f3ef07ac8b49d4116ab84cf64d567b1452ceb78f514bf7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

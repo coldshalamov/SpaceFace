@@ -933,7 +933,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d9331902d884a3313dc719d2142c000a3650f70af552f05c2af6407067b8e2da",
+  "contentHash": "559d12defc56c5d696ecbdab170dc1fa3c17f54733121313b38c75455d007122",
   "dynamicGroups": [
     {
       "id": "sf.render.stormshift-collector.node.lod0-hook-drive-core.dynamic",
@@ -1416,9 +1416,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "164ba8507cd0cd5e68b3715c22513a6875e5830d64bdad681e799941926eacf9",
+      "geometryHash": "394872a017a1ff837ebb4935b45d8edfa2073c2d65a16e8fa4bd08b7e284be77",
       "id": "sf.render.stormshift-collector.node.lod0-hull.primitive.0",
-      "indexCount": 8421,
+      "indexCount": 8373,
       "indexed": true,
       "materialHash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
       "materialPipelineKey": "opaque",
@@ -1641,16 +1641,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "da3d68f138396f1bfcec3f6a86adb62968a6c57fb1027620f34e9b06375e74d3",
+      "geometryHash": "dd33306a3cfdb80286b61f289f557e0d56f470ea8ec913e8e8d4cd66471c33a7",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-mechanicaldark.primitive.0",
-      "indexCount": 600,
+      "indexCount": 552,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 234
+      "vertexCount": 215
     },
     {
       "bounds": {
@@ -1791,16 +1791,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7a7331645f6b53f80b89726cfe587117c51a8e622b4abac24593e5d26393ae90",
+      "geometryHash": "0e03cb00ab4a006069b5414ed27aef8eb8bd21560c1d4a688eb24138975d3d69",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-mechanicaldark.primitive.0",
-      "indexCount": 600,
+      "indexCount": 552,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 236
+      "vertexCount": 213
     },
     {
       "bounds": {
@@ -1816,16 +1816,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "27acba7d6a9c5b3e4a091fa5c1c5f20c7f371f82e9969d0e048557ee9cfb74f6",
+      "geometryHash": "2cd8c6669c4eef155a71b9102567a9bdc4760787e5f4c483f1ce6b686b3240cc",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-0-ceramic.primitive.0",
-      "indexCount": 1614,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_FAN_PORT_0_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-0-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 524
+      "vertexCount": 478
     },
     {
       "bounds": {
@@ -1866,16 +1866,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a235ada0361abcbd331f4b0b64086d96dd7c665ea8cbe97434492ed69cdabfaa",
+      "geometryHash": "994aa5646d0767d8c29ebcb41183c27dded2e651280737a22e777089e494850b",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-1-ceramic.primitive.0",
-      "indexCount": 1608,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 498
+      "vertexCount": 466
     },
     {
       "bounds": {
@@ -1916,16 +1916,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "af63a807707dde66626a7da813a51fb95b7cb55f70f49ab21fd432bd3ca2ff02",
+      "geometryHash": "07d93ae3e3ab5bdcf0c92473eabb7fcc3e802e6dac8731e42911f27cb2457e59",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-2-ceramic.primitive.0",
-      "indexCount": 1620,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_FAN_PORT_2_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-2-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 501
+      "vertexCount": 469
     },
     {
       "bounds": {
@@ -1966,16 +1966,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0bba3dc3561bc87c408bbf88deaeb01f6968e18b61d69028b2abe20c080b8e77",
+      "geometryHash": "94e654b204b952334d435d2f18f38322f7fca3b04779203a6de53b5f7aba20cd",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-0-ceramic.primitive.0",
-      "indexCount": 1620,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_0_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-0-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 527
+      "vertexCount": 479
     },
     {
       "bounds": {
@@ -2016,16 +2016,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6c7a533b2638c507f8d1bfb618afe04485b68b1873dde9b2b342f55c80720cd6",
+      "geometryHash": "6063868f448f455a1868c02f7b6eea07f8b28eafad415671d776b08ba27a4c68",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-1-ceramic.primitive.0",
-      "indexCount": 1608,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 504
+      "vertexCount": 466
     },
     {
       "bounds": {
@@ -2066,16 +2066,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "72868b0fed99432850c494a7cf3607e2ff6efa04f4690d53fa0671946701e5d6",
+      "geometryHash": "fbefd7216b3573be1532287355d5e1aa509517f3f6395a5c5a18314317036d8f",
       "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-2-ceramic.primitive.0",
-      "indexCount": 1620,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_2_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-2-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 503
+      "vertexCount": 469
     },
     {
       "bounds": {
@@ -2391,16 +2391,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b4248038558a56ebccd89276a7ca44205b4b30382eb1fe44f82d189b585ae405",
+      "geometryHash": "ed3f5e4e9c6b923fb518b69fbdbca07e1c9a34da662f9893596127e5dfcbbad2",
       "id": "sf.render.stormshift-collector.node.lod1-hull.primitive.0",
-      "indexCount": 3651,
+      "indexCount": 3603,
       "indexed": true,
       "materialHash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.stormshift-collector.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1078
+      "vertexCount": 1074
     },
     {
       "bounds": {
@@ -2616,16 +2616,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d237e301428e304d76ef3ce307d18d728d3ba6697d8d83a2d2275a9cfd361927",
+      "geometryHash": "9ffa02aa7a6f759d0b4db8da3d1d6b16332a7356bdccb0473b618484e9ac3ff2",
       "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-mechanicaldark.primitive.0",
-      "indexCount": 216,
+      "indexCount": 168,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 121
+      "vertexCount": 100
     },
     {
       "bounds": {
@@ -2766,16 +2766,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1d4563178f7aafaa1d24ded58b97710c6f488ce23159cb82cdade9c0ff802276",
+      "geometryHash": "999e88488ace82353ac880fde84018d7753b39900eaf28d4da374917d6fd7d35",
       "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-mechanicaldark.primitive.0",
-      "indexCount": 216,
+      "indexCount": 168,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 121
+      "vertexCount": 98
     },
     {
       "bounds": {
@@ -2841,16 +2841,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "54b718c225f2ffbffa2ba57194b55ac0215eb16dc2c33d0fdb0136ddb890ae84",
+      "geometryHash": "75805eb32b6893b45222a898823beb65800b2594b49ce07fe492496c01152bf9",
       "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-1-ceramic.primitive.0",
-      "indexCount": 420,
+      "indexCount": 408,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 147
+      "vertexCount": 140
     },
     {
       "bounds": {
@@ -2991,16 +2991,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "782871d1a004afd5252346a3bec8541ca5de392e531c3053d99bd64d54002bda",
+      "geometryHash": "d9fd62e11b655c9aac3db4359fade9994a16255b122e8679a2d23d2a7b9aeb46",
       "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-1-ceramic.primitive.0",
-      "indexCount": 420,
+      "indexCount": 408,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 144
+      "vertexCount": 138
     },
     {
       "bounds": {
@@ -3366,9 +3366,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b218b7ac238793a0d254684e0944e82f2f25d0559ab132614d3952fe43e61627",
+      "geometryHash": "5336216e67d01bd5c77fdf4b064f5ad2acf3384464a274539efd9bfc1af6991f",
       "id": "sf.render.stormshift-collector.node.lod2-hull.primitive.0",
-      "indexCount": 1686,
+      "indexCount": 1638,
       "indexed": true,
       "materialHash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
       "materialPipelineKey": "opaque",
@@ -3591,16 +3591,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d237e301428e304d76ef3ce307d18d728d3ba6697d8d83a2d2275a9cfd361927",
+      "geometryHash": "9ffa02aa7a6f759d0b4db8da3d1d6b16332a7356bdccb0473b618484e9ac3ff2",
       "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-mechanicaldark.primitive.0",
-      "indexCount": 216,
+      "indexCount": 168,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 121
+      "vertexCount": 100
     },
     {
       "bounds": {
@@ -3741,16 +3741,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1d4563178f7aafaa1d24ded58b97710c6f488ce23159cb82cdade9c0ff802276",
+      "geometryHash": "999e88488ace82353ac880fde84018d7753b39900eaf28d4da374917d6fd7d35",
       "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-mechanicaldark.primitive.0",
-      "indexCount": 216,
+      "indexCount": 168,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 121
+      "vertexCount": 98
     },
     {
       "bounds": {
@@ -3816,16 +3816,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7ca29045b7ae0174bee953fe87f5161a66c18ae06d76594c7ab7067e8a0c7055",
+      "geometryHash": "82cd03d63adea6dca06086f8464636e10a083052a1dbff72a25b3280f45f665f",
       "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-1-ceramic.primitive.0",
-      "indexCount": 186,
+      "indexCount": 174,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 90
+      "vertexCount": 83
     },
     {
       "bounds": {
@@ -3966,16 +3966,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f55a67fb53d4addd4ff7e44070460a184d56db3aa32f80bef3c50af4ce5ab1d2",
+      "geometryHash": "fbd9650979aa37f059bc0c2ccc824e29bf5f4d1a51fb2f9a79efa65881519cc0",
       "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-1-ceramic.primitive.0",
-      "indexCount": 192,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 89
+      "vertexCount": 83
     },
     {
       "bounds": {
@@ -11513,7 +11513,7 @@
     }
   },
   "render": {
-    "bytes": 786272,
+    "bytes": 787120,
     "resources": [
       {
         "bytes": 5381,
@@ -11552,7 +11552,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "621e6ebaa981571006f87c6650aa8fce2b0f7100ecba9d523af2c068ac06d099",
+    "sha256": "8304e37c3296a10c3398dfb04c41c1df114c625a9c7ca07f6aebd2d81c500e3b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -18264,7 +18264,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ship_stormshift_collector_v01.glb"
   },
-  "runtimeHash": "e09ba825dc444081daeb25b2bc264bcc1345d45bcce7682d3c87fa5cbe3607af",
+  "runtimeHash": "aa2b0fedecb54ab4b2fce48c0412d67d8fb5866da5d5b02ac81334f93adb8b78",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

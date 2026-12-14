@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d9404c1b7aec51389d9a56c6eb87a1cfe4314b4474cd87f620a35ac231761e72",
+  "contentHash": "e4cbb6ee297a5ea0bf72ad935f266eb27c4b3d24d6892be1d9c794a597922949",
   "dynamicGroups": [
     {
       "id": "sf.render.wasp-production-v1-lod2.node.lod0-hook-drive-core.dynamic",
@@ -773,16 +773,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "14fb138d8ae16a1dc4cbbe4694839538664fa346c32885aa233d35a5f7ab4df2",
+      "geometryHash": "9b85f2f57262dccd1228ad012bd309ac987f008157070d71572ec4bdf2f476ab",
       "id": "sf.render.wasp-production-v1-lod2.node.lod0-lights-cyan.primitive.0",
-      "indexCount": 573,
+      "indexCount": 561,
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan",
       "nodeId": "sf.render.wasp-production-v1-lod2.node.lod0-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 261
+      "vertexCount": 252
     },
     {
       "bounds": {
@@ -798,16 +798,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2d697bc37a95b8540aa2cf514d2bc6d3c82748967418c15d98cbb84d4d6979e0",
+      "geometryHash": "6d2c4f37b19d3ea03474760e98afbf0c69095f9b0481cefc95482a0a2a8f35a6",
       "id": "sf.render.wasp-production-v1-lod2.node.lod0-mechanical.primitive.0",
-      "indexCount": 6156,
+      "indexCount": 6108,
       "indexed": true,
       "materialHash": "64b3f912c54b8054645fff71e488bb3ba70f98779a3f8b78ed7372202ee97612",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.wasp-production-v1-lod2.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2271
+      "vertexCount": 2242
     }
   ],
   "hlods": [],
@@ -2163,7 +2163,7 @@
     }
   },
   "render": {
-    "bytes": 114672,
+    "bytes": 114172,
     "resources": [
       {
         "bytes": 5381,
@@ -2202,7 +2202,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "643ed0939eba525f0d81c393ed6cdc5359a42b905721b117b5c7cacd9561eac0",
+    "sha256": "3097bd07fc77db1062e1d665811beceb74b6bafd3b10ac95d6ce7746c88f09ce",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3465,7 +3465,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/wasp_production_v1_lod2.glb"
   },
-  "runtimeHash": "b5a1bbb54acde63e07a5ad9e7f074f57ab725ff8033aee46beb66e2923fc0507",
+  "runtimeHash": "55752ed714e2b4c7923ba1ae06c61a3b1ac933aa1fc6c494c01fc0d04257d391",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

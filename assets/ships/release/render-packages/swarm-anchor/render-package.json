@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f9667e8a01d1b11759ea1f2150179266f4d2be4dbf9221f1ac7c390f56f35e76",
+  "contentHash": "e2a8adc045d486e3875edb0bf92ed4bcee8298c284c263f0ff67bc2d6f0cdbf8",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-anchor.node.lod0-hook-drive-core.dynamic",
@@ -931,16 +931,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a89e5cc9f2bca3f3e57e6950660069a28723b47d355004a341265c170324abf0",
+      "geometryHash": "fe086778c691c4bd59d033d1a3095af5d645e4a24c6ab131c28e407e4c157dd9",
       "id": "sf.render.swarm-anchor.node.lod0-armor.primitive.0",
-      "indexCount": 2628,
+      "indexCount": 2607,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 704
+      "vertexCount": 697
     },
     {
       "bounds": {
@@ -1031,16 +1031,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2c18eefa247a548ffc2facbe83336b5b6d5ad70b8fc14000d2b27bfb8c0d7525",
+      "geometryHash": "7a8ec2f1f4733835e557b8a7c112e5d01e5932baef302a64203c3a04948c56ef",
       "id": "sf.render.swarm-anchor.node.lod0-mechanical.primitive.0",
-      "indexCount": 8250,
+      "indexCount": 7674,
       "indexed": true,
       "materialHash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.swarm-anchor.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2579
+      "vertexCount": 2475
     },
     {
       "bounds": {
@@ -5740,7 +5740,7 @@
     }
   },
   "render": {
-    "bytes": 320816,
+    "bytes": 319384,
     "resources": [
       {
         "bytes": 5381,
@@ -5779,7 +5779,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "60b3ba72236063e53743a9275b925fae5caca4ba547e8fa80b99e12b51e4cf09",
+    "sha256": "1d44dbc8e98f76dd969b95f0da418870917d11aadf8753273bbffff0414444ad",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9708,7 +9708,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_anchor.glb"
   },
-  "runtimeHash": "d6c9e7f5b417d8d524412082c84df19df17023b8c3935a5f014c19426648dd3d",
+  "runtimeHash": "9db94042474ebc23885ba3b31c3e1c33c243b9705b9843de1130db77999bb88b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e0a1ee8a6e3a13d1e43bde730fd0009265c11848907c138267befde5ece4aea3",
+  "contentHash": "419ffb9ca02e0a42f72299914043544c70b3e555482653bc7d95b2f49209dc22",
   "dynamicGroups": [
     {
       "id": "sf.render.stormshift-receiver.mesh.lod0-motion-stormshift-receiver-status-warning.dynamic",
@@ -761,16 +761,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df76cc84b831e60c99d42aee73e94f9cf17de7339a3bbe8e1326fa852f1f3d3a",
+      "geometryHash": "bbfcdb6468d5b476ae18d0df6e905cc3da2077a4a9eee39c39fa28f3ce8699df",
       "id": "sf.render.stormshift-receiver.mesh.lod0-armor.primitive.0",
-      "indexCount": 14628,
+      "indexCount": 14580,
       "indexed": true,
       "materialHash": "9e56b169c612db919bdee5e9001903b1305dd42f4783d2dcee39d51cf3e70b4c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.stormshift-receiver.mesh.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 4734
+      "vertexCount": 4702
     },
     {
       "bounds": {
@@ -836,16 +836,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "57ad77e92182287884a1dcbfc5dc3738609101f7f7bc35488998f70bf0e41196",
+      "geometryHash": "eeb41c036648d1f5127a60d8566a1b326d1adb264d4a2a83244e30703e315e7f",
       "id": "sf.render.stormshift-receiver.mesh.lod0-canopy.primitive.0",
-      "indexCount": 516,
+      "indexCount": 468,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD0_CANOPY",
       "nodeId": "sf.render.stormshift-receiver.mesh.lod0-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 156
+      "vertexCount": 152
     },
     {
       "bounds": {
@@ -1136,16 +1136,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f507dec8f6ade6a163bbc82442bdccdd26e048cbf594a97dea74f0a8a2de7a9e",
+      "geometryHash": "2e1f50754516e17a825af15201817bacfa6755aba8641ee8d4d5d5210a3ab5a0",
       "id": "sf.render.stormshift-receiver.mesh.lod1-armor.primitive.0",
-      "indexCount": 8526,
+      "indexCount": 8478,
       "indexed": true,
       "materialHash": "9e56b169c612db919bdee5e9001903b1305dd42f4783d2dcee39d51cf3e70b4c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.stormshift-receiver.mesh.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3204
+      "vertexCount": 3172
     },
     {
       "bounds": {
@@ -1211,16 +1211,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "675f56aea2ac0029f80f55c86f59b95323a7eee7875b6cff4fe28b214d950bc5",
+      "geometryHash": "d2f99fb05dfaabd0f2539a7f5383d32cca3aeb2e0995bec00d131163b83fd72e",
       "id": "sf.render.stormshift-receiver.mesh.lod1-canopy.primitive.0",
-      "indexCount": 330,
+      "indexCount": 282,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD1_CANOPY",
       "nodeId": "sf.render.stormshift-receiver.mesh.lod1-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 115
+      "vertexCount": 111
     },
     {
       "bounds": {
@@ -1511,16 +1511,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4370f1ac79fc6734f82790148bd6967e2cd6f81936daa7a8cfd6b2af9dae6101",
+      "geometryHash": "0a30f1bb180019c551011947042d77ff07e5ff2c6ba395e7e6bc4e36e2d88b4b",
       "id": "sf.render.stormshift-receiver.mesh.lod2-armor.primitive.0",
-      "indexCount": 2976,
+      "indexCount": 2928,
       "indexed": true,
       "materialHash": "9e56b169c612db919bdee5e9001903b1305dd42f4783d2dcee39d51cf3e70b4c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.stormshift-receiver.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 2045
+      "vertexCount": 2013
     },
     {
       "bounds": {
@@ -1586,16 +1586,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8faa5cbe306505c410fbe081af4dbd6b0f549229cd69492b0ecf288c1ff4d1db",
+      "geometryHash": "1d50c4229ce2bd009219fd89f00fff7190d0c5ce32f19d4f94750c73f18220a2",
       "id": "sf.render.stormshift-receiver.mesh.lod2-canopy.primitive.0",
-      "indexCount": 180,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD2_CANOPY",
       "nodeId": "sf.render.stormshift-receiver.mesh.lod2-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 68
+      "vertexCount": 64
     },
     {
       "bounds": {
@@ -4523,7 +4523,7 @@
     }
   },
   "render": {
-    "bytes": 770424,
+    "bytes": 769012,
     "resources": [
       {
         "bytes": 5381,
@@ -4562,7 +4562,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "6d2e95a13739a9d13d10186496003f4d1403161a0c74d3270ac702b1a2decf89",
+    "sha256": "4f5bd0247b3207b9c5f5922c82556169730dc32de22d8c0cd22f3b9fad6cf402",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7062,7 +7062,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ship_stormshift_receiver_v01.glb"
   },
-  "runtimeHash": "3b186516a41d3bc6fc7eeac7fdc843fbb7f2a8cc8e3712620688d0086d506ff6",
+  "runtimeHash": "41f5bce85ddd4b988379727683fbfee6ff36367f340b33024f1a26b2d87f29a0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

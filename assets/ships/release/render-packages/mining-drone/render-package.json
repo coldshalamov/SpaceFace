@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "347ecd3af864efdd7c7149869b3d82c08870bcd978c0b4bd67f886166669d6a0",
+  "contentHash": "660f94f3707c8cd53e7257dfb08eef56acb54b1f44913c65fc16abe09cd63537",
   "dynamicGroups": [
     {
       "id": "sf.render.mining-drone.node.lod0-hook-drive-core.dynamic",
@@ -147,16 +147,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c3a11e066a0d48a47e5e1453d899257cc79af7c88004826b14e2e495cb34c3d4",
+      "geometryHash": "d11021a8506be65fbd59f1f538a96a46f2c1c7121299ed3d19803b2303d30d32",
       "id": "sf.render.mining-drone.node.lod0-armor.primitive.0",
-      "indexCount": 15423,
+      "indexCount": 15291,
       "indexed": true,
       "materialHash": "eb963534943a5b3e37b868af6a2f181ba83a1c17d4318ecbccbdce17f2cd059b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.mining-drone.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 4898
+      "vertexCount": 4858
     },
     {
       "bounds": {
@@ -272,16 +272,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5dbb9220395cedf0066747ad8e82e7a11fe99fe2c2c51ff47dd9fe6c65c26403",
+      "geometryHash": "1708d4b45501c12847e2cd65bdd65498821bacc34058f4e6a35cc00ef2758d37",
       "id": "sf.render.mining-drone.node.lod0-hull.primitive.0",
-      "indexCount": 6771,
+      "indexCount": 6729,
       "indexed": true,
       "materialHash": "720aed20286a09f835b8d39007e43e0b040c26e1ea658b8a85caacf5f1ddbee0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.mining-drone.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2027
+      "vertexCount": 2017
     },
     {
       "bounds": {
@@ -4198,7 +4198,7 @@
     }
   },
   "render": {
-    "bytes": 442512,
+    "bytes": 441836,
     "resources": [
       {
         "bytes": 5378,
@@ -4237,7 +4237,7 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "c523996a46ff97100c2cbac2a7cc8c17effe2e3621658e3a8609602ad6a3a5f1",
+    "sha256": "63fe23231552d7742e15644a96b60279ddd9a1dee6f66e61aec6dec676e7587f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6425,7 +6425,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_mining_drone.glb"
   },
-  "runtimeHash": "75a5a0a1e4ffaa8e7136a5f4d09b3401f6b42631179ccc53a7ae54f0a0c09784",
+  "runtimeHash": "20f6d59ded2ee7951e4a748d953691c86bb64b22904a55d3e3e55c32d0381380",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "562cd4ee6e16b6f64a640690bf5bf23f131ca91b9e074585eaddf3121de1ed35",
+  "contentHash": "f7bacc5d4502824a29b9df3b08895eae8ecafe0f387bfab238604e35ca19e156",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -820,16 +820,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "80ff41a73468236fcad3bac33fbb7a7d75dbe3a5cf9460a3ce6ea123c5122df9",
+      "geometryHash": "74bf0cb1fcec99df75196edf79655c9e76d7e6eca3686df626bf285ab164ba4b",
       "id": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 26901,
+      "indexCount": 24117,
       "indexed": true,
       "materialHash": "bcec3f7dbf3504bb036a295da578716368dbffd6bdf0f38a68f107229d693da3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 8261
+      "vertexCount": 7369
     },
     {
       "bounds": {
@@ -845,16 +845,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "83cbdd9fa35b6d31482456111f35509e84acfae6204f9843b3aebdc40852e7d0",
+      "geometryHash": "6d5bb8518e65d7675f2494df7a1252f25f13567cf4c6ea25872e46b97b9c625b",
       "id": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 1740,
+      "indexCount": 573,
       "indexed": true,
       "materialHash": "00c27acb31fc0d55bb58d4204b21eed876478cc53712a94d6e982c7d163b4a48",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 603
+      "vertexCount": 333
     },
     {
       "bounds": {
@@ -870,16 +870,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "815fec686b66f5d251926c8ac51b9bb6dbd07c866097b9eafa5922a3bb9bef09",
+      "geometryHash": "1dd552422cf0857faa4f7105214bb85b04f1dcd7b3b55f4af0b2fc71a68821ff",
       "id": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 29619,
+      "indexCount": 27261,
       "indexed": true,
       "materialHash": "f12dc7fc1461c324e551b978b9569c9732a679f7d7da1642eab3e2e25fef0e2a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 9625
+      "vertexCount": 9234
     },
     {
       "bounds": {
@@ -970,16 +970,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "55c4f3bff591a67df5125217a434e33d295718ed9cbb3a86090f1a34535c1605",
+      "geometryHash": "e812c85f2e6e89381fad14e22d5408af1e457cb13c57e7cf4d51394a6a197d77",
       "id": "sf.render.ashline-lode-vael.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 7401,
+      "indexCount": 7353,
       "indexed": true,
       "materialHash": "bcec3f7dbf3504bb036a295da578716368dbffd6bdf0f38a68f107229d693da3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-lode-vael.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2585
+      "vertexCount": 2573
     },
     {
       "bounds": {
@@ -1120,16 +1120,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "db2b14731c6366d55bedde69c5167593a1fe28792404aae50171899e5c9297a4",
+      "geometryHash": "b305a95c2461b633190eb8260a721a3b097d4648741b0a39b8e07c7d97604569",
       "id": "sf.render.ashline-lode-vael.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 2934,
+      "indexCount": 2886,
       "indexed": true,
       "materialHash": "bcec3f7dbf3504bb036a295da578716368dbffd6bdf0f38a68f107229d693da3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-lode-vael.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1172
+      "vertexCount": 1160
     },
     {
       "bounds": {
@@ -3036,7 +3036,7 @@
     }
   },
   "render": {
-    "bytes": 529612,
+    "bytes": 510368,
     "resources": [
       {
         "bytes": 5381,
@@ -3075,7 +3075,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "39349fc94673e378ae4d3cdf3280938292a536d7edfd2415d6d9fcb8e71f1253",
+    "sha256": "a01950d90ea8c8405838d5fce648855991fd68d4348c8575a7003b17f91abb2f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4928,7 +4928,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_lode_vael.glb"
   },
-  "runtimeHash": "7daeaf0f47b21ec1c6ac7b7680340bc7ebf1e8a56324b0363935e05e5bb2a793",
+  "runtimeHash": "883a5bea9aeba77ad6a947650e3c219057c5cb5d2858533176f54d3d4e5a8589",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

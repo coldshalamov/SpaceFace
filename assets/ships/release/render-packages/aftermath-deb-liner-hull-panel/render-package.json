@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d74222d091f75358fc7c40d7056135804f90f66545432029c862bd3e5a2557d0",
+  "contentHash": "05732c8ca9f33909f0d86ec68b1a0fb378ed39ad5fc807d6f4d2701e642f9427",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df010434ca7cb8b33c62f30143d574c21581d0dd1fbf8e876fab6c2b5c5a5a23",
+      "geometryHash": "27caa04c98ffc241eef1b683a2e7ae8fea396bcd4cdab2b4625d4623b8e6d673",
       "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.1",
-      "indexCount": 1365,
+      "indexCount": 1359,
       "indexed": true,
       "materialHash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
       "primitiveIndex": 1,
-      "vertexCount": 520
+      "vertexCount": 519
     },
     {
       "bounds": {
@@ -98,16 +98,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3f6634425ec183261faa406c55f209c5a5cff937876bc7a9f78c599492be66ac",
+      "geometryHash": "fb42f324eebc933f35fc9204ad5bee23baa76a2f815e41784b0d393f354a557f",
       "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.3",
-      "indexCount": 2010,
+      "indexCount": 1998,
       "indexed": true,
       "materialHash": "c2ff3b4d4b0ec04b306b6e5d9132b06d11275d7ec28c7b617c9e6acf042d03aa",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
       "primitiveIndex": 3,
-      "vertexCount": 683
+      "vertexCount": 680
     },
     {
       "bounds": {
@@ -1622,7 +1622,7 @@
     }
   },
   "render": {
-    "bytes": 73564,
+    "bytes": 73532,
     "resources": [
       {
         "bytes": 29332,
@@ -1673,7 +1673,7 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "a9734811d99b066326a2d668b03277c923ca61ecdf28ebe25e3a41d9fff4e995",
+    "sha256": "02e45b3eb90b2baec8d93975ba79e5241ad1724b69e3011aa3fcd7734c20eb5c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2005,7 +2005,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel.glb"
   },
-  "runtimeHash": "bb3f052e62995b7b28f100ba958e7db0faa5f6b41f740b0f3b3bfa1c1a2ec18d",
+  "runtimeHash": "2e14f3b9fc176a51d78a63c95df3f9fae0b9762fd051b6bcfe98eaeba9f3b258",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

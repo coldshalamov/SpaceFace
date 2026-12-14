@@ -125,7 +125,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d51743714073812c9f9c0efc616031c69399bb64f3aa05ed82210c2b2a4462c1",
+  "contentHash": "a3e9896ba1ab099583f3091d57d37cae0a4f13ab522aefe13598f424f1c9862d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -492,16 +492,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9395bc649aa7d469d7d67990dcf70655394f264655920ca907f34e78c43f71a8",
+      "geometryHash": "0c585cd7bc5ea42bc80c9c2b4fb5ec71ecba19e7b4d3c4e3dd7b6e9e200f8065",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone.primitive.0",
-      "indexCount": 6894,
+      "indexCount": 6876,
       "indexed": true,
       "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone",
       "primitiveIndex": 0,
-      "vertexCount": 1922
+      "vertexCount": 1918
     },
     {
       "bounds": {
@@ -517,16 +517,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "664980190c2593bb63ffa977461e357fc7b1a5dc06750fe542a3a78a2878ffe9",
+      "geometryHash": "580f4e33e7b902abdf6e5f8f7e94b2679d42250079407ec2d92b7bca33d3a9b5",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone.primitive.0",
-      "indexCount": 6558,
+      "indexCount": 6540,
       "indexed": true,
       "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone",
       "primitiveIndex": 0,
-      "vertexCount": 1881
+      "vertexCount": 1876
     },
     {
       "bounds": {
@@ -542,16 +542,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eb09385ccacf6e1eb325dd22ce18294cdac880b7e7674bf9d2b9c9ced8cdc2a0",
+      "geometryHash": "2fe23e5f39d13e7884cb53828ef56f43fd9c28fa604d87b5804d723f6993b9f2",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone.primitive.0",
-      "indexCount": 8670,
+      "indexCount": 8652,
       "indexed": true,
       "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone",
       "primitiveIndex": 0,
-      "vertexCount": 2474
+      "vertexCount": 2470
     },
     {
       "bounds": {
@@ -567,16 +567,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b2a08c0cf2abfdecebddbf1ef8f9b2e4fef3a4e59b3d440f2ec5f7d19866bd09",
+      "geometryHash": "fd80c6c95e9c54dbf174ed677c77eafcb469a81ff3fe155c5a1a0f5858a6825a",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone.primitive.0",
-      "indexCount": 6555,
+      "indexCount": 6540,
       "indexed": true,
       "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone",
       "primitiveIndex": 0,
-      "vertexCount": 1860
+      "vertexCount": 1854
     },
     {
       "bounds": {
@@ -592,16 +592,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c50ab5826ff2bc7262da40a1081528a30124190140ae95dd54e8155db93a9f04",
+      "geometryHash": "b2a3aef7cb4a32fb4c319915ca38c652c169694bbc90407e7ba61f8012e2c1ed",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone.primitive.0",
-      "indexCount": 6552,
+      "indexCount": 6540,
       "indexed": true,
       "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone",
       "primitiveIndex": 0,
-      "vertexCount": 1862
+      "vertexCount": 1860
     },
     {
       "bounds": {
@@ -617,16 +617,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05c410e390c8601c936dcce959605c7d54b0c7517042caa016d7fa8390def637",
+      "geometryHash": "d45abae677650b753f2f760822ddf20581fcbd1f94fa225347e78a2db661d53d",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone.primitive.0",
-      "indexCount": 8202,
+      "indexCount": 8184,
       "indexed": true,
       "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone",
       "primitiveIndex": 0,
-      "vertexCount": 2345
+      "vertexCount": 2341
     }
   ],
   "hlods": [],
@@ -2245,7 +2245,7 @@
     }
   },
   "render": {
-    "bytes": 391292,
+    "bytes": 390956,
     "resources": [
       {
         "bytes": 5381,
@@ -2302,7 +2302,7 @@
         "uri": "../_shared/images/f5f03838aac0cc6f8fbd85f80457f7d31f491a0d7a2eacc6c04beafce306cc24.ktx2"
       }
     ],
-    "sha256": "8c33a52b943cecf62b260525410755fe0f6f6400fade75a412c04e893de0670b",
+    "sha256": "6695928f845666ce086e87b1c4f07b507163b3adb1a84cc936bb4eb9dc6e9ce4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3394,7 +3394,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/borrowed_voice_ring.glb"
   },
-  "runtimeHash": "800e49c35c39e8b2a20a729781675b4f03ec919c8dd16ec8d79338d68d1453b0",
+  "runtimeHash": "48d4ecd2f86026869cee49a4b8d55c9bc7e409ec01bead73493698f5278dfe40",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

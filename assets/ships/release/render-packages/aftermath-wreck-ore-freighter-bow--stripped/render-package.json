@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "49ba94d9d51ede05fe390f3ea3c201091d0c85cf68cf18c9ee9464f7f690a35a",
+  "contentHash": "f9388d159495a2b04a43bfe0b7cbe7becd7ddb9cded4b776c80185fffcfd79b6",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -233,16 +233,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0f296027a333e32758d89868e5877ba0b1114a0eee50b7fddba43b557e83f94c",
+      "geometryHash": "8564210daba7841251e4f39794942761722ea1e86fa491448802577fd6982235",
       "id": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender.primitive.1",
-      "indexCount": 2292,
+      "indexCount": 2280,
       "indexed": true,
       "materialHash": "2e1e70eeccb6aad156d8fc2edcc296f55becd8a4a33d765ba44c9643c71cd862",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--stripped.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender",
       "primitiveIndex": 1,
-      "vertexCount": 813
+      "vertexCount": 809
     },
     {
       "bounds": {
@@ -333,16 +333,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e1a0e9bad501b105c7dc79d3da0bca58115e35ca893f0c489415f51e28b792e2",
+      "geometryHash": "a4bf7f30623ec98cd01575fb728f92d13613e209c2fbab8de08d506b15d16eae",
       "id": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender.primitive.13",
-      "indexCount": 423,
+      "indexCount": 420,
       "indexed": true,
       "materialHash": "d7d4ec9e5756cd29ff9c8b0a4a80d3571e1b44fcecbf610c5d1e009675385b7a",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--stripped.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender",
       "primitiveIndex": 13,
-      "vertexCount": 135
+      "vertexCount": 134
     },
     {
       "bounds": {
@@ -433,16 +433,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "717c4cbfae803a7c3ff1c2d3c19e1cfc3c03d4f529e9e40d06d2889bf3f47774",
+      "geometryHash": "6077a8e1307c1647b65f3b507689d01984b0ff71efd9ea57847962ad3e8a534a",
       "id": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender.primitive.4",
-      "indexCount": 2031,
+      "indexCount": 2019,
       "indexed": true,
       "materialHash": "0a31079a0b042d9ccde182dac942dbedafbb885d498b764d9715956a0aa0a2ed",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--stripped.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender",
       "primitiveIndex": 4,
-      "vertexCount": 777
+      "vertexCount": 771
     },
     {
       "bounds": {
@@ -483,16 +483,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a834e4df8dadafd6343cb28be58abe03ddb0ea533f9e7223e5c6143c2c1217f",
+      "geometryHash": "f2f2b2917d76212afcb026634b4f011f512d7eba853bec97db8aae7e5f37c5ee",
       "id": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender.primitive.6",
-      "indexCount": 2649,
+      "indexCount": 2598,
       "indexed": true,
       "materialHash": "9b559be26f1aa40664c37793f1bd685a2ef8bbe3e1c6fdce9ed0f3ecaa29a197",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--stripped.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender",
       "primitiveIndex": 6,
-      "vertexCount": 955
+      "vertexCount": 933
     },
     {
       "bounds": {
@@ -533,16 +533,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab71df497fb10683b2937797a8dd173918fb10d2b7b90824b0d41d635f8aaf78",
+      "geometryHash": "b5afb2cba7ab32fc373b650b5de0a4736876943e956f9d1d99d4a4aa6e725fcf",
       "id": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender.primitive.8",
-      "indexCount": 7074,
+      "indexCount": 7068,
       "indexed": true,
       "materialHash": "964a34d04718a086a00ad9d6c3297dfee44e6bac000a85b6094bb8b9c7ee55fe",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--stripped.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--stripped.mesh.bowfender",
       "primitiveIndex": 8,
-      "vertexCount": 3734
+      "vertexCount": 3732
     },
     {
       "bounds": {
@@ -13836,7 +13836,7 @@
     }
   },
   "render": {
-    "bytes": 299764,
+    "bytes": 299400,
     "resources": [
       {
         "bytes": 29332,
@@ -13875,7 +13875,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "98863446a271a97643d4e0059a11664369bfd8a5081a837eacf4a238cf3e5cb8",
+    "sha256": "c170e64e7daf7a347cc0641233a5f5fe2d920282f260fb103a7806f5bda0ce72",
     "uri": "render.glb"
   },
   "runtime": {
@@ -14550,7 +14550,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_bow__stripped.glb"
   },
-  "runtimeHash": "4c78ff5bf5a5818e412e9376be782460cc848371f27ffc0233b57d817fe61312",
+  "runtimeHash": "84658a6b524dceefe25643b9a8ab168663771ad646bfaa99bdb897669c3078e1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

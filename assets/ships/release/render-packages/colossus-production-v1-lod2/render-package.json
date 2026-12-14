@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f6d99a87d6d9689ca671e2c8814cd197fd6afb81f571cac0dc23bd80086f5c0b",
+  "contentHash": "02bd6be6a10cf6ae461fb85d113ebc2e89d0079678e8ae507912f9990a047e9b",
   "dynamicGroups": [
     {
       "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-armor-port-armor.dynamic",
@@ -1063,16 +1063,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "016cb14e2019dcd313d2ea2cbb9c214d00e53849e61603a9f6ca471ea7eabf25",
+      "geometryHash": "1084999b62fbdae5bfd20dda8c63a8bbf6a7fefa1b81b64852336d486f381963",
       "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-livery.primitive.0",
-      "indexCount": 8766,
+      "indexCount": 8478,
       "indexed": true,
       "materialHash": "8c5502750efdc6192547bddaaa9dc01bb58bf64e8527be92c6d04540b92a2d07",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Livery.002",
       "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-livery",
       "primitiveIndex": 0,
-      "vertexCount": 3363
+      "vertexCount": 3280
     },
     {
       "bounds": {
@@ -2446,7 +2446,7 @@
     }
   },
   "render": {
-    "bytes": 267688,
+    "bytes": 266348,
     "resources": [
       {
         "bytes": 5381,
@@ -2485,7 +2485,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "a49b528ec462906d19e22265c964f29d901f27d09a059b80aca474d8869509ab",
+    "sha256": "363d5fb89d4c683b8cc877f3d09b350a61245cd836206654eb3d9433e810e673",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4282,7 +4282,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/colossus_production_v1_lod2.glb"
   },
-  "runtimeHash": "ac23dda6db70d2e9b1c06cfaf1874593e9759a19013da9fba3e082d41040147d",
+  "runtimeHash": "899e1ebd3a21dbeef567e7c98cf8693b299eef092778d446fadebe056aefbd02",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

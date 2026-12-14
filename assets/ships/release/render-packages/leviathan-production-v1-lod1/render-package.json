@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "05b69450fb826b6067cc371b0c2771c5f750bf631ff20174b37bab11d201db25",
+  "contentHash": "2bdc3e97eb6d23fadf74b5e1e990cfadbbb5d5c00ee5b249cdf2db9243baa555",
   "dynamicGroups": [
     {
       "id": "sf.render.leviathan-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-port-hull.dynamic",
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a92506d7d09ebe395b00411ae2da21e1964a8cc3d07ce7736f673ee0e7f6624",
+      "geometryHash": "a7329dafbfd214ebc48a1f07a7957356ce4293802294c1041fb063418fde07e6",
       "id": "sf.render.leviathan-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 21297,
+      "indexCount": 21285,
       "indexed": true,
       "materialHash": "6c2dfa111c4a4961288a0b8c9db043ec93195d640ca414680c03951cddac9ff2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.leviathan-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 9419
+      "vertexCount": 9418
     }
   ],
   "hlods": [],
@@ -2104,7 +2104,7 @@
     }
   },
   "render": {
-    "bytes": 390768,
+    "bytes": 390796,
     "resources": [
       {
         "bytes": 5381,
@@ -2143,7 +2143,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "206ece68b8bfa39a38b737d8043713e278e7fe95b855a297dd7ce43200398b27",
+    "sha256": "52245fabd0397d2b0427d86c27a76d15c2ab79086b49b30cccf2cfc7c6210615",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3730,7 +3730,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/leviathan_production_v1_lod1.glb"
   },
-  "runtimeHash": "bf0265be6bcf040f8b4930f221b52123b82c88afa05eabc230e919d315f293c4",
+  "runtimeHash": "3db8365e632abd2ff1d5b5e43b19d16a6292990e1489e98a53dbe2fca2b4144b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

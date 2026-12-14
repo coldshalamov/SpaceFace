@@ -49,6 +49,7 @@ export function heatShimmerMaterial() {
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float rr = length(p);
+        if (rr >= 1.0) discard;
         float edge = pow(1.0 - smoothstep(0.1, 1.0, rr), 1.6) * pow(max(0.0, 1.0 - rr), 1.1);
         float rise = uClock * 1.3;
         float waves = 0.5 + 0.5 * sin(p.x * 104.0 + sin(p.y * 58.0 - rise) * 0.9 - rise * 0.8);

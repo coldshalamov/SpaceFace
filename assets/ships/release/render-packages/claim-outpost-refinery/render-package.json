@@ -335,7 +335,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4181478dcf5ba9bd2e4d46f9d62451e6ec8e92f85c5862b99b12322254c18bcf",
+  "contentHash": "94aff01a65720970e68749375f8fdf35bc3c8bd0b8fbece6d98a8a1c89840d80",
   "dynamicGroups": [
     {
       "id": "sf.render.claim-outpost-refinery.mesh.lod0-hook-nav-port.dynamic",
@@ -408,16 +408,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5e883fd0e38161e328fedaff383012813aca730126a63701e32caea5d9a58701",
+      "geometryHash": "91302b6cb9020d8044ec5b35a2d044a3898c2cfa8ac28662e15bf0c1525a114d",
       "id": "sf.render.claim-outpost-refinery.mesh.lod0-armor.primitive.0",
-      "indexCount": 44016,
+      "indexCount": 43368,
       "indexed": true,
       "materialHash": "3fdf83f5cb4a7ed64bc4eb10daa7d230674d9a4fe6c89acbc77b5876e62261ae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.claim-outpost-refinery.mesh.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 16401
+      "vertexCount": 16297
     },
     {
       "bounds": {
@@ -433,16 +433,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b2db4241ba8e857de3185a7ca3cd8b25b929d1fa3d867b43282498d195ede301",
+      "geometryHash": "338ca1901b39f1315791b809fc16894d1469b4854cb00d4ab819388caa39e00e",
       "id": "sf.render.claim-outpost-refinery.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 8892,
+      "indexCount": 7014,
       "indexed": true,
       "materialHash": "21ab054efd2f9de577b4d13ac90adcb8c9ba50edfd448a23d97542e0a0517a55",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.claim-outpost-refinery.mesh.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 4076
+      "vertexCount": 2792
     },
     {
       "bounds": {
@@ -508,9 +508,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d9ee57af6619977063204ecd63a251f6577cd873d1e3936246fa32b57179da84",
+      "geometryHash": "e614e0b71f9dbdcf02d117cdee59b82881b1e07e87547d1c9223bdc0cc99f71b",
       "id": "sf.render.claim-outpost-refinery.mesh.lod0-hull-aged.primitive.0",
-      "indexCount": 9960,
+      "indexCount": 9828,
       "indexed": true,
       "materialHash": "eb6bbae95702790bb530b9a9b183b944e44e4379df1d81330fc0fd136fd9a95f",
       "materialPipelineKey": "opaque",
@@ -533,16 +533,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a9dc5d5796d0e04e37443b909b174169097f00c18cc8dfa65db872b2762c55a6",
+      "geometryHash": "2f10a408237704362234abdc517c1b29fd499b49add8b9d2fedf375835825f90",
       "id": "sf.render.claim-outpost-refinery.mesh.lod0-hull.primitive.0",
-      "indexCount": 1434,
+      "indexCount": 1422,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.claim-outpost-refinery.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 447
+      "vertexCount": 443
     },
     {
       "bounds": {
@@ -608,9 +608,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6b01104b3281ce35d92dff126bd68ee070cf714e9c05a741befb05fc3ad5a733",
+      "geometryHash": "4aea7020e68866b49f42f7b8c4d841eee2b7e12e32377e3853121156b0972a42",
       "id": "sf.render.claim-outpost-refinery.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 15228,
+      "indexCount": 15225,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
@@ -3209,7 +3209,7 @@
     }
   },
   "render": {
-    "bytes": 1026624,
+    "bytes": 1012508,
     "resources": [
       {
         "bytes": 10835,
@@ -3248,7 +3248,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "e96c727273855f43c1b989254eb3c7fec8aa14c74362a83cac9731056a96dec9",
+    "sha256": "1ded3bce0f366f9f105692ec50024a2280e0ec16cd1368d96e711509cccc2b50",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4838,7 +4838,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_claim_outpost_refinery.glb"
   },
-  "runtimeHash": "f95fe153042914725c64093b7ff167fdc7414225a3741968626fc1b87a101186",
+  "runtimeHash": "d91c722d5caa5d3c144fa3fc01e5c3f268ccafbd56b90a7520c4fc2d8f724157",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

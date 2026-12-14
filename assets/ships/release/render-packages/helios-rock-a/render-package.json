@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ef4f9120a7dfcdbb84cbb2c4803944ea4074e38b4b6582ff14880ba4ebd26c05",
+  "contentHash": "fc2381b20ee8bb9afb5ed12be97be26f04f06e1b325300f260c58b4b68704719",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -151,9 +151,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3955bf444797f95ea184685793dbf371b7012f0bb112cf77be3011ab8f0bd019",
+      "geometryHash": "06664034b20e47386631f821441c11a4cbdf20b773ae22b788cb71d03e3c0e75",
       "id": "sf.render.helios-rock-a.mesh.lod0-stone-strata.primitive.0",
-      "indexCount": 3066,
+      "indexCount": 3063,
       "indexed": true,
       "materialHash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
       "materialPipelineKey": "opaque",
@@ -1245,7 +1245,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "30185ba7fa49b74efcdc35116efe7d9486a77eeea1671be9196387733ccd9757",
+    "sha256": "ae2b00236425ea5f996a57f7fb714eeef46f443895fbe5a9fae704e5401d1b7d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1735,7 +1735,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_asteroid_rock_a.glb"
   },
-  "runtimeHash": "caec24b2f58da79bc2b43468d363692cf7522d269b77386b7d6105d0a8101d93",
+  "runtimeHash": "bd20ed651f9221f722ad0f35bda6ac11c5ead84658f525bf09e3cd96ee5c0acd",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ee52e06ac33a6ce3be2ddd570dec82a76161c1bba4406ca0d46ab4b4f28d56ef",
+  "contentHash": "f689be475b866b4a7c3fef92203dbd8189fbae18f79123302b6bed3c0a807c1b",
   "dynamicGroups": [
     {
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -653,16 +653,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0eab54df40e14c2f3d6eba06681af56575fb3230d02f3a80b9494cb826178d33",
+      "geometryHash": "0948990474a3d5a0f0c0224fe08a156554fa5842dbfd16e0ec77eddac48011d4",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 19938,
+      "indexCount": 17292,
       "indexed": true,
       "materialHash": "c0a257086c789c134239bbd33d3d808184313139455dbf212a90f6e4c0003342",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.apron-shuttle.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 5662
+      "vertexCount": 5338
     },
     {
       "bounds": {
@@ -803,16 +803,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "136165adc148db116ed936d7215f1c4cbcb4d4c23b8a2f226602aa168c279f88",
+      "geometryHash": "39b619b8eb9417c8ff8d08c1ca6917a06f347158a31eada6b5e03870f66f0a13",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 18180,
+      "indexCount": 15165,
       "indexed": true,
       "materialHash": "0f6b54826e3f4efb7a7bd61d09382ee048b35481f56fa6540416af5d3119f435",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.apron-shuttle.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5234
+      "vertexCount": 4756
     },
     {
       "bounds": {
@@ -828,16 +828,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "246ad80c06ed260afefe5faf467aac63a706be9732876c99fe6c79ea44268399",
+      "geometryHash": "cb543d6f916cb6037871f4b8853e69e1bc0c40a00dcbd2d4aff1a43fcae7b619",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-lights-cyan-helios.primitive.0",
-      "indexCount": 6342,
+      "indexCount": 5355,
       "indexed": true,
       "materialHash": "167676e90aa5eaf49f464d6a3d5b60e70d8eb3903a064943763e5cebc2132d26",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan_helios",
       "nodeId": "sf.render.apron-shuttle.node.lod0-motion-hull-core-lights-cyan-helios",
       "primitiveIndex": 0,
-      "vertexCount": 2118
+      "vertexCount": 1994
     },
     {
       "bounds": {
@@ -903,16 +903,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cabfdf52dd1fd187f6077367833659f5ddc23819e0346ac1d9afd0219d28a729",
+      "geometryHash": "c68649b86b896fa729f6e6a6412bbbde8d2f4fef5cdeffd25892b80cd077cf3c",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-livery.primitive.0",
-      "indexCount": 1500,
+      "indexCount": 1308,
       "indexed": true,
       "materialHash": "b95cd38297600d889d568f01cd897c08606b59da618ebfece7df50c9752f37ee",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Livery",
       "nodeId": "sf.render.apron-shuttle.node.lod0-motion-hull-core-livery",
       "primitiveIndex": 0,
-      "vertexCount": 496
+      "vertexCount": 441
     },
     {
       "bounds": {
@@ -953,16 +953,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "afd11c171d7e80603e0232288c77e9de3e89b641fc1d89dce3b612938013df29",
+      "geometryHash": "a5fae22302d5604a80d3cc312e548a76f7a333ec2df77b52cae4f05344883ad8",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 14166,
+      "indexCount": 10833,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.apron-shuttle.node.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 4853
+      "vertexCount": 4210
     },
     {
       "bounds": {
@@ -4463,7 +4463,7 @@
     }
   },
   "render": {
-    "bytes": 657616,
+    "bytes": 637268,
     "resources": [
       {
         "bytes": 5381,
@@ -4502,7 +4502,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "aa6094ceb4e7aaf9ff93070ec011f7983063acfc0a6b0540d4fac9bcede44bde",
+    "sha256": "a13dcc92ab7877a086ad73fd6d9049f022033ab0565fe0fda86fd28529750967",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6910,7 +6910,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/apron_shuttle.glb"
   },
-  "runtimeHash": "ad28b959c63e8b103b85d6c61a0a21a25c5735c27c61175aa9cad5f2465fef9c",
+  "runtimeHash": "1de65cbcb7d7838fd04a1fa7cd2a91d28ed5d71833ca88803fc7e890113d3f64",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

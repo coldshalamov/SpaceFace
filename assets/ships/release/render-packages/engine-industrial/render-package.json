@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fa83f9a4a0e3ca2a354d0e3f063c6dc0b734a1581a6186fe99e047793b3fa9a3",
+  "contentHash": "dcde23bc7ad36a29d4daeda5a4838e4d21672ff8b4909726aac8341b108ee341",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1cfaa0725f36e9461da16fa6b44c20673579861c7bcfe982f3d3a01cf1a1278a",
+      "geometryHash": "673614007a8105b2e1c6192cc8179bea732dc547e05fb3669fb961c53da9c483",
       "id": "sf.render.engine-industrial.node.engine-industrial-material-mechanical-merged.primitive.0",
-      "indexCount": 20952,
+      "indexCount": 20784,
       "indexed": true,
       "materialHash": "5b584d875df79a4c5146310193bdd4b14022492f4491260dc5fdee975e089666",
       "materialPipelineKey": "opaque",
       "meshName": "engine_industrial_Material_Mechanical_Merged",
       "nodeId": "sf.render.engine-industrial.node.engine-industrial-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 7632
+      "vertexCount": 7547
     },
     {
       "bounds": {
@@ -2243,8 +2243,8 @@
     }
   },
   "render": {
-    "bytes": 239912,
-    "sha256": "55095f7a7f70afa0b40e054891a6232e09d5ae12403c8d9434927ad955b544b7",
+    "bytes": 283404,
+    "sha256": "2adb56629d8b2feee737797831199deaffc31ded598cc98fd7172c7aa510bdd9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2626,7 +2626,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_industrial.glb"
   },
-  "runtimeHash": "42e4d58a2476e55462801d09ddabf59dd069a6724d928b84b5d5653b69d26afd",
+  "runtimeHash": "8fa859604923da3764f6cdf16dca98b6b5cc3cd8213f46054d0448db4b7fb325",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

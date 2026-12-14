@@ -197,7 +197,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9933a20cdf6b0619b4876ea9ffe9fa4ae12fc464691a00fb5912d48b029fa8d7",
+  "contentHash": "e94f386d9c3ddfa15d93a1b8853965b894a325aaf00b4d5217f399c2ac341114",
   "dynamicGroups": [
     {
       "id": "sf.render.blackmarket.node.lod0-hook-nav-port.dynamic",
@@ -270,9 +270,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "16a8bee33a727f25dbd32e74aec4c2c6a0bfd74b727b4fb882dceec408a49a48",
+      "geometryHash": "02742df5a3b944b41b4efaf6f9309f56ba6c5937b6e5b5598b52689e4d83d0d1",
       "id": "sf.render.blackmarket.node.lod0-armor.primitive.0",
-      "indexCount": 20112,
+      "indexCount": 20106,
       "indexed": true,
       "materialHash": "390eb92a99a90b12de979461ffa39c47c190218d13ce359705e00e71f6404111",
       "materialPipelineKey": "opaque",
@@ -295,16 +295,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63d6b41f52b9faf8e45b63183d587d32fce1dfa374d2b25049e2296b41461030",
+      "geometryHash": "8b60625f8560e5e24790380a34d26a3289e99caf155ddd85d502f4fd0546ccdf",
       "id": "sf.render.blackmarket.node.lod0-beacon-amber.primitive.0",
-      "indexCount": 1260,
+      "indexCount": 1230,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.blackmarket.node.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 656
+      "vertexCount": 653
     },
     {
       "bounds": {
@@ -395,16 +395,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ee77023add3e05475366cfff5825189ca815c7832d195e78661c2f4e13d74a93",
+      "geometryHash": "5abaf92c5eae932998097db300bd12ba7e255230211f05240cdf8c395ca071c2",
       "id": "sf.render.blackmarket.node.lod0-hook-nav-port.primitive.0",
-      "indexCount": 1584,
+      "indexCount": 1521,
       "indexed": true,
       "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HOOK_NAV_PORT",
       "nodeId": "sf.render.blackmarket.node.lod0-hook-nav-port",
       "primitiveIndex": 0,
-      "vertexCount": 872
+      "vertexCount": 868
     },
     {
       "bounds": {
@@ -595,16 +595,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f7cc8e6c16e9661a8d5a9f04924a8cc028a79ed04ccc88483c4d5e02016bdf86",
+      "geometryHash": "e0a5ba1d5b473c1dcfedb910abd86398f6316ac3031760043ede58364f9b7928",
       "id": "sf.render.blackmarket.node.lod0-mechanical.primitive.0",
-      "indexCount": 28860,
+      "indexCount": 27759,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.blackmarket.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 9507
+      "vertexCount": 9375
     },
     {
       "bounds": {
@@ -620,9 +620,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "57ea31adb93a2678db1568b8d671d6f011dcdd162ce1abc9b246822772a173e8",
+      "geometryHash": "a5750512eff24053e99f9f148c117af2c53bd417b12ac07feac2da2bd3e3a978",
       "id": "sf.render.blackmarket.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 8244,
+      "indexCount": 8235,
       "indexed": true,
       "materialHash": "9cc378267eef4326a9a0f08b3d2ca9be7402c3baee9f0bab0263e35f31145ad9",
       "materialPipelineKey": "opaque",
@@ -6684,7 +6684,7 @@
     }
   },
   "render": {
-    "bytes": 1869540,
+    "bytes": 1867852,
     "resources": [
       {
         "bytes": 10835,
@@ -6723,7 +6723,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "fb7d3c965bdcba2dda0048f01604802909a83d506d958860a49679fd92f1e454",
+    "sha256": "aa83589114d2e3dc61cb0f42070ec5af76545b91211e9b264d1b3a10334d4ab9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9778,7 +9778,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_station_blackmarket.glb"
   },
-  "runtimeHash": "52d75d0a30a1c5ee3471b629d76d4a7a6b53a1501d235e9173ef1decb18fee75",
+  "runtimeHash": "57dc0b7d15e83cd7b8ac01e1ec1d466ae023b188c48e65123706295c320a3244",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

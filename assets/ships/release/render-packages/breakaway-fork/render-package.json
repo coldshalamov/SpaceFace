@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c4b29643afab530e99d3d8b59f332ba92bbd28060f8966d2d63b32fd6a0afc16",
+  "contentHash": "39e554b0cb2054ca71c6d403fa36303836e92f1e6930d08abe32f399545da544",
   "dynamicGroups": [
     {
       "id": "sf.render.breakaway-fork.mesh.lod0-hook-nav-port.dynamic",
@@ -110,16 +110,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1c6e8d494a0ec7e6998f79e5522bcd1791edb97ac9134d6f76e1c88c047cc1fb",
+      "geometryHash": "135a1dce26c1f143e575bf08fc094195534a20aee09731f5b20a857e0a2fdf15",
       "id": "sf.render.breakaway-fork.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 2016,
+      "indexCount": 1890,
       "indexed": true,
       "materialHash": "f411337ed53ce67818500d1f05b277415a4416a923b2450feb4528fb221f89e4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.breakaway-fork.mesh.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 792
+      "vertexCount": 786
     },
     {
       "bounds": {
@@ -2812,7 +2812,7 @@
     }
   },
   "render": {
-    "bytes": 328700,
+    "bytes": 328672,
     "resources": [
       {
         "bytes": 10835,
@@ -2851,7 +2851,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "91df2fb540fe211d473639a9ea307dc83f07ad3cb55d10ffa3368e339dba7b4f",
+    "sha256": "e18ccd58dfbce2f026b1202f611fb9bdf493fd4ae3619447bd6c7ca988850de3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4239,7 +4239,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_breakaway_fork.glb"
   },
-  "runtimeHash": "6c9348d9f577e3b186dd3808d63b1fea89d05fdf9c0e02dfcb46d604b90d4c99",
+  "runtimeHash": "77d21e66f87452d8589a30545578cf49c4ebe4e1213388599490729584bef482",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

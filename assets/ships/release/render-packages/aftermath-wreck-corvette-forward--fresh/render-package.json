@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b0d84750bd68f144a9d99c33b1cba8a0bd4c15faf1c2b87cea962fdb271254bb",
+  "contentHash": "011dfaf72428b88cc60716e54fc6d42ab2e18ad87537e32ade7447f0e0120486",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -233,16 +233,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c485a1ec30f71e98ae35ebe5de89cc766d76c24dc5221f0b9fc90326c9bca582",
+      "geometryHash": "8ee6650a1e263af7b53af7ec8e2305a3af0ec7c1276d78909c74b8ba3f24815b",
       "id": "sf.render.aftermath-wreck-corvette-forward--fresh.mesh.belt0.primitive.1",
-      "indexCount": 6324,
+      "indexCount": 5904,
       "indexed": true,
       "materialHash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-corvette-forward--fresh.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-corvette-forward--fresh.mesh.belt0",
       "primitiveIndex": 1,
-      "vertexCount": 2155
+      "vertexCount": 2028
     },
     {
       "bounds": {
@@ -283,16 +283,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7f9aecd592afc20fc0139bd13d27d77841ca49b36d7e4a7c35ae313f09045b4b",
+      "geometryHash": "0991840bb860ab2fe43372b0c218a14c4e9169a80219f277f06b4e4521d06ed4",
       "id": "sf.render.aftermath-wreck-corvette-forward--fresh.mesh.belt0.primitive.2",
-      "indexCount": 7485,
+      "indexCount": 7425,
       "indexed": true,
       "materialHash": "290d13e449ca76a1b84823d1c02163c84ecc4beaf8ca25b227333c5a22e96c72",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-corvette-forward--fresh.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-corvette-forward--fresh.mesh.belt0",
       "primitiveIndex": 2,
-      "vertexCount": 2702
+      "vertexCount": 2688
     },
     {
       "bounds": {
@@ -4150,7 +4150,7 @@
     }
   },
   "render": {
-    "bytes": 273220,
+    "bytes": 271524,
     "resources": [
       {
         "bytes": 29332,
@@ -4189,7 +4189,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "018ccbbc9286eb7daff7281179abfc784e3e5f615d6003526f3e9d960c230415",
+    "sha256": "c96f3851d5cac36b46606ccae0874f3158784961e167355d72c1ca06b2a7aa29",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4735,7 +4735,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_forward__fresh.glb"
   },
-  "runtimeHash": "5a8b0bece177453bc10cc4baa9bdc31eb25673d703f7c658d35264c111697302",
+  "runtimeHash": "30b7bc3e32e4b763da0cc96fbebc75e9a1cc12a3f8ef630e591ae15094981d06",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

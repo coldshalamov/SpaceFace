@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "75e9947f09239f6ac843a18fa779a5cb7d48fd4a740b2f27341b31bd21b7265b",
+  "contentHash": "ee0f27c1a3b336e9a642f1420156d24784178be3e9a1ec94e0370af37ac55e00",
   "dynamicGroups": [
     {
       "id": "sf.render.dead-hulk.node.lod0-hook-nav-port.dynamic",
@@ -188,16 +188,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5c989849a7884c185e492529b3073fcad21ec0ae230feed0377824aad08d799b",
+      "geometryHash": "ddc9420e9906de649b85717ff54a29246834b36c90fab78f708c70603b8f74d5",
       "id": "sf.render.dead-hulk.node.lod0-brushedmetal.primitive.0",
-      "indexCount": 7020,
+      "indexCount": 6876,
       "indexed": true,
       "materialHash": "4fde330edaca6a54f3f7322a71d31a52f8f4307debbecff6fb90bd20219a5a5d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal",
       "nodeId": "sf.render.dead-hulk.node.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 3444
+      "vertexCount": 3354
     },
     {
       "bounds": {
@@ -463,16 +463,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe21b39b43940508a6ef6f63fdf166f1a76bd7a015a14343d229cb23036eeded",
+      "geometryHash": "e363c5e414e9b8ebcae91430b63cadaab4e04c89fe4fdeec03038b6fd5db7d82",
       "id": "sf.render.dead-hulk.node.lod1-brushedmetal.primitive.0",
-      "indexCount": 5163,
+      "indexCount": 5115,
       "indexed": true,
       "materialHash": "4fde330edaca6a54f3f7322a71d31a52f8f4307debbecff6fb90bd20219a5a5d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_BrushedMetal",
       "nodeId": "sf.render.dead-hulk.node.lod1-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 2685
+      "vertexCount": 2637
     },
     {
       "bounds": {
@@ -738,16 +738,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ae4c652fdea5f422dbe017b5c5b441727272b261f228d13d7cd58ad45cc4c28",
+      "geometryHash": "7755b4d3cf89b98e7d3036ce83f8c3984af5dfbe6437c0ac8ab5a1626ea9cb2a",
       "id": "sf.render.dead-hulk.node.lod2-brushedmetal.primitive.0",
-      "indexCount": 1776,
+      "indexCount": 1728,
       "indexed": true,
       "materialHash": "4fde330edaca6a54f3f7322a71d31a52f8f4307debbecff6fb90bd20219a5a5d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_BrushedMetal",
       "nodeId": "sf.render.dead-hulk.node.lod2-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 1286
+      "vertexCount": 1238
     },
     {
       "bounds": {
@@ -3112,7 +3112,7 @@
     }
   },
   "render": {
-    "bytes": 388164,
+    "bytes": 385848,
     "resources": [
       {
         "bytes": 10835,
@@ -3151,7 +3151,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d5391c006344b614c6f0921c5e263e22eb24f58ef41dd08838fa949d9b0d5c21",
+    "sha256": "ee380a7411847006f5832d0dd3827e47c66403de051f4bfc5718a4b4839546fe",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4479,7 +4479,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_dead_hulk.glb"
   },
-  "runtimeHash": "f5d79e843d88f1d86d24664e428068593644a787583c1341b369c948d293cda1",
+  "runtimeHash": "2a5e94911958e18bdbe4d74e1606a3911e61a8ec7f6c7165cb27cee14fa928ff",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

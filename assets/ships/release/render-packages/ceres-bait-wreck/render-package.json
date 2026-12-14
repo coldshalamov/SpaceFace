@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7fb389159ba370d6c247f2dd906237c1c121195e1f6d7b1e1853f504234bce3b",
+  "contentHash": "d0b6cf32251eb1960b50ba71f1752d6e1f412a02401b025ec871fce7495028d6",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-bait-wreck.mesh.lod0-hook-nav-port.dynamic",
@@ -384,9 +384,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "82895bca290741b13c5e34ebbc5a8b71a50e5d6af4f1150df6919445d39a179b",
+      "geometryHash": "16404f87cc7fca263df51a41d3c78f939fead20bb222692d30cd00762fbb9623",
       "id": "sf.render.ceres-bait-wreck.mesh.lod0-hook-nav-port.primitive.0",
-      "indexCount": 540,
+      "indexCount": 537,
       "indexed": true,
       "materialHash": "e50885d48893fb4dc64a02a0141146e28e6b95304d3e0682eb494efaa62453c9",
       "materialPipelineKey": "opaque",
@@ -3365,7 +3365,7 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327",
+    "sha256": "8d419cf933f481c18d4e134bbe5d1740e5007387ad6bf93026e8c161024aeec1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4789,7 +4789,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_bait_wreck.glb"
   },
-  "runtimeHash": "2c3af594a54ef7def99f08cf88dc8f28a4dd03e3e85d60d9693490176ab7353e",
+  "runtimeHash": "2b610763e75bd3acbcf963ee624b26dac19584ec4770a70f6864a8724e4cabd2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

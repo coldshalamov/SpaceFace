@@ -242,6 +242,8 @@ function createBeamLayerMaterials(THREE, shared) {
     toneMapped: false,
     vertexColors: true,
     side: THREE.DoubleSide,
+    // Flat ribbons have no rear shell to sort. Draw either winding in one pass.
+    forceSinglePass: true,
   });
   applyBeamShaderStructure(coreMaterial, shared, 'core');
   const haloMaterial = new THREE.MeshBasicMaterial({
@@ -255,6 +257,7 @@ function createBeamLayerMaterials(THREE, shared) {
     toneMapped: false,
     vertexColors: true,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   applyBeamShaderStructure(haloMaterial, shared, 'sheath');
   return { coreMaterial, haloMaterial };

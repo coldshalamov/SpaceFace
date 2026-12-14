@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fe1fa945e467bb6d01ce56e7c5828e59dc280c3c15d57fc3d75923a2bcd931e5",
+  "contentHash": "4373a9431f73ad5c6e0ef9363114b138973916c430dce7184d8b11da8fa6db78",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-dart-lod2.node.lod2-motion-hull-core-hook-drive-core.dynamic",
@@ -865,16 +865,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a54686a3acbbc55fdabfb1d62bde1aa04614aa0319e8cb4caa012f85eb56942b",
+      "geometryHash": "a1185bef5b1a7d1d09b9ba2c4eb45ecc2685e3ab1f5d80ff1e079f87cf7d1349",
       "id": "sf.render.ashline-dart-lod2.node.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 7455,
+      "indexCount": 7371,
       "indexed": true,
       "materialHash": "7d9310b8887a53fe24d80769e7dfee669ebda54bdf5d0c64d1c3cf1ad072e0c2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-dart-lod2.node.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2737
+      "vertexCount": 2674
     }
   ],
   "hlods": [],
@@ -2188,7 +2188,7 @@
     }
   },
   "render": {
-    "bytes": 102960,
+    "bytes": 102004,
     "resources": [
       {
         "bytes": 5381,
@@ -2227,7 +2227,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "6fefa4a2896b88dfac1494b1a698d05fd252edf8173cd88f853987834f9a2842",
+    "sha256": "1def82847baab4ef7af48dc39c73e2f7cdf28c222628406609f5775bf794af5e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3454,7 +3454,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_dart_lod2.glb"
   },
-  "runtimeHash": "169bf207727b396ddbebde0787a79af9b89703c59fd9a40a5b89181fcf01c0bf",
+  "runtimeHash": "0c17653372a20fc8aa11a39e11f4f7643c1c81a60ed8fa57b6a87e1506c87fc6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

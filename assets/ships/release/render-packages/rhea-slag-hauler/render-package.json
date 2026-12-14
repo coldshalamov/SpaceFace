@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a9949012709d471790578d37a1a450704eed109952aca81af117fbf3bb6b1a39",
+  "contentHash": "17323a15c7a5b99507436222260fa8588e500ddcf0e95db54f77dfbc9eaa1905",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -218,16 +218,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7adaf1f85b38a38b7812880a2ccec598e4d515a15c7552990366f46e6401af82",
+      "geometryHash": "164dbb2714cdc06ee8ab40770523dc76d940dfb7c94adea24a4489a0691a8e9d",
       "id": "sf.render.rhea-slag-hauler.mesh.lod0-brushedmetal.primitive.0",
-      "indexCount": 7110,
+      "indexCount": 6948,
       "indexed": true,
       "materialHash": "4fde330edaca6a54f3f7322a71d31a52f8f4307debbecff6fb90bd20219a5a5d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 2494
+      "vertexCount": 2392
     },
     {
       "bounds": {
@@ -3298,7 +3298,7 @@
     }
   },
   "render": {
-    "bytes": 384704,
+    "bytes": 383476,
     "resources": [
       {
         "bytes": 10835,
@@ -3337,7 +3337,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "93fc8bdad8fe29b3fe62efe781e4c200e52804d6b1a5a69ab743f1efd1859063",
+    "sha256": "9a093f169c4c401f47c14cfc14ddd1895489afb26fc245e3f69e9a10766f161d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4699,7 +4699,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rhea_slag_hauler.glb"
   },
-  "runtimeHash": "3160e4aff83ffdce141aa3851097ed2ee948f7bd42a21be3b650cec33e88e7d1",
+  "runtimeHash": "a40499379750c080f96b9ad43043e03a42591db505e9db5fa64f08f634eb4492",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

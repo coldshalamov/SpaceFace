@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e7fd81605b1a609faf0cd32a138f160e379f99098ef52a6449244c2266a22838",
+  "contentHash": "fa425ba3adfc5a1dde8bd554870f5733df07c3f78e1bbbaa0c43ce7e33098004",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3fd02c197d0b2ac4df6bd45e68e53caa6867ea1c1e6298d8c85566f4e4fa3fce",
+      "geometryHash": "8344967d8f45dbd350a7a835f73b8be2ff760ef00e9d25bf25e8c8b25cefbe21",
       "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0.primitive.1",
-      "indexCount": 9288,
+      "indexCount": 8556,
       "indexed": true,
       "materialHash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-corvette-armor-belt.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
       "primitiveIndex": 1,
-      "vertexCount": 2964
+      "vertexCount": 2850
     },
     {
       "bounds": {
@@ -995,7 +995,7 @@
     }
   },
   "render": {
-    "bytes": 100256,
+    "bytes": 98780,
     "resources": [
       {
         "bytes": 29332,
@@ -1046,7 +1046,7 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
+    "sha256": "5fab359f2fe05869f6a3830df5cf79b4ed96b46baaf38818f1bd4493200b53c0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1217,7 +1217,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
   },
-  "runtimeHash": "3c0d09435fef38307ffade2442cdffa74ae23b493acc2a8c6cb811c360a6accc",
+  "runtimeHash": "ac016f8c07fb62ff1d27ab575793f411fbcb2fa1ebf6b361f9ef644270c23101",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

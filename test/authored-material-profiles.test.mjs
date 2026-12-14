@@ -10,6 +10,18 @@ import {
   inspectAuthoredPbrCoverage,
 } from '../src/render/authoredMaterialProfiles.js';
 
+test('wreck insulation and structural plate stay manufactured at the authored-down tier', () => {
+  for (const assetId of ['place_aftermath_wreck_liner_bow_authored_down',
+    'place_aftermath_wreck_ore_freighter_hopper_authored_down']) {
+    for (const [name, role] of [['Material_Insulation', 'rubber'], ['Material_Structural', 'mechanical']]) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      mesh.material.name = name;
+      const result = configureAuthoredMaterialProfiles(mesh, { assetId });
+      assert.equal(result.roles[role], 1, assetId + ' ' + name);
+    }
+  }
+});
+
 test('semantic Blender material names resolve to stable runtime roles', () => {
   assert.equal(authoredMaterialRole('Material_Hull'), 'hull');
   assert.equal(authoredMaterialRole('Material_Mechanical'), 'mechanical');

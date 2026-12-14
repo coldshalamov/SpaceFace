@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "53bde8705f7f31e03de0efd346cc3ee3f34426efeb262f329391afb5501bc7f0",
+  "contentHash": "85d4b36db13860a49b30e7063ddb879bc4379023dfcdc4f41b2e5847309bae79",
   "dynamicGroups": [
     {
       "id": "sf.render.massline-express-liner-v1.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -811,16 +811,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9a4e4012cda2117a00b9fcf6aa25fd81ec5d543edf5ed1c72114ed43672e5aee",
+      "geometryHash": "b1b50ed5c177ec05c96c8d481ea10a8c3a8df975cc456405eb0dd5ea6f42ee25",
       "id": "sf.render.massline-express-liner-v1.node.lod0-motion-hull-core-beacon-amber.primitive.0",
-      "indexCount": 504,
+      "indexCount": 495,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
       "nodeId": "sf.render.massline-express-liner-v1.node.lod0-motion-hull-core-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 152
+      "vertexCount": 151
     },
     {
       "bounds": {
@@ -936,16 +936,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b37fd52ce15af3d00c781332330699459b2ccf1b986c4c3c7fb37370b9e99961",
+      "geometryHash": "36d9d1a4314133af679a6a4c9eabee425435c2c3173e432f1cda7ff7a16727de",
       "id": "sf.render.massline-express-liner-v1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 21474,
+      "indexCount": 21438,
       "indexed": true,
       "materialHash": "674f214b9b571ec60dc6b3efdfadea784fdec9ba52c8031b1484252ba6e6d9cf",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.massline-express-liner-v1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6044
+      "vertexCount": 6028
     },
     {
       "bounds": {
@@ -2868,7 +2868,7 @@
     }
   },
   "render": {
-    "bytes": 541652,
+    "bytes": 541480,
     "resources": [
       {
         "bytes": 5381,
@@ -2907,7 +2907,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "a4a2f690af6336b76e5650fa2ece4ce1454f8a8d50b58a55efde6dc5e4f2cc09",
+    "sha256": "a57589f89e41a268f3960228187a54d2a8dc21502a2602ce3a3e29887cb59304",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4376,7 +4376,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/massline_express_liner_v1.glb"
   },
-  "runtimeHash": "8e9741f6efc468f12d927d75df5b27b57cd6963bec23e2df24f835cfe36d4689",
+  "runtimeHash": "53531933b8e6a2377362bf019c0e952f4296eab707828641fa6dd63001db2382",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

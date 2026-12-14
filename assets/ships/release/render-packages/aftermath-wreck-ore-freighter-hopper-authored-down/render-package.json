@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "acced8ed9a817d5589205147beb2f30d4643d9c79e939456ef6110280f6e4875",
+  "contentHash": "1d0de7e1d43b835e1bc650f85ed9c3d27b6a22ef73d9c5bb0c1f1d8d7c65c9b9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -95,16 +95,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9de29b551c473323f22eb545829a42d28bc75785b418585d5ee3eb1397fe9ac7",
+      "geometryHash": "8e9d3460e01f46702d9fea425b85e2d8e56fa94b8846f8790e3b565ca3cc0662",
       "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod0-wreck-ore-freighter-hopper-material-insulation.primitive.0",
-      "indexCount": 14160,
+      "indexCount": 13962,
       "indexed": true,
       "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_wreck_ore_freighter_hopper_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod0-wreck-ore-freighter-hopper-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 6339
+      "vertexCount": 6195
     },
     {
       "bounds": {
@@ -886,7 +886,7 @@
     }
   },
   "render": {
-    "bytes": 326132,
+    "bytes": 324192,
     "resources": [
       {
         "bytes": 77276,
@@ -901,7 +901,7 @@
         "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
       }
     ],
-    "sha256": "3b1f377d67dfb646ccf430cf6a7c503cdb2f8cf1844ea86b5e7b99ce3d722120",
+    "sha256": "aa491629f59daff1dce31593bbe9059f4114d5a480b958615de9adc59032c165",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1173,7 +1173,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
   },
-  "runtimeHash": "3f0434a9a6a255a0598d99c54a7ae4e689168d696dc74c1931cb4dad3b61d909",
+  "runtimeHash": "8225a6314d6cae8b05595e8b9ba413974631c47853f94d447cc486f27083e902",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

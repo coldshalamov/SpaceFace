@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f96c83981157b92f6b60c80de8f13c586d1ff2b05cf8a773d9d78b7e13a36bb3",
+  "contentHash": "c857550d5d79f191d274a6991649191164f1c85a6050facaad411eb845cdd67f",
   "dynamicGroups": [
     {
       "id": "sf.render.quiessence-freighter-a.node.lod0-hook-drive-core.dynamic",
@@ -193,16 +193,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "164c36e5886b57d0448d898027ff77b7bf05a32174161458a5a6b87fadc12a12",
+      "geometryHash": "114bae84ab6fb86d300b902de2936c4a5ddefe60889b99b3870c9c258152b4bc",
       "id": "sf.render.quiessence-freighter-a.node.lod0-armor.primitive.0",
-      "indexCount": 59355,
+      "indexCount": 52269,
       "indexed": true,
       "materialHash": "c44db264ba326717b7895e2bc6a6b9d152cd6d48abea39ee72268f7904bf775b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.quiessence-freighter-a.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 18762
+      "vertexCount": 17469
     },
     {
       "bounds": {
@@ -368,16 +368,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd3398fdcde59aad48d2dacbf8fb9698570a5dd21dc4d37dd29cca58721af343",
+      "geometryHash": "490157bd0e0682bd44596358985786223c8ca8bd049447408a0242e719c78b9d",
       "id": "sf.render.quiessence-freighter-a.node.lod0-hull.primitive.0",
-      "indexCount": 31128,
+      "indexCount": 28131,
       "indexed": true,
       "materialHash": "c1012397d21311c715dcf26ca2592b3d5d4df3adf647d0cbe00a626764d376f5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.quiessence-freighter-a.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 8687
+      "vertexCount": 8226
     },
     {
       "bounds": {
@@ -443,16 +443,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ff45c521299d84cb3bbee2fbdce75ffeab002ba54f6fbea541cdb83f70479600",
+      "geometryHash": "28c399a1a98571eee424369751ea28b70481e368c8922ae3f00edb69498e0474",
       "id": "sf.render.quiessence-freighter-a.node.lod0-livery.primitive.0",
-      "indexCount": 8493,
+      "indexCount": 8469,
       "indexed": true,
       "materialHash": "457a1013e16a5781036df76f6aa494db6b713232c9d9092b9dfa8f1c34981679",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.quiessence-freighter-a.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 3061
+      "vertexCount": 3059
     },
     {
       "bounds": {
@@ -493,16 +493,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df9aca045788703d5f109953bdd9e0aa289e66eebb05af82539ace2ffc7b221c",
+      "geometryHash": "20ae3709cfeda02dd64472103afa0ecd109c0ff2f3bf87bf3956270e9c250e33",
       "id": "sf.render.quiessence-freighter-a.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 5250,
+      "indexCount": 5022,
       "indexed": true,
       "materialHash": "3f6b7249a09f623b1197011019077e712fda7c6819fb81f068f7ce19e1c0c53f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.quiessence-freighter-a.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1846
+      "vertexCount": 1818
     },
     {
       "bounds": {
@@ -543,16 +543,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0bc60345eb3e8e90159532cadaa37e281d4dda21e9d23691f0b9e73838fbe946",
+      "geometryHash": "de7b09ee78b9fda40faafb6129b870d166b19227fefb2dcdc63a77fc635cee5e",
       "id": "sf.render.quiessence-freighter-a.node.lod1-armor.primitive.0",
-      "indexCount": 21930,
+      "indexCount": 21747,
       "indexed": true,
       "materialHash": "c44db264ba326717b7895e2bc6a6b9d152cd6d48abea39ee72268f7904bf775b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.quiessence-freighter-a.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 7040
+      "vertexCount": 6909
     },
     {
       "bounds": {
@@ -893,16 +893,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fa6aa11fbec1f313c93822a98b2674ca8cce07d51cd598b8db4b792ccb0d0132",
+      "geometryHash": "1027763e61983c50a8477d7d500265f01f7435f6ee7114e43daf5fb8f06be39e",
       "id": "sf.render.quiessence-freighter-a.node.lod2-armor.primitive.0",
-      "indexCount": 9744,
+      "indexCount": 9570,
       "indexed": true,
       "materialHash": "c44db264ba326717b7895e2bc6a6b9d152cd6d48abea39ee72268f7904bf775b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.quiessence-freighter-a.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3856
+      "vertexCount": 3727
     },
     {
       "bounds": {
@@ -3779,7 +3779,7 @@
     }
   },
   "render": {
-    "bytes": 1023224,
+    "bytes": 997432,
     "resources": [
       {
         "bytes": 10835,
@@ -3818,7 +3818,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "a30ca06fb88b53192f8dc1ff5939da9b78f3e6bb92e6a28bf09768afa6b91ede",
+    "sha256": "e78b9899795a8f799b424f78739c9552668ada958a82de2a0582596f6e40358d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5717,7 +5717,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_quiessence_freighter_a.glb"
   },
-  "runtimeHash": "859cfe3e8452710391eb99a5cce9c31cae72284bc3454af158b3ade9d565c00a",
+  "runtimeHash": "f4b9019973ac45a6f3a9bb020de5491a341069337e4ed81639d9457987efda73",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

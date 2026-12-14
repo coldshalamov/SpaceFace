@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a0d8c885d7c2ffcd1b012d57cf3d8d7264275b49676ded9dfba5563962ce90e1",
+  "contentHash": "7d10f250c02fc314b38acc4687087db6875407d32b6494dfc3e7b470df15d367",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -845,16 +845,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cedd224f90fd7d7dba1517a2f0716adad62cc18d746f8944e24f7f2991c0548a",
+      "geometryHash": "58b329e73b97a6eaa25afaefe8660bd6331ea8d18d351993c6069419c8b302c2",
       "id": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 23139,
+      "indexCount": 19272,
       "indexed": true,
       "materialHash": "71a87d131174d742ee3d2702ada03b0e136e3d04afdb284eb281409e65263f2e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 7639
+      "vertexCount": 6747
     },
     {
       "bounds": {
@@ -870,16 +870,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ecbbe2dbeea33e045f0246ba4b9572b0943225b10c2eff121b23ac9270637655",
+      "geometryHash": "ded10cffcbd64eef346de756ab73d89511c3eaf68087b72de6ec70ccb075ec26",
       "id": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 2871,
+      "indexCount": 1656,
       "indexed": true,
       "materialHash": "804acd4d10610fe7512eaa9af7367dace36af44755fdced84b13dc26ff6ffeaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 944
+      "vertexCount": 719
     },
     {
       "bounds": {
@@ -895,16 +895,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2d72b5d63cfc7676b31310fb1df8eb497bf0755044af062ebef8b0eca753db71",
+      "geometryHash": "6ee860161ead3c9924ad29a62f92063f6daa8a719c59857d9e806220197a4e41",
       "id": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 40974,
+      "indexCount": 39906,
       "indexed": true,
       "materialHash": "82bcd8dde68f876b547a6f01cc63959999bff2699613b15523f09989fcb2a90d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 13062
+      "vertexCount": 12843
     },
     {
       "bounds": {
@@ -1020,16 +1020,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eea83fa9791097226fb75877f563e33263ba7d4b69d7d6bfe1107bbac9f7412c",
+      "geometryHash": "01d9dc1b02438866b9f6043b6d264ff5e753e7df6c8e701b582b780916872e8c",
       "id": "sf.render.ashline-rig-corsair-blade.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 6135,
+      "indexCount": 6036,
       "indexed": true,
       "materialHash": "71a87d131174d742ee3d2702ada03b0e136e3d04afdb284eb281409e65263f2e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig-corsair-blade.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2220
+      "vertexCount": 2160
     },
     {
       "bounds": {
@@ -1070,16 +1070,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6b8cc49e23291cde60676f68dae603efe58d5124fd6a4fa0eb32292ccbb13224",
+      "geometryHash": "e5df51558ca35e8aef35adefb5355764eda6b7580868258de1d1b12c70bca129",
       "id": "sf.render.ashline-rig-corsair-blade.node.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 19311,
+      "indexCount": 19227,
       "indexed": true,
       "materialHash": "82bcd8dde68f876b547a6f01cc63959999bff2699613b15523f09989fcb2a90d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig-corsair-blade.node.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6823
+      "vertexCount": 6749
     },
     {
       "bounds": {
@@ -1195,16 +1195,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f533dedda8b6cf8b1e4a097db8e1356a5a918af051c9caa04a332aed8d57c118",
+      "geometryHash": "a4dfb1527147db515f02a092b27428a5d6f5f3282d5934644c2d555cb4e70127",
       "id": "sf.render.ashline-rig-corsair-blade.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 3027,
+      "indexCount": 2931,
       "indexed": true,
       "materialHash": "71a87d131174d742ee3d2702ada03b0e136e3d04afdb284eb281409e65263f2e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig-corsair-blade.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1298
+      "vertexCount": 1239
     },
     {
       "bounds": {
@@ -1245,16 +1245,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "373487ab979679661c5a0bc5541d8ec183ac5af515a1521a2f0b2c054582aeba",
+      "geometryHash": "39d0602d90f1e3f32cf52ca354bddf422c3b2e870fc604f5c8f8df176a925ae6",
       "id": "sf.render.ashline-rig-corsair-blade.node.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 6669,
+      "indexCount": 6591,
       "indexed": true,
       "materialHash": "82bcd8dde68f876b547a6f01cc63959999bff2699613b15523f09989fcb2a90d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig-corsair-blade.node.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3429
+      "vertexCount": 3369
     }
   ],
   "hlods": [],
@@ -3268,7 +3268,7 @@
     }
   },
   "render": {
-    "bytes": 606048,
+    "bytes": 587092,
     "resources": [
       {
         "bytes": 5381,
@@ -3307,7 +3307,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "743b373394c76dfc06ca0118b653c941dc1d0cdadf38b7cef66c31efdf17a626",
+    "sha256": "1628c0960fc7f32f04b77faab2a40a4b06e9e55758c8c8ddcd5ef217dbb19115",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5260,7 +5260,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_rig_corsair_blade.glb"
   },
-  "runtimeHash": "c1433e0b9e28e6cbec328176ba1eabd6fc2875fb94ffdd580188f94d83ee3ce9",
+  "runtimeHash": "73e0978df0031b34ae16a6680cd39f759c8a1be5dcfa8ddbc4db32c4bf8fb51b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0cc12fb1a711f8728c77bd609b9d4065864494be3d332c8848b1fe5191e1de6d",
+  "contentHash": "12f10c94928b9bd6774df4e70ac54dd79f538cb790efc5111a81107c240d8ff9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -73,16 +73,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5887ce80cfd94944c105962677264c86fcf392f570dcdc0d56743ba06f91b638",
+      "geometryHash": "37899d652945dca35bad4ccb36520f677620ddbd46953a18c323564549cb0462",
       "id": "sf.render.engine-plasma-ring.mesh.hook-drive-core.primitive.0",
-      "indexCount": 630,
+      "indexCount": 588,
       "indexed": true,
       "materialHash": "22e59ba229adad206f39b05a3ecc3585a057a35519bc087ca7b49f12118852ce",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_CORE.001",
       "nodeId": "sf.render.engine-plasma-ring.mesh.hook-drive-core",
       "primitiveIndex": 0,
-      "vertexCount": 134
+      "vertexCount": 133
     },
     {
       "bounds": {
@@ -737,8 +737,8 @@
     }
   },
   "render": {
-    "bytes": 913516,
-    "sha256": "3a4deb071b15587df620906f7b1713841d10a4bca929610fcd0886a3849ca0b8",
+    "bytes": 914292,
+    "sha256": "6b7eb5944e3484fcad1f8cd5928de0bbc2482f1d8ef275a79f72ad13ed6359a5",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1057,7 +1057,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_plasma_ring.glb"
   },
-  "runtimeHash": "8caff149957509760501e69aa8504aa710b11a2de129fc4b126b71ff0188e00f",
+  "runtimeHash": "f8617c5d03efc841f12a439010aa4d16eace1b8769b93bae6f1ef412ae77940e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

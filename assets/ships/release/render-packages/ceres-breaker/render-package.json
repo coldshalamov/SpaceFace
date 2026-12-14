@@ -947,7 +947,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a51599f7594fa4341fe619113d63f48e9b9e6783b97ffd1b501d53640aafc592",
+  "contentHash": "b473cdd528eebd57647c52760d2bca8858fbf94da6bed56c28833aea5b77d135",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-breaker.node.lod0-hook-ceres-thruster-main-port-inner-glow-drive.dynamic",
@@ -1710,16 +1710,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8d40ff9fa90d96ba2164129d060f63b71f743bf39b53030be9b9132658de8876",
+      "geometryHash": "9f7a14a25de61e65ee0a7959f87ed977a1ec02aed623bbe0435f06c1764e043a",
       "id": "sf.render.ceres-breaker.node.lod0-armor.primitive.0",
-      "indexCount": 49107,
+      "indexCount": 49101,
       "indexed": true,
       "materialHash": "2dbbcd18d482a77ffb81331949631522dd9ca745f42876f46b18757db31a0ae5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.ceres-breaker.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 15858
+      "vertexCount": 15856
     },
     {
       "bounds": {
@@ -2560,16 +2560,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9cec56bd35d205e289a902340c29e3c01c32a6eaffdde9ce5e0da9c9669e0a62",
+      "geometryHash": "bd849600d1468bd3669c4f38c2f7c4b4d6ab3eed65d3745b3010492faa0dc5fa",
       "id": "sf.render.ceres-breaker.node.lod0-warning.primitive.0",
-      "indexCount": 14772,
+      "indexCount": 14622,
       "indexed": true,
       "materialHash": "1afc9d21a108dcfd0a2d1008de651ce54baf92a6ab382caa97da56483184b61b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.ceres-breaker.node.lod0-warning",
       "primitiveIndex": 0,
-      "vertexCount": 4641
+      "vertexCount": 4600
     },
     {
       "bounds": {
@@ -11676,7 +11676,7 @@
     }
   },
   "render": {
-    "bytes": 1379424,
+    "bytes": 1378832,
     "resources": [
       {
         "bytes": 5381,
@@ -11715,7 +11715,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "5781d1b40723a6ec80a1bc575e5c0b3423057e7cd969365225a90376b50cd86e",
+    "sha256": "d8b87fb80421cc5527aa242cc1c1ec7412750a53bb87ae876977ca358fb3595d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -18567,7 +18567,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ceres_breaker.glb"
   },
-  "runtimeHash": "785e19323c0ec1c275a1f4b1edea4dfa07a76243952e5d88a157589103363898",
+  "runtimeHash": "638918f2b27367b92329010636c0016504522fd9ba922bc4c91e4d6b29ec81f6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

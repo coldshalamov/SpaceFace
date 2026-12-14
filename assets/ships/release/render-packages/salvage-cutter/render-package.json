@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5d6180a51257fa6e398539b6212bdf4bf87da8bcf3581bef4c9428d9266761af",
+  "contentHash": "03e50e5f653ec5c406a4a783f8c2332e1eb68527298d0460de300854f29a8019",
   "dynamicGroups": [
     {
       "id": "sf.render.salvage-cutter.node.lod0-hook-drive-core.dynamic",
@@ -778,16 +778,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3228c18e9e8539164e8f60a956412839ce69f30ebac8e3fde6a5e202597023cd",
+      "geometryHash": "e1639005b78c62e5412c862003c0f7617cbdf382a26837e43567a986f01b236b",
       "id": "sf.render.salvage-cutter.node.lod0-hull.primitive.0",
-      "indexCount": 35277,
+      "indexCount": 22971,
       "indexed": true,
       "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 10058
+      "vertexCount": 7203
     },
     {
       "bounds": {
@@ -803,16 +803,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "69462fb17ad21a18eb8c180ba61cd28c7cb927c09bf772356f55cf8ad3da3373",
+      "geometryHash": "1ce392a294ffaeade9b63eca0f3e110acbbf068e067183e69dcd86ac58837685",
       "id": "sf.render.salvage-cutter.node.lod0-lights-cyan.primitive.0",
-      "indexCount": 2241,
+      "indexCount": 1254,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod0-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 803
+      "vertexCount": 559
     },
     {
       "bounds": {
@@ -828,16 +828,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4807819e0829217e26ea1da47df7013ee77588757dec6361ebbd2367e007d3e9",
+      "geometryHash": "ac63755ec93da16dd6248eda3647115de3ec4486b45d26155000db442ee9e5ac",
       "id": "sf.render.salvage-cutter.node.lod0-mechanical.primitive.0",
-      "indexCount": 22170,
+      "indexCount": 20274,
       "indexed": true,
       "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 7107
+      "vertexCount": 6803
     },
     {
       "bounds": {
@@ -878,16 +878,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9bba6589b724a2472d4d826606d0a11f1e211811b864a9ae11f56f08e776b573",
+      "geometryHash": "b76975664341fd5d09e841b25aca340040ee8f16b2a75e3cfa032f9d9c5de142",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-hull.primitive.0",
-      "indexCount": 1734,
+      "indexCount": 1728,
       "indexed": true,
       "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_PORT_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-hull",
       "primitiveIndex": 0,
-      "vertexCount": 525
+      "vertexCount": 522
     },
     {
       "bounds": {
@@ -978,16 +978,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c0ab7b3764fc07b23ea723a1faefececf6933c217eabf70b88e7dcbe7e5b6a36",
+      "geometryHash": "c908a183303fcd85d30cb642d1832c8b1bf1e1429ff95804797d723b8790ce15",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-hull.primitive.0",
-      "indexCount": 1734,
+      "indexCount": 1728,
       "indexed": true,
       "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_STAR_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-hull",
       "primitiveIndex": 0,
-      "vertexCount": 525
+      "vertexCount": 524
     },
     {
       "bounds": {
@@ -5708,7 +5708,7 @@
     }
   },
   "render": {
-    "bytes": 646872,
+    "bytes": 606424,
     "resources": [
       {
         "bytes": 5381,
@@ -5747,7 +5747,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "f3cece3438e33fd106c753f59b139f9f4bf832a9feadc758e30bef26f0d753fa",
+    "sha256": "4fab543f90eab1174eac4813eb3130c888ce2f32a0e4daa51e26efc597c9a01e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8835,7 +8835,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/salvage_cutter.glb"
   },
-  "runtimeHash": "1bb690328b9d6cc76c0e0c2dc37af70b0a38138f482dcab75e93459f33676a8b",
+  "runtimeHash": "14a42d94c24bfe8edc2766c8b1a7b90b2325a7fbe2daa9077cb1b1914e6f8ba1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

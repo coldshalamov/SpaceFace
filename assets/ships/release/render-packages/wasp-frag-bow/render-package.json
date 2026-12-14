@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a908bbdc9398d43197b07b7729607f722bb4da376d8ff657ef0f114142615677",
+  "contentHash": "a4eb222f05535a4f775d4ba64a128a753f42fdd7f16162364aa886613601a2cf",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -707,16 +707,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ec8c17b12521a78b152b64ae5795e7e09946fd9e9299aa2c7b88104aaf5cf2bf",
+      "geometryHash": "64e29d0cb28465e38de8379e1eb18868db6107569401d2caa10e6dafd796b8bf",
       "id": "sf.render.wasp-frag-bow.node.lod0-lights-cyan.primitive.0",
-      "indexCount": 2826,
+      "indexCount": 2808,
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan",
       "nodeId": "sf.render.wasp-frag-bow.node.lod0-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 888
+      "vertexCount": 884
     },
     {
       "bounds": {
@@ -732,16 +732,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "19c948320aea330ef5081aca8b7f846e9436a8ce6f8eb929b96dce8052d753b7",
+      "geometryHash": "4c8a626505253b5f8253f0fbb6e2017d2f1b53b67663035d5c5902b5d55492fa",
       "id": "sf.render.wasp-frag-bow.node.lod0-mechanical.primitive.0",
-      "indexCount": 3483,
+      "indexCount": 3468,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.wasp-frag-bow.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1100
+      "vertexCount": 1091
     },
     {
       "bounds": {
@@ -757,16 +757,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "90771c0b530691887ea2c34523818e611be5c8dc7c1ea3ade359833fc7851f79",
+      "geometryHash": "eefed3e881b4d8995d777d240e778a55818056a0f2da10a26e6cfd31fb61dc9e",
       "id": "sf.render.wasp-frag-bow.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 6984,
+      "indexCount": 6942,
       "indexed": true,
       "materialHash": "162a43f835e10cea4f6ab11e9fb947193270cd113f15f55b276f87f85572fc96",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.wasp-frag-bow.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2154
+      "vertexCount": 2142
     },
     {
       "bounds": {
@@ -782,16 +782,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0c1aa469165b97b1910b82ac6665033968f48aea2cbfccb625fa8b2ad6335e2d",
+      "geometryHash": "0e15181e1907875a8caf96f7b6bddab79e01496b15e168bb4890a1d13451b733",
       "id": "sf.render.wasp-frag-bow.node.lod0-motion-frag-flap-a-armor-torn.primitive.0",
-      "indexCount": 912,
+      "indexCount": 900,
       "indexed": true,
       "materialHash": "03800be44221cf132e1fa26dd8b6d67b694621c3c2aea0fc2d8aabe9ad1a863a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_FRAG_FLAP_A_Armor_torn",
       "nodeId": "sf.render.wasp-frag-bow.node.lod0-motion-frag-flap-a-armor-torn",
       "primitiveIndex": 0,
-      "vertexCount": 278
+      "vertexCount": 277
     },
     {
       "bounds": {
@@ -932,16 +932,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "18aa8198fa85a53e17e41a3880657f9b5926d3b47445870e557d32bf8ff7f1d3",
+      "geometryHash": "70f59c5d9038f0af7126b5d8f9882879283b79f8e72c75530e585bc3468ec4da",
       "id": "sf.render.wasp-frag-bow.node.lod1-lights-cyan.primitive.0",
-      "indexCount": 384,
+      "indexCount": 372,
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan",
       "nodeId": "sf.render.wasp-frag-bow.node.lod1-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 247
+      "vertexCount": 239
     },
     {
       "bounds": {
@@ -1157,16 +1157,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3c7cac3b8825a889f1c2496eb7ca0499caefd8e96d59f795cba2a96432d6fbad",
+      "geometryHash": "1f6c0cf555ab59f427d9444b7d174706bf7a69d005f4890a356cf8ba103a86c5",
       "id": "sf.render.wasp-frag-bow.node.lod2-lights-cyan.primitive.0",
-      "indexCount": 306,
+      "indexCount": 294,
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Cyan",
       "nodeId": "sf.render.wasp-frag-bow.node.lod2-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 196
+      "vertexCount": 188
     },
     {
       "bounds": {
@@ -3553,7 +3553,7 @@
     }
   },
   "render": {
-    "bytes": 327852,
+    "bytes": 327240,
     "resources": [
       {
         "bytes": 10835,
@@ -3592,7 +3592,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "5eb0334a0cd12f5fa0963cd91c05269ac79795c2bb44669e76da80480475b8a7",
+    "sha256": "21f170069e3ded5f0a7843588f959406ea98451c1e6c50818002bb35e7b097d8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5274,7 +5274,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_wasp_frag_bow.glb"
   },
-  "runtimeHash": "0fe1260ffbd18bd2d07c47bcdb1ab08e7d57f3d0bd95167bab215799be2d48b4",
+  "runtimeHash": "e39d883cba302f227877c57293caf804395857617edadbf5cd5d5762b8bae2b8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

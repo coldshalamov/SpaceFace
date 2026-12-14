@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "942dbd2a8f80dae144df002a03583b6581d29c73ce460ec44fe0d42a122082be",
+  "contentHash": "7f781c92f02e29dad919b5134ee260202acee6d9df69b9c6a11a9dccadca2605",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -116,16 +116,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "aaa424d699bb9bfd3c6c94d3cdc53455ca857f7395311202482c7ff5ae0b3d02",
+      "geometryHash": "a695cecb65ccc8b62c5f6bb46bd47b72358443d2cd3bff5b7d9e1c3f3f2492be",
       "id": "sf.render.aftermath-aft-engine-section.node.drive.primitive.0",
-      "indexCount": 6948,
+      "indexCount": 6915,
       "indexed": true,
       "materialHash": "b7b0be5052ab4f1138a547dbaf6e6c56dd50226bde0061c42d8958e0f9ff4ae0",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-engine-section.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-engine-section.node.drive",
       "primitiveIndex": 0,
-      "vertexCount": 2344
+      "vertexCount": 2336
     },
     {
       "bounds": {
@@ -141,16 +141,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6230c3da131ae8eb654d63ee0829f99d2178307a68287889dff734e371e2ddb2",
+      "geometryHash": "9615a9d99190492637d5753d6daedbe78f13141ad7e20efadcc69d0c6d604c19",
       "id": "sf.render.aftermath-aft-engine-section.node.drive.primitive.1",
-      "indexCount": 3843,
+      "indexCount": 3834,
       "indexed": true,
       "materialHash": "9e925530abc8aa063cee7e347eb47c4d67b6c1de375e4fa2da9a057c7b8de817",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-engine-section.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-engine-section.node.drive",
       "primitiveIndex": 1,
-      "vertexCount": 1384
+      "vertexCount": 1383
     },
     {
       "bounds": {
@@ -216,16 +216,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "af6e896ec035e23e932122eaca6771ad57811cf7b7f9082e6d74546e4a99d11d",
+      "geometryHash": "ea2e6d9a9a4b5311c8834c1eb5d079ceaff4795c01c489808dd801c572660dac",
       "id": "sf.render.aftermath-aft-engine-section.node.drive.primitive.2",
-      "indexCount": 4365,
+      "indexCount": 4362,
       "indexed": true,
       "materialHash": "998e0169135cb83ed523b293ba43c23d12e1949c4e75727b8428d97ed993fa3b",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-engine-section.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-engine-section.node.drive",
       "primitiveIndex": 2,
-      "vertexCount": 1473
+      "vertexCount": 1472
     },
     {
       "bounds": {
@@ -266,16 +266,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "530d7e07814aa74b07426bca15ab7946e60cf075057943967e89c07a55067cee",
+      "geometryHash": "9964e0e888971add4c6cfdeeb96fc810b8863cd003cdf902603d886d10fdc88e",
       "id": "sf.render.aftermath-aft-engine-section.node.drive.primitive.4",
-      "indexCount": 3762,
+      "indexCount": 3213,
       "indexed": true,
       "materialHash": "82b7377d75c8e24eb65947a25b571ac6de1e2e087f1b592921c54430db9301a9",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-engine-section.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-engine-section.node.drive",
       "primitiveIndex": 4,
-      "vertexCount": 1193
+      "vertexCount": 991
     },
     {
       "bounds": {
@@ -341,16 +341,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fa7d7ab7ee8f33b10a86cfa6111cbf963e4ae0e7b9b926239b939fc4dfb99761",
+      "geometryHash": "71a0fdbba41e81510d2f5b6c4718a531684dcb567bf6ef507acceb9950749e11",
       "id": "sf.render.aftermath-aft-engine-section.node.drive.primitive.7",
-      "indexCount": 1455,
+      "indexCount": 1437,
       "indexed": true,
       "materialHash": "c36a4bf93ab869729a357a6a98da82157199acc4c36601de8c66450ca2c3bc76",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-engine-section.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-engine-section.node.drive",
       "primitiveIndex": 7,
-      "vertexCount": 702
+      "vertexCount": 698
     },
     {
       "bounds": {
@@ -3037,7 +3037,7 @@
     }
   },
   "render": {
-    "bytes": 177828,
+    "bytes": 175536,
     "resources": [
       {
         "bytes": 29332,
@@ -3076,7 +3076,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "76c08e444271472d34e1f8afbc4d05b04b068fa68c6d6354a30995d4c629d71c",
+    "sha256": "c85f0356bd24e8d4cfc8a556979348c1899e0707307436c1930fd175ba1d1849",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3584,7 +3584,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_engine_section.glb"
   },
-  "runtimeHash": "64a22ba4d3e444d575e5f90b6e037f4727181a6a684103eab133f28adadb62f9",
+  "runtimeHash": "344bbd7a0dff5ab5e0888340b81ae8232e709449791df374fa1e3a0b61463e69",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5e9010d8a80e0b7db5ef1b02990a701fc804205c602afeba08061597246c36b4",
+  "contentHash": "6712f9f50a9848688f5778c451d3f6cb25c1952881713850c368b2960ee78c64",
   "dynamicGroups": [
     {
       "id": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-hook-armor-port-armor.dynamic",
@@ -663,16 +663,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7f1274ea5df9b94c05f0a8fd1cf11fbd71149c4e7f838984749a5e155e9fa534",
+      "geometryHash": "3497fe573945f6e3ce094c521e30a2f3a9a8163a5565981dbc94d34373ce3a53",
       "id": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 35154,
+      "indexCount": 25464,
       "indexed": true,
       "materialHash": "878730628eea50ed4eba368aaee11a5506872be49afccbd84edc244b29666c35",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 11248
+      "vertexCount": 8793
     },
     {
       "bounds": {
@@ -813,16 +813,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "112fefe9efdc5a741b3a48aa91c5f6a4d290baf761a312439af9ab85348fc1ab",
+      "geometryHash": "442af62e4c2d837dcd89a3610023094e8fb460c4cfcf149c1e998c0e09e8abe2",
       "id": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-armor.primitive.0",
-      "indexCount": 1434,
+      "indexCount": 1410,
       "indexed": true,
       "materialHash": "878730628eea50ed4eba368aaee11a5506872be49afccbd84edc244b29666c35",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Armor",
       "nodeId": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-armor",
       "primitiveIndex": 0,
-      "vertexCount": 423
+      "vertexCount": 418
     },
     {
       "bounds": {
@@ -988,16 +988,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6e518644a37cb7d6af3160f84099a4afd440a2935e1c8d07abcf6288b0991b03",
+      "geometryHash": "c4a6eb9ebef926b5ef1a6907cd7c2667e4388ba81af60097049001d2e5589369",
       "id": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 28320,
+      "indexCount": 24018,
       "indexed": true,
       "materialHash": "3c004fd55e1f5e0bebdd261c357fed8de22b965fcb29067303fd02b15f5fa3d4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 8447
+      "vertexCount": 7418
     },
     {
       "bounds": {
@@ -1063,16 +1063,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "74095be542a1799a2c7be2a31432e3d6d87ea985c96c83df02595417e7bff230",
+      "geometryHash": "1d35ef0412c062173c921128865022496552cd1c91d59b32356252d489278c31",
       "id": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-livery.primitive.0",
-      "indexCount": 50616,
+      "indexCount": 37989,
       "indexed": true,
       "materialHash": "8c5502750efdc6192547bddaaa9dc01bb58bf64e8527be92c6d04540b92a2d07",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Livery",
       "nodeId": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-livery",
       "primitiveIndex": 0,
-      "vertexCount": 16272
+      "vertexCount": 12342
     },
     {
       "bounds": {
@@ -1088,16 +1088,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ec622ed1fad0b0cf66f649efd690f86e7bf5016ac745aca8019bdebaf41e9ea2",
+      "geometryHash": "3cd6a29369c50fe2dad62dd878653921a3d99ad4ae7efac6e4040bc7b691cd5e",
       "id": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 20892,
+      "indexCount": 20763,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 8472
+      "vertexCount": 8462
     },
     {
       "bounds": {
@@ -1113,16 +1113,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ad8e1f9d8bf306c4010546726ff44da8102dd359e8618aedaf5af3bf3ec2289b",
+      "geometryHash": "737e0d4b3556e1190bd64ed337cc55eb9d80134750ab4212cbabbbc93db1673a",
       "id": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 24066,
+      "indexCount": 18813,
       "indexed": true,
       "materialHash": "a338a0ee62cc72887df05482b8518b10e87463ad38931abf5be775b6a36ab4ba",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.colossus-production-v1.node.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 8205
+      "vertexCount": 6912
     }
   ],
   "hlods": [],
@@ -3034,7 +3034,7 @@
     }
   },
   "render": {
-    "bytes": 870020,
+    "bytes": 766012,
     "resources": [
       {
         "bytes": 5381,
@@ -3073,7 +3073,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "679b08c97f476ab441930f6921b4727b9ccd19f3334268e280fd03e0150b1f7b",
+    "sha256": "073dc2fbee28e48bdfbaaeb99dc577d996f9863e9606fe4d239ff0e9cc1b848f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4882,7 +4882,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/colossus_production_v1.glb"
   },
-  "runtimeHash": "d978d016950e7b7e6ba51d8389a603728309e66464bdacfc4be8399455d56a1d",
+  "runtimeHash": "d1fa3f46d035a3f033744503d22b75b13ece970cb29c28e9805942cc16e9c8c4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

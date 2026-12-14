@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a41b63db7ff4fe9c1a852039d4a05a5650e88bb1c6db827a4f4c959f710de9cd",
+  "contentHash": "ad27dbd2cc372631a069b5856eec4e7b737ba13d1fcb5337471f1b9f7646efe7",
   "dynamicGroups": [
     {
       "id": "sf.render.tidal-engine.node.lod0-hook-drive-core.dynamic",
@@ -648,16 +648,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84b090f3d03eaa5c4359d8d0b8f88638f24768c9cb7cb5432206973549f8e895",
+      "geometryHash": "d2aa479acfe716b371597de997a7b5819c47c7c4d096834765cc174906a585b2",
       "id": "sf.render.tidal-engine.node.lod0-beacon-amber.primitive.0",
-      "indexCount": 6084,
+      "indexCount": 5925,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.tidal-engine.node.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 1664
+      "vertexCount": 1654
     },
     {
       "bounds": {
@@ -848,16 +848,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9e23ef3235dcbb5819738ef8c3899d70e465b92d0110001e985fd4d34eae7e6e",
+      "geometryHash": "e9366cd4975ff92df322abfcb4a9ebfb3428e23777b7cfe7bdcfded116f27488",
       "id": "sf.render.tidal-engine.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 7284,
+      "indexCount": 6969,
       "indexed": true,
       "materialHash": "35a5f6c27eec749e8df68d00c5f993e9a0832458a52b7ff36afe4c7a034e29d9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.tidal-engine.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3404
+      "vertexCount": 3365
     },
     {
       "bounds": {
@@ -2334,8 +2334,8 @@
     }
   },
   "render": {
-    "bytes": 637420,
-    "sha256": "786451c2091f0d54adbb8ed51501286598efa4a95da6f9574a71c388b5a8a6ae",
+    "bytes": 636812,
+    "sha256": "c271e781118b11982271f789e308a1cc468fa7959e67bad5e53e82cc03f21dee",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3496,7 +3496,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/tidal_engine.glb"
   },
-  "runtimeHash": "bac9136f5142643e6295f416e3ea6fa5ec3603d806addcf154649d692af9389a",
+  "runtimeHash": "9748edf592f3f186523ec5f3b948640b30c93fe9926b5bba6ca012966ba9760f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

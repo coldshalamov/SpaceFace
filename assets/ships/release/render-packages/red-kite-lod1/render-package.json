@@ -329,7 +329,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8ff16dbc4594eed2b65fa061be61d0e4ad7e84b3664f83d7c1a5de7127d9b35f",
+  "contentHash": "1d3530ec1a79389b680279da9ce319eea66e6864e939c49638c952f62c5699a2",
   "dynamicGroups": [
     {
       "id": "sf.render.red-kite-lod1.node.lod1-motion-red-kite-clamp-port-armor.dynamic",
@@ -602,16 +602,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ba7e056be00b48c364ecf46bd366e1b7dc56c2bb86eb1424ebbbd62542f9aefd",
+      "geometryHash": "b5faaed701b639e7402287be3a92af153d7b98c6380e668549fe88aca6dfbd29",
       "id": "sf.render.red-kite-lod1.node.lod1-armor.primitive.0",
-      "indexCount": 2172,
+      "indexCount": 2142,
       "indexed": true,
       "materialHash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.red-kite-lod1.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 696
+      "vertexCount": 684
     },
     {
       "bounds": {
@@ -727,16 +727,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "de9eb450ebae5c66fd4704e9c27a854d07aaf8031eb14a2f831922cf40dcbde6",
+      "geometryHash": "8b6b0ac594ac1f27f69b76e58485255288ed044f49a96aa19106467dc7b8a1af",
       "id": "sf.render.red-kite-lod1.node.lod1-hull.primitive.0",
-      "indexCount": 2424,
+      "indexCount": 2364,
       "indexed": true,
       "materialHash": "c642f2f9c3ddd76f2ae4dda9f6d20e68e3de790695dff24f151049c4578e731d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.red-kite-lod1.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 816
+      "vertexCount": 788
     },
     {
       "bounds": {
@@ -2409,7 +2409,7 @@
     }
   },
   "render": {
-    "bytes": 171500,
+    "bytes": 171096,
     "resources": [
       {
         "bytes": 5381,
@@ -2448,7 +2448,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "86dc9d04f586c004f7b3c267f4f26dc3bd8af72f93fd82b18356f696f3cc15fc",
+    "sha256": "aec880c24c1650e99cc294f3ea380ce94490d8523e04ec8aecef27158e3b2ab5",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3535,7 +3535,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/red_kite_lod1.glb"
   },
-  "runtimeHash": "7cf58db776ba5a0d4b338f63e41bec64d6bd5e93f8ef31dc7550dc2d1012f57c",
+  "runtimeHash": "b21dbfc45f4fdbf9d94e165b61392ffd0876b77723567a659fd69dc7c19b3b32",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

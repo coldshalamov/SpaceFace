@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f3e7cfcd2a65cfb4e5d475492eed83a24dd4e5c2d7ae9e09a8f0934a2906a34c",
+  "contentHash": "c1e6ac8aa765f5fe3c6908c24fd0df52ce94042e3df14ee120d3567ad09ed10a",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -845,16 +845,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cd8cfae79da87f97f131eebc60cbd1c24035bb4f01c6728fd0164e256abe4311",
+      "geometryHash": "09dad38e37397ca8879a52522e4df04beef60bbae506233761d97a95cfd0d0ea",
       "id": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 23763,
+      "indexCount": 22437,
       "indexed": true,
       "materialHash": "81423dd8bb78be5f8c4be07a5e0a5c0bb66e39fc30242d2ccb41fb67f91fa11c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6949
+      "vertexCount": 6716
     },
     {
       "bounds": {
@@ -870,16 +870,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8c7f3cd8899ea5a1e2ce7c8be0c41a44d58c2ca9061c39532df1093967a6891b",
+      "geometryHash": "b928647b69785832db149fdde83001ffe300b9988b138f73aa914f5cebbb3b39",
       "id": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 2607,
+      "indexCount": 2505,
       "indexed": true,
       "materialHash": "5ef19bba0db5bf0fdbec6afc0e7658398a43031474d05a1d3f7c5d33c7d3be9c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 744
+      "vertexCount": 724
     },
     {
       "bounds": {
@@ -895,16 +895,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b69efb86b3f87e83a535c9503a690f6adb0f74ce0b4d21a482a7e76f4dc764fb",
+      "geometryHash": "f8f9a0fc7ff573d377ec6789a22872884602c0bfff3477cc258c10710fc368f1",
       "id": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 43056,
+      "indexCount": 42726,
       "indexed": true,
       "materialHash": "6c7f1682e3049da7a51a35cc619722e3faafa6715520f80ba0a8cf1f6441d0af",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 13472
+      "vertexCount": 13382
     },
     {
       "bounds": {
@@ -1070,16 +1070,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fa46abd07a52b2f76fedc3852f18f3a8694f4ae47709e22a84594de75b3888c8",
+      "geometryHash": "6f454edbe9798b6dc759c629325a6ea2ce182ed2f063f7ddcefdb7a8dfa02d93",
       "id": "sf.render.ashline-dart-choir.node.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 19695,
+      "indexCount": 19611,
       "indexed": true,
       "materialHash": "6c7f1682e3049da7a51a35cc619722e3faafa6715520f80ba0a8cf1f6441d0af",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-dart-choir.node.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6243
+      "vertexCount": 6180
     },
     {
       "bounds": {
@@ -1245,16 +1245,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9154a37be987bb48a6f7d213f355450608a865617bf25c847474216302bfe47f",
+      "geometryHash": "6228684893a51837c1cbf9b5c6587ec219d3535589eb1fb49bbe346c0169d8c6",
       "id": "sf.render.ashline-dart-choir.node.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 7455,
+      "indexCount": 7371,
       "indexed": true,
       "materialHash": "6c7f1682e3049da7a51a35cc619722e3faafa6715520f80ba0a8cf1f6441d0af",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-dart-choir.node.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2736
+      "vertexCount": 2673
     }
   ],
   "hlods": [],
@@ -3268,7 +3268,7 @@
     }
   },
   "render": {
-    "bytes": 565352,
+    "bytes": 559336,
     "resources": [
       {
         "bytes": 5381,
@@ -3307,7 +3307,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "a9b71b2f9cfd58790a8b239d5dfc4daf945c8fcf16fd273a2f789738136c9abf",
+    "sha256": "fac41af470abc4f5772bc0e65e0072e3afb60e7d00fac2ea208262f0dd3ad169",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5260,7 +5260,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_dart_choir.glb"
   },
-  "runtimeHash": "c0f59f2133d8201e5290147a48f820041dd5c68007e1cfda0cb758ba717e25e5",
+  "runtimeHash": "7259ef0d2ccf7dc2f7c029fb6f625fcbb1eaa26b9b79a5741ec76f4523c7c7db",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

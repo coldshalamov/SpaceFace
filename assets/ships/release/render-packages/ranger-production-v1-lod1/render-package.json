@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bf7b05725b5185b86af59af5c30cefb1b3ef0dbcf2b68eeb8f0c8c0c91a428f4",
+  "contentHash": "31dea4169add0c52500d711f022b96551907b16e7cc87f9cfaa095bf09446563",
   "dynamicGroups": [
     {
       "id": "sf.render.ranger-production-v1-lod1.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -813,16 +813,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7bcdd1a51dfc2aef0f2346c274e6af05f3c8f3cb9dcd03800b5983c46261d687",
+      "geometryHash": "a39be5b7289567dfeb77e0ef59573f16aa1c925fd71ad86084eceb76d2fd75c5",
       "id": "sf.render.ranger-production-v1-lod1.mesh.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 16740,
+      "indexCount": 16671,
       "indexed": true,
       "materialHash": "1bca8cb552bb23136d158122714f2075806347d65770789c14c465421db034e1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ranger-production-v1-lod1.mesh.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4912
+      "vertexCount": 4876
     },
     {
       "bounds": {
@@ -1732,7 +1732,7 @@
     }
   },
   "render": {
-    "bytes": 198752,
+    "bytes": 198260,
     "resources": [
       {
         "bytes": 5381,
@@ -1771,7 +1771,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "66bebecde005208040a40e243b6f2aa15eeac21ff2b2102b72329b94c3dbedc0",
+    "sha256": "de6444db468101365b27dcd99c44d57dbacfe3e7ceea2194d202071b56feb0f6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3111,7 +3111,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ranger_production_v1_lod1.glb"
   },
-  "runtimeHash": "9f4aab9256c652de4ac98f6f2d298af354b94013d3f7468388cea3623946d956",
+  "runtimeHash": "46714526b75d44009b29ee53faec8ee8f55a6b1b6097ca556bafeebf5738bde0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

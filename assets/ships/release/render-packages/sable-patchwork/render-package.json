@@ -309,7 +309,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8f0d3e7c5eafc8ea32df71c0e3c908939a4103c5bc63238a7646d88b9127fd8c",
+  "contentHash": "20ad6b8191c5c752af52cf58791aa8fd55ffb8966b039787a710fca5e88a20e0",
   "dynamicGroups": [
     {
       "id": "sf.render.sable-patchwork.node.lod0-motion-sable-arm-base-hull.dynamic",
@@ -577,16 +577,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "99f22c53ae85c3612a42811d8ff644e7a698ed374f2ec45e168166febdfc422b",
+      "geometryHash": "5cd62934b222691ab09871ce8595e09aa017c137ab9c8803c221bae5e4ffd0bd",
       "id": "sf.render.sable-patchwork.node.lod0-hull.primitive.0",
-      "indexCount": 26385,
+      "indexCount": 26373,
       "indexed": true,
       "materialHash": "44d72df26bc9f9b811794596e789304b3327610184773cef6fbe3753bb1c2281",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.sable-patchwork.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 7683
+      "vertexCount": 7682
     },
     {
       "bounds": {
@@ -2272,7 +2272,7 @@
     }
   },
   "render": {
-    "bytes": 377596,
+    "bytes": 377580,
     "resources": [
       {
         "bytes": 5381,
@@ -2311,7 +2311,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "509ee3a463a9761e8dcca89ec44249822880030a2f9ba376d344f474d5a71982",
+    "sha256": "e997356608b6c252deaa530003c1471d7b6a0c349bc490707a8f7f946031888a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3512,7 +3512,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/sable_patchwork.glb"
   },
-  "runtimeHash": "9c692555118594955b3af4843f49109a61bbeeda699890f94fd108ee7672bfb0",
+  "runtimeHash": "c481bcf8dee6e834efe3471bf8aefe2a34d490468030e7c91bd7fa075a96a56a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d2988e2596343d5e2f42f14f9a17a837eecb9798b33a320d4a4b69f0a08fa92a",
+  "contentHash": "c1815bface8e4a6998ec158fab1b6ebfe1f4c964c55c468ca5c876b65c370737",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -676,9 +676,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9ee713840cb4aab95d84a94389e0718a7bfed7b7fc4e4b6e46ebf06aec9e1585",
+      "geometryHash": "cd417e5aba7ebf3778c72d2a8adee7410fd0f3c3074caca202cd0dd450c67183",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod0-livery.primitive.0",
-      "indexCount": 22848,
+      "indexCount": 22839,
       "indexed": true,
       "materialHash": "428969559c190dfaa9ff0d0a0d43b5fffbec40bc4ac16aa048fe4558009581c7",
       "materialPipelineKey": "opaque",
@@ -726,9 +726,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bcc69fd4a5c020de5a7150a5e5a48554746a8fe7ae30b459381a45db34497d2c",
+      "geometryHash": "05cac45cbf17cf5c35273caa885b9932cb6baa44487cd3cf0eb66a79c8ff9d76",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod0-mechanicaldark.primitive.0",
-      "indexCount": 11688,
+      "indexCount": 11634,
       "indexed": true,
       "materialHash": "7c019e8df939a96bbf55a5801bcf876487b36a127e068853aad31f06f7043604",
       "materialPipelineKey": "opaque",
@@ -1001,16 +1001,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "203e2f8a0bac6af2c307095da731eab5a820f4e39eb595a301b7f1bb5f45588d",
+      "geometryHash": "ce6edaa3d004fb1d83cdebe7419b943564dcaf5be2927a9af818bfbe30e4168f",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-hull.primitive.0",
-      "indexCount": 7758,
+      "indexCount": 7746,
       "indexed": true,
       "materialHash": "851be6b9e720d9ae064f5d6ed5487b40033dcc83447168f881ecabfeac4dac80",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3838
+      "vertexCount": 3834
     },
     {
       "bounds": {
@@ -2387,7 +2387,7 @@
     }
   },
   "render": {
-    "bytes": 904712,
+    "bytes": 904664,
     "resources": [
       {
         "bytes": 10835,
@@ -2426,7 +2426,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "b15b7e43fd3ca49450d495bcdea26f1662087ac473709e22ed250ab7d72007fb",
+    "sha256": "36d3a947a397b99bbe020c6d9a5ca5b33888bcf5fdc355a5a182667b9237cfae",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3755,7 +3755,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_choir_v01.glb"
   },
-  "runtimeHash": "2a833062ec58b85115a8659238d1c6fa8c53fcf46b09944634367c664787398e",
+  "runtimeHash": "be6c7889893d08891731ac46a0ea37640638b203c5e14c4a1b90ef9d0f4b87f1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

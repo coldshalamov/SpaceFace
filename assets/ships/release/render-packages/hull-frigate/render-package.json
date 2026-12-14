@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a8fa05429fa10aeb286c9eb5edfadf2f2cc3a8d3b0142f0b8a62ae905db363aa",
+  "contentHash": "1e2c90d01bb190e4114015a75864b539b444c9712b4054f7b3cb0996a5fbbfb5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6dc3bee5d0bf9cba8ddb8040c4429edd4d3422c61d55131bd38b105d9a01c7b7",
+      "geometryHash": "b1b83bed3c3f639c99202e41fc6cd4c3ca094fc942526555ca6bdf2b4b81a634",
       "id": "sf.render.hull-frigate.mesh.lod0-hull-frigate-main.primitive.0",
-      "indexCount": 7308,
+      "indexCount": 7068,
       "indexed": true,
       "materialHash": "da10209f9d27347df8630a61e4e93163a57112190f0dfb8252391351e7595d87",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE.003",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-hull-frigate-main",
       "primitiveIndex": 0,
-      "vertexCount": 6316
+      "vertexCount": 6180
     },
     {
       "bounds": {
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 992548,
+    "bytes": 991040,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,7 +1093,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "77d89f768797e171608660d17aa3c20301737a2c17c215a9c73ec39262098cf0",
+    "sha256": "10263b91db7348af8248c844d04988bd4c9fcaec418c299d666fb5ff0236dc4e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_frigate.glb"
   },
-  "runtimeHash": "64c3582536f264390c492980c05c8d86cff719c93fb2de455bd81aeab5b9bd02",
+  "runtimeHash": "99360ab936f4ea9fe65771b0a1b6eede032e2699401f57279af2b686f7c975c0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

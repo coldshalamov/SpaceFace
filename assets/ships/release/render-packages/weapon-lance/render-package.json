@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "376ccec57c6bc28336ede5494a35918067d34cc72b29ac11622a68fc8489787a",
+  "contentHash": "01c80917fda3ba0816d7ff1ab4aecd06e94f28600d56ab84ff0dbcee291301f9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -145,16 +145,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9614bcbb401af654a6f8bc869e41661d9990ccc6446f5fd888fa0bde4b306be5",
+      "geometryHash": "f61633918f6bcd65dbb5e2afc29538527b66eff78a6e1bf02b244ca9c7da3b95",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-accent-merged.primitive.0",
-      "indexCount": 1728,
+      "indexCount": 1704,
       "indexed": true,
       "materialHash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_lance_Material_Accent_Merged",
       "nodeId": "sf.render.weapon-lance.node.weapon-lance-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 437
+      "vertexCount": 436
     },
     {
       "bounds": {
@@ -1446,7 +1446,7 @@
     }
   },
   "render": {
-    "bytes": 47020,
+    "bytes": 49968,
     "resources": [
       {
         "bytes": 40386,
@@ -1527,7 +1527,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "feed1cb72459ce51cce7918919525dd79615e681bfd33205d2f936be498350f4",
+    "sha256": "2ed2700d763d8a2ed66f83d5303ec1772012b7f860dcf8c86119077b7575d2d4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1878,7 +1878,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_lance.glb"
   },
-  "runtimeHash": "cb9f1774c7393504b90058433c76629d742f0dff7661e252c85e0d3f79c55b47",
+  "runtimeHash": "b256d4c9ffe556b5acb73b46e857f2300ec9f549c272e33b13b67dc5f94930a4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

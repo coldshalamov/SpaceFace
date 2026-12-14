@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2db6e3d3121a3ab8df99c4d46664dbe3d8f18895e7cfb0c7d9e9987d7001f136",
+  "contentHash": "b5175ef7a4adafab7d03381319cef76321fdfabef92ab3fc8b27dd5f1092fd63",
   "dynamicGroups": [
     {
       "id": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -863,16 +863,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c2699e39ab922cd2f18fd58984f152ee1536c5154915e404c481055230e50b1a",
+      "geometryHash": "eb3ce65299335185044820663ea1fc68aa484d3159e0ebad4cd53bf353fdc9c2",
       "id": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 51294,
+      "indexCount": 44202,
       "indexed": true,
       "materialHash": "6b4877cb601902c34509dd469cbeb994cfa32be2f27146f6d190d94cb095d302",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 15278
+      "vertexCount": 13778
     },
     {
       "bounds": {
@@ -913,16 +913,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4c2971bca5b451b9116bc26ac4f49d8c0806bb2cb10da6af757b617f8928ea1f",
+      "geometryHash": "5a1632f5a95d75681e790c50181694b60c07669e4e98db4cb373d17309b36ab9",
       "id": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 2136,
+      "indexCount": 1827,
       "indexed": true,
       "materialHash": "0fc7c2d53fe69981f8ede8707b5e4f61d9a8ba8071686a043585252528453fb4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 894
+      "vertexCount": 849
     },
     {
       "bounds": {
@@ -938,16 +938,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fd7d85d97db82f4be8affc6a5c1596c69e00378f762991685986329784101709",
+      "geometryHash": "fc7c4c99e6bbb6b702a0243b33abc05ec0450944d01d6f0e2436d71e81df1e74",
       "id": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 36282,
+      "indexCount": 36120,
       "indexed": true,
       "materialHash": "6bec92075670a8c2fa1c2ba28195e80287ec0f41138fb686d9b992a66ee96173",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 14967
+      "vertexCount": 14957
     },
     {
       "bounds": {
@@ -1138,16 +1138,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e3214ce7d1b63120e55f903903057fe40d62803372eeaa0e1aaf654d43249629",
+      "geometryHash": "427a188d0860387dd31bdc03d96a7118f1521efe5a8442405b0f20c2a1ec9320",
       "id": "sf.render.ranger-archive-censor.mesh.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 16746,
+      "indexCount": 16677,
       "indexed": true,
       "materialHash": "6b4877cb601902c34509dd469cbeb994cfa32be2f27146f6d190d94cb095d302",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ranger-archive-censor.mesh.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4912
+      "vertexCount": 4876
     },
     {
       "bounds": {
@@ -1363,16 +1363,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8058c57d7ad9b699d6f2b53f2d3e3afd390c3b795351b7f905780cb4a963b3f1",
+      "geometryHash": "78eb3fb8c1b3e55f603525c97242220ebb7b7712b6cc7d71471c5f6ef67c947d",
       "id": "sf.render.ranger-archive-censor.mesh.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 8451,
+      "indexCount": 8388,
       "indexed": true,
       "materialHash": "6b4877cb601902c34509dd469cbeb994cfa32be2f27146f6d190d94cb095d302",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ranger-archive-censor.mesh.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3020
+      "vertexCount": 2986
     },
     {
       "bounds": {
@@ -3282,7 +3282,7 @@
     }
   },
   "render": {
-    "bytes": 757964,
+    "bytes": 738980,
     "resources": [
       {
         "bytes": 5381,
@@ -3321,7 +3321,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "f32127c044595e64c9a3e48c97e776749f665235a9e710cfd37f3cf2fe252d0d",
+    "sha256": "cd773dd237559cc5da60a9a5d7bd145cb35d3d089362a86bcc9ebf2df7c9662d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5737,7 +5737,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb"
   },
-  "runtimeHash": "313d57fbc12e1f18fc666c821b0d05e47e219ab0986267b8b2957b8e3843fcfe",
+  "runtimeHash": "9576b359db479300a8063f86f4ba5494ae39852ffb24c4c8f6e6244a4b5fc6f6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

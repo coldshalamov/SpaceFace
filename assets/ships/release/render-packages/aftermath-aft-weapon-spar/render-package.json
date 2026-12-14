@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b429f588b2288f1fbd311e71a8e34ccc882d07e84a715f9ff67e2ed62399028a",
+  "contentHash": "d4be5c61fa6c4cf9e3730b647075af5e4babee4c9214a7f6a8401e006cda38cf",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -245,16 +245,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "10e925cbc2775ff7baa234f331887357091f1eb8914d658f068d7038d357785c",
+      "geometryHash": "b466c59dbc5884b9429696148a39d5527f07ab68fad013ece15d3fdf9d6e23d4",
       "id": "sf.render.aftermath-aft-weapon-spar.node.spar.primitive.7",
-      "indexCount": 1404,
+      "indexCount": 1284,
       "indexed": true,
       "materialHash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-weapon-spar.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-weapon-spar.node.spar",
       "primitiveIndex": 7,
-      "vertexCount": 492
+      "vertexCount": 451
     }
   ],
   "hlods": [],
@@ -1466,7 +1466,7 @@
     }
   },
   "render": {
-    "bytes": 87968,
+    "bytes": 87528,
     "resources": [
       {
         "bytes": 29332,
@@ -1505,7 +1505,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "9b8a3501107c37752123d967b2b21ea2d0323ed4c75cca99158c3c0d12f5cb10",
+    "sha256": "90631140e5bd98ea17c9fa66be297106fb125a69d13bf9244b3f51cd2866e8bd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1843,7 +1843,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb"
   },
-  "runtimeHash": "37c023f9ec7743556aeea79746677e8abab5ea750fc559639cae6a3fa122ac51",
+  "runtimeHash": "bcf4c6c0922414d21ef16692a192a5f0679e070ab9b495409f39d312a48a028a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

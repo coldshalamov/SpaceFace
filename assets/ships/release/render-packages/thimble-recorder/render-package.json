@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "001947571b76dc42c1ec76e48067192b195e25d57a2de40b13ab7621a2f5f0ac",
+  "contentHash": "6b2a143f9e2a8c87a350df270ef33acba9915014fd0644002bc3e2aa8fca5be4",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -147,16 +147,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c3cab8f977924d11840ac18d76e266bd437a99a6e05e8325f4dc93d7f7a4260d",
+      "geometryHash": "b416406ac90de45a006b4fd0efaa8f74bc41edab357ad3a4713b92468d3663aa",
       "id": "sf.render.thimble-recorder.node.lod0-armor.primitive.0",
-      "indexCount": 504,
+      "indexCount": 468,
       "indexed": true,
       "materialHash": "58e79f0e2e32e266bd69166b5b8ead75d41cd07d584d15aad5710e46484dc82d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.thimble-recorder.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 202
+      "vertexCount": 190
     },
     {
       "bounds": {
@@ -751,7 +751,7 @@
     }
   },
   "render": {
-    "bytes": 48696,
+    "bytes": 48532,
     "resources": [
       {
         "bytes": 5381,
@@ -790,7 +790,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "cbaa9a89416127ab476418c0d5e29f48e66376589d46ffb2baed96fc19a1f7ec",
+    "sha256": "21ea4f397ce036639cf2a6bb63ec654ab94662dd58688a38903f041b522013f7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1068,7 +1068,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/thimble_recorder.glb"
   },
-  "runtimeHash": "e76ebb437b2c662d254ab041dd3d051b2dfbc2894a14d0aba9455eb448908be6",
+  "runtimeHash": "82b9e048dc238fe3dcde9ff7cc7c02ca3ce84e0f4a29e92a8bf8b9ac1a673fe8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

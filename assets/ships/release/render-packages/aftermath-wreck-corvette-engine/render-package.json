@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "102969b0de96a54860bd15c4826e51446d40e564fcb6d6d0d09530ba144bf201",
+  "contentHash": "6460b1424ebf72d3857f2b9ce40ea337381403215b1ea977c6e0ec9db0d96890",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -141,16 +141,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cec0abeb940c154d16cb891b3d62f0abe558ea541105ec377a9149814f4c9e70",
+      "geometryHash": "abd7b13a65ad635520151663e0a5f8f58b1e0148fa30d48bf8747e1f5df7085e",
       "id": "sf.render.aftermath-wreck-corvette-engine.mesh.beacon.primitive.1",
-      "indexCount": 9555,
+      "indexCount": 9531,
       "indexed": true,
       "materialHash": "413bc5886588f6b46a4ecc0464398cdf9cc4773739979e2ceb997ed3ee5d2643",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-corvette-engine.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-corvette-engine.mesh.beacon",
       "primitiveIndex": 1,
-      "vertexCount": 2786
+      "vertexCount": 2773
     },
     {
       "bounds": {
@@ -216,16 +216,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4ce9c54963fad0fbdb4867c4e7658781dde417e2674845ddc807da219555ab86",
+      "geometryHash": "db301739151ec653cbb2d66cf2d546748ea07f80295784f008d776439fc4616f",
       "id": "sf.render.aftermath-wreck-corvette-engine.mesh.beacon.primitive.2",
-      "indexCount": 4299,
+      "indexCount": 3963,
       "indexed": true,
       "materialHash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-corvette-engine.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-corvette-engine.mesh.beacon",
       "primitiveIndex": 2,
-      "vertexCount": 1414
+      "vertexCount": 1349
     },
     {
       "bounds": {
@@ -241,16 +241,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a017115dd7aa81dec39dcf5057620a8e68593324d554555965a0072ff9efc3e",
+      "geometryHash": "3f17a5a9cd4c47e6141374dcf735d6e9e7ebc6d1f98521416f0f3c15d0daa2dd",
       "id": "sf.render.aftermath-wreck-corvette-engine.mesh.beacon.primitive.3",
-      "indexCount": 13896,
+      "indexCount": 13614,
       "indexed": true,
       "materialHash": "290d13e449ca76a1b84823d1c02163c84ecc4beaf8ca25b227333c5a22e96c72",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-corvette-engine.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-corvette-engine.mesh.beacon",
       "primitiveIndex": 3,
-      "vertexCount": 4512
+      "vertexCount": 4453
     },
     {
       "bounds": {
@@ -3894,7 +3894,7 @@
     }
   },
   "render": {
-    "bytes": 229136,
+    "bytes": 227512,
     "resources": [
       {
         "bytes": 29332,
@@ -3933,7 +3933,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "9839b5c6fc33a9a9530b6c4515aa32417d9865873b2e4450da9f3f3dc3158cfe",
+    "sha256": "c6abac72a99bad3a4c06583cff5b8b93874351b7c1b1292a2a3f206b379e2a68",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4438,7 +4438,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_engine.glb"
   },
-  "runtimeHash": "140ed82361b9d262146ff2a008bf1f36f3a5db39eb2e5c3dc0486e44eb428104",
+  "runtimeHash": "ed41897af83fcf9727efced39b9bea043a050ca373aee4832d9bf5e41c4a7a0b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

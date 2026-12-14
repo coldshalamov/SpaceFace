@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "825a946f2128f4f60a28a1cf70dd35ab77c4ac194d306139c707263e9b5c529f",
+  "contentHash": "16770ab4e2af717184527281aa0064b22be65619852391caab9e9bd5bf0c8d70",
   "dynamicGroups": [
     {
       "id": "sf.render.dock-interior-military.mesh.lod0-hook-nav-port.dynamic",
@@ -131,16 +131,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c38783b415445901cd776a59b1523c919b9edd0ed252b35da82bf454e2f7cbea",
+      "geometryHash": "8ab310fa8cbd11f0fec4bd8a42535d388f6b89b6746825b3448ca07725444e13",
       "id": "sf.render.dock-interior-military.mesh.lod0-hook-nav-port.primitive.0",
-      "indexCount": 1332,
+      "indexCount": 1314,
       "indexed": true,
       "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HOOK_NAV_PORT",
       "nodeId": "sf.render.dock-interior-military.mesh.lod0-hook-nav-port",
       "primitiveIndex": 0,
-      "vertexCount": 520
+      "vertexCount": 516
     },
     {
       "bounds": {
@@ -2201,7 +2201,7 @@
     }
   },
   "render": {
-    "bytes": 254424,
+    "bytes": 254448,
     "resources": [
       {
         "bytes": 10835,
@@ -2240,7 +2240,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "280a69cbf79087bbe4c0fdcf3327d364c007be1ee3b88c816683a53387e39cf2",
+    "sha256": "d90ea50ad5ae8e28780414578dbb669db6d94d393839be3d3c2b58f8821f19c7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3275,7 +3275,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_dock_interior_military.glb"
   },
-  "runtimeHash": "41f82ccd7a3ad9190148849eda258b62d7e56b6161ceedaf683f13d8253ca7d3",
+  "runtimeHash": "7c32b8199a733d242727752f4db51a795cf18ed4f502e29fbbe5863a06232c6f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

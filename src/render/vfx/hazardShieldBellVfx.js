@@ -195,7 +195,7 @@ export function buildShieldBellVisual(entity) {
       stencilTexture = new THREE.CanvasTexture(canvas);
       stencil = new THREE.Mesh(bellComboStencilGeometry(),
         new THREE.MeshBasicMaterial({ map: stencilTexture, transparent: true, depthWrite: false,
-          side: THREE.DoubleSide, toneMapped: false }));
+          side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false }));
       stencil.name = 'bell-combo-stencil';
       stencil.position.set(0, -5, 50);
       stencil.visible = false;

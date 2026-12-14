@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "78c604ff3e5fb4f8e9f67cfc6a1455305b6a51f6c721ea55d40dd2b7fc7773d3",
+  "contentHash": "e5a023a6093ffd7a68367c4c7daba01729326deb5893a002d70d46affd9f9d16",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ff394024b87506154edf78f996280c768cf039ebe3595f64791057773e1340be",
+      "geometryHash": "51a9b847c4a935984019ffaeaa1d32a19c483d184c0fbfe72bd1fa50e2ea879a",
       "id": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main.primitive.0",
-      "indexCount": 7152,
+      "indexCount": 6912,
       "indexed": true,
       "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FREIGHTER",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main",
       "primitiveIndex": 0,
-      "vertexCount": 6096
+      "vertexCount": 5976
     },
     {
       "bounds": {
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 1045240,
+    "bytes": 1043924,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,7 +1093,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "e0af4297e9b15a78a3fa62422bd78e93aeb54f19bd43d9afae148bd674637b9b",
+    "sha256": "b7e38ec5d30b6f051113d51cab174a1db653ba05a464b050ab7432853751f3ce",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_freighter.glb"
   },
-  "runtimeHash": "dc95a83e3a80ebec3a6d724aa129612e8e6ba1dbf658ab793160b2742fa47349",
+  "runtimeHash": "9d07b8caea244ce0f6ff6f24e67dbc4a6ddb966d7668e3b8bd929c7a4713002d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

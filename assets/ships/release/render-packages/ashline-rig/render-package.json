@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cacf41371cd7eee2d1aee8475c0c8fcb05fac90e936ab0df9569b2054714644d",
+  "contentHash": "b0cbb4b1665ef12609f7c0099589eb324867970bc8965bf4aaa6ff9af28663f9",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-rig.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -845,16 +845,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "56e39d82cb7aab449b23206eb7d60b87e76274954d0a8c4c3be5dc31690d0bdc",
+      "geometryHash": "9a6117b69d7b57c5f994183959ead261b6f74c80020b713e46b48463a8c6c0e5",
       "id": "sf.render.ashline-rig.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 19293,
+      "indexCount": 19029,
       "indexed": true,
       "materialHash": "24adcd9894f562b728f2cde24a07433a3579e5f3d86442d3a5d929dd357e1875",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6819
+      "vertexCount": 6661
     },
     {
       "bounds": {
@@ -870,16 +870,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a1407aa016765f7d12134fb5238dbbd0603b38026177d46913c183b2977220c3",
+      "geometryHash": "c211d59b1bb5e3b6d94f0ee40914d32be88f9c9944599b145248aa1ed12dd912",
       "id": "sf.render.ashline-rig.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 1296,
+      "indexCount": 1152,
       "indexed": true,
       "materialHash": "804acd4d10610fe7512eaa9af7367dace36af44755fdced84b13dc26ff6ffeaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-rig.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 443
+      "vertexCount": 389
     },
     {
       "bounds": {
@@ -895,16 +895,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3ec98a984c869d5b6d9d6759b3b85152ad95b0d2e012aa8701f6556d5c5ac14c",
+      "geometryHash": "3ad4df27341c3c4e47de706e9eefdb340b514719c23a5f691affb1db4ec8cbbf",
       "id": "sf.render.ashline-rig.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 46230,
+      "indexCount": 46161,
       "indexed": true,
       "materialHash": "413978fd658e3df2c09ef72b3ac27c420b5b80923503780875d12e4dbae4d50f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 14680
+      "vertexCount": 14649
     },
     {
       "bounds": {
@@ -1020,16 +1020,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8a6a838a29c06a5a89eb15570387c4796949c4dd44e5b54b75ac0b55776d60d8",
+      "geometryHash": "02db2a669cc98654074c5f64587b63c4f0d44abe66c3ab1b74d2adfa1f66518d",
       "id": "sf.render.ashline-rig.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 6729,
+      "indexCount": 6657,
       "indexed": true,
       "materialHash": "24adcd9894f562b728f2cde24a07433a3579e5f3d86442d3a5d929dd357e1875",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2384
+      "vertexCount": 2332
     },
     {
       "bounds": {
@@ -1045,16 +1045,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d309daf895cfebf84ed9a0dc640eb5b31a5029de881054b64abd7129402dcdb5",
+      "geometryHash": "13535f3c7b1ee4321936dc566f0e53b5a9163740ca36e1a4707afd9e73d57f0b",
       "id": "sf.render.ashline-rig.node.lod1-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 570,
+      "indexCount": 522,
       "indexed": true,
       "materialHash": "804acd4d10610fe7512eaa9af7367dace36af44755fdced84b13dc26ff6ffeaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-rig.node.lod1-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 336
+      "vertexCount": 309
     },
     {
       "bounds": {
@@ -1070,16 +1070,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "aef461ecc386bacf211fe05698676ccf14294c570cd6191ae645dc75d1c57c97",
+      "geometryHash": "6c6afb258e2afab1d0a9d2bde47e4de2191690ad1620741767eb931e3fd33a92",
       "id": "sf.render.ashline-rig.node.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 18762,
+      "indexCount": 18735,
       "indexed": true,
       "materialHash": "413978fd658e3df2c09ef72b3ac27c420b5b80923503780875d12e4dbae4d50f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig.node.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6347
+      "vertexCount": 6325
     },
     {
       "bounds": {
@@ -1195,16 +1195,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bcd7f50a306bab909cb8bf989f5580acc61ee3a6b4be04707e61d8bf0e00f35e",
+      "geometryHash": "5a88fd31cbcbb9469dc25b11100ae6292f779fc3acf84f88c542672b7718af9b",
       "id": "sf.render.ashline-rig.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 3183,
+      "indexCount": 3111,
       "indexed": true,
       "materialHash": "24adcd9894f562b728f2cde24a07433a3579e5f3d86442d3a5d929dd357e1875",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1425
+      "vertexCount": 1373
     },
     {
       "bounds": {
@@ -1220,16 +1220,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "061b69c5f7deb4c5e79a1beaa787eb0807ec89290274e24c12084829732f44cb",
+      "geometryHash": "42a6d364fd0623f17430f843b3456ea84b24fe608b38e8c682046a7b4a54cff5",
       "id": "sf.render.ashline-rig.node.lod2-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 486,
+      "indexCount": 438,
       "indexed": true,
       "materialHash": "804acd4d10610fe7512eaa9af7367dace36af44755fdced84b13dc26ff6ffeaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-rig.node.lod2-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 271
+      "vertexCount": 246
     },
     {
       "bounds": {
@@ -1245,16 +1245,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0e33c91e54c6c55fba7d9fb5271e7775e0b7689b6b6f8d45eb75bff1f892319e",
+      "geometryHash": "63ec03d4561420d5645d498a6f859737001d0461b5c5b5b7134631709ddbdbc1",
       "id": "sf.render.ashline-rig.node.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 6798,
+      "indexCount": 6771,
       "indexed": true,
       "materialHash": "413978fd658e3df2c09ef72b3ac27c420b5b80923503780875d12e4dbae4d50f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig.node.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2861
+      "vertexCount": 2839
     }
   ],
   "hlods": [],
@@ -3268,7 +3268,7 @@
     }
   },
   "render": {
-    "bytes": 622312,
+    "bytes": 617288,
     "resources": [
       {
         "bytes": 5381,
@@ -3307,7 +3307,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "ef96460b2814db0ad88c2820955a86ebbb8f20c2e1300c8c7148cb454deeb3bc",
+    "sha256": "4d9bfe9384ffcc6fb0e1bc03394ebd25baafe2ca6927378cee75fdc20da8cf00",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5260,7 +5260,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_rig.glb"
   },
-  "runtimeHash": "808e803e0e01426ec7d0d50c65b1c8448545f7b9f41914bfedaf81f633300b0e",
+  "runtimeHash": "c2d5f9a0381d20dfff615fe41d0641d209e3e0e5db9c9fb12040d9b1229eed15",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

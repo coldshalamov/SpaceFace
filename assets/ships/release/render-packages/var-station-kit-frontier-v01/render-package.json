@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1904aec1751ad0a19d6719283eb34f04f2fe15c92fe2801b28338d14fa79ba87",
+  "contentHash": "09506c7293d2d96a91ec2855f9e41ec40bcfc7622961c0574fe3d40be8648a9b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -726,16 +726,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5732414e6e429cd273ba5195420ea2862b0c27c3dd51d4497380159994ca6705",
+      "geometryHash": "09985021556c5a4c5a928d7b1bf2936bffc622a0dcf915e7adbec48e697217d0",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod0-livery.primitive.0",
-      "indexCount": 15852,
+      "indexCount": 15816,
       "indexed": true,
       "materialHash": "6f050f15154c44475596ad7b6fded133a2b7c3f7e4b49faa6ab0492e68638b40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 6540
+      "vertexCount": 6528
     },
     {
       "bounds": {
@@ -1026,16 +1026,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3e9ad340dcc19998290fd880f8a57392dbe8f7e041900907e5dc154737d13d77",
+      "geometryHash": "dc225e7516feccd9613c6e7b577ab756bdb3f829e418119786bd61102d90e150",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod2-armor.primitive.0",
-      "indexCount": 7758,
+      "indexCount": 7614,
       "indexed": true,
       "materialHash": "f96caf669495faeb54b0164e7c0bd198f6656b2bb42175c90df1350e3e553ebc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3838
+      "vertexCount": 3790
     },
     {
       "bounds": {
@@ -1151,16 +1151,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a6d5ddf25e4def558e298a724502781df1570074d98b967446647206a75412d8",
+      "geometryHash": "9b938cfad116b7302897c7e00a9cdccabcd472e08d927214929010abeaa2cada",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod2-livery.primitive.0",
-      "indexCount": 7857,
+      "indexCount": 7821,
       "indexed": true,
       "materialHash": "6f050f15154c44475596ad7b6fded133a2b7c3f7e4b49faa6ab0492e68638b40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 3909
+      "vertexCount": 3897
     },
     {
       "bounds": {
@@ -2796,7 +2796,7 @@
     }
   },
   "render": {
-    "bytes": 961868,
+    "bytes": 961148,
     "resources": [
       {
         "bytes": 10835,
@@ -2835,7 +2835,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "dbd9ab6918f54a04ad29ef201482d947bc71d512bd0b338c7a4db386fa6aafa6",
+    "sha256": "c591e4061cdd499d20a3720b7c89008b7d40ec5755f502ca7a7c6df6f97397b3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4324,7 +4324,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_frontier_v01.glb"
   },
-  "runtimeHash": "41abdc5f15ed252bb8845778783063e3d493f07d625648fc0c2519e25853d82f",
+  "runtimeHash": "2a45426e79c989f9dc0a5225cae8d07c17e6a32072b8625f6f41b9b867534ad1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

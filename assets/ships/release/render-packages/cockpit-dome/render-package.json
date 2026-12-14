@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fd102c99929774cd7ba2f5b2257e2587a3bed159292dffa58dcbf7b7ce934256",
+  "contentHash": "e6eb4659a9cacfe68df7a2b96b43316f9e56d339eefcf8c9c43526034e4d11ca",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -173,16 +173,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "51bc1f67b4d345888cebe3e29b2f189719ca68da4785f08efe4c3c2788e54004",
+      "geometryHash": "fa807c961f536b1377ebb728ee056e2074357a30c014c887db3bf2c64e8baeea",
       "id": "sf.render.cockpit-dome.node.dome-glass.primitive.0",
-      "indexCount": 3042,
+      "indexCount": 2352,
       "indexed": true,
       "materialHash": "f7682c2f78186e121fa994dd580e60ae8ee74ec328e045b521b05fbbdf2cf81f",
       "materialPipelineKey": "blend",
       "meshName": "Dome_Glass",
       "nodeId": "sf.render.cockpit-dome.node.dome-glass",
       "primitiveIndex": 0,
-      "vertexCount": 698
+      "vertexCount": 464
     },
     {
       "bounds": {
@@ -1472,8 +1472,8 @@
     }
   },
   "render": {
-    "bytes": 94132,
-    "sha256": "03a469b16ff52a86cde56856f28c7aa93358e5702c5515eff3c151225ff95289",
+    "bytes": 93740,
+    "sha256": "0838f35b478e7f58e6a012b338ff0f961c6ea8d53ea485ec61fe705d457b6647",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1800,7 +1800,7 @@
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_dome.glb"
   },
-  "runtimeHash": "292550cf197876e725d3141c7d8a05d85068c2c82421d02381b5ff4a5a248405",
+  "runtimeHash": "6a2f8102b562f83f010cb09ba4cc1600f31b05ef94ee68acfc277d252ddd6175",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

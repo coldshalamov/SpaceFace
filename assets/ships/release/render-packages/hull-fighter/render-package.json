@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7019042542aa18d1fea0682be56e788798041a0a2c634bb6418477515ceddc89",
+  "contentHash": "649978be73a6c8255679776a87e27ed2b9928aa8277d4014724a4826a99ed2ce",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2c676f49288a336557337d7887afedc457323790193806a7b286346cbe4911c1",
+      "geometryHash": "78cd175de55e052b1fe79c0c69030b58b20e7c018a8dc8ec852b9dd5941b1312",
       "id": "sf.render.hull-fighter.mesh.lod0-hull-fighter-main.primitive.0",
-      "indexCount": 6852,
+      "indexCount": 6804,
       "indexed": true,
       "materialHash": "433f9bc40b2b77309d839c7b25937b8f6a34ba15fe089dabc632a54fc7138de0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FIGHTER",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-hull-fighter-main",
       "primitiveIndex": 0,
-      "vertexCount": 5896
+      "vertexCount": 5872
     },
     {
       "bounds": {
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 968856,
+    "bytes": 968612,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,7 +1093,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "12568064c50f62cbbae393c522a64ba5637eccc80c87d0485ecaa574bcc2c162",
+    "sha256": "8685071dc4061922eed5e7ab876ea21038569925cb39b4df603ae0794a3466c8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_fighter.glb"
   },
-  "runtimeHash": "908f7b21599579a6f9b4d9bf01818e4968d914c93253e0757f1fcd6bd9143628",
+  "runtimeHash": "6ac59c2d3c1b547282d194b6926bd8f8ae745dda172aaaed5af1fbacfe408e62",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

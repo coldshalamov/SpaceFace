@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "528b3fe7cfa363d59deb42f499475da2c2ac35dc3066b1f2316ae779c1d37729",
+  "contentHash": "89cf98551675e945b557d57b38fd0827632053e63297473bef231d528b7637f3",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-rig-quiet.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -845,16 +845,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d8fd9b06b5c680e68721c38adee8129f24ff671c0362c0924b4371c30717f9df",
+      "geometryHash": "0d0c845c069ddf16ed2d854a08dd407e139621ecd3f62d60167ed25fb66b98e3",
       "id": "sf.render.ashline-rig-quiet.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 19293,
+      "indexCount": 19029,
       "indexed": true,
       "materialHash": "13e2f67141d045708ea246ddf3d98e1e52a583487458e6d72920395e350b6ecd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6819
+      "vertexCount": 6661
     },
     {
       "bounds": {
@@ -870,16 +870,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "151ff5e50c14b69787a029ce281fc409132d18e6bf8de1153305ba1e4b57e907",
+      "geometryHash": "03c4eb39fa515eb151cd7bb9e8c9ccb9778c8a767fde67292bf70cbb8e4f32db",
       "id": "sf.render.ashline-rig-quiet.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 1296,
+      "indexCount": 1152,
       "indexed": true,
       "materialHash": "43987f535f2689c44d546e8ff93c90ed573f387e8df2a7118a246b2209bdef59",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 443
+      "vertexCount": 389
     },
     {
       "bounds": {
@@ -895,16 +895,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6129d6521ace0c82f01279a8950a31b1b2fbfa06d35daa353c6842a056a957b5",
+      "geometryHash": "9b1ad14cb58d427a50385185941205b602c389caf7076720699253b2f08f2e4a",
       "id": "sf.render.ashline-rig-quiet.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 46230,
+      "indexCount": 46161,
       "indexed": true,
       "materialHash": "e7f2b40c391326e597dd34116b244bc57d44bb93ec460c64e76e79e2187bbad1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 14680
+      "vertexCount": 14649
     },
     {
       "bounds": {
@@ -1020,16 +1020,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d3cb96b66b2e12053728cb2bf3157afb498ae5c784c921124f6338dc6a3309d8",
+      "geometryHash": "dfa248632585cc54516fb68110a86219879c4cbddd3f5a3e012dbb768dca09ae",
       "id": "sf.render.ashline-rig-quiet.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 6729,
+      "indexCount": 6657,
       "indexed": true,
       "materialHash": "13e2f67141d045708ea246ddf3d98e1e52a583487458e6d72920395e350b6ecd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2384
+      "vertexCount": 2332
     },
     {
       "bounds": {
@@ -1045,16 +1045,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b5cc326337a4dc40f568e153ce3dc69373ed80ad9dbd161932d883b1dee0c149",
+      "geometryHash": "6587005529f9416130a660a421ada6f2d0f82be139650e98a1343682427321b7",
       "id": "sf.render.ashline-rig-quiet.node.lod1-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 570,
+      "indexCount": 522,
       "indexed": true,
       "materialHash": "43987f535f2689c44d546e8ff93c90ed573f387e8df2a7118a246b2209bdef59",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod1-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 336
+      "vertexCount": 309
     },
     {
       "bounds": {
@@ -1070,16 +1070,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "913d6e4d781a7bc9fb649205136453b95a7ea53c3d04aabc879ed00cd0cc53fb",
+      "geometryHash": "251dac49d0bc033f9650d6587553aab1da80ec0cbac8cf8b5ec48b042c87fcd9",
       "id": "sf.render.ashline-rig-quiet.node.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 18762,
+      "indexCount": 18735,
       "indexed": true,
       "materialHash": "e7f2b40c391326e597dd34116b244bc57d44bb93ec460c64e76e79e2187bbad1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6344
+      "vertexCount": 6322
     },
     {
       "bounds": {
@@ -1195,16 +1195,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9458d532f0a21e439e977fbc2cf958bcc02f49ca073b10ce8e29d6f1b357284d",
+      "geometryHash": "1455645d47d48ea57955f661af2c057a9490a3a95955e98c017843ba914059d6",
       "id": "sf.render.ashline-rig-quiet.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 3183,
+      "indexCount": 3111,
       "indexed": true,
       "materialHash": "13e2f67141d045708ea246ddf3d98e1e52a583487458e6d72920395e350b6ecd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1425
+      "vertexCount": 1373
     },
     {
       "bounds": {
@@ -1220,16 +1220,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7c6526f9f594866dbce2e9abdde071d09dfe91f6d21dcd0d8d039ace07c9edd4",
+      "geometryHash": "588947a8c2046bc9fc73faa786e09591d47ae73215cce341cea2dfa0d41e7cb5",
       "id": "sf.render.ashline-rig-quiet.node.lod2-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 486,
+      "indexCount": 438,
       "indexed": true,
       "materialHash": "43987f535f2689c44d546e8ff93c90ed573f387e8df2a7118a246b2209bdef59",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod2-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 271
+      "vertexCount": 246
     },
     {
       "bounds": {
@@ -1245,16 +1245,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bff38dad31c043d30ae59c705d74899e420233ffca1a6a49bb8db8f5c7720d2d",
+      "geometryHash": "20b090c06684063a14c0175d254540db7a2222276de6ff7ad1556ce1a84fc653",
       "id": "sf.render.ashline-rig-quiet.node.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 6798,
+      "indexCount": 6771,
       "indexed": true,
       "materialHash": "e7f2b40c391326e597dd34116b244bc57d44bb93ec460c64e76e79e2187bbad1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-rig-quiet.node.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2861
+      "vertexCount": 2839
     }
   ],
   "hlods": [],
@@ -3268,7 +3268,7 @@
     }
   },
   "render": {
-    "bytes": 622772,
+    "bytes": 617756,
     "resources": [
       {
         "bytes": 5381,
@@ -3307,7 +3307,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "1a599305f35ad18ed2c376fc91323f6c328c504f5493ded20e960f93c871694b",
+    "sha256": "a42bfbe2d11a6592ca69f8a9a690d8e18496eb66342268a6155efa54fe1aba0e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5260,7 +5260,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_rig_quiet.glb"
   },
-  "runtimeHash": "de18f41d44471ed2348d16070ee1304cb5939ec579f9725431331154ab6910fd",
+  "runtimeHash": "ed2b5f926ae888b9d0f43a0118aec783f3b29017046f5532b89ce7300954d067",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

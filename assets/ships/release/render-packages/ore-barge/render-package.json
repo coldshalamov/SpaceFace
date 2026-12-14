@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b69647dd4a18bf13c6bedcd5ba5375c3b4a7bde5f42276da54946a73433e3b88",
+  "contentHash": "b873c48c1297f1287dfbf9ddab8268a99aa3d44acd9e7e57681174c8984b31c0",
   "dynamicGroups": [
     {
       "id": "sf.render.ore-barge.node.lod0-hook-drive-core.dynamic",
@@ -653,16 +653,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "12875167151bd4f5676ba5c5fae025c0eeba0ebd5213992517a2878af154f61a",
+      "geometryHash": "9fc9b761a817a740275ed6f24894a7b3c5f8d659085744e65923792dc6ff06ea",
       "id": "sf.render.ore-barge.node.lod0-armor.primitive.0",
-      "indexCount": 13104,
+      "indexCount": 11940,
       "indexed": true,
       "materialHash": "3d2e96bd18f8bba6cb6cdb619574ecd76bf38bbd885f24122eec1ee2aa7d187e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.ore-barge.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3712
+      "vertexCount": 3548
     },
     {
       "bounds": {
@@ -728,9 +728,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd1bc2d1e8914accc66e67306bc3544c9668e5c4fa04b79d1f94ce7ec18b2ae8",
+      "geometryHash": "cd0eb390254792826e2c5fc955820223361eb775364cfebabdba9599322292f9",
       "id": "sf.render.ore-barge.node.lod0-canopy.primitive.0",
-      "indexCount": 2760,
+      "indexCount": 2748,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
@@ -878,16 +878,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6666144787508d3db8a8818e03e2d0d39b102ef4a51fd2d406ccce4adc596ce1",
+      "geometryHash": "355c2a422fbf582c493274c721dfbbc145da91e436751da2d3a2bf0443564ae8",
       "id": "sf.render.ore-barge.node.lod0-hull.primitive.0",
-      "indexCount": 22254,
+      "indexCount": 20118,
       "indexed": true,
       "materialHash": "0f6b54826e3f4efb7a7bd61d09382ee048b35481f56fa6540416af5d3119f435",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.ore-barge.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6549
+      "vertexCount": 5845
     },
     {
       "bounds": {
@@ -903,16 +903,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bf6d3bc264171d3ef60f17bd6d30f775390ef1cb3a3e41c90916882f2ad2d309",
+      "geometryHash": "4d2a6d8794c31d8fa4eb290123fbad83ee6519adc90c3de1080f73e0696caf4e",
       "id": "sf.render.ore-barge.node.lod0-lights-cyan-rust.primitive.0",
-      "indexCount": 4182,
+      "indexCount": 4032,
       "indexed": true,
       "materialHash": "799b05dd6e45a6e8b6507d329581fe696596c104e5cc6bade4aeedf920ca73c8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan_rust",
       "nodeId": "sf.render.ore-barge.node.lod0-lights-cyan-rust",
       "primitiveIndex": 0,
-      "vertexCount": 1329
+      "vertexCount": 1322
     },
     {
       "bounds": {
@@ -978,16 +978,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "23b45d470eaa3287c7fd1d59470dea201823435ed7a7667078a2085c3fc97db3",
+      "geometryHash": "b960a78b32ce94b91876dd581af14caaa49d975b1e60229f398d1a0aaa6c0144",
       "id": "sf.render.ore-barge.node.lod0-livery.primitive.0",
-      "indexCount": 7551,
+      "indexCount": 7284,
       "indexed": true,
       "materialHash": "346e630e7b6956f0a5e4452f64e00b9ec9da1bf656606d53a99b91699da6ab25",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.ore-barge.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 2261
+      "vertexCount": 2179
     },
     {
       "bounds": {
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6b86048b60db33337de42f28d20fcc6d70087ebd9b9327421ce806ab31d1568f",
+      "geometryHash": "a75e5f61e09715ba57e1c92901cd41f15e2b0dc9c1a4e68795135927ec5e1c6f",
       "id": "sf.render.ore-barge.node.lod0-mechanical.primitive.0",
-      "indexCount": 16245,
+      "indexCount": 16101,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.ore-barge.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 5168
+      "vertexCount": 5136
     },
     {
       "bounds": {
@@ -1053,16 +1053,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "feeb31761063d2149a0dcd8528b66ade4ecf5fc53db5bf8b51329e196578f596",
+      "geometryHash": "671c89139842c2a5e8943218bc589a534407fc4de58ac006fa48197016fe2c86",
       "id": "sf.render.ore-barge.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 12918,
+      "indexCount": 10026,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.ore-barge.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 5063
+      "vertexCount": 4017
     },
     {
       "bounds": {
@@ -1203,16 +1203,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a9f55f370f2f479e2af7e16ee1bba261697aa94f036cd4d3897ba570dffd4ec9",
+      "geometryHash": "fecd942451be40cabf14f34be262f76c7cdfad9a0d0e846b976ecc7fd9dc8446",
       "id": "sf.render.ore-barge.node.lod0-warning.primitive.0",
-      "indexCount": 26868,
+      "indexCount": 20130,
       "indexed": true,
       "materialHash": "9d5c40355ac60b834a23854f6a3c19409ff0e157abf9417d474277e58eb329e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.ore-barge.node.lod0-warning",
       "primitiveIndex": 0,
-      "vertexCount": 8760
+      "vertexCount": 7685
     },
     {
       "bounds": {
@@ -1453,16 +1453,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7fa26d34766a2ff16f768ffe0a04bffd0b751671d64f6ac97f77a90727b5a60e",
+      "geometryHash": "6a2ff99d8cf50ece1732e38030b678036817916312d4b18d5e612d0aba37a7e2",
       "id": "sf.render.ore-barge.node.lod1-hull.primitive.0",
-      "indexCount": 9408,
+      "indexCount": 9399,
       "indexed": true,
       "materialHash": "0f6b54826e3f4efb7a7bd61d09382ee048b35481f56fa6540416af5d3119f435",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.ore-barge.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2777
+      "vertexCount": 2770
     },
     {
       "bounds": {
@@ -1628,16 +1628,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd5133723747a0bfd30cd91cacb05018f03560634b3d995c0594c441f2da9cb6",
+      "geometryHash": "562d3417f3b9c9bf77decb8ff69d32eac8c06fe8479a764cfa9b1327f7cb1851",
       "id": "sf.render.ore-barge.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 5562,
+      "indexCount": 5556,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.ore-barge.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2500
+      "vertexCount": 2499
     },
     {
       "bounds": {
@@ -1778,16 +1778,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b43f73c0a3ec21ba81d3ea8353fe25e0744cbf134c8a6c62eee71a44f7572aee",
+      "geometryHash": "75f8adc305d9024b04cde659e3846fee4faa1c72462f00885f7dde0fe51b0563",
       "id": "sf.render.ore-barge.node.lod1-warning.primitive.0",
-      "indexCount": 5151,
+      "indexCount": 5106,
       "indexed": true,
       "materialHash": "9d5c40355ac60b834a23854f6a3c19409ff0e157abf9417d474277e58eb329e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.ore-barge.node.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 2538
+      "vertexCount": 2520
     },
     {
       "bounds": {
@@ -6768,7 +6768,7 @@
     }
   },
   "render": {
-    "bytes": 1047976,
+    "bytes": 1009040,
     "resources": [
       {
         "bytes": 5381,
@@ -6807,7 +6807,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "de6a1212b616db3ad6a713a7eec20b7f4fe8f3853ef78bcd4f731756f7ca0fc1",
+    "sha256": "c8205c0f33d2d3014897bc24c457382d071cc9ada859d3a48f977efab16c95b0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -10245,7 +10245,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ore_barge.glb"
   },
-  "runtimeHash": "5892fc40c9f5e3fdf6aaa96b45d2ce327ea6f8a14dedc1754cc8226695fd1ca0",
+  "runtimeHash": "a6ca5cdeb345e3b7d310013b27add2168759769a0efc9ac8a68b75379ca71ce4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

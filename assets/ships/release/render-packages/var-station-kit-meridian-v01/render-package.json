@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1a9aca7323e38c8a4762cc0491b12b71a6ff97ad06ab60177f7376aafbff0ecd",
+  "contentHash": "d94a894a836c3522428cc3b5a71b5bc3d1c3938f840402c6ac9b2cb29ddda584",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1051,16 +1051,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7b1094a6cc8efc614ebaf610b2a2cb8e909b069ff0847e6a0e592e54a6b9bb6f",
+      "geometryHash": "b085a6bf963cf37e60c4a8f5da5d45bcef4398a74365a6747f22515facff92b8",
       "id": "sf.render.var-station-kit-meridian-v01.mesh.lod2-mechanicaldark.primitive.0",
-      "indexCount": 7731,
+      "indexCount": 7695,
       "indexed": true,
       "materialHash": "288f174f6094cb66eda3ac9f56dabc6fa40506b4a141a699675f436601a88878",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-meridian-v01.mesh.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3811
+      "vertexCount": 3799
     }
   ],
   "hlods": [],
@@ -2288,7 +2288,7 @@
     }
   },
   "render": {
-    "bytes": 916780,
+    "bytes": 916636,
     "resources": [
       {
         "bytes": 10835,
@@ -2327,7 +2327,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "da7fb297c1a494d21f0918f9b9119ac576869db523baa1efbb6502f4a6400b0e",
+    "sha256": "5e1c980ded9c07cbc957e33d95b20269612f823172d6184878c68cf32f680481",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3624,7 +3624,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_meridian_v01.glb"
   },
-  "runtimeHash": "d732bb3968a042d192f8cfe0b85973628e7c45eae43a82ce16e2eddeded23686",
+  "runtimeHash": "e329a7f60258e64ec9da6691b8ee91f65f2e7104a3016d8324b90e8128f3f24b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

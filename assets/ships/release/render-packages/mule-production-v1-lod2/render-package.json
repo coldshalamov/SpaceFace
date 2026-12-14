@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "499aa31c9b70a546d68806e1db2ceb1f2ed3eacec18acbfe7f604a749de2fc82",
+  "contentHash": "2fbb5225867c4fd65abf8ca4e5f511da4756baca1869df1aeb18aa27857f2f51",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
@@ -643,16 +643,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "af8ab37a69a08aa55080a3fa343a89f52b9a596c632858701125ffc7d27e66f0",
+      "geometryHash": "cc4fbda80b6fb8d0c0abaf24e9715ab7a4d749ed6c4dbcb40ce238e9005e1be7",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 1881,
+      "indexCount": 1803,
       "indexed": true,
       "materialHash": "cd33f261b3299189b508fd96ac6363e52774e7f21dd0d921f1b80f5dfa57a4a6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor.002",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1101
+      "vertexCount": 1051
     },
     {
       "bounds": {
@@ -2796,7 +2796,7 @@
     }
   },
   "render": {
-    "bytes": 138936,
+    "bytes": 138280,
     "resources": [
       {
         "bytes": 5381,
@@ -2835,7 +2835,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "997035437f1d0a332b7226bd033de19b87b7f89c4f845c7056cd779b3e91fc1f",
+    "sha256": "ec80cd4e56d148821f806edb7f0294c47a4f51c3209abb83c2410fa1581b0675",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4394,7 +4394,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb"
   },
-  "runtimeHash": "6530c316d9142200ad570b083806aadbafa089d60ffbbe3809f7e5862804dd77",
+  "runtimeHash": "dc9b5bc2ad8ec23fb33121a960d24bee9de8b8ca054ed563d617d7e172a66394",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

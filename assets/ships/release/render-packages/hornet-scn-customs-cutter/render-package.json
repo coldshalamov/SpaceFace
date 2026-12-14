@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9315a9f1a7009f8c277aa979fbd84b83b270d1a78893ccdaa0f37b0bfa3cd704",
+  "contentHash": "4223ba4e3f9b25f0bbb8a63252670132d111a82d3a285561befda893977f5afd",
   "dynamicGroups": [
     {
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-drive-core.dynamic",
@@ -986,16 +986,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8198d7ea40f78fc620a7ff34816e3fecf83ea40a1e42593d54bce96f6666b82e",
+      "geometryHash": "c29aa550580496f4fe7e90395a359763110a33b5c01633f99dc8a02cb0aaefc8",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-hull.primitive.0",
-      "indexCount": 20331,
+      "indexCount": 20040,
       "indexed": true,
       "materialHash": "20b36f364da9ef75d381e3163847c566f668cad311c0be502a7aa150997ee422",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5946
+      "vertexCount": 5877
     },
     {
       "bounds": {
@@ -1011,16 +1011,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6f724840c05502e96ceb5afdb9680f58b9ae3eedd8c7f6aaa5c98a3765b64467",
+      "geometryHash": "b79cf4cdc0fdd1ee34c61dc508811b08006441650b85bd8e1ea453ccd09235d3",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-lights-cyan-jacket.primitive.0",
-      "indexCount": 2544,
+      "indexCount": 2403,
       "indexed": true,
       "materialHash": "10aca5c8aa82190686321c6eab686bb5aa44ed0bd0d9a23d54ae253fc7f0cc1f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan_jacket",
       "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-lights-cyan-jacket",
       "primitiveIndex": 0,
-      "vertexCount": 887
+      "vertexCount": 832
     },
     {
       "bounds": {
@@ -1036,16 +1036,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d3d8a7a9158b3a30b293e1df8d433cddcffa2c9a2e53ab856d505ac6ea553e00",
+      "geometryHash": "9ed5f31812ceb6ba704beadb859139e82b5bf1e8ceee9da61e3dc2353ae8a12e",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-mechanical.primitive.0",
-      "indexCount": 22236,
+      "indexCount": 22203,
       "indexed": true,
       "materialHash": "fe1bbaac08d7b76d9aeea245a0c426bf95323bfdac57fc2b5abaab6e788fb2a5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 8998
+      "vertexCount": 8989
     },
     {
       "bounds": {
@@ -1261,16 +1261,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8c50717a7018491c37129c89970e5b5c13df4dea223bbf690fdab14496a13f0a",
+      "geometryHash": "f8fc87cfce11258ecfb62658618413c0b433b3214cf9bfe1e8119bf2a8a2591b",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod1-hull.primitive.0",
-      "indexCount": 6933,
+      "indexCount": 6816,
       "indexed": true,
       "materialHash": "20b36f364da9ef75d381e3163847c566f668cad311c0be502a7aa150997ee422",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2137
+      "vertexCount": 2102
     },
     {
       "bounds": {
@@ -1511,16 +1511,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b27b14643ecaac50bb1fca191e2101651ed3e97b5e685ac44ccd3c13e4267a27",
+      "geometryHash": "0a8a85706f58ee44180287c210b7c7de3abb685799b1bd514f2cfccbc67ad49c",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod2-hull.primitive.0",
-      "indexCount": 2742,
+      "indexCount": 2625,
       "indexed": true,
       "materialHash": "20b36f364da9ef75d381e3163847c566f668cad311c0be502a7aa150997ee422",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1389
+      "vertexCount": 1373
     },
     {
       "bounds": {
@@ -4298,7 +4298,7 @@
     }
   },
   "render": {
-    "bytes": 447664,
+    "bytes": 445492,
     "resources": [
       {
         "bytes": 5381,
@@ -4337,7 +4337,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "dec0b7b452fcb67fea3dd947e322f854ec4334b54bf371922d6c05db618abf1f",
+    "sha256": "c2f22cca1ef34d21ff73f5454f9f0b85867957832842bfdf2d681d9e272772c0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7261,7 +7261,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/hornet_scn_customs_cutter.glb"
   },
-  "runtimeHash": "2683159c3d422901a6f63241bb34816237fb5b6f307c6df496bda1febb82c440",
+  "runtimeHash": "c0f134834296b16f3320507a03fdda47aceb0dc224d3be67524a37e313ad64f6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

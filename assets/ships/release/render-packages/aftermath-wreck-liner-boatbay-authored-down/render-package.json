@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "edc7ae3fcc9f6a2a0eb0c226779c80c2958e1a10432dcffcadb1776396f2dcfc",
+  "contentHash": "a0ccdea4dc154b7829dc5c1ff52659e83ee63010f355bf8e84b4accebefb184c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -166,16 +166,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63b6ff1ed275acdbdacccf0b9628bda23f1309c1328c1325be3418b729f0f29a",
+      "geometryHash": "cda4a12971810f13ea95ddade7bed99be183eda560b167ef7ccf2bb44d27ca7a",
       "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-material-hull.primitive.0",
-      "indexCount": 29652,
+      "indexCount": 29634,
       "indexed": true,
       "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_wreck_liner_boatbay_Material_Hull_mesh",
       "nodeId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-material-hull",
       "primitiveIndex": 0,
-      "vertexCount": 8990
+      "vertexCount": 8980
     },
     {
       "bounds": {
@@ -1677,7 +1677,7 @@
     }
   },
   "render": {
-    "bytes": 558360,
+    "bytes": 558308,
     "resources": [
       {
         "bytes": 77276,
@@ -1716,7 +1716,7 @@
         "uri": "../_shared/images/b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8.ktx2"
       }
     ],
-    "sha256": "a6c5a717e89795baf2725c9f45b0351e4878c514716b15e7784dcfe01b565409",
+    "sha256": "48adeb3f3b87fceb20d95e55b1814e79ee1bcee15220957711222ecfe3127476",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2284,7 +2284,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay_authored_down.glb"
   },
-  "runtimeHash": "c88d56ba4a7fb05e2ee9e9abbae4c2739562ffdf453c29e237435e762e8d4096",
+  "runtimeHash": "0b08017d1137f944e7aa6ca756915d83a92bf20d6a3ec9bb4df6dd00885e50b7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

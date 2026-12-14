@@ -207,7 +207,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2d4645097117cf9a58b74010f1a632005794f4df5c991e12ed0dbd5d9ea6a161",
+  "contentHash": "bf4d06a8da354835fa33ed157e57416cfa034db51b172b148a0dd72d642402db",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-mara.node.lod0-motion-towline-jaw-port-hull.dynamic",
@@ -345,16 +345,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "40611af8582c6f78b7560fb9c7b87e9715d8179035da81fc0d4b5d31ae937b00",
+      "geometryHash": "a57a4285a72c76bd3df7403aa8da3f3e0be328859c6fcf9e403d32c5a1474637",
       "id": "sf.render.towline-mara.node.lod0-hull.primitive.0",
-      "indexCount": 5664,
+      "indexCount": 5652,
       "indexed": true,
       "materialHash": "558a01c9993d2106647025dbde445975433a3f5ee05eb906d3660adee98e3942",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.towline-mara.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1687
+      "vertexCount": 1686
     },
     {
       "bounds": {
@@ -1343,7 +1343,7 @@
     }
   },
   "render": {
-    "bytes": 101268,
+    "bytes": 101256,
     "resources": [
       {
         "bytes": 5381,
@@ -1382,7 +1382,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "0960e23bd64871eeabbc75be4beb29fdffa119251e8c1893516f6757f7331823",
+    "sha256": "b40cacf3c757bc24885269a9d39ed6c75005071bea92164753ad70564d2eda1a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2087,7 +2087,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_mara.glb"
   },
-  "runtimeHash": "3e860bf7c58b6f360eb20b8115991f0838ccdb927c896e23f15836bd81dda8c7",
+  "runtimeHash": "f852d528161f1d69b88773604cb2d11ce767fe53aeefd4b18e2215be6102d9f2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "477a830087b793bff06d33a2618deace6b9654c7c9818426851ee904d6927fcb",
+  "contentHash": "5675982502c0ce300d0cecceacb52df0b3456391b1b825c91a413a7eab3b9917",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -54,16 +54,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f8fd055428e9d58805db665a2f3590306f14184392467574e83eb0727a7809b8",
+      "geometryHash": "189c3300d89d3dfaf32d230e40facc3b262ffedc875c2fe0ca33b9f611d86125",
       "id": "sf.render.ash-pin.node.lod0-armor.primitive.0",
-      "indexCount": 888,
+      "indexCount": 816,
       "indexed": true,
       "materialHash": "3b3edb79cb3288aebdd9de9339e5bd29b81d28c0c722c356a1f93c962eb496c5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.ash-pin.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 282
+      "vertexCount": 257
     },
     {
       "bounds": {
@@ -1914,7 +1914,7 @@
     }
   },
   "render": {
-    "bytes": 152980,
+    "bytes": 152656,
     "resources": [
       {
         "bytes": 5378,
@@ -1953,7 +1953,7 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "3024e386c075721c04eef677e1faa0dfadb33a5453a025e8892f22b11f41a16f",
+    "sha256": "369e53323fbf0f584ac9e06e5bf2f2bbef85d3cf8bffe92c6fd7a70fb8d07f48",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2676,7 +2676,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ash_pin.glb"
   },
-  "runtimeHash": "3b1f2c6ee399445cfa2fcd2df7fe1b2fc3845ae5e08cfb1aef6bac720b10a9ec",
+  "runtimeHash": "c6aa556f588adb410800a87e0016cb446fde7d146ab6aaa78b51a8134fd4f606",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

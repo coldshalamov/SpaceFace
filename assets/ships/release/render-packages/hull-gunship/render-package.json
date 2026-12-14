@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0b37572aa4efc68b9eae68c46c41ec34fbeac6b65331938fefd2558aa4018915",
+  "contentHash": "a26b5bc2d3382173bab4285c97e2e4a4f0d8afa2aae8074f88573a4ae3f7d279",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "12c60281776546cee2fab2d6bca3835b21ad63e23d7a32906c9bb365f3d3b7d0",
+      "geometryHash": "45c72f90c3e1e83c2549c84a057342e89bcd67faea71994a595366f81b12ca33",
       "id": "sf.render.hull-gunship.mesh.lod0-hull-gunship-main.primitive.0",
-      "indexCount": 7104,
+      "indexCount": 6888,
       "indexed": true,
       "materialHash": "2e1d6697045ad70bb2aa9399df738cbb9c3c5b98b962cba73aeb49fa6a8d0f27",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_GUNSHIP",
       "nodeId": "sf.render.hull-gunship.mesh.lod0-hull-gunship-main",
       "primitiveIndex": 0,
-      "vertexCount": 6056
+      "vertexCount": 5956
     },
     {
       "bounds": {
@@ -341,16 +341,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c0f9c4caaed60fb1c774bd7072887451544254105c5d62a14db47616c80daebb",
+      "geometryHash": "75bfc03fb73dcf9979f05679c04239a585c44ae751638d3b031ee267cd9ad545",
       "id": "sf.render.hull-gunship.mesh.lod1-hull-gunship-silhouette.primitive.0",
-      "indexCount": 3879,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "2e1d6697045ad70bb2aa9399df738cbb9c3c5b98b962cba73aeb49fa6a8d0f27",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_GUNSHIP.001",
       "nodeId": "sf.render.hull-gunship.mesh.lod1-hull-gunship-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 3035
+      "vertexCount": 3011
     },
     {
       "bounds": {
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 1083456,
+    "bytes": 1082256,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,7 +1093,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "4db74b616a9339b7d1510479dc91928d9fdd857068b88c2173233e343291ac76",
+    "sha256": "492fc569f05a8ff0196e08d8f9736637b97f647eba6168c846871508b66a132d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_gunship.glb"
   },
-  "runtimeHash": "3532e9d5ad8d2ef06d199a1cad20704326d86f4c415280f983a38ec86a8698f0",
+  "runtimeHash": "649f2861a6b0fdc1e4a7ac56bd048bcf5a28e49f725ed7461dc79bd460ac1546",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

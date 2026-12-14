@@ -45,18 +45,21 @@ export function gravityLensMaterial() {
     fragmentShader: `uniform float uClock; uniform float uCharge; uniform float uStrength; varying vec2 vP;
       void main() {
         float r = length(vP);
-        if (r >= 1.0) discard;
+        if (r <= 0.10 || r >= 1.0) discard;
         float ang = atan(vP.y, vP.x);
         float falloff = pow(1.0 - r, 3.1);
-        float smear = 0.5 + 0.5 * sin(ang * 7.0 + log(max(r, 0.03)) * 8.0 - uClock * (0.6 + uCharge * 0.9));
-        float fine = 0.5 + 0.5 * sin(ang * 19.0 - log(max(r, 0.03)) * 15.0 - uClock * 1.7);
+        float spiral = log(r);
+        float smear = 0.5 + 0.5 * sin(ang * 7.0 + spiral * 8.0 - uClock * (0.6 + uCharge * 0.9));
+        float fine = 0.5 + 0.5 * sin(ang * 19.0 - spiral * 15.0 - uClock * 1.7);
         float streak = mix(0.62, 1.0, mix(smear, fine, 0.3));
         float core = smoothstep(0.10, 0.22, r);
         vec3 cold = vec3(0.30, 0.66, 1.0);
         vec3 white = vec3(0.82, 0.92, 1.0);
         vec3 col = mix(cold, white, uCharge * 0.45 + (1.0 - r) * 0.2);
         float a = falloff * streak * core * uStrength;
-        gl_FragColor = vec4(col * a, a);
+        // AdditiveBlending already weights RGB by source alpha. Keep the faint
+        // outer spiral visible without blowing out the charged centre.
+        gl_FragColor = vec4(col * 0.28, a);
         #include <colorspace_fragment>
       }`,
     uniforms: { uClock: { value: 0 }, uCharge: { value: 0 }, uStrength: { value: 0.3 } },

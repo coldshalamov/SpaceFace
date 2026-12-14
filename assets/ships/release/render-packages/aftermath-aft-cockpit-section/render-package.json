@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7bd1bd99d164ecd9d46531c58508718522cdd7c8800e08db274734943bab5062",
+  "contentHash": "7c6e283671e9574f3b30983a03be47d767bb359c71aaa59aa609a905dda45d80",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -191,16 +191,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "66ecb649bab5dc148a4692ee981521653fa0a45860293a14c58926b717e83e34",
+      "geometryHash": "de2e47c175ad07f2f5a4f4ce8333f3176ac8a49437c3bcdefa06212aca3b99a3",
       "id": "sf.render.aftermath-aft-cockpit-section.node.beacon.primitive.3",
-      "indexCount": 2760,
+      "indexCount": 2730,
       "indexed": true,
       "materialHash": "4e85f4b12211dce9496ca638d96cd779448e7cedac9aab38dd65da2871c14a4d",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-cockpit-section.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-cockpit-section.node.beacon",
       "primitiveIndex": 3,
-      "vertexCount": 813
+      "vertexCount": 809
     },
     {
       "bounds": {
@@ -2082,7 +2082,7 @@
     }
   },
   "render": {
-    "bytes": 93044,
+    "bytes": 93032,
     "resources": [
       {
         "bytes": 29332,
@@ -2121,7 +2121,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "c3c45c6a2f2be7c964c6c878ee6c3c2d83ce85a2193b3427bb28934602d994ec",
+    "sha256": "bda26700deb6988080e42b967b737822a76f1fb5755c6d1e073cbb5318c1e9b9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2532,7 +2532,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb"
   },
-  "runtimeHash": "dc35b9e0b74c70dc31d2a7e93633358b880c7b0061d38a87e8633a7cf7f3d33e",
+  "runtimeHash": "a895af07fb87d6330a2e512b9c62856e43e00b0b953c8ad57921add91c5f3fd0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

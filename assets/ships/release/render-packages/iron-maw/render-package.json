@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "94d2240f3c7370e424f6182dd818568bb29a7cc1125a5ba325f5252b08a0435f",
+  "contentHash": "9f040151f0224f496a3047d2f4d4a389f0336e22f0668827ee5feff25697e047",
   "dynamicGroups": [
     {
       "id": "sf.render.iron-maw.node.lod0-hook-drive-core.dynamic",
@@ -1241,16 +1241,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a695f9fc799f1056b5009912323851cdd1b4866d19672fec2b542c8e379f533d",
+      "geometryHash": "8642c0b857b316b5c5bd03309bb5aca00e953248446f6979138de4ba963a4eee",
       "id": "sf.render.iron-maw.node.lod0-mechanical.primitive.0",
-      "indexCount": 8478,
+      "indexCount": 8415,
       "indexed": true,
       "materialHash": "1a9f8acd640535af9b2a6011ada57b469f6db675d2a3bd4bbf591362af507835",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.iron-maw.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2872
+      "vertexCount": 2867
     },
     {
       "bounds": {
@@ -1266,16 +1266,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "08726289683a20f630ebf0519cbcb0cde8c06450135f97099a10d0af6edc1fe5",
+      "geometryHash": "b93ae5f89c0760eb51188dd6d8c1d6dcebca7fd2f405e6da8bf4d09967bbc815",
       "id": "sf.render.iron-maw.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 18318,
+      "indexCount": 18306,
       "indexed": true,
       "materialHash": "cafdc36e6ddb1df0aae5bab512e665df69c1c28013c6cca89b660af8d54dc1b3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.iron-maw.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 5925
+      "vertexCount": 5924
     },
     {
       "bounds": {
@@ -1341,16 +1341,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b1c6cea1c8a7e182d9d6c854e161ec1b9d85db1ce9786560daf849252d2aa655",
+      "geometryHash": "c331990dc6b42a485cf490f3e9f5ec5f74b84a6b383c9977d1795d4b7fdc252c",
       "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-hull.primitive.0",
-      "indexCount": 1992,
+      "indexCount": 1986,
       "indexed": true,
       "materialHash": "3c14b0e511b4f449f0efbbb4f530fd1bd1c943090396a913d95a65141beba712",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_MANDIBLE_L_Hull",
       "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-hull",
       "primitiveIndex": 0,
-      "vertexCount": 624
+      "vertexCount": 621
     },
     {
       "bounds": {
@@ -1466,16 +1466,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3006fdc6f8bab2db57cdd856f9bff0b2c4964d374edee9c7de410850d9e84e62",
+      "geometryHash": "dba70394857e4f057f0a7112926a231736e32094c35d65e60353833bc7b4258a",
       "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-hull.primitive.0",
-      "indexCount": 1992,
+      "indexCount": 1986,
       "indexed": true,
       "materialHash": "3c14b0e511b4f449f0efbbb4f530fd1bd1c943090396a913d95a65141beba712",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_MANDIBLE_R_Hull",
       "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-hull",
       "primitiveIndex": 0,
-      "vertexCount": 624
+      "vertexCount": 621
     },
     {
       "bounds": {
@@ -7104,13 +7104,13 @@
       "uri": "iron_maw.glb"
     },
     "sourceManifest": {
-      "bytes": 510354,
-      "sha256": "aa8a1cc3a1107aa6012cb51b974242745f5a96310e6867d43ec3c07963346e6c",
+      "bytes": 517810,
+      "sha256": "015c1b38e586ac3ff2aca134eb0c1df2e4a32cbd3bbe9d2249f80d099167193b",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 605748,
+    "bytes": 605656,
     "resources": [
       {
         "bytes": 5381,
@@ -7149,7 +7149,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "67d22dde0896002dbc9bc8e0dfea2367a5ab63360558db60438595bb521c8d5a",
+    "sha256": "a36682e3c0331eef0a2d6f8c69c9c9b08f48b07e16fadb36b53871dfd0414d06",
     "uri": "render.glb"
   },
   "runtime": {
@@ -11769,7 +11769,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/iron_maw.glb"
   },
-  "runtimeHash": "9476f822935da3bbd7c4b01e5bbd05d9fa46af0c683ea36c207a46612617f53d",
+  "runtimeHash": "20a78fc207e4c7d18dc097418fe06cb7afb4b6b80742b550fed73bbe1fdbae23",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

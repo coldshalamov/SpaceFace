@@ -473,7 +473,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fd2ed2f410e5e07a58f83f15ceb41afc7cf1746a8f0a06308247c5504a1bdbaf",
+  "contentHash": "9fe85e551d3a41bea404b041da61d106639c767946dbada0ac029160211a2f61",
   "dynamicGroups": [
     {
       "id": "sf.render.charon-colony-service-barge.mesh.lod0-hook-nav-port.dynamic",
@@ -571,16 +571,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8f246833c3a944b3c41c5679e8585ed3264b6f259fbffee35a6df85acd147a62",
+      "geometryHash": "8878a0a9638c8ca6b9f75042f411dc7b00410f06d73cde38e2c48061a8b910b8",
       "id": "sf.render.charon-colony-service-barge.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 648,
+      "indexCount": 630,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.charon-colony-service-barge.mesh.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 248
+      "vertexCount": 246
     },
     {
       "bounds": {
@@ -821,16 +821,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f244d8a17de5a19f654590064c7e8058ac322704b2e893a8da17667f30cc710b",
+      "geometryHash": "632dbf94d53b73970c8152870fb0e9eec1caa385b928e43f23b2ca0bc3ae601d",
       "id": "sf.render.charon-colony-service-barge.mesh.lod0-warning.primitive.0",
-      "indexCount": 924,
+      "indexCount": 876,
       "indexed": true,
       "materialHash": "ab17b13dc8559ae23c6f811ce161feb70cde245b1a0b56a5276df68c3fcd4508",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.charon-colony-service-barge.mesh.lod0-warning",
       "primitiveIndex": 0,
-      "vertexCount": 412
+      "vertexCount": 408
     },
     {
       "bounds": {
@@ -3521,7 +3521,7 @@
     }
   },
   "render": {
-    "bytes": 389964,
+    "bytes": 389904,
     "resources": [
       {
         "bytes": 18369,
@@ -3578,7 +3578,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "39f2781de9a362cf833dcec11bf511d91aeee653ed4180e1525f09b75bf027d3",
+    "sha256": "e2159862452f7152c4802309266c93a7c2d27e886dc2a221f12730e16521a75b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5409,7 +5409,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_charon_colony_service_barge.glb"
   },
-  "runtimeHash": "76b51d2fa3d91935c81c37ac83b99afb53824041dbbc956c88b5ae4938c0c37c",
+  "runtimeHash": "0c50669d191e9716f098548fe524d5249446660c5d1d155b11df434ec5aa530f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

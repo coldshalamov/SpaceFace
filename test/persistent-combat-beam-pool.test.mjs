@@ -36,6 +36,8 @@ test('persistent combat beams update in place with a bounded two-draw pool', () 
   assert.equal(pool.geometry.name, 'sf-combat-beam-core-batch',
     'beam pool must use a directly authored XZ quad batch');
   assert.equal(pool.coreMaterial.side, THREE.DoubleSide);
+  assert.ok(pool.group.children.every(mesh => mesh.material.forceSinglePass),
+    'each flat layer must submit once even when transparent and double-sided');
   assert.equal(pool.coreMaterial.blending, THREE.NormalBlending,
     'sustained beam must retain a stable non-bloom core over black space');
   assert.equal(pool.coreMaterial.transparent, true,

@@ -243,7 +243,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "de36db24e9d54d6df183d36abd1c9a1ef5c4322e0d09042cb607cb0188a15865",
+  "contentHash": "15e800b6be4ee0c6d7485b239fe486442747990a593e61966cab3d7e8204cf9d",
   "dynamicGroups": [
     {
       "id": "sf.render.jump-ring.node.lod0-hook-nav-port.dynamic",
@@ -341,9 +341,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0f5e1306a4600b12103212255971e81ff7e528c6afa2ec818768ea652e50826a",
+      "geometryHash": "a1211693ed8739fdd975f84cdf5491cd7a0bfecf6c92503203fe23014ab22efb",
       "id": "sf.render.jump-ring.node.lod0-beacon-amber.primitive.0",
-      "indexCount": 1332,
+      "indexCount": 1278,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
@@ -516,16 +516,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0666b43494314b64e34648aeef8baf5f753c1924a7ffbeaa23a637db12600303",
+      "geometryHash": "9cd0dc8cce3feed79e84cc4e0b7ecd913c3d4f6fa7bc8da56770a51da870c148",
       "id": "sf.render.jump-ring.node.lod0-livery.primitive.0",
-      "indexCount": 4344,
+      "indexCount": 4062,
       "indexed": true,
       "materialHash": "bb4050fda9d8e930da494c9752695f8cdbd00249104cf85668de02612ae6d4fb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.jump-ring.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1783
+      "vertexCount": 1572
     },
     {
       "bounds": {
@@ -541,16 +541,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "10b3842bcca95b1f4f1145dab418d0d16e137e5de525967972b8817f672a4c7f",
+      "geometryHash": "f962ce1c2ffad3897f424ba7c485cb9cf8dbb588d13779d82a72d1435164c473",
       "id": "sf.render.jump-ring.node.lod0-mechanical.primitive.0",
-      "indexCount": 13656,
+      "indexCount": 13614,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.jump-ring.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 4395
+      "vertexCount": 4393
     },
     {
       "bounds": {
@@ -1416,16 +1416,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "269bb5fd5094a534687a29686819fc87d5e46b61c7ac168057e3570b399f6b0f",
+      "geometryHash": "eea7e9dbfde8683c3c77849bba6fa406a827e18f7181206e1dae3aeffce67754",
       "id": "sf.render.jump-ring.node.lod1-livery.primitive.0",
-      "indexCount": 1758,
+      "indexCount": 1710,
       "indexed": true,
       "materialHash": "bb4050fda9d8e930da494c9752695f8cdbd00249104cf85668de02612ae6d4fb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.jump-ring.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 812
+      "vertexCount": 780
     },
     {
       "bounds": {
@@ -2316,16 +2316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7b2cb08e4e190c5ae89add0281c2a21261a764bc66154cc06394992e9728ea4",
+      "geometryHash": "c0612bbb5897c0caa98a8ee2621279b5fc9867858341e607f458e6f91ab5f28d",
       "id": "sf.render.jump-ring.node.lod2-livery.primitive.0",
-      "indexCount": 804,
+      "indexCount": 756,
       "indexed": true,
       "materialHash": "bb4050fda9d8e930da494c9752695f8cdbd00249104cf85668de02612ae6d4fb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.jump-ring.node.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 473
+      "vertexCount": 428
     },
     {
       "bounds": {
@@ -9554,7 +9554,7 @@
     }
   },
   "render": {
-    "bytes": 1865936,
+    "bytes": 1862820,
     "resources": [
       {
         "bytes": 10835,
@@ -9593,7 +9593,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "133e80ce7e9697ac4e8e90256475f00fb9ed1cff80c6bdb726242ef0feffc356",
+    "sha256": "e1b25e10e7b912940e0d58e9da631b61f5f1fe07978581ede3bc834160ad2b99",
     "uri": "render.glb"
   },
   "runtime": {
@@ -14371,7 +14371,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_gate_jump_ring.glb"
   },
-  "runtimeHash": "fb4341a12e52b22bfa2ceae109dc76ca24cf97be7f9c9c54f0da3a8803bd1fd9",
+  "runtimeHash": "ef8466bfb14f95457316cdc580793a0f9d4fd4655650d7e4057ad9939c18fa2e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

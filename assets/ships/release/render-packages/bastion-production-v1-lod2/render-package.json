@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a96d915d356bb821efdd12f5c5287d3c92158325252acf1b0ec45b1dad5deb7e",
+  "contentHash": "6bc10d71a5c0545d48c9873317667cd491a8819fe86133e9784ca5e614e9174d",
   "dynamicGroups": [
     {
       "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -728,16 +728,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "29b6b68da0753031b61b9b03b2686c4c691700cdd944146838e25685c576fca7",
+      "geometryHash": "cf8e583ee4e1e7c25d5fbc3bb830456003319750ad5bf92b87b0f6dba91178ba",
       "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 6651,
+      "indexCount": 6576,
       "indexed": true,
       "materialHash": "c4ff559124a49572e02c6e5c081cd99d5b87c844e58eb1b6c2ec0b6dd54d2038",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3870
+      "vertexCount": 3825
     },
     {
       "bounds": {
@@ -2003,7 +2003,7 @@
     }
   },
   "render": {
-    "bytes": 140244,
+    "bytes": 139704,
     "resources": [
       {
         "bytes": 5381,
@@ -2042,7 +2042,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "5cb81f5fed001aff41ea8717a4cc998f140db49e28eeac78cb74ef7e65ed951e",
+    "sha256": "b2d9ffb68effd04394cb38df732cb9f82f85e250aae912b1e9de3b49de09a3b9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3185,7 +3185,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/bastion_production_v1_lod2.glb"
   },
-  "runtimeHash": "8d4fa7e1f693d80aed5b907140f54771071a85e082ad38a5a9f37a359887b87c",
+  "runtimeHash": "645881b227eefc1ff1467c77e96c0b6a2c9b8420afd299a465335842a9e31de1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

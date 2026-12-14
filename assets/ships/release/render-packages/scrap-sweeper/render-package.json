@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "35e59e030adf2680d6af4d2a9810e4bfaad2664ffd39e7a7896802eb45c35572",
+  "contentHash": "e2436f1e4ef12062677075652e7403e71610bdc0bcee073993fdd8ea9d11d51b",
   "dynamicGroups": [
     {
       "id": "sf.render.scrap-sweeper.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -903,16 +903,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e0dd109c70e6d0c08d35fd6e49c5ff8c157b55dcffa18b4d64187db4b8a92bc6",
+      "geometryHash": "65d67061ec4ea65ef33c64cb3c1351be0b4d779b63d8faa79417bb5ade4e7daf",
       "id": "sf.render.scrap-sweeper.node.lod0-motion-hull-core-lights-trim-rust.primitive.0",
-      "indexCount": 2784,
+      "indexCount": 2676,
       "indexed": true,
       "materialHash": "bbcf53d285c1c11e1c3bb49889c1f0b81f6b923f17e16d5b72e229fa88f707bb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Trim_rust",
       "nodeId": "sf.render.scrap-sweeper.node.lod0-motion-hull-core-lights-trim-rust",
       "primitiveIndex": 0,
-      "vertexCount": 934
+      "vertexCount": 907
     },
     {
       "bounds": {
@@ -1028,16 +1028,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "32122bb2f14058b3992d71b73faa601cdfe43a731e80497ba5cf4dd0039f8ff8",
+      "geometryHash": "d267a563292a2dca9ce84eff5b36ba95b7219535eb4a7fa4e8a8796b9ffbc6e9",
       "id": "sf.render.scrap-sweeper.node.lod0-motion-hull-core-warning.primitive.0",
-      "indexCount": 4200,
+      "indexCount": 3588,
       "indexed": true,
       "materialHash": "ec0077f78a7cf04be0ab7dec789f5ff39135913acbc1eaedac25c9bc5905bebe",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Warning",
       "nodeId": "sf.render.scrap-sweeper.node.lod0-motion-hull-core-warning",
       "primitiveIndex": 0,
-      "vertexCount": 1329
+      "vertexCount": 1093
     },
     {
       "bounds": {
@@ -5334,7 +5334,7 @@
     }
   },
   "render": {
-    "bytes": 629504,
+    "bytes": 626444,
     "resources": [
       {
         "bytes": 5381,
@@ -5373,7 +5373,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "1b525b49e3f03205130c633b1bd5bb14c0efddb65c467d705f03e18773cf7bc4",
+    "sha256": "c3ebd919c918b0f34268ba1d0b3ab40e6038916978828dadd0f1ab57ecf41cf1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8112,7 +8112,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/scrap_sweeper.glb"
   },
-  "runtimeHash": "440ada91ff741679746b2a2fdacf33d052f5fbfa416f59f5c22a7dc94538a1d2",
+  "runtimeHash": "5059d6fad4450d6ea8fce462af5a7f43746fe6ea0d763e8f773eb83e2ab52ad2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

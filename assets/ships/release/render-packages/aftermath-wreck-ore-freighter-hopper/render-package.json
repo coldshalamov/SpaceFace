@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9e68f54f5ca550bd413ab1ce81eaa1050ba17efbedaaa9b1ab2a1649e280f565",
+  "contentHash": "882772a008e560930a00359b623f1d9f5d79dfb1bf2ea7d56e5861f8c07b0ca7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,16 +70,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3894162fc8118af8b008f9ce5bd96935297d4db3d0af1e2c8dc532b813b37541",
+      "geometryHash": "0d3dd1f87ff97888e418dc8232b5dd475b4b19914acde78da23b48976e5cad2f",
       "id": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap.primitive.0",
-      "indexCount": 4194,
+      "indexCount": 4173,
       "indexed": true,
       "materialHash": "c36a4bf93ab869729a357a6a98da82157199acc4c36601de8c66450ca2c3bc76",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-hopper.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap",
       "primitiveIndex": 0,
-      "vertexCount": 2252
+      "vertexCount": 2245
     },
     {
       "bounds": {
@@ -95,16 +95,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1ff555c074212ea869e33a765fe04f4cce232e4706e4ae89df587f5a12b7455d",
+      "geometryHash": "9ee6fe43d9ef25c35b1d4fc3e16e23e4346ad5b201cf79afabab1c46cda89a3b",
       "id": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap.primitive.1",
-      "indexCount": 3894,
+      "indexCount": 3825,
       "indexed": true,
       "materialHash": "32e0c093a4c9e58340674d0d65dbca796b4d90fa57c21d41060b6977609ec971",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-hopper.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap",
       "primitiveIndex": 1,
-      "vertexCount": 2112
+      "vertexCount": 2092
     },
     {
       "bounds": {
@@ -145,16 +145,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9ece2d7feefccf7f0389896263e30618dd97cdaf65f1d5e9b24f98b10fa07f54",
+      "geometryHash": "5a6393d4fd74b6508a14fcdf7dd89cdb7cc595295af86f0bd7744753fc5fbeea",
       "id": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap.primitive.2",
-      "indexCount": 1296,
+      "indexCount": 1266,
       "indexed": true,
       "materialHash": "b7b0be5052ab4f1138a547dbaf6e6c56dd50226bde0061c42d8958e0f9ff4ae0",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-hopper.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap",
       "primitiveIndex": 2,
-      "vertexCount": 536
+      "vertexCount": 527
     },
     {
       "bounds": {
@@ -170,16 +170,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dc820c0711c05cd469d93b5f493c62ad92b08c1d24a02c9f6adceb2a536be7e1",
+      "geometryHash": "7df05f6d8a286573882c72e2c5ff4cb22bb6c70cabe11f5f0e77c9ec502ce3e6",
       "id": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap.primitive.3",
-      "indexCount": 2376,
+      "indexCount": 2352,
       "indexed": true,
       "materialHash": "9e925530abc8aa063cee7e347eb47c4d67b6c1de375e4fa2da9a057c7b8de817",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-hopper.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap",
       "primitiveIndex": 3,
-      "vertexCount": 926
+      "vertexCount": 922
     },
     {
       "bounds": {
@@ -245,16 +245,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "49cdb666d866d7499f22db33c2d1fa86b9d93cb09b5b16b685441b254a645527",
+      "geometryHash": "f79468e3903cba6b8ee76ee229e1e02046e6d2bfeca165bf3e3952bb3eed4164",
       "id": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap.primitive.6",
-      "indexCount": 468,
+      "indexCount": 456,
       "indexed": true,
       "materialHash": "82b7377d75c8e24eb65947a25b571ac6de1e2e087f1b592921c54430db9301a9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-hopper.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap",
       "primitiveIndex": 6,
-      "vertexCount": 186
+      "vertexCount": 185
     },
     {
       "bounds": {
@@ -295,16 +295,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d2df5ae518f41fcd307e52e518c555e47f184729a2983db864f4fdf74d0e187e",
+      "geometryHash": "34a604a8bab82a9cec99484d9d6efcb4136dd8bce0bf70f3663dbb6889398032",
       "id": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap.primitive.8",
-      "indexCount": 2322,
+      "indexCount": 2253,
       "indexed": true,
       "materialHash": "fbc5f02020d77dd509e51dc4a45f23cab6f5273733301dbffc94ccbf173e77a0",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-hopper.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-hopper.mesh.h0heap",
       "primitiveIndex": 8,
-      "vertexCount": 911
+      "vertexCount": 891
     },
     {
       "bounds": {
@@ -3695,7 +3695,7 @@
     }
   },
   "render": {
-    "bytes": 154044,
+    "bytes": 153256,
     "resources": [
       {
         "bytes": 29332,
@@ -3734,7 +3734,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "c75489f35c63cafe027d0c2d6b465b351ac483ec40a25f623e37169ce705399c",
+    "sha256": "b4ed577642a9346424dfdf9bf7e5035add85299d782b9bf093b76fe4f9941e89",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4169,7 +4169,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper.glb"
   },
-  "runtimeHash": "2411840bb471d7a2eb5596ba191e57ef4a2243f47a9ff326abf8f35f7bef148c",
+  "runtimeHash": "149f6dbe6b8b6f91f5928ea563c179a14e02301c0099ca4281d5a0ce825a1af7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

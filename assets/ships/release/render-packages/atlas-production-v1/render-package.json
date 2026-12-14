@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d73d641b3d32cd28ffc75eab9fc5c9e278ffb8994f854f3caff853592b072424",
+  "contentHash": "114654d4bbb0fdc410ca36f5c1a74c958295a5b5dc835d7bf8518e7b942d6f8a",
   "dynamicGroups": [
     {
       "id": "sf.render.atlas-production-v1.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -868,16 +868,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9a2208eb6784daa29cbca2fc1c010b1c884515ac0836e970dc5b57e07afe9bd8",
+      "geometryHash": "b2b0c46ab3e43d98e978a8f5e3cec410d7c92b66fafc0511ee93a1afcc69ec86",
       "id": "sf.render.atlas-production-v1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 46536,
+      "indexCount": 38124,
       "indexed": true,
       "materialHash": "0702302a73a1935865e1108b64264d4acbdee0923989908847566b9472142917",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.atlas-production-v1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 14266
+      "vertexCount": 11890
     },
     {
       "bounds": {
@@ -943,16 +943,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "08ff71b41028290afd34ec453767da37aecb50354031f2471632c18624764175",
+      "geometryHash": "7e74ee86bf0c75edba55c2b5d27acbd59007d33919636accd96ebc16106ef423",
       "id": "sf.render.atlas-production-v1.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 64314,
+      "indexCount": 64254,
       "indexed": true,
       "materialHash": "12f15bf1193c1f49d1447ed1788503862e8392ffaefd7b6e49a70bcf9b0372a6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.atlas-production-v1.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 21426
+      "vertexCount": 21416
     }
   ],
   "hlods": [],
@@ -2507,7 +2507,7 @@
     }
   },
   "render": {
-    "bytes": 583992,
+    "bytes": 555588,
     "resources": [
       {
         "bytes": 5381,
@@ -2546,7 +2546,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "19417bf18315cab4195dcde2b03ecf33173d9d42811c678a69b7630e3efb117a",
+    "sha256": "884f46d2fb7a28900da6f092fb46b7b83540de83054fd2ad831347996406ce76",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4002,7 +4002,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/atlas_production_v1.glb"
   },
-  "runtimeHash": "9a3c51b75ecd19f7385210f84a2d79d25a04f6d655562cdd7dbfdc38b3afce52",
+  "runtimeHash": "175ea6d264dcdfc27bdd02f794bbb056bfad00f5a6d8ab2dcf0fa2efe74965a0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -457,7 +457,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f727c6bdfd1ad462b4288f8375f10d2e2287825043859f32f8b61f86afc9cd7d",
+  "contentHash": "0ae3d51e5e3abd746a666b5970e4243599e5a7fdf4be61c73be20184e617010e",
   "dynamicGroups": [
     {
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-canopy.dynamic",
@@ -850,16 +850,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ad83a4e302a1e0232c18c64b0463a26cbefa8273e76addec76818b0d9f9e1730",
+      "geometryHash": "dfa96cf5f0c02da9ab4548e372a43026115110d5e92088c8490c8f36da6664c9",
       "id": "sf.render.ilex-ark.node.lod0-hull.primitive.0",
-      "indexCount": 4620,
+      "indexCount": 4590,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1309
+      "vertexCount": 1301
     },
     {
       "bounds": {
@@ -900,16 +900,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5808677c93aee2874f06d8ae8ebe7a070753d7e8fd3c74bff9f1d8dbf04d1fbf",
+      "geometryHash": "5291c3f9d0a66e35625ccaabf3335385e5edaa96b9dc1d5fac69b53ebe94f997",
       "id": "sf.render.ilex-ark.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 15996,
+      "indexCount": 13536,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 4976
+      "vertexCount": 4684
     },
     {
       "bounds": {
@@ -950,9 +950,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eb6a697bc7b173e28bbede776a9ecfc682deab5a16cf3dc4ab22aa5b78423390",
+      "geometryHash": "bd2b2a5be6b3df8742ce59361b0aa8527e94378d0ecf52049c3bf7628042a6da",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-hull.primitive.0",
-      "indexCount": 5202,
+      "indexCount": 5178,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
@@ -1050,9 +1050,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bde230eda1b9348b8894d7ecd78c7706715e4455fee723b8ae132890f3a1ee66",
+      "geometryHash": "9a4249666435819878ac5ecaf2206cb5aebfaeb67d3382b76dacaea8697428e2",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-hull.primitive.0",
-      "indexCount": 5202,
+      "indexCount": 5178,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
@@ -1150,9 +1150,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4abe042d33c3b3fd4e14eb01d4f10c42a931787de3f3aa462edb2e8f872db1e5",
+      "geometryHash": "f65d15419a0b4fc75e91200e71e88fd907aa1501562c41886200828933f7e04d",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-hull.primitive.0",
-      "indexCount": 5202,
+      "indexCount": 5178,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
@@ -1250,9 +1250,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6479b35e70478bd23ce684a7a1000db454e8294ed8b242015ceefa8de2afbc13",
+      "geometryHash": "fe47afd839a3c7ad23ec2ed7b220a34a60ac180c1ead705af0db1e862b018310",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-hull.primitive.0",
-      "indexCount": 5202,
+      "indexCount": 5178,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
@@ -1350,9 +1350,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "37ea00b964765634b7f9c45a51fbb820028cc2a4e324a9e85bbf88e90d46418f",
+      "geometryHash": "945c18f5ba40503519ac486a0d07c77acaee01f195bb959a39ee59610761c772",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-hull.primitive.0",
-      "indexCount": 5202,
+      "indexCount": 5178,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
@@ -1450,9 +1450,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3ce3e0ed8c1178347b4169c840d293569894b78479c72a7a8a2cc287e01865fa",
+      "geometryHash": "4ceb2e8c1e806092ceebcca6098d7f5faa967c66e5b913d4eff13f01d482697b",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-hull.primitive.0",
-      "indexCount": 5202,
+      "indexCount": 5178,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
@@ -4191,7 +4191,7 @@
     }
   },
   "render": {
-    "bytes": 618228,
+    "bytes": 615464,
     "resources": [
       {
         "bytes": 5381,
@@ -4230,7 +4230,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "73855cc257882cd35113100c8fc1851d9326d5999f65a8bde35733ead1697ed1",
+    "sha256": "d3f37908f8f804bdf5e132a3be2d985f70b3459b38fa083a83da07a0abbaca4b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7102,7 +7102,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ilex_ark.glb"
   },
-  "runtimeHash": "5c7376fc8574a83f87b5bd18019907a02b953058c20ee40538526770cea23e00",
+  "runtimeHash": "a31d7ce1553fd1180bdc436a5f4a0e0fd2a9ac20b527e658645aa903b9720ed5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

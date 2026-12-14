@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1a5fe9ae61dd8d34ca7844cef413a969ed167b1cf3e87981f0b4bb6121f0320b",
+  "contentHash": "2c3e5bd100b8d8025f3dc58f29d97d08f9689ce3ba59baf7664816f0bf1a6084",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -166,16 +166,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d784352b8a3ec21e45aa31f04037e0b84aa1588b5f7028292900e2ec7ea2e97a",
+      "geometryHash": "14c3d3f3bd5f4d9c687b05f42aa608e5207ec25a521d99a09a3133465953b6c4",
       "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull.primitive.0",
-      "indexCount": 26988,
+      "indexCount": 26136,
       "indexed": true,
       "materialHash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_wreck_liner_bow_Material_Hull_mesh",
       "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull",
       "primitiveIndex": 0,
-      "vertexCount": 7896
+      "vertexCount": 7624
     },
     {
       "bounds": {
@@ -1677,7 +1677,7 @@
     }
   },
   "render": {
-    "bytes": 484008,
+    "bytes": 481368,
     "resources": [
       {
         "bytes": 77276,
@@ -1716,7 +1716,7 @@
         "uri": "../_shared/images/b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8.ktx2"
       }
     ],
-    "sha256": "b8c0d02ae1e300f342196c7474d6e4fa120804ae1a412f11cd29d35dc3983d79",
+    "sha256": "0a4efe4d7e4e4cd5d67b76c010ca99c718bbbd099464faae4b2cd8b9d722f47c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2284,7 +2284,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb"
   },
-  "runtimeHash": "5e3bff7a57d2952a94b882c7d06eb573025d7282c6536bceffac6d190cf64849",
+  "runtimeHash": "386563ee8f793a79679baba2fa8611a28b1326402d3ab19cd6d0e05e818954ed",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

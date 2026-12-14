@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c27a8c542b299a619b867256a61122019805392c11aa323d59fa74341799b88b",
+  "contentHash": "769ace17b5e91e411f3ad2d33a85ac0d42b5461d8143784317953b35633057d5",
   "dynamicGroups": [
     {
       "id": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-hook-armor-winglet-armor.dynamic",
@@ -938,16 +938,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7abea235d5e8735eb32951510e470ab9b7eac8d486733bd40212c4f36501fbdb",
+      "geometryHash": "5ba73dd3fa55a720f6df29bb6efb3a1b3ed5f04b1a8c00fc27bf7db5b4cad4ac",
       "id": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical.primitive.0",
-      "indexCount": 3132,
+      "indexCount": 3036,
       "indexed": true,
       "materialHash": "70fc7236c68f63e0119cef1448e4b3dea93641c9f6673e319b5c0df217a59488",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical",
       "nodeId": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 966
+      "vertexCount": 944
     },
     {
       "bounds": {
@@ -1063,16 +1063,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dca271f49b664426152f3da373bf020732c9999a1f84ee8fc3d0ee7c689d7e9f",
+      "geometryHash": "5cbd6db4f6746f1aeda4f6ebc4cffc2d137606f2a10a08d7fdd57909e753aade",
       "id": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 55923,
+      "indexCount": 38475,
       "indexed": true,
       "materialHash": "8f13b46c0c1c3c8dd34c23939db63a1c4abeb7d5981f8c1e6aaaaf7b628ed6b1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 15893
+      "vertexCount": 11519
     },
     {
       "bounds": {
@@ -1113,16 +1113,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "390765bd68ba4dac65ccc66eee05848c84103836aa53dee8e41d02607139095b",
+      "geometryHash": "ae238df777a52a75edf91dab30fcc4ca669d3e2f58ca7f60c379e360e61c7deb",
       "id": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 11676,
+      "indexCount": 5274,
       "indexed": true,
       "materialHash": "b6f84a89e775a89f47f090118ca26dcdd1378d4f57d1946075af23e65e9c6af7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 3596
+      "vertexCount": 2111
     },
     {
       "bounds": {
@@ -1138,16 +1138,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cd6ae22347adb2670c8a8a12cc70a8e62905cd70a2e345172224e1b72fa549bc",
+      "geometryHash": "bf5d629199841577a2b2e7ef75025cad248e40cfdd760aaec913630c8d878334",
       "id": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 33807,
+      "indexCount": 29730,
       "indexed": true,
       "materialHash": "70fc7236c68f63e0119cef1448e4b3dea93641c9f6673e319b5c0df217a59488",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 11438
+      "vertexCount": 10377
     },
     {
       "bounds": {
@@ -1563,16 +1563,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cd6bcfcf1ffc6063f16184b7eb2d234b28974d229f9bd2ba42d41e7af3f54dfe",
+      "geometryHash": "1647398cfa92db28a9e4ebc7c5818774e8a8bf4d8b9c9dc19cf427c76731657e",
       "id": "sf.render.drifter-helix-courier.mesh.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 16536,
+      "indexCount": 16524,
       "indexed": true,
       "materialHash": "70fc7236c68f63e0119cef1448e4b3dea93641c9f6673e319b5c0df217a59488",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.drifter-helix-courier.mesh.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 5320
+      "vertexCount": 5311
     },
     {
       "bounds": {
@@ -1813,16 +1813,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "885bcb2002040f39f3376b0ae22934b2f2b4cb95260a42f076d2eb4e2f80b59f",
+      "geometryHash": "ebb1018487ff2a2923b23dfeface3effebbaa41992dad8be8ad29c7b9f85a8c7",
       "id": "sf.render.drifter-helix-courier.mesh.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 7200,
+      "indexCount": 7188,
       "indexed": true,
       "materialHash": "70fc7236c68f63e0119cef1448e4b3dea93641c9f6673e319b5c0df217a59488",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.drifter-helix-courier.mesh.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2664
+      "vertexCount": 2654
     }
   ],
   "hlods": [],
@@ -4339,7 +4339,7 @@
     }
   },
   "render": {
-    "bytes": 856652,
+    "bytes": 781316,
     "resources": [
       {
         "bytes": 5381,
@@ -4378,7 +4378,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "40f74bec8a464842563f9d29569b5aa39a17af1c52f770c2b97b1ee2fab105be",
+    "sha256": "931e503ab25d0f32eafe6e84d98f7e4165f590cb20ac5bb17763a4306eaaeec7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7603,7 +7603,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/drifter_helix_courier.glb"
   },
-  "runtimeHash": "d520187647d90da567abf4e6896fdfc08b98a3dc605c98e058ba04fe0697f061",
+  "runtimeHash": "c6e9cff4c9bc510e0f7e2b7ccb26719158a9838a23fca21d4e7ae2e02d4d4245",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

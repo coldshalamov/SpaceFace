@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "94a038cc402521ba5208b3f000dffe9ed9c65fbe8c6263257894a39fc08c32f2",
+  "contentHash": "07e19c37444598b7b1282e114215dde642f3862e296a9661090eab08229ce4b4",
   "dynamicGroups": [
     {
       "id": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-armor.dynamic",
@@ -663,16 +663,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "67162b8aed98d707002a7e5bc4767134c94d99f84884694a813b4cac194465f2",
+      "geometryHash": "d356f1089ee04d671538b20e29a6dc4cc3e02cb8084a7151735ccf4a980d4e67",
       "id": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 3084,
+      "indexCount": 2394,
       "indexed": true,
       "materialHash": "9808bf51996ac8237de234b4063160cdf98b705a05e4e3fcc5d95438d6a30397",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor.002",
       "nodeId": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1585
+      "vertexCount": 1159
     },
     {
       "bounds": {
@@ -988,16 +988,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7baee6ce13c9baeaa908212a94334b3528f89d9ce82eed7a73b1f5024d921427",
+      "geometryHash": "bea320d4452f923c5b72bd1c8fa306b95d674aa0c338b5537f02579af5795371",
       "id": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 2787,
+      "indexCount": 2514,
       "indexed": true,
       "materialHash": "cde92c4fff0e8a33c7d85ee66dfd14547f4a7ef5aa3553d4699572fa2a8991f0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull.002",
       "nodeId": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1127
+      "vertexCount": 984
     },
     {
       "bounds": {
@@ -1013,16 +1013,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a9eea280cb028215e2a60b510b6f0e52a0ea0d2668e543751760f64a0388fa5",
+      "geometryHash": "a34ccff55ab631c2875c42e6fcf698b61efd68c2d12349a572ee68c59399d0bc",
       "id": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-lights-cyan-gold.primitive.0",
-      "indexCount": 1146,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "e36c7dcee62747e36381626e767d8e2283ead87134dc9ef2f26395d9bdce17a5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan_gold.002",
       "nodeId": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-lights-cyan-gold",
       "primitiveIndex": 0,
-      "vertexCount": 774
+      "vertexCount": 119
     },
     {
       "bounds": {
@@ -1088,16 +1088,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "885b3375ff8f2dc251a6431892a2580da875c72b49877cf47e8518f01dfd80d5",
+      "geometryHash": "801290b21f44fb11db91095233838608d4a9e443548944a65d79d2309f66142b",
       "id": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-livery.primitive.0",
-      "indexCount": 2544,
+      "indexCount": 2538,
       "indexed": true,
       "materialHash": "3ab9a63570b47afbd7758d2a11c8ef05695a3e5110f33e16a81759dca58a5bcd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Livery.002",
       "nodeId": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1079
+      "vertexCount": 1075
     },
     {
       "bounds": {
@@ -1138,16 +1138,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1d424d6b27adc01d685d0c3698c498d056dde368652cbd0f71cd1e74854be46c",
+      "geometryHash": "8eb49f128ae441889f6eee42f34d4231189cb48cface2eb9a74ffcfe6a16cca5",
       "id": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 3315,
+      "indexCount": 3156,
       "indexed": true,
       "materialHash": "dcd4cd59c7ce3b6ef6ecbe52006f79a915ed520a93b9de115d857062c4b56c57",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark.002",
       "nodeId": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1941
+      "vertexCount": 1809
     }
   ],
   "hlods": [],
@@ -3116,7 +3116,7 @@
     }
   },
   "render": {
-    "bytes": 229924,
+    "bytes": 215528,
     "resources": [
       {
         "bytes": 5381,
@@ -3155,7 +3155,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "340c14ea6cb0f8e32b68a2144204e58a30c110c250a5f4052f9e61757774dfd4",
+    "sha256": "240162beac72cbaf7a216bb47dd07229fdd82abe4db290c2c0d3d8a954186cc0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4997,7 +4997,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/warden_production_v1_lod2.glb"
   },
-  "runtimeHash": "dfba8a7cce49b5f6851c15f8cdbf4248fa1d11bdca350bc8dd887f11cdfac0f4",
+  "runtimeHash": "b0ecd08cf2e6a2d81cff5eea60bc154f30d41c99be64e89f9b7f252b7e9932c1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

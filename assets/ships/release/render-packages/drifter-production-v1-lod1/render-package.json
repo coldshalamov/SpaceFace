@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "08068ed4f561790373634b8a2818e917b04ff0e9ea4a3ab9d4456e1b77ef0f4f",
+  "contentHash": "8e553e8d37b5aa1730381842c2cd884d0c4b517e74b6d56777d027eb9e38f099",
   "dynamicGroups": [
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-winglet-armor.dynamic",
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a1963307b682565d8e79bf25f9a7cebefad3cc9f515012be7eece9049246c30b",
+      "geometryHash": "ffa0b21df8334f87979ccc51429bef0512b6de788cdee0bdaea8416a3fed71d5",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 16536,
+      "indexCount": 16524,
       "indexed": true,
       "materialHash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 5320
+      "vertexCount": 5311
     }
   ],
   "hlods": [],
@@ -2079,7 +2079,7 @@
     }
   },
   "render": {
-    "bytes": 251792,
+    "bytes": 251584,
     "resources": [
       {
         "bytes": 5381,
@@ -2118,7 +2118,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "b5e61ddc5dad340184e4978591f46f6b8e9efdf06c865c0efc9e07d05a579c66",
+    "sha256": "027e8f63b0a4422809c844599df45724d3778ad5ba8c57abf38005eb15d0c30f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3704,7 +3704,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb"
   },
-  "runtimeHash": "edce5a3e00152d9bdcce5ba18e815ec65f3a22ee26454ad6d94f9e559a4777ac",
+  "runtimeHash": "4ec011e38367b1058e8a639f385701d6a256b7b1d476c2aabfc0fe68ee6e00fa",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

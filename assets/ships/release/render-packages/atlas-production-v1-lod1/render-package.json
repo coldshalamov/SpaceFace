@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "883c41b03b6d022d68f815e117a4117bdc1f22aba77c2aca413cb373fd4d801c",
+  "contentHash": "086ab17851a5e490eff1c23506f2d38aca7fe212ff6eb5aa3eb028d06949ae42",
   "dynamicGroups": [
     {
       "id": "sf.render.atlas-production-v1-lod1.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -868,16 +868,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ea69f2e4a0b1cbc23e064b0c99bd9cc1a06083d80ce7242e5d0c9d90e0918ebd",
+      "geometryHash": "baa600f393dc6feed41a18360fab39282443aa3559d6dad01dc17ea670a841fc",
       "id": "sf.render.atlas-production-v1-lod1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 16080,
+      "indexCount": 16044,
       "indexed": true,
       "materialHash": "2ac5c45def713c0085b6efa0f5f2d18df5875c1cb445413c73d8285507b7f028",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.atlas-production-v1-lod1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5541
+      "vertexCount": 5531
     },
     {
       "bounds": {
@@ -2507,7 +2507,7 @@
     }
   },
   "render": {
-    "bytes": 308916,
+    "bytes": 308816,
     "resources": [
       {
         "bytes": 5381,
@@ -2546,7 +2546,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d00d2b6514482a1db17e3fa02b5a584a2189625a7a097abcae11bd55b4a9fbd0",
+    "sha256": "d2b8f82e6dbbe367a53a76a3775d3b369e1d0d066eb6e446f7d76dbd9e753953",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4002,7 +4002,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb"
   },
-  "runtimeHash": "133d74583d5dd65db45220176661b8d2b1d7e0af58108eec56413ca8901cbdec",
+  "runtimeHash": "e83e31c65897d910f7dbb47fece69c2f0cf6673148e2cd1e11a0e34c00d6a033",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

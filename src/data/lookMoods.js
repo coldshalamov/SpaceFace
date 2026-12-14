@@ -107,7 +107,7 @@ export const LOOK_BASE = deepFreeze({
     vignetteTint: [0.04, 0.06, 0.14],
   },
   rig: {
-    keyHex: 0xffd49a, rimHex: 0xffc477, fillHex: 0x718bd1, ambientHex: 0x394568,
+    keyHex: 0xffd49a, rimHex: 0x79d6fa, fillHex: 0x718bd1, ambientHex: 0x394568,
     // Light (owner, 2026-11-11: "too dark, bleak and depressing" — supersedes the 2026-10-20 darkness;
     // the lead chose concept A, a working harbour at golden hour: design/game/look/concepts/). Gains on the
     // sector's authored ambient and fill intensities. The key stays a hard rake and the rim keeps

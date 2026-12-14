@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0c5f820c8ddc033da11e57c5423ada10aa76ddf64299ce901df958573eddf6b5",
+  "contentHash": "72d65c8cd74f79332a8ba145ab9f8cc30fbc9af0822f080bab1eb4d76e172726",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -341,16 +341,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a4a4b711d2030e435e3b1162bede1fb7138285b1923fef7413f849d1c98e6138",
+      "geometryHash": "d5f58446a29a541138c92097612a5d03d01955f0aaa09ad7fad96db49ef8fdf6",
       "id": "sf.render.aftermath-wreck-liner-bow.mesh.deck-0-55-19.primitive.7",
-      "indexCount": 6648,
+      "indexCount": 5838,
       "indexed": true,
       "materialHash": "e66d36dfe14331faea5f2c956e93c1e9f74b32d707dc15ed03911c87566fc360",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-liner-bow.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-liner-bow.mesh.deck-0-55-19",
       "primitiveIndex": 7,
-      "vertexCount": 1972
+      "vertexCount": 1716
     },
     {
       "bounds": {
@@ -3358,7 +3358,7 @@
     }
   },
   "render": {
-    "bytes": 179936,
+    "bytes": 177524,
     "resources": [
       {
         "bytes": 29332,
@@ -3397,7 +3397,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "7a115cfc904912a8a9bc384a6cbac33ed77b6433fa19a67e14aad4a6618a2b7c",
+    "sha256": "917fb201379986b5b221a1627263828d3855420d6bd5720bcea2c94d146b215f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4030,7 +4030,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow.glb"
   },
-  "runtimeHash": "5730235d3f6804ffca196aac53462935da3b938e145bb92dcd908189904ab04d",
+  "runtimeHash": "fe6e80c9099374c43b85a892164c814358c3550cc27a70a5c157b5eba628c58f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

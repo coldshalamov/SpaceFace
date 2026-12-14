@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1cfc0c842de9187fda24c22d4e35cb791f954380ed99a2e73c9543e8a06cc88a",
+  "contentHash": "57d8ea000d843ca2c88c9cc741f3470ccb1796e16c2ecbf1e5860aec925f5586",
   "dynamicGroups": [
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-port.dynamic",
@@ -260,16 +260,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9443371376e8ffc5c9c0fec73bbc9ff23d02c93789a0b8652f2319749a3188d6",
+      "geometryHash": "8abd341a94d73a4b4be2dff3e33636cf966772d9ce0714ef6e82552bcbbb1b4d",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-livery.primitive.0",
-      "indexCount": 6465,
+      "indexCount": 5778,
       "indexed": true,
       "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 2533
+      "vertexCount": 2369
     },
     {
       "bounds": {
@@ -285,16 +285,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c7baa568d3e9a4e58fcb740ac8468e7f51d35fbdc4781d75bd5240e48d151fbb",
+      "geometryHash": "98fe3de1485a75feb225187d9fbc113f0200aabdeec659739eb069d74d071656",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanical.primitive.0",
-      "indexCount": 16440,
+      "indexCount": 14436,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 8512
+      "vertexCount": 8184
     },
     {
       "bounds": {
@@ -510,16 +510,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "52e742699ccf46a4aeb709618a2fbc5886252580e57af2237edb0f7dff64ba66",
+      "geometryHash": "1e5df4aefededd93f2990531e85b499edfc779e1215688f059abfe867668efec",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-livery.primitive.0",
-      "indexCount": 2532,
+      "indexCount": 2496,
       "indexed": true,
       "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1328
+      "vertexCount": 1319
     },
     {
       "bounds": {
@@ -585,16 +585,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84ab97495d9c7340c8d82be6b7223149ea63e89a0be0be516d640b155d47f8f6",
+      "geometryHash": "5a777161ce046cd79449a07e6dfd5c57b0d7c2469fb5db499735f4b00e54d1b5",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor.primitive.0",
-      "indexCount": 4050,
+      "indexCount": 4038,
       "indexed": true,
       "materialHash": "832143c9f92c1f4eda2d19b61d0f2e97cb8ad8aa9f0e931f489977ccaa6b5435",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 2222
+      "vertexCount": 2218
     },
     {
       "bounds": {
@@ -760,16 +760,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c0fed9f65048da03824cbc1bd7233f1cf716fce1a8545cdd0da8fe463b2a5e73",
+      "geometryHash": "4b43abfe39c1361cda4acd869ead150a9ded1d0ffae6451a3b30edadd6345a5c",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-livery.primitive.0",
-      "indexCount": 1851,
+      "indexCount": 1815,
       "indexed": true,
       "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 989
+      "vertexCount": 976
     },
     {
       "bounds": {
@@ -2632,7 +2632,7 @@
     }
   },
   "render": {
-    "bytes": 797352,
+    "bytes": 790620,
     "resources": [
       {
         "bytes": 10835,
@@ -2671,7 +2671,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "1c7a7893469279a5d90fc6602de63f3fbe455ad4e271055dafcc7c6f454092f8",
+    "sha256": "3df8ed250f1ba09b7d00707e96e65297daf63b70c6e679f82e86bcd93290f610",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3905,7 +3905,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_trade_hub_scn_overlay_v01.glb"
   },
-  "runtimeHash": "69a4d58f0ecf359b8b7f94ea41b2655940884114d008c4d1d6620b2bf967afb3",
+  "runtimeHash": "8afdced54e22451300326764078d6459fb8353a6d5e6bb1256b22789eafa707f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

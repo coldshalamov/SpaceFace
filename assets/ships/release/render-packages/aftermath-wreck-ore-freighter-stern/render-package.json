@@ -145,7 +145,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f2d5b9e784490b5fd54f7f3e2d8bf45f1a45388d34dd3bb913a1287f0bd03e02",
+  "contentHash": "046f657e21df865c5c583cd888191832ed72d73de086a4981874f5a2f10b36a0",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -187,16 +187,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6768afd87a6610e8d2030b5851ff8ec8b256a3164b0ad3f2b064351b9de143d2",
+      "geometryHash": "d0ddf6cbf413ece387390b01434508533d833d8176680c24c5ab0424fcbc589a",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.1",
-      "indexCount": 11769,
+      "indexCount": 11691,
       "indexed": true,
       "materialHash": "b7b0be5052ab4f1138a547dbaf6e6c56dd50226bde0061c42d8958e0f9ff4ae0",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 1,
-      "vertexCount": 3582
+      "vertexCount": 3554
     },
     {
       "bounds": {
@@ -212,16 +212,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a600f159e17c2f57ba8ff295efefa88b49ce4503f411952c9fc77ed34fac392e",
+      "geometryHash": "dd0882fc2ac1b8822e52ae5859fd67f519e5449754a7ca8b1d289bfa575ec14e",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.10",
-      "indexCount": 2595,
+      "indexCount": 2508,
       "indexed": true,
       "materialHash": "c36a4bf93ab869729a357a6a98da82157199acc4c36601de8c66450ca2c3bc76",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 10,
-      "vertexCount": 1277
+      "vertexCount": 1256
     },
     {
       "bounds": {
@@ -237,16 +237,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "58bf3efa616a4515fdef9c0bcb9e809a65dade3123d8984a2fe4e24694f72303",
+      "geometryHash": "544bc4a2b08bc376f9aba1694146bfd63dd48dca56d2c3f8b3ca1defcbc8ea2e",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.11",
-      "indexCount": 12315,
+      "indexCount": 11619,
       "indexed": true,
       "materialHash": "32e0c093a4c9e58340674d0d65dbca796b4d90fa57c21d41060b6977609ec971",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 11,
-      "vertexCount": 4629
+      "vertexCount": 4505
     },
     {
       "bounds": {
@@ -437,16 +437,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0f5ef08d4631543e0d1a73a6390c7eab0a20d19d6e847014cbdc0786175f6ff2",
+      "geometryHash": "85b344dfede99e30849b93a1128e5e8e9ee7c706835127e75d7acef2e4cdc62c",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.2",
-      "indexCount": 5520,
+      "indexCount": 5442,
       "indexed": true,
       "materialHash": "9e925530abc8aa063cee7e347eb47c4d67b6c1de375e4fa2da9a057c7b8de817",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 2,
-      "vertexCount": 1731
+      "vertexCount": 1718
     },
     {
       "bounds": {
@@ -462,16 +462,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "29a6c38172a4d918faebbf80648fd8898ba136342a5c0236ec10ac72082c3213",
+      "geometryHash": "a81f5ebdcf5655657740044ad66641b7c4f140a0bf84361cd313cfc088b9f818",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.3",
-      "indexCount": 2760,
+      "indexCount": 2616,
       "indexed": true,
       "materialHash": "4e85f4b12211dce9496ca638d96cd779448e7cedac9aab38dd65da2871c14a4d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 3,
-      "vertexCount": 813
+      "vertexCount": 789
     },
     {
       "bounds": {
@@ -487,16 +487,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5095eccccae07ebf31178b6e60daa02833f9a2ae4af51a94767041a0827bd08f",
+      "geometryHash": "a935b1c8eaa330389aae89e3d0011b2499445529e52f547d0aa6f0bb4981ca39",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.4",
-      "indexCount": 6372,
+      "indexCount": 6216,
       "indexed": true,
       "materialHash": "15ed238ec68bfce5920f3de3318a46f7ec374c6e52a293abe76f742a2ee51e7e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 4,
-      "vertexCount": 1945
+      "vertexCount": 1913
     },
     {
       "bounds": {
@@ -537,9 +537,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ca1e0a770c125c88f80fe5471a29194ab17ce03b9733cbbbd3b96231a7d75fb6",
+      "geometryHash": "40f51ca91f296ba169d477b0edee26498dd22e35146b1176331233de8a55c042",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.6",
-      "indexCount": 8187,
+      "indexCount": 8181,
       "indexed": true,
       "materialHash": "0dac9b269e88e4a2a6e51b7bf6248debd278b25fee1792292551028b9097783c",
       "materialPipelineKey": "opaque",
@@ -587,16 +587,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "efb09db16dc7ec78f25234bfb07f00ff8bda8cc3d3187683c6a4546f2d7d8edb",
+      "geometryHash": "74c4016d46603e07d974e7996dcd0d193addbc5a90cac21feb040ad86b2dc433",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.8",
-      "indexCount": 5436,
+      "indexCount": 5259,
       "indexed": true,
       "materialHash": "998e0169135cb83ed523b293ba43c23d12e1949c4e75727b8428d97ed993fa3b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 8,
-      "vertexCount": 1860
+      "vertexCount": 1813
     },
     {
       "bounds": {
@@ -612,16 +612,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c3388f32225a869e22f89f04d75dec44ef63d523e4290dea42bfd813d58f6112",
+      "geometryHash": "07f65344d066755ad52e225fcd05462c331f2fc572a37bee53cafd3f5b76b6c0",
       "id": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon.primitive.9",
-      "indexCount": 6903,
+      "indexCount": 6228,
       "indexed": true,
       "materialHash": "82b7377d75c8e24eb65947a25b571ac6de1e2e087f1b592921c54430db9301a9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-ore-freighter-stern.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-ore-freighter-stern.mesh.beacon",
       "primitiveIndex": 9,
-      "vertexCount": 2079
+      "vertexCount": 1924
     }
   ],
   "hlods": [],
@@ -5979,7 +5979,7 @@
     }
   },
   "render": {
-    "bytes": 361012,
+    "bytes": 355856,
     "resources": [
       {
         "bytes": 29332,
@@ -6018,7 +6018,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "c51e98188d06c428ebbbdd31cfe721f0a5cfd3a6d1f8599511d85a9a216c5d1d",
+    "sha256": "06e775446f4d676df897fc4cc970ab1e71f8c695c37d9bcac8a704ddfd45818c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6786,7 +6786,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_stern.glb"
   },
-  "runtimeHash": "e60de603f8be67ae385d33b5cf0b729961aa0165510a3674656d91148f73cc66",
+  "runtimeHash": "44a94b859890cc96de156dc2fa46f3b4581fd0c599ede3f279b6d4ff469182bb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

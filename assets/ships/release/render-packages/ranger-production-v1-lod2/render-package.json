@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ff3d3d5e543472ca57183f24d9556f46e15a1d21e1fd6f6426409c37772fd1a6",
+  "contentHash": "b1a1359c4f4e4c8bf0fe76d3923c1deb96c387667a9c83ab4fc7229c8365b63a",
   "dynamicGroups": [
     {
       "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -753,16 +753,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e1a83cb0558ba73eb8953f303a27f8403a093c9a044fde1e196d226eb0e5842f",
+      "geometryHash": "41c7a36f911ae8ef164962156708dc6a412bd1f938a96fc898de632dbf80e3a0",
       "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 8451,
+      "indexCount": 8388,
       "indexed": true,
       "materialHash": "51b95d38ba5b3871bac5a79448885211c8c25fa9458d85cf32e79bebc25aee95",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3022
+      "vertexCount": 2988
     },
     {
       "bounds": {
@@ -1565,7 +1565,7 @@
     }
   },
   "render": {
-    "bytes": 117980,
+    "bytes": 117468,
     "resources": [
       {
         "bytes": 5381,
@@ -1604,7 +1604,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "e6d78f5c5a89a8bc8032177a36a8fb232cd965f1885e4e8a45f2a681c1dfb3b8",
+    "sha256": "08c6a3425eac9fc421be220cb5d8304fab53a5ca65cb213abfdc1a812c09a9ef",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2802,7 +2802,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb"
   },
-  "runtimeHash": "5d751a1d28e5995796250690837cee693315add0074116eabc2d81120b0a2b4d",
+  "runtimeHash": "81b7e5347928b6cdc68cf447abb37c7fc2d9a53b876f930e1771fe9770d744d9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

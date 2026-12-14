@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "297c94228b5f44aaca2b0a296dbeb662a41f80fca9fab4cfb2b409427d9a3d9c",
+  "contentHash": "5e947d3bdca113f4eaec0749282b82964f961e92534fc202a4e04b885b41e3a6",
   "dynamicGroups": [
     {
       "id": "sf.render.worklight-tower.mesh.lod0-hook-nav-port.dynamic",
@@ -132,16 +132,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df1ceb60c0180bd40abd4986a6adc7c105dd37e56b35e70519b12da723c427b3",
+      "geometryHash": "b59289d9deda6c381c8a167947e78ce70824367247b97dd64daa02ec11824394",
       "id": "sf.render.worklight-tower.mesh.lod0-armor.primitive.0",
-      "indexCount": 23604,
+      "indexCount": 23124,
       "indexed": true,
       "materialHash": "eb963534943a5b3e37b868af6a2f181ba83a1c17d4318ecbccbdce17f2cd059b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.worklight-tower.mesh.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 7887
+      "vertexCount": 7807
     },
     {
       "bounds": {
@@ -232,16 +232,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3b60730e10c381fd36e6ccf06ba151fb1208cc2dae40690e3f2031951fcb146f",
+      "geometryHash": "87280d74d2f0da9461229e58b1aff8014970f18fc06315439e884c43c40010be",
       "id": "sf.render.worklight-tower.mesh.lod0-hull.primitive.0",
-      "indexCount": 7272,
+      "indexCount": 7194,
       "indexed": true,
       "materialHash": "32f88cd84c2034a1f948806911407d3b02373acf3d12bdaca7ce2db220ecd1be",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.worklight-tower.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3150
+      "vertexCount": 3138
     },
     {
       "bounds": {
@@ -357,16 +357,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c47b9123ff695d3b3b377f76a3f6c731dd2ce15800a0ce8e9c61fbe6979655a8",
+      "geometryHash": "bead2a7fa288ee1a764411baf1fbbcef5436763d822ac4e9d176337f7a0dd386",
       "id": "sf.render.worklight-tower.mesh.lod1-armor.primitive.0",
-      "indexCount": 5409,
+      "indexCount": 5313,
       "indexed": true,
       "materialHash": "eb963534943a5b3e37b868af6a2f181ba83a1c17d4318ecbccbdce17f2cd059b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.worklight-tower.mesh.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3023
+      "vertexCount": 2943
     },
     {
       "bounds": {
@@ -457,9 +457,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2c75d326c28f045ba9bf43283b92194ef6956039092d09521115702f2e0f88bb",
+      "geometryHash": "0de91b5405aee314a7c52dc8254e380cb22146bb68d820ab91e7463ea17afc74",
       "id": "sf.render.worklight-tower.mesh.lod1-hull.primitive.0",
-      "indexCount": 3585,
+      "indexCount": 3573,
       "indexed": true,
       "materialHash": "32f88cd84c2034a1f948806911407d3b02373acf3d12bdaca7ce2db220ecd1be",
       "materialPipelineKey": "opaque",
@@ -582,16 +582,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fc542332e66a780b88acc7e5a55956f666ea53da60c95999f890edb275c56702",
+      "geometryHash": "83e896dd00df8f4b7a17fe2c0c1a8a8b1e8badf13a1c81b1ae87ba0fd5f9ea9f",
       "id": "sf.render.worklight-tower.mesh.lod2-armor.primitive.0",
-      "indexCount": 1917,
+      "indexCount": 1821,
       "indexed": true,
       "materialHash": "eb963534943a5b3e37b868af6a2f181ba83a1c17d4318ecbccbdce17f2cd059b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.worklight-tower.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1152
+      "vertexCount": 1072
     },
     {
       "bounds": {
@@ -682,9 +682,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "436193d8e93b75be96647639f5ca3285b9356b4424b7acacbdf36c9ccfd2a3d8",
+      "geometryHash": "0b12ba0ba7c253bdb9d010fbb0605dfc044b8b65333a0378d50fbcbfccef58f7",
       "id": "sf.render.worklight-tower.mesh.lod2-hull.primitive.0",
-      "indexCount": 2205,
+      "indexCount": 2193,
       "indexed": true,
       "materialHash": "32f88cd84c2034a1f948806911407d3b02373acf3d12bdaca7ce2db220ecd1be",
       "materialPipelineKey": "opaque",
@@ -2425,7 +2425,7 @@
     }
   },
   "render": {
-    "bytes": 497808,
+    "bytes": 494772,
     "resources": [
       {
         "bytes": 5378,
@@ -2464,7 +2464,7 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "cd256f381a92dcf2bbca0071fd71f455a067370da0af1b94b9ddd214656b146c",
+    "sha256": "ffce3857850fd8223cab7e83b03e473a80f175fff90a1cd984937ab54bc9db1b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3643,7 +3643,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_worklight_tower.glb"
   },
-  "runtimeHash": "7be1f0a0b335b8a63ae33b68431f1254e5be6a1f8edcfe766373a6a77b905c73",
+  "runtimeHash": "6170f5a187fb6286198131c73f17844687d6defd4a4fd8c89126e314e0db9fd5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

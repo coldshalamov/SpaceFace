@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9b97b70c25e02496ad8861e785812e2af3f00bd87a5cc314ba098522246bc0bb",
+  "contentHash": "3d791d01e8a2608942fac4cd27513c22867519ae087507778e1bb4ac379212e9",
   "dynamicGroups": [
     {
       "id": "sf.render.atlas-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -778,16 +778,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b325429ac269c8b8d447f7719d2c574e031ec52a90693a6cf21e7168f18c872c",
+      "geometryHash": "56211fea13d14e5107060545d6fdba5c52f193188a37768812f8a6f7464f1054",
       "id": "sf.render.atlas-production-v1-lod2.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 8340,
+      "indexCount": 8298,
       "indexed": true,
       "materialHash": "153680e3f1973843c8448dd804281b172a5310201b92dd05e96a9d1aae78e78a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.atlas-production-v1-lod2.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3325
+      "vertexCount": 3311
     },
     {
       "bounds": {
@@ -2267,7 +2267,7 @@
     }
   },
   "render": {
-    "bytes": 175820,
+    "bytes": 175616,
     "resources": [
       {
         "bytes": 5381,
@@ -2306,7 +2306,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "01e925c0ac74f31aab13ade6233841e1daf6445c88f934518231bdcde6f151d5",
+    "sha256": "668048a63389fbf91037ea0c4e595e0171af3d62322f7abe5488ceedaa7782df",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3549,7 +3549,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb"
   },
-  "runtimeHash": "61b0aeb7b113dfef0504434d4cb83b355224283e818d9d2c645df8c238370779",
+  "runtimeHash": "76bdc07af650f4292c3a909348cd1fc9d221b328886eaa0beb594fda78c400f9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e33c92f926216730cac7c2b872826913b46888033fdf5b4af80e39918c21a5e2",
+  "contentHash": "a7fa66dcaf44ee27784ecfd1b2b2b730e5902ccda6760fa389eae26affdf5429",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -148,16 +148,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "78ae3c9324088220b50d97e0b8021705ca2cc3ac88e269e5dfc0caec576f59c8",
+      "geometryHash": "7fbaeabd59428da840e8af81f2681476ec280f200318d69e6bd891e8d7043060",
       "id": "sf.render.aftermath-deb-ore-freighter-drive-bell.mesh.bellwound-f-rib0.primitive.5",
-      "indexCount": 2034,
+      "indexCount": 1734,
       "indexed": true,
       "materialHash": "2e1e70eeccb6aad156d8fc2edcc296f55becd8a4a33d765ba44c9643c71cd862",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-drive-bell.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-drive-bell.mesh.bellwound-f-rib0",
       "primitiveIndex": 5,
-      "vertexCount": 672
+      "vertexCount": 566
     },
     {
       "bounds": {
@@ -198,16 +198,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9fe172c08ad579203754ee3b2fab62988549347ca3541ac4e6a806441be48c46",
+      "geometryHash": "24d3a082f42cfd400e5502c3eba15477b5e695841a6c50d7bea775e731a3a50f",
       "id": "sf.render.aftermath-deb-ore-freighter-drive-bell.mesh.bellwound-f-rib0.primitive.7",
-      "indexCount": 3372,
+      "indexCount": 3360,
       "indexed": true,
       "materialHash": "ab478919309bc1abc495a6319f644082e00453f4837c7acf53df5ca500cf37ef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-drive-bell.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-drive-bell.mesh.bellwound-f-rib0",
       "primitiveIndex": 7,
-      "vertexCount": 1081
+      "vertexCount": 1079
     },
     {
       "bounds": {
@@ -2088,7 +2088,7 @@
     }
   },
   "render": {
-    "bytes": 84448,
+    "bytes": 83360,
     "resources": [
       {
         "bytes": 29332,
@@ -2127,7 +2127,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "6fb1f4875a282a12aff1031b9f9f9ed038df75cfe6b031e6491f1a9e2a0be330",
+    "sha256": "0821604bef23e9af65aa948c176afb6db186f54b66bae7e43a725ff268050a27",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2459,7 +2459,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_drive_bell.glb"
   },
-  "runtimeHash": "05b2a63e901f7dc71c1ceb11dc37d231a57fa378f22575ad2ce60452bab5060b",
+  "runtimeHash": "f801e9adda0f1a831356735093416f213cebf121935f6db3d794e50c85728aba",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

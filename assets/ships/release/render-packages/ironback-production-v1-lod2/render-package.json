@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e5d65f1773d6cd76379ae1b981ead003ca39b6518f323b62d05cdf1e82f20891",
+  "contentHash": "fa8051f3e55cb86d74716ed9a929afee575c790b4f691436abf3ab840fc6720a",
   "dynamicGroups": [
     {
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -1023,16 +1023,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84b140e4e3ff00753bcdc484f2cb2ca0e2350204534200c816588265d1f2422b",
+      "geometryHash": "3204a61435bf26c5e7dcbadc8dcaacce304a363f6022d653c4bf96b3506c0dc9",
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 7020,
+      "indexCount": 7008,
       "indexed": true,
       "materialHash": "be58dd553170ebb982eb96555febe9f43130cc62b273a3c20a919fe62b75f6e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark.002",
       "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2783
+      "vertexCount": 2779
     },
     {
       "bounds": {
@@ -2295,7 +2295,7 @@
     }
   },
   "render": {
-    "bytes": 182316,
+    "bytes": 182268,
     "resources": [
       {
         "bytes": 5381,
@@ -2334,7 +2334,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "5dad426d6082c592e873b7a88f53bafafa21fc6abb0899299e317641e708ff38",
+    "sha256": "affc16f99f694c2f4ff2ed51c9e22b58ad3dac5e0f1f6dfd279f9e80586237c1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3952,7 +3952,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ironback_production_v1_lod2.glb"
   },
-  "runtimeHash": "1c69fd4265ec08ca4f7c53d0fb58225a984d367e4d9ddcc19c2c9f19d9b56f6a",
+  "runtimeHash": "141fb8fe2c993c7f9f306f7b532c106ca2883f9ebfe5978a614aaf065023b6db",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

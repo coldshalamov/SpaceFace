@@ -125,7 +125,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "481468ae337e67fae45a78e37ba1cf1cb0ff5f58c1090bc1784ebb326f9908ba",
+  "contentHash": "0473b5ea15e5ccc08e63395333382b2e659073cbb523b0cb19513b548819b325",
   "dynamicGroups": [
     {
       "id": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-1-stone.dynamic",
@@ -553,16 +553,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1ac18cc148c1ad58ee9069d63225b115f6d974abc5d85cc497ee99baf2e08a66",
+      "geometryHash": "caf1cab9a2854ac6e94483bfb3624b1b9498635e775042a35d5180af4d861cbf",
       "id": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-1-stone.primitive.0",
-      "indexCount": 1236,
+      "indexCount": 1230,
       "indexed": true,
       "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_BORROWED_VOICE_FAN_1_Stone",
       "nodeId": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-1-stone",
       "primitiveIndex": 0,
-      "vertexCount": 380
+      "vertexCount": 377
     },
     {
       "bounds": {
@@ -578,16 +578,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0d58fb956bc7a5336644b073e7c891f98928d956114404f09a989b1200792f57",
+      "geometryHash": "a57ee84990596888e0a38c2fdd632789a2289ef3f13ad5fc3b9446f83ce0afbf",
       "id": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-2-stone.primitive.0",
-      "indexCount": 1170,
+      "indexCount": 1164,
       "indexed": true,
       "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_BORROWED_VOICE_FAN_2_Stone",
       "nodeId": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-2-stone",
       "primitiveIndex": 0,
-      "vertexCount": 376
+      "vertexCount": 372
     },
     {
       "bounds": {
@@ -603,16 +603,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4e77375ff6f98b8548343223812f123ee377c8e40f3fa96fca29b026061c4b22",
+      "geometryHash": "36fd0db53507b5735c8b1da1c1304ff20aa18c9af6a9c2c050419a3f25a6900f",
       "id": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-3-stone.primitive.0",
-      "indexCount": 1554,
+      "indexCount": 1548,
       "indexed": true,
       "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_BORROWED_VOICE_FAN_3_Stone",
       "nodeId": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-3-stone",
       "primitiveIndex": 0,
-      "vertexCount": 459
+      "vertexCount": 456
     },
     {
       "bounds": {
@@ -628,16 +628,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1e9deb5030b71bf975e0f3909b76aa5f318b3ceea3a124d2e897f32d19b853e2",
+      "geometryHash": "2fe0fe7199d7015292832aa176590c6c0e23970b9be3cd0529f51c3a054c2c5f",
       "id": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-4-stone.primitive.0",
-      "indexCount": 1170,
+      "indexCount": 1164,
       "indexed": true,
       "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_BORROWED_VOICE_FAN_4_Stone",
       "nodeId": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-4-stone",
       "primitiveIndex": 0,
-      "vertexCount": 368
+      "vertexCount": 365
     },
     {
       "bounds": {
@@ -653,16 +653,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8717e3cd820f0e300ca215b2039777f33878feb1300b0aa477968bb77b048895",
+      "geometryHash": "163fb00a9eb3bb32cec3e9c28334cb3593a6145cb2241fae5c35bef54cf6e1d6",
       "id": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-5-stone.primitive.0",
-      "indexCount": 1164,
+      "indexCount": 1152,
       "indexed": true,
       "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_BORROWED_VOICE_FAN_5_Stone",
       "nodeId": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-5-stone",
       "primitiveIndex": 0,
-      "vertexCount": 372
+      "vertexCount": 365
     },
     {
       "bounds": {
@@ -678,16 +678,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3fcaf2ad2f1bcecbd5f2f56843057cf6f4550dbd5962e5d9d108c6f982e68d43",
+      "geometryHash": "f932305cb04c83f3620391faeecf39d86f74b0f5c67411b7f1a63bf6272b6bf4",
       "id": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-6-stone.primitive.0",
-      "indexCount": 1470,
+      "indexCount": 1464,
       "indexed": true,
       "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_BORROWED_VOICE_FAN_6_Stone",
       "nodeId": "sf.render.borrowed-voice-ring-lod2.node.lod2-motion-borrowed-voice-fan-6-stone",
       "primitiveIndex": 0,
-      "vertexCount": 452
+      "vertexCount": 446
     }
   ],
   "hlods": [],
@@ -2306,7 +2306,7 @@
     }
   },
   "render": {
-    "bytes": 151752,
+    "bytes": 151344,
     "resources": [
       {
         "bytes": 5381,
@@ -2363,7 +2363,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "44eaf98502f757ab487972c5bf2801dc25b7ab7e6074255fb7804fe2e481e763",
+    "sha256": "d03657d8506308a13412fdc6491e7f18b29ec59cf789e38f7b4a8f0e064a463f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3677,7 +3677,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/borrowed_voice_ring_lod2.glb"
   },
-  "runtimeHash": "00fc2071a87900b40aa03a168ef29049b4403cc5688dc7324c8644c4dc8b235e",
+  "runtimeHash": "0cb4b3e14069b79e5bf0d15ccbe8bb22fbd387479474730fec80925d00de1487",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

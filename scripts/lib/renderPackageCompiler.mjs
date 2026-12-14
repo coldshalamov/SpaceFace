@@ -35,19 +35,6 @@ import {
   stableJsonValue,
 } from '../../src/contracts/renderPackage.js';
 
-const EXACT_ZERO_AREA_CLEANUP_ASSETS = new Set([
-  'place_claim_outpost_catcher',
-  'place_claim_outpost_fence',
-  'place_claim_outpost_relay',
-  'place_landmark_candle_fleet',
-  'place_landmark_resonant_cathedral',
-  'place_landmark_skerris_throne',
-  'place_landmark_wreck_cathedral',
-  'place_nav_buoy',
-  'wholeship_leviathan_production_v1',
-  'wholeship_saucer_production_v1',
-]);
-
 function omitZeroAreaStaticTriangles(document) {
   for (const mesh of document.getRoot().listMeshes()) {
     for (const primitive of mesh.listPrimitives()) {
@@ -193,11 +180,9 @@ export async function compileRenderPackage(options = {}) {
       meshopt({ encoder: MeshoptEncoder, ...RELEASE_MESHOPT_OPTIONS }),
     );
   }
-  if (EXACT_ZERO_AREA_CLEANUP_ASSETS.has(options.sourceAssetId)) {
-    // Keep the source and collision artifact intact. Remove only faces that
-    // have no surface area in the final quantized render streams.
-    omitZeroAreaStaticTriangles(document);
-  }
+  // Welding and quantization can collapse faces on any rigid part. Run after
+  // both so only exact zero-area faces in the final streams are removed.
+  omitZeroAreaStaticTriangles(document);
   for (const [node, { marker }] of dynamicMeshCarriers) {
     node.removeChild(marker);
     marker.dispose();

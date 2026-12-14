@@ -145,7 +145,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1a678f404c828e17ede59d0c809c49ec0c3d4411de21b12a3ba422494396e3cf",
+  "contentHash": "eb0ed7c714b485abfea96ecb5581783dfb67db99717b790879b2e79e8f6458bb",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -212,16 +212,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c685a45a17b6b19f509826611aea847281c60c55dd1cdb4ecb71bd86f9974623",
+      "geometryHash": "ad89aca5c580fea5450a1e8bb018d0035dcba33bb6aa35308aae08b30b07b9f2",
       "id": "sf.render.aftermath-wreck-liner-drum.mesh.aftdeck-1.primitive.2",
-      "indexCount": 3324,
+      "indexCount": 2901,
       "indexed": true,
       "materialHash": "8c81073334eac4a591de10b1f4d1a2458e016067f63e1565f24b95c66469e311",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-liner-drum.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-liner-drum.mesh.aftdeck-1",
       "primitiveIndex": 2,
-      "vertexCount": 1547
+      "vertexCount": 1432
     },
     {
       "bounds": {
@@ -237,16 +237,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ce746d83fa9142e203797c5e8e5bdb854632b4984c6065206f9e0f2f7a4aef02",
+      "geometryHash": "896c4686cd6dbccd8a60bfb0692d719e5920b74115067aabe56c25e802e1ec85",
       "id": "sf.render.aftermath-wreck-liner-drum.mesh.aftdeck-1.primitive.3",
-      "indexCount": 7020,
+      "indexCount": 6363,
       "indexed": true,
       "materialHash": "436e825fb4214a10ba93e7b72a94a36ce31b8abd0ae1cb5a23381e988dcc772c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-liner-drum.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-liner-drum.mesh.aftdeck-1",
       "primitiveIndex": 3,
-      "vertexCount": 2389
+      "vertexCount": 2278
     },
     {
       "bounds": {
@@ -262,16 +262,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8b265b73c428e7636c120948024d98a6ee9ca875e42ff1c2bc18c1903eca575c",
+      "geometryHash": "2d536475cd33e60e9f9f4307d3c18444d23e94e8a9cba97a6e8f3e195f520ce6",
       "id": "sf.render.aftermath-wreck-liner-drum.mesh.aftdeck-1.primitive.4",
-      "indexCount": 11910,
+      "indexCount": 10977,
       "indexed": true,
       "materialHash": "a960ad704f56f0f9ba951b08148abdbf2679044fcaa08a85224a1c41f0eb2e4e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-liner-drum.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-liner-drum.mesh.aftdeck-1",
       "primitiveIndex": 4,
-      "vertexCount": 3835
+      "vertexCount": 3731
     },
     {
       "bounds": {
@@ -4334,7 +4334,7 @@
     }
   },
   "render": {
-    "bytes": 171680,
+    "bytes": 168184,
     "resources": [
       {
         "bytes": 29332,
@@ -4373,7 +4373,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "d582904d2dc9fc5cbb5f2dc62fb5e23d8c00ba052339373ba93ddbd098846942",
+    "sha256": "b9cf9fc0e28090ceffc679b26851d5225c26ab585b9f8c35777871f3054d4e77",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4817,7 +4817,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_drum.glb"
   },
-  "runtimeHash": "90b273941e0d20041b00e2dbb40a2b05bc074c5e6a5a6101637120b7a7edfceb",
+  "runtimeHash": "c39620a3c747967aba36431970adf4c908fe0ed13113551bfbe5cf44751ca476",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

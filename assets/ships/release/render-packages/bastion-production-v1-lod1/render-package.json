@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7d09a6d9bd3f5d0495627d3c38325eea826334a08aa2853f71c5aa8bd9d551eb",
+  "contentHash": "2f7fb021be4d7b00d63abd72aa9e386ebd1d3a3dd138d69be26f0c2e6b623981",
   "dynamicGroups": [
     {
       "id": "sf.render.bastion-production-v1-lod1.node.lod0-motion-hull-core-hook-armor-port-hull.dynamic",
@@ -818,16 +818,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "41ab6ba9c96e85f0eae57b9ab9bbbf52e60f26985c569255ea88b96a59179c8c",
+      "geometryHash": "81f22243df43900e8d1ded7138abfeac0e477016e1034bfef989ad4b29da9ba3",
       "id": "sf.render.bastion-production-v1-lod1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 14304,
+      "indexCount": 14199,
       "indexed": true,
       "materialHash": "19f6fd4655883a656f0d79cac45a4b7a1ef551a97d3a574b16a4d4aca478c696",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.bastion-production-v1-lod1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5358
+      "vertexCount": 5304
     },
     {
       "bounds": {
@@ -2243,7 +2243,7 @@
     }
   },
   "render": {
-    "bytes": 249820,
+    "bytes": 249072,
     "resources": [
       {
         "bytes": 5381,
@@ -2282,7 +2282,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "410862847747c70595348d08093e45e5dc3a9dfbafd2f587c555d899324981a4",
+    "sha256": "e482e95a1286298ada23386fafcd14ed88d9513d26ddf5a420e9fde9a5d83d8e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3638,7 +3638,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/bastion_production_v1_lod1.glb"
   },
-  "runtimeHash": "dac154b6d5a88ca506bd41b28ed72fa8356fbe377cc45c5f501a3f499a7c4e6e",
+  "runtimeHash": "8e1e0c2999bc1b5be44d133e6989b9f3392c2e7f7f8c4850d38a116e8ba64bd8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

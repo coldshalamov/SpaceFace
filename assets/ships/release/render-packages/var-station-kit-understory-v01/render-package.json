@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6629b950b1dde8d2df81f804442ce8755c88473f97a22dc02decd9547132786c",
+  "contentHash": "51153f5cde5fc2ac3b8fb8a0556957ab8c39088e04056b394f21aaf386cee9ad",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -576,9 +576,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1991704fa9cb5cfa189bda4921d3328eeb981ca33bea1244a7c2154fd7f74d3a",
+      "geometryHash": "edf002c17320644cfe223109f67b9ae96dc68612ce458fa5754d3fa679977a5c",
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-armor.primitive.0",
-      "indexCount": 22596,
+      "indexCount": 22554,
       "indexed": true,
       "materialHash": "5cd8620014e59311d14709bfd056ea124cb5de67cc39e3e23e0135f8e21a9cd6",
       "materialPipelineKey": "opaque",
@@ -626,16 +626,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c09d7741e92fb4c9dc3f797a360092012766c85e7d900f3251b6cb9462452c87",
+      "geometryHash": "ef2b7d69ef49310338906740bf32421058e0e9807cc7e76b9a2bd924ad57c6ef",
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-hull-soil.primitive.0",
-      "indexCount": 7728,
+      "indexCount": 7632,
       "indexed": true,
       "materialHash": "e8872f5c15168d78a92755ffbb9811f2c3c84835ed4af74f53f7418231bf7531",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_soil",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod0-hull-soil",
       "primitiveIndex": 0,
-      "vertexCount": 3808
+      "vertexCount": 3776
     },
     {
       "bounds": {
@@ -651,9 +651,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d1e291d0258ed29088b88c6f05f77b03129c04f5f8e632aea78504e11120a2ca",
+      "geometryHash": "5c99b08385a6c6f377d93fe85a31ba176b3b3b24fd1fc49e410aa3cbf7db37ac",
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-hull.primitive.0",
-      "indexCount": 16824,
+      "indexCount": 16698,
       "indexed": true,
       "materialHash": "3d603382f67b655c1342f3128b64c2f9f2048c2f90933f8f3bb0773f13fff808",
       "materialPipelineKey": "opaque",
@@ -701,16 +701,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bb54198d14022054341d0e86c8ed326c906dfd4edb3c29efdc9ba072b4d2233d",
+      "geometryHash": "4ce373cc23cde65a4720b4c3e6840de72c18352da9187869d826a922e0b9c1f2",
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-livery.primitive.0",
-      "indexCount": 21624,
+      "indexCount": 21513,
       "indexed": true,
       "materialHash": "3eb0f87230709a3db5a7b182748fa749f223dd83d2d7d11e85b8e1bf9c1dc84b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 6789
+      "vertexCount": 6781
     },
     {
       "bounds": {
@@ -851,16 +851,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7490b8feffbb0c97e7d9b1bccc795df5b11a1c46278e833f36ef0373469858d2",
+      "geometryHash": "801170f8254c349d73740df600e62cbd47b720e75c242dcd2a1d194cad66eb54",
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod1-hull-soil.primitive.0",
-      "indexCount": 7728,
+      "indexCount": 7632,
       "indexed": true,
       "materialHash": "e8872f5c15168d78a92755ffbb9811f2c3c84835ed4af74f53f7418231bf7531",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_soil",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod1-hull-soil",
       "primitiveIndex": 0,
-      "vertexCount": 3808
+      "vertexCount": 3776
     },
     {
       "bounds": {
@@ -1051,16 +1051,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7490b8feffbb0c97e7d9b1bccc795df5b11a1c46278e833f36ef0373469858d2",
+      "geometryHash": "801170f8254c349d73740df600e62cbd47b720e75c242dcd2a1d194cad66eb54",
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod2-hull-soil.primitive.0",
-      "indexCount": 7728,
+      "indexCount": 7632,
       "indexed": true,
       "materialHash": "e8872f5c15168d78a92755ffbb9811f2c3c84835ed4af74f53f7418231bf7531",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_soil",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod2-hull-soil",
       "primitiveIndex": 0,
-      "vertexCount": 3808
+      "vertexCount": 3776
     },
     {
       "bounds": {
@@ -2722,7 +2722,7 @@
     }
   },
   "render": {
-    "bytes": 954284,
+    "bytes": 1010616,
     "resources": [
       {
         "bytes": 10835,
@@ -2761,7 +2761,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "46be4705d7f34a87ddd9b03d425ded01107e3da428125966affeea7e72b1968b",
+    "sha256": "f7fa7b41a63450e62061b5397c5ca8a03fa2c325a155ad5692574daf60347a97",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4219,7 +4219,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_understory_v01.glb"
   },
-  "runtimeHash": "fbbfd8041358be2e283881e7c1cc4c7e08f3622880a8eb94f83e04faf46ccf07",
+  "runtimeHash": "29995cce53f6fe994c9f59226761fb96335457a91c79e9a7f9c307d230584ae5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

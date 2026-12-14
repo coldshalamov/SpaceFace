@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "49e6fd41d5bac8b1da2c079732813254cfca22c2420cc41df5c30ebee3b5e640",
+  "contentHash": "cf707c72a49f30db4839ae9f217315a804fb339fb5397afd9bbecd6e8824fea9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -601,16 +601,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "48223990617f5d6d454778f14af97cf48d21dd31a9a2b4a27c5808456baf81a9",
+      "geometryHash": "ab55be977a99b8709ee2065719b591f299ac6bc83be84619b1ac43c10c711665",
       "id": "sf.render.var-station-kit-vael-v01.mesh.lod0-ceramic.primitive.0",
-      "indexCount": 9012,
+      "indexCount": 8742,
       "indexed": true,
       "materialHash": "1b0fe49020c57c8596e759f7e59ad21b7e90495083222550953f06b840665454",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Ceramic",
       "nodeId": "sf.render.var-station-kit-vael-v01.mesh.lod0-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 2754
+      "vertexCount": 2716
     },
     {
       "bounds": {
@@ -676,16 +676,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3aebd77eb8272bd976a15f3a5632cf86b9e2d2d64c72e8db9190ad0e430633e8",
+      "geometryHash": "0956a01105d0efbcf651f22f9dbb79439a7562599ce8d23fc4c698c3707dd0b4",
       "id": "sf.render.var-station-kit-vael-v01.mesh.lod0-livery.primitive.0",
-      "indexCount": 24300,
+      "indexCount": 24105,
       "indexed": true,
       "materialHash": "cfb5133a14b9ba0d3f5f7817a43bc41388be55eaac297b79ec4b5c204f085528",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-kit-vael-v01.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 9238
+      "vertexCount": 9214
     },
     {
       "bounds": {
@@ -926,16 +926,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3c6c2979c819b6d2ff28047e5a419b9597f687ad0ef49a8be23d6cfbd20e3657",
+      "geometryHash": "09629e27f58510ec343bc8254df4314f4a226f03a3059f05bd80306401def9b8",
       "id": "sf.render.var-station-kit-vael-v01.mesh.lod2-armor.primitive.0",
-      "indexCount": 7758,
+      "indexCount": 7734,
       "indexed": true,
       "materialHash": "19dac047f24bfe6ed569ca89e8ef22f70ac3e153f5db27addb9215e86bbd4282",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-vael-v01.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3838
+      "vertexCount": 3830
     },
     {
       "bounds": {
@@ -2387,7 +2387,7 @@
     }
   },
   "render": {
-    "bytes": 919112,
+    "bytes": 918240,
     "resources": [
       {
         "bytes": 10835,
@@ -2426,7 +2426,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "3ac10fc52d9150ec6569a2b7682b557581c02a978bad0bb55de289f03424b866",
+    "sha256": "009c3b8b220aaf123b2fbd533a2b58fbd3012042454c484e1b0f37070069e58f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3756,7 +3756,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_vael_v01.glb"
   },
-  "runtimeHash": "d68444dfc45159dc63333d9df08f5cf9785475047f68fd97fc0bd6cb065f8889",
+  "runtimeHash": "dc3a28602ec9d38c8ac0be42901bb49fd25b00eb1078d17fa6fd1d2dcf386032",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "41a1d08cf3e9b14c3812318b06aca0a74c9bd3abea48ce86c86a7d16222190fb",
+  "contentHash": "a4bc512bb67fcad28812548ea78cb0788eb5becd70bc71ec2f18980375a7d9a0",
   "dynamicGroups": [
     {
       "id": "sf.render.saucer-production-v1-lod1.node.lod0-motion-hull-core-hook-drive-core-mesh-lights-cyan.dynamic",
@@ -955,16 +955,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe5955cf8e559756b5c6f14a048f718ead057a8c876557501cd9bc8a0d4e1c27",
+      "geometryHash": "227552922375bc693d3f7eff037723d702c5865c0f654d00c2fb67f6b8324a05",
       "id": "sf.render.saucer-production-v1-lod1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 2442,
+      "indexCount": 2400,
       "indexed": true,
       "materialHash": "00e17bddea7603818e8c8a02ae6262086f1b7c029b22d498c418ab2a3bd4eb73",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull.001",
       "nodeId": "sf.render.saucer-production-v1-lod1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 690
+      "vertexCount": 681
     },
     {
       "bounds": {
@@ -1080,16 +1080,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "21033c43631a3d0df3f77e0c1e46b43f132617dc4df09c8d02691c6b37cbdd40",
+      "geometryHash": "6878c7625e0bcf869e6e27de7458fb9d3fac48bd171af0aee6c6686814bad46a",
       "id": "sf.render.saucer-production-v1-lod1.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 18285,
+      "indexCount": 16410,
       "indexed": true,
       "materialHash": "4c813c6941c62a7442f951138b24bb6e9fec4afe19bcd26ae8dfa7e9056fe7bb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark.001",
       "nodeId": "sf.render.saucer-production-v1-lod1.node.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 10440
+      "vertexCount": 9497
     }
   ],
   "hlods": [],
@@ -2906,7 +2906,7 @@
     }
   },
   "render": {
-    "bytes": 475584,
+    "bytes": 462992,
     "resources": [
       {
         "bytes": 5381,
@@ -2945,7 +2945,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "2dcad7b53763b0d4d8a76ab36d2014be4aa67bf313a0c9bd31d071002deaab35",
+    "sha256": "fe21ac90023449b108aa1c929815c798ce4e10bba1765e4d4ac274604f6067fb",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4533,7 +4533,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/saucer_production_v1_lod1.glb"
   },
-  "runtimeHash": "f6b754c6da0aa1149919f1fb03facb16689d8a499c63da2678d9a7f6b6c73462",
+  "runtimeHash": "05d44ed6b4da6ecc064e17064b6de285be9b455f4e4821bd5b8659061c01dea6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

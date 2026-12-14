@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b5bdbc758deb461b86ecc65543ce324e43cabd4a3347c9953da4efe9264fd26e",
+  "contentHash": "c802627b95db758af57425cb025c8b9febdbf743c7b654a8970bed7f04ca4542",
   "dynamicGroups": [
     {
       "id": "sf.render.lane-beacon.node.lod0-hook-nav-port.dynamic",
@@ -302,16 +302,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "778dcdd68b12e8c8cb83bcf56012c49b6ce73cb7e3b12ebf9d1ae8667e3d3ca5",
+      "geometryHash": "41aab8d432a05b4b47efb5f7aacf435c2efd817b0ae1ca1b697da381fb119fe5",
       "id": "sf.render.lane-beacon.node.lod0-livery.primitive.0",
-      "indexCount": 2868,
+      "indexCount": 2790,
       "indexed": true,
       "materialHash": "09706b1dae84463998e0e95db6f8ab7bae4d5955080f83d581a0c0b5b7427abb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.lane-beacon.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1105
+      "vertexCount": 1088
     },
     {
       "bounds": {
@@ -352,16 +352,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f2371f8086a9c7da11393e0f34ec7459ecd5374d84cc11c05467d0f89f6db077",
+      "geometryHash": "d7a7a1f3fe5e6b753080250a92e39d9228d753691828432be7b16e7beeeffcb6",
       "id": "sf.render.lane-beacon.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 582,
+      "indexCount": 486,
       "indexed": true,
       "materialHash": "647b3573b7c8c31a116596a3b3c8841fd48e6733ae8401dfc08963712b14e0a8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.lane-beacon.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 201
+      "vertexCount": 153
     },
     {
       "bounds": {
@@ -552,16 +552,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2d628f28e45eea6d35d1fde5a65a58ad39177709d05b1b3f8df3028a5d163c1f",
+      "geometryHash": "9680d21eaea630299bca9676ee5fac804a6405386b03b12f8367bb980af037ef",
       "id": "sf.render.lane-beacon.node.lod0-motion-lane-lamp-livery.primitive.0",
-      "indexCount": 960,
+      "indexCount": 936,
       "indexed": true,
       "materialHash": "09706b1dae84463998e0e95db6f8ab7bae4d5955080f83d581a0c0b5b7427abb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_LANE_LAMP_Livery",
       "nodeId": "sf.render.lane-beacon.node.lod0-motion-lane-lamp-livery",
       "primitiveIndex": 0,
-      "vertexCount": 333
+      "vertexCount": 321
     },
     {
       "bounds": {
@@ -1002,16 +1002,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8cbcc45c358df767f1d9a9b523dd9447e71d98ec1649da02f440b57cd1ec2664",
+      "geometryHash": "a2970720a0350aff8a634acf893588eb972589dde7f1be1b45a7ecc38626cd77",
       "id": "sf.render.lane-beacon.node.lod1-livery.primitive.0",
-      "indexCount": 876,
+      "indexCount": 858,
       "indexed": true,
       "materialHash": "09706b1dae84463998e0e95db6f8ab7bae4d5955080f83d581a0c0b5b7427abb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.lane-beacon.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 424
+      "vertexCount": 418
     },
     {
       "bounds": {
@@ -1252,16 +1252,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df32790c4be612d719b4a837e2cd80eca465bb25f18af978a8a8ffae04f1ea36",
+      "geometryHash": "f81e99cf4ccf757ece7127edb049d172f5f4374a1bfa89caab0201a4c26b856a",
       "id": "sf.render.lane-beacon.node.lod1-motion-lane-lamp-livery.primitive.0",
-      "indexCount": 288,
+      "indexCount": 264,
       "indexed": true,
       "materialHash": "09706b1dae84463998e0e95db6f8ab7bae4d5955080f83d581a0c0b5b7427abb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_LANE_LAMP_Livery",
       "nodeId": "sf.render.lane-beacon.node.lod1-motion-lane-lamp-livery",
       "primitiveIndex": 0,
-      "vertexCount": 156
+      "vertexCount": 140
     },
     {
       "bounds": {
@@ -1702,16 +1702,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "247ab96608d9dcf1ef10513df3efe1a1c4378f814be1a52a415730a1497a003e",
+      "geometryHash": "326743b9fc00542a93a83a33df02e438d074609e95d408ab35007ca9f5ae89c1",
       "id": "sf.render.lane-beacon.node.lod2-livery.primitive.0",
-      "indexCount": 558,
+      "indexCount": 540,
       "indexed": true,
       "materialHash": "09706b1dae84463998e0e95db6f8ab7bae4d5955080f83d581a0c0b5b7427abb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.lane-beacon.node.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 285
+      "vertexCount": 279
     },
     {
       "bounds": {
@@ -1952,16 +1952,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e393ad097731dc9c052af8c227aba0d679ec6a19edf78dd3793dd48335c518f4",
+      "geometryHash": "6ec2c664596397dfe4ca187d5dce62e92b1aa9220c69e105351e01343bcb4d3e",
       "id": "sf.render.lane-beacon.node.lod2-motion-lane-lamp-livery.primitive.0",
-      "indexCount": 264,
+      "indexCount": 240,
       "indexed": true,
       "materialHash": "09706b1dae84463998e0e95db6f8ab7bae4d5955080f83d581a0c0b5b7427abb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_LANE_LAMP_Livery",
       "nodeId": "sf.render.lane-beacon.node.lod2-motion-lane-lamp-livery",
       "primitiveIndex": 0,
-      "vertexCount": 146
+      "vertexCount": 130
     },
     {
       "bounds": {
@@ -7071,7 +7071,7 @@
     }
   },
   "render": {
-    "bytes": 575820,
+    "bytes": 574356,
     "resources": [
       {
         "bytes": 10835,
@@ -7110,7 +7110,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "8d9e963631df151b83a47bc05f00367a4502c1dabe7387744564a056762fbe8b",
+    "sha256": "a05adde038fde7e1aaec66e7e7a65d3f15051e9dbe6f96d246ec0114e841950e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -10861,7 +10861,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_lane_beacon.glb"
   },
-  "runtimeHash": "d55490dea7fad2e1d10d702591179f6e926bd02558a3df559e50fe2ca06a45d7",
+  "runtimeHash": "a9738ddfdaca60fe7e83ed9ca9bd6e17cb4906cd4e53eefe2fdf31e1e3fbe39f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

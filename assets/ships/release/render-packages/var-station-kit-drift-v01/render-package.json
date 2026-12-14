@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6957a149ac1ff3199efa2542f5737fde7dbd2cf61fa72fabdca39d2b3e5b56b6",
+  "contentHash": "bbeaa5f21ed2857854e79e120e13f19ecb741e005d1839cc6ccac1ea14e84b93",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -701,16 +701,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "04ff1b389912e847fb2697e55a5a8e3f268f50a2b01044bd35fc469838f555bb",
+      "geometryHash": "cd24ad3c14cd04e5b400b23808a28d9a432c7a07a3743357f3926216d59c3176",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod0-mechanicaldark.primitive.0",
-      "indexCount": 14148,
+      "indexCount": 14070,
       "indexed": true,
       "materialHash": "adffa70520374a0d599ee0f8c0c3eb86b84412180e1ff8c18fbe963801eaba52",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 5736
+      "vertexCount": 5720
     },
     {
       "bounds": {
@@ -876,16 +876,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1cc0edf6da952fd7c69af146435ab0ec78d3ebf27375ab23e477dc687f46a58a",
+      "geometryHash": "d2176a59bb88203426680c8b26609b7609005e1ff4f98a643104ecb8e5d46a61",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-mechanicaldark.primitive.0",
-      "indexCount": 8229,
+      "indexCount": 8223,
       "indexed": true,
       "materialHash": "adffa70520374a0d599ee0f8c0c3eb86b84412180e1ff8c18fbe963801eaba52",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 4100
+      "vertexCount": 4098
     },
     {
       "bounds": {
@@ -2387,7 +2387,7 @@
     }
   },
   "render": {
-    "bytes": 1036820,
+    "bytes": 1036644,
     "resources": [
       {
         "bytes": 10835,
@@ -2426,7 +2426,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d2a471ea41463d91fab875d73ab4da0d9f120e458d8c13ad30bc1ea16ce142d7",
+    "sha256": "bd8c48c6e02a022b1368a217080a910cb777ed1e9e88e22d75967ed8901fb903",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3756,7 +3756,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_drift_v01.glb"
   },
-  "runtimeHash": "182cc529d8fed9c19a180975bb231cb635b2490b99f59f0448b3ca9238fc8896",
+  "runtimeHash": "95714b1bfc805dc4e3721e3358fd89b2294a388dd96dec2b05fcb0c10982087b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

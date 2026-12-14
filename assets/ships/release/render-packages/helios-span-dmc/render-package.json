@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fcc4cb7d7f81d6ab67d144888991a60b2ad296d14d5ef6a680bee07e49ee30d3",
+  "contentHash": "902847f59ba86e392340b62352a8d8bd218812559b7d4f9548fa24bfc1919292",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -958,16 +958,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ac1e168598575638882f74fa11d50982fa92772b6da04f895311ce7fb75c07e3",
+      "geometryHash": "b467313903d2b67ee1036e258b3e5b6417510e66ec1fd07305bb5db763ddb9ce",
       "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 26961,
+      "indexCount": 26937,
       "indexed": true,
       "materialHash": "0f6b54826e3f4efb7a7bd61d09382ee048b35481f56fa6540416af5d3119f435",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 7956
+      "vertexCount": 7950
     },
     {
       "bounds": {
@@ -983,16 +983,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3eb997da5a7ff88ff464a22fd31f8d5f652a177844356516106c49651dc0cc44",
+      "geometryHash": "58e73d4f6b6e03f10b035790ccd423a9cc329c4678bd34c48adb628a1433fbea",
       "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-lights-cyan-helios.primitive.0",
-      "indexCount": 5388,
+      "indexCount": 5172,
       "indexed": true,
       "materialHash": "557c398d8e0dd7871b33a01d70113694712724b24baa0f05269d399c17fefc82",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan_helios",
       "nodeId": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-lights-cyan-helios",
       "primitiveIndex": 0,
-      "vertexCount": 1724
+      "vertexCount": 1645
     },
     {
       "bounds": {
@@ -1108,9 +1108,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d41e7098cfeaaa6467cd9797b2ad84500aa0d8dcaf3d60018e7934476a089864",
+      "geometryHash": "21cc83a71f64a4986e6e97d8b6552dad633dd26bdcf9a90c737c5a0cf5edf004",
       "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 17646,
+      "indexCount": 17598,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
@@ -5821,7 +5821,7 @@
     }
   },
   "render": {
-    "bytes": 902544,
+    "bytes": 901280,
     "resources": [
       {
         "bytes": 5381,
@@ -5860,7 +5860,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "a0854cc50c285a39fc2aa5f1fbd6f8ca369ccd7a1837e5bc0ea14ddc8d029acd",
+    "sha256": "f88b3d7708eef606fe422e268a757fd11c69bb6aac8e2728db219c28e8a6eb12",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9025,7 +9025,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_span_dmc.glb"
   },
-  "runtimeHash": "a50b4160faeb81da62470cb7fdf596ca878ea2b9eaedd1b917cab7753137e0d9",
+  "runtimeHash": "81b156f8bafe1667d95ba202c68fc529aaead14db5ec9ff806e7812be7431871",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

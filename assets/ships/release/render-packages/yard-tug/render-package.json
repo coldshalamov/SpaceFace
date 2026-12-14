@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7df113ae73c07cb3e1aee7d5697cf99f5919acd7dc8e3cb8e38f66c6c509d0ee",
+  "contentHash": "9d245fb2658dc17f11e53c52e9a28d02cc106660b757b51d454575f77da0f4ee",
   "dynamicGroups": [
     {
       "id": "sf.render.yard-tug.node.lod0-hook-armor-winch-armor.dynamic",
@@ -953,16 +953,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "06069642e0d1f66b6fb3d5e252fd4e3b94989b02d8ebeeb27764857d37d97feb",
+      "geometryHash": "c4d8b4f6de791901313d70d5875a4bdc9b3fbfe50e77541e4874f770d5ffbc84",
       "id": "sf.render.yard-tug.node.lod0-hull.primitive.0",
-      "indexCount": 55713,
+      "indexCount": 41865,
       "indexed": true,
       "materialHash": "83303df225fc5a5230d4556ee6b2fa090e4996f4bc98218ebbf8c1bbb46785a4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.yard-tug.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 16447
+      "vertexCount": 13911
     },
     {
       "bounds": {
@@ -978,16 +978,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cf8b37d8fad58c5587a9991ec0c505c5f541eeead06f35500e13101fa0d154ff",
+      "geometryHash": "c7f07f3dd64ea26d521e0ceb907b1f74d0635ab00a157d54b9963b39e5bbfef3",
       "id": "sf.render.yard-tug.node.lod0-lights-cyan.primitive.0",
-      "indexCount": 2058,
+      "indexCount": 1893,
       "indexed": true,
       "materialHash": "c408cb5201ac29bbbf81cfb3d66732aea16d6fd93ef374ffd403445f3977ebed",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan",
       "nodeId": "sf.render.yard-tug.node.lod0-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 842
+      "vertexCount": 826
     },
     {
       "bounds": {
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a9b297b1007a5e6cf087d801708ad4617e4f9b25ed46937297c54adb50f708e0",
+      "geometryHash": "d507b01e926d32d9f8428bb554800d52d351b838161478b4cbc7bcd2b07c219a",
       "id": "sf.render.yard-tug.node.lod0-mechanical.primitive.0",
-      "indexCount": 50151,
+      "indexCount": 32502,
       "indexed": true,
       "materialHash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.yard-tug.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 16414
+      "vertexCount": 12176
     },
     {
       "bounds": {
@@ -1478,16 +1478,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2fd5a0b177232e76d44075628becf4304839a154bd0424219c5b02a39a8eb4bb",
+      "geometryHash": "9027cb1119a0f35052240d17484aadbad25f5d706044c24b7a06122756c0881f",
       "id": "sf.render.yard-tug.node.lod1-mechanical.primitive.0",
-      "indexCount": 23718,
+      "indexCount": 23682,
       "indexed": true,
       "materialHash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.yard-tug.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 8623
+      "vertexCount": 8609
     },
     {
       "bounds": {
@@ -1878,16 +1878,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5228f8ddf4e89579a21c5b9c8284ce3a2c5f3cbd085bec4cf5ac0ffeff68a6a1",
+      "geometryHash": "addafb58538415b43e286753d1c90d9a47e9b508dfd5f399339f8dcbe330964b",
       "id": "sf.render.yard-tug.node.lod2-mechanical.primitive.0",
-      "indexCount": 6219,
+      "indexCount": 6195,
       "indexed": true,
       "materialHash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.yard-tug.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2239
+      "vertexCount": 2229
     },
     {
       "bounds": {
@@ -5732,7 +5732,7 @@
     }
   },
   "render": {
-    "bytes": 1042552,
+    "bytes": 959080,
     "resources": [
       {
         "bytes": 5381,
@@ -5771,7 +5771,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "4ac5d1a776ac8abf0cec4aa4878dbdc7b8a786cc1f814989167ce1cba5465b0d",
+    "sha256": "2f1543ee720d6d46f632423429e259e1769aac15cd4702900aa6e9aadaa94c55",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9346,7 +9346,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/yard_tug.glb"
   },
-  "runtimeHash": "78c213f528142b40229caaf613627ab371b0fcfb75dfbb7fc1faa42eaf151c5a",
+  "runtimeHash": "e933697141fc287059a66477510f72bf5f85ed66376fcb620fd54e26d769bac6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

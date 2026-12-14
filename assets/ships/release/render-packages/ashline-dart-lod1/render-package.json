@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a51b9c92bfcaa7d7d1d07bee6f2a5bad3ee608a82a65224380f86c738924761a",
+  "contentHash": "6d00fca73b5bca42d7c78395364b3502c1536ffbdfea389bb9b75b4eb1180e1b",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hook-drive-core.dynamic",
@@ -865,16 +865,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3bde5c38b7f6c608dcc36411582674e5dc805b5960fd6d56fe67aa481db823a6",
+      "geometryHash": "1cb4350fec4b9c0b04a15832c6c78cbca673962ed2ee24bac16bc2b7b3e3809b",
       "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 19695,
+      "indexCount": 19611,
       "indexed": true,
       "materialHash": "4d96611e2bf00b1ff9ff50639a6f90cf9b7c755a701114090380da789ffb0eca",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6243
+      "vertexCount": 6180
     }
   ],
   "hlods": [],
@@ -2188,7 +2188,7 @@
     }
   },
   "render": {
-    "bytes": 172412,
+    "bytes": 171448,
     "resources": [
       {
         "bytes": 5381,
@@ -2227,7 +2227,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "df32a197212c678faf967885a9d1643725b39a2a4aa0de95ea8ad63c83a98d4f",
+    "sha256": "df0d68aed3dc825e7255b9d858500553c4a7d255840c32e15398d2513312d07d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3454,7 +3454,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_dart_lod1.glb"
   },
-  "runtimeHash": "f713ef96cfd069fe79a951d8d39df31da9a8df79a216e4e5ff18eb8603fcd9ec",
+  "runtimeHash": "4c53f1a0815e2f805a2b07348f30968a44d4c2f1db71415e6edb3a387014de86",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

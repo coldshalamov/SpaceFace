@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d4879d16806b27783fdfc317b629f4369776cfd786429408a59c73a80c868649",
+  "contentHash": "6049cd275e2d496b27dc5ed86011c9755e6cd588700b13db087149e61f8520ec",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84500d10a5f020afbda88b859193cb4d6fdf0d60fa4d33b6f214869880f76414",
+      "geometryHash": "4a4f427b0df33da0cd4d65aa982460a561895b08b24a2403b0b7bf2d8e6a0e5c",
       "id": "sf.render.hull-corvette.mesh.lod0-hull-corvette-main.primitive.0",
-      "indexCount": 7128,
+      "indexCount": 6888,
       "indexed": true,
       "materialHash": "54374915bc7f7dcab963fa3f76c7f1618b5b346f935aae54dc17114a5bb2523f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-hull-corvette-main",
       "primitiveIndex": 0,
-      "vertexCount": 6124
+      "vertexCount": 6004
     },
     {
       "bounds": {
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 1086192,
+    "bytes": 1084924,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,7 +1093,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "493aef116409e372321671a2d7c337e1b1993dd351aaa98d96681da31bb9c847",
+    "sha256": "05d5185e97e131d822be1a70188857b5a47b1902fc03478ba313d7ec11f390b9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_corvette.glb"
   },
-  "runtimeHash": "aa022ebd739a81523999173102ce64fbbf39159281da9174ca2144fc9ccd52be",
+  "runtimeHash": "d470ba3733d8ccf40697f5fc290215e5d551da7ca5afca360da7cbb40378c5af",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

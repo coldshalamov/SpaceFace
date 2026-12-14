@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b322a2a3ef1b78f7106ca1e0e327ed823443762f4e050d568f21f254b2a7eec2",
+  "contentHash": "e2655116dbdd025a34d44db086df91e425755052829197be21e092e55853002b",
   "dynamicGroups": [
     {
       "id": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-hook-armor-port-hull.dynamic",
@@ -643,16 +643,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cc9ffff8ce0fa0f126e5fe15b2f2a5cb93502859e8cccbb04ff7cdb70a05a8cb",
+      "geometryHash": "4fee87237940935de405bcee3facf4390c3169070b45dd61760d2b718ac2bc30",
       "id": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-hook-armor-port-hull.primitive.0",
-      "indexCount": 3348,
+      "indexCount": 3264,
       "indexed": true,
       "materialHash": "96d71ce070ed1eb73c56cb0d915704954e89119cb3748dd099f536fb13b677ef",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Hull",
       "nodeId": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-hook-armor-port-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1029
+      "vertexCount": 1013
     },
     {
       "bounds": {
@@ -818,16 +818,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "842c5b0bbccd0143b86cee48b290e1c3bd4f94e44d73beabd977a3cba514eb2e",
+      "geometryHash": "e8531971689757b614f9ab10881bac5716b7a5cb4abd078af9fea7906e8ca72a",
       "id": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 53109,
+      "indexCount": 46137,
       "indexed": true,
       "materialHash": "96d71ce070ed1eb73c56cb0d915704954e89119cb3748dd099f536fb13b677ef",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 17837
+      "vertexCount": 16716
     },
     {
       "bounds": {
@@ -843,16 +843,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e2204f8ab0bf8b9fa0040df846cd3de500e4e09f83a93188107acfc45abf8d79",
+      "geometryHash": "d7ab46edc701537d3cae6f1a82de71a99731714477130694ca8be3cc906170a0",
       "id": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 7734,
+      "indexCount": 4548,
       "indexed": true,
       "materialHash": "fa848b2f0ca7e8a54e572c64f72c6585e5617537600fbb88852b80d128182ea0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 2463
+      "vertexCount": 2071
     },
     {
       "bounds": {
@@ -868,16 +868,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bbb0bf5b4097a843d67ec36f887ef093dc44330fe2de02a6b3217ae683c198b5",
+      "geometryHash": "38de58f5b817a3d11879e8b93ad71fcbe47bf36f10cd01550be09b8263d72e3d",
       "id": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 37476,
+      "indexCount": 37080,
       "indexed": true,
       "materialHash": "c7aeb804d5a51ed1d6294ce736edcf22fed09bd9e089a4a1c87f044bec853def",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.bastion-production-v1.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 12422
+      "vertexCount": 12386
     }
   ],
   "hlods": [],
@@ -2243,7 +2243,7 @@
     }
   },
   "render": {
-    "bytes": 506260,
+    "bytes": 487964,
     "resources": [
       {
         "bytes": 5381,
@@ -2282,7 +2282,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d2b9d863e7495448f8db40a26c15a9c121b1d214f5088c5c7f4f069dceb97ed7",
+    "sha256": "ba9b574ba85890e04717ac42e444bbb7078a6620b7a744da90682c8f18c75212",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3638,7 +3638,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/bastion_production_v1.glb"
   },
-  "runtimeHash": "766a34a5ab1a0d9aeb5b4a664866d8c7fa9558419156afb029eb1c3b40256497",
+  "runtimeHash": "0e3657626a225b014159678c1def04d2da6027dad876c9f63eba4e2d589b8463",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

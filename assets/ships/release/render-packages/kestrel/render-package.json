@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ef6e82df26ca3e5398c33da2805575d8da5285f755867c88da690a23ab9bd128",
+  "contentHash": "d9b340da9d9bc71e351854e398a689bf51674186d7b93519b95b7292db16b2e1",
   "dynamicGroups": [
     {
       "id": "sf.render.kestrel.node.lod0-hook-drive-core.dynamic",
@@ -775,9 +775,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "678cb5791dd77cfeed394fb69729ea60ea565b8846f603db62a44a77aa282d66",
+      "geometryHash": "e30d6b1e2ac6a0a3895366f9f8b22e9583fa8950997adc25a2a58aca91cba6dc",
       "id": "sf.render.kestrel.node.lod0-hull.primitive.0",
-      "indexCount": 15708,
+      "indexCount": 15690,
       "indexed": true,
       "materialHash": "53a230f9028e56097e6132ac7d76bac0cedf528de2e54239febd57f892c45222",
       "materialPipelineKey": "opaque",
@@ -850,16 +850,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ff1bc4d7ee56199c77052824efc04c92e3f428f1c273059cb961c2b52c9fd32",
+      "geometryHash": "f2f5c87081cefecc57c92b973a808c0db257d45db613a5e756fb20871b1f30db",
       "id": "sf.render.kestrel.node.lod0-livery.primitive.0",
-      "indexCount": 5628,
+      "indexCount": 4764,
       "indexed": true,
       "materialHash": "fe57aee950af931b05c1aecba2b78cf8325b15fae3a33dd974fe64821f8fc908",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.kestrel.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1674
+      "vertexCount": 1370
     },
     {
       "bounds": {
@@ -1025,16 +1025,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a9fd5ab7c50cc99a1077902b9316da0f939f3fd082ce6caf3d4efc1e84c516e0",
+      "geometryHash": "e20596fac45c9df21f9eb081cc37d68d120874a0e753d92a94bd1edbe0509304",
       "id": "sf.render.kestrel.node.lod0-motion-kestrel-dish-stem-hook-sensor-dish-mechanical.primitive.0",
-      "indexCount": 2280,
+      "indexCount": 2238,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_Mechanical",
       "nodeId": "sf.render.kestrel.node.lod0-motion-kestrel-dish-stem-hook-sensor-dish-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 744
+      "vertexCount": 736
     },
     {
       "bounds": {
@@ -5218,7 +5218,7 @@
     }
   },
   "render": {
-    "bytes": 641088,
+    "bytes": 637652,
     "resources": [
       {
         "bytes": 5381,
@@ -5257,7 +5257,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "f5d43e0e50b25cc939744ca70fb52aff759b34ad16280c52b401c028719bab84",
+    "sha256": "f1de26fbc1c604b0959d369041f3e1661d391bdf5f9da1fc2ea47e6208a2fc52",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8660,7 +8660,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kestrel.glb"
   },
-  "runtimeHash": "e584647c438159c06bf619097da99235a53a8d8d9c8463b1743cd991d8a9ada4",
+  "runtimeHash": "2abbddbd1ed80b2b4f59ab631151f72f54dcf2fc1c05971925a154bc91eb2671",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

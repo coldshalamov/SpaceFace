@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4ddd90c4b3318e18e3f59e83eff5910c8178e4796cfdfdd2e46d3cf0f1ae5bec",
+  "contentHash": "306f31173ae6aa61099b27d890539ea5bee4ee221176c10e537132e536d161fb",
   "dynamicGroups": [
     {
       "id": "sf.render.wasp-free-militia.node.lod0-hook-armor-flap-armor.dynamic",
@@ -950,16 +950,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "041603061a7511901d32211adf91520a0e800c6d1d81a9f76761083e4fb3f391",
+      "geometryHash": "abb1bdb878944b1773c2a11ecf1e17bbcea2f32bd956a5357c8ee8c1ef2c233c",
       "id": "sf.render.wasp-free-militia.node.lod0-hull.primitive.0",
-      "indexCount": 55041,
+      "indexCount": 32277,
       "indexed": true,
       "materialHash": "48a5b0f258a54e6a43f45bf43178ee9a13e959a3cd7eb63557b6deaab6fac933",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.wasp-free-militia.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 15138
+      "vertexCount": 8789
     },
     {
       "bounds": {
@@ -1000,16 +1000,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7104221f0441c4c16bdbd67956afb1050e135f9fc634851d57674e8911630ba2",
+      "geometryHash": "54720242f98b5914c15a9202a6fe3a9074c5a31fba84fcf0b1b5d5f499cec487",
       "id": "sf.render.wasp-free-militia.node.lod0-lights-cyan.primitive.0",
-      "indexCount": 6234,
+      "indexCount": 4971,
       "indexed": true,
       "materialHash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan",
       "nodeId": "sf.render.wasp-free-militia.node.lod0-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 1949
+      "vertexCount": 1689
     },
     {
       "bounds": {
@@ -1025,16 +1025,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d262080c925ccf196abee02c7ad169e446be10955b5c3f4c12307f97e310aee2",
+      "geometryHash": "7c1cbde077100861c71cf64b65e0154b8311530528295d5cf574d97336c94fa4",
       "id": "sf.render.wasp-free-militia.node.lod0-mechanical.primitive.0",
-      "indexCount": 53799,
+      "indexCount": 32940,
       "indexed": true,
       "materialHash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.wasp-free-militia.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 16575
+      "vertexCount": 10979
     },
     {
       "bounds": {
@@ -1225,16 +1225,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "34ac5fbd33cd91a793115cf62556249febfeefba39ce20093469c01168db0f2e",
+      "geometryHash": "3e103b0aef275ff8a947d764ca001d62fe5f6d1bb692fb0deaeb8b229d362368",
       "id": "sf.render.wasp-free-militia.node.lod1-hull.primitive.0",
-      "indexCount": 18207,
+      "indexCount": 17817,
       "indexed": true,
       "materialHash": "48a5b0f258a54e6a43f45bf43178ee9a13e959a3cd7eb63557b6deaab6fac933",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.wasp-free-militia.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5147
+      "vertexCount": 5023
     },
     {
       "bounds": {
@@ -1275,16 +1275,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e507c54e6ff95303e6d8f8c482b14284655b356ddf9aa4cb750baedb34c87a78",
+      "geometryHash": "3edad98af9c86d1626119ec39b42e891c802ab808bb99163b270291015ecbd8e",
       "id": "sf.render.wasp-free-militia.node.lod1-lights-cyan.primitive.0",
-      "indexCount": 3534,
+      "indexCount": 3456,
       "indexed": true,
       "materialHash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan",
       "nodeId": "sf.render.wasp-free-militia.node.lod1-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 1125
+      "vertexCount": 1092
     },
     {
       "bounds": {
@@ -1300,16 +1300,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ad7ed5037c0619fa26fc393bc7c262d9ddbe24ee1941868c0deee5556bdb33fe",
+      "geometryHash": "d8811021bc226afd641e22f05203a8281501aaea74e787e4611229076df6e48c",
       "id": "sf.render.wasp-free-militia.node.lod1-mechanical.primitive.0",
-      "indexCount": 23241,
+      "indexCount": 22824,
       "indexed": true,
       "materialHash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.wasp-free-militia.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 7658
+      "vertexCount": 7517
     },
     {
       "bounds": {
@@ -1475,16 +1475,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a8336effcfa62261f73676385396beb7a8d96860b7f66acd08749c85c6348773",
+      "geometryHash": "a556d502d9482a5732f407dfe9de1888bea3786c7a987fdc1e17a5c2c53531d1",
       "id": "sf.render.wasp-free-militia.node.lod2-lights-cyan.primitive.0",
-      "indexCount": 705,
+      "indexCount": 693,
       "indexed": true,
       "materialHash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Cyan",
       "nodeId": "sf.render.wasp-free-militia.node.lod2-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 284
+      "vertexCount": 275
     },
     {
       "bounds": {
@@ -1500,16 +1500,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ecc14d9f2de7c118c7e2a5cf4b0d296bb8dd717e91afdaef244e6142e698523f",
+      "geometryHash": "72505213ca83cb29384d9d329e220a1328c8ed4a8fcb3f9ee859f41335707359",
       "id": "sf.render.wasp-free-militia.node.lod2-mechanical.primitive.0",
-      "indexCount": 9417,
+      "indexCount": 9285,
       "indexed": true,
       "materialHash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.wasp-free-militia.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3903
+      "vertexCount": 3826
     }
   ],
   "hlods": [],
@@ -4041,7 +4041,7 @@
     }
   },
   "render": {
-    "bytes": 844912,
+    "bytes": 700368,
     "resources": [
       {
         "bytes": 5381,
@@ -4080,7 +4080,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d581f797b401be0162164d53ba391028704939ee32c1762894deb957235f04b4",
+    "sha256": "757f3e0db4d262e161d2a5d22cfd2eb26bc424e49beb7ac271afe97b1bf2dfbe",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6643,7 +6643,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/wasp_free_militia.glb"
   },
-  "runtimeHash": "eee9f730b1afe8242eee5b5b426d3337c3d85be0ca1f91d41160717605b92b95",
+  "runtimeHash": "203cb940c3053b360e5c5d6d7b18ef301a1828a9deb69b6fef84dde57221ff61",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

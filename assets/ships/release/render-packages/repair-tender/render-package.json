@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c5ada50665b26c9070d9934e428d4396554154eb1a74c6b9fec670d589c99b87",
+  "contentHash": "11ca5e9a4cbcd24b92e222ede9089235985af81ad4704c508b0868a635efa975",
   "dynamicGroups": [
     {
       "id": "sf.render.repair-tender.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -778,16 +778,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "29df54cdc4b2a8aa9fb3fac94e5b6592ad551751ad785ef24f1b9a0d3e782dd1",
+      "geometryHash": "fa9204bded782e544c7aa0c23ebdd00fabf16e43ab7f6c33d8cdccba0ff7110d",
       "id": "sf.render.repair-tender.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 58230,
+      "indexCount": 56289,
       "indexed": true,
       "materialHash": "276b3ef3e4ff572baad056450672498b41e795422d1171c2d760490305632383",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.repair-tender.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 17373
+      "vertexCount": 17160
     },
     {
       "bounds": {
@@ -853,16 +853,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7358333c7d1b48748bbc44431a732ecbac4d1456c7fad3475b82ffa9278360f8",
+      "geometryHash": "c65056ac7dd2d89788d2ac781b08313ec61abfb6093699f88b8b81fd2ac03dcb",
       "id": "sf.render.repair-tender.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 42573,
+      "indexCount": 42141,
       "indexed": true,
       "materialHash": "8d17a7d5ace9e82e34419729ec343008cd403af194cca95ab9e9099a32aa7220",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.repair-tender.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 13920
+      "vertexCount": 13836
     },
     {
       "bounds": {
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6b1ed51eb70ceed86d4926838a8d87e2d73ecc0a61966896600c97af362ed47a",
+      "geometryHash": "17a492462284247ebcaa2a2ce05052751f6175a67a737021fb9acdd5619f4ab8",
       "id": "sf.render.repair-tender.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 20901,
+      "indexCount": 20874,
       "indexed": true,
       "materialHash": "276b3ef3e4ff572baad056450672498b41e795422d1171c2d760490305632383",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.repair-tender.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6362
+      "vertexCount": 6348
     },
     {
       "bounds": {
@@ -1228,16 +1228,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "06993690d73ee23f54f814218ae9dddfd596da960d64d4ec5594733e2f54b32d",
+      "geometryHash": "07c69d2c2484e008b1ee4b272240745e0fa35537af0b0329ea54a66dd8fa06de",
       "id": "sf.render.repair-tender.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 5982,
+      "indexCount": 5958,
       "indexed": true,
       "materialHash": "276b3ef3e4ff572baad056450672498b41e795422d1171c2d760490305632383",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.repair-tender.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2124
+      "vertexCount": 2111
     },
     {
       "bounds": {
@@ -3567,7 +3567,7 @@
     }
   },
   "render": {
-    "bytes": 799912,
+    "bytes": 795932,
     "resources": [
       {
         "bytes": 5381,
@@ -3606,7 +3606,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "5135e726452d57de60a9d789cd6af81a73da9a343f4be584070816d34aab96c2",
+    "sha256": "7be33eb01cf90f8f06a49e6c69d35246179a8fc2c70bc86ed0f81d2fbf045044",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5641,7 +5641,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/repair_tender.glb"
   },
-  "runtimeHash": "f0ebc0caef2338974659d46c9727ef401573113c7715b49a7ccf495a617e2169",
+  "runtimeHash": "a01529edf4d66d9b792296ecdd1c978e2018a69f7db4cae7d7f6803f1750b98c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

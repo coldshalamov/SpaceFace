@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e7c52b8322da34b2977692d02cfc2debdfa88699b917abcbde8a57b745b132a9",
+  "contentHash": "65941f38789502f213bf90dfcb26c51beebb811f809d62690a749bcf17627f71",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -173,16 +173,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dad084b43b4b0407c46b5ae529b6b01ad112d21b146618ff43c5e1a771f53cb5",
+      "geometryHash": "dbd6c279ddd40b4a741d1de9fd154047a8c910ae07bd91e38a6deb972672c43b",
       "id": "sf.render.works-inclusion-kit.mesh.lod0-sf-incl-gold-leaf-v1.primitive.0",
-      "indexCount": 4578,
+      "indexCount": 4575,
       "indexed": true,
       "materialHash": "2de389b9939384a94bd35d9a5b5fd69c1e151efa801f654c476e94249d10269e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_SF_INCL_GOLD_LEAF_V1",
       "nodeId": "sf.render.works-inclusion-kit.mesh.lod0-sf-incl-gold-leaf-v1",
       "primitiveIndex": 0,
-      "vertexCount": 1307
+      "vertexCount": 1306
     },
     {
       "bounds": {
@@ -798,16 +798,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ac57a39926dbf7fd6ac3614d9c75982510a918f6f91321730fda29da23cdf5c9",
+      "geometryHash": "851fe1d6d73776bbd9c684c0ba29aecfcab8f555c3676f3a25a90e9e37b6bca0",
       "id": "sf.render.works-inclusion-kit.mesh.lod1-sf-incl-nickel-cubic-v1.primitive.0",
-      "indexCount": 864,
+      "indexCount": 861,
       "indexed": true,
       "materialHash": "2de389b9939384a94bd35d9a5b5fd69c1e151efa801f654c476e94249d10269e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_SF_INCL_NICKEL_CUBIC_V1",
       "nodeId": "sf.render.works-inclusion-kit.mesh.lod1-sf-incl-nickel-cubic-v1",
       "primitiveIndex": 0,
-      "vertexCount": 400
+      "vertexCount": 397
     },
     {
       "bounds": {
@@ -2807,8 +2807,8 @@
     }
   },
   "render": {
-    "bytes": 547516,
-    "sha256": "cea36c4a9dd3fea844bc12824a787566c9fc19322d1d2c495aadddbaffc2fbad",
+    "bytes": 547504,
+    "sha256": "b5f96ba88c25bd7633d7328ec80aea99bb5e2a55ab32d80e5f13e43681e08a11",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4001,7 +4001,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_inclusion_kit.glb"
   },
-  "runtimeHash": "37750846f8f558067c9d4de8fb107992c8a44d508fca4555a11860c5de52e56f",
+  "runtimeHash": "07768e9c1a82e33e6d422a454d25b9e189e0f0f6ba6611ff743631d5d22ec675",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

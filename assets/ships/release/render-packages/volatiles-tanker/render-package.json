@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3ea59dcfc362f6f83d84643833fede66059694f778230bef541ec153f21d6ddc",
+  "contentHash": "4c403ffaf49bdcfb80ab48149043d688cfc897756244edb65cff72b5b129bac6",
   "dynamicGroups": [
     {
       "id": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -778,16 +778,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4ddfa56d35c5062b2d2c069362ef3dd14e4ef248393ca93e413f21be8e8343ca",
+      "geometryHash": "9ef1a0459d207ab5bea5ab7e8661137c4e87813de991758a327390ce8b05c0d4",
       "id": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 101718,
+      "indexCount": 90636,
       "indexed": true,
       "materialHash": "b5b0116ec77e1cd2c3fda3bc0d8a3d205909fda19d7775cc5f575c11df5cdd8d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 31402
+      "vertexCount": 29737
     },
     {
       "bounds": {
@@ -803,16 +803,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd79d4746c9c1425cc0018447b41e2f30bb7349efb12b659596a66dc41f0016a",
+      "geometryHash": "41719ae39593e980a184ae6ddda810a5a68d69d21163d5aff082368dc16ec62f",
       "id": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 8496,
+      "indexCount": 7647,
       "indexed": true,
       "materialHash": "03a531fde0ec4b1053fbb1636448789b162d18cfca6a0092d07abb86bf8c5c49",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 2788
+      "vertexCount": 2656
     },
     {
       "bounds": {
@@ -828,16 +828,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9fe7cdb99daa90de0b449a4028a784d4f9aad23ea8da7d43e8bff2a0f666574b",
+      "geometryHash": "8f4a546c75fa964a9727e61cef563beb98b81c5cafb7501d8832a7b217e93408",
       "id": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 20214,
+      "indexCount": 19812,
       "indexed": true,
       "materialHash": "176694fb4f65e2ccbc8fbe4c1d3eba9126007375767b25e2251eddb1505fe5c9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6778
+      "vertexCount": 6734
     },
     {
       "bounds": {
@@ -978,16 +978,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d6659888e18e8b160827e6264df9068b3a3b026d02f5f9b951779d9ea52cea10",
+      "geometryHash": "e02c01a46bf17284e98c0f31d98bc85b2a3a026b423a4934240896bb01fe3b56",
       "id": "sf.render.volatiles-tanker.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 35598,
+      "indexCount": 35331,
       "indexed": true,
       "materialHash": "b5b0116ec77e1cd2c3fda3bc0d8a3d205909fda19d7775cc5f575c11df5cdd8d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.volatiles-tanker.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 11039
+      "vertexCount": 10865
     },
     {
       "bounds": {
@@ -1178,16 +1178,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6678de7f99c4f7b24af7be5ac2020c8cdb52585bbec4be575e1e562c9efd7a27",
+      "geometryHash": "e108f82a2ed1e8ce95df8cc824ef42a90b555db724f00adf4a0d4b5de79a8bfd",
       "id": "sf.render.volatiles-tanker.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 17547,
+      "indexCount": 17385,
       "indexed": true,
       "materialHash": "b5b0116ec77e1cd2c3fda3bc0d8a3d205909fda19d7775cc5f575c11df5cdd8d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.volatiles-tanker.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6375
+      "vertexCount": 6253
     },
     {
       "bounds": {
@@ -3335,7 +3335,7 @@
     }
   },
   "render": {
-    "bytes": 1041096,
+    "bytes": 1013564,
     "resources": [
       {
         "bytes": 5381,
@@ -3374,7 +3374,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "e36817e66bca523ebc4facf3e7b14067940013e3fdcb4a2f9c7ec7cfbcefebe4",
+    "sha256": "c54570afdd7f902b262e5b9c7480198804e667e21f7f9051f0a4172f2328b100",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5310,7 +5310,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/volatiles_tanker.glb"
   },
-  "runtimeHash": "9bfbe40bd5129dbeff51b1a84bee43934685846ded870470d95db2c226dffc34",
+  "runtimeHash": "bd68b6691875bdf591717e1b38b24fdc816acffed5053053c4073c539bb91dfb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

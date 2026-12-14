@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9abf9a078b7bbb0274d56930f848e9f8a56f35e39bd0221dfb0501f39015a90c",
+  "contentHash": "44059c809adc27e6b5c2d66f5521e6c5b41c25cf2d5fca0fcba7f2004cf481be",
   "dynamicGroups": [
     {
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod0-hook-nav-port-reach.dynamic",
@@ -667,16 +667,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "833f0e8ca769f2600d05fd0fa4f791baf9cb6fd3a17ad06f114eafbadb5afda4",
+      "geometryHash": "f46965e5a74eec8751f23611f727809275e1fcd546b0482f3db859894f315bbb",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod0-hull.primitive.0",
-      "indexCount": 16584,
+      "indexCount": 16536,
       "indexed": true,
       "materialHash": "fdf668eb55d94bdafec76d461df1d619ea8c1350ff7360e18bc3634abf43f4f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6568
+      "vertexCount": 6552
     },
     {
       "bounds": {
@@ -842,16 +842,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0e88142877b6b58bed6e1fd422edddd3403a889effa3c17e1ef617f5a455e5bf",
+      "geometryHash": "38e5ae846b7e028ad2f725abec0eb181169195ef3a8d634ca29f38d5f55f627b",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod1-hull.primitive.0",
-      "indexCount": 8856,
+      "indexCount": 8808,
       "indexed": true,
       "materialHash": "fdf668eb55d94bdafec76d461df1d619ea8c1350ff7360e18bc3634abf43f4f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4351
+      "vertexCount": 4335
     },
     {
       "bounds": {
@@ -2403,7 +2403,7 @@
     }
   },
   "render": {
-    "bytes": 923004,
+    "bytes": 922560,
     "resources": [
       {
         "bytes": 10835,
@@ -2442,7 +2442,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "73d16f13072812c1200d4a104d70f98bfec4e25b542a3445d4412bf1db5b55ef",
+    "sha256": "cf62a37ed835e50aa648edb06739aa333b9f9b27b24fe54bdfecf90841b06ff1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3882,7 +3882,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_reach_v01.glb"
   },
-  "runtimeHash": "d5eff408980fe3bf35c4dc48e9f6340cec3eab8da05eed6465129087077fd9b7",
+  "runtimeHash": "6741225108c6820ee4053ebffd7fdb9646c0ec4d1e14beef51bb6c7c91157f32",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

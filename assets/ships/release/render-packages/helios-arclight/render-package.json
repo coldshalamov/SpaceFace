@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4733ae64aebe6d52dce00f7be5dcd4a741f02666bef319b4d39a5de7bb31910b",
+  "contentHash": "1b6caf51b2d255195d234c07469b7480cf77cf144a9403bab02d75fc6f5e519b",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-arclight.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -653,16 +653,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4d3a4821751e29e5c76ac7dcdd254cd8e38c89fb5db93f0c23694ce111ba774c",
+      "geometryHash": "0c19a0bb61006dafedae4031e14d43ddfe985f904e02124a1db2e212ce47c52f",
       "id": "sf.render.helios-arclight.node.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 47082,
+      "indexCount": 46194,
       "indexed": true,
       "materialHash": "5200e39f1aa5345e4106875771bf3c8c036f969bd0c9c8ee2fede66a31d8e21f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.helios-arclight.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 13867
+      "vertexCount": 13670
     },
     {
       "bounds": {
@@ -828,16 +828,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3ae55eba97c29d6d97d6188ca4829820ac82ba90df8f609e1da9e0a028455ea3",
+      "geometryHash": "67b82046e89621083c8b0de17b49752722c12e7968b4a3367d4b577c8c425e94",
       "id": "sf.render.helios-arclight.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 34770,
+      "indexCount": 32268,
       "indexed": true,
       "materialHash": "0f6b54826e3f4efb7a7bd61d09382ee048b35481f56fa6540416af5d3119f435",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.helios-arclight.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 10544
+      "vertexCount": 9662
     },
     {
       "bounds": {
@@ -853,16 +853,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "68f0c58387ae2ffe3ece3d66dcf636c61615041409f3f77eda59ccca96562ff9",
+      "geometryHash": "1ad584f5c3d7d0bfcadc361adb6d036ba1b9f0fa26c1d4a3f2533467f61ee3b0",
       "id": "sf.render.helios-arclight.node.lod0-motion-hull-core-lights-cyan-helios.primitive.0",
-      "indexCount": 10776,
+      "indexCount": 10350,
       "indexed": true,
       "materialHash": "485eb0dc65c65e8950e7d7b1aaca6288c3b7254441cc84de1e0c3dfa0d34100c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan_helios",
       "nodeId": "sf.render.helios-arclight.node.lod0-motion-hull-core-lights-cyan-helios",
       "primitiveIndex": 0,
-      "vertexCount": 3401
+      "vertexCount": 3263
     },
     {
       "bounds": {
@@ -928,16 +928,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "556bd162e9228e4a2310722f84e24f05f7155d7d7db63302d14f7f0d0efd6ca3",
+      "geometryHash": "3d9b6a7cb4a3d740b5af7088c4925f94e97b4c097653e595b33f4885c1eb15b1",
       "id": "sf.render.helios-arclight.node.lod0-motion-hull-core-livery.primitive.0",
-      "indexCount": 2922,
+      "indexCount": 2838,
       "indexed": true,
       "materialHash": "3a95456e561dd35ea3617223969aceba5319be37506336045299093962f11b06",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Livery",
       "nodeId": "sf.render.helios-arclight.node.lod0-motion-hull-core-livery",
       "primitiveIndex": 0,
-      "vertexCount": 965
+      "vertexCount": 955
     },
     {
       "bounds": {
@@ -978,9 +978,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6d977508038832241c27443f9fe26f0474a11e1ca998f0e94cf132969e5f46cd",
+      "geometryHash": "edc39c7714a0ed4268515dea14e0a20e6e38adac0c81fa69e430d56f975af74a",
       "id": "sf.render.helios-arclight.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 8214,
+      "indexCount": 8154,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "49114e756a1ff07f8e91860c8bad1e09f84875409907f13d99d3282c743f29c8",
+      "geometryHash": "a61b766fcf967f049fdbb2db26f4966b99319ee29d265ad84318d01eb1245c26",
       "id": "sf.render.helios-arclight.node.lod1-motion-hull-core-armor.primitive.0",
-      "indexCount": 17766,
+      "indexCount": 17742,
       "indexed": true,
       "materialHash": "5200e39f1aa5345e4106875771bf3c8c036f969bd0c9c8ee2fede66a31d8e21f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.helios-arclight.node.lod1-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 5291
+      "vertexCount": 5275
     },
     {
       "bounds": {
@@ -1353,16 +1353,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8fd639116e2302865ec2991b2389d29e6dfd7023d4a8fa15375ee61acecd3af9",
+      "geometryHash": "5d45bb0efa947e2820c6588f9d29bf2fe98ec0fb90b2cf04659093fddb755315",
       "id": "sf.render.helios-arclight.node.lod2-motion-hull-core-armor.primitive.0",
-      "indexCount": 7479,
+      "indexCount": 7455,
       "indexed": true,
       "materialHash": "5200e39f1aa5345e4106875771bf3c8c036f969bd0c9c8ee2fede66a31d8e21f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.helios-arclight.node.lod2-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 2714
+      "vertexCount": 2698
     },
     {
       "bounds": {
@@ -4720,7 +4720,7 @@
     }
   },
   "render": {
-    "bytes": 993564,
+    "bytes": 978516,
     "resources": [
       {
         "bytes": 5381,
@@ -4759,7 +4759,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "64625f5e523cafba0fedf6c69cba95ca584828724324305ca48826780a833a1f",
+    "sha256": "b430495f0a1124b750e263de2cdf81c47c1638360eccdf17aa7f98dd6de44f2d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7266,7 +7266,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_arclight.glb"
   },
-  "runtimeHash": "eda1da38226abb635a91c12264bcfe353975a75725bf427cd3db8e211c390386",
+  "runtimeHash": "b9e569b80c0452ef7278f7e9950fba43dc94ad8b37c51f14c753ed5222b5f0fe",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "af6754e452b0e388c03434a1aed8758004a1a03c457077764c8411e5abc74648",
+  "contentHash": "5d2899466bf0da36c11b84f92107b258be85e3e62307fc910c141e775ee61873",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "571f36278bab75ad52beebf5c6be6b6e9a5dd0e1ced921f43ba1342a4b386c9c",
+      "geometryHash": "071bab578c1af2c295d164dbc6a679c4f2792058f3bd3e85542e00832fc059c5",
       "id": "sf.render.aftermath-wreck-liner-boatbay.mesh.baya-f-rib0.primitive.7",
-      "indexCount": 6063,
+      "indexCount": 6051,
       "indexed": true,
       "materialHash": "436e825fb4214a10ba93e7b72a94a36ce31b8abd0ae1cb5a23381e988dcc772c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-liner-boatbay.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-liner-boatbay.mesh.baya-f-rib0",
       "primitiveIndex": 7,
-      "vertexCount": 1905
+      "vertexCount": 1904
     },
     {
       "bounds": {
@@ -341,9 +341,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a80c7ad1f8794c7fe038aa4e834e1ca6d4153d1a7b8cdefc6d53bdb35b28d2a3",
+      "geometryHash": "3547d2dcfc34b558c9c7d99be105dfe66da329c9038c4c5866334030fbd49ef3",
       "id": "sf.render.aftermath-wreck-liner-boatbay.mesh.baya-f-rib0.primitive.8",
-      "indexCount": 11985,
+      "indexCount": 11979,
       "indexed": true,
       "materialHash": "a960ad704f56f0f9ba951b08148abdbf2679044fcaa08a85224a1c41f0eb2e4e",
       "materialPipelineKey": "opaque",
@@ -6248,7 +6248,7 @@
     }
   },
   "render": {
-    "bytes": 229836,
+    "bytes": 229804,
     "resources": [
       {
         "bytes": 29332,
@@ -6299,7 +6299,7 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
+    "sha256": "163caeae3be1be6a518abd445fbc56db0c0bd11228c31daedcd0abe6fc12e532",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6900,7 +6900,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay.glb"
   },
-  "runtimeHash": "1892f6bad7f1e66c0352a6d479f81079339a5088233745a5d1b8600825a37abf",
+  "runtimeHash": "b2545d2faca67cb52e2949258af39991700a155ba12668e629c299e070e291a0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

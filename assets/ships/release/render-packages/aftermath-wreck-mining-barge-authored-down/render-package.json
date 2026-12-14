@@ -283,7 +283,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e47593c65de3f40439013ae0b45b7d8c100d58befde0889cd0eb1ea2c0b4df22",
+  "contentHash": "523388064e88a10a6e02ce83e032982ed11f3323999515d8888440237eef438f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -325,16 +325,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3c0907d9558921faa55737d30cf2cc8d61406e3046514982060bb41aed657164",
+      "geometryHash": "a4798808418aad55af4f4bc58489ca1f6e11c170d6f4d923b772da0d809aeb11",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.1",
-      "indexCount": 26334,
+      "indexCount": 22566,
       "indexed": true,
       "materialHash": "964a34d04718a086a00ad9d6c3297dfee44e6bac000a85b6094bb8b9c7ee55fe",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 1,
-      "vertexCount": 9737
+      "vertexCount": 9045
     },
     {
       "bounds": {
@@ -350,16 +350,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df3abcb35f58f733e2be296079718b6ebb78784d04b228b0731860e940c2bf7e",
+      "geometryHash": "325d605ead58c2a39f34e0ff4ef61a74048ba236e4d12fb1c1a14306902e2f4f",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.10",
-      "indexCount": 7299,
+      "indexCount": 6645,
       "indexed": true,
       "materialHash": "9b559be26f1aa40664c37793f1bd685a2ef8bbe3e1c6fdce9ed0f3ecaa29a197",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 10,
-      "vertexCount": 2511
+      "vertexCount": 2370
     },
     {
       "bounds": {
@@ -375,16 +375,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7948eefafa65976a947dbcad2ca1a5db671957bee035fb7ff96ac36b3566cb9",
+      "geometryHash": "aee3f66e0f364b9d595eeb108bd419255b7619297bb5c7df77d00484e0e5487d",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.11",
-      "indexCount": 4647,
+      "indexCount": 4122,
       "indexed": true,
       "materialHash": "596e78a82c1a871d551d1ad7a2a9695981b43205bf5649f6d5cb8e8caf611402",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 11,
-      "vertexCount": 2452
+      "vertexCount": 2313
     },
     {
       "bounds": {
@@ -525,16 +525,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7926305d10dd69fc3f8abc7db2cd458cf9d4c067af047d8c612e1f83192275c6",
+      "geometryHash": "8a3c83f67e1e1ce0da475ce06e5c96cecea25b48cd89344ba084beb413c296c6",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.17",
-      "indexCount": 3234,
+      "indexCount": 3207,
       "indexed": true,
       "materialHash": "67f43cb315b89a0208f39b6944a8445321dce1b037c975a3cc1364ca8cabf6ef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 17,
-      "vertexCount": 1157
+      "vertexCount": 1153
     },
     {
       "bounds": {
@@ -575,16 +575,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a2566568f31e735b9e2b9cf53c4bef19f7fe3c20a9f0e8753205cb7d8c0d7b97",
+      "geometryHash": "64c5a9df1c9e6ffe4dce47797641184027948f65a9a30750ddc4cba43d73aac7",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.3",
-      "indexCount": 9771,
+      "indexCount": 7992,
       "indexed": true,
       "materialHash": "2e1e70eeccb6aad156d8fc2edcc296f55becd8a4a33d765ba44c9643c71cd862",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 3,
-      "vertexCount": 3118
+      "vertexCount": 2742
     },
     {
       "bounds": {
@@ -625,16 +625,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "39a4a95c09ee8deecea1763beed1a13bb71376027f4205137ec1f62ae65a4c81",
+      "geometryHash": "8b0c37a2b1d27cf5b1feff9fd47953ae6bd12a873a4946ddf6eac002a6179acc",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.5",
-      "indexCount": 14055,
+      "indexCount": 13704,
       "indexed": true,
       "materialHash": "0a31079a0b042d9ccde182dac942dbedafbb885d498b764d9715956a0aa0a2ed",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 5,
-      "vertexCount": 4310
+      "vertexCount": 4210
     },
     {
       "bounds": {
@@ -650,16 +650,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "973ddef33158e61bdd82cfeae2bf2905afa87fcb56af9f23f7ef9461ba9ee3b2",
+      "geometryHash": "952dde425f69d3a6dfcab115b7286dc8c4b639d5d626f6aa01f723009ae2dee9",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.6",
-      "indexCount": 7128,
+      "indexCount": 6726,
       "indexed": true,
       "materialHash": "fdc53fab1f3a311e1b7f098a2fbad09178c773a1df9efac5dcd1c805d4eca17b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 6,
-      "vertexCount": 2226
+      "vertexCount": 2164
     },
     {
       "bounds": {
@@ -675,16 +675,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a709fa243cfc45bc46a1e57a70ec37cd874eab92aa065d3488e3265932972207",
+      "geometryHash": "ac76f27e06b148d07c903f19eecd1e7bf8a9e0f951e5ec616057c349b785957e",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.7",
-      "indexCount": 2760,
+      "indexCount": 2556,
       "indexed": true,
       "materialHash": "d7d0257dd1aaa4e71d2d57d5b7127efef954242b4a83fe8b2c631a06b95e098f",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 7,
-      "vertexCount": 813
+      "vertexCount": 769
     },
     {
       "bounds": {
@@ -700,16 +700,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9356d02162fc9e4ee8bdc3c89e287997e69c2b33a3c03aadfeab478657e69884",
+      "geometryHash": "6ad6ea3bb2995ebaf6aa8be27a3d83aadaff96b115d5c46529f2569df21e2526",
       "id": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0.primitive.8",
-      "indexCount": 7251,
+      "indexCount": 6867,
       "indexed": true,
       "materialHash": "d7d4ec9e5756cd29ff9c8b0a4a80d3571e1b44fcecbf610c5d1e009675385b7a",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-mining-barge-authored-down.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-mining-barge-authored-down.node.binring0",
       "primitiveIndex": 8,
-      "vertexCount": 2201
+      "vertexCount": 2097
     },
     {
       "bounds": {
@@ -8553,7 +8553,7 @@
     }
   },
   "render": {
-    "bytes": 495436,
+    "bytes": 477432,
     "resources": [
       {
         "bytes": 29332,
@@ -8592,7 +8592,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "d25b61020378c997f639bc8a385cbe9e5f29da96ef95daa7deea1d9329c32a05",
+    "sha256": "249ba3c897987bef9742ab3ee295404c8a1c821b6f6e4a739f8355f13b96ebb0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9445,7 +9445,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_mining_barge_authored_down.glb"
   },
-  "runtimeHash": "9a9a1c885c4fa564d6205b9a8ea72834af7ce0056cefca1c9d7cb20cc077c2f6",
+  "runtimeHash": "f47ab5b7f63b5d1c3309fc4ec0e678d669f9e6b95782eac98fa3c286886e7b05",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

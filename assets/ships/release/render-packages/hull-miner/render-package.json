@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "91ee8e076b77ff041635f2886a972ab868e51ba79a3c1b71a9340b542d69eef3",
+  "contentHash": "340ee7eb76d19c9154049ab7c9074427dc8b48d0fa56c9a1abe552130c7821fa",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c5c8f555841e964350497bf5d9603caeac6540496377aeb147e4692629901bda",
+      "geometryHash": "80fb641e02180b934f0646ed49ffde9b47f0c0e7018a6d8244cd35b20723a79c",
       "id": "sf.render.hull-miner.mesh.lod0-hull-miner-main.primitive.0",
-      "indexCount": 12198,
+      "indexCount": 8418,
       "indexed": true,
       "materialHash": "eb81b589f50a1345df938301cd779d6f62eb6477b3dc3d2053f85ff4abe5b136",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_MINER",
       "nodeId": "sf.render.hull-miner.mesh.lod0-hull-miner-main",
       "primitiveIndex": 0,
-      "vertexCount": 8830
+      "vertexCount": 7061
     },
     {
       "bounds": {
@@ -341,16 +341,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4ca14bf83090485566cb31b3595b7c323563cb26983d17194ae6b8584d66eb92",
+      "geometryHash": "5ec1fdd7c5484f498e4c59cf6533a22de311fe8e767973e527df9891829d07b7",
       "id": "sf.render.hull-miner.mesh.lod1-hull-miner-silhouette.primitive.0",
-      "indexCount": 9606,
+      "indexCount": 9576,
       "indexed": true,
       "materialHash": "eb81b589f50a1345df938301cd779d6f62eb6477b3dc3d2053f85ff4abe5b136",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_MINER.001",
       "nodeId": "sf.render.hull-miner.mesh.lod1-hull-miner-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 7292
+      "vertexCount": 7271
     },
     {
       "bounds": {
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 1063216,
+    "bytes": 1040012,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,7 +1093,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "e7ceb47e0c82b10d8332e49a861412db492c738b489bb50ce20660654a0ca47e",
+    "sha256": "1c635b0267f43c5fd481bdcef0ca3fa6f7e659e7ac8ab3cadd1635f5eb033106",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_miner.glb"
   },
-  "runtimeHash": "462744cc9a04ba8aba27984186a7734af153726419d831f7bb65be63fa12a98f",
+  "runtimeHash": "dc863ef835265c143f5d784c60242e8213c8c28f85eba11f5b9562616f369c13",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

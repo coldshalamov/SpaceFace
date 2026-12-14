@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "009698bdfc8ea94f63c25b8fd3aef10b30a559f07e8a3b4259315c1fa3826ee8",
+  "contentHash": "ed4fe02a35aeab8f26038ad932127263d4e8a2a48c5de36253bfa825263bb340",
   "dynamicGroups": [
     {
       "id": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -648,16 +648,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5396e012ae4debe1cbf588ef95b71a00f4381c0ee6b5ff91f528b1220845d405",
+      "geometryHash": "2a198a8b07cc1bdb09389c1ba05a93196757b70f1e93e15aef281fc29bbed109",
       "id": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 20079,
+      "indexCount": 18609,
       "indexed": true,
       "materialHash": "cfda2f2a6b5446520f68c6d22c56977849966902e167b1dc45869a5a29b174d7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 6003
+      "vertexCount": 5859
     },
     {
       "bounds": {
@@ -923,16 +923,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d801dbb5db2f4dbce707fc6bdf0b84b73aca507069fa6049b4468e58b5d31560",
+      "geometryHash": "5db2131ecfbeddbcd293df2d4e685e8071a8d8ced3367b32bae713c4a5c16562",
       "id": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-hook-sensor-mast-mechanical.primitive.0",
-      "indexCount": 2412,
+      "indexCount": 2364,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
       "nodeId": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-hook-sensor-mast-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 698
+      "vertexCount": 690
     },
     {
       "bounds": {
@@ -948,16 +948,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "873873a9381d46fec48b57c33591256a9096a3760f3e17e5bab53aea392e3281",
+      "geometryHash": "735ad25c0191b8b1351d805b49bb037c0d3c04c003bad27547f909bc031b616a",
       "id": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 29937,
+      "indexCount": 28557,
       "indexed": true,
       "materialHash": "30480625fa5f9da9a5caec39f910641ff82b80472f2c15db750ef8778823168d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 8075
+      "vertexCount": 7866
     },
     {
       "bounds": {
@@ -973,16 +973,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d1aa47b3b0277b8323a65a290b141820e5826e54cf133f045a51d20d44e72cba",
+      "geometryHash": "562dc8aab30ff2141bfa71810b97c15940027abfd202f37dbff73503529f7c31",
       "id": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-lights-cyan-oxide.primitive.0",
-      "indexCount": 1380,
+      "indexCount": 1290,
       "indexed": true,
       "materialHash": "9e1e328bd5e089957bf69513161a15870b5d0e066e6e6a4c962ac9786bb5794c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan_oxide",
       "nodeId": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-lights-cyan-oxide",
       "primitiveIndex": 0,
-      "vertexCount": 375
+      "vertexCount": 368
     },
     {
       "bounds": {
@@ -1048,16 +1048,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3451c695d746b8766f4cb329af64c668a48a2f04e503c125845a51bdca8f4693",
+      "geometryHash": "5c53f8980f06f391f6f6444ad8a12ed5c1e79286b9496927211bcecfe48b067c",
       "id": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 44145,
+      "indexCount": 39105,
       "indexed": true,
       "materialHash": "be58dd553170ebb982eb96555febe9f43130cc62b273a3c20a919fe62b75f6e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 13833
+      "vertexCount": 12706
     },
     {
       "bounds": {
@@ -1073,16 +1073,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ed4ad686063fd6e68d13909f5b549da1f96191f2dd30e335d0ffca403269672b",
+      "geometryHash": "4e6ab785693b9654266269e4a72eca98be3f8e1d66145bf8c29735954d6e5136",
       "id": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-warning.primitive.0",
-      "indexCount": 7122,
+      "indexCount": 7089,
       "indexed": true,
       "materialHash": "585b10c036ff9db7ba36a835644a1e4c638ef06e4516e9bd648cebf36c52ca19",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Warning",
       "nodeId": "sf.render.ironback-production-v1.node.lod0-motion-hull-core-warning",
       "primitiveIndex": 0,
-      "vertexCount": 2227
+      "vertexCount": 2214
     }
   ],
   "hlods": [],
@@ -2990,7 +2990,7 @@
     }
   },
   "render": {
-    "bytes": 635096,
+    "bytes": 616808,
     "resources": [
       {
         "bytes": 5381,
@@ -3029,7 +3029,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "4d626581d7aa5132b0bb358f2f55ef377a7547bfa78c0d6a16a56b0a6b9d6669",
+    "sha256": "5d232bfe644c382380bcfae4b33af76ce5d603956e6326b1bd726efb95b4a27a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4692,7 +4692,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ironback_production_v1.glb"
   },
-  "runtimeHash": "298c25468391bfe2e2fcd033ecfceb0f1dd2f568ac58cf118d55d64e8f870951",
+  "runtimeHash": "9a9b5469dca793d02ccad5e01bfe33a653a14f502c0f168bfe7fdc239164d97b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

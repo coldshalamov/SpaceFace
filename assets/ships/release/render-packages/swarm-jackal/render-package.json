@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1d772950136e04409894edb7ea8ff9be0a3f41560d800950a5c08d78d903c1f1",
+  "contentHash": "5afb966800cedc2060e5f4a92c6234aa9e105312d4c6845c9179e42fa88b9330",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-jackal.node.lod0-hook-drive-core.dynamic",
@@ -861,9 +861,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8e2b8cc6d4033f2db347f9565abf1e2b936c8305d5ef2f868c54f89e9c3e3993",
+      "geometryHash": "f6c70baa82be2ed6fa07ffc362102c90da836a9dc17307999ece7c84f42d2f21",
       "id": "sf.render.swarm-jackal.node.lod0-armor.primitive.0",
-      "indexCount": 4026,
+      "indexCount": 4014,
       "indexed": true,
       "materialHash": "63c03d681df5d784666bcf2f524a7522fd89fa7cbea7e0ecc88742c968d1bc2c",
       "materialPipelineKey": "opaque",
@@ -4919,7 +4919,7 @@
     }
   },
   "render": {
-    "bytes": 277812,
+    "bytes": 277796,
     "resources": [
       {
         "bytes": 5381,
@@ -4958,7 +4958,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "0591ceec7d79be97cb10fe6db37563f0ec6eb8b39d5d32f6e37634d331b959e2",
+    "sha256": "3fbcbb46ed09e549d2fe9e27993e96a5b8c5fa178adb2827f513573ae5b2a68d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8011,7 +8011,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_jackal.glb"
   },
-  "runtimeHash": "db62ab55523a34072cd1318e380f2c6b7e74c59687d271297c6d8baa86dd71af",
+  "runtimeHash": "01a9b0a1e0c351cfd8f692ae7d8d5cd606359a9c045af54852e632c402dd44e7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

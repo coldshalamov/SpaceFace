@@ -669,8 +669,14 @@ function exportedMaterialRole(material) {
 function inferredAssetMaterialRole(material, assetId) {
   if (material?.emissiveMap || (material?.emissive && material.emissive.getHex() !== 0)) return 'signal';
   const token = String(assetId || '').toLowerCase();
-  if (/asteroid|(?:^|[_-])rock(?:[_-]|$)|ore/.test(token)) return 'geology';
-  if (/engine|weapon|turret|equipment|module|wreck|debris|greeble|skid/.test(token)) return 'mechanical';
+  // The ore freighter's panels are still manufactured. "authored_down"
+  // also contains "ore", but describes the wreck's detail tier.
+  if (/asteroid|(?:^|[_-])rock(?:[_-]|$)/.test(token)) return 'geology';
+  if (/aftermath|wreck|debris/.test(token)) {
+    return /insulation/i.test(material.name) ? 'rubber' : 'mechanical';
+  }
+  if (/(?:^|[_-])ore(?:[_-]|$)/.test(token) && !/ore_(?:barge|freighter)/.test(token)) return 'geology';
+  if (/engine|weapon|turret|equipment|module|greeble|skid/.test(token)) return 'mechanical';
   if (/station|place_|hull|ship|kestrel|wasp|pelican|armor|cockpit|fin|pod/.test(token)) return 'hull';
   return null;
 }

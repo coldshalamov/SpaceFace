@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "50f03cbdad08ca890d6012fe6b28fa445b0101d758af23a7a77e741d98f1413e",
+  "contentHash": "a35c3e079ef102d179b2819a7cf555f0add64c634b2bf69d0301b4c6804e2d47",
   "dynamicGroups": [
     {
       "id": "sf.render.drill-platform.mesh.lod0-hook-nav-port.dynamic",
@@ -188,16 +188,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d1056883e4f7ff691c4c3e36fe68de55d42503d12e492bfeb9401398d2242016",
+      "geometryHash": "9d35c21c8f0c0410d9fada347aeb18d6a699dee1e7463cba57fcdc2f4140a4a7",
       "id": "sf.render.drill-platform.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 1116,
+      "indexCount": 972,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.drill-platform.mesh.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 521
+      "vertexCount": 422
     },
     {
       "bounds": {
@@ -513,16 +513,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8cf2865a6f5c662f564304f2bac0fcc83a0bec02a3b1f89784009f48797ab8c0",
+      "geometryHash": "8da616aeb1c4c404940f9a20684fae28a9b7d733f4d88e07a7faadb9da2c788d",
       "id": "sf.render.drill-platform.mesh.lod1-beacon-amber.primitive.0",
-      "indexCount": 420,
+      "indexCount": 372,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Beacon_Amber",
       "nodeId": "sf.render.drill-platform.mesh.lod1-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 257
+      "vertexCount": 232
     },
     {
       "bounds": {
@@ -838,16 +838,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b6af3d4075623d8cbae1d1e83b790251a3186e9553dac315f3e20ca053aed363",
+      "geometryHash": "4f2bfe7dabbda3c73d30204bbf0d37bc66b4443ab9b839fe9447836c860e5e00",
       "id": "sf.render.drill-platform.mesh.lod2-beacon-amber.primitive.0",
-      "indexCount": 372,
+      "indexCount": 324,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Beacon_Amber",
       "nodeId": "sf.render.drill-platform.mesh.lod2-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 233
+      "vertexCount": 208
     },
     {
       "bounds": {
@@ -3486,7 +3486,7 @@
     }
   },
   "render": {
-    "bytes": 316024,
+    "bytes": 314352,
     "resources": [
       {
         "bytes": 10835,
@@ -3525,7 +3525,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "dbb4978261971aa426a97bf3c238d54eefea5afc2e18aeecf354dfd32993ffd2",
+    "sha256": "ac020c5afc6737f5f7de08dbfe953c7b74a656b289e8f44ca5dc55de164feb9b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5199,7 +5199,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_drill_platform.glb"
   },
-  "runtimeHash": "6f03aee68abcb4e3f64fae0f52bd9254e5370603da6fe598f36b37191cf495f3",
+  "runtimeHash": "6ee33f55b8ccc20edf5b9c7cf5002e986b280d5e6c43229230f13b116af1a64a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

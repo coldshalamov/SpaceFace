@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "903c0b94be63a79ffa35e69a6275236bdf21b594c62d6d1d910b9d0cca2abd28",
+  "contentHash": "d01984b2ac6b48ca536d082e3974ff43e0d90ae9f3102a316c7890c7b9bebea5",
   "dynamicGroups": [
     {
       "id": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-hook-armor-winglet-armor.dynamic",
@@ -853,16 +853,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "69a7adc00a8f99e0815b07f11940450d2fd2e4fa73a48026d1e2f3733b9c9fff",
+      "geometryHash": "d660a7a3aacd36af68186b75c6e2009c7256d8381031bd0e3d0afcb42356e804",
       "id": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-hook-secondary-combined-mechanical.primitive.0",
-      "indexCount": 10548,
+      "indexCount": 10452,
       "indexed": true,
       "materialHash": "a564cc3f545583982751e9fdd8d59f6cfbf33969ed4c5dcd2dfc077bbb3d84bc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
       "nodeId": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-hook-secondary-combined-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3270
+      "vertexCount": 3248
     },
     {
       "bounds": {
@@ -928,16 +928,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3a9d38776747bbfcef5e026d955b2674aa2bece79531b5028304d4ad0ae9c008",
+      "geometryHash": "1b6428f8b515bbcf970b66140dd5930dd5f998b04344296085a96d1e843331ee",
       "id": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 55923,
+      "indexCount": 38475,
       "indexed": true,
       "materialHash": "61e79cc0ba40c34b129de8e437a51d5c217539f3bc52f7532125a209fe15ad8a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 15893
+      "vertexCount": 11519
     },
     {
       "bounds": {
@@ -978,16 +978,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0bfe30d5b6bae227a019fafbbda41ae76c5c6eb3d9f9187113f219c702b7974d",
+      "geometryHash": "729d5946283d75dec0c0685c407099b406000418d55263658f2f8466845d8560",
       "id": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 11676,
+      "indexCount": 5274,
       "indexed": true,
       "materialHash": "916902eb4ae7844bb497f1c4caf2f315c58a18908c834b8fa9fa9ef16bd39f9f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 3596
+      "vertexCount": 2111
     },
     {
       "bounds": {
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e4ba3c0d8d0ac884197e8c20740ed0a89c44ed7d5b5d404016b2b2cee5c321e2",
+      "geometryHash": "e38aa7d5757ff55aee5e60d0584d0d281a83ab8af851e76339d653aba83a7ec8",
       "id": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 33807,
+      "indexCount": 29730,
       "indexed": true,
       "materialHash": "a564cc3f545583982751e9fdd8d59f6cfbf33969ed4c5dcd2dfc077bbb3d84bc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.drifter-production-v1.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 11438
+      "vertexCount": 10377
     }
   ],
   "hlods": [],
@@ -2667,7 +2667,7 @@
     }
   },
   "render": {
-    "bytes": 507268,
+    "bytes": 432216,
     "resources": [
       {
         "bytes": 5381,
@@ -2706,7 +2706,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "221d85da87f56f6bd56b7056cf54bf9b7e1dc126782f2e18d65a7d285c171d80",
+    "sha256": "dcafcebee03500b3181c379c9c3a047e323f05be7c64acfe6f07b57808329b79",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4304,7 +4304,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/drifter_production_v1.glb"
   },
-  "runtimeHash": "fd0d63c431f05eb461948f191a3c711e054bab25ee4e9841d2f3668730cc2634",
+  "runtimeHash": "ffb8828f6f484f07b5af74885e8d54d1aa1e0a5eb9f00f40756db65a216694d6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

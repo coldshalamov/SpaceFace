@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "398f54d5e453b4c08c1bde063738a892c9d75b89425b6d8b7c43990d5f1c8c19",
+  "contentHash": "6d1f88faca0cf799176b8c695c24b94e700ebd25885dba4dc9c37ab3aa933497",
   "dynamicGroups": [
     {
       "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -853,16 +853,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5f62ea5efb5bda19afd5c5be8bef0d6309f5be70ec7574dd92b6438a06509334",
+      "geometryHash": "0e36ede1f2de1634e7048964e151d17141a723b96beb99b969c4b8a6e6ab93c7",
       "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 9237,
+      "indexCount": 9225,
       "indexed": true,
       "materialHash": "8621475f8687fa62100bd03294a9c486d466e22d3fcaa400a17a2055559d4b12",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 4625
+      "vertexCount": 4624
     }
   ],
   "hlods": [],
@@ -1704,7 +1704,7 @@
     }
   },
   "render": {
-    "bytes": 226596,
+    "bytes": 226528,
     "resources": [
       {
         "bytes": 5381,
@@ -1743,7 +1743,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "693c788d19b3df58067eb7b30e843532672c8ff41217966a36d943b6f4b45da2",
+    "sha256": "78a2632239bf03395854faa89d876e12a15eef5b32d49066f4df694fff2fd6b5",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2975,7 +2975,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/leviathan_production_v1_lod2.glb"
   },
-  "runtimeHash": "ab95fb88ddc105cb49f7b55da93822f6c1355c5e465660a2f4117068598ace3f",
+  "runtimeHash": "3b77e90d710d96c10a7f7a275b2a85429590c83c2ecd80bb3f8957d4d4f972aa",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

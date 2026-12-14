@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a41a5cbb975dcad57bb92b95c311e1dffc9f130f08837a6662fbc846b9c40b2c",
+  "contentHash": "38265be543e4b636cfa644074859bb19a1c2a79dc6b6947d67d1aa33c48013df",
   "dynamicGroups": [
     {
       "id": "sf.render.pip-spanner.node.lod0-claw-l-hull.dynamic",
@@ -624,16 +624,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f402692b175bce526f72dd4f5b67cff2984cc76da5181d40da736d8c29905a0e",
+      "geometryHash": "a1d61cadbef5e97b143bec5fd0b82b2f9fbd3fb6cedd4edee41c202f20b5a456",
       "id": "sf.render.pip-spanner.node.lod0-spanner-root-armor.primitive.0",
-      "indexCount": 7728,
+      "indexCount": 7578,
       "indexed": true,
       "materialHash": "bd9529899fde6bd8da54a0c08491580c236a04ba2e93807963c5d4d788693028",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_SPANNER_ROOT__Armor",
       "nodeId": "sf.render.pip-spanner.node.lod0-spanner-root-armor",
       "primitiveIndex": 0,
-      "vertexCount": 2464
+      "vertexCount": 2391
     },
     {
       "bounds": {
@@ -649,9 +649,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "68fa13cd0401057d06762445699d636656b62a15dc91586efad4aa76c169e6b8",
+      "geometryHash": "57220aa3cbae295c1aee90aa2107e77c901cb328732cb2aa9971f1bc14f4bf7a",
       "id": "sf.render.pip-spanner.node.lod0-spanner-root-hull.primitive.0",
-      "indexCount": 1728,
+      "indexCount": 1722,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
@@ -674,16 +674,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "91fe0549f8fee70676796721bd4d3686a73f68ac88806bfbd49cfc054b5d7a40",
+      "geometryHash": "e1b1b9b9056d8a3c87835f8a74ee6ba69255593a7ad62fd7772a00b8b807c3bd",
       "id": "sf.render.pip-spanner.node.lod0-spanner-root-lights-warm.primitive.0",
-      "indexCount": 480,
+      "indexCount": 468,
       "indexed": true,
       "materialHash": "bbada0153aa8bac62c2f7dd54feb73261d9278a054b0eb9a2a955967b419ca5f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_SPANNER_ROOT__Lights_Warm",
       "nodeId": "sf.render.pip-spanner.node.lod0-spanner-root-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 206
+      "vertexCount": 200
     },
     {
       "bounds": {
@@ -2567,7 +2567,7 @@
     }
   },
   "render": {
-    "bytes": 308208,
+    "bytes": 307240,
     "resources": [
       {
         "bytes": 10835,
@@ -2606,7 +2606,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "4e3771cbe18d4e75ddb272eec3f6797e8a55d4e660e9634d4fd9cfba9ec7b61b",
+    "sha256": "9669e9223885b436ea11fb470ec8c0aa24ec644ef3e158d4b8038e3f68e4e21a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3896,7 +3896,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_pip_spanner.glb"
   },
-  "runtimeHash": "5797b30753bdfc9efe4eae0644a9298f1d17b47bf4e50bed80a281ef2faae1fc",
+  "runtimeHash": "c0df372b25a77e5dac2271c55160c2016512eb19b93d22d7de9070278815f9fd",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

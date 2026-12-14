@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e7a6edffa485990d103d71d551fb4ac11f1e1434ff9d3580d997a4d620349f17",
+  "contentHash": "3ae5933d74bc9c238e79a0e1a6edf006b5b6d8086636e197b825eb22dec3f5b5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -141,16 +141,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7de204007693d479aeb7334fa5ae1ffef18d6f0377612a487637c858983608f",
+      "geometryHash": "74f5d3c47eb5044475b264026077cadef5b0eec550c43a0411fe2518a91c558a",
       "id": "sf.render.hull-starter.mesh.lod0-hull-starter-main.primitive.0",
-      "indexCount": 16608,
+      "indexCount": 16563,
       "indexed": true,
       "materialHash": "014a6d18afeecbba7c42877d5a54bf244df6b1ab893ad7cf22151d416a8a8b46",
       "materialPipelineKey": "opaque",
       "meshName": "hull_starter_mesh",
       "nodeId": "sf.render.hull-starter.mesh.lod0-hull-starter-main",
       "primitiveIndex": 0,
-      "vertexCount": 6004
+      "vertexCount": 5975
     },
     {
       "bounds": {
@@ -216,16 +216,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "109f3307b11fb4a38fdc339b27dc2baadbe89a2f188109e950e72bc6fd304c32",
+      "geometryHash": "de38e64dce89e298d93001f1b0f43d5d13863d8502a7ebd7861c797037e7a122",
       "id": "sf.render.hull-starter.mesh.lod1-hull-starter-silhouette.primitive.0",
-      "indexCount": 7335,
+      "indexCount": 7317,
       "indexed": true,
       "materialHash": "014a6d18afeecbba7c42877d5a54bf244df6b1ab893ad7cf22151d416a8a8b46",
       "materialPipelineKey": "opaque",
       "meshName": "hull_starter_mesh.001",
       "nodeId": "sf.render.hull-starter.mesh.lod1-hull-starter-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 3596
+      "vertexCount": 3582
     },
     {
       "bounds": {
@@ -634,7 +634,7 @@
     }
   },
   "render": {
-    "bytes": 978656,
+    "bytes": 978316,
     "resources": [
       {
         "bytes": 20967,
@@ -643,7 +643,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "4740069976c9ab789fb14f1486255a56fdbbcf9062d844a16133cdeb6671b0c8",
+    "sha256": "63931a9225afc36d631233a55aca1ce6031d00f056dd76fbbde16759f61ecaef",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1189,7 +1189,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_starter.glb"
   },
-  "runtimeHash": "4c154f28ba8f972f53d6be3e3873a0340a73a325a234e3d719d024055f04b07b",
+  "runtimeHash": "decf796b47459620a4b06bb2fd3d8e711d95af5004195e177420cb89cbaadb29",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

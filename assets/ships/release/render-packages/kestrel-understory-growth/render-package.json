@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bd3ebf11afd84a7a350a096b99382bcce1a022ae8f39cf179de85ba7496138b4",
+  "contentHash": "a6ef09dbbae2127ec108f2611cb4c9b4f357e1d53b7141a27cf32aa4f3cafbee",
   "dynamicGroups": [
     {
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-hook-drive-core.dynamic",
@@ -885,9 +885,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "678cb5791dd77cfeed394fb69729ea60ea565b8846f603db62a44a77aa282d66",
+      "geometryHash": "e30d6b1e2ac6a0a3895366f9f8b22e9583fa8950997adc25a2a58aca91cba6dc",
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-hull.primitive.0",
-      "indexCount": 15708,
+      "indexCount": 15690,
       "indexed": true,
       "materialHash": "ac4fa6cce4ab14a0881372f2d1f01a12714171715fe8cee48c1f2ad931272cbb",
       "materialPipelineKey": "opaque",
@@ -960,16 +960,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ff1bc4d7ee56199c77052824efc04c92e3f428f1c273059cb961c2b52c9fd32",
+      "geometryHash": "f2f5c87081cefecc57c92b973a808c0db257d45db613a5e756fb20871b1f30db",
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-livery.primitive.0",
-      "indexCount": 5628,
+      "indexCount": 4764,
       "indexed": true,
       "materialHash": "4d50bbfc50d993339af02652c7f84b17c7b353102b8adf7507bec714d3dd77f0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1674
+      "vertexCount": 1370
     },
     {
       "bounds": {
@@ -1135,16 +1135,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a9fd5ab7c50cc99a1077902b9316da0f939f3fd082ce6caf3d4efc1e84c516e0",
+      "geometryHash": "e20596fac45c9df21f9eb081cc37d68d120874a0e753d92a94bd1edbe0509304",
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-motion-kestrel-dish-stem-hook-sensor-dish-mechanical.primitive.0",
-      "indexCount": 2280,
+      "indexCount": 2238,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_Mechanical",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod0-motion-kestrel-dish-stem-hook-sensor-dish-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 744
+      "vertexCount": 736
     },
     {
       "bounds": {
@@ -1585,16 +1585,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2d29fe8b027f654c1745324735c2921711b4a044d838f33c453d3e0b4bd6b7d7",
+      "geometryHash": "8197deda3f1d46d8362fc513fa35a6da0728eb3ddd99775eba56d578c206adce",
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-stone-moss.primitive.0",
-      "indexCount": 2508,
+      "indexCount": 2340,
       "indexed": true,
       "materialHash": "d84d3d2542ced0093ed25f53f342285bbaa29d4ab5bbcbbbd7ac1e878953c2b8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_moss",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod0-stone-moss",
       "primitiveIndex": 0,
-      "vertexCount": 1040
+      "vertexCount": 952
     },
     {
       "bounds": {
@@ -1610,16 +1610,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9f5e6acd369d5354229e34dede7972911c1493841b0db58ce24fc14b4d1f326d",
+      "geometryHash": "0cafaccda9380ea1ee687ffcd3272ea65ec7c065aff55f145780aca3ec3b8610",
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-stone-mossdeep.primitive.0",
-      "indexCount": 4824,
+      "indexCount": 4728,
       "indexed": true,
       "materialHash": "cf05a8855d85b185c3f427e83f320f2120a31674ceda9257d1e3cf143841c5b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_mossDeep",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod0-stone-mossdeep",
       "primitiveIndex": 0,
-      "vertexCount": 1526
+      "vertexCount": 1497
     },
     {
       "bounds": {
@@ -1885,16 +1885,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e673a356d1ae42a091ad9145452a27c3ec29cbd54fad0bdaeffe2bbf23a8eb54",
+      "geometryHash": "0b8a6b3ea54a533c731d0ec90c892a9ad573bb9766024541c5ae3114c8d309fd",
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-hull.primitive.0",
-      "indexCount": 4857,
+      "indexCount": 4845,
       "indexed": true,
       "materialHash": "ac4fa6cce4ab14a0881372f2d1f01a12714171715fe8cee48c1f2ad931272cbb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1190
+      "vertexCount": 1189
     },
     {
       "bounds": {
@@ -2560,16 +2560,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8b62b53aa0d6ce2760b86db3c20e5e9cce027ef7081ca418f56a720bd4ee68a6",
+      "geometryHash": "802f5ff4a8fec90e2cf40b05ffbe39f2d01fa9583a5da8679c373eb7d5936075",
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-stone-moss.primitive.0",
-      "indexCount": 2106,
+      "indexCount": 1938,
       "indexed": true,
       "materialHash": "d84d3d2542ced0093ed25f53f342285bbaa29d4ab5bbcbbbd7ac1e878953c2b8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_moss",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod1-stone-moss",
       "primitiveIndex": 0,
-      "vertexCount": 1060
+      "vertexCount": 970
     },
     {
       "bounds": {
@@ -2585,16 +2585,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9ee1989a45a831fdfb1ad97e81838539f8efb0ab31a5f363eb2e5d05b6745c00",
+      "geometryHash": "b6f6596b1257f3bbe9e5fa429fef3d64c7e2c8ddfbc6e92ca7d3f6f6bf2bb4ec",
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-stone-mossdeep.primitive.0",
-      "indexCount": 2802,
+      "indexCount": 2706,
       "indexed": true,
       "materialHash": "cf05a8855d85b185c3f427e83f320f2120a31674ceda9257d1e3cf143841c5b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_mossDeep",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod1-stone-mossdeep",
       "primitiveIndex": 0,
-      "vertexCount": 929
+      "vertexCount": 898
     },
     {
       "bounds": {
@@ -2860,16 +2860,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "96aea464c1ecee9c33d253e8a2203396b70fd321061e648e4236b7b47e00894b",
+      "geometryHash": "4599571a2fac33c884218ad220040da5905620047923be7be78c9922c94ae9f2",
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-hull.primitive.0",
-      "indexCount": 2547,
+      "indexCount": 2535,
       "indexed": true,
       "materialHash": "ac4fa6cce4ab14a0881372f2d1f01a12714171715fe8cee48c1f2ad931272cbb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 726
+      "vertexCount": 725
     },
     {
       "bounds": {
@@ -3435,16 +3435,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7d9b30ade1a2f26d8c895a54f2e2d0f2842bf0da5262bfb034b5757fa5b55425",
+      "geometryHash": "226c6521eae24763953a8cce4ab2eea3d481fb227d378a8e1d5d4c9546311130",
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-stone-moss.primitive.0",
-      "indexCount": 1038,
+      "indexCount": 870,
       "indexed": true,
       "materialHash": "d84d3d2542ced0093ed25f53f342285bbaa29d4ab5bbcbbbd7ac1e878953c2b8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_moss",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod2-stone-moss",
       "primitiveIndex": 0,
-      "vertexCount": 771
+      "vertexCount": 674
     },
     {
       "bounds": {
@@ -3460,16 +3460,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d12b6991ec1ad3b388bc492aef5b10b46a6d4c89c7c7e4f5093f24f47c5f29b8",
+      "geometryHash": "551fb06b70181dbc67dfec37902e068e522092c9c1b7544fd93c6f80417b95b6",
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-stone-mossdeep.primitive.0",
-      "indexCount": 1308,
+      "indexCount": 1212,
       "indexed": true,
       "materialHash": "cf05a8855d85b185c3f427e83f320f2120a31674ceda9257d1e3cf143841c5b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_mossDeep",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod2-stone-mossdeep",
       "primitiveIndex": 0,
-      "vertexCount": 532
+      "vertexCount": 503
     },
     {
       "bounds": {
@@ -10628,7 +10628,7 @@
     }
   },
   "render": {
-    "bytes": 1169156,
+    "bytes": 1161644,
     "resources": [
       {
         "bytes": 5381,
@@ -10685,7 +10685,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
+    "sha256": "0d1664199e9d80fa7ef22b9a26bd23c9784d3d4f14577ccd847a0dd917302072",
     "uri": "render.glb"
   },
   "runtime": {
@@ -17417,7 +17417,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb"
   },
-  "runtimeHash": "8b9ba2e31c7d09c2cdfae103a76c8976e0bc9f4c59808b0b084413b68f79068e",
+  "runtimeHash": "d66d999aed87cd0d4f2c8814b1381e775d2c8369cd0ef473cf4e9a497f56b13a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

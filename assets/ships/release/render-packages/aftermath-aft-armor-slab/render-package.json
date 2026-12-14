@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e5a6393e7f0e60ca97b2f77dbcf65315f50dc0ab75274d8082398863d1cb9526",
+  "contentHash": "6abb67970c9efc80e53fd87a97e6c4c1c2b76e4756709a045cca5520b190a226",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "42a7c2f3413ff1e4c9958ecd6a443136f2788d4839d37a587c673c68d623e81e",
+      "geometryHash": "ab913c82e54eb6a3458b231187ef3d981fd4af055f32fe043fa6aeb9d1295e32",
       "id": "sf.render.aftermath-aft-armor-slab.mesh.belt1.primitive.1",
-      "indexCount": 1548,
+      "indexCount": 1449,
       "indexed": true,
       "materialHash": "636e704c58087f65b4fa220c29eb106370ef5a8ec0c4b4293ad2a98da3b97be7",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-armor-slab.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-armor-slab.mesh.belt1",
       "primitiveIndex": 1,
-      "vertexCount": 494
+      "vertexCount": 474
     },
     {
       "bounds": {
@@ -497,7 +497,7 @@
     }
   },
   "render": {
-    "bytes": 27436,
+    "bytes": 27232,
     "resources": [
       {
         "bytes": 29332,
@@ -530,7 +530,7 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
+    "sha256": "0296e2bf1bfd23ab0c024b232511971e2cdbd1e47a7460921773f092ee532b3f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -669,7 +669,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb"
   },
-  "runtimeHash": "05aaca3f6a5f834b0f09b678041629140ef9ec2435b00f6a4c4d20c17b76560b",
+  "runtimeHash": "5c1ed16ef50b709b0538ad18e8b7573c47718f530603d5165d057905d37fac41",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

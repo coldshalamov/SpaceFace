@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e38bdc08916a501ddccbf732c2b80decc4cff56d5d7cc324f5302bf276e9799c",
+  "contentHash": "b2b1af97a5b4968af4370646b7e8c2106f7c72f3486f2758d5dcc4dfadd01ce2",
   "dynamicGroups": [
     {
       "id": "sf.render.station-billboard.node.lod0-hook-nav-port.dynamic",
@@ -232,16 +232,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0c4f6449fb42adab379768eb6f13cbb5905b33820f7ca9c8aafdafac9ddb24b2",
+      "geometryHash": "827b3402f043eb3b8bcf2026759ea3932a58754f3e49655bee94af2004693182",
       "id": "sf.render.station-billboard.node.lod0-hull.primitive.0",
-      "indexCount": 1470,
+      "indexCount": 1452,
       "indexed": true,
       "materialHash": "60f497256064743b3f3af453b6a7130d7eea35dd4ad652d5f134f79e9c27e64d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.station-billboard.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 494
+      "vertexCount": 485
     },
     {
       "bounds": {
@@ -3264,7 +3264,7 @@
     }
   },
   "render": {
-    "bytes": 302684,
+    "bytes": 302608,
     "resources": [
       {
         "bytes": 10835,
@@ -3303,7 +3303,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "7fcf9bc3141ed74d77456c2e66096ea823551b23766777989ccbe02028052118",
+    "sha256": "0e32d52b044a150cbdd656e16587b3118ec22031f61a4c279b738239d47b91f7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4692,7 +4692,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_station_billboard.glb"
   },
-  "runtimeHash": "88e5d01aa2150ae6f965cb8e9b5ea87a61a312330df0a5a014716931cc3f93cb",
+  "runtimeHash": "b62dde12b0e7f305eff67f767e8f42506d788afd528426d4488040c8c2acaba8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

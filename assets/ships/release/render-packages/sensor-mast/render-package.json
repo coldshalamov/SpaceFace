@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d76da8122e0b89ad7abd290d28926d694622b4f309a35628dec275c309e8f621",
+  "contentHash": "b12349e746fd2f4a50783e81edcff933ceb5a295427dbc9728d0f79ae15e72da",
   "dynamicGroups": [
     {
       "id": "sf.render.sensor-mast.mesh.lod0-hook-nav-port.dynamic",
@@ -132,16 +132,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a2e8bdc28f5999126432b891e45027efff64fb17d2dd241ded86f3a18b9428cb",
+      "geometryHash": "91c33320344687b16f15d9a43bbd93d9924d4eaa05a128ba4411db125249c6ca",
       "id": "sf.render.sensor-mast.mesh.lod0-armor.primitive.0",
-      "indexCount": 9648,
+      "indexCount": 9498,
       "indexed": true,
       "materialHash": "cbf71ca9f4410ad4b9bf2c396d5804d0a767928b881573756d76a113a70f3251",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.sensor-mast.mesh.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3064
+      "vertexCount": 2950
     },
     {
       "bounds": {
@@ -282,16 +282,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4019011cc9fc5e902459b83a0ab88b867038f988d2d9c7fa5723942b210e005f",
+      "geometryHash": "6c5457e16194ba08727fc0b85a9e97ada0891ebc2c54614f0f3d6ef5dc14c074",
       "id": "sf.render.sensor-mast.mesh.lod0-hull.primitive.0",
-      "indexCount": 8712,
+      "indexCount": 8424,
       "indexed": true,
       "materialHash": "0651b0e083cb8766d479ec1fde74e11b93a9f68b71ff5a2fab49316149ad29a7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.sensor-mast.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2873
+      "vertexCount": 2803
     },
     {
       "bounds": {
@@ -332,16 +332,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9deabf1b117aeb7f1d960d86bba4dd6b9d70d229d8d7969c0fe137773a6c749e",
+      "geometryHash": "a8e25b94f810de913047e91f381cd863524f940bf15bd8e9557991148aac2fd7",
       "id": "sf.render.sensor-mast.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 9768,
+      "indexCount": 9744,
       "indexed": true,
       "materialHash": "f7b8081d097927b49203e7e505bb98db0e995fd43d5c2e05cada9c03b816cfb3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.sensor-mast.mesh.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3272
+      "vertexCount": 3268
     },
     {
       "bounds": {
@@ -557,16 +557,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "67addde78e562d5d14cfbe637855ed45095f4c4563c26a189723fae2aad84815",
+      "geometryHash": "bc3bcfe4618d85baac0505d983dc6e0243a42e1f7c31be18098edd7f19794699",
       "id": "sf.render.sensor-mast.mesh.lod1-hull.primitive.0",
-      "indexCount": 3453,
+      "indexCount": 3327,
       "indexed": true,
       "materialHash": "0651b0e083cb8766d479ec1fde74e11b93a9f68b71ff5a2fab49316149ad29a7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.sensor-mast.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1215
+      "vertexCount": 1155
     },
     {
       "bounds": {
@@ -807,16 +807,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "00d4813f75ef9f8e8f8637cfa2d73b37d84cf5eb04553253c563bf055521bb0e",
+      "geometryHash": "bafa998908cbe5854cdc62d56846a741e607a112123ecdc52d74edd27650c4a3",
       "id": "sf.render.sensor-mast.mesh.lod2-hull.primitive.0",
-      "indexCount": 1488,
+      "indexCount": 1362,
       "indexed": true,
       "materialHash": "0651b0e083cb8766d479ec1fde74e11b93a9f68b71ff5a2fab49316149ad29a7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.sensor-mast.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 821
+      "vertexCount": 768
     },
     {
       "bounds": {
@@ -2785,7 +2785,7 @@
     }
   },
   "render": {
-    "bytes": 417244,
+    "bytes": 413704,
     "resources": [
       {
         "bytes": 5378,
@@ -2824,7 +2824,7 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "4a69aa3c5e49a892cae140e0835bf46de6f85a7040c79a9a252cfdc8a22f8340",
+    "sha256": "73d92ed3e929985995833830fd50efa414cf9703a7270e4df110e3e6881366a3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4131,7 +4131,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_sensor_mast.glb"
   },
-  "runtimeHash": "8e547ead16717ace7a4aa77e5506573e70cab2dcba6bed588704c497fcfa04b9",
+  "runtimeHash": "6e73fd25b4d6b6bc37d6a1094df2085b835c20979c82b5c0e8411216ff8cb588",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

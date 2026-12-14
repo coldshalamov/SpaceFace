@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "045b96a36fcbdf7d0879227f237beca9af31ba839d285214ae7bba2ed518db94",
+  "contentHash": "f1d299f675b089b80ef63d0ec84f2146d49194699d5494e81b00c0bb87aa57b5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -368,16 +368,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e70f831ee5c3574e08ea5b1e498d0fd15a3a61862747dd202b5247d7c3d34253",
+      "geometryHash": "3d3a3dc8c0248529fe8ff1998c1d52b4d4f33da50a6fe38c7035d134c4271578",
       "id": "sf.render.borrowed-voice-a.node.lod0-motion-borrowed-voice-receiver-stone.primitive.0",
-      "indexCount": 8673,
+      "indexCount": 8652,
       "indexed": true,
       "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_RECEIVER_Stone",
       "nodeId": "sf.render.borrowed-voice-a.node.lod0-motion-borrowed-voice-receiver-stone",
       "primitiveIndex": 0,
-      "vertexCount": 2488
+      "vertexCount": 2481
     }
   ],
   "hlods": [],
@@ -1258,7 +1258,7 @@
     }
   },
   "render": {
-    "bytes": 109160,
+    "bytes": 109108,
     "resources": [
       {
         "bytes": 5381,
@@ -1315,7 +1315,7 @@
         "uri": "../_shared/images/f5f03838aac0cc6f8fbd85f80457f7d31f491a0d7a2eacc6c04beafce306cc24.ktx2"
       }
     ],
-    "sha256": "23250ccf199acfa43a68fb9d41acc168805e32199d7194ad8ce3743e0a9c999b",
+    "sha256": "8d09c550ef152d9395cf93ce60ee637b8e87f13fa9d2eae69e7851426dd76bec",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1855,7 +1855,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/borrowed_voice_a.glb"
   },
-  "runtimeHash": "b50a822e18d96138583a93966862807eefbcff289ef7f3ac940792fa1e180a99",
+  "runtimeHash": "bad314e2bcb33446ab9477e5f9698d767c3d0da980865475fa179a11648af728",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

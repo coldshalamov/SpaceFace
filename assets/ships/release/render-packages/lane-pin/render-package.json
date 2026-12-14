@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "492acb07d2e24aad22a0ddf8c2ff197d63b51cc9f321a75e5c9b37a395852115",
+  "contentHash": "75c2ac50937f7fc8f00d36118f559c15bd685def7e9011e5e0dfcda8ca6f6846",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -179,16 +179,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9fbf33cb87501f3675d8cc6d0ca3d7fb450037fbeb0efa64f5653a360ee74f2d",
+      "geometryHash": "1d73f64734881590dcf23b8ccbbbbeea21203426209de66e990d1152daa5ba4c",
       "id": "sf.render.lane-pin.node.lod0-livery.primitive.0",
-      "indexCount": 2100,
+      "indexCount": 2076,
       "indexed": true,
       "materialHash": "d38e35787673ea248837654844a74465877b94cfda638ec0ae12756f9dafe099",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.lane-pin.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 728
+      "vertexCount": 721
     },
     {
       "bounds": {
@@ -379,16 +379,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0c4a29a2b76b64aae4907d2de8e008bb0f0eebbe6334555c36ec03ffdcd3a48c",
+      "geometryHash": "1157f11982143295556f5bc82f35f43cfac6dd72e7c70f93b275b54158039e76",
       "id": "sf.render.lane-pin.node.lod1-livery.primitive.0",
-      "indexCount": 603,
+      "indexCount": 591,
       "indexed": true,
       "materialHash": "d38e35787673ea248837654844a74465877b94cfda638ec0ae12756f9dafe099",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.lane-pin.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 321
+      "vertexCount": 313
     },
     {
       "bounds": {
@@ -554,16 +554,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3313b2fcf604327a930359936fcc6d432df180d937e79cec17a983b3912c98d5",
+      "geometryHash": "d34039875a73f7b5e4a4a13a503751b617ae8a9d873408fe9cf836f53f24077b",
       "id": "sf.render.lane-pin.node.lod2-livery.primitive.0",
-      "indexCount": 360,
+      "indexCount": 348,
       "indexed": true,
       "materialHash": "d38e35787673ea248837654844a74465877b94cfda638ec0ae12756f9dafe099",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.lane-pin.node.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 162
+      "vertexCount": 154
     },
     {
       "bounds": {
@@ -2044,7 +2044,7 @@
     }
   },
   "render": {
-    "bytes": 224860,
+    "bytes": 224612,
     "resources": [
       {
         "bytes": 10835,
@@ -2083,7 +2083,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "54fcfea96704e5d47babf11e6382436c6f8ca04919a7c84e3cd648ef1084bb21",
+    "sha256": "67071fe2fabc0faf0b41073a22f34312ce7a24c72c4c03b06a24d7c1a987e6eb",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2870,7 +2870,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_lane_pin.glb"
   },
-  "runtimeHash": "502b943575589e4a1a86b43c4225cf1e0673a080b0862969ef72d7eb34d27926",
+  "runtimeHash": "35a62bfa22c6635537b8cf22c8e20b7cda531d7cb1d8a62dbf6ac8cd317f3a27",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

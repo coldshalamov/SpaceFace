@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2ca1f32c205a7d6d8b7eb5266d9c5d2679a7d353f909cda10764298d94032eae",
+  "contentHash": "dcea978591f4b9b08cbf41dd28fc093c57cff89d3162b8f628b45a5d7cf3e3e0",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -126,16 +126,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7ff77b9299f80751269007e730cf62208cb06772a7eab1238874219362ee3aea",
+      "geometryHash": "3a8aaccd563eccb554031f13536f0c18483be1dcb62b49c07690b86cd28b63a4",
       "id": "sf.render.helios-rock-b.mesh.lod0-ceramic-ice.primitive.0",
-      "indexCount": 2400,
+      "indexCount": 2340,
       "indexed": true,
       "materialHash": "da5cf9bb00d5329de465606d03cfd70f7c0738b5751a28be6ed7072883c643b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Ceramic_ice",
       "nodeId": "sf.render.helios-rock-b.mesh.lod0-ceramic-ice",
       "primitiveIndex": 0,
-      "vertexCount": 633
+      "vertexCount": 613
     },
     {
       "bounds": {
@@ -1453,7 +1453,7 @@
     }
   },
   "render": {
-    "bytes": 404028,
+    "bytes": 403788,
     "resources": [
       {
         "bytes": 18369,
@@ -1492,7 +1492,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "c4982cf2eeaa1a93b145adf1ce6bf202bc7c0d3b5bb33624de5550e03c181330",
+    "sha256": "4e1465261887dd3a6c8818b4164d90e3ad4f74ee773ae5f76a7aee2687328c9a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2078,7 +2078,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_asteroid_rock_b.glb"
   },
-  "runtimeHash": "0b2a0e31fd09dc0ad3d82aeae68c6539fe98e1d4d479a1756a6863cc7b4b1a39",
+  "runtimeHash": "5a69c61dca493c896499885caa3966c137f61a91cdc22d288cba056796e598ee",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -329,7 +329,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3475716a5c871b302de959f732635ee7ed35bb760eabfd4d13269598b40accb4",
+  "contentHash": "b055577faa7c174480ae8c1dab0bdf366ea81dcdcca335becd90a5c28f913830",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -421,16 +421,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b315bf58ed35678ed94f5866e18bf9961cbc3ab34fc12bc7b1672055eaa8449e",
+      "geometryHash": "66090f273fab402ce347bdc0d80cd7c91e5e8455d02b4bf2088866177c5cd5f0",
       "id": "sf.render.ceres-second-measure.mesh.lod0-hull.primitive.0",
-      "indexCount": 20259,
+      "indexCount": 20247,
       "indexed": true,
       "materialHash": "2023517dc9747ac136ed5006500b4fc3534a3d08304b2b8b402fef507ce1abf3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.ceres-second-measure.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 6187
+      "vertexCount": 6181
     },
     {
       "bounds": {
@@ -2411,7 +2411,7 @@
     }
   },
   "render": {
-    "bytes": 2781256,
+    "bytes": 2780892,
     "resources": [
       {
         "bytes": 10835,
@@ -2450,7 +2450,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "96a10888d7adf6c40119c5c4677f02a60afd6feb515b738c59f6730ecfafa9c1",
+    "sha256": "b81ef885571a84d6ae468a5c1fecd91184c6743847fe046017ba449fa29b15ed",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3621,7 +3621,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_second_measure.glb"
   },
-  "runtimeHash": "b2dac1e7ee6f50345116d85310daae083cb73c8121ea2bc27c23ef15dcbe0be9",
+  "runtimeHash": "146794819335d18a4a996976b49fea8170cc1b01ca9e7c6eea78e596eefcfd8e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

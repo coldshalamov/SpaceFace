@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5c316ea2b9217f815942be5cb53b08479c12675bd4e581dc4ce488adb9e5ea0d",
+  "contentHash": "0532bc63f216495901fb0ed9fbcf035e49983fa06a0f78d2d43ee5eb3e131c2b",
   "dynamicGroups": [
     {
       "id": "sf.render.pelican-production-v1.node.lod0-motion-hull-core-hook-armor-hip-hull.dynamic",
@@ -1053,16 +1053,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "04bd6e84158efc17bae9796427ba4030701212c23b9fbd3f27ef9c382e2f2456",
+      "geometryHash": "0236e62eb6c25e8373d922ecd80aa7957e5dbcc7afde066655488c2d25c79824",
       "id": "sf.render.pelican-production-v1.node.lod0-motion-hull-core-livery.primitive.0",
-      "indexCount": 9960,
+      "indexCount": 9240,
       "indexed": true,
       "materialHash": "7dc1377505e74e73b5955cf5d0bc5f8a1650e2a96e07950c28b35b6521cc2596",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Livery",
       "nodeId": "sf.render.pelican-production-v1.node.lod0-motion-hull-core-livery",
       "primitiveIndex": 0,
-      "vertexCount": 2924
+      "vertexCount": 2636
     },
     {
       "bounds": {
@@ -1103,16 +1103,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "40001817ece7d95f320f9339edac639daa58638b5ad4bf4c1a855dd19f6a3cb1",
+      "geometryHash": "51f7a9bbfb3f247825618c2069da74182be30f6e6d9d9c03491cbef26010f37d",
       "id": "sf.render.pelican-production-v1.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 15969,
+      "indexCount": 15081,
       "indexed": true,
       "materialHash": "857cde1496b806bb55ff9ff02283a860edaef089770c2359b39cddcb49c13c02",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.pelican-production-v1.node.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 5448
+      "vertexCount": 5136
     },
     {
       "bounds": {
@@ -3177,7 +3177,7 @@
     }
   },
   "render": {
-    "bytes": 416940,
+    "bytes": 409684,
     "resources": [
       {
         "bytes": 5381,
@@ -3216,7 +3216,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "4df4f1e1e2b985ae7f14decadf24bbee292ec976d7dcfdef179e138eda396490",
+    "sha256": "4b35083387f80a61b94f0550b5d285063daf37d563a89efab4a207dd900689df",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4989,7 +4989,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/pelican_production_v1.glb"
   },
-  "runtimeHash": "4c416ee7a39da5f648bf049b418af3932711e44d1e75b485534af814ed36f9d6",
+  "runtimeHash": "93fd6c39a588eb314f5163407b66ebfc9fc59bf32c37f1bfb087ef5161886fcf",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
