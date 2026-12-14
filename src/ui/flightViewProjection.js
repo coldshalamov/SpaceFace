@@ -1,6 +1,7 @@
 // Camera-space HUD geometry. Never infer a chase bearing from fixed world axes: the stern
 // view turns with the hull, and perspective divides mirror contacts behind the camera.
 import { resolveSteeringView } from '../systems/racingSteer.js';
+import { getFrameInsets } from '../core/frameInsets.js';
 
 export function flightBearingAngle(state, player, target) {
   if (!player?.pos || !target) return null;
@@ -42,17 +43,16 @@ export function resolveFlightEdgePlacement(width, height, projected, margin = 34
 // A target need not be armed, hostile, or inside scanner range to keep its selected marker.
 // Selection already owns whether it is known; this consumes only that selected live entity.
 //
-// `targetOffFrame` is the camera framing's insets-aware verdict (framing.targetOffFrame from
-// cameraFraming): true only when a held lock does not fit inside the frame inset rectangle at
-// the hull-size ceiling. When the caller passes it, it alone gates the edge arrow — false hides
-// the arrow even for a raw off-screen projection, and true shows it even when the raw projection
-// lands inside the raw screen but under a HUD inset. When it is omitted (hosts with no camera
-// controller to ask), the raw projection's onScreen flag is the fallback gate, as before.
+// Framing predicts the fit at the end of a camera move. Keep pointing to a ship outside
+// today's viewport until it actually arrives. A failed fit still needs an arrow under a
+// HUD inset, but cannot hide a lock already in the open part of the picture.
 export function resolveSelectedTargetMarker(player, target, projected, width, height, out = {}, targetOffFrame = undefined) {
   if (!player?.pos || !target?.pos || target.alive === false || !projected) return null;
   if (!Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;
-  const framed = targetOffFrame !== undefined;
-  out.offscreen = framed ? targetOffFrame === true : projected.onScreen !== true;
+  const inset = getFrameInsets();
+  out.offscreen = projected.onScreen !== true || (targetOffFrame === true && (
+    projected.x < inset.left * width || projected.x > (1 - inset.right) * width
+    || projected.y < inset.top * height || projected.y > (1 - inset.bottom) * height));
   out.targetOffFrame = out.offscreen;
   if (out.offscreen) {
     if (!resolveFlightEdgePlacement(width, height, projected, 66, out)) return null;

@@ -44,10 +44,10 @@ test('first Tab takes the top of the threat order (the hull firing at the ship, 
   assert.equal(s.player.targetId, 11);
   step(s, [{ kind: 'tab', x: 0, z: 0 }]);
   assert.equal(s.player.targetId, 12, 'wraps');
-  // After the window a Tab ranks afresh; the top is already locked, so it steps to the next.
+  // After the window the first Tab takes the best threat again.
   s.simTime += SELECT_CYCLE_WINDOW_S + 0.5;
   step(s, [{ kind: 'tab', x: 210, z: 0 }]);
-  assert.equal(s.player.targetId, 10);
+  assert.equal(s.player.targetId, 12);
 });
 
 test('a hostile the pilot can see outranks one off the frame, even one firing at the ship', () => {
@@ -58,7 +58,7 @@ test('a hostile the pilot can see outranks one off the frame, even one firing at
   step(s, [{ kind: 'tab', x: 1990, z: 0, seen: [30] }]);
   assert.equal(s.player.targetId, 30, 'never the unseen hull while a visible hostile exists');
   step(s, [{ kind: 'tab', x: 1990, z: 0, seen: [30] }]);
-  assert.equal(s.player.targetId, 31);
+  assert.equal(s.player.targetId, 30, 'pressing again keeps the only visible hostile');
 });
 
 test('Shift-Tab selects objects only, and sets targetKind object', () => {

@@ -4266,11 +4266,8 @@ export function createHud(ctx, alerts) {
       setAttr(root, 'data-target-id', String(tid));
       setAttr(root, 'data-target-hull', tgt.hullMax ? String(Math.round(100 * Math.max(0, Number(tgt.hull) || 0) / tgt.hullMax)) : '');
       const proj = projectTargetCenter(cueAnchor);
-      // The arrow gate is the camera framing's own verdict: framing.targetOffFrame is true only
-      // when a held lock still does not fit the frame inset rectangle at the hull-size ceiling.
-      // It replaces the raw |ndc|<=1 test, which called a target inside the bottom HUD inset
-      // "on screen" while the deck covered it. No camera controller to ask (bench mounts) leaves
-      // the gate undefined and the marker falls back to the raw projection, as it always did.
+      // Use the camera's fit verdict for HUD insets. Until the target actually enters the
+      // viewport, the pilot still needs the arrow even if the camera predicts a fit.
       const framingDiag = state.camera && typeof state.camera.zoomDiagnostics === 'function'
         ? state.camera.zoomDiagnostics() : null;
       const targetOffFrame = framingDiag && framingDiag.framing

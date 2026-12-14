@@ -11,7 +11,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { input } from '../src/systems/input.js';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
-import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { applyLaneCameraFrame, laneCameraFramePayload } from '../src/core/simLaneCommands.js';
+import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 import { tableWorldToScreen } from '../src/render/tabletopPolicy.js';
 import { SCANNER_CONTACT_RANGE } from '../src/systems/scannerReadModel.js';
 
@@ -65,11 +67,9 @@ function rig(contacts) {
     assist.update(1 / 60, state);
   };
   const press = (code = 'Tab', extra = {}) => {
-    inputHost.ingestLaneDomEvent({
-      ...flightKeyDownDescriptor(state, { code, key: code, timeStamp: 1000, ...extra }), blocked: false,
-    });
+    inputHost.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code, key: code, timeStamp: 1000, ...extra }));
     step();
-    inputHost.ingestLaneDomEvent({ type: 'keyup', code, pressed: false });
+    inputHost.ingestLaneDomEvent(flightKeyUpDescriptor({ code }));
     step();
   };
   const pointAt = (x, z) => inputHost.ingestLaneDomEvent({ type: 'cursorProjection', x, z });
@@ -96,11 +96,72 @@ test('Tab locks the visible hostile shooting at the ship, not an off-frame hull 
     r.press();
     assert.equal(r.state.player.targetId, 21, 'second Tab: the other hostile in the picture');
     r.press();
-    assert.equal(r.state.player.targetId, 30, 'third Tab: only then the hull off the frame');
+    assert.equal(r.state.player.targetId, 20, 'wraps inside the picture while hostiles are visible');
+    idle.pos.x = -2000;
     r.press();
-    assert.equal(r.state.player.targetId, 20, 'wraps to the top of the order');
+    assert.equal(r.state.player.targetId, 20, 'a departing hostile leaves the cycle immediately');
     assert.deepEqual(r.misses, []);
   } finally { r.dispose(); }
+});
+
+test('Tab follows the displayed camera through a change of view during a cycle', () => {
+  const left = shooting(hostile(31, -230, 0));
+  const right = hostile(32, 174, 0);
+  const r = rig([left, right]);
+  // A straight-down camera sees 177.8 units on either side. The right hull is inside the
+  // last 3% of the real viewport. Its world x is relative to the displayed frame origin.
+  const lookAt = (x) => applyLaneCameraFrame(r.state, laneCameraFramePayload({
+    frameOriginX: 12000, frameOriginZ: -7000, eyeX: x - 12000, eyeY: 100, eyeZ: 7000,
+    quatX: -Math.SQRT1_2, quatY: 0, quatZ: 0, quatW: Math.SQRT1_2,
+    displayFov: 90, displayNear: 1, displayFar: 2000,
+  }, VIEW.width / VIEW.height));
+  try {
+    lookAt(-120);
+    r.press();
+    assert.deepEqual(r.lastEdges[0].seen, [31]);
+    assert.equal(r.state.player.targetId, left.id);
+    lookAt(0);
+    r.press();
+    assert.deepEqual(r.lastEdges[0].seen, [32]);
+    assert.equal(r.state.player.targetId, right.id);
+    lookAt(600);
+    r.press();
+    assert.deepEqual(r.lastEdges[0].seen, []);
+    assert.equal(r.state.player.targetId, right.id, 'nearest sensor contact, even with the distant gunner firing');
+  } finally { r.dispose(); }
+});
+
+test('tracking without firing yields to the aim line and the nearer of two aligned hulls', () => {
+  const tracking = hostile(35, 50, -40);
+  tracking.data.combat.targetId = 1;
+  const r = rig([tracking, hostile(36, 55, 0), hostile(37, 85, 0)]);
+  try {
+    r.pointAt(85, 0);
+    r.press();
+    assert.equal(r.state.player.targetId, 36);
+    r.press();
+    assert.equal(r.state.player.targetId, 37);
+  } finally { r.dispose(); }
+});
+
+test('a clear target outranks a shooter under the HUD, which stays selectable when alone', () => {
+  const underPanel = shooting(hostile(38, 140, 0));
+  const clear = hostile(39, 45, 0);
+  const r = rig([underPanel, clear]);
+  const prior = { ...getFrameInsets() };
+  try {
+    setFrameInsets({ right: 0.25 });
+    applyLaneCameraFrame(r.state, laneCameraFramePayload({
+      frameOriginX: 0, frameOriginZ: 0, eyeX: 0, eyeY: 100, eyeZ: 0,
+      quatX: -Math.SQRT1_2, quatY: 0, quatZ: 0, quatW: Math.SQRT1_2, displayFov: 90,
+    }, VIEW.width / VIEW.height));
+    assert.ok(r.onGlass(underPanel) && r.onGlass(clear));
+    r.press();
+    assert.equal(r.state.player.targetId, clear.id);
+    clear.pos.x = 600;
+    r.press();
+    assert.equal(r.state.player.targetId, underPanel.id);
+  } finally { setFrameInsets(prior); r.dispose(); }
 });
 
 test('among hostiles in the picture that are not shooting, Tab takes the one on the aim line', () => {
@@ -131,10 +192,9 @@ test('a hostile only off the frame is still locked (its edge arrow), never a sil
 });
 
 test('a WANTED pilot can lock the lawful patrol that has the ship as its target', () => {
-  const patrol = hostile(60, 220, -40, { team: 1 });
+  const patrol = shooting(hostile(60, 40, -30, { team: 1 }));
   patrol.data.ai = { lawful: true, archetype: 'patrol', securityTargetId: null };
-  patrol.data.combat.targetId = 1;
-  const r = rig([patrol]);
+  const r = rig([patrol, hostile(61, -50, 0)]);
   try {
     r.state.player.heat = 1;
     r.pointAt(-300, 0);

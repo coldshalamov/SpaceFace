@@ -16,7 +16,8 @@
 // locked hostile dies (objects never auto-advance). The old automatic acquisition is gone: a lock
 // exists because the pilot pressed Tab, or because a stick-aim mode (G, an idle pad stick) needs a
 // body to follow and asks for the nearest hostile.
-import { isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
+import { SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
+import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { presentationAllowsPlayerFacingAction, presentationAllowsTargetLock } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { isPirateDisengaged } from '../systems/pirateDisengage.js';
@@ -55,7 +56,7 @@ export function isSelectableHostile(state, player, e) {
   if (!player || !player.pos || !e || e === player || e.alive === false || !e.pos) return false;
   if (e.type !== 'ship' && e.type !== 'drone') return false;
   if (!verbAcceptsType('target', e.type)) return false;
-  if (!isHostileToPlayer(e, player.team, state)) return false;
+  if (!isHostileForAI(state, e, player)) return false;
   if (!presentationAllowsTargetLock(e, state)) return false;
   if (isPirateDisengaged(e)) return false;
   if (concealedFromPlayer(state, e)) return false;
@@ -130,54 +131,44 @@ function liveCycle(cycle, kind, now) {
 }
 
 /**
- * One step along a live frozen walk. A body that became legal since the first press (a site frame
- * whose presentation just admitted it, a hostile that flew into sensor range) joins the end of the
- * list in `rows` order rather than being missed for the rest of the window. Null when no body on
- * the list is still legal.
+ * Freeze the order, never the eligibility. Drop departures and append newcomers in rank order.
+ * If the current pick left the picture, start fresh with the best remaining contact.
  */
-function walkCycle(state, k, player, cycle, now, rows) {
-  const known = new Set(cycle.ids);
-  let ids = cycle.ids;
-  for (const row of rows) {
-    if (!known.has(row.e.id)) { if (ids === cycle.ids) ids = ids.slice(); ids.push(row.e.id); }
-  }
-  const n = ids.length;
-  for (let step = 1; step <= n; step++) {
-    const index = (finite(cycle.index) + step) % n;
-    const e = state.entities.get(ids[index]);
-    if (legal(state, k, player, e)) {
-      return { id: e.id, kind: k, cycle: { kind: k, ids, index, until: now + SELECT_CYCLE_WINDOW_S } };
-    }
-  }
-  return null;
+function walkCycle(k, cycle, now, rows) {
+  const eligible = new Set(rows.map(({ e }) => e.id));
+  const current = cycle.ids[cycle.index];
+  if (!eligible.has(current)) return null;
+  const ids = cycle.ids.filter((id) => eligible.delete(id));
+  for (const id of eligible) ids.push(id);
+  const index = (ids.indexOf(current) + 1) % ids.length;
+  return { id: ids[index], kind: k, cycle: { kind: k, ids, index, until: now + SELECT_CYCLE_WINDOW_S } };
 }
 
 /**
- * How hard a hostile is pressing the ship, from the AI's own combat record: 0 firing at the ship
- * now, 1 holding the ship as its target, 2 neither.
+ * Merely tracking the player doesn't outrank a hull on the aim line.
  */
 function threatTier(state, e) {
   const pid = state.playerId;
   const combat = e.data && e.data.combat;
-  if (!combat || pid == null || (combat.targetId !== pid && combat.lockTarget !== pid)) return 2;
+  if (!combat || pid == null || (combat.targetId !== pid && combat.lockTarget !== pid)) return 1;
   const intent = e.data.intent;
   return intent && intent.fire === true ? 0 : 1;
 }
 
 /**
- * Hostiles in Tab's order: "give me the thing that is shooting at me". Every hostile the pilot can
- * see comes before every one off the frame; inside each group the ones firing at the ship come
- * first, then the ones that have it as their target, then the rest. Then, in view, the hull nearest
- * the aim line (the ray from the ship through the pointer, or along the nose with no pointer), and
- * among hulls the line passes through, the one under the pointer; off the frame, the nearest hull.
+ * Tab cycles only what the pilot can see. Rank shooters first, then distance from the aim ray
+ * (the nose with no pointer), then distance from the ship. If the frame is empty, keep just the
+ * nearest sensor contact so another press can't send the pilot chasing a more distant arrow.
  * `seen` is the list of hostile ids that were on the glass when the key went down (stamped on the
  * edge by the input system); null means the picture is unknown and every hostile counts as seen.
  */
 export function rankHostilesForTab(state, pointer, seen = null) {
-  const rows = collectSelectable(state, 'hostile');
+  const contacts = collectSelectable(state, 'hostile');
   const player = playerOf(state);
-  if (!rows.length || !player || !player.pos) return rows;
+  if (!contacts.length || !player || !player.pos) return contacts;
   const seenIds = Array.isArray(seen) ? new Set(seen) : null;
+  const rows = seenIds ? contacts.filter(({ e }) => seenIds.has(e.id)) : contacts;
+  if (!rows.length) return [contacts[0]];
   const hasPointer = !!(pointer && Number.isFinite(pointer.x) && Number.isFinite(pointer.z));
   let ux = Math.cos(finite(player.rot));
   let uz = Math.sin(finite(player.rot));
@@ -189,23 +180,14 @@ export function rankHostilesForTab(state, pointer, seen = null) {
   }
   for (const row of rows) {
     const e = row.e;
-    row.seen = seenIds ? seenIds.has(e.id) : true;
     row.tier = threatTier(state, e);
-    if (row.seen) {
-      const dx = e.pos.x - player.pos.x;
-      const dz = e.pos.z - player.pos.z;
-      const along = dx * ux + dz * uz;
-      // Behind the ship the line is no help: such a hull ranks by its distance from the ship.
-      const off = along > 0 ? Math.abs(dx * uz - dz * ux) : row.d;
-      row.cost = Math.max(0, off - Math.max(0, finite(e.radius)));
-      row.tie = hasPointer ? Math.hypot(e.pos.x - pointer.x, e.pos.z - pointer.z) : row.d;
-    } else {
-      row.cost = row.d;
-      row.tie = row.d;
-    }
+    const dx = e.pos.x - player.pos.x;
+    const dz = e.pos.z - player.pos.z;
+    const along = dx * ux + dz * uz;
+    const off = along > 0 ? Math.abs(dx * uz - dz * ux) : row.d;
+    row.cost = Math.max(0, off - Math.max(0, finite(e.radius)));
   }
-  rows.sort((a, b) => (a.seen === b.seen ? 0 : a.seen ? -1 : 1)
-    || a.tier - b.tier || a.cost - b.cost || a.tie - b.tie || compareRows(a, b));
+  rows.sort((a, b) => a.tier - b.tier || a.cost - b.cost || compareRows(a, b));
   return rows;
 }
 
@@ -220,7 +202,7 @@ export function selectTab(state, pointer, cycle, seen = null) {
   if (!player || !player.pos) return { id: null, kind: 'hostile', cycle: null };
   const rows = rankHostilesForTab(state, pointer, seen);
   if (liveCycle(cycle, 'hostile', now)) {
-    const walked = walkCycle(state, 'hostile', player, cycle, now, rows);
+    const walked = walkCycle('hostile', cycle, now, rows);
     if (walked) return walked;
   }
   if (!rows.length) return { id: null, kind: 'hostile', cycle: null };
@@ -258,7 +240,7 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
   if (!player || !player.pos) return { id: null, kind: k, cycle: null };
 
   if (liveCycle(cycle, k, now)) {
-    const walked = walkCycle(state, k, player, cycle, now, collectSelectable(state, k));
+    const walked = walkCycle(k, cycle, now, collectSelectable(state, k));
     if (walked) return walked;
   }
 
@@ -344,7 +326,7 @@ export function selectRopePivot(state, entity, ownerId) {
 
 function kindOfBody(state, player, e) {
   if (!e) return null;
-  if ((e.type === 'ship' || e.type === 'drone') && isHostileToPlayer(e, player.team, state)) return 'hostile';
+  if ((e.type === 'ship' || e.type === 'drone') && isHostileForAI(state, e, player)) return 'hostile';
   return 'object';
 }
 
@@ -419,10 +401,8 @@ function applyEdge(state, memo, player, edge, onHostileLock, onNoneInReach) {
     const pointer = Number.isFinite(edge.x) && Number.isFinite(edge.z) ? edge : null;
     const cycle = state.player.selectCycle;
     const now = simNow(state);
-    // Only a live cycle continues the frozen walk. Without one the press is a fresh pick (Tab: the
-    // top of the threat order; Shift-Tab: the object nearest the pointer), and when that pick is
-    // already the lock (the kill hand-off, or any other non-cycle write of the same body) the press
-    // walks one more so it never leaves the lock where it was.
+    // A fresh Tab takes the top threat even if a hand-off already selected it. Shift-Tab
+    // steps past the current object when the pointer would pick that same body again.
     const walking = liveCycle(cycle, want, now);
     // A cone edge (the pad flick) is a fresh directional pick, never a cycle walk, and it keeps
     // its pick even when that body is already locked — flicking at it again means that one.
@@ -438,7 +418,7 @@ function applyEdge(state, memo, player, edge, onHostileLock, onNoneInReach) {
       onNoneInReach?.(want);
       return;
     }
-    if (!walking && coneDeg == null && pick.id === state.player.targetId) {
+    if (kind === 'shiftTab' && !walking && coneDeg == null && pick.id === state.player.targetId) {
       // Step off the pick's own cycle: the next body in the frozen walk, or the same id when it is
       // the only one.
       const stepped = next(pick.cycle);

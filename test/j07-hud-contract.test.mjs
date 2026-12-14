@@ -142,11 +142,7 @@ test('bracketCss draws all four corners', async () => {
   }
 });
 
-test('the selected-target edge arrow gates on framing.targetOffFrame, not the raw projection', async () => {
-  // fh2-feel-frame-26: past the hull-size ceiling the camera stops at the readable limit and
-  // framing.targetOffFrame (insets-aware) is the only correct gate. The raw |ndc|<=1 test calls
-  // a target inside the bottom HUD inset "on screen" while the deck covers it, and would keep
-  // an arrow for a lock the framing has already brought inside the frame.
+test('the selected-target arrow follows the displayed frame while the camera settles and covers locks under the deck', async () => {
   const { resolveSelectedTargetMarker } = await import('../src/ui/flightViewProjection.js');
   const { formatDistance } = await import('../src/ui/units.js');
   const hudSrc = readFileSync(root('src/ui/hud.js'), 'utf8');
@@ -165,11 +161,12 @@ test('the selected-target edge arrow gates on framing.targetOffFrame, not the ra
   assert.equal(inset.distance, 5000);
   assert.equal(formatDistance(inset.distance), '5.0 km', 'the arrow distance is the shared formatDistance reading, not raw metres');
 
-  // Framed: targetOffFrame false deletes the arrow — even for a raw off-screen projection
-  // (the transient while the zoom spring settles, or a selection the lock fit does not own).
+  // A predicted fit does not put the hull inside the current frame.
   const framedOff = resolveSelectedTargetMarker(player, target, { x: 1500, y: 360, onScreen: false }, 1280, 720, {}, false);
-  assert.equal(framedOff.offscreen, false, 'targetOffFrame false hides the arrow even when the raw projection is off screen');
-  assert.equal(framedOff.edge, null);
+  assert.equal(framedOff.offscreen, true, 'the pilot can follow the lock until the hull arrives');
+  assert.equal(framedOff.edge, 'right');
+  const visible = resolveSelectedTargetMarker(player, target, { x: 640, y: 360, onScreen: true }, 1280, 720, {}, true);
+  assert.equal(visible.offscreen, false, 'a failed camera fit cannot hide the lock on a visible hull');
   const framedOn = resolveSelectedTargetMarker(player, target, { x: 640, y: 360, onScreen: true }, 1280, 720, {}, false);
   assert.equal(framedOn.offscreen, false, 'a framed lock never wears the arrow');
   assert.equal(framedOn.x, 640);
@@ -180,7 +177,7 @@ test('the selected-target edge arrow gates on framing.targetOffFrame, not the ra
   assert.equal(legacy.edge, 'right');
 
   // Wiring: the HUD reads the live framing verdict from the camera controller and passes it to
-  // the marker; the old raw gate and the raw-metres label are gone.
+  // the marker to resolve covered targets.
   assert.match(hudSrc, /state\.camera\.zoomDiagnostics\(\)/, 'hud must read framing from the live camera controller');
   assert.match(hudSrc, /framingDiag\.framing\.targetOffFrame/, 'hud must read framing.targetOffFrame');
   assert.match(hudSrc, /resolveSelectedTargetMarker\(p, tgt, proj, window\.innerWidth, window\.innerHeight, targetMarkerRecord, targetOffFrame\)/);
