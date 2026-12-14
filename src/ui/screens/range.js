@@ -3227,6 +3227,9 @@ export const rangeScreen = {
     this._forcedColors = !!(typeof window !== 'undefined' && window.matchMedia
       && window.matchMedia('(forced-colors: active)').matches);
     this._subject = resolveSubject(state);
+    // The Shipworks hand-off is one-shot: this visit reads the previewed hull, and the next
+    // open (e.g. F4 in flight) tests the ship the player actually flies.
+    if (state && state.ui) state.ui.rangeSubject = null;
     this._enteredFromShip = !!(this._subject && this._subject.fromShip);
     this._cleared = ensureRangeCleared(state);
     this._licence = readRangeLicence();
