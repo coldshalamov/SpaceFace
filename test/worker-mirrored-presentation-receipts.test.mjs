@@ -12,6 +12,12 @@ import { markPhysicsBodyNativeFailure } from '../src/core/physicsAuthority.js';
 import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';
 import { deliverPhysicalImpulseDetailed } from '../src/combat/physicalEffects.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
+import { physics } from '../src/core/physics.js';
+import { createOrchardMotorState } from '../src/core/anvilOrchardNative.js';
+import { ANVIL_ORCHARD, createOrchardRecord } from '../src/data/anvilOrchard.js';
+import { ORCHARD_GEOMETRY as G, orchardFrameBodySpec } from '../src/data/anvilOrchardBody.js';
+import { ORCHARD_FRAME_FILE } from '../src/data/anvilOrchardIdentity.js';
+import { createOrchardVisualDriver, recordOrchardAuthoredSource } from '../src/render/anvilOrchardVisuals.js';
 
 // Spawn once, with only the static identity. All changing facts must arrive via the worker diff.
 function mirror(worker, source) {
@@ -79,4 +85,62 @@ test('an admitted lateral shove banks the page hull once and does not follow a r
   sim.spawn({ ...spec, id: ship.id });
   publish();
   assert.equal(entity.externalShoveReceipt, null);
+});
+
+test('Orchard arms and work guides follow the native frame and withdraw on a stale or lost pose', async t => {
+  const sim = createSimulation({ seed: 11, systems: [physics] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = ANVIL_ORCHARD.sectorId;
+  state.playerId = sim.spawn({ type: 'ship', pos: { x: 13400, z: 8300 }, hull: 100, radius: 6 }).id;
+  const frame = sim.spawn({ type: 'wreck', pos: { x: 13200, z: 8300 }, rot: .713,
+    radius: G.radius, mass: 1e6, hull: 300, hullMax: 300, physicsBody: orchardFrameBodySpec(),
+    data: { orchardId: ANVIL_ORCHARD.id, orchardKind: 'frame', worldRecordId: G.worldRecordId,
+      placeId: 'place_anvil_storm_orchard', authoredAssetId: G.assetId, authoredPayloadAssetId: G.assetId,
+      masslineTetherable: false, orchardCollars: createOrchardMotorState() } });
+  const facade = sim.registry.get('physics');
+  assert.equal(await facade.prepareBackend(state), true);
+  const owner = facade._sg02;
+  t.after(() => owner.dispose());
+  const { page, entity, publish } = mirror(state, frame);
+  page.mode = state.mode;
+  page.player = { targetId: frame.id };
+  page.sites = { anvilOrchard: createOrchardRecord(0) };
+  const root = entity.mesh = new THREE.Group();
+  page.render.scene.add(root);
+  assert.ok(recordOrchardAuthoredSource(root, entity, {
+    assetId: G.assetId, url: `assets/ships/release/parts/${ORCHARD_FRAME_FILE}`,
+    metadata: { authoringSourceSha256: G.sourceSha },
+    motionBank: { bank: { sourceAssetId: G.assetId, sourceGlbSha256: G.sourceGlbSha256 } },
+  }));
+  const arms = G.rigs.map(rig => {
+    const node = new THREE.Group();
+    node.name = rig.node;
+    node.position.fromArray(rig.pivotGltf);
+    root.add(node);
+    return node;
+  });
+  const driver = createOrchardVisualDriver(root, entity);
+  t.after(() => driver.dispose());
+  const draw = () => driver.update(entity, page.tick / 60, {}, page);
+  draw();
+  assert.ok(arms.every(node => node.visible));
+  const guides = root.getObjectByName('OrchardWorkGuides');
+  assert.ok(guides.visible);
+  assert.ok(owner.requestOrchardMotion(frame, 0, 30, state.tick));
+  owner.step(1 / 60, ++state.tick);
+  owner.publishCompletedOrchardContacts(owner.completedOrchardTail(), () => owner.drainContactImpacts());
+  publish();
+  draw();
+  assert.ok(arms.every(node => node.visible));
+  assert.ok(Math.abs(arms[G.rigs.findIndex(rig => rig.socket === 0)].quaternion.y) > 0);
+  page.tick += 4;
+  draw();
+  assert.ok(arms.every(node => !node.visible) && !guides.visible);
+  owner.syncFromEntities([]);
+  publish();
+  assert.equal(entity.orchardFramePosePublic, null);
+  draw();
+  assert.ok(arms.every(node => !node.visible) && !guides.visible);
 });

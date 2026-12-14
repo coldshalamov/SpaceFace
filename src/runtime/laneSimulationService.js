@@ -21,6 +21,7 @@ import { swarmSpecialistPresentationFrame } from '../data/swarmSpecialistPresent
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { orchardPodBodySpec } from '../data/anvilOrchardBody.js';
+import { readOrchardNativePose } from '../core/orchardPoseReader.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { ceresWorkfleetRoleForEntity } from '../data/ceresWorkfleetIdentity.js';
@@ -503,6 +504,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
     const orchardPod = data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
     if (orchardPod !== VITAL_SHADOW_MISSING) set('orchardPodPublic', orchardPod);
     if (isPhysicalMachinery(e)) set('machineryEffectivePublic', machineryEffectivePublic(e, state));
+    if (data.orchardKind === 'frame') set('orchardFramePosePublic', orchardFramePoseValue(e, state));
   } else if (type === 'mine') {
     set('mineArmed', false);
   }
@@ -573,6 +575,15 @@ function externalShoveValue(e, state) {
   if (state?.playerId != null ? e.id !== state.playerId : !e.isPlayer) return VITAL_SHADOW_MISSING;
   const hit = readExternalPhysicsFeedback(e);
   return hit ? `${hit.tick}|${hit.deltaX}|${hit.deltaZ}|${hit.deltaV}` : null;
+}
+
+function orchardFramePoseValue(e, state) {
+  const pose = readOrchardNativePose(state, e);
+  if (!pose) return null;
+  const { kind, provenance, sourceSha, bindingRevision, poseRevision, progress, completedNativeTick, canonicalTick } = pose;
+  const raw = JSON.stringify({ actorId: e.id, ownerLife: e.occupantGeneration, tick: state.tick,
+    kind, provenance, sourceSha, bindingRevision, poseRevision, progress, completedNativeTick, canonicalTick });
+  return raw.length <= 1024 ? raw : null;
 }
 
 // Bounded presentation facts for a canonical pod. Native custody and Rapier handles stay
@@ -948,6 +959,8 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
   v = isPhysicalMachinery(e) ? machineryEffectivePublic(e, state) : VITAL_SHADOW_MISSING;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   v = externalShoveValue(e, state);
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = data.orchardKind === 'frame' ? orchardFramePoseValue(e, state) : VITAL_SHADOW_MISSING;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   shadow.length = i;
   return changed;
