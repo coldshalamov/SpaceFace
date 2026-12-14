@@ -99,8 +99,11 @@ const againCycles = Number(values['again-cycles'] ?? 1);
 const againFlySeconds = Math.max(0, Number(values['again-fly-s'] ?? 0) || 0);
 // The player-bundle thrust line: a ship under real thrust gains ~25 speed per 250 ms sample, so the
 // HUD must read at least 20 within 3 s of W. A 1 or a 9 near a long deadline is a bump, not flight.
+// A software-WebGL page presents one frame per 1-2 s, so the line also holds within the first three
+// frames presented after W: the ship answered at the first pictures the page could show.
 const THRUST_PASS_SPEED = 20;
 const THRUST_PASS_MS = 3000;
+const THRUST_PASS_FRAMES = 3;
 // A miss keeps W down (re-pressed at the line, as a keyboard's auto-repeat would) to time the late start.
 const THRUST_WATCH_MS = 10000;
 const menuCycles = values['swarm-menu-cycles'] === undefined ? 0 : Number(values['swarm-menu-cycles']);
@@ -659,26 +662,34 @@ async function captureCadence(door, wait, frameLedgerEvidence = null) {
 }
 
 // Player bundle, W already down: read the HUD's speed every 250 ms. The check passes on the first
-// reading of THRUST_PASS_SPEED within THRUST_PASS_MS. A miss presses W again at the line (Playwright
-// sends no auto-repeat; this arrives as the repeat a held key sends) and keeps watching to time the
-// start, so the trace separates a lost key (the repeat starts the ship) from a held world (it does not).
+// reading of THRUST_PASS_SPEED inside the line (THRUST_PASS_MS, or the first THRUST_PASS_FRAMES presented
+// frames). Past the line a miss presses W again (Playwright sends no auto-repeat; this arrives as the
+// repeat a held key sends) and keeps watching to time the start, so the trace separates a lost key (the
+// repeat starts the ship) from a held world (it does not).
 async function watchThrust(door, before, pressedAtMs) {
   const nodePressedAt = performance.now();
   const atMs = (sample) => Math.round(Number.isFinite(pressedAtMs) && Number.isFinite(sample.wallAtMs)
     ? sample.wallAtMs - pressedAtMs : performance.now() - nodePressedAt);
+  const insideLine = (row) => row.t <= THRUST_PASS_MS || (Number.isFinite(row.frames) && row.frames <= THRUST_PASS_FRAMES);
   const series = [];
   let after = before;
   let passedAtMs = null;
+  let onLine = false;
   let repressedAtMs = null;
   let lastAtMs = 0;
   for (const stopAt = nodePressedAt + T(THRUST_WATCH_MS); ;) {
     await page.waitForTimeout(250);
     after = await page.evaluate(readFlightState);
     lastAtMs = atMs(after);
-    series.push({ t: lastAtMs, speed: after.speed, ...after.control });
-    if (after.speed >= THRUST_PASS_SPEED && after.speed > before.speed) { passedAtMs = lastAtMs; break; }
+    const row = { t: lastAtMs, speed: after.speed, ...after.control };
+    series.push(row);
+    if (after.speed >= THRUST_PASS_SPEED && after.speed > before.speed) {
+      passedAtMs = lastAtMs;
+      onLine = insideLine(row);
+      break;
+    }
     if (performance.now() >= stopAt) break;
-    if (repressedAtMs === null && lastAtMs >= THRUST_PASS_MS) {
+    if (repressedAtMs === null && !insideLine(row)) {
       await page.keyboard.down('KeyW');
       repressedAtMs = lastAtMs;
     }
@@ -687,7 +698,7 @@ async function watchThrust(door, before, pressedAtMs) {
     const own = window.__sfProbeControl;
     return own ? { frames: own.frames, log: own.log.slice() } : null;
   }).catch(() => null);
-  const row = { door, beforeSpeed: before.speed, passedAtMs, repressedAtMs, lastAtMs, series, witness };
+  const row = { door, beforeSpeed: before.speed, passedAtMs, onLine, repressedAtMs, lastAtMs, series, witness };
   controlTraces.push(row);
   return { ...row, after };
 }
@@ -698,7 +709,7 @@ function describeThrustTrace(thrust) {
     + `${s.active ? ` focus=${s.active}` : ''}${s.focus ? '' : ' unfocused'}${s.visibility === 'visible' ? '' : ` ${s.visibility}`}`
     + `${s.worldHold ? ' world-hold' : ''}${s.target ? ` lock@${s.target}` : ''} f${s.frames ?? '?'}`).join(' | ');
   const events = (thrust.witness?.log ?? []).filter(e => e.kind !== 'longtask' || e.ms >= 200)
-    .map(e => `${e.t}:${e.kind}${e.code ? ` ${e.code}${e.repeat ? ' repeat' : ''}` : ''}${e.target ? ` ${e.target}` : ''}`
+    .map(e => `${e.at ?? e.t}:${e.kind}${e.code ? ` ${e.code}${e.repeat ? ' repeat' : ''}` : ''}${e.target ? ` ${e.target}` : ''}`
       + `${e.ms ? ` ${e.ms}ms` : ''}${e.state ? ` ${e.state}` : ''}`).join(' | ');
   return `${samples}${thrust.repressedAtMs !== null ? ` || W re-pressed at ${thrust.repressedAtMs} ms` : ''}`
     + ` || page: ${events || 'no events'}`;
@@ -812,10 +823,12 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     record(`${door}_THRUST`, move !== null && move > 1 && after.player.speed > before.player.speed + 0.5,
       `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
   } else {
-    const pass = Number.isFinite(before.speed) && thrust.passedAtMs !== null && thrust.passedAtMs <= THRUST_PASS_MS;
+    const pass = Number.isFinite(before.speed) && thrust.onLine;
+    const frames = thrust.series.at(-1)?.frames;
     record(`${door}_THRUST`, pass, `HUD speed ${before.speed} → ${after.speed} ${thrust.passedAtMs !== null
       ? `${thrust.passedAtMs} ms into W` : `still under ${THRUST_PASS_SPEED} after ${thrust.lastAtMs} ms of W`}`
-      + ` (line: ${THRUST_PASS_SPEED} within ${THRUST_PASS_MS} ms), nose ${before.nose} → ${after.nose}`);
+      + `${Number.isFinite(frames) ? `, ${frames} frames` : ''}`
+      + ` (line: ${THRUST_PASS_SPEED} within ${THRUST_PASS_MS} ms or ${THRUST_PASS_FRAMES} frames), nose ${before.nose} → ${after.nose}`);
     if (!pass) trace(`${door}_THRUST trace: ${describeThrustTrace(thrust)}`);
   }
   // A kill can deal a hand between the screenshot and Escape. Wait on both
