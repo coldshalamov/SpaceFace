@@ -663,13 +663,23 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     const items = cargo.items || {};
     const sid = stationId();
     const ids = Object.keys(items).filter((id) => Number(items[id]) > 0);
+    // The hold shows what the berth actually pays: the economy owner's sell quote is the same
+    // figure the Market's Sell column reads (standing, strikes, market days, ending terms), so
+    // the two screens can never name different prices for the same good.
+    const economy = ctx.registry && typeof ctx.registry.get === 'function' ? ctx.registry.get('economy') : null;
     const rows = ids.map((id) => {
       const qty = Math.floor(Number(items[id]) || 0);
       const def = CMDTY_REC.get(id) || {};
       const volume = qty * Math.max(0, Number(def.volPerU) || 1);
       const mass = qty * Math.max(0, Number(def.massPerU) || 0);
       let unit = null;
-      try { unit = holdUnitSellPrice(s, sid, id); } catch (_) { unit = null; }
+      try {
+        const q = economy && typeof economy.quote === 'function' ? economy.quote(sid, id, 'sell', 1) : null;
+        if (q && q.ok && q.qty === 1 && Number.isSafeInteger(q.total)) unit = q.total;
+      } catch (_) { unit = null; }
+      if (unit == null) {
+        try { unit = holdUnitSellPrice(s, sid, id); } catch (_) { unit = null; }
+      }
       const legality = titleCaseWords(def.legality || 'legal');
       // One row per commodity: name · category, quantity, the station's quote, and Sell as a word.
       return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" data-hold-item="${escapeHtml(id)}" data-hold-volume="${volume.toFixed(2)}" aria-label="Sell ${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}. ${fmtCr(qty)} units, ${fmtCr(volume)} hold units, ${unit != null ? fmtCr(unit * qty) + ' credits' : 'no quote'}.">` +

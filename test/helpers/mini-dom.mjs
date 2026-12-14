@@ -126,6 +126,12 @@ export function makeDocument() {
       removeEventListener() {},
       appendChild(child) { return this.insertBefore(child, null); },
       append(...kids) { for (const kid of kids) this.appendChild(kid); },
+      prepend(...kids) { for (const kid of kids.reverse()) this.insertBefore(kid, this.childNodes[0] || null); },
+      replaceChildren(...kids) {
+        for (const child of [...this.childNodes]) this.removeChild(child);
+        for (const kid of kids) this.appendChild(kid);
+      },
+      getElementsByClassName(name) { return this.querySelectorAll('.' + name); },
       insertBefore(child, ref) {
         detach(child);
         child.parentNode = this;
