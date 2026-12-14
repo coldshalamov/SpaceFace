@@ -899,6 +899,9 @@ export function detachBoundaryResolvingMarker(boundary) {
   let detached = false;
   if (marker) {
     if (marker.parent) marker.parent.remove(marker);
+    // Keep no second child in the scene or the instance pools. The world pass
+    // can borrow this picture until it sees the committed model submit once.
+    if (marker.userData?.admissionStandInHull) boundary.__sfResidentLoan = marker;
     delete data.resolvingMarker;
     detached = true;
   }

@@ -103,6 +103,8 @@ export class OverflowRibbonJets {
         opacity: 0.17,
       },
     };
+    // Both the held jet and the vent can outlive the firing frame.
+    plume.mesh.__sfDriveSlot = slot;
     slot.paint = (r, g, b) => paintDrive(plume, r, g, b);
     slot.paintSteam = () => paintSteam(plume);
     return slot;

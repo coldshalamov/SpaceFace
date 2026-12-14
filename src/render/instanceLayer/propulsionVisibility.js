@@ -70,6 +70,8 @@ export function createPropulsionVisibility(hasHull, counts) {
       if (mesh.__sfDriveGroup) {
         const hull = mesh.__sfDriveGroup.__sfDriveOwner;
         if (!hull || !hasHull(hull.id, hull.occupantGeneration)) continue;
+      } else if (mesh.__sfDriveSlot) {
+        if (!hasHull(mesh.__sfDriveSlot.entityId)) continue;
       } else if (mesh.__sfDriveSlots) {
         if (!layer(mesh, mesh.__sfDriveSlots, attributes, target)) continue;
       } else if (mesh.__sfRibbonLanes) {
@@ -90,6 +92,9 @@ export function createPropulsionVisibility(hasHull, counts) {
         submitted = true;
         const hull = object.__sfDriveGroup.__sfDriveOwner;
         if (!hasHull(hull?.id, hull?.occupantGeneration)) orphan = true;
+      } else if (object.__sfDriveSlot) {
+        submitted = true;
+        if (!hasHull(object.__sfDriveSlot.entityId)) orphan = true;
       } else if (object.__sfDriveSlots) {
         submitted = true;
         for (let j = 0; j < object.count; ++j) {

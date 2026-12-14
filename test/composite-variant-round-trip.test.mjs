@@ -189,6 +189,7 @@ async function flightFixture() {
 test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes only with their own hull', async () => {
   const { PlasmaStreamSystem } = await import('../src/render/thruster/systems/plasmaStream.js');
   const { ContinuousPlumeSystem } = await import('../src/render/thruster/systems/continuousPlume.js');
+  const { OverflowRibbonJets } = await import('../src/render/thruster/systems/overflowRibbonJets.js');
   const { listThrusterRecipePacks } = await import('../src/render/thruster/recipes/registry.js');
   const { createRibbonTrailBatch } = await import('../src/render/engineTrailSurfaces.js');
   const { scene, ship, frame, counts } = await flightFixture();
@@ -199,6 +200,13 @@ test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes 
   for (let i = 0; i < 5; i++) {
     plasma.update(1/60, sockets, { drive: 1, throttle: 1, boost: 0, speed: 160, speedDrive: 0.6 }, {}, player);
   }
+  const jets = new OverflowRibbonJets(THREE);
+  jets.attach(scene);
+  const braking = jets.claim(first.id, 0, 0);
+  braking.shape.drive = 1;
+  jets.endFrame(1/60);
+  let brakes = 0;
+  braking.plume.mesh.onAfterRender = () => { brakes++; };
   const batch = createRibbonTrailBatch(scene, { capacity: 2, nSeg: 8 });
   const fleet = new ContinuousPlumeSystem(THREE, listThrusterRecipePacks()[0].main, { maxSockets: 2 });
   scene.add(fleet.group);
@@ -218,11 +226,14 @@ test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes 
   batch.mesh.onAfterRender = (r, s, c, g, m, group) => { trailIndices += group.count; };
   frame();
   const full = layers;
+  assert.equal(brakes, 1);
+  brakes = 0;
   assert.ok(plasmaDraws && full && trailIndices === 2 * 7 * 6, JSON.stringify({plasmaDraws,full,trailIndices}));
   first.mesh.visible = player.mesh.visible = false;
   plasmaDraws = layers = trailIndices = 0;
   frame();
   assert.equal(plasmaDraws, 0);
+  assert.equal(brakes, 0);
   assert.equal(layers, full / 2);
   assert.equal(trailIndices, 7 * 6);
   second.mesh.visible = false;
@@ -234,7 +245,8 @@ test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes 
 });
 
 test('first sight draws the actual low-detail hull, then the arriving full model, with no empty frame', async () => {
-  const { installBoundaryResolvingMarker, setBoundaryStandInResolver } = await import('../src/render/visualOverrides.js');
+  const { poolStandInLeaves } = await import('../src/render/partsLibrary.js');
+  const { installBoundaryResolvingMarker, detachBoundaryResolvingMarker, materializeBoundaryResolvingMarker, setBoundaryStandInResolver } = await import('../src/render/visualOverrides.js');
   const { owner, scene, ship, frame, counts } = await flightFixture();
   const body = ship(7);
   const full = body.mesh;
@@ -257,11 +269,32 @@ test('first sight draws the actual low-detail hull, then the arriving full model
     assert.equal(counts.standInDraws, 1);
     assert.equal(owner.renderer.info.render.calls, 1);
     assert.equal(root.userData.resolvingMarker.userData.admissionStandInHull, true);
+    const other = new THREE.Group();
+    scene.add(other);
+    installBoundaryResolvingMarker(other, body, { standInFile: 'arriving.glb', standInTargetLength: 2 });
+    const marker = root.userData.resolvingMarker;
+    const previousWindow = globalThis.window;
+    try {
+      // During sector admission paired leaves publish their proxies immediately.
+      globalThis.window = { SF: { state: { render: { liveSectorGpuAdmission: true } } } };
+      poolStandInLeaves(scene, root, marker);
+      poolStandInLeaves(scene, other, materializeBoundaryResolvingMarker(other));
+    } finally {
+      if (previousWindow === undefined) delete globalThis.window;
+      else globalThis.window = previousWindow;
+    }
+    const leaf = marker.userData.standInMergedGroup.children[0];
+    assert.equal(leaf.isMesh, false);
+    detachBoundaryResolvingMarker(root);
     root.userData.geometryPending = false;
+    frame();
+    assert.equal(counts.standInDraws, 2, 'the detached proxy covers the refused replacement');
+    assert.equal(leaf.isMesh, false, 'the loan does not steal the slot from the batch');
     full.visible = true;
     frame();
     assert.equal(owner.renderer.info.render.calls, 1);
-    assert.equal(counts.standInDraws, 1);
+    assert.equal(counts.standInDraws, 2);
+    assert.equal(root.__sfResidentLoan, null);
     assert.equal(counts.popIn, 0);
   } finally { setBoundaryStandInResolver(null); }
 });

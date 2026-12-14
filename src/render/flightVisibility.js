@@ -262,18 +262,24 @@ export function createFlightVisibility(owner, counts) {
     for (let i = 0; i < records.length; ++i) {
       const { entity, mesh } = records[i];
       const data = mesh.userData;
+      const loan = mesh.__sfResidentLoan;
+      if (loan && submitted(mesh)) {
+        mesh.__sfResidentLoan = null;
+        owner._assetResidency?.releaseOwner(loan, 'replacement-submitted');
+        continue;
+      }
       if (mesh.__sfColourFrame === stamp || entity.alive === false || data.presentationConcealed
-          || (!data.asteroidInstanceBody && !data.resolvingMarker && !data.wantsBoundaryResolvingMarker)
+          || (!loan && !data.asteroidInstanceBody && !data.resolvingMarker && !data.wantsBoundaryResolvingMarker)
           || !WORLD_BODIES.has(entity.type) || tableRoots.has(entity.id) || hasHull(entity.id)) continue;
       const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
       if (project(pos, entity.radius || 1) < 0) continue;
-      const picture = data.asteroidInstanceBody || data.resolvingMarker || materializeBoundaryResolvingMarker(mesh);
+      const picture = loan || data.asteroidInstanceBody || data.resolvingMarker || materializeBoundaryResolvingMarker(mesh);
       if (!picture) continue;
       if (pos !== mesh.position) {
         mesh.position.copy(pos);
         if (!mesh.matrixAutoUpdate) mesh.updateMatrix();
       }
-      if (submitResidentPicture(owner, picture, draw)) {
+      if (submitResidentPicture(owner, picture, draw, mesh)) {
         markParents(mesh, stamp);
         counts.standInDraws++;
       }
