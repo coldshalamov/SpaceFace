@@ -265,7 +265,7 @@ function starterLoadoutRows(starter) {
 }
 
 // The first minutes, in the order the game asks for them (demo route 2026-11-23: rope the loose
-// rock, throw it, dock at Helios, take a job). Rendered as four static kit rows under the loadout
+// rock, let it go, dock at Helios, take a job). Rendered as four static kit rows under the loadout
 // (check-new-game-first-run-rail); the fourth row follows the picked hull's own Helios ticket.
 const FIRST_MINUTES = [
   ['Rope the loose rock', 'Aim at the marked rock beside you and tap the Line (LINE_KEY).'],
@@ -932,7 +932,9 @@ export const newGameScreen = {
     body.addEventListener('scroll', syncBodyOverflow, { passive: true });
     let bodyRo = null;
     if (typeof ResizeObserver === 'function') {
-      try { bodyRo = new ResizeObserver(syncBodyOverflow); bodyRo.observe(body); } catch (e) {}
+      // The column's box keeps its size when the Options fold opens (or the seed hint shows) inside it, so the fold
+      // is watched too: an opened fold that runs past the column's foot lights the scroll fade instead of a hard cut.
+      try { bodyRo = new ResizeObserver(syncBodyOverflow); bodyRo.observe(body); bodyRo.observe(options); } catch (e) {}
     }
 
     refs = {
@@ -1042,7 +1044,7 @@ export const newGameScreen = {
     // so the sentence must promise only what the ordinary route actually delivers.
     refs.firstFlightDesc.textContent = refs.flownBefore
       ? 'Skips the stick drills and the power setups. The rope, the raid and the Range stay.'
-      : 'Rope a rock, throw it, dock, then take your first job.';
+      : 'Rope a rock, let it go, dock, then take your first job.';
     syncKeys(refs.firstFlightWords);
   },
 

@@ -73,12 +73,15 @@ ${NG} .orr-ng-input {
   box-shadow:var(--dp-fin-well) !important;
   transition:border-color 140ms ease-out; }
 ${NG} .orr-ng-input:hover { border-color:rgb(255 255 255 / .24) !important; }
+/* the console's amber ring, the same as Back's (a 1px halo at 35% read 2.3:1 against the well, under the 3:1 a
+   keyboard or pad player needs to find the field) */
 ${NG} .orr-ng-input:focus {
   border-color:var(--dp-hand, #f2b950) !important;
   background:rgb(255 255 255 / .10) !important;
   background-image:none !important;
   background-size:auto !important;
-  box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .35) !important; }
+  box-shadow:var(--dp-fin-well) !important;
+  outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; }
 ${NG} .orr-ng-input::placeholder { color:rgb(${BONE} / .62) !important; }
 
 /* difficulty / stop words: rest brighter; pressed stays lit */
@@ -643,6 +646,15 @@ ${NG} .sf-ng-options__sum { min-height:48px !important; }
    of air back — the foot (Back / Launch) is its own grid row, so column scroll cannot hide the primary verb. */
 @media (max-height:860px) {
   ${NG} .orr-ng-gap { height:9px; }
+}
+
+/* A screen a thumb can reach (a tablet held landscape, a touch laptop) that lays the desk stage: the open Options
+   fold's fields are thumb targets, 44px like Back, over every desk band's tighter rows (the phone page takes the
+   same floor from the phone sheet). Last in the sheet so it outranks the bands at the same weight. */
+@media (any-pointer:coarse) {
+  ${NGD} .orr-ng-input,
+  ${NGD} :is(.orr-ng-key--small, .orr-ng-key--legend) { min-height:44px !important; }
+  ${NGD} .orr-stopscale--y > .orr-stopscale__row > li > .k-word { min-height:44px !important; height:44px !important; }
 }
 `;
 
