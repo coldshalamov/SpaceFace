@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
+import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { VESTA_DERELICT_SALVAGE_SOURCE } from '../src/data/sectorZones.js';
 import { SECTORS } from '../src/data/sectors.js';
 import {
@@ -106,12 +107,12 @@ function boot(seed = 0x4807) {
   state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 100, capMass: 100 };
 
   const player = sim.spawn({
-    type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    type: 'ship', team: 0, pos: { ...sectorGlobalOrigin(SECTOR_ID) }, vel: { x: 0, z: 0 },
     hull: 200, hullMax: 200, radius: 6, flags: { persistent: true }, data: {},
   });
   state.playerId = player.id;
   const forge = sim.spawn({
-    type: 'station', team: 2, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 40,
+    type: 'station', team: 2, pos: { ...sectorGlobalOrigin(SECTOR_ID) }, vel: { x: 0, z: 0 }, radius: 40,
     data: { stationId: FORGE_ID, stationName: 'Forge' }, flags: { persistent: true },
   });
   const events = [];

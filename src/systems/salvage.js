@@ -290,7 +290,7 @@ export const salvage = {
     return {ok:true,duplicate:false,receipt:{...record.delivery}};
   },
 
-  _entityForPoint(salvagePointId, sourceKey = null) {
+  _entityForPoint(salvagePointId, sourceKey = null, hostOnly = false) {
     const salvageState = this._ensureState();
     const wantedPointId = cleanIdentity(salvagePointId);
     const wantedSourceKey = cleanIdentity(sourceKey);
@@ -302,6 +302,8 @@ export const salvage = {
     const point = salvageState.points.find((entry) => entry && entry.id === wantedPointId
       && (!wantedSourceKey || entry.sourceKey === wantedSourceKey));
     const entities = this.state.entities;
+    // A sort core, its ring and its cradle share the parent point's id. None is the host.
+    const accepts = (entity) => !hostOnly || (entity.type === 'wreck' && !entity.data.sortPocketId);
     if (point && entities && typeof entities.get === 'function') {
       const entity = entities.get(point.entityId);
       // Entity ids recycle through freeIds, and point.entityId is not a world-ledger
@@ -316,7 +318,7 @@ export const salvage = {
         && (boundData.salvagePointId === wantedPointId
           || (point.markerId != null && boundData.markerId === point.markerId))
         && (!wantedSourceKey || boundData.salvageSourceKey === wantedSourceKey));
-      if (stillBound) return entity;
+      if (stillBound && accepts(entity)) return entity;
       point.entityId = null;
     }
     // Salvage-point fallback: bound the walk to the live index buckets that can
@@ -329,7 +331,7 @@ export const salvage = {
       visited += 1;
       const data = entity && entity.data;
       return entity && entity.alive !== false && data && data.salvagePointId === wantedPointId
-        && (!wantedSourceKey || data.salvageSourceKey === wantedSourceKey) ? entity : null;
+        && accepts(entity) && (!wantedSourceKey || data.salvageSourceKey === wantedSourceKey) ? entity : null;
     };
     const index = this.state && this.state.entityIndex;
     const indexReady = entityIndexReady(this.state);
@@ -338,6 +340,10 @@ export const salvage = {
       : [];
     // No-arg bucket: indexedTypeScan falls back to the fat entityList (single pass).
     if (scanLists.length === 0) scanLists = [indexedTypeScan(this.state)];
+    // A resident sector can have a dormant wreck awaiting promotion. Reserve its id on
+    // re-entry too, without giving live-only callers (scans and cutters) a dormant row.
+    const far = this.state.world?.farActors?.rows;
+    if (hostOnly && far?.length) scanLists.push(far);
     for (const list of scanLists) {
       for (let i = 0; i < list.length; i++) {
         const hit = consider(list[i]);
@@ -501,14 +507,20 @@ export const salvage = {
     // Idempotent within a visit: re-entering the same sector without leaving keeps the same layout.
     if (state.salvage.plannedSectorId === sectorId && state.salvage.points.some((s) => s.sectorId === sectorId)) return;
 
-    // Drop stale points from other sectors (their wreck entities are culled by world teardown).
+    // Only the active sector has discovery points. Resident bodies are adopted on return.
     state.salvage.points = state.salvage.points.filter((s) => s.sectorId === sectorId);
     // plannedSectorId stamps in the tail: a census-spliced run (iterator.return mid-scatter)
     // must not latch the sector as planned on a partial point set — the re-run adopts
     // existing rows by id below and finishes the same deterministic layout.
-    // Sort pockets share the points' lifecycle: rebuilt with the sector, transient by design.
+    // A REDUCED neighbour still owns its physical sorting job. Keep the clamp and delivery
+    // state until the host goes away, checking the point too because entity ids recycle.
     if (Array.isArray(state.salvage.sortPockets)) {
-      state.salvage.sortPockets = state.salvage.sortPockets.filter((p) => p && p.sectorId === sectorId);
+      state.salvage.sortPockets = state.salvage.sortPockets.filter((p) => {
+        if (!p) return false;
+        const host = state.entities?.get(p.wreckId) || getFarActor(state, p.wreckId);
+        return host && host.alive !== false && !host.data?.sortPocketId
+          && p.id === `${host.data?.salvagePointId}:sort`;
+      });
     }
     const byId = new Set();
     for (const p of state.salvage.points) if (p && p.id != null) byId.add(p.id);
@@ -674,14 +686,16 @@ export const salvage = {
       pool[mission.params.cmdtyId] = (Math.floor(Number(pool[mission.params.cmdtyId]) || 0)) + qty;
     }
 
-    let entityId = null;
-    let wreckEntity = null;
-    if (typeof spawnEntity === 'function') {
+    // Roll before adoption so a retained wreck never shifts the next point's scatter.
+    const existing = this._entityForPoint(id, null, true);
+    let wreckEntity = existing;
+    if (!existing && typeof spawnEntity === 'function') {
       // A wreck entity: tether-compatible (ATTACHABLE_TYPES includes 'wreck') and drainable by the
       // salvage beam (mining._drainWreck reads data.salvagePool / data.salvageTimeLeft). The
       // communicator carries the mission hook + a scan glyph so it reads distinctly on radar.
-      const ent = spawnEntity({
+      wreckEntity = spawnEntity({
         type: 'wreck',
+        homeSectorId: sectorId,
         pos: { x: pos.x, z: pos.z },
         radius: WRECK_RADIUS,
         mass: WRECK_MASS,
@@ -691,6 +705,9 @@ export const salvage = {
         // substituting the generic wreck-density value.
         physicsBody: { shape: 'capsule', mass: WRECK_MASS },
         data: {
+          homeSectorId: sectorId,
+          sectorId,
+          persistenceOwner: 'salvage',
           parentType: isCommunicator ? 'communicator' : 'debris',
           proportions: WRECK_COLLIDER_PROPORTIONS,
           loot: [],
@@ -706,14 +723,14 @@ export const salvage = {
           scanLabel: isCommunicator ? 'Distress Communicator' : 'Wreck Debris',
         },
       });
-      entityId = ent ? ent.id : null;
-      wreckEntity = ent || null;
     }
 
     // SF-029: a rolled wreck hosts the salvage-sorting pocket. The roll draws from its OWN
     // seed-hashed stream — never from the zone rng above — so existing placement rolls stay
     // byte-identical whether or not the pocket lands.
-    if (wreckEntity && !isCommunicator && seed != null) {
+    const hasPocket = existing && this.state.salvage.sortPockets.some((p) =>
+      p.id === `${id}:sort` && p.wreckId === existing.id);
+    if (wreckEntity && !isCommunicator && seed != null && !hasPocket) {
       this._makeSortPocket(sectorId, zone, id, wreckEntity, seed, spawnEntity);
     }
 
@@ -722,9 +739,9 @@ export const salvage = {
       sectorId,
       zoneId: zone.id,
       pos: { x: pos.x, z: pos.z },
-      entityId,
+      entityId: wreckEntity?.id ?? null,
       isCommunicator: !!isCommunicator,
-      wreckMissionId: mission ? mission.id : null,
+      wreckMissionId: wreckEntity?.data?.wreckMissionId ?? mission?.id ?? null,
       offered: false,        // flips true once the mission has been offered (dedupe)
     };
   },
@@ -904,6 +921,7 @@ export const salvage = {
     const bus = this.bus;
     for (const pocket of pockets) {
       if (!pocket || pocket.phase === 'delivered' || pocket.phase === 'lost') continue;
+      if (state.world?.currentSectorId && pocket.sectorId !== state.world.currentSectorId) continue;
       // A dormant pocket's pieces sit on the far-actor table. Missing live bodies are not a
       // shear — the pocket resumes when the player approaches and the rows promote.
       const coreHeld = this._sortBodyHeld(pocket.coreId);

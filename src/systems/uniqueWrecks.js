@@ -310,6 +310,7 @@ export function normalizeUniqueWreckState(value, metaSeed) {
         ? clonePlain(record.rewardReceipt)
         : null,
       salvagedAtS: phase === 'salvaged' ? Math.max(0, finite(record.salvagedAtS, 0)) : null,
+      huskStripped: phase === 'salvaged' && record.huskStripped === true,
     };
   }
   const dropIds = new Set(ALL_WRECK_DEFS.flatMap((def) => rewardDescriptors(def)
@@ -505,7 +506,8 @@ function siteStampForRecord(def, record) {
  * to the remains — the husk pool is the claim path's own residual yield, never a second decision
  * payout (unique drops and bonus cargo flow only through _onChoose). */
 function huskPoolForRecord(def, record) {
-  return record.phase === 'salvaged' && record.outcome === 'claimed' ? def.salvagePool : {};
+  return record.phase === 'salvaged' && record.outcome === 'claimed' && !record.huskStripped
+    ? def.salvagePool : {};
 }
 
 function huskPlacard(def, record, stamp) {
@@ -856,6 +858,7 @@ export const uniqueWrecks = {
       resolvedAtS: null,
       rewardReceipt: null,
       salvagedAtS: null,
+      huskStripped: false,
     };
     own.bearings[def.id] = record;
     own.published[def.id] = true;
@@ -1678,6 +1681,9 @@ export const uniqueWrecks = {
         };
       }
     }
+    // The legality mapper grants a first classified unit even for an empty military
+    // template. A stripped husk has already paid that unit.
+    if (record.huskStripped) data.salvagePool = {};
     if (arm && data.unstableReactor && record.reactorDueAt != null) {
       data.unstableReactor.dueAt = record.reactorDueAt;
       data.unstableReactor.damage = def.reactor.damage;
@@ -1774,6 +1780,10 @@ export const uniqueWrecks = {
     const def = uniqueWreckById(wreckId);
     const own = this._ensureState();
     const record = def && own.bearings[def.id];
+    if (record?.phase === 'salvaged') {
+      record.huskStripped = true;
+      return record;
+    }
     if (!def || !record || record.phase !== 'fixed') return null;
 
     record.phase = 'decision';

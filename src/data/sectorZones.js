@@ -1,6 +1,7 @@
 // src/data/sectorZones.js — NAMED ZONES per sector (the "why does this exist here" layer).
 
 import { FRONTIER_ZONES } from './frontierRegions/index.js';
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { BOLUS_ZONES } from './theBolus.js';
 import { appendAuthoredZones, ZONE_CERES_THROUGHLINE } from './authoredPlaces.js';
 import { HELIOS_PRACTICE_YARD } from './heliosPracticeYard.js';
@@ -84,7 +85,7 @@ export const VESTA_DERELICT_SALVAGE_SOURCE = Object.freeze({
   sectorId: 'sector_vesta_forge',
   zoneId: 'zone_vesta_derelict',
   pool: Object.freeze({ cmdty_scrap_metal: 8 }),
-  pos: Object.freeze({ x: 930, z: -1290 }),
+  pos: Object.freeze(sectorLocalToGlobalForSector({ x: 930, z: -1290 }, 'sector_vesta_forge')),
   homeStationId: 'station_forge',
 });
 
