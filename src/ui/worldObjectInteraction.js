@@ -484,7 +484,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let pickCount = 0;
   function pointerPick(x, y) {
     const { worldSubmittedFrames: frame, camera, meshes } = state.render;
-    const samePixel = sampled && sampled.x === x && sampled.y === y;
+    // PointerEvent carries subpixels. The compatibility mousemove consumed
+    // by the sim lane floors the same coordinates. Share that CSS pixel so
+    // the two callers cannot keep evicting each other's stationary ray.
+    const samePixel = sampled && Math.floor(sampled.x) === Math.floor(x) && Math.floor(sampled.y) === Math.floor(y);
     if (samePixel && frame != null && sampled.frame === frame) return sampled.pick;
     if (viewportDirty || !viewportObserved) refreshViewport();
     let entity = samePixel && sampled.pick.pickId != null ? presentableSubject(state, sampled.pick.pickId) : null;

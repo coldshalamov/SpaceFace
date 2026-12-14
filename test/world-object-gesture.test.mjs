@@ -83,6 +83,7 @@ function withWorldObjectHarness(fn, opts = {}) {
   for (const name of names) previous[name] = { present: Object.hasOwn(globalThis, name), value: globalThis[name] };
 
   const win = new FakeEventTarget();
+  if (opts.pointerEvents) win.PointerEvent = class {};
   win.innerWidth = VP.width; win.innerHeight = VP.height;
   let advanceUiClock = null;
   if (opts.uiClock) {
@@ -755,6 +756,21 @@ test('the card and input reuse a miss across submissions until the pixel or came
     assert.equal(woi.diagnostics().picks, 4, 'a new pixel picks immediately, even within a submission');
     assert.equal(woi.pointerPick(500, 400).pickId, woi.diagnostics().hoverId);
   });
+});
+
+test('canvas pointermove and the worker mousemove share a ray for one CSS pixel', () => {
+  withWorldObjectHarness(({ state, woi, canvas }) => {
+    state.render.worldSubmittedFrames = 1;
+    canvas.dispatch('pointermove', { target: canvas, clientX: 500.85, clientY: 400.25 });
+    const receipt = woi.presentLinePointer();
+    assert.ok(receipt.aim.pickId != null);
+    assert.equal(woi.pointerPick(500, 400).pickId, receipt.aim.pickId);
+    state.render.worldSubmittedFrames++;
+    woi.presentLinePointer();
+    assert.equal(woi.diagnostics().picks, 1);
+    woi.pointerPick(501, 400);
+    assert.equal(woi.diagnostics().picks, 2, 'the adjacent pixel still picks immediately');
+  }, { pointerEvents: true });
 });
 
 test('a ship crossing a stationary miss becomes the hover and F target together', () => {
