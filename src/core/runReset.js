@@ -72,6 +72,8 @@ export const FRESH_RUN_SYSTEMS = Object.freeze([
   'wingMorale',
   'lossInvestigation',
   'careerContracts',
+  // Clear saved progress before the retained branches reset their local state.
+  'careerLadders', 'liveCareerLadderBranches',
   'cloak',
   // Scanner pulse cooldown keys on absolute simTime and signal investigation state persists
   // on state.signalInvestigation — both must clear before the fresh run's clock restarts.
