@@ -549,8 +549,8 @@ const LEGACY_FORWARD = [
   // Preserve these existing public bridge contracts while current literal scanning
   // does not rediscover their dynamic or symmetric call sites. No new actions.
   // CARGO-BUILD-1: sim-side subs live behind cargo.js's `subscribe(binding, 'type', fn)`
-  // helper, which the literal scan cannot classify — the hud.js emitters are real.
-  'cargo:jettisonStack', 'cargo:mergeStacks', 'cargo:moveStack', 'cargo:sortBag', 'cargo:splitStack',
+  // helper, so the literal scan misses the HUD stack actions and Shipworks hold transfers.
+  'cargo:jettisonStack', 'cargo:mergeStacks', 'cargo:moveStack', 'cargo:sortBag', 'cargo:splitStack', 'ui:transferParkedCargo',
   'encounter:resolved', 'industrialDisasters:command',
   'industrialDisasters:presentationReady', 'industrialDisasters:requirePresentation',
   'ledger:evidenceLinked', 'race:restart', 'rigWorkshop:choose',

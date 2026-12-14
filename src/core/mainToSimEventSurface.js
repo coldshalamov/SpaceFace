@@ -226,6 +226,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'ui:standbyFeeChoose',
   'ui:talkContact',
   'ui:trackMission',
+  'ui:transferParkedCargo',
   'ui:unfitModule',
   'ui:unfitPayload',
   'ui:unlockTech',
@@ -353,7 +354,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:toggleComms',
   'ui:toggleFieldBuild',
   'ui:toggleOverview',
-  'ui:transferParkedCargo',
   'ui:wingmanRadial',
   'uniqueWreck:rumorHeard',
   'vent',
@@ -364,4 +364,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=199 dynamic=44 legacy=23 excluded=8 total=238 knownUnforwarded=92
+// provenance: census=199 dynamic=44 legacy=24 excluded=8 total=238 knownUnforwarded=91
