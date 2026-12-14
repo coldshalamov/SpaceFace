@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const BUDGET_MS = 8 * 60_000;
+// One retail boot of Swarm, Play Again and Adventure takes 3-5 min on the owner laptop on top of ~5 min of
+// export, contracts, replay and bundle; 8 min timed out a green candidate on 12-14. GATE_BUDGET_MIN overrides.
+const BUDGET_MS = (Number(process.env.GATE_BUDGET_MIN) || 15) * 60_000;
 const HASH = /^[a-f0-9]{64}$/;
 const CONTRACTS = [
   'save-mid-flight-read-only', 'drill-charge-save', 'run-reset-production-coverage',
