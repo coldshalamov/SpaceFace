@@ -486,7 +486,9 @@ function standInMergedParts(record, primitives) {
   return parts;
 }
 
-function lodStandInFor(entity, record, target = null) {
+// The sector lease already owns a detached warm subject's buffers. Live
+// boundary markers retain their own borrow until the boundary is removed.
+export function lodStandInFor(entity, record, target = null, sectorLease = null) {
   const primitives = standInPrimitivesFor(record);
   const boundsSize = record && record.bounds && record.bounds.size;
   const sourceLength = Array.isArray(boundsSize) ? Number(boundsSize[0]) : 0;
@@ -542,7 +544,7 @@ function lodStandInFor(entity, record, target = null) {
   // drawing them (a re-upload inside the presented frame). Retain the record against the
   // stand-in group's own lifecycle — 'removed' self-releases, and the detached-owner sweep
   // covers a substrate detached with the marker still parented inside.
-  const borrowKey = record.residency && record.residency.key;
+  const borrowKey = !sectorLease && record.residency && record.residency.key;
   const borrowRegistry = residencyRegistryForStandInRecord(record);
   if (borrowKey && borrowRegistry && typeof borrowRegistry.retain === 'function') {
     borrowRegistry.retain(borrowKey, group, { role: 'resolving-stand-in' });

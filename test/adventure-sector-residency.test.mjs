@@ -19,13 +19,14 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
     sim.registry.get('world').enterSector(sectorId);
     const lease = {
       isActive: () => !released.includes(sectorId),
-      load: async url => ({ primitives: [{ geometry, material, name: url }] }),
+      load: async url => ({ bounds: { size: [1, 1, 1] }, primitives: [{ geometry, material, name: url }] }),
       release: () => released.push(sectorId),
     };
     return prepareAdventureSector(owner, sectorId, {
       lease, yieldToMain: async () => {},
-      prepare: async (_, [root]) => {
+      prepare: async (_, [root, picture]) => {
         if (root.userData.openingWarmExemplar) return;
+        assert.equal(picture.userData.admissionStandInHull, true);
         assert.equal(root.children[0].geometry, geometry);
         staged.add(root.children[0].name);
         if (sectorId === 'sector_helios_prime') await last;

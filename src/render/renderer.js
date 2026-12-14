@@ -3085,7 +3085,8 @@ function settleRebuildBridges(owner, frameDt) {
         // until some mount becomes drawable; a vanished replacement releases.
         const current = owner._meshes.get(id);
         release = !entity || entity.alive === false || slot.generation !== entity.occupantGeneration
-          || (current ? rebuildBridgeDrawable(current) : slot.replacement != null)
+          || (slot.waitForDraw ? slot.drawnReplacement != null && slot.drawnReplacement === current
+            : current ? rebuildBridgeDrawable(current) : slot.replacement != null)
           || (slot.frames >= REBUILD_BRIDGE_MAX_SYNCS && !entityPredictedOnDeadlineGlass(entity, state));
         if (!release && current && !slot.packetCargo) {
           slot.mesh.position.copy(current.position);
@@ -22910,7 +22911,7 @@ export const render = {
     for (const slot of pending) {
       // Give long remaps back to the existing loading/present driver. Normal
       // bursts run directly, without a generator, roster scan or slot copy.
-      if (visited && (visited & 15) === 0 && performance.now() - start >= 2) break;
+      if (this.state.mode !== 'flight' && visited && (visited & 15) === 0 && performance.now() - start >= 2) break;
       visited++;
       pending.delete(slot);
       if (world.alive[slot] !== 1 || world.doomed[slot] === 1) continue;
@@ -22935,7 +22936,7 @@ export const render = {
           if (!onGlass && !inFlightLead(entity, this.state, scan)) continue;
           // Keep the ordinary queue as the retry owner if this picture's slice expires.
           enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
-          if (onGlass && (arrivals?.length || 0) < RUNTIME_MESH_BUILD_BUDGET) (arrivals ??= []).push(id);
+          if (onGlass) (arrivals ??= []).push(id);
         }
       } catch (error) {
         // Isolate a bad body. The residency owner can restore it without
@@ -22946,9 +22947,9 @@ export const render = {
       }
     }
     // A new wreck or released cargo may already fill the view. Build its usual
-    // drawable boundary before the pose query, using the same timed admission
-    // slice as the opening picture. Never drain unrelated work on this path.
-    if (arrivals) this._drainMeshBuildQueue(RUNTIME_MESH_BUILD_BUDGET, {
+    // boundary before the pose query for *all* visible births in this publication.
+    // Only their ids may bypass the background slice. Decoding stays asynchronous.
+    if (arrivals) this._drainMeshBuildQueue(Infinity, {
       openingQueue: arrivals, skipSweptDiscovery: true,
     });
     return pending.size !== 0;
@@ -24590,15 +24591,16 @@ export const render = {
     const previousVisible = previous.visible && previous.parent === this.scene;
     const predecessor = this._rebuildBridges?.get(id);
     const predecessorVisible = predecessor && predecessor.epoch === epoch && predecessor.generation === generation
-      && predecessor.mesh.visible && predecessor.mesh.parent === this.scene;
+      && (predecessor.mesh.visible || predecessor.waitForDraw) && predecessor.mesh.parent === this.scene;
     // Carry the outgoing picture through the existing geometry/admission latch.
     // A cargo fallback that already draws can take over immediately.
-    const waiting = (previousVisible || predecessorVisible) && !isFirstFlightProtectedEntity(entity)
-      && (!packetCargo || !next?.userData?.authoredPendingFallbackDrawn)
-      && (!next || hasUnresidentGeometry(next)
-        || canRequestAuthoredUpgrade(entity, this.state));
+    const waitForDraw = this.state.mode === 'flight' && !!this.renderer?.sfFlightColour;
+    const waiting = (previousVisible || predecessorVisible) && (waitForDraw ||
+      (!isFirstFlightProtectedEntity(entity) && (!packetCargo || !next?.userData?.authoredPendingFallbackDrawn)
+        && (!next || hasUnresidentGeometry(next) || canRequestAuthoredUpgrade(entity, this.state))));
     const keepPredecessor = waiting && predecessorVisible
-      && (!previousVisible || !rebuildBridgeDrawable(previous));
+      && (!previousVisible || (predecessor.waitForDraw
+        ? predecessor.drawnReplacement !== previous : !rebuildBridgeDrawable(previous)));
     if (keepPredecessor) {
       // Another revision arrived before the intermediate root could draw. Keep
       // the last picture and its existing frame limit; retarget its replacement.
@@ -24609,8 +24611,11 @@ export const render = {
       this._rebuildBridges.delete(id);
     }
     if (waiting && previousVisible && !keepPredecessor) {
+      // The colour pass draws this loan only if the new root fails to submit.
+      // A normal scene draw here would double a successful handoff.
+      if (waitForDraw) previous.visible = false;
       (this._rebuildBridges || (this._rebuildBridges = new Map())).set(id, {
-        mesh: previous,
+        mesh: previous, waitForDraw,
         replacement: next || null,
         frames: 0,
         epoch,

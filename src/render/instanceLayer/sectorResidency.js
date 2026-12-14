@@ -9,7 +9,7 @@ import {
   spawnablePackagedBodyPrewarmFiles,
 } from '../partsLibrary.js';
 import { instantiatePackagedPrimitivesSteps, wreckPackagedFile } from '../visualFactory.js';
-import { createOpeningStandInWarmSubject } from '../visualOverrides.js';
+import { createOpeningStandInWarmSubject, lodStandInFor } from '../visualOverrides.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { createSlicedYield, prepareFlightPrograms } from '../pipelineReadiness.js';
 import { bindEnvironmentToStandardMaterials, prepareStartupGpuResidency, yieldToBrowser } from '../residencyManager.js';
@@ -110,7 +110,12 @@ export async function prepareAdventureSector(owner, sectorId, {
       }
       canonicalizeObjectSurfaceProgramKeys(holder);
       if (scene.environment) bindEnvironmentToStandardMaterials(holder, scene.environment);
-      await prepare(owner, [holder], active, pace);
+      // Use the boundary builder itself. Its merged ship silhouette has its
+      // own vertex buffers, and mapped stand-ins need a different program.
+      const type = requests[i].slot === 'hull' ? 'ship' : 'prop';
+      const picture = lodStandInFor({ type }, record, null, lease);
+      if (picture && scene.environment) bindEnvironmentToStandardMaterials(picture, scene.environment);
+      await prepare(owner, picture ? [holder, picture] : [holder], active, pace);
       if (active()) report.prepared++;
       await pace();
     }

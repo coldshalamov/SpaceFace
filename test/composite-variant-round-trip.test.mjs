@@ -232,3 +232,63 @@ test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes 
   assert.equal(counts.plumeFrames, 2);
   assert.equal(counts.plumeWithoutHull, 0);
 });
+
+test('first sight draws the actual low-detail hull, then the arriving full model, with no empty frame', async () => {
+  const { installBoundaryResolvingMarker, setBoundaryStandInResolver } = await import('../src/render/visualOverrides.js');
+  const { owner, scene, ship, frame, counts } = await flightFixture();
+  const body = ship(7);
+  const full = body.mesh;
+  const root = new THREE.Group();
+  scene.add(root);
+  root.add(full);
+  owner._entityFrame.records[0].mesh = body.mesh = root;
+  owner._meshes.set(7, root);
+  const low = new THREE.BoxGeometry(2, 1, 1);
+  const record = { bounds: { size: [2, 1, 1] }, primitives: [
+    { geometry: full.geometry, material: full.material, tags: { lod: 'lod0' } },
+    { geometry: low, material: full.material, tags: { lod: 'lod2' } },
+  ] };
+  setBoundaryStandInResolver(() => record);
+  try {
+    installBoundaryResolvingMarker(root, body, { standInFile: 'arriving.glb', standInTargetLength: 2 });
+    full.visible = false;
+    root.userData.geometryPending = true;
+    frame();
+    assert.equal(counts.standInDraws, 1);
+    assert.equal(owner.renderer.info.render.calls, 1);
+    assert.equal(root.userData.resolvingMarker.userData.admissionStandInHull, true);
+    root.userData.geometryPending = false;
+    full.visible = true;
+    frame();
+    assert.equal(owner.renderer.info.render.calls, 1);
+    assert.equal(counts.standInDraws, 1);
+    assert.equal(counts.popIn, 0);
+  } finally { setBoundaryStandInResolver(null); }
+});
+
+test('a wreck remount has exactly one submitting owner even when its ready successor misses the colour list', async () => {
+  const { render } = await import('../src/render/renderer.js');
+  const { owner, scene, ship, frame, counts } = await flightFixture();
+  const e = ship(7);
+  e.type = 'wreck';
+  e.occupantGeneration = 5;
+  const previous = e.mesh;
+  const next = new THREE.Mesh(previous.geometry, previous.material);
+  const pictures = [];
+  previous.onAfterRender = () => pictures.push('old');
+  next.onAfterRender = () => pictures.push('new');
+  owner._unbindPresentationMesh = () => {};
+  frame();
+  render._retireAppearanceMesh.call(owner, e, previous, next);
+  scene.add(next);
+  owner._meshes.set(e.id, next);
+  owner._entityFrame.records[0].mesh = e.mesh = next;
+  next.layers.disable(0);
+  frame();
+  next.layers.enable(0);
+  frame();
+  assert.deepEqual(pictures, ['old', 'old', 'new']);
+  assert.equal(counts.retainedDraws, 1);
+  assert.equal(counts.disappeared, 0);
+  assert.equal(owner._rebuildBridges.get(e.id).drawnReplacement, next);
+});

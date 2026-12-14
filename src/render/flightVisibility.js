@@ -4,12 +4,14 @@
 import { Matrix4, Vector3 } from 'three';
 import { authoredOwnerDrawn } from './partsLibrary.js';
 import { createPropulsionVisibility } from './instanceLayer/propulsionVisibility.js';
+import { submitResidentPicture } from './instanceLayer/residentPicture.js';
+import { materializeBoundaryResolvingMarker } from './visualOverrides.js';
 
 export function createDrawMisses() {
   return {
     popIn: 0, lateFirstDraw: 0, disappeared: 0, lodJump: 0,
     overflow: 0, lateBuild: 0, lateCompile: 0, hiddenAgain: 0,
-    plumeFrames: 0, plumeWithoutHull: 0,
+    plumeFrames: 0, plumeWithoutHull: 0, standInDraws: 0, retainedDraws: 0,
   };
 }
 
@@ -228,11 +230,65 @@ export function createFlightVisibility(owner, counts) {
     crowd?.visitSubmitted?.(markCrowd);
     owner._rigidOpaqueBatchController?.visitActiveSources?.(markRigid);
   }
+  function coverHandoffs(draw) {
+    const bridges = owner._rebuildBridges;
+    if (!bridges?.size) return;
+    for (const [id, slot] of bridges) {
+      if (!slot.waitForDraw || slot.epoch !== owner.state.world?.enterSerial || slot.retirement) continue;
+      const current = owner._meshes.get(id);
+      if (submitted(current) || tableRoots.has(id)) {
+        slot.drawnReplacement = current;
+        continue;
+      }
+      const e = owner.state.entities?.get(id) || owner.state.render.combatActors?.entities?.get(id);
+      if (!e || e.alive === false || e.occupantGeneration !== slot.generation
+          || current?.userData.presentationConcealed) continue;
+      const previous = slot.mesh;
+      if (current && !slot.packetCargo) {
+        previous.position.copy(current.position);
+        previous.quaternion.copy(current.quaternion);
+        if (!previous.matrixAutoUpdate) previous.updateMatrix();
+      }
+      if (project(previous.position, e.radius || 1) < 0) continue;
+      if (submitResidentPicture(owner, previous, draw)) {
+        markParents(previous, stamp);
+        counts.retainedDraws++;
+      }
+    }
+  }
+  function coverArrivals(draw) {
+    const records = owner._entityFrame?.records;
+    if (!records) return;
+    for (let i = 0; i < records.length; ++i) {
+      const { entity, mesh } = records[i];
+      const data = mesh.userData;
+      if (mesh.__sfColourFrame === stamp || entity.alive === false || data.presentationConcealed
+          || (!data.asteroidInstanceBody && !data.resolvingMarker && !data.wantsBoundaryResolvingMarker)
+          || !WORLD_BODIES.has(entity.type) || tableRoots.has(entity.id) || hasHull(entity.id)) continue;
+      const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
+      if (project(pos, entity.radius || 1) < 0) continue;
+      const picture = data.asteroidInstanceBody || data.resolvingMarker || materializeBoundaryResolvingMarker(mesh);
+      if (!picture) continue;
+      if (pos !== mesh.position) {
+        mesh.position.copy(pos);
+        if (!mesh.matrixAutoUpdate) mesh.updateMatrix();
+      }
+      if (submitResidentPicture(owner, picture, draw)) {
+        markParents(mesh, stamp);
+        counts.standInDraws++;
+      }
+    }
+  }
   function afterOpaque(scene, view, list, draw, attributes, target) {
     if (scene !== owner.scene || view !== owner.cam?.obj || scene.overrideMaterial
         || owner.state.mode !== 'flight' || owner.renderer.__sfExactTargetTouch
         || owner.renderer.getRenderTarget() !== owner._renderGraph?.sceneTarget) return null;
     startColour(list, owner._crowdDraw);
+    camera = view;
+    width = owner.viewport.width;
+    height = owner.viewport.height;
+    coverHandoffs(draw);
+    coverArrivals(draw);
     return engines.select(list.transparent, attributes, target);
   }
   function afterTransparent(items, refused) {
@@ -268,7 +324,8 @@ export function createFlightVisibility(owner, counts) {
     const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
     const location = project(pos, entity.radius || 1);
     if (location < 0) return;
-    const drawn = submitted(mesh) || submitted(owner._rebuildBridges?.get(entity.id)?.mesh);
+    const drawn = submitted(mesh) || submitted(owner._rebuildBridges?.get(entity.id)?.mesh)
+      || (entity.type === 'asteroid' && tableRoots.has(entity.id));
     const level = data.wholeShipLodActiveLevel || data.inFileShipTierLevel || data.lod?.level;
     let crossing = false;
     if (drawn && location === 1 && priorTime != null && !meter.has(entity.id)) {
@@ -307,13 +364,16 @@ export function createFlightVisibility(owner, counts) {
     meter.begin(Math.max(state.nextOccupantGeneration || 0, owner._presentationWorld?.nextOccupantGeneration || 0));
     for (let i = 0; i < records.length; ++i) {
       const { entity, mesh } = records[i];
-      if (entity.type === 'asteroid') tableRoots.delete(entity.id);
       observe(entity, mesh);
+      if (entity.type === 'asteroid') tableRoots.delete(entity.id);
     }
     const field = state.world?.asteroidField;
     for (const [id, mesh] of tableRoots) {
       const row = field?.byId?.get(id);
-      if (row && row.liveEntityId == null) observe(row, mesh);
+      // Promotion can publish the live row one beat before its new pose
+      // reaches the compact frame. The field slot still drew that same rock.
+      const entity = row?.liveEntityId == null ? row : state.entities?.get(row.liveEntityId);
+      if (entity) observe(entity, mesh);
     }
     meter.end(stillInside);
     priorView.copy(camera.matrixWorldInverse);
