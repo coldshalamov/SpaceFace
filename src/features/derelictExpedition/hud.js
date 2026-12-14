@@ -9,7 +9,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : 
 const CSS = `
 .sf-blackbox-hud { position:absolute; inset:0; z-index:10; pointer-events:none; overflow:hidden; color:var(--dp-ink,#e8e2d4); }
 .sf-blackbox-hud[hidden] { display:none; }
-.sf-blackbox-hud__instrument { position:absolute; top:14px; left:16px; width:min(330px,calc(100% - 32px));
+.sf-blackbox-hud__instrument { position:absolute; top:calc(var(--sf-leftcontext-bottom, 4px) + 10px); left:16px; width:min(330px,calc(100% - 32px));
   padding:10px 12px; box-sizing:border-box; background:linear-gradient(90deg,var(--dp-glass,rgb(8 11 16 / .62)),transparent);
   font-family:var(--dp-face-label,"Archivo","Instrument Sans",sans-serif); font-size:12px; line-height:1.35; }
 .sf-blackbox-hud__heading { display:flex; gap:12px; align-items:flex-start; }
@@ -66,7 +66,7 @@ function text(node, value) {
 }
 
 /** Pure placement helper; projection is window CSS pixels, box is the HUD host. */
-export function placeExpeditionHudMarker(projected, box, slot = 0) {
+export function placeExpeditionHudMarker(projected, box, slot = 0, avoid = null) {
   if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)
     || projected.behind === true || !box || !(box.width > 80 && box.height > 80)) return null;
   const width = box.width, height = box.height;
@@ -82,12 +82,28 @@ export function placeExpeditionHudMarker(projected, box, slot = 0) {
     x = width / 2 + vx * span;
     y = clamp(height / 2 + vy * span + slot * 28, 35, height - 35);
   }
-  // The compact instrument owns this top-left patch; an offscreen marker yields
-  // below it. Its arrow still points along the original projection direction.
-  if (!onScreen && x < Math.min(358, width - 24) && y < 210) y = Math.min(height - 35, 210 + slot * 28);
+  // The compact instrument owns the top-left patch under the contextual column's published
+  // bottom (DSK-B8); an offscreen marker yields below it. Its arrow still points along the
+  // original projection direction. Without a measured box the authored patch is the fallback.
+  const patchRight = Math.min(Number.isFinite(avoid?.right) ? avoid.right : 358, width - 24);
+  const patchBottom = Number.isFinite(avoid?.bottom) ? avoid.bottom : 210;
+  if (!onScreen && x < patchRight && y < patchBottom) y = Math.min(height - 35, patchBottom + slot * 28);
   const labelToLeft = x > width * 0.62;
   return { x, y, onScreen, labelToLeft, angle: Math.atan2(dy, dx) * 180 / Math.PI,
     labelX: labelToLeft ? -17 : 17, labelY: -17 };
+}
+
+/**
+ * The instrument's heading. The offer state's objective title is 'BLACKBOX RUNS' — the same words
+ * as the constant eyebrow — so printing both put two labels on one panel. One label (DSK-B8): when
+ * the title only repeats the eyebrow, the heading is empty and hidden; every other state's task
+ * word stays.
+ */
+export function expeditionObjectiveLine(title, eyebrow = 'BLACKBOX RUNS') {
+  const next = String(title ?? '').trim();
+  if (!next) return '';
+  const normalize = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return normalize(next) === normalize(eyebrow) ? '' : next;
 }
 
 /**
@@ -138,6 +154,10 @@ export function createDerelictExpeditionHud({ root, system, helpers, document: s
 
   let mounted = false, disposed = false, showRoute = false, sizeDirty = true;
   let rect = { left: 0, top: 0, width: 0, height: 0 };
+  // The instrument's own box, for the offscreen-marker patch: re-measured with the host layout and
+  // at most once a second while it is up (the contextual column above it can grow between mounts).
+  let avoidBox = { right: 358, bottom: 210 };
+  let avoidMeasuredAt = -Infinity;
   let lastProjection = null;
   const view = doc.defaultView || globalThis.window;
   const Resize = view?.ResizeObserver || globalThis.ResizeObserver;
@@ -193,7 +213,7 @@ export function createDerelictExpeditionHud({ root, system, helpers, document: s
     let count = 0;
     for (const marker of candidates) {
       if (count >= MAX_MARKERS) break;
-      const screen = project(marker.position), placed = placeExpeditionHudMarker(screen, rect, count);
+      const screen = project(marker.position), placed = placeExpeditionHudMarker(screen, rect, count, avoidBox);
       if (!placed) continue;
       if (occupied.some(p => Math.abs(p.x - placed.x) < 160 && Math.abs(p.y - placed.y) < 32)) continue;
       occupied.push(placed);
@@ -225,6 +245,8 @@ export function createDerelictExpeditionHud({ root, system, helpers, document: s
     if (!visible) { host.hidden = true; return null; }
     const projection = typeof system.presentation === 'function' ? system.presentation() : system.getStatus()?.presentation;
     if (!projection) { host.hidden = true; lastProjection = null; return null; }
+    const nowMs = view?.performance?.now?.();
+    const measureAvoid = sizeDirty || !Number.isFinite(nowMs) || nowMs - avoidMeasuredAt > 1000;
     if (viewport) rect = { left: viewport.left || 0, top: viewport.top || 0, width: viewport.width, height: viewport.height };
     else if (sizeDirty) {
       const measured = root.getBoundingClientRect?.() || {};
@@ -232,13 +254,21 @@ export function createDerelictExpeditionHud({ root, system, helpers, document: s
         width: measured.width || root.clientWidth || view?.innerWidth || 0,
         height: measured.height || root.clientHeight || view?.innerHeight || 0 };
     }
+    if (measureAvoid) {
+      const box = instrument.getBoundingClientRect?.();
+      if (box && box.width > 1 && box.height > 1) {
+        avoidBox = { right: box.right - (rect.left || 0), bottom: box.bottom - (rect.top || 0) };
+      }
+      avoidMeasuredAt = Number.isFinite(nowMs) ? nowMs : -Infinity;
+    }
     sizeDirty = !observer && !view?.addEventListener;
     overlay.setAttribute('viewBox', `0 0 ${Math.max(1, rect.width)} ${Math.max(1, rect.height)}`);
     host.hidden = false; lastProjection = projection;
     host.setAttribute('data-high-contrast', String(projection.accessibility?.highContrast === true));
     host.setAttribute('data-reduced-motion', String(projection.accessibility?.reducedMotion === true));
     host.setAttribute('data-reduced-flash', String(projection.accessibility?.reducedFlash === true));
-    text(objective, projection.objective?.title || 'BLACKBOX RUNS'); text(status, projection.status); text(hint, projection.hint);
+    text(objective, expeditionObjectiveLine(projection.objective?.title)); objective.hidden = !objective.textContent;
+    text(status, projection.status); text(hint, projection.hint);
     const value = clamp(projection.pressure?.value, 0, 100);
     text(pressureValue, Math.round(value)); text(pressureLabel, projection.pressure?.label || 'QUIET');
     gauge.setAttribute('aria-valuenow', String(Math.round(value))); gauge.setAttribute('aria-valuetext', `${Math.round(value)} percent, ${projection.pressure?.label || 'quiet'}`);

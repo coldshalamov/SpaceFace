@@ -268,6 +268,66 @@ KINDS.set('alerts', async (B) => {
   return `${pills.length} alert pill(s) up`;
 });
 
+KINDS.set('hud-overlaps', async (B) => {
+  // DSK-B8: one frame holding the three Adventure-flight collisions the owner's save showed — the
+  // BLACKBOX RUNS instrument over the mission card, the WANTED banner over the Field Build chip
+  // (the utility row shifts left to clear the open prompt deck), and the kill feed under the
+  // custody deck. Every panel is mounted through its real module and fed one event in the shape
+  // its emitter sends; the still is the whole picture, not a crop.
+  await stage(B);
+  flownBefore(B);
+  quietVoice(B);
+  // The calm top-right chips mount after the HUD only when the flight seed asks for a calm frame.
+  // This still needs them present, so mount them through their real factories and let the HUD's
+  // own adoption pass seat them in the utility row (every tenth frame).
+  if (!document.getElementById('sf-visor-utility-row')?.childElementCount) {
+    const [{ createComms }, { createBandHud }, { createFieldBuildMode }] = await Promise.all([
+      import('../src/ui/comms.js'),
+      import('../src/ui/bandHud.js'),
+      import('../src/ui/fieldBuild/fieldBuildMode.js'),
+    ]);
+    const comms = createComms(B.ctx);
+    const band = createBandHud(B.ctx);
+    const fieldBuild = createFieldBuildMode({ state: B.state, bus: B.bus, registry: B.ctx.registry });
+    for (let i = 0; i < 12; i += 1) { try { B.benchHud?.frame?.(1 / 60); } catch { /* a still */ } }
+    B.release(() => { fieldBuild?.destroy?.(); band?.destroy?.(); comms?.destroy?.(); });
+  }
+  const { createPromptDeck } = await import('../src/ui/promptDeck.js');
+  const deck = createPromptDeck(B.ctx);
+  deck.offerDecision({
+    id: 'bench-custody', kind: 'warn', sender: 'NONLETHAL CUSTODY', statusFlag: 'ESCAPE 41 S',
+    headline: 'SURRENDERED SHIP',
+    detail: '204 CREDITS CUSTODY · LAWFUL STATION — Massline latch and reel inside 60 units before escape, then tow to protected station.',
+    deadlineAt: B.state.simTime + 41,
+    choices: [{ id: 'take', label: 'Take custody' }, { id: 'leave', label: 'Leave the hull' }],
+    onChoose: () => deck.resolveDecision('bench-custody'),
+  });
+  B.release(() => deck.destroy());
+  B.bus.emit('alert', { key: 'wanted', sev: 'danger', text: 'WANTED · settle at yard', ttl: Infinity });
+  B.bus.emit('entity:killed', { id: 9101, type: 'ship', victimClass: 'Ship', killerId: B.state.playerId, cause: 'generic' });
+  const { createDerelictExpeditionHud } = await import('../src/features/derelictExpedition/hud.js');
+  // The offer projection buildExpeditionPresentation() returns for a fresh wreck (presentation.js).
+  const projection = {
+    schemaVersion: 1, siteId: 'bench_blackbox', title: 'BLACKBOX RUNS', siteName: 'BLACKBOX RUNS · Morrowglass',
+    objective: { id: 'offer', title: 'BLACKBOX RUNS', detail: 'Enter the broken freighter, release its flight recorder, then physically tow it home.', target: 'entry' },
+    hint: 'Enter the broken freighter, release its flight recorder, then physically tow it home. The deeper core is optional.',
+    alternateHint: 'The exterior service lane stays open.', status: 'Recorder in cradle / Core sealed',
+    pressure: { value: 0, stage: 0, label: 'QUIET' },
+    markers: [], route: [],
+    accessibility: { reducedMotion: false, reducedFlash: false, highContrast: false },
+  };
+  const blackbox = createDerelictExpeditionHud({
+    root: document.getElementById('ui-root'),
+    system: { presentation: () => projection },
+    helpers: { worldToScreen: (world, out = {}) => { out.x = -1; out.y = -1; out.onScreen = false; return out; } },
+  });
+  blackbox.update({ visible: true });
+  B.release(() => blackbox.dispose());
+  advance(B, 0.2);
+  await raf();
+  return 'custody deck + WANTED + one kill row + blackbox instrument up';
+});
+
 KINDS.set('jettison', async (B) => {
   const cargo = B.state.player.cargo;
   const { addCargo } = await import('../src/systems/cargo.js');

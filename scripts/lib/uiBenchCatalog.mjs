@@ -105,6 +105,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'mobile-wheel', screen: 'mobileFlight', backdrop: 'world', mobile: 'wheel' },
   { id: 'mobile-wheel-pinned', screen: 'mobileFlight', backdrop: 'world', mobile: 'wheel-pinned' },
   { id: 'mobile-line', screen: 'mobileFlight', backdrop: 'world', mobile: 'line' },
+  { id: 'mobile-mine', screen: 'mobileFlight', backdrop: 'world', mobile: 'mine' },
+  { id: 'mobile-back', screen: 'mobileFlight', backdrop: 'world', mobile: 'back' },
   { id: 'crucibleHud', screen: 'crucibleHud', backdrop: 'world' },
   { id: 'comms-radial', screen: 'flight', overlay: 'comms', backdrop: 'world' },
   { id: 'comms', screen: 'flight', overlay: 'speaker', backdrop: 'world' },
@@ -152,6 +154,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'swarm-champion', screen: 'crucibleHud', overlay: 'swarm-champion', backdrop: 'world' },
   { id: 'swarm-feed', screen: 'crucibleHud', overlay: 'feed', backdrop: 'world' },
   { id: 'flight-alerts', screen: 'flight', overlay: 'alerts', backdrop: 'world' },
+  // DSK-B8: the Adventure-flight collisions on one frame — the BLACKBOX RUNS instrument, the WANTED
+  // banner over the Field Build chip, and the kill feed under the custody deck.
+  { id: 'flight-hud-overlaps', screen: 'flight', overlay: 'hud-overlaps', backdrop: 'world' },
   { id: 'flight-jettison', screen: 'flight', overlay: 'jettison', backdrop: 'world' },
   { id: 'flight-postcard', screen: 'flight', overlay: 'postcard', backdrop: 'world' },
   { id: 'flight-tutorial-card', screen: 'flight', overlay: 'tutorial-card', backdrop: 'world' },

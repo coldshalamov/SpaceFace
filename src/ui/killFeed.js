@@ -3,6 +3,7 @@
 // deaf players get the same "that one is down, and why" beat the audio floor carries.
 
 import { ensureStyle } from './kit/style.js';
+import { boxOf, rightOf } from './hudSeat.js';
 import { ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -278,10 +279,50 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
   // A host with no receipt sink is the quiet feed's only owner: mount at once as it always has.
   if (typeof sink !== 'function') ensureHost();
 
+  // ── Seat clear of the top-right decision deck (DSK-B8) ──────────────────────────────────────
+  // The prompt deck owns the top-right column; the feed's first rows printed underneath the
+  // custody card. The test uses the feed's reserved top band (its authored top + its current row
+  // height), not its own shifted box, so moving the feed cannot feed back into the decision.
+  // Measured on a row change, a resize, or the deck opening/closing — never in a frame.
+  let seatQueued = false;
+  let seatWatched = false;
+  let seatObserver = null;
+  function seatFeed() {
+    seatQueued = false;
+    if (!el || el.isConnected === false) return;
+    const view = doc.defaultView;
+    const vw = Number(view && view.innerWidth) || 0;
+    const deck = doc.getElementById('sf-prompt-deck');
+    const blocker = deck && !deck.hidden ? boxOf(deck.getBoundingClientRect()) : null;
+    const band = boxOf({ left: 0, top: el.offsetTop, width: vw, height: Math.max(28, el.offsetHeight || 0) });
+    const next = rightOf(band, blocker, vw);
+    if (next == null) { if (el.style.right) el.style.right = ''; return; }
+    const px = `${next}px`;
+    if (el.style.right !== px) el.style.right = px;
+  }
+  function scheduleFeedSeat() {
+    if (seatQueued) return;
+    seatQueued = true;
+    const view = doc.defaultView;
+    if (view && typeof view.requestAnimationFrame === 'function') view.requestAnimationFrame(seatFeed);
+    else setTimeout(seatFeed, 0);
+  }
+  function watchFeedSeat() {
+    if (seatWatched || !doc.defaultView) return;
+    if (typeof doc.defaultView.addEventListener !== 'function') return;
+    seatWatched = true;
+    doc.defaultView.addEventListener('resize', scheduleFeedSeat);
+    if (typeof MutationObserver === 'function' && doc.body) {
+      seatObserver = new MutationObserver(scheduleFeedSeat);
+      seatObserver.observe(doc.body, { attributes: true, attributeFilter: ['data-sf-prompt-open'] });
+    }
+  }
+
   function removeRow(row) {
     if (row.node.parentNode) row.node.parentNode.removeChild(row.node);
     const at = rows.indexOf(row);
     if (at >= 0) rows.splice(at, 1);
+    if (el) scheduleFeedSeat();
   }
 
   function push(entry) {
@@ -292,6 +333,7 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
       } catch (_) { /* a host lane that throws must not lose the kill */ }
     }
     ensureHost();
+    watchFeedSeat();
     const still = getMotionReduced();
     const node = doc.createElement('div');
     node.className = 'sf-killfeed__row' + (entry.playerCaused ? ' is-player' : ' is-world') + (still ? ' sf-killfeed__row--still' : '');
@@ -313,6 +355,7 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
     else if (typeof requestAnimationFrame === 'function') requestUiFrame(() => node.classList.add('is-live'));
     else node.classList.add('is-live');
     while (rows.length > MAX_ROWS) removeRow(rows[0]);
+    scheduleFeedSeat();
     return row;
   }
 

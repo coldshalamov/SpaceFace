@@ -2031,7 +2031,7 @@ export function createHud(ctx, alerts) {
   // heights and the few computed-style words from its cache, which is filled where the browser has already
   // laid out (ResizeObserver callback, a task after paint). Nothing in a frame or a placement flush asks
   // the DOM where a plate is. A real change re-seats the lanes once through onChange.
-  const geometry = createHudGeometry({ onChange: () => { invalidateAndPlaceHudOverlays(); publishClusterReserve(); } });
+  const geometry = createHudGeometry({ onChange: () => { invalidateAndPlaceHudOverlays(); publishClusterReserve(); publishLeftReserve(); } });
   setAvoidRectReader((el) => geometry.rect(el));
   hudUnsubscribers.push(() => { setAvoidRectReader(null); geometry.destroy(); });
   // Presentation input record (src/ui/hudLeanInputs.js): one per HUD; each family paints only when
@@ -2143,6 +2143,21 @@ export function createHud(ctx, alerts) {
   let leftContextSizeObserver = null;
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishClusterReserve));
+  }
+  // DSK-B8: the top-left contextual column is the layout owner for the left margin — the mission
+  // tracker, objectives and nav readout stack down it. Publish its measured bottom so a panel that
+  // belongs under that column (BLACKBOX RUNS, mounted by the expedition feature in #ui-root) seats
+  // below it in the authored gap instead of drawing over the tracker. Published on a real geometry
+  // change only; removed when the column is empty, which returns such a panel to its authored top.
+  const publishLeftReserve = () => {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const rect = geometry.rect(leftContext);
+    const style = document.documentElement.style;
+    if (!rect || !(rect.height > 1)) { style.removeProperty('--sf-leftcontext-bottom'); return; }
+    style.setProperty('--sf-leftcontext-bottom', `${Math.ceil(rect.bottom)}px`);
+  };
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    hudUnsubscribers.push(ownListener(window, 'resize', publishLeftReserve));
   }
   root.classList.add('sf-hud--cluster');
   // Comms is initialized a few lines before createHud() by uiRoot. Adopt the existing feed into the
@@ -2477,6 +2492,9 @@ export function createHud(ctx, alerts) {
     }
     publishClusterReserve();
   }
+  // Seed the left margin's published bottom (the mission tracker mounts into the column, and its
+  // ResizeObserver re-publishes through the geometry owner's onChange).
+  publishLeftReserve();
   // FH2-HEAVY-HOLD: the live stop distance, shown only when it no longer fits before the
   // nearest gate or rock, as two rows ("Stop … m" over "rock … m"). It takes the Line Ratchet's
   // hub while it shows: flightCluster.js seats the red plate inside the teeth, clear of the key
