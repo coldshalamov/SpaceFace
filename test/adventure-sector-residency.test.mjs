@@ -15,15 +15,15 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
   const staged = new Set(), released = [];
   let finish;
   const last = new Promise(resolve => { finish = resolve; });
-  const start = sectorId => {
-    sim.registry.get('world').enterSector(sectorId);
+  const start = (sectorId, approach = false) => {
+    if (!approach) sim.registry.get('world').enterSector(sectorId);
     const lease = {
       isActive: () => !released.includes(sectorId),
       load: async url => ({ bounds: { size: [1, 1, 1] }, primitives: [{ geometry, material, name: url }] }),
       release: () => released.push(sectorId),
     };
     return prepareAdventureSector(owner, sectorId, {
-      lease, yieldToMain: async () => {},
+      lease, approach, yieldToMain: async () => {},
       prepare: async (_, [root, picture]) => {
         if (root.userData.openingWarmExemplar) return;
         assert.equal(picture.userData.admissionStandInHull, true);
@@ -49,10 +49,19 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
   assert.match(files, /pod_cargo_container/);
   assert.match(files, /wreck|hulk/);
   assert.match(files, /station/);
-  const arriving = start('sector_helios_prime');
+  const helios = 'sector_helios_prime';
+  const lead = start(helios, true);
+  owner._nextAdventureSector.ready = lead;
+  const candidate = owner._nextAdventureSector.lease;
+  assert.equal(owner._adventureSector.report.sectorId, sectorId);
+  const arriving = start(helios);
+  assert.equal(owner._adventureSector.lease, candidate);
   assert.equal(owner._adventureSector.report.pending, true);
   assert.deepEqual(released, []);
   finish();
-  assert.equal((await arriving).pending, false);
+  const report = await arriving;
+  assert.equal(report.pending, false);
+  assert.ok(report.carried > 0, 'the crossing reuses the destination buffers prepared on approach');
+  assert.equal(report.prepared, report.requested);
   assert.deepEqual(released, [sectorId]);
 });

@@ -3670,7 +3670,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     abandonResidencyPoll(owner);
     abandonReconcile(owner);
     const loadingCast = owner._adventureSector?.report;
-    const waiting = loadingCast?.pending && loadingCast.sectorId === owner._sectorHandoffSectorId;
+    const waiting = (loadingCast?.pending && loadingCast.sectorId === owner._sectorHandoffSectorId)
+      || (owner._crossingStock && owner._crossingStock.sectorId === owner._sectorHandoffSectorId);
     owner._sectorHandoffStreamHoldS = Math.max(waiting ? dt : 0, owner._sectorHandoffStreamHoldS - dt);
     // The identically-lengthed jump-arrival hold below keeps an exempt collect+drain+decode
     // beat every 100 ms so the cohort materializing inside the window mounts behind the
@@ -8455,6 +8456,9 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   }
   owner._adventureSector?.lease.release('renderer-destroyed');
   owner._adventureSector = null;
+  owner._nextAdventureSector?.lease.release('renderer-destroyed');
+  owner._nextAdventureSector = null;
+  owner._crossingStock = null;
   try { owner._sectorArchetypeBank?.dispose?.('renderer-destroyed'); } catch (_) { /* best effort */ }
   // Restore temporary diagnostic overrides before disposing the scene they reference.
   try { state?.render?.perfEntityIsolation?.restore?.(); } catch (_) { /* best effort */ }
@@ -16483,6 +16487,25 @@ export const render = {
     // owner; the sector load is the closed manifest stack (hulls, stations, gates, fields, traffic),
     // decoded at background concurrency, paced against the frame wallet.
     wireSectorLoaderTriggers(onBus, () => (this.renderer && this.renderer.domElement ? this._sectorArchetypeBank : null), state);
+    // Decode prefetch and GPU preparation share the same destination signal.
+    // Keep one candidate alongside the current sector, even if the pilot turns.
+    const approachSector = (sectorId) => {
+      if (state.run?.kind !== 'adventure' || !sectorId || !this._renderGraph
+          || sectorId === state.world?.currentSectorId || !rendererGenerationIsActive()) return;
+      const next = this._nextAdventureSector;
+      if (next?.report.sectorId === sectorId && next.lease.isActive()) return;
+      const ready = prepareAdventureSector(this, sectorId, {
+        approach: true, isActive: rendererGenerationIsActive,
+      });
+      this._nextAdventureSector.ready = ready;
+      ready.catch(error => stormWarn('sector-approach', '[render] sector approach preparation failed', error));
+    };
+    onBus('sector:membershipCandidate', ({ sectorId } = {}) => approachSector(sectorId), { presentation: true });
+    onBus('jump:chargeStart', ({ targetSectorId } = {}) => approachSector(targetSectorId), { presentation: true });
+    onBus('jump:chargeAbort', () => {
+      this._nextAdventureSector?.lease.release('jump-abort');
+      this._nextAdventureSector = null;
+    });
     onBus('entity:spawned', ({ entity } = {}) => { if (entity) admitSpawn(entity); });
     onBus('heist:missionCue', ({ moment, variantId } = {}) => {
       // Breakaway pressure spawns at capsule launch on a fixed 3-file roster. Its hulls are sector rows;
@@ -16953,7 +16976,7 @@ export const render = {
           reason: 'opening-submission-plan-owns-first-picture',
         })
         : continuous === true
-          ? this._prepareAdventureSector(rendererGenerationIsActive)
+          ? this._prepareCrossingStock(rendererGenerationIsActive)
           : (() => {
             const entryStale = captureLiveSectorCookStale();
             // Only this invocation may stamp its receipt: a provider can synchronously
@@ -20276,6 +20299,18 @@ export const render = {
     return ready;
   },
 
+  async _prepareCrossingStock(isActive) {
+    if (this.state.run?.kind !== 'adventure') return;
+    const crossing = this._crossingStock = { sectorId: this.state.world?.currentSectorId };
+    const active = () => this._crossingStock === crossing && isActive()
+      && this.state.world?.currentSectorId === crossing.sectorId;
+    try {
+      await this._admitAdventureFlightStock(active, yieldToBrowser, 'seam');
+    } finally {
+      if (this._crossingStock === crossing) this._crossingStock = null;
+    }
+  },
+
   async _admitAdventureFlightStock(ownerIsActive, yieldToMain, picture) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
@@ -20293,6 +20328,10 @@ export const render = {
     if (!result || !ownerIsActive()) return;
     for (const actor of state.render.combatActors?.entities.values() || []) {
       if (isAdventureEntryTraffic(actor, state)) this._ensureRepresentativeActor(actor);
+    }
+    if (this._adventureSector) {
+      this._adventureSector.report.stockMs = Math.round(performance.now() - start);
+      this._adventureSector.report.stockMissing = result.missing;
     }
     recordOpeningCookStep(state.render, picture + '.adventureFlightReserve', start,
       result.missing ? 'incomplete' : 'resolved',
@@ -21465,6 +21504,9 @@ export const render = {
   _updateSectorPostTransition(frameDt) {
     const transition = this._sectorPostTransition;
     if (!transition || !transition.active) return;
+    // Do not switch the destination's final post settings before its GPU
+    // pictures and prepared traffic have taken ownership of the crossing.
+    if (this._crossingStock && this._crossingStock.sectorId === this.state.world?.currentSectorId) return;
     transition.elapsed = Math.min(
       SECTOR_VISUAL_TRANSITION_SECONDS,
       transition.elapsed + (Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0),

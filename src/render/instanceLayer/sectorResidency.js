@@ -67,25 +67,43 @@ async function admit(owner, subjects, isActive, pace) {
 // materials they share with live instances, never hundreds of scene nodes.
 export async function prepareAdventureSector(owner, sectorId, {
   isActive = () => true, yieldToMain = yieldToBrowser,
-  lease = createAuthoredAssetLease(owner.renderer, { sectorId, role: 'sector-prewarm' }),
+  approach = false, lease = null,
   prepare = admit,
 } = {}) {
   const { state, scene } = owner;
   const started = performance.now();
-  const prior = owner._adventureSector;
-  const report = { sectorId, requested: 0, prepared: 0, missing: [], ms: 0, pending: true };
-  const sector = owner._adventureSector = { lease, report };
+  const slot = approach ? '_nextAdventureSector' : '_adventureSector';
+  const prior = owner[slot];
+  const incoming = !approach && owner._nextAdventureSector;
+  if (incoming) owner._nextAdventureSector = null;
+  const adopt = incoming && incoming.report.sectorId === sectorId
+    && incoming.properties === owner.renderer?.properties && incoming.lease.isActive();
+  if (adopt) {
+    incoming.adopted = true;
+    lease = incoming.lease;
+  } else if (incoming) incoming.lease.release('sector-diverted');
+  lease ??= createAuthoredAssetLease(owner.renderer, { sectorId, role: 'sector-prewarm' });
+  const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true };
+  const prepared = adopt ? incoming.prepared : new Set();
+  const sector = owner[slot] = { lease, report, prepared, properties: owner.renderer?.properties };
   const history = state.render.sectorAdmissions ||= [];
   if (history.length >= 32) history.shift();
   history.push(report);
-  const active = () => owner._adventureSector === sector && isActive() && lease.isActive();
+  const active = () => (owner[slot] === sector || (sector.adopted && owner._adventureSector?.lease === lease))
+    && isActive() && lease.isActive();
   const pace = createSlicedYield(yieldToMain, { sliceMs: 4 });
   const warm = createOpeningStandInWarmSubject();
   try {
-    const requests = adventureSectorRequests(state, sectorId);
-    report.requested = requests.length;
+    // A crossing adopts the in-flight lease. Only newly published fits,
+    // dropped cargo or wrecks outside the predicted cast need another pass.
+    if (adopt) await incoming.ready;
+    if (!active()) return report;
+    const cast = adventureSectorRequests(state, sectorId);
+    const requests = cast.filter(spec => !prepared.has(authoredPartCacheKey(spec.url, spec.slot)));
+    report.requested = cast.length;
+    report.carried = report.prepared = cast.length - requests.length;
     await pace();
-    if (active()) await prepare(owner, [warm], active, pace);
+    if (!adopt && active()) await prepare(owner, [warm], active, pace);
     // Overlap the next decode with GPU work, yielding between
     // packages and within large multi-part stations.
     const load = spec => lease.load(spec.url, { slot: spec.slot, optional: true }).catch(() => null);
@@ -116,7 +134,10 @@ export async function prepareAdventureSector(owner, sectorId, {
       const picture = lodStandInFor({ type }, record, null, lease);
       if (picture && scene.environment) bindEnvironmentToStandardMaterials(picture, scene.environment);
       await prepare(owner, picture ? [holder, picture] : [holder], active, pace);
-      if (active()) report.prepared++;
+      if (active()) {
+        prepared.add(authoredPartCacheKey(requests[i].url, requests[i].slot));
+        report.prepared++;
+      }
       await pace();
     }
     return report;
@@ -125,7 +146,7 @@ export async function prepareAdventureSector(owner, sectorId, {
     report.ms = Math.round(performance.now() - started);
     report.pending = false;
     report.superseded = !active();
-    if (report.superseded) lease.release('sector-superseded');
+    if (report.superseded && !sector.adopted) lease.release('sector-superseded');
     prior?.lease.release('sector-departed');
   }
 }
