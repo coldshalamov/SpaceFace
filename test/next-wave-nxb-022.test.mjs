@@ -20,25 +20,20 @@ import { asteroidSites, makeSiteRecord } from '../src/systems/asteroidSites.js';
 import { fieldMemoryReadout } from '../src/systems/fieldDepletion.js';
 import { BEAM_VENT_BONUS_MAX, mining as miningBase } from '../src/systems/mining.js';
 import { miningYieldReportedAmount } from '../src/ui/floatingText.js';
-import { drillHoldBanner } from '../src/ui/asteroid/asteroidScreen.js';
+import { drillHoldReadout } from '../src/ui/asteroid/asteroidScreen.js';
 
 const SILICATE = COMMODITIES.find((row) => row.id === 'cmdty_silicate');
 const IRON = COMMODITIES.find((row) => row.id === 'cmdty_ore_iron');
 const VEIN_YIELD = 5;
 
-function volumeFit(capVolume, commodity) {
-  const probe = {
-    player: {
-      cargo: {
-        items: {},
-        usedVolume: 0,
-        usedMass: 0,
-        capVolume,
-        capMass: 0,
-      },
-    },
-  };
-  return addCargo(probe, commodity.id, VEIN_YIELD);
+// 7592bb895f6 made stack space the admission limit. Load through the writer so
+// a short bite really does fill the last stack, even on the smallest hull.
+function leaveRoom(state, commodity, room = 0) {
+  const load = slotFitFor(state, commodity.id) - room;
+  assert.ok(load > 0);
+  assert.equal(addCargo(state, commodity.id, load), load);
+  assert.equal(slotFitFor(state, commodity.id), room);
+  return load;
 }
 
 function drillHarness() {
@@ -48,7 +43,7 @@ function drillHarness() {
     usedVolume: 0,
     usedMass: 0,
     capVolume: SILICATE.volPerU * VEIN_YIELD,
-    // Less than one unit of silicate. Volume is the only hard cap.
+    // Neither mass nor volume should veto the last units of a stack.
     capMass: SILICATE.massPerU * 0.2,
   };
   const asteroid = {
@@ -138,22 +133,18 @@ test('a partial vein bite keeps the rejected ore on that cell and charges the ro
   const spot = standAboveVein(state);
   assert.ok(spot, 'the seeded bore needs a vein under an open cell');
   armVein(spot.tile);
-  const fit = volumeFit(SILICATE.volPerU * 2, SILICATE);
-  assert.ok(fit >= 2 && fit * 2 <= VEIN_YIELD * 2, 'the hold takes a real fraction of the vein');
-  assert.ok(fit < VEIN_YIELD, 'the bite has to overflow');
-  const blocking = VEIN_YIELD - fit;
-  assert.equal(addCargo(state, IRON.id, blocking), blocking);
-  assert.equal(volumeFit(cargo.capVolume - cargo.usedVolume, SILICATE), fit);
+  const fit = 2;
+  const blocking = leaveRoom(state, SILICATE, fit);
 
   const budgetBefore = state.drill.rockBudget;
   const depletionBefore = Number(asteroid.data.drillDepletion) || 0;
   assert.ok(budgetBefore >= VEIN_YIELD, 'the rock can pay this vein');
   const fieldBefore = fieldMemoryReadout(state, 'field_a').extractedU;
 
-  bore(80, () => held(cargo, SILICATE.id) > 0 || spot.tile.yieldU !== VEIN_YIELD);
-  const accepted = held(cargo, SILICATE.id);
+  bore(80, () => held(cargo, SILICATE.id) > blocking || spot.tile.yieldU !== VEIN_YIELD);
+  const accepted = held(cargo, SILICATE.id) - blocking;
   const tile = state.drill.field[spot.col][spot.row];
-  assert.equal(accepted, fit, 'cargo takes the volume that fits, not the whole vein');
+  assert.equal(accepted, fit, 'cargo fills the last stack and leaves the rest');
   assert.equal(tile.type, 'vein');
   assert.equal(tile.ore, SILICATE.id);
   assert.equal(tile.yieldU, VEIN_YIELD - accepted);
@@ -164,14 +155,14 @@ test('a partial vein bite keeps the rejected ore on that cell and charges the ro
   assert.ok(cargo.usedMass > cargo.capMass, 'mass over the label still does not refuse the units');
   assert.equal(
     cargo.usedVolume,
-    blocking * IRON.volPerU + accepted * SILICATE.volPerU,
+    (blocking + accepted) * SILICATE.volPerU,
   );
 
   const yieldU = tile.yieldU;
   const frames = bore(40, () => false);
   assert.equal(frames, 40);
   assert.equal(state.drill.field[spot.col][spot.row].yieldU, yieldU);
-  assert.equal(held(cargo, SILICATE.id), accepted, 'the retry hold does not chew the same vein again');
+  assert.equal(held(cargo, SILICATE.id) - blocking, accepted, 'the retry hold does not chew the same vein again');
 
   const pool = state.drill.rockBudgetMax;
   drill.end();
@@ -188,7 +179,7 @@ test('a partial vein bite keeps the rejected ore on that cell and charges the ro
   assert.ok(state.drill.rockBudget >= again.yieldU, 'the thinned budget still covers the ore left on the vein');
   assert.notEqual(again.yieldU, VEIN_YIELD);
 
-  assert.equal(removeCargo(state, IRON.id, blocking), blocking);
+  assert.equal(removeCargo(state, SILICATE.id, blocking), blocking);
   const beforeSecond = held(cargo, SILICATE.id);
   bore(900, () => held(cargo, SILICATE.id) >= VEIN_YIELD || state.drill.field[spot.col][spot.row].type === 'empty');
   const second = held(cargo, SILICATE.id) - beforeSecond;
@@ -203,14 +194,13 @@ test('a partial vein bite keeps the rejected ore on that cell and charges the ro
   assert.ok(asteroid.data.drillDepletion < depletedOnce + (VEIN_YIELD / asteroid.data.drillYieldMax));
 });
 
-test('a full hold leaves the vein payable, and freeing volume collects it once', () => {
+test('a full hold leaves the vein payable, and freeing a slot collects it once', () => {
   const { state, cargo, asteroid } = drillHarness();
-  cargo.capVolume = SILICATE.volPerU * VEIN_YIELD;
   assert.equal(drill.begin(42), true);
   const spot = standAboveVein(state);
   assert.ok(spot);
   armVein(spot.tile);
-  assert.equal(addCargo(state, IRON.id, VEIN_YIELD), VEIN_YIELD);
+  const blocking = leaveRoom(state, IRON);
   const budgetBefore = state.drill.rockBudget;
   const depletionBefore = Number(asteroid.data.drillDepletion) || 0;
 
@@ -224,7 +214,7 @@ test('a full hold leaves the vein payable, and freeing volume collects it once',
   assert.equal(Number(asteroid.data.drillDepletion) || 0, depletionBefore);
   drill.end();
 
-  assert.equal(removeCargo(state, IRON.id, VEIN_YIELD), VEIN_YIELD);
+  assert.equal(removeCargo(state, IRON.id, blocking), blocking);
   assert.equal(drill.begin(42), true);
   assert.equal(state.drill.field[spot.col][spot.row].type, 'vein');
   assert.equal(state.drill.field[spot.col][spot.row].yieldU, VEIN_YIELD);
@@ -237,7 +227,7 @@ test('a full hold leaves the vein payable, and freeing volume collects it once',
   assert.ok(charged < (VEIN_YIELD * 2) / asteroid.data.drillYieldMax, 'the refused bite did not charge the rock');
 });
 
-function bootMining(capVolume, spawn) {
+function bootMining(room, spawn) {
   const yields = [];
   const player = {
     id: 1,
@@ -258,7 +248,7 @@ function bootMining(capVolume, spawn) {
   const state = {
     playerId: player.id,
     player: {
-      cargo: { items: {}, capVolume, capMass: 0, usedVolume: 0, usedMass: 0 },
+      cargo: { items: {}, capVolume: 40, capMass: 0, usedVolume: 0, usedMass: 0 },
     },
     entities: new Map([[player.id, player], [asteroid.id, asteroid]]),
     entityList: [player, asteroid],
@@ -289,16 +279,17 @@ function bootMining(capVolume, spawn) {
     helpers,
     registry: { get(name) { return name === 'cargo' ? cargo : null; } },
   });
-  return { state, mining, asteroid, player, spawned, yields };
+  const blocking = leaveRoom(state, room ? IRON : SILICATE, room);
+  const collected = () => held(state.player.cargo, IRON.id) - (room ? blocking : 0);
+  return { state, mining, asteroid, player, spawned, yields, collected, blocking };
 }
 
 test('direct-feed mining reports the accepted amount and keeps a failed spill on the rock', () => {
   const requested = 5;
-  const fit = volumeFit(IRON.volPerU * 2, IRON);
-  assert.ok(fit > 0 && fit < requested);
-  const live = bootMining(IRON.volPerU * fit, true);
+  const fit = 2;
+  const live = bootMining(fit, true);
   live.mining._releaseOre(live.asteroid, { oreTable: { [IRON.id]: 1 } }, requested, live.player);
-  const accepted = held(live.state.player.cargo, IRON.id);
+  const accepted = live.collected();
   const spilled = live.spawned.reduce((sum, spec) => sum + (spec.data.amount || 0), 0);
   assert.equal(accepted, fit);
   assert.equal(spilled, requested - fit);
@@ -308,11 +299,11 @@ test('direct-feed mining reports the accepted amount and keeps a failed spill on
   assert.equal(miningYieldReportedAmount(live.yields[0]), accepted);
   assert.ok(miningYieldReportedAmount(live.yields[0]) < live.yields[0].qty);
 
-  const parked = bootMining(IRON.volPerU * fit, 'missing');
+  const parked = bootMining(fit, 'missing');
   const fieldBefore = fieldMemoryReadout(parked.state, 'field_a').extractedU;
   parked.mining._releaseOre(parked.asteroid, { oreTable: { [IRON.id]: 1 } }, requested, parked.player);
   const parkedQty = (parked.asteroid.data.parkedOre || []).reduce((sum, lot) => sum + lot.qty, 0);
-  assert.equal(held(parked.state.player.cargo, IRON.id) + parkedQty, requested);
+  assert.equal(parked.collected() + parkedQty, requested);
   assert.equal(parked.spawned.length, 0);
   parked.mining.helpers.spawnEntity = (spec) => {
     parked.spawned.push(spec);
@@ -324,19 +315,34 @@ test('direct-feed mining reports the accepted amount and keeps a failed spill on
   parked.mining._flushParkedOre();
   const flushed = parked.spawned.reduce((sum, spec) => sum + (spec.data.amount || 0), 0);
   assert.equal(flushed, parkedQty);
-  assert.equal(held(parked.state.player.cargo, IRON.id), fit);
+  assert.equal(parked.collected(), fit);
   assert.equal((parked.asteroid.data.parkedOre || []).length, 0);
   assert.equal(fieldMemoryReadout(parked.state, 'field_a').extractedU, fieldBefore);
 });
 
-test('standing on a refused pickup retries on the existing cadence and then collects', () => {
+// cdc8e18ef6a converts loose overflow to credits. Site ore retains its identity
+// and stays on the floor until the collector can take it.
+test('a full hold pays for loose ore once instead of retrying it', () => {
+  const h = bootMining(0, true);
+  const grants = [];
+  h.mining.bus.on('economy:grantCredits', p => grants.push(p));
+  const pickup = { id: 4, type: 'pickup', alive: true, pos: { x: 1, z: 1 },
+    data: { kind: 'ore', commodityId: IRON.id, amount: 4 } };
+  h.state.entities.set(pickup.id, pickup);
+  assert.equal(h.mining._collectPickupViaEvent(pickup, h.player).accepted, 0);
+  assert.equal(pickup.alive, false);
+  assert.equal(grants.length, 1);
+  assert.ok(grants[0].amount > 0);
+});
+
+test('standing on a refused site pickup retries on the existing cadence and then collects', () => {
   const h = bootMining(0, true);
   const pickup = {
     id: 4,
     alive: true,
     type: 'pickup',
     pos: { x: 1, z: 1 },
-    data: { kind: 'ore', commodityId: IRON.id, amount: 4 },
+    data: { kind: 'ore', commodityId: IRON.id, amount: 4, worldSiteId: 'site_a', worldSitePayloadId: 'ore' },
   };
   h.state.entities.set(pickup.id, pickup);
   const first = h.mining._collectPickupViaEvent(pickup, h.player);
@@ -351,7 +357,7 @@ test('standing on a refused pickup retries on the existing cadence and then coll
   assert.equal(pickup.data.amount, 4);
   assert.equal(held(h.state.player.cargo, IRON.id), 0);
 
-  h.state.player.cargo.capVolume = IRON.volPerU * 4;
+  assert.equal(removeCargo(h.state, SILICATE.id, h.blocking), h.blocking);
   h.state.simTime += PICKUP_ACCEPTANCE_RETRY_S;
   const resumed = h.mining._collectPickupViaEvent(pickup, h.player);
   assert.equal(resumed.accepted, 4);
@@ -368,20 +374,18 @@ test('a vein taller than this visit keeps the unpaid tail when the hold refuses 
   const tall = VEIN_YIELD + 2;
   armVein(spot.tile);
   spot.tile.yieldU = tall;
-  const fit = volumeFit(SILICATE.volPerU * 2, SILICATE);
-  assert.ok(fit > 0 && fit < tall);
+  const fit = 2;
   const visitBudget = fit + 1;
   assert.ok(visitBudget < tall, 'this visit cannot pay the whole vein');
   assert.ok(visitBudget > fit, 'the hold refuses part of the payable slice');
   state.drill.rockBudget = visitBudget;
-  const blocking = VEIN_YIELD - fit;
-  assert.equal(addCargo(state, IRON.id, blocking), blocking);
+  const blocking = leaveRoom(state, SILICATE, fit);
   const depletionBefore = Number(asteroid.data.drillDepletion) || 0;
   const pool = state.drill.rockBudgetMax;
   assert.ok(pool > tall);
 
-  bore(80, () => held(cargo, SILICATE.id) > 0 || (state.drill.remainderHold || 0) > 0);
-  const accepted = held(cargo, SILICATE.id);
+  bore(80, () => held(cargo, SILICATE.id) > blocking || (state.drill.remainderHold || 0) > 0);
+  const accepted = held(cargo, SILICATE.id) - blocking;
   const tile = state.drill.field[spot.col][spot.row];
   assert.equal(accepted, fit);
   assert.equal(tile.type, 'vein');
@@ -407,11 +411,10 @@ test('a full hold does not trim a tall vein down to the visit budget', () => {
   const tall = VEIN_YIELD + 2;
   armVein(spot.tile);
   spot.tile.yieldU = tall;
-  const fit = volumeFit(SILICATE.volPerU * 2, SILICATE);
-  const visitBudget = fit + 1;
+  const visitBudget = 3;
   assert.ok(visitBudget < tall);
   state.drill.rockBudget = visitBudget;
-  assert.equal(addCargo(state, IRON.id, VEIN_YIELD), VEIN_YIELD);
+  leaveRoom(state, IRON);
   const budgetBefore = state.drill.rockBudget;
   const depletionBefore = Number(asteroid.data.drillDepletion) || 0;
 
@@ -437,7 +440,7 @@ test('taking every unit this visit can pay still clears that vein', () => {
   const tall = VEIN_YIELD + 2;
   armVein(spot.tile);
   spot.tile.yieldU = tall;
-  const payable = volumeFit(cargo.capVolume, SILICATE);
+  const payable = VEIN_YIELD;
   assert.ok(payable > 0 && payable < tall);
   state.drill.rockBudget = payable;
   bore(80, () => held(cargo, SILICATE.id) >= payable || state.drill.field[spot.col][spot.row].type === 'empty');
@@ -575,24 +578,58 @@ test('a claimed rock keeps the unpaid vein and the pool after the body is gone',
   assert.equal(replay[vein.col][vein.row].yieldU, unpaid);
 });
 
-test('the live drill refusal and the next hold refresh both explain where the ore stays', () => {
-  const { state, cargo, events } = drillHarness();
+test('the drill gauge stays out of the red while the next cut fits a slot or a partial stack', () => {
+  const { state, cargo } = drillHarness();
+  assert.equal(drill.begin(42), true);
+  const spot = standAboveVein(state);
+  armVein(spot.tile);
+  assert.equal(addCargo(state, SILICATE.id, VEIN_YIELD), VEIN_YIELD);
+  assert.ok(cargo.usedVolume >= cargo.capVolume);
+  assert.ok(drillHoldReadout(state).pct < 100);
+  assert.equal(drillHoldReadout(state).banner, '');
+  leaveRoom(state, SILICATE, 2);
+  assert.equal(cargo.slots.length, cargo.slotCount);
+  assert.equal(drillHoldReadout(state).full, false);
+  bore(80, () => state.drill.remainderHold > 0);
+  assert.equal(spot.tile.yieldU, VEIN_YIELD - 2);
+  assert.equal(drillHoldReadout(state).full, true);
+  assert.equal(removeCargo(state, SILICATE.id, 1), 1);
+  assert.equal(drillHoldReadout(state).banner, '');
+  drill.end();
+});
+
+test('leaving a refused vein clears the warning if a different ore still fits', () => {
+  const { state, events } = drillHarness();
   assert.equal(drill.begin(42), true);
   armVein(standAboveVein(state).tile);
-  assert.equal(drillHoldBanner(cargo, state.drill), '');
+  leaveRoom(state, IRON, 1);
+  bore(80, () => state.drill.remainderHold > 0);
+  const refusal = events.find(e => e.type === 'drill:cargoFull').payload;
+  assert.equal(drillHoldReadout(state, refusal).full, true);
+  for (let i = 0; i < 120; i++) drill.tickInput({}, 1 / 60);
+  assert.equal(state.drill.remainderHold, 0);
+  assert.equal(drillHoldReadout(state, refusal).banner, '');
+  assert.equal(addCargo(state, IRON.id, 1), 1);
+  drill.end();
+});
+
+test('the live drill refusal and the next hold refresh both explain where the ore stays', () => {
+  const { state, events } = drillHarness();
+  assert.equal(drill.begin(42), true);
+  armVein(standAboveVein(state).tile);
+  assert.equal(drillHoldReadout(state).banner, '');
   const fit = slotFitFor(state, SILICATE.id);
   assert.equal(addCargo(state, SILICATE.id, fit), fit);
   bore(80, () => state.drill.remainderHold > 0);
   const refusal = events.find(e => e.type === 'drill:cargoFull').payload;
-  const banner = drillHoldBanner(cargo, state.drill, refusal);
+  const { banner } = drillHoldReadout(state, refusal);
   assert.match(banner, /Hold full.*ore stays in the vein.*offload/i);
-  assert.equal(drillHoldBanner(cargo, state.drill), banner);
+  assert.equal(drillHoldReadout(state).banner, banner);
   drill.end();
 });
 
 test('a partial vent bonus reports a full hold once', () => {
-  const fit = volumeFit(IRON.volPerU * 2, IRON);
-  assert.ok(fit > 0);
+  const fit = 2;
   const pulseOre = (fit + VEIN_YIELD) / BEAM_VENT_BONUS_MAX;
   function armVent(live) {
     const full = [];
@@ -606,11 +643,11 @@ test('a partial vent bonus reports a full hold once', () => {
     return full;
   }
 
-  const live = bootMining(IRON.volPerU * fit, true);
+  const live = bootMining(fit, true);
   const full = armVent(live);
   const paid = live.mining._resolveVent();
   assert.ok(paid && paid.qty > fit);
-  const accepted = held(live.state.player.cargo, IRON.id);
+  const accepted = live.collected();
   assert.equal(accepted, fit);
   const spilled = live.spawned.reduce((sum, spec) => sum + (Number(spec.data && spec.data.amount) || 0), 0);
   assert.equal(accepted + spilled, paid.qty);
@@ -620,10 +657,10 @@ test('a partial vent bonus reports a full hold once', () => {
   assert.equal(live.yields[0].acceptedAmount, accepted);
   assert.equal(miningYieldReportedAmount(live.yields[0]), accepted);
 
-  const stub = bootMining(IRON.volPerU * fit, true);
+  const stub = bootMining(fit, true);
   stub.mining.registry = { get() { return null; } };
   const stubFull = armVent(stub);
   const stubPaid = stub.mining._resolveVent();
-  assert.ok(stubPaid && stubPaid.qty > held(stub.state.player.cargo, IRON.id));
+  assert.ok(stubPaid && stubPaid.qty > stub.collected());
   assert.equal(stubFull.length, 1, 'the cargo stub reports a short accept once');
 });

@@ -204,11 +204,16 @@ test('negative control: removing production planner wiring removes the authored 
   assert.equal(arenaHarness({ source: broken }).planWave(1).length, 0);
 });
 
-test('lesson objects: rounds 3 and 4 place their one object; a spot that does not fit is dropped, never forced', () => {
+test('lesson objects: rounds 3–5 place their lesson rocks; a spot that does not fit is dropped, never forced', () => {
   const anchor = { x: 0, z: 0 };
   const laneAt = { x: 0, z: 800 };
   assert.deepEqual(planSwarmLessonObjects({ wave: 1, anchor, laneAt }), [], 'round 1 uses the opening pocket, nothing new');
-  assert.deepEqual(planSwarmLessonObjects({ wave: 5, anchor, laneAt }), [], 'round 5 needs no placement: its second pack exists');
+  // dd2b48d0b4d lends one line-sized offcut to a spent court in round 5.
+  const offcut = planSwarmLessonObjects({ wave: 5, anchor, laneAt });
+  assert.equal(offcut.length, 1);
+  assert.equal(offcut[0].lessonObject, 'offcut');
+  assert.ok(offcut[0].radius < 14 && offcut[0].material === 'metal');
+  assert.deepEqual(planSwarmLessonObjects({ wave: 5, anchor, layout: { accept: () => false } }), []);
   const heavy = planSwarmLessonObjects({ wave: 3, anchor, laneAt });
   assert.ok(heavy.length > 0 && heavy.length <= LESSON_OBJECTS_PER_ROUND);
   assert.ok(heavy.every(s => s.lessonObject === 'heavy' && s.radius < 14), 'heavy = top-of-band pebble the starting line can hold');

@@ -677,6 +677,18 @@
   gap: 6px;
 }
 
+/* On a claimed site the full tool set can be wider than the space left of
+   the rig. Wrap in key order so the first and selected keys stay reachable. */
+@media (min-width: 601px) {
+  .aw-palette {
+    max-width: calc(100% - 332px);
+    flex-wrap: wrap;
+  }
+  /* The first key in either row can sit right against the left margin. */
+  .aw-palette .aw-build-tip { left: 0; transform: none; }
+  .aw-palette .aw-build-key:is(:hover, :focus-visible) { z-index: 1; }
+}
+
 /* ORRERY Surface 1 (populated path): the sampler key is a slip of glass — a deep tint
    with a bone crown line, the 22px silhouette floating over the board. The geometry is
    pinned, not the paint: law §6.3, the render test and the theater check pin this key to

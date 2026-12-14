@@ -150,6 +150,21 @@ test('a heavy hold warns in flight with the live stop distance; a light ship and
     assert.equal(metresIn(el.textContent, /Stop ([\d,]+) m/), Math.round(heavyStop), 'line quotes the live stop distance');
     assert.equal(metresIn(el.textContent, /rock ([\d,]+) m/), gap, 'line quotes the distance to the rock');
 
+    // Same load and speed. Only the relative motion changes.
+    rock.vel.x = SPEED + 1;
+    paint(ui.hud);
+    assert.equal(el.hidden, true, 'a faster rock pulling away clears the warning');
+    rock.vel.x = SPEED;
+    paint(ui.hud);
+    assert.equal(el.hidden, true, 'constant range is not closing');
+    rock.vel.x = 0;
+    rock.pos.x = FAR.x - gap - player.radius - rockRadius;
+    paint(ui.hud);
+    assert.equal(el.hidden, true, 'a rock just passed is no longer a braking hazard');
+    rock.pos.x = FAR.x + gap + player.radius + rockRadius;
+    paint(ui.hud);
+    assert.equal(el.hidden, false, 'closing on the rock restores the warning');
+
     // Dump the load: the stop fits again and the line clears.
     removeCargo(state, ORE, added);
     refreshDerived(state, player);

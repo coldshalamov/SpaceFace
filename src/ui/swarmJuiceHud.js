@@ -16,7 +16,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { claimCalloutVoice, resetCalloutVoice } from './calloutVoice.js';
-import { invalidateAvoidRects } from './hudAvoidRects.js';
+import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
@@ -49,6 +49,40 @@ const IMPACT_POPUP_LIFE_S = IMPACT_CHAIN.wordEndS - IMPACT_CHAIN.wordS;
 const SCORE_HEIGHT = 26;
 const WORD_HEIGHT = 41;
 const IMPACT_GAP = 8;
+// The flight warning holds its place. A score normally rises above the
+// contact, the word sits below it. Clear the warning before seating the word
+// against the resulting score rows. Only reverse the search near the bottom.
+function impactTop(p, scores, warning, height) {
+  const score = p.kind === 'score';
+  const h = score ? SCORE_HEIGHT : WORD_HEIGHT;
+  const start = p.lineY + (score ? -h : IMPACT_GAP);
+  const nearWarning = warning && Math.abs(p.entry.x - warning.x) < p.halfWidth + warning.width / 2;
+  if (score && !nearWarning) return start;
+  let below = !score;
+  for (let pass = 0; pass < 2; pass++, below = !below) {
+    let y = start;
+    // Each move clears one more blocker in the same direction.
+    for (let i = -1; i < (score ? 0 : scores.length); i++) {
+      let top, bottom;
+      if (i === -1) {
+        if (!nearWarning) continue;
+        top = warning.y - warning.height / 2;
+        bottom = warning.y + warning.height / 2;
+      } else {
+        const s = scores[i];
+        if (s.kind !== 'score' || s.node.hidden
+          || Math.abs(p.entry.x - s.entry.x) >= p.halfWidth + s.halfWidth) continue;
+        top = s.y;
+        bottom = top + SCORE_HEIGHT;
+      }
+      if (y >= bottom + IMPACT_GAP || y + h + IMPACT_GAP <= top) continue;
+      y = below ? Math.ceil(bottom + IMPACT_GAP) : Math.floor(top - h - IMPACT_GAP);
+      i = -2;
+    }
+    if (y >= 0 && y + h <= height || pass === 1) return y;
+  }
+}
+
 const CALL_TTL_S = 1.25;
 const TIER_TTL_S = 1.4;
 const SLAM_LINGER_S = 0.75;
@@ -898,31 +932,23 @@ export const swarmJuiceHud = {
         p.node.style.opacity = String(opacity);
       }
     }
-    // A kill scores at the hull centre, but the one big word can land at a
-    // different contact point. Reserve its row after projection and drift.
+    const warning = flightWarningByState.get(this.state)?.placement;
+    const height = this._dom.root.ownerDocument?.defaultView?.innerHeight || Infinity;
+    let word = null;
     for (const p of this._popups) {
       if (p.node.hidden) continue;
-      const x = Math.round(p.entry.x);
-      let y = p.lineY - SCORE_HEIGHT;
-      if (p.kind !== 'score') {
-        y = p.lineY + IMPACT_GAP;
-        // Moving the one word keeps distinct scores at their own hulls. Each
-        // step clears another row, including one below the original contact.
-        for (let i = 0; i < this._popups.length; i++) {
-          const score = this._popups[i];
-          if (score.kind !== 'score' || score.node.hidden
-            || Math.abs(x - score.entry.x) >= p.halfWidth + score.halfWidth) continue;
-          if (y < score.lineY + IMPACT_GAP && y + WORD_HEIGHT + IMPACT_GAP > score.lineY - SCORE_HEIGHT) {
-            y = score.lineY + IMPACT_GAP;
-            i = -1;
-          }
-        }
-      }
-      if (p.x !== x || p.y !== y) {
-        p.x = x; p.y = y;
-        p.node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
-      }
+      if (p.kind === 'score') this._placeImpact(p, warning, height);
+      else word = p;
     }
+    if (word) this._placeImpact(word, warning, height);
+  },
+
+  _placeImpact(p, warning, height) {
+    const x = Math.round(p.entry.x);
+    const y = impactTop(p, this._popups, warning, height);
+    if (p.x === x && p.y === y) return;
+    p.x = x; p.y = y;
+    p.node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
   },
 
   // --- bus receipts -------------------------------------------------------------------

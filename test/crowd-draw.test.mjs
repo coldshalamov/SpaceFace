@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './crowd-archetype-freshness.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { syncHullHitFlash, hullHitFlashBook } from '../src/render/hullHitFlash.js';

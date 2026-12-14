@@ -41,6 +41,7 @@ import {
 import { createBuildPalette, PALETTE_ITEMS, CORE_ID } from './buildPalette.js';
 import { SITE_BALANCE, SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID } from '../../data/sites.js';
 import { SITE_DIRECTIVES, ASTEROID_BLUEPRINTS } from '../../data/beltEmpireData.js';
+import { ensureSlots, slotFitFor, unitsPerSlotFor } from '../../systems/cargo.js';
 import { spillConfirmWarning } from '../../systems/asteroidSites.js';
 import { industryReadout } from '../screens/industryReadout.js';
 import { findStarterBay, miningNextStep } from './progressionGuide.js';
@@ -608,13 +609,27 @@ export function siteDrawerModel({
   };
 }
 
-// A bore leaves the unpaid cut in place. A charge destroys its cell.
-export function drillHoldBanner(cargo, drill, refusal = null) {
-  if (refusal?.via === 'blast') return 'Hold full. Excess blasted ore lost.';
-  if (cargo?.capVolume > 0 && Number(cargo.usedVolume) >= cargo.capVolume) {
-    return 'Hold full. Ore stays in the vein. Leave to offload.';
-  }
-  return refusal || drill?.remainderHold > 0 ? 'No room. Ore stays in the vein.' : '';
+// Count occupied slots. At a vein, the remaining space in matching stacks
+// still takes ore even when every slot is spoken for. Never pack a live hold here.
+export function drillHoldReadout(state, refusal = null) {
+  const cargo = state.player?.cargo;
+  if (!cargo) return { pct: 0, full: false, banner: '' };
+  const bag = Array.isArray(cargo.slots) && cargo.slotCount > 0
+    ? cargo : ensureSlots(state, { ...cargo });
+  const d = state.drill;
+  const target = d?.avatar?.drillTarget || (d?.remainderHold > 0 && d.remainderAt);
+  // Once the retry window ends, a past refusal must not veto a different ore.
+  const ore = (target && d.field?.[target.col]?.[target.row]?.ore)
+    || (d?.remainderHold > 0 && refusal?.commodityId);
+  const pct = Math.min(100, Math.round(100 * bag.slots.length / bag.slotCount));
+  const full = bag.slots.length >= bag.slotCount && (ore
+    ? slotFitFor(state, ore) === 0
+    : bag.slots.length > bag.slotCount || !bag.slots.some(s => s.qty < unitsPerSlotFor(state, s.commodityId)));
+  // A bore leaves the unpaid cut in place. A charge destroys its cell.
+  const banner = !full ? '' : refusal?.via === 'blast'
+    ? 'Hold full. Excess blasted ore lost.'
+    : 'Hold full. Ore stays in the vein. Leave to offload.';
+  return { pct, full, banner };
 }
 
 export const asteroidScreen = {
@@ -2903,7 +2918,8 @@ export const asteroidScreen = {
     unsubs.push(ctx.bus.on('drill:cargoFull', (p) => {
       if (renderer3d) renderer3d.notify('cargoFull');
       lastRefusal = p;
-      showBanner('cargo', drillHoldBanner(state.player.cargo, state.drill, p), 'bad');
+      const { banner } = drillHoldReadout(state, p);
+      if (banner) showBanner('cargo', banner, 'bad');
     }));
     unsubs.push(ctx.bus.on('drill:chargePlanted', (p) => {
       if (renderer3d) renderer3d.notify('chargePlanted', { col: p.col, row: p.row });
@@ -3092,14 +3108,9 @@ export const asteroidScreen = {
       setText(hudEls.yield, 'y', `${total} units`);
 
       // hold gauge — mint → gold → coral as it fills (crest, law §6.1)
-      const cargo = state.player.cargo;
-      const cap = cargo && cargo.capVolume > 0 ? cargo.capVolume : 0;
-      const used = cargo ? Number(cargo.usedVolume) || 0 : 0;
-      const pct = cap > 0 ? Math.round((used / cap) * 100) : 0;
-      const full = cap > 0 && used >= cap;
+      const { pct, full, banner: holdBanner } = drillHoldReadout(state, lastRefusal);
       setBar(hudEls.holdFill, 'hb', pct, full ? 'full' : (pct >= 75 ? 'hot' : ''));
       if (!full) lastRefusal = null;
-      const holdBanner = drillHoldBanner(cargo, d, lastRefusal);
       if (holdBanner) showBanner('cargo', holdBanner, 'bad');
       else clearBanner('cargo');
 

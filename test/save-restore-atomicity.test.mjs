@@ -318,7 +318,8 @@ test('rollback serializer failure rejects before target deserialize or mutation'
     slot: 'target-slot',
     reason: 'restore_prepare_failed',
     rollback: 'unavailable',
-    error: 'synthetic rollback snapshot failure',
+    // 5a5bd8803d3 keeps the serializer exception as the cause and reports the capture failure.
+    error: 'Save section capture failed',
   });
 });
 

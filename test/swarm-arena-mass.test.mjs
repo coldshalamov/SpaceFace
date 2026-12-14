@@ -42,10 +42,15 @@ function bootArena(arenaId, seed = 4242) {
   return state.entityList.filter((e) => e.alive !== false && e.data?.[SWARM_DEBRIS_TAG]);
 }
 
-test('two arenas roll different families, from one fixed table', () => {
-  assert.notDeepEqual(environmentFamiliesFor('helios_core'), environmentFamiliesFor('cryo_drift'));
-  assert.notDeepEqual(environmentFamiliesFor('cinder_sluice'), environmentFamiliesFor('storm_lattice'));
+test('each live arena rolls its own families, from one fixed table', () => {
+  // 7f9e528e3b0 retired Cinder Sluice and Storm Lattice. Compare the live rotations.
+  const rotations = new Set();
   for (const [arenaId, row] of Object.entries(SWARM_ARENA_MASS)) {
+    const families = environmentFamiliesFor(arenaId);
+    assert.deepEqual(families, row.families);
+    const rotation = families.join(',');
+    assert.ok(!rotations.has(rotation), `${arenaId} has a distinct material rotation`);
+    rotations.add(rotation);
     assert.ok(!row.families.includes('crystal'), `${arenaId} never rolls the placeholder crystal`);
     for (const substance of Object.values(row.substances)) {
       assert.ok(ROCK_PLACE_SUBSTANCES.includes(substance), `${arenaId}: ${substance} has an authored body`);

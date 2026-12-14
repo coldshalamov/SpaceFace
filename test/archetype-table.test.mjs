@@ -1,12 +1,13 @@
 // The release cook's archetype tables: every Swarm 1-30 and Helios cast key has a finished record,
 // no record is a stand-in, and the committed tables match a fresh cook byte for byte.
 import test from 'node:test';
+import './crowd-archetype-freshness.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ARCHETYPE_PARTS_PATH, ARCHETYPE_TABLE_INDEX_PATH, buildArchetypeTables, levelFileName,
+  ARCHETYPE_PARTS_PATH, ARCHETYPE_TABLE_INDEX_PATH, levelFileName,
 } from '../scripts/build-archetype-table.mjs';
 import { manifestTierRows, LEVEL_MODE_SWARM, sectorLevelId } from '../src/render/contentManifest.js';
 
@@ -60,11 +61,6 @@ test('the index names every table on disk', () => {
   for (const level of index.levels) {
     assert.ok(existsSync(resolve(ROOT, 'assets/cooked', level.file)), `${level.file} is missing`);
   }
-});
-
-test('the committed tables are fresh and no key is a stand-in', async () => {
-  const result = await buildArchetypeTables({ check: true, repoRoot: ROOT });
-  assert.equal(result.action, 'fresh');
 });
 
 test('the release bundle build runs the archetype cook check before it bundles, and ships the tables', async () => {

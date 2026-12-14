@@ -412,7 +412,9 @@ for (const [viewport, originX, originY, phone] of [
       data: { swarmFloorPad: { kind: 'crate', label: 'THE CRATE · 950', fitPreview: 'Fits a random compatible gun' } } };
     const incoming = { id: 'incoming', type: 'projectile', alive: true, pos: { x: 40, z: 1 } };
     fx.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+    // 00ea9e25d49 invalidates the pad cache on membership changes. Publish both live views.
     fx.state.entities.set(incoming.id, incoming);
+    fx.state.entityList.push(incoming);
     fx.bus.emit('ai:telegraph', { phase: 'incoming_mass', entityId: incoming.id, targetId: fx.player.id });
     fx.step(1 / 30);
     const tell = fx.doc.querySelector('.sf-tell--INCOMING');
@@ -432,6 +434,7 @@ for (const [viewport, originX, originY, phone] of [
       'the chip takes its current normal seat while there is no crate');
 
     fx.state.entities.set(crate.id, crate);
+    fx.state.entityList.push(crate);
     fx.step(1 / 30);
     const [pad] = fx.hud.getFloorPadLabelRects();
     assert.ok(pad, 'the visible priced crate publishes its actual label bounds');

@@ -1023,8 +1023,8 @@ export function createFieldBuildMode(ctx) {
     const inFlight = state?.mode === 'flight' && !state?.ui?.docked;
     if (active && !inFlight) setActive(false);
 
-    // The pill belongs to calm flight only, and only when near a claimable or owned asteroid
-    // (or while Field Build mode is actively open).
+    // The desktop toolbar keeps its controls as the ship flies past a site.
+    // A standalone invitation still depends on proximity.
     const ds = typeof document !== 'undefined' && document.body && document.body.dataset
       ? document.body.dataset : null;
     const hudAttention = ds ? ds.hudAttention : '';
@@ -1037,14 +1037,14 @@ export function createFieldBuildMode(ctx) {
         if (!pillBtn.hidden) pillBtn.hidden = true;
         return;
       }
-      // The passive build invitation is a proximity readout, like the other station prompts.
-      // Run its spatial query on that cadence only in calm flight. The actual tool stays live.
+      // Refresh the site count and any standalone invitation on the same cadence.
       siteCheck -= Number(dt) || 0;
       if (siteCheck > 0 && lastSector === state.world?.currentSectorId) return;
       lastSector = state.world?.currentSectorId;
       siteCheck = 0.125;
     } else siteCheck = 0;
-    const pillHidden = !active && !hasNearbyClaimableOrOwnedBody(state);
+    const inToolbar = pillBtn.parentNode?.id === 'sf-visor-utility-row';
+    const pillHidden = !active && !inToolbar && !hasNearbyClaimableOrOwnedBody(state);
     if (pillBtn.hidden !== pillHidden) pillBtn.hidden = pillHidden;
     if (!pillHidden) {
       const sites = currentSiteSys() && state.sites;

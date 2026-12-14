@@ -178,7 +178,7 @@ export function createContactHailPrompt(ctx) {
     panel.removeAttribute('tabindex');
     linesEl.replaceChildren();
     actionsEl.replaceChildren();
-    root.hidden = !chipAvailability();
+    paintChip();
     updateDeckVisual(true);
   }
 
@@ -316,6 +316,12 @@ export function createContactHailPrompt(ctx) {
       || !!firstIronContactIdentity(state, state.entities && state.entities.get(shown.targetId)));
   }
 
+  // A contact moving out of reach disables Hail in the desktop toolbar.
+  // The standalone chip still appears only when there's a contact to hail.
+  function chipHidden(shown) {
+    return !shown && !active && root.parentNode?.id !== 'sf-visor-utility-row';
+  }
+
   function paintChip() {
     const shown = chipAvailability();
     hailButton.disabled = !shown;
@@ -329,7 +335,7 @@ export function createContactHailPrompt(ctx) {
     ticketPainted = ticket;
     if (ticket) root.setAttribute('data-ticket', '1'); else root.removeAttribute('data-ticket');
     root.classList.toggle('sf-contact-hail--ready', !!shown);
-    root.hidden = !shown && !active;
+    root.hidden = chipHidden(shown);
   }
 
   function applyAvailability(payload) {
@@ -432,7 +438,7 @@ export function createContactHailPrompt(ctx) {
     const ticketClock = Number(state.simTime) || 0;
     if (ticketClock >= nextTicketCheckAt) {
       nextTicketCheckAt = ticketClock + FALLBACK_PROBE_S;
-      if (ticketNow() !== ticketPainted) paintChip();
+      if (ticketNow() !== ticketPainted || root.hidden !== chipHidden(chipAvailability())) paintChip();
     }
     if (active) {
       const now = Number(state.simTime) || 0;

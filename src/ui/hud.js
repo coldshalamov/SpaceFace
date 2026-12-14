@@ -25,7 +25,7 @@ import { mountIonStormHud } from './ionStormHud.js';
 import { mountTravelVectorHud } from './travelVectorHud.js';
 import { createTargetPanel, projectHudContact, targetDisplayName, authoredSiteRosterDetail, isWorldSiteWorkTarget as isWorldSiteWorkTargetEntity } from './targetPanel.js';
 import { createFloatingText } from './floatingText.js';
-import { afterLayout, createAvoidRects, invalidateAvoidRects, setAvoidRectReader } from './hudAvoidRects.js';
+import { afterLayout, createAvoidRects, flightWarningByState, invalidateAvoidRects, setAvoidRectReader } from './hudAvoidRects.js';
 import { createHudGeometry } from './hudGeometry.js';
 import {
   setAttr,
@@ -175,7 +175,7 @@ import { flightClusterLive } from './orrery/flightCluster.js';
 // or a rock, by surface distance (centre distance less both radii, the same clearance
 // flightTelemetry's canStopBeforeContact compares). Indexed lanes when the entity
 // index is ready; the master list filtered by the same predicates otherwise.
-export function nearestGateOrRock(state, p) {
+export function nearestGateOrRock(state, p, closingOnly = false) {
   if (!state || !p || !p.pos) return null;
   const px = Number(p.pos.x) || 0;
   const pz = Number(p.pos.z) || 0;
@@ -185,6 +185,13 @@ export function nearestGateOrRock(state, p) {
     if (!e || e.alive === false || !e.pos) return;
     const dx = (Number(e.pos.x) || 0) - px;
     const dz = (Number(e.pos.z) || 0) - pz;
+    // The radial component of relative velocity gives the direction of the
+    // range change immediately, even for moving rocks or a new nearest body.
+    if (closingOnly) {
+      const vx = (p.vel?.x || 0) - (e.vel?.x || 0);
+      const vz = (p.vel?.z || 0) - (e.vel?.z || 0);
+      if (dx * vx + dz * vz <= 0) return;
+    }
     const gap = Math.max(0, Math.hypot(dx, dz) - ownR - (Number.isFinite(e.radius) ? e.radius : 0));
     if (!best || gap < best.distance) best = { label, distance: gap };
   };
@@ -199,14 +206,14 @@ export function nearestGateOrRock(state, p) {
 
 /**
  * The one-line heavy-hold tell: your live stop distance, shown only when it no longer
- * fits before the nearest gate or rock. Null whenever the stop fits (or cannot be
+ * fits before the nearest closing gate or rock. Null whenever the stop fits (or cannot be
  * read), so the flight HUD stays quiet for a light ship or an open lane.
  */
 export function heavyHoldWarningLine(state, p) {
   if (!state || !p) return null;
   const stop = liveFlightStopDistance(p, state);
   if (!(stop > 0)) return null;
-  return heavyHoldWarningText(stop, nearestGateOrRock(state, p));
+  return heavyHoldWarningText(stop, nearestGateOrRock(state, p, true));
 }
 
 // ---- Aerospace Optical G-Lag & G-LOC simulation helpers (Blueprint Category D) ----
@@ -638,12 +645,13 @@ export function resolveObjectiveEdgePlacement(width, height, player, target, mar
   return result;
 }
 
+const GOAL_EDGE_LABEL_MAX_WIDTH = 440;
 const TARGET_EDGE_LABEL_MAX_WIDTH = 360; // .sf-objarrow--edge .sf-objarrow__label in hud.css
 
 // The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
 // selected bearing against cached instrument, minimap and touch boxes, keeping the camera angle.
-export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null) {
-  const labelWidth = Math.min(TARGET_EDGE_LABEL_MAX_WIDTH, Math.max(80, String(text || '').length * 8));
+export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null, maxWidth = TARGET_EDGE_LABEL_MAX_WIDTH) {
+  const labelWidth = Math.min(maxWidth, Math.max(80, String(text || '').length * 8));
   const edge = marker.edge, minY = 40, maxY = Math.max(minY, height - 50);
   const x = marker.x;
   let y = marker.y;
@@ -888,9 +896,12 @@ export function objectiveMarkerLabel(label) {
   return sanitizeObjectiveLabel(label).toUpperCase().slice(0, 28) || 'OBJECTIVE';
 }
 
-export function objectiveMarkerLine(state, label, travel) {
+export function objectiveMarkerLine(state, label, travel, parts = null) {
   if (isSwarmGlass(state)) return null;
-  return `GOAL · ${objectiveMarkerLabel(label)} · ${travel.distanceText} · ${travel.etaText}`;
+  const name = `GOAL · ${objectiveMarkerLabel(label)}`;
+  const readings = ` · ${travel.distanceText} · ${travel.etaText}`;
+  if (parts) { parts.name = name; parts.readings = readings; }
+  return name + readings;
 }
 
 /**
@@ -2699,6 +2710,16 @@ export function createHud(ctx, alerts) {
   targetEdge.setAttribute('role', 'img');
   targetEdge.innerHTML = arrow.innerHTML;
   const targetEdgeLabel = targetEdge.querySelector('.sf-objarrow__label');
+  // Only the name may elide. Keep range and ETA together even at larger HUD sizes.
+  const goalName = document.createElement('span');
+  const goalReadings = document.createElement('span');
+  const goalParts = {};
+  if (arrowLabel) {
+    arrowLabel.classList.add('sf-objarrow__goal');
+    arrowLabel.style.maxWidth = `min(${GOAL_EDGE_LABEL_MAX_WIDTH}px, calc(100vw - 80px))`;
+    arrowLabel.appendChild(goalName);
+    arrowLabel.appendChild(goalReadings);
+  }
   const targetMarkerRecord = { bounds: {} };
   const targetEdgeClassify = {};
   // These edge markers are presenters, not detached model objects. They must enter the HUD tree
@@ -3614,6 +3635,9 @@ export function createHud(ctx, alerts) {
   const tellProjectionScreen = { x: 0, y: 0, onScreen: false };
   const tellSubjectScreenRect = { x: 0, y: 0, width: 0, height: 0 };
   const tellTransformCentered = Object.freeze({ center: true });
+  const warning = { placement: null };
+  flightWarningByState.set(state, warning);
+  hudUnsubscribers.push(() => flightWarningByState.delete(state));
 
   function retireTell(slot) {
     if (!slot || slot.age >= Infinity) return;
@@ -3752,7 +3776,10 @@ export function createHud(ctx, alerts) {
   // pure mapper decides which verbs earn a chip at all (press/regroup stay silent).
   on('ai:mind:decision', (p) => pushDoctrineTell({ ...(p || {}), kind: 'mind_decision' }));
   on('ai:mind:mistake', (p) => pushDoctrineTell({ ...(p || {}), kind: 'mind_mistake' }));
-  const retireAllDoctrineTells = () => { for (const slot of tellSlots) retireTell(slot); };
+  const retireAllDoctrineTells = () => {
+    warning.placement = null;
+    for (const slot of tellSlots) retireTell(slot);
+  };
   on('run:ended', retireAllDoctrineTells);
   on('run:resultsReady', retireAllDoctrineTells);
 
@@ -3902,6 +3929,7 @@ export function createHud(ctx, alerts) {
       setDisplay(slot.el, true, 'inline-flex');
       setClass(slot.el, 'is-offscreen', !placement.onScreen || !!placement.edgeAnchored);
       setClass(slot.el, 'is-edge', !!placement.edgeAnchored);
+      warning.placement = placement;
       setHudScreenTransform(slot.el, placement.x, placement.y, tellTransformCentered);
       setHidden(slot.linkEl, true); // binder-guarded: a direct `hidden =` re-set queued a mutation record a frame per live tell
       const bearing = tellBearingMark(placement);
@@ -5998,6 +6026,7 @@ export function createHud(ctx, alerts) {
     // --- world-space DOM overlays: batch transform/opacity writes ---
     if (overlayTick) floatingText.update(overlayPassDt || frameDt);
     // The warning yields to this frame's selected bearing and Swarm floor labels.
+    warning.placement = null;
     if (anyLiveTell()) updateDoctrineTells(frameDt, hudLeanView.swarmGlass);
 
     // directional damage indicators advance + reposition on the overlay cadence.
@@ -6172,9 +6201,10 @@ export function createHud(ctx, alerts) {
     if (objectiveSig !== lastObjectiveSig) {
       lastObjectiveSig = objectiveSig;
       const travel = objectiveTravelReadout(state, objectiveWaypointRecord, objectiveTravelRecord);
-      const markerText = objectiveMarkerLine(state, label, travel);
+      const markerText = objectiveMarkerLine(state, label, travel, goalParts);
       if (markerText !== lastObjectiveMarkerText) {
-        setText(arrowLabel, markerText);
+        setText(goalName, goalParts.name);
+        setText(goalReadings, goalParts.readings);
         applyDistanceSpeech(arrowLabel, travel.distanceText);
         setAttr(arrow, 'aria-label', `Current objective: ${objectiveMarkerLabel(label)}, ${travel.distanceText}, ${travel.etaText}`);
         lastObjectiveMarkerText = markerText;
@@ -6248,13 +6278,14 @@ export function createHud(ctx, alerts) {
     if (selected) clampSelectedTargetMarkerY(marker, h);
     const inset = Math.max(0, (w - h * 16 / 9) / 2);
     if (inset) marker.x = Math.min(Math.max(marker.x, inset + 34), w - inset - 34);
+    const maxWidth = Math.min(selected ? TARGET_EDGE_LABEL_MAX_WIDTH : GOAL_EDGE_LABEL_MAX_WIDTH, w - 80);
     if (marker.edge === 'top' || marker.edge === 'bottom') {
-      const half = Math.min(TARGET_EDGE_LABEL_MAX_WIDTH, w - 80) / 2;
+      const half = maxWidth / 2;
       // A top caption extends left of the glyph. Keep its full width alongside the tracker.
       const minX = marker.edge === 'top' && left ? left.right + half + 4 : half;
       marker.x = Math.min(Math.max(minX, marker.x), w - half - 16);
     }
-    avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), h, right, rail);
+    avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), h, right, rail, maxWidth);
   }
 
   // Plate boxes for the objective edge arrow. Layout is stable across settled flight; only

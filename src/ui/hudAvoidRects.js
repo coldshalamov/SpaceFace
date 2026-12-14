@@ -5,6 +5,10 @@
 
 import { setFrameInsets } from '../core/frameInsets.js';
 
+// The one active flight warning moves every frame. The HUD publishes its
+// placement before world words paint, without a DOM read or the panel cache.
+export const flightWarningByState = new WeakMap();
+
 const HUD_AVOID_SELECTORS = [
   '.sf-sj__col > *:not([hidden])',
   '.sf-swhud__round:not([hidden])',

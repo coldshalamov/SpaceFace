@@ -399,7 +399,7 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
      hit. The amber lamp is for a live offer only (Z-HAIL-CHIP-LOOK-1, lead design call). */
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button {
     position:relative; height:30px !important; min-height:30px !important; max-height:30px !important;
-    padding:0 12px !important; gap:8px;
+    width:5.8em; padding:0 12px !important; gap:8px;
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button::after {
     content:""; position:absolute; inset:-7px -2px;
@@ -493,32 +493,27 @@ ${S} #hud .sf-mt-compact-action .sf-mt-key {
 }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-dial__ring { fill:rgb(4 10 16 / .68); stroke:rgb(214 232 240 / .30); }
 
+${S} #hud .sf-objarrow--edge .sf-objarrow__goal { display:flex; width:max-content; box-sizing:border-box; }
+${S} #hud .sf-objarrow__goal > :first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
+
 /* The deck owns choice routing, focus and expiry. The visor finish does not intercept any of them. */
 @media (min-width:1100px) and (min-height:580px) {
-  ${S} { --visor-deck-width:clamp(334px, 24.4vw, 405px); }
-  ${S}[data-sf-prompt-open="1"]:has(#sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"]) {
-    --visor-deck-width:clamp(395px, 27vw, 452px);
-  }
   ${S} #sf-prompt-deck { right:calc(20px + var(--sf-safe-inset-x, 0px));
-    top:calc(61px + var(--sf-safe-inset-top, 0px)); width:var(--visor-deck-width); max-height:min(51vh, 480px); }
-}
-@media (min-width:1400px) and (min-height:780px) {
-  ${S} #sf-prompt-deck { top:calc(26px + var(--sf-safe-inset-top, 0px)); }
-  :root:not([data-sf-mobile-flight="1"]) ${S}[data-sf-prompt-open="1"][data-sf-prompt-open] #hud#hud .sf-visor-utility-row {
-    right:calc(var(--visor-deck-width) + 34px + var(--sf-safe-inset-x, 0px));
-  }
-}
-@media (min-width:1100px) and (min-height:580px) {
+    top:calc(61px + var(--sf-safe-inset-top, 0px)); width:clamp(334px, 24.4vw, 405px); max-height:min(51vh, 480px); }
   /* Give the yard room for the whole decision above the chart. Only the description
      scrolls on shorter displays, leaving all four controls together. */
   ${S} #sf-prompt-deck:has(.sf-prompt[data-deck-id="shipbreaking-yard:decision"]) {
-    max-height:calc(100vh - 340px);
+    width:clamp(424px, 33vw, 510px); max-height:calc(100vh - 340px);
   }
   ${S} #sf-prompt-deck .sf-prompt[data-deck-id="shipbreaking-yard:decision"] {
     display:flex; flex-direction:column; max-height:calc(100vh - 344px);
   }
   ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__detail {
-    overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+    /* Scroll longer offers by whole lines. A flex remainder used to cut
+       the descenders off the line just above the first reply. */
+    flex:none; max-height:4lh; overflow-y:auto; overscroll-behavior:contain;
+    scrollbar-width:thin; scrollbar-color:var(--visor-ice) transparent;
   }
   ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__choices { margin-top:8px; }
   /* In Swarm the purse starts at 34px and keeps two rows even at reveal. */
