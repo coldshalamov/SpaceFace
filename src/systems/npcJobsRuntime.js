@@ -1303,6 +1303,7 @@ export const npcJobsRuntime = {
         get: (jobId) => this._byId()[jobId] || null,
         byEntity: (entityId) => this._entryForEntity(entityId),
         release: (jobId) => this.release(jobId),
+        releaseJobOwnedPersistence,
         summary: (jobId) => { const e = this._byId()[jobId]; return e ? summarizeJob(e.job) : null; },
         list: () => Object.values(this._byId()),
         count: () => Object.keys(this._byId()).length,

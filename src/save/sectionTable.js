@@ -79,7 +79,7 @@ export function registerBaseSaveSections({ clonePlain }) {
   def('choir', 'serialize:choir', (save, state) => save._callSerialize('choirResonance') || {});
   def('concord', 'serialize:concord', (save, state) => save._callSerialize('faction_concord') || {});
   def('fulfillment', 'serialize:fulfillment', (save, state) => save._callSerialize('fulfillmentRoutes') || {});
-  // Material heat must persist resource records before the world snapshot is copied.
+  // Reaction queues live here. Partial rock heat rides the world resource snapshot.
   def('environmentMaterials', 'serialize:environmentMaterials', (save, state) => save._callSerialize('environmentMaterials') || { reactions: [], blasts: [] });
   def('reactiveMatter', null, (save, state) => save._callSerialize('reactiveMatter'));
   def('spectrum', null, (save, state) => save._callSerialize('spectrum'));
@@ -90,9 +90,9 @@ export function registerBaseSaveSections({ clonePlain }) {
   // Industrial-disaster crisis state must land before world/entities/native physics —
   // a save between impulse submission and solve has to preserve that impulse.
   def('industrialDisasters', null, (save, state) => captureIndustrialDisasters({ state, registry: save.registry }));
-  def('world', null, (save, state) => save._callSerialize('world') || {});
-  def('entities', null, (save, state) => save._serializeEntities());
-  def('combat', null, (save, state) => serializeCombatState(state));
+  def('world', null, (save, state, links) => save._callSerialize('world', links) || {});
+  def('entities', null, (save, state, links) => save._serializeEntities(links));
+  def('combat', null, (save, state, links) => serializeCombatState(state, links?.carriers));
   // Rig Workshop: this same slot immediately after the combat slot in both capture
   // lanes (feature integration.js) — persistent machine identity rides the envelope.
   def('rigWorkshop', null, (save) => rigWorkshopSavePlanEntry(save.registry)[1]());
@@ -130,7 +130,11 @@ export function registerBaseSaveSections({ clonePlain }) {
   // LINE-03 rows 498–501: tonnage/class/stamp bag — owner-serialized, old saves
   // normalize to a fresh bag (additive, no envelope bump).
   def('lineProgression', 'serialize:lineProgression', (save, state) => save._callSerialize('lineProgression') || {});
-  def('npcJobs', 'serialize:npcJobs', (save) => save._callSerialize('npcJobsRuntime') || {}); // PQ-014 live NPC job bag (v12)
+  def('npcJobs', 'serialize:npcJobs', (save, state, links) => {
+    const jobs = save._callSerialize('npcJobsRuntime') || {};
+    if (links && jobs.byId) for (const id of links.refusedJobs) delete jobs.byId[id];
+    return jobs;
+  });
   def('traffic', 'serialize:traffic', (save, state) => save._callSerialize('traffic') || {});
   def('claims', 'serialize:claims', (save, state) => save._callSerialize('claims') || clonePlain(state.claims || { bodies: [] }));
   // GOLD-CREW/GOLD-LONG-BERTH (v20): keep the incremental capture plan aligned
@@ -206,7 +210,7 @@ export function registerBaseSaveSections({ clonePlain }) {
   // nothing — the bag starts fresh exactly as it does today.
   def('worldNews', 'serialize:worldNews', (save, state) => save._serializeWorldNews());
   def('flight', 'serialize:flight', (save, state) => save._serializeFlight());
-  def('nav', 'serialize:nav', (save, state) => save._serializeNav());
+  def('nav', 'serialize:nav', (save, state, links) => save._serializeNav(links));
   def('settings', 'serialize:settings', (save, state) => save._serializeSettings());
   // J4 screen state memory (build map §11.12). UI-only: state.ui is NOT in
   // core/simSnapshot.js's allow-list, so this cannot drift the 47a replay hashes.

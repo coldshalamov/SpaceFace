@@ -647,10 +647,7 @@ export const environmentMaterials = {
     }
   },
   serialize() {
-    // Recipe-spawned rocks are not persistent entities: record their partial heat too.
-    for (const body of [...this.state.entityList, ...(this.state.world?.asteroidField?.rocks || [])]) {
-      if (body.type === 'asteroid' && body.data?.materialCondition && (body.data.materialCondition.heat > 0 || body.data.materialCondition.reacted)) this._persist(body);
-    }
+    // The world snapshots partial heat into its own detached resource ledger.
     return { reactions: copy(this.state.materialReactions || []), blasts: copy(this.state.materialBlasts || []) };
   },
   deserialize(data, entityIdRemap = null) {

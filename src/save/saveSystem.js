@@ -1607,11 +1607,12 @@ export const save = {
    */
   _saveCapturePlan() {
     const state = this.state;
+    const links = worldCaptureLinks();
     return saveSectionTable('slot', this).map((section) => {
       const nested = nestedSaveSections(section.key, this);
-      if (!nested.length) return [section.key, () => captureSaveSection(section, this, state)];
+      if (!nested.length) return [section.key, () => captureSaveSection(section, this, state, links)];
       return [section.key, () => {
-        const value = captureSaveSection(section, this, state);
+        const value = captureSaveSection(section, this, state, links);
         for (const child of nested) foldNestedSection(this, state, value, child);
         return value;
       }];
@@ -1651,11 +1652,12 @@ export const save = {
   *_serializeDataSteps() {
     const state = this.state;
     const data = {};
+    const links = worldCaptureLinks();
     // One loop over the section table. Each section yields its own phase label(s) once captured;
     // sections with no label ride in the same turn as the one before (the physical capture must
     // stay in one turn: it shares live entity references, attachment ids and solver handles).
     for (const section of saveSectionTable('slot', this)) {
-      data[section.key] = captureSaveSection(section, this, state);
+      data[section.key] = captureSaveSection(section, this, state, links);
       if (section.phase) {
         if (typeof section.phase === 'string') yield section.phase;
         else yield* section.phase;
@@ -1969,8 +1971,8 @@ export const save = {
     }
   },
 
-  _serializeNav() {
-    return sanitizeNavState(navWithStableEntityIdentity(this.state));
+  _serializeNav(links) {
+    return sanitizeNavState(navWithStableEntityIdentity(this.state, links));
   },
 
   _serializeBoundedMemory(key) {
@@ -2078,7 +2080,7 @@ export const save = {
   // stations/asteroids/NPCs still regenerate; the entity rows below carry only actors play has
   // made durable (world records, job/mission bindings, touched resources, engaged hostiles) plus
   // the few finite physical bodies called out inline. Positions as {x,z}, no mesh.
-  _serializeEntities() {
+  _serializeEntities(links) {
     this._ceresEntityReferenceRestore?.resume();
     const state = this.state;
     const out = [];
@@ -2086,7 +2088,8 @@ export const save = {
     const stuntBodies = pendingStuntBodyIds(state);
     const ceresHostileOwners = ceresWorkfleetHostileAttachmentOwners(state);
     for(const id of pendingProjectileBodyIds(state))stuntBodies.add(id);
-    for (const e of state.entityList) {
+    for (const live of state.entityList) {
+      const e = links?.carriers.get(live.id) || live;
       const isPlayer = e.id === state.playerId;
       // A defeated wreck must still serialize. Skipping it writes player:null and poisons the slot.
       if (!isPlayer && !e.alive && !stuntBodies.has(e.id)) continue;
@@ -10689,8 +10692,26 @@ export function assertSaveCaptureDetached(state, data) {
   }
 }
 
-function captureSaveSection(section, save, state) {
-  try { return section.capture(save, state); }
+// Only bodies whose durable binding changes need a save-local view. Share it
+// between the entity, combat and navigation readers, including across paced yields.
+function worldCaptureLinks() {
+  const carriers = new Map();
+  return {
+    carriers, refusedJobs: new Set(),
+    carrier(entity) {
+      let copy = carriers.get(entity.id);
+      if (!copy) {
+        // The activity stamp is non-enumerable and plainEntity saves it explicitly.
+        copy = { ...entity, activity: entity.activity, data: { ...entity.data } };
+        carriers.set(entity.id, copy);
+      }
+      return copy;
+    },
+  };
+}
+
+function captureSaveSection(section, save, state, links) {
+  try { return section.capture(save, state, links); }
   catch (cause) {
     if (cause?.failedSections?.length) throw cause;
     const error = new Error('Save section capture failed', { cause });
@@ -10954,7 +10975,7 @@ function persistentNavEntityId(value) {
   return id && !/^\d+$/.test(id) ? id : null;
 }
 
-function navWithStableEntityIdentity(state) {
+function navWithStableEntityIdentity(state, links) {
   const nav = clonePlain(state?.nav || {});
   // Distress scenes are transient and their live coordinator is not saved. Retain
   // the destination they borrowed without changing the pilot's current live mark.
@@ -10982,6 +11003,7 @@ function navWithStableEntityIdentity(state) {
     if (!runtimeId) continue;
     let entity = state?.entities?.get?.(target.targetEntityId) || null;
     if (!entity && /^\d+$/.test(runtimeId)) entity = state?.entities?.get?.(Number(runtimeId)) || null;
+    if (entity) entity = links?.carriers.get(entity.id) || entity;
     const worldRecordId = navString(entity?.data?.worldRecordId);
     if (worldRecordId) target.targetWorldRecordId = worldRecordId;
   }

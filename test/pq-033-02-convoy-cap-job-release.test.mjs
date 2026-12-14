@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
+import { save } from '../src/save/saveSystem.js';
 import { world as worldSystem } from '../src/systems/world.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import {
@@ -73,8 +74,9 @@ function assignHauler(helpers, entity) {
   });
 }
 
-test('a convoy hull refused by the alive-convoy cap releases its job and its phantom record id', () => {
-  const { state, helpers, world } = boot();
+test('a cap refusal excludes the hull and job from autosave but only releases them on demotion', () => {
+  const { state, helpers, world, npcJobs } = boot();
+  state.world.currentSectorId = SECTOR;
   const kept = [];
   for (let i = 0; i < MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR; i += 1) {
     const hull = convoyHull(helpers, i);
@@ -82,7 +84,7 @@ test('a convoy hull refused by the alive-convoy cap releases its job and its pha
   }
   for (const { jobId } of kept) assert.ok(jobId, 'a stamped convoy hull gets a durable job');
 
-  world._captureSectorDurableRecords(SECTOR, { reason: 'serialize' });
+  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
   const convoyRecords = recordsForSector(state.world.records, SECTOR)
     .filter((rec) => rec.kind === RECORD_KIND.CONVOY && rec.alive !== false);
   assert.equal(convoyRecords.length, MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR, 'the ledger fills to the cap');
@@ -97,7 +99,24 @@ test('a convoy hull refused by the alive-convoy cap releases its job and its pha
   assert.ok(refusedJobId, 'the refused hull is job-driven before capture');
   assert.equal(state.npcJobs.byId[refusedJobId].entityId, refused.id);
 
-  world._captureSectorDurableRecords(SECTOR, { reason: 'serialize' });
+  const saver = Object.assign(Object.create(save), {
+    state, registry: new Map([['world', world], ['npcJobsRuntime', npcJobs]]),
+  });
+  const plan = new Map(saver._saveCapturePlan());
+  const records = plan.get('world')().records.byId;
+  const entities = plan.get('entities')().persistent;
+  const jobs = plan.get('npcJobs')().byId;
+  assert.ok(records[kept[0].hull.data.worldRecordId]);
+  assert.ok(entities.some(e => e.id === kept[0].hull.id));
+  assert.ok(jobs[kept[0].jobId]);
+  assert.equal(records[refusedRecordId], undefined);
+  assert.ok(!entities.some(e => e.id === refused.id));
+  assert.equal(jobs[refusedJobId], undefined);
+  assert.equal(refused.data.worldRecordId, refusedRecordId);
+  assert.equal(refused.data.jobId, refusedJobId);
+  assert.equal(state.npcJobs.byId[refusedJobId].entityId, refused.id);
+
+  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
 
   assert.equal(state.world.records.byId[refusedRecordId], undefined,
     'the cap refuses the over-cap convoy record');
@@ -114,18 +133,18 @@ test('an over-cap refusal does not disturb an already-persisted convoy identity'
   const { state, helpers, world } = boot();
   const first = convoyHull(helpers, 0);
   const jobId = assignHauler(helpers, first);
-  world._captureSectorDurableRecords(SECTOR, { reason: 'serialize' });
+  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
   assert.ok(state.world.records.byId[first.data.worldRecordId], 'the first convoy persists');
 
   for (let i = 1; i < MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR; i += 1) {
     const hull = convoyHull(helpers, i);
     assignHauler(helpers, hull);
   }
-  world._captureSectorDurableRecords(SECTOR, { reason: 'serialize' });
+  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
 
   const extra = convoyHull(helpers, MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR);
   assignHauler(helpers, extra);
-  world._captureSectorDurableRecords(SECTOR, { reason: 'serialize' });
+  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
 
   assert.ok(state.world.records.byId[first.data.worldRecordId], 'an existing identity always refreshes');
   assert.equal(state.npcJobs.byId[jobId]?.entityId, first.id, 'the persisted hull keeps its live job link');

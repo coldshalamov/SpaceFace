@@ -314,8 +314,23 @@ export function* normalizeResourceBodyBagChunked(input, opts = {}) {
   return bag;
 }
 
-export function serializeResourceBodyBag(bag, opts = {}) {
+export function hasResourceBodyHeat(condition) {
+  return condition?.heat > 0 || condition?.reacted === true;
+}
+
+export function serializeResourceBodyBag(bag, opts = {}, state = null) {
   const normalized = normalizeResourceBodyBag(bag, opts);
+  // Heat can be the only change to a recipe rock. Observe it in the save copy,
+  // without commissioning a live mining record or linking the entity to one.
+  if (state) {
+    for (const bodies of [state.entityList, state.world?.asteroidField?.rocks]) {
+      for (const body of bodies || []) {
+        if (body?.type !== 'asteroid' || !hasResourceBodyHeat(body.data?.materialCondition)) continue;
+        const captured = captureFieldResourceBody(state, body, normalized);
+        if (captured) upsertResourceBody(normalized, captured, opts);
+      }
+    }
+  }
   const byId = {};
   for (const id of Object.keys(normalized.byId).sort()) byId[id] = normalized.byId[id];
   const serialized = {
@@ -362,6 +377,16 @@ function resourceRetentionOptions(bag, opts) {
 
 export function resourceBodyHasActiveBooking(bag, record, opts = {}) {
   return resourceRetentionOptions(bag, opts).activeResourceBodyIds?.has(record.recordId) === true;
+}
+
+export function captureFieldResourceBody(state, entity, bag) {
+  const d = entity.data || {};
+  return captureResourceBodyRecord(entity, {
+    sectorId: entity.homeSectorId || d.homeSectorId || d.sectorId || state.world?.currentSectorId,
+    slotId: d.activityObjectSlotId || d.asteroidSlotId || d.slotId,
+    simTime: Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0),
+    resourceBag: bag,
+  });
 }
 
 export function captureResourceBodyRecord(entity, opts = {}) {
@@ -841,6 +866,16 @@ export function findResourceBodyForEntity(bag, entity) {
   return hit ? bag.byId[hit.id] || null : null;
 }
 
+export function applyResourceBodyMaterial(entity, record) {
+  const d = entity.data;
+  if (record.material) d.material = record.material;
+  if (record.materialCondition) {
+    d.materialCondition = clonePlain(record.materialCondition);
+    d.heat = Number(d.materialCondition.heat) || 0;
+    entity.heat = d.heat;
+  }
+}
+
 export function applyResourceBodyToEntity(entity, record) {
   if (!entity || !record) return entity;
   const d = entity.data || (entity.data = {});
@@ -863,8 +898,7 @@ export function applyResourceBodyToEntity(entity, record) {
   if (Number.isFinite(record.yieldMaxU)) d.yieldMaxU = record.yieldMaxU;
   if (Number.isFinite(record.pctEjected)) d.pctEjected = record.pctEjected;
   if (Number.isFinite(record._oreCarry)) d._oreCarry = record._oreCarry;
-  if (record.material) d.material = record.material;
-  if (record.materialCondition) { d.materialCondition = clonePlain(record.materialCondition); d.heat = Number(d.materialCondition.heat) || 0; entity.heat = d.heat; }
+  applyResourceBodyMaterial(entity, record);
   if (record.seamState != null) d.seams = clonePlain(record.seamState);
   if (record.fractureState != null) d.fractureState = clonePlain(record.fractureState);
   if (Number.isFinite(record.fragmentsRemaining)) d.fragmentsRemaining = record.fragmentsRemaining;

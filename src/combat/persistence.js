@@ -63,9 +63,9 @@ export function restoreCinderTowAttachment(state, payload, aftermath, entityIdRe
   return target;
 }
 
-export function serializeCombatState(state) {
+export function serializeCombatState(state, savedCarriers) {
   const combat = state && state.combat;
-  const refs = buildEntityRefs(state);
+  const refs = buildEntityRefs(state, savedCarriers);
   const attachments = serializeAttachments(combat, buildAttachmentRefs(state, refs), state);
   const pending = pendingCeresAttachments.get(combat);
   for (const [id, entry] of pending || []) {
@@ -182,10 +182,11 @@ function worldJobCombatRef(state, entity) {
   return resolveWorldJobCombatRef(state, ref) === entity.id ? ref : null;
 }
 
-function buildEntityRefs(state) {
+function buildEntityRefs(state, savedCarriers) {
   const refs = new Map(), incomingOwners=ceresWorkfleetHostileAttachmentOwners(state), stuntBodies=pendingStuntBodyIds(state);
   const list = state && (state.entityList || (state.entities && [...state.entities.values()])) || [];
-  for (const entity of list) {
+  for (const live of list) {
+    const entity = savedCarriers?.get(live?.id) || live;
     if (!entity || !entity.alive || entity.id == null) continue;
     let ref = null;
     if (entity.id === state.playerId) ref = { kind: 'player' };
