@@ -670,6 +670,20 @@ export const EVENT_LIGHT_TRANSIENT_RESERVE = 2;
 // can out-prioritize the hit that is landing on the player. Explosions and shield breaks (0.9+)
 // still outrank it, so the event hierarchy stays honest.
 export const PLAYER_FACING_CONTACT_PRIORITY_FLOOR = 0.78;
+
+/**
+ * The WANTED search boundary is a painted line on the flight plane, not a wall:
+ * its drawn half-width is a WORLD constant, so a 3,700 wu heat radius and a
+ * 1,200 wu one read as the same line. As a share of the radius (the old 0.0075
+ * band) it drew 18-55 wu thick — an opaque red bar across the whole horizon.
+ */
+export const WANTED_RING_LINE_HALF_WU = 2.2;
+/** Normalized half-width for the ring shader on a ring of `radiusWu`. */
+export function wantedRingRimHalfWidth(radiusWu) {
+  const r = Number.isFinite(radiusWu) && radiusWu > 0 ? radiusWu : 1;
+  return WANTED_RING_LINE_HALF_WU / r;
+}
+
 export { WEAPON_LIGHT_POOL_SIZE };
 const PLAYER_PLUME_EVENT_LIGHT_KEY = 'player-plume';
 const PLAYER_PLUME_EVENT_LIGHT_PRIORITY = 0.72;
@@ -7481,6 +7495,11 @@ export const vfx = {
       // scanning sweep and an fwidth rim ride on top of it. The band geometry is
       // coverage only — the shader's rim sits inside it, filter-width widened so
       // no tessellation edge can silhouette at any mesh scale.
+      //
+      // The rim's width is a WORLD constant (WANTED_RING_LINE_HALF_WU), never a
+      // share of the radius: the heat radius runs 1,200-3,700 wu, and a
+      // radius-share rim grew to 18-55 wu — a screen-spanning, opaque red wall
+      // across the horizon instead of the painted boundary line the ring is for.
       const geo = new THREE.RingGeometry(0.98, 1.005, 64);
       geo.rotateX(-Math.PI / 2);
       const mat = new THREE.ShaderMaterial({
@@ -7488,6 +7507,7 @@ export const vfx = {
           uCol: { value: new THREE.Color(0xff5c5c) },
           uOp: { value: 0 },
           uTime: { value: 0 },
+          uRim: { value: wantedRingRimHalfWidth(1) },
         },
         vertexShader: `
           varying vec2 vP;
@@ -7495,20 +7515,21 @@ export const vfx = {
         `,
         fragmentShader: `
           uniform vec3 uCol; uniform float uOp; uniform float uTime;
+          uniform float uRim;
           varying vec2 vP;
           void main() {
             float r = length(vP);
             vec2 n = vP / max(r, 1e-6);
-            // Rim width rides a pixel-multiple of the radius derivative — the
-            // mesh scale carries the world radius, so the hairline keeps one
-            // readable weight from a skirmish ring to a siege-wide one. The
-            // width clamps to the coverage margin (band 0.98-1.005, rim center
-            // 0.9925): fwidth grows as the ring shrinks on screen, and past the
-            // margin the geometry edge would become the visible cutoff — below
-            // the clamp the rim hardens to the weight the old unfiltered
-            // geometry already showed at that size.
-            float px = min(fwidth(r) * 0.75 + 1e-7, 0.005);
-            float rim = 1.0 - smoothstep(0.0075 - px, 0.0075 + px, abs(r - 0.9925));
+            // Rim half-width in normalized radius units. The caller divides the
+            // world half-width by the live search radius, so the drawn line keeps
+            // its world weight from a 1,200 wu skirmish ring to a 3,700 wu one.
+            // px rides fwidth so the line still resolves when it shrinks on
+            // screen, but never past the coverage margin (band 0.98-1.005, rim
+            // center 0.9925) — past the margin the geometry edge would become the
+            // visible cutoff.
+            float halfW = clamp(uRim, 0.00012, 0.0055);
+            float px = min(fwidth(r) * 0.75 + 1e-7, halfW * 0.8);
+            float rim = 1.0 - smoothstep(halfW - px, halfW + px, abs(r - 0.9925));
             // One brighter sweep: a soft angular window riding a rotating
             // direction (dot against the unit dir — no per-fragment atan).
             vec2 d = vec2(cos(uTime * 1.35), sin(uTime * 1.35));
@@ -7536,6 +7557,8 @@ export const vfx = {
     const local = this._toLocalXZ(volume.x, volume.z, this._spawnLocalXZ);
     mesh.position.set(local.x, 0.6, local.z);
     mesh.scale.set(volume.radius, 1, volume.radius);
+    // The line's world weight is fixed; its normalized share shrinks as the zone grows.
+    mesh.material.uniforms.uRim.value = wantedRingRimHalfWidth(volume.radius);
     // A ShaderMaterial ignores material.opacity — the volume alpha rides uOp.
     // The sweep clock uses the established sim-time pattern, written before the
     // ring re-shows so a reappearance never draws on a stale phase (the quartet
