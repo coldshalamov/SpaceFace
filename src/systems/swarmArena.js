@@ -74,7 +74,9 @@ import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import { planFoundryRockStockpiles } from '../data/foundryArenaPlan.js';
 import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
 import { mulberry32 } from '../core/rng.js';
-import { clearanceFootprint, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
+import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
+import { primitiveBlocksSegment } from '../combat/lineOfSight.js';
+import { clearanceFootprint, findSwarmLocalSeat, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
 import { markFieldRockAtRest } from './spawnClearance.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { planSpaceDebris, spaceDebrisCap, spaceDebrisPocketAt } from '../data/swarmSpaceLevels.js';
@@ -710,6 +712,64 @@ function spaceDebrisMaterial(material, ballast) {
   return material === 'ice' ? 'cryo' : material || 'rock';
 }
 
+// Stock belongs to the room. A usable throw also needs a straight line to the pilot.
+// Cache the fixed footprints once per installed room, in the same world frame as its stock.
+const roomBlockers = new WeakMap();
+function clearRopePath(room, from, to) {
+  let blockers = roomBlockers.get(room);
+  // A breached Foundry panel leaves the solids list immediately.
+  if (blockers?.length !== room.solids.length) {
+    blockers = room.solids.map(solid => {
+      const { x, z } = solid.pos;
+      if (solid.kind === 'setpiece') return { kind: 'circle', x, z, r: solid.radius };
+      if (solid.normal) return { kind: 'obb', x, z, hx: solid.halfWidth, hz: solid.halfDepth,
+        rot: Math.atan2(-solid.normal.x, solid.normal.z) };
+      return { kind: 'obb', x, z, hx: solid.halfX, hz: solid.halfZ, rot: 0 };
+    });
+    roomBlockers.set(room, blockers);
+  }
+  return !blockers.some(shape => primitiveBlocksSegment(from, to, shape));
+}
+
+// A zero-g pocket is a parking place. A loose rock in play can also cross the circulating
+// part of the room. Keep the whole disc inside the rim, out of the throat and off gate runways.
+function spaceFightSpot(room, pos, radius) {
+  const pad = radius + 24;
+  const x = pos.x - room.at.x, z = pos.z - room.at.z;
+  if (Math.hypot(x / (room.halfX - pad), z / (room.halfZ - pad)) > 1) return false;
+  if (room.vortex && Math.hypot(pos.x - room.vortex.x, pos.z - room.vortex.z)
+      <= room.ambient.core.innerThroat.radius + pad) return false;
+  return !room.gates.some(({ pos: gate, dir, runwayWu }) => {
+    const dx = pos.x - gate.x, dz = pos.z - gate.z;
+    return dx * dir.x + dz * dir.z < runwayWu + pad && Math.abs(dx * dir.z - dz * dir.x) < 60 + pad;
+  });
+}
+
+function fightRockSeat(state, room, pilot, radius, roundStart) {
+  const pads = swarmFloorKeepClear(state.run.arenaId);
+  const space = room.isSpaceLevel;
+  const keepClear = SWARM_DEBRIS_SAFE_RADIUS + (roundStart ? 0 : radius);
+  const options = {
+    reach: SWARM_DEBRIS_OUTER, clearance: 24, skipHallPieces: !space, useSpaceLevelBoxes: space,
+    inside(pos) {
+      if (Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < keepClear) return false;
+      if (space ? !spaceFightSpot(room, pos, radius) : !foundryHallFieldSpot(room, pos.x, pos.z, radius)) return false;
+      if (pads.some(pad => Math.hypot(pos.x - room.at.x - pad.x, pos.z - room.at.z - pad.z) < pad.radius + radius)) return false;
+      return clearRopePath(room, pilot, pos);
+    },
+  };
+  // At the bell, favor the wide axis of the chase view so the pilot sees the throw.
+  // During pursuit, keep the entire collider out of the pilot's safety circle.
+  if (roundStart) {
+    const inward = pilot.x > room.at.x ? -1 : 1;
+    for (const side of [inward, -inward]) {
+      const pos = { x: pilot.x + side * keepClear, z: pilot.z };
+      if (options.inside(pos) && swarmPlacementIsClear(state, pos, radius, options)) return pos;
+    }
+  }
+  return findSwarmLocalSeat(state, pilot, radius, options);
+}
+
 function playerAnchor(state) {
   const player = state && state.entities && state.playerId != null
     && typeof state.entities.get === 'function'
@@ -1055,6 +1115,7 @@ export const swarmArena = {
       && Math.hypot(anchor.x - this._lastTerrainAnchor.x,
         anchor.z - this._lastTerrainAnchor.z) < 260) return;
     this._topUp(run, run.wave);
+    this._supplyFight(run, run.wave);
   },
 
   _lagrangeSlingshotTick(state) {
@@ -1179,6 +1240,7 @@ export const swarmArena = {
     if (wave <= 1) this._installOpeningPocket(run);
     // Rounds 3 and 4: the one object their verb needs (swarmCourseTwists reads `lessonObject`).
     if (wave === 3 || wave === 4) this._installLessonObjects(run, wave);
+    this._supplyFight(run, wave, { roundStart: true });
     const massGap = payload && payload.plan && payload.plan.swarm && payload.plan.swarm.massGap;
     if (massGap) this._installMassGapWall(massGap, wave);
     // The lesson well plants last: it is the piece built to walk to a quiet bearing, and it
@@ -1342,6 +1404,7 @@ export const swarmArena = {
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const rng = mulberry32(debrisStreamSeed(Number.isInteger(run.seed) ? run.seed : 1, 1000 + wave));
     for (const spot of spots) {
+      if (!answer && this._ids.length >= SWARM_DEBRIS_MAX) break;
       const id = this._spawnDebrisRock(spot.x, spot.z, spot.radius, rng, now,
         { material: spot.material, lessonObject: spot.lessonObject });
       if (id == null || id === false) continue;
@@ -1684,6 +1747,65 @@ export const swarmArena = {
     budget.setMax(prior);
   },
 
+  // Give a fight that has left the piles one class-I throw. Use the same live census
+  // after planning and during pursuit, including when the room has no vacant slots.
+  _supplyFight(run, wave, { roundStart = false } = {}) {
+    const state = this.state;
+    const room = activeFoundryHall(state) || activeSwarmSpaceLevel(state);
+    if (!room || !this.helpers?.spawnEntity) return;
+    const pilot = state.entities.get(state.playerId)?.pos;
+    if (!pilot) return;
+    const reach = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard').maxLength;
+    // Zero-g stock belongs to the pockets, including vacancies reserved for a full
+    // launch batch. Only the hall has unassigned slots for fresh pebbles.
+    const reuse = room.isSpaceLevel || this._ids.length >= SWARM_DEBRIS_MAX;
+    let spare = null;
+    let sparePocket = null;
+    let farthest = 0;
+    for (const id of this._ids) {
+      const rock = state.entities.get(id);
+      if (!rock?.pos || rock.alive === false || rock.collides === false
+        || !(rock.physicsBody?.mass > 0 && rock.physicsBody.mass <= 20)) continue;
+      const distance = Math.hypot(rock.pos.x - pilot.x, rock.pos.z - pilot.z);
+      if (distance <= reach && clearRopePath(room, pilot, rock.pos)) return;
+      if (!reuse || distance <= SWARM_VIEW_KEEP_RADIUS || rock.carry || rock.data.craneHeld || rock.data.lessonObject
+        || playerLineOwnsWreck(state, rock) || Math.hypot(rock.vel?.x ?? 0, rock.vel?.z ?? 0) >= SWARM_SETTLE_SPEED
+        || readRecentImpulseProvenance(rock, state.tick, THROW_CARRY_PROVENANCE_TICKS)?.actorId === state.playerId) continue;
+      const pocket = room.isSpaceLevel && spaceDebrisPocketAt(room, rock.pos.x, rock.pos.z, clearanceFootprint(rock));
+      // Prefer an aisle or cove over the fixed launch stock.
+      const launch = !!pocket?.spots || rock.data.stockpileId === 'gate_court';
+      const spareLaunch = !!sparePocket?.spots || spare?.data.stockpileId === 'gate_court';
+      if (spare && (launch !== spareLaunch ? launch : distance <= farthest)) continue;
+      spare = rock;
+      sparePocket = pocket;
+      farthest = distance;
+    }
+
+    if (reuse && !spare) return;
+    const size = 12;
+    const radius = reuse ? clearanceFootprint(spare) : asteroidColliderRadius('ast_metallic', size);
+    const seat = fightRockSeat(state, room, pilot, radius, roundStart);
+    if (!seat) return;
+    if (reuse) {
+      // Retain the same entity, wear and stockpile membership. The physics owner
+      // consumes noInterp on its next sync, so the old pose cannot snap back.
+      if (sparePocket && !sparePocket.spots) spare.data.stockpileId = sparePocket.id;
+      spare.pos.x = seat.x;
+      spare.pos.z = seat.z;
+      if (spare.prevPos) {
+        spare.prevPos.x = seat.x;
+        spare.prevPos.z = seat.z;
+      }
+      (spare.flags ??= {}).noInterp = true;
+      return;
+    }
+    const rng = mulberry32(debrisStreamSeed(run.seed, wave));
+    const id = this._spawnDebrisRock(seat.x, seat.z, size, rng, state.simTime, { material: 'rock' });
+    if (id == null) return;
+    this._ids.push(id);
+    this._emit('swarmArena:debris', { wave, added: 1, total: this._ids.length, layoutId: 'fight' });
+  },
+
   _topUpHallStockpiles(run, wave, hall, opts = null) {
     const state = this.state;
     if (!state || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
@@ -1828,6 +1950,11 @@ export const swarmArena = {
             && (pocket.spots || isThemedArenaRock(entity, run && run.arenaId)
               || environmentMaterialOf(entity) === spaceDebrisMaterial(pocket.material, ballast))) {
             occupiedPockets.set(pocket.id, (occupiedPockets.get(pocket.id) ?? 0) + 1);
+          } else if (entity.data.stockpileId) {
+            // A cove pebble out in the fight still spends its cove slot. Replacing it
+            // would consume one of the fixed launch pocket's reserved seats.
+            const id = entity.data.stockpileId;
+            occupiedPockets.set(id, (occupiedPockets.get(id) ?? 0) + 1);
           }
         }
         if (Number.isInteger(entity.data.openingTerrainSlot)) {
@@ -1907,6 +2034,17 @@ export const swarmArena = {
         rng,
         layout,
       });
+    // Keep at least one class-I choice in each rolled cove. A run of boulders
+    // would otherwise leave the fixed launch pile as the room's only light mass.
+    if (spaceLevel) {
+      for (const pocket of spaceLevel.debrisPockets) {
+        if (pocket.spots) continue;
+        const batch = spots.filter(spot => spot.pocketId === pocket.id);
+        if (batch.length && batch.every(spot => rockSizeClassForRadius(spot.radius) !== 'pebble')) {
+          batch[0].radius = 12;
+        }
+      }
+    }
     if (openingStage && spots.length < want) this._terrainRetry = true;
     if (!spaceLevel && !openingStage && spots.length < Math.min(want, missingMaterials.length)) {
       // Tight arena lanes can exhaust their placement search. Their missing toys sit on

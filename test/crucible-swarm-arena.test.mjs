@@ -9,10 +9,18 @@ import { createGameState } from '../src/core/gameState.js';
 import { mulberry32 } from '../src/core/rng.js';
 import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
+import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
+import { planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
+import { foundryHallFieldSpot, foundryHallRoute } from '../src/data/foundryHall.js';
+import { spaceDebrisCap, spaceDebrisPocketAt } from '../src/data/swarmSpaceLevels.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { isThrowableRock } from '../src/systems/masslineThrow.js';
 import { runSession } from '../src/systems/runSession.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
+import { clearanceFootprint } from '../src/systems/swarmSafety.js';
+import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 import {
-  SWARM_DEBRIS_FIGHT_RADIUS,
   SWARM_DEBRIS_KEEP_RADIUS,
   SWARM_DEBRIS_MAX,
   SWARM_DEBRIS_SAFE_RADIUS,
@@ -29,20 +37,10 @@ import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../src/runtime/a
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_MAW_OFFCUT_TAG } from '../src/data/swarmMawOffcut.js';
-import { swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
-import {
-  OPENING_THROWABLE_SEPARATION_WU,
-  swarmArenaDebrisLayout,
-  swarmArenaTierForRun,
-} from '../src/data/swarmArenaLadder.js';
-
-// Waves 1–3 use the pebble tier's band and the authored Foundry court's slot counts.
-// The opening pocket adds up to five throwables with its own separation law.
-const TIER1 = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
-const WAVE1_GAP_MIN = Math.min(TIER1.separation, OPENING_THROWABLE_SEPARATION_WU) - 1;
 
 const SEED = 4242;
 const ARENA = 'helios_core';
+const REACH = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard').maxLength;
 
 function boot({ ruleset = SWARM_RULESET, playerAt = { x: 0, z: 0 }, arenaId = ARENA } = {}) {
   const state = createGameState(SEED);
@@ -75,12 +73,33 @@ function planFor(wave, arenaId = ARENA) {
   return planWave({ seed: SEED, arenaId, wave, ruleset: SWARM_RULESET });
 }
 
-function openingStage(wave) {
-  return swarmOpeningTerrainStage({ arenaId: ARENA, wave, lineTier: 0 });
+// survivalArena fixes the room and installs its physical walls before swarmArena stocks it.
+function openRoom(t, arenaId = ARENA) {
+  const sim = createSimulation({ seed: SEED, systems: [survivalArena, swarmArena] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: SEED });
+  Object.assign(state.run, { arenaId, phase: 'active' });
+  const player = sim.spawn({ type: 'ship', isPlayer: true, radius: 12, pos: { x: 980, z: -410 } });
+  state.playerId = player.id;
+  function plan(wave) {
+    state.run.wave = wave;
+    bus.emit('run:wavePlanned', { wave, plan: planFor(wave, arenaId), tick: state.tick });
+  }
+  plan(1);
+  function refresh() {
+    state.simTime += 3;
+    state.tick += 180;
+    sim.registry.get('swarmArena').update();
+  }
+  return { state, player, plan, refresh, helpers: sim.helpers,
+    room: activeFoundryHall(state) || activeSwarmSpaceLevel(state) };
 }
 
-function openingBankSlots(field) {
-  return field.map((rock) => rock.data.openingTerrainSlot).filter(Number.isInteger).sort((a, b) => a - b);
+function inReach(h) {
+  return rocks(h).filter(rock => isThrowableRock(rock) && rock.physicsBody.mass <= 20
+    && Math.hypot(rock.pos.x - h.player.pos.x, rock.pos.z - h.player.pos.z) <= REACH);
 }
 
 function rocks(h) {
@@ -116,38 +135,86 @@ test('boosting out of an open arena field replenishes bounded cover during the r
   assert.equal(h.spawned.length, stationary, 'remaining in the pocket does not grow terrain');
 });
 
-test('the Foundry field follows the fight but never lands outside the level', async () => {
-  const { activeFoundryHall } = await import('../src/systems/foundryHallRuntime.js');
-  const { foundryHallFieldSpot } = await import('../src/data/foundryHall.js');
-  const h = boot();
-  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
-  const hall = activeFoundryHall(h.state);
+test('the Foundry field follows the fight but never lands outside the level', (t) => {
+  const h = openRoom(t);
+  const hall = h.room;
   assert.ok(hall, 'a Foundry Swarm run builds its level');
   // Fly to a corner of the level: the field re-forms around the fight, on the level's floor only.
   h.player.pos.x = hall.at.x + 2400;
   h.player.pos.z = hall.at.z - 1800;
-  h.bus.emit('run:wavePlanned', { wave: 4, plan: planFor(4) });
-  const near = rocks(h).filter((r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) <= SWARM_DEBRIS_KEEP_RADIUS);
-  assert.ok(near.length > 0, 'the fight has mass where it is');
+  h.plan(4);
+  assert.ok(inReach(h).length > 0, 'the fight has mass within reach of the starting line');
+  assert.ok(rocks(h).length <= SWARM_DEBRIS_MAX);
   for (const rock of rocks(h)) {
-    assert.ok(foundryHallFieldSpot(hall, rock.pos.x, rock.pos.z, 0) || rock.data.despawnAt != null,
-      'no rock was placed behind a wall');
-    assert.ok(Math.abs(rock.pos.x - hall.at.x) <= hall.halfX && Math.abs(rock.pos.z - hall.at.z) <= hall.halfZ,
-      'every rock stands inside the level');
+    assert.ok(foundryHallFieldSpot(hall, rock.pos.x, rock.pos.z, clearanceFootprint(rock)),
+      'the whole collider clears the walls, doors and freight lane');
   }
+});
+
+test('a rock within range across the Foundry partition does not count as accessible', t => {
+  const h = openRoom(t);
+  const { room, player } = h;
+  player.pos.x = room.at.x + 1210;
+  player.pos.z = room.at.z + 300;
+  const blocked = ({ pos }) => foundryHallRoute(room, player.pos.x, player.pos.z, pos.x, pos.z, {});
+  assert.ok(inReach(h).length && inReach(h).every(blocked), 'the east aisle is behind steel');
+  h.refresh();
+  assert.ok(inReach(h).some(rock => !blocked(rock)), 'the pilot can rope a rock on the wing floor');
+});
+
+for (const arenaId of [ARENA, 'cryo_drift', 'lagrange_crucible']) {
+  test(`${arenaId} keeps a throwable in reach during a pursuit, even with full piles`, t => {
+    const h = openRoom(t, arenaId);
+    const { room, player } = h;
+    const cap = room.isSpaceLevel ? spaceDebrisCap(room) : SWARM_DEBRIS_MAX;
+    const opening = rocks(h);
+    assert.ok(inReach(h).length, 'the launch has ammunition');
+    for (const [x, z] of [[-1250, -500], [950, -950], [-800, 1150]]) {
+      player.pos.x = room.at.x + x;
+      player.pos.z = room.at.z + z;
+      h.refresh();
+      const near = inReach(h);
+      assert.ok(near.length, `a light rock is in reach at ${x}, ${z}`);
+      for (const rock of near) {
+        assert.ok(Math.hypot(rock.pos.x - player.pos.x, rock.pos.z - player.pos.z) >= SWARM_DEBRIS_SAFE_RADIUS);
+      }
+      const field = rocks(h);
+      assert.ok(field.length <= cap);
+      assert.ok(opening.every(rock => field.includes(rock)), 'the opening bodies survive');
+      h.refresh();
+      assert.deepEqual(rocks(h).map(r => r.id), field.map(r => r.id), 'holding position adds nothing');
+    }
+  });
+}
+
+test('live throws stay in flight and leave space for the next full launch pile', t => {
+  const h = openRoom(t, 'cryo_drift');
+  const { room, player, state } = h;
+  const launch = room.debrisPockets.find(pocket => pocket.spots);
+  const atLaunch = rock => spaceDebrisPocketAt(room, rock.pos.x, rock.pos.z, clearanceFootprint(rock)) === launch;
+  for (const rock of rocks(h).filter(atLaunch)) h.helpers.removeEntity(rock.id);
+  player.pos.x = launch.x + 600;
+  player.pos.z = launch.z;
+  const throws = rocks(h).map(rock => {
+    recordImpulseProvenance(rock, {
+      actorId: player.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 90,
+    });
+    return { rock, x: rock.pos.x, z: rock.pos.z };
+  });
+  h.refresh();
+  assert.equal(rocks(h).length, throws.length, 'the launch slots are reserved');
+  for (const { rock, x, z } of throws) assert.deepEqual([rock.pos.x, rock.pos.z], [x, z]);
+  player.pos.x++;
+  h.refresh();
+  assert.equal(rocks(h).filter(atLaunch).length, launch.spots.length);
 });
 
 test('a swarm wave installs a real debris field, not three landmarks', () => {
   const h = boot();
   h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
   const field = rocks(h);
-  // "About fourteen": placement is a seeded search in a deliberately crowded band, so it can come
-  // up one short. What must never happen is a silently thin arena. The wave-1 ladder tier adds
-  // its authored opening pocket (up to five pebbles) on top of the seeded field. FOUNDRY-HALL-1:
-  // the round-one gatehouse stands in the band beside the start pocket, so the search there can
-  // come up two short.
-  assert.ok(field.length >= TIER1.target - 2, `field is dense (${field.length})`);
-  assert.ok(field.length <= TIER1.target + 5);
+  assert.ok(field.length >= SWARM_DEBRIS_TARGET, `field is dense (${field.length})`);
+  assert.ok(field.length <= SWARM_DEBRIS_MAX);
   // terrainAnchors caps at three rocks and refuses to add any when two are present. This is the
   // whole reason this system exists, so assert the difference outright.
   assert.ok(field.length > 3, 'more than terrainAnchors would ever give the fight');
@@ -160,46 +227,46 @@ test('a swarm wave installs a real debris field, not three landmarks', () => {
   }
 });
 
-test('nothing spawns on the player, or inside another rock', () => {
-  const h = boot();
-  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
-  // The authored opening pocket is placed in the Foundry court by its own plan, not in the ring;
-  // it is checked by the first-screen test. The band contract applies to ring debris.
-  const field = rocks(h).filter((rock) => !(rock.data && rock.data.openingPocket));
+// e1e436893b3 replaced the pilot's ring and numbered opening banks with four fixed stockpiles.
+test('Foundry stockpiles occupy their room spots, clear of the pilot and one another', (t) => {
+  const h = openRoom(t);
+  const field = rocks(h);
+  const piles = planFoundryRockStockpiles(h.room);
+  for (const pile of piles) {
+    const placed = field.filter(rock => rock.data.stockpileId === pile.id);
+    assert.equal(placed.length, pile.spots.length, pile.id);
+    for (const spot of pile.spots) {
+      assert.ok(placed.some(rock => rock.pos.x === spot.x && rock.pos.z === spot.z), pile.id);
+    }
+  }
   for (const rock of field) {
     const d = Math.hypot(rock.pos.x - h.player.pos.x, rock.pos.z - h.player.pos.z);
-    assert.ok(d >= TIER1.safeRadius, `rock at ${d.toFixed(0)} clears the safe radius`);
-    assert.ok(d <= TIER1.outer + 1, 'and stays inside the band');
-    assert.ok(d >= TIER1.inner - 1);
+    assert.ok(d >= clearanceFootprint(h.player) + clearanceFootprint(rock) + 8);
   }
   for (let i = 0; i < field.length; i++) {
     for (let j = i + 1; j < field.length; j++) {
       const a = field[i];
       const b = field[j];
-      const gap = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) - a.radius - b.radius;
-      assert.ok(gap >= WAVE1_GAP_MIN, `rocks ${i}/${j} keep a gap (${gap.toFixed(0)})`);
+      const gap = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) - clearanceFootprint(a) - clearanceFootprint(b);
+      assert.ok(gap >= 8, `rocks ${i}/${j} keep a gap (${gap.toFixed(0)})`);
     }
   }
 });
 
-test('the opening field extends across waves, keeping surviving rocks and avoiding repeat top-ups', () => {
-  const h = boot();
-  let previous = [];
-  let openerCount = 0;
-  for (const wave of [1, 2, 3]) {
-    const plan = planFor(wave);
-    h.bus.emit('run:wavePlanned', { wave, plan });
+test('the opening field extends across waves, keeping surviving rocks and avoiding repeat top-ups', (t) => {
+  const h = openRoom(t);
+  const stock = () => rocks(h).filter(rock => rock.data.stockpileId);
+  const opening = stock();
+  assert.ok(opening.length >= SWARM_DEBRIS_TARGET);
+  let previous = rocks(h);
+  for (const wave of [2, 3]) {
+    h.plan(wave);
     const field = rocks(h);
-    const { count } = openingStage(wave);
-    assert.deepEqual(openingBankSlots(field), Array.from({ length: count }, (_, slot) => slot));
-    if (wave === 1) openerCount = field.length - count;
-    assert.equal(field.length, count + openerCount, 'only the new bank slots are added');
+    assert.deepEqual(stock().map(rock => rock.id), opening.map(rock => rock.id), 'no pile refills over survivors');
     for (const rock of previous) assert.ok(field.includes(rock), 'surviving terrain keeps its identity');
     assert.ok(field.length <= SWARM_DEBRIS_MAX);
-    if (wave === 3) {
-      h.bus.emit('run:wavePlanned', { wave, plan });
-      assert.deepEqual(rocks(h).map((rock) => rock.id), field.map((rock) => rock.id));
-    }
+    h.plan(wave);
+    assert.deepEqual(rocks(h).map((rock) => rock.id), field.map((rock) => rock.id));
     previous = field;
   }
 });
@@ -208,16 +275,14 @@ test('a destroyed rock is replaced on the next wave', () => {
   const h = boot();
   h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
   const field = rocks(h);
-  // The pocket's openers mean wave 1 stands above the field target, so take out enough that the
-  // loss is real against the target, not merely against the opener surplus.
-  for (let i = 0; i < 8; i++) {
-    field[i].alive = false;
-    h.state.entities.delete(field[i].id);
+  for (const rock of field.filter(r => r.data.stockpileId === 'west_aisle')) {
+    rock.alive = false;
+    h.state.entities.delete(rock.id);
   }
   const thinned = rocks(h).length;
   h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
   assert.ok(rocks(h).length > thinned, 'the field came back toward strength');
-  assert.ok(rocks(h).length >= TIER1.target - 1);
+  assert.equal(rocks(h).length, field.length);
 });
 
 
@@ -226,7 +291,7 @@ test('a destroyed rock is replaced on the next wave', () => {
 // behind, cancel the release on return) belong to open-space arenas now; the Foundry's hall keeps
 // its court where it was built (test above), so these are proved on an open arena.
 test('an open arena field follows the fight and releases what it left behind', () => {
-  const arenaId = 'lagrange_crucible';
+  const arenaId = 'ceres_belt';
   const h = boot({ arenaId });
   h.state.simTime = 100;
   h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1, arenaId) });
