@@ -407,7 +407,7 @@ export function createPackageDetachManifest(loaded, options = {}) {
         // {name, record} — record is the version-bearing object three's WebGLAttributes keys on:
         // the shared InterleavedBuffer for interleaved attrs, the BufferAttribute otherwise.
         released: [],
-        releasedRecords: [], // {record, version} once per buffer, for draw-time checks
+        releasedRecords: [], // one upload watch per native buffer, including interleaved aliases
         uploadedOn: new WeakMap(), // renderer -> true: this context holds live post-detach buffers
         recordsDied: false,
         fingerprint: null,
@@ -887,6 +887,17 @@ function geometryManifestEntry(geometry) {
   return (entry && entry.geometry === geometry) ? { manifest, entry } : null;
 }
 
+// Three registers disposal per geometry, even when several instanced views
+// borrow the same vertex buffers. A view can be the only one a context drew.
+export function registerPackageGeometryView(source, mesh) {
+  const found = geometryManifestEntry(source);
+  if (!found) return;
+  const views = found.entry.views ??= new Set();
+  const view = mesh.geometry;
+  views.add(view);
+  mesh.addEventListener('dispose', () => views.delete(view));
+}
+
 // A stepped CPU composition may yield after reading a GPU-resident source. Keep the exact
 // source records alive until its final clone is made; callers refill retired bytes through
 // rehydrateDetachedGeometries while this lease prevents another upload from retiring them.
@@ -1028,15 +1039,37 @@ export function dropGeometryGpuResidencyLedger(renderer) {
   return dropped;
 }
 
+// A cold context or a draw after dispose can create a zero-byte GL allocation
+// while the CPU mirror is gone. Three keys that allocation by the native
+// attribute, so restoring its array alone would resize an uploaded buffer.
+const releasedBuffers = new WeakMap();
+
+function onReleasedBufferUpload() {
+  const row = releasedBuffers.get(this);
+  if (!this.array.byteLength && !row.emptyUpload) {
+    row.emptyUpload = true;
+    bumpPackageDetachSerial();
+  }
+  row.onUpload.call(this);
+}
+
+function watchReleasedBuffer(record) {
+  let row = releasedBuffers.get(record);
+  if (!row) {
+    row = { record, version: record.version, onUpload: record.onUploadCallback, emptyUpload: false };
+    releasedBuffers.set(record, row);
+    record.onUpload(onReleasedBufferUpload);
+  }
+  return row;
+}
+
 /**
  * Release a marked geometry's non-kept CPU arrays (keep position, hull shading coordinates,
  * and index by record identity). Call only after the geometry is provably GPU-resident —
  * the residency pass invokes it right after stamping `spacefaceGpuResident`, and stamped-skip
  * paths retry it for geometries sealed by earlier passes.
  *
- * Released records get `new (ctor)(0)` — an empty same-constructor array, never null
- * (openingSubmissionPlan's `array || data.array` fingerprint reads truthiness; an un-gated
- * upload then hits three's resize-throw, which is the detector, matching the texture doctrine).
+ * Keep an empty same-constructor array for layout readers until the immutable donor returns.
  */
 export function detachPackageGeometry(geometry, renderer) {
   const found = geometryManifestEntry(geometry);
@@ -1061,7 +1094,7 @@ export function detachPackageGeometry(geometry, renderer) {
     entry.released.push({ name, record });
     if (seenRecords.has(record)) continue;
     seenRecords.add(record);
-    entry.releasedRecords.push({ record, version: record.version });
+    entry.releasedRecords.push(watchReleasedBuffer(record));
     const array = record.array;
     if (array && array.byteLength > 0 && !manifest.freedBuffers.has(record)) {
       // Sibling interleaved attrs share one InterleavedBuffer — release its array once.
@@ -1102,7 +1135,7 @@ function detachedGeometryEntryUploadPending(entry, renderer) {
   const records = entry.releasedRecords;
   for (let i = 0; i < records.length; i++) {
     const row = records[i];
-    if (row.record.version !== row.version) return true;
+    if (row.emptyUpload || row.record.version !== row.version) return true;
   }
   return entry.uploadedOn.get(renderer) !== true;
 }
@@ -1779,6 +1812,13 @@ async function rehydrateManifest(manifest) {
       });
       continue;
     }
+    // Dispose while the old records are still attached so Three drops the
+    // undersized buffers and their VAOs. Normal refills reuse the full GPU
+    // allocation. Keep shared attribute identities for borrowed mesh views.
+    if (entry.releasedRecords.some(row => row.emptyUpload)) {
+      entry.geometry.dispose();
+      if (entry.views) for (const view of entry.views) view.dispose();
+    }
     for (const { name, record } of entry.released) {
       const donorAttr = donor.getAttribute(name);
       const donorRecord = donorAttr
@@ -1788,7 +1828,11 @@ async function rehydrateManifest(manifest) {
     }
     // Version bumps force WebGLAttributes.update on the next bind so live records re-upload the
     // refilled bytes; records that died re-create on the same real arrays either way.
-    for (const { record } of entry.releasedRecords) record.version += 1;
+    for (const { record, onUpload } of entry.releasedRecords) {
+      if (record.onUploadCallback === onReleasedBufferUpload) record.onUpload(onUpload);
+      releasedBuffers.delete(record);
+      record.version += 1;
+    }
     // The old stamp describes pre-refill attribute versions. A stamped-skip admission must
     // not retire these new bytes before their first upload, nor certify an older GL context.
     entry.geometry.userData.spacefaceGpuResident = false;

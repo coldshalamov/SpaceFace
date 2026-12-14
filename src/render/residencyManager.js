@@ -11373,7 +11373,10 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
           if (releaseCpu) releaseCpu();
           if (uploadSucceeded) {
             for (let i = 0; i < batch.work.length; i++) {
-              if (direct || proxyEntries[i].uploadable) detachPackageGeometry(batch.work[i].geometry, renderer);
+              // An instance-only submission never uploaded the vertex data.
+              // A package refill may have replaced it while this batch waited.
+              const item = batch.work[i];
+              if (direct ? item.bufferNeeded : proxyEntries[i].uploadable) detachPackageGeometry(item.geometry, renderer);
             }
           }
           for (const entry of proxyEntries) {

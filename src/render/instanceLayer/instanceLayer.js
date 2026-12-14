@@ -58,7 +58,7 @@ import { installPlowRimMaterial, ROCK_APPEARANCE, markPlowRim, setRockHitFlash }
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
 import { dedupWarn } from '../../core/warnDedup.js';
 import { assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries,
-  retainPackageGeometryCpu } from '../packageCpuDetach.js';
+  registerPackageGeometryView, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { composePoseOffset } from './poseOffsets.js';
 import {
   assertDynamicBufferOwnerWritable,
@@ -298,6 +298,7 @@ export class InstanceLayer {
     {
       const cap = key.capacity;
       const mesh = new THREE.InstancedMesh(shallowKeyGeometry(key.geometry), key.material, cap);
+      registerPackageGeometryView(key.geometry, mesh);
       mesh.name = `Instances:${key.label}`;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceMatrix.updateRanges.length = 0;
@@ -712,6 +713,7 @@ function createSurfaceCarrier(geometries, base, capacity) {
       geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4));
     });
     const mesh = new THREE.InstancedMesh(geometry, installSurfaceAppearance(material, null), capacity);
+    registerPackageGeometryView(geometries[0], mesh);
     mesh[surfaceStream] = { values, publish: createAttributePublisher(buffer) };
     return mesh;
   }
