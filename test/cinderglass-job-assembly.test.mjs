@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createNodeProductionSystemLookup } from '../src/runtime/nodeSystemFactoryTable.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, validateSystemClockDeclarations } from '../src/runtime/authoritativeSystemManifest.js';
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 import { DOMAIN_MIRROR_KEYS } from '../src/sim/runtime/simReadModel.js';
@@ -10,10 +13,14 @@ import { economy } from '../src/systems/economy.js';
 import { cargo } from '../src/systems/cargo.js';
 import { COMBAT_PROFILES, ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 
-test('production assembly connects Node factories, clock, worker commands/mirror/reset and strict owner methods',()=>{
+test('the worker owns Cinderglass and the presentation registry mounts its prompt',()=>{
   const lookup = createNodeProductionSystemLookup();
+  const page = createPresentationRegistry({ state: createGameState(7), bus: createBus(), helpers: {} });
+  assert.equal(lookup.get('cinderglassJob').name, 'cinderglassJob');
+  assert.equal(lookup.has('cinderglassJobPrompt'), false);
+  assert.ok(page.systems.includes(page.get('cinderglassJobPrompt')));
   for(const id of ['cinderglassJob','cinderglassJobPrompt']) {
-    assert.ok(lookup.get(id)); assert.equal(PRODUCTION_INIT_ORDER.filter(x=>x===id).length,1);
+    assert.equal(PRODUCTION_INIT_ORDER.filter(x=>x===id).length,1);
     assert.ok(FRESH_RUN_SYSTEMS.includes(id));
   }
   assert.equal(PRODUCTION_UPDATE_ORDER.filter(x=>x==='cinderglassJob').length,1);

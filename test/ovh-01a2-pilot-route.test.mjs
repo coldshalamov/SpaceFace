@@ -133,20 +133,23 @@ test('a level-up never promises a pick the tree cannot give', () => {
   assert.equal(harness.state.run.pilot.offer.cards.length, 3);
 });
 
-test('only live nodes are ever dealt — draw, re-roll and choose', () => {
-  const live = ['gunner_steady_hands', 'ghost_decoy', 'bruiser_stagger', 'rigger_long_reel'];
+test('Swarm deals only live cards and a reroll includes the remaining fresh card', () => {
+  const live = ['gunner_steady_hands', 'gunner_hollow_point', 'bruiser_stagger', 'rigger_long_reel_rank'];
   withPilotLiveNodesForTest(live, () => {
     const harness = boot(24);
     beginSwarm(harness, 24);
     harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), credits: 1000, reason: 'kill' });
     const hand = harness.state.run.pilot.offer.cards;
+    assert.equal(new Set(hand).size, 3);
     assert.equal(hand.length, 3);
     for (const id of hand) assert.ok(live.includes(id), `dealt ${id} is live`);
 
     assert.equal(runSession.rerollPilotOffer(harness.state), true);
-    for (const id of harness.state.run.pilot.offer.cards) {
-      assert.ok(live.includes(id), `re-rolled ${id} is live`);
-    }
+    const rerolled = harness.state.run.pilot.offer.cards;
+    assert.equal(rerolled.length, 3);
+    assert.equal(new Set(rerolled).size, 3);
+    assert.ok(rerolled.includes(live.find(id => !hand.includes(id))));
+    for (const id of rerolled) assert.ok(live.includes(id), `re-rolled ${id} is live`);
     assert.equal(runSession.choosePilotCard(harness.state, 0), true);
     assert.ok(live.includes(harness.state.run.pilot.nodes[0]), 'the chosen card was live');
 

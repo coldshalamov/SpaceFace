@@ -211,6 +211,7 @@ function makeHost({ query = null, viaQuery = false } = {}) {
     _productionPlumeSockets: Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 })),
     _rcsOrigins: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
     _rcsAxes: [[1, 0, 0], [-1, 0, 0], [1, 0, 0], [-1, 0, 0]],
+    _factionRgbScratch: { r: 0.533, g: 0.667, b: 1.0, warmth: 0 },
     _retroSockets: [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }, { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }],
     _retroSocketView: [],
     _retroHeldSockets: [

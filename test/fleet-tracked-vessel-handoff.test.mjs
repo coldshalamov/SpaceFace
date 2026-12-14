@@ -47,8 +47,10 @@ test('a secured hull joins the wing, survives Continue, and returns to its recei
     assert.equal(secured.ok, true, secured.reason);
     const id = vessel.vesselId, generation = vessel.generation, owned = state.player.ownedShips[1];
     const instances = structuredClone(owned.fittedInstances), cargo = structuredClone(owned.cargo);
-    const drive = state.combat.entities[String(prize.id)]?.subsystems?.subsystem_drive;
-    assert.ok(drive); drive.health = 9; drive.effectiveDisabled = true;
+    // Quiet ships acquire combat state on demand. Damage and partly repair the actual drive.
+    const drive = { entityId: prize.id, subsystemId: 'subsystem_drive' };
+    assert.equal(host.host.sim.helpers.disableShipjackSubsystem(drive).ok, true);
+    assert.equal(host.host.sim.helpers.repairCombatSubsystem({ ...drive, amount: 9 }).health, 9);
     state.ui.docked = true; state.ui.dockedStationId = 'station_helios'; bus.emit('dock:docked', { stationId: 'station_helios' });
     assert.equal(vessel.location.kind, 'berth');
     await tick();

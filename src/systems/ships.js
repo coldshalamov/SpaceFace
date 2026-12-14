@@ -3395,7 +3395,7 @@ export const ships = {
     prospective.fittings[slotIndex] = def.id;
     const budgetBlocker = outfitBudgetBlocker(shipDef, prospective.fittings);
     if (budgetBlocker) return budgetBlocker;
-    if (this.wouldOverflowCargo(owned, prospective.fittings)) {
+    if (this.cargoOverflow(owned, prospective.fittings)) {
       return { reason: 'cargo_overflow', text: 'Cargo would overflow — jettison first' };
     }
     return null;
@@ -3536,15 +3536,14 @@ export const ships = {
 
     const inst = this._takeFittedInstance(owned, slotIndex);
     owned.fittings[slotIndex] = null;
-    if (this.wouldOverflowCargo(owned)) {
-      const used = Number(p.cargo?.usedVolume) || 0;
-      const capacity = getDerivedStats(owned.defId, owned.fittings, p).cargoCap;
+    const overflow = this.cargoOverflow(owned);
+    if (overflow) {
       owned.fittings[slotIndex] = defId; // revert
       if (inst) {
         if (!owned.fittedInstances) owned.fittedInstances = {};
         owned.fittedInstances[slotIndex] = inst;
       }
-      this.bus.emit('toast', { text: `Cargo would overflow: ${used.toLocaleString('en-US', { maximumFractionDigits: 2 })} used / ${capacity.toLocaleString('en-US')} capacity without this module. Sell or transfer cargo first.`, kind: 'error', ttl: 5 });
+      this.bus.emit('toast', { text: `Cargo needs ${overflow.needed} slots. Removing this module leaves ${overflow.capacity}. Sell or transfer cargo first.`, kind: 'error', ttl: 5 });
       return refuse('cargo_overflow', defId, inst ? inst.instanceId : null);
     }
     p.moduleInventory.push(inst ? { ...inst } : { instanceId: this.nextInstanceId(), defId });
@@ -3857,18 +3856,18 @@ export const ships = {
     return true;
   },
 
-  /** Would the given owned ship's cargo capacity drop below currently-used volume? (active only)
+  /** Return the slot shortfall details for an active hold that would overflow, otherwise null.
    * `prospectiveFittings` tests a candidate loadout without tripping the identity guard — the
    * guard keys on the canonical owned record, so validation copies must pass fittings explicitly. */
-  wouldOverflowCargo(owned, prospectiveFittings = null) {
-    if (owned !== this.ownedShip()) return false; // only the flown ship holds cargo
+  cargoOverflow(owned, prospectiveFittings = null) {
+    if (owned !== this.ownedShip()) return null;
     const cargo = this.state.player.cargo;
-    if (!cargo) return false;
+    if (!cargo) return null;
     const derived = getDerivedStats(owned.defId, prospectiveFittings || owned.fittings, this.state.player);
     const needed = Array.isArray(cargo.slots) && cargo.slots.length
       ? slotsNeededForHold(this.state, cargo)
       : Math.ceil(Math.max(0, Number(cargo.usedVolume) || 0) / 20);
-    return needed > slotCountForCargoCap(derived.cargoCap);
+    return needed > derived.cargoSlots ? { needed, capacity: derived.cargoSlots } : null;
   },
 
   recomputeIfActive(shipIndex, fittings) {

@@ -1126,6 +1126,8 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // belt weather). Without it the belt view read a fresh blank one every frame: raids always
   // at zero, a bought doctrine shown as never bought. Appended so existing slots keep their cadence.
   'sites.empire',
+  // The station desk needs the current fine and work progress, not the incident ledger.
+  'lawSecurity.fineOffer',
 ]);
 
 // Per-key canonical-serialization ship cap (report-only): any single mirrored

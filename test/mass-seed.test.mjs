@@ -30,6 +30,7 @@
  *      caches positions by version and would orphan a kinematic seed at its spawn point)
  */
 import { createImpactHit } from '../src/combat/damage.js';
+import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -160,6 +161,15 @@ async function deployAndLatch(t) {
   assert(latched, 'latch succeeds on the locked seed');
   assert.equal(latched.p.targetId, t.state.massSeed.seedId);
   return { deployed, attachment: activeAttachments(t)[0] };
+}
+
+function finishGripGrace(t) {
+  // The attachment is created after the tether mirror has run on the latch tick.
+  assert(runUntil(t, () => Number.isInteger(t.state.player.tether?.latchedTick), 1), 'latch reaches the mirror');
+  const { latchedTick } = t.state.player.tether;
+  const end = latchedTick + GRIP_GRACE_TICKS;
+  assert(runUntil(t, () => t.state.tick >= end, GRIP_GRACE_TICKS));
+  assert.equal(t.state.player.tether.targetId, t.state.massSeed.seedId, 'still holding the seed');
 }
 
 // Transitions fire on the first tick whose ACCUMULATED simTime reaches the published timestamp
@@ -437,7 +447,7 @@ test('expiry tethered: cut FIRST with seed_expired through the authority; joint 
 });
 
 // ── 9. hostile destruction while tethered ─────────────────────────────────────────────────
-test('destruction: projectile:hit kills the seed → seed_destroyed cut, joint gone (tethered AND travel)', async () => {
+test('hostile hits destroy a travelling seed immediately and a tethered seed after grip grace', async () => {
   const t = await bootPhysics(9209);
   try {
     const { attachment } = await deployAndLatch(t);
@@ -460,10 +470,14 @@ test('destruction: projectile:hit kills the seed → seed_destroyed cut, joint g
     assert.equal(t.state.massSeed.phase, 'active', 'seed still anchored after own-team hit');
 
     // Ordinary hostile weapons route: projectile:hit → combat.onHit → routeDamage → kill.
-    t.bus.emit('projectile:hit', createImpactHit({
+    const hostileHit = () => t.bus.emit('projectile:hit', createImpactHit({
       targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic',
       pos: { x: 438, z: 0 }, penetration: 1,
     }));
+    hostileHit();
+    assert.ok(seedBefore.hull >= 1 && seedBefore.hull < seedBefore.hullMax, 'grace lets damage land but protects the last hull');
+    finishGripGrace(t);
+    hostileHit();
     assert(runUntil(t, () => t.state.massSeed.phase === 'idle', 10), 'destroy detected next tick');
     assert(eventsNamed(t, 'entity:killed').length >= 1, 'combat kernel reported the kill');
     assert.equal(eventsNamed(t, 'massSeed:destroyed').length, 1);
@@ -511,7 +525,7 @@ test('target clearing: dead seed drops out of the mirror, the receipt, and futur
   try {
     await deployAndLatch(t);
     const seedId = t.state.massSeed.seedId;
-    for (let i = 0; i < 3; i++) t.sim.step(); // let the gameplay mirror refresh post-latch
+    finishGripGrace(t);
     assert(t.state.player.tether && t.state.player.tether.active === true, 'mirror shows the live line');
     assert.equal(t.state.player.tether.targetId, seedId);
 
@@ -559,6 +573,7 @@ test('no ghosts: after expiry AND after destruction, zero active records, zero j
       await deployAndLatch(t);
       const seedId = t.state.massSeed.seedId;
       if (mode === 'destruction') {
+        finishGripGrace(t);
         const raider = t.sim.spawn({
           type: 'ship', team: 1, pos: { x: 420, z: 20 }, radius: 12, collides: true,
           hull: 100, hullMax: 100, data: { combatProfileId: 'combat_profile_standard_ship' },

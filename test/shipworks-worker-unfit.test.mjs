@@ -72,7 +72,7 @@ function shipworksDom() {
 }
 
 
-test('worker Shipworks Remove waits for owner and preserves the exact fitting', async () => {
+test('worker Shipworks Remove checks packed slots and preserves the exact fitting', async () => {
 const host=createSimHost(),main=createGameState(4242),bus=createBus(),domains=new Map(Object.entries(main));let seq=0;
 const apply=reply=>{for(const u of reply.domainUpdates||[]){const segs=u.segs.length===1&&u.segs[0].includes('.')?u.segs[0].split('.'):u.segs;applyDomainPathUpdate(domains,{...u,segs},new Set());main[segs[0]]=domains.get(segs[0]);}};
 const tick=async(commands=[])=>{const r=structuredClone(await host.tick({tick:++seq,steps:0,commands}));apply(r);return r;};
@@ -80,8 +80,9 @@ const globals=['document','window','requestAnimationFrame','cancelAnimationFrame
 try {
  apply(structuredClone(await host.init({profile:'production',seed:4242,bridgeAll:true,domainMirroring:createDomainMirroringProfile('station'),scenarioContract:JSON.parse(readFileSync('src/data/scenarios/47a.scenario.json','utf8'))})));
  const {state,registry,runtime}=host.host;state.mode='flight';state.ui.docked=true;state.ui.dockedStationId='station_helios';
- const player=runtime.spawn({...makeShipEntitySpec('ship_kestrel'),isPlayer:true});state.playerId=player.id;
- const hull=SHIPS.find(s=>s.id==='ship_kestrel'),slots=buildSlotList(hull),slot=slots.findIndex(s=>s.type==='cargo');
+ // The Drifter's net takes its hold from 24 to 28 slots. The Hitch stays at 12 either way.
+ const hull=SHIPS.find(s=>s.id==='ship_drifter'),slots=buildSlotList(hull),slot=slots.findIndex(s=>s.type==='cargo');
+ const player=runtime.spawn({...makeShipEntitySpec(hull.id),isPlayer:true});state.playerId=player.id;
  state.player.ownedShips=[{defId:hull.id,fittings:Array(slots.length).fill(null),fittedInstances:{}}];state.player.activeShipIndex=0;
  state.player.credits=20000;
  state.player.moduleInventory=Array.from({length:600},(_,i)=>({instanceId:`mi_previous_${i}`,defId:'mod_hull_patch_kit_s'}));
@@ -103,7 +104,8 @@ try {
  installSimCommandSink(()=>{});
  const cues=[];bus.on('audio:cue',p=>cues.push(p.id));
  // The hold fills after the chooser was rendered: the worker's real overflow gate must win.
- assert.equal(addCargo(state,'cmdty_silicate',260),260);
+ assert.equal(state.player.cargo.slotCount,28);
+ assert.equal(addCargo(state,'cmdty_silicate',500),500); // 25 stacks, one more than the bare hold
  const refusedClick=chooser.fire(button);const refusedCommands=ring.drain();
  assert.equal(refusedCommands.length,1,'the actual Remove control forwards one intent');
  assert.equal(button.disabled,true,'the decision remains pending until its owner replies');
@@ -117,7 +119,7 @@ try {
  assert.ok(stage.el.classList.contains('is-choosing'),'refusal keeps the chooser open');
  assert.ok(cues.includes('ui_deny'));
  assert.ok(refused.events.some(e=>e.t==='module:fitRefused'&&e.p.reason==='cargo_overflow'));
- assert.ok(refused.events.some(e=>e.t==='toast'&&/260 used \/ 250 capacity.*Sell or transfer cargo first/.test(e.p.text)),
+ assert.ok(refused.events.some(e=>e.t==='toast'&&/Cargo needs 25 slots.*leaves 24.*Sell or transfer cargo first/.test(e.p.text)),
    'the real refusal explains the load, capacity and practical remedy');
  assert.equal(removeCargo(state,'cmdty_silicate',20),20);
  const acceptedClick=chooser.fire(button);const acceptedCommands=ring.drain();
@@ -131,11 +133,12 @@ try {
  assert.equal(main.player.moduleInventory.filter(i=>i.instanceId==='mi_earned').length,1,
    'removed fitting is usable in the main hold in the same reply, even for a cold inventory');
  assert.ok(cues.includes('sfx_ui_switch_detent'));
- assert.equal(state.player.cargo.items.cmdty_silicate,240);
+ assert.equal(state.player.cargo.slotCount,24);
+ assert.equal(state.player.cargo.items.cmdty_silicate,480);
  const saved=registry.get('save').serializeData();
  assert.equal(saved.player.ownedShips[0].fittings[slot],null);
  assert.equal(saved.player.moduleInventory.filter(i=>i.instanceId==='mi_earned').length,1);
- assert.equal(saved.cargo.items.cmdty_silicate,240);
+ assert.equal(saved.cargo.items.cmdty_silicate,480);
  // Buy the discounted Pelican from the actual rail, then switch to it at this berth.
  const segment=dom.regions.get('.sx-seg'),rail=dom.regions.get('.sx-sw__list'),side=dom.regions.get('.sx-sw__side');
  const mode=(name)=>{const b={getAttribute:k=>k==='data-mode'?name:null};b.closest=s=>s==='[data-mode]'?b:null;return b;};
@@ -159,18 +162,18 @@ try {
  await side.fire(activate);
  const switchReply=await tick(ring.drain());for(const event of switchReply.events||[])bus.emit(event.t,event.p);
  assert.equal(state.player.activeShipIndex,1);assert.equal(main.player.activeShipIndex,1);
- assert.equal(state.player.ownedShips[0].cargo.items.cmdty_silicate,240,'the outgoing hull retains its actual cargo');
+ assert.equal(state.player.ownedShips[0].cargo.items.cmdty_silicate,480,'the outgoing hull retains its actual cargo');
  assert.equal(state.player.cargo.items.cmdty_silicate||0,0,'the incoming hold is its own');
  assert.equal(state.player.moduleInventory.filter(i=>i.instanceId==='mi_earned').length,1,'unfitted item keeps its identity');
  const afterSwitch=registry.get('save').serializeData();
  assert.equal(afterSwitch.player.activeShipIndex,1);
- assert.equal(afterSwitch.player.ownedShips[0].cargo.items.cmdty_silicate,240);
+ assert.equal(afterSwitch.player.ownedShips[0].cargo.items.cmdty_silicate,480);
  assert.equal(afterSwitch.player.moduleInventory.filter(i=>i.instanceId==='mi_earned').length,1);
  uninstallSimCommandSink();
  registry.get('save')._restore(structuredClone(afterSwitch),'quick');
  assert.equal(state.player.activeShipIndex,1,'Continue restores the purchased hull');
  assert.equal(state.player.ownedShips[0].fittings[slot],null);
- assert.equal(state.player.ownedShips[0].cargo.items.cmdty_silicate,240);
+ assert.equal(state.player.ownedShips[0].cargo.items.cmdty_silicate,480);
  assert.equal(state.player.moduleInventory.filter(i=>i.instanceId==='mi_earned').length,1);
  assert.equal(state.player.credits,8000);
 }finally{uninstallSimCommandSink();stage?.dispose();for(const [k,v] of previous){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}host.shutdown();}

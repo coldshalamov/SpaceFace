@@ -274,37 +274,40 @@ function withWorldObjectHarness(fn, opts = {}) {
   }
 }
 
-test('Arm mode aims a throw while F is physically held', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, hostile }) => {
+// Check the press tick itself and every held tick. Reading just the last frame misses a second toggle.
+function expectRopeTick(state, tick, action = null) {
+  tick();
+  const { tetherFire, tetherCut, throwArm, reelDelta } = state.input.actions;
+  assert.equal(tetherFire, action === 'latch', 'only a fresh press on a free rope latches');
+  assert.equal(tetherCut, action === 'cut', 'only a fresh press on an attached rope lets go');
+  assert.equal(throwArm, false, 'the Rope never arms an aimed throw');
+  assert.equal(reelDelta, 0, 'F alone never reels');
+}
+
+test('even a legacy Arm setting lets go on the F press, with no hold or key-up action', () => {
+  withWorldObjectHarness(({ state, tick, lineDown, lineUp, hostile }) => {
     state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
-    const pt = pointOn(hostile);
     state.input.worldObjectTargetId = hostile.id;
     state.player.targetId = hostile.id;
     lineDown();
-    tick(2);
-    assert.equal(state.input.actions.throwArm, true, 'holding F in Arm mode arms the throw');
+    expectRopeTick(state, tick, 'cut');
+    expectRopeTick(state, tick);
     lineUp();
-    clickUp();
-    tick(2);
-    assert.equal(state.input.actions.throwArm, false, 'release disarms the arm');
+    expectRopeTick(state, tick);
   });
 });
 
-test('a deliberate hold on a non-beam subject still arms the latched sling', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile }) => {
-    state.settings.gameplay.masslineReleaseAssist = 'arm';
+test('holding F over a station cuts the attached rope once and never steers it', () => {
+  withWorldObjectHarness(({ state, tick, lineDown, lineUp, station, hostile }) => {
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
-    const pt = pointOn(station);
     state.input.worldObjectTargetId = station.id;
     state.player.targetId = station.id;
     lineDown();
-    tick(19);
-    assert.equal(state.input.actions.throwArm, true, 'held non-beam destination aims the sling');
+    expectRopeTick(state, tick, 'cut');
+    for (let i = 0; i < 18; i++) expectRopeTick(state, tick);
     lineUp();
-    clickUp();
-    tick(1);
-    assert.equal(state.input.actions.throwArm, false);
+    expectRopeTick(state, tick);
   });
 });
 
@@ -320,9 +323,8 @@ test('a modal or open screen never selects or fires behind the UI', () => {
   });
 });
 
-test('a damaged friendly welds under the wheel beam — never under the rope\'s sling', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, hostile, thrower, host }) => {
-    state.settings.gameplay.masslineReleaseAssist = 'arm';
+test('F lets go while selecting a damaged friendly and the wheel still owns the weld beam', () => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, hostile, host }) => {
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const friend = {
       id: 80, type: 'ship', alive: true, team: 1,
@@ -339,14 +341,14 @@ test('a damaged friendly welds under the wheel beam — never under the rope\'s 
     const pt = pointOn(friend);
     clickDownAt(pt.x, pt.y);
     lineDown();
-    tick(2);
-    assert.equal(state.input.actions.throwArm, true, 'F arms the existing rope while selecting the friend');
+    expectRopeTick(state, tick, 'cut');
+    expectRopeTick(state, tick);
     lineUp();
     clickUp();
     host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
     tick(2);
     assert.equal(state.input.fireGroup, 2, 'the weld rides the wheel beam');
-    assert.equal(state.input.actions.throwArm, false, 'the sling released with the button');
+    assert.equal(state.input.actions.throwArm, false, 'the beam never arms a throw');
     friend.hull = friend.hullMax;
     tick(3);
     assert.equal(state.input.fireGroup, 2, 'the beam stays on the wheel, never the rope');
@@ -354,8 +356,8 @@ test('a damaged friendly welds under the wheel beam — never under the rope\'s 
   });
 });
 
-test('the sling arm dies with its rope and a replacement requires a new press', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile, thrower }) => {
+test('holding F through a cut cannot re-latch or cut a replacement rope without a new press', () => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile }) => {
     const pod = {
       id: 90, type: 'payload', alive: true,
       pos: { x: 30, z: 30 }, vel: { x: 0, z: 0 }, radius: 5, mass: 40,
@@ -363,37 +365,31 @@ test('the sling arm dies with its rope and a replacement requires a new press', 
     };
     state.entities.set(pod.id, pod);
     state.entityList.push(pod);
-    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(station);
     state.input.worldObjectTargetId = station.id;
     state.player.targetId = station.id;
     lineDown();
-    tick(3);
-    assert.equal(state.input.actions.throwArm, true, 'precondition: the rope arms the held Line');
+    expectRopeTick(state, tick, 'cut');
 
     state.player.tether = { active: false, targetId: null };
-    tick(3);
-    assert.equal(state.input.actions.throwArm, false, 'the arm dies with the rope');
+    for (let i = 0; i < 3; i++) expectRopeTick(state, tick);
 
     state.player.tether = { active: true, targetId: pod.id, phase: 'taut' };
-    tick(5);
-    assert.equal(state.input.actions.throwArm, false, 'a replacement rope cannot inherit the press');
+    for (let i = 0; i < 5; i++) expectRopeTick(state, tick);
     lineUp();
     clickUp();
-    tick(1);
-    assert.equal(state.input.actions.throwArm, false, 'release disarms');
+    expectRopeTick(state, tick);
 
     clickDownAt(pt.x, pt.y);
     lineDown();
-    tick(3);
-    assert.equal(state.input.actions.throwArm, true, 'a fresh press arms the same way');
+    expectRopeTick(state, tick, 'cut');
     lineUp();
     clickUp();
   });
 });
 
-test('a visible held let-go cue takes priority over the same rock hover verb', () => {
+test('only the held rock shows Let Go and its visible cue takes priority over the hover card', () => {
   withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hostile, hudEl }) => {
     const cue = { style: { display: 'block' }, textContent: throwActionCue(state) };
     doc.querySelector = () => cue;
@@ -417,13 +413,13 @@ test('a visible held let-go cue takes priority over the same rock hover verb', (
     cue.style.display = 'block';
     state.player.tether.targetId = hostile.id;
     tick(1);
-    // Owner ruling 2026-12-13: the Rope has no aimed throw; any body under the pointer while the line
-    // holds something names the one press there is.
-    assert.match(hint.textContent, /F · LET GO/i, 'pointing at another rock names the let-go press');
+    assert.equal(tag.hidden, false);
+    assert.match(hint.textContent, /Mine Beam/i, 'the free rock keeps its own work tool');
+    assert.doesNotMatch(hint.textContent, /LET GO/i);
   });
 });
 
-test('a depleted rock shows mining status until the active Line holds a body', () => {
+test('a depleted rock keeps its mining status when the rope holds a different body', () => {
   withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hostile, hudEl }) => {
     rock.data.respawnAt = state.simTime + 999;
     const pt = pointOn(rock);
@@ -436,6 +432,10 @@ test('a depleted rock shows mining status until the active Line holds a body', (
     assert.ok(hintEl, 'hint row exists');
     assert.match(hintEl.textContent, /depleted/i);
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
+    tick(1);
+    assert.match(hintEl.textContent, /depleted/i);
+    assert.doesNotMatch(hintEl.textContent, /LET GO/i);
+    state.player.tether.targetId = rock.id;
     tick(1);
     assert.match(hintEl.textContent, /F · LET GO/i);
   });
@@ -498,30 +498,25 @@ test('the pointer card keeps the current rope verb in Swarm', () => {
   });
 });
 
-test('a rope acquired mid-hold only arms on the next press', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile, thrower }) => {
-    state.settings.gameplay.masslineReleaseAssist = 'arm';
+test('a rope acquired mid-hold stays latched until the next F press', () => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile }) => {
     const pt = pointOn(station);
     clickDownAt(pt.x, pt.y);
     lineDown();
-    tick(3);
-    assert.equal(state.input.actions.throwArm, false, 'precondition: select only, no rope');
+    expectRopeTick(state, tick, 'latch');
+    expectRopeTick(state, tick);
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
-    tick(5);
-    assert.equal(state.input.actions.throwArm, false, 'the latch press cannot also arm the throw');
+    for (let i = 0; i < 5; i++) expectRopeTick(state, tick);
     lineUp();
     clickUp();
-    tick(1);
-    assert.equal(state.input.actions.throwArm, false, 'releasing the latch press leaves the throw disarmed');
+    expectRopeTick(state, tick);
 
     clickDownAt(pt.x, pt.y);
     lineDown();
-    tick(3);
-    assert.equal(state.input.actions.throwArm, true, 'a fresh press arms against the current rope');
+    expectRopeTick(state, tick, 'cut');
     lineUp();
     clickUp();
-    tick(1);
-    assert.equal(state.input.actions.throwArm, false, 'release disarms the arm');
+    expectRopeTick(state, tick);
   });
 });
 

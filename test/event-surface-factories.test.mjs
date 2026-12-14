@@ -117,9 +117,15 @@ test('candidate allow-set preserves live inputs in the real forwarder and refuse
     for (const type of savedForward) MAIN_TO_SIM_BUS_EVENTS.add(type);
     for (const type of savedKnown) KNOWN_UNFORWARDED_BUS_EVENTS.add(type);
   }
-  const mainBus = createBus(), originalEmit = mainBus.emit;
-  assert.equal(createSimLaneRuntime({ state: createGameState(7), bus: mainBus, flags: { lane: 'main' } }), null);
-  assert.equal(mainBus.emit, originalEmit, 'default main-lane delivery is untouched');
+});
+
+test('failed worker startup leaves local bus delivery untouched for retry', () => {
+  const bus = createBus(), { emit, queue } = bus;
+  const lane = createSimLaneRuntime({ state: createGameState(7), bus,
+    channelFactory() { throw new Error('worker unavailable'); } });
+  assert.equal(lane, null);
+  assert.equal(bus.emit, emit);
+  assert.equal(bus.queue, queue);
 });
 
 test('committed forward sets equal the generator output (drift guard; keeps voice:cancel forwarded)', () => {

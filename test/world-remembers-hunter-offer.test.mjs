@@ -242,18 +242,21 @@ test('the card closes on every end of the offer: closed, paid, refused, death; a
   setPromptDeck(null);
 });
 
-test('accept after the offer lapsed asks the economy nothing and says so', () => {
-  const bus = createBus();
-  const state = { simTime: 10, tick: 7, ui: {}, player: { credits: 5000, bounty: 800 } };
-  const { specs } = fakeDeck();
-  warrantOfferPrompt.init({ bus, state, helpers: {} });
-  const toasts = [];
-  bus.on('toast', (p) => toasts.push(p));
-  bus.emit('warrant:hunterOffer', { hunterId: WRIT, amountCr: 800, untilT: 35 });
-  specs[0].onChoose('accept'); // nothing listens: the waves module's offer is gone
-  assert.ok(toasts.some((t) => /lapsed/.test(t.text)));
-  warrantOfferPrompt.destroy();
-  setPromptDeck(null);
+test('the hunter refuses an answer that reaches the worker after expiry and confirms no charge', () => {
+  const ctx = boot(4242);
+  try {
+    openOffer(ctx);
+    const payments = [];
+    ctx.bus.on('economy:payBounty', p => payments.push(p));
+    // The answer arrives at the deadline, before the next wave update closes the card.
+    ctx.state.simTime = ctx.log.offers[0].untilT;
+    ctx.deck.specs[0].onChoose('accept');
+    assert.equal(ctx.log.refused.at(-1).reason, 'expired');
+    assert.equal(payments.length, 0);
+    assert.equal(ctx.state.player.credits, 5000);
+    assert.ok(ctx.log.toasts.some(t => /nothing was charged/i.test(t.text)));
+    assert.ok(ctx.deck.resolved.includes('warrant-offer'));
+  } finally { finish(ctx); }
 });
 
 test('production wiring: the manifest materializes the adapter, event-only', () => {
