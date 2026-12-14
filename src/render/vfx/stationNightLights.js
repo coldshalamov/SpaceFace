@@ -17,15 +17,19 @@ export const STATION_NIGHT_GAIN = 1.35;
 // lamp fixtures read as station lights instead. Warm windows and nav lamps keep the readability gain.
 export const STATION_NIGHT_CYAN_INTENSITY = 1.2;
 
-// Cheap structural fingerprint of a station root: its direct children and their child counts.
-// An authored model grafted under the root (or one level below it) changes it.
+// Cheap structural fingerprint of a station root: its direct children, their child counts and
+// their authored-asset load state (partsLibrary's boundary lifecycle). An authored model grafted
+// under the root, or swapped in under one of its children, changes it.
 function graftKey(root) {
   const kids = root.children;
   if (!kids) return 0;
   let key = kids.length;
   for (let i = 0; i < kids.length; i++) {
-    const grand = kids[i] && kids[i].children;
+    const kid = kids[i];
+    const grand = kid && kid.children;
+    const asset = kid && kid.userData && kid.userData.authoredAssetState;
     key = (Math.imul(key, 31) + (grand ? grand.length : 0) + 1) | 0;
+    if (typeof asset === 'string') key = (Math.imul(key, 31) + asset.length + asset.charCodeAt(asset.length - 1)) | 0;
   }
   return key;
 }
