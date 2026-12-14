@@ -381,9 +381,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // smooth-frame check but with a shorter run and cap. A run that ended and was not left (no
   // exit to the menu) makes the next Crucible launch an Again.
   let endedRunWaiting = false, againLaunch = false;
-  // Mode edges arrive in command order. A flight edge ahead of a pressed launch's loading edge is
-  // the world being left (Again's plate resumes the finished arena as it closes): it must not lift
-  // the launch veil onto that arena.
+  // Mode edges arrive in command order. A launch pressed from inside a live world (Run over's Again)
+  // can have that world's flight edge queued ahead of its own loading edge (the plate resumes the
+  // finished arena as it closes): that edge must not lift the launch veil onto the finished arena.
   let launchLoadingEdge = true;
   // LAUNCH-4: renderer program census when this launch's veil rose (see createRevealAdmission).
   let veilProgramBaseline = null;
@@ -1533,11 +1533,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         resetDestination();
       }
     }),
-    bus.on('game:startFailed', (payload = {}) => { showStartupFailure(payload); }),
+    bus.on('game:startFailed', (payload = {}) => { launchLoadingEdge = true; showStartupFailure(payload); }),
     bus.on('game:new', resetForNewSession),
     bus.on('game:load', resetForNewSession),
     bus.on('game:exitToMenu', () => {
-      endedRunWaiting = false; againLaunch = false;
+      endedRunWaiting = false; againLaunch = false; launchLoadingEdge = true;
       finishOpeningArmoryReview(false);
       newGamePending = false;
       if (clearStartupFailure()) hide({ completed: false });
@@ -1581,7 +1581,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       againLaunch = endedRunWaiting && !!(opts && opts.crucibleLaunch);
       endedRunWaiting = false;
       newGamePending = true;
-      launchLoadingEdge = false;
+      if (state?.mode === 'flight' || state?.mode === 'paused') launchLoadingEdge = false;
       beginNewGame(opts && typeof opts === 'object' ? opts : {});
       // HITCH-HUNT-3: the picture is up on the press, in the same task as the click, not ~0.8 s
       // later when the worker's mirrored mode comes back. See launchStage().

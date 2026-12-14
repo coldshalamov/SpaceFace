@@ -374,7 +374,6 @@ test('a mounted opening Swarm armory releases the veil without a world submissio
   const presenter = createLoadingPresenter({ document, bus, state });
   try {
     bus.emit('game:new', { crucibleLaunch: true });
-    bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
     bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     pump();
@@ -597,7 +596,6 @@ test('the exact Adventure opening paint receipt does not require a later rendere
     const state = { mode: 'loading', render: trackedRender({ renderer: { info }, worldSubmittedFrames: 0 }) };
     const presenter = createLoadingPresenter({ document, bus, state });
     bus.emit('game:new', { name: 'Pilot', shipId: 'kestrel' });
-    bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
     bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
