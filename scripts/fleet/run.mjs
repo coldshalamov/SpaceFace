@@ -9,7 +9,7 @@
 //   sonnet1 | sonnet2          Devin CLI on acct1/acct2 with Claude Sonnet 5.5 High — frontend packets ([FE]).
 //   fusion1..fusion6           Devin CLI LOCAL on acct3, Fusion: Gemini 4 Neon XHigh + SWE-2.1 sidekick (owner 12-07:
 //                              acct3 has full usage until it ends 12-08; spend it). Never Devin cloud.
-//   deepseek                   OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max (the coder/reviewer; vision)
+//   deepseek | deepseek2       OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max (the coder/reviewer; vision); deepseek2 = go2 account
 //   hungerg | hungerg2         OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
 //                              work; no reasoning variants). hungerg = the shared background service (account 1),
 //                              hungerg2 = the go2 profile below (account 2) — alternate them to spread rate limits.
@@ -104,7 +104,7 @@ const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || 
 const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
 const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), isZcodeBackend(backend) ? 600 : 0);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -193,6 +193,8 @@ const receiptRel = `.devshots/fleet/runs/${packetId}.${backend}.${stamp}/RECEIPT
 // OpenCode seats: max reasoning where the model offers variants (owner 2026-11-30: always the maximum).
 const OPENCODE_MODELS = {
   deepseek: 'opencode-go/deepseek-v4.1-flash#max',
+  // The same DeepSeek on the second OpenCode Go account (go2 profile; owner 12-14: round-robin the two free accounts).
+  deepseek2: 'opencode-go/deepseek-v4.1-flash#max',
   hungerg: 'opencode-go/hungerg-free',
   hungerg2: 'opencode-go/hungerg-free',
   savant: 'opencode-go/subq-savant-1.4-free',
@@ -208,7 +210,7 @@ const OPENCODE_MODELS = {
 // Seats that run on a private profile (own data + config dirs, own Go key) instead of the shared service.
 // deepseek and savant are NOT here: they use the shared background service, which holds the owner's own OpenCode Go
 // account (verified 2026-12-07 with the 2.x CLI: `opencode run -m opencode-go/<model>` with no --standalone).
-const OPENCODE_PROFILE = { hungerg2: 'go2', ember11b: 'go2' };
+const OPENCODE_PROFILE = { hungerg2: 'go2', ember11b: 'go2', deepseek2: 'go2' };
 // Ember runs always get their own private server (12-10): on the shared desktop service a killed or failed-over run
 // left its session retrying server-side, burning the rate limit and showing as stalled in the OpenCode app.
 function opencodeProfileArgs() { return (OPENCODE_PROFILE[backend] || EMBER_ROUTES.includes(backend)) ? ['--standalone'] : []; }
@@ -228,7 +230,7 @@ const prompt = [
   `WONKINESS CHECKLIST (owner 12-07): while you work, note anything in the game that looks, reads, feels or behaves weird OUTSIDE your packet (a wrong word, a mark in the wrong place, a dead control, a stutter, two systems doing one job, a leftover from a deleted feature). Do not fix it (another agent may own that file). Append one JSON line per item to .devshots/codex/deep-review/sweep-0107/rows/wonky.jsonl: {"by":"${packetId}","where":"<file:line, screen or frame path>","playerSees":"<what a player meets>","why":"<why it is wrong>","severity":"A|B|C"}. Also list them under a "Wonky" heading in your receipt. The lead and the advisor turn that list into one plan.`,
   `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
   ...(failoverFrom ? [`TAKEOVER: a previous builder on seat ${failoverFrom} started this packet and was stopped by a rate limit. Before anything else run \`git status --short\` and \`git diff\` on the files this packet names, keep what is right, and finish the packet.`] : []),
-  ...(backend === 'deepseek' ? [`PARALLEL SUBAGENTS: you have a \`subagent\` tool and the account handles heavy concurrency. After reading the packet, split it into independent pieces and run them as parallel subagents in one step. Give each subagent its exact files and exact instructions, and never let two touch the same file. Do not spawn more than 6 at once, and do not run game boots in subagents. Then integrate their work yourself, run the packet's checks, commit by exact path if the packet says to, and write the receipt. Tiny packets need no split.`] : []),
+  ...(backend === 'deepseek' || backend === 'deepseek2' ? [`PARALLEL SUBAGENTS: you have a \`subagent\` tool and the account handles heavy concurrency. After reading the packet, split it into independent pieces and run them as parallel subagents in one step. Give each subagent its exact files and exact instructions, and never let two touch the same file. Do not spawn more than 6 at once, and do not run game boots in subagents. Then integrate their work yourself, run the packet's checks, commit by exact path if the packet says to, and write the receipt. Tiny packets need no split.`] : []),
 ].join('\n');
 writeFileSync(join(runDir, 'PROMPT.txt'), prompt);
 
