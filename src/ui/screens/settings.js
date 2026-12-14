@@ -1086,7 +1086,7 @@ export const settingsScreen = {
           () => (['phone', 'igpu60', 'integrated'].includes(vd.qualityPreset) ? vd.qualityPreset : 'none'),
           [['none', 'None'], ['phone', 'Phone'], ['igpu60', 'iGPU 60'], ['integrated', 'Integrated GPU']],
           (value) => { if (value !== 'none') this._applyPreset(ctx, value); });
-        const noneOption = hardwareRow.querySelector('select').querySelectorAll('option')
+        const noneOption = Array.from(hardwareRow.querySelectorAll('option'))
           .find((option) => option.value === 'none');
         if (noneOption) noneOption.disabled = true;
         rowToggle('Bloom', () => vd.bloom, (v) => this._set(ctx, 'video', 'bloom', v));
