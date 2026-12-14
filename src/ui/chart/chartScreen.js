@@ -2929,6 +2929,34 @@ export function isPlayerInGateRange(state, gateTarget) {
   return d <= range;
 }
 
+// ---------------------------------------------------------------------------------------------
+// THE JUMP REPLY WINDOW (ROW 17). `world:requestJump` is a MAIN_TO_SIM event, so in production the
+// world answers it from the worker on a LATER message — `jump:chargeStart` when the drive accepts,
+// `jump:chargeAbort` when it refuses. A listener pair torn down at the end of the emitting call
+// hears neither, which left the chart silent about every accepted gate jump and voiced only
+// refusals. So the pair now outlives the call: exactly one pending reply is held here, it starts
+// a 5 s fallback (main-thread UI, wall time is fine) when the emit answers nothing, and it is
+// released by whichever answer arrives first, by a newer jump press, or by `onHide`.
+// `jump:chargeAbort` carries no target, so any abort while a jump is pending is that jump's refusal.
+// ---------------------------------------------------------------------------------------------
+let pendingJumpReply = null;
+
+/** Release the pending jump reply: its fallback timer, its bus listeners, and the record itself. */
+export function dropPendingJumpReply() {
+  const pending = pendingJumpReply;
+  if (!pending) return;
+  pendingJumpReply = null;
+  if (pending.timer != null) {
+    clearTimeout(pending.timer);
+    pending.timer = null;
+  }
+  const bus = pending.bus;
+  if (bus && typeof bus.off === 'function') {
+    bus.off('jump:chargeStart', pending.onChargeStart);
+    bus.off('jump:chargeAbort', pending.onChargeAbort);
+  }
+}
+
 /**
  * Emit the primary action intents for a resolved map action (pure emitter side-effects only).
  * Returns true when an intent was emitted.
@@ -2936,33 +2964,82 @@ export function isPlayerInGateRange(state, gateTarget) {
 export function emitGalaxyMapPrimaryAction(bus, action) {
   if (!bus || !action) return false;
   if (action.kind === 'jump' && action.targetSectorId) {
-    // The world validates on this same bus synchronously: acceptance answers `jump:chargeStart`,
-    // a refusal `jump:chargeAbort` — both DURING the requestJump emit below. Ask before claiming
-    // success: a refusal is voiced once by the receipt lane (bindJumpDenialToasts), and this
-    // toast must never promise a jump the drive just refused. A bus without listeners (headless
-    // fixtures, the shipped seam test) counts as accepted and keeps the old shape.
-    let accepted = true;
-    const onChargeStart = () => { accepted = true; };
-    const onChargeAbort = () => { accepted = false; };
-    if (typeof bus.on === 'function') {
-      accepted = false;
-      bus.on('jump:chargeStart', onChargeStart);
-      bus.on('jump:chargeAbort', onChargeAbort);
-    }
-    bus.emit('world:requestJump', { targetSectorId: action.targetSectorId, via: 'gate' });
-    if (typeof bus.off === 'function') {
-      bus.off('jump:chargeStart', onChargeStart);
-      bus.off('jump:chargeAbort', onChargeAbort);
-    }
+    const label = (action.coursePayload && action.coursePayload.label) || action.targetSectorId;
     const course = action.coursePayload || { type: 'sector', sectorId: action.targetSectorId, path: null };
-    bus.emit('ui:setCourse', course);
-    if (accepted) {
-      const label = (action.coursePayload && action.coursePayload.label) || action.targetSectorId;
+    // Headless fixture (and the shipped seam test): a bus with only `emit` can never answer, so
+    // the request is taken at its word and the shape stays exactly what it has always been.
+    if (typeof bus.on !== 'function') {
+      bus.emit('world:requestJump', { targetSectorId: action.targetSectorId, via: 'gate' });
+      bus.emit('ui:setCourse', course);
       bus.emit('toast', {
         text: `Course set: jump to ${label}`,
         kind: 'info',
         ttl: 3,
       });
+      return true;
+    }
+    // One pending reply at a time: a second press drops the first pair before subscribing its own,
+    // so the older request can never answer twice.
+    dropPendingJumpReply();
+    const pending = {
+      bus,
+      targetSectorId: String(action.targetSectorId),
+      label,
+      // True only while we are inside the requestJump/setCourse emits below. Inside that window a
+      // handler only NOTES the answer; the toast order is setCourse first, then the line.
+      dispatching: true,
+      answer: null,
+      timer: null,
+      onChargeStart: null,
+      onChargeAbort: null,
+    };
+    pending.onChargeStart = (payload) => {
+      const target = payload && payload.targetSectorId;
+      // A reply for someone else's jump is not this request's answer.
+      if (target == null || String(target) !== pending.targetSectorId) return;
+      if (pending.answer) return; // never voice the same acceptance twice
+      pending.answer = 'accepted';
+      if (pending.dispatching) return;
+      if (pendingJumpReply !== pending) return;
+      dropPendingJumpReply();
+      bus.emit('toast', {
+        text: `Course set: jump to ${label}`,
+        kind: 'info',
+        ttl: 3,
+      });
+    };
+    pending.onChargeAbort = () => {
+      if (pending.answer) return;
+      pending.answer = 'aborted';
+      if (pending.dispatching) return;
+      // Late refusal: the receipt lane (bindJumpDenialToasts) speaks the reason; this path stays
+      // silent and only releases the pair.
+      if (pendingJumpReply !== pending) return;
+      dropPendingJumpReply();
+    };
+    pendingJumpReply = pending;
+    bus.on('jump:chargeStart', pending.onChargeStart);
+    bus.on('jump:chargeAbort', pending.onChargeAbort);
+    bus.emit('world:requestJump', { targetSectorId: action.targetSectorId, via: 'gate' });
+    bus.emit('ui:setCourse', course);
+    pending.dispatching = false;
+    if (pending.answer === 'accepted') {
+      // Answered inside the emit: release the pair, then speak — after the course landed.
+      dropPendingJumpReply();
+      bus.emit('toast', {
+        text: `Course set: jump to ${label}`,
+        kind: 'info',
+        ttl: 3,
+      });
+    } else if (pending.answer === 'aborted') {
+      // Answered inside the emit: the receipt lane voices the refusal, so no success line.
+      dropPendingJumpReply();
+    } else if (pendingJumpReply === pending) {
+      // No answer yet. The worker's reply may still arrive; wait a bounded 5 s for it, then forget.
+      pending.timer = setTimeout(() => {
+        if (pendingJumpReply !== pending) return;
+        dropPendingJumpReply();
+      }, 5000);
     }
     return true;
   }
@@ -5383,6 +5460,9 @@ export const chartScreen = {
   },
 
   onHide() {
+    // Closing the chart ends the jump conversation: a pending reply (and its 5 s fallback) is
+    // dropped here so a late chargeStart cannot toast over whatever the player opens next.
+    dropPendingJumpReply();
     this._labelSolveReuse = null;
     this._wheelZoom = null;
     this._labelFades = null;

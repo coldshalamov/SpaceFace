@@ -547,7 +547,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     moreBtn.type = 'button';
     moreBtn.setAttribute('aria-label', 'More actions, key Q');
     moreBtn.setAttribute('data-why', 'More actions — open the context wheel (Q)');
-    moreBtn.setAttribute('data-why-brief', 'More · Q\nOpen the context wheel for brake, scan, mine, and drive controls');
+    moreBtn.setAttribute('data-why-brief', 'More · Q\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more');
     moreKeyEl = el('b', null, 'Q');
     const moreLabel = el('span', null, 'More');
     moreBtn.append(moreKeyEl, moreLabel);
@@ -987,7 +987,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       setText(moreKeyEl, d.moreKey);
       setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
       setAttr(moreBtn, 'data-why', `More actions — open the context wheel (${d.moreKey})`);
-      setAttr(moreBtn, 'data-why-brief', `More · ${d.moreKey}\nOpen the context wheel for brake, scan, mine, and drive controls`);
+      setAttr(moreBtn, 'data-why-brief', `More · ${d.moreKey}\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more`);
     }
     if (Object.prototype.hasOwnProperty.call(d, 'powerCaption')) {
       setPowerCaption(d.powerCaption);

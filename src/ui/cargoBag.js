@@ -15,14 +15,14 @@
 // The panel only emits the owner's intents (cargo:jettisonStack with a slot, cargo:splitStack,
 // cargo:mergeStacks, cargo:moveStack, cargo:sortBag); the cargo system mutates the hold. When a
 // drop would reach into contract-sealed freight the owner answers cargo:jettisonSealed and the bag
-// asks the one question itself. Nothing runs per frame: the grid re-renders on cargo:changed while
-// open, writing only the slots that changed.
+// asks the one question itself. Nothing runs per frame: the grid re-renders on cargo:changed or
+// salvage:changed (bay loot) while open, writing only the slots that changed.
 
 import { ensureStyle } from './kit/style.js';
 import { COMMODITY_BY_ID as CMDTY } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { CARGO_SLOTS } from '../data/cargoSlots.js';
-import { bagSections, reservedCargoQty, unitsPerSlotFor } from '../systems/cargo.js';
+import { bagSections, reservedCargoQty, salvageScrapValue, unitsPerSlotFor } from '../systems/cargo.js';
 import { bestKnownSellFor, calculateHoldWorth, resolveCargoSellPrice } from './market/tradeLogic.js';
 import { itemThumbHtml, injectItemThumbnailStyles } from './icons/itemThumbnails.js';
 import { counted, formatCount } from './numberFormat.js';
@@ -449,27 +449,39 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
       card.appendChild(el(doc, 'div', null, 'Unfitted part. Fit it at a station Shipworks.'));
       return;
     }
-    let each = 0;
-    try { const q = resolveCargoSellPrice(state, ctx || { state }, s.commodityId); each = q && !q.unsellable ? q.unitSell : 0; } catch { each = 0; }
-    card.appendChild(el(doc, 'div', null, each > 0
-      ? `${formatCount(each, state)} ${money()} each · ${formatCount(each * s.qty, state)} ${money()} for this stack`
-      : 'No buyer in reach for this'));
-    const lots = state.player && state.player.tradeLots && state.player.tradeLots[s.commodityId];
-    let origin = 'Mined or found';
-    if (Array.isArray(lots) && lots.length) {
-      let c = 0; let q = 0;
-      for (const lot of lots) { c += (lot.qty || 0) * (lot.unit || 0); q += lot.qty || 0; }
-      if (q > 0) origin = `Bought for about ${formatCount(Math.round(c / q), state)} ${money()} each`;
+    if (model.tab === 'salvage') {
+      // The bay is never sold at market: docking cashes it in at the scrap rate (cargo.js
+      // cashInSalvage), so the card quotes the dock's own number, not a market ask.
+      const stack = salvageScrapValue(state, s.commodityId, s.qty);
+      if (stack > 0) {
+        const each = salvageScrapValue(state, s.commodityId, 1);
+        card.appendChild(el(doc, 'div', null, `Dock pays ${formatCount(each, state)} ${money()} each · ${formatCount(stack, state)} ${money()} for this stack (scrap rate, paid when you dock)`));
+      } else {
+        card.appendChild(el(doc, 'div', null, 'The dock will not buy this: it stays in the bay.'));
+      }
+    } else {
+      let each = 0;
+      try { const q = resolveCargoSellPrice(state, ctx || { state }, s.commodityId); each = q && !q.unsellable ? q.unitSell : 0; } catch { each = 0; }
+      card.appendChild(el(doc, 'div', null, each > 0
+        ? `${formatCount(each, state)} ${money()} each · ${formatCount(each * s.qty, state)} ${money()} for this stack`
+        : 'No buyer in reach for this'));
+      const lots = state.player && state.player.tradeLots && state.player.tradeLots[s.commodityId];
+      let origin = 'Mined or found';
+      if (Array.isArray(lots) && lots.length) {
+        let c = 0; let q = 0;
+        for (const lot of lots) { c += (lot.qty || 0) * (lot.unit || 0); q += lot.qty || 0; }
+        if (q > 0) origin = `Bought for about ${formatCount(Math.round(c / q), state)} ${money()} each`;
+      }
+      card.appendChild(el(doc, 'div', null, origin));
+      if (s.purityTag) {
+        const mult = s.purityYieldMult != null ? ` · refinery yield ×${Number(s.purityYieldMult).toFixed(2)}` : '';
+        card.appendChild(el(doc, 'div', null, `${s.purityTag} ore${mult}`));
+      }
+      let best = null;
+      try { best = bestKnownSellFor(state, s.commodityId); } catch { best = null; }
+      const where = best && best.stationName && !/_/.test(best.stationName) ? best.stationName : 'a station you visited';
+      if (best && best.sell > 0) card.appendChild(el(doc, 'div', null, `Best price you know: ${where} · ${formatCount(best.sell, state)} ${money()}`));
     }
-    card.appendChild(el(doc, 'div', null, origin));
-    if (s.purityTag) {
-      const mult = s.purityYieldMult != null ? ` · refinery yield ×${Number(s.purityYieldMult).toFixed(2)}` : '';
-      card.appendChild(el(doc, 'div', null, `${s.purityTag} ore${mult}`));
-    }
-    let best = null;
-    try { best = bestKnownSellFor(state, s.commodityId); } catch { best = null; }
-    const where = best && best.stationName && !/_/.test(best.stationName) ? best.stationName : 'a station you visited';
-    if (best && best.sell > 0) card.appendChild(el(doc, 'div', null, `Best price you know: ${where} · ${formatCount(best.sell, state)} ${money()}`));
     if (s.sealed) card.appendChild(el(doc, 'div', null, 'Sealed for a contract: dropping it fails the job.'));
     else if (s.illegal) card.appendChild(el(doc, 'div', null, 'Illegal in lawful space.'));
   }
@@ -697,6 +709,8 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
   const offs = [];
   const listen = (name, fn) => { const off = bus && bus.on ? bus.on(name, fn) : null; if (typeof off === 'function') offs.push(off); };
   listen('cargo:changed', () => render());
+  // The bay owns its own event: scooped loot lands in salvageBay and only says salvage:changed.
+  listen('salvage:changed', () => render());
   listen('cargo:massSettled', () => render());
   listen('cargo:jettisoned', (p) => {
     if (!awaiting || !p || performance.now() > awaiting.until) { if (awaiting && performance.now() > awaiting.until) awaiting = null; return; }

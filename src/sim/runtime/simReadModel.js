@@ -1584,12 +1584,12 @@ function projectDomainLeaf(rule, v, state) {
     const player = v?.player;
     if (!stationId || !player || player.stationId !== stationId || v._departedLatch === true) return { player: null, stations: {} };
     const jobs = Array.isArray(player.jobs) ? player.jobs : [];
-    let count = 0, head = null, hasRepair = false, hasRefuel = false, repairHull = 0, repairArmor = 0;
+    let count = 0, head = null, hasRepair = false, hasRefuel = false, repairHull = 0, repairArmor = 0, refuelBooked = 0;
     for (const job of jobs) {
       if (!job) continue;
       count++;
       if (!head) head = selectPresentationFields(job, ['type', 'status', 'total', 'applied']);
-      if (job.type === 'refuel') hasRefuel = true;
+      if (job.type === 'refuel') { hasRefuel = true; refuelBooked += Math.max(0, (Number(job.total) || 0) - (Number(job.applied) || 0)); }
       if (job.type === 'repair') {
         hasRepair = true;
         const remaining = Math.max(0, (Number(job.total) || 0) - (Number(job.applied) || 0));
@@ -1600,7 +1600,7 @@ function projectDomainLeaf(rule, v, state) {
     }
     const yard = v.stations?.[stationId];
     return { player: { stationId, padIdx: player.padIdx, _lastHoldingEmit: player._lastHoldingEmit,
-      summary: { count, head, hasRepair, hasRefuel, repairHull, repairArmor } },
+      summary: { count, head, hasRepair, hasRefuel, refuelBooked, repairHull, repairArmor } },
     stations: yard ? { [stationId]: selectPresentationFields(yard, ['waitingClients', 'busyCrews']) } : {} };
   }
   if (rule?.project === 'planetPlayer') return selectPresentationFields(v,

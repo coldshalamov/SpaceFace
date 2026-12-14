@@ -211,6 +211,10 @@ function isProductionDocked(state) {
 function pendingRefuelUnits(state) {
   const player = state && state.stationServices && state.stationServices.player;
   if (!isProductionDocked(state) || !player || player.stationId !== state.ui.dockedStationId) return 0;
+  // The main thread holds the projection, which ships no queue (an unbounded job list must not
+  // cross the wire): the yard's booked refuel total rides its summary instead. The worker keeps
+  // the real queue and reads it exactly as before.
+  if (!Array.isArray(player.jobs)) return Math.max(0, Number(player.summary?.refuelBooked) || 0);
   let units = 0;
   for (const job of player.jobs || []) {
     if (!job || job.type !== 'refuel') continue;
