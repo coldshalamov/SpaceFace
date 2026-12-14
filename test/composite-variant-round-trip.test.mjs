@@ -325,3 +325,33 @@ test('a wreck remount has exactly one submitting owner even when its ready succe
   assert.equal(counts.disappeared, 0);
   assert.equal(owner._rebuildBridges.get(e.id).drawnReplacement, next);
 });
+
+test('two nozzles on one program bind independent histories and a held frame writes neither buffer', async () => {
+  const { ContrailTrail } = await import('../src/render/thruster/ribbon/contrailTrail.js');
+  const { canvas, context } = recordingContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const writes = [], bindings = [];
+  context.getUniformBlockIndex = () => 0;
+  context.uniformBlockBinding = (_, index, binding) => bindings.push(binding);
+  context.bufferSubData = (target, offset, bytes) => {
+    if (target === context.UNIFORM_BUFFER) writes.push(bytes);
+  };
+  const trails = [new ContrailTrail(THREE), new ContrailTrail(THREE)];
+  for (const [i, trail] of trails.entries()) {
+    trail.attach(scene);
+    for (let x = 0; x < 18; x++) trail.update(1/60, {x, y: 0, z: i}, { drive: 1, throatRadius: 1 });
+  }
+  renderer.render(scene, camera);
+  assert.equal(writes.length, 2);
+  assert.notEqual(writes[0].buffer, writes[1].buffer);
+  assert.notEqual(bindings[0], bindings[1]);
+  renderer.render(scene, camera);
+  assert.equal(writes.length, 2);
+  assert.deepEqual(bindings.slice(0, 2), bindings.slice(2, 4));
+  trails[1].update(1/60, {x: 20, y: 0, z: 1}, {drive: 1, throatRadius: 1});
+  renderer.render(scene, camera);
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2].buffer, trails[1]._path.buffer);
+  for (const trail of trails) trail.dispose();
+});

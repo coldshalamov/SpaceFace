@@ -41,7 +41,7 @@ const HANDOFF_ENERGY_REF = (() => {
 /** Seconds an emitted history sample remains alive. */
 export const TRAIL_SECONDS = 1.0;
 /**
- * Fixed texture/geometry capacity. At normal 60–144 Hz presentation rates this is comfortably above
+ * Fixed buffer/geometry capacity. At normal 60–144 Hz presentation rates this is comfortably above
  * the number of samples that can be born during TRAIL_SECONDS. If an extreme frame rate fills the
  * buffer, new samples are skipped until age creates room; existing history is never deleted to make
  * space, because that would violate time-only retirement.
@@ -144,17 +144,19 @@ const TRAIL_VERT = /* glsl */`
   attribute float aSide;
   attribute float aStrand;
 
-  uniform sampler2D uPathTex;
-  uniform sampler2D uStateTex;
+  layout(std140) uniform DriveHistory {
+    vec4 uPath[${SAMPLE_COUNT}];
+    vec4 uState[${SAMPLE_COUNT}];
+  };
   uniform float uSampleCount;
   uniform float uStrandCount;
   uniform float uLive;
   uniform float uTrailSeconds;
-  // Ring head. Recorded facts never move between texels; only this cursor moves, so inserting the
-  // newest fact is one texel write instead of shuffling the whole retained window down by one.
+  // Ring head. Recorded facts never move between slots; only this cursor moves, so inserting the
+  // newest fact is one slot write instead of shuffling the whole retained window down by one.
   uniform float uHead;
   // The history's own clock: advanced only by update(dt), so a paused game pauses the fade.
-  // path.a stores each sample's birth on this clock; age is derived on the GPU so the texture
+  // path.a stores each sample's birth on this clock; age is derived on the GPU so the buffer
   // contents do not change as time passes.
   uniform float uNow;
   // Keep the world-fixed sheet pattern stable when recorded positions are rebased.
@@ -209,12 +211,11 @@ const TRAIL_VERT = /* glsl */`
     out float segmentOut
   ) {
     float idx = clamp(slot, 0.0, max(uLive - 1.0, 0.0));
-    // Logical index (0 = newest) to physical ring texel. Every clamp/neighbour decision above and
+    // Logical index (0 = newest) to physical ring slot. Every clamp/neighbour decision above and
     // below stays in logical space; the ring is a storage detail and nothing else may see it.
     float ring = mod(uHead + idx, uSampleCount);
-    float u = (ring + 0.5) / uSampleCount;
-    vec4 path = texture2D(uPathTex, vec2(u, 0.5));
-    vec4 state = texture2D(uStateTex, vec2(u, 0.5));
+    vec4 path = uPath[int(ring)];
+    vec4 state = uState[int(ring)];
     posOut = path.rgb;
     ageOut = clamp((uNow - path.a) / max(uTrailSeconds, 0.001), 0.0, 1.0);
     driveOut = state.r;
@@ -565,20 +566,9 @@ function buildTrailGeometry(T, sheets, samples, across) {
 // a few minutes. It is NEAREST-filtered because 32-bit float textures are only filterable where
 // OES_texture_float_linear exists — iPhone GPUs do not filter RGBA32F, and a LINEAR float texture
 // there is incomplete and samples zero, which collapsed the whole wake. samplePath only ever reads
-// exact texel centres ((ring + 0.5) / uSampleCount with integer slots), so NEAREST returns the same
-// texels LINEAR did on every device, and it can never blend the ring's newest texel into its oldest
+// exact slot centres ((ring + 0.5) / uSampleCount with integer slots), so NEAREST returns the same
+// slots LINEAR did on every device, and it can never blend the ring's newest slot into its oldest
 // across the wrap seam.
-function makePathTexture(T, data, samples) {
-  const tex = new T.DataTexture(data, samples, 1, T.RGBAFormat, T.FloatType);
-  tex.magFilter = T.NearestFilter;
-  tex.minFilter = T.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.wrapS = T.ClampToEdgeWrapping;
-  tex.wrapT = T.ClampToEdgeWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 export function createContrailMaterial(T, opts = {}) {
   const coreCol = opts.coreColor || [1.0, 0.99, 0.97];
   const midCol = opts.midColor || [0.10, 0.62, 1.0];
@@ -586,8 +576,6 @@ export function createContrailMaterial(T, opts = {}) {
 
   return new T.ShaderMaterial({
     uniforms: {
-      uPathTex: { value: null },
-      uStateTex: { value: null },
       uSampleCount: { value: SAMPLE_COUNT },
       uStrandCount: { value: SHEET_COUNT },
       uLive: { value: 0 },
@@ -643,10 +631,10 @@ export function createContrailMaterial(T, opts = {}) {
 /**
  * One nozzle's immutable emission history. Logical index 0 is the newest fact.
  *
- * Storage is a RING. A fact is written once, into one texel, and stays in that texel until its own
+ * Storage is a RING. A fact is written once, into one slot, and stays in that slot until its own
  * age retires it — it is never copied, shifted or compacted. The newest-first ordering the rest of
  * the class speaks in is produced by a cursor (`_head`), and the shader turns a logical index into
- * a texel with one `mod`. The previous layout shifted the whole retained window down by one slot on
+ * a slot with one `mod`. The previous layout shifted the whole retained window down by one slot on
  * every recorded sample, which the 2026-09-16 quality audit named as this family's open cost.
  */
 export class ContrailTrail {
@@ -671,9 +659,16 @@ export class ContrailTrail {
     this.mesh.visible = false;
 
     // path: x, y, z, birth time on the trail's own clock (see uNow)
-    this._path = new Float32Array(this.samples * 4);
+    // Both Float32 rings fit in one 12 KiB block. Keep the full nozzle
+    // history in shader order, with one persistent allocation per bell.
+    const storage = new Float32Array(SAMPLE_COUNT * 8);
+    this._path = storage.subarray(0, this.samples * 4);
     // state: birth drive, birth boost, birth dash, immutable segment id
-    this._state = new Float32Array(this.samples * 4);
+    this._state = storage.subarray(SAMPLE_COUNT * 4, (SAMPLE_COUNT + this.samples) * 4);
+    this._history = new T.UniformsGroup().setName('DriveHistory').setUsage(T.DynamicDrawUsage);
+    this._history.sfPackedData = storage;
+    this._history.sfPackedVersion = 0;
+    this.material.uniformsGroups = [this._history];
     this._live = 0;
     // Texel holding the newest live fact. Logical index i lives at (_head + i) % samples.
     this._head = 0;
@@ -698,10 +693,6 @@ export class ContrailTrail {
     this._seamPhase = 0;
     this._recorded = false;
 
-    this._pathTex = makePathTexture(T, this._path, this.samples);
-    this._stateTex = makePathTexture(T, this._state, this.samples);
-    this.material.uniforms.uPathTex.value = this._pathTex;
-    this.material.uniforms.uStateTex.value = this._stateTex;
     this.geometry.setDrawRange(0, 0);
   }
 
@@ -752,9 +743,9 @@ export class ContrailTrail {
   }
 
   /**
-   * Inserts one immutable fact at the newest texel. Existing live samples are never evicted to make
+   * Inserts one immutable fact at the newest slot. Existing live samples are never evicted to make
    * space and never move; in the pathological full-buffer case the new fact is skipped until age
-   * frees a texel, because evicting a young fact to fit a younger one is not time-only retirement.
+   * frees a slot, because evicting a young fact to fit a younger one is not time-only retirement.
    */
   _push(x, y, z, drive, boost, dash, segment) {
     if (this._live >= this.samples) {
@@ -875,11 +866,10 @@ export class ContrailTrail {
 
   _publish(env) {
     const u = this.material.uniforms;
-    // Texture bytes change only when a fact is recorded or reset. Aging and expiry move only the
+    // Buffer bytes change only when a fact is recorded or reset. Aging and expiry move only the
     // uNow/uLive uniforms and the draw range — a fading trail uploads nothing.
     if (this._dirty) {
-      this._pathTex.needsUpdate = true;
-      this._stateTex.needsUpdate = true;
+      this._history.sfPackedVersion++;
       this._dirty = false;
     }
     u.uLive.value = this._live;
@@ -1146,17 +1136,16 @@ export class ContrailTrail {
     };
   }
 
-  /** Raw owner seam for context-loss cleanup; path/state textures are not safe to infer from mesh
+  /** Raw owner seam for context-loss cleanup; the history buffer is not safe to infer from mesh
    * traversal after a material replacement, so publish them explicitly. */
   contextLossResources() {
-    return [this.mesh, this.geometry, this.material, this._pathTex, this._stateTex].filter(Boolean);
+    return [this.mesh, this.geometry, this.material, this._history];
   }
 
   dispose() {
     this.geometry.dispose();
     this.material.dispose();
-    this._pathTex.dispose();
-    this._stateTex.dispose();
+    this._history.dispose();
     if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
   }
 }

@@ -11775,12 +11775,13 @@ function WebGLState( gl, extensions ) {
 		const mapping = uboProgramMap.get( program );
 		const blockIndex = mapping.get( uniformsGroup );
 
-		if ( uboBindings.get( program ) !== blockIndex ) {
+		if ( uboBindings.get( program ) !== uniformsGroup ) {
 
 			// bind shader specific block index to global block point
 			gl.uniformBlockBinding( program, blockIndex, uniformsGroup.__bindingPointIndex );
 
-			uboBindings.set( program, blockIndex );
+			// Multiple wakes share the shader's block index but have different binding points.
+			uboBindings.set( program, uniformsGroup );
 
 		}
 
@@ -16623,7 +16624,15 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 		if ( buffer === undefined ) {
 
-			prepareUniformsGroup( uniformsGroup );
+			if ( uniformsGroup.sfPackedData ) {
+
+				uniformsGroup.__size = uniformsGroup.sfPackedData.byteLength;
+
+			} else {
+
+				prepareUniformsGroup( uniformsGroup );
+
+			}
 
 			buffer = createBuffer( uniformsGroup );
 			buffers[ uniformsGroup.id ] = buffer;
@@ -16638,6 +16647,21 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		state.updateUBOMapping( uniformsGroup, webglProgram );
 
 		// update UBO once per frame
+
+		// A packed std140 stream is already in shader order. Do not expand
+		// hundreds of vec4s into objects or compare them on every draw.
+		if ( uniformsGroup.sfPackedData ) {
+
+			if ( updateList[ uniformsGroup.id ] !== uniformsGroup.sfPackedVersion ) {
+
+				gl.bindBuffer( gl.UNIFORM_BUFFER, buffer );
+				gl.bufferSubData( gl.UNIFORM_BUFFER, 0, uniformsGroup.sfPackedData );
+				updateList[ uniformsGroup.id ] = uniformsGroup.sfPackedVersion;
+
+			}
+			return;
+
+		}
 
 		const frame = info.render.frame;
 
@@ -16664,6 +16688,7 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 		gl.bindBuffer( gl.UNIFORM_BUFFER, buffer );
 		gl.bufferData( gl.UNIFORM_BUFFER, size, usage );
+		info.spacefaceSubmission?.( 'bufferUploads' );
 		gl.bindBuffer( gl.UNIFORM_BUFFER, null );
 		gl.bindBufferBase( gl.UNIFORM_BUFFER, bindingPointIndex, buffer );
 

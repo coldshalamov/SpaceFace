@@ -39,22 +39,17 @@ function assertFilterableEverywhere(texture, label) {
   }
 }
 
-test('contrail path and state rings stay Float32 but are NEAREST-filtered', () => {
+test('contrail history reads exact full-precision samples without texture filtering or reallocation', () => {
   const trail = new ContrailTrail(THREE, {});
-  for (const [label, texture] of [['contrail path', trail._pathTex], ['contrail state', trail._stateTex]]) {
-    assert.equal(texture.type, THREE.FloatType,
-      `${label}: positions and birth times need full float precision (half float would jitter and step)`);
-    assert.ok(texture.image.data instanceof Float32Array);
-    assert.equal(texture.magFilter, THREE.NearestFilter, `${label}: magFilter must be NEAREST`);
-    assert.equal(texture.minFilter, THREE.NearestFilter, `${label}: minFilter must be NEAREST`);
-    assert.equal(texture.generateMipmaps, false);
-    assertFilterableEverywhere(texture, label);
-  }
-  // NEAREST is exact only because every read lands on a texel centre with an integer ring slot.
-  assert.match(trail.material.vertexShader,
-    /float ring = mod\(uHead \+ idx, uSampleCount\);\s*float u = \(ring \+ 0\.5\) \/ uSampleCount;/,
-    'samplePath must read exact texel centres');
-  trail.dispose?.();
+  const group = trail.material.uniformsGroups[0];
+  assert.ok(group.sfPackedData instanceof Float32Array);
+  assert.equal(group.sfPackedData.byteLength, 384 * 8 * 4);
+  assert.equal(group.sfPackedData.buffer, trail._path.buffer);
+  assert.equal(group.sfPackedData.buffer, trail._state.buffer);
+  assert.equal(trail._state.byteOffset, 384 * 16);
+  assert.match(trail.material.vertexShader, /layout\(std140\) uniform DriveHistory/);
+  assert.doesNotMatch(trail.material.vertexShader, /sampler2D/);
+  trail.dispose();
 });
 
 test('plasma streams full-precision spine positions through vertex uniforms and blends neighbouring stations', () => {
@@ -105,7 +100,6 @@ const AUDITED_FLOAT_TYPE_FILES = new Map([
   ['src/render/canonicalMaterials.js', 'flat-normal warmup texture, NEAREST (checked above)'],
   ['src/render/programCanon.js', 'flat-normal neutral texture, NEAREST'],
   ['src/render/foundryEnvironment.js', 'HDR decode to Float32 only; the texture it returns is RGBA16F'],
-  ['src/render/thruster/ribbon/contrailTrail.js', 'path/state rings, NEAREST (checked above)'],
   ['src/render/thruster/systems/plasmaStream.js', 'plasma spine, NEAREST (checked above)'],
 ]);
 
