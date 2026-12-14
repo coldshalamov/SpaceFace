@@ -177,7 +177,8 @@ export function tickLivedVignettes(runtime) {
   if (isOpeningSettling(state)) return;
   if (survivalLive(state)) return;
   const now = Number(state.simTime) || 0;
-  if (runtime._livedScanAt != null && now < runtime._livedScanAt) return;
+  // A deadline more than one scan ahead belongs to a previous clock.
+  if (runtime._livedScanAt != null && now < runtime._livedScanAt && runtime._livedScanAt - now <= SCAN_S) return;
   runtime._livedScanAt = now + SCAN_S;
   const director = runtime.registry && runtime.registry.get && runtime.registry.get('encounterDirector');
   if (!director || typeof director.requestAuthoredEncounter !== 'function') return;

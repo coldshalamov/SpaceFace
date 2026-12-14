@@ -886,6 +886,9 @@ export const world = {
       // The loaded save carries its own simTime; stamps taken against the pre-load clock are
       // stale — a leftover entry could suppress a fresh wire report for up to the full cooldown.
       if (this._wireReportAt) this._wireReportAt.clear();
+      this._burnVentToastAtS = -Infinity;
+      this._scanning = false;
+      this._scanT = 0;
       // A corridor candidate stamped pre-load keeps a sinceT the rewound simTime can never
       // reach (now - sinceT goes negative), so the border switch stalls while the player sits
       // across the line. Re-arm the dwell against the loaded clock instead.
@@ -7496,8 +7499,10 @@ export const world = {
     // player-visible path to it. Emitters on the docked surface should surface 'docked'.
     if ((state.ui && state.ui.docked) || state.mode !== 'flight') return reject('docked');
     if (!target) return reject('unknown_target');
+    if (jump.state === 'COOLDOWN' || jump.cooldownT > 0) {
+      return reject('cooldown', { cooldownS: Math.max(1, Math.ceil(jump.cooldownT)) });
+    }
     if (jump.state !== 'IDLE') return reject('busy');
-    if (jump.cooldownT > 0) return reject('cooldown', { cooldownS: Math.ceil(jump.cooldownT) });
 
     // must be a graph neighbor (or the wormhole edge if unlocked)
     const isNeighbor = !!(sector && (sector.neighbors || []).includes(targetSectorId));
@@ -8151,7 +8156,8 @@ export const world = {
     const state = this.state;
     if (!state || !state.world || payload.sectorId !== state.world.currentSectorId) return;
     const now = Number(state.simTime) || 0;
-    if (now - Number(this._burnVentToastAtS) < ASHFALL_BURN_SURGE_PERIOD_S) return;
+    const stamp = Number(this._burnVentToastAtS);
+    if (now >= stamp && now - stamp < ASHFALL_BURN_SURGE_PERIOD_S) return;
     const waitS = Math.max(0, Math.ceil((Number(payload.nextOpenAt) || now) - now));
     this._burnVentToastAtS = now;
     this.bus.emit('toast', {
@@ -9477,6 +9483,10 @@ export const world = {
     // simTime restarts at 0 on a new run — drop the wire-report cooldown map with it, or every
     // stamped sector suppresses its first report for up to WIRE_REPORT_COOLDOWN_S.
     this._wireReportAt = new Map();
+    this._burnVentToastAtS = -Infinity;
+    this._scanning = false;
+    this._scanT = 0;
+    if (this._zoneReasonsHeard) this._zoneReasonsHeard.clear();
     this._vestaDecisionSignature = null;
     this._vestaDecisionNeedsRebind = false;
     this._pallasDecisionSignature = null;

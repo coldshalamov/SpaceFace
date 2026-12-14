@@ -1220,6 +1220,7 @@ export const npcJobsRuntime = {
       };
       this.bus.on('save:loaded', this._onSaveLoadedRelink);
       this.bus.on('save:restoring', () => {
+        this._livedScanAt = null;
         // Traffic owns the exact legacy-R5 targetRef adoption and registers after this runtime.
         // Move only this relink listener to the tail before a real Continue, so every owner has
         // restored/adopted canonical state before `_tryRelink` performs its pure validation. The
@@ -2527,6 +2528,7 @@ export const npcJobsRuntime = {
     this._crewResponse = null;
     this._crewLastT = -Infinity;
     this._crewScanNextT = 0;
+    this._livedScanAt = null;
   },
 
   /**
