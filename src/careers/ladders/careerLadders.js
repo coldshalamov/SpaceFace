@@ -21,7 +21,9 @@ import {
   transitionResolveChoice,
   validateLadderDefinition,
 } from './ladderShared.js';
-import { HUNTER_LADDER_CAREER_ID } from './hunterLadderDefs.js';
+import { HAULER_LADDER_DEF } from './haulerLadderDefs.js';
+import { HUNTER_LADDER_CAREER_ID, createHunterLadderDefinition } from './hunterLadderDefs.js';
+import { PROSPECTOR_LADDER_DEF } from './prospectorLadderDefs.js';
 import {
   CAREER_LADDERS_SCHEMA_ID,
   CAREER_LADDERS_SCHEMA_VERSION,
@@ -50,7 +52,7 @@ export {
   migrateCareerLaddersBlob,
 } from './ladderSchema.js';
 
-/** Process-local definition registry (data-driven; empty until branch packs register). */
+/** Local to the current realm. The page and worker register independently. */
 const definitions = createDefinitionRegistry();
 
 function choiceHasBranchRequires(careerId, choiceId) {
@@ -66,6 +68,13 @@ function choiceHasBranchRequires(careerId, choiceId) {
 
 export function registerLadderDefinition(def) {
   return definitions.register(def);
+}
+
+/** The page reads static definitions without running branch systems or hydrating the mirror. */
+export function ensurePresentationLadderDefinitions() {
+  if (!getLadderDefinition(HAULER_LADDER_DEF.careerId)) registerLadderDefinition(HAULER_LADDER_DEF);
+  if (!getLadderDefinition(HUNTER_LADDER_CAREER_ID)) registerLadderDefinition(createHunterLadderDefinition());
+  if (!getLadderDefinition(PROSPECTOR_LADDER_DEF.careerId)) registerLadderDefinition(PROSPECTOR_LADDER_DEF);
 }
 
 export function getLadderDefinition(careerId) {

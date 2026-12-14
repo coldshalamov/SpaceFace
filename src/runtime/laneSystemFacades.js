@@ -4,7 +4,7 @@ import { economyReadView } from '../systems/economy.js';
 import { claimsReadView } from '../systems/claimsReadModel.js';
 import { drillReadView, CHARGE_PAYLOAD_ORDER } from '../systems/drill.js';
 import { asteroidSiteReadMethods, createAsteroidSiteMirrorReadView, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState, findAsteroidSiteFromState, getAsteroidSiteFromState, projectAsteroidSiteFromState } from '../systems/asteroidSiteReadModel.js';
-import { careerLadders, listLadderDefinitions } from '../careers/ladders/careerLadders.js';
+import { careerLadders, ensurePresentationLadderDefinitions, listLadderDefinitions } from '../careers/ladders/careerLadders.js';
 import { getCareerOfferViewReadOnly, getCareerProgress } from '../careers/origins/careerOrigins.js';
 import { computeDiscoveredRoute, activeDriveForState, wormholeGateCheck, machineRouteStanding } from '../systems/routePlanner.js';
 
@@ -455,6 +455,7 @@ export function createLaneSystemFacade(ctx) {
         };
       }
       case 'careerLadders': {
+        ensurePresentationLadderDefinitions();
         // Definitions are process-local data. The presenter derives offers/progress from the
         // mirrored leaves; native getters hydrate state and must stay on the simulation owner.
         return {
