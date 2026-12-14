@@ -934,6 +934,7 @@ export function createResidencyManager(options = {}) {
     }
     // A new presentation ends the current refusal episode: a later refusal is a new blink.
     markPresented(object);
+    if (object.__sfRefusedFrame === counters.frames) object.__sfRefusedFrame = -1;
     closePresentedEpisode(object, 'drawn');
     if (object.__sfPresentedRefusalCounted === true) object.__sfPresentedRefusalCounted = false;
     if (object.userData && object.userData.sfResidencyVisibleUnreadyCounted === true) {
@@ -961,6 +962,7 @@ export function createResidencyManager(options = {}) {
    */
   function noteRefusedDraw(object, reason = 'geometry-not-resident') {
     if (disposed || !object) return false;
+    object.__sfRefusedFrame = counters.frames;
     counters.refusedDraws += 1;
     const key = REFUSAL_REASON_KEY[reason] || 'other';
     counters.refusedByReason[key] = (counters.refusedByReason[key] || 0) + 1;
@@ -1994,6 +1996,7 @@ export function createResidencyManager(options = {}) {
     admitGeometry,
     noteDrawn,
     noteRefusedDraw,
+    refusedThisFrame: object => object.__sfRefusedFrame === counters.frames,
     noteTextureFault,
     noteTextureFailOpen,
     preuploadTextures,
@@ -4639,6 +4642,8 @@ const MAX_EVENT_HISTORY = 512;
 // the sector.
 const DEFAULT_PACKAGE_CACHE_ONLY_MAX_BYTES = 256 * 1024 * 1024;
 const VISIBILITY_OFF_GLASS_PRESENTS = 8;
+// A turn back toward a recently seen body must not have to rebuild its GPU data.
+export const FLIGHT_KEEP_SECONDS = 4;
 
 export function protectSharedGpuResource(resource) {
   if (!resource || typeof resource !== 'object') return resource;
@@ -4797,6 +4802,7 @@ export function createAssetResidencyRegistry(options = {}) {
       : DEFAULT_PACKAGE_CACHE_ONLY_MAX_BYTES);
   const visibilityHolds = new Map();
   let visibilityPresent = 0;
+  let visibilityTime = 0;
   // Write counter bumped on every SEMANTIC visibilityHolds mutation (row
   // create, offGlass change, held flip) — never on idempotent present
   // restamps. The noteOwnerVisibility memo keys on it, so a write landing
@@ -5732,7 +5738,8 @@ export function createAssetResidencyRegistry(options = {}) {
 
   function sortSoftEvictionCandidates(candidates) {
     candidates.sort((a, b) => (
-      softEvictionLeaseWeight(a) - softEvictionLeaseWeight(b)
+      (a.lastVisibleAtMs ?? -Infinity) - (b.lastVisibleAtMs ?? -Infinity)
+        || softEvictionLeaseWeight(a) - softEvictionLeaseWeight(b)
         || entryCorridorRank(a) - entryCorridorRank(b)
         // Within the warm lease class (weight 1) release recency anti-correlates
         // with demand — an interleaved approach wave's file keeps being the
@@ -6141,6 +6148,7 @@ export function createAssetResidencyRegistry(options = {}) {
   }
 
   function visibilityHeld(entry) {
+    if (entry?.lastVisibleAtMs != null && now() - entry.lastVisibleAtMs < FLIGHT_KEEP_SECONDS * 1000) return true;
     const row = entry && visibilityHolds.get(entry.key);
     return !!(row && row.held && visibilityRowOffGlass(row) < VISIBILITY_OFF_GLASS_PRESENTS);
   }
@@ -6206,6 +6214,7 @@ export function createAssetResidencyRegistry(options = {}) {
 
   function beginVisibilityPresent() {
     visibilityPresent += 1;
+    visibilityTime = now();
     visibilityAdvancedThisPresent = false;
     return visibilityPresent;
   }
@@ -6262,6 +6271,7 @@ export function createAssetResidencyRegistry(options = {}) {
     }
     let held = false;
     for (const entry of state.assets) {
+      if (visible) entry.lastVisibleAtMs = visibilityTime;
       if (noteVisibility(entry.key, visible)) held = true;
     }
     ownerVisibilityMemo.set(owner, {
@@ -6461,7 +6471,7 @@ export function createAssetResidencyRegistry(options = {}) {
       if (++visited % 256 === 0) yield;
       if (assets.get(entry.key) !== entry
           || entry.state !== 'resident' || hasActiveRequestForEntry(entry)) continue;
-      if (entryPinnedBySector(entry)) continue;
+      if (entryPinnedBySector(entry) || visibilityHeld(entry)) continue;
       if (!eligibleCacheRoles(entry)) continue;
       // The owner-class counters answer both classifications in O(1) — every owner a
       // package-cache owner ⇔ rpcOwnerCount === owners.size; the soft-only budget

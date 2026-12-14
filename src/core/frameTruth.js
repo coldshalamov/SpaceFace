@@ -66,7 +66,10 @@ const FRAME_FIELDS = Object.freeze([
   'hostMemoryMB',
   'recorderCostMs',
   'allocBytesPerSec',
-  'popIn',           // visible-unready drawables (residency), 0 when the probe is absent
+  'popIn',           // cumulative picture discontinuities, same source as the player hitch ring
+  'lateFirstDraw',
+  'disappeared',
+  'lodJump',
   'hiddenAgain',     // cumulative non-deliberate visible-to-hidden transitions
   'poseSourceCode',  // 1 mirrored / 2 presented (legend in the export)
   'laneCode',        // 1 main / 2 worker
@@ -546,7 +549,10 @@ export function ensureFrameTruth(state) {
     values.hostMemoryMB = sample.hostMemoryMB;
     values.recorderCostMs = sample.recorderCostMs;
     values.allocBytesPerSec = allocBytesPerSec;
-    values.popIn = sample.popIn;
+    values.popIn = state.render?.drawMisses?.popIn ?? sample.popIn;
+    values.lateFirstDraw = state.render?.drawMisses?.lateFirstDraw;
+    values.disappeared = state.render?.drawMisses?.disappeared;
+    values.lodJump = state.render?.drawMisses?.lodJump;
     values.hiddenAgain = state.render?.drawMisses?.hiddenAgain;
     values.poseSourceCode = codeFor(POSE_SOURCE_CODES, recorder.lastPoseSource);
     values.laneCode = codeFor(LANE_CODES, lane);

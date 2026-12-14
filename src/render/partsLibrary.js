@@ -624,6 +624,18 @@ export function invalidatePartsLibraryCaches(renderer) {
   }
 }
 
+// Pool membership alone is not a picture. The owner's slot and the chunk
+// carrying it must both have reached this colour pass.
+export function authoredOwnerDrawn(scene, owner, stamp) {
+  const state = sceneStates.get(scene)?.ownerSlots.get(owner);
+  if (!state?.submittedCount) return false;
+  for (const slot of state.slots) {
+    if (slot.lastSubmitted && slot.chunk.mesh.__sfColourFrame === stamp
+        && slot.chunk.visibleIndices.has(slot.index)) return true;
+  }
+  return false;
+}
+
 export function syncAuthoredInstancePools(scene, opts = {}) {
   const state = scene && sceneStates.get(scene);
   return state ? syncSceneState(state, opts) : null;

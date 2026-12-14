@@ -1938,9 +1938,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
                 poseSource = 'presented';
               }
             }
-            const renderResidency = renderInfo && renderInfo.residency
-              ? renderInfo.residency
-              : (state.render && state.render.residency) || null;
             sample.frameDtMs = frameDt * 1000;
             sample.presentMs = presentationMs;
             sample.simTimeS = state.simTime;
@@ -1960,8 +1957,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             sample.simGapApplications = diagnostics.simGapApplications;
             sample.simGapHeldFrames = diagnostics.simGapHeldFrames;
             sample.playerRow = presentedPoseRow;
-            sample.popIn = renderResidency && Number.isFinite(renderResidency.visibleUnready)
-              ? renderResidency.visibleUnready : 0;
+            sample.popIn = state.render?.drawMisses?.popIn ?? 0;
             sample.lane = workerOwnsClock ? 'worker' : 'main';
             sample.transport = typeof simulationRunner.clockOwner === 'string'
               ? simulationRunner.clockOwner : 'main';

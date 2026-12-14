@@ -66,6 +66,7 @@ import {
   entityTimeToGlassSeconds,
   entityWithinPlayerRadius,
   departureReach,
+  landmarkKeepDistanceWuScan,
   entityWithinPlayerRadiusScan,
   holdFirstFlightStreaming,
   inboundDecodeRadius,
@@ -546,6 +547,7 @@ import {
   noteBodyDrawn,
   shouldSubmitEntityMesh,
 } from './entityMeshVisibility.js';
+import { createDrawMisses, createFlightVisibility } from './flightVisibility.js';
 import {
   authoredUpgradeConcurrencyLimit,
   isInsideSectorArrivalBand,
@@ -703,6 +705,7 @@ import {
   invalidateResidencyContextGeneration,
   leanResidencyServiceDue,
   RESIDENCY_HELD,
+  FLIGHT_KEEP_SECONDS,
   RESIDENCY_LOOKAHEAD_S,
 } from './residencyManager.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
@@ -1669,7 +1672,9 @@ function runGlassSweptFieldDiscovery(owner, scan, strictCamera = false) {
   // The ordinary chunked sweep covers long ballistic drifts. The frame lane only
   // searches the current glass neighborhood, plus one cell of dormant drift.
   const driftPad = Math.min(ASTEROID_FIELD_CELL, age * (field.maxRockSpeed || 0));
-  const needed = Math.hypot(halfX + TABLE_FRAME_SKIRT_WU, halfZ + TABLE_FRAME_SKIRT_WU) + driftPad;
+  const lead = strictCamera ? 0 : Math.hypot(scan.env.pvx, scan.env.pvz) * RESIDENCY_LOOKAHEAD_S;
+  const needed = Math.max(Math.hypot(halfX + TABLE_FRAME_SKIRT_WU, halfZ + TABLE_FRAME_SKIRT_WU),
+    strictCamera ? 0 : scan.env.glassR + lead) + driftPad;
   const movedOutsideNeighborhood = Math.hypot(nearby.x - x, nearby.z - z) + needed > nearby.radius;
   if (movedOutsideNeighborhood) {
     // The cell pad lets nearby camera positions share the same broad-phase result.
@@ -1695,7 +1700,7 @@ function runGlassSweptFieldDiscovery(owner, scan, strictCamera = false) {
         || owner._meshes.has(rock.id) || owner._meshBuildQueuedIds.has(rock.id)) continue;
     const visible = strictCamera
       ? dormantRockOnLiveCamera(rock, state, scan)
-      : entityIsOnReadableGlassScan(rock, state, scan);
+      : entityIsOnReadableGlassScan(rock, state, scan) || inFlightLead(rock, state, scan);
     if (visible
         && resolveWorldPresentationEntity(state, rock.id) === rock
         && enqueueMeshBuildCandidate(rock, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
@@ -1739,7 +1744,7 @@ function runGlassSweptMeshDiscovery(owner, scan) {
     const swept = list[i % len];
     if (!swept || swept.alive === false || swept._noMesh) continue;
     if (owner._meshes.has(swept.id) || owner._meshBuildQueuedIds.has(swept.id)) continue;
-    if (entityIsOnReadableGlassScan(swept, state, scan)
+    if ((entityIsOnReadableGlassScan(swept, state, scan) || inFlightLead(swept, state, scan))
         && enqueueMeshBuildCandidate(
           swept, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
       sweptEnqueued += 1;
@@ -1854,6 +1859,16 @@ export function* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, qu
 // latch's homeSector skip) — but only while the shell latch is set: an unlatched
 // foreign-home row is legitimately live (cross-border far actor, followed convoy)
 // and must keep its decode-pick path; a row without a home stamp earns picks normally.
+// The broad phase is the zoom-aware camera radius swept along relative motion.
+// Use the same prediction at discovery, dequeue and upload, including for
+// ledger rocks and props absent from the sim's completed activity snapshot.
+function inFlightLead(entity, state, scan, env = scan?.env) {
+  if (state?.mode !== 'flight' || !entity?.pos || entity.alive === false) return false;
+  if (!(scan ? scan.player : playerEntityForRenderState(state))?.pos) return false;
+  return entityTimeToGlassSeconds(entity, env || renderAdmissionEnv(state), state,
+    RESIDENCY_LOOKAHEAD_S) <= RESIDENCY_LOOKAHEAD_S;
+}
+
 /** Pure render-streaming policy used by reconciliation and focused tests. */
 export function isEntityRenderRelevant(entity, state, radius = null, options = null) {
   if (entity && representativeActorForId(state, entity.id) === entity) return true;
@@ -1887,6 +1902,7 @@ export function isEntityRenderRelevant(entity, state, radius = null, options = n
   // +30-50 s wr:/place/station link cluster). Keep the arena relevant for the run's life.
   if (survivalRunHoldsArena(state)) return true;
   if (entityIsExplicitRenderFocus(entity, state)) return true;
+  if (inFlightLead(entity, state, scan)) return true;
   // An already-authored landmark or station standing in the player's own sector is kept, never
   // rebuilt from scratch — and this must run AHEAD of the complete-frame deny below: a big
   // station shelved while the player flew past reach leaves the frame's glass/runway sets
@@ -1988,6 +2004,27 @@ export function shouldRetainVisibleEntityMesh(entity, mesh, scene = null) {
   return true;
 }
 
+// Both reconciliation paths must agree. The sim can drop a tier ahead of
+// the camera or keep a stale activity frame while the pilot changes course.
+// Only an uninterrupted excursion beyond the outer radius retires a live root.
+function flightMeshEvictionDue(owner, entity, mesh, radius, options) {
+  const { state, scene } = owner;
+  const mounted = state.mode === 'flight' && mesh.parent === scene;
+  const keep = owner._retainMachineryAppearanceWork?.(entity, mesh)
+    || shouldRetainVisibleEntityMesh(entity, mesh, scene)
+    || shouldRetainPendingReadableMesh(entity, mesh, scene, state, options.scan)
+    || (mounted && entityWithinPlayerRadiusScan(entity, state, radius, options.scan))
+    || isEntityRenderRelevant(entity, state, radius, options);
+  if (keep) {
+    mesh.__sfOutsideSince = null;
+    return false;
+  }
+  if (!mounted) return true;
+  const time = Number(state.simTime) || 0;
+  if (mesh.__sfOutsideSince == null || time < mesh.__sfOutsideSince) mesh.__sfOutsideSince = time;
+  return time - mesh.__sfOutsideSince >= FLIGHT_KEEP_SECONDS;
+}
+
 /**
  * A newly mounted authored contact can be hidden while its live geometry upload is in flight.
  * The ordinary residency poll must not evict that boundary after the contact reaches the readable
@@ -2054,7 +2091,7 @@ export function isEntityAuthoredUpgradeRelevant(entity, state, radius = null, ru
   // ledger rows. Non-hull rows fall through to the spatial policy — explicit
   // focus and the authored radii still apply — now with a live horizon so the
   // closing-speed clause is real instead of dead code under horizonSeconds: 0.
-  if (isInboundDecodeHull(entity, state, radius, runwayCtx && runwayCtx.env)) return true;
+  if (inFlightLead(entity, state, null) || isInboundDecodeHull(entity, state, radius, runwayCtx && runwayCtx.env)) return true;
   return willEntityEnterAuthoredUpgradeRunway(entity, state, {
     radius,
     horizonSeconds: TABLE_PROMOTE_HORIZON_SECONDS,
@@ -2917,9 +2954,8 @@ function driveProtectedFirstFlightDrain(owner, skipSweptDiscovery = false) {
   return built;
 }
 
-// Longest a parked rebuild hull may bridge its latched replacement. The latch
-// normally clears in a few presents; this bounds a replacement whose admission
-// never settles — same contract as RETIRING_BATCH_MAX_SYNCS in the pool.
+// Retire a stranded replacement off camera. On screen the previous hull
+// remains the drawable until the new one is ready.
 const REBUILD_BRIDGE_MAX_SYNCS = 300;
 const WRECK_RETIREMENT_SECONDS = 0.24;
 
@@ -3020,9 +3056,7 @@ function settleRebuildBridges(owner, frameDt) {
   if (!bridges || bridges.size === 0) return;
   const state = owner.state;
   const epoch = state && state.world && state.world.enterSerial;
-  // Cap rows processed per frame — REBUILD_BRIDGE_MAX_SYNCS bounds a slot's
-  // lifetime, not the per-frame scan, so a rebuild burst keeps its leftover rows
-  // for the next pass instead of stacking inside one presented frame.
+  // Spread a rebuild burst over successive presented frames.
   const cap = 32;
   // Rotated rows append to the map tail, so the iterator reaches them again in
   // this same pass — bound visits by the pre-pass size, not just the cap, or an
@@ -3033,7 +3067,7 @@ function settleRebuildBridges(owner, frameDt) {
     if (++processed > visitBound) break;
     try {
       slot.frames += 1;
-      let release = slot.epoch !== epoch || slot.frames >= REBUILD_BRIDGE_MAX_SYNCS;
+      let release = slot.epoch !== epoch;
       const retirement = slot.retirement;
       if (!release && retirement) {
         // Keep the already-drawn silhouette readable across a long presentation beat.
@@ -3053,7 +3087,13 @@ function settleRebuildBridges(owner, frameDt) {
         // until some mount becomes drawable; a vanished replacement releases.
         const current = owner._meshes.get(id);
         release = !entity || entity.alive === false || slot.generation !== entity.occupantGeneration
-          || (current ? rebuildBridgeDrawable(current) : slot.replacement != null);
+          || (current ? rebuildBridgeDrawable(current) : slot.replacement != null)
+          || (slot.frames >= REBUILD_BRIDGE_MAX_SYNCS && !entityPredictedOnDeadlineGlass(entity, state));
+        if (!release && current && !slot.packetCargo) {
+          slot.mesh.position.copy(current.position);
+          slot.mesh.quaternion.copy(current.quaternion);
+          if (!slot.mesh.matrixAutoUpdate) slot.mesh.updateMatrix();
+        }
         if (!release && slot.packetCargo && owner._frameMembrane?.origin) {
           applyRepresentativeActorPose(slot.mesh, entity, owner._frameMembrane.origin);
         }
@@ -5011,18 +5051,9 @@ function entityPredictedOnDeadlineGlass(entity, state, env = null) {
   // Near and solid is deadline work even when the camera rectangle has not caught it:
   // a body the player can hit inside the contact horizon may never arrive unready.
   if (entityInsideNearSolidDeadlineBand(entity, state)) return true;
-  let seconds = Infinity;
-  try {
-    seconds = entityTimeToGlassSeconds(
-      entity,
-      env || renderAdmissionEnv(state),
-      state,
-      RESIDENCY_LOOKAHEAD_S,
-    );
-  } catch (_) {
-    return false;
-  }
-  return Number.isFinite(seconds) && seconds <= RESIDENCY_LOOKAHEAD_S;
+  return state.mode === 'flight'
+    ? inFlightLead(entity, state, null, env)
+    : entityTimeToGlassSeconds(entity, env || renderAdmissionEnv(state), state, RESIDENCY_LOOKAHEAD_S) <= RESIDENCY_LOOKAHEAD_S;
 }
 
 /**
@@ -5050,12 +5081,11 @@ function entityIsOnInFrameGlassScan(entity, state, scan) {
 }
 
 /**
- * Does the pending build queue hold anything the player can already read? Bounded head scan —
- * this answers the late-frame gate, so it must stay cheap even with a 70-row backlog. Only the
- * on-readable-glass verdict belongs here; the 2 s prediction horizon is ordering work.
+ * A late frame still gives the existing forced slice to an approaching
+ * body. Never start unrelated distant work just because the streak expired.
  */
 const MESH_BUILD_DEADLINE_SCAN_LIMIT = 64;
-function meshBuildQueueHasInFrameGlassWork(owner, state) {
+function meshBuildQueueHasDeadlineWork(owner, state) {
   const queue = owner && owner._meshBuildQueue;
   if (!queue || !state) return false;
   const start = owner._meshBuildQueueHead | 0;
@@ -5064,7 +5094,7 @@ function meshBuildQueueHasInFrameGlassWork(owner, state) {
   const scan = makeHoldExemptScanContext(state);
   for (let i = start; i < end; i++) {
     const entity = resolveWorldPresentationEntity(state, queue[i]);
-    if (entityIsOnInFrameGlassScan(entity, state, scan)) return true;
+    if (entityIsOnInFrameGlassScan(entity, state, scan) || inFlightLead(entity, state, scan)) return true;
   }
   return false;
 }
@@ -5534,7 +5564,8 @@ export function syncResolvingMarker(mesh, state) {
     syncStandInPool();
     return;
   }
-  if (isAuthoredPendingStatus(mesh.userData.authoredAssetState)) {
+  if (isAuthoredPendingStatus(mesh.userData.authoredAssetState)
+      || mesh.userData.geometryPending === true || mesh.userData.pipelinesPending === true) {
     // The hull child carries the live bank/pitch — a stand-in that stays level
     // while the seat banks reads as a flat decal mid-turn, not the ship.
     const hull = mesh.userData.hull;
@@ -8650,6 +8681,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner.vf = null;
   owner._renderGraph = null;
   owner._drawCensus = null;
+  owner._noteFlightPicture = null;
   owner._gpuTimers = null;
   owner.diag = null;
   owner._glInstrumentation = null;
@@ -10501,10 +10533,8 @@ export const render = {
     });
     if (state.render) {
       state.render.sectorArchetypeBank = this._sectorArchetypeBank;
-      // Every way a body can reach a frame unfinished, counted in one plain always-on object: popIn (a
-      // visible body not yet resident), overflow (a draw key full), lateBuild (a key the load did not build,
-      // built the same frame and still drawn), lateCompile (a program linked after the load).
-      state.render.drawMisses = { popIn: 0, overflow: 0, lateBuild: 0, lateCompile: 0, hiddenAgain: 0 };
+      state.render.drawMisses = createDrawMisses();
+      this._noteFlightPicture = createFlightVisibility(this, state.render.drawMisses);
       // The active sector load's finished cost over planned cost (0..1; 1 when nothing is loading).
       state.render.progress = () => {
         const progress = this._sectorArchetypeBank
@@ -12732,6 +12762,7 @@ export const render = {
       if (entityInsideContactHorizon(entity, state, root)) {
         return { urgent: true, reason: 'contact-horizon' };
       }
+      if (inFlightLead(entity, state, null)) return { urgent: true, reason: 'approach' };
       const bounds = this._entityViewCullBounds();
       const data = root.userData || {};
       const hlodRadius = data.hlod && Number(data.hlod.visualRadius);
@@ -23362,10 +23393,7 @@ export const render = {
         const residencyEvict = !liveShellLatched()
           && !!(e && e.alive !== false && !mismatched)
           && !keepResidentSet
-          && !this._retainMachineryAppearanceWork?.(e, m)
-          && !shouldRetainVisibleEntityMesh(e, m, this.scene)
-          && !shouldRetainPendingReadableMesh(e, m, this.scene, state, reconcileScanOpts.scan)
-          && !isEntityRenderRelevant(e, state,
+          && flightMeshEvictionDue(this, e, m,
             e.type === 'ship' || e.type === 'wreck' ? reconcileEvictShipWreck : reconcileEvictBase,
             reconcileScanOpts);
         if (!e || e.alive === false || mismatched || residencyEvict) {
@@ -23542,10 +23570,7 @@ export const render = {
           : evictRadiusBase;
         const residencyEvict = !liveShellLatched()
           && !!(entity && entity.alive !== false)
-          && !this._retainMachineryAppearanceWork?.(entity, mesh)
-          && !shouldRetainVisibleEntityMesh(entity, mesh, this.scene)
-          && !shouldRetainPendingReadableMesh(entity, mesh, this.scene, state, residencyScanOpts.scan)
-          && !isEntityRenderRelevant(entity, state, evictRadius, residencyScanOpts);
+          && flightMeshEvictionDue(this, entity, mesh, evictRadius, residencyScanOpts);
         if (!entity || entity.alive === false || residencyEvict) {
           this._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
           if (residencyEvict) noteOnGlassResidencyEviction(state, entity);
@@ -23607,12 +23632,8 @@ export const render = {
     for (const _ of kickDecodeRunwayAssetsSteps(this, presentationList)) yield;
     yield;
     yield;
-    const urgentShips = this._meshResidencyUrgentShipCandidates
-      || (this._meshResidencyUrgentShipCandidates = []);
-    const urgentOthers = this._meshResidencyUrgentOtherCandidates
-      || (this._meshResidencyUrgentOtherCandidates = []);
-    urgentShips.length = 0;
-    urgentOthers.length = 0;
+    const approaching = this._meshResidencyApproaching || (this._meshResidencyApproaching = []);
+    approaching.length = 0;
     for (let index = 0; index < presentationList.length; index++) {
       yield;
       refreshOnNewerSweepBeat();
@@ -23620,42 +23641,25 @@ export const render = {
       stats.entityVisits++;
       if (!entity || this._meshes.has(entity.id)
           || !isEntityRenderRelevant(entity, state, null, residencyScanOpts)) continue;
-      // Candidates about to cross the glass drain ahead of ordinary runway filler.
-      const urgent = tGlass(entity) <= TABLE_BUILD_URGENT_SECONDS;
-      if (entity.type === 'ship') (urgent ? urgentShips : shipCandidates).push(entity);
-      else (urgent ? urgentOthers : otherCandidates).push(entity);
+      const ship = entity.type === 'ship';
+      if (tGlass(entity) <= RESIDENCY_LOOKAHEAD_S) {
+        approaching.push(entity);
+        if (ship) stats.queuedShips++;
+        else stats.queuedOther++;
+      } else (ship ? shipCandidates : otherCandidates).push(entity);
     }
-    // Within each tier the drain is still FIFO, so collection order used to decide which
-    // of several same-tier candidates spent the bounded per-frame build budget — a distant
-    // prop collected early could outrank a hull crossing the runway. Order every tier by
-    // predicted time-to-glass so the nearest deadline always drains first.
-    const byTimeToGlass = (a, b) => tGlass(a) - tGlass(b);
-    urgentShips.sort(byTimeToGlass);
-    urgentOthers.sort(byTimeToGlass);
+    // One deadline order across classes. A rock due now goes ahead of a
+    // more distant fighter. Leave the ambient ship-first ordering intact.
+    const byTimeToGlass = (a, b) => tGlass(a) - tGlass(b)
+      || landmarkKeepDistanceWuScan(a, state, residencyScan) - landmarkKeepDistanceWuScan(b, state, residencyScan);
+    approaching.sort(byTimeToGlass);
     shipCandidates.sort(byTimeToGlass);
     otherCandidates.sort(byTimeToGlass);
-    stats.queuedShips += urgentShips.length;
-    stats.queuedOther += urgentOthers.length;
-    for (let index = 0; index < urgentShips.length; index++) {
+    for (let index = 0; index < approaching.length; index++) {
       yield;
-      enqueueMeshBuildCandidate(
-        urgentShips[index],
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
+      enqueueMeshBuildCandidate(approaching[index], this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
     }
-    for (let index = 0; index < urgentOthers.length; index++) {
-      yield;
-      enqueueMeshBuildCandidate(
-        urgentOthers[index],
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-    }
-    urgentShips.length = 0;
-    urgentOthers.length = 0;
+    approaching.length = 0;
     for (let index = 0; index < shipCandidates.length; index++) {
       yield;
       enqueueMeshBuildCandidate(
@@ -23709,8 +23713,8 @@ export const render = {
         if (this._meshBuildQueuedIds && !this._meshBuildQueuedIds.has(pendingId)) continue;
         const entity = resolveWorldPresentationEntity(state, pendingId);
         const seconds = entity ? entityTimeToGlassSeconds(entity, env, state) : Infinity;
-        if (seconds <= TABLE_BUILD_URGENT_SECONDS) {
-          urgentNow.push({ entry: pendingId, seconds });
+        if (seconds <= RESIDENCY_LOOKAHEAD_S) {
+          urgentNow.push({ entry: pendingId, seconds, distance: landmarkKeepDistanceWuScan(entity, state, residencyScan) });
         } else {
           restNow.push(pendingId);
         }
@@ -23718,7 +23722,7 @@ export const render = {
       if (urgentNow.length > 0) {
         // Within the urgent prefix the nearest deadline drains first — enqueue FIFO order
         // can strand a hull crossing now behind one crossing in seconds on a burst admit.
-        urgentNow.sort((a, b) => a.seconds - b.seconds);
+        urgentNow.sort((a, b) => a.seconds - b.seconds || a.distance - b.distance);
         const liveQueue = this._meshBuildQueue;
         const liveHead = this._meshBuildQueueHead | 0;
         // A compaction mid-scan detached the scanned array — ordering is advisory,
@@ -23929,6 +23933,7 @@ export const render = {
     // invisible on-screen object is worse than one bounded build inside a late
     // frame).
     let deadlineGlassOnly = false;
+    let forcedApproach = false;
     // The late-present gate protects frames the player watches — the loading shell has none:
     // a refused start inside drainMeshBuildsBehindShell just stall-yields a whole shell frame
     // per pass, and on a loaded host every shell frame reads >22 ms so the queue never starts
@@ -24003,13 +24008,11 @@ export const render = {
       // defers the forced start (keeping the late streak armed) instead of
       // running the one build un-metered like every other forced lane.
       const lateStartAllowed = gate.start
-        && (!forcedBySkips || meshBuildQueueHasInFrameGlassWork(this, this.state))
+        && (!forcedBySkips || meshBuildQueueHasDeadlineWork(this, this.state))
         && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS;
       if (!gate.start || lateStartAllowed) this._meshBuildLateSkips = gate.skippedCount;
-      // A skip-streak release exists to close an already visible hole, not to open
-      // the ambient tail inside the same late present. Ordinary recovered frames
-      // drain everything; forced frames drain the hoisted readable-glass prefix only.
-      deadlineGlassOnly = !lateStartAllowed || forcedBySkips;
+      forcedApproach = lateStartAllowed && forcedBySkips;
+      deadlineGlassOnly = !lateStartAllowed || forcedApproach;
     }
     let simNow = Number(this.state && this.state.simTime) || 0;
     let drainBeatSeen = this._residencySweepBeatStamp | 0;
@@ -24129,12 +24132,13 @@ export const render = {
           const resumedForcedBySkips = resumedGate.start
             && !shouldStartHeavyAdmission(resumedLastDt, undefined, resumedBaseline);
           const resumedStartAllowed = resumedGate.start
-            && (!resumedForcedBySkips || meshBuildQueueHasInFrameGlassWork(this, this.state))
+            && (!resumedForcedBySkips || meshBuildQueueHasDeadlineWork(this, this.state))
             && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS;
           if (!resumedGate.start || resumedStartAllowed) {
             this._meshBuildLateSkips = resumedGate.skippedCount;
           }
-          deadlineGlassOnly = !resumedStartAllowed || resumedForcedBySkips;
+          forcedApproach = resumedStartAllowed && resumedForcedBySkips;
+          deadlineGlassOnly = !resumedStartAllowed || forcedApproach;
         }
       }
       if (!openingQueue && this._meshBuildQueueHead >= this._meshBuildQueue.length) break;
@@ -24145,10 +24149,14 @@ export const render = {
       // A resumed drain can enter the late-frame gate after sorting for the approach runway.
       // Reorder for this frame's eligible builds before an approaching head can block them.
       if (deadlineGlassOnly && !entityIsOnInFrameGlassScan(peek, this.state, drainScan)) {
-        if (inFrameHoistBeat === drainBeat) break;
-        const found = yield* driveHoist(this);
-        if (found === false || (found === 0 && (this._residencySweepBeatStamp | 0) === drainBeat)) break;
-        continue;
+        // Fill holes first. Spend at most one forced build on the nearest
+        // approach when repeated late frames would otherwise starve it.
+        if (inFrameHoistBeat !== drainBeat) {
+          const found = yield* driveHoist(this);
+          if (found === false) break;
+          if (found || (this._residencySweepBeatStamp | 0) !== drainBeat) continue;
+        }
+        if (!forcedApproach || built || !inFlightLead(peek, this.state, drainScan)) break;
       }
       // A count cap of a few builds per frame is right for off-screen runway
       // filler. It is wrong for a body already on the glass: that is a hole in
@@ -24413,7 +24421,7 @@ export const render = {
             // upgrade. Ambient FIFO priority here left its root hidden for seconds.
             return compileFn(subject, {
               debugBy: 'mesh-build-compile',
-              urgent: entityIsOnDeadlineGlass(e, capturedState)
+              urgent: entityPredictedOnDeadlineGlass(e, capturedState)
                 || (e.type === 'asteroid' && linkOnGlass)
                 || entityInsideContactHorizon(e, capturedState, subject), isActive,
             });
@@ -28920,6 +28928,9 @@ export const render = {
       this.state.render.worldSubmittedFrames = (this.state.render.worldSubmittedFrames || 0) + 1;
       this.state.render.presentedContextGeneration = this._contextRecovery?.generation ?? 0;
     }
+    // A refused world pass never reaches here. Keep the last real picture
+    // as the comparison baseline across such a frame.
+    this._noteFlightPicture?.();
     scheduleFirstPlayablePaintRelease(this);
     submitWorldHoldPicture();
     const restore = this.state.render.continueAdmission;

@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { stageLoadSession } from '../src/core/loadSession.js';
+import { ensureHitchRecorder } from '../src/core/hitchRecorder.js';
+import { ensureFrameTruth } from '../src/core/frameTruth.js';
+import {
+  createAssetResidencyRegistry, createLiveGeometryAdmissionQueue, createResidencyManager,
+  geometryGpuResident, prepareStartupGpuResidency,
+} from '../src/render/residencyManager.js';
+import { render, syncResolvingMarker } from '../src/render/renderer.js';
+import { createDrawMisses, createFlightVisibility } from '../src/render/flightVisibility.js';
+import {
+  createRenderEntityFrame, beginRenderEntityFrame, classifyRenderEntity, endRenderEntityFrame,
+} from '../src/render/renderEntityFrame.js';
+import { attachLodState } from '../src/render/lod.js';
+
+function flight() {
+  const player = { id: 1, type: 'ship', alive: true, isPlayer: true, radius: 8,
+    pos: { x: 0, z: 0 }, vel: { x: 420, z: 0 }, data: {} };
+  const body = { id: 2, type: 'place', alive: true, radius: 7, pos: { x: 800, z: 0 },
+    vel: { x: 0, z: 0 }, data: {}, occupantGeneration: 3 };
+  const state = {
+    mode: 'flight', simTime: 1, playerId: 1, player: {}, world: {},
+    entities: new Map([[1, player], [2, body]]), entityList: [player, body],
+    camera: { zoom: 144, fov: 50, aspect: 16 / 9, tilt: 60 },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, drawMisses: createDrawMisses(),
+      activityFrame: { complete: true, renderGlassIds: new Set([1]), renderRunwayIds: new Set() } }),
+  };
+  const scene = new THREE.Scene();
+  const owner = stageLoadSession({
+    state, scene, renderer: {}, _meshes: new Map([[1, new THREE.Group()]]), _meshesVersion: 0,
+    _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
+    _meshResidencyShipCandidates: [], _meshResidencyOtherCandidates: [], _meshResidencySweep: {},
+    _initialMeshReconcileComplete: true, _bindPresentationMesh: render._bindPresentationMesh,
+    _unbindPresentationMesh() {}, _drainMeshBuildQueue() { return 0; },
+    _publishAssetResidencyDiagnostics() {}, _frameMembrane: { toLocal: (pos, out) => Object.assign(out, pos) },
+  });
+  return { owner, state, body, player };
+}
+
+test('a fast approach builds, compiles and uploads a prop before its first visible frame despite stale activity', async () => {
+  const { owner, body, player } = flight();
+  const geometry = new THREE.BoxGeometry();
+  const texture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  texture.needsUpdate = true;
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
+  const work = [];
+  owner.vf = { build: () => mesh };
+  const gpu = {
+    initTexture(map) { work.push(map); },
+    initGeometryBuffers(geometries) { work.push(...geometries); },
+  };
+  const ready = Promise.withResolvers();
+  owner._liveGeometryAdmissions = createLiveGeometryAdmissionQueue({
+    compile: async root => { work.push(root); },
+    prepare: (root, options) => prepareStartupGpuResidency(gpu, root, {
+      ...options, includeGeometry: true, yieldToMain: async () => {},
+    }),
+    yieldToMain: async () => {},
+    isActive: (entity, root) => owner._meshes.get(entity.id) === root,
+    onReady: (entity, root) => ready.resolve(root),
+    onError: ready.reject,
+  });
+  render.reconcileMeshResidency.call(owner);
+  assert.ok(owner._meshBuildQueuedIds.has(body.id));
+  assert.equal(render._drainMeshBuildQueue.call(owner, Infinity), 1);
+  assert.equal(owner._liveGeometryAdmissions.stats().enqueuedTotal, 1);
+  assert.equal(await ready.promise, mesh);
+  assert.ok(work.includes(mesh) && work.includes(texture) && work.includes(geometry));
+  player.pos.x = 790;
+  assert.equal(geometryGpuResident(geometry), true);
+});
+
+test('both poll paths retain an on-screen body and a brief reversal restarts the eviction grace period', () => {
+  const { owner, body, player, state } = flight();
+  const root = new THREE.Group();
+  body.mesh = root;
+  owner.scene.add(root);
+  owner._meshes.set(body.id, root);
+  player.vel.x = 0;
+  const visit = (x, t, method = 'reconcileMeshResidency') => {
+    body.pos.x = x;
+    state.simTime = t;
+    render[method].call(owner);
+    return owner._meshes.get(body.id);
+  };
+  assert.equal(visit(20, 1), root);
+  assert.equal(visit(8000, 3), root);
+  assert.equal(visit(20, 5, 'reconcileMeshes'), root);
+  assert.equal(visit(8000, 6), root);
+  assert.equal(visit(8000, 8), root);
+  assert.equal(visit(8000, 11), undefined);
+});
+
+test('shared maps and geometry survive a release and a soft-budget sweep while the live owner remains', () => {
+  const assets = createAssetResidencyRegistry();
+  const texture = new THREE.Texture(), geometry = new THREE.BoxGeometry();
+  const disposed = [];
+  for (const asset of [texture, geometry]) asset.addEventListener('dispose', () => disposed.push(asset));
+  const first = {}, second = {};
+  for (const [key, owner] of [['one', first], ['two', second]]) {
+    assets.registerAsset(key, [texture, geometry]);
+    assets.retain(key, owner, { role: 'boundary' });
+  }
+  assets.releaseOwner(first);
+  assets.releaseUnreferencedCacheOwners('pressure', { maxCacheOnlyBytes: 0 });
+  assert.equal(disposed.length, 0);
+  assets.releaseOwner(second);
+  assert.deepEqual(disposed, [texture, geometry]);
+});
+
+test('the last resident stand-in stays through the upload latch and gives way in place', () => {
+  const { state } = flight();
+  const root = new THREE.Group(), marker = new THREE.Mesh(), hull = new THREE.Mesh();
+  root.add(marker, hull);
+  Object.assign(root.userData, { resolvingMarker: marker, geometryPending: true, authoredAssetState: 'authored' });
+  syncResolvingMarker(root, state);
+  assert.equal(marker.visible, true);
+  root.userData.geometryPending = false;
+  syncResolvingMarker(root, state);
+  assert.equal(marker.visible, false);
+});
+
+test('colour submission, including a refused draw, drives both the player ring and the frame trace', () => {
+  const { state, owner, body } = flight();
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 1000);
+  camera.position.z = 100;
+  camera.updateMatrixWorld();
+  owner.cam = { obj: camera };
+  owner.viewport = { width: 1600, height: 900 };
+  const frame = owner._entityFrame = createRenderEntityFrame();
+  const manager = owner._residencyManager = createResidencyManager();
+  const root = new THREE.Group(), leaf = new THREE.Mesh(new THREE.BoxGeometry());
+  root.add(leaf);
+  owner.scene.add(root);
+  body.mesh = root;
+  const list = { opaque: [{ object: leaf }], transparent: [], transmissive: [] };
+  owner.renderer.renderLists = { get: () => list };
+  const present = createFlightVisibility(owner, state.render.drawMisses);
+  const trace = ensureFrameTruth(state);
+  const ring = ensureHitchRecorder(state, { frameTruth: trace, devTooling: false });
+  const draw = (x, refused = false) => {
+    root.position.x = x;
+    body.pos.x = x;
+    beginRenderEntityFrame(frame);
+    classifyRenderEntity(frame, body, root);
+    endRenderEntityFrame(frame);
+    manager.beginFrame();
+    if (refused) manager.noteRefusedDraw(leaf, 'program-not-linked');
+    else manager.noteDrawn(leaf, leaf.geometry, leaf.material);
+    present();
+    ring.observeFrame({ frameDtMs: 16, rawFrameDtMs: 16 }, frame.frameId * 16);
+  };
+  draw(130);
+  draw(5, true);
+  draw(4);
+  draw(4);
+  draw(3, true);
+  draw(2);
+  attachLodState(root);
+  root.userData.lod.resolve(180);
+  draw(1);
+  root.userData.lod.resolve(5);
+  root.userData.lod.resolve(5);
+  draw(0);
+  draw(120);
+  const { drawMisses } = ring.ringReport().proof;
+  assert.equal(drawMisses.lateFirstDraw, 1);
+  assert.equal(drawMisses.disappeared, 1);
+  assert.equal(drawMisses.lodJump, 1);
+  assert.equal(drawMisses.popIn, 3);
+  assert.equal(trace.exportJSON({ download: false }).columns.popIn.at(-1), 3);
+  ring.destroy();
+  manager.dispose();
+});

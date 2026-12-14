@@ -493,7 +493,8 @@ export function ensureHitchRecorder(state, options = {}) {
     let drawMisses = null;
     const misses = state.render && state.render.drawMisses;
     if (misses && typeof misses === 'object') {
-      drawMisses = { popIn: 0, overflow: 0, lateBuild: 0, lateCompile: 0 };
+      drawMisses = { popIn: 0, lateFirstDraw: 0, disappeared: 0, lodJump: 0,
+        overflow: 0, lateBuild: 0, lateCompile: 0 };
       for (const key of Object.keys(drawMisses)) {
         const value = Number(misses[key]);
         if (Number.isFinite(value)) drawMisses[key] = Math.max(0, Math.trunc(value));
