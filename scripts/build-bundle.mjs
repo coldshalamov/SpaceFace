@@ -186,6 +186,10 @@ async function bundleScripts(write) {
       __SPACEFACE_RELEASE_BASE__: JSON.stringify(releaseBase),
     },
   });
+  // The outputs now live in this process. The esbuild service (a Go process) still holds the whole
+  // graph, about 3.2 GB, and counts against the same memory limit as the rollup link below: stop it.
+  // The classic worker build later starts a fresh service.
+  await esbuild.stop();
 
   await linkFlightChunks(result, { root: ROOT, outdir: OUT, entries: entryPoints, write });
   // Worker realm gate: no worker may load a chunk that holds the page boot, a screen, or a module
@@ -209,7 +213,8 @@ async function bundleScripts(write) {
   const files = Object.keys(result.metafile.outputs).filter(name => name.endsWith('.js'));
   console.log('[bundle] ' + files.length + ' ESM files, ' + launchPlan(result.metafile).preloads.length + ' ahead of flight');
   if (!write) await buildBundledHtml(result.metafile);
-  return result;
+  // The linked files are on disk; packaging needs only the graph and the diagnostics.
+  return { metafile: result.metafile, errors: result.errors, warnings: result.warnings };
 }
 
 async function packageRelease(result) {

@@ -227,12 +227,47 @@ function foldImportLists(files, groups, inputs, codeOf) {
 
 export async function linkFlightChunks(result, { root, outdir, entries, write }) {
   const { outputs } = result.metafile;
-  const js = new Map(result.outputFiles.map(f => [relative(root, f.path).replaceAll('\\', '/'), f]));
+  const js = new Map(result.outputFiles.map(f => [relative(root, f.path).replaceAll('\\', '/'), f.text]));
   const prefix = relative(root, outdir).replaceAll('\\', '/') + '/';
   const input = Object.fromEntries(Object.keys(entries).map(name => [name, prefix + name + '.js']));
-  const groups = flightGroups(outputs, { inputs: new Set(Object.values(input)), codeOf: file => js.get(file).text });
+  const groups = flightGroups(outputs, { inputs: new Set(Object.values(input)), codeOf: file => js.get(file) });
+  const output = await renderLinkedChunks({ js, input, groups });
+  // The web host caches a hashed name forever and revalidates everything else, so a stable file that looks
+  // hashed would pin a player to stale code, and a chunk that does not would be re-fetched every launch.
+  const misnamed = output.filter(file => isHashedChunkPath(file.fileName) !== (file.type === 'chunk' && !file.isEntry));
+  if (misnamed.length) {
+    throw new Error('[bundle] chunk names disagree with the long-cache rule (staticCachePolicy HASHED_CHUNK_SOURCE): '
+      + misnamed.map(file => (file.isEntry ? 'entry ' : 'chunk ') + file.fileName).join(', '));
+  }
+  const linked = {};
+  for (const file of output) {
+    const inputs = {};
+    for (const id of file.moduleIds) Object.assign(inputs, outputs[id].inputs);
+    const original = outputs[file.facadeModuleId];
+    linked[prefix + file.fileName] = {
+      ...(original?.entryPoint ? { entryPoint: original.entryPoint } : {}),
+      inputs, exports: file.exports, bytes: Buffer.byteLength(file.code),
+      imports: [
+        ...file.imports.map(path => ({ path: prefix + path, kind: 'import-statement' })),
+        ...file.dynamicImports.filter(path => !path.startsWith('node:')).map(path => ({ path: prefix + path, kind: 'dynamic-import' })),
+      ],
+    };
+  }
+  if (write) {
+    for (const name of new Set(output.map(file => posix.dirname(file.fileName)))) {
+      await mkdir(posix.join(outdir, name), { recursive: true });
+    }
+    await Promise.all(output.map(file => writeFile(posix.join(outdir, file.fileName), file.code)));
+  }
+  result.metafile.outputs = linked;
+}
+
+// rollup holds an AST for every module of the ~41 MB bundle, gigabytes in all. Render the chunks and keep only
+// what the build reads (names, code, edges), so the graph and its output objects are garbage once this returns.
+// The graph is never rebuilt, so it keeps no cache (rollup would otherwise pin a module's AST once anything reads it).
+async function renderLinkedChunks({ js, input, groups }) {
   const graph = await rollup({
-    input, treeshake: false,
+    input, treeshake: false, cache: false,
     plugins: [{
       name: 'compiled-flight',
       resolveId(spec, importer) {
@@ -241,7 +276,7 @@ export async function linkFlightChunks(result, { root, outdir, entries, write })
         if (!js.has(id)) throw new Error('Missing bundled dependency ' + id);
         return id;
       },
-      load(id) { return js.get(id).text; },
+      load(id) { return js.get(id); },
     }],
   });
   try {
@@ -253,34 +288,8 @@ export async function linkFlightChunks(result, { root, outdir, entries, write })
       chunkFileNames: c => c.name.replace(/-[A-Z0-9]{8}$/, '').replace(/[^A-Za-z0-9_.-]/g, '_') + `-[hash:${HASHED_CHUNK_HASH_LENGTH}].js`,
       experimentalMinChunkSize: 65000, onlyExplicitManualChunks: true, manualChunks: id => groups.get(id), compact: true,
     });
-    // The web host caches a hashed name forever and revalidates everything else, so a stable file that looks
-    // hashed would pin a player to stale code, and a chunk that does not would be re-fetched every launch.
-    const misnamed = output.filter(file => isHashedChunkPath(file.fileName) !== (file.type === 'chunk' && !file.isEntry));
-    if (misnamed.length) {
-      throw new Error('[bundle] chunk names disagree with the long-cache rule (staticCachePolicy HASHED_CHUNK_SOURCE): '
-        + misnamed.map(file => (file.isEntry ? 'entry ' : 'chunk ') + file.fileName).join(', '));
-    }
-    const linked = {};
-    for (const file of output) {
-      const inputs = {};
-      for (const id of file.moduleIds) Object.assign(inputs, outputs[id].inputs);
-      const original = outputs[file.facadeModuleId];
-      linked[prefix + file.fileName] = {
-        ...(original?.entryPoint ? { entryPoint: original.entryPoint } : {}),
-        inputs, exports: file.exports, bytes: Buffer.byteLength(file.code),
-        imports: [
-          ...file.imports.map(path => ({ path: prefix + path, kind: 'import-statement' })),
-          ...file.dynamicImports.filter(path => !path.startsWith('node:')).map(path => ({ path: prefix + path, kind: 'dynamic-import' })),
-        ],
-      };
-    }
-    if (write) {
-      for (const name of new Set(output.map(file => posix.dirname(file.fileName)))) {
-        await mkdir(posix.join(outdir, name), { recursive: true });
-      }
-      await Promise.all(output.map(file => writeFile(posix.join(outdir, file.fileName), file.code)));
-    }
-    result.metafile.outputs = linked;
+    return output.map(({ type, fileName, code, isEntry, facadeModuleId, moduleIds, exports, imports, dynamicImports }) =>
+      ({ type, fileName, code, isEntry, facadeModuleId, moduleIds, exports, imports, dynamicImports }));
   } finally {
     await graph.close();
   }
