@@ -688,12 +688,15 @@ function decisionBark(rec, entity, seed) {
 }
 
 export function isPirateDisengaged(entity) {
-  if (!entity || !entity.data) return false;
-  const ai = entity.data.ai;
-  if (ai && (ai.pirateDisengaged === true || ai.fsm === 'flee' || ai.fsm === 'surrender')) return true;
-  const pd = entity.data.pirateDisengage;
+  const data = entity?.data;
+  if (!data) return false;
+  const ai = data.ai;
+  if (ai?.pirateDisengaged === true || ai?.fsm === 'surrender') return true;
+  const pd = data.pirateDisengage;
   if (pd && (pd.phase === 'flee' || pd.phase === 'surrender')) return true;
-  return false;
+  // Wing morale temporarily orders the surviving pack to flee when its leader dies.
+  // They remain hostile on the scope and resume pursuit when the scatter expires.
+  return ai?.fsm === 'flee' && !(data.runCohort === 'survival' && data.morale === 'scattered');
 }
 
 export default pirateDisengage;

@@ -2,8 +2,8 @@
  * fh2-bends-anchor — Pin a pivot in the middle of a fast sling.
  *
  * Through the REAL massSeed + combat + tetherGameplay (SG-02 physics, production order):
- * a released Pin takes the ordinary Rope selection (state.player targetId/targetKind, the
- * object the Line leases exactly) on the tick it anchors — no re-aim, no stop. The rope
+ * without a hostile lock a released Pin takes the ordinary Rope selection (state.player
+ * targetId/targetKind) on the tick it anchors — no re-aim, no stop. The rope
  * already thrown keeps its original body until the pilot cuts (no automatic relatch), and
  * the pilot's momentum is untouched by the takeover.
  */
@@ -12,15 +12,17 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
+import { resolvePlayerGunTarget } from '../src/combat/autoTargetMode.js';
 import { massSeed } from '../src/systems/massSeed.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
 
-const EVENT_NAMES = ['massSeed:deployed', 'massSeed:locked', 'tether:latched', 'tether:latchDenied'];
+const EVENT_NAMES = ['massSeed:deployed', 'massSeed:locked', 'massSeed:staked', 'tether:latched', 'tether:latchDenied'];
 
 async function boot(seed = 9301) {
-  const sim = createSimulation({ seed, bus: createBus(), systems: [massSeed, physics, combat, tetherGameplay] });
+  const sim = createSimulation({ seed, bus: createBus(), systems: [autoTargetAssist, massSeed, physics, combat, tetherGameplay] });
   const { state } = sim;
   state.mode = 'flight';
   state.input.actions = {};
@@ -40,7 +42,11 @@ async function boot(seed = 9301) {
   assert.equal(await physicsSys.prepareBackend(state), true, 'SG-02 backend initializes headless');
   return {
     sim, state, player, events,
-    cleanup: () => { if (typeof physicsSys._disableSg02DynamicAuthority === 'function') physicsSys._disableSg02DynamicAuthority(); },
+    cleanup: () => {
+      sim.registry.get('autoTargetAssist').destroy();
+      if (typeof physicsSys._disableSg02DynamicAuthority === 'function') physicsSys._disableSg02DynamicAuthority();
+      sim.dispose();
+    },
   };
 }
 
@@ -61,6 +67,61 @@ function pressLatch(t) {
   t.sim.step();
   t.state.input.actions.tetherFire = false;
 }
+
+function raider(t, x, z) {
+  return t.sim.spawn({
+    type: 'ship', team: 1, pos: { x, z }, radius: 12, mass: 28, collides: true,
+    hull: 100, hullMax: 100, data: { ai: { archetype: 'pirate' }, combatProfileId: 'combat_profile_standard_ship' },
+  });
+}
+
+function tabThenPin(t, enemy, event) {
+  const { state, sim } = t;
+  state.input.aimWorld = { x: enemy.pos.x, z: enemy.pos.z };
+  state.input.selectEdges = [{ kind: 'tab', ...state.input.aimWorld }];
+  sim.step();
+  state.input.selectEdges.length = 0;
+  assert.equal(state.player.targetId, enemy.id);
+  assert.equal(state.player.targetKind, 'hostile');
+  state.input.actions.deployMassSeed = true;
+  for (let i = 0; i < 120 && !named(t, event).length; i++) sim.step();
+  const hit = named(t, event).at(-1);
+  assert.ok(hit, `Pin reached ${event}`);
+  return hit.p;
+}
+
+test('staking a Tab-locked enemy keeps gun lead and hands off the lock on death', async () => {
+  const t = await boot();
+  try {
+    const enemy = raider(t, 160, 0);
+    const next = raider(t, 190, 90);
+    assert.equal(tabThenPin(t, enemy, 'massSeed:staked').targetId, enemy.id);
+    assert.equal(t.state.player.targetKind, 'hostile');
+    t.sim.step(); // The next selection tick republishes the lock and its lead.
+    assert.equal(resolvePlayerGunTarget(t.state)?.id, enemy.id);
+    assert.equal(t.state.player.aimLead.targetId, enemy.id);
+    assert.equal(t.state.player.aimLead.valid, true);
+    t.sim.registry.get('combat').kill(enemy, t.player.id);
+    t.sim.step();
+    assert.equal(resolvePlayerGunTarget(t.state)?.id, next.id);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('a Pin post anchored short of a distant Tab lock leaves the enemy selected', async () => {
+  const t = await boot();
+  try {
+    const enemy = raider(t, 700, 0);
+    const post = tabThenPin(t, enemy, 'massSeed:locked');
+    assert.ok(post.pos.x < enemy.pos.x, 'post stopped at the limit of Pin reach');
+    assert.equal(t.state.player.targetId, enemy.id);
+    assert.equal(t.state.player.targetKind, 'hostile');
+    assert.equal(resolvePlayerGunTarget(t.state)?.id, enemy.id);
+  } finally {
+    t.cleanup();
+  }
+});
 
 test('anchor: pin takes the ordinary Rope selection same-tick; taut rope keeps its body until cut; momentum preserved; no automatic relatch', async () => {
   const t = await boot();

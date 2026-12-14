@@ -316,12 +316,15 @@ function memoFor(state) {
   return m;
 }
 
-// A player Pin is an object lease for the next Rope press, even when it staked
-// the ship under the current lock. Reset the prior Tab cycle and component too.
+// A Pin can offer a pivot for the next Rope press without stealing a hostile lock.
+// A staked enemy keeps its gun lead and hands the lock on when it dies.
 export function selectRopePivot(state, entity, ownerId) {
   if (!state.player || ownerId !== state.playerId || entity?.id == null || entity.id === ownerId
       || entity.alive === false || state.entities.get(entity.id) !== entity) return;
-  writeSelection(state, memoFor(state), entity.id, 'object', null);
+  const player = playerOf(state);
+  const current = state.entities.get(state.player.targetId);
+  if (current && current !== entity && current.alive !== false && kindOfBody(state, player, current) === 'hostile') return;
+  writeSelection(state, memoFor(state), entity.id, kindOfBody(state, player, entity), null);
 }
 
 function kindOfBody(state, player, e) {
