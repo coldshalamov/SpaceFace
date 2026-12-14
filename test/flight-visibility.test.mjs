@@ -15,6 +15,7 @@ import {
 } from '../src/render/residencyManager.js';
 import { render, syncResolvingMarker } from '../src/render/renderer.js';
 import { createDrawMisses, createFlightVisibility } from '../src/render/flightVisibility.js';
+import { installFlightGpuCounters } from '../src/render/pipelineReadiness.js';
 import {
   createRenderEntityFrame, beginRenderEntityFrame, classifyRenderEntity, endRenderEntityFrame,
 } from '../src/render/renderEntityFrame.js';
@@ -243,7 +244,19 @@ test('colour submission, including a refused draw, drives both the player ring a
   crowd.end();
   present();
   crowd.dispose();
-  const { drawMisses } = ring.ringReport().proof;
+  installFlightGpuCounters(owner.renderer, state.render, () => true);
+  owner.renderer.onFlightGpuSubmission('programLinks', 'composite', 'dust');
+  const { drawMisses, drawEvents } = ring.ringReport().proof;
+  assert.deepEqual(drawEvents.map(r => [r.event, r.id, r.kind, r.cause]), [
+    ['lateFirstDraw', 2, 'prop', 'late compile'],
+    ['disappeared', 2, 'prop', 'late compile'],
+    ['lodJump', 2, 'prop', 'handoff'],
+    ['lateCompile', 'effect:composite', 'effect', 'late compile'],
+  ]);
+  assert.equal(drawEvents[0].asset, 'place');
+  assert.equal(drawEvents[0].y, 450);
+  assert.ok(drawEvents[0].distance >= 100 && drawEvents[0].x > 800);
+  assert.deepEqual(trace.exportJSON({ download: false }).drawEvents, drawEvents);
   assert.equal(drawMisses.lateFirstDraw, 1);
   assert.equal(drawMisses.disappeared, 1);
   assert.equal(drawMisses.lodJump, 1);

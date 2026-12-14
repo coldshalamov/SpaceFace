@@ -553,6 +553,7 @@ export function ensureHitchRecorder(state, options = {}) {
         autosaveMainMs,
         classCounts: { ...classes },
         drawMisses,
+        drawEvents: state.render?.drawEvents?.slice() || [],
         flightGpu: state.render?.flightGpu ? { ...state.render.flightGpu } : null,
         bootSpans: spans,
       },

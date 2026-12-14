@@ -963,6 +963,7 @@ export function createResidencyManager(options = {}) {
   function noteRefusedDraw(object, reason = 'geometry-not-resident') {
     if (disposed || !object) return false;
     object.__sfRefusedFrame = counters.frames;
+    object.__sfResidencyRefusalReason = reason;
     counters.refusedDraws += 1;
     const key = REFUSAL_REASON_KEY[reason] || 'other';
     counters.refusedByReason[key] = (counters.refusedByReason[key] || 0) + 1;

@@ -11,39 +11,39 @@ export function createDrawMisses() {
   };
 }
 
-function miss(counts, kind) {
-  counts[kind]++;
-  counts.popIn++;
-}
-
 // Only compare pictures of the same life. A first picture, a real death,
 // concealment and a crossing at the screen edge are not streaming holes.
-export function createPopInMeter(counts) {
+export function createPopInMeter(counts, record) {
   const previous = new Map();
   let frame = 0, firstNewLife, nextLife;
+  function miss(event, entity, cause) {
+    counts[event]++;
+    counts.popIn++;
+    record?.(event, entity, cause);
+  }
   function begin(nextGeneration) {
     frame++;
     firstNewLife = nextLife;
     nextLife = nextGeneration;
   }
 
-  function observe(id, life, drawn, inside, level, diameter, entity, crossing = false) {
+  function observe(id, life, drawn, inside, level, diameter, entity, crossing = false, cause) {
     let row = previous.get(id);
     if (!row || row.life !== life) {
       const bornNow = firstNewLife != null && life >= firstNewLife && life < nextLife;
-      if (frame > 1 && !row && drawn && inside && !bornNow && !crossing) miss(counts, 'lateFirstDraw');
-      row = { life, drawn, level, inside, seen: frame, entity, shown: drawn };
+      if (frame > 1 && !row && drawn && inside && !bornNow && !crossing) miss('lateFirstDraw', entity, 'late build');
+      row = { life, drawn, level, inside, seen: frame, entity, shown: drawn, cause };
       previous.set(id, row);
     } else {
-      if (inside && drawn && !row.shown) miss(counts, 'lateFirstDraw');
+      if (inside && drawn && !row.shown) miss('lateFirstDraw', entity, row.cause || 'late build');
       if (inside && row.inside) {
-        if (!drawn && row.drawn) miss(counts, 'disappeared');
+        if (!drawn && row.drawn) miss('disappeared', entity, cause || 'handoff');
         // A skipped tier replaces the silhouette. Adjacent, size-matched
         // detail bands retain it and are ordinary LOD transitions.
         if (drawn && row.drawn && level && row.level && level !== row.level
             && diameter >= 2 && ((level === 'lod0' && row.level === 'lod2')
               || (level === 'lod2' && row.level === 'lod0'))) {
-          miss(counts, 'lodJump');
+          miss('lodJump', entity, 'handoff');
         }
       }
       row.seen = frame;
@@ -52,13 +52,14 @@ export function createPopInMeter(counts) {
       row.shown ||= drawn;
       row.inside = inside;
       row.level = level;
+      row.cause = cause;
     }
   }
   function end(stillInside) {
     for (const [id, row] of previous) {
       if (row.seen === frame) continue;
       if (row.inside && row.drawn && stillInside(id, row)) {
-        miss(counts, 'disappeared');
+        miss('disappeared', row.entity, row.entity.mesh ? 'handoff' : 'eviction');
         row.drawn = false;
         continue;
       }
@@ -82,8 +83,68 @@ const WORLD_BODIES = new Set([
   'payload', 'fauna', 'planet', 'debris', 'mine', 'satellite', 'gate', 'prop', 'container', 'structure',
 ]);
 
+function bodyKind(type) {
+  switch (type) {
+    case 'ship': case 'freighter': case 'drone': return 'ship';
+    case 'asteroid': return 'rock';
+    case 'wreck': return 'wreck';
+    case 'pickup': case 'cargo': case 'payload': case 'container': return 'cargo';
+    case 'station': case 'structure': return 'station part';
+    default: return WORLD_BODIES.has(type) ? 'prop' : 'effect';
+  }
+}
+
+function pendingCause(mesh, stamp) {
+  const data = mesh.userData;
+  if (mesh.__sfRejectedFrame === stamp) return mesh.__sfRejectedCause;
+  if (data.geometryPending) return 'late upload';
+  if (data.pipelinesPending) return 'late compile';
+  if (data.asteroidInstanceBody || data.resolvingMarker) return 'handoff';
+  return 'late build';
+}
+
 export function createFlightVisibility(owner, counts) {
-  const meter = createPopInMeter(counts);
+  // Only faults allocate. Keep plain snapshots, never retain a mesh or a worker facade.
+  const events = owner.state.render.drawEvents = [];
+  const point = new Vector3();
+  function record(event, entity, cause, program, key, root) {
+    const { state, viewport } = owner;
+    const view = owner.cam?.obj;
+    const origin = owner._frameMembrane?.origin;
+    const data = entity?.data, info = (root || entity?.mesh)?.userData;
+    const id = entity?.id ?? info?.presentationEntityId ?? info?.entityId;
+    const type = entity?.type || info?.presentationEntityType;
+    const asset = info?.presentationShipDefId || data?.defId || data?.placeId || data?.commodityId
+      || data?.sourceDefId || info?.authoredAssetId || info?.authoredVisualRoot || data?.kind
+      || program || type || root?.name || 'effect';
+    let distance = 0;
+    if (view && (entity?.pos || (id != null && root))) {
+      if (entity?.pos) point.set(entity.pos.x - (origin?.x || 0), entity.pos.y || 0, entity.pos.z - (origin?.z || 0));
+      else point.copy(root.position);
+      point.applyMatrix4(view.matrixWorldInverse);
+      distance = Math.round(point.length() * 10) / 10;
+      point.applyMatrix4(view.projectionMatrix);
+    } else point.set(0, 0, 0); // fullscreen pass
+    if (events.length === 512) { events.shift(); counts.overflow++; }
+    events.push({
+      event, cause, id: id ?? 'effect:' + (root?.id ?? asset), life: entity?.occupantGeneration,
+      kind: bodyKind(type), asset: String(asset), sector: state.world?.currentSectorId,
+      frame: state.render.worldSubmittedFrames, simTime: state.simTime, distance,
+      x: Math.round((1 + point.x) * (viewport?.width || 0) / 2),
+      y: Math.round((1 - point.y) * (viewport?.height || 0) / 2),
+      program, key: key && String(key).slice(0, 192),
+    });
+  }
+  owner.renderer.sfRecordFlightLink = (name, key, object) => {
+    let root = object;
+    while (root?.parent && !root.parent.isScene && root.userData?.presentationEntityId == null) root = root.parent;
+    const data = root?.userData;
+    const id = data?.presentationEntityId ?? data?.entityId;
+    const entity = owner.state.entities?.get(id) || owner.state.render.combatActors?.entities?.get(id)
+      || data?.admissionEntity;
+    record('lateCompile', entity, 'late compile', name, key, root);
+  };
+  const meter = createPopInMeter(counts, record);
   const position = new Vector3();
   let stamp = 0, camera, height, width, diameter, epoch;
   function markRigid(source, batch, index, visible) {
@@ -117,8 +178,16 @@ export function createFlightVisibility(owner, counts) {
     for (let i = 0; i < list.length; i++) {
       const object = list[i].object;
       if (!object || (object.isInstancedMesh && !object.count) || object.userData?.sharedContactShadow
-          || (object.isBatchedMesh && !object._multiDrawCount)
-          || refused?.has(object) || residency?.refusedThisFrame?.(object)) continue;
+          || (object.isBatchedMesh && !object._multiDrawCount)) continue;
+      if (refused?.has(object) || residency?.refusedThisFrame?.(object)) {
+        const reason = object.__sfResidencyRefusalReason;
+        const cause = !reason || /program|pipeline|link/.test(reason) ? 'late compile' : 'late upload';
+        for (let n = object; n && !n.isScene; n = n.parent) {
+          n.__sfRejectedFrame = stamp;
+          n.__sfRejectedCause = cause;
+        }
+        continue;
+      }
       if (object.__sfColourFrame === stamp) continue;
       markParents(object, stamp);
       // Dormant field rows are real pictures before promotion into the
@@ -185,7 +254,8 @@ export function createFlightVisibility(owner, counts) {
       crossing = project(position, entity.radius || 1, priorView, priorProjection) < 0;
       diameter = size;
     }
-    meter.observe(entity.id, entity.occupantGeneration, drawn, location === 1, level, diameter, entity, crossing);
+    meter.observe(entity.id, entity.occupantGeneration, drawn, location === 1, level, diameter, entity, crossing,
+      drawn ? undefined : pendingCause(mesh, stamp));
   }
   function present() {
     const { state, scene, renderer } = owner;

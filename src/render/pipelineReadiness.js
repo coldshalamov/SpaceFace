@@ -2785,11 +2785,12 @@ export function installFlightGpuCounters(renderer, render, revealed) {
     }, 0);
     return true;
   };
-  renderer.onFlightGpuSubmission = (kind, name, key) => {
+  renderer.onFlightGpuSubmission = (kind, name, key, subject) => {
     if (!revealed()) return;
     counts[kind]++;
     if (kind !== 'programLinks') return;
     render.drawMisses.lateCompile++;
+    renderer.sfRecordFlightLink?.(name, key, subject);
     if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
       onGlassPrograms.programs++;
       onGlassPrograms.rows[onGlassPrograms.head] = { name, key };

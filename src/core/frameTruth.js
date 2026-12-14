@@ -654,6 +654,7 @@ export function ensureFrameTruth(state) {
         intervalMs: ringToArray(recorder.replyIntervals, 'ms'),
       },
       events: recorder.timeline.slice(),
+      drawEvents: state.render?.drawEvents?.slice() || [],
       summary: recorder.snapshotSummary(),
       fence: fence && typeof fence.getPlayoutDiagnostics === 'function'
         ? fence.getPlayoutDiagnostics() : null,

@@ -7795,7 +7795,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	gl.linkProgram( program );
 	this.sfAwaitingLink = !! renderer.spacefaceProgramFactory;
 	this.sfParallelLink = parameters.rendererExtensionParallelShaderCompile === true;
-	renderer.onFlightGpuSubmission?.( 'programLinks', parameters.shaderName || parameters.shaderType, shaderSourceKey );
+	renderer.onFlightGpuSubmission?.( 'programLinks', parameters.shaderName || parameters.shaderType, shaderSourceKey, parameters.sfSubject );
 
 	function onFirstUse( self ) {
 
@@ -20177,7 +20177,9 @@ class WebGLRenderer {
 				material.onBeforeCompile( parameters, _this );
 				_this.spacefaceProgramFactory?.bind( parameters, null, spacefaceProgramSourceKey );
 
+				parameters.sfSubject = object;
 				program = programCache.acquireProgram( parameters, programCacheKey );
+				parameters.sfSubject = undefined;
 				programs.set( programCacheKey, program );
 				_this.spacefaceProgramFactory?.onBinding?.( program.program );
 
