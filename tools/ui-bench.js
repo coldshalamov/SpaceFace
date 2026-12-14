@@ -523,16 +523,16 @@ function seedPilotCardsShot(shot) {
     full: [['gunner_plus_shot', 'gunner_bounce', 'conjurer_strong_mind'],
       ['bruiser_knockback', 'juggernaut_plating', 'evolution_orbital_saw']],
     short: [['gunner_hollow_point', 'rigger_crane', 'bruiser_billiards'], ['gunner_drum', 'ghost_cloak']],
-    two: [['gunner_gold_thread', 'rigger_whip_snap'], ['ghost_cloak']],
-    capstone: [['rigger_hurricane', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
+    two: [['gunner_gold_thread', 'rigger_hummingbird'], ['ghost_cloak']],
+    capstone: [['bruiser_newtons_cradle', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
     // Every card here is held once, so each pick buys rank 2 and each composes with a held partner.
     ranked: [['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce'],
       ['gunner_flame', 'bruiser_knockback', 'juggernaut_plating']],
     legendary: [['legendary_domino', 'gunner_bounce', 'juggernaut_plating'],
       ['legendary_second_sun', 'gunner_pierce', 'conjurer_strong_mind']],
-    // fh2-x-god-deck: the first earned hand (the deal), then the rope x mind and ram x mind pairs.
+    // fh2-x-god-deck: the first earned hand (the deal), then the rope x ram and ram x mind pairs.
     deal: [['gunner_plus_shot', 'rigger_long_reel_rank', 'conjurer_wide_mind_rank'],
-      ['evolution_slingshot', 'evolution_pile_driver', 'juggernaut_plating']],
+      ['evolution_freight_train', 'evolution_pile_driver', 'juggernaut_plating']],
   };
   const sequence = (hands[variant] || hands.full).map((cards) => cards.slice());
   run.level = 4;
@@ -585,7 +585,7 @@ const PILOT_TREE_BENCH_NODES = Object.freeze({
     'rigger_crane', 'juggernaut_ballast', 'prospector_deep_bite', 'ghost_cloak'],
   swarm: ['bruiser_heavy_slugs', 'bruiser_stagger', 'bruiser_billiards', 'conjurer_quick_cast'],
   'run-over': ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up', 'gunner_execution',
-    'rigger_long_reel', 'rigger_quick_latch', 'rigger_sweet_spot', 'rigger_crane', 'evolution_orbital_saw', 'gunner_gold_thread'],
+    'rigger_long_reel', 'rigger_quick_latch', 'rigger_hummingbird', 'rigger_crane', 'evolution_orbital_saw', 'gunner_gold_thread'],
 });
 let pilotTreeRunSaved = null;
 let pilotTreeIntentBound = false;

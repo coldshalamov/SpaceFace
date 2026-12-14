@@ -185,7 +185,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     <ul class="mg-list">
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>The left side of the screen is your stick. Touch empty space and drag: it appears where you land. A light push is gentle thrust, the ring is full thrust, and holding still brakes.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z"/></svg><div><b>Gun</b>The right side aims and fires. Touch anywhere right of the middle and drag to aim; the gun fires while your thumb is down, and a beam shows where the shots go.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch, tap again to let go. Flick faster for more force.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch, tap again to let go. Whatever you swung keeps flying.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. With Telekinesis, drag two fingers apart on the gun side to box a group. Lift, then drag Fire to throw.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the left stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
     </ul>
@@ -198,7 +198,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
 
   const CAPTIONS = {
     gun: 'Right side: hold to fire · drag to aim',
-    tether: 'Tap: latch / throw · hold + slide: reel',
+    tether: 'Tap: latch / let go · hold + slide: reel',
     powers: 'Tap a power: Pull · Shove · Pin · Bomb · Plow',
     stick: 'Left side: drag to fly · hold still: brake',
     boost: 'Tap: boost · tap again: stop',

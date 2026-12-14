@@ -402,7 +402,7 @@ export function controlSections(state) {
       ['Fly (yaw + throttle)', null, 'Left side: touch and drag (the stick appears where you land)'],
       ['Aim weapons', null, 'Right side: drag to aim'],
       ['Fire', null, 'Hold your thumb on the right side'],
-      ['Rope: latch and throw', null, 'Rope key: tap to rope or throw, hold and slide up to reel in'],
+      ['Rope: latch and let go', null, 'Rope key: tap to rope, tap again to let go, hold and slide up to reel in'],
       ['Boost', null, 'Boost key'],
       ['Target', null, 'Tap an enemy or an object to target it (your guns lead it); tap empty space to let go'],
       ['Dock / activate', null, 'Dock key (when a station is in range)'],
