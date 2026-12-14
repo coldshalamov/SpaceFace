@@ -59,7 +59,8 @@ test('the berth chip is already in its final seat on its first visible frame at 
         }
         helm.destroy();
       }
-      // On-screen near the replies side: the first frame already reserves the reply column.
+      // On-screen beside a station when no decision is open: the right seat is free; the reply
+      // column is reserved only while a decision is actually on the glass.
       {
         const at = w === 1280 ? { x: 768, y: 318, onScreen: true } : { x: 1160, y: 520, onScreen: true };
         const deck = w === 1280
@@ -77,20 +78,27 @@ test('the berth chip is already in its final seat on its first visible frame at 
         helm.frame(1 / 60, w, h);
         assert.equal(chip.hidden, false);
         const first = placement(chip);
-        assert.ok(first.x + 312 <= deck.left - 8,
-          `${w}x${h}: first placement keeps the replies column clear, got x=${first.x}`);
+        assert.ok(first.x >= at.x + 34 || first.x + 312 <= at.x - 34,
+          `${w}x${h}: first placement sits beside the station, got x=${first.x}`);
+        const beside = first.x >= at.x + 34 ? first.x : first.x + 312;
+        assert.ok(Math.abs(beside - (first.x >= at.x + 34 ? at.x + 34 : at.x - 34)) <= 1,
+          `${w}x${h}: the calm-flight hint uses the near seat beside the station`);
         for (let i = 0; i < 4; i++) {
           helm.frame(1 / 60, w, h);
           assert.deepEqual(placement(chip), first, `${w}x${h}: steady frames keep the first placement`);
         }
-        // Opening the Hinge Works decision later must not move it at all.
+        // Opening the Hinge Works decision reserves the replies column; the hint stays beside
+        // the station and never paints over it.
         open = true;
         helm.frame(1 / 60, w, h);
-        assert.deepEqual(placement(chip), first,
-          `${w}x${h}: opening the replies keeps the chip in its final place`);
+        const opened = placement(chip);
+        assert.ok(opened.x + 312 <= deck.left - 8 && opened.x >= 24 && opened.x + 312 <= w - 24,
+          `${w}x${h}: an open decision keeps the replies column clear, got x=${opened.x}`);
+        assert.ok(opened.x >= at.x + 34 || opened.x + 312 <= at.x - 34,
+          `${w}x${h}: opening replies leaves the hint beside the station, not across it`);
         for (let i = 0; i < 4; i++) {
           helm.frame(1 / 60, w, h);
-          assert.deepEqual(placement(chip), first);
+          assert.deepEqual(placement(chip), opened);
         }
         helm.destroy();
       }
@@ -104,7 +112,9 @@ test('re-showing after hiding and changing the wording land on the final seat on
   const dom = installDom();
   try {
     for (const [w, h] of [[1280, 720], [1920, 1080]]) {
-      const at = w === 1280 ? { x: 900, y: 400, onScreen: true } : { x: 1200, y: 400, onScreen: true };
+      // Near the right edge so the wide wording takes the left seat and the narrow wording
+      // fits on the right — a wording change visibly re-measures and moves the seat.
+      const at = w === 1280 ? { x: 940, y: 400, onScreen: true } : { x: 1580, y: 400, onScreen: true };
       const st = { ...station(10, 453, 0), name: 'Helios Station' };
       const state = world({ stations: [st] });
       const root = dom.document.createElement('div');
@@ -144,6 +154,60 @@ test('re-showing after hiding and changing the wording land on the final seat on
       }
       helm.destroy();
     }
+  } finally {
+    dom.restore();
+  }
+});
+
+test('the berth hint sits beside a station at x=555, 640 and 744 on 720p and 768p, never across it', () => {
+  const dom = installDom();
+  try {
+    for (const [w, h] of [[1280, 720], [1366, 768]]) {
+      for (const sx of [555, 640, 744]) {
+        const at = { x: sx, y: 300, onScreen: true };
+        const state = world({ stations: [{ ...station(10, 453, 0), name: 'Helios Station' }] });
+        const root = dom.document.createElement('div');
+        const helm = createFlightHelm(root, state, { worldToScreen: () => at });
+        const chip = root.querySelector('.sf-helm-offer');
+        setChipSize(chip, 312);
+        helm.frame(1 / 60, w, h);
+        assert.equal(chip.hidden, false, `${w}x${h} x=${sx}: chip shows`);
+        const p = placement(chip);
+        const chipBox = { left: p.x, right: p.x + 312, top: p.y, bottom: p.y + 32 };
+        const stationBox = { left: sx - 32, right: sx + 32, top: at.y - 32, bottom: at.y + 32 };
+        const overlaps = chipBox.left < stationBox.right && chipBox.right > stationBox.left
+          && chipBox.top < stationBox.bottom && chipBox.bottom > stationBox.top;
+        assert.equal(overlaps, false,
+          `${w}x${h} station x=${sx}: chip ${JSON.stringify(chipBox)} overlaps station ${JSON.stringify(stationBox)}`);
+        const beside = chipBox.right <= stationBox.left || chipBox.left >= stationBox.right;
+        assert.ok(beside, `${w}x${h} station x=${sx}: chip sits beside the station, got x=${p.x}`);
+        const gap = chipBox.left >= stationBox.right ? chipBox.left - stationBox.right : stationBox.left - chipBox.right;
+        assert.ok(gap <= 16, `${w}x${h} station x=${sx}: chip sits beside the station (gap ${gap}px)`);
+        helm.destroy();
+      }
+    }
+  } finally {
+    dom.restore();
+  }
+});
+
+test('when both side seats fail the berth hint sits below the station, never across it', () => {
+  const dom = installDom();
+  try {
+    const at = { x: 300, y: 300, onScreen: true };
+    const state = world({ stations: [{ ...station(10, 453, 0), name: 'Helios Station' }] });
+    const root = dom.document.createElement('div');
+    const helm = createFlightHelm(root, state, { worldToScreen: () => at });
+    const chip = root.querySelector('.sf-helm-offer');
+    setChipSize(chip, 312);
+    helm.frame(1 / 60, 1280, 720);
+    assert.equal(chip.hidden, false);
+    const p = placement(chip);
+    assert.ok(p.y >= at.y + 34, `the chip seats below the station, got y=${p.y}`);
+    assert.ok(p.y >= 320 || p.x >= 388, 'the below-station seat also clears the top-left furniture');
+    const overlaps = p.x < at.x + 32 && p.x + 312 > at.x - 32 && p.y < at.y + 32 && p.y + 32 > at.y - 32;
+    assert.equal(overlaps, false, `chip ${p.x},${p.y} does not cover the station`);
+    helm.destroy();
   } finally {
     dom.restore();
   }

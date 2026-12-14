@@ -297,21 +297,66 @@ export function createFlightHelm(root, state, hooks = {}) {
     const left = 24;
     const right = w - 24;
     const onScreen = at.onScreen !== false && at.x >= left && at.x <= right && at.y >= top && at.y <= bottom;
-    const reserveLeft = w >= 1100 && h >= 580 ? replyColumnLeft(w) : -Infinity;
+    const column = Math.min(380, w * 0.3);
+    const COLUMN_DEPTH = 320;
+    const STATION_CLEARANCE = 34;
+    const STATION_OVERLAP = 30; // slightly inside the seat offset so rounding a seat never reads as overlap
+    // The reply column belongs to the deck only while a decision is actually open. Reserving it
+    // on a calm flight refused the right-hand seat for any station right of ~x=555 and flipped
+    // the berth hint left, across the station it points at.
+    const deck = hooks.decisionRect?.();
+    const reserveLeft = deck && w >= 1100 && h >= 580
+      ? Math.min(replyColumnLeft(w), Number.isFinite(deck.left) ? deck.left - REPLY_COLUMN_GAP : replyColumnLeft(w))
+      : -Infinity;
+    const overlapsDeck = (cx, cy) => !!deck
+      && cx < deck.right + 8 && cx + offerW > deck.left - 8
+      && cy < deck.bottom + 8 && cy + offerH > deck.top - 8;
+    const inColumn = (cx, cy) => cx < column && cy < COLUMN_DEPTH;
+    const overlapsStation = (cx, cy) => cx < at.x + STATION_OVERLAP
+      && cx + offerW > at.x - STATION_OVERLAP
+      && cy < at.y + STATION_OVERLAP && cy + offerH > at.y - STATION_OVERLAP;
+    const belowStationSeat = () => {
+      const centered = Math.round(Math.max(left, Math.min(right - offerW, at.x - offerW / 2)));
+      const belowY = Math.ceil(at.y + STATION_CLEARANCE);
+      const aboveY = Math.floor(at.y - STATION_CLEARANCE - offerH);
+      const tries = [];
+      if (belowY >= top && belowY + offerH <= bottom) tries.push({ x: centered, y: belowY });
+      if (aboveY >= top && aboveY + offerH <= bottom) tries.push({ x: centered, y: aboveY });
+      for (const seat of tries) {
+        let { x: sx, y: sy } = seat;
+        if (inColumn(sx, sy)) sy = Math.min(bottom - offerH, COLUMN_DEPTH);
+        if (sy < top || sy + offerH > bottom || inColumn(sx, sy)) continue;
+        if (overlapsDeck(sx, sy) || overlapsStation(sx, sy)) continue;
+        return { x: sx, y: sy };
+      }
+      const fallbackY = Math.round(Math.max(top, Math.min(bottom - offerH, at.y + STATION_CLEARANCE)));
+      let fallbackX = centered;
+      if (inColumn(fallbackX, fallbackY) && column + 8 + offerW <= right) fallbackX = column + 8;
+      return { x: fallbackX, y: fallbackY };
+    };
     let x; let y; let rot = null;
     if (onScreen) {
-      // Beside the station, never on it. Prefer the right, except that the right-hand
-      // numbered-replies column is kept clear from the first placement: opening a decision
-      // then never flips the hint across the station.
-      const rightX = at.x + 34;
-      const leftX = at.x - 34 - offerW;
-      const fitsRight = rightX + offerW <= right;
-      const fitsLeft = leftX >= left;
-      const rightClear = fitsRight && rightX + offerW <= reserveLeft;
-      const leftClear = fitsLeft && leftX + offerW <= reserveLeft;
-      x = rightClear ? rightX : (leftClear ? leftX : (fitsRight ? rightX : leftX));
-      y = at.y - offerH - 14;
-      if (y < top) y = at.y + 16;
+      // Beside the station, never on it. Prefer the right, except that an open decision's
+      // numbered-replies column is kept clear when the left side can take the hint. The
+      // top-left furniture column is checked per seat too, so that rule can never push the
+      // hint back over the station it points at; if neither side seat fits, seat it below.
+      const rightX = at.x + STATION_CLEARANCE;
+      const leftX = at.x - STATION_CLEARANCE - offerW;
+      let seatY = at.y - offerH - 14;
+      if (seatY < top) seatY = at.y + 16;
+      const fits = (cx) => cx >= left && cx + offerW <= right;
+      const valid = (cx) => fits(cx) && !inColumn(cx, seatY);
+      const clearsReplies = (cx) => cx + offerW <= reserveLeft;
+      const seats = [rightX, leftX].filter(valid);
+      const pick = seats.find(clearsReplies) ?? seats[0];
+      if (pick != null) {
+        x = pick;
+        y = seatY;
+      } else {
+        const seat = belowStationSeat();
+        x = seat.x;
+        y = seat.y;
+      }
     } else {
       // Edge of the safe field toward the station, the arrow pointing at it.
       const cx = w / 2;
@@ -331,35 +376,40 @@ export function createFlightHelm(root, state, hooks = {}) {
     // The objective card, the hold readout and the market wire own the top-left column. Its depth
     // varies with the wire, so no fixed line stays clear of it — a chip pushed to y 200 still
     // printed over the hold line's own wrap (the wire cards reach further). The column's width is
-    // bounded though, and the space beside it is empty: a chip that lands in the column steps
-    // right of it, dropping deep only when the screen is too narrow to step.
-    const column = Math.min(380, w * 0.3);
-    if (x < column && y < 320) {
+    // bounded though, and the space beside it is empty: an edge chip that lands in the column
+    // steps right of it, dropping deep only when the screen is too narrow to step. A chip beside
+    // an on-screen station already chose a seat clear of the column, so this never moves it across
+    // its target.
+    if (!onScreen && inColumn(x, y)) {
       if (column + 8 + offerW <= right) x = column + 8;
-      else y = Math.min(bottom - offerH, 320);
+      else y = Math.min(bottom - offerH, COLUMN_DEPTH);
     }
     // Numbered replies own the right side of the glass. Use the HUD's cached
     // bounds so following a moving berth never forces another layout read.
-    const deck = hooks.decisionRect?.();
-    if (deck && y < deck.bottom + 8 && y + offerH > deck.top - 8
-      && x < deck.right + 8 && x + offerW > deck.left - 8) {
+    if (overlapsDeck(x, y)) {
       // Step around the reply stack on the same side of the station first: moving down or
       // up past it keeps the hint beside the station instead of flipping it ~380 px across.
       const belowY = Math.ceil(deck.bottom + 8);
       const aboveY = Math.floor(deck.top - 8 - offerH);
-      const clearsFurniture = (candidateY) => !(x < column && candidateY < 320);
       const seats = [];
-      if (belowY >= top && belowY + offerH <= bottom && clearsFurniture(belowY)) seats.push(belowY);
-      if (aboveY >= top && aboveY + offerH <= bottom && clearsFurniture(aboveY)) seats.push(aboveY);
+      if (belowY >= top && belowY + offerH <= bottom && !inColumn(x, belowY)) seats.push(belowY);
+      if (aboveY >= top && aboveY + offerH <= bottom && !inColumn(x, aboveY)) seats.push(aboveY);
       if (seats.length > 0) {
         seats.sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
         y = seats[0];
       } else {
         const limit = Math.floor(deck.left - 8 - offerW);
-        const beside = onScreen ? Math.round(at.x - 34 - offerW) : limit;
-        const minX = y < 320 ? column + 8 : left;
+        const beside = onScreen ? Math.round(at.x - STATION_CLEARANCE - offerW) : limit;
+        const minX = y < COLUMN_DEPTH ? column + 8 : left;
         x = Math.max(left, Math.min(limit, Math.max(minX, beside)));
       }
+    }
+    // Last guard: the hint never paints across the station it points at. When furniture or the
+    // reply stack leaves neither side seat beside it, seat it below the station instead.
+    if (onScreen && overlapsStation(x, y)) {
+      const seat = belowStationSeat();
+      x = seat.x;
+      y = seat.y;
     }
     setStyle(offer, 'transform', `translate3d(${x}px,${y}px,0)`);
     if (rot != null) {

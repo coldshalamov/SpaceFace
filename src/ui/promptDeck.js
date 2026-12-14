@@ -78,37 +78,84 @@ export function fullSlotsForViewport(_width = Infinity, _height = Infinity) {
   return 1;
 }
 
+const ANSWER_SLOT_COUNT = 5;
+const CANCEL_ANSWER_SLOT = 4; // the last answer key, '0'
+
+/** One keycap layout for the whole deck, shared by the printed keycaps and routeDigit().
+ *  Digits are GLOBAL display-line slots (keys 6-9, 0). A visible card's cancel choice always
+ *  takes the last answer key ('0'); its other choices take 6-9 in order. A card with no cancel
+ *  choice keeps the plain sequential 6-9-0 walk. Collapsed chips claim the remaining keys in
+ *  order. Returns Map<entryId, { choiceSlots: number[], chipSlot: number }>. */
+function assignDisplaySlots(line, fullSlots = FULL_SLOTS) {
+  const visibleSlots = Math.max(1, Math.min(FULL_SLOTS, Math.floor(Number(fullSlots) || FULL_SLOTS)));
+  const plan = new Map();
+  const used = new Set();
+  let nextSlot = 0;
+  const takeSlot = (limit = ANSWER_SLOT_COUNT) => {
+    while (nextSlot < limit && used.has(nextSlot)) nextSlot += 1;
+    if (nextSlot >= limit) return -1;
+    const slot = nextSlot;
+    used.add(slot);
+    nextSlot += 1;
+    return slot;
+  };
+  for (let lineIndex = 0; lineIndex < line.length; lineIndex += 1) {
+    const entry = line[lineIndex];
+    if (lineIndex < visibleSlots) {
+      const choices = Array.isArray(entry && entry.choices) ? entry.choices : [];
+      const slots = new Array(choices.length).fill(-1);
+      const cancelIndex = choices.findIndex((choice) => choice && !choice.disabled && choice.cancel === true);
+      if (cancelIndex >= 0 && !used.has(CANCEL_ANSWER_SLOT)) {
+        used.add(CANCEL_ANSWER_SLOT);
+        slots[cancelIndex] = CANCEL_ANSWER_SLOT;
+        for (let i = 0; i < choices.length; i += 1) {
+          const choice = choices[i];
+          if (i === cancelIndex || !choice || choice.disabled) continue;
+          const slot = takeSlot(CANCEL_ANSWER_SLOT);
+          if (slot < 0) break;
+          slots[i] = slot;
+        }
+      } else {
+        for (let i = 0; i < choices.length; i += 1) {
+          const choice = choices[i];
+          if (!choice || choice.disabled) continue;
+          const slot = takeSlot(ANSWER_SLOT_COUNT);
+          if (slot < 0) break;
+          slots[i] = slot;
+        }
+      }
+      plan.set(entry.id, { choiceSlots: slots, chipSlot: -1 });
+    } else {
+      plan.set(entry.id, { choiceSlots: [], chipSlot: takeSlot(ANSWER_SLOT_COUNT) });
+    }
+  }
+  return plan;
+}
+
 /** Digit routing for the whole deck. Returns { type:'choose', id, choiceId } when the key maps to
  *  a visible choice of the raised entry, { type:'raise', id } when it maps to a collapsed chip's
- *  raise slot, or null. Chip raise slots claim digits AFTER the raised entry's choice count, so a
- *  keystroke never means two things at once. */
-/** Digit routing for the whole deck. Digits are GLOBAL display-line slots: every non-disabled
- *  choice button on the ladder claims its printed keycap in display order (raised card first,
- *  then other visible full frames), and collapsed chips claim the digits after all visible choices —
- *  so a printed key never means two things and never means nothing. Returns
- *  { type:'choose', id, choiceId } | { type:'raise', id } | null. */
+ *  raise slot, or null. The keycap layout is assignDisplaySlots(), so what is printed is what
+ *  fires and a key never means two things. */
 export function routeDigit(entries, raisedId, key, fullSlots = FULL_SLOTS) {
   const index = digitIndex(key);
   if (index < 0) return null;
   const order = planLadder(entries);
   if (!order.length) return null;
+  const byId = new Map(entries.map((e) => [e.id, e]));
   // A player raise overrides ladder order; a stale raisedId falls back to the ladder head.
-  const raised = entries.some((e) => e.id === raisedId) ? raisedId : order[0];
+  const raised = byId.has(raisedId) ? raisedId : order[0];
   const line = [raised, ...order.filter((id) => id !== raised)];
-
-  let slot = 0;
   const visibleSlots = Math.max(1, Math.min(FULL_SLOTS, Math.floor(Number(fullSlots) || FULL_SLOTS)));
+  const plan = assignDisplaySlots(line.map((id) => byId.get(id)), visibleSlots);
   for (const id of line.slice(0, visibleSlots)) {
-    const e = entries.find((x) => x.id === id);
-    for (const c of (e && e.choices || [])) {
-      if (c.disabled) continue;
-      if (slot === index) return { type: 'choose', id, choiceId: c.id };
-      slot += 1;
-    }
+    const choiceSlots = plan.get(id)?.choiceSlots || [];
+    const choices = byId.get(id)?.choices || [];
+    const choiceIndex = choiceSlots.indexOf(index);
+    if (choiceIndex >= 0) return { type: 'choose', id, choiceId: choices[choiceIndex].id };
   }
-  const chips = line.slice(visibleSlots);
-  const chipIndex = index - slot;
-  if (chipIndex >= 0 && chipIndex < chips.length) return { type: 'raise', id: chips[chipIndex] };
+  for (const id of line.slice(visibleSlots)) {
+    if (plan.get(id)?.chipSlot === index) return { type: 'raise', id };
+  }
   return null;
 }
 
@@ -406,8 +453,10 @@ export function createPromptDeck(ctx = {}) {
 
   function renderChoices(entry) {
     const spec = entry.spec;
-    const base = entry.digitBase || 0;
     const choices = spec.choices || [];
+    const slots = entry.choiceSlots && entry.choiceSlots.length === choices.length
+      ? entry.choiceSlots
+      : (assignDisplaySlots([{ id: spec.id, choices }], 1).get(spec.id)?.choiceSlots || []);
     // CONTROLLER-1: on a pad the deck answers to A (the highlighted choice) and B (the choice
     // flagged cancel). Print those glyphs instead of digits, and never a key the pad cannot press.
     const pad = getPromptDevice() === 'gamepad';
@@ -431,7 +480,6 @@ export function createPromptDeck(ctx = {}) {
         return btn;
       });
     }
-    let printable = 0;
     choices.forEach((choice, i) => {
       const btn = entry.choiceButtons[i];
       btn.classList.toggle('sf-prompt__choice--danger', !!choice.danger);
@@ -439,11 +487,11 @@ export function createPromptDeck(ctx = {}) {
       if (choice.reason || choice.title) btn.title = choice.reason || choice.title || '';
       else btn.removeAttribute('title');
       const keyNum = choice.disabled ? ''
-        : (pad ? (i === firstUsable ? 'A' : (choice.cancel ? 'B' : '')) : promptAnswerKey(base + printable));
+        : (pad ? (i === firstUsable ? 'A' : (choice.cancel ? 'B' : ''))
+          : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
       btn.setAttribute('aria-label', `${choice.label}.${choice.disabled ? ' Unavailable.' : ''}${keyNum ? ` Key ${keyNum}.` : ''}`);
       setText(btn.firstElementChild, keyNum);
       setText(btn.lastElementChild, choice.label);
-      if (!choice.disabled) printable += 1;
     });
     entry.choicesEl.hidden = choices.length === 0;
     entry.frameEl && entry.frameEl.classList.toggle('sf-prompt--bare', choices.length === 0 && !spec.content);
@@ -558,14 +606,17 @@ export function createPromptDeck(ctx = {}) {
       clamp = measureClamp(lawPanel);
     }
 
-    // Global keycap walk: visible choices claim digits in display order, chips claim the rest.
-    // routeDigit() implements this same walk, so what is printed is what fires.
+    // Global keycap walk: visible choices claim digits in display order (a cancel choice always
+    // takes '0'; its siblings take 6-9), chips claim the rest. routeDigit() reads this same
+    // layout, so what is printed is what fires.
+    const slotPlan = assignDisplaySlots(
+      line.map((id) => ({ id, choices: entries.get(id).spec.choices })),
+      currentFullSlots,
+    );
     const desired = [];
-    let digitSlot = 0;
     for (const id of full) {
       const entry = entries.get(id);
-      entry.digitBase = digitSlot;
-      digitSlot += (entry.spec.choices || []).filter((c) => !c.disabled).length;
+      entry.choiceSlots = slotPlan.get(id)?.choiceSlots || [];
       entry.chipEl = null;
       entry.frameEl.hidden = false;
       entry.frameEl.classList.toggle('sf-prompt--raised', id === raisedId);
@@ -578,16 +629,17 @@ export function createPromptDeck(ctx = {}) {
       // CONTROLLER-1: the pad has no chip-raise gesture, so a chip prints no key on a pad
       // (never a blank cap — the whole cap is hidden) and the digit returns with the keyboard.
       const padDevice = getPromptDevice() === 'gamepad';
+      const chipKey = padDevice ? '' : promptAnswerKey(slotPlan.get(id)?.chipSlot ?? -1);
       entry.chipKeyEl.hidden = padDevice;
-      setText(entry.chipKeyEl, padDevice ? '' : promptAnswerKey(digitSlot));
+      setText(entry.chipKeyEl, chipKey);
       setText(entry.chipLabelEl, entry.spec.headline || entry.spec.id);
       // The chip's children concatenate into a name with no separators ("5PIRATE DEMAND12s") —
       // give the button an explicit name that names the verb, the card, and the key.
-      entry.chipEl.setAttribute('aria-label', padDevice
-        ? `Raise ${entry.spec.headline || entry.spec.id}`
-        : `Raise ${entry.spec.headline || entry.spec.id} — key ${digitSlot + 1}`);
+      const chipName = entry.spec.headline || entry.spec.id;
+      entry.chipEl.setAttribute('aria-label', padDevice || !chipKey
+        ? `Raise ${chipName}`
+        : `Raise ${chipName} — key ${chipKey}`);
       desired.push(entry.chipEl);
-      digitSlot += 1;
     }
 
     reconcileMounted(desired);

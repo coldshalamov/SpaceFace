@@ -134,9 +134,9 @@ test('Escape is never consumed by the deck: it does not choose a cancel choice a
     assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }],
       'Escape in flight is left for ui/input.js to open Pause and does not choose the cancel choice');
     assert.equal(deck.hasDecision('custody'), true);
-    doc.dispatch('keydown', { key: '7', code: 'Digit7' });
+    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
     assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }, { id: 'decline', source: 'keyboard' }],
-      'an explicit choice still answers the decision');
+      'the cancel choice answers on the last answer key, 0');
     deck.clearAll();
     assert.equal(doc.body.classList.contains('sf-flight-decision-open'), false);
   } finally { deck.destroy(); }
@@ -337,4 +337,65 @@ test('digit parsing covers bare keys and both keypad code families — answers r
     assert.equal(digitIndex(power), -1, `R17: "Nothing may steal keys 1–5 in flight" (${power})`);
   }
   assert.equal(digitIndex('Tab'), -1);
+});
+
+test('a live Ratchet bench card puts the cancel choice on 0 and other choices on 6-9', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const bus = createBus();
+  const deck = createPromptDeck({ document: doc, state, bus });
+  const workshop = createRigWorkshopPresentation({ state, bus, getDeck: () => deck });
+  const answers = [];
+  bus.on('rigWorkshop:choose', (intent) => answers.push(intent));
+  const offer = (revision) => bus.emit('rigWorkshop:prompt', {
+    id: 'bench', revision,
+    title: 'Little Mule · 6 real parts',
+    detail: 'Mass unladen · 8 reclaimed parts on the bench',
+    options: [
+      { id: 'edit', label: 'Build · six parts' },
+      { id: 'couple', label: 'Couple ship' },
+      { id: 'release', label: 'Release tow' },
+      { id: 'power', label: 'Enable movers' },
+      { id: 'care', label: 'Repair · undo · name' },
+      { id: 'rigs', label: 'Choose machine' },
+      { id: 'jobs', label: 'Outside jobs' },
+      { id: 'close', label: 'Take a test pull', cancel: true },
+    ],
+  });
+  const choiceButtons = () => {
+    const buttons = [];
+    const visit = (node) => {
+      if (node.classList?.contains('sf-prompt__choice')) buttons.push(node);
+      for (const child of node.children || []) visit(child);
+    };
+    visit(deck.el);
+    return buttons;
+  };
+  try {
+    offer(1);
+    assert.equal(deck.hasDecision('rig-workshop:bench'), true);
+    let buttons = choiceButtons();
+    assert.equal(buttons.length, 8);
+    assert.deepEqual(buttons.slice(0, 4).map((btn) => btn.firstElementChild.textContent), ['6', '7', '8', '9'],
+      'non-cancel choices take 6-9 in order; the three beyond fit print no key');
+    assert.deepEqual(buttons.slice(4, 7).map((btn) => btn.firstElementChild.textContent), ['', '', '']);
+    const cancel = buttons.find((btn) => btn.lastElementChild.textContent === 'Take a test pull');
+    assert.ok(cancel, 'the cancel choice is drawn');
+    assert.equal(cancel.firstElementChild.textContent, '0',
+      'the cancel choice always prints the last answer key, 0, even with eight choices');
+    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
+    assert.deepEqual(answers.map((a) => ({ id: a.choiceId, source: a.source })),
+      [{ id: 'close', source: 'keyboard' }], 'pressing the printed cancel key answers the card');
+    assert.equal(deck.hasDecision('rig-workshop:bench'), false);
+
+    offer(2);
+    buttons = choiceButtons();
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.equal(answers.at(-1).promptId, 'bench');
+    assert.equal(answers.at(-1).choiceId, 'power', 'digit 9 answers the fourth non-cancel choice');
+    assert.equal(answers.at(-1).source, 'keyboard');
+  } finally {
+    workshop.destroy();
+    deck.destroy();
+  }
 });
