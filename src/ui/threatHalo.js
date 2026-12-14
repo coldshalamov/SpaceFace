@@ -1746,7 +1746,12 @@ export function createThreatHalo(root, busOrOpts) {
   let hostileRosterPlayer = null;
   function hostileRosterDue(player, state) {
     const index = state.entityIndex;
-    const version = entityIndexMarked(index) ? index.version : null;
+    // The roster's domain is the ship-like lane, so it latches that lane's membership counter (and
+    // the lane epoch a clear bumps), not the global version every bullet spawn and expiry moves:
+    // under fire the global key forced a full census rebuild on every frame.
+    const marked = entityIndexMarked(index);
+    const lanes = marked ? index.laneVersions : null;
+    const version = lanes ? `${index.laneEpoch | 0}:${lanes.shipLike | 0}` : marked ? index.version : null;
     const simT = Number.isFinite(state.simTime) ? state.simTime : 0;
     if (player !== hostileRosterPlayer || version !== hostileRosterVersion
       || simT - hostileRosterAtS >= HOSTILE_ROSTER_INTERVAL_S || simT < hostileRosterAtS) {

@@ -211,3 +211,51 @@ test('the chart model moves its ground revision only for the ground, never for t
   assert.ok(!ground.featuresForBand('local').some((f) => f.kind === 'traffic' || f.kind === 'wreck' || f.kind === 'pickup'));
   assert.ok(ground.featuresForBand('local').some((f) => f.id === `rock:${rock.id}`), 'and keeps every rock');
 });
+
+test('the overlay pass finds floor pads by world membership, not by walking every body each pass', async () => {
+  const { createFloatingText } = await import('../src/ui/floatingText.js');
+  const stubEl = (tag) => ({
+    tag, id: '', className: '', children: [], style: {},
+    get textContent() { return this._text !== undefined ? this._text : ''; },
+    set textContent(v) { this._text = v; },
+    appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
+    removeChild(child) { this.children.splice(this.children.indexOf(child), 1); child.parentNode = null; },
+    setAttribute(name, value) { (this._attrs || (this._attrs = {}))[name] = String(value); },
+    getAttribute(name) { return this._attrs ? this._attrs[name] ?? null : null; },
+    removeAttribute(name) { if (this._attrs) delete this._attrs[name]; },
+  });
+  const hudEl = stubEl('div'); hudEl.id = 'hud';
+  const saved = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => stubEl(tag),
+    getElementById: (id) => (id === 'hud' ? hudEl : null),
+    head: stubEl('head'),
+    body: stubEl('body'),
+  };
+  try {
+    // An Adventure flight in a fight: a few hundred bodies, no pad anywhere.
+    const entities = new Map();
+    for (let i = 0; i < 300; i++) entities.set(i, { id: i, type: 'ship', alive: true, pos: { x: i * 10, z: 0 } });
+    let walks = 0;
+    const values = entities.values.bind(entities);
+    entities.values = () => { walks += 1; return values(); };
+    const state = { playerId: 0, simTime: 0, tick: 0, mode: 'flight', entities, settings: {} };
+    const ft = createFloatingText({ state, bus: createBus(), helpers: { worldToScreen: () => ({ x: 200, y: 100, onScreen: true }) } });
+    const padLayer = hudEl.children.find((c) => c.id === 'sf-floattext').children.find((el) => el.id === 'sf-floorpads');
+    for (let i = 0; i < 20; i++) ft.update(1 / 30);
+    assert.equal(walks, 1, 'twenty overlay passes with no membership change walk the bodies once');
+
+    // A pad spawns (membership moves): it is found on the very next pass and labelled.
+    entities.set('sill', { id: 'sill', type: 'station', alive: true, pos: { x: 5, z: 5 }, data: { swarmFloorPad: { label: 'ANSEL’S SILL' } } });
+    ft.update(1 / 30);
+    assert.equal(walks, 2);
+    assert.equal(padLayer.children.length, 1, 'the new pad has its label node');
+    // Its record is read live: a relabel shows without another walk.
+    entities.get('sill').data.swarmFloorPad = { label: 'EMPTY HOOK' };
+    ft.update(1 / 30);
+    assert.equal(walks, 2);
+    assert.equal(padLayer.children[0].textContent, 'EMPTY HOOK');
+  } finally {
+    globalThis.document = saved;
+  }
+});

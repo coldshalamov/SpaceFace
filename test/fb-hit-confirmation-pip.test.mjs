@@ -118,13 +118,15 @@ test('world labels read layout only when a tag needs to be drawn', () => {
   world.ft.update(0.016);
   assert.equal(widthReads, 0, 'empty flight never asks the browser for layout');
 
-  world.target.data = { swarmFloorPad: { label: 'REPAIR' } };
-  world.target.pos.x = -100;
+  // A pad arrives with its record (the world's membership moves): the pad layer finds it at once.
+  const pad = { id: 'pad_1', type: 'station', alive: true, pos: { x: -100, z: -40 },
+    data: { swarmFloorPad: { label: 'REPAIR' } } };
+  world.state.entities.set(pad.id, pad);
   world.ft.update(0.016);
   assert.equal(widthReads, 0, 'a tag that cannot be projected needs no layout');
   assert.equal(padLayer.children[0].style.display, 'none');
 
-  world.target.pos.x = 100;
+  pad.pos.x = 100;
   world.ft.update(0.016);
   assert.equal(widthReads, 1);
   assert.equal(padLayer.children[0].textContent, 'REPAIR');
@@ -173,7 +175,9 @@ test('an arena run never builds an ambient world label; a priced till and Advent
   world.ft.update(0.016);
   assert.equal(padLayer.children.length, 0, 'the arena builds no label node for an ambient pad');
 
-  world.target.data = { swarmFloorPad: { label: 'THE CRATE · 950', kind: 'crate', price: 950 } };
+  const till = { ...world.target, id: 'till', pos: { x: 20, z: 10 },
+    data: { swarmFloorPad: { label: 'THE CRATE · 950', kind: 'crate', price: 950 } } };
+  world.state.entities.set(till.id, till);
   world.ft.update(0.016);
   assert.deepEqual(padLayer.children.map((el) => el.textContent), ['WEAPON CRATE · 950'],
     'a priced till is still a fight decision and keeps its tag');

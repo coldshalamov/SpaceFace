@@ -22,6 +22,7 @@ import { swarmTapModById } from '../data/swarmMods.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { nearestSwarmFloorPad } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
+import { entityIndexObject } from '../core/entityIndexRead.js';
 
 const POOL = 56;
 
@@ -478,18 +479,47 @@ export function createFloatingText(ctx) {
     if (node.transform !== transform) { node.transform = transform; node.el.style.transform = transform; }
   }
 
+  // The pads themselves: an entity's pad record arrives with the entity, so the set is re-found
+  // only when the world's membership moves (the index's classifiable version: every membership
+  // change but bare projectile churn, so a fight's gunfire never re-walks; without an index, the
+  // list length), with a once-a-second re-walk for a record that lands on a body already in the
+  // world. Every overlay pass used to walk the whole entity map to find the few pads (none in
+  // most flight).
+  const padEntities = [];
+  let padMembership = NaN;
+  let padPassesSinceWalk = Infinity;
+  const PAD_REWALK_PASSES = 30;
+  function refreshPadEntities() {
+    const index = entityIndexObject(state);
+    const membership = index && Number.isFinite(index.classifiableVersion) ? index.classifiableVersion
+      : index && Number.isFinite(index.version) ? index.version
+        : -1 - (Array.isArray(state.entityList) ? state.entityList.length : (state.entities.size || 0));
+    padPassesSinceWalk += 1;
+    if (membership === padMembership && padPassesSinceWalk < PAD_REWALK_PASSES) return;
+    padMembership = membership;
+    padPassesSinceWalk = 0;
+    padEntities.length = 0;
+    for (const e of state.entities.values()) {
+      if (e && e.data && e.data.swarmFloorPad) padEntities.push(e);
+    }
+  }
+
   function syncPadLabels() {
     padLabelRects.length = 0;
     floorPadDots.count = 0;
     // The loading shell covers the HUD: the pad pass under it only restyles elements nobody sees.
     if (loadingShellVisible(document)) return;
     if (!helpers.worldToScreen || typeof state.entities?.values !== 'function') return;
+    refreshPadEntities();
+    // No pad in the world and none on the glass: nothing to place, judge or retire.
+    if (!padEntities.length && !padNodes.size) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     visiblePads.length = 0;
     const player = state.playerId != null ? state.entities.get(state.playerId) : null;
-    const selectedPad = nearestSwarmFloorPad(state);
+    const selectedPad = padEntities.length ? nearestSwarmFloorPad(state) : null;
     const inArena = state.run?.ruleset === 'swarm' || state.run?.kind === 'survival';
-    const underFire = isPlayerUnderFire(state, now, lastPlayerDamageAt);
+    // Read once, and only when a priced pad is in reach (it gates nothing else).
+    let underFire = null;
     const dockPromptLive = dockPromptInRange;
 
     // HUD-2 Item 8: at most ONE priced pad expands to a readable card at a time — the closest
@@ -499,11 +529,11 @@ export function createFloatingText(ctx) {
     let bestExpandDistSq = Infinity;
     let bestExpandPriority = -1;
     padScratch.length = 0;
-    for (const e of state.entities.values()) {
+    for (const e of padEntities) {
       const rec = e && e.data && e.data.swarmFloorPad;
       if (!rec || e.alive === false || !e.pos) continue;
-      // The node pass below needs the same pads: park them while this one entity walk also
-      // judges expansion eligibility (previously a second entities.values() sweep).
+      // The node pass below needs the same pads: park them while this walk also judges
+      // expansion eligibility.
       padScratch.push(e);
       const priced = rec.kind != null || Number.isFinite(rec.price);
       if (!priced) continue;
@@ -520,7 +550,10 @@ export function createFloatingText(ctx) {
       const reach = PAD_TAG_REACH * (prevNode?.near ? 1.15 : 1);
       const inRange = d2 <= reach * reach || selected;
       if (!inRange && !armed && !denied) continue;
-      if ((underFire || dockPromptLive) && !armed && !denied) continue;
+      if (!armed && !denied) {
+        if (underFire === null) underFire = isPlayerUnderFire(state, now, lastPlayerDamageAt);
+        if (underFire || dockPromptLive) continue;
+      }
       const prio = denied ? 3 : armed ? 2 : selected ? 1 : 0;
       if (prio > bestExpandPriority || (prio === bestExpandPriority && d2 < bestExpandDistSq)) {
         bestExpandPriority = prio;

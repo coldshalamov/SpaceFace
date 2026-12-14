@@ -3050,22 +3050,59 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  // Share the contact census and write six canvas seats directly. An offscreen
-  // enemy cannot displace a visible one. Projection returns a borrowed vector.
+  // Write six canvas seats directly. An offscreen enemy cannot displace a visible one. Projection
+  // returns a borrowed vector.
+  //
+  // Only a hull whose senses moved can wear a pip, so the pass walks the hulls a sense edge named
+  // (ai:senseTransition, the same edge that feeds the worker-side mirror), not every contact: a
+  // fight with nobody suspicious costs nothing. Each candidate is read through adventureSenseFor
+  // every frame (the authoritative answer), and leaves the set once its pip is over. A once-a-second
+  // census sweep adds any hull whose senses moved without an edge this HUD heard.
   const sensePips = Array.from({ length: 6 }, () => ({ x: 0, y: 0, distSq: 0, text: '', tint: '' }));
-  on('ai:senseTransition', edge => mirrorAdventureSense(state, edge), { committedPresentation: true });
+  const sensePipCandidates = new Set();
+  let sensePipSweepAtS = -Infinity;
+  const SENSE_PIP_SWEEP_S = 1;
+  on('ai:senseTransition', edge => {
+    mirrorAdventureSense(state, edge);
+    if (edge && edge.entityId != null && edge.to !== 'unaware') sensePipCandidates.add(edge.entityId);
+  }, { committedPresentation: true });
+  function senseWearsPip(sense) {
+    if (!sense) return 0;
+    if (sense.state === 'suspicious' || sense.state === 'returning') return 1;
+    // A fresh spot: the "!" for 1.8 s after a hull goes from unaware or suspicious to engaged.
+    return sense.state === 'engaged' && state.simTime - sense.lastTransitionS <= 1.8
+      && (sense.lastTransitionFrom === 'unaware' || sense.lastTransitionFrom === 'suspicious') ? 2 : 0;
+  }
+  function sweepSensePipCandidates(player) {
+    const simT = Number.isFinite(state.simTime) ? state.simTime : 0;
+    if (simT - sensePipSweepAtS < SENSE_PIP_SWEEP_S && simT >= sensePipSweepAtS) return;
+    sensePipSweepAtS = simT;
+    for (const { e, hostile } of contactCensus(state, player).rows) {
+      if (hostile && e && e.id != null && !sensePipCandidates.has(e.id) && senseWearsPip(adventureSenseFor(state, e))) {
+        sensePipCandidates.add(e.id);
+      }
+    }
+  }
   function updateSensePips(player) {
     flightMarkerSource.sensePipCount = 0;
     if (!player || state.mode !== 'flight' || typeof helpers.worldToScreen !== 'function'
       || (state.run?.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive')) return;
+    sweepSensePipCandidates(player);
+    if (!sensePipCandidates.size || !player.pos) return;
+    const entities = state.entities;
     let n = 0;
-    for (const { e, distSq, hostile } of contactCensus(state, player).rows) {
-      if (!hostile || !Number.isFinite(distSq) || (n === sensePips.length && distSq >= sensePips[n - 1].distSq)) continue;
+    for (const id of sensePipCandidates) {
+      const e = entities && typeof entities.get === 'function' ? entities.get(id) : null;
+      if (!e || e === player || e.alive === false || !e.pos) { sensePipCandidates.delete(id); continue; }
       const sense = adventureSenseFor(state, e);
-      if (!sense) continue;
-      const spot = sense.state === 'engaged' && state.simTime - sense.lastTransitionS <= 1.8
-        && (sense.lastTransitionFrom === 'unaware' || sense.lastTransitionFrom === 'suspicious');
-      if (!spot && sense.state !== 'suspicious' && sense.state !== 'returning') continue;
+      const pip = senseWearsPip(sense);
+      if (!pip) { sensePipCandidates.delete(id); continue; }
+      if (!isHostileToPlayer(e, player.team, state)) continue;
+      const dx = e.pos.x - player.pos.x;
+      const dz = e.pos.z - player.pos.z;
+      const distSq = dx * dx + dz * dz;
+      if (!Number.isFinite(distSq) || (n === sensePips.length && distSq >= sensePips[n - 1].distSq)) continue;
+      const spot = pip === 2;
       const proj = projectTargetCenter(e.pos);
       if (!proj || proj.onScreen === false) continue;
       const x = Math.round(proj.x);
