@@ -262,7 +262,8 @@ const CSS = `
 .orr-cluster__glyph { transform-box:fill-box; transform-origin:center; }
 .orr-cluster.is-arriving .orr-cluster__glyph { animation:orr-glyph-in 900ms var(--dp-ease-out) both; }
 @keyframes orr-glyph-in { from { opacity:0; transform:scale(.92); } to { opacity:1; transform:none; } }
-.orr-cluster.is-arriving .orr-cluster__fade, .orr-cluster.is-arriving .orr-cluster__key { animation:orr-rise 460ms var(--dp-ease-out) both; animation-delay:var(--orr-delay, 0ms); }
+/* The controls are live from the first frame. Only the instruments take the entrance beat. */
+.orr-cluster.is-arriving .orr-cluster__fade { animation:orr-rise 460ms var(--dp-ease-out) both; animation-delay:var(--orr-delay, 0ms); }
 
 .orr-cluster__key:focus-visible { outline: 2px solid var(--dp-ice, #8cd5ff); outline-offset: 3px; }
 .orr-cluster__key[data-power="pull"] { --orr-power-col: var(--dp-pull, #7fe5ff); }
@@ -764,10 +765,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     });
     if (moreBtn) keyLayer.appendChild(moreBtn);
     setAttr(crescentTrack, 'd', arcD(P.x, P.y, R.crescent, (first ?? CRESCENT_START) - 10, lastA + 10));
-    sockets.forEach((sk, i) => {
-      setCssVar(sk.el, '--orr-key-x', sk.el.style.left);
-      setCssVar(sk.el, '--orr-delay', `${200 + i * 40}ms`);
-    });
+    for (const sk of sockets) setCssVar(sk.el, '--orr-key-x', sk.el.style.left);
   }
 
   const payload = el('div', 'orr-cluster__payload orr-cluster__fade orr-soft');

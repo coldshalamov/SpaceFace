@@ -42,6 +42,30 @@ function countedState() {
   return { state, reads: () => reads };
 }
 
+test('the mounted Rope key follows the displayed line between slow HUD updates', () => {
+  const t = installDom();
+  const { state } = countedState();
+  const root = t.doc.createElement('div');
+  const mounted = mountOrreryCluster(root, state, {});
+  try {
+    const player = state.entities.get(state.playerId);
+    const keyword = () => findAll(socket6(root), n => n.className === 'orr-cluster__keyword')[0].textContent;
+    mounted.update(state, player, true);
+    assert.equal(keyword(), 'Let go');
+    // The presentation owner can release ahead of the next player snapshot.
+    state.render = { combatLine: { managed: true, tether: null } };
+    mounted.update(state, player, false);
+    assert.equal(keyword(), 'Rope');
+    state.render.combatLine.tether = { targetId: 11, attachmentId: 'att_000001' };
+    mounted.update(state, player, false);
+    assert.equal(keyword(), 'Let go');
+    assert.match(socket6(root).getAttribute('aria-label'), /Let go/);
+  } finally {
+    mounted.dispose();
+    t.restore();
+  }
+});
+
 test('a held or flashing power rebuilds the ordnance model at 10 Hz, not every frame', () => {
   const t = installDom();
   const realPerf = globalThis.performance;

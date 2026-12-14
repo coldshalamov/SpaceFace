@@ -418,11 +418,12 @@ export function lawfulInspectionStatusText(target, state) {
 // rest of the build already uses, so the badge teaches nothing new -- it just says it sooner.
 const THREAT_TIER_WORD = ['', 'LIGHT', 'HEAVY', 'CAPITAL'];
 
-/** Drop the printed tier word only when the class line is that word. 'Light ship' still says LIGHT. */
+/** A generic "Light ship" already names its tier. Keep distinct roles such as Heavy Hauler. */
 export function classSaysThreatTier(classText, tierWord) {
   const word = String(tierWord || '').trim().toLowerCase();
   if (!word) return false;
-  return String(classText || '').trim().toLowerCase() === word;
+  const label = String(classText || '').trim().toLowerCase();
+  return label === word || label === `${word} ship`;
 }
 
 function entityClass(e, state) {
@@ -1454,8 +1455,7 @@ export function createTargetPanel(ctx) {
       // not a word. Styling on [data-tier="high"] would have been dead CSS that looked correct.
       const tierNum = intel ? (intel.threatTier | 0) : 0;
       const tier = tierNum > 0 ? String(tierNum) : '';
-      // The pips always carry the tier. The word drops only when the class line IS the tier
-      // ('LIGHT'), never when it merely contains it ('Light ship' left a bare pip).
+      // Keep the tier pips even when the class already supplies the word.
       const tierWord = THREAT_TIER_WORD[tierNum] || 'THREAT';
       const classSaysTier = tierNum > 0 && classSaysThreatTier(nextClass, tierWord);
       const threatKey = tier + '|' + (intel ? intel.threatPips : '') + '|' + (classSaysTier ? 1 : 0);

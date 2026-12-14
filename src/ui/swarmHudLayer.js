@@ -929,6 +929,8 @@ export const SWARM_HUD_LAYER_CSS = `
   will-change: transform;
 }
 .sf-swhud__xp-tip-rail[hidden] { display: none; }
+/* A reset can hide and re-show the layer before a paint. Never animate XP backwards to zero. */
+.sf-swhud__xp-rail[aria-valuenow="0"] :is(.sf-swhud__xp-fill,.sf-swhud__xp-tip-rail) { transition:none; }
 .sf-swhud__xp-tip {
   position: absolute;
   top: 0;

@@ -495,17 +495,32 @@ ${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-dial__ring { fill:rgb(4
 
 /* The deck owns choice routing, focus and expiry. The visor finish does not intercept any of them. */
 @media (min-width:1100px) and (min-height:580px) {
+  ${S} { --visor-deck-width:clamp(334px, 24.4vw, 405px); }
+  ${S}[data-sf-prompt-open="1"]:has(#sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"]) {
+    --visor-deck-width:clamp(395px, 27vw, 452px);
+  }
   ${S} #sf-prompt-deck { right:calc(20px + var(--sf-safe-inset-x, 0px));
-    top:calc(61px + var(--sf-safe-inset-top, 0px)); width:clamp(334px, 24.4vw, 405px); max-height:min(51vh, 480px); }
+    top:calc(61px + var(--sf-safe-inset-top, 0px)); width:var(--visor-deck-width); max-height:min(51vh, 480px); }
 }
 @media (min-width:1400px) and (min-height:780px) {
   ${S} #sf-prompt-deck { top:calc(26px + var(--sf-safe-inset-top, 0px)); }
-  ${S} #sf-prompt-deck:has([data-deck-id="shipbreaking-yard:decision"]) { max-height:min(56vh, 480px); }
   :root:not([data-sf-mobile-flight="1"]) ${S}[data-sf-prompt-open="1"][data-sf-prompt-open] #hud#hud .sf-visor-utility-row {
-    right:calc(clamp(334px, 24.4vw, 405px) + 34px + var(--sf-safe-inset-x, 0px));
+    right:calc(var(--visor-deck-width) + 34px + var(--sf-safe-inset-x, 0px));
   }
 }
 @media (min-width:1100px) and (min-height:580px) {
+  /* Give the yard room for the whole decision above the chart. Only the description
+     scrolls on shorter displays, leaving all four controls together. */
+  ${S} #sf-prompt-deck:has(.sf-prompt[data-deck-id="shipbreaking-yard:decision"]) {
+    max-height:calc(100vh - 340px);
+  }
+  ${S} #sf-prompt-deck .sf-prompt[data-deck-id="shipbreaking-yard:decision"] {
+    display:flex; flex-direction:column; max-height:calc(100vh - 344px);
+  }
+  ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__detail {
+    overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  }
+  ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__choices { margin-top:8px; }
   /* In Swarm the purse starts at 34px and keeps two rows even at reveal. */
   ${S}:is(.sf-swarm-hud,.sf-swarm-flight) #sf-prompt-deck {
     top:calc(102px + var(--sf-safe-inset-top, 0px));
@@ -546,6 +561,7 @@ ${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-ice); border-bottom-co
    so the sender can't collapse into a one-letter column above the actual ticket. */
 ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__head { flex-wrap:wrap; row-gap:4px; }
 ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__flag { flex-basis:100%; min-width:0; overflow-wrap:anywhere; }
+${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__sender { flex:1 1 60%; }
 ${S} #sf-prompt-deck .sf-prompt__head::after {
   content:""; position:absolute; z-index:1; pointer-events:none; top:0; left:0; width:47px; height:18px;
   background:var(--visor-ice); clip-path:polygon(0 85%,31% 0,100% 0,100% 2px,34% 2px,0 100%);
@@ -569,6 +585,11 @@ ${S} #sf-prompt-deck .sf-prompt__choice {
   position:relative; isolation:isolate; min-height:41px; padding:4px 18px; border:0; border-radius:0;
   background:rgb(21 41 54 / .18); box-shadow:none; color:var(--visor-copy);
   font:500 clamp(var(--sf-hud-fs-label), 1.135vw, 19px)/1.18 var(--visor-font); clip-path:var(--visor-chip-cut);
+}
+@media (min-width:1100px) and (max-height:760px) {
+  ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__choice {
+    min-height:36px; padding-block:3px;
+  }
 }
 ${S} #sf-prompt-deck .sf-prompt__choice::before {
   content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;

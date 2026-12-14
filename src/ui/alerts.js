@@ -634,6 +634,8 @@ export function createAlerts(ctx) {
   // Present the arbiter's single floor as the top-center one-voice line.
   bus.on('voice:surface', surfaceFloor);
   bus.on('voice:clear', clearFloor);
+  // Play Again keeps this presenter mounted. A bark from the last fight no longer owns the floor.
+  bus.on('run:started', () => clearFloor());
 
   // dock prompt (persistent while in range) — large and unmissable, a status affordance not a voice.
   // The key label is sourced from the live binding registry (spec §15.4) so it can never drift.

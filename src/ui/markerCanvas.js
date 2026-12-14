@@ -1,5 +1,4 @@
 import { HUD_TEXT_FLOOR_PX } from './hudSize.js';
-import { setAttr } from './kit/bind.js';
 import { watchPalette } from './accessibility.js';
 // One full-screen 2D canvas for non-interactive flight world markers.
 // The HUD writes CSS-pixel geometry; this module owns resizing, DPR scaling and the palette.
@@ -304,16 +303,6 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     return Math.round(v * dpr) / dpr;
   }
 
-  // The canvas's accessible name, tracked in JS: a label that held still costs no write (the
-  // change-only binder does the write; the initial attribute above is the value it starts with).
-  let shownLabel = String(label);
-  function setLabel(text) {
-    const next = String(text || label);
-    if (shownLabel === next) return;
-    shownLabel = next;
-    setAttr(canvas, 'aria-label', next);
-  }
-
   function clear() {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -357,7 +346,6 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     inkText,
     textWidth,
     snap,
-    setLabel,
     get width() { return width; },
     get height() { return height; },
     destroy() {
@@ -399,11 +387,6 @@ function hudPosition(el, lagEl = null) {
     if (Number.isFinite(lagEl._sfLagQy)) y += lagEl._sfLagQy / 100;
   }
   return { x, y, rotateDeg: Number.isFinite(el._sfHudTr) ? el._sfHudTr / 10 : 0 };
-}
-
-function directTranslatePosition(el) {
-  const m = /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/.exec(styleValue(el, 'transform') || '');
-  return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
 }
 
 function parseScale(transform, fallback = 1) {
@@ -637,64 +620,6 @@ function drawMomentumSink(ctx, layer, rec) {
   line(ctx, x + 13, y, x + 8, y + 5, color, 1);
   const text = `MOMENTUM SINK · ${rec.sourceText || 'YOUR FRAME'} · ${Math.max(0, rec.seconds || 0)}s`;
   layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || HUD_TEXT_FLOOR_PX, align: 'center', weight: 400, family: layer.colors.readFont });
-}
-
-function drawObjectiveLike(ctx, layer, el, labelEl) {
-  if (!displayVisible(el, null)) return;
-  const p = directTranslatePosition(el);
-  if (!p) return;
-  const cx = p.x + 8;
-  const cy = p.y + 8;
-  const edge = !!(el.classList && el.classList.contains('sf-objarrow--edge'));
-  const onscreen = !!(el.classList && el.classList.contains('sf-objarrow--onscreen'));
-  if (!edge && !onscreen) return;
-  ctx.save();
-  ctx.translate(cx, cy);
-  if (edge) {
-    const glyph = el._sfGlyph || (el.querySelector && el.querySelector('.sf-objarrow__glyph'));
-    const gm = /rotate\(\s*(-?[\d.]+)rad\s*\)/.exec(styleValue(glyph, 'transform') || '');
-    if (gm) ctx.rotate(Number(gm[1]));
-    const s = 26 / 24;
-    ctx.scale(s, s);
-    ctx.translate(-12, -12);
-    tracePoly(ctx, [[9, 3.8], [17.8, 12], [9, 20.2], [5.6, 16.8], [11, 12], [5.6, 7.2]], 1);
-    ctx.fillStyle = layer.colors.signal;
-    ctx.fill();
-  } else {
-    const s = 22 / 24;
-    ctx.scale(s, s);
-    ctx.translate(-12, -12);
-    tracePoly(ctx, [[12, 3.4], [20.6, 12], [12, 20.6], [3.4, 12]], 1);
-    ctx.strokeStyle = layer.colors.signal;
-    ctx.lineWidth = 5;
-    ctx.globalAlpha *= .24;
-    ctx.stroke();
-    ctx.globalAlpha /= .24;
-    tracePoly(ctx, [[12, 3.4], [20.6, 12], [12, 20.6], [3.4, 12]], 1);
-    ctx.fillStyle = layer.colors.signal;
-    ctx.fill();
-    ctx.strokeStyle = layer.colors.paper;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-  ctx.restore();
-  const compact = !!(el.classList && el.classList.contains('sf-objarrow--compact'));
-  const text = labelEl && labelEl.textContent;
-  if (!compact && text) {
-    const side = el.getAttribute('data-edge') || 'left';
-    const size = layer.colors.dataSize || HUD_TEXT_FLOOR_PX;
-    let tx = cx + 27;
-    let ty = cy;
-    let align = 'left';
-    if (side === 'right') { tx = cx - 27; align = 'right'; }
-    else if (side === 'top') { tx = cx; ty = cy + 27; align = 'center'; }
-    else if (side === 'bottom') { tx = cx; ty = cy - 27; align = 'center'; }
-    if (side === 'left' || side === 'right') {
-      const bx = align === 'left' ? tx - 7 : tx + 7;
-      line(ctx, bx, ty - 10, bx, ty + 10, layer.colors.hair, 1);
-    }
-    layer.inkText(ctx, text, tx, ty, { fill: layer.colors.paper, size, align, weight: 400, family: layer.colors.readFont });
-  }
 }
 
 function drawAimTag(ctx, layer, el, textEl) {
@@ -1260,18 +1185,11 @@ export function paintFlightMarkers(layer, source = {}) {
     const pip = source.sensePips[i];
     drawTextPlate(ctx, layer, pip.text, pip.x, pip.y, pip.tint);
   }
-  // The mounted target edge owns its class-coloured chevron and obstacle-aware caption.
-  drawObjectiveLike(ctx, layer, source.arrow, source.arrowLabel);
   drawTargetArcs(ctx, layer, source);
   drawAimTag(ctx, layer, source.lineTargetTag, source.lineTargetText);
   drawLockDiamond(ctx, layer, source.lockDiamond, now, reduced);
   drawProTick(ctx, layer, source.proTick);
   drawLockRing(ctx, layer, source);
   if (source.threatHalo) drawThreatHaloRecords(ctx, layer, source.threatHalo, now, reduced);
-  // The arrow's writer (hud.js setAttr) keeps the label in the binder's published _sfAttr slot;
-  // read it there instead of a live attribute read. An arrow not yet binder-written falls back to
-  // the canvas's own name for one frame.
-  const aria = source.arrow && source.arrow._sfAttr ? source.arrow._sfAttr['aria-label'] : undefined;
-  layer.setLabel(aria || 'Flight world markers');
   return true;
 }

@@ -26,6 +26,7 @@
 //    render the label their action actually resolves to, and an unbound action renders as an empty
 //    socket rather than a phantom key.
 //
+import { displayedPlayerLine } from '../core/inputCapture.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef } from '../data/bombs.js';
 import { FIELD_DEFS } from '../data/fields.js';
@@ -473,7 +474,7 @@ export function readRailModel(state, nowS) {
   const shoveRunning = activePlayerFieldKind(fields, 'repulsor');
   const pinPhase = s.massSeed && s.massSeed.phase;
   const pinRunning = pinPhase === 'travel' || pinPhase === 'locking' || pinPhase === 'active' || pinPhase === 'warning';
-  const lineRunning = !!(player.tether?.active || player.remoteMassline?.active);
+  const lineRunning = !!displayedPlayerLine(s);
   const hull = s.entities?.get?.(s.playerId);
   const charges = playerImpulseCharges(s);
   const throwCd = Math.max(0, hull?.data?.impulseCharges?.throwCdT || 0);
@@ -492,7 +493,7 @@ export function readRailModel(state, nowS) {
   let wellLiveWhy = null;
   if (swarm) {
     const hostiles = swarmHostiles(s);
-    if (swarmLineLive(s)) lineLiveWhy = 'Target in hook reach';
+    if (!lineRunning && swarmLineLive(s)) lineLiveWhy = 'Target in hook reach';
     wellLiveWhy = swarmWellLive(s, hostiles, hull);
   }
   const armedOrdnance = armed || bay.armedCount > 0 || armedCounts.total > 0
@@ -575,6 +576,8 @@ export function readRailModel(state, nowS) {
     5: rigSlotState(s),
     // 6 LINE.
     6: { state: lineRunning ? 'armed' : 'ready',
+      name: lineRunning ? 'Let go' : FLIGHT_POWER_COPY[6].name,
+      description: lineRunning ? 'Release the line. The load keeps flying.' : FLIGHT_POWER_COPY[6].caption,
       running: lineRunning,
       live: lineLiveWhy != null || undefined,
       why: lineRunning ? 'Line is live' : (lineLiveWhy || 'Ready') },

@@ -143,8 +143,9 @@ test('tracker key caps are real keys, not progress or prose, demo review 2026-11
   assert.deepEqual(splitTrackerActionKey('Hold (F12)'), { text: 'Hold', key: 'F12' });
 });
 
-test('the threat word drops only on an exact class match, demo review 2026-11-23', () => {
-  assert.equal(classSaysThreatTier('Light ship', 'LIGHT'), false);
+test('a generic ship class names its tier once without suppressing other threat readings', () => {
+  assert.equal(classSaysThreatTier('Light ship', 'LIGHT'), true);
+  assert.equal(classSaysThreatTier('Light ship', 'HEAVY'), false);
   assert.equal(classSaysThreatTier('Heavy Hauler', 'HEAVY'), false);
   assert.equal(classSaysThreatTier('LIGHT', 'LIGHT'), true);
   assert.equal(classSaysThreatTier(' light ', 'LIGHT'), true);

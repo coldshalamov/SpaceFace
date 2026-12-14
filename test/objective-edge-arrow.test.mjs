@@ -516,6 +516,28 @@ test('flight text obstacles omit deferred captions and include visible captions'
   }
 });
 
+test('the decision deck beside the HUD reserves the complete response stack for edge markers', () => {
+  const fx = mountArrowFixture();
+  const deck = fx.doc.createElement('div');
+  deck.id = 'sf-prompt-deck';
+  deck.getBoundingClientRect = () => ({
+    left: 1490, top: 26, right: 1900, bottom: 412, width: 410, height: 386,
+  });
+  fx.doc.body.appendChild(deck);
+  try {
+    fx.bus.emit('hud:receiptGeometryChanged');
+    fx.place();
+    const decision = fx.hud.getFlightTextObstacles().find(row => row.owner === 'decision');
+    assert.equal(decision?.bottom, 412);
+    deck.hidden = true;
+    fx.bus.emit('hud:receiptGeometryChanged');
+    fx.place();
+    assert.ok(!fx.hud.getFlightTextObstacles().some(row => row.owner === 'decision'));
+  } finally {
+    fx.restore();
+  }
+});
+
 test('active entering receipt reserves its measured box while transparent', () => {
   const fx = mountArrowFixture();
   const receipt = fx.doc.createElement('div');
@@ -614,6 +636,29 @@ test('an in-camera objective never arms the edge chevron (the diamond owns the m
   }
 });
 
+test('a top-edge caption clears the tracker even when the chevron alone would fit', () => {
+  const fx = mountArrowFixture({
+    viewport: [1280, 720],
+    worldToScreen: () => ({ x: 380, y: -999, onScreen: false }),
+  });
+  try {
+    const left = fx.doc.querySelector('.sf-leftcontext');
+    left.getBoundingClientRect = () => ({
+      left: 30, top: 27, right: 336, bottom: 206, width: 306, height: 179,
+    });
+    fx.state.nav.waypoint = { kind: 'navigation', label: 'Gate to Helios Prime', pos: { x: 800, z: 1000 } };
+    fx.bus.emit('hud:receiptGeometryChanged');
+    fx.place();
+    fx.step();
+    const view = edgePresentation(fx.arrow());
+    assert.equal(view.edge, 'top');
+    const x = Number(/translate3d\(([\d.]+)px/.exec(view.transform)[1]);
+    assert.ok(x + 8 - 180 > 336, 'the entire caption is clear of the objective panel');
+  } finally {
+    fx.restore();
+  }
+});
+
 test('an off-screen objective seats the chevron on the true edge with the direction angle and the tracker label', () => {
   // Goal 600 WU north of the player (+Z). Radar and chase view draw +Z as screen UP, so the
   // chevron must sit on the TOP edge pointing up-screen (-pi/2), carrying the tracker's own
@@ -630,6 +675,7 @@ test('an off-screen objective seats the chevron on the true edge with the direct
     assert.equal(travel.etaText, 'ETA —');
     const view = edgePresentation(fx.arrow());
     assert.equal(view.edgeClass, true, 'an off-camera objective takes the edge state');
+    assert.ok(!fx.arrow().classList.contains('sf-objarrow--compact'), 'an off-screen bearing names its goal');
     assert.equal(view.onScreenClass, false);
     assert.equal(view.edge, 'top', 'a northern goal seats on the top edge');
     assert.equal(view.transform, 'translate3d(960px,34px,0)',

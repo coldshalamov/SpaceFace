@@ -18,6 +18,9 @@
 #ui-root > .sf-marker-canvas { z-index: 9; }
 #hud > .sf-marker-canvas { z-index: 1; }
 
+#hud .sf-cargo-bar { text-wrap: balance; }
+#hud .sf-objarrow--edge .sf-objarrow__label { max-width: min(360px, calc(100vw - 80px)); }
+
 /* --- Hardware Acceleration & Compositor Layers --- */
 #aim-reticle,
 .sf-lockdiamond,
@@ -424,6 +427,12 @@ body.sf-swarm-hud #hud > .sf-leftcontext > .sf-crun {
   display: none !important;
 }
 @media (min-width: 1100px) and (min-height: 580px) {
+  /* During a decision, leave the right column to its heading and numbered choices. */
+  html:not([data-sf-mobile-flight="1"]) body:is(.sf-swarm-hud,.sf-swarm-flight)[data-sf-prompt-open="1"] :is(#alerts,#toasts) {
+    left: calc(18px + var(--sf-safe-inset-x, 0px)) !important;
+    right: auto !important;
+    align-items: flex-start;
+  }
   html:not([data-sf-mobile-flight="1"]) body.sf-swarm-hud #alerts {
     position: fixed !important;
     left: auto !important;

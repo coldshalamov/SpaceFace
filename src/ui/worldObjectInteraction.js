@@ -790,7 +790,17 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const anchorMode = anchored ? '1' : '0';
     if (tag.el.dataset.visorAnchor !== anchorMode) tag.el.dataset.visorAnchor = anchorMode;
     const pt = anchored ? projected : lastPoint || pointerPoint(null);
-    if (pt) placeHoverTag(tag.el, pt.x, pt.y, width, height);
+    let anchorY = pt?.y;
+    if (pt && hint.sling) {
+      // The instrument shading sits above world tags. Lift the release chip clear of the
+      // whole cluster when the cursor is over the deck, using the HUD's retained geometry.
+      const panels = ctx.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.();
+      if (panels) for (const panel of panels) {
+        if ((panel.owner === 'orrery' || panel.owner === 'hud-rail' || panel.owner === 'radar')
+          && pt.x + 80 > panel.left && pt.x - 80 < panel.right) anchorY = Math.min(anchorY, panel.top);
+      }
+    }
+    if (pt) placeHoverTag(tag.el, pt.x, anchorY, width, height);
     if (pt && displayedPlayerLine(state)) {
       // Reserve the tag and drop leader at this picture's anchor. Like the Line
       // caption, bound the type without a forced layout read after every move.
@@ -798,7 +808,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       const w = Math.min(width - 24, anchored ? 308 : 24 + chars * 12);
       const h = anchored ? 128 : 96;
       hoverBounds.x = Math.max(6, Math.min(pt.x - w / 2, width - w - 6));
-      hoverBounds.y = Math.max(4, Math.min(pt.y, height - 8) - h);
+      hoverBounds.y = Math.max(4, Math.min(anchorY, height - 8) - h);
       hoverBounds.w = w;
       hoverBounds.h = h;
     }

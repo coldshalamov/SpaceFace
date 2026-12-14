@@ -656,6 +656,9 @@ export const survivalHud = {
     this._unsubs.push(this.bus.on('run:awarded', (p) => this._onAwarded(p)));
     this._unsubs.push(this.bus.on('run:levelUp', (p) => this._onLevelUp(p)));
     this._unsubs.push(this.bus.on('run:started', () => {
+      // Retire the old picture before reveal. The next update snaps the purse to the new
+      // run's actual values, including a resumed run, without rolling down from the last score.
+      this._swarmLayer?.hide();
       this._clearEarn();
       this._swarmView.look = rememberedSwarmPilot();
       this._pilotQuipUntil = this._swarmView.look ? (this.state.simTime || 0) + 3.6 : -1;

@@ -179,9 +179,7 @@ function availableCodes(codes, claimedDigits) {
 }
 
 function activeLineControlHint(state, claimedDigits, device) {
-  const player = state.player || {};
-  const tether = player.tether?.active ? player.tether : player.remoteMassline;
-  if (!masslineInstrumentReadout(tether)) return '';
+  if (!displayedPlayerLine(state)) return '';
   if (device === 'touch') return 'Slide Rope up to reel in · Down to pay out · Tap Rope to let go';
   if (device === 'gamepad') {
     const key = controlPrompt('tether', device, state);
@@ -326,7 +324,7 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
         entry.label = plowRocks > 0 ? 'Launch' : copy.name;
         entry.shortLabel = entry.label;
       } else {
-        entry.label = copy.name;
+        entry.label = slot.action === 'tether' ? r.name : copy.name;
       }
     } else if (pe && slot.index >= 1) {
       entry.label = pe.label;
@@ -347,17 +345,18 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       const bindHint = !tipKeyLine && pe
         ? ((pe.hints || []).find((h) => /^Bind /.test(h)) || '')
         : '';
+      const caption = slot.action === 'tether' ? r.description : copy.caption;
       entry.tip = railSlotTip({
         name: entry.label,
         keys: tipKeyLine,
-        description: copy.caption,
+        description: caption,
         why: cleanWhy || bindHint,
       });
       if (slot.action === 'tether') {
         const hint = activeLineControlHint(state, claimedDigits, device);
         if (hint) entry.tip += `\n${hint}`;
       }
-      entry.briefTip = [entry.key ? `${entry.label} · ${entry.key}` : entry.label, copy.caption].filter(Boolean).join('\n');
+      entry.briefTip = [entry.key ? `${entry.label} · ${entry.key}` : entry.label, caption].filter(Boolean).join('\n');
     } else {
       entry.tip = pe && slot.index !== 0
         ? railSlotTip({
@@ -797,7 +796,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         }
       }
 
-      const activeSig = `${held || ''}|${Array.from(firingUntil.keys()).sort().join(',')}`;
+      const activeSig = `${held || ''}|${Array.from(firingUntil.keys()).sort().join(',')}|${!!displayedPlayerLine(liveState)}`;
       const activeChanged = activeSig !== lastActiveSig;
       lastActiveSig = activeSig;
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;

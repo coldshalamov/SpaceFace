@@ -98,7 +98,12 @@ test('a Swarm run hides each leaked line; Adventure still says it', () => {
     assert.equal(shown(adventure, 'Ship lost.'), 'Ship lost.');
 
     assert.equal(deathRecoverySubtitle(swarm), '');
-    assert.equal(deathRecoverySubtitle(adventure), 'Emergency recovery online…');
+    assert.equal(deathRecoverySubtitle(adventure, { recoverable: true }), 'Emergency recovery online…');
+    assert.equal(deathRecoverySubtitle(adventure, { recoverable: false }), 'No recovery');
+    for (const ruleset of ['scored', 'circuit']) {
+      const run = { kind: 'survival', phase: 'ended', ruleset };
+      assert.equal(deathRecoverySubtitle({ run }, { recoverable: true }), 'Run over');
+    }
 
     assert.equal(swarmEar.captions.filter((c) => c.text === 'On your record: Made Contact.').length, 1);
   } finally {

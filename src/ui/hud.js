@@ -638,7 +638,7 @@ export function resolveObjectiveEdgePlacement(width, height, player, target, mar
   return result;
 }
 
-const TARGET_EDGE_LABEL_MAX_WIDTH = 280; // .sf-objarrow__label in hudStyles.js
+const TARGET_EDGE_LABEL_MAX_WIDTH = 360; // .sf-objarrow--edge .sf-objarrow__label in hud.css
 
 // The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
 // selected bearing against cached instrument, minimap and touch boxes, keeping the camera angle.
@@ -658,7 +658,8 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
     let blocked = null;
     for (let i = 0; i <= cards.length + 1; i++) {
       const rect = i === 0 ? radar : i === 1 ? instruments : cards[i - 2];
-      if (!rect || (i >= 2 && rect.owner !== 'touch-control' && rect.owner !== 'swarm-callout')) continue;
+      if (!rect || (i >= 2 && rect.owner !== 'touch-control' && rect.owner !== 'swarm-callout'
+        && rect.owner !== 'decision' && rect.owner !== 'utility')) continue;
       if (left < rect.right && right > rect.left && y - above < rect.bottom && y + below > rect.top) {
         blocked = rect; break;
       }
@@ -1393,9 +1394,12 @@ export function swarmDeniesCaption(state, text) {
   return isSwarmGlass(state) && SWARM_QUIET_CAPTION_SET.has(String(text || '').trim());
 }
 
-/** Adventure death recovery. A Swarm death goes to Run Over and does not say this. */
-export function deathRecoverySubtitle(state) {
-  return isSwarmGlass(state) ? '' : 'Emergency recovery online…';
+/** A run defeat may arrive with the ordinary combat recovery flag before results take over. */
+export function deathRecoverySubtitle(state, defeat) {
+  if (isSwarmGlass(state)) return '';
+  if (state?.run?.kind === 'survival' && state.run.phase !== 'inactive') return 'Run over';
+  if (defeat?.recoverable === false || state?.settings?.gameplay?.difficulty === 'ironman') return 'No recovery';
+  return 'Emergency recovery online…';
 }
 
 /** The first cargo:changed that fills an empty hold, once per profile. Does not open the panel. */
@@ -3286,6 +3290,7 @@ export function createHud(ctx, alerts) {
     targetArcShield,
     targetArcArmor,
     targetArcHull,
+    // getWorldMarkerState exposes both mounted bearings. Only their SVGs paint them.
     arrow,
     arrowLabel,
     targetEdge,
@@ -3318,12 +3323,12 @@ export function createHud(ctx, alerts) {
   deathBanner.hidden = true;
   deathBanner.setAttribute('aria-hidden', 'true');
   deathBanner.setAttribute('role', 'alert');
-  deathBanner.innerHTML = '<div class="sf-death__big">SHIP DESTROYED</div><div class="sf-death__sub">Emergency recovery online…</div>';
+  deathBanner.innerHTML = '<div class="sf-death__big">SHIP DESTROYED</div><div class="sf-death__sub"></div>';
   root.appendChild(deathBanner);
   const deathSub = deathBanner.querySelector('.sf-death__sub');
   let deathHideTimer = 0;
-  on('player:death', () => {
-    const recovery = deathRecoverySubtitle(state);
+  on('player:death', (defeat) => {
+    const recovery = deathRecoverySubtitle(state, defeat);
     if (deathSub) {
       deathSub.textContent = recovery;
       deathSub.hidden = !recovery;
@@ -4357,31 +4362,7 @@ export function createHud(ctx, alerts) {
         setClass(targetEdge, 'sf-target-edge--hostile', lockClass === 'hostile');
         setClass(targetEdge, 'sf-target-edge--object', lockClass === 'object');
         setClass(targetEdge, 'sf-target-edge--friendly', lockClass === 'friendly');
-        // Share the objective cue's cached layout boxes without changing its direction.
-        let edgeX = marker.x, edgeY = marker.y;
-        const obstacles = objectiveEdgeObstacles();
-        const { left: leftBox, right: rightBox, orrery: orreryBox } = obstacles;
-        if (orreryBox && edgeX < orreryBox.right && edgeY > orreryBox.top - 16) {
-          if (marker.edge === 'bottom') edgeX = orreryBox.right + 18;
-          else edgeY = orreryBox.top - 18;
-        } else if (leftBox && edgeX < leftBox.right && edgeY > leftBox.top - 14 && edgeY < leftBox.bottom + 14) {
-          edgeX = leftBox.right + 18;
-        } else if (rightBox && edgeX > rightBox.left && edgeY > rightBox.top - 14 && edgeY < rightBox.bottom + 14) {
-          edgeX = rightBox.left - 18;
-        }
-        // A target under the ship pins to the bottom edge; the command deck is there too.
-        const seated = clampSelectedTargetMarkerY({ x: edgeX, y: edgeY, edge: marker.edge }, window.innerHeight);
-        edgeY = seated.y;
-        const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
-        if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
-        // Top and bottom captions centre on the 16px glyph box. Leave 8px at either corner.
-        if (marker.edge === 'top' || marker.edge === 'bottom') {
-          const half = TARGET_EDGE_LABEL_MAX_WIDTH / 2;
-          edgeX = Math.max(half, Math.min(edgeX, window.innerWidth - half - 16));
-        }
-        marker.x = edgeX; marker.y = edgeY;
-        avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), window.innerHeight,
-          rightBox, orreryBox || obstacles.rail);
+        seatEdgeMarker(marker, text, true);
         setStyle(targetEdge, 'transform', `translate3d(${marker.x}px,${marker.y}px,0)`);
         setDisplay(targetEdge, true);
       }
@@ -6226,9 +6207,6 @@ export function createHud(ctx, alerts) {
     if (_objarrowOnscreen) {
       const x = Math.max(18, Math.min(w - 18, proj.x));
       const y = Math.max(18, Math.min(h - 18, proj.y));
-      const overlapsLeftAnchor = x < 370 && y > h - 340;
-      const overlapsRightAnchor = x > w - 270 && y > h - 470;
-      const overlapsActionAnchor = y > h - 125 && x > w * 0.28 && x < w * 0.72;
       setClass(arrow, 'sf-objarrow--onscreen', true);
       setClass(arrow, 'sf-objarrow--edge', false);
       setClass(arrow, 'sf-objarrow--compact', true);
@@ -6247,32 +6225,39 @@ export function createHud(ctx, alerts) {
     }
     setClass(arrow, 'sf-objarrow--edge', true);
     setClass(arrow, 'sf-objarrow--onscreen', false);
-    // The edge arrow never lands on a machined plate: the left column and the right dock own
-    // their edges, so an arrow that would sit on one steps just inboard of it.
-    let edgeX = edgePlacement.x;
-    let edgeY = edgePlacement.y;
-    const obstacles = objectiveEdgeObstacles();
-    const leftBox = obstacles.left;
-    const rightBox = obstacles.right;
-    const orreryBox = obstacles.orrery;
-    // The ORRERY instrument is not a plate: stepping inboard of its box would park the arrow in
-    // the middle of the screen. On the left edge the arrow rides up above it; on the bottom edge
-    // it steps right of it. Either way it stays on its own edge and never lands on a numeral.
-    if (orreryBox && edgeX < orreryBox.right && edgeY > orreryBox.top - 16) {
-      if (edgePlacement.edge === 'bottom') edgeX = orreryBox.right + 18;
-      else edgeY = orreryBox.top - 18;
-    } else if (leftBox && edgeX < leftBox.right && edgeY > leftBox.top - 14 && edgeY < leftBox.bottom + 14) {
-      edgeX = leftBox.right + 18;
-    } else if (rightBox && edgeX > rightBox.left && edgeY > rightBox.top - 14 && edgeY < rightBox.bottom + 14) {
-      edgeX = rightBox.left - 18;
-    }
-    const edgeSafeInset = Math.max(0, (w - h * 16 / 9) / 2);
-    if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), w - edgeSafeInset - 34);
-    setClass(arrow, 'sf-objarrow--compact', true);
+    // On screen the diamond marks a visible point. Off screen the bearing has to name it.
+    seatEdgeMarker(edgePlacement, lastObjectiveMarkerText, false);
+    setClass(arrow, 'sf-objarrow--compact', false);
     setDataEdge(arrow, edgePlacement.edge);
     setArrowAngle(arrow, edgePlacement.angleRad);
     setDisplay(arrow, true);
-    setStyle(arrow, 'transform', `translate3d(${edgeX}px,${edgeY}px,0)`);
+    setStyle(arrow, 'transform', `translate3d(${edgePlacement.x}px,${edgePlacement.y}px,0)`);
+  }
+
+  // Both bearings keep the true angle while the glyph and caption clear the same live panels.
+  function seatEdgeMarker(marker, text, selected) {
+    const w = window.innerWidth, h = window.innerHeight;
+    const boxes = objectiveEdgeObstacles();
+    const { left, right } = boxes;
+    const rail = boxes.orrery || boxes.rail;
+    if (rail && marker.x < rail.right && marker.y > rail.top - 16) {
+      if (marker.edge === 'bottom') marker.x = rail.right + 18;
+      else marker.y = rail.top - 32;
+    } else if (left && marker.x < left.right && marker.y > left.top - 14 && marker.y < left.bottom + 14) {
+      marker.x = left.right + 18;
+    } else if (right && marker.x > right.left && marker.y > right.top - 14 && marker.y < right.bottom + 14) {
+      marker.x = right.left - 18;
+    }
+    if (selected) clampSelectedTargetMarkerY(marker, h);
+    const inset = Math.max(0, (w - h * 16 / 9) / 2);
+    if (inset) marker.x = Math.min(Math.max(marker.x, inset + 34), w - inset - 34);
+    if (marker.edge === 'top' || marker.edge === 'bottom') {
+      const half = Math.min(TARGET_EDGE_LABEL_MAX_WIDTH, w - 80) / 2;
+      // A top caption extends left of the glyph. Keep its full width alongside the tracker.
+      const minX = marker.edge === 'top' && left ? left.right + half + 4 : half;
+      marker.x = Math.min(Math.max(minX, marker.x), w - half - 16);
+    }
+    avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), h, right, rail);
   }
 
   // Plate boxes for the objective edge arrow. Layout is stable across settled flight; only
@@ -6437,13 +6422,22 @@ export function createHud(ctx, alerts) {
     };
     consider('objective', leftContext, measured.left);
     consider('utility', utilityRow);
+    // The stage seats decisions beside #hud. Observe swaps and wrapping on the same deck,
+    // and publish the full stack (including the last numbered reply) to the edge solvers.
+    const deck = document.getElementById('sf-prompt-deck');
+    if (deck !== observedDecisionDeck) {
+      if (observedDecisionDeck) overlayLayoutObserver?.unobserve?.(observedDecisionDeck);
+      observedDecisionDeck = deck;
+      if (deck) overlayLayoutObserver?.observe(deck);
+    }
+    consider('decision', deck);
     consider('radar', rightDock, measured.right);
     consider('hud-rail', measured.railEl, measured.rail);
     consider('orrery', measured.orreryEl, measured.orrery);
     const rootGroups = [
       ['objective-text', '.sf-mt-obj, .sf-nav-label, .sf-commtape'],
       ['vitals', '.sf-vitals, .sf-status'],
-      ['flight-control', '.sf-command-deck, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card'],
+      ['flight-control', '.sf-command-deck, .sf-dock-prompt, .sf-tell.is-on, #sf-tutorial-flight-card'],
       ['caption', '.sf-caption.show'],
     ];
     const canCacheSnap = typeof receiptGeometryRects === 'object' && receiptGeometryRects
@@ -6532,6 +6526,7 @@ export function createHud(ctx, alerts) {
     }
     return true;
   }
+  let observedDecisionDeck = null;
   let overlayLayoutObserver = null;
   const responsiveOverlayElements = new Set();
   let touchOverlayOwner = null;
@@ -6902,8 +6897,8 @@ export function createHud(ctx, alerts) {
         for (const el of keptQueryList(scope, '.sf-mt-details')) if (!el.hidden) out.push(el);
         return out;
       }
-      case '.sf-command-deck, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card':
-        return keptQueryList(scope, '.sf-command-deck, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card')
+      case '.sf-command-deck, .sf-dock-prompt, .sf-tell.is-on, #sf-tutorial-flight-card':
+        return keptQueryList(scope, '.sf-command-deck, .sf-dock-prompt, #sf-tutorial-flight-card')
           .concat(keptQueryList(scope, '.sf-tell').filter((el) => el.classList.contains('is-on')));
       default:
         return keptQueryList(scope, selector);

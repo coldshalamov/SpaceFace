@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { rememberSwarmDoorPick } from '../src/ui/crucibleLaunch.js';
 import { createGameState } from '../src/core/gameState.js';
-import { runXpForLevel } from '../src/core/runState.js';
+import { createRunState, runXpForLevel } from '../src/core/runState.js';
+import { runSession } from '../src/systems/runSession.js';
 import { isSwarmHudActive } from '../src/ui/swarmGlass.js';
 import { survivalHud, swarmChainBridge } from '../src/ui/survivalHud.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
@@ -151,6 +152,34 @@ test('the pilot plate persists while the run-start quip expires and stays gone',
     if (prior === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = prior;
   }
+});
+
+test('Play Again retires the previous purse and XP before the first new picture', () => {
+  withFakeDoc(() => {
+    const state = makeSwarmState();
+    const bus = createBus();
+    const session = Object.create(runSession);
+    session.init({ state, bus });
+    survivalHud.init({ state, bus });
+    try {
+      survivalHud.update(DT, state);
+      const d = survivalHud._swarmLayer.dom;
+      assert.equal(d.scoreNum.textContent, '3,850');
+      assert.notEqual(d.xpFill.style.transform, 'scaleX(0)');
+      state.run = createRunState();
+      bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 5 });
+      assert.equal(d.root.hidden, true, 'stale readouts leave on run:started');
+      survivalHud.update(DT, state);
+      assert.equal(d.root.hidden, false);
+      assert.equal(d.scoreNum.textContent, '0');
+      assert.equal(d.scrapNum.textContent, '0');
+      assert.equal(d.lvN.textContent, '1');
+      assert.equal(d.xpFill.style.transform, 'scaleX(0)');
+      assert.equal(d.xpTipRail.hidden, true);
+    } finally {
+      session.destroy();
+    }
+  });
 });
 
 test('Item 1: top-edge XP bar uses scaleX, LV N left, LEVEL N centre ride ~1.2 s, +1 pick pulse -> quiet N picks', () => {

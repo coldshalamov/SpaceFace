@@ -1374,7 +1374,7 @@ export function createThreatHalo(root, busOrOpts) {
           clearRect.height -= tagBottom - clearRect.y;
           clearRect.y = tagBottom;
         }
-      } else if (box.owner === 'receipt' && box.left >= width / 2) {
+      } else if ((box.owner === 'receipt' || box.owner === 'decision') && box.left >= width / 2) {
         left = Math.min(left, box.left);
         top = Math.min(top, box.top);
         bottom = Math.max(bottom, box.bottom);

@@ -55,7 +55,6 @@ function fakeLayer(ctx) {
     begin: () => ctx,
     font: (size, weight, family = 'monospace') => `${weight} ${size}px ${family}`,
     inkText(context, text, x, y) { context.fillText(text, x, y); },
-    setLabel(text) { this.label = text; },
   };
 }
 
@@ -179,26 +178,23 @@ test('flight marker drawing reads plain mark records and paints the migrated fam
     attrs: { 'data-edge': 'bottom', 'aria-label': 'Current objective: test' },
     style: { transform: 'translate3d(960px,1046px,0)', display: 'block' },
   });
-  // paintFlightMarkers reads the arrow's accessible name from the binder's published slot
-  // (the writer is hud.js setAttr), not from a live attribute read.
-  arrow._sfAttr = { 'aria-label': 'Current objective: test' };
   const arrowLabel = { textContent: 'GOAL · TEST · 1.0 km' };
   assert.equal(paintFlightMarkers(layer, {
     contactMarkRecs, contactMarkCount: 1, leadPip, arrow, arrowLabel, reducedMotion: true,
   }), true);
   assert.ok(ctx.calls.some((call) => call[0] === 'translate' && call[1] === 100 && call[2] === 50),
     'the hostile contact lands at its stored screen centre');
-  assert.ok(ctx.calls.some((call) => call[0] === 'translate' && call[1] === 968 && call[2] === 1054),
-    'the edge objective lands at its old visual centre');
-  assert.ok(ctx.calls.some((call) => call[0] === 'fillText'), 'the canvas writes its text labels');
-  assert.equal(layer.label, 'Current objective: test', 'the canvas keeps the objective accessible name');
+  assert.ok(!ctx.calls.some((call) => call[0] === 'translate' && call[1] === 968 && call[2] === 1054),
+    'the mounted HUD owns the objective glyph');
+  assert.ok(!ctx.calls.some((call) => call[0] === 'fillText' && call[1] === arrowLabel.textContent),
+    'the canvas never duplicates its label');
 });
 
 test('the HUD has one canvas paint path and no mounted DOM copies of migrated markers', () => {
   const src = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   // The two off-screen edge cues (the objective arrow and the selected-target edge) are mounted
   // on purpose since f137f9312ee ("Mount the objective edge chevrons with the HUD"): they are the
-  // readable, probe-able presenters whose state the canvas paints from. Every other migrated family
+  // sole presenters of those bearings, including their accessible names. Every migrated family
   // still has no DOM path. (One marker system, 2026-12-07: the on-screen DOM bracket is gone, so the
   // HUD keeps only this off-screen arrow.)
   for (const name of [
