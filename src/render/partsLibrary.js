@@ -8238,6 +8238,13 @@ export function exactTargetSkipBackedByInstancePool(root) {
   return poolBacked && !directColorDrawable;
 }
 
+// During admission a packaged body has no scene parent. Keep the live
+// owner reachable for driver link reports only while its compile is running.
+const compilingOwners = new WeakMap();
+export function authoredCompileOwner(root) {
+  return compilingOwners.get(root);
+}
+
 export function residencyOptionsForBoundary(entity, boundary, renderer, scene = null) {
   const runtime = authoredRuntimeFor(scene) || authoredRuntimeFor(renderer) || authoredRuntimeFor(boundary);
   const getAuthoredRuntimeState = () => readAuthoredRuntime(runtime);
@@ -8381,7 +8388,10 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const work = (async () => {
             for (let attempt = 0; ; attempt++) {
               try {
-                const result = await compile.call(root, compileOptions);
+                let result;
+                if (root?.isObject3D) compilingOwners.set(root, liveEntity);
+                try { result = await compile.call(root, compileOptions); }
+                finally { compilingOwners.delete(root); }
                 // The required loading renderer uploads this same root on the
                 // shared residency tracker before it returns its strict receipt.
                 const loading = required && liveState?.mode === 'loading';

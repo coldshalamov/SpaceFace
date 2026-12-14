@@ -1,7 +1,7 @@
 // Adventure uses the same sector manifest as jump-charge prefetch. A decoded
 // package alone does not own a GPU picture. Lease its actual buffers and bind
 // its materials against the flight target before releasing the transition.
-import { Group, InstancedMesh } from 'three';
+import { AdditiveBlending, Group, InstancedMesh, Mesh } from 'three';
 import { buildSolsticeVisual } from '../characters/solsticeModel.js';
 import { createAuthoredAssetLease, authoredPartCacheKey } from '../assetLoader.js';
 import { collectSectorCastSpecs, resolveSectorCastItemLoadSpec } from '../sectorArchetypeBank.js';
@@ -9,7 +9,10 @@ import {
   authoredPayloadFileForEntity, authoredPayloadSlotForEntity, authoredPrewarmRequestsForEntities,
   spawnablePackagedBodyPrewarmFiles,
 } from '../partsLibrary.js';
-import { instantiatePackagedPrimitivesSteps, wreckPackagedFile } from '../visualFactory.js';
+import { deadenPackagedHulkSteps, instantiatePackagedPrimitivesSteps, wreckPackagedFile } from '../visualFactory.js';
+import { canonicalProgramSpecimenSignature, canonicalizeAuthoredProgramState } from '../programCanon.js';
+import { configureRealtimeCanopyMaterials } from '../canopyMaterialPolicy.js';
+import { configureTransparentSinglePassSurfaces } from '../transparentSinglePassPolicy.js';
 import { createOpeningStandInWarmSubject, lodStandInFor } from '../visualOverrides.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { createSlicedYield, prepareFlightPrograms } from '../pipelineReadiness.js';
@@ -17,13 +20,16 @@ import { bindEnvironmentToStandardMaterials, prepareStartupGpuResidency, yieldTo
 
 export function adventureSectorRequests(state, sectorId) {
   const requests = new Map();
-  function add(spec) {
+  function add(spec, wreck = false) {
     if (!spec) return;
     const key = authoredPartCacheKey(spec.url, spec.slot);
-    if (!requests.has(key)) requests.set(key, spec);
+    if (wreck) requests.set(key, { ...spec, wreck: true });
+    else if (!requests.has(key)) requests.set(key, spec);
   }
   const cast = collectSectorCastSpecs(state, sectorId);
-  for (const item of cast.items) add(resolveSectorCastItemLoadSpec(item));
+  for (const item of cast.items) {
+    add(resolveSectorCastItemLoadSpec(item), ['ship', 'player', 'enemy', 'wreck'].includes(item.kind));
+  }
   // The manifest enumerates possible spawns. A restore can also bring a fitted
   // ship, a specific wreck, an overlay or a non-default pod across a border.
   const live = [];
@@ -33,7 +39,7 @@ export function adventureSectorRequests(state, sectorId) {
       const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId;
       if (entity.id !== state.playerId && home && home !== sectorId) continue;
       live.push(entity);
-      if (entity.type === 'wreck') add(resolveSectorCastItemLoadSpec(wreckPackagedFile(entity)));
+      if (entity.type === 'wreck') add(resolveSectorCastItemLoadSpec(wreckPackagedFile(entity)), true);
     }
   }
   collect(state.entityList || state.entities?.values());
@@ -49,6 +55,33 @@ export function adventureSectorRequests(state, sectorId) {
   const cargo = { type: 'payload', data: { payloadType: 'jettisoned_cargo' } };
   add(resolveSectorCastItemLoadSpec({ ref: authoredPayloadFileForEntity(cargo), slot: authoredPayloadSlotForEntity(cargo) }));
   return [...requests.values()];
+}
+
+// A kill changes the surface program even though the hull keeps its geometry.
+// Use the same dead-state and admission policies as the detached wreck. Hold
+// one material per layout and named surface, never a second copy of a ship.
+function wreckLayouts(holder, materials) {
+  const layouts = new Group();
+  const keys = [];
+  holder.traverse(draw => {
+    if (!draw.isMesh) return;
+    for (const source of Array.isArray(draw.material) ? draw.material : [draw.material]) {
+      if (!source?.isMeshStandardMaterial || source.blending === AdditiveBlending) continue;
+      const key = source.name + '|' + canonicalProgramSpecimenSignature(source, draw);
+      if (materials.has(key)) continue;
+      materials.set(key, null);
+      keys.push(key);
+      layouts.add(new Mesh(draw.geometry, source));
+    }
+  });
+  if (!keys.length) return null;
+  for (const _ of deadenPackagedHulkSteps(layouts)) { /* distinct layouts only */ }
+  canonicalizeObjectSurfaceProgramKeys(layouts);
+  configureRealtimeCanopyMaterials(layouts);
+  configureTransparentSinglePassSurfaces(layouts);
+  canonicalizeAuthoredProgramState(layouts);
+  for (let i = 0; i < keys.length; ++i) materials.set(keys[i], layouts.children[i].material);
+  return layouts;
 }
 
 async function admit(owner, subjects, isActive, pace) {
@@ -98,17 +131,20 @@ export async function prepareAdventureSector(owner, sectorId, {
   // Procedural encounters have no GLB entry. Retain their actual program
   // owners, including dormant beam and shockwave materials, with the cast.
   const encounter = [];
+  const wreckMaterials = adopt ? incoming.wreckMaterials : new Map();
   if (!adopt) {
     const assets = lease;
     lease = { ...assets, release(reason) {
       for (const root of encounter) root.userData.disposeSolstice();
       encounter.length = 0;
+      for (const material of wreckMaterials.values()) material?.dispose();
+      wreckMaterials.clear();
       return assets.release(reason);
     } };
   }
   const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true };
   const prepared = adopt ? incoming.prepared : new Set();
-  const sector = owner[slot] = { lease, report, prepared, properties: owner.renderer?.properties };
+  const sector = owner[slot] = { lease, report, prepared, wreckMaterials, properties: owner.renderer?.properties };
   const history = state.render.sectorAdmissions ||= [];
   if (history.length >= 32) history.shift();
   history.push(report);
@@ -167,7 +203,12 @@ export async function prepareAdventureSector(owner, sectorId, {
       const type = requests[i].slot === 'hull' ? 'ship' : 'prop';
       const picture = lodStandInFor({ type }, record, null, lease);
       if (picture && scene.environment) bindEnvironmentToStandardMaterials(picture, scene.environment);
-      await prepare(owner, picture ? [holder, picture] : [holder], active, pace);
+      const subjects = picture ? [holder, picture] : [holder];
+      if (type === 'ship' || requests[i].wreck) {
+        const wreck = wreckLayouts(holder, wreckMaterials);
+        if (wreck) subjects.push(wreck);
+      }
+      await prepare(owner, subjects, active, pace);
       if (active()) {
         prepared.add(authoredPartCacheKey(requests[i].url, requests[i].slot));
         report.prepared++;

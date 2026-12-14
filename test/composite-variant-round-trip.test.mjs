@@ -440,3 +440,73 @@ test('a turn back from outside the view uses the last actual pose, and still cou
   frame();
   assert.equal(counts.lateFirstDraw, 1);
 });
+
+test('Ceres binds the mechanical wreck surface before a detached hull is admitted and names an unprepared attachment', async () => {
+  const { owner, ship, counts } = await flightFixture();
+  const { state, renderer, scene, cam } = owner;
+  const { prepareAdventureSector } = await import('../src/render/instanceLayer/sectorResidency.js');
+  const { deadenPackagedHulkSteps } = await import('../src/render/visualFactory.js');
+  const { installFlightGpuCounters } = await import('../src/render/pipelineReadiness.js');
+  const { residencyOptionsForBoundary, prepareAuthoredVisualPipelines, authoredCompileOwner } = await import('../src/render/partsLibrary.js');
+  const { canonicalizeObjectSurfaceProgramKeys } = await import('../src/render/illustratedSurface.js');
+  const { WRECK_BURNT_PLATE_KEY } = await import('../src/render/authoredMaterialProfiles.js');
+  const { flightBindings } = await import('../src/render/programTable.js');
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshPhysicalMaterial({ name: 'Material_Mechanical' });
+  const entity = ship(82);
+  entity.type = 'wreck';
+  entity.occupantGeneration = 63;
+  entity.data = { hulkOfDefId: 'ship_kestrel' };
+  entity.pos.x = 18;
+  state.world = { currentSectorId: 'sector_ceres_belt' };
+  state.render.renderer = renderer;
+  cam.obj.updateMatrixWorld(true);
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  let revealed = false;
+  installFlightGpuCounters(renderer, state.render, () => revealed);
+  const previous = globalThis.window;
+  globalThis.window = { SF: { state } };
+  try {
+    let warm, released = false;
+    await prepareAdventureSector(owner, state.world.currentSectorId, {
+      lease: {
+        isActive: () => !released, release() { released = true; },
+        load: async url => ({ bounds: { size: [1, 1, 1] }, primitives: [{ geometry, material, name: url }] }),
+      },
+      yieldToMain: async () => {},
+      prepare: async (_, subjects) => {
+        const wreck = subjects.find(root => root.userData.hulkDeadBody);
+        if (!wreck) return;
+        warm = wreck.children[0].material;
+        renderer.compile(flightBindings(subjects), cam.obj, scene);
+      },
+    });
+    assert.ok(warm?.customProgramCacheKey().includes(WRECK_BURNT_PLATE_KEY));
+    assert.ok(!material.customProgramCacheKey().includes(WRECK_BURNT_PLATE_KEY));
+    const body = new THREE.Group();
+    body.name = 'wreck_PackagedBody';
+    body.add(new THREE.Mesh(geometry, material));
+    for (const _ of deadenPackagedHulkSteps(body)) {}
+    canonicalizeObjectSurfaceProgramKeys(body);
+    state.render.compileObjectPipelines = root => {
+      renderer.compile(root, cam.obj, scene);
+      return { skipped: false };
+    };
+    const options = residencyOptionsForBoundary(entity, entity.mesh, renderer);
+    revealed = true;
+    await prepareAuthoredVisualPipelines(body, options);
+    assert.equal(counts.lateCompile, 0, 'the first wreck and retained specimen reuse the preflight link');
+    const attachment = new THREE.Mesh(geometry, new THREE.ShaderMaterial());
+    body.add(attachment);
+    await prepareAuthoredVisualPipelines(body, options);
+    assert.equal(counts.lateCompile, 1);
+    const [link] = state.render.drawEvents;
+    assert.deepEqual([link.id, link.life, link.kind, link.asset], [82, 63, 'wreck', 'ship_kestrel']);
+    assert.ok(link.distance >= 100 && link.x > 32);
+    assert.equal(authoredCompileOwner(body), undefined);
+    let disposed = false;
+    warm.addEventListener('dispose', () => { disposed = true; });
+    owner._adventureSector.lease.release();
+    assert.ok(disposed);
+  } finally { globalThis.window = previous; }
+});

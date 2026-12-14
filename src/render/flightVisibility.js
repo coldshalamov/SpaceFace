@@ -2,7 +2,7 @@
 // Share the renderer's compact entity frame and Three's colour lists. No scene
 // walk, no extra cull pass and no per-draw JS hook on the raw flight path.
 import { Matrix4, Vector3 } from 'three';
-import { authoredOwnerDrawn } from './partsLibrary.js';
+import { authoredCompileOwner, authoredOwnerDrawn } from './partsLibrary.js';
 import { createPropulsionVisibility } from './instanceLayer/propulsionVisibility.js';
 import { submitResidentPicture } from './instanceLayer/residentPicture.js';
 import { materializeBoundaryResolvingMarker } from './visualOverrides.js';
@@ -121,9 +121,9 @@ export function createFlightVisibility(owner, counts) {
     const id = entity?.id ?? info?.presentationEntityId ?? info?.entityId;
     const type = entity?.type || info?.presentationEntityType;
     const asset = info?.presentationShipDefId || data?.defId || data?.placeId || data?.commodityId
-      || data?.sourceDefId || data?.packagedPropFile || data?.payloadType || data?.typeId || data?.enemyId
+      || data?.hulkOfDefId || data?.sourceDefId || data?.packagedPropFile || data?.payloadType || data?.typeId || data?.enemyId
       || entity?.visualRecipe?.key || info?.assetId || info?.authoredAssetId || info?.combatCargoFile
-      || data?.kind || root?.name || root?.material?.name || program || type || 'effect';
+      || entity?.mesh?.userData?.authoredPackageUrl || data?.kind || root?.name || root?.material?.name || program || type || 'effect';
     let distance = 0;
     if (view && (entity?.pos || (root && (id != null || info?.presentationEntityType)))) {
       if (entity?.pos) point.set(entity.pos.x - (origin?.x || 0), entity.pos.y || 0, entity.pos.z - (origin?.z || 0));
@@ -144,10 +144,12 @@ export function createFlightVisibility(owner, counts) {
   }
   owner.renderer.sfRecordFlightLink = (name, key, object) => {
     let root = object;
-    while (root?.parent && !root.parent.isScene && root.userData?.presentationEntityId == null) root = root.parent;
+    while (root?.parent && !root.parent.isScene && root.userData?.presentationEntityId == null
+        && !authoredCompileOwner(root)) root = root.parent;
     const data = root?.userData;
     const id = data?.presentationEntityId ?? data?.entityId;
-    const entity = owner.state.entities?.get(id) || owner.state.render.combatActors?.entities?.get(id)
+    const entity = authoredCompileOwner(root) || owner.state.entities?.get(id)
+      || owner.state.render.combatActors?.entities?.get(id)
       || data?.admissionEntity;
     const material = object?.material;
     const label = object?.name || material?.name || (material?.uniforms
