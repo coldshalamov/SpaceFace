@@ -336,6 +336,12 @@ export function createHunterLadderFsm(opts = {}) {
         if (p && p.defId === HUNTER_ROLE_HULL_DEF_ID) this._syncRoleHullCapstone();
       });
       this._listen(EV.SAVE_LOADED, () => this._syncRoleHullCapstone());
+      // The mission log retries through careerLadders, bypassing the branch's recover().
+      this._listen(CAREER_LADDER_EVENTS.STEP_RECOVERED, (p) => {
+        if (p?.careerId === HUNTER_LADDER_CAREER_ID && p.stepId === 'doctrine_pursuit') {
+          this._resetPursuit(this.getLeaf());
+        }
+      });
       this._listen(CAREER_LADDER_EVENTS.STEP_ACTIVE, (p) => this._onStepActive(p));
       this._listen(CAREER_LADDER_EVENTS.CHOOSE, (p) => {
         // UI may emit choose on the bus; prefer ladders.choose if present.
@@ -416,11 +422,8 @@ export function createHunterLadderFsm(opts = {}) {
           payload.markEntityId = null;
           payload.doctrineId = null;
         }
-        if (payload && next && next.stepId === 'doctrine_pursuit') {
-          payload.pursuitTicks = 0;
-          payload.lostTicks = 0;
-          payload.telegraphSeen = false;
-          this._lostTicks = 0;
+        if (payload && next.stepId === 'doctrine_pursuit' && !this.bus) {
+          this._resetPursuit(next);
         }
         if (payload && next && next.stepId === 'escalation_package') {
           payload.packageCleared = false;
@@ -697,27 +700,42 @@ export function createHunterLadderFsm(opts = {}) {
       this.confirmMark(entity);
     },
 
+    _resetPursuit(leaf) {
+      const payload = ensurePayload(leaf);
+      payload.pursuitTicks = 0;
+      payload.lostTicks = 0;
+      payload.telegraphSeen = false;
+      this._lostTicks = 0;
+      const mark = getEntity(this.state, payload.markEntityId);
+      if (!mark || mark.alive === false) {
+        payload.markEntityId = null;
+        payload.doctrineId = null;
+        ensureFlags(leaf).markEntityId = null;
+      }
+    },
+
     _tickDoctrinePursuit(leaf) {
       if (isPlayerWanted(this.state)) {
         this._fail(FAIL.HEAT_SPIKED);
         return;
       }
       const payload = ensurePayload(leaf);
-      const markId = payload.markEntityId
-        || (leaf.flags && leaf.flags.markEntityId)
-        || null;
-      // Prefer mark from prior step payload: copy forward if missing.
-      if (markId == null) {
-        const prior = leaf.steps && leaf.steps.warrant_desk && leaf.steps.warrant_desk.payload;
-        if (prior && prior.markEntityId != null) {
-          payload.markEntityId = prior.markEntityId;
-          payload.doctrineId = prior.doctrineId || payload.doctrineId;
+      const targetId = targetIdOf(this.state);
+      let mark = getEntity(this.state, payload.markEntityId);
+      if (!mark || mark.alive === false) {
+        const target = getEntity(this.state, targetId);
+        if (target && target.alive !== false) {
+          const cls = classifyHunterContact(this.state, target);
+          if (cls.legalBounty && LEGAL_MARK.has(cls.contactWord)) {
+            mark = target;
+            payload.markEntityId = target.id;
+            payload.doctrineId = cls.doctrineId || normalizeCombatDoctrineId(target.data?.ai?.combatDoctrineId) || null;
+            ensureFlags(leaf).markEntityId = target.id;
+          }
         }
       }
-      const markEntityId = payload.markEntityId;
-      const mark = getEntity(this.state, markEntityId);
       const player = getPlayer(this.state);
-      const locked = targetIdOf(this.state) === markEntityId;
+      const locked = targetId === payload.markEntityId;
 
       let inContact = false;
       if (mark && player && mark.alive !== false && mark.pos && player.pos && locked) {
@@ -799,11 +817,13 @@ export function createHunterLadderFsm(opts = {}) {
       const leaf = activeLeaf(this.ladders, this.state);
       if (!leaf) return;
       const p = ensurePayload(leaf);
-      // Carry mark forward across steps.
-      const warrant = leaf.steps && leaf.steps.warrant_desk && leaf.steps.warrant_desk.payload;
-      if (warrant && warrant.markEntityId != null && p.markEntityId == null) {
-        p.markEntityId = warrant.markEntityId;
-        p.doctrineId = warrant.doctrineId || p.doctrineId;
+      // A null pursuit mark was cleared on RETRY. Only seed an uninitialized step.
+      // A replacement found in pursuit is the mark for the rest of the warrant.
+      const prior = leaf.steps.doctrine_pursuit?.payload?.markEntityId != null
+        ? leaf.steps.doctrine_pursuit.payload : leaf.steps.warrant_desk?.payload;
+      if (prior?.markEntityId != null && p.markEntityId === undefined) {
+        p.markEntityId = prior.markEntityId;
+        p.doctrineId = prior.doctrineId || p.doctrineId;
       }
       if (payload.stepId === 'escalation_package') {
         p.packageStartedAtS = simTimeOf(this.state);
@@ -904,6 +924,12 @@ export function createHunterLadderFsm(opts = {}) {
             this._fail(FAIL.ILLEGAL_KILL);
             return;
           }
+        }
+
+        // A pilot kill still loses this attempt, even if targeting auto-locks another ship.
+        if (leaf.stepId === 'doctrine_pursuit' && victimId === markId) {
+          this._fail(FAIL.MARK_LOST);
+          return;
         }
 
         if (leaf.stepId === 'escalation_package') {
