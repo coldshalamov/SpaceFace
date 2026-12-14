@@ -527,11 +527,17 @@ export const choirResonance = {
   newGame() {
     this._siteSector = null;
     this._siteScanAt = 0;
+    this._clearBellHistory();
+    this.state.choir = null;
+    ensureChoirState(this.state);
+  },
+
+  // These latches identify bodies in the outgoing roster. The saved site ledger
+  // alone decides which relics and shrines the incoming world should keep.
+  _clearBellHistory() {
     this._pulseAt.clear();
     this._ringAt.clear();
     this._bellSpoke.clear();
-    this.state.choir = null;
-    ensureChoirState(this.state);
   },
 
   // Save slot: the whole ledger is plain JSON (sanctuary, pilgrim stamps, paid legs,
@@ -544,6 +550,7 @@ export const choirResonance = {
 
   deserialize(data) {
     if (!this.state) return undefined;
+    this._clearBellHistory();
     this.state.choir = _obj(data) === data && data ? JSON.parse(JSON.stringify(data)) : null;
     return ensureChoirState(this.state);
   },

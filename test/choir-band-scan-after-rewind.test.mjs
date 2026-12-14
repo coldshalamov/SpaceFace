@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
-import { CHOIR_SITES } from '../src/data/factions/choir.js';
+import { CHOIR_BELLS, CHOIR_SITES } from '../src/data/factions/choir.js';
 import { bandRadio, GHOST_DWELL_S, GHOST_SCAN_INTERVAL_S } from '../src/systems/bandRadio.js';
 import { cloak } from '../src/systems/cloak.js';
 import { choirResonance } from '../src/systems/faction_choir.js';
@@ -12,6 +12,10 @@ test('Vesta sites respect the scan interval and rise on the first update after l
   t.after(() => sim.dispose());
   const { state, registry } = sim;
   const owner = registry.get('choirResonance');
+  const pulses = [];
+  let firstRings = 0;
+  sim.bus.on('choir:bellPulse', p => pulses.push(p.sourceId));
+  sim.bus.on('comms:log', p => { if (p.text === CHOIR_BELLS.pulseLine) firstRings++; });
   state.mode = 'flight';
   state.world.currentSectorId = 'sector_vesta_forge';
   state.simTime = 10;
@@ -21,6 +25,8 @@ test('Vesta sites respect the scan interval and rise on the first update after l
   tick();
   const shrine = state.entityList.find(e => e.data?.choirShrine);
   assert.ok(shrine);
+  const bells = pulses.splice(0);
+  assert.ok(bells.length && firstRings === bells.length);
   const liveShrine = () => state.entityList.find(e => e.alive !== false
     && e.data?.choirSiteId === shrine.data.choirSiteId);
   // Missing from the loaded roster, with no death receipt imposing a re-raise delay.
@@ -28,10 +34,13 @@ test('Vesta sites respect the scan interval and rise on the first update after l
   state.simTime += CHOIR_SITES.scanGapS / 2;
   tick();
   assert.equal(liveShrine(), undefined);
+  assert.deepEqual(pulses, []);
   state.simTime = 10;
   owner.deserialize(earlier);
   tick();
   assert.ok(liveShrine());
+  assert.deepEqual(pulses, bells, 'the same bell IDs can pulse on the loaded clock');
+  assert.equal(firstRings, 2 * bells.length);
   assert.equal(owner._siteScanAt, 10 + CHOIR_SITES.scanGapS);
 });
 
