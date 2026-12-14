@@ -1,0 +1,85 @@
+// node scripts/fleet/fnd-packet.mjs <id> [<id> ...]  (run from the repo root)
+// Writes design/program/fleet/packets/FND-<id>.md from plans/first-hour/foundation/foundation.jobs.json and prints one
+// queue line per job. At dispatch it computes, at HEAD, every importer/caller of each delete and lists them as owned,
+// and it carries the plan check's repair notes so the builder fixes a stale premise before building.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+const ids = process.argv.slice(2);
+const jobs = JSON.parse(readFileSync('plans/first-hour/foundation/foundation.jobs.json', 'utf8'));
+const byId = new Map(jobs.map((j) => [j.id, j]));
+const head = execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim();
+const BACKEND = { 'astra-high': ['astra', '--effort=high'], 'astra-high+subagents': ['astra', '--effort=high'], deepseek: ['deepseek', ''], ember: ['ember11', ''], specialist: ['astra', '--effort=high'] };
+const ROOTS = ['src', 'scripts', 'test', 'tools', 'electron', 'vendor', 'package.json', '.github'];
+const gitGrep = (args) => {
+  try { return execFileSync('git', ['grep', '-l', ...args, 'HEAD', '--', ...ROOTS], { maxBuffer: 64 << 20 }).toString().split('\n').filter(Boolean).map((l) => l.replace(/^HEAD:/, '')); } catch { return []; }
+};
+function callersOf(del) {
+  const m = /^([^:\s]+\.(?:m?js|cjs|json|css|md))(?::(.+))?$/.exec(String(del).trim());
+  if (!m) return { del, files: [], note: 'not a path or path:symbol; name the real target' };
+  const [, file, symRaw] = m;
+  let exists = true; try { execFileSync('git', ['cat-file', '-e', `HEAD:${file}`], { stdio: 'ignore' }); } catch { exists = false; }
+  if (!exists) return { del, files: [], note: 'already absent at HEAD' };
+  if (!symRaw) {
+    const base = file.split('/').pop().replace(/\.(m?js|cjs)$/, '');
+    const files = gitGrep(['-F', '-e', `/${base}.js`, '-e', `/${base}.mjs`, '-e', `/${base}.cjs`, '-e', `/${base}'`, '-e', `/${base}"`]).filter((f) => f !== file);
+    return { del, files };
+  }
+  const cleaned = symRaw.replace(/^\s*(export\s+)?(default\s+)?(async\s+)?(function\*?|const|let|var|class)?\s*/, '');
+  const sym = (cleaned.match(/^([A-Za-z_$][\w$]*)/) || [])[1];
+  if (!sym) return { del, files: [], note: 'symbol unreadable: ' + symRaw.slice(0, 60) };
+  // A caller imports the module AND names the symbol (a local helper with the same name elsewhere is not a caller).
+  const base = file.split('/').pop().replace(/\.(m?js|cjs)$/, '');
+  const importers = new Set(gitGrep(['-F', '-e', `/${base}.js`, '-e', `/${base}.mjs`, '-e', `/${base}.cjs`, '-e', `/${base}'`, '-e', `/${base}"`]));
+  const files = gitGrep(['-w', '-F', sym]).filter((f) => f !== file && importers.has(f));
+  return { del, files, sym };
+}
+let emberFlip = 0; let dsFlip = 0;
+for (const id of ids) {
+  const j = byId.get(id); if (!j) { console.error('no job', id); continue; }
+  const pid = `FND-${j.id}`;
+  const deps = (j.dependsOn || []).map((d) => `FND-${d}`);
+  const own = new Set(j.owns || []);
+  const callers = (j.deletes || []).map(callersOf);
+  const extra = [...new Set(callers.flatMap((c) => c.files))].filter((f) => !own.has(f));
+  if (extra.length > 60) console.error(`  ${pid}: ${extra.length} callers — check the symbol`);
+  const vision = j.firmness === 'vision';
+  const v = j.verify || {};
+  const repair = v.ok === false ? `## Repairs from the plan check (apply these before building; the plan was checked against HEAD on 12-14)
+Problems found: ${v.problems}
+${v.fix ? `Repair: ${v.fix}` : 'Repair: none written; fix the premise against the code and say how in the receipt.'}
+If a premise is now false at HEAD, build the job's goal against the code as it is; never stop at analysis.
+` : '';
+  const budget = Math.min(120, j.minutes || 90);
+  const body = `# ${pid} · BUILD: ${j.title}
+
+Budget: ${budget} minutes${budget > 90 ? ' (commit a working slice by minute 90)' : ''}
+Changes: ${[...own, ...extra].join(', ')}; plus the focused tests for them and the owning docs/systems page. own-commit --as=${pid} in any file another agent has dirty.
+Number: ${String(j.check || '').replace(/\n/g, ' ')}
+
+Read first: \`plans/first-hour/foundation/BUILD-RULES.md\`, then \`plans/first-hour/foundation/FOUNDATION.md\` (the plan of record:
+its lead decisions and principles, then the ${j.phase || ''} section). Commit by path with the tag \`[FND:${j.id}]\` in the subject.
+
+## Design (${vision ? 'vision: the goal, boundary, deletion and check are fixed; you find the best implementation in the code' : 'decided'})
+${j.design}
+${vision ? '\nIf the code shows a better structure for the same goal, build that and say why in the receipt. This job ends in a commit that changes the game\'s code, or a revert with two lines on why.\n' : ''}
+${repair}${(j.leadNotes || []).length ? `## Lead notes\n${j.leadNotes.map((n) => `- ${n}`).join('\n')}\n` : ''}
+## Delete in the same change
+${(j.deletes || []).length ? j.deletes.map((d) => `- ${d}`).join('\n') : '- whatever this replaces; name it in the receipt'}
+Your receipt lists each deletion with the command that proves it is gone (for example \`git grep -c <symbol> -- src\` returning 0).
+
+## Callers of those deletions at HEAD ${head} (computed at dispatch; they are yours to move in the same change)
+${callers.length ? callers.map((c) => `- ${c.del}: ${c.note ? c.note : (c.files.length ? c.files.join(', ') : 'no other references')}`).join('\n') : '- none'}
+
+## Landed before you
+${deps.length ? deps.map((d) => `- ${d}`).join('\n') : '- nothing required'}
+
+## Replays
+${j.movesReplays ? `This job may move simulation replays. Record and check in \`.devshots/lock/${pid}\` through own-tree and name every moved replay and why in the receipt; never copy goldens into design/program/engine/replays (the lead re-records).` : 'This job must not move any behaviour-lock replay or the check:sim:quick hash; a moved hash is a bug in the change.'}
+`;
+  writeFileSync(`design/program/fleet/packets/${pid}.md`, body);
+  let [be, flag] = BACKEND[j.worker] || BACKEND['astra-high'];
+  if (be === 'ember11') be = emberFlip++ % 2 ? 'ember11b' : 'ember11';
+  if (be === 'deepseek') be = dsFlip++ % 2 ? 'deepseek2' : 'deepseek';
+  console.log(`${pid} ${be} ${Math.min(135, budget + 15)}${flag ? ' ' + flag : ''}`);
+  if (extra.length) console.error(`  ${pid}: +${extra.length} caller files added to Changes`);
+}
