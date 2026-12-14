@@ -130,29 +130,29 @@ test('SWARM-06: affixes begin at round 6, or wave 1 under any live threat (rule 
 
 /* ---- the crossover ledger -------------------------------------------------- */
 
-test('SWARM-06: the earn is the zone boss — span-cleared, swarm-only, never practice', () => {
+test('SWARM-06: a Swarm run earns rewards for rounds it clears outside practice', () => {
   const facts = crossoverFactsFor({ ruleset: SWARM, startWave: 21, wavesCleared: 10 });
   assert.equal(facts.startWave, 21);
   assert.equal(facts.lastClearedWave, 30);
   const earned = crossoverEarnedByRun(facts);
-  // The Zone 3 boss and the Round-30 Strong Mind blueprint share the span.
+  // Clearing Round 30 earns both the Saucer and the Strong Mind blueprint.
   assert.deepEqual(earned.map((row) => row.id), ['hull:ship_saucer', 'blueprint:strong_mind']);
-  // A Round-31 checkpoint start never met either boss.
+  // A Round-31 checkpoint start skips both reward rounds.
   assert.equal(crossoverEarnedByRun({ ruleset: SWARM, startWave: 31, lastClearedWave: 40 }).length, 0);
-  // A run that died at Round 19 never finished a zone, but it passed the Round-10
+  // A run that died at Round 19 missed the chit, but it passed the Round-10
   // milestone — Bank Shot is stocked, nothing deeper.
   assert.deepEqual(
     crossoverEarnedByRun({ ruleset: SWARM, startWave: 1, lastClearedWave: 19 }).map((row) => row.id),
     ['blueprint:bank_shot'],
   );
-  // A run that died at Round 29 still proved the Zone 2 boss — the chit, not the disc —
+  // A run through Round 29 earns the chit for clearing Round 20
   // plus the Round-10 and Round-20 milestone fittings its span covered.
   assert.deepEqual(
     crossoverEarnedByRun({ ruleset: SWARM, startWave: 1, lastClearedWave: 29 }).map((row) => row.id),
     ['permit:yard_chit', 'blueprint:bank_shot', 'blueprint:incendiary_payload'],
   );
-  // The Round-21 checkpoint start met the Zone 3 boss but never fought the Zone 2 one — each
-  // row's earn is the span of ITS fight, so the chit (and the earlier blueprints) stay unproven.
+  // The Round-21 checkpoint skips Round 20, so clearing Round 30 earns
+  // only the Saucer and the Strong Mind blueprint.
   assert.deepEqual(
     crossoverEarnedByRun({ ruleset: SWARM, startWave: 21, lastClearedWave: 30 }).map((row) => row.id),
     ['hull:ship_saucer', 'blueprint:strong_mind'],
@@ -168,7 +168,7 @@ test('SWARM-06: the ledger migrates closed and earns once', () => {
   const first = applyCrossoverResult(emptyCrossover(), {
     ruleset: SWARM, startWave: 1, lastClearedWave: SWARM_SAUCER_EARN_WAVE,
   });
-  // One deep run proves every row its span covered — the chit's Zone 2 boss, the Saucer's,
+  // Clearing Rounds 1 through 30 earns the chit, the Saucer
   // and all three milestone blueprints (Rounds 10, 20 and 30).
   assert.equal(first.earned.length, 5);
   const again = applyCrossoverResult(first.crossover, {
@@ -244,7 +244,7 @@ test('SWARM-06: a profile migrates the depth slices forward', () => {
   assert.ok(profile.challenges && typeof profile.challenges === 'object');
 });
 
-test('SWARM-06: settling the Zone 3 boss writes the ledger and the reader opens the hull', () => {
+test('SWARM-06: clearing Round 30 writes the ledger and the reader opens the hull', () => {
   resetCrucibleMetaForTests();
   const settled = settleCrucibleRun({
     result: swarmResult(),
@@ -286,7 +286,7 @@ test('SWARM-06: a full-sweep settle proves the chit and the disc on one ledger',
     'the live reader answers the permit off the written bag');
 });
 
-test('SWARM-06: a zone-2 clear proves the chit alone — a second crossover kind', () => {
+test('SWARM-06: clearing Round 20 earns the Yard Chit before the Saucer', () => {
   resetCrucibleMetaForTests();
   const settled = settleCrucibleRun({
     result: swarmResult({ startWave: 1, wavesCleared: 20, wave: 20, deepestWave: 20 }),
@@ -295,7 +295,7 @@ test('SWARM-06: a zone-2 clear proves the chit alone — a second crossover kind
   assert.deepEqual(settled.result.crossoverEarned, ['permit:yard_chit', 'blueprint:bank_shot', 'blueprint:incendiary_payload']);
   const profile = loadCrucibleMeta();
   assert.equal(profile.crossover.earned['hull:ship_saucer'], undefined,
-    'the disc still waits for its own boss');
+    'the Saucer requires clearing Round 30');
 });
 
 test('SWARM-06: the Threat wager pays its bounty multiplier at settle', () => {
@@ -594,7 +594,7 @@ test('SWARM-06: the door\'s hull list gates the saucer until the ledger carries 
   let choice = crucibleHullChoices().find((row) => row.hullId === 'ship_saucer');
   assert.equal(choice.swarmEarned, 'hull:ship_saucer');
   assert.equal(choice.earned, false);
-  assert.match(choice.earnText, /Zone 3 boss/);
+  assert.match(choice.earnText, /^Clear Round 30 in Swarm\b/, 'the door names the required clear');
   saveCrucibleMeta({ crossover: dirtyLedger(), hangar: emptyHangar() });
   choice = crucibleHullChoices().find((row) => row.hullId === 'ship_saucer');
   assert.equal(choice.earned, true);
@@ -647,6 +647,7 @@ test('SWARM-06: the crossover catalog keeps its kind contract (hull, permit, mil
   const chit = SWARM_CROSSOVER_CATALOG.find((row) => row.id === 'permit:yard_chit');
   assert.equal(chit.kind, 'permit');
   assert.equal(chit.earnWave, SWARM_YARD_CHIT_EARN_WAVE);
+  assert.match(chit.blurb, /^Clear Round 20 in Swarm\b/, 'the chit names the required clear');
   assert.equal(chit.serviceDiscount, SWARM_YARD_CHIT_SERVICE_DISCOUNT);
   for (const row of SWARM_CROSSOVER_CATALOG) {
     assert.ok(row.id && row.name && row.blurb, 'every row reads on the results screen');

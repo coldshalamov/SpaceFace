@@ -68,6 +68,6 @@ test('the Saucer stays the locked exotic, outside the trio', () => {
   assert.equal(exotic.hullId, 'ship_saucer');
   assert.equal(exotic.name, 'Saucer');
   assert.equal(exotic.earned, false, 'a clean profile has not earned it');
-  assert.match(exotic.earnText, /Zone 3|earn/i);
+  assert.match(exotic.earnText, /^Clear Round 30 in Swarm\b/, 'the locked Saucer names its required clear');
   assert.ok(!swarmDoorStarterCards().some((card) => card.shipId === exotic.hullId));
 });

@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "49437b6d04aadf5f9ee16ee1f6ebd9f5696baab5c0a641af5770a35b9a0cf28e",
+  "inventoryDigest": "8916d7fcd8ecb72226807295aa8960fa63f3c2916a2679e5177df77efc088a74",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -9789,11 +9789,11 @@
     "loc.src.data.swarmcoursecast.field.question.246172f749a8": "Tab the staged Dart. After the broadside, throw it back at the boss.",
     "loc.src.data.swarmcoursecast.field.question.3fca7578f20d": "Rope a Dart and throw it back into the Wasps.",
     "loc.src.data.swarmcoursecast.field.question.c64a4e244229": "Bruiser’s plated up front. Throw a rock or shoot it in the back.",
+    "loc.src.data.swarmcrossover.field.blurb.1ae89c292b3a": "Clear Round 30 in Swarm — the disc answers at any Adventure shipyard.",
     "loc.src.data.swarmcrossover.field.blurb.436edd631b9e": "Reached Round 10 in Swarm — Bank Shot, Bounce rank 1, is stocked at Helios Shipworks.",
-    "loc.src.data.swarmcrossover.field.blurb.5b65630fb971": "Fell the Zone 3 boss — the disc answers at any Adventure shipyard.",
     "loc.src.data.swarmcrossover.field.blurb.93fdeabf4fcc": "Reached Round 30 in Swarm — Strong Mind rank 1 is proven.",
+    "loc.src.data.swarmcrossover.field.blurb.abc7dddf1d11": "Clear Round 20 in Swarm — docked yards take a tenth off the service rate for the pilot who proved it.",
     "loc.src.data.swarmcrossover.field.blurb.da062e6be524": "Reached Round 20 in Swarm — Incendiary Payload, Flame rank 1, is stocked at Helios Shipworks.",
-    "loc.src.data.swarmcrossover.field.blurb.fb059b8ef73f": "Fell the Zone 2 boss — docked yards take a tenth off the service rate for the pilot who proved it.",
     "loc.src.data.swarmcrossover.field.name.1a5aff48950a": "Saucer",
     "loc.src.data.swarmcrossover.field.name.2e20e8009a5f": "Strong Mind",
     "loc.src.data.swarmcrossover.field.name.3b413ba29342": "Bank Shot",
