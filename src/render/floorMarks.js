@@ -2081,6 +2081,7 @@ export function createFloorMarksSystem(scene, options = {}) {
   marksMesh.renderOrder = 2.5;
   marksMesh.visible = false;
   marksMesh.userData.floorMarksSystem = true;
+  stampFloorPool(marksMesh, 'floor-marks-batch', capacity);
   root.add(marksMesh);
 
   // ---- Laid shadows: one instanced draw per body kind ----

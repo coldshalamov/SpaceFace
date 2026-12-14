@@ -958,7 +958,7 @@ test('retained batch package identity binds source content, selection, lane, geo
   for (const change of variants) assert.notEqual(await identity(change), original);
 });
 
-test('retained copies cannot turn missing or unverified source provenance into a strict opening pass', async () => {
+test('retained copies still warm but cannot turn missing or unverified source provenance into verified content', async () => {
   for (const provenance of ['missing', 'unverified', 'verified-sibling-only']) {
     const { root, a, b } = makeRoot();
     if (provenance === 'unverified') {
@@ -978,9 +978,10 @@ test('retained copies cannot turn missing or unverified source provenance into a
       assert.ok(batch, 'direct batching remains available without inventing provenance');
       assert.equal(batch.userData.openingSubmissionPackage, undefined);
       const plan = strictOpeningPlan(batch);
-      assert.equal(plan.complete, false);
+      assert.equal(plan.complete, true);
+      assert.equal(plan.firstPlayablePipelineSet.contentHashesVerified, false);
       assert.equal(plan.roots[0].productionBoundary.contentHashVerified, false);
-      assert.ok(plan.blockingReasons.some(reason => reason.reason === 'missing-or-unverified-blocking-content-hash'));
+      assert.ok(plan.diagnostics.some(reason => reason.reason === 'missing-or-unverified-blocking-content-hash'));
     } finally {
       controller.dispose();
       a.geometry.dispose(); b.geometry.dispose(); a.material.dispose(); b.material.dispose();

@@ -644,7 +644,10 @@ export function createOpeningProducerCensus(root, options = {}) {
     camera: options.camera,
     includeOffscreen: options.includeOffscreen === true,
   });
-  const boundary = productionBoundary(root);
+  return producerCensusForLeaves(root, productionBoundary(root), leaves, options);
+}
+
+function producerCensusForLeaves(root, boundary, leaves, options) {
   const programs = [];
   const seenPrograms = new Set();
   for (const leaf of leaves) {
@@ -680,6 +683,7 @@ export function createOpeningProducerCensus(root, options = {}) {
 
 export function combineOpeningProducerCensuses(censuses = []) {
   const contentHashes = new Map();
+  let missingHash = false;
   const programs = new Map();
   const geometryBufferIds = new Set();
   const blockingTextureIds = new Set();
@@ -687,6 +691,7 @@ export function combineOpeningProducerCensuses(censuses = []) {
   const drawLeafIds = new Set();
   for (const census of censuses || []) {
     if (!census) continue;
+    if (!census.contentHash && census.drawLeafIds?.length) missingHash = true;
     if (census.contentHash) {
       contentHashes.set(String(census.contentHash), {
         contentHash: String(census.contentHash),
@@ -714,7 +719,7 @@ export function combineOpeningProducerCensuses(censuses = []) {
       blockingTextureIds: Object.freeze(sort(blockingTextureIds)),
       shadowResourceIds: Object.freeze(sort(shadowResourceIds)),
     }),
-    contentHashesVerified: contentHashes.size > 0
+    contentHashesVerified: !missingHash && contentHashes.size > 0
       && [...contentHashes.values()].every((entry) => entry.verified === true),
   });
 }
@@ -807,6 +812,8 @@ function normalizeProgramKey(value, contentHash, contentHashes = null) {
   if (!value || typeof value !== 'object') return null;
   const key = String(value.key || value.programKey || value.cacheKey || '').trim();
   if (!key) return null;
+  // A producer explicitly reporting a missing hash cannot borrow the only other root's hash.
+  if (value.contentHash === null && !value.packageIdentity) return null;
   const ownerHash = value.contentHash || value.packageIdentity
     || (allowedHashes.size === 1 ? [...allowedHashes][0] : null);
   if (!ownerHash || !allowedHashes.has(String(ownerHash))) return null;
@@ -927,6 +934,71 @@ function routeMetadata(options = {}) {
   };
 }
 
+function sameOpeningResources(producer, captured) {
+  return !!producer && Object.keys(captured).every(key => {
+    const ids = producer[key];
+    return ids?.length === captured[key].length && ids.every((id, i) => id === captured[key][i]);
+  });
+}
+
+// The renderer yields between producers. A retired pool, an atlas swap, or a material change
+// can make that earlier inventory stale. On drift, re-read the producers once from the exact
+// leaves selected for this admission, without another scene walk or a yield between the reads.
+function reconcileOpeningCensus(options, liveRoots, subjects, resources, route, textures) {
+  let producerCensus = options.producerCensus || null;
+  let producerResources = options.producerResourceIdentitySets || producerCensus?.resourceIdentitySets;
+  let pipeline = createFirstPlayablePipelineSet(options);
+  const missingSubject = () => {
+    const keys = new Set(pipeline.openingProgramKeys.map(row => row.key));
+    return subjects.find(subject => !keys.has(subject.programSubjectKey));
+  };
+  let uncovered = missingSubject();
+  let matches = sameOpeningResources(producerResources, resources);
+  if (subjects.length && (!matches || uncovered || !pipeline.complete)) {
+    producerCensus = combineOpeningProducerCensuses(liveRoots.map(({ root, boundary, leaves }) => (
+      producerCensusForLeaves(root, boundary, leaves, { route, textures })
+    )));
+    producerResources = producerCensus.resourceIdentitySets;
+    pipeline = createFirstPlayablePipelineSet(producerCensus);
+    matches = sameOpeningResources(producerResources, resources);
+    uncovered = missingSubject();
+  }
+
+  const diagnostics = [];
+  const unverified = liveRoots.filter(({ descriptor }) => (
+    descriptor.blocking && !descriptor.productionBoundary.contentHashVerified
+  ));
+  if (unverified.length) diagnostics.push({
+    reason: 'missing-or-unverified-blocking-content-hash',
+    roots: unverified.map(({ descriptor }) => descriptor.name || descriptor.id),
+  });
+  if (!matches) diagnostics.push({ reason: 'producer-resource-identity-census-mismatch' });
+  if (!pipeline.complete) diagnostics.push({ reason: pipeline.reason });
+  if (uncovered) diagnostics.push({
+    reason: 'missing-opening-program-key', leafId: uncovered.leafId, materialType: uncovered.materialType,
+  });
+
+  // Hash verification is provenance, not a GPU operation. Keep it honest and still pass every
+  // exact live key to flightCook.submit for its bounded target touch, upload and binding check.
+  // Never invent a package hash or let a missing key skip the material's physical preparation.
+  if (subjects.length && (!pipeline.complete || uncovered || unverified.length)) {
+    const liveKeys = new Map();
+    for (const { programSubjectKey: key, contentHash } of subjects) {
+      liveKeys.set(key, { key, contentHash });
+    }
+    const keys = [...liveKeys.values()].sort((a, b) => a.key.localeCompare(b.key));
+    pipeline = freeze({
+      ...pipeline,
+      contentHashesVerified: unverified.length === 0 && pipeline.contentHashesVerified,
+      openingProgramKeys: keys,
+      admittedProgramKeys: keys,
+      complete: true,
+      reason: null,
+    });
+  }
+  return { producerCensus, producerResources, matches, pipeline, diagnostics };
+}
+
 /**
  * Build and freeze the exact first-picture manifest. `candidates` are real live production roots;
  * `textures` may include scene.background/environment textures that have no Object3D leaf.
@@ -934,6 +1006,7 @@ function routeMetadata(options = {}) {
 export function createOpeningSubmissionPlan(options = {}) {
   const route = routeMetadata(options);
   const candidates = arrayFrom(options.candidates || options.roots).map(normalizeCandidate);
+  const liveRoots = [];
   const roots = [];
   const drawLeaves = [];
   const compileSubjects = [];
@@ -946,10 +1019,16 @@ export function createOpeningSubmissionPlan(options = {}) {
   candidates.forEach((candidate, candidateIndex) => {
     const root = candidate.root;
     if (!root) return;
-    const leaves = collectOpeningSubmissionLeaves(root, {
+    // A pool or entity selected before a yield may have left the scene with the previous run.
+    const detached = options.scene && !objectReachesScene(root, options.scene);
+    if (detached && candidate.role !== 'player') return;
+    const leaves = detached ? [] : collectOpeningSubmissionLeaves(root, {
       camera: options.camera,
       includeOffscreen: candidate.includeOffscreen === true || options.includeOffscreen === true,
     });
+    // Pools that went dormant still warm through pooledResourceSubjects. They no longer
+    // owe a visible draw. A missing player must still hold the picture for recapture.
+    if (!leaves.length && (candidate.role === 'firstFrameDerivedPool' || candidate.role === 'vfx')) return;
     const rootId = stableId(root, `root:${candidateIndex}`);
     const boundary = productionBoundary(root);
     const rootDescriptor = {
@@ -962,6 +1041,7 @@ export function createOpeningSubmissionPlan(options = {}) {
       contributionReason: defaultReason(candidate, leaves),
       drawLeafCount: leaves.length,
     };
+    liveRoots.push({ root, boundary, leaves, descriptor: rootDescriptor });
     roots.push(rootDescriptor);
     for (const leaf of leaves) {
       if (seenLeaves.has(leaf)) continue;
@@ -1059,7 +1139,11 @@ export function createOpeningSubmissionPlan(options = {}) {
         key: subject.programSubjectKey || subject.programKey || subject.customProgramKey,
         contentHash: subject.contentHash,
       }));
-  const firstPlayablePipelineSet = createFirstPlayablePipelineSet({
+  const resourceIdentitySets = collectResourceIdentitySets(compileSubjects, route, textureList);
+  const {
+    producerCensus, producerResources, matches: resourceIdentityCensusMatches,
+    pipeline: firstPlayablePipelineSet, diagnostics,
+  } = reconcileOpeningCensus({
     contentHash: packageHash,
     requiredContentHashes: options.requiredContentHashes
       || (requiredContentHashes.length > 0
@@ -1068,33 +1152,17 @@ export function createOpeningSubmissionPlan(options = {}) {
     contentHashVerified: options.contentHashVerified,
     globalProgramKeys: options.globalProgramKeys,
     openingProgramKeys,
-  });
-  // The producer walks may yield before this capture. Matching geometry and textures do
-  // not prove that the producer observed the current material program on every draw leaf.
-  const admittedProgramKeys = new Set(firstPlayablePipelineSet.openingProgramKeys
-    .map(({ key }) => key));
-  const uncoveredSubject = programCompileSubjects.find(({ programSubjectKey }) => (
-    !admittedProgramKeys.has(programSubjectKey)
-  ));
-  const uncoveredLeaf = drawLeaves.find(({ id, materialIds }) => (
-    materialIds.length === 0 || id === uncoveredSubject?.leafId
-  ));
-  const missingSubject = uncoveredLeaf?.id === uncoveredSubject?.leafId ? uncoveredSubject : null;
+    producerCensus: options.producerCensus,
+    producerResourceIdentitySets: options.producerResourceIdentitySets,
+  }, liveRoots, programCompileSubjects, resourceIdentitySets, route, explicitTextures);
+  const uncoveredLeaf = drawLeaves.find(({ materialIds }) => materialIds.length === 0);
   const uncoveredProgramLeaf = uncoveredLeaf ? {
     leafId: uncoveredLeaf.id,
     leafName: uncoveredLeaf.name,
     rootId: uncoveredLeaf.rootId,
-    reason: missingSubject ? 'missing-opening-program-key' : 'missing-material-program',
-    materialId: missingSubject?.materialId ?? null,
-    materialType: missingSubject?.materialType ?? null,
-    programSubjectKey: missingSubject?.programSubjectKey ?? null,
-    producerSawLeaf: options.producerCensus?.drawLeafIds?.includes(uncoveredLeaf.id) ?? null,
+    reason: 'missing-material-program',
+    producerSawLeaf: producerCensus?.drawLeafIds?.includes(uncoveredLeaf.id) ?? null,
   } : null;
-  const resourceIdentitySets = collectResourceIdentitySets(
-    compileSubjects,
-    route,
-    textureList,
-  );
   // Per-leaf carrier record for the validation's missing direction: a required texture/geometry
   // id only proves a loss when the leaf that carried it is gone or has gone bare — a still-present
   // leaf carrying a different resource is admission churn (decode swap, LOD swap) the pre-draw
@@ -1119,25 +1187,6 @@ export function createOpeningSubmissionPlan(options = {}) {
   const pooledResourceIdentitySets = pooledResourceSubjects.length > 0
     ? collectResourceIdentitySets(pooledResourceSubjects, route, [])
     : null;
-  const producerResourceIdentitySets = options.producerResourceIdentitySets
-    || options.producerCensus && options.producerCensus.resourceIdentitySets
-    || null;
-  const producerResourceIdentityCensus = producerResourceIdentitySets
-    ? {
-      geometryBufferIds: [...(producerResourceIdentitySets.geometryBufferIds || [])].sort(),
-      blockingTextureIds: [...(producerResourceIdentitySets.blockingTextureIds || [])].sort(),
-      shadowResourceIds: [...(producerResourceIdentitySets.shadowResourceIds || [])].sort(),
-    }
-    : null;
-  const resourceIdentityCensusMatches = !!producerResourceIdentityCensus
-    && ['geometryBufferIds', 'blockingTextureIds', 'shadowResourceIds'].every((key) => (
-      JSON.stringify(producerResourceIdentityCensus[key]) === JSON.stringify(resourceIdentitySets[key])
-    ));
-  const blockingRootsHaveVerifiedBoundaryHashes = roots
-    .filter((root) => root.blocking !== false)
-    .every((root) => !!(root.productionBoundary
-      && root.productionBoundary.contentHash
-      && root.productionBoundary.contentHashVerified === true));
   const shadowResources = resourceIdentitySets.shadowResourceIds.map((id) => ({
     id,
     required: true,
@@ -1161,13 +1210,14 @@ export function createOpeningSubmissionPlan(options = {}) {
         shadowResourceIds: Object.freeze([...pooledResourceIdentitySets.shadowResourceIds]),
       })
       : null,
-    producerResourceIdentitySets: producerResourceIdentityCensus,
+    producerResourceIdentitySets: producerResources,
     resourceIdentityCensusMatches,
     shadowResources,
     programCompileSubjects,
     uncoveredProgramLeaf,
     firstPlayablePipelineSet,
-    producerCensus: options.producerCensus || null,
+    producerCensus,
+    diagnostics,
     // These references are intentionally not serialized. They are the exact live leaves/textures
     // admitted by the manifest and let callers avoid reconstructing a hidden staging scene.
     compileSubjects,
@@ -1187,24 +1237,11 @@ export function createOpeningSubmissionPlan(options = {}) {
     flightReady: options.flightReady || null,
     complete: drawLeaves.length > 0
       && roots.every((root) => root.blocking === false || root.drawLeafCount > 0)
-      && blockingRootsHaveVerifiedBoundaryHashes
-      && resourceIdentityCensusMatches
       && !uncoveredProgramLeaf
       && firstPlayablePipelineSet.complete === true,
   };
-  if (!blockingRootsHaveVerifiedBoundaryHashes) {
-    plan.blockingReasons.push({
-      rootId: null,
-      role: 'productionBoundary',
-      reason: 'missing-or-unverified-blocking-content-hash',
-    });
-  }
-  if (!resourceIdentityCensusMatches) {
-    plan.blockingReasons.push({
-      rootId: null,
-      role: 'producerResourceIdentityCensus',
-      reason: 'producer-resource-identity-census-mismatch',
-    });
+  if (plan.complete && diagnostics.length) {
+    console.warn('[render] opening inventory differs from live draws', diagnostics);
   }
   if (firstPlayablePipelineSet.complete !== true) {
     plan.blockingReasons.push({

@@ -131,7 +131,7 @@ test('all wrapped Ward bodies and shore variants earn canonical recipe admission
 });
 
 for (const marker of ['lantern-ward-authored-civic-v1', null]) {
-  test(`${marker || 'unmarked'} Ward roots remain blocked despite nonempty geometry and a matching resource census`, t => {
+  test(`${marker || 'unmarked'} Ward roots warm without claiming a verified recipe`, t => {
     const entities = wardEntities();
     const shores = entities.filter(entity => entity.data.lanternWardRole === 'shore_spine').slice(0, 2);
     const cheeks = entities.filter(entity => entity.data.lanternWardRole === 'service_cheek');
@@ -148,11 +148,11 @@ for (const marker of ['lantern-ward-authored-civic-v1', null]) {
     assert.ok(ensureOpeningGeneratedScenarioPropPackage(rows.at(-1).root));
     const result = admission(rows);
     assertActualSubjects(rows, result);
-    assert.equal(result.plan.firstPlayablePipelineSet.complete, true,
-      'other verified producers can make the program set complete without admitting these roots');
-    assert.equal(result.plan.complete, false);
+    assert.equal(result.plan.firstPlayablePipelineSet.complete, true);
+    assert.equal(result.plan.firstPlayablePipelineSet.contentHashesVerified, false);
+    assert.equal(result.plan.complete, true);
     assert.equal(result.plan.roots.filter(root => !root.productionBoundary.contentHashVerified).length, missing.length);
-    assert.ok(result.plan.blockingReasons.some(entry => entry.reason === 'missing-or-unverified-blocking-content-hash'));
+    assert.ok(result.plan.diagnostics.some(entry => entry.reason === 'missing-or-unverified-blocking-content-hash'));
     assert.ok(result.censuses.slice(0, -1).every(census => !census.contentHashVerified && !census.contentHash));
   });
 }

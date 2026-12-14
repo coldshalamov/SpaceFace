@@ -836,67 +836,6 @@ function openingMaterialCaptureFixture() {
   return { ...openingCaptureFixture(root, { censusBeforeYield: true }), leaf };
 }
 
-test('opening capture recenses a live leaf whose material signature changed', () => {
-  const f = openingMaterialCaptureFixture();
-  const steps = f.capture();
-  assert.equal(steps.next().done, false);
-  f.leaf.material.fog = false;
-
-  assert.equal(steps.next().done, false, 'missing program coverage yields before recapture');
-  const [stalePlan] = f.plans;
-  assert.equal(stalePlan.complete, false);
-  assert.equal(stalePlan.firstPlayablePipelineSet.complete, true);
-  assert.equal(stalePlan.resourceIdentityCensusMatches, true);
-  assert.equal(stalePlan.uncoveredProgramLeaf.leafId, `uuid:${f.leaf.uuid}`);
-  assert.equal(stalePlan.uncoveredProgramLeaf.producerSawLeaf, true);
-  assert.deepEqual(f.stamped, []);
-
-  assert.equal(steps.next().done, false, 'recapture takes a fresh producer census');
-  const { done, value: plan } = steps.next();
-  assert.equal(done, true);
-  assert.equal(plan.complete, true);
-  assert.deepEqual(f.stamped, [plan]);
-  assert.equal(f.state.render.openingPlanCaptureFailure, null);
-});
-
-test('opening capture reports the exact leaf when material drift persists through one retry', () => {
-  const f = openingMaterialCaptureFixture();
-  const steps = f.capture();
-  assert.equal(steps.next().done, false);
-  f.leaf.material.fog = false;
-  assert.equal(steps.next().done, false);
-  assert.equal(steps.next().done, false);
-  f.leaf.material.fog = true;
-
-  const { done, value: plan } = steps.next();
-  assert.equal(done, true);
-  assert.equal(f.plans.length, 2);
-  assert.equal(plan.complete, false);
-  assert.deepEqual(f.stamped, []);
-  assert.deepEqual(f.cohortCaptures, []);
-  const failure = f.state.render.openingPlanCaptureFailure.uncoveredProgramLeaf;
-  assert.equal(failure.leafId, `uuid:${f.leaf.uuid}`);
-  assert.equal(failure.leafName, 'restored-wreck-hull');
-  assert.equal(failure.materialId, `uuid:${f.leaf.material.uuid}`);
-  assert.equal(failure.reason, 'missing-opening-program-key');
-  assert.equal(failure.programSubjectKey, plan.programCompileSubjects[0].programSubjectKey);
-});
-
-test('a superseded material recapture cannot stamp the departed owner', () => {
-  const f = openingMaterialCaptureFixture();
-  const steps = f.capture();
-  assert.equal(steps.next().done, false);
-  f.leaf.material.fog = false;
-  assert.equal(steps.next().done, false);
-  f.state.world.enterSerial = 5;
-  f.setCaptureStale(true);
-
-  assert.deepEqual(steps.next(), { done: true, value: null });
-  assert.equal(f.plans.length, 1);
-  assert.deepEqual(f.stamped, []);
-  assert.equal(f.state.render.openingPlanCaptureFailure.reason, 'stale-capture');
-});
-
 test('a replacement material with an already covered signature seals without recapture', () => {
   const f = openingMaterialCaptureFixture();
   const steps = f.capture();

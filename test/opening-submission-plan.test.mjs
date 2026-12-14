@@ -416,7 +416,35 @@ test('opening submission plan remains incomplete when a blocking production root
   assert.equal(plan.blockingReasons[0].reason, 'no-currently-instantiated-first-picture-draw-leaf');
 });
 
-test('opening submission plan fails closed when a blocking root has no verified content hash', () => {
+test('a retired pool stops blocking the picture but an absent player cannot be replaced by the sky', () => {
+  const scene = new THREE.Scene();
+  const player = productionMetadata(mesh('pilot'));
+  const sky = productionMetadata(mesh('sky'));
+  const marks = productionMetadata(mesh('marks'));
+  const sparks = productionMetadata(mesh('sparks'));
+  scene.add(player, sky, marks, sparks);
+  const candidates = [
+    { root: player, role: 'player' }, { root: sky, role: 'firstFrameBackground' },
+    { root: marks, role: 'firstFrameDerivedPool' }, { root: sparks, role: 'vfx' },
+  ];
+  const producerCensus = combineOpeningProducerCensuses(candidates.map(({ root }) => createOpeningProducerCensus(root)));
+  const capture = () => createOpeningSubmissionPlan({
+    scene, candidates, pooledResourceSubjects: [marks, sparks], producerCensus,
+    globalProgramKeys: producerCensus.globalProgramKeys, openingProgramKeys: producerCensus.openingProgramKeys,
+    requiredContentHashes: producerCensus.requiredContentHashes,
+  });
+  marks.visible = false;
+  sparks.geometry.setDrawRange(0, 0);
+  const plan = capture();
+  assert.equal(plan.complete, true);
+  assert.deepEqual(plan.compileSubjects, [player, sky]);
+  assert.deepEqual(plan.pooledResourceSubjects, [marks, sparks]);
+  assert.deepEqual(plan.producerCensus.resourceIdentitySets, plan.resourceIdentitySets);
+  player.removeFromParent();
+  assert.equal(capture().complete, false);
+});
+
+test('a missing hash is diagnostic, but the live program must still bind before reveal', () => {
   const root = new THREE.Group();
   root.add(mesh('background'));
   const plan = createOpeningSubmissionPlan({
@@ -424,17 +452,30 @@ test('opening submission plan fails closed when a blocking root has no verified 
     globalProgramKeys: [{ key: 'opening', contentHash: CONTENT_HASH }],
     openingProgramKeys: [{ key: 'opening', contentHash: CONTENT_HASH }],
   });
-  assert.equal(plan.complete, false);
-  assert.equal(plan.firstPlayablePipelineSet.complete, false);
-  assert.equal(plan.firstPlayablePipelineSet.reason, 'missing-content-hash');
+  assert.equal(plan.complete, true);
+  assert.equal(plan.firstPlayablePipelineSet.complete, true);
+  assert.equal(plan.firstPlayablePipelineSet.contentHashesVerified, false);
+  assert.ok(plan.diagnostics.some(row => row.reason === 'missing-content-hash'));
+  const leaf = root.children[0];
+  assert.deepEqual(plan.firstPlayablePipelineSet.openingProgramKeys, [
+    { key: openingProgramSubjectKey(leaf.material), contentHash: null },
+  ]);
+  const bindings = new Map();
+  const renderer = { info: { programs: [], memory: {} }, properties: bindings };
+  const receipt = createOpeningSubmissionReceipt(renderer, plan);
+  assert.equal(validateOpeningSubmissionReceipt(receipt, renderer).ok, false);
+  const currentProgram = { cacheKey: 'background' };
+  renderer.info.programs.push(currentProgram);
+  bindings.set(leaf.material, { currentProgram });
+  assert.equal(validateOpeningSubmissionReceipt(receipt, renderer).ok, true);
 });
 
-test('opening submission plan fails closed when one blocking root loses its boundary hash', () => {
+test('one missing boundary hash does not borrow the verified sibling’s hash or skip a draw', () => {
   const verified = new THREE.Group();
   productionMetadata(verified, 'b'.repeat(64));
   verified.add(mesh('verified-background'));
   const missing = new THREE.Group();
-  missing.add(mesh('missing-background'));
+  missing.add(mesh('missing-background', new THREE.ShaderMaterial()));
   const verifiedCensus = createOpeningProducerCensus(verified, { includeOffscreen: true });
   const combined = combineOpeningProducerCensuses([verifiedCensus, createOpeningProducerCensus(missing)]);
   const plan = createOpeningSubmissionPlan({
@@ -448,13 +489,18 @@ test('opening submission plan fails closed when one blocking root loses its boun
     producerCensus: combined,
     producerResourceIdentitySets: combined.resourceIdentitySets,
   });
-  assert.equal(plan.complete, false);
-  assert.ok(plan.blockingReasons.some((entry) => (
+  assert.equal(plan.complete, true);
+  assert.equal(plan.firstPlayablePipelineSet.contentHashesVerified, false);
+  assert.equal(plan.producerCensus.contentHashesVerified, false);
+  assert.ok(plan.diagnostics.some((entry) => (
     entry.reason === 'missing-or-unverified-blocking-content-hash'
   )));
+  assert.deepEqual(plan.compileSubjects, [verified.children[0], missing.children[0]]);
+  const key = openingProgramSubjectKey(missing.children[0].material);
+  assert.equal(plan.firstPlayablePipelineSet.openingProgramKeys.find(row => row.key === key).contentHash, null);
 });
 
-test('opening submission plan fails closed when producer resource census is replaced', () => {
+test('the plan rechecks a mismatched resource census and admits the current geometry', () => {
   const root = new THREE.Group();
   productionMetadata(root);
   const leaf = mesh('census-leaf');
@@ -473,11 +519,11 @@ test('opening submission plan fails closed when producer resource census is repl
       geometryBufferIds: wrongGeometry,
     },
   });
-  assert.equal(plan.resourceIdentityCensusMatches, false);
-  assert.equal(plan.complete, false);
-  assert.ok(plan.blockingReasons.some((entry) => (
-    entry.reason === 'producer-resource-identity-census-mismatch'
-  )));
+  assert.equal(plan.resourceIdentityCensusMatches, true);
+  assert.equal(plan.complete, true);
+  assert.deepEqual(plan.producerResourceIdentitySets.geometryBufferIds, [`uuid:${leaf.geometry.uuid}`]);
+  assert.deepEqual(plan.residencySubjects, [leaf]);
+  assert.deepEqual(plan.diagnostics, []);
 });
 
 test('producer package stamping cannot overwrite an existing producer boundary', () => {
