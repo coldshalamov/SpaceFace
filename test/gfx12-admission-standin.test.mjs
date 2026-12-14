@@ -7,8 +7,14 @@ import {
   resolvingMarkerFallbackCount,
   upgradeAdmissionStandIn,
 } from '../src/render/visualOverrides.js';
-import { AUTHORED_ADMISSION_RETRY_MAX, disposeDetachedObject } from '../src/render/partsLibrary.js';
-import { consumeTerminalProceduralFallback, syncResolvingMarker } from '../src/render/renderer.js';
+import { readFileSync } from 'node:fs';
+import { AUTHORED_ADMISSION_RETRY_MAX, authoredCriticalVisualReadiness, disposeDetachedObject, isInitialAuthoredCompositionEntity,
+  isAuthoredPartLibraryUsable, markAuthoredBoundaryForReadmission } from '../src/render/partsLibrary.js';
+import { ensureLoadSession } from '../src/core/loadSession.js';
+import { createDrawMisses, createFlightVisibility } from '../src/render/flightVisibility.js';
+import { admitRequiredOpeningShipMeshes, createOpeningLoadingAdmission, openingFirstPictureIsReady,
+  raceDeadline, waitForOpeningFirstPictureWithSingleOwnerRetry } from '../src/render/pipelineReadiness.js';
+import { consumeTerminalProceduralFallback, render as renderSystem, syncResolvingMarker } from '../src/render/renderer.js';
 
 const ENTITY = {
   id: 501,
@@ -64,6 +70,97 @@ function buildFactory(resolver) {
 function substrateOf(boundary) {
   return boundary.children.find((child) => child.userData && child.userData.authoredAdmissionSubstrate === true);
 }
+
+test('Continue waits for a re-armed player hull and draws its resident Kestrel when it stays pending', async () => {
+  const player = { ...ENTITY, id: 1, occupantGeneration: 7, pos: { x: 0, z: 0 } };
+  const record = stubRecord();
+  const root = buildFactory(() => record).build(player);
+  const scene = new THREE.Scene();
+  scene.add(root);
+  player.mesh = root;
+  player.view = { root };
+  const target = {};
+  const renderer = { info: { render: { calls: 0 } }, getRenderTarget: () => target };
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 1000);
+  camera.position.z = 100;
+  camera.updateMatrixWorld();
+  const state = { mode: 'loading', playerId: 1, entities: new Map([[1, player]]), entityList: [player],
+    world: { currentSectorId: 'helios', enterSerial: 2 }, render: { renderer, admissionRunGeneration: 2 } };
+  const owner = Object.assign(Object.create(renderSystem), { state, renderer, scene, cam: { obj: camera },
+    _meshes: new Map([[1, root]]), _shadowDepthEnabled: () => false,
+    viewport: { width: 1600, height: 900 }, _renderGraph: { sceneTarget: target },
+    _shipAuxPool: { pendingGrowth: null }, _bakeEnv() {}, _admitAdventureFlightStock: async () => {},
+    *_publishOpeningFirstPictureSteps() { return true; },
+    _entityFrame: { records: [{ entity: player, mesh: root }] } });
+  const session = ensureLoadSession(owner, state);
+  const retry = Promise.withResolvers();
+  const joined = Promise.withResolvers();
+  let attempts = 0;
+  Object.assign(state.render, {
+    beginOpeningLoadingAdmission() {
+      session.opening.loadingAdmission ??= createOpeningLoadingAdmission({
+        entities: state.entityList, isRequired: e => isInitialAuthoredCompositionEntity(e, state),
+      });
+    },
+    prepareRequiredOpeningShipMeshes: ({ isActive }) => admitRequiredOpeningShipMeshes(session.opening.loadingAdmission, {
+      isActive, renderer, render: state.render, showResident: mesh => syncResolvingMarker(mesh, state),
+      rootFor: e => owner._meshes.get(e.id), isBound: (e, mesh) => e.mesh === mesh && mesh.parent === scene,
+      async admit(e, mesh) {
+        attempts++;
+        if (attempts === 2) {
+          joined.resolve();
+          await retry.promise;
+        }
+        markAuthoredBoundaryForReadmission(mesh, 'owner-inactive');
+      },
+    }),
+    prepareOpeningFirstPicture: options => owner.prepareOpeningFirstPicture(options),
+    captureOpeningSubmissionPlan: () => ({ complete: true, firstPlayablePipelineSet: { complete: true } }),
+    drainOpeningSubmissionPlan: async () => ({ ok: true }),
+    prepareOpeningGpuResources: async () => ({ skipped: false }),
+  });
+  // Use the actual pre-GPU wait shared by New Game and Continue, including
+  // the readiness producer. It used to poll a re-armed job forever.
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const start = main.indexOf('async function waitForAuthoredPartLibrary(');
+  const end = main.indexOf('// Boot-timeline frame witnesses', start);
+  const [library, stage] = new Function('authoredCriticalVisualReadiness', 'isAuthoredPartLibraryUsable',
+    'raceDeadline', 'nowMs', 'nextFrame',
+    main.slice(start, end) + '\nreturn [waitForAuthoredPartLibrary, waitForInitialAuthoredVisualsWithRetry];')(
+    authoredCriticalVisualReadiness, isAuthoredPartLibraryUsable, raceDeadline, () => 0,
+    () => assert.fail('only the picture gate can restart the queued job'));
+  let retries = 0;
+  state.render.authoredPartLibraryReady = Promise.resolve(new Map());
+  state.render.retryAuthoredPartLibrary = async () => { retries++; return null; };
+  assert.equal(await library(state), true);
+  assert.equal(retries, 1, 'the stale inventory was retried before using the live roster');
+  assert.equal(authoredCriticalVisualReadiness(state).pipelineReady, false);
+  assert.equal(await stage(state, () => false), false, 'a stale load cannot hand off');
+  assert.equal(await stage(state, () => true), true);
+  const opening = waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
+  await joined.promise;
+  assert.equal(openingFirstPictureIsReady(state), false);
+  retry.resolve();
+  assert.equal(await opening, true);
+  assert.equal(attempts, 2);
+  assert.equal(state.render.openingAuthoredBoundaryCohort?.source, 'resident-ship');
+  assert.equal(session.picture.prepared, true, 'the real seal finished with the resident hull');
+  assert.equal(root.userData.authoredAssetState, 'awaiting-authored-admission');
+  assert.equal(openingFirstPictureIsReady(state), true);
+  assert.ok(session.census.cookLedger.some(row => row.step === 'opening.resident'
+    && /ship 1 .*awaiting-authored-admission/.test(row.reason)));
+  assert.deepEqual(owner._openingFirstPictureUpgradePromises(), [], 'the seal cannot rejoin the same queued hull');
+  state.mode = 'flight';
+  const counts = createDrawMisses();
+  createFlightVisibility(owner, counts);
+  const leaves = [];
+  renderer.sfFlightColour.afterOpaque(scene, camera, { opaque: [], transmissive: [], transparent: [] }, leaf => {
+    leaves.push(...leaf.userData.standInLeaves);
+    renderer.info.render.calls++;
+  });
+  assert.equal(counts.standInDraws, 1);
+  assert.ok(leaves.includes('StandIn_LOD2_Hull'), 'the normal colour pass submitted the resident hull');
+});
 
 test('a pending ship uses the coarsest resident tier, not the LOD0 primitive pile', () => {
   const record = stubRecord();

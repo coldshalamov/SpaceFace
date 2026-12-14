@@ -33,7 +33,7 @@ function fixture() {
   Object.assign(state.render, {
     beginOpeningLoadingAdmission: async () => true,
     prepareRequiredOpeningShipMeshes: ({ isActive }) => admitRequiredOpeningShipMeshes(cohort, {
-      isActive, rootFor: (entity) => roots.get(entity.id),
+      isActive, render: state.render, rootFor: (entity) => roots.get(entity.id),
       isBound: (entity, root) => roots.get(entity.id) === root && entity.mesh === root
         && entity.view?.root === root && root.parent === scene,
       admit: (_entity, root) => root.userData.requestAuthoredUpgrade(),
@@ -59,11 +59,26 @@ test('opening roster ship bodies hold first picture until the fourth bound body 
   assert.equal(getLoadSession(state).picture.ready, true);
 });
 
-test('a failed required ship admission rejects the opening for the existing Retry path', async () => {
+test('an asset error keeps the bound ship fallback and releases the opening', async () => {
   const { state, pending } = fixture();
   const opening = waitForOpeningFirstPicture(state);
   pending[0].reject(new Error('ship asset failed'));
   for (let i = 1; i < 4; i++) pending[i].resolve();
-  await assert.rejects(opening, /ship asset failed/);
+  assert.equal(await opening, true);
+  assert.equal(getLoadSession(state).picture.ready, true);
+  assert.ok(getLoadSession(state).census.cookLedger.some(row => /ship asset failed/.test(row.reason)));
+});
+
+test('a hung player upgrade cannot hold the roster beyond the shared four second wait', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { state, pending } = fixture();
+  const opening = waitForOpeningFirstPicture(state);
+  for (let i = 1; i < 4; i++) pending[i].resolve();
+  for (let i = 0; i < 16; i++) await Promise.resolve();
+  t.mock.timers.tick(3999);
   assert.equal(getLoadSession(state).picture.ready, false);
+  t.mock.timers.tick(1);
+  assert.equal(await opening, true);
+  assert.ok(getLoadSession(state).census.cookLedger.some(row => /ship 1 .*timed out/.test(row.reason)));
+  pending[0].resolve();
 });

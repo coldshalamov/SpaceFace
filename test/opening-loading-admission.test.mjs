@@ -17,7 +17,7 @@ import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import {
   createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
-  waitForOpeningFirstPictureWithSingleOwnerRetry,
+  waitForOpeningFirstPictureWithSingleOwnerRetry, OPENING_GPU_ABORT_REASONS, openingGpuAbortReason,
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
@@ -617,7 +617,8 @@ test('only a current loading transition retries a typed owner-inactive first-pic
   for (const scenario of [
     { name: 'current owner', current: true, failure: ownerFailure, expectedAttempts: 2, resolves: true },
     { name: 'stale transition', current: false, failure: ownerFailure, expectedAttempts: 1, resolves: false },
-    { name: 'real GPU failure', current: true, failure: new Error('texture upload failed'), expectedAttempts: 1, resolves: false },
+    { name: 'real GPU failure', current: true, failure: Object.assign(new Error('texture allocation failed'),
+      { code: 'GPU_ALLOCATION_FAILED' }), expectedAttempts: 1, resolves: false },
   ]) {
     let sectorAttempts = 0;
     const { state, calls } = fixture({
@@ -948,7 +949,7 @@ test('strict picture failure retains its capture diagnostic for teardown', async
   assert.equal(state.render.openingFirstPicturePlanFailure, detail);
 });
 
-test('an Again whose plan census drifts once is recaptured inside the same transition; a truly incomplete plan still fails with its reason', async () => {
+test('an Again recaptures a drifting plan once and reveals the resident picture if it stays incomplete', async () => {
   // A restart in a populated room (an Again after real flight) stepped its plan census across
   // presents and saw a root change, so the first capture came back incomplete. The retry
   // recaptures once; the second capture is clean and the run enters flight.
@@ -963,8 +964,7 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
   assert.equal(captures, 2);
   assert.equal(getLoadSession(drifted.state).picture.ready, true);
 
-  // A plan that stays incomplete fails after the one retry and names the capture's own reason,
-  // so a restart failure is never a bare "incomplete" again.
+  // The strict receipt stays invalid. Flight still gets the resident picture.
   let broken = 0;
   const detail = { reason: 'incomplete-plan', emptyBlockingRootCount: 2, firstPlayableReason: 'missing-root' };
   const stuck = fixture({ captureOpeningSubmissionPlan: () => {
@@ -972,10 +972,11 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
     stuck.state.render.openingPlanCaptureFailure = detail;
     return { complete: false };
   } });
-  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state,  options),
-    /opening submission plan is incomplete \(incomplete-plan emptyRoots=2 firstPlayable=missing-root\)/);
+  assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state, options), true);
   assert.equal(broken, 2, 'one retry, not a loop');
-  assert.notEqual(getLoadSession(stuck.state).picture.ready, true);
+  assert.equal(openingFirstPictureIsReady(stuck.state), true);
+  assert.equal(stuck.state.render.openingFirstPicturePlanFailure, detail);
+  assert.match(getLoadSession(stuck.state).census.cookLedger.at(-1).reason, /emptyRoots=2 firstPlayable=missing-root/);
 
   // A stale transition never retries.
   let stale = 0;
@@ -983,6 +984,76 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
   await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(gone.state, 
     { isActive: () => true, isTransitionCurrent: () => false }), /incomplete/);
   assert.equal(stale, 1);
+});
+
+test('only device loss and failed allocations can abort the current opening graphics gate', async () => {
+  assert.deepEqual(Object.values(OPENING_GPU_ABORT_REASONS), ['device-lost', 'allocation-failed']);
+  const open = state => waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
+  for (const [stage, result, reason] of [
+    ['prepareLiveSectorBeforeFlight', { contextLost: true }, 'device-lost'],
+    ['prepareOpeningGpuResources', { geometryResidency: { contextLost: true } }, 'device-lost'],
+    ['prepareOpeningGpuResources', { error: Object.assign(new Error('allocation refused'), { code: 'SF_TEXTURE_BUDGET' }) }, 'allocation-failed'],
+    ['drainOpeningSubmissionPlan', Object.assign(new Error('driver error'), { code: 0x0505 }), 'allocation-failed'],
+    ['prepareRequiredOpeningShipMeshes', Object.assign(new Error('device gone'), { code: 'GPU_CONTEXT_LOST' }), 'device-lost'],
+  ]) {
+    const { state } = fixture({ [stage]: async () => {
+      if (result instanceof Error) throw result;
+      return result;
+    } });
+    await assert.rejects(open(state), error => openingGpuAbortReason(error) === reason, stage);
+    assert.equal(openingFirstPictureIsReady(state), false);
+  }
+  for (const [stage, result] of [
+    ['beginOpeningLoadingAdmission', new Error('stale inventory')],
+    ['prepareRequiredOpeningShipMeshes', new Error('opening ship roster is unavailable')],
+    ['prepareLiveSectorBeforeFlight', { opening: { settled: false, reason: 'pending' } }],
+    ['prepareOpeningFirstPicture', false],
+    ['drainOpeningSubmissionPlan', new Error('missing program key')],
+    ['prepareOpeningGpuResources', { skipped: true, reason: 'loading-budget' }],
+    ['prepareOpeningGpuResources', { partial: true }],
+    ['preparePostOpeningPipelines', new Error('stale shader binding')],
+    ['drainPendingPipelineAdmissions', new Error('pending upload retired')],
+  ]) {
+    const { state } = fixture({ [stage]: async () => {
+      if (result instanceof Error) throw result;
+      return result;
+    } });
+    assert.equal(await open(state), true, stage);
+    assert.equal(openingFirstPictureIsReady(state), true, stage);
+    assert.equal(getLoadSession(state).census.cookLedger.at(-1).step, 'opening.resident', stage);
+  }
+});
+
+test('a superseded world cannot use a recoverable opening error to release its replacement', async () => {
+  const { state } = fixture({ prepareOpeningGpuResources: async () => {
+    state.world = { ...state.world };
+    throw new Error('retired upload');
+  } });
+  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true }), /retired upload/);
+  assert.equal(getLoadSession(state).picture.ready, false);
+});
+
+test('a stalled cook relinquishes its submissions before the resident opening is revealed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const cook = deferred();
+  let owns;
+  const { state, calls } = fixture({ prepareLiveSectorBeforeFlight: ({ isActive }) => {
+    owns = isActive;
+    return cook.promise;
+  } });
+  const opening = waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
+  await flush();
+  assert.equal(owns(), true);
+  now = 45000;
+  t.mock.timers.tick(now);
+  assert.equal(await opening, true);
+  assert.equal(owns(), false);
+  assert.equal(openingFirstPictureIsReady(state), true);
+  cook.resolve({ opening: { settled: true } });
+  await flush();
+  assert.deepEqual(calls, ['begin'], 'the late cook did not publish over the resident picture');
 });
 
 test('world, generation and context replacement discard stale completions', async () => {

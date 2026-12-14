@@ -129,6 +129,9 @@ export async function prepareOpeningActors(actors, {
     };
     if (!current()) return null;
     const root = meshes.get(id);
+    // The required-mesh pass has already waited for this exact boundary.
+    // Its resident hull participates in the picture like any other drawable.
+    if (opening?.loadingAdmission?.usesResidentShip?.(root)) return null;
     const isActive = () => ownsDevice() && current() && meshes.get(id) === root
       && (!exact || (root?.parent === scene && root.userData.presentationEntityId === id
         && root.userData.presentationOccupantGeneration === generation));

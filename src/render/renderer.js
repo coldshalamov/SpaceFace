@@ -618,6 +618,7 @@ import {
   createGpuResidencyAdmissionTracker,
   createOpeningLoadingAdmission,
   admitRequiredOpeningShipMeshes,
+  checkOpeningGpuResult,
   openingFirstPictureIsReady,
   openingLoadingModeResetAction,
   flightTablePending,
@@ -745,6 +746,7 @@ import {
   createOpeningSubmissionPlan,
   createOpeningSubmissionReceipt,
   createOpeningSubmissionReceiptSteps,
+  holdOpeningSubmission,
   openingSubmissionUnboundSubjects,
   validateOpeningSubmissionReceipt,
 } from './openingSubmissionPlan.js';
@@ -11932,6 +11934,7 @@ export const render = {
     state.render.trackOpeningLoadingWork = (entity, promise) => (
       state.mode === 'loading' && getLoadSession(this).opening.loadingAdmission?.owns(entity) === true
         ? getLoadSession(this).opening.loadingAdmission.track(promise, {
+          root: entity.mesh,
           isStillRequired: () => {
             if (!entity || entity.alive === false) return false;
             if (getLoadSession(this).opening.loadingAdmission?.ownsFirstFlightActor(entity)) return true;
@@ -12030,7 +12033,8 @@ export const render = {
       const cohort = getLoadSession(this).opening.loadingAdmission;
       if (!cohort) throw new Error('opening ship roster is unavailable');
       return admitRequiredOpeningShipMeshes(cohort, {
-        isActive, renderer,
+        isActive, renderer, render: state.render,
+        showResident: root => syncResolvingMarker(root, state),
         waitForBuilds: async ships => {
           await getLoadSession(this).opening.loadingMeshesReady;
           const assertCurrent = () => {
@@ -12053,11 +12057,12 @@ export const render = {
             && current.view?.root === root && root.parent === scene;
         },
         admit: async (_entity, root, owns) => {
-          await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
+          const result = await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
             isActive: owns, isResidencyOwnerActive: owns });
           if (owns() && root.userData?.authoredAssetState === 'authored-prepared') {
             publishPreparedAuthoredBoundary(root);
           }
+          return result;
         },
       });
     };
@@ -13659,12 +13664,15 @@ export const render = {
         // opening receipt. Run that finite census/drain here: every program and buffer is
         // already resident, so this proves and reuses the same frame instead of rebuilding it.
         const exactStarted = recookNow();
-        const exactAdmission = await prepareMobileOpeningFirstPicture(state.render, {
-          state,
-          strict: true,
-          yieldToMain: yieldToBrowser,
-          isActive: () => !recookStale(),
-        });
+        let exactAdmission;
+        try {
+          exactAdmission = await prepareMobileOpeningFirstPicture(state.render, {
+            state, strict: true, yieldToMain: yieldToBrowser, isActive: () => !recookStale(),
+          });
+        } catch (error) {
+          if (!recookStale()) state.render.liveSectorGpuAdmission = previousLiveAdmission;
+          throw error;
+        }
         if (recookTrace) recookTrace.exactMs = Math.round(recookNow() - exactStarted);
         recordOpeningCookStep(state.render, 'live.sessionRecookExact', exactStarted, 'resolved', {
           elapsedMs: recookTrace ? recookTrace.exactMs : undefined,
@@ -15193,7 +15201,7 @@ export const render = {
             if (!survivalRunHoldsArena(state)) releaseOpeningGraphPublication(this);
           } catch (error) {
               if (cookStale()) return cookSuperseded;
-            firstPictureError = String(error && error.message || error);
+            firstPictureError = error;
           }
         }
         // PQ-210.00 — a roster-prewarm exemplar whose authored/packaged job settles late would
@@ -15377,7 +15385,7 @@ export const render = {
         }
         recordOpeningCookStep(state.render, 'live.firstFramePoolCensus', censusStarted,
           firstPictureError ? 'error' : (firstFrameResidency && firstFrameResidency.skipped === true ? 'skipped' : 'resolved'), {
-            error: firstPictureError || undefined,
+            error: firstPictureError ? String(firstPictureError.message || firstPictureError) : undefined,
             reason: firstFrameResidency && firstFrameResidency.reason,
             subjects: firstPictureResidencySubjects?.length,
             textures: firstFrameResidency && firstFrameResidency.textures,
@@ -15386,7 +15394,7 @@ export const render = {
             geometryWorkItems: firstFrameResidency && firstFrameResidency.geometryResidency?.geometryWorkItems,
             geometryBatches: firstFrameResidency && firstFrameResidency.geometryResidency?.batches?.length,
           });
-        if (firstPictureError) throw new Error(firstPictureError);
+        if (firstPictureError) throw firstPictureError;
       }
       // PQ-210.00 — last barrier for the arena's authored jobs. The drain above runs early so
       // kicked boundaries overlap the cook, but overlap releases the serial queue slot once a
@@ -15661,10 +15669,9 @@ export const render = {
             onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
           });
           if (cookStale()) return cookSuperseded;
+          checkOpeningGpuResult(residency);
           if (!residency || residency.skipped === true || residency.ok === false
-              || residency.partial === true || residency.contextLost === true
-              || residency.geometryResidency?.partial === true
-              || residency.geometryResidency?.contextLost === true
+              || residency.partial === true || residency.geometryResidency?.partial === true
               || (residency.geometryResidency?.skipped === true
                 && residency.geometryResidency.reason !== 'no drawable geometry')) {
             throw new Error('Required final opening GPU residency did not complete');
@@ -15986,7 +15993,6 @@ export const render = {
         if (!plan || plan.complete !== true
           || !plan.firstPlayablePipelineSet
           || plan.firstPlayablePipelineSet.complete !== true) {
-          if (options.required === true) throw new Error('Required opening submission plan is incomplete');
           // Refusing here left New Game on gpu-resources until the 90s playable
           // gate fired. Enter flight and keep admitting behind the first picture.
           const failRole = Array.isArray(plan && plan.blockingReasons)
@@ -26421,7 +26427,7 @@ export const render = {
       this._foundrySet = set;
       // R27: the hall's programs for the flight rig must be linked before the veil lifts. The title
       // no longer warms them, so the launch's own compile is a named hard gate the reveal waits on.
-      // Fatal: a hall that cannot be admitted fails this launch (GATE_FAILED) instead of lifting the veil on it.
+      // Only device or allocation failures of this warm-up can interrupt the launch.
       registerHardAdmissionGate(this.state.render, 'foundry-hall', this._admitFoundryHallForFlight(set), {
         generation: this.state?.render?.admissionRunGeneration, fatal: true,
       });
@@ -27590,6 +27596,7 @@ export const render = {
       },
     )).map((candidate) => candidate.root));
     const pending = new Map();
+    const admission = getLoadSession(this).opening.loadingAdmission;
     let upgradeVisited = 0;
     // Same stride-cost bound as the shadow-caster census: each row can pay a
     // subtree bounds walk + an upgrade mint, so a fat 64-row stride yields
@@ -27604,6 +27611,7 @@ export const render = {
       }
       const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
       if (!root || !entity || entity.alive === false || entity._noMesh) continue;
+      if (admission?.usesResidentShip?.(root)) continue;
       const userData = root.userData || {};
       const status = userData.authoredAssetState;
       const settled = status === 'authored'
@@ -27898,7 +27906,11 @@ export const render = {
             if (!preparedHandoffCohort) {
               preparationStage = 'authored-boundary-cohort';
               preparedHandoffCohort = true;
-              const cohort = await prepareFirstQueuedAuthoredBoundaryForOpening(this.scene);
+              // The queue head can be the very ship whose wait has expired.
+              // Keep its ordinary publication owner and seal the resident graph.
+              const cohort = getLoadSession(this).opening.loadingAdmission?.hasResidentShips
+                ? { prepared: false, source: 'resident-ship' }
+                : await prepareFirstQueuedAuthoredBoundaryForOpening(this.scene);
               assertOwnerCurrent();
               if (this.state && this.state.render) {
                 this.state.render.openingAuthoredBoundaryCohort = cohort;
@@ -28546,8 +28558,8 @@ export const render = {
         // Non-KHR/software runners fire-and-forget the pipeline-readiness stages, so the first
         // presented frame can race ahead of the recorded admission handles and link or upload
         // inside the visible pass — every such row lands as an unexplained late admission (and a
-        // synchronous driver brick). Hold the frame while any handle is unsettled. There is no timer:
-        // a dead chain is the load stall watch's business, never a fail-open.
+        // synchronous driver brick). Give those handles and any late bindings
+        // one shared wait behind the veil before drawing the resident world.
         const pendingAdmission = this._openingAdmissionPendingCount()
           + (!openingFirstPictureIsReady(this.state)
             && typeof this.state.render.pendingPipelineAdmissions === 'function'
@@ -28588,7 +28600,7 @@ export const render = {
               `[render] opening submission pre-submit gate holding pendingAdmissionHandles=${pendingAdmission} refusedFrames=${refusals}`,
             );
           }
-          return false;
+          if (holdOpeningSubmission(getLoadSession(this).picture, 'opening-admission-pending')) return false;
         }
         // Casters can arm late — living-hull patches and merged weapon meshes only get
         // castShadow once their presentation upgrades commit, after the drain's shadow-depth
@@ -28766,10 +28778,7 @@ export const render = {
                 .catch(() => {})
                 .finally(() => { getLoadSession(this).opening.preSubmitDrain = null; });
             }
-            // No timer: the gate re-probes the live plan every refused frame and reopens the moment
-            // the missing set empties. A set that never empties is a load that cannot finish; the
-            // load stall watch raises the error screen (Retry) instead of releasing the frame.
-            return false;
+            if (holdOpeningSubmission(getLoadSession(this).picture, preSubmitValidation.reason || 'missing-program')) return false;
           } else {
             // Uncaptured extras (already resident) used to force extrasOnly fail-open and leave
             // the identity gate red (quiet-witness: uncaptured-first-draw-resource). Recapture

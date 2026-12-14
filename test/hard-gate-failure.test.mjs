@@ -43,12 +43,21 @@ test('a resolved gate releases; a rejected fatal gate records one failure and ne
   assert.equal(pendingHardAdmissionGates(R, 7), 0);
   assert.equal(takeHardAdmissionGateFailure(R, 7), null);
 
-  registerHardAdmissionGate(R, 'foundry-hall', Promise.reject(new Error('context lost')), { generation: 7, fatal: true });
+  registerHardAdmissionGate(R, 'foundry-hall', Promise.reject(Object.assign(new Error('context lost'),
+    { code: 'GPU_CONTEXT_LOST' })), { generation: 7, fatal: true });
   await tick();
   const failure = takeHardAdmissionGateFailure(R, 7);
   assert.equal(failure.name, 'foundry-hall');
   assert.equal(failure.error.message, 'context lost');
   assert.equal(takeHardAdmissionGateFailure(R, 7), null, 'a failure is raised once');
+});
+
+test('a stale warm-up cannot turn a resident opening into a second failure at reveal', async () => {
+  freshGates();
+  const work = readiness.registerPostOpeningPipelineGate(R, async () => { throw new Error('program key retired'); });
+  await assert.rejects(work, /key retired/);
+  assert.equal(takeHardAdmissionGateFailure(R), null);
+  assert.equal(pendingHardAdmissionGates(R), 0);
 });
 
 test('a best-effort title item that rejects releases and fails nothing', async () => {
@@ -113,7 +122,8 @@ test('the presenter turns a failed fatal gate into one GATE_FAILED startup failu
   const presenter = createLoadingPresenter({ document, bus, state });
   try {
     bus.emit('game:loadingProgress', { id: 'gpu-resources', progress: 0.9, label: 'Preparing' });
-    registerHardAdmissionGate(R, 'foundry-hall', Promise.reject(new Error('The Foundry hall could not be compiled')), { generation: 9, fatal: true });
+    registerHardAdmissionGate(R, 'foundry-hall', Promise.reject(Object.assign(new Error('The Foundry hall ran out of GPU memory'),
+      { code: 'GPU_OUT_OF_MEMORY' })), { generation: 9, fatal: true });
     await tick();
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });

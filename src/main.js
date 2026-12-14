@@ -85,6 +85,7 @@ import { bootMark, bootMarkOnce } from './core/bootTimeline.js';
 import { createSingleFlightEntry } from './core/singleFlightEntry.js';
 import { requiresRuckusWarmForNewGame, warmRuckusModel } from './render/characters/ruckusModel.js';
 import {
+  raceDeadline,
   settleRequiredPackageAdmission,
   waitForOpeningFirstPictureWithSingleOwnerRetry,
   holdOpeningPresentationUntilPaint,
@@ -1870,43 +1871,43 @@ function failGameStart(state, bus, error, text, runTransitionGuard = null, trans
 }
 
 async function waitForAuthoredPartLibrary(state) {
-  const ready = state && state.render && state.render.authoredPartLibraryReady;
-  if (!ready || typeof ready.then !== 'function') return false;
-  // No wall race: the library's own promise settles (usable or not), or the load stall watch fails the launch.
-  const settlement = await ready.then(
-    (value) => ({ settled: true, usable: isAuthoredPartLibraryUsable(value) }),
-    () => ({ settled: true, usable: false }),
-  );
-  if (settlement.usable) return true;
-
-  const retry = state && state.render && state.render.retryAuthoredPartLibrary;
-  if (typeof retry !== 'function') return false;
-  const retried = retry();
-  const retryResult = await Promise.resolve(retried).then(
-    (value) => isAuthoredPartLibraryUsable(value),
-    () => false,
-  );
-  if (!retryResult) console.warn('[SpaceFace] authored part library retry did not produce a usable library');
-  return retryResult;
+  const render = state?.render;
+  const generation = render?.admissionRunGeneration;
+  const current = () => state?.render === render && render?.admissionRunGeneration === generation;
+  let waiting = true;
+  const prepare = async () => {
+    const value = await Promise.resolve(render?.authoredPartLibraryReady).catch(() => null);
+    if (isAuthoredPartLibraryUsable(value)) return true;
+    if (!waiting || !current() || typeof render?.retryAuthoredPartLibrary !== 'function') return false;
+    return isAuthoredPartLibraryUsable(await render.retryAuthoredPartLibrary());
+  };
+  // A stale bootstrap inventory does not invalidate already resident hulls.
+  // Keep the retry inside one window, then admit the actual roster.
+  const usable = await raceDeadline(prepare().catch(() => false), 25000, false);
+  waiting = false;
+  if (usable) return true;
+  if (!current() || typeof render?.prepareRequiredOpeningShipMeshes !== 'function') return false;
+  console.info('[SpaceFace] ship library incomplete, preparing the opening roster from resident assets');
+  return true;
 }
 
-// Waits for the authored visuals the opening needs to finish staging. There is no wall budget:
-// staging pipelines keep running, so the wait ends when they are ready, when the launch is
-// replaced (`isCurrent` goes false), or when the load stall watch fails a wedged launch. Once the
-// wait runs long the loading line says so.
+// A re-armed hull has no live job to poll. The following picture gate owns
+// its request, retry and resident fallback. Other visual staging has the
+// same handoff if it is still unresolved at the slow-load warning.
 async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, bus = null, transition = 'continue') {
   const started = nowMs();
   let readiness = authoredVisualReadiness(state);
-  let heartbeatLogged = false;
   // The readiness scan is O(entityList) with per-entity status derives — cheap next to the
   // link/compile legs it waits on, and every frame it skips is veil time donated for nothing.
   while (!readiness.pipelineReady) {
+    if (isCurrent && !isCurrent()) return false;
+    if (readiness.playerStatus === 'awaiting-authored-admission'
+        && typeof state.render?.prepareRequiredOpeningShipMeshes === 'function') return true;
     await nextFrame();
     if (isCurrent && !isCurrent()) return false;
     readiness = authoredVisualReadiness(state);
-    if (!heartbeatLogged && nowMs() - started > 25000) {
-      heartbeatLogged = true;
-      console.warn('[SpaceFace] authored visuals still staging after 25s', readiness,
+    if (!readiness.pipelineReady && nowMs() - started > 25000) {
+      console.info('[SpaceFace] handing remaining visual staging to the opening picture after 25s',
         state.render?.describeOpeningCast?.() ?? null);
       if (bus && typeof bus.emit === 'function') {
         bus.emit('game:loadingProgress', {
@@ -1917,6 +1918,7 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, b
           transition,
         });
       }
+      return true;
     }
   }
   return true;

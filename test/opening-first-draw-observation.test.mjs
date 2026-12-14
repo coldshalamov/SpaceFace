@@ -98,6 +98,31 @@ test('refused opening submissions leave the first-draw scene census untouched', 
   assert.equal(getLoadSession(f.owner.state).picture.firstDrawIdentity ?? undefined, undefined);
 });
 
+test('a persistently missing opening program gets a bounded repair behind the veil, then a real colour draw', t => {
+  const f = fixture();
+  const { picture } = getLoadSession(f.owner);
+  picture.diagnosticsDeferred = false;
+  f.bindings.delete(f.leaf.material);
+  f.renderer.info.programs.length = 0;
+  let now = 100, requested = 0;
+  t.mock.method(performance, 'now', () => now);
+  f.owner.state.render.compileObjectPipelines = () => { requested++; };
+  Object.assign(f.owner, {
+    cam: { obj: new THREE.PerspectiveCamera() },
+    _dynamicBuffers: { arm: () => null },
+    _renderPostRoute: () => { f.draw(); return true; },
+    _rendererLifecycle: { setTimeout() {}, guard: fn => fn },
+  });
+  assert.equal(f.owner.drawPreparedFrame(), false);
+  assert.ok(requested > 0, 'the first refusal actually requested the unbound subject');
+  assert.equal(f.renderer.info.render.calls, 0);
+  now += 2000;
+  assert.equal(f.owner.drawPreparedFrame(), true);
+  assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
+  assert.ok(picture.residentSubmissionReason);
+  assert.equal(picture.preSubmitValidation.ok, false, 'a resident draw does not certify the missing binding');
+});
+
 test('an accepted world draw schedules the opening release directly on one browser task', () => {
   const f = fixture();
   const tasks = [];

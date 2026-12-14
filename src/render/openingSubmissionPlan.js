@@ -10,6 +10,19 @@
 export const OPENING_SUBMISSION_PLAN_SCHEMA = 'spaceface.openingSubmissionPlan.v1';
 export const FIRST_PLAYABLE_PIPELINE_SET_SCHEMA = 'spaceface.firstPlayablePipelineSet.v1';
 
+// The first colour pass rechecks live bindings while the veil is up. A
+// retired key can never come back. Share one wait across changes of reason
+// and keep the failed validation for diagnostics when we draw through it.
+export function holdOpeningSubmission(picture, reason, now = performance.now()) {
+  picture.firstRefusalAt ??= now;
+  if (now - picture.firstRefusalAt < 2000) return true;
+  if (!picture.residentSubmissionReason) {
+    picture.residentSubmissionReason = reason;
+    console.info('[render] submitting the resident opening picture', reason, picture.preSubmitRefusals);
+  }
+  return false;
+}
+
 const DRAWABLE_TYPES = Object.freeze([
   'isMesh',
   'isSkinnedMesh',

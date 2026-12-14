@@ -77,7 +77,7 @@ function timeout(ms, value = { ok: false, timeout: true }) {
 
 // A settled admission must release the losing timer, including rejection paths.
 // This only owns the deadline; it does not cancel the underlying GPU operation.
-function raceDeadline(promise, timeoutMs, timeoutValue) {
+export function raceDeadline(promise, timeoutMs, timeoutValue) {
   const limit = timeout(timeoutMs, timeoutValue);
   return Promise.race([promise, limit.promise]).finally(() => limit.cancel());
 }
@@ -105,7 +105,11 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
   const ownsFirstFlightActor = (entity) => !!(actors && entity && entity.alive !== false
     && isActive() && actors.has(entity) && actors.get(entity) === entity.occupantGeneration
     && currentActor(entity.id) === entity);
-  const work = new Set();
+  const work = new Map();
+  // A resident hull remains on its normal upgrade queue. Once this opening has
+  // spent its wait, neither the publication drain nor the next census should
+  // join that same job again. Never carry the decision to another launch.
+  let residentShips;
   let failure = null;
   const assertActive = () => {
     if (isActive()) return;
@@ -120,13 +124,22 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
       currentActor = resolve;
     },
     ownsFirstFlightActor,
+    get hasResidentShips() { return !!residentShips; },
+    retainResidentShip(root) {
+      residentShips ??= new WeakSet();
+      residentShips.add(root);
+      for (const [promise, subject] of work) if (subject === root) work.delete(promise);
+    },
+    usesResidentShip(root) { return residentShips?.has(root) === true; },
     owns(entity) { return (isActive() && required.has(entity)) || ownsFirstFlightActor(entity); },
     entities() { return [...required]; },
     track(promise, owner = null) {
       assertActive();
       const completion = Promise.resolve(promise);
+      if (residentShips?.has(owner?.root)) return completion;
       const tracked = completion.then((value) => value, (error) => {
         if (!isActive() || failure) throw error;
+        if (residentShips?.has(owner?.root) && !openingGpuAbortReason(error)) return;
         // A typed cancellation only stops blocking this launch when its captured entity no
         // longer owns a required opening slot. A live required subject, and every real error,
         // still fail closed. This matters when a queued pool upload retires with its old owner
@@ -141,14 +154,14 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
         failure = error;
         throw error;
       });
-      work.add(tracked);
+      work.set(tracked, owner?.root);
       tracked.then(() => work.delete(tracked), () => work.delete(tracked));
       return completion;
     },
     async drain() {
       assertActive();
       while (work.size > 0) {
-        await Promise.all([...work]);
+        await Promise.all(work.keys());
         assertActive();
       }
       if (failure) throw failure;
@@ -171,9 +184,54 @@ function settleOpeningPoolPromotions(render, assertActive) {
   });
 }
 
+const LIVE_SECTOR_CONTEXT_LOST = 'webgl-context-lost-during-live-sector-cook';
+
+// These are the only terminal graphics verdicts for a current opening. A
+// skipped upload, incomplete census or unlinked variant says nothing about
+// whether the device can still draw the resident picture.
+export const OPENING_GPU_ABORT_REASONS = Object.freeze({
+  device: 'device-lost',
+  allocation: 'allocation-failed',
+});
+
+export function openingGpuAbortReason(error) {
+  if (error?.contextLost === true || error?.geometryResidency?.contextLost === true
+      || error?.code === 'GPU_CONTEXT_LOST' || error?.code === 0x9242
+      || error?.message === LIVE_SECTOR_CONTEXT_LOST) return OPENING_GPU_ABORT_REASONS.device;
+  if (error?.code === 'GPU_ALLOCATION_FAILED' || error?.code === 'GPU_OUT_OF_MEMORY'
+      || error?.code === 'OUT_OF_MEMORY' || error?.code === 0x0505
+      || error?.code === 'SF_TEXTURE_BUDGET' || error?.name === 'GPUOutOfMemoryError'
+      || error?.allocationFailed === true || error?.geometryResidency?.allocationFailed === true
+      || /^(?:WebGL[: ]+|GPU )?(?:out of memory|allocation failed|failed to allocate (?:texture|buffer|render target))\b/i.test(error?.message)) {
+    return OPENING_GPU_ABORT_REASONS.allocation;
+  }
+  return null;
+}
+
+export function checkOpeningGpuResult(result) {
+  const reason = openingGpuAbortReason(result);
+  if (reason) {
+    if (result instanceof Error) throw result;
+    const lost = reason === OPENING_GPU_ABORT_REASONS.device;
+    throw Object.assign(new Error(lost ? 'Opening GPU resources were not admitted: context lost'
+      : 'Opening GPU allocation failed'), { code: lost ? 'GPU_CONTEXT_LOST' : 'GPU_ALLOCATION_FAILED' });
+  }
+  if (openingGpuAbortReason(result?.error)) throw result.error;
+}
+
+function noteOpeningFallback(render, stage, reason, startedAt = ledgerNow()) {
+  const detail = String(reason?.message || reason || 'unavailable').slice(0, 320);
+  recordOpeningCookStep(render, 'opening.resident', startedAt, 'skipped', { stage, reason: detail });
+  console.info('[render] using the resident opening picture', stage, detail);
+}
+
+const OPENING_HULL_WAIT_MS = 4000;
+const authoredHullReady = root => root.userData?.authoredAssetState === 'authored'
+  || root.userData?.authoredAssetState === 'authored-with-cleanup-error';
+
 /** Admit the opening roster's actual ship boundaries before the picture is sealed. */
 export async function admitRequiredOpeningShipMeshes(cohort, {
-  rootFor, isBound, waitForBuilds, admit, renderer, isActive = () => true,
+  rootFor, isBound, waitForBuilds, admit, renderer, render, showResident, isActive = () => true,
 }) {
   const ships = cohort.entities().filter((entity) => entity.type === 'ship' && entity.alive !== false);
   // The opening drain yields between builds. Join it once for the whole cast
@@ -189,27 +247,53 @@ export async function admitRequiredOpeningShipMeshes(cohort, {
     const generation = entity.occupantGeneration;
     const owns = () => isActive() && entity.alive !== false && entity.occupantGeneration === generation
       && isBound(entity, root);
+    const startedAt = ledgerNow();
+    const fallback = reason => {
+      if (!isActive()) throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
+      if (root && owns()) {
+        cohort.retainResidentShip(root);
+        showResident?.(root);
+      }
+      noteOpeningFallback(render, 'required-meshes', `ship ${entity.id} (${entity.data?.defId || 'unknown hull'}): ${reason}`, startedAt);
+      progress?.update(++completed);
+    };
     if (!root || !owns()) {
-      const reason = root ? 'stale binding' : entity._meshBuildLastError || 'no root';
-      throw new Error(`opening ship ${entity.id} has no bound mesh (${entity.data?.defId || 'unknown hull'}, ${reason})`);
+      return fallback(root ? 'stale binding' : entity._meshBuildLastError || 'no root');
     }
-    if (typeof root.userData?.requestAuthoredUpgrade === 'function') {
-      const initial = root.userData.authoredAssetState;
-      if (entity.isPlayer || (initial !== 'authored' && initial !== 'authored-with-cleanup-error')) {
-        await admit(entity, root, owns);
+    if (cohort.usesResidentShip(root) && !authoredHullReady(root)) {
+      progress?.update(++completed);
+      return;
+    }
+    if (typeof root.userData?.requestAuthoredUpgrade === 'function' && (entity.isPlayer || !authoredHullReady(root))) {
+      // A cancelled queue entry re-arms the boundary and resolves its *old*
+      // promise. Give the queue a turn, then join the replacement once.
+      // One deadline covers both attempts, in parallel across the roster.
+      const prepare = async () => {
+        checkOpeningGpuResult(await admit(entity, root, owns));
+        if (owns() && !cohort.usesResidentShip(root) && root.userData.authoredAssetState === 'awaiting-authored-admission') {
+          await yieldToBrowser();
+          if (owns() && !cohort.usesResidentShip(root) && !authoredHullReady(root)) {
+            checkOpeningGpuResult(await admit(entity, root, owns));
+          }
+        }
+        return true;
+      };
+      try {
+        const settled = await raceDeadline(prepare(), OPENING_HULL_WAIT_MS, false);
+        if (!settled && !authoredHullReady(root)) return fallback(`${root.userData.authoredAssetState} (timed out)`);
+      } catch (error) {
+        if (openingGpuAbortReason(error)) throw error;
+        return fallback(error?.message || error);
       }
-      const status = root.userData?.authoredAssetState;
-      if (status !== 'authored' && status !== 'authored-with-cleanup-error') {
-        throw new Error(`opening ship ${entity.id} authored mesh failed (${status || 'unknown'})`);
-      }
+      if (!authoredHullReady(root)) return fallback(root.userData.authoredAssetState || 'unknown');
     }
     if (['unavailable', 'fallback-after-error', 'cancelled-before-load'].includes(root.userData?.authoredAssetState)) {
-      throw new Error(`opening ship ${entity.id} authored mesh failed (${root.userData.authoredAssetState})`);
+      return fallback(root.userData.authoredAssetState);
     }
     let drawable = false;
     root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) drawable = true; });
     if (!owns() || !drawable) {
-      throw new Error(`opening ship ${entity.id} has no drawable bound body`);
+      return fallback('no drawable bound body');
     }
     progress?.update(++completed);
   }));
@@ -220,9 +304,7 @@ const openingFirstPictureRuns = new WeakMap();
 const exactOpeningReceipts = new WeakMap();
 const openingSectorContextLosses = new WeakMap();
 const openingPresentationHolds = new WeakMap();
-const LIVE_SECTOR_CONTEXT_LOST = 'webgl-context-lost-during-live-sector-cook';
-const openingContextWasLost = (error) => error?.code === 'GPU_CONTEXT_LOST'
-  || error?.message === LIVE_SECTOR_CONTEXT_LOST;
+const openingContextWasLost = error => openingGpuAbortReason(error) === OPENING_GPU_ABORT_REASONS.device;
 
 function openingPictureOwner(state, render) {
   const world = state.world;
@@ -373,7 +455,8 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       error.name = 'AbortError';
       throw error;
     }
-    if (gpuContextIsLost(state)) throw new Error('WebGL context was lost while preparing the first picture');
+    if (gpuContextIsLost(state)) throw Object.assign(new Error('WebGL context was lost while preparing the first picture'),
+      { code: 'GPU_CONTEXT_LOST' });
   };
   let phase = null;
   let rejectedSectorCook = null;
@@ -400,13 +483,6 @@ export function waitForOpeningFirstPicture(state, options = {}) {
     phase = { stage, startedAt: ledgerNow(), outcome: 'pending' };
     getLoadSession(render).picture.phase = phase;
   };
-  // Every phase waits for its own work: it ends when the owner promise settles (its own error
-  // propagates) or the load stall watch fails the launch. No phase has a wall budget.
-  const awaited = async (work) => {
-    const settled = await waitUntilSettled(work);
-    if (settled.ok) return settled.value;
-    throw settled.error;
-  };
   const work = (async () => {
     // The direct keep-GPU route never opens the older GPU-resource wait's ledger. Pin this
     // attempt before either mesh staging or the resident sector work can record its phases.
@@ -416,18 +492,18 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       residentLedger = beginOpeningCookLedger(render, 'opening-recook', generation);
     }
     startPhase('mesh-staging');
-    await awaited(Promise.resolve().then(() => {
+    await Promise.resolve().then(() => {
       // The launch may be replaced before this queued callback runs. Mesh staging releases the
       // current graph/defer holds, so reject stale work before entering that mutating owner.
       assertActive();
       return render.beginOpeningLoadingAdmission?.();
-    }));
+    });
     assertActive();
     // The Swarm Plan owns cast decode for the whole run, before either GPU cook entry.
     const castLoad = state.run?.kind === 'survival' && getLoadSession(render).promises.swarmCastLoad;
     if (castLoad?.handle?.ready) {
       startPhase('cast-decode');
-      await awaited(Promise.resolve(castLoad.handle.ready).catch(() => null));
+      await Promise.resolve(castLoad.handle.ready).catch(() => null);
       assertActive();
     }
     if (typeof render.prepareRequiredOpeningShipMeshes === 'function') {
@@ -435,7 +511,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       const requiredMeshes = Promise.resolve().then(() => render.prepareRequiredOpeningShipMeshes({ isActive }));
       getLoadSession(render).promises.requiredShipMeshes = requiredMeshes;
       watchOpeningHandles(getLoadSession(render));
-      await awaited(requiredMeshes);
+      checkOpeningGpuResult(await requiredMeshes);
       assertActive();
     }
     // Main calls this gate after its library and visual prerequisites. Per-subject work
@@ -448,12 +524,12 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       getLoadSession(render).promises.openingLiveSector = sectorCook;
       let cooked;
       try {
-        cooked = await awaited(sectorCook);
+        cooked = await sectorCook;
       } catch (error) {
         const ownerInactive = error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
         sectorContextLost = openingContextWasLost(error) || ((ownerInactive
           || error?.code === 'OPENING_EXACT_OWNER_INACTIVE') && ownsRecoveryFromThisAttempt());
-        if (sectorContextLost || ownerInactive) {
+        if (sectorContextLost || ownerInactive || error?.code === OPENING_PLAN_INCOMPLETE) {
           rejectedSectorCook = sectorCook;
         }
         throw error;
@@ -465,6 +541,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         throw new Error(LIVE_SECTOR_CONTEXT_LOST);
       }
       assertActive();
+      checkOpeningGpuResult(cooked);
       if (cooked === false || cooked?.partial === true || cooked?.superseded === true
           || cooked?.cancelled === true || cooked?.reason === 'sector-superseded'
           || cooked?.cook?.reason === 'sector-superseded'
@@ -490,7 +567,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       sectorReceipt = exactOpeningReceipts.get(cooked?.exactOpeningReceipt);
     } else if (state.run?.kind === 'survival') {
       startPhase('current-sector');
-      const cooked = await awaited(waitForOpeningGpuResources(state, { settleTail: true, throwOnError: true }));
+      const cooked = await waitForOpeningGpuResources(state, { settleTail: true, throwOnError: true });
       assertActive();
       if (cooked !== true) throw new Error(getLoadSession(render).census.requiredPackageAdmission?.reason || 'arena GPU admission did not complete');
     }
@@ -502,7 +579,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       assertActive();
       startPhase('capture');
       const promotions = settleOpeningPoolPromotions(render, assertActive);
-      if (promotions) await awaited(promotions);
+      if (promotions) await promotions;
       render.openingFirstPicturePlanFailure = null;
       let plan;
       if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
@@ -518,9 +595,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       } else plan = render.captureOpeningSubmissionPlan();
       assertActive();
       if (!plan || plan.complete !== true || plan.firstPlayablePipelineSet?.complete !== true) {
-        const incomplete = openingPlanIncompleteError(render, plan, 'opening');
-        incomplete.code = OPENING_PLAN_INCOMPLETE;
-        throw incomplete;
+        throw openingPlanIncompleteError(render, plan, 'opening');
       }
       startPhase('submission');
       const submission = Promise.resolve(render.drainOpeningSubmissionPlan(plan, { strict: true, isActive }));
@@ -528,8 +603,9 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       getLoadSession(render).promises.exactPipelineWarmup = submission;
       const admitted = await submission;
       assertActive();
+      checkOpeningGpuResult(admitted);
       if (admitted === false || admitted?.ok === false) throw new Error('opening submission admission failed');
-      await awaited(compileOpeningProgramTable(render, plan, { isActive, submission: admitted }));
+      await compileOpeningProgramTable(render, plan, { isActive, submission: admitted });
       assertActive();
       startPhase('residency');
       const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
@@ -545,6 +621,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         && sectorReceipt.plan.firstPlayablePipelineSet?.complete === true;
       if (currentReceipt) startPhase('residency');
       const resources = currentReceipt ? sectorReceipt.resources : await prepareExactPicture();
+      checkOpeningGpuResult(resources);
       if (resources?.partial === true || resources?.contextLost === true
           || resources?.geometryResidency?.partial === true || resources?.geometryResidency?.contextLost === true
           || (resources?.geometryResidency?.skipped === true
@@ -589,17 +666,27 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       finishPhase('resolved');
       return true;
     })();
-    return awaited(exactWork);
+    return exactWork;
   })();
-  // Cancellation stops future submissions; raw work retains its existing resource owners until it retires.
-  work.catch(() => {});
-  const promise = work.catch((error) => {
+  // A slow cook can keep making progress. If it stops entirely, retire its
+  // submission owner before the presenter's launch-wide stall verdict.
+  let watch;
+  const idle = new Promise((_, reject) => {
+    watch = createLoadStallWatch({
+      progress: () => renderWorkProgressMark(render),
+      canCount: () => !globalThis.document?.hidden && !gpuContextIsLost(state),
+      stallMs: LOAD_STALL_MS / 2,
+      onStall: () => reject(new Error(`opening ${phase?.stage} stopped progressing`)),
+    });
+    watch.start();
+  });
+  const promise = Promise.race([work, idle]).finally(() => watch.stop()).catch((error) => {
     finishPhase('error');
     if (openingFirstPictureRuns.get(render)?.promise === promise) {
       if (rejectedSectorCook && getLoadSession(render).promises.openingLiveSector === rejectedSectorCook && ownsLoadingWorld()) {
         // Only the rejected cook is retired here. The renderer's promise has already unwound.
         getLoadSession(render).promises.openingLiveSector = null;
-        if (sectorContextLost) {
+        if (sectorContextLost && ownsRecoveryFromThisAttempt()) {
           const session = getLoadSession(render);
           if (session.veil.hardGateFailure?.name === 'post-opening-pipelines') {
             session.veil.hardGateFailure = null;
@@ -680,6 +767,7 @@ function openingPlanIncompleteError(render, plan, label, owned = true) {
     ...resourceDrift,
   ].filter(Boolean).join(' ');
   const error = new Error(`${label} submission plan is incomplete${why ? ` (${why})` : ''}`);
+  error.code = OPENING_PLAN_INCOMPLETE;
   error.diagnostic = failure;
   return error;
 }
@@ -709,34 +797,39 @@ export async function compileOpeningProgramTable(render, plan, { isActive, submi
   return receipt;
 }
 
-/** Retry the opening gate once within its original transition. */
+/** The launch verdict. A strict pass can refuse a receipt without refusing
+ * flight. Only the original loading world may reveal its resident picture. */
 export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, options = {}) {
   const isTransitionCurrent = () => {
-    if (typeof options.isTransitionCurrent !== 'function') return false;
-    try { return options.isTransitionCurrent() === true; } catch { return false; }
+    try { return options.isTransitionCurrent?.() !== false && options.isActive?.() !== false; }
+    catch { return false; }
   };
   let attempt = 0;
   for (;;) {
+    const render = state.render;
+    const owner = render && openingPictureOwner(state, render);
     const firstPicture = waitForOpeningFirstPicture(state, options);
     try {
       return await firstPicture;
     } catch (error) {
-      if (attempt !== 0 || state?.mode !== 'loading' || !isTransitionCurrent()) throw error;
-      if (error?.code === OPENING_PLAN_INCOMPLETE) {
-        // The plan census is stepped across presents, so a restart in a populated room (an Again
-        // after real flight) can see a root change between its candidate and producer passes. The
-        // capture already retries inside itself; one more whole capture, inside the same
-        // transition, is the same remedy one level up. A plan that is genuinely
-        // incomplete fails the second capture too and still reports its own reason.
-        attempt += 1;
-        continue;
-      }
-      const supersededOwner = error?.name === 'AbortError' && error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
+      if (!render || state.render !== render || state.mode !== 'loading' || !isTransitionCurrent()) throw error;
       const loss = openingSectorContextLosses.get(firstPicture);
       if (loss) {
-        if (!await waitForOpeningContextRebuild(loss, state, options, isTransitionCurrent)) throw error;
-      } else if (!supersededOwner) throw error;
-      attempt += 1;
+        if (attempt || !await waitForOpeningContextRebuild(loss, state, options, isTransitionCurrent)) throw error;
+      } else {
+        if (!matchesOpeningPictureOwner(owner, openingPictureOwner(state, render))
+            || gpuContextIsLost(state) || openingGpuAbortReason(error)) throw error;
+        // A stepped census can straddle an attachment or a pooled owner's
+        // retirement. Recapture once. Never loop on a genuinely absent key.
+        if (attempt || (error?.code !== OPENING_PLAN_INCOMPLETE && error?.code !== 'GPU_RESIDENCY_OWNER_INACTIVE')) {
+          const picture = getLoadSession(render).picture;
+          noteOpeningFallback(render, picture.phase?.stage || 'opening', error, picture.phase?.startedAt);
+          picture.owner = owner;
+          picture.ready = true;
+          return true;
+        }
+      }
+      attempt++;
     }
   }
 }
@@ -801,6 +894,7 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     }
     const submission = await submissionWork;
     assertActive();
+    checkOpeningGpuResult(submission);
     assertMobileOpeningGraphicsHealthy(render);
     if (submission === false || submission?.ok === false) {
       throw new Error('mobile opening submission admission failed');
@@ -811,6 +905,7 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     if (strict) getLoadSession(render).promises.openingGpuResidency = residency;
     const resources = await residency;
     assertActive();
+    checkOpeningGpuResult(resources);
     assertMobileOpeningGraphicsHealthy(render);
     if (!resources || resources.skipped === true || resources.ok === false
         || resources.partial === true || resources.contextLost === true
@@ -1178,11 +1273,14 @@ export function registerHardAdmissionGate(render, name, promise, options = {}) {
       if (options.retryOnRestore && error?.code === 'GPU_CONTEXT_LOST') return;
       if (!live.hardGates.delete(gate)) return;
       const failure = { name: gate.name, error, fatal: gate.fatal, generation: gate.generation };
-      if (gate.fatal) live.hardGateFailure = live.hardGateFailure || failure;
-      else {
+      if (gate.fatal && (openingGpuAbortReason(error) || gpuContextIsLost({ render }))) {
+        live.hardGateFailure = live.hardGateFailure || failure;
+      } else {
+        if (gate.fatal) noteOpeningFallback(render, gate.name, error);
+        failure.fatal = false;
         live.hardGateBestEffortFailures.push(failure);
         if (live.hardGateBestEffortFailures.length > 16) live.hardGateBestEffortFailures.shift();
-        dedupWarn(`hard-gate:${gate.name}`, '[startup] best-effort hand-over item failed', gate.name, error);
+        if (!gate.fatal) dedupWarn(`hard-gate:${gate.name}`, '[startup] best-effort hand-over item failed', gate.name, error);
       }
     },
   );
@@ -1225,7 +1323,21 @@ export function failPendingHardAdmissionGates(render, reason) {
 /** How many named hard gates are still open (for one run generation when given). */
 export function pendingHardAdmissionGates(render, generation) {
   let count = 0;
-  for (const gate of getLoadSession(render).veil.hardGates.values()) if (gateCounts(gate, generation)) count += 1;
+  const { veil, paint } = getLoadSession(render);
+  for (const gate of veil.hardGates.values()) {
+    if (!gateCounts(gate, generation)) continue;
+    // A resident world has already drawn. Do not let a stuck warm-up hold
+    // the veil indefinitely after that draw, or retire a restoring context.
+    if (Number.isFinite(paint.firstPlayableFrameAt) && !gpuContextIsLost({ render })) {
+      gate.revealWaitStarted ??= ledgerNow();
+      if (ledgerNow() - gate.revealWaitStarted >= 8000) {
+        veil.hardGates.delete(gate);
+        noteOpeningFallback(render, gate.name, 'warm-up pending after first paint', gate.revealWaitStarted);
+        continue;
+      }
+    }
+    count++;
+  }
   return count;
 }
 export function hardAdmissionGateNames(render, generation) {
@@ -1768,6 +1880,7 @@ export async function waitForOpeningGpuResources(state, options = {}) {
       throw result.error;
     }
     prepareValue = result && result.ok === true ? result.value : null;
+    if (options.throwOnError === true) checkOpeningGpuResult(prepareValue);
     prepareClassification = classifyRequiredPackageAdmission({
       capturedGeneration,
       currentGeneration: generationNow(),
@@ -1834,6 +1947,7 @@ export async function waitForOpeningGpuResources(state, options = {}) {
   }
   const lost = gpuContextIsLost(state) === true;
   if (options.throwOnError === true && presentResult.error) throw presentResult.error;
+  if (options.throwOnError === true) checkOpeningGpuResult(presentResult.value);
   if (options.throwOnError === true && lost) assertMobileOpeningGraphicsHealthy(render);
   if (parkOnly) {
     // The park-only leg cooked nothing, so it must not mint acceptance after flight: keep the
