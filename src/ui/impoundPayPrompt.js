@@ -36,6 +36,7 @@ import { LAW_DOCK_FINE_BASE_CR, LAW_DOCK_FINE_PER_LEVEL_CR } from '../data/lawDe
 import { FINE_WHY_COPY, lawDeskLine } from '../data/lawDeskCopy.js';
 
 const DECK_ID = 'impound-pay';
+const SPONSOR_DECK_ID = 'law-sponsor';
 const FINE_DECK_ID = 'law-fine';
 const RESTITUTION_DECK_ID = 'restitution-bill';
 const HELIX_DECK_ID = 'helix-docket';
@@ -57,6 +58,14 @@ export const impoundPayPrompt = {
     this._onOffer = (p) => this._handleOffer(p);
     this._onRefused = (p) => this._handleRefused(p);
     this._onClosed = () => this._dismiss();
+    this._onSponsorOffer = (p) => this._handleSponsorOffer(p);
+    this._onSponsorClose = () => getPromptDeck()?.resolveDecision(SPONSOR_DECK_ID);
+    this._onSponsorRefused = (p) => {
+      if (p?.reason !== 'short') return this._onSponsorClose();
+      const text = `SHORT — the sponsor wants ${p.owedCr} cr`;
+      this._bus.emit('toast', { text, kind: 'warn', ttl: 4 });
+      getPromptDeck()?.updateDecision(SPONSOR_DECK_ID, { detail: text });
+    };
     this._onFine = (p) => this._handleFineAssessed(p);
     this._onFineUndock = () => this._surfaceFine();
     this._onFineRefused = (p) => this._handleFineRefused(p);
@@ -71,6 +80,11 @@ export const impoundPayPrompt = {
       this._bus.on('law:impoundReleased', this._onClosed);
       this._bus.on('sector:exit', this._onClosed);
       this._bus.on('dock:docked', this._onClosed);
+      this._bus.on('law:sponsorOffer', this._onSponsorOffer);
+      this._bus.on('law:sponsorPayRefused', this._onSponsorRefused);
+      this._bus.on('law:sponsorSettled', this._onSponsorClose);
+      this._bus.on('dock:undocked', this._onSponsorClose);
+      this._bus.on('player:death', this._onSponsorClose);
       this._bus.on('law:fineAssessed', this._onFine);
       this._bus.on('law:fineRefused', this._onFineRefused);
       this._bus.on('dock:undocked', this._onFineUndock);
@@ -88,6 +102,24 @@ export const impoundPayPrompt = {
       this._bus.on('sector:exit', this._onHelixClose);
       this._bus.on('dock:docked', this._onHelixClose);
     }
+  },
+
+  // Unlike a fine, a warrant can only be paid while still at its sponsor's berth.
+  _handleSponsorOffer({ contractId, name, feeCr }) {
+    const bus = this._bus;
+    getPromptDeck()?.offerDecision({
+      id: SPONSOR_DECK_ID, docked: true,
+      sender: `${name} LAW DESK`,
+      headline: `SETTLE WARRANT ${feeCr} CR`,
+      choices: [
+        { id: 'pay', label: `PAY ${feeCr} CR` },
+        { id: 'leave', label: 'NOT NOW', cancel: true },
+      ],
+      onChoose: (choice) => {
+        if (choice === 'pay') bus.emit('law:sponsorPay', { contractId });
+        else this._onSponsorClose();
+      },
+    });
   },
 
   // ── Helix docket mode ────────────────────────────────────────────────────────────
@@ -430,6 +462,11 @@ export const impoundPayPrompt = {
     if (this._bus && this._bus.off) {
       if (this._onOffer) this._bus.off('law:impoundPayOffer', this._onOffer);
       if (this._onRefused) this._bus.off('law:impoundPayRefused', this._onRefused);
+      this._bus.off('law:sponsorOffer', this._onSponsorOffer);
+      this._bus.off('law:sponsorPayRefused', this._onSponsorRefused);
+      this._bus.off('law:sponsorSettled', this._onSponsorClose);
+      this._bus.off('dock:undocked', this._onSponsorClose);
+      this._bus.off('player:death', this._onSponsorClose);
       if (this._onClosed) {
         this._bus.off('law:impoundRecovered', this._onClosed);
         this._bus.off('law:impoundReleased', this._onClosed);
@@ -450,6 +487,10 @@ export const impoundPayPrompt = {
       }
     }
     this._onHelixOffer = null;
+    this._onSponsorClose?.();
+    this._onSponsorOffer = null;
+    this._onSponsorRefused = null;
+    this._onSponsorClose = null;
     this._onHelixClose = null;
     this._dismissHelix();
     this._onOffer = null;

@@ -94,6 +94,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'lastShift:returnRecorder',
   'law:fineChoice',
   'law:impoundPay',
+  'law:sponsorPay',
   'lawfulInspection:choose',
   'ledger:evidenceLinked',
   'longBerth:claim',
@@ -370,4 +371,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=239 dynamic=43 legacy=19 excluded=9 total=240 knownUnforwarded=95
+// provenance: census=239 dynamic=42 legacy=19 excluded=9 total=240 knownUnforwarded=95

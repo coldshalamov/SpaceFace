@@ -38,6 +38,7 @@
 // static import keeps that contract while closing the async-import window below.
 
 import { settle, reducedMotion } from './kit/motion.js';
+import { confirm } from './confirm.js';
 import { arcGauge } from './orrery/instruments.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { setLocalizedTextTemplate } from '../localization/domBridge.js';
@@ -261,7 +262,7 @@ export function createPromptDeck(ctx = {}) {
   }
   function simNow() { return Number(state && state.simTime) || 0; }
   function inFlight() { return state && state.mode === 'flight' && !(state.ui && state.ui.docked); }
-  function visibleEntries() { return [...entries.values()].filter((entry) => entry.visible !== false); }
+  function visibleEntries() { return [...entries.values()].filter(entry => !entry.spec.docked && entry.visible !== false); }
 
   // Tell the power rail which digit sockets the deck is borrowing, in the same order routeDigit()
   // walks them: visible choices of the full frames first, then collapsed chips as raises. The
@@ -787,9 +788,29 @@ export function createPromptDeck(ctx = {}) {
   }
 
   // ── public API ─────────────────────────────────────────────────────────────────────────────
+  // A station screen owns the input floor and covers the flight ladder. Keep
+  // one decision id, but let the station's shared dialog own focus and pad input.
+  function offerDocked(spec) {
+    const accept = spec.choices.find(c => !c.cancel);
+    const cancel = spec.choices.find(c => c.cancel);
+    if (!accept || !cancel || spec.choices.length !== 2) return false;
+    const entry = { spec };
+    entries.set(spec.id, entry);
+    confirm({
+      title: spec.headline, body: spec.sender, note: spec.detail,
+      confirmLabel: accept.label, cancelLabel: cancel.label,
+      render(close) { entry.closeDialog = close; },
+    }).then(ok => {
+      // An undock, replacement or death can retire this offer during the fade.
+      if (entries.get(spec.id) === entry) choose(spec.id, ok ? accept.id : cancel.id, 'dialog');
+    });
+    return true;
+  }
+
   function offerDecision(spec) {
     if (destroyed || !spec || !spec.id) return false;
     const normalized = normalizeSpec(spec);
+    if (normalized.docked) return offerDocked(normalized);
     let entry = entries.get(normalized.id);
     const isNew = !entry;
     // A deliberate raise survives ordinary refreshes. A newly arriving, earlier real deadline
@@ -840,6 +861,7 @@ export function createPromptDeck(ctx = {}) {
       : [];
     return {
       id: String(spec.id),
+      docked: spec.docked === true,
       kind: KINDS.has(spec.kind) ? spec.kind : 'info',
       sender: spec.sender != null ? String(spec.sender) : '',
       headline: spec.headline != null ? String(spec.headline) : '',
@@ -860,6 +882,7 @@ export function createPromptDeck(ctx = {}) {
   function updateDecision(id, patch) {
     const entry = entries.get(String(id));
     if (!entry) return false;
+    if (entry.spec.docked) return offerDecision({ ...entry.spec, ...patch, id: entry.spec.id });
     entry.spec = { ...entry.spec, ...normalizeSpec({ ...entry.spec, ...patch, id: entry.spec.id }) };
     renderFrame(entry);
     layout();
@@ -897,6 +920,10 @@ export function createPromptDeck(ctx = {}) {
     const entry = entries.get(id);
     if (!entry) return false;
     entries.delete(id);
+    if (entry.spec.docked) {
+      entry.closeDialog(false);
+      return true;
+    }
     if (entry.clockGauge && typeof entry.clockGauge.dispose === 'function') entry.clockGauge.dispose();
     // Resolved/expired cards get a short exit slide instead of a pop-out: the frame stays mounted
     // for the transition window and unmounts on its own timer — layout() never detaches it.
@@ -976,7 +1003,10 @@ export function createPromptDeck(ctx = {}) {
     lifecycleOffs.push(bus.on('sector:exit', voidAll));
     lifecycleOffs.push(bus.on('game:new', voidAll));
     lifecycleOffs.push(bus.on('game:load', voidAll));
-    lifecycleOffs.push(bus.on('dock:docked', voidAll));
+    lifecycleOffs.push(bus.on('dock:docked', () => {
+      for (const [id, entry] of entries) if (!entry.spec.docked) remove(id);
+      setDeckHidden(true);
+    }));
   }
 
   const api = {
