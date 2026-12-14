@@ -18181,17 +18181,7 @@ export const render = {
     const decodeRole = options.decodeDeadline === true
       ? 'crucible-roster-decode-runway'
       : 'crucible-roster-warm';
-    const track = (promise, label = 'warm') => {
-      const settled = Promise.resolve(promise).catch(() => null);
-      if (this._rosterPrewarmPending) {
-        this._rosterPrewarmPending.add(settled);
-        if (this._rosterPrewarmPendingLabels) this._rosterPrewarmPendingLabels.set(settled, label);
-        observePipelineAdmission(settled.finally(() => {
-          if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(settled);
-        }));
-      }
-      return settled;
-    };
+    const track = (promise, label = 'warm') => this._trackRosterPrewarm(promise, label);
 
     // Hoisted so the outer catch can reach it (it was block-scoped inside the try).
     let teardownWarm = null;
@@ -19371,6 +19361,23 @@ export const render = {
   },
 
   /**
+   * Register one pending warm promise with the roster-prewarm settle hold, so PLAY continues the
+   * work instead of duplicating it. The one owner for every warm (roster, door-staged top-up,
+   * menu scene): a staged warm object carries no track of its own.
+   */
+  _trackRosterPrewarm(promise, label = 'warm') {
+    const settled = Promise.resolve(promise).catch(() => null);
+    if (this._rosterPrewarmPending) {
+      this._rosterPrewarmPending.add(settled);
+      if (this._rosterPrewarmPendingLabels) this._rosterPrewarmPendingLabels.set(settled, label);
+      observePipelineAdmission(settled.finally(() => {
+        if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(settled);
+      }));
+    }
+    return settled;
+  },
+
+  /**
    * The door-staged warm resolves the player hull from the adventure save; the staged run's
    * prepared hull can differ. Kick the resolved spec's family too — a missing player compose
    * still runs inside the round otherwise.
@@ -19394,7 +19401,7 @@ export const render = {
         const entry = { id: spec.id, boundary: ship, result: undefined };
         warm.boundaryKicks.push(entry);
         const sectorId = (state.world && state.world.currentSectorId) || null;
-        const kickSpec = (attempt) => warm.track(requestAuthoredUpgrade(ship, renderer, scene, {
+        const kickSpec = (attempt) => this._trackRosterPrewarm(requestAuthoredUpgrade(ship, renderer, scene, {
           residencyRole: 'crucible-roster-warm',
           sectorId,
           upgradeJobKey: `crucible-warm:job:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`,
@@ -19515,17 +19522,7 @@ export const render = {
     const ownsCompile = alive;
     // Pending promises register exactly like the roster warm's track(): the cook's settle
     // hold covers them, so PLAY continues this work instead of duplicating it.
-    const track = (promise, label = 'swarm-scene-warm') => {
-      const settled = Promise.resolve(promise).catch(() => null);
-      if (this._rosterPrewarmPending) {
-        this._rosterPrewarmPending.add(settled);
-        if (this._rosterPrewarmPendingLabels) this._rosterPrewarmPendingLabels.set(settled, label);
-        observePipelineAdmission(settled.finally(() => {
-          if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(settled);
-        }));
-      }
-      return settled;
-    };
+    const track = (promise, label = 'swarm-scene-warm') => this._trackRosterPrewarm(promise, label);
     const compile = (subject) => (
       ownsCompile() && typeof state.render?.compileObjectPipelines === 'function'
         ? state.render.compileObjectPipelines(subject, { explicit: true, isActive: ownsCompile })
