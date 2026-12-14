@@ -8,7 +8,8 @@ import { configureRacingCorridorSession, isRacingCorridorSession } from '../src/
 import {
   createRacingOpponents, racingTakedownReceipts, clearRacingTakedownReceipts, RACING_TAKEDOWN_LOSS_S,
 } from '../src/missions/racingOpponents.js';
-import { renderRacingRecognition, racingTakedownText } from '../src/ui/racingRecognition.js';
+import { renderRacingRecognition, racingTakedownText, recordRacingTakedown,
+  clearRacingTakedownLedger } from '../src/ui/racingRecognition.js';
 import { fakeDom, textLines } from './helpers/fake-dom.mjs';
 
 const SEED = 4242;
@@ -127,11 +128,16 @@ test('seed 4242: shoving Rook into the shutter costs 2s and posts one receipt', 
   const previousDocument = globalThis.document;
   globalThis.document = fakeDom();
   try {
+    // The board runs on the page and lists the page ledger (racingHud records the bridged
+    // event there); the worker's in-realm array never crosses the lane. Feed the captured
+    // receipt through the same write the HUD listener uses, then read the board.
+    recordRacingTakedown(receipts[0]);
     const lines = textLines(renderRacingRecognition(memoryStorage()));
     assert.ok(lines.some((line) => line === 'Takedown · Rook Six lost 2.00s in the Tally customs shutter.'));
   } finally {
     globalThis.document = previousDocument;
     clearRacingTakedownReceipts();
+    clearRacingTakedownLedger();
   }
 });
 
@@ -177,5 +183,6 @@ test('seed 4242: Rook hitting the shutter by himself posts no receipt and loses 
   } finally {
     globalThis.document = previousDocument;
     clearRacingTakedownReceipts();
+    clearRacingTakedownLedger();
   }
 });

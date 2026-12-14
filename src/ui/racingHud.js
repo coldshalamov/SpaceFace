@@ -10,7 +10,7 @@ import { finishRacingCupHeat, releaseRacingCupHeat, recordRaceMeeting } from '..
 import { isRunSealed } from '../core/runSeal.js';
 import { applyWorldObjectSelection } from './worldObjectInteraction.js';
 import { createHudCombatLock } from './hudCombatLock.js';
-import { racingTakedownText } from './racingRecognition.js';
+import { racingTakedownText, recordRacingTakedown } from './racingRecognition.js';
 import { createRaceGateWatch } from './screens/raceBoard.js';
 
 // These leaf properties also reflect to attributes. Rewriting a settled reading still
@@ -223,6 +223,9 @@ export function mountRacingHud({ root, bus, state, screens }) {
   listen('mission:updated',()=>{lastTick=-Infinity;lastTapeFrame=-2;tryShowResult();});
   // A player-attributed takedown is a fact/result — the shared receipt floor voices it.
   listen('race:takedown',p=>{
+    // The page keeps the board's ledger; record before the current-race filter so a whole
+    // session's takedowns list, as the worker ledger meant to.
+    recordRacingTakedown(p);
     const raceId = missionId ?? activeAuthoredRace(state)?.id;
     if(raceId==null||p?.missionId!==raceId)return;
     const text=racingTakedownText(p);

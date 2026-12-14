@@ -3,7 +3,6 @@ import { el } from './kit/index.js';
 import { RACING_CIRCUITS } from '../data/raceLevels.js';
 import { CUP_HEATS, RACING_DIFFICULTIES, RACING_RIVALS, readRacingCareer,
   racingRecognitionStatus } from '../systems/racingCareer.js';
-import { racingTakedownReceipts } from '../missions/racingOpponents.js';
 import { pluralWord } from './numberFormat.js';
 
 
@@ -22,6 +21,24 @@ export function racingTakedownText(payload) {
   // so they voice the crash without fabricating a figure (they used to render 'lost NaNs').
   if (!Number.isFinite(lost)) return `Takedown · ${name} into the ${place}.`;
   return `Takedown · ${name} lost ${lost.toFixed(2)}s in the ${place}.`;
+}
+
+// The page runs the race board, so it keeps its own takedown ledger: the worker's array never
+// crosses the lane. Writers are page listeners of the bridged race:takedown event (racingHud);
+// the cap matches the worker's (oldest dropped) so a long session reads the same on both sides.
+const RACING_TAKEDOWN_LEDGER_CAP = 24;
+const takedownLedger = [];
+
+/** Store one bridged takedown receipt for the circuit board; foreign payloads are refused. */
+export function recordRacingTakedown(payload) {
+  if (!racingTakedownText(payload)) return;
+  if (takedownLedger.length >= RACING_TAKEDOWN_LEDGER_CAP) takedownLedger.shift();
+  takedownLedger.push({ ...payload });
+}
+
+/** Forget the page ledger (fresh page / test isolation). The worker exports the same hook. */
+export function clearRacingTakedownLedger() {
+  takedownLedger.length = 0;
 }
 
 export function renderRacingRecognition(storage) {
@@ -58,7 +75,7 @@ export function renderRacingRecognition(storage) {
       section.appendChild(el('p', 'k-sentence', `${row.medal} · ${difficulty.name} cup · best ${row.points}/18 · ${row.finishes} completed.`));
     }
   }
-  for (const row of racingTakedownReceipts()) {
+  for (const row of takedownLedger) {
     const line = racingTakedownText(row);
     if (line) section.appendChild(el('p', 'k-sentence', line));
   }
