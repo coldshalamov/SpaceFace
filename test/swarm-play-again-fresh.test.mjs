@@ -61,8 +61,8 @@ test('Play again: the terrain top-up and the in-view release hold run on the new
 
       state.simTime = 0;
       state.tick = 0;
-      // A new run in the same arena: the pocket is rebuilt around wherever the pilot is now.
-      player.pos.x = 500;
+      // The retry starts with the pilot exactly where the old run left them: the arena must still
+      // top up (a stale top-up anchor must not skip it, the same way a stale deadline must not).
       rock.data.despawnAt = 0.2;
       let topUps = 0;
       const realTopUp = arena._topUp.bind(arena);

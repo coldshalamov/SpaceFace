@@ -963,11 +963,14 @@ export const swarmArena = {
 
   _onRunBoundary(reason) {
     this._slingshotPasses = new WeakMap();
-    // Both housekeeping stamps belong to one run. "Play again" carries simTime back to 0, so a
-    // deadline left over from the finished run would keep the terrain top-up and the in-view
-    // release hold silent until the new clock passed the old run's end.
+    // Both housekeeping stamps belong to one run, and so does the anchor the last top-up census
+    // ran at. "Play again" carries simTime back to 0 and reuses the arena, so a deadline left over
+    // from the finished run would keep the terrain top-up and the in-view release hold silent
+    // until the new clock passed the old run's end, and a stale anchor would skip the top-up
+    // whenever the pilot respawns near where the last run ended.
     this._nextTerrainCheck = 0;
     this._nextReleaseHold = 0;
+    this._lastTerrainAnchor = null;
     this._broodHeldUntil = null;
     this._beatHold = null;
     this._lessonHoldS = null;
