@@ -289,6 +289,8 @@ function field(labelText, htmlFor) {
 }
 
 let refs = null;
+// The New Run+ read is opt-in; a failure says so once instead of spamming every remount.
+let legacyCandidateReadErrorLogged = false;
 
 export const newGameScreen = {
   id: 'newGame',
@@ -587,9 +589,13 @@ export const newGameScreen = {
     let legacySelect = null;
     let newGamePlusCandidate = null;
     // The candidate resolves through the save worker — the multi-MB envelope walk used to gate
-    // this screen's first paint for an opt-in field. Mount the field in place (before the
-    // loadout section) when the candidate lands instead.
+    // this screen's first paint for an opt-in field. The field mounts into the left column, above
+    // the rule the loadout block leaves behind, once the candidate lands.
     const mountLegacyField = (newGamePlusCandidate, beforeEl) => {
+      // The candidate read resolves after the screen's synchronous layout, and it can outlive a quick
+      // Back: mount only while this mount still owns the left column and the anchor stands in it.
+      if (!refs || refs.body !== body) return;
+      if (!beforeEl || beforeEl.parentNode !== body) return;
       const legacyField = field('New Run+');
       legacyField.label.id = 'sf-ng-legacy-label';
       legacyWords = words([
@@ -628,8 +634,10 @@ export const newGameScreen = {
         legacySelect.appendChild(option);
       }
       legacyField.wrap.appendChild(legacySelect);
-      body.insertBefore(legacyField.wrap, beforeEl);
+      // The field reads as its own section between two rules. The anchor is the loadout rule that
+      // stays in the left column after the loadout block itself moves to the hull caption.
       body.insertBefore(hairline(), beforeEl);
+      body.insertBefore(legacyField.wrap, beforeEl);
     };
 
     // Loadout: the picked starter's fitted modules as quiet words. Not buttons — nothing here
@@ -663,11 +671,19 @@ export const newGameScreen = {
     };
     loadoutField.wrap.appendChild(loadout);
     body.appendChild(loadoutField.wrap);
-    body.appendChild(hairline());
+    // The rule after the loadout block stays in the left column when the loadout itself moves to
+    // the hull caption: it is the anchor New Run+ mounts above once its candidate lands.
+    const loadoutRule = hairline();
+    body.appendChild(loadoutRule);
     readNewGamePlusCandidateAsync(ctx).then((candidate) => {
       if (!candidate) return;
       newGamePlusCandidate = candidate;
-      mountLegacyField(candidate, loadoutField.wrap);
+      mountLegacyField(candidate, loadoutRule);
+    }).catch((error) => {
+      // The field is opt-in: a failed read leaves the form usable and reports once.
+      if (legacyCandidateReadErrorLogged) return;
+      legacyCandidateReadErrorLogged = true;
+      console.warn('[newGame] New Run+ candidate unavailable:', error);
     });
 
     // Keep the opening rail; its last row follows the selected hull's Helios ticket.
