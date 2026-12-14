@@ -8,6 +8,7 @@ import { updateBombPresentation, releaseBombPresentation } from '../render/bombP
 import { vfx as liveVfx } from '../render/vfx.js';
 import { installNpcJobLiveSignatureDraw } from '../render/npcJobSignatureVfx.js';
 import { shouldFreezeFlightSubmit, shouldPresentPausedPhotoFrame } from './presentationFreeze.js';
+import { loadOwnsFrame } from './loadSession.js';
 import { publishSceneTruthPlayStep } from '../render/sceneTruthHook.js';
 import { presentProExperiencesFrame, releaseProExperiencesPresentation } from '../features/proExperiencesBrowser.js';
 import { attachSectorDimmer, applySectorDimmer } from '../render/sectorDimmer.js';
@@ -42,6 +43,12 @@ export function runRenderUpdatePhase({
   recordPhase,
   now,
 } = {}) {
+  // Also covers direct render updates and a veil raised during snapshot
+  // selection. Nothing consumed the journal or produced a world picture.
+  if (loadOwnsFrame(state)) {
+    if (presentationFrame) presentationFrame.worldSubmitted = false;
+    return false;
+  }
   const record = typeof recordPhase === 'function' ? recordPhase : noopPhase;
   const clock = typeof now === 'function' ? now : defaultNow;
   // Lights Out (C01-05): the sim's `swarm:arenaLights` request lands on the frame bus once;

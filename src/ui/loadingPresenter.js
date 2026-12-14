@@ -406,6 +406,14 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // delay and the lift's own phases are recorded on state.render (where veilPreroll already lives)
   // for a soak to read instead of guessing from a stack. Timings are passive: two clock reads.
   const renderOwner = () => (state && state.render && typeof state.render === 'object' ? state.render : null);
+  function coverWorld(opaque) {
+    const render = renderOwner();
+    if (!render) return;
+    const veil = getLoadSession(render).veil;
+    veil.opaque = opaque;
+    veil.openingSubmitted = false;
+    veil.reveal = null;
+  }
   const ms = (value) => Math.round(value * 10) / 10;
   /** Record where this veil came from and when it reached the screen. */
   function stampVeilShown(source) {
@@ -937,6 +945,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // The discriminator is the same one the mode:changed handler uses for boot stages.
     const bootStage = String(stage.id || '').startsWith('boot-');
     const openingScreenStage = String(stage.id || '') === 'opening-screen';
+    coverWorld(!bootStage && !openingScreenStage);
     if (bootStage || openingScreenStage) stallWatch.stop(); else stallWatch.start();
     if (bootStage || openingScreenStage) {
       ordinarySectorName = '';
@@ -1031,6 +1040,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     stallWatch.stop();
     if (startupFailure) return;
     const tHold = now();
+    coverWorld(false);
     // The lift uncovers the flight picture: the HUD and the screens own the frame again.
     if (overlay.dataset) delete overlay.dataset.veilScene;
     cancelRevealWait(); clearWork(); accumulator = null; session++;
@@ -1214,14 +1224,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }, FIRST_DRAW_STAGE_LABEL_MS);
     // Hold the sim at spawn while the veil waits (presentationRunner reads this); every hide clears it.
     if (tracksFirstDraw) setFlightVeilHold(render, true);
-    // HITCH-HUNT-3: the pre-roll presents the real flight picture under the veil, so from here the
-    // HUD and the screens are built, laid out and painted behind it. Dropping body.sf-boot-open on
-    // the lift frame instead made the first uncovered frame pay their first layout, first paint and
-    // the start of every paused animation; this keeps that frame a single class change.
+    // Allow layout again before the opening submission. The final reveal
+    // frame will paint the instruments with the world they describe.
     if (overlay.dataset) overlay.dataset.veilScene = '1';
-    // HITCH-HUNT-2: pre-roll behind the veil. The real scene is presented under the veil until a
-    // run of consecutive frames comes in under budget (src/ui/veilPreroll.js), so the first-use
-    // costs of the first flight frames are paid where nobody sees them; bounded by its own cap.
+    // Keep the submitted picture while admissions drain and the compositor
+    // settles. Replaying the entire flight frame here competes with the load.
     const preroll = againLaunch ? createVeilPreroll(AGAIN_PREROLL) : createVeilPreroll();
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
     const poll = (source) => {
@@ -1252,12 +1259,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (armoryPresented || (firstDrawReady && sceneReady && preroll.settled(now))) {
         if (render) getLoadSession(render).veil.liftReason = armoryPresented ? 'opening-armory' : 'first-draw';
         if (render) getLoadSession(render).veil.preroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident: admission.resident() };
-        // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
-        // here — the first-playable-paint window it used before is the veiled pre-roll.
-        if (render) getLoadSession(render).veil.liftAt = Math.round(clockNow());
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
         const reveal = () => {
+          if (render) getLoadSession(render).veil.liftAt = Math.round(clockNow());
           const firstPictureAt = render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined;
           if (!armoryPresented && !openingArmoryReview?.mounted && !disposed && !startupFailure && visible()
               && state?.mode === 'flight' && state.render === render && render.admissionRunGeneration === revealGeneration
@@ -1269,12 +1274,19 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           // The ring reached completion above, before its finish animation.
           hide({ completed: false, releaseAfterReveal: !armoryPresented });
         };
+        const requestReveal = () => {
+          const veil = render && getLoadSession(render).veil;
+          // The world loop owns the last frame. A screen-only host or the
+          // opening armory has no world submission to request.
+          if (!armoryPresented && veil?.openingSubmitted) veil.reveal = reveal;
+          else reveal();
+        };
         // A resident lift has no needle left to finish, and neither does an exact Adventure opening:
         // the picture is uncovered at once.
         const finishMs = armoryPresented ? REVEAL_FINISH_MS
           : (exactAdventureOpening ? 0 : admission.finishMs());
-        if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(reveal, finishMs);
-        else reveal(); // no decorative instrument to finish on minimal shells
+        if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(requestReveal, finishMs);
+        else requestReveal();
         if (render) getLoadSession(render).veil.pollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
           lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };
         return;
@@ -1331,6 +1343,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   function showStartupFailure(payload = {}) {
     if (disposed || startupFailure || !eventMatchesCurrentGeneration(payload)) return false;
     finishOpeningArmoryReview(false);
+    coverWorld(false);
     releaseHoldNow();
     cancelRevealWait(); clearWork(); accumulator = null; pendingWork = null; session++;
     if (hideTimer !== null) clearTimeout(hideTimer);
@@ -1566,6 +1579,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   return { show, hide, setWorkerWait, reviewOpeningArmory, destroy() {
     finishOpeningArmoryReview(false);
+    coverWorld(false);
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();

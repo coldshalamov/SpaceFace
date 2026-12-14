@@ -29,6 +29,7 @@ import { pacingScaleForFrame } from './flightPacing.js';
 import { takeInstantTickRequest, INSTANT_EDGE_PACING_BELOW } from './clock.js';
 import { getGamepadCaptureHandler } from '../ui/bindings.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
+import { loadOwnsFrame } from './loadSession.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
 // long enough that a single hitch, a context blip or one bad entity cannot trip it, short enough
@@ -1659,6 +1660,17 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
       const skipPresentation = destroyed || suspended
         || (!restoring && lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING);
+      // Keep transporting worker replies and draining sector listeners, but
+      // leave completed pictures and journal ranges for the first real frame.
+      const covered = !skipPresentation && loadOwnsFrame(state);
+      if (covered) {
+        presentationFrame.worldSubmitted = false;
+        presentationFrame.pictureReceipt = null;
+        lastPresentedMoment = NaN;
+        presentedElapsedS = 0;
+        state.render.loadSession.serviceFrame(state, registry.get?.('render'), frameDt);
+        completedPresentation = true;
+      }
       // A skipped/restored callback must not carry loading or pause wall time into the first
       // presented flight frame. Cap-skips still accumulate (skipPresentation stays false).
       if (skipPresentation || restoring) presentedElapsedS = 0;
@@ -1668,7 +1680,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // at the panel's nominal refresh instead used to halve that overloaded rate again.
       const video = (state && state.settings && state.settings.video) || {};
       const dtMs = frameDt * 1000;
-      if (!restoring && dtMs > 1 && dtMs < 80) {
+      if (!covered && !restoring && dtMs > 1 && dtMs < 80) {
         const prev = Number(state.render && state.render.displayHzEmaMs) || 16.67;
         const ema = prev * 0.9 + dtMs * 0.1;
         if (!state.render) state.render = {};
@@ -1697,7 +1709,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         : resolveFrameCap(_frameCapArgs);
       if (state && state.render) state.render.frameCap = effectiveCap;
       let capStep = _capStepScratch;
-      if (skipPresentation) {
+      if (covered) {
+        capStep.present = false;
+        capStep.debt = 0;
+      } else if (skipPresentation) {
         capStep.present = false;
         capStep.debt = diagnostics.frameCapDebt;
       } else if (diagnostics.executedFrames <= 1) {
@@ -1711,15 +1726,21 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         capStep = stepElapsedFrameCapDebtInto(_capStepArgs, _capStepScratch);
       }
       diagnostics.frameCapDebt = capStep.debt;
-      const capSkip = !skipPresentation && !capStep.present;
+      const capSkip = !covered && !skipPresentation && !capStep.present;
       if (capSkip) diagnostics.frameCapSkips++;
       let submittedPacket = false;
-      if (!skipPresentation && !capSkip) {
+      if (!covered && !skipPresentation && !capSkip) {
         const switchesBefore = opaqueSortStats.switches;
         try {
           presentationFrame.presentElapsedS = presentedElapsedS;
           presentedElapsedS = 0;
+          const veil = state.render?.loadSession?.veil;
           renderedSnapshot = presentLastCompletedSnapshot(frameDt, restoring, perf, fixedDt, rawFrameDt);
+          if (renderedSnapshot && veil?.reveal && veil === state.render?.loadSession?.veil) {
+            const restore = state.render.continueAdmission;
+            if (!restore || restore.admission !== state.render.admissionRunGeneration
+                || restore.submittedFrame === state.render.worldSubmittedFrames) veil.reveal();
+          }
           if (renderedSnapshot) programSwitches = opaqueSortStats.switches - switchesBefore;
           presentationMs = diagnostics.lastPresentMs;
           completedPresentation = true;
@@ -1995,7 +2016,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // draw in uncovered flight must first recover its picture before the worker moves ahead.
       const restoreReady = renderedSnapshot || (restoring && completedPresentation
         && (presentationFrame.worldSubmitted === null || state.mode !== 'flight'
-          || shouldSkipFullTickSystems(state) || shouldSkipFlightDraw(state)));
+          || loadOwnsFrame(state) || shouldSkipFullTickSystems(state) || shouldSkipFlightDraw(state)));
       if (restoring && restoreReady && lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING) {
         diagnostics.restoreFrameCount++;
         diagnostics.restoreTarget = null;

@@ -7204,10 +7204,7 @@ function generateCubeUVSize( parameters ) {
 
 }
 
-// cyrb53-style 53-bit hashes. The GPU-process cost of duplicate compiled programs is large
-// enough that keeping every source string merely for collision-proof comparison would itself
-// retain megabytes; two independent lanes per stage plus exact lengths make an accidental alias
-// negligible while keeping no CPU copy of the shader text.
+// Two independent cyrb53 lanes per stage plus exact lengths identify the driver recipe.
 function spacefaceHash53( str, seed = 0 ) {
 
 	let h1 = 0xdeadbeef ^ seed;
@@ -7238,14 +7235,33 @@ function spacefaceCanonicalProgramSource( source, stripDebugDefines ) {
 
 }
 
+// A layout change often changes only one stage. Reuse each resolved source
+// independently, after debug normalization, with a bounded working set.
+const spacefaceVertexHashes = new Map();
+const spacefaceFragmentHashes = new Map();
+
+function spacefaceStageHash( cache, source, seedA, seedB ) {
+
+	let hash = cache.get( source );
+	if ( hash === undefined ) {
+
+		hash = spacefaceHash53( source, seedA ) + ':' + spacefaceHash53( source, seedB );
+		if ( cache.size >= 256 ) cache.delete( cache.keys().next().value );
+		cache.set( source, hash );
+
+	}
+	return hash;
+
+}
+
 function spacefaceProgramSourceKey( vertexSource, fragmentSource, stripDebugDefines ) {
 
 	const vertex = spacefaceCanonicalProgramSource( vertexSource, stripDebugDefines );
 	const fragment = spacefaceCanonicalProgramSource( fragmentSource, stripDebugDefines );
 	return [
 		vertex.length, fragment.length,
-		spacefaceHash53( vertex, 0 ), spacefaceHash53( vertex, 0x9e3779b9 ),
-		spacefaceHash53( fragment, 0x85ebca6b ), spacefaceHash53( fragment, 0xc2b2ae35 ),
+		spacefaceStageHash( spacefaceVertexHashes, vertex, 0, 0x9e3779b9 ),
+		spacefaceStageHash( spacefaceFragmentHashes, fragment, 0x85ebca6b, 0xc2b2ae35 ),
 	].join( ':' );
 
 }

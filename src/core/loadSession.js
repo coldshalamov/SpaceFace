@@ -303,6 +303,9 @@ function createCensus() {
 // no-progress watch that fails a wedged load. Presenter-written stamps start null.
 function createVeil() {
   return {
+    // The opaque world-load interval ends at the fade, before the sim hold
+    // releases. Only the opening submit and the final reveal need the canvas.
+    opaque: false, openingSubmitted: false, reveal: null,
     holdsSim: false, readinessTerm: null, readiness: null, residentLift: false, drain: null,
     shownAt: null, shownSource: null, shows: null,
     liftAt: null, liftCost: null, hideCost: null, pollCost: null, liftReason: null, stage: null, preroll: null,
@@ -320,6 +323,7 @@ function createVeil() {
 function carryVeil(prev, next) {
   const from = prev.veil;
   const to = next.veil;
+  to.opaque = from.opaque;
   to.shownAt = from.shownAt;
   to.shownSource = from.shownSource;
   to.shows = from.shows;
@@ -331,6 +335,12 @@ function carryVeil(prev, next) {
 }
 
 let nextSessionId = 1;
+
+/** Native film and progress have their own clock. Keep the world journal for the reveal. */
+export function loadOwnsFrame(state) {
+  const veil = state?.render?.loadSession?.veil;
+  return veil?.opaque === true && !veil.reveal;
+}
 
 export class LoadSession {
   constructor({ generation = null, kind = 'boot', keepGpu = false } = {}) {
@@ -357,6 +367,24 @@ export class LoadSession {
   /** True while nothing has aborted or replaced this session. */
   isActive() {
     return !this.aborted;
+  }
+
+  // Called instead of a presentation. The opening cook already posed the
+  // scene. Submit that picture once for the renderer's real paint receipt.
+  // A refused draw or a missing restored pilot still owes the submission.
+  serviceFrame(state, render, dt) {
+    if (this.aborted || !render || render._contextLost) return;
+    if (state.mode === 'loading') {
+      render.serviceOpeningMeshes?.(dt, this);
+      return;
+    }
+    if (state.mode !== 'flight' || !this.veil.holdsSim) return;
+    if (this.veil.openingSubmitted && Number.isFinite(this.paint.firstPlayableFrameAt)
+        && state.render.contextRecovery?.awaitingWorldSubmit == null) return;
+    if (render.submitOpeningPicture?.(this) !== true) return;
+    const restore = state.render.continueAdmission;
+    if (restore && restore.admission === state.render.admissionRunGeneration && !restore.submittedFrame) return;
+    this.veil.openingSubmitted = true;
   }
 
   // A tow can be outside the camera census but already connected to the pilot
@@ -451,6 +479,8 @@ export class LoadSession {
       try { watch.stop(); } catch (_) { /* best effort */ }
     }
     this.veil.hardGates.clear();
+    this.veil.opaque = false;
+    this.veil.reveal = null;
     this.paint.task = null;
     this.paint.scheduled = false;
     this.paint.scheduledAtMs = null;

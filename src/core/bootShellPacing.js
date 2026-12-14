@@ -10,8 +10,8 @@
 // what they were — flight-time behavior is untouched.
 import { postTaskAtBackgroundPriorityBounded } from './backgroundPost.js';
 
-// Work per compositor frame before handing off. 24 fps video needs ~40 ms of presents per
-// second; a ~6–7 ms slice leaves the rest of every 60 Hz frame to the compositor. When the
+// Work per compositor frame before handing off. During boot a ~6–7 ms
+// slice leaves the rest of every 60 Hz frame to the compositor. When the
 // compositor is slow (software GL, contended host) each handoff waits longer, and the budget
 // doubles (bounded) so the cook keeps a healthy duty cycle instead of serializing on waits.
 const MIN_SLICE_BUDGET_MS = 6;
@@ -19,7 +19,10 @@ const MAX_SLICE_BUDGET_MS = 40;
 const START_SLICE_BUDGET_MS = 7;
 const PRESENT_HANDOFF_BOUND_MS = 100;
 const SLOW_HANDOFF_MS = 48;
-const WORLD_LOAD_SLICE_MS = 8;
+// World loads run behind the native 24 fps film. Leave a display beat
+// for the compositor, progress words and any indivisible last upload.
+const WORLD_LOAD_SLICE_MS = 1000 / 24 - 1000 / 60;
+let worldHandoff = null;
 
 const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
   ? performance.now()
@@ -41,7 +44,7 @@ export function bootShellPacingActive() {
   if (!overlayVisible) return titleCinematicVisible(doc);
   // The loading presenter reuses this overlay for world loads (dataset.loadingStage set to a
   // non-boot stage). Compositor pacing exists to hand frames to the boot film and the title
-  // cinematic; a world-loading card has no video to protect.
+  // cinematic. The world load has its own movie-rate budget below.
   const stage = overlay.dataset?.loadingStage;
   if (stage && !stage.startsWith('boot-')) return titleCinematicVisible(doc);
   return true;
@@ -116,14 +119,19 @@ export function whenStartupPictureRetired({ timeoutMs = 15000, pollMs = 150, hos
  * the wrapped yield, unchanged. */
 export function pacedBootShellYield(fastYield) {
   if (worldLoadingVeilActive()) {
-    // World-loading veil: no compositor pacing, but never a free-running cook either — an
-    // unthrottled compile-issue flood saturates the GPU process command queue so completely
-    // that the completion polls queue behind it for seconds each and the veil gridlocks
-    // (measured: Swarm launch never handed over flight, 2026-12-07). 8 ms of work per plain
-    // task-queue yield keeps the cook fast while timers, rAF and the needle's paint interleave.
+    // All concurrent cooks spend one slice. Once spent, a second caller
+    // must join the task handoff instead of starting another microtask
+    // burst while the previous caller is still waiting for the film.
+    if (worldHandoff) return worldHandoff;
     if (clockNow() - lastHandoffAt < WORLD_LOAD_SLICE_MS) return Promise.resolve();
-    lastHandoffAt = clockNow();
-    return new Promise((resolve) => { setTimeout(resolve, 0); });
+    worldHandoff = new Promise((resolve) => {
+      setTimeout(() => {
+        lastHandoffAt = clockNow();
+        worldHandoff = null;
+        resolve();
+      }, 0);
+    });
+    return worldHandoff;
   }
   if (!bootShellPacingActive()) {
     sliceBudgetMs = START_SLICE_BUDGET_MS;

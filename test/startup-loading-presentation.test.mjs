@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { getLoadSession } from '../src/core/loadSession.js';
+import { getLoadSession, replaceLoadSession } from '../src/core/loadSession.js';
+import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { render as renderer, runWebGlContextRestoreRebuild, scheduleFirstPlayablePaintRelease } from '../src/render/renderer.js';
+import { captureContextRecoverySubmission, commitContextRecoverySubmission } from '../src/render/contextResourceLifecycle.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -712,6 +715,107 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancel;
+  }
+});
+
+test('Continue reserves hidden frames for loading and fades only after the full reveal submit', async () => {
+  let time = 0, token = 0;
+  const raf = new Map();
+  const host = {
+    requestAnimationFrame(fn) { raf.set(++token, fn); return token; },
+    cancelAnimationFrame(id) { raf.delete(id); },
+    performance: { now: () => time },
+  };
+  const pump = () => {
+    time += 1000 / 60;
+    const pending = [...raf.values()];
+    raf.clear();
+    for (const fn of pending) fn(time);
+  };
+  const bus = createBus();
+  const overlay = fakeElement(), label = fakeElement();
+  overlay.style.display = 'none';
+  const document = { defaultView: host, getElementById: () => overlay,
+    querySelector: key => key === '[data-loading-label]' ? label : null };
+  const state = { mode: 'menu', simTime: 0, tick: 0, accumulator: 0, timeScale: 0,
+    run: { kind: 'adventure' }, settings: { video: {} }, ui: {}, input: { actions: {} },
+    render: { renderer: { info: { render: { frame: 0 } }, getContext: () => ({ isContextLost: () => false }) },
+      worldSubmittedFrames: 0, contextRecovery: { generation: 0, losses: 0 } } };
+  const calls = [];
+  let refuse = true, afterPaint;
+  const render = {
+    state, renderer: state.render.renderer, _contextRecovery: state.render.contextRecovery,
+    _rendererLifecycle: { setTimeout(fn) { afterPaint = fn; } },
+    serviceOpeningMeshes() { calls.push('admission'); },
+    submitOpeningPicture: renderer.submitOpeningPicture,
+    prepareFrame: renderer.prepareFrame,
+    _preparePresentedFrame() { calls.push('prepare'); return true; },
+    drawPreparedFrame() {
+      calls.push('draw');
+      if (refuse) return false;
+      this.renderer.info.render.frame++;
+      const recovery = captureContextRecoverySubmission(this);
+      if (recovery) commitContextRecoverySubmission(this, recovery);
+      else state.render.worldSubmittedFrames++;
+      scheduleFirstPlayablePaintRelease(this);
+      return true;
+    },
+  };
+  const phase = { state, render, bus, vfx: { update() { calls.push('vfx'); } },
+    feel: { frame() { calls.push('feel'); } }, ui: { frame() { calls.push('hud'); } } };
+  const registry = {
+    get(name) { return name === 'render' ? render : null; },
+    renderUpdate(alpha, frameDt, presentationFrame) {
+      return runRenderUpdatePhase({ ...phase, alpha, frameDt, presentationFrame });
+    },
+  };
+  const idle = () => ({ steps: 0, shedBacklog: false, shedSteps: 0 });
+  const loop = startLoop(state, registry, {
+    nowMs: host.performance.now, requestFrame: host.requestAnimationFrame, cancelFrame: host.cancelAnimationFrame,
+    simulationRunner: { advance: idle, prepareWithoutAdvance: idle, interpolationAlpha: () => 1,
+      consumeLatestCompletedTick() { calls.push('consume'); return 0; } },
+  });
+  const presenter = createLoadingPresenter({ document, bus, state });
+  try {
+    bus.emit('game:load', { slot: 'latest' });
+    pump();
+    assert.equal(label.textContent, 'Opening your save');
+    state.mode = 'loading';
+    bus.emit('mode:changed', { previousMode: 'menu', mode: 'loading' });
+    replaceLoadSession(render, state, { kind: 'restore' });
+    pump();
+    assert.equal(runRenderUpdatePhase(phase), false);
+    assert.equal(render.prepareFrame(1, 0), false);
+    assert.deepEqual(calls, ['admission']);
+    state.mode = 'flight';
+    bus.emit('mode:changed', { previousMode: 'loading', mode: 'flight' });
+    pump();
+    assert.equal(overlay.style.display, 'flex');
+    refuse = false;
+    pump();
+    const interrupted = afterPaint;
+    pump();
+    assert.equal(state.render.worldSubmittedFrames, 1, 'the pending paint gets no duplicate submission');
+    await runWebGlContextRestoreRebuild(render, render._contextRecovery, async () => ({}));
+    interrupted();
+    pump();
+    assert.notEqual(afterPaint, interrupted, 'the restored surface can still request its opening paint');
+    afterPaint();
+    calls.length = 0;
+    for (let i = 0; i < PREROLL_SMOOTH_FRAMES; i++) pump();
+    assert.deepEqual(calls, [], 'no ordinary frames while the submitted canvas settles');
+    refuse = true;
+    pump();
+    assert.equal(overlay.classList.contains('hidden'), false, 'a refused reveal retains the cover');
+    calls.length = 0;
+    refuse = false;
+    pump();
+    assert.deepEqual(calls, ['consume', 'prepare', 'vfx', 'draw', 'feel', 'hud']);
+    assert.equal(overlay.classList.contains('hidden'), true);
+    assert.equal(loop.getDiagnostics().frameErrorCount, 0);
+  } finally {
+    presenter.destroy();
+    loop.close();
   }
 });
 

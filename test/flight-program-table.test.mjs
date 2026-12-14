@@ -48,6 +48,33 @@ test('paint and material texture switches use one surface shader and independent
   assert.equal(oldBinding.value[0], 0);
 });
 
+test('shared surface sources retain their layout, normals and per-material uniforms on reuse', () => {
+  const resolve = (options = {}) => {
+    const shader = THREE.ShaderLib.physical;
+    const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms),
+      shaderID: 'physical', map: false, emissiveMap: false, roughnessMap: false,
+      metalnessMap: false, fog: true, useFog: true, opaque: true, ...options };
+    flightProgramFactory.select(p);
+    flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+    return p;
+  };
+  const plain = resolve();
+  const batch = resolve({ batching: true });
+  const skin = resolve({ skinning: true });
+  const bump = resolve({ bumpMap: true });
+  const painted = resolve({ map: true });
+  assert.ok(plain.flightLayout && batch.flightLayout && !skin.flightLayout);
+  assert.match(batch.vertexShader, /uniform bool sfBatchTint/);
+  assert.doesNotMatch(plain.vertexShader, /sfBatchTint/);
+  assert.notEqual(bump.fragmentShader, plain.fragmentShader);
+  assert.equal(painted.vertexShader, plain.vertexShader);
+  assert.equal(painted.fragmentShader, plain.fragmentShader);
+  assert.notEqual(painted.uniforms.sfFlightMaps, plain.uniforms.sfFlightMaps);
+  assert.equal(painted.uniforms.sfFlightMaps.value[0], 1);
+  assert.equal(plain.uniforms.sfFlightMaps.value[0], 0);
+  assert.equal(painted.flightMaterialBlock, plain.flightMaterialBlock);
+});
+
 test('Cryo shimmer returns from screen to HDR without a second effect program or a stale colour transform', () => {
   const root = new THREE.Group();
   let update;

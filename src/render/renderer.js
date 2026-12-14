@@ -639,6 +639,7 @@ import {
   dropLoadSession,
   ensureLoadSession,
   getLoadSession,
+  loadOwnsFrame,
   replaceLoadSession,
   watchOpeningHandles,
 } from '../core/loadSession.js';
@@ -11972,6 +11973,9 @@ export const render = {
       getLoadSession(this).holds.deferMeshStreaming = false;
       releaseOpeningGraphPublication(this);
       getLoadSession(this).picture.prepared = false;
+      // A restore can change origin without a presentation between the
+      // mode edge and this camera census. Rebase before staging its roots.
+      if (this._frameMembrane?.sync) tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
       cam.follow?.(0, undefined, undefined, this._cameraClearanceAt);
       cam.obj?.updateMatrixWorld?.(true);
       const camera = openingSubmissionCamera(cam.obj);
@@ -28185,7 +28189,38 @@ export const render = {
     });
   },
 
+  // The opening cohort stages its own builds. Only the stepped teardown
+  // and retained-mesh reattach previously depended on a presentation tick.
+  serviceOpeningMeshes(frameDt, load) {
+    if (load.holds.deferMeshStreaming || load.picture.prepared) return;
+    if (this._residentReattachIter || this._reconcileIter || this._meshReconcileDirty) {
+      tryPresentedCall(this, 'residency-service', tailResidencyService, undefined, frameDt);
+    }
+  },
+
+  submitOpeningPicture(load) {
+    // A lost context cancels the paint task. Use the renderer's existing
+    // rearm policy if that task never delivered its stamp.
+    if (load.veil.openingSubmitted && this._contextRecovery?.awaitingWorldSubmit == null
+        && !shouldScheduleFirstPlayablePaintRelease(this)) return false;
+    if (load.picture.prepared) {
+      // The seal already posed the camera, entities, instances and shadows.
+      // Rebind the committed pilot without advancing the world or the HUD.
+      this._bindPresentedRows();
+      this._prepareWorldLighting(0, 0, false);
+    } else if (!this._preparePresentedFrame(1, 0, null, 0)) {
+      // A software context may enter flight without a sealed picture.
+      return false;
+    }
+    return this.drawPreparedFrame();
+  },
+
   prepareFrame(alpha, frameDt, presentationFrame = null, cameraFrameDt = frameDt) {
+    if (loadOwnsFrame(this.state)) return false;
+    return this._preparePresentedFrame(alpha, frameDt, presentationFrame, cameraFrameDt);
+  },
+
+  _preparePresentedFrame(alpha, frameDt, presentationFrame, cameraFrameDt) {
     const perf = this.state.perfRuntime;
     const useCpu = perf?.renderWorkEnabled && typeof perf.recordRenderWork === 'function';
     const t0 = useCpu ? performance.now() : 0;

@@ -112,8 +112,12 @@ export function selectFlightProgram(p) {
 // Three's fallback scan counts inactive skin, morph and UV declarations. The
 // flight layouts use at most 5 instance slots, position/normal/tangent/UV/colour,
 // and up to five authored channels. Leave deformed/special layouts on Three.
+function stockVertexLayout(p) {
+  return p.skinning || p.morphTargets || p.instancingMorph || p.vertexUv1s || p.vertexUv2s || p.vertexUv3s;
+}
+
 function flightVertexLayout(p) {
-  if (p.skinning || p.morphTargets || p.instancingMorph || p.vertexUv1s || p.vertexUv2s || p.vertexUv3s) return false;
+  if (stockVertexLayout(p)) return false;
   const declarations = p.vertexShader.match(/\battribute\s+[^;]+;/g) || [];
   return declarations.length <= 5 && declarations.every(s => !/\bmat|,|\[/.test(s));
 }
@@ -362,9 +366,41 @@ function writeMaterialBlock(block, material, u) {
   return true;
 }
 
+// Cache GLSL only. The same source can arrive on a skinned hull, a batch or
+// an ordinary mesh, with independent material switches and live uniforms.
+const vertexExpansions = new Map();
+const fragmentExpansions = new Map();
+
+function variantsFor(cache, source) {
+  let variants = cache.get(source);
+  if (!variants) {
+    // Bound retained hook text across repeated loads and custom materials.
+    if (cache.size >= 256) cache.delete(cache.keys().next().value);
+    cache.set(source, variants = []);
+  }
+  return variants;
+}
+
 function expandSurface(p) {
-  if (flightVertexLayout(p)) {
-    p.flightLayout = true;
+  const block = !!(p.flightSurface || p.surface);
+  const common = (block ? 1 : 0) | (p.flightNormals ? 2 : 0);
+  const vertices = variantsFor(vertexExpansions, p.vertexShader);
+  const vertexKey = common | (stockVertexLayout(p) ? 4 : 0) | (p.batching ? 8 : 0);
+  const vertex = vertices[vertexKey] ??= expandVertex(p, block);
+  p.vertexShader = vertex.source;
+  if (vertex.layout) p.flightLayout = true;
+
+  const physical = p.flightSurface && p.shaderID === 'physical';
+  const geology = p.flightNormals && p.flightSurface && p.vertexShader.includes('vSfGeologyPbr');
+  const fragments = variantsFor(fragmentExpansions, p.fragmentShader);
+  const fragmentKey = common | (physical ? 4 : 0) | (geology ? 8 : 0);
+  p.fragmentShader = fragments[fragmentKey] ??= expandFragment(p, block, physical, geology);
+  if (block) p.flightMaterialBlock = true;
+}
+
+function expandVertex(p, block) {
+  const layout = flightVertexLayout(p);
+  if (layout) {
     p.vertexShader = instanceBranches(p.vertexShader);
     // The hall's original, non-canonical fragment uses vColor only for
     // vertex-coloured panels. Its instanced floor carries a spare tint channel
@@ -388,16 +424,22 @@ function expandSurface(p) {
            transformedTangent *= -1.0;
          #endif
        }`);
+  }
+  return { layout, source: block ? useMaterialBlock(p.vertexShader) : p.vertexShader };
+}
+
+function expandFragment(p, block, physical, geology) {
+  if (p.flightNormals) {
     p.fragmentShader = p.fragmentShader
       .replace('#include <normalmap_pars_fragment>',
         ShaderChunk.normalmap_pars_fragment.replace('! defined ( USE_TANGENT ) && ', ''))
       .replace('#include <normal_fragment_begin>', normalBegin);
-    if (p.flightSurface && p.vertexShader.includes('vSfGeologyPbr')) {
+    if (geology) {
       p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps
         .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);'));
     }
   }
-  if (p.flightSurface && p.shaderID === 'physical') {
+  if (physical) {
     p.fragmentShader = 'uniform vec2 sfMaterialFeatures;\n' + p.fragmentShader
       .replace('#include <roughnessmap_fragment>', `
         vec4 sfOrm = vec4(1.0);
@@ -433,11 +475,7 @@ uniform vec4 sfFlightPass;
     .replace('#include <metalnessmap_fragment>',
       'float metalnessFactor = metalness;\n#ifdef USE_METALNESSMAP\n' +
       'if (sfFlightMaps.w > 0.5) metalnessFactor *= texture2D(metalnessMap, vMetalnessMapUv).b;\n#endif\n');
-  if (p.flightSurface || p.surface) {
-    p.flightMaterialBlock = true;
-    p.vertexShader = useMaterialBlock(p.vertexShader);
-    p.fragmentShader = useMaterialBlock(p.fragmentShader);
-  }
+  return block ? useMaterialBlock(p.fragmentShader) : p.fragmentShader;
 }
 
 function gated(chunk, flag) {
