@@ -225,12 +225,29 @@ function writeShipPresentationAngles(entity, bank, pitch, noteChanged) {
   entity.pitch = pitch;
 }
 
+// The last admitted hit can stay on the player for many frames. Decode it once.
+let lastShoveRaw, lastShove;
+function mirroredShove(raw) {
+  if (typeof raw !== 'string' || raw.length > 1024) return null;
+  if (raw === lastShoveRaw) return lastShove;
+  lastShoveRaw = raw;
+  lastShove = null;
+  const parts = raw.split('|');
+  if (parts.length !== 4 || parts.some(part => !part.trim())) return null;
+  const values = parts.map(Number);
+  if (!values.every(Number.isFinite)) return null;
+  const [tick, deltaX, deltaZ, deltaV] = values;
+  lastShove = { tick, deltaX, deltaZ, deltaV };
+  return lastShove;
+}
+
 // A player keeps control of world-plane heading while real external momentum rolls
 // and pitches the displayed hull. A short damped spring takes signed admitted delta-V;
 // it cannot manufacture a shove from a weapon activation or move a physics body.
 function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,noteChanged){
   if(entity.id!==state.playerId)return false;
-  const receipt=readExternalPhysicsFeedback(entity),tick=Number(state.tick)||0;
+  const receipt=readExternalPhysicsFeedback(entity) ?? mirroredShove(entity.externalShoveReceipt);
+  const tick=Number(state.tick)||0;
   let pose=pres.externalShove;
   const fresh=receipt&&receipt.tick<=tick&&tick-receipt.tick<=2&&receipt.tick!==pose?.receiptTick;
   if(!pose&&!fresh)return false;

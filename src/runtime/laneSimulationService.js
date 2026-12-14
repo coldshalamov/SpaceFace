@@ -12,7 +12,7 @@ import { snapshotSimState } from '../core/simSnapshot.js';
 import { readPlayerVisualRevision } from '../core/playerVisualRevision.js';
 import { createPresentationJournal, createPresentationJournalRecord, PRESENTATION_JOURNAL_KINDS } from '../core/presentationJournal.js';
 import { snapshotNativePhysicsImpact } from '../core/physics.js';
-import { readPhysicsTelemetry } from '../core/physicsAuthority.js';
+import { readExternalPhysicsFeedback, readPhysicsTelemetry } from '../core/physicsAuthority.js';
 import { marketRowsFor, marketHistoryFor, marketRegimeStateFor } from '../economy/marketModel.js';
 import { pinEvidence, unpinEvidence, linkEvidence, unlinkEvidence } from '../systems/shipLedger.js';
 import { machineKindById } from '../data/precursorMachines.js';
@@ -507,6 +507,8 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
     set('mineArmed', false);
   }
   if (krakenFrame !== VITAL_SHADOW_MISSING) set('ironKrakenMotionFrame', krakenFrame);
+  const shove = externalShoveValue(e, state);
+  if (shove !== VITAL_SHADOW_MISSING) set('externalShoveReceipt', shove);
 }
 
 // The table already visits each live body. Keep just the rare presentation
@@ -566,6 +568,12 @@ export function createRenderVitalEvents() {
 // still retained in the emitted row on the first/change path.
 const VITAL_SHADOW_MISSING = Symbol('vital-shadow-missing');
 const VITAL_SHADOW_JSON_NULL = Symbol('vital-shadow-json-null');
+
+function externalShoveValue(e, state) {
+  if (state?.playerId != null ? e.id !== state.playerId : !e.isPlayer) return VITAL_SHADOW_MISSING;
+  const hit = readExternalPhysicsFeedback(e);
+  return hit ? `${hit.tick}|${hit.deltaX}|${hit.deltaZ}|${hit.deltaV}` : null;
+}
 
 // Bounded presentation facts for a canonical pod. Native custody and Rapier handles stay
 // in the worker; a new occupant of the same id cannot inherit this old life's update.
@@ -823,6 +831,8 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       retired.kraken = true;
     }
     if (shadow[i] !== krakenFrame) { shadow[i] = krakenFrame; changed = true; } i++;
+    v = externalShoveValue(e, state);
+    if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
     shadow.length = i;
     return changed;
   }
@@ -936,6 +946,8 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
   }
   if (shadow[i] !== krakenFrame) { shadow[i] = krakenFrame; changed = true; } i++;
   v = isPhysicalMachinery(e) ? machineryEffectivePublic(e, state) : VITAL_SHADOW_MISSING;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = externalShoveValue(e, state);
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   shadow.length = i;
   return changed;
