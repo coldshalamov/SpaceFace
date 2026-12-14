@@ -7,9 +7,10 @@
 // (`bandWeightsForZoom`) so nothing pops when the camera crosses a threshold.
 //
 // Cost shape (the brief's structure): static terrain is baked ONCE per band
-// per spatial tile into an offscreen canvas (cache keyed by band, tile,
-// scale bucket and the model's world revision; a tile is rebaked only when
-// its band's slice of the world changed). Tiles are slippy-map style: their
+// per spatial tile into an offscreen canvas (cache keyed by band, tile and
+// scale bucket; when the model's ground revision moves, a tile re-signs its
+// own slice at its own pixels and is repainted only if that slice changed —
+// moving traffic never touches the ground). Tiles are slippy-map style: their
 // world size follows the camera's pixels-per-WU quantized to a power of two,
 // so a frame always blits a few dozen tiles whatever the zoom — baking at a
 // fixed world tile size would mint thousands of canvases at local zoom.
@@ -65,6 +66,51 @@ export function scatterRockfieldPoints(field, max = ROCKFIELD_SCATTER_MAX) {
   return pts;
 }
 
+/** The ground features one tile at `tileSize` draws: centre inside the tile, or within reach of its disc. */
+function tileSlice(features, tx, tz, tileSize) {
+  const minX = tx * tileSize; const maxX = minX + tileSize;
+  const minZ = tz * tileSize; const maxZ = minZ + tileSize;
+  return features.filter((f) => {
+    const r = Math.min(Math.abs(Number(f.radius) || 0), 8192);
+    return f.x >= minX - r && f.x <= maxX + r && f.z >= minZ - r && f.z <= maxZ + r;
+  });
+}
+
+const idHashes = new Map();
+function hashText(text) {
+  const s = String(text == null ? '' : text);
+  let h = idHashes.get(s);
+  if (h !== undefined) return h;
+  h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h >>>= 0;
+  if (idHashes.size > 8192) idHashes.clear();
+  idHashes.set(s, h);
+  return h;
+}
+const mixHash = (h, v) => Math.imul((h ^ (v | 0)) >>> 0, 16777619) >>> 0;
+
+/**
+ * A tile's slice of the ground, signed at the tile's own pixels: identity, kind, holder, the
+ * current-sector rim, count, and place and size to half a baked pixel. Equal signatures paint the
+ * same tile, so a tile is rebaked only when one of these moved.
+ */
+function sliceSignature(slice, bakeScale) {
+  const q = bakeScale * 2;
+  let h = mixHash(2166136261, slice.length);
+  for (const f of slice) {
+    h = mixHash(h, hashText(f.id));
+    h = mixHash(h, hashText(f.kind));
+    h = mixHash(h, f.factionId ? hashText(f.factionId) : 0);
+    h = mixHash(h, f.current ? 1 : 0);
+    h = mixHash(h, Number(f.count) || 0);
+    h = mixHash(h, Math.round((Number(f.x) || 0) * q));
+    h = mixHash(h, Math.round((Number(f.z) || 0) * q));
+    h = mixHash(h, Math.round((Number(f.radius) || 0) * q));
+  }
+  return h;
+}
+
 function defaultCreateCanvas() {
   try {
     if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
@@ -113,7 +159,7 @@ export class ChartView {
       minZ: Math.min(c1.z, c2.z), maxZ: Math.max(c1.z, c2.z),
     };
 
-    const sectorFeatures = model.featuresForBand('system');
+    const sectorFeatures = model.staticFeaturesForBand('system');
     const sectorById = new Map();
     for (const f of sectorFeatures) if (f.kind === 'sector') sectorById.set(f.sectorId, f);
 
@@ -129,7 +175,7 @@ export class ChartView {
       });
       if (!baked) {
         // No canvas factory (headless): draw the band's static features live.
-        const features = model.featuresForBand(band);
+        const features = model.staticFeaturesForBand(band);
         this._drawStaticFeatures(g, features, band, project, pxPerWU, { factionOn, sectorById, alpha: weight, isSectorCharted });
         stats.tilesDrawn += 1;
       }
@@ -165,19 +211,37 @@ export class ChartView {
     const tx1 = Math.floor(bounds.maxX / tileSize);
     const tz0 = Math.floor(bounds.minZ / tileSize);
     const tz1 = Math.floor(bounds.maxZ / tileSize);
-    const revision = model.worldRevision || 0;
-    const allFeatures = model.featuresForBand(band);
+    // Ground only: the moving marks never reach a baked tile, so traffic never stales one.
+    const revision = model.staticRevision || 0;
+    let groundFeatures = null;
+    let sectorsSignature = 0;
 
     g.save();
     g.globalAlpha = Math.min(1, weight);
     for (let tz = tz0; tz <= tz1; tz += 1) {
       for (let tx = tx0; tx <= tx1; tx += 1) {
-        const key = `${band}:s${scaleExp}:${tx},${tz}:r${revision}:${layerKey}`;
+        const key = `${band}:s${scaleExp}:${tx},${tz}:${layerKey}`;
         let tile = this._tiles.get(key);
-        if (!tile) {
-          tile = this._bakeTile({ band, tx, tz, tileSize, bakeScale, allFeatures, factionOn, sectorById, key, isSectorCharted });
-          if (!tile) { g.restore(); return false; }
-          stats.tilesBaked += 1;
+        // A tile baked at an older ground revision is re-read, not thrown away: its slice of the
+        // ground is signed at the tile's own pixels, and it is repainted (into the same canvas)
+        // only when something it draws moved by half a tile pixel or more. A rock drifting a few
+        // units under a wide view, or a change elsewhere in the sector, leaves it as it is.
+        if (!tile || tile.revision !== revision) {
+          if (!groundFeatures) {
+            groundFeatures = model.staticFeaturesForBand(band);
+            // A lane is painted in both holders' colours from the sector table, so every tile's
+            // signature carries the sectors' holders and rims too.
+            sectorsSignature = sliceSignature([...sectorById.values()], 1);
+          }
+          const slice = tileSlice(groundFeatures, tx, tz, tileSize);
+          const signature = mixHash(sliceSignature(slice, bakeScale), sectorsSignature);
+          if (!tile || tile.signature !== signature) {
+            tile = this._bakeTile({ band, tx, tz, tileSize, bakeScale, features: slice, factionOn, sectorById, key, isSectorCharted, reuse: tile });
+            if (!tile) { g.restore(); return false; }
+            tile.signature = signature;
+            stats.tilesBaked += 1;
+          }
+          tile.revision = revision;
         }
         const centreW = { x: (tx + 0.5) * tileSize, z: (tz + 0.5) * tileSize };
         const sc = project(centreW.x, centreW.z);
@@ -192,9 +256,12 @@ export class ChartView {
     return true;
   }
 
-  _bakeTile({ band, tx, tz, tileSize, bakeScale, allFeatures, factionOn, sectorById, key, isSectorCharted = null }) {
-    let canvas = null;
-    try { canvas = this._createCanvas(); } catch (_) { return null; }
+  _bakeTile({ band, tx, tz, tileSize, bakeScale, features, factionOn, sectorById, key, isSectorCharted = null, reuse = null }) {
+    // A stale tile repaints into its own canvas (a size write clears it and resets its state).
+    let canvas = reuse ? reuse.canvas : null;
+    if (!canvas) {
+      try { canvas = this._createCanvas(); } catch (_) { return null; }
+    }
     if (!canvas) return null;
     canvas.width = TILE_CANVAS_PX;
     canvas.height = TILE_CANVAS_PX;
@@ -224,16 +291,11 @@ export class ChartView {
     ctx.stroke();
     ctx.restore();
 
-    const minX = tx * tileSize; const maxX = minX + tileSize;
-    const minZ = tz * tileSize; const maxZ = minZ + tileSize;
-    const features = allFeatures.filter((f) => {
-      const r = Math.min(Math.abs(Number(f.radius) || 0), 8192);
-      return f.x >= minX - r && f.x <= maxX + r && f.z >= minZ - r && f.z <= maxZ + r;
-    });
     this._drawStaticFeatures(ctx, features, band, project, bakeScale, { factionOn, sectorById, isSectorCharted });
 
     // Cache with a hard cap: oldest tiles go first (Map insertion order).
-    this._tiles.set(key, { canvas, band, tx, tz });
+    if (reuse) this._tiles.delete(key);
+    this._tiles.set(key, { canvas, band, tx, tz, revision: -1, signature: NaN });
     while (this._tiles.size > TILE_CACHE_MAX) {
       const oldest = this._tiles.keys().next().value;
       if (oldest === key) break;

@@ -35,6 +35,9 @@ import {
 
 export const CHART_WORLD_SCHEMA_VERSION = 1;
 
+// The kinds that move between refreshes and are drawn live, never baked into the ground.
+const LIVE_KINDS = new Set(['traffic', 'wreck', 'pickup']);
+
 const DEFAULTS = Object.freeze({
   contactHalfLifeS: 35,
   hostileHalfLifeS: 18,
@@ -57,12 +60,18 @@ export class ChartWorldModel {
     this.featuresById = new Map();
     this.sectorId = null;
     this.worldRevision = 0;
+    // The ground's own counter: it moves only when a tile's terrain (everything but the moving
+    // marks: traffic, wrecks, pickups) changed, so baked ground and the static marks key on it
+    // and a passing ship never rebakes the minimap's ground.
+    this.staticRevision = 0;
     this.lastRefresh = null;
     // featuresForBand answers, per band and sector, for the tile index at `_bandFeaturesRevision`.
     // The flight minimap and the chart read the same band several times a paint; the answer only
     // changes when a tile does, and every tile change bumps worldRevision.
     this._bandFeatures = new Map();
     this._bandFeaturesRevision = -1;
+    this._staticBandFeatures = new Map();
+    this._staticBandFeaturesRevision = -1;
   }
 
   advance(timeS) {
@@ -241,6 +250,8 @@ export class ChartWorldModel {
    *
    * Incremental: tiles whose fingerprint survives unchanged keep their tile
    * object; only changed tiles are replaced and vanished tiles dropped.
+   * `options.liveKinds: false` leaves out the moving marks (traffic, wrecks,
+   * pickups) for a surface that only draws the ground.
    * Returns the refresh stats (also kept on `lastRefresh`).
    */
   refresh(snapshot, options = {}) {
@@ -272,29 +283,52 @@ export class ChartWorldModel {
       }
     }
 
+    // A tile's fingerprint is two halves: the ground (what a baked tile and the static marks
+    // draw: place, size, count, holder and the current-sector rim) and the moving marks (traffic,
+    // wrecks, pickups). Any change moves worldRevision; only a ground change moves staticRevision.
+    // Each feature's fragment is written once, however many bands it sits in.
+    const fragments = new Map();
+    const fragmentOf = (f) => {
+      let s = fragments.get(f);
+      if (s === undefined) {
+        s = `${f.id}@${Math.round(f.x)},${Math.round(f.z)}r${Math.round(f.radius || 0)}c${f.count || 0}`;
+        if (!LIVE_KINDS.has(f.kind)) s += `${f.current ? '*' : ''}f${f.factionId || ''}`;
+        fragments.set(f, s);
+      }
+      return s;
+    };
     let changedTiles = 0;
     let removedTiles = 0;
+    let staticChanged = false;
     for (const [key, tile] of nextTiles) {
       tile.features.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      const fingerprint = tile.features
-        .map((f) => `${f.id}@${Math.round(f.x)},${Math.round(f.z)}r${Math.round(f.radius || 0)}c${f.count || 0}`)
-        .join(';');
+      let ground = '';
+      let live = '';
+      for (const f of tile.features) {
+        if (LIVE_KINDS.has(f.kind)) live += `${fragmentOf(f)};`;
+        else ground += `${fragmentOf(f)};`;
+      }
       const previous = this.tiles.get(key);
-      if (previous && previous.fingerprint === fingerprint) {
+      if (previous && previous.ground === ground && previous.live === live) {
         nextTiles.set(key, previous);
       } else {
         changedTiles++;
+        if ((previous ? previous.ground : '') !== ground) staticChanged = true;
         nextTiles.set(key, Object.freeze({
           band: tile.band,
-          fingerprint,
+          ground,
+          live,
           features: Object.freeze(tile.features),
         }));
       }
     }
-    for (const key of this.tiles.keys()) {
-      if (!nextTiles.has(key)) removedTiles++;
+    for (const [key, tile] of this.tiles) {
+      if (nextTiles.has(key)) continue;
+      removedTiles++;
+      if (tile.ground) staticChanged = true;
     }
     if (changedTiles > 0 || removedTiles > 0) this.worldRevision++;
+    if (staticChanged) this.staticRevision++;
 
     this.tiles = nextTiles;
     this.featuresById = nextById;
@@ -306,6 +340,7 @@ export class ChartWorldModel {
       changedTiles,
       removedTiles,
       worldRevision: this.worldRevision,
+      staticRevision: this.staticRevision,
     });
     return this.lastRefresh;
   }
@@ -345,6 +380,23 @@ export class ChartWorldModel {
     return out;
   }
 
+  /**
+   * The ground at `band`: every feature but the moving marks (traffic, wrecks, pickups), sorted
+   * by id, answered once per staticRevision. What a baked tile and the static marks draw from.
+   */
+  staticFeaturesForBand(band) {
+    const bandId = normalizeChartBand(band);
+    if (this._staticBandFeaturesRevision !== this.staticRevision) {
+      this._staticBandFeatures.clear();
+      this._staticBandFeaturesRevision = this.staticRevision;
+    }
+    const hit = this._staticBandFeatures.get(bandId);
+    if (hit) return hit;
+    const out = Object.freeze(this.featuresForBand(bandId).filter((f) => !LIVE_KINDS.has(f.kind)));
+    this._staticBandFeatures.set(bandId, out);
+    return out;
+  }
+
   featureById(id) {
     return this.featuresById.get(String(id)) || null;
   }
@@ -381,6 +433,7 @@ export class ChartWorldModel {
     this.tiles.clear();
     this.featuresById.clear();
     this.worldRevision++;
+    this.staticRevision++;
     this.lastRefresh = null;
     for (const track of snapshot.tracks || []) this.tracks.set(String(track.id), copyTrack(track));
     for (const beacon of snapshot.marketBeacons || []) this.marketBeacons.set(String(beacon.stationId), { ...beacon, quotes: structuredCloneSafe(beacon.quotes) });
@@ -609,6 +662,9 @@ function buildSnapshotFeatures(snapshot, options) {
     ? entities.find((e) => e && e.id === playerId)
     : null;
   const hostileFn = typeof options.isHostile === 'function' ? options.isHostile : null;
+  // A surface that draws only the ground (the flight minimap: its contacts are its own live layer)
+  // passes liveKinds: false and the model never builds traffic, wreck or pickup features.
+  const liveKinds = options.liveKinds !== false;
 
   // Sector shapes, lanes, faction fronts and hazard zones from the records.
   const laneKeys = new Set();
@@ -712,7 +768,7 @@ function buildSnapshotFeatures(snapshot, options) {
         targetSectorId: isGate ? (data.gateTo || data.targetSectorId || data.linkSectorId || null) : null,
       }));
     } else if (entity.type === 'ship' || entity.type === 'drone') {
-      if (playerId != null && entity.id === playerId) continue;
+      if (!liveKinds || (playerId != null && entity.id === playerId)) continue;
       let hostile = !!(data.hostile);
       if (hostileFn) {
         try { hostile = !!hostileFn(entity, player && player.team, snapshot); } catch (_) { /* keep the flag fallback */ }
@@ -745,7 +801,7 @@ function buildSnapshotFeatures(snapshot, options) {
       });
       rockFeatures.push(rock);
       features.push(rock);
-    } else if (entity.type === 'wreck' || entity.type === 'pickup') {
+    } else if (liveKinds && (entity.type === 'wreck' || entity.type === 'pickup')) {
       features.push(makeFeature({
         id: `${entity.type}:${entity.id}`,
         kind: entity.type,

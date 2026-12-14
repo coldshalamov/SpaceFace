@@ -13,7 +13,7 @@ const STATIC_LAYERS = ['rock-fields', 'stations', 'hazards'];
 export function createChartGroundViewport({ model, view }) {
   let camera = null;
   // The static marks (rock fields, stations, hazards at the local band) read no camera: they are a
-  // function of the model's tile index alone, so they are collected once per tile revision.
+  // function of the model's ground alone, so they are collected once per ground revision.
   let marks = null;
   let marksRevision = NaN;
   return {
@@ -24,7 +24,7 @@ export function createChartGroundViewport({ model, view }) {
       camera = new ChartCamera({ focusGlobal: { x: pos.x || 0, z: pos.z || 0 }, spanWU, minSpanWU: 1 });
       if (state) flightFramings.set(state, { focusGlobal: { ...camera.focusGlobal }, spanWU: camera.spanWU });
       const viewport = { x: 0, y: 0, width, height };
-      const revision = model && Number.isFinite(model.worldRevision) ? model.worldRevision : NaN;
+      const revision = model && Number.isFinite(model.staticRevision) ? model.staticRevision : NaN;
       if (!marks || revision !== marksRevision || !Number.isFinite(revision)) {
         marks = Object.freeze(collectChartMarks(model, 'local', camera, { layerIds: STATIC_LAYERS }));
         marksRevision = revision;
@@ -191,6 +191,7 @@ const HIT_FLASH_MS = 560;
 const CONTACT_ENTER_MS = 220;
 const MAX_ROCK_MARKS = 64;
 const ROOM_FIELD_REFRESH_MS = 1500;
+const MINIMAP_CHART_REFRESH = Object.freeze({ liveKinds: false });
 const CONTACT_NAME_MAX = 22;
 const MAX_RIM_HOSTILES = 6;
 const HOVER_HIT_RADIUS_PX = 14;
@@ -1568,9 +1569,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       roomRebuilds += 1;
     }
 
-    // Refresh the chart's world projection periodically; live contacts remain on the tactical layer.
+    // Refresh the chart's world projection periodically; live contacts remain on the tactical layer,
+    // so the minimap's model holds the ground only (no traffic, wreck or pickup features).
     if (state && (sectorId !== chartSector || nowMs < chartRefreshAt || nowMs - chartRefreshAt >= ROOM_FIELD_REFRESH_MS)) {
-      chartModel.refresh(state);
+      chartModel.refresh(state, MINIMAP_CHART_REFRESH);
       chartSector = sectorId;
       chartRefreshAt = nowMs;
     }
