@@ -1461,6 +1461,17 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   };
   document.addEventListener('pointerdown', clearGamepadFocus, true);
 
+  // The decision deck sits outside #hud (its own stage slot under #ui-root) and gets the same
+  // guard: a deck button left focused by a mouse answer made every flight key, Tab included,
+  // read as a UI command, so the next Tab locked nothing and W did not thrust.
+  function flightDeckControl(t) {
+    const deck = document.getElementById?.('sf-prompt-deck');
+    if (!deck || !t || typeof deck.contains !== 'function' || !deck.contains(t)
+        || typeof t.closest !== 'function') return null;
+    const control = t.closest(flightControlSelector);
+    return control && deck.contains(control) ? control : null;
+  }
+
   // Mouse activation of a flight-HUD widget must not move keyboard focus onto it. Once it does,
   // held W repeats target that widget and the sim input gate reads them as UI commands, so the
   // ship silently falls to zero thrust while the key is still physically down. Keyboard users
@@ -1468,7 +1479,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // unaffected because preventing mouse default only suppresses focus/text selection.
   const preventFlightHudMouseFocus = (ev) => {
     if (state.mode !== 'flight' || screenManager.isOpen() || ev.button !== 0) return;
-    const control = flightHudControl(ev.target);
+    const control = flightHudControl(ev.target) || flightDeckControl(ev.target);
     if (control && !isTextEntryTarget(control)) ev.preventDefault();
   };
   document.addEventListener('mousedown', preventFlightHudMouseFocus, true);

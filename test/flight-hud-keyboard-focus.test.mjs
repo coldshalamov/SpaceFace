@@ -80,6 +80,22 @@ test('mouse activation of a flight HUD control does not claim keyboard focus',()
   } finally {f.close();}
 });
 
+test('a mouse answer on the decision deck does not keep keyboard focus, so the next Tab still reaches flight',()=>{
+  const f=setup();try {
+    const deck={id:'sf-prompt-deck',parentNode:f.doc.body,contains(t){for(let n=t;n;n=n.parentNode) if(n===this)return true;return false;}};
+    const byId=f.doc.getElementById; f.doc.getElementById=(id)=>id==='sf-prompt-deck'?deck:byId(id);
+    const answer={tagName:'BUTTON',parentNode:deck,closest(selector){return selector.startsWith('input, textarea')?null:this;}};
+    const mouse=f.doc.dispatch('mousedown',{button:0,target:answer,prevented:false,preventDefault(){this.prevented=true;}});
+    assert.equal(mouse.prevented,true,'the deck press is focusless; its click still answers');
+    assert.equal(f.doc.activeElement,f.doc.body);
+    const tab=f.key('Tab');
+    assert.equal(tab.prevented,true);assert.equal(tab.stopped,false,'Tab goes on to the flight input as a select edge');
+    f.screens.push('map');
+    const paused=f.doc.dispatch('mousedown',{button:0,target:answer,prevented:false,preventDefault(){this.prevented=true;}});
+    assert.equal(paused.prevented,false,'over an open screen the deck is left alone');
+  } finally {f.close();}
+});
+
 test('holding HUD focus does not trigger layout reads each frame',()=>{
   const f=setup();try {
     f.control(); f.key('F10'); const before={...f.reads};
