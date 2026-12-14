@@ -19,6 +19,7 @@
 import { binding, DEFAULT_BINDINGS } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
+import { frameInsetNdcRect } from './frameInsets.js';
 
 const KEY_CODE_FALLBACKS = {
   w: 'KeyW',
@@ -177,6 +178,9 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
     blocked: modalInputActive() || isTextEntryTarget(e.target) || isUiCommandTarget(e.target)
       || state?.render?.contextRecovery?.simPaused === true,
   };
+  // The HUD measures the covered edges on this lane. Send its open rectangle only on
+  // a hostile pick, so the worker can rank the displayed hulls without reading the DOM.
+  if (!d.blocked && !d.repeat && d.code === 'Tab' && !d.shiftKey) d.selectFrame = frameInsetNdcRect();
   if (!d.blocked && !d.repeat && actionForCode(state, d.code) === 'tether') {
     d.tetherAttachment = captureDisplayedLineIdentity(state);
     if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;

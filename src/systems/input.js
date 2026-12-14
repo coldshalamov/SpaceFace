@@ -84,6 +84,7 @@ import {
 import { createLaneTouchReducer } from './mobile/laneTouchReducer.js';
 import { createMasslineInputGrammar } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
+import { frameInsetNdcRect } from '../core/frameInsets.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
@@ -605,7 +606,7 @@ export function applyFlightKeyEvent(host, event = {}) {
   // Tab and Shift-Tab lock even while a cast is open (the freeze is when you pick the ace); Backspace
   // in a cast is its cancel, handled above.
   if (pressed && (code === 'Tab' || code === 'Backspace')) {
-    pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'));
+    pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'), event.selectFrame);
     return true;
   }
   const action = actionForCode(host.state, code);
@@ -870,6 +871,7 @@ export function domKeyEvent(host, d = {}) {
     pressed: d.pressed === true,
     repeat: d.repeat === true,
     shiftKey: d.shiftKey === true,
+    selectFrame: d.selectFrame,
     blocked: d.blocked === true,
     tetherAttachment: d.tetherAttachment,
     tetherPreview: d.tetherPreview,
@@ -1012,12 +1014,11 @@ function publishTelekinesisEdges(host, state) {
 
 // --- selection edges (Tab, Shift-Tab, Backspace, the leash break) --------------------------------
 // One ordered list per tick, `state.input.selectEdges` = [{ kind: 'tab' | 'shiftTab' | 'break' |
-// 'clear', x, z }] (x, z = the pointer's world point). The targeting system reads it the same tick.
-// Tab picks a hostile, Shift-Tab an object, Backspace and a leash break drop the lock. Nothing here
-// runs while a telekinesis cast is open: its own keys and drags own the pointer then.
+// 'clear', x, z, seen? }] (x, z = the pointer's world point). The targeting system reads it the same tick.
+// Tab picks a hostile, Shift-Tab an object, Backspace and a leash break drop the lock.
 const SELECT_EDGE_CAP = 16;
 
-function pushSelectEdge(host, kind) {
+function pushSelectEdge(host, kind, selectFrame) {
   const pending = host._selPending || (host._selPending = []);
   if (pending.length >= SELECT_EDGE_CAP) return;
   // Before the pointer has ever been projected the cursor is unknown, not the world origin: the
@@ -1026,7 +1027,9 @@ function pushSelectEdge(host, kind) {
   const known = !!(host.helpers?.raycastToPlane && host._ndc)
     || !!(lane && Number.isFinite(lane.x) && Number.isFinite(lane.z));
   const at = known ? telekinesisCursor(host) : null;
-  pending.push({ kind, x: at ? at.x : null, z: at ? at.z : null });
+  const edge = { kind, x: at ? at.x : null, z: at ? at.z : null };
+  if (kind === 'tab' && selectFrame) edge.selectFrame = selectFrame;
+  pending.push(edge);
 }
 
 function publishSelectEdges(host, state) {
@@ -1042,52 +1045,44 @@ function publishSelectEdges(host, state) {
   stampSeenHostiles(host, state, out);
 }
 
-// Tab ranks a hostile the pilot can see before any off the frame (combat/targetSelect.js
-// rankHostilesForTab), so each Tab edge carries what was on the glass: the ids of the lockable
-// hostiles that project inside the frame, less a thin margin a hull only grazes. Both producers
+// Use the displayed pose and viewport. Prefer hulls clear of the HUD, but a hull just
+// inside the frame still counts if the open area is empty. Both producers
 // (the keyboard queue above, the pad cycle in _deviceSelect) are stamped; a pad flick (coneDeg)
 // is a directional pick and needs no picture. No projector (a bare test host) leaves the edge
 // unstamped, and the sim then counts every hostile as seen.
-const SELECT_SEEN_MARGIN = 0.03;
-
 function stampSeenHostiles(host, state, edges) {
   if (!edges || !edges.length) return;
   let seen;
   for (let i = 0; i < edges.length; i++) {
     const edge = edges[i];
     if (!edge || edge.kind !== 'tab' || edge.coneDeg != null || edge.seen !== undefined) continue;
-    if (seen === undefined) seen = seenHostileIds(host, state);
+    if (seen === undefined) seen = seenHostileIds(host, state, edge.selectFrame);
     if (!seen) return;
     edge.seen = seen;
   }
 }
 
-function seenHostileIds(host, state) {
+function seenHostileIds(host, state, frame = frameInsetNdcRect()) {
   const project = host.helpers && host.helpers.worldToScreen;
   const player = state && state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
   if (typeof project !== 'function' || !player || !player.pos) return null;
-  const { width, height } = stickViewport();
   const at = host._seenAt || (host._seenAt = { x: 0, y: 0, z: 0 });
   const shot = host._seenShot || (host._seenShot = {});
-  const ndcEdge = 1 - 2 * SELECT_SEEN_MARGIN;
+  const { width, height } = stickViewport();
   const ids = [];
+  const fringe = [];
   for (const e of state.entities.values()) {
     if (!isSelectableHostile(state, player, e)) continue;
     at.x = e.pos.x; at.y = 0; at.z = e.pos.z;
     const s = project(at, shot);
-    if (!s || s.onScreen !== true) continue;
-    // The lane projector reports ndc; the renderer's reports pixels in the window.
-    if (Number.isFinite(s.ndcX) && Number.isFinite(s.ndcY)) {
-      if (Math.abs(s.ndcX) > ndcEdge || Math.abs(s.ndcY) > ndcEdge) continue;
-    } else if (width > 1 && height > 1 && Number.isFinite(s.x) && Number.isFinite(s.y)) {
-      const mx = width * SELECT_SEEN_MARGIN;
-      const my = height * SELECT_SEEN_MARGIN;
-      if (s.x < mx || s.x > width - mx || s.y < my || s.y > height - my) continue;
-    }
-    ids.push(e.id);
+    if (s?.onScreen !== true) continue;
+    const x = Number.isFinite(s.ndcX) ? s.ndcX : 2 * s.x / width - 1;
+    const y = Number.isFinite(s.ndcY) ? s.ndcY : 1 - 2 * s.y / height;
+    if (x < frame.left || x > frame.right || y < frame.bottom || y > frame.top) fringe.push(e.id);
+    else ids.push(e.id);
   }
-  return ids;
+  return ids.length ? ids : fringe;
 }
 
 /** A blur, pause or screen over an open cast ends it: the sim sees a cancel, nothing fires. */
@@ -1621,6 +1616,14 @@ export const input = {
     };
     const offDeath = bus.on('player:death', () => releaseHullControls('player-death'));
     const offRespawn = bus.on('player:respawn', () => releaseHullControls('player-respawn'));
+    // Every restore (including a quick-load into the same slot) retires the outgoing helm.
+    // Do it as restore starts, never at flight entry: a fresh W during loading must survive.
+    const offRestore = bus.on('save:restoring', () => {
+      releaseHullControls('input-context-changed');
+      this._selPending.length = 0;
+      this._tkPending.length = 0;
+      this._laneCursorProjection = null;
+    });
     const offMode = bus.on('mode:changed', () => { this._combatStickPilotRun = null; });
     // The main-thread pointer leash (src/ui/pointerLeash.js) stretched past its break distance.
     const offBreak = bus.on('ui:selectBreak', () => {
@@ -1666,6 +1669,7 @@ export const input = {
     });
     if (typeof offDeath === 'function') offs.push(offDeath);
     if (typeof offRespawn === 'function') offs.push(offRespawn);
+    if (typeof offRestore === 'function') offs.push(offRestore);
     if (typeof offMode === 'function') offs.push(offMode);
     if (typeof offPause === 'function') offs.push(offPause);
     if (typeof offBreak === 'function') offs.push(offBreak);
