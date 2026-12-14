@@ -1823,9 +1823,10 @@
       }
     ],
     "materialProfileRoles": {
-      "geology": 9,
       "glass": 2,
-      "hull": 3
+      "hull": 3,
+      "mechanical": 6,
+      "rubber": 3
     },
     "materialProfiles": [
       {
@@ -1836,7 +1837,7 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1846,12 +1847,12 @@
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1861,7 +1862,7 @@
       {
         "allowTextures": true,
         "planIndex": 10,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1871,17 +1872,17 @@
       {
         "allowTextures": true,
         "planIndex": 12,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 13,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 15,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1891,12 +1892,12 @@
       {
         "allowTextures": true,
         "planIndex": 17,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 18,
-        "role": "geology"
+        "role": "mechanical"
       }
     ],
     "nodeCount": 22,
@@ -2284,7 +2285,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb"
   },
-  "runtimeHash": "386563ee8f793a79679baba2fa8611a28b1326402d3ab19cd6d0e05e818954ed",
+  "runtimeHash": "4ee64193c786ea3e87ea22adf94aaf279c71fafce0fb4ee29d56a0b18a4ef369",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

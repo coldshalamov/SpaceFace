@@ -970,38 +970,39 @@
       }
     ],
     "materialProfileRoles": {
-      "geology": 6
+      "mechanical": 3,
+      "rubber": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 10,
-        "role": "geology"
+        "role": "rubber"
       }
     ],
     "nodeCount": 13,
@@ -1173,7 +1174,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
   },
-  "runtimeHash": "8225a6314d6cae8b05595e8b9ba413974631c47853f94d447cc486f27083e902",
+  "runtimeHash": "371316b3d1db39794ee565e841d9aa6beda58a19adc11200f2df28c822b3ee55",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

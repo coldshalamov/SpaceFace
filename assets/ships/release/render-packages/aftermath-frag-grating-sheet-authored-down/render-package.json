@@ -1104,53 +1104,54 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "geology": 9
+      "mechanical": 6,
+      "rubber": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 11,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 12,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 13,
-        "role": "geology"
+        "role": "mechanical"
       }
     ],
     "nodeCount": 15,
@@ -1403,7 +1404,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet_authored_down.glb"
   },
-  "runtimeHash": "ab020f8b2d88d000f6350ceffb3bb4a8178f1a50cf5177464e4a57c55089a56f",
+  "runtimeHash": "9f788dae486d798774da74e0e6d548684dd6a23a284369915bbc413763fd4d1b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

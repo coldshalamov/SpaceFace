@@ -8060,9 +8060,8 @@
       "accent": 3,
       "ceramic": 4,
       "drive": 3,
-      "geology": 1,
       "glass": 3,
-      "hull": 6,
+      "hull": 7,
       "mechanical": 20,
       "signal": 17,
       "warning": 9
@@ -8071,7 +8070,7 @@
       {
         "allowTextures": false,
         "planIndex": 2,
-        "role": "geology"
+        "role": "hull"
       },
       {
         "allowTextures": true,
@@ -10245,7 +10244,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ore_barge.glb"
   },
-  "runtimeHash": "a6ca5cdeb345e3b7d310013b27add2168759769a0efc9ac8a68b75379ca71ce4",
+  "runtimeHash": "c98e8b928c981be80b25980387ea0c00c05363a4f0ff1fd5790d7a6401894f8a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1379,14 +1379,15 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "geology": 9,
-      "hull": 3
+      "hull": 3,
+      "mechanical": 6,
+      "rubber": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1396,17 +1397,17 @@
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1416,17 +1417,17 @@
       {
         "allowTextures": true,
         "planIndex": 10,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 11,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 13,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1436,12 +1437,12 @@
       {
         "allowTextures": true,
         "planIndex": 15,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 16,
-        "role": "geology"
+        "role": "mechanical"
       }
     ],
     "nodeCount": 18,
@@ -1775,7 +1776,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel_authored_down.glb"
   },
-  "runtimeHash": "80a8b1ebbf678f73982fa92c77d8b92c05e15f905f15f2c23c4ef22b976005ce",
+  "runtimeHash": "59c455490c4e372b5de534c770dc2334810b75126b46449c7cd12cb5cf78d7d5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

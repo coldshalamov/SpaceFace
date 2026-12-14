@@ -709,38 +709,38 @@
       }
     ],
     "materialProfileRoles": {
-      "geology": 6
+      "hull": 6
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "geology"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "geology"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "geology"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "geology"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "geology"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 10,
-        "role": "geology"
+        "role": "hull"
       }
     ],
     "nodeCount": 11,
@@ -912,7 +912,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_massline_core.glb"
   },
-  "runtimeHash": "deb0e01dcac189681c8552c94c9d6bcc5af21711bc7866727c70f7823e5fe2c8",
+  "runtimeHash": "49402468e35fa669d59daddd24f7a487648496f66a62cebb2005cacacc5e98f6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

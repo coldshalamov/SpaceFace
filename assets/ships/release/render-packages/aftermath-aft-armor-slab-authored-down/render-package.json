@@ -841,8 +841,8 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "geology": 3,
-      "hull": 3
+      "hull": 3,
+      "rubber": 3
     },
     "materialProfiles": [
       {
@@ -853,7 +853,7 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
@@ -863,7 +863,7 @@
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
@@ -873,7 +873,7 @@
       {
         "allowTextures": true,
         "planIndex": 10,
-        "role": "geology"
+        "role": "rubber"
       }
     ],
     "nodeCount": 12,
@@ -1045,7 +1045,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb"
   },
-  "runtimeHash": "94674680dd553e558199456c8431fe98350c315fd293429d3392e34e449840ad",
+  "runtimeHash": "a417f87cc70271ec7795e285331591a038cdcc59ade7b0a0dcb0604aebb1b492",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

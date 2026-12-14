@@ -572,23 +572,23 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "geology": 3
+      "rubber": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "geology"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "geology"
+        "role": "rubber"
       }
     ],
     "nodeCount": 9,
@@ -679,7 +679,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
   },
-  "runtimeHash": "0310a5efd9bf07887b87b39f237bdab6f51544fd0dba36c3b82dbabf250f1830",
+  "runtimeHash": "a48eb4e7d980c6bfb927f20f71a48e2c8992aef490d5859942cb9956769604b1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
