@@ -23,8 +23,8 @@
 // - Entity: one dynamic `payload` (collides, mass ≥ 20, hull, ownership stamp).
 // - Save: flags.persistent so save/Continue round-trips the body (type `payload` is NOT a
 //   world-record durable candidate — entityHasDurableMarkers excludes it).
-// - Cap: MAX_CIVILIAN_MANIFEST_PAYLOADS live bodies. Excess disposes the oldest
-//   (lowest entity id) — same bounded-eviction idea as aftermath wreck markers. Sector transition
+// - Cap: MAX_CIVILIAN_MANIFEST_PAYLOADS live bodies. Evict the oldest by spawn tick,
+//   keeping mission and custody bodies until no loose cargo remains. Sector transition
 //   despawns un-anchored transient payloads via handlePayloadSectorTransition; these bodies set
 //   transientSector:false so a claimed/persistent body survives sector change while the cap still
 //   bounds total residency.
@@ -559,6 +559,7 @@ export function spawnJettisonedCargoPod(state, spec = {}, helpers = null) {
   if (entity) {
     entity.data = entity.data || {};
     applyJettisonedCargoData(entity.data, cargoStamp);
+    entity.data.spawnedAtTick = state.tick;
     entity.flags = Object.assign({}, entity.flags, { persistent: true });
     if (entity.data.despawnAt != null) delete entity.data.despawnAt;
   }
@@ -567,6 +568,7 @@ export function spawnJettisonedCargoPod(state, spec = {}, helpers = null) {
     state,
     helpers,
     MAX_JETTISONED_CARGO_PODS,
+    entity,
   );
   return entity || null;
 }
@@ -631,64 +633,60 @@ function enforceCapRemoval(state, helpersOrRemove, victims, reason) {
   return removed;
 }
 
-/**
- * Bound live civilian-manifest payloads. Disposes oldest (lowest id) first — mirrors the
- * aftermath-wreck MAX_PER_SECTOR bounded eviction pattern without inventing a new ledger.
- * `removeEntity` accepts the helpers object (batched index lane) or a bare removal fn.
- */
+function hasMissionOrCustodyIdentity({ flags, data }) {
+  return !!(flags?.missionPinned || data.missionId || data.missionTag || data.missionPinned || data.wreckMissionId
+    || data.claimId || data.claimedBy || data.custodyOwner || data.freightCustodyPod || data.freightCustody
+    || data.caughtByNet || data.contractClaimSiteOf || data.salvorClaimedBy || data.recoveryEncounterId
+    || data.berthConsign || data.physicalCustodyOnly || data.playerOwned);
+}
+
+function cargoCapPriority(entity) {
+  // The hold attaches mission ids per sealed lot after jettison. Ordinary cargo gets an empty array.
+  return hasMissionOrCustodyIdentity(entity) || entity.data.contractSeals?.length ? 1 : 0;
+}
+
+// Both caps accept either the batched removal helpers or a bare removal function.
+function enforceCargoCap(state, removeEntity, max, matches, reason, spawned) {
+  if (!state || !Number.isFinite(max) || max < 0) return 0;
+  const found = [];
+  const list = payloadScanList(state);
+  if (Array.isArray(list)) {
+    for (let i = 0; i < list.length; i++) {
+      if (matches(list[i])) found.push(list[i]);
+    }
+  } else if (state.entities && typeof state.entities.values === 'function') {
+    for (const entity of state.entities.values()) {
+      if (matches(entity)) found.push(entity);
+    }
+  }
+  if (found.length <= max) return 0;
+  // Unstamped saves sort before tick zero. Among same-tick peers, evict
+  // existing bodies by id before considering the drop that triggered the cap.
+  found.sort((a, b) => cargoCapPriority(a) - cargoCapPriority(b)
+    || (a.data.spawnedAtTick ?? -1) - (b.data.spawnedAtTick ?? -1)
+    || (a === spawned) - (b === spawned)
+    || a.id - b.id);
+  return enforceCapRemoval(state, removeEntity, found.slice(0, Math.ceil(found.length - max)), reason);
+}
+
+/** Evict loose civilian manifests first, oldest by spawn tick, then pinned manifests by age. */
 export function enforceCivilianManifestPayloadCap(
   state,
   removeEntity,
   max = MAX_CIVILIAN_MANIFEST_PAYLOADS,
+  spawned = null,
 ) {
-  if (!state || !Number.isFinite(max) || max < 0) return 0;
-  const found = [];
-  const list = payloadScanList(state);
-  if (Array.isArray(list)) {
-    for (let i = 0; i < list.length; i++) {
-      if (isCivilianManifestPayload(list[i])) found.push(list[i]);
-    }
-  } else if (state.entities && typeof state.entities.values === 'function') {
-    for (const entity of state.entities.values()) {
-      if (isCivilianManifestPayload(entity)) found.push(entity);
-    }
-  }
-  if (found.length <= max) return 0;
-  found.sort((a, b) => (a.id | 0) - (b.id | 0));
-  const drop = found.length - max;
-  const victims = [];
-  for (let i = 0; i < drop; i++) if (found[i]) victims.push(found[i]);
-  return enforceCapRemoval(state, removeEntity, victims, 'manifest_payload_cap');
+  return enforceCargoCap(state, removeEntity, max, isCivilianManifestPayload, 'manifest_payload_cap', spawned);
 }
 
-/**
- * Bound live jettisoned-cargo pods. Disposes oldest (lowest id) first — same eviction as
- * civilian-manifest payloads. Unowned scraps are not given a TTL here; the cap is the bound.
- * `removeEntity` accepts the helpers object (batched index lane) or a bare removal fn.
- */
+/** Evict loose jettisoned pods first, oldest by spawn tick. The cap is their only lifetime bound. */
 export function enforceJettisonedCargoPodCap(
   state,
   removeEntity,
   max = MAX_JETTISONED_CARGO_PODS,
+  spawned = null,
 ) {
-  if (!state || !Number.isFinite(max) || max < 0) return 0;
-  const found = [];
-  const list = payloadScanList(state);
-  if (Array.isArray(list)) {
-    for (let i = 0; i < list.length; i++) {
-      if (isJettisonedCargoPod(list[i])) found.push(list[i]);
-    }
-  } else if (state.entities && typeof state.entities.values === 'function') {
-    for (const entity of state.entities.values()) {
-      if (isJettisonedCargoPod(entity)) found.push(entity);
-    }
-  }
-  if (found.length <= max) return 0;
-  found.sort((a, b) => (a.id | 0) - (b.id | 0));
-  const drop = found.length - max;
-  const victims = [];
-  for (let i = 0; i < drop; i++) if (found[i]) victims.push(found[i]);
-  return enforceCapRemoval(state, removeEntity, victims, 'jettisoned_cargo_pod_cap');
+  return enforceCargoCap(state, removeEntity, max, isJettisonedCargoPod, 'jettisoned_cargo_pod_cap', spawned);
 }
 
 export const lootShards = {
@@ -734,18 +732,15 @@ export const lootShards = {
       || data.understoryConsumed === true || Object.isFrozen(data)) return null;
     // Persistence alone is ordinary for this producer. Every other custody/mission/site
     // identity remains protected; a jettison stamp is never an ownership override.
-    if (flags.missionPinned || flags.durable || flags.invuln || flags.protected
-      || data.missionId || data.missionTag || data.missionPinned || data.wreckMissionId
+    if (hasMissionOrCustodyIdentity(entity) || flags.durable || flags.invuln || flags.protected
       || data.persistenceOwner || data.runtimeOwner || data.worldRecordId || data.identityKey
       || data.resourceBodyId || data.worldSiteId || data.worldSitePayloadId || data.worldSiteStructural
       || data.worldObjectId || data.siteId || data.activityObjectSlotId || data.durable
-      || data.claimId || data.claimedBy || data.custodyOwner || data.freightCustodyPod || data.freightCustody
-      || data.caughtByNet || data.contractClaimSiteOf || data.salvorClaimedBy || data.recoveryEncounterId
       || data.survivorPod || data.storyPropKind || data.authored || data.authoredCharacter
       || data.uniqueWreckId || data.authoredWreckId || data.poiId || data.protected || data.anchored
-      || data.interventionId || data.onboarding || data.worldOneOff || data.oneOffId || data.berthConsign
-      || data.physicalCustodyOnly || data.orchardId || data.alienSiteId || data.fieldId
-      || data.markerId || data.provenance || data.claimable || data.living || data.playerOwned
+      || data.interventionId || data.onboarding || data.worldOneOff || data.oneOffId
+      || data.orchardId || data.alienSiteId || data.fieldId
+      || data.markerId || data.provenance || data.claimable || data.living
       || data.persistent || data.arenaShardOf || data.reefMineId || data.reefMine
       || data.originId || data.destinationId || data.originStationId || data.destStationId
       || (data.cargoIdentity?.ownerId != null && String(data.cargoIdentity.ownerId) !== String(playerOwnerId))
@@ -1425,6 +1420,7 @@ export const lootShards = {
       transientSector: false,
     }, this.helpers);
     stampManifestCarrier(entity, victim);
+    entity.data.spawnedAtTick = this.state.tick;
     // Save/Continue: payloads are not world-record candidates; persist via entity flags.
     entity.flags = Object.assign({}, entity.flags, { persistent: true });
     // NXI-029 — a volatile haul keeps its hazard identity on the spilled body: the lamp and slam
@@ -1436,6 +1432,7 @@ export const lootShards = {
       this.state,
       this.helpers,
       MAX_CIVILIAN_MANIFEST_PAYLOADS,
+      entity,
     );
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('loot:manifestPayload', {
