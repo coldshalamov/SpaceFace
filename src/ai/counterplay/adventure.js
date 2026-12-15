@@ -4,6 +4,13 @@ import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { ensureCombatant, createCombatCatalog } from '../../combat/runtime.js';
 import { getCombatKernel } from '../../combat/kernel.js';
 
+import { registerEntityTag, queryTagged } from '../../core/entityQuery.js';
+
+// Every role, including loose rocks and static anchors, carries its case key
+// before spawn. The index maintains membership across retirement and restore.
+export const COUNTERPLAY_CAST = registerEntityTag('counterplayCast',
+  entity => !!entity.data?.counterplayCaseKey && entity.alive !== false);
+
 // Approaching an authored situation is the public activation route. No debug flag.
 export const COUNTERPLAY_ADVENTURE = Object.freeze([
   ['sector_helios_prime', 'cp_rescue_tow', -1700, 800],
@@ -31,7 +38,7 @@ export function placeCounterplayAdventure(ctx) {
     const origin = sectorLocalToGlobalForSector(row, sectorId), key = `${sectorId}:${row.doctrineId}`;
     const journalKey = `counterplay:${key}`;
     if (seen[journalKey] || Math.hypot(player.pos.x - origin.x, player.pos.z - origin.z) > 700) continue;
-    if (state.entityList.some((e) => e?.alive && e.data?.counterplayCaseKey === key)) { seen[journalKey] = { status: 'encountered' }; continue; }
+    if (queryTagged(state, COUNTERPLAY_CAST).some(e => e.data.counterplayCaseKey === key)) { seen[journalKey] = { status: 'encountered' }; continue; }
     const doctrine = counterplayDoctrineById(row.doctrineId), cast = new Map();
     const point = (x, z) => ({ x: origin.x + x, z: origin.z + z });
     const objective = { gate: point(300, 0), feint: point(-50, 260), exit: point(330, 60),

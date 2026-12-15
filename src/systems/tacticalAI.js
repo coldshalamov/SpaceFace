@@ -75,7 +75,8 @@ import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
-import { placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
+import { queryTagged, queryVersion, tagVersionKey } from '../core/entityQuery.js';
+import { COUNTERPLAY_CAST, placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
 
 // Set when this module body runs. The doctrine arena must stay false.
 globalThis.__SF_TACTICAL_AI_EVALUATED__ = true;
@@ -443,6 +444,8 @@ export function createTacticalAISystem({
   const lifecycleUnsubscribes = [];
   const decisionIntervalTicks = runtimeDecisionInterval(runtimeConfig);
   let quietLatch = null;
+  const castKey = tagVersionKey(COUNTERPLAY_CAST);
+  const caseMembers = [];
   let counterplayBindingVersion = -1;
   const cast = new FighterCast();
   const flights = { squads: formationIndex(false), cohorts: formationIndex(true), roster: [] };
@@ -594,6 +597,7 @@ export function createTacticalAISystem({
     restoredDecisionLives.clear();
     quietLatch = null;
     counterplayBindingVersion = -1;
+    caseMembers.length = 0;
     cast.reset();
     resetFlights(flights);
     packCtx.doctrines = null;
@@ -836,9 +840,10 @@ export function createTacticalAISystem({
       updateAdventureSenses(state, ctxRef && ctxRef.bus);
       emitIncomingMassCue(state, ctxRef && ctxRef.bus);
       if (productionPortDefaults) placeCounterplayAdventure(ctxRef);
-      const bindingVersion = entityIndexVersion(state);
-      if (bindingVersion !== counterplayBindingVersion) {
-        rebindCounterplayCast(state, state.entityList);
+      const bindingVersion = queryVersion(state, castKey);
+      if (bindingVersion < 0 || bindingVersion !== counterplayBindingVersion) {
+        queryTagged(state, COUNTERPLAY_CAST, caseMembers);
+        if (caseMembers.length) rebindCounterplayCast(state, caseMembers);
         counterplayBindingVersion = bindingVersion;
       }
       if (phOn) { ph.record('tacticalAI.pre', nowNs() - phT); phT = nowNs(); }
