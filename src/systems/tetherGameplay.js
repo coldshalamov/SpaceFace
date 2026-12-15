@@ -1467,16 +1467,12 @@ export const tetherGameplay = {
     return { entity: target, targetWorld: surfacePointToward(target, player.pos) };
   },
 
-  // The dead hull still occupies its id during the kill emit. Carry the
-  // existing socket through that narrow window, before endpoint cleanup.
+  // Transfer during the kill event while the victim still occupies its ID.
   carryWreckSocket(victim, remainder, seam = null) {
-    const pick = face => seam && seamAtContact(hullClassForMass(victim.mass), face)?.id === seam.data.fractureSeamId
-      ? seam : remainder;
-    return this.carryBreakSockets(victim, pick);
+    return this.carryBreakSockets(victim, face =>
+      seam && seamAtContact(hullClassForMass(victim.mass), face)?.id === seam.data.fractureSeamId ? seam : remainder);
   },
-
-  // Radial breaks have no authored seam IDs. Match the outward bearing
-  // in the old hull's frame so a short lug still follows its own face.
+  // A radial break has no authored seam. Match the outward bearing in the old hull's frame.
   carryRadialSockets(victim, pieces) {
     return this.carryBreakSockets(victim, face => {
       let best = null, score = -Infinity;

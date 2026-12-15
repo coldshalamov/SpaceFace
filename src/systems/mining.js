@@ -2021,8 +2021,7 @@ export const mining = {
     const aftermathPlan = aftermathOwner && typeof aftermathOwner.immediateWreckPlan === 'function'
       ? aftermathOwner.immediateWreckPlan(p)
       : null;
-    // Damage and kill land synchronously. Spend both notes even when the
-    // marker owner already took the kill. A fresh slam wins over overkill.
+    // Spend both notes during the synchronous kill. A fresh slam wins.
     const killTick = this.state.tick;
     const slamNote = consumePendingSlamIfFresh(this.state, p.id, killTick);
     const blow = consumeLethalBlow(this.state, p.id, killTick);
@@ -2030,8 +2029,7 @@ export const mining = {
     const line = heldBreakupBody(this.state, p.id) ? this.registry?.get?.('tetherGameplay') : null;
     const victim = this.state.entities?.get(p.id);
     const rackOwner = victim?.data?.cargoManifest ? this.registry?.get?.('lootShards') : null;
-    // A duplicate kill notification for a marker whose wreck is already live must not mint a second
-    // salvage pool. The durable owner has already checked entity liveness for this exact marker.
+    // Reuse the live marker's wreck on a duplicate notification.
     if (aftermathPlan && aftermathPlan.entityId != null) {
       const wreck = this.state.entities?.get(aftermathPlan.entityId) || null;
       line?.carryWreckSocket?.(victim, wreck);
@@ -2043,8 +2041,7 @@ export const mining = {
       id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
     }, blow }));
 
-    // A refused capital group falls back to one whole wreck. Do not spend
-    // the remaining slots on a second attempt via the generic seam or plates.
+    // A refused capital group leaves one wreck and cannot retry as a seam or plates.
     if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
       const salvagePool = aftermathPlan && aftermathPlan.spec && aftermathPlan.spec.data
         && aftermathPlan.spec.data.salvagePool
@@ -2052,9 +2049,7 @@ export const mining = {
       const fractured = spawnFracturePieces(this, note, {
         carrySocket: !!line,
         markerId: aftermathPlan && aftermathPlan.markerId,
-        // ANI-08: both spawned fragments render as the victim's own hull pieces — the seam
-        // offcut resolves its fragment GLB off this stamp; the remainder also receives
-        // hulkVisual through bindImmediateWreck below.
+        // Both fragments inherit the hull's appearance. Only the spine owns the marker.
         victimVisual: victimVisualFor(victim && victim.data),
         victimRadius: victim && Number.isFinite(victim.radius) ? victim.radius : null,
         salvagePool,
@@ -2096,8 +2091,7 @@ export const mining = {
       mass,
       hull: 1,
       hullMax: 1,
-      // SFQ-B025: author the named mass on the body so normalization keeps it instead of
-      // substituting the generic wreck-density value every tether/impact consumer reads.
+      // Keep normalization from replacing the original mass with wreck density.
       physicsBody: { shape: 'capsule', mass },
       data: {
         parentType: 'ship',
@@ -2118,10 +2112,7 @@ export const mining = {
       aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, wreck);
     }
     rackOwner?.settleBrokenRack?.(p, victim, wreck);
-    // fh2-u-plate-orbit fix (D3): an ordinary player kill also drops grabbable plate(s)
-    // beside the wreck — one for a small hull, two for a heavy — through hull fracture's
-    // own spawner. A slam/overkill split above already shed its seam plate, so this runs
-    // only on the anonymous-wreck path, and only for the pilot's own kills.
+    // Only an ordinary, unroped pilot kill can shed extra plates.
     if (!p.swarmBreak && !note && !line && wreck && this.state && this.state.playerId != null && p.killerId === this.state.playerId) {
       spawnKillPlates(this, {
         victimId: p.id,
@@ -2703,7 +2694,7 @@ export const mining = {
   _fractureAsteroid(ast, def, miner) {
     if (!ast || !ast.data || ast.data.isChunk) return;
     const rng = this.state.rng;
-    const parentRadius = Math.max(1, ast.radius || (ast.data && ast.data.size) || 6);
+    const parentRadius = Math.max(1, ast.radius || ast.data.size || 6);
     const parentHp = Math.max(1, ast.data.oreHPMax || ast.hullMax || ast.hull || 1);
     const parentYield = Math.max(1, ast.data.yieldU || this._defaultYield(def, parentHp));
     // Pick a stable cut for this rock so a contested slot cannot reroll its size.
@@ -2714,9 +2705,7 @@ export const mining = {
     const mass = ast.physicsBody?.mass || ast.mass || 200;
     const parentSeams = Array.isArray(ast.data.seams) ? ast.data.seams : [];
     const seamCount = Math.max(1, parentSeams.length - 1);
-    // Chunk 0 is the CORE CHUNK when the parent was big enough to leave one behind. It carries a
-    // yield the hold cannot swallow, which is the only thing that makes the tether-haul path — and
-    // its already-built prompt, payout and refinery dock handler — reachable at all.
+    // A large first chunk keeps enough ore for a tether haul to the refinery.
     const coreYield = Math.round(parentYield * BULK_CORE_YIELD_FRAC);
     const hasCore = coreYield > BULK_HAUL_MIN_U;
     for (let i = 0; i < count; i++) {
@@ -2738,26 +2727,18 @@ export const mining = {
       const yieldU = isCore ? coreYield : Math.max(1, Math.round(parentYield * ratio / count));
       const chunk = {
         type: 'asteroid',
-        pos: {
-          x: ast.pos.x + Math.cos(ang) * dist,
-          z: ast.pos.z + Math.sin(ang) * dist,
-        },
+        pos: { x: ast.pos.x + Math.cos(ang) * dist, z: ast.pos.z + Math.sin(ang) * dist },
         radius,
-        physicsBody: { radius: asteroidColliderRadius(ast.data && ast.data.typeId, radius) },
+        physicsBody: { radius: asteroidColliderRadius(ast.data.typeId, radius) },
         mass: isCore ? mass * BULK_CORE_MASS_FRAC
           : hasCore ? mass * (1 - BULK_CORE_MASS_FRAC) / (count - 1) : mass / count,
         angVel: (rng() - 0.5) * (isCore ? 0.18 : 0.45),
-        hull: oreHP,
-        hullMax: oreHP,
-        collides: true,
+        hull: oreHP, hullMax: oreHP, collides: true,
         data: {
-          typeId: ast.data.typeId || (def && def.id) || 'ast_common_rock',
-          tier: ast.data.tier,
-          tierCap: ast.data.tierCap,
-          oreHP,
-          oreHPMax: oreHP,
-          yieldU,
-          bulkMassU: yieldU,
+          typeId: ast.data.typeId || def?.id || 'ast_common_rock',
+          tier: ast.data.tier, tierCap: ast.data.tierCap,
+          oreHP, oreHPMax: oreHP,
+          yieldU, bulkMassU: yieldU,
           commodityId: this._dominantOre(def),
           basePrice: commodityBasePrice(this._dominantOre(def)),
           size: radius,
@@ -2786,11 +2767,8 @@ export const mining = {
     if (!chunks) return false;
     for (const chunk of chunks) {
       this.bus.emit('asteroid:chunked', {
-        parentId: ast.id,
-        chunkId: chunk.id,
-        minerId: miner ? miner.id : null,
-        massU: chunk.data.yieldU,
-        bulkCore: chunk.data.bulkCore,
+        parentId: ast.id, chunkId: chunk.id, minerId: miner ? miner.id : null,
+        massU: chunk.data.yieldU, bulkCore: chunk.data.bulkCore,
         commodityId: chunk.data.commodityId,
       });
     }
