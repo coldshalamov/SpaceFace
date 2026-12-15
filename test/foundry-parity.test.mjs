@@ -5,6 +5,7 @@ import { Masks } from '../src/core/entity.js';
 import { createRunState } from '../src/core/runState.js';
 import { physics as physicsSystem, resolveArenaFloorLaw } from '../src/core/physics.js';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
+import { input as inputSystem } from '../src/systems/input.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
@@ -24,9 +25,32 @@ import { COMBAT_DRAW_ATTACHMENT as A } from '../src/runtime/combatDrawPacket.js'
 const rooms = ['helios_core', 'cryo_drift'];
 const dt = 1 / 60;
 
-// One clean firing lane in each arena. Supply normalized input at the keyboard/mouse
+// Feed the same press and release samples the pad and touch deck give input.update.
+// Let the device producer place both the selection box and the release point.
+function deviceThrow(state, player, device, step) {
+  const host = Object.assign(Object.create(inputSystem), { state });
+  const controls = { isConnected: () => true, actions: { telekinesis: { pressed: true } } };
+  const pad = device === 'pad' ? controls : null;
+  const touch = device === 'touch' ? controls : null;
+  const input = state.input;
+  input.aimWorld = { x: player.pos.x + 90, z: player.pos.z };
+  input.telekinesisEdges = [];
+  host._deviceTelekinesis(state, pad, touch, player, input, !!pad, !!touch);
+  step();
+  controls.actions.telekinesis.pressed = false;
+  if (touch) {
+    touch.mobile = { frame: { fireReleased: true } };
+    touch.axes = { rightX: 1, rightY: 0 };
+  }
+  input.telekinesisEdges = [];
+  host._deviceTelekinesis(state, pad, touch, player, input, false, false);
+  const [release] = input.telekinesisEdges;
+  assert.deepEqual(release, { kind: 'left', pressed: false, x: player.pos.x + 120, z: player.pos.z });
+}
+
+// One clean firing lane in each arena. Supply normalized input at the device
 // boundary and leave selection, the guns, flight, contacts and damage on the live schedule.
-async function engage(arenaId, kind, { range = 90, aimRange = range, pierce = false } = {}) {
+async function engage(arenaId, kind, { range = 90, aimRange = range, pierce = false, device } = {}) {
   const runtime = createAuthoritativeRuntime({
     seed: 4242, systems: [autoTargetAssist, telekinesis, collisionConsequences, weapons, physicsSystem, combat, tetherGameplay],
   });
@@ -128,13 +152,16 @@ async function engage(arenaId, kind, { range = 90, aimRange = range, pierce = fa
       for (let i = 0; i < 55; i++) step();
       result.carried = body.pos.y;
     } else if (['throw', 'box', 'plate'].includes(kind)) {
-      // Put the rock near the front of the 160-square box so the 60 WU target stays outside.
-      const half = kind === 'box' ? 80 : 20;
+      if (device) deviceThrow(state, player, device, step);
       const { x, z } = body.pos;
-      input.telekinesisEdges = [{ kind: 'right', pressed: true, x: x + 20 - 2 * half, z: z - half }];
-      if (kind !== 'plate') input.telekinesisEdges.push({ kind: 'right', pressed: false, x: x + 20, z: z + half });
-      input.telekinesisEdges.push({ kind: 'left', pressed: true, x, z },
-        { kind: 'left', pressed: false, x: kind === 'throw' ? 220 : x + aimRange, z });
+      if (!device) {
+        // Put the rock near the front of the 160-square box so the 60 WU target stays outside.
+        const half = kind === 'box' ? 80 : 20;
+        input.telekinesisEdges = [{ kind: 'right', pressed: true, x: x + 20 - 2 * half, z: z - half }];
+        if (kind !== 'plate') input.telekinesisEdges.push({ kind: 'right', pressed: false, x: x + 20, z: z + half });
+        input.telekinesisEdges.push({ kind: 'left', pressed: true, x, z },
+          { kind: 'left', pressed: false, x: kind === 'throw' ? 220 : x + aimRange, z });
+      }
       step();
       input.telekinesisEdges = [];
       result.launch = { speed: body.vel.x, height: body.pos.y };
@@ -231,15 +258,33 @@ for (const kind of ['box', 'plate']) {
       assert.ok(Math.abs(floor.contact.height) < 1, 'the throw reaches the hull at flight height');
       assert.ok(Math.abs(floor.launch.speed / space.launch.speed - 1) < 0.01);
       assert.ok(Math.abs(floor.contact.kick / space.contact.kick - 1) < 0.01);
+      assert.equal(space.damage, 210);
       assert.equal(floor.damage, space.damage);
     });
   }
 }
 
-test('Foundry – a missed throw falls at the cursor range or after two seconds', async () => {
-  const near = await engage(rooms[0], 'box', { range: 900, aimRange: 120 });
-  assert.ok(near.drop.travel >= 120 && near.drop.travel < 120 + 2 * near.launch.speed * dt);
-  assert.ok(near.afterY < -4, 'the rock returns to the deck');
+for (const device of ['pad', 'touch']) {
+  for (const kind of ['throw', 'plate']) {
+    for (const range of [200, 300]) {
+      test(`Swarm parity – ${device} ${kind === 'throw' ? 'r9 rock' : kind} at ${range} WU`, async () => {
+        const floor = await engage(rooms[0], kind, { range, device });
+        const space = await engage(rooms[1], kind, { range, device });
+        assert.equal(space.damage, 210);
+        assert.equal(floor.damage, space.damage);
+        assert.ok(Math.abs(floor.contact.height) < 1);
+      });
+    }
+  }
+}
+
+test('Foundry – a miss carries at least 300 WU, honours longer aim and falls after two seconds', async () => {
+  for (const aimRange of [120, 360]) {
+    const miss = await engage(rooms[0], 'box', { range: 900, aimRange });
+    const carry = Math.max(300, aimRange);
+    assert.ok(miss.drop.travel >= carry && miss.drop.travel < carry + 2 * miss.launch.speed * dt);
+    assert.ok(miss.afterY < -4, 'the rock returns to the deck');
+  }
   const far = await engage(rooms[0], 'box', { range: 900 });
   assert.equal(far.drop.tick, 121);
   assert.ok(far.afterY < -4);

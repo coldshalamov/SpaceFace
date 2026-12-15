@@ -6050,8 +6050,7 @@ function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImp
   return desc;
 }
 
-// A throw's carry: a body let go off a line at throwing speed leaves on an arc that keeps it in
-// the air for this far (the Massline's working throw range) before it lands and skids.
+// The Massline's working throw range sets the rope lob and the minimum level carry.
 const THROW_CARRY_WU = 300;
 const FLOOR_THROW_MAX_S = 2;
 
@@ -6062,8 +6061,9 @@ function launchFloorThrow(rec, law, aim, dt) {
   const p = bodyTranslation(rec.body);
   const v = bodyLinvel(rec.body);
   const origin = rec.entity.pos;
-  const range = aim && Math.hypot(aim.x - origin.x, aim.z - origin.z);
-  rec._floorThrow = { remaining: positive(range, THROW_CARRY_WU), ticks: Math.ceil(FLOOR_THROW_MAX_S / dt) };
+  // A short flick or stick release can point just past the cleared launch position.
+  const range = aim ? Math.hypot(aim.x - origin.x, aim.z - origin.z) : 0;
+  rec._floorThrow = { remaining: Math.max(THROW_CARRY_WU, finite(range)), ticks: Math.ceil(FLOOR_THROW_MAX_S / dt) };
   rec._floorPrevVy = 0;
   setBodyTranslation(rec.body, { x: p.x, y: floorCarryY(rec, law), z: p.z }, true);
   setBodyLinvel(rec.body, { x: v.x, y: 0, z: v.z }, true);
