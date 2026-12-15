@@ -37,21 +37,32 @@ export function isRevertSubject(subject) {
   return /^Revert\b/.test(String(subject));
 }
 
-// Subjects arrive newest first, so the first sighting of a tag decides: a tag whose newest
-// commit is a Revert is not landed (the Revert subtracts the original landing); a later
-// re-landing commit (newer than the Revert) makes it landed again.
-export function landedTagsFromSubjects(subjects, jobs = []) {
+// Subject tags in order with the raw bracket text that produced each one.
+function subjectTagSightings(subjects, jobs = []) {
   // Decide reverts by row even when the original and the revert use different aliases.
   const aliases = new Map();
   for (const job of jobs) {
     for (const alias of job.tagAliases || []) aliases.set(alias, job.id);
   }
-  const decided = new Map();
+  const sightings = [];
   for (const subject of subjects) {
     const revert = isRevertSubject(subject);
-    for (const tag of tagsInSubject(subject, aliases)) {
-      if (!decided.has(tag)) decided.set(tag, !revert);
+    for (const [, raw] of String(subject).matchAll(new RegExp(TAG_SOURCE, 'g'))) {
+      const id = raw.replace(/^(?:fh2|FND):/, '');
+      const tag = aliases.get(raw) ?? (id !== raw ? aliases.get(id) ?? id : null);
+      if (tag) sightings.push({ tag, raw, revert });
     }
+  }
+  return sightings;
+}
+
+// Subjects arrive newest first, so the first sighting of a tag decides: a tag whose newest
+// commit is a Revert is not landed (the Revert subtracts the original landing); a later
+// re-landing commit (newer than the Revert) makes it landed again.
+export function landedTagsFromSubjects(subjects, jobs = []) {
+  const decided = new Map();
+  for (const { tag, revert } of subjectTagSightings(subjects, jobs)) {
+    if (!decided.has(tag)) decided.set(tag, !revert);
   }
   return new Set([...decided].filter(([, landed]) => landed).map(([tag]) => tag));
 }
@@ -198,7 +209,7 @@ function prefetchSymbols(entries, { root, ref, deadline, pathCache, symbolCache 
       if (!line) continue;
       const end = line.indexOf('\0');
       const hits = lines.get(line.slice(0, end));
-      if (!hits) throw Error('Unexpected git grep path: ' + line.slice(0, end));
+      if (!hits) continue;
       hits.push(line.slice(end + 1));
     }
     for (const e of batch) {
@@ -266,6 +277,32 @@ export function evaluateJobDeletes(job, options = {}) {
     if (result.survives) surviving.push(typeof spec === 'string' ? spec.trim() : String(spec));
   }
   return { ok: surviving.length === 0, entries, surviving };
+}
+
+// Find every valid delete entry across jobs whose path or symbol is already absent at ref.
+// Batches the path lookups and symbol greps so linting the open list stays one bounded read.
+export function findAbsentDeletes(jobs, { root = process.cwd(), ref = 'HEAD', deadline } = {}) {
+  const pathCache = new Map();
+  const symbolCache = new Map();
+  const entries = [];
+  for (const job of jobs || []) {
+    if (!Array.isArray(job?.deletes)) continue;
+    for (const spec of job.deletes) {
+      if (deleteSyntaxProblem(spec)) continue;
+      const parsed = parseDelete(spec);
+      if (parsed) entries.push({ job, spec, ...parsed });
+    }
+  }
+  const paths = [...new Set(entries.map((entry) => entry.path))];
+  const checks = batchPathExists(root, ref, paths, { deadline });
+  for (const [path, exists] of checks) pathCache.set(path, exists);
+  prefetchSymbols(entries.filter((entry) => entry.symbol), { root, ref, deadline, pathCache, symbolCache });
+  const absent = [];
+  for (const entry of entries) {
+    const result = deleteSurvives(entry.spec, { root, ref, deadline, pathCache, symbolCache });
+    if (!result.survives) absent.push({ job: entry.job, spec: entry.spec, state: result.state });
+  }
+  return absent;
 }
 
 function readRatchets(root, ref, deadline) {
@@ -540,10 +577,20 @@ export function verifyCandidateDeletes({ root = process.cwd(), commit, base = nu
   const verified = [];
   const verifiedIds = new Set();
   const unmatchedTags = [];
+  const failures = [];
+  // Legacy [fh2:...] / [fh2:x-...] tags without a row stay notes; a landed [FND:<id>] tag must name one.
+  const decidedFnd = new Map();
+  for (const sighting of subjectTagSightings(subjects, jobs)) {
+    if (!decidedFnd.has(sighting.tag)) decidedFnd.set(sighting.tag, sighting);
+  }
+  const fndTags = new Set([...decidedFnd]
+    .filter(([, sighting]) => !sighting.revert && /^FND:/.test(sighting.raw))
+    .map(([tag]) => tag));
   for (const tag of landedTags) {
     const matching = jobs.filter((job) => jobTagLanded(job, new Set([tag])));
     if (!matching.length) {
       unmatchedTags.push(tag);
+      if (fndTags.has(tag)) failures.push(`landed [FND:${tag}] tag names no row in ${JOBS_PATH}`);
       continue;
     }
     for (const job of matching) {
@@ -571,7 +618,6 @@ export function verifyCandidateDeletes({ root = process.cwd(), commit, base = nu
     const hit = todoNamesTaggedJob(todo.text, namesByTag);
     if (hit) todos.push({ kind: 'manifest', ...todo, ...hit });
   }
-  const failures = [];
   for (const job of verified) {
     if (!job.landed) failures.push(`job ${job.id} claimed landed but its deletions survive: ${job.surviving.join(', ')}`);
   }

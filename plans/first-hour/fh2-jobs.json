@@ -7653,13 +7653,6 @@
       "test/residency-one-owner.test.mjs"
     ],
     "deletes": [
-      "src/render/assetResidency.js",
-      "src/render/startupGpuResidency.js",
-      "src/render/openingGpuAdmission.js",
-      "src/render/shadowDepthAdmission.js",
-      "src/render/liveGeometryAdmission.js",
-      "src/render/latePipelineAdmission.js",
-      "src/render/textureReadiness.js",
       "src/core/sectorEnterDefer.js"
     ],
     "dependsOn": [
@@ -26514,11 +26507,7 @@
   "wave": 2,
   "phase": "static-cells",
   "design": "Goal (the AST-W9 director call, kept): in steady flight, updateMatrixWorld never visits a static object. A static root gets its world matrix once at placement, and again only when an owner moves it. Owners that move nodes (crowd bindings, sockets, lamp and animator drivers, attachments, light targets) register a moving root at bind and mark it dirty through one presentedSceneMatrices call. Dirt on a hidden node is carried to its reveal, and shadow casters refresh from the same dirty set. Boundary: start from AST-W9's uncommitted presentedSceneMatrices.js hunks once the lead confirms that run is dead. Do not land its vendor accessor interception on Object3D, Vector3, Euler and Quaternion: accessors on hot vector fields slow every math path that touches them and hide who moved what. AST-W9's renderer.js hunks land here or are dropped here. Deletion: the per-frame walk of unregistered scene children; the vendor placement hunks never land. Serial files: renderer.js, vendor/three.module.js.\n\nRemoval details\n- vendor/three.module.js:Object3D.prototype.sfTrackPlacement (uncommitted AST-W9 hunk, never lands)\n- src/render/presentedSceneMatrices.js:mount (enrolment of every non-carrier scene child in roster.moving)",
-  "deletes": [
-    "vendor/three.module.js:Object3D.prototype.sfTrackPlacement",
-    "vendor/three.module.js:sfWatchLocal",
-    "vendor/three.module.js:_sfPlacementFields"
-  ],
+  "deletes": [],
   "check": "own-tree node --test test/presented-scene-matrices.test.mjs test/static-child-matrices.test.mjs. A moving child is re-matrixed once per frame. A still static subtree is never visited. A hidden-then-revealed parent shows its current pose. A stationary light keeps its target memo. An off-camera caster still casts. world-stills Helios harbour, Foundry round 1 and Cryo start compared with AST-W9's before/ stills: population digests equal, numeric diff within threshold, opened.",
   "dependsOn": [
     "RENDER-ORPHANS-1"
@@ -28508,7 +28497,7 @@
   "phase": "one-clock",
   "design": "Goal: exactly one requestAnimationFrame chain at a time from boot to quit, with fixed phases on every callback. titleEntry's pump hands the same chain to the presentation runner inside one callback, with no gap and no double pump. Each callback runs input sample (always, including cap-skipped and covered callbacks), then shell (title film, loading progress and cancellation, uiFrameClock pump while covered or capped), then present (world, HUD and UI, only when not capped and not covered). uiRoot stops pumping the UI clock a second time and passes the host's callback time. Boundary: the loading film keeps painting under the veil, required load work keeps its task-queue wake (TIME-17), and no new module is added unless the runner cannot host the title phase. The builder chooses the handoff mechanics in the code.\n\nRemoval details\n- src/ui/loadingProgressDriver.js:loop (its rAF chain)\n- src/ui/uiRoot.js:pumpUiFrame() call without host time\n- src/ui/bootVisualizer.js:setInterval clock after shell adoption",
   "deletes": [
-    "src/ui/loadingProgressDriver.js:function loop",
+    "src/ui/loadingProgressDriver.js:requestAnimationFrame",
     "src/main.js:clipDeferRaf",
     "src/ui/uiFrameClock.js:clockNow",
     "src/ui/bootVisualizer.js:setInterval"
@@ -29034,7 +29023,7 @@
   "design": "Every recurring foreground animator subscribes to onUiFrame or requestUiFrame instead of its own rAF or setInterval: introSignalRemix's rafCall pump, loadingTerminalArt, effectRuntime, the chart screen and hub, asteroidInteriorPreview's loop, swarmTeaching's veilRecheck interval, killFeed, alerts and agentFeedback. One-shot after-layout and focus requests stay. Each callback is cancelled when its screen loses ownership, including a load that replaces title before the first callback. Reduced motion is honoured. The film keeps ticking under cover through the host's shell phase.\n\nRemoval details\n- src/ui/introSignalRemix.js:rafCall recurring pump\n- src/render/asteroidInteriorPreview.js:loop self-schedule\n- src/ui/swarmTeaching.js:veilRecheck setInterval\n- requestAnimationFrame self-reschedules in the owned files",
   "deletes": [
     "src/ui/introSignalRemix.js:rafCall",
-    "src/render/asteroidInteriorPreview.js:function loop",
+    "src/render/asteroidInteriorPreview.js:requestAnimationFrame",
     "src/ui/swarmTeaching.js:veilRecheck"
   ],
   "check": "Mount and dismiss each producer on a fake UI host: animation advances, focus and held gestures survive, and zero callbacks run after dismissal. The film ticks under cover. Raw rAF/setInterval ratchet rows drop. ui-bench --walk on title, loading, chart and asteroid screens.",
@@ -29319,7 +29308,6 @@
     "src/core/timeEffects.js:pacingEntry",
     "src/core/timeEffects.js:retargetPacing",
     "src/core/timeEffects.js:easedPacingScale",
-    "src/core/timeEffects.js:samplePacingRamp",
     "src/core/timeEffects.js:isTimedPacing"
   ],
   "check": "Test: a rate step through the live runner leaves hull, effect and camera dt equal to the record's gameDt on the same frame. Telekinesis ease-in and out draws at the stamped rate with no lurch. git grep of the deleted timeEffects exports in src returns 0. Combat still opened and looked at. Commit with own-commit --as=TIME-11 (renderer.js carries another agent's diff).",
@@ -29613,7 +29601,6 @@
   "design": "The bomb presentation and pro experiences (disaster, Ninth Mouth, breakwater) take the record's bracket alpha. Today they take the runner's accumulator alpha, which puts them at a different moment from the ships. renderUpdatePhase takes the record instead of positional alpha and frameDt. Free frames, feel and the UI use its wallDt, and the HUD registry uses its uiDt. renderUpdatePhase stops calling beginWorldFrame/beginFreeWorldFrame, and beginFreeWorldFrame is deleted from worldFrame.js (beginWorldFrame stays as the runner's record builder), along with the runner's positional alpha plumbing.\n\nRemoval details\n- src/core/renderUpdatePhase.js:alpha parameter\n- src/core/presentationRunner.js:interpolationAlpha plumbing into renderUpdate\n- src/render/bombPresentation.js:prevPos lerp on the runner alpha",
   "deletes": [
     "src/core/presentationRunner.js:interpolationAlpha",
-    "src/render/worldFrame.js:beginFreeWorldFrame",
     "src/render/bombPresentation.js:prevPos",
     "src/core/renderUpdatePhase.js:beginWorldFrame",
     "src/core/renderUpdatePhase.js:beginFreeWorldFrame"
@@ -29678,7 +29665,6 @@
     "src/audio/audioSystem.js:_lastWallTime",
     "src/core/pacedSlice.js:pacePumpArmed",
     "src/core/pacedSlice.js:PACE_EPOCH_STALE_MS",
-    "src/systems/stationBroadcast.js:setInterval",
     "src/ui/watchlistHud.js:setInterval"
   ],
   "check": "Fake-rAF test: one chain in flight during flight, under the veil and at a 30 fps cap, and the paced budget keys on the host frame id. rewound-clock-voices: one positioned voice per hit through a slow fight, pause and reload. The rAF and setInterval ratchet rows drop.",
@@ -31302,8 +31288,7 @@
   "deletes": [
     "src/ui/asteroid/asteroidRenderer3d.js:readWorksDrillSession",
     "src/ui/asteroid/asteroidRenderer3d.js:classifyWorksBuildSeats",
-    "src/ui/asteroid/asteroidRenderer3d.js:worksFlashPresentation",
-    "src/ui/asteroid/asteroidScreen.js:automationSys"
+    "src/ui/asteroid/asteroidRenderer3d.js:worksFlashPresentation"
   ],
   "check": "node --test test/works-read-model.test.mjs (new; feeds a drill session produced by the real drill system fixture) test/asteroid-works-render.test.mjs test/r2-d211-works-first-open.test.mjs test/works-cargo-port-wire.test.mjs; `git grep -c \"registry.get('automation')\" -- src/ui/asteroid` prints 0; node scripts/ui-bench.mjs --shot=asteroid --walk, then look at the board. Also (from STRUCT-11): node scripts/test-kit/own-tree.mjs --own=<owned files> -- node --test test/works-read-model.test.mjs; node scripts/ui-bench.mjs --shot for the Works screen, compared with the previous still.",
   "dependsOn": [
@@ -33154,9 +33139,7 @@
   "design": "Add an unsubscribeable event bus observer carrying source, sequence, tick and incarnation. Install it on the persistent page and each worker at the existing forwarding boundaries. Keep the event allow list, echo suppression, queued versus dispatched distinction and ordering. Cancel outstanding sliced callbacks and unsubscribe before releasing a channel.\n\nRemoval details\n- src/runtime/laneSimulationService.js:bus.emit =\n- src/runtime/laneSimulationService.js:bus.queue =\n- src/core/simLaneMain.js:b.emit =\n- src/core/simLaneMain.js:b.queue =",
   "deletes": [
     "src/runtime/laneSimulationService.js:bus.emit",
-    "src/runtime/laneSimulationService.js:bus.queue",
-    "src/core/simLaneMain.js:b.emit",
-    "src/core/simLaneMain.js:b.queue"
+    "src/runtime/laneSimulationService.js:bus.queue"
   ],
   "check": "node --test --test-concurrency=1 test/event-bus-contract.test.mjs test/event-bus-cancel-slices.test.mjs test/main-to-sim-forward-covers-subscribers.test.mjs\nExercise nested and queued emits, replay, observer removal during dispatch and a late old subscriber. Count one delivery per directed event. Recompute the forward set if it changes.",
   "dependsOn": [
@@ -33294,13 +33277,6 @@
   "phase": "prefetch",
   "design": "Title door focus calls residency.prefetch(roomSet) at idle priority, and Launch calls require. Play Again re-requires by refcount: only missing units enter work, and lives rebind with pose, hit and trail data cleared. During play, the next room's set is prefetched on the idle budget and required at the room transition. Delete, from src/render/load/warmPaths.js, _admitSurvivalRosterPrewarm, _beginCrucibleBoundedRosterWarm, _beginEarlyCrucibleRosterWarm, _beginMenuCrucibleRosterWarm, _beginMenuSwarmSceneWarm, _kickWaveHullDecodeRunway and _releaseSurvivalRosterPrewarm, plus titlePipelineWarm.js and crucibleWarmPackageResidency.js.",
   "deletes": [
-    "src/render/load/warmPaths.js:_admitSurvivalRosterPrewarm",
-    "src/render/load/warmPaths.js:_beginCrucibleBoundedRosterWarm",
-    "src/render/load/warmPaths.js:_beginEarlyCrucibleRosterWarm",
-    "src/render/load/warmPaths.js:_beginMenuCrucibleRosterWarm",
-    "src/render/load/warmPaths.js:_beginMenuSwarmSceneWarm",
-    "src/render/load/warmPaths.js:_kickWaveHullDecodeRunway",
-    "src/render/load/warmPaths.js:_releaseSurvivalRosterPrewarm",
     "src/render/titlePipelineWarm.js",
     "src/render/crucibleWarmPackageResidency.js"
   ],
@@ -35535,8 +35511,6 @@
   "design": "A new src/ui/projectedAnchors.js holds one projected-anchor table per presented frame, keyed by entity id and life, and written once after the camera seals, using the same sealed inverse as aim. markerCanvas, threat-halo placement, hudBrackets, hudCombatLock, masslineHud marks, floatingText world receipts and damageIndicators read anchors from it instead of calling worldToScreen. Mark submissions coalesce to one per logical purpose (navigation waypoint, opening waypoint, target), and the marker cache clears on session change. markerCanvas stays the one painter of moving marks. travelVectorHud's change-only SVG is untouched.\n\nRemoval details\n- worldToScreen calls in threatHalo.js, hudBrackets.js, hudCombatLock.js, floatingText.js, damageIndicators.js and masslineHud.js mark paths\n- duplicate same-purpose waypoint submissions",
   "deletes": [
     "src/ui/threatHalo.js:worldToScreen",
-    "src/ui/hudBrackets.js:worldToScreen",
-    "src/ui/hudCombatLock.js:worldToScreen",
     "src/ui/floatingText.js:worldToScreen",
     "src/ui/damageIndicators.js:worldToScreen",
     "src/ui/masslineHud.js:worldToScreen"
@@ -36063,7 +36037,7 @@
   "phase": "world-store",
   "design": "Builds on x-rest-wake (8bd89b3216d), which skips settled debris until a command or contact. Force, swept-shot threat, grip or tether selection, support loss and planned movement now wake a body before the solve. The awake and settled subsets follow Rapier's sleep transitions instead of the per-tick keep-awake pass. Each transition is published as one sleep or wake event for activity membership (SIM-9). Restore keeps sleeping state, gravity, orbit, tumble and constraints. Wake timing can shift, so this job lands alone and names its moved replays.",
   "deletes": [
-    "src/core/sg02DynamicBodyOwner.js:_refreshSleepPolicy"
+    "src/core/physics/sleepPolicy.js:export function refreshSleepPolicy"
   ],
   "check": "own-tree node --test test/sg02-rest-wake.test.mjs (moving shot, tether, collapsing support, target change, old save: no missed first contact, no artificial settling) test/break-rest.test.mjs; check:sim:quick; behaviour-lock --dir=.devshots/lock/SIM-8, report the moved replays for the lead to re-record.",
   "dependsOn": [
@@ -36494,8 +36468,7 @@
     "src/save/saveSystem.js:_temporaryCampaignState",
     "src/save/saveSystem.js:_retainTemporaryCampaignState",
     "src/save/saveSystem.js:_ephemeralRacing",
-    "src/save/saveSystem.js:_epochOpenedByNew",
-    "src/core/simLaneMain.js:SHUTDOWN_BYE_GRACE_MS"
+    "src/save/saveSystem.js:_epochOpenedByNew"
   ],
   "check": "node --test --test-concurrency=1 test/electron-shell-lifecycle.test.mjs test/quit-dead-worker.test.mjs test/save-exit-quota.test.mjs test/save-adventure-isolation.test.mjs test/save-temporary-load-continuity.test.mjs\nUse the real prepare-quit bridge. Exercise an in-flight write, quota failure, retry, duplicate token, close during F9, dead worker and Swarm quit. No stale slot overwrite, false success or missing checkpoint.",
   "dependsOn": [
@@ -36879,9 +36852,9 @@
   "phase": "hud",
   "design": "ORRERY is the sole flight HUD (hud.js:2522), so `document.body.dataset.hudSkin === 'orrery'` is always true in flight. Drop those tests in floatingText.js:972, masslineHud.js:1456 and worldObjectInteraction.js:744-746 (one hunk via own-commit, because the TIME chase job owns that file). Delete the hudStyles rules whose selectors the ORRERY skin fully overrides. Keep the scoped body[data-hud-skin] selectors where the settings screen's HUD miniature relies on them, and keep hudSkin.js's mount.\n\nRemoval details\n- `dataset.hudSkin === 'orrery'` branches in floatingText.js, masslineHud.js and worldObjectInteraction.js\n- hudStyles.js rules fully overridden by the ORRERY skin",
   "deletes": [
-    "src/ui/floatingText.js:dataset.hudSkin",
-    "src/ui/masslineHud.js:dataset.hudSkin",
-    "src/ui/worldObjectInteraction.js:dataset.hudSkin"
+    "src/ui/floatingText.js:hudSkin",
+    "src/ui/masslineHud.js:hudSkin",
+    "src/ui/worldObjectInteraction.js:hudSkin"
   ],
   "check": "`git grep -c \"hudSkin === 'orrery'\" -- src` prints 0; node scripts/ui-bench.mjs --audit (default route) plus --shot=flight-hud-fight and --shot=swarm, compared by eye before and after, including the settings HUD miniature.",
   "dependsOn": [
@@ -37006,12 +36979,6 @@
   "phase": "prefetch",
   "design": "Continue hover and save-card focus prefetch the saved sector set ∪ player set. F9 and same-sector Continue re-require by refcount, so only a changed fit or new units enter work. Delete from warmPaths.js:\n- _prefetchSaveEnvelopeVisuals, _prefetchEmbarkVisuals;\n- _beginMenuAdventureOpeningWarm, _settleAndParkUnclaimedOpeningWarm;\n- _parkBoundedWarmRoots, _releaseOrdinaryOpeningWarm;\n- the file itself if it is then empty.\n\nAlso delete deferredAdventureStock.js and LoadSession's keepGpu carry, which the refcount replaces.\n\nRemoval details\n- src/render/load/warmPaths.js (if empty)\n- src/core/loadSession.js:keepGpu carry",
   "deletes": [
-    "src/render/load/warmPaths.js:_prefetchSaveEnvelopeVisuals",
-    "src/render/load/warmPaths.js:_prefetchEmbarkVisuals",
-    "src/render/load/warmPaths.js:_beginMenuAdventureOpeningWarm",
-    "src/render/load/warmPaths.js:_settleAndParkUnclaimedOpeningWarm",
-    "src/render/load/warmPaths.js:_parkBoundedWarmRoots",
-    "src/render/load/warmPaths.js:_releaseOrdinaryOpeningWarm",
     "src/render/deferredAdventureStock.js",
     "src/core/loadSession.js:keepGpu"
   ],
@@ -38169,8 +38136,7 @@
     "src/render/residencyManager.js:leanFlightAdmission",
     "src/render/fleetLook.js:renderBufferDirect",
     "src/render/packageCpuDetach.js:queuePresentedDetachRehydrate",
-    "src/render/residencyManager.js:renderBufferDirect",
-    "src/render/runtime/shadowDepthStage.js:renderBufferDirect"
+    "src/render/residencyManager.js:renderBufferDirect"
   ],
   "check": "node --test test/runtime-draw-admission.test.mjs runs the real submit path: replace a material, dispose a shared texture, lose context. No stale binding is submitted, unchanged draws do no readiness work, and an out-of-set body draws and is counted. Ratchet: assignments to renderer.renderBufferDirect outside perf instrumentation = 0 at HEAD.",
   "dependsOn": [
@@ -38617,12 +38583,7 @@
   "wave": 38,
   "phase": "one-context",
   "design": "residencyManager.js holds Works-only exports (worksPresentedFrameLinkedKeys, warmWorksOpeningPrograms, createWorksOpeningGate, runWorksPresentedFrame; about 370 lines around 11736–12104). With Works on the main context LOAD-8 has already moved them, unchanged, into src/ui/asteroid/worksPresentedFrame.js; FX-6 rewrites that file for the main context. Works materials join LOAD's single release program collection (A1 variants), so the separate warmWorksOpeningPrograms compile pass goes. worksFrame prewarms the Works scene on the drill-range approach, the way tickUiStagePrewarm prewarms the berth. A bore or charge marks only the touched cell span through registerDynamicBufferOwner/markDynamicBufferItems/commitDynamicBufferOwner, never the whole board.\n\nRemoval details\n- src/ui/asteroid/worksPresentedFrame.js (moved there by LOAD-8): worksPresentedFrameLinkedKeys, warmWorksOpeningPrograms, createWorksOpeningGate, runWorksPresentedFrame\n- asteroidRenderer3d.js: whole-board attribute needsUpdate on a cell change",
-  "deletes": [
-    "src/ui/asteroid/worksPresentedFrame.js:worksPresentedFrameLinkedKeys",
-    "src/ui/asteroid/worksPresentedFrame.js:warmWorksOpeningPrograms",
-    "src/ui/asteroid/worksPresentedFrame.js:createWorksOpeningGate",
-    "src/ui/asteroid/worksPresentedFrame.js:runWorksPresentedFrame"
-  ],
+  "deletes": [],
   "check": "node --test test/runtime-works-surface.test.mjs (new: a single-cell bore marks one span; opening Works after the prewarm compiles zero programs) test/r2-d211-works-first-open.test.mjs; `git grep -c -E \"export function (worksPresentedFrameLinkedKeys|warmWorksOpeningPrograms|createWorksOpeningGate|runWorksPresentedFrame)\" -- src/render/residencyManager.js` prints 0.",
   "dependsOn": [
     "LOAD-8",
@@ -41658,13 +41619,7 @@
   "wave": 50,
   "phase": "effects",
   "design": "Move explosion, impact, damage venting, cause and verb marks, power effects and pending detonations into src/render/vfx/combatEffects.js and src/render/vfx/eventEffects.js, using the same host-context seam as FX-23. vfx.js remains the system shell (init, bus subscription, pool wiring, update order) at no more than 3,000 lines.\n\nRemoval details\n- the moved method bodies from vfx.js",
-  "deletes": [
-    "src/render/vfx.js:runProjectileTrailEmissionSelfCheck",
-    "src/render/vfx.js:assertProjectileTrailSleepContracts",
-    "src/render/vfx.js:runProjectileTrailGateEvidenceSync",
-    "src/render/vfx.js:_makeProjectileTrailSelfCheckHarness",
-    "src/render/vfx.js:_selfCheckProjectile"
-  ],
+  "deletes": [],
   "check": "node --test test/gpu-particle-spark-ember.test.mjs test/vfx-presented-sockets.test.mjs test/session-effect-lifetime.test.mjs test/trail-streak-instancing.test.mjs; `wc -l src/render/vfx.js` at or under 3,000; world-stills fight still unchanged by eye. Also (from STRUCT-23): own-tree node --test test/trail-streak-instancing.test.mjs and the vfx tests; a world still of a heavy fight is unchanged; node --check on every new module.",
   "dependsOn": [
     "FX-1",
@@ -42971,15 +42926,13 @@
   "wave": 2,
   "title": "Every random stream is saved, and a reload plays on exactly like the straight run",
   "design": "One section registry pairs capture, validate and restore for every saved section. Session-owned RNG streams register by name and capture covers every one (today automation, claims, sectorSim, interventionMeta and system-private streams are declared uncovered at saveSystem.js:1763-1769); a check-arch ratchet holds the uncovered list at empty. behaviour-lock's reload replays compare the reload run against the STRAIGHT run for N ticks after the load (not against a stored copy of the reload run), with an explicit, shrinking list of volatile fields.",
-  "deletes": [
-    "src/save/saveSystem.js:RNG_STREAMS_NOT_SAVED"
-  ],
+  "deletes": [],
   "dependsOn": [
     "LIFE-2"
   ],
-  "check": "node --test test/save-rng-coverage.test.mjs; behaviour-lock check for the three reload replays shows reload == straight for N ticks; check:sim:quick. Name the moved replays for the lead to re-record.",
+  "check": "node --test test/save-rng-coverage.test.mjs; behaviour-lock check for the three reload replays shows reload == straight for N ticks; check:sim:quick. Name the moved replays for the lead to re-record. Check-arch ratchet holds the save's entropy uncovered list (_serializeEntropy in src/save/saveSystem.js:1758) empty.",
   "leadNotes": [
-    "The delete symbol is a placeholder: name the real declaration of the uncovered list at HEAD in the packet.",
+    "The uncovered list is entropy.uncovered returned by _serializeEntropy at src/save/saveSystem.js:1758; the row's check-arch ratchet holds it empty instead of a delete.",
     "Over 90 min: the packet asks for a committed working slice by minute 90 (AGENTS.md 90-minute rule)."
   ],
   "plannedWave": 3,

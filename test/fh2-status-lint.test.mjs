@@ -144,6 +144,37 @@ test('a revert subject subtracts the landing until a re-landing', () => {
   assert.equal(jobTagLanded({ id: 'fh2-x' }, relanded), true);
 });
 
+test('lint rejects an open row whose delete entry is already absent at HEAD', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fh2-lint-absent-'));
+  try {
+    mkdirSync(join(dir, 'briefs'));
+    writeFileSync(join(dir, 'briefs', 'clean.md'), briefs['briefs/clean.md']);
+    const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'plans', 'first-hour', 'fh2-status.mjs');
+    const jobsPath = join(dir, 'fh2-jobs.json');
+    const run = (rows) => {
+      writeFileSync(jobsPath, JSON.stringify(rows, null, 2));
+      return spawnSync(process.execPath, [script, '--lint', `--jobs=${jobsPath}`], { encoding: 'utf8', windowsHide: true });
+    };
+    const absentPath = job({ id: 'fh2-open-absent-path', deletes: ['src/this-path-is-absent-at-head.js'] });
+    const bad = run([absentPath]);
+    assert.equal(bad.status, 1, bad.stdout + bad.stderr);
+    assert.match(bad.stdout, /delete-already-absent/);
+    assert.match(bad.stdout, /src\/this-path-is-absent-at-head\.js/);
+
+    const absentSymbol = job({ id: 'fh2-open-absent-symbol', deletes: ['package.json:function noSuchExportedSymbolAtHead'] });
+    const badSymbol = run([absentSymbol]);
+    assert.equal(badSymbol.status, 1, badSymbol.stdout + badSymbol.stderr);
+    assert.match(badSymbol.stdout, /delete-already-absent/);
+
+    const present = job({ id: 'fh2-open-present', deletes: ['package.json:name'] });
+    const ok = run([present]);
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /0 findings/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the CLI lints a fixture jobs file and exits 1, then 0 when clean', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fh2-lint-'));
   try {

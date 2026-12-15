@@ -10,6 +10,7 @@ import {
 } from '../scripts/lib/landingDeletes.mjs';
 import { lintJobs, parallelBatches, readFoundationJobs } from '../plans/first-hour/fh2-status.mjs';
 import { deletesStage } from '../scripts/fleet/gate.mjs';
+import { callersOf } from '../scripts/fleet/fnd-packet.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -271,6 +272,42 @@ test('a job whose ratchet names an absent row fails while any entry in entries s
   assert.equal(landed.verified.length, 1);
   assert.equal(landed.verified[0].id, 'fh2-absent-row-job');
   assert.equal(landed.verified[0].landed, true);
+});
+
+test('the gate fails a landed FND tag that names no row while legacy fh2 tags stay notes', async (t) => {
+  const unknown = tempRepo(t);
+  unknown.write('plans/first-hour/fh2-jobs.json', JSON.stringify({ assignments: [], briefs: [] }, null, 2));
+  const unknownCommit = unknown.commit('Land the phantom [FND:NO-SUCH-404]', ['plans/first-hour/fh2-jobs.json']);
+  await assert.rejects(
+    () => deletesStage({ root: unknown.dir, commit: unknownCommit, base: null, deadline: Date.now() + 30000 }),
+    (error) => /FND:NO-SUCH-404/.test(error.message) && /names no row/.test(error.message),
+  );
+
+  const legacy = tempRepo(t);
+  legacy.write('plans/first-hour/fh2-jobs.json', JSON.stringify({ assignments: [], briefs: [] }, null, 2));
+  const legacyCommit = legacy.commit('Legacy cleanup [fh2:x-orphan-triage]', ['plans/first-hour/fh2-jobs.json']);
+  const result = await deletesStage({ root: legacy.dir, commit: legacyCommit, base: null, deadline: Date.now() + 30000 });
+  assert.ok(result.unmatchedTags.includes('x-orphan-triage'));
+});
+
+test('prefetchSymbols ignores git grep hits whose path is not the exact entry path', (t) => {
+  const f = tempRepo(t);
+  f.write('src/folder/kept.js', 'export const legacy = 1;\n');
+  const commit = f.commit('Keep the folder [FND:DIR-TEST]', ['src/folder/kept.js']);
+  const job = { id: 'DIR-TEST', deletes: ['src/folder:legacy'] };
+  const tags = landedTagsFromSubjects(['Keep the folder [FND:DIR-TEST]'], [job]);
+  let checker;
+  assert.doesNotThrow(() => {
+    checker = createLandingChecker({ root: f.dir, ref: commit, landedTags: tags, jobs: [job] });
+  });
+  const state = checker.status(job);
+  assert.equal(state.entries[0].state, 'absent');
+  assert.equal(state.landed, true);
+});
+
+test('fnd-packet callersOf reports an invalid delete instead of throwing', () => {
+  assert.deepEqual(callersOf('src/a.js:12-30'), { del: 'src/a.js:12-30', files: [], note: 'invalid delete' });
+  assert.deepEqual(callersOf('not a path'), { del: 'not a path', files: [], note: 'invalid delete' });
 });
 
 test('the five backfilled rows read open at HEAD and the open work list is lint-clean', () => {

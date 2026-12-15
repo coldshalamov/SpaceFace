@@ -4,20 +4,18 @@
 // and it carries the plan check's repair notes so the builder fixes a stale premise before building.
 import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
 import { parseDelete } from '../lib/landingDeletes.mjs';
-const dryRun = process.argv.includes('--dry-run');
-const ids = process.argv.slice(2).filter(arg => arg !== '--dry-run');
-const jobs = readFoundationJobs();
-const byId = new Map(jobs.map((j) => [j.id, j]));
-const head = execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim();
 const BACKEND = { 'astra-high': ['astra', '--effort=high'], 'astra-high+subagents': ['astra', '--effort=high'], deepseek: ['deepseek', ''], ember: ['ember11', ''], specialist: ['astra', '--effort=high'] };
 const ROOTS = ['src', 'scripts', 'test', 'tools', 'electron', 'vendor', 'package.json', '.github'];
 const gitGrep = (args) => {
   try { return execFileSync('git', ['grep', '-l', ...args, 'HEAD', '--', ...ROOTS], { maxBuffer: 64 << 20 }).toString().split('\n').filter(Boolean).map((l) => l.replace(/^HEAD:/, '')); } catch { return []; }
 };
-function callersOf(del) {
-  const { path: file, symbol: symRaw } = parseDelete(del);
+export function callersOf(del) {
+  const parsed = parseDelete(del);
+  if (!parsed) return { del, files: [], note: 'invalid delete' };
+  const { path: file, symbol: symRaw } = parsed;
   let exists = true; try { execFileSync('git', ['cat-file', '-e', `HEAD:${file}`], { stdio: 'ignore' }); } catch { exists = false; }
   if (!exists) return { del, files: [], note: 'already absent at HEAD' };
   if (!symRaw) {
@@ -36,32 +34,39 @@ function callersOf(del) {
   const files = gitGrep(['-w', '-F', sym]).filter((f) => f !== file && importers.has(f));
   return { del, files, sym };
 }
-let emberFlip = 0; let dsFlip = 0;
-for (const id of ids) {
-  const j = byId.get(id);
-  if (!j || j.absorbedInto) {
-    console.error(j ? `${id} was absorbed into ${j.absorbedInto}` : 'no job ' + id);
-    process.exitCode = 1;
-    continue;
-  }
-  const pid = `FND-${j.id}`;
-  const deps = (j.dependsOn || []).map((d) => `FND-${d}`);
-  const own = new Set(j.files);
-  const callers = (j.deletes || []).map(callersOf);
-  const extra = [...new Set(callers.flatMap((c) => c.files))].filter((f) => !own.has(f));
-  // A caller list this long means the symbol is too generic to trace: name it in the notes and leave Changes to the owned files.
-  if (extra.length > 60) { console.error(`  ${pid}: ${extra.length} callers — symbol too generic, not added to Changes`); extra.length = 0; }
-  const vision = j.firmness === 'vision';
-  const remaining = (j.builtButOff || []).filter(item => item.remaining)
-    .map(item => `- #${item.number} ${item.title}. ${item.remaining}`);
-  const v = j.verify || {};
-  const repair = v.ok === false ? `## Repairs from the plan check (apply these before building; the plan was checked against HEAD on 12-14)
+
+function main() {
+  const dryRun = process.argv.includes('--dry-run');
+  const ids = process.argv.slice(2).filter(arg => arg !== '--dry-run');
+  const jobs = readFoundationJobs();
+  const byId = new Map(jobs.map((j) => [j.id, j]));
+  const head = execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim();
+  let emberFlip = 0; let dsFlip = 0;
+  for (const id of ids) {
+    const j = byId.get(id);
+    if (!j || j.absorbedInto) {
+      console.error(j ? `${id} was absorbed into ${j.absorbedInto}` : 'no job ' + id);
+      process.exitCode = 1;
+      continue;
+    }
+    const pid = `FND-${j.id}`;
+    const deps = (j.dependsOn || []).map((d) => `FND-${d}`);
+    const own = new Set(j.files);
+    const callers = (j.deletes || []).map(callersOf);
+    const extra = [...new Set(callers.flatMap((c) => c.files))].filter((f) => !own.has(f));
+    // A caller list this long means the symbol is too generic to trace: name it in the notes and leave Changes to the owned files.
+    if (extra.length > 60) { console.error(`  ${pid}: ${extra.length} callers — symbol too generic, not added to Changes`); extra.length = 0; }
+    const vision = j.firmness === 'vision';
+    const remaining = (j.builtButOff || []).filter(item => item.remaining)
+      .map(item => `- #${item.number} ${item.title}. ${item.remaining}`);
+    const v = j.verify || {};
+    const repair = v.ok === false ? `## Repairs from the plan check (apply these before building; the plan was checked against HEAD on 12-14)
 Problems found: ${v.problems}
 ${v.fix ? `Repair: ${v.fix}` : 'Repair: none written; fix the premise against the code and say how in the receipt.'}
 If a premise is now false at HEAD, build the job's goal against the code as it is; never stop at analysis.
 ` : '';
-  const budget = Math.min(120, j.budgetMin || 90);
-  const body = `# ${pid} · BUILD: ${j.title}
+    const budget = Math.min(120, j.budgetMin || 90);
+    const body = `# ${pid} · BUILD: ${j.title}
 
 Budget: ${budget} minutes${budget > 90 ? ' (commit a working slice by minute 90)' : ''}
 Changes: ${[...own, ...extra].join(', ')}; plus the focused tests for them and the owning docs/systems page. own-commit --as=${pid} in any file another agent has dirty.
@@ -87,14 +92,18 @@ ${deps.length ? deps.map((d) => `- ${d}`).join('\n') : '- nothing required'}
 ## Replays
 ${j.movesReplays ? `This job may move simulation replays. Record and check in \`.devshots/lock/${pid}\` through own-tree and name every moved replay and why in the receipt; never copy goldens into design/program/engine/replays (the lead re-records).` : 'This job must not move any behaviour-lock replay or the check:sim:quick hash; a moved hash is a bug in the change.'}
 `;
-  if (dryRun) {
-    process.stdout.write(body);
-    continue;
+    if (dryRun) {
+      process.stdout.write(body);
+      continue;
+    }
+    writeFileSync(`design/program/fleet/packets/${pid}.md`, body);
+    let [be, flag] = BACKEND[j.seat] || BACKEND['astra-high'];
+    if (be === 'ember11') be = emberFlip++ % 2 ? 'ember11b' : 'ember11';
+    if (be === 'deepseek') be = dsFlip++ % 2 ? 'deepseek2' : 'deepseek';
+    console.log(`${pid} ${be} ${Math.min(135, budget + 15)}${flag ? ' ' + flag : ''}`);
+    if (extra.length) console.error(`  ${pid}: +${extra.length} caller files added to Changes`);
   }
-  writeFileSync(`design/program/fleet/packets/${pid}.md`, body);
-  let [be, flag] = BACKEND[j.seat] || BACKEND['astra-high'];
-  if (be === 'ember11') be = emberFlip++ % 2 ? 'ember11b' : 'ember11';
-  if (be === 'deepseek') be = dsFlip++ % 2 ? 'deepseek2' : 'deepseek';
-  console.log(`${pid} ${be} ${Math.min(135, budget + 15)}${flag ? ' ' + flag : ''}`);
-  if (extra.length) console.error(`  ${pid}: +${extra.length} caller files added to Changes`);
 }
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) main();

@@ -20,7 +20,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  createLandingChecker, deleteSyntaxProblem, jobTagLanded, landedTagsFromSubjects,
+  createLandingChecker, deleteSyntaxProblem, findAbsentDeletes, jobTagLanded, landedTagsFromSubjects,
 } from '../../scripts/lib/landingDeletes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -109,8 +109,9 @@ function pathCovered(p, files) {
 //   delete-line-range        a deletes entry names a line or line range instead of a path or path:symbol
 //   delete-prose             a deletes entry is prose instead of a path or path:symbol
 //   delete-invalid           a deletes entry is not a repo path or path:symbol
+//   delete-already-absent    an open job's deletes entry is already absent at HEAD (would prove nothing)
 //   ratchet-invalid          ratchets is not an array of check-arch row ids
-export function lintJobs(jobs, readBrief) {
+export function lintJobs(jobs, readBrief, options = {}) {
   const findings = [];
   const ids = new Set(jobs.map((j) => j.id));
   const byId = new Map(jobs.map((j) => [j.id, j]));
@@ -134,9 +135,13 @@ export function lintJobs(jobs, readBrief) {
       if (!Array.isArray(j.deletes)) {
         push('delete-invalid', j, 'deletes must be an array of path or path:symbol strings');
       } else {
+        const open = options.isOpen ? options.isOpen(j) : false;
         for (const spec of j.deletes) {
           const problem = deleteSyntaxProblem(spec);
           if (problem) push(problem.rule, j, problem.detail);
+          else if (open && options.isDeleteAbsent?.(spec)) {
+            push('delete-already-absent', j, `delete entry is already absent at HEAD: ${spec}`);
+          }
         }
       }
     }
@@ -409,7 +414,12 @@ function main() {
     // Check dependencies against the entire graph even for the open view.
     const active = argv.has('--open') ? new Set(outstanding.map(j => j.id)) : null;
     if (!Array.isArray(plan)) assignmentsFor(plan, landed);
-    const findings = lintJobs(jobs, briefReaderFor(jobsPath)).filter(f => !active || active.has(f.job));
+    const openIds = new Set(outstanding.map(j => j.id));
+    const absent = new Set(findAbsentDeletes(outstanding, { root: REPO, ref: 'HEAD' }).map(entry => entry.spec));
+    const findings = lintJobs(jobs, briefReaderFor(jobsPath), {
+      isOpen: (j) => openIds.has(j.id),
+      isDeleteAbsent: (spec) => absent.has(spec),
+    }).filter(f => !active || active.has(f.job));
     if (argv.has('--json')) {
       console.log(JSON.stringify({ findings }, null, 2));
     } else {
