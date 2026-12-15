@@ -5,8 +5,8 @@
 // Every replay in design/program/engine/replays/manifest.json promises events (`mustHappen`: event ->
 // minimum count), an order for some of them (`mustHappenInOrder`) and, for a reload, what the player
 // holds across it (`custody`). behaviour-lock's per-replay judge fails `check` and refuses to write on
-// `record` when a run falls short. From expected-file schema v2 a reload replay also stores its
-// continuation and `check` compares the reload run to it. These tests feed that judge real behaviour-lock
+// `record` when a run falls short. Reload windows are compared with the uninterrupted child.
+// These tests feed that judge real behaviour-lock
 // result documents, never hand-set counts: the Iron Maw golden that e1d5427edb8 recorded (the fight had
 // lost its encounter phase and its reinforcement call), the same golden from just before that
 // re-record, when it still had both, and the committed reload runs, event ticks and holds that the
@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  continuationOf, custodyGaps, custodySnapshot, describeGaps, describeOrderGaps, diffContinuation, floorGaps,
+  VOLATILE_FIELDS, beginReloadWindow, custodyGaps, custodySnapshot, describeGaps, describeOrderGaps, diffContinuation, floorGaps,
   judgeReplay, orderGaps, selectReplays,
 } from '../scripts/engine/behaviour-lock.mjs';
 
@@ -188,13 +188,35 @@ test('the restart proves its steps in order: death, run over, results, new game,
   assert.match(lost.line, /^FAIL swarm-restart {2}NOT RECORDED, promised events are out of order: {2}out of order: run:waveMaterialized never after tick 401/);
 });
 
-// The committed reload replays, as the children recorded them. A reload run carries every checkpoint from
-// the start; only those after the load are its continuation.
+test('reload exclusions can only shrink from the transient physics allocation handle', () => {
+  assert.deepEqual(VOLATILE_FIELDS.filter(key => key !== 'physicsIslandId'), []);
+});
+
+// Use real save and tick producers for the dense continuation fixture. A
+// copy of that same run is the equality control for the judge's negative cases.
+import { boot } from './fixtures/save-capture-scenarios.mjs';
 const TRAFFIC = goldenOf('adv-sector-traffic');
-const trafficRun = () => runOf(TRAFFIC);
-const trafficReload = () => clone(TRAFFIC.reloadRun);
+const sim = boot(4747);
+const from = sim.state.tick;
+const track = beginReloadWindow(sim, from, 3);
+for (let i = 1; i <= 3; i++) { sim.runTicks(1); track.sample(from + i); }
+sim.dispose();
+const withWindow = doc => {
+  const run = clone(runOf(doc));
+  const offset = doc.spec.reloadAt - from;
+  run.window = clone(track.window);
+  run.window.from += offset;
+  for (const point of run.window.at) { point.tick += offset; point.simTick += offset; }
+  return run;
+};
+const trafficRun = () => withWindow(TRAFFIC);
+const trafficReload = () => {
+  const run = trafficRun();
+  const hold = { cargo: { holder: 'player', items: run.final.cargo } };
+  return { ...run, reloaded: { ok: true, tick: TRAFFIC.spec.reloadAt }, custodyBefore: hold, custodyAfter: hold };
+};
 const afterReload = (run, atTick) => run.checkpoints.filter((c) => c.tick > atTick);
-const trafficSpec = () => clone(TRAFFIC.spec);
+const trafficSpec = () => ({ ...clone(TRAFFIC.spec), reloadTicks: 3 });
 
 test('a reload repeat that continues differently fails check and is not recorded', (t) => {
   const spec = trafficSpec();
@@ -215,95 +237,79 @@ test('a reload repeat that continues differently fails check and is not recorded
   assert.equal(same.ok, true, same.line);
 });
 
-test('the recorded continuation catches a save/load bug that repeats itself exactly', (t) => {
-  const spec = trafficSpec();
-  const dir = scratch(t);
-  const rec = judgeReplay('record', spec, trafficRun(), trafficReload(), trafficReload(), { dir });
-  assert.equal(rec.ok, true, rec.line);
+test('two identical reloads cannot establish their own baseline or hide a different tick', t => {
+  const spec = trafficSpec(), dir = scratch(t);
+  const judge = (mode, run) => judgeReplay(mode, spec, trafficRun(), run, clone(run), { dir });
+  assert.equal(judge('record', trafficReload()).ok, true);
   const file = join(dir, 'adv-sector-traffic.expected.json');
   const doc = readJson(file);
-  assert.equal(doc.schema, 'spaceface.behaviourLock.expected.v2');
-  assert.deepEqual(doc.continuation, continuationOf(TRAFFIC.reloadRun, spec.reloadAt));
-  assert.deepEqual(doc.continuation.at.map((c) => c.tick), [500, 600, 700, 800, 900], 'every checkpoint after the reload@450');
-  assert.deepEqual(doc.continuation.at[0], { tick: 500, state: TRAFFIC.reloadRun.checkpoints[4].state, events: TRAFFIC.reloadRun.checkpoints[4].ev });
-  assert.equal(diffContinuation(doc.continuation, doc.continuation), null);
-
-  const clean = judgeReplay('check', spec, trafficRun(), trafficReload(), trafficReload(), { dir });
-  assert.equal(clean.ok, true, clean.line);
-  assert.equal(clean.warn, null, 'a file that stores its continuation raises no warning');
-  assert.match(clean.line, /continuation recorded, exact/);
-
-  // Deterministic and wrong: both repeats agree with each other and the persistent set still matches,
-  // which is every proof a v1 file had.
-  const bug = trafficReload();
-  afterReload(bug, spec.reloadAt)[0].state = 'ffffffffffffffff';
-  assert.equal(afterReload(bug, spec.reloadAt)[0].ev.digest, afterReload(TRAFFIC.reloadRun, spec.reloadAt)[0].ev.digest);
-  const caught = judgeReplay('check', spec, trafficRun(), bug, clone(bug), { dir });
-  assert.equal(caught.ok, false, caught.line);
-  assert.match(caught.line, /reload@450 continuation moved from the recorded one at tick 500 \(state\)/);
-  assert.deepEqual(diffContinuation(doc.continuation, continuationOf(bug, spec.reloadAt)), { fields: ['state'], tick: 500 });
+  assert.equal(doc.schema, 'spaceface.behaviourLock.expected.v3');
+  assert.equal('reloadRun' in doc || 'continuation' in doc, false);
+  assert.match(judge('check', trafficReload()).line, /reload == straight for 3 ticks/);
+  for (const change of [
+    point => { point.state = 'different'; },
+    point => { point.ev.n++; },
+    point => { point.pop.n++; },
+    point => { point.entropy = 'different'; },
+  ]) {
+    const bug = trafficReload();
+    change(bug.window.at[1]);
+    for (const mode of ['record', 'check']) {
+      const verdict = judge(mode, bug);
+      assert.equal(verdict.ok, false);
+      assert.match(verdict.line, /differs from straight at tick 452/);
+    }
+    assert.deepEqual(readJson(file), doc);
+  }
+  const late = trafficReload();
+  late.window.at.push({ ...late.window.at.at(-1), tick: 600, simTick: 600 });
+  const uninterrupted = clone(late);
+  late.window.at.at(-1).state = 'different';
+  assert.deepEqual(diffContinuation(uninterrupted.window, late.window, 450, 3), { tick: 600, fields: ['state'] });
+  const old = { ...doc, schema: 'spaceface.behaviourLock.expected.v2', continuation: trafficReload().window };
+  writeFileSync(file, JSON.stringify(old));
+  const missing = trafficReload();
+  missing.window.at.pop();
+  assert.match(judge('check', missing).line, /differs from straight at tick 453/);
+  const failed = trafficReload();
+  failed.reloaded.ok = false;
+  assert.equal(judge('record', failed).ok, false);
+  assert.equal(judgeReplay('check', spec, trafficRun(), null, null, { dir }).ok, false);
 });
 
-// The file a lead recorded before the continuation was stored: the committed golden without what a v2
-// record adds. Made from the committed file, so the test means the same after the next re-record.
-const olderFile = (doc) => {
-  const { continuation, ...older } = doc;
-  return { ...older, schema: 'spaceface.behaviourLock.result.v1' };
-};
-
-test('an older file without the stored continuation still checks its old fields and says so', (t) => {
-  const spec = trafficSpec();
-  const dir = scratch(t);
-  const file = join(dir, 'adv-sector-traffic.expected.json');
-  writeFileSync(file, JSON.stringify(olderFile(TRAFFIC)));
-  assert.equal('continuation' in readJson(file), false);
-
-  const old = judgeReplay('check', spec, trafficRun(), trafficReload(), trafficReload(), { dir });
-  assert.equal(old.ok, true, old.line);
-  assert.match(old.warn, /^continuation not recorded: adv-sector-traffic\.expected\.json is an older file; the lead re-records to store it$/);
-  assert.match(old.line, /continuation deterministic \(not recorded\)/);
-
-  // This is the hole the stored continuation closes: under a v1 file the same bug passes, with the warning.
-  const bug = trafficReload();
-  afterReload(bug, spec.reloadAt)[0].state = 'ffffffffffffffff';
-  const v1 = judgeReplay('check', spec, trafficRun(), bug, clone(bug), { dir });
-  assert.equal(v1.ok, true, v1.line);
-  assert.match(v1.warn, /continuation not recorded/);
-});
-
-test('a reload with no checkpoint after it has no continuation to record', (t) => {
-  const doc = goldenOf('adv-econ-mining');
-  const spec = { ...clone(doc.spec), reloadAt: doc.spec.ticks };
-  const fresh = scratch(t);
-  const verdict = judgeReplay('record', spec, runOf(doc), clone(doc.reloadRun), clone(doc.reloadRun), { dir: fresh });
-  assert.equal(verdict.ok, false, verdict.line);
-  assert.match(verdict.line, /^FAIL adv-econ-mining {2}NOT RECORDED, the reload has no continuation to record: {2}the reload at tick 700 has no checkpoint after it to continue from/);
-  assert.equal(existsSync(join(fresh, 'adv-econ-mining.expected.json')), false);
+test('a reload with no valid continuation cannot record', t => {
+  const run = trafficReload();
+  for (const ticks of [0, 4, undefined]) {
+    const spec = { ...trafficSpec(), reloadTicks: ticks };
+    const verdict = judgeReplay('record', spec, trafficRun(), run, run, { dir: scratch(t) });
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.line, /NOT RECORDED/);
+  }
 });
 
 // What the adv-econ-mining child held the instant its save was taken and the instant it was back (reload@350,
 // 2026-12-14): three food bought at the station, two silicate mined, one composite the scenario starts with.
 const HELD = { cargo: { holder: 'player', items: { cmdty_food: 3, cmdty_silicate: 2, cmdty_unclassified_composite: 1 } } };
 const ECON = goldenOf('adv-econ-mining');
-const econReload = () => ({ ...clone(ECON.reloadRun), custodyBefore: clone(HELD), custodyAfter: clone(HELD) });
-const econSpec = () => ({ ...clone(ECON.spec), custody: ['cargo'] });
+const econReload = () => ({  ...withWindow(ECON), reloaded: { ok: true, tick: ECON.spec.reloadAt }, custodyBefore: clone(HELD), custodyAfter: clone(HELD) });
+const econSpec = () => ({ ...clone(ECON.spec), reloadTicks: 3, custody: ['cargo'] });
 
 test('saved custody holds: the hold at the save is the hold after the load, or check fails and nothing is recorded', (t) => {
   const spec = econSpec();
   const dir = scratch(t);
-  assert.equal(judgeReplay('record', spec, runOf(ECON), econReload(), econReload(), { dir }).ok, true);
-  const kept = judgeReplay('check', spec, runOf(ECON), econReload(), econReload(), { dir });
+  assert.equal(judgeReplay('record', spec, withWindow(ECON), econReload(), econReload(), { dir }).ok, true);
+  const kept = judgeReplay('check', spec, withWindow(ECON), econReload(), econReload(), { dir });
   assert.equal(kept.ok, true, kept.line);
   assert.match(kept.line, /custody cargo held/);
 
   const lostIt = { ...econReload(), custodyAfter: {} };
   const lostLine = 'cargo lost: {"holder":"player","items":{"cmdty_food":3,"cmdty_silicate":2,"cmdty_unclassified_composite":1}}';
   assert.deepEqual(custodyGaps(spec, lostIt.custodyBefore, lostIt.custodyAfter), [lostLine]);
-  const lost = judgeReplay('check', spec, runOf(ECON), lostIt, lostIt, { dir });
+  const lost = judgeReplay('check', spec, withWindow(ECON), lostIt, lostIt, { dir });
   assert.equal(lost.ok, false, lost.line);
   assert.equal(lost.line, `FAIL adv-econ-mining  first diverging tick - (reload) reload@350 saved custody broken: reload: ${lostLine}; repeat: ${lostLine}  -s`);
   const fresh = scratch(t);
-  const refused = judgeReplay('record', spec, runOf(ECON), lostIt, lostIt, { dir: fresh });
+  const refused = judgeReplay('record', spec, withWindow(ECON), lostIt, lostIt, { dir: fresh });
   assert.equal(refused.ok, false, refused.line);
   assert.equal(refused.line, `FAIL adv-econ-mining  NOT RECORDED, saved custody is broken across the reload:  reload: ${lostLine}; repeat: ${lostLine}  -s`);
   assert.equal(existsSync(join(fresh, 'adv-econ-mining.expected.json')), false, 'a refused record writes no file');
@@ -311,17 +317,17 @@ test('saved custody holds: the hold at the save is the hold after the load, or c
   // Two of the three food came back: a hold that shrinks is broken too.
   const short = econReload();
   short.custodyAfter.cargo.items.cmdty_food = 2;
-  assert.match(judgeReplay('check', spec, runOf(ECON), short, short, { dir }).line, /reload@350 saved custody broken: reload: cargo changed: .*"cmdty_food":3.* -> .*"cmdty_food":2/);
+  assert.match(judgeReplay('check', spec, withWindow(ECON), short, short, { dir }).line, /reload@350 saved custody broken: reload: cargo changed: .*"cmdty_food":3.* -> .*"cmdty_food":2/);
 
   // Only the second repeat loses it.
-  assert.match(judgeReplay('check', spec, runOf(ECON), econReload(), lostIt, { dir }).line, /saved custody broken: repeat: cargo lost/);
+  assert.match(judgeReplay('check', spec, withWindow(ECON), econReload(), lostIt, { dir }).line, /saved custody broken: repeat: cargo lost/);
 
   // A promise the replay does not keep is a failure, not a vacuous pass.
   const tow = { ...spec, custody: ['tow'] };
   const notHeld = 'tow is not held when the save is taken';
-  assert.equal(judgeReplay('check', tow, runOf(ECON), econReload(), econReload(), { dir }).line,
+  assert.equal(judgeReplay('check', tow, withWindow(ECON), econReload(), econReload(), { dir }).line,
     `FAIL adv-econ-mining  first diverging tick - (reload) reload@350 saved custody broken: reload: ${notHeld}; repeat: ${notHeld}  -s`);
-  assert.equal(judgeReplay('record', tow, runOf(ECON), econReload(), econReload(), { dir: scratch(t) }).line,
+  assert.equal(judgeReplay('record', tow, withWindow(ECON), econReload(), econReload(), { dir: scratch(t) }).line,
     `FAIL adv-econ-mining  NOT RECORDED, saved custody is broken across the reload:  reload: ${notHeld}; repeat: ${notHeld}  -s`);
   assert.deepEqual(custodyGaps(tow, econReload().custodyBefore, econReload().custodyAfter), [notHeld]);
 });
@@ -399,10 +405,11 @@ test('each recorded golden at its manifest length meets the floors the manifest 
     assert.deepEqual(gaps, [], `${spec.id}: ${describeGaps(gaps)}`);
     // Event ticks and holds are written by the same re-record that stores the continuation; until the
     // lead makes it, the live `check` judges those two for a v1 file.
-    if (golden.schema !== 'spaceface.behaviourLock.expected.v2') continue;
+    if (spec.reloadAt) assert.ok(spec.reloadTicks > 0 && spec.reloadAt + spec.reloadTicks <= spec.ticks);
+    if (golden.schema === 'spaceface.behaviourLock.result.v1') continue;
     const order = orderGaps(spec, golden.eventTicks);
     assert.deepEqual(order, [], `${spec.id}: ${describeOrderGaps(order)}`);
-    if (spec.reloadAt && spec.custody) assert.deepEqual(custodyGaps(spec, golden.reloadRun.custodyBefore, golden.reloadRun.custodyAfter), []);
+    if (golden.reloadRun && spec.custody) assert.deepEqual(custodyGaps(spec, golden.reloadRun.custodyBefore, golden.reloadRun.custodyAfter), []);
   }
   assert.ok(stale.length < manifest.replays.length, 'at least the unchanged replays are judged');
 });
@@ -413,7 +420,7 @@ test('each recorded golden at its manifest length meets the floors the manifest 
 test('a real save and reload keeps the hold, seen through the snapshot and continuation the replay child writes', (t) => {
   const dir = scratch(t);
   const spec = {
-    id: 'live-custody', ticks: 40, interval: 20, reloadAt: 30, custody: ['cargo'],
+    id: 'live-custody', ticks: 40, interval: 20, reloadAt: 30, reloadTicks: 10, custody: ['cargo'],
     boot: { kind: 'adventure', seed: 73311 }, driver: { kind: 'idle' },
     script: [
       { tick: 5, op: 'dock', stationId: 'station_helios' },
@@ -431,10 +438,7 @@ test('a real save and reload keeps the hold, seen through the snapshot and conti
   assert.ok(run.custodyBefore.cargo.items.cmdty_food >= 5, `the market's own buy path filled the hold: ${JSON.stringify(run.custodyBefore)}`);
   assert.deepEqual(run.custodyAfter, run.custodyBefore, 'the load gave back the hold the save took');
   assert.deepEqual(custodyGaps(spec, run.custodyBefore, run.custodyAfter), []);
-  const continuation = continuationOf(run, spec.reloadAt);
-  assert.deepEqual(continuation.at.map((c) => c.tick), [40], 'the one checkpoint after the reload@30');
-  assert.deepEqual(continuation.at[0], { tick: 40, state: run.checkpoints.at(-1).state, events: run.checkpoints.at(-1).ev });
-  assert.equal(diffContinuation(continuation, continuation), null);
-  assert.deepEqual(diffContinuation(continuation, { ...continuation, at: [{ ...continuation.at[0], state: '0000000000000000' }] }),
-    { fields: ['state'], tick: 40 });
+  assert.deepEqual(run.window.at.map(point => point.tick), [31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+  assert.equal(run.window.at.at(-1).state, run.checkpoints.at(-1).state);
+  assert.equal(diffContinuation(run.window, run.window, 30, 10), null);
 });

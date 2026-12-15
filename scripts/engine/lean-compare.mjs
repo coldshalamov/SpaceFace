@@ -25,7 +25,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeGaps, floorGaps } from './behaviour-lock.mjs';
+import { describeGaps, diffContinuation, floorGaps } from './behaviour-lock.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -138,22 +138,9 @@ function digestDiff(a, b) {
   return fields.size ? { fields: [...fields], tick } : null;
 }
 
-// behaviour-lock's reload verdict: the continuation equals the straight run after the reload tick.
-function reloadVerdict(main, rel, atTick) {
-  if (!main || !rel) return { identical: false, firstDivergenceTick: null, missing: true };
-  let first = null;
-  const after = (c) => c.tick > atTick;
-  const mc = main.checkpoints.filter(after); const rc = rel.checkpoints.filter(after);
-  for (let i = 0; i < Math.max(mc.length, rc.length) && first == null; i++) {
-    const a = mc[i]; const b = rc[i];
-    if (!a || !b || a.state !== b.state || a.pop.digest !== b.pop.digest || a.ev.digest !== b.ev.digest) first = (a || b).tick;
-  }
-  const mp = (main.pulses || '').split(','); const rp = (rel.pulses || '').split(',');
-  let pulseFirst = null;
-  for (let i = Math.floor(atTick / PULSE_EVERY); i < Math.max(mp.length, rp.length); i++) {
-    if (mp[i] !== rp[i]) { pulseFirst = (i + 1) * PULSE_EVERY; break; }
-  }
-  return { identical: first == null && pulseFirst == null, firstDivergenceTick: first ?? pulseFirst };
+function reloadVerdict(main, rel, spec) {
+  const mismatch = diffContinuation(main?.window, rel?.window, spec.reloadAt, spec.reloadTicks);
+  return { identical: !!rel?.reloaded?.ok && !mismatch, firstDivergenceTick: mismatch?.tick ?? spec.reloadAt };
 }
 
 function matchesExpected(run) {
@@ -164,7 +151,7 @@ function matchesExpected(run) {
     if (!exp || !main) continue;
     total++;
     let same = !digestDiff(exp, main);
-    if (same && s.reloadAt && exp.reloadRun) same = !digestDiff(exp.reloadRun, result(run, `${s.id}.reload`));
+    if (same && s.reloadAt) same = reloadVerdict(main, result(run, `${s.id}.reload`), s).identical;
     if (same) match++;
   }
   return { match, total };
@@ -204,12 +191,12 @@ function adv47aReload(run, label) {
   if (!spec || !spec.reloadAt) return true;
   const main = result(run, 'adv-47a.main'); const rel = result(run, 'adv-47a.reload');
   if (!main || !rel) { console.log(`adv-47a reload (${label}): not in this run`); return !specs.some((s) => s.id === 'adv-47a'); }
-  const v = reloadVerdict(main, rel, spec.reloadAt);
+  const v = reloadVerdict(main, rel, spec);
   const exp = expected('adv-47a');
   const recorded = exp && exp.reload ? exp.reload.identical : null;
   console.log(`adv-47a reload@${spec.reloadAt} (${label}): ${v.identical ? 'identical' : `DIVERGES@${v.firstDivergenceTick}`}`
     + `  (recorded: ${recorded == null ? 'none' : recorded ? 'identical' : 'gap'})`);
-  return v.identical || recorded === false;
+  return v.identical;
 }
 
 // ------------------------------------------------------------------------------------------------

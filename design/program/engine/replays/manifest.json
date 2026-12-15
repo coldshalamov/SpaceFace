@@ -334,6 +334,7 @@
    },
    "covers": "Adventure sector traffic + flight (first-hour route bot) + save/load mid-flight",
    "reloadAt": 450,
+   "reloadTicks": 60,
    "capturePurity": {
     "todo": "LIFE-29",
     "tick": 450,
@@ -410,6 +411,7 @@
    "inputs": "test/47a.inputs.json",
    "golden": "test/47a.telemetry.save-v27.expected.json",
    "reloadAt": 600,
+   "reloadTicks": 60,
    "covers": "Adventure opening 47-A golden + save/reload@600",
    "mustHappen": {
     "scenario:loaded": 1,
@@ -431,6 +433,7 @@
    },
    "covers": "mining + cargo + market buy/sale + station dock/undock",
    "reloadAt": 350,
+   "reloadTicks": 60,
    "capturePurity": {
     "todo": "LIFE-29",
     "tick": 350,

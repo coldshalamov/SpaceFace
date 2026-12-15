@@ -23,12 +23,10 @@
 // moves when behaviour changes). A cheap order-insensitive `pulse` of every body's pose is chained per
 // tick and stored every PULSE_EVERY ticks, which narrows the first diverging tick to <= 10 ticks.
 // Replays with `reloadAt` also run a second child that saves at that tick, loads the envelope and
-// continues. Three things are proven about that reload: the stable persistent set at the reload tick
-// matches the straight run; the continuation is deterministic (the `reload` and `reload2` children
-// agree); and from expected-file schema v2 the continuation is STORED (the reload run's state and
-// event digests at every checkpoint after the load) and `check` compares the reload run to it, so a
-// save/load bug that is deterministic (both repeats agree on the wrong result) still fails against
-// the recorded good run. A v1 file checks its old fields and prints "continuation not recorded".
+// continues. Check persistent identity at the boundary and compare the next reloadTicks
+// directly against uninterrupted play. A second reload still checks repeatability.
+// The recorded baseline only owns the straight run.
+//
 //
 // Two more promises a manifest entry can make:
 //   mustHappenInOrder  [event, ...]  some occurrence of each fires after the one matched before it
@@ -56,6 +54,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { stableEntityKeyOf } from '../../src/core/stableEntityIdentity.js';
 import { canonicalStringify, snapshotSimState } from '../../src/core/simSnapshot.js';
+import { sanitizePayload } from '../../src/core/eventTrace.js';
 import { paceAssistTarget } from '../../src/core/flightPacing.js';
 import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
 import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persistentSet.mjs';
@@ -127,10 +126,11 @@ function familyCounts(state) {
   return sorted;
 }
 
-// Rapier handles identify allocations, not gameplay. Strip them only from the snapshot.
+// Shrink-only exclusions. Rapier island numbers identify allocations, never actors.
+export const VOLATILE_FIELDS = Object.freeze(['physicsIslandId']);
 function dropHandles(v) {
   if (Array.isArray(v)) { for (const x of v) dropHandles(x); return v; }
-  if (v && typeof v === 'object') { delete v.physicsIslandId; for (const k of Object.keys(v)) dropHandles(v[k]); }
+  if (v && typeof v === 'object') { for (const key of VOLATILE_FIELDS) delete v[key]; for (const k of Object.keys(v)) dropHandles(v[k]); }
   return v;
 }
 
@@ -144,6 +144,55 @@ export function replayCheckpoint(state, tick, evHash, evCount, final = false) {
   };
   if (final) point.pop.families = fam;
   return point;
+}
+
+function strHash(h, s) {
+  for (let i = 0; i < s.length; i++) h = fnvMix(h, s.charCodeAt(i));
+  return h;
+}
+
+function eventRow(tick, event, payload) {
+  // Save receipts contain wall durations. Keep their names, count and order.
+  let body = '';
+  if (!event.startsWith('save:')) {
+    try { body = JSON.stringify(sanitizePayload(payload)).replace(WALL_CLOCK_ISO, 'WALLCLOCK'); }
+    catch { body = '[unserializable]'; }
+  }
+  return tick + '|' + event + '|' + body + '\n';
+}
+
+// Open after load notifications have drained, before the first gameplay input.
+// Both the 47-A tape and the Adventure drivers sample this exact same surface.
+export function beginReloadWindow(host, from, ticks, { end = from + ticks, observeBus = true } = {}) {
+  const { state, bus, registry } = host;
+  const owner = registry.get('save');
+  const entropy = () => sha(canonicalStringify(owner._serializeEntropy()));
+  const window = { from, entropy: entropy(), at: [] };
+  let hash = 0x811c9dc5, count = 0;
+  function observe(row) {
+    hash = strHash(hash, row);
+    count++;
+  }
+  // The in-process driver already logs every event. Only install an observer
+  // for hosts without one, such as the external 47-A runner.
+  const emit = bus.emit;
+  if (observeBus) bus.emit = function (event, payload) {
+    if (typeof event === 'string' && !EVENT_SKIP.test(event)) observe(eventRow(state.tick, event, payload));
+    return emit.apply(this, arguments);
+  };
+  return {
+    window, observe,
+    sample(tick, checkpoint) {
+      // Keep the existing sparse checkpoints after the dense first second.
+      if (tick > from + ticks && !checkpoint && tick !== end) return;
+      const point = checkpoint
+        ? { ...checkpoint, ev: { digest: hash.toString(16), n: count } }
+        : replayCheckpoint(state, tick, hash, count);
+      point.entropy = entropy();
+      window.at.push(point);
+      if (observeBus && tick === end) bus.emit = emit;
+    },
+  };
 }
 
 function checkpointDifferences(cold, again) {
@@ -209,12 +258,11 @@ export function custodySnapshot(state) {
 async function loadHarness() {
   const harness = await import('../../src/testing/bots/harness.js');
   const pilot = await import('../../src/testing/bots/pilotBot.js');
-  const evt = await import('../../src/core/eventTrace.js');
   const drv = await import('../../src/sim/runtime/simScenarioDriver.js');
   const lib = await import('../../src/sim/runtime/simRealm.js');
   const { readFileSync: rf } = await import('node:fs');
   lib.installRealmFs({ readFileSync: rf, resolve });
-  return { harness, pilot, evt, drv };
+  return { harness, pilot, drv };
 }
 
 // Script ops. Each receives the live context; all are deterministic and use public owners/events.
@@ -365,15 +413,11 @@ export async function runChild(spec, variant = 'main', outPath = null) {
   let sawCrowd = false;
   const evDump = process.env.BL_EVLOG ? [] : null; // debugging aid: BL_EVLOG=<file> writes the full ordered event log
   const origEmit = bus.emit;
-  const strHash = (h, s) => { for (let i = 0; i < s.length; i++) h = fnvMix(h, s.charCodeAt(i)); return h; };
   bus.emit = function lockedEmit(event, payload) {
     if (typeof event === 'string' && !EVENT_SKIP.test(event)) {
-      let body = '';
-      // save:* receipts carry wall-clock durations (durationMs, elapsedMs): count and order are locked, payload is not.
-      if (event.startsWith('save:')) body = '';
-      else try { body = JSON.stringify(H.evt.sanitizePayload(payload)).replace(WALL_CLOCK_ISO, 'WALLCLOCK'); } catch { body = '[unserializable]'; }
-      if (evDump) evDump.push(`${state.tick}|${event}|${body}`);
-      const row = `${state.tick}|${event}|${body}\n`;
+      const row = eventRow(state.tick, event, payload);
+      if (evDump) evDump.push(row.slice(0, -1));
+      continuation?.observe(row);
       evHash = strHash(evHash, row);
       evCount++;
       if (againAt != null && ctx.step < againAt + restart.ticks) {
@@ -415,6 +459,7 @@ export async function runChild(spec, variant = 'main', outPath = null) {
   const persistentTick = spec.reloadAt ?? null;
   let persistentAtReload = null;
   let reloaded = null;
+  let continuation;
   let custodyBefore = null; // what the player holds the instant the save is taken
   let custodyAfter = null; // what the player holds the instant the save is back
 
@@ -444,6 +489,7 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     }
     if (persistentTick != null && i === persistentTick && !persistentAtReload) {
       persistentAtReload = persistentSnapshot(state);
+      if (spec.reloadTicks) continuation = beginReloadWindow(rt.simHost, i, spec.reloadTicks, { end: ticks, observeBus: false });
       if (process.env.BL_STATE) {
         writeFileSync(process.env.BL_STATE, JSON.stringify(state.entityList.map((e) => ({
           id: e.id, type: e.type, alive: e.alive !== false, stableKey: stableEntityKeyOf(e),
@@ -476,8 +522,10 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     pulseChain = fnvMix(pulseChain, evCount);
     const t = i + 1; // loop step: the sim holds state.tick still while docked (frozen/keepalive), so steps are the clock
     if (t % PULSE_EVERY === 0) pulses.push((pulseChain >>> 0).toString(16));
-    if (t % interval === 0 || i === ticks - 1) {
-      checkpoints.push(replayCheckpoint(state, t, evHash, evCount, t === ticks));
+    const point = t % interval === 0 || t === ticks ? replayCheckpoint(state, t, evHash, evCount, t === ticks) : null;
+    continuation?.sample(t, point);
+    if (point) {
+      checkpoints.push(point);
       if (spec.paceAssist && checkPaceFloor(state, spec.paceAssist, spec.id, t)) sawCrowd = true;
     }
   }
@@ -505,7 +553,7 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     ai: ai.finish(evByName),
     eventsByName: Object.fromEntries(Object.keys(evByName).sort().map((k) => [k, evByName[k]])),
     eventTicks: orderEvents.size ? eventTicks : undefined,
-    persistentAtReload,
+    persistentAtReload, window: continuation?.window,
     custodyBefore: reloadTick != null ? custodyBefore : undefined,
     custodyAfter: reloadTick != null ? custodyAfter : undefined,
     reloaded,
@@ -526,6 +574,7 @@ async function runSfSim47a(spec, variant, outPath) {
   const { spawnSync } = await import('node:child_process');
   const args = ['scripts/sf-sim.mjs', 'run', '47a', '--seed', String(spec.seed), '--ticks', String(spec.ticks),
     '--inputs', spec.inputs, '--hash'];
+  if (spec.reloadTicks) args.push('--reload-ticks', String(spec.reloadTicks));
   if (variant === 'reload' || variant === 'reload2') args.push('--reload-at', String(spec.reloadAt));
   else if (spec.reloadAt != null) args.push('--canonicalize-at', String(spec.reloadAt));
   const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
@@ -542,6 +591,7 @@ async function runSfSim47a(spec, variant, outPath) {
     pulses: '',
     final: variant === 'main' ? { sha256: out.sha256, metricsDigest: sha(JSON.stringify(out.metrics ?? null)), traceDigest: sha(JSON.stringify(out.traceSummary ?? null)) } : { sha256: out.sha256 },
     eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: (variant === 'reload' || variant === 'reload2') ? { ok: true, tick: spec.reloadAt } : null, notes: [],
+    window: out.window,
     persistentAtReload: variant === 'main' ? out.persistentAtCanonical : out.persistentAtReload,
   };
   mkdirSync(dirname(outPath), { recursive: true });
@@ -616,10 +666,6 @@ function diffRuns(expected, actual) {
 }
 
 
-// Reload correctness has three separate parts: the stable persistent set must match the
-// uninterrupted run at the reload tick, the post-load continuation must be deterministic
-// run-to-run, and it must equal the stored continuation (judgeReplay). The ambient regenerated
-// world is deliberately not compared wholesale.
 function reloadVerdict(main, rel, rel2, atTick) {
   const persistent = comparePersistentSnapshots(main && main.persistentAtReload, rel && rel.persistentAtReload);
   const repeatDiff = rel2 ? diffRuns(rel, rel2) : { fields: ['missing-repeat'], tick: atTick };
@@ -665,31 +711,24 @@ export function describeOrderGaps(gaps) {
   return gaps.map((g) => `${g.event} never after ${g.after ? `tick ${g.after[0]}` : 'the start'}`).join(', ');
 }
 
-// The stored continuation (expected-file schema v2): the reload run's state and event digests at
-// every checkpoint after the load. One function makes it for `record` and reads it back for `check`,
-// so what is stored and what is compared cannot drift apart.
-export function continuationOf(run, atTick) {
-  if (!run || atTick == null) return null;
-  return { from: atTick, at: (run.checkpoints || []).filter((c) => c.tick > atTick)
-    .map((c) => ({ tick: c.tick, state: c.state, events: c.ev })) };
-}
-
-// First checkpoint after the load where a reloaded run left the stored continuation, and which digest
-// moved. Null when it holds.
-export function diffContinuation(expected, actual) {
-  if (!expected || !actual) return { fields: ['missing-continuation'], tick: null };
-  const fields = new Set(); let tick = null;
-  const note = (f, t) => { fields.add(f); if (tick == null || t < tick) tick = t; };
-  if (expected.from !== actual.from) note('reloadAt', expected.from);
-  const ec = expected.at || []; const ac = actual.at || [];
-  for (let i = 0; i < Math.max(ec.length, ac.length); i++) {
-    const e = ec[i]; const a = ac[i];
-    if (!e || !a) { note('length', (e || a).tick); break; }
-    if (e.tick !== a.tick) { note('tick', Math.min(e.tick, a.tick)); break; }
-    if (e.state !== a.state) note('state', a.tick);
-    if (e.events.digest !== a.events.digest || e.events.n !== a.events.n) note('events', a.tick);
+// Compare independently-produced ticks. Missing, truncated or gapped windows
+// cannot prove equality, even when both children omit the same tick.
+export function diffContinuation(straight, reload, from, ticks) {
+  const fail = (tick, ...fields) => ({ tick, fields });
+  if (!Number.isInteger(ticks) || ticks < 1 || straight?.from !== from || reload?.from !== from) {
+    return fail(from, 'missing-continuation');
   }
-  return fields.size ? { fields: [...fields], tick } : null;
+  if (!straight.entropy || straight.entropy !== reload.entropy) return fail(from, 'entropy');
+  const length = Math.max(ticks, straight.at?.length ?? 0, reload.at?.length ?? 0);
+  for (let i = 0; i < length; i++) {
+    const a = straight.at?.[i], b = reload.at?.[i];
+    const tick = i < ticks ? from + i + 1 : (a ?? b).tick;
+    if (!a || !b || a.tick !== tick || b.tick !== tick || a.simTick !== b.simTick) return fail(tick, 'tick');
+    const fields = checkpointDifferences(a, b);
+    if (!a.entropy || a.entropy !== b.entropy) fields.push('entropy');
+    if (fields.length) return fail(tick, ...fields);
+  }
+  return null;
 }
 
 // Manifest `custody`: every named kind must be held when the save is taken, and the reloaded run
@@ -706,12 +745,10 @@ export function custodyGaps(spec, before, after) {
   return gaps;
 }
 
-const EXPECTED_SCHEMA = 'spaceface.behaviourLock.expected.v2';
+const EXPECTED_SCHEMA = 'spaceface.behaviourLock.expected.v3';
 
-// One replay's verdict from its finished runs. record: writes <dir>/<id>.expected.json unless a
-// promise is short, saved custody is broken or the reload repeat disagrees (then the old file, if
-// any, stays byte-for-byte). check: digests against that file, the stored continuation when the file
-// carries one, and every promise. A check verdict may carry `warn`: a named line that is not a failure.
+// A record cannot bless a repeatable reload defect. A check always uses its
+// own uninterrupted child, including when reading an old expected file.
 export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = EXPECTED_DIR, secs = '-' } = {}) {
   const gaps = floorGaps(spec, main.eventsByName);
   const floorNote = gaps.length ? `  mustHappen short: ${describeGaps(gaps)}` : '';
@@ -726,26 +763,36 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
     }
   }
   const custodyNote = custody.length ? `  ${custody.join('; ')}` : '';
-  const continuation = rel ? continuationOf(rel, spec.reloadAt) : null;
+  let mismatch = null;
+  if (spec.reloadAt != null) {
+    for (const run of [rel, rel2]) {
+      if (!run?.reloaded?.ok || run.reloaded.tick !== spec.reloadAt) {
+        mismatch = { tick: spec.reloadAt, fields: ['load'] };
+        break;
+      }
+      mismatch = diffContinuation(main.window, run.window, spec.reloadAt, spec.reloadTicks);
+      if (mismatch) break;
+    }
+  }
+  const straightNote = mismatch
+    ? ` reload@${spec.reloadAt} differs from straight at tick ${mismatch.tick} (${mismatch.fields.join('+')})` : '';
   const held = spec.custody && rel ? spec.custody.filter((kind) => rel.custodyBefore && rel.custodyBefore[kind]) : [];
   const file = join(dir, `${spec.id}.expected.json`);
   if (mode === 'record') {
     const repeat = reload && !reload.deterministic
       ? `  divergence at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})` : '';
-    const noContinuation = spec.reloadAt && !(continuation && continuation.at.length)
-      ? `  the reload at tick ${spec.reloadAt} has no checkpoint after it to continue from` : '';
-    if (gaps.length || order.length || repeat || noContinuation || custody.length) {
+    const persistent = reload && !reload.persistentIdentical ? ' persistent-set mismatch' : '';
+    if (gaps.length || order.length || repeat || persistent || custody.length || mismatch) {
       const why = gaps.length ? 'a promised event vanished'
         : order.length ? 'promised events are out of order'
           : repeat ? 'the reload repeat disagrees'
             : custody.length ? 'saved custody is broken across the reload'
-              : 'the reload has no continuation to record';
-      return { ok: false, line: `FAIL ${spec.id}  NOT RECORDED, ${why}:${floorNote}${orderNote}${repeat}${noContinuation}${custodyNote}  ${secs}s` };
+              : 'the reload differs from straight play';
+      return { ok: false, line: `FAIL ${spec.id}  NOT RECORDED, ${why}:${floorNote}${orderNote}${repeat}${persistent}${custodyNote}${straightNote}  ${secs}s` };
     }
     const mainRun = stripVolatile(main);
     delete mainRun.schema; delete mainRun.id; // the result's own; the file states its schema here
-    const doc = { schema: EXPECTED_SCHEMA, id: spec.id, spec, ...mainRun, reload,
-      reloadRun: rel ? stripVolatile(rel) : undefined, continuation };
+    const doc = { schema: EXPECTED_SCHEMA, id: spec.id, spec, ...mainRun, reload };
     mkdirSync(dir, { recursive: true });
     writeFileSync(file, JSON.stringify(doc) + '\n');
     const rl = reload ? ` reload@${spec.reloadAt}=${reload.identical ? 'identical' : `DIVERGES@${reload.repeatDivergenceTick ?? 'persistent-set'}`}`
@@ -756,9 +803,8 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
   if (!existsSync(file)) return { ok: false, line: `FAIL ${spec.id}  no recorded baseline (run record)` };
   const expected = readJson(file);
   const d = diffRuns(expected, main);
-  let relNote = '';
-  let relBad = false;
-  let warn = null;
+  let relNote = straightNote;
+  let relBad = !!mismatch;
   if (reload) {
     if (!reload.persistentIdentical) {
       relBad = true;
@@ -766,22 +812,14 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
     } else if (!reload.deterministic) {
       relBad = true;
       relNote = ` reload@${spec.reloadAt} continuation moved run-to-run at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})`;
-    } else if (expected.schema === EXPECTED_SCHEMA) {
-      // A save/load bug that is deterministic repeats itself exactly; only the recorded good run shows it.
-      const moved = diffContinuation(expected.continuation, continuation);
-      if (moved) {
-        relBad = true;
-        relNote = ` reload@${spec.reloadAt} continuation moved from the recorded one at tick ${moved.tick ?? '-'} (${moved.fields.join('+')})`;
-      }
-    } else warn = `continuation not recorded: ${spec.id}.expected.json is an older file; the lead re-records to store it`;
+    }
     if (custody.length) { relBad = true; relNote += ` reload@${spec.reloadAt} saved custody broken: ${custody.join('; ')}`; }
   }
   if (d || relBad) {
     return { ok: false, line: `FAIL ${spec.id}  first diverging tick ${d ? d.tick : relNote.match(/tick (\d+)/)?.[1] ?? '-'} (${d ? d.fields.join('+') : 'reload'})${relNote}${floorNote}${orderNote}  ${secs}s` };
   }
   if (gaps.length || order.length) return { ok: false, line: `FAIL ${spec.id}  matches its recorded file but ${gaps.length ? 'a promised event is missing' : 'promised events are out of order'}:${floorNote}${orderNote}  ${secs}s` };
-  const stored = reload && expected.schema === EXPECTED_SCHEMA;
-  return { ok: true, warn, line: `PASS ${spec.id}  ${main.checkpoints.length} checkpoints${reload ? `, reload@${spec.reloadAt} persistent-set exact, continuation ${stored ? 'recorded, exact' : 'deterministic (not recorded)'}${held.length ? `, custody ${held.join('+')} held` : ''}` : ''}  ${secs}s` };
+  return { ok: true, line: `PASS ${spec.id}  ${main.checkpoints.length} checkpoints${reload ? `, reload@${spec.reloadAt} persistent-set exact, reload == straight for ${spec.reloadTicks} ticks${held.length ? `, custody ${held.join('+')} held` : ''}` : ''}  ${secs}s` };
 }
 
 // --only=id,id picks replays by id. An id the manifest does not know, a bare --only and a selection
@@ -867,7 +905,7 @@ async function runAll(mode) {
 }
 
 function stripVolatile(actual) {
-  const { notes, ai, ...rest } = actual;
+  const { notes, ai, window, ...rest } = actual;
   return { ...rest, notes };
 }
 

@@ -53,6 +53,7 @@ if (reloadAt != null && (reloadAt <= 0 || reloadAt >= ticks)) {
   throw new RangeError('--reload-at must be greater than 0 and less than --ticks');
 }
 const canonicalizeAt = readOptionalInt('--canonicalize-at', null);
+const reloadTicks = readOptionalInt('--reload-ticks', null);
 // Opt-in fork for checks that share a long deterministic prefix. Absent on every golden run.
 const writeEnvelopePath = argValue('--write-envelope', null);
 const loadEnvelopePath = argValue('--load-envelope', null);
@@ -235,6 +236,7 @@ if (command === 'inspect') {
     baselineSha256: reloadAt == null ? undefined : baseline.sha256,
     persistentAtCanonical: baseline.persistentAtCanonical,
     persistentAtReload: first.persistentAtReload,
+    window: first.window,
     metrics: first.metrics,
     traceSummary: first.traceSummary,
   };
@@ -417,8 +419,12 @@ async function run47a({
   const tickStart = loadEnvelopePath ? state.tick : 0;
   let persistentAtCanonical = null;
   let persistentAtReload = null;
+  let continuation;
+  const forkTick = reloadAt ?? canonicalizeAt;
+  const beginWindow = reloadTicks ? (await import('./engine/behaviour-lock.mjs')).beginReloadWindow : null;
 
   for (let tick = tickStart; tick < ticks; tick++) {
+    if (beginWindow && tick === forkTick) continuation = beginWindow(h, forkTick, reloadTicks, { end: ticks });
     await tapePlayer.apply(tick);
     if (metrics.firstMeaningfulSteeringTick == null) {
       const frame = frames.find((row) => row.tick <= tick);
@@ -430,6 +436,7 @@ async function run47a({
     // has staged the scripted cast. Reassert the harness-owned activation after the step so
     // snapshots and the next tick see the same live combat handoff.
     update47aScenarioActorIntents(state, { counterTetherProbe });
+    continuation?.sample(tick + 1);
     if (canonicalizeAt != null && state.tick === canonicalizeAt && persistentAtCanonical == null) {
       captures.serialize('sf-sim-canonicalize');
       persistentAtCanonical = persistentSnapshot(state);
@@ -478,7 +485,7 @@ async function run47a({
   h.dispose();
   return includeTrace
     ? { snapshot, sha256, metrics, traceSummary, trace, combatTrace, physicsBackend, scenarioContract: scenarioContractSummary }
-    : { snapshot, sha256, metrics, traceSummary, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload };
+    : { snapshot, sha256, metrics, traceSummary, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload, window: continuation?.window };
 }
 
 function normalizeTape(tape) {
