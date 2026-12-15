@@ -679,7 +679,9 @@ export function createTacticalAISystem({
   }
 
   function invalidateLifecycleEntity(payload) {
-    invalidateEntity(lifecycleEntityId(payload));
+    const id = lifecycleEntityId(payload);
+    cast.invalidate(payload?.entity ?? ctxRef.state.entities?.get(id));
+    invalidateEntity(id);
   }
 
   function invalidateDestroyedLifecycleEntity(payload) {
@@ -690,6 +692,7 @@ export function createTacticalAISystem({
       ? state.entities.get(entityId)
       : null;
     if (live && live.alive !== false) return;
+    cast.invalidate(live);
     invalidateEntity(entityId);
   }
 
@@ -764,7 +767,15 @@ export function createTacticalAISystem({
           resetRuntime();
           clearCounterplayAdventure(ctxRef);
         });
-        listenLifecycle(ctx.bus, 'tether:attached', receipt => notePilotAttachment(ctx.state, receipt));
+        listenLifecycle(ctx.bus, 'tether:attached', receipt => {
+          notePilotAttachment(ctx.state, receipt);
+          if (receipt?.actorId === ctx.state.playerId) cast.invalidate(ctx.state.entities.get(receipt.targetId));
+        });
+        listenLifecycle(ctx.bus, 'tether:broken', receipt => cast.invalidate(ctx.state.entities.get(receipt?.targetId)));
+        listenLifecycle(ctx.bus, 'npcjobs:crewResponse', () => { cast.crew = undefined; });
+        for (const event of ['ai:senseTransition', 'counterplay:encountered']) {
+          listenLifecycle(ctx.bus, event, receipt => cast.invalidate(ctx.state.entities.get(receipt?.entityId)));
+        }
         listenLifecycle(ctx.bus, 'entity:spawned', invalidateLifecycleEntity);
         listenLifecycle(ctx.bus, 'entity:destroyed', invalidateDestroyedLifecycleEntity);
         listenLifecycle(ctx.bus, 'combat:tumbled', handleShoveTumble);
@@ -840,12 +851,11 @@ export function createTacticalAISystem({
       // update, and maneuver replay. Probe think interest every tick (nextEventAtT / pins can flip
       // without membership). Injected-port fixtures keep every-tick cadence; production quiet
       // Ceres is the latch target. Different angle from held preStep-all-sleeping.
-      // One classified scan per tick: every helper below walks the same shipLike view, so the list
-      // is fetched once here and threaded through instead of re-scanning (and re-classifying each
-      // entity) four to six times per fixed step.
+      // Reconcile changed pilots before any consumer borrows this turn's views.
       const allShipLike = indexedShipLikeScan(state);
-      const shipLikeList = cast.partition(state, allShipLike, productionPortDefaults,
+      const shipLikeList = cast.update(state, allShipLike, productionPortDefaults,
         !!ctxRef.helpers.aiSensors?.liveFramesFor, transferFighter, ctxRef.helpers.npcJobs);
+      if (phOn) { ph.record('tacticalAI.cast', nowNs() - phT); phT = nowNs(); }
       const hasCounterplay = cast.counterplay.length > 0;
       // Egress exit bound runs ahead of the quiet latch: a latched-quiet world still owes its
       // fleeing hulls the 960 WU exit, and the pass is cadence-gated and cheap.
@@ -1282,7 +1292,10 @@ export function stampManeuverIdentities(state, shipLikeList = indexedShipLikeSca
     // The stock upgrade belongs to this admission. A later external
     // doctrine change still needs to revoke the held order.
     const row = rows?.get(entity);
-    if (row) row.doctrine = wanted;
+    if (row) {
+      row.doctrine = wanted;
+      row.dirty = true;
+    }
     stamped += 1;
   }
   return stamped;

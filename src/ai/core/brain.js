@@ -152,33 +152,40 @@ export function isCorePackCandidate(entity, state) {
   if (d.runCohort === 'survival') return packAvailable(state, entity) && !playerGripsFighter(state, entity);
   const link = pilotGrip(state);
   return state.run?.kind === 'adventure' && packArchetypeFor(kind)?.adventure === true
-    && sectorLaneAvailable(state, entity, d, d.ai, state.entities.get(state.playerId))
+    && pursuitLive(state, entity, d, d.ai, state.entities.get(state.playerId), pursuitOrder(d.ai, state.playerId))
     && !(link?.targetId === entity.id && (link.targetGeneration == null || link.targetGeneration === entity.occupantGeneration));
 }
 
 // Only move a live, committed player pursuit onto the crossing motor. The
 // encounter controller still owns a hail, a cargo interception, a return to
 // post or an authored formation. Re-evaluate the order before every handoff.
-function sectorLaneAvailable(state, e, d, ai, player) {
-  if (!player?.alive || e.type !== 'ship' || e.alive === false || e === player || !e.pos
+function pursuitOrder(ai, playerId) {
+  const order = ai.activity;
+  if (ai.combatDoctrineId !== 'interceptor_flyby' || order?.kind !== 'attack_run'
+    || (order.targetId != null && order.targetId !== playerId)
+    || normalizeRoe(ai.roe) !== RulesOfEngagement.WEAPONS_FREE) return null;
+  return order.targetId === playerId && typeof order.reason === 'string'
+    && order.reason.startsWith('ambush_snare:conflict') ? 'ambush' : 'pursuit';
+}
+
+// Only pursuit orders watch the live leash and hostility. The fire gate can
+// advance senses without emitting ai:senseTransition, so read that bit too.
+function pursuitLive(state, e, d, ai, player, pursuit) {
+  if (!pursuit || !player?.alive || e.type !== 'ship' || e.alive === false || e === player || !e.pos
     || d.boss || d.nemesis || d.missionTag || d.storyTag || d.bountyTarget || d.aceId || d.aceMemory?.aceId
     || d.counterVerb || d.predationRole || d.ambientRaidId || d.onboardingRaidWing || ai.aceId) return false;
   if (ai.passive || ai.lawful || ai.cohortRecipe || ai.fodderRecipe || ai.choreographyRecipe
-    || (ai.squadRecipe && !ai.autoSquadRecipe) || ai.combatDoctrineId !== 'interceptor_flyby') return false;
+    || (ai.squadRecipe && !ai.autoSquadRecipe)) return false;
   if (ai.pirateDisengaged || ai.motiveSatisfied || ai.securityTargetId != null
     || (ai.retaliationTargetId != null && ai.retaliationTargetId !== player.id)) return false;
   const tier = e.activity?.simTier;
   if (tier && !e.activity.pinnedExact && tier !== SIM_TIER.S0_EXACT && tier !== SIM_TIER.S1_NEAR) return false;
   const order = ai.activity;
-  if (order?.kind !== 'attack_run' || (order.targetId != null && order.targetId !== player.id)
-    || normalizeRoe(ai.roe) !== RulesOfEngagement.WEAPONS_FREE) return false;
   if (order.anchor && order.leashRadius > 0) {
     const dx = e.pos.x - order.anchor.x, dz = e.pos.z - order.anchor.z;
     if (dx * dx + dz * dz > order.leashRadius * order.leashRadius) return false;
   }
-  const ambush = order.targetId === player.id && typeof order.reason === 'string'
-    && order.reason.startsWith('ambush_snare:conflict');
-  return (ambush || adventurePilotEngaged(state, e)) && isHostileForAI(state, e, player);
+  return (pursuit === 'ambush' || adventurePilotEngaged(state, e)) && isHostileForAI(state, e, player);
 }
 
 function packAvailable(state, e) {
@@ -202,8 +209,8 @@ function eligibleRole(kind, ai) {
   return role;
 }
 
-// One ordered partition for the live ship index. Retain eligibility, never a
-// maneuver: a different pilot, assignment or controller needs fresh orders.
+// The ship lane supplies the order. The weak index follows a life when removals
+// move its slot. Only a change of owner or formation changes the ordered views.
 export class FighterCast {
   constructor() {
     this.squadShips = [];
@@ -223,68 +230,81 @@ export class FighterCast {
     this.formationShips.length = 0;
     this.hasCohorts = false;
     this.squadShips.length = this.pack.length = this.counterplay.length = this.visible.length = 0;
-    this.gripped = null;
+    this.gripped = this.gripId = this.gripGeneration = null;
+    this.crew = undefined;
+    this.world = null;
     this.tick = -1;
   }
 
-  partition(state, ships, allowPack, allowDoctrine, transfer, jobs) {
+  invalidate(entity) {
+    const row = this.rows.get(entity);
+    if (row) row.dirty = true;
+  }
+
+  update(state, ships, allowPack, allowDoctrine, transfer, jobs) {
+    if (this.world !== state) {
+      if (this.world) this.reset();
+      this.world = state;
+    }
     this.tick = state.tick;
     const grip = pilotGrip(state);
+    // Restore and direct attachment writes can change the link without an event.
+    if (this.gripId !== grip?.targetId || this.gripGeneration !== grip?.targetGeneration) {
+      if (this.gripId != null) this.invalidate(state.entities.get(this.gripId));
+      if (grip) this.invalidate(state.entities.get(grip.targetId));
+      this.gripId = grip?.targetId;
+      this.gripGeneration = grip?.targetGeneration;
+    }
     const pilot = allowPack && allowDoctrine && state.run?.kind === 'adventure'
       ? state.entities.get(state.playerId) : null;
+    const rebind = this.playerId !== state.playerId || this.pilot !== pilot
+      || this.allowPack !== allowPack || this.allowDoctrine !== allowDoctrine;
+    this.playerId = state.playerId;
+    this.pilot = pilot;
+    this.allowPack = allowPack;
+    this.allowDoctrine = allowDoctrine;
+    // Dispatch/finish identify the only two jobs that may hold a rescue
+    // lease. Their actual control claims can still be revoked silently.
+    if (this.crew === undefined && jobs?.crewResponse) this.crew = jobs.crewResponse();
+    const crew = this.crew;
     let changed = this.order.length !== ships.length;
     for (let i = 0; i < ships.length; i++) {
       const e = ships[i], d = e.data, ai = d?.ai;
-      const kind = d?.lootTableId || d?.enemyTypeId;
-      const sector = pilot && ai && packArchetypeFor(kind)?.adventure === true
-        && sectorLaneAvailable(state, e, d, ai, pilot);
-      const held = grip?.targetId === e.id && (sector
-        ? grip.targetGeneration == null || grip.targetGeneration === e.occupantGeneration
-        : playerGripsFighter(state, e, grip));
-      const controlled = !held && (d?.counterplayControllerId != null || ai?.counterplayDoctrineId != null)
-        && isCounterplayOwned(e, state);
-      const command = allowPack && allowDoctrine && d?.runCohort === 'survival' && ai
-        && e.type === 'ship' && e.alive !== false && e.id !== state.playerId
-        ? swarmCommandRole(d, kind) : null;
-      const eligible = !held && !controlled && allowPack && ai && (command || sector || packAvailable(state, e));
-      const arch = eligible ? command || eligibleRole(kind, ai) : null;
-      const role = arch?.useDoctrine && !allowDoctrine ? null : arch;
-      // Traffic owns the itinerary. A distress call or a crew/tender lease can
-      // move the helm without a spawn, even when the ship's id stays the same.
-      const leased = d?.jobId && (jobs?.crewResponseOwnsFlight?.(e) || jobs?.ceresTenderOwnsFlight?.(e));
-      const cohort = !!(ai?.cohortRecipe || ai?.fodderRecipe);
-      const owner = e.alive === false ? 'dead' : held ? 'grip'
-        : leased ? 'job' : controlled ? 'counterplay' : role ? 'pack'
-        : !cohort && ai?.passive && !ai.allowPassiveManeuver ? (d.jobId ? 'job' : 'traffic') : 'squad';
-      const formation = !!ai && (cohort || !!ai.autoSquadRecipe || !!ai.squadRecipe
-        || !!ai.choreographyRecipe || autoSquadKeyFor(ai) != null);
-      let row = this.rows.get(e);
-      if (!row || row.id !== e.id || row.generation !== e.occupantGeneration || row.ai !== ai
-        || row.kind !== kind || row.owner !== owner || row.arch !== role || row.jobId !== d?.jobId
-        || row.controller !== d?.counterplayControllerId || row.counter !== ai?.counterplayDoctrineId
-        || (row.doctrine !== ai?.combatDoctrineId && (owner !== 'pack' || role.useDoctrine))) {
-        if (row) transfer?.(e);
-        else if (role?.useDoctrine) transfer?.(e, role);
-        if (allowPack && !role && ai?.coreOwned) {
-          delete ai.coreOwned;
-          if (!row) transfer?.(e);
-          holdFire(e);
-        }
-        if (held || leased) holdFire(e);
-        row = { entity: e, id: e.id, generation: e.occupantGeneration, ai, kind, owner,
-          jobId: d?.jobId, controller: d?.counterplayControllerId, counter: ai?.counterplayDoctrineId,
-          doctrine: ai?.combatDoctrineId, arch: role, slotIndex: -1 };
-        this.rows.set(e, row);
-      } else if (row.doctrine !== ai?.combatDoctrineId) {
-        // Last-three pursuit redirects the same pack pilot. Keep its fuse and steering history.
-        row.doctrine = ai?.combatDoctrineId;
-      }
-      if (this.order[i] !== row || row.formation !== formation || row.cohort !== cohort) {
-        row.formation = formation;
-        row.cohort = cohort;
-        this.order[i] = row;
+      let row = this.order[i];
+      if (row?.entity !== e) {
+        row = this.rows.get(e);
         changed = true;
       }
+      if (!row || row.id !== e.id || row.generation !== e.occupantGeneration) {
+        row = { entity: e, id: e.id, generation: e.occupantGeneration, slotIndex: -1, dirty: true };
+        this.rows.set(e, row);
+        changed = true;
+      }
+      this.order[i] = row;
+      const kind = d?.lootTableId || d?.enemyTypeId;
+      // Leases, a controller's score, and a pursuit's leash/hostility can
+      // change silently. Only the pilots subject to those rules poll them.
+      const leased = !!(d?.jobId && (
+        ((crew === undefined || crew?.jobId === d.jobId || crew?.casualtyJobId === d.jobId)
+          && jobs?.crewResponseOwnsFlight?.(e)) || jobs?.ceresTenderOwnsFlight?.(e)));
+      const controlled = (d?.counterplayControllerId != null || ai?.counterplayDoctrineId != null)
+        && isCounterplayOwned(e, state);
+      if (rebind || row.dirty || row.ai !== ai || row.kind !== kind || row.doctrine !== ai?.combatDoctrineId
+        || (row.adventure && (row.roe !== ai?.roe || !sameOrder(row, ai?.activity)))) {
+        row.dirty = true;
+        row.adventure = !!(pilot && ai && packArchetypeFor(kind)?.adventure);
+        row.pursuit = row.adventure ? pursuitOrder(ai, pilot.id) : null;
+      }
+      const sector = row.pursuit !== null && pursuitLive(state, e, d, ai, pilot, row.pursuit);
+      if (!row.dirty && row.type === e.type
+        && row.alive === e.alive && row.jobId === d?.jobId && row.leased === leased
+        && row.controller === d?.counterplayControllerId && row.counter === ai?.counterplayDoctrineId
+        && row.controlled === controlled && row.sector === sector
+        && row.revision === ai?.rosterRevision && row.runCohort === d?.runCohort
+        && (!row.swarm || sameSwarmOrder(row, d, ai))
+        && (row.owner === 'pack' || sameSquadRole(row, ai))) continue;
+
+      if (this.bind(row, kind, sector, controlled, leased, grip, transfer)) changed = true;
     }
     if (!changed) return this.counterplay.length ? this.visible : ships;
     this.order.length = ships.length;
@@ -315,6 +335,80 @@ export class FighterCast {
     }
     return this.counterplay.length ? this.visible : ships;
   }
+
+  bind(row, kind, sector, controlled, leased, grip, transfer) {
+    const state = this.world;
+    const e = row.entity, d = e.data, ai = d?.ai;
+    const held = grip?.targetId === e.id && (sector
+      ? grip.targetGeneration == null || grip.targetGeneration === e.occupantGeneration
+      : playerGripsFighter(state, e, grip));
+    const swarm = d?.runCohort === 'survival' && !!ai;
+    const command = this.allowPack && this.allowDoctrine && swarm && e.type === 'ship'
+      && e.alive !== false && e.id !== state.playerId ? swarmCommandRole(d, kind) : null;
+    const eligible = !held && !controlled && this.allowPack && ai && (command || sector || packAvailable(state, e));
+    const arch = eligible ? command || eligibleRole(kind, ai) : null;
+    const role = arch?.useDoctrine && !this.allowDoctrine ? null : arch;
+    const cohort = !!(ai?.cohortRecipe || ai?.fodderRecipe);
+    const passive = !!(ai?.passive && !ai.allowPassiveManeuver);
+    const owner = e.alive === false ? 'dead' : held ? 'grip'
+      : leased ? 'job' : controlled ? 'counterplay' : role ? 'pack'
+      : !cohort && passive ? (d.jobId ? 'job' : 'traffic') : 'squad';
+    const formation = inFormation(ai, cohort);
+    const changed = row.owner !== owner || row.formation !== formation || row.cohort !== cohort;
+    const first = row.owner == null;
+    // Revoke orders before changing the same row the motor reads. A hunt
+    // redirect on a non-doctrine pack pilot keeps its fuse and steering.
+    if (first || row.owner !== owner || row.ai !== ai || row.kind !== kind || row.arch !== role
+      || row.jobId !== d?.jobId || row.controller !== d?.counterplayControllerId
+      || row.counter !== ai?.counterplayDoctrineId
+      || (row.doctrine !== ai?.combatDoctrineId && (owner !== 'pack' || role.useDoctrine))) {
+      if (!first) transfer?.(e);
+      else if (role?.useDoctrine) transfer?.(e, role);
+      if (this.allowPack && !role && ai?.coreOwned) {
+        delete ai.coreOwned;
+        if (first) transfer?.(e);
+        holdFire(e);
+      }
+      if (held || leased) holdFire(e);
+      // A catch cancels the sortie. On release the motor joins the next
+      // sensor group. Ordinary job handoffs retain the scheduled turn.
+      if (held) row.releasedRole = null;
+    }
+    const order = ai?.activity;
+    Object.assign(row, {
+      dirty: false, ai, kind, type: e.type, alive: e.alive, owner, arch: role,
+      jobId: d?.jobId, leased, controller: d?.counterplayControllerId, counter: ai?.counterplayDoctrineId,
+      controlled, sector, roe: ai?.roe,
+      doctrine: ai?.combatDoctrineId, revision: ai?.rosterRevision, cohort, passive, formation,
+      runCohort: d?.runCohort, swarm, runRole: d?.runRole, boss: d?.boss, mission: d?.missionTag,
+      nemesis: d?.nemesis, singer: d?.swarmChoirSinger, bossWing: d?.swarmBossWing,
+      scripted: !!(ai?.squadRecipe && !ai.autoSquadRecipe),
+      orderKind: order?.kind, orderTarget: order?.targetId, orderReason: order?.reason,
+    });
+    return changed;
+  }
+}
+
+// Direct writes to these fields do not necessarily stamp a roster revision.
+function sameSwarmOrder(row, d, ai) {
+  return row.runRole === d.runRole && row.boss === d.boss && row.mission === d.missionTag
+    && row.nemesis === d.nemesis && row.singer === d.swarmChoirSinger && row.bossWing === d.swarmBossWing
+    && row.scripted === !!(ai.squadRecipe && !ai.autoSquadRecipe) && sameOrder(row, ai.activity);
+}
+
+function sameOrder(row, order) {
+  return row.orderKind === order?.kind && row.orderTarget === order?.targetId && row.orderReason === order?.reason;
+}
+
+function inFormation(ai, cohort) {
+  return !!ai && (cohort || !!ai.autoSquadRecipe || !!ai.squadRecipe
+    || !!ai.choreographyRecipe || autoSquadKeyFor(ai) != null);
+}
+
+function sameSquadRole(row, ai) {
+  const cohort = !!(ai?.cohortRecipe || ai?.fodderRecipe);
+  return row.cohort === cohort && row.passive === !!(ai?.passive && !ai.allowPassiveManeuver)
+    && row.formation === inFormation(ai, cohort);
 }
 
 function holdFire(e) {
@@ -325,35 +419,40 @@ function holdFire(e) {
   clearAIFiringIntent(intent, 'pack_cycle');
 }
 
-function newRecord(entity, arch, tick, seed) {
-  const id = entity.id;
-  return {
-    entity,
-    generation: entity.occupantGeneration,
-    arch,
-    id,
+// The pilot keeps its clocks across a handoff, never its previous target,
+// committed line or last motor command. A new life starts with a bare row.
+function takeHelm(row, tick, seed) {
+  const { id, entity, arch } = row;
+  const returning = row.releasedRole === arch;
+  const recovering = returning && !arch.useDoctrine && row.phase === PACK_PHASE.RECOVER;
+  Object.assign(row, {
+    releasedRole: null,
     hash: hashUnit(seed, id, 'pack'),
     side: hashUnit(seed, id, 'side') < 0.5 ? -1 : 1,
-    phase: PACK_PHASE.APPROACH,
-    phaseTick: tick,
-    cooldownUntil: tick + Math.floor(hashUnit(seed, id, 'first') * 90),
-    woundedFallbackUntil: -1,
-    authRetryAt: 0,
-    cycle: 0,
+    phase: recovering ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH,
+    phaseTick: recovering ? row.phaseTick : tick,
+    cooldownUntil: returning ? row.cooldownUntil : tick + Math.floor(hashUnit(seed, id, 'first') * 90),
+    woundedFallbackUntil: returning ? row.woundedFallbackUntil : -1,
+    authRetryAt: returning ? row.authRetryAt : 0,
+    cycle: returning ? row.cycle : 0,
+    thinkSlot: returning ? row.thinkSlot : undefined, pendingThink: returning && row.pendingThink,
+    hull: undefined, shield: undefined,
+    target: null, targetGeneration: null, frame: null, wing: null, recipe: null,
+    mind: returning ? row.mind : null, ward: null, peel: undefined, searching: false, screenPost: null,
     strikeX: 0, strikeZ: 0, closest: Infinity,
     pass: arch.combSpacing ? { slot: -1, axisX: 0, axisZ: 0, exitSide: 0 } : null,
     // motor
-    lastRot: finite(entity.rot), lastRotTick: tick,
+    lastRot: finite(entity.rot), lastRotTick: tick, lastTick: undefined,
     smoothedForward: 0, smoothedRight: 0, smoothedTorqueYaw: 0,
     dirX: Math.cos(finite(entity.rot)), dirZ: Math.sin(finite(entity.rot)),
     lastThinkTick: -1,
     req: null,
     reqKind: ManeuverKind.INTERCEPT,
     // hazard cache: x, z, r per slot
-    hz: new Float32Array(HAZARD_SLOTS * 3), hzCount: 0, hzTick: -1000,
-    hzBodies: new Array(HAZARD_SLOTS),
+    hz: row.hz ?? new Float32Array(HAZARD_SLOTS * 3), hzCount: 0, hzTick: -1000,
+    hzBodies: row.hzBodies ?? new Array(HAZARD_SLOTS),
     // dodge
-    dodgeUntil: 0, dodgeArmTick: -1, dodgeCooldownUntil: 0, dodgeX: 0, dodgeZ: 0,
+    dodgeUntil: 0, dodgeArmTick: -1, dodgeCooldownUntil: returning ? row.dodgeCooldownUntil : 0, dodgeX: 0, dodgeZ: 0,
     dodgeBodyId: null, dodgeGeneration: null, incoming: [],
     fireCheckedTick: -1,
     // the decision-shaped record the shared fire gate reads (mutated, never reallocated)
@@ -363,7 +462,7 @@ function newRecord(entity, arch, tick, seed) {
       combatDoctrine: { doctrineId: '', phase: '', fireWindow: true, cycle: 0, phaseStartedTick: 0, targetId: null },
       action: { actionId: 'pack_strike' },
     },
-  };
+  });
 }
 
 export class AICoreBrain {
@@ -400,6 +499,9 @@ export class AICoreBrain {
     this.lastStats = { units: 0, thinks: 0, hazardQueries: 0 };
 
     this.cast = cast ?? new FighterCast();
+    this.releasePilot = (entity, firstRole) => {
+      if (!firstRole) this.release(entity, this.cast.world);
+    };
     this.flights = flights;
     if (ports === undefined) return;
     this.ports = assertAIPorts(ports);
@@ -948,7 +1050,8 @@ export class AICoreBrain {
   step(state, ctx, ships, tick, cast = null) {
     if (!cast) {
       cast = this.cast;
-      ships = cast.partition(state, ships, true, !!(ctx.sensors?.liveFramesFor && ctx.doctrines && ctx.publishDoctrine));
+      ships = cast.update(state, ships, true, !!(ctx.sensors?.liveFramesFor && ctx.doctrines && ctx.publishDoctrine),
+        this.releasePilot);
     }
     this.admitFighters(state, ctx, ships, tick, cast);
     samplePilotFrames(this, ctx.sensors, tick);
@@ -973,11 +1076,16 @@ export class AICoreBrain {
           if (rec.entity === e && rec.generation === e.occupantGeneration) cancelDoctrineRow(rec, ctx, state, tick);
           else ctx.doctrines.forget(e.id);
         }
-        rec = Object.assign(row, newRecord(e, arch, tick, this.seed));
-        if (arch.attack !== 'ram_fuse') rec.mind = createPackPilot(this.seed, e.id, arch, tick, this.pilotSlot++);
+        rec = row;
+        takeHelm(rec, tick, this.seed);
+        if (arch.attack !== 'ram_fuse' && !rec.mind) {
+          rec.mind = createPackPilot(this.seed, e.id, arch, tick, this.pilotSlot++);
+        }
         if (arch.useDoctrine) {
-          rec.thinkSlot = this.thinkSlot;
-          this.thinkSlot = (this.thinkSlot + 1) % SENSOR_PERIOD;
+          if (rec.thinkSlot == null) {
+            rec.thinkSlot = this.thinkSlot;
+            this.thinkSlot = (this.thinkSlot + 1) % SENSOR_PERIOD;
+          }
           rec.fire.combatDoctrine = null;
         }
         if (ctx.restoredFighters) resumeFighter(rec, ctx.restoredFighters.get(e.id), state, ctx.doctrines);
@@ -1088,6 +1196,22 @@ export class AICoreBrain {
       else this.ctx?.doctrines?.forget(id);
     }
     const ai = rec.entity && rec.entity.data && rec.entity.data.ai;
+    rec.releasedRole = rec.arch;
+    // A completed shot still owes its recovery, even if the grip interrupted
+    // the pass before the ordinary transition to RECOVER.
+    if (!rec.arch.useDoctrine && rec.phase === PACK_PHASE.STRIKE) {
+      rec.phase = PACK_PHASE.RECOVER;
+      rec.phaseTick = state.tick;
+    }
+    if (rec.mind) {
+      rec.mind.order = rec.mind.plan = null;
+      rec.mind.obs.friends.length = 0;
+      rec.mind.report.readyAt = rec.mind.prior.readyAt = Infinity;
+    }
+    rec.target = rec.nextPeer = rec.frame = rec.req = null;
+    rec.targetGeneration = null;
+    rec.hzBodies.fill(null);
+    rec.incoming.length = 0;
     if (ai && rec.entity.alive !== false && rec.entity.occupantGeneration === rec.generation) {
       delete ai.coreOwned;
       this._holdFire(rec.entity);
@@ -1944,7 +2068,7 @@ export class AICoreBrain {
     const post = { x, z, nx, nz };
     // Two staggered runs through the outside shoulder. The second is free
     // as soon as the lead crosses the plane, breaks off or leaves the cast.
-    const screen = { anchor: rec, post, first, second, fx, fz,
+    const screen = { anchor: rec, doctrineId: rec.arch.doctrineId, post, first, second, fx, fz,
       through: { x: x + fx * 72 + nx * 48, z: z + fz * 72 + nz * 48 },
       wait: { x: x - fx * 85 + nx * 56, z: z - fz * 85 + nz * 56 } };
     this.screens.set(rec.wing, screen);
@@ -1983,7 +2107,7 @@ export class AICoreBrain {
     anchor.screenPost = null;
     ctx.bus?.emit('ai:doctrinePhase', {
       entityId: anchor.id, sourceGeneration: anchor.generation, targetId: player?.id,
-      doctrineId: anchor.arch.doctrineId, phase: broken ? 'screen_broken' : 'screen_release',
+      doctrineId: screen.doctrineId, phase: broken ? 'screen_broken' : 'screen_release',
       tick, fireWindow: false, screenPost: post,
     });
   }

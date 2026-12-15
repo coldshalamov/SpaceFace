@@ -39,6 +39,8 @@ test('a lane ambush warns before attacking, then hands a cargo assignment back t
   sim.bus.on('ai:telegraph', cue => { if (cue.entityId === predator.id) cues.push(cue); });
   sim.runTicks(8);
   const brain = sim.helpers.aiCore;
+  const pilotRow = brain.records.get(predator.id);
+  const slot = pilotRow.thinkSlot;
   assert.ok(brain.has(predator.id));
   assert.equal(cues[0]?.kind, 'engine_flare');
   assert.ok(!predator.data.intent?.fire);
@@ -51,6 +53,14 @@ test('a lane ambush warns before attacking, then hands a cargo assignment back t
   assert.ok(!brain.has(predator.id));
   assert.equal(predator.data.ai.activity.targetId, freighter.id);
   assert.ok(!predator.data.intent?.fire, 'a crew changing prey cannot inherit the prior burst');
+  assert.equal(sim.helpers.aiFighterCast.rows.get(predator), pilotRow);
+  assert.equal(pilotRow.owner, 'squad');
+  assert.equal(pilotRow.target, null);
+  order(pilot.id);
+  sim.runTicks(1);
+  assert.equal(brain.records.get(predator.id), pilotRow, 'one pilot even when the cargo chase ends');
+  assert.equal(pilotRow.thinkSlot, slot);
+  assert.ok(!predator.data.intent?.fire, 'resuming a pursuit still owes the pilot a warning');
 });
 
 test('ordinary corsairs need a real sighting, and a reused hull slot does not inherit a hunt', t => {
@@ -59,6 +69,7 @@ test('ordinary corsairs need a real sighting, and a reused hull slot does not in
   sim.runTicks(1);
   assert.equal(adventurePilotEngaged(state, original), true);
   assert.ok(sim.helpers.aiCore.has(original.id));
+  const first = sim.helpers.aiCore.records.get(original.id);
   const id = original.id;
   sim.helpers.removeEntity(id, { immediate: true });
   const replacement = raider(1100, 0, 'corsair_raider');
@@ -66,6 +77,8 @@ test('ordinary corsairs need a real sighting, and a reused hull slot does not in
   assert.equal(adventurePilotEngaged(state, replacement), false);
   sim.runTicks(1);
   assert.ok(!sim.helpers.aiCore.has(id));
+  assert.notEqual(sim.helpers.aiFighterCast.rows.get(replacement), first);
+  assert.ok(!replacement.data.intent?.fire);
   replacement.pos.x = 350;
   sim.runTicks(1);
   assert.equal(adventurePilotEngaged(state, replacement), true);
@@ -74,6 +87,32 @@ test('ordinary corsairs need a real sighting, and a reused hull slot does not in
   sim.runTicks(1);
   assert.ok(!sim.helpers.aiCore.has(id));
   assert.ok(!replacement.data.intent?.fire);
+});
+
+test('a doctrine handoff changes only the assigned pilot and preserves the other warning', t => {
+  const { sim, raider } = sector(t);
+  const lead = raider(260, 0), wing = raider(240, 100);
+  sim.runTicks(8);
+  const { aiCore: brain, aiFighterCast: cast } = sim.helpers;
+  const seat = brain.records.get(lead.id), mate = brain.records.get(wing.id);
+  const warning = brain.combatDoctrine.byEntity.get(wing.id).telegraph;
+  assert.ok(warning);
+  const binds = [];
+  const bind = cast.bind;
+  cast.bind = function (row, ...args) {
+    binds.push(row.entity);
+    return bind.call(this, row, ...args);
+  };
+  sim.runTicks(2);
+  assert.equal(binds.length, 0, 'steady pilots skip admission');
+  setEntityDoctrine(lead, { combatDoctrineId: 'shield_breaker' });
+  sim.runTicks(1);
+  assert.deepEqual(binds.map(e => e.id), [lead.id]);
+  assert.equal(cast.rows.get(lead), seat);
+  assert.equal(seat.owner, 'squad');
+  assert.ok(!lead.data.intent?.fire);
+  assert.equal(brain.records.get(wing.id), mate);
+  assert.equal(brain.combatDoctrine.byEntity.get(wing.id).telegraph, warning);
 });
 
 test('a river flies separate lanes while an ordinary pursuer uses the crossing motor', t => {

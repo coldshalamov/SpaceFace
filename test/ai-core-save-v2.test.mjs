@@ -50,6 +50,8 @@ for (const version of [1, 2]) test(`Continue v${version} rebinds a mid-pass pilo
   cold.sim.bus.on('ai:telegraph', cue => { if (cue.entityId === id) cues.push(cue); });
   cold.sim.runTicks(1);
   const resumed = cold.sim.helpers.aiCore.records.get(id);
+  assert.equal(cold.sim.helpers.aiFighterCast.rows.get(resumed.entity), resumed);
+  assert.notEqual(resumed, warm.sim.helpers.aiCore.records.get(id));
   assert.notEqual(resumed.generation, warm.actor.occupantGeneration);
   assert.equal(resumed.target, cold.state.entities.get(cold.state.playerId));
   assert.equal(resumed.fire.combatDoctrine.phaseStartedTick, order.phaseStartedTick);
@@ -59,6 +61,7 @@ for (const version of [1, 2]) test(`Continue v${version} rebinds a mid-pass pilo
   assert.ok(!resumed.entity.data.intent?.fire);
   cold.sim.runTicks(6);
   assert.equal(cues.length, 1);
+  assert.ok(!resumed.entity.data.intent?.fire, 'Continue cannot add a shot during the warning');
 });
 
 test('a wounded raider keeps its withdrawal and firing slot across a cold JSON save', t => {
@@ -133,6 +136,37 @@ function waspLane(t) {
   sim.bus.emit('game:started', { source: 'sector-save' });
   return { sim, state, tactical, wasps, pilot, saver: sim.registry.get('save') };
 }
+
+for (const handoff of ['recovery', 'cooldown']) test(`a Wasp keeps its ${handoff} across a siege order`, t => {
+  const { sim, state, wasps, pilot } = waspLane(t);
+  const wasp = wasps[0];
+  const cargo = sim.spawn({ type: 'ship', team: 0, pos: { x: 900, z: 120 }, radius: 16 });
+  let row;
+  for (let i = 0; i < 400; i++) {
+    sim.runTicks(1);
+    row = sim.helpers.aiCore.records.get(wasp.id);
+    if (row.cycle && (handoff === 'recovery' ? row.phase === PACK_PHASE.RECOVER : row.cooldownUntil > state.tick)) break;
+  }
+  const { cycle, cooldownUntil, phase, phaseTick, mind } = row;
+  assert.ok(cycle);
+  if (handoff === 'recovery') assert.equal(phase, PACK_PHASE.RECOVER);
+  else assert.ok(cooldownUntil > state.tick + 2);
+  const assign = targetId => setEntityDoctrine(wasp, {
+    activity: { kind: 'attack_run', reason: 'swarm_fortify:siege', targetId },
+  });
+  assign(cargo.id);
+  sim.runTicks(1);
+  assert.equal(row.owner, 'squad');
+  assign(pilot.id);
+  sim.runTicks(1);
+  assert.equal(sim.helpers.aiCore.records.get(wasp.id), row);
+  assert.equal(row.mind, mind, 'keep the delayed decision and bait clocks');
+  assert.equal(row.phase, phase);
+  if (handoff === 'recovery') assert.equal(row.phaseTick, phaseTick);
+  assert.equal(row.cooldownUntil, cooldownUntil);
+  assert.equal(row.cycle, cycle);
+  assert.ok(!wasp.data.intent?.fire);
+});
 
 test('a Wasp comb pass under way resumes its seats and approach axis on Continue, and bad pass fields are harmless', t => {
   const warm = waspLane(t);
