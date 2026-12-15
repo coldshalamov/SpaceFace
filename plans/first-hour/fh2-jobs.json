@@ -29186,7 +29186,7 @@
   "title": "Hulls, fence and combat draw from the frame record; DisplayClock deleted",
   "wave": 5,
   "phase": "one-clock",
-  "design": "simLaneMain readPoseFeed takes gameT and the bracket from the record instead of displayClock.timeOf. snapshotFence.sample takes the record's bracket instead of the accepted-pair shortcut. The combat view presents once per callback on the record's gameT; committedCombatFrame.js itself is untouched, since the picture-wire domain deletes it. The heartbeat and the world-speed reads use the stamped rate. simLaneMain stops mirroring the worker accumulator. interpolationAlpha() returns the record's bracket alpha until TIME-12 removes its one caller, and TIME-18 deletes it. Both transports give the same bracket (TIME-7 history).\n\nRemoval details\n- src/core/simLaneMain.js:wallNowMs (local epoch copy)\n- src/core/simLaneMain.js:easedPacingScale reads\n- src/core/simLaneMain.js:state.accumulator writes from clockAccumulator\n- src/core/simLaneMain.js:readPoseFeed presentOnClock call (second combat present)\n- src/render/snapshotFence.js:sample accepted-pair-only bracket",
+  "design": "simLaneMain readPoseFeed takes gameT and the bracket from the record instead of displayClock.timeOf. snapshotFence.sample takes the record's bracket instead of the accepted-pair shortcut. The combat view presents once per callback on the record's gameT; committedCombatFrame.js itself is untouched, since the picture-wire domain deletes it. The heartbeat and the world-speed reads use the stamped rate. simLaneMain stops mirroring the worker accumulator. interpolationAlpha() returns the record's bracket alpha until TIME-12 removes its one caller, and TIME-18 deletes it. Both transports give the same bracket (TIME-7 history).\n\nRemoval details\n- src/core/simLaneMain.js:wallNowMs (local epoch copy)\n- src/core/simLaneMain.js:easedPacingScale reads\n- src/core/simLaneMain.js:state.accumulator writes from clockAccumulator\n- src/core/simLaneMain.js and renderUpdatePhase.js: post-prepare presentCombatOnDrawnClock. Keep the single frame-record presentOnClock call before actor projection.\n- src/render/snapshotFence.js:sample accepted-pair-only bracket",
   "deletes": [
     "src/core/clock.js:DisplayClock",
     "src/core/simLaneMain.js:displayClock",
@@ -29194,7 +29194,8 @@
     "src/core/simLaneMain.js:easedPacingScale",
     "src/core/simLaneMain.js:poseFeed.displayTimeS",
     "src/core/simLaneMain.js:clockAccumulator",
-    "src/core/simLaneMain.js:presentOnClock",
+    "src/core/simLaneMain.js:presentCombatOnDrawnClock",
+    "src/core/renderUpdatePhase.js:presentCombatOnDrawnClock",
     "src/core/renderTable.js:S_WALL_MS",
     "src/core/renderTable.js:wallStampMs"
   ],

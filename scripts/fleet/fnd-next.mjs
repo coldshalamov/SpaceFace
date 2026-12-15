@@ -1,7 +1,7 @@
 // node scripts/fleet/fnd-next.mjs [N]  (run from the repo root)
 // The runtime file lease: lists up to N foundation jobs that are ready now. Ready = open, not a vision row, every
 // dependsOn landed (including the gate's deletion checks), not running, and no owned file shared with a running
-// FND job or with a job already picked in this list. Order: guards and salvage first, then longest remaining chain.
+// FND job or with a job already picked in this list. Order by the player outcome each job directly serves or enables.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirtyFiles, landingChecker, packetChangesPaths, pathsOverlap, readFoundationJobs, reservations } from '../../plans/first-hour/fh2-status.mjs';
 const N = Number(process.argv[2] || 6);
@@ -32,22 +32,30 @@ const leased = new Set([
   ...queued.flatMap(id => leaseFor(byId.get(id), false)),
 ]);
 const overlaps = pathsOverlap;
-const chain = new Map();
-function rest(id) {
-  if (chain.has(id)) return chain.get(id);
-  const kids = jobs.filter(k => !landed.has(k.id) && k.dependsOn.includes(id));
-  const minutes = byId.get(id).budgetMin + Math.max(0, ...kids.map(k => rest(k.id)));
-  chain.set(id, minutes);
-  return minutes;
+// Direct player work comes before indirect dependencies. Do not propagate
+// priorities down the old wave graph: a tooling prerequisite for a release
+// receipt must not outrank an available combat or loading fix.
+const outcomes = [
+  ['play', ['GATE-24']],
+  ['combat', ['TIME-10', 'TIME-11', 'TIME-13', 'TIME-14', 'TIME-12', 'FX-8', 'TIME-27']],
+  ['crowds', ['DRAW-8', 'DRAW-6', 'DRAW-14', 'LOAD-31', 'SIM-22', 'SIM-23', 'FX-14', 'FX-16', 'FX-18']],
+  ['streaming', ['LOAD-9', 'LOAD-20', 'LOAD-14', 'LOAD-16', 'DRAW-5', 'LOAD-12']],
+  ['simulation', ['SIM-3', 'SIM-7', 'SIM-9', 'SIM-21', 'LIFE-27', 'LIFE-28']],
+  ['transitions', ['LIFE-43', 'LIFE-45', 'LIFE-46', 'LIFE-W10', 'GATE-23']],
+];
+const priorities = new Map();
+for (const [name, ids] of outcomes) {
+  for (const id of ids) priorities.set(id, { rank: priorities.size, name });
 }
-const PRIORITY = new Set(['RENDER-ORPHANS-1', 'GATE-10', 'STRUCT-1', 'GATE-5', 'SAVE-S1', 'LIFE-15', 'GATE-16']);
+const other = { rank: priorities.size, name: 'foundation' };
+const priority = job => priorities.get(job.id) || other;
 // Ids in .devshots/fleet/fnd-hold.txt wait on a pending lead design call. Vision rows are dispatched (fnd-packet writes
 // them as goal + boundary + check, the builder picks the mechanics); only the CONTENT-* contract rows wait for the
 // foundation to finish.
 const held = new Set(existsSync(".devshots/fleet/fnd-hold.txt") ? readFileSync(".devshots/fleet/fnd-hold.txt", "utf8").split(/\s+/).filter(Boolean) : []);
 const ready = jobs.filter((j) => !held.has(j.id) && !(j.firmness === 'vision' && j.id.startsWith('CONTENT-')) && !landed.has(j.id) && !running.includes(j.id) && !queued.includes(j.id)
   && j.dependsOn.every((d) => landed.has(d)))
-  .sort((a, b) => (PRIORITY.has(b.id) - PRIORITY.has(a.id)) || (rest(b.id) - rest(a.id)));
+  .sort((a, b) => priority(a).rank - priority(b).rank);
 const pick = []; const mine = new Set();
 const blocked = [];
 for (const j of ready) {
@@ -57,5 +65,5 @@ for (const j of ready) {
   if (pick.length < N) { pick.push(j); owns.forEach((p) => mine.add(p)); }
 }
 console.log(`landed ${[...landed].filter((id) => byId.has(id)).length}  running ${running.join(',') || '-'}  queued ${queued.join(',') || '-'}  ready ${ready.length}`);
-for (const j of pick) console.log(`${j.id}\t${j.seat}\t${j.budgetMin}m\tverify=${j.verify && j.verify.ok}\tchain=${rest(j.id)}\t${j.title}`);
+for (const j of pick) console.log(`${j.id}\t${j.seat}\t${j.budgetMin}m\tverify=${j.verify && j.verify.ok}\toutcome=${priority(j).name}\t${j.title}`);
 if (blocked.length) console.log('waiting on a file lease:', blocked.slice(0, 12).join('; '));
