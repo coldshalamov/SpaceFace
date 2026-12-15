@@ -3,7 +3,6 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 
 import { SIM_DT } from '../src/core/clock.js';
-import { createTimeEffects } from '../src/core/timeEffects.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { beginWorldFrame } from '../src/render/worldFrame.js';
 
@@ -19,8 +18,9 @@ function flight(vx, vz, rate = 1) {
     entities: new Map([[ship.id, ship]]), camera: { zoom: 144, tilt: 60 },
     settings: { video: { fov: 50 } }, render: {}, input: {}, tick: 0, simTime: 0,
   };
-  const effects = createTimeEffects(state);
-  if (rate < 1) effects.set('player:bullet-time', { scale: rate });
+  // The worker stamps the rate on its committed sample. Keep the facade stale
+  // to catch camera code that infers the rate from a second clock.
+  state.timeScale = 1;
   const camera = createChaseCamera(state, viewport);
   camera.snapToPlayer();
   beginWorldFrame({ presentedS: 0, jumped: true });
@@ -29,7 +29,8 @@ function flight(vx, vz, rate = 1) {
     state.simTime = state.tick * SIM_DT;
     ship.pos.x += ship.vel.x * steps * SIM_DT;
     ship.pos.z += ship.vel.z * steps * SIM_DT;
-    const frame = beginWorldFrame({ wallDt: SIM_DT, presentedS: state.simTime });
+    const history = { count: 1, ticks: [{ tick: state.tick, simTime: state.simTime, rate }] };
+    const frame = beginWorldFrame({ wallDt: SIM_DT, presentedS: state.simTime, history });
     camera.follow(frame.dt, 1, ship.pos, null, frame.wallDt);
     camera.obj.updateMatrixWorld(true);
     const point = new Vector3(ship.pos.x, 0, ship.pos.z).project(camera.obj);

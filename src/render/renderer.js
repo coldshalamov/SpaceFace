@@ -373,7 +373,7 @@ import {
   createDisplaySample,
   snapshotHasEntityGeneration,
 } from './snapshotFence.js';
-import { beginFrameRecord, sealFrameRecord } from './presentedFrameRecord.js';
+import { beginFrameRecord, readPresentedXZ, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
 import { shieldBubbleGeometry, SHIELD_SHELL_GLSL } from './ships/shipKit.js';
@@ -2510,8 +2510,8 @@ function tailCameraFollow(worldDt, frameAlpha, presented, cameraFrameDt) {
   // free camera, while the world is paused) takes the wall present step (camera.js).
   this.cam.follow(worldDt, frameAlpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
   placeHeliosArrivalPlanet(this);
-  this._updateCameraOccluders(worldDt);
 }
+function tailCameraOccluders(worldDt) { this._updateCameraOccluders(worldDt); }
 function placeHeliosArrivalPlanet(owner) {
   const arrival = owner.state.render.heliosArrival;
   if (!arrival || arrival.planetPlaced || arrival.enterEpoch !== owner.state.world?.enterSerial
@@ -26069,7 +26069,7 @@ export const render = {
     // drawn several times while a new pack is in transit. Independent ship
     // turns still need pitch when the player is stationary.
     const pose = this._flightPose ||= {};
-    const changed = worldFrame.free || worldFrame.jumped || worldFrame.dt > 0
+    const changed = worldFrame.jumped || worldFrame.dt > 0
       || !record || pose.time !== record.presentedTimeS || pose.sequence !== record.sequence
       || pose.alpha !== frameAlpha || pose.origin !== record.originSeq || pose.entry !== record.enterSerial
       || pose.mounts !== this._meshesVersion || pose.world !== this._presentationWorld;
@@ -26084,16 +26084,18 @@ export const render = {
     // are reported by the row sync, and new mounts advance _meshesVersion.
     pose.dirty = changed;
     if (changed) tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
-    this.syncEntityViews(alpha);
+    let followed = false;
     if (this.cam && typeof this.cam.follow === 'function') {
+      // Resolve the chase anchor from the same picture as the hull. The mesh
+      // still belongs to the last frame until visibility selects this one.
       const player = presentedPlayer(this.state);
-      const pm = this._meshes?.get(player?.id ?? this.state.playerId);
-      const presented = pm && pm.position
-        && (pm.userData?.combatActorEpoch == null
-          || pm.userData.presentationOccupantGeneration === player?.occupantGeneration)
-        && Number.isFinite(pm.position.x) && Number.isFinite(pm.position.z)
-        ? pm.position
-        : null;
+      const presented = player?.pos && player.alive !== false
+        ? readPresentedXZ(player, frameAlpha, pose.pilot ||= { x: 0, z: 0 }, -1, this.state) : null;
+      if (presented) {
+        const origin = this._frameMembrane?.origin ?? record?.origin;
+        presented.x -= origin?.x ?? 0;
+        presented.z -= origin?.z ?? 0;
+      }
       // Hero stops slow even the chase springs, which otherwise use wall time for steering.
       const chaseDt = timeEffectsModule.isTimedPacing(this.state)
         ? cameraFrameDt * presentationTs : cameraFrameDt;
@@ -26108,6 +26110,7 @@ export const render = {
         || pose.x !== presented?.x || pose.z !== presented?.z
         || pose.eyeX !== eye?.x || pose.eyeY !== eye?.y || pose.eyeZ !== eye?.z;
       if (follow) {
+        followed = true;
         tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
           worldFrame.dt, frameAlpha, presented, chaseDt);
         pose.moving = pose.eyeX !== eye?.x || pose.eyeY !== eye?.y || pose.eyeZ !== eye?.z;
@@ -26125,6 +26128,9 @@ export const render = {
       }
       sealFrameRecord(this.state, this.cam.obj);
     }
+    this.syncEntityViews(frameAlpha);
+    // Occlusion needs the current posed hulls as well as the solved camera.
+    if (followed) tryPresentedCall(this, 'camera-occluders', tailCameraOccluders, undefined, worldFrame.dt);
     return worldFrame;
   },
 

@@ -152,3 +152,37 @@ test('a queued pass cannot enter a new sector, replacement table or newer admiss
   assert.equal(state.render.activityFrame, null, 'loading drops the previous classification immediately');
   assert.equal(tasks.length, 0);
 });
+
+test('camera follows the selected pilot before visibility and checks obstructions after posing', t => {
+  const { owner, state } = fixture(t);
+  const order = [];
+  const oldMesh = new THREE.Object3D();
+  oldMesh.position.set(200, 0, -500);
+  owner._meshes.set(state.playerId, oldMesh);
+  owner._frameMembrane = { origin: { x: 1000, z: -100 } };
+  owner._snapshotFence = {
+    sequence: 5, presentedTimeS: 6, sample: () => 0.25,
+    presentedPose(id, out) {
+      assert.equal(id, state.playerId);
+      return Object.assign(out, { valid: true, x: 1020, z: -70, rot: 0 });
+    },
+  };
+  owner.cam = {
+    obj: new THREE.PerspectiveCamera(),
+    follow(dt, alpha, anchor) {
+      order.push(['follow', alpha, anchor.x, anchor.z]);
+      this.obj.position.set(anchor.x, 45, anchor.z + 5);
+    },
+  };
+  owner.syncEntityViews = alpha => {
+    const rec = state.render.frameRecord;
+    order.push(['visibility', alpha, rec.cameraSolved, rec.camX, rec.camZ]);
+  };
+  owner._updateCameraOccluders = () => order.push(['occlusion']);
+  owner._posePresentedCamera(1, 1 / 60, 1 / 60, 1, false);
+  assert.deepEqual(order, [
+    ['follow', 0.25, 20, 30], ['visibility', 0.25, true, 20, 35], ['occlusion'],
+  ]);
+  owner._posePresentedCamera(1, 1 / 60, 1 / 60, 1, true);
+  assert.equal(order.length, 3, 'hold keeps the admitted view intact');
+});

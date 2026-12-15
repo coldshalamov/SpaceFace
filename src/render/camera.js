@@ -1118,7 +1118,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const veil = state.render?.loadSession?.veil;
         const snap = _framingView.snap || !!veil?.reveal || veil?.holdsSim === true;
         _framingView.snap = snap;
-        _framingView.worldRate = Number.isFinite(state.timeScale) ? frameClock(state).rate : 1;
+        _framingView.worldRate = frameClock().rate;
         _framingView.worldDt = worldDt;
         _framingView.frameOriginX = frameOrigin.x;
         _framingView.frameOriginZ = frameOrigin.z;
