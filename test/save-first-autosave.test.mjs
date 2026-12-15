@@ -10,7 +10,9 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
-import { handleSaveWorkerRequest } from '../src/save/saveWorker.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+let disk;
+test.beforeEach(async t => { disk = await campaignStore(t); });
 
 const KEYS = ['state', 'bus', 'helpers', 'registry', '_scheduleAutosaveWork', '_saveClient',
   '_hasPlayerEntity', '_autosavePending', '_autosaveInFlight', '_autosaveGeneration',
@@ -76,21 +78,8 @@ function harness() {
     },
   };
   const tasks = [];
-  const workerTasks = [];
-  save.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
+  save.init({ state, bus, helpers: { saveFileStore: disk.store }, registry: { get() { return null; } } });
   save._scheduleAutosaveWork = (callback) => { tasks.push(callback); return tasks.length; };
-  save._saveClient = { openRequest: () => ({
-    onmessage: null,
-    onerror: null,
-    postMessage(message) {
-      const cloned = structuredClone(message);
-      workerTasks.push(() => {
-        const response = handleSaveWorkerRequest(cloned);
-        if (response) this.onmessage?.({ data: response });
-      });
-    },
-    close() {},
-  }) };
   save._autosavePending = null;
   save._autosaveInFlight = false;
   save._autosaveGeneration = 0;
@@ -107,16 +96,11 @@ function harness() {
     completed: () => events.filter((e) => e.name === 'save:completed').length,
     hop() {
       if (tasks.length) { tasks.shift()(); return true; }
-      if (workerTasks.length) { workerTasks.shift()(); return true; }
       return false;
     },
     async drain(limit = 800) {
       let turns = 0;
-      for (let idle = 0; turns < limit && idle < 3;) {
-        if (h.hop()) { turns++; idle = 0; continue; }
-        idle++;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      while (tasks.length && turns++ < limit) await tasks.shift()();
       assert.ok(turns < limit, 'autosave task graph must settle');
     },
     restore() {
@@ -139,7 +123,7 @@ test('tutorial:finished lands one opening autosave, once per run', async () => w
   await h.drain();
   assert.equal(h.completed(), 1);
   assert.equal(h.started()[0].payload.reason, 'opening');
-  assert.ok(h.storage.getItem('sf.save.auto'), 'the autosave slot is written');
+  assert.ok(await save.exportSlotAsync('auto'), 'the autosave slot is written');
 
   h.bus.emit('tutorial:finished', {});
   assert.equal(save._autosavePending, null, 'a second opening signal in the same run requests nothing');
@@ -163,7 +147,7 @@ test('Swarm signals request no campaign autosave here: pilot banking is survival
   assert.equal(save._autosavePending, null, 'Swarm events never request an autosave from the save system');
   await h.drain();
   assert.equal(h.completed(), 0);
-  assert.equal(h.storage.getItem('sf.save.auto'), null);
+  assert.deepEqual(await save.listSlots(), {});
 }));
 
 test('opening autosave never lands mid-fight: the calm gate holds the same job', async () => withHarness(async (h) => {
@@ -174,11 +158,11 @@ test('opening autosave never lands mid-fight: the calm gate holds the same job',
   for (let i = 0; i < 4; i++) h.hop();
   assert.equal(save._autosavePending, job, 'the fight holds the same opening job');
   assert.equal(h.started().length, 0, 'nothing starts while a hostile is near');
-  assert.equal(h.storage.getItem('sf.save.auto'), null);
+  assert.deepEqual(await save.listSlots(), {});
   h.state.entities.delete(50);
   await h.drain();
   assert.equal(h.completed(), 1, 'the first calm second writes it');
-  assert.ok(h.storage.getItem('sf.save.auto'));
+  assert.ok(await save.exportSlotAsync('auto'));
 }));
 
 test('campaign-suppressed runs stay suppressed: the opening autosave is refused', async () => withHarness(async (h) => {
@@ -187,7 +171,7 @@ test('campaign-suppressed runs stay suppressed: the opening autosave is refused'
   assert.equal(save._autosavePending, null, 'PQ-133: a survival run never autosaves to a campaign slot');
   await h.drain();
   assert.equal(h.completed(), 0);
-  assert.equal(h.storage.getItem('sf.save.auto'), null);
+  assert.deepEqual(await save.listSlots(), {});
 }));
 
 test('latch resets on restore: a loaded campaign gets its own first opening autosave', async () => withHarness(async (h) => {
@@ -211,7 +195,7 @@ test('the opening autosave bytes pass the real load gate unchanged (no shape cha
   h.bus.emit('tutorial:finished', {});
   await h.drain();
   assert.equal(h.completed(), 1);
-  const raw = h.storage.getItem('sf.save.auto');
+  const raw = await save.exportSlotAsync('auto');
   assert.ok(raw, 'opening autosave bytes are stored');
   assert.doesNotMatch(raw, /"reason"\s*:\s*"opening"/, 'no new persisted shape: the reason never enters the envelope');
 
