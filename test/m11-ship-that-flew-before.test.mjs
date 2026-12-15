@@ -162,8 +162,9 @@ test('seed 4242: save payload and reload preserve history, binding and partial r
     const saver = Object.assign(Object.create(save), {
       state: a.state, bus: a.bus, helpers: a.sim.helpers, registry: a.sim.registry,
     });
-    const disk = JSON.parse(JSON.stringify(saver.serializeData()));
-    assert.equal(CURRENT_VERSION, 22);
+    const envelope = JSON.parse(JSON.stringify(saver.serialize('quick')));
+    assert.equal(envelope.version, CURRENT_VERSION);
+    const disk = envelope.data;
     b.owner.deserialize(disk.world);
     assert.deepEqual(b.state.world.records.hullLosses, disk.world.records.hullLosses);
     const wreck = visit(b);
@@ -245,13 +246,16 @@ test('seed 4242: observe, follow both bearings, align and physically recover onc
       && e.data?.worldSiteId === `hull_echo_${loss.lossId}`);
     assert.ok(pod, 'alignment releases a physical recorder');
     h.player.pos.copy(pod.pos);
-    h.state.player.cargo.capVolume = 0;
+    const hold = h.sim.registry.get('cargo');
+    const ore = hold.addCargo('cmdty_ore_iron', 10000);
+    assert.ok(ore > 0);
+    assert.equal(h.state.player.cargo.slots.length, h.state.player.cargo.slotCount);
     const physicsOwner = Object.create(physics);
     physicsOwner.init({ state: h.state, bus: h.bus, helpers: h.sim.helpers });
     physicsOwner.collectPickups(h.state);
     assert.equal(loss.echo.recovered, false);
     assert.equal(pod.alive, true, 'refused cargo remains scoopable');
-    h.state.player.cargo.capVolume = 40;
+    assert.equal(hold.removeCargo('cmdty_ore_iron', ore), ore);
     h.state.simTime += 1;
     physicsOwner.collectPickups(h.state);
     assert.equal(loss.echo.recovered, true);
