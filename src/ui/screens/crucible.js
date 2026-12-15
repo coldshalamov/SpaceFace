@@ -373,8 +373,8 @@ function hullBlurb(starter) {
   return `${starter.hullId.replace(/^ship_/, '')} · ${counted(count, 'hardpoint', 'hardpoints')} fitted`;
 }
 
-// `freshSeed` lives in crucibleLaunch.js — the title's one-press Swarm launch uses the same
-// roll the door does, so the two entries can never drift on what "a new run" means.
+// `freshSeed` lives in crucibleLaunch.js — the Crucible door's Launch uses the same roll the
+// retry path does, so the two entries can never drift on what "a new run" means.
 
 function arenaName() {
   const arena = survivalArenaById(CRUCIBLE_ARENA_ID);

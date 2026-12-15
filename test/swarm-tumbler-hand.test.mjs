@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { launchSwarmDoor } from '../src/ui/crucibleLaunch.js';
+import { requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { readPilotHand } from '../src/ui/pilotCards.js';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
@@ -12,7 +12,7 @@ test('the default Swarm run deals and equips the Tumbler at the round-four break
   const titleBus = createBus();
   let opts;
   titleBus.on('game:new', (payload) => { opts = payload; });
-  assert.equal(launchSwarmDoor(titleBus), true);
+  assert.equal(requestCrucibleRun(titleBus, swarmPlaySetup(), 'swarm'), true);
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
   const lane = createSimHost();
   try {

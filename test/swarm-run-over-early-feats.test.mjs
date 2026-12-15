@@ -1,9 +1,10 @@
-// A feat earned early in a cold one-press Swarm launch must still reach the Run Over recap.
-// The title route never mounts the Swarm setup/results screens before the run, so feat
-// collection has to start at the title press itself, before the launch request goes out.
+// A feat earned early in a cold Swarm launch (title door -> setup screen Launch) must still reach
+// the Run Over recap. The setup screen owns the launch, so the title door installs the tracker
+// before opening it and feat collection starts before the run, not when the Run Over plate mounts.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearCrucibleSetup } from '../src/ui/crucibleLaunch.js';
+import { clearCrucibleSetup, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
+import { requestSharedCrucibleRun } from '../src/ui/screens/shareCode.js';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import { runOverBuildPanelModel, runOverFeatTrackerFor } from '../src/ui/screens/crucible.js';
 
@@ -40,17 +41,22 @@ function liveBus() {
   };
 }
 
-test('a feat earned in a cold one-press launch appears in the Run Over recap', async () => {
-  memoryStorage(); // a fresh pilot: the title press takes the one-press launch route
+test('a feat earned in a cold Swarm launch appears in the Run Over recap', async () => {
+  memoryStorage();
   const bus = liveBus();
   const host = Object.create(mainMenuScreen);
   host._swarmDoorBusy = false;
   await host._playSwarm({ bus, screenManager: { mode: () => 'menu' }, state: { mode: 'menu' } });
-  assert.ok(bus.events.some((e) => e.name === 'game:new'), 'the press launched the run');
+  assert.ok(bus.events.some((e) => e.name === 'ui:pushScreen' && e.payload?.id === 'crucible'),
+    'the title door opens the Crucible setup screen');
+  assert.equal(bus.events.some((e) => e.name === 'game:new'), false,
+    'the title press does not launch by itself; the setup screen owns Launch');
+  assert.equal(requestSharedCrucibleRun(bus, swarmPlaySetup(), 'swarm'), true);
+  assert.ok(bus.events.some((e) => e.name === 'game:new'), 'the setup Launch starts the run');
 
   // The run starts, then the achievements ledger earns a feat on the same bus — the exact
-  // { id, wave } payload src/systems/achievements.js publishes. No setup or results screen
-  // has mounted yet on this route, so collection must already be listening.
+  // { id, wave } payload src/systems/achievements.js publishes. No results screen has mounted
+  // yet on this route, so collection must already be listening from the title press.
   bus.emit('run:started', {});
   bus.emit('feat:earned', { id: 'first_rope', wave: 1 });
 
@@ -63,5 +69,4 @@ test('a feat earned in a cold one-press launch appears in the Run Over recap', a
     'the Run Over build panel stamps the feat earned in the run');
 
   tracker.dispose();
-  if (host._swarmDoorBusy) bus.emit('game:startFailed', { code: 'test_release' });
 });

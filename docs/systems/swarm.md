@@ -4,7 +4,7 @@ The one reference for the Swarm run: rounds, pressure, bosses, the floor, how a 
 
 ## 1. What the player meets
 
-Swarm is the fast, replayable run. The title is two doors: Swarm, and Adventure (which offers Continue when a save exists). The Swarm door launches round 1 at once in the remembered room, hull, starting gun and difficulty, with zero Scrap. Ten Wasps come through one gate and the room has rocks to throw them into. Every kill drops a Scrap chip. A kill by the room (a throw, a ram, a wall) pays 2.5 times a gun kill, and a kill chain multiplies pay up to a cap.
+Swarm is the fast, replayable run. The title is two doors: Swarm, and Adventure (which offers Continue when a save exists). The Swarm door opens the Crucible setup screen, where the player picks the room, hull, starting gun and difficulty (remembered from the last run); its Launch then shows the optional Threat wager popup right before round 1 starts with zero Scrap. Ten Wasps come through one gate and the room has rocks to throw them into. Every kill drops a Scrap chip. A kill by the room (a throw, a ram, a wall) pays 2.5 times a gun kill, and a kill chain multiplies pay up to a cap.
 
 A round ends when its quota of bodies is dead, not on a timer. Rounds 1 to 30 each have a name and a twist (Doors Open, Rush Hour, The Forge Regent). Every fifth round is a champion. Level-ups bank Pilot Tree picks, dealt as three cards between rounds. Gear is bought in the room by flying to a lit pad: wall guns, the Crate, the Forge and two Taps. Every tenth round is the Bench, the one real menu in a run (refit, change ship, cash out).
 

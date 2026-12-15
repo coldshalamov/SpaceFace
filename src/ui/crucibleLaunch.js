@@ -413,24 +413,6 @@ function bumpRunsStarted() {
   } catch { /* the counter is optional */ }
 }
 
-/**
- * THE TITLE'S SWARM DOOR (one press to play). A pilot who has never launched a run goes straight
- * into round 1 with the defaults; from run 2 the door shows the one run card first. Pure on the
- * profile so the title and the test read the same answer.
- */
-export function swarmDoorRoute(profile = null) {
-  return swarmRunsStarted(profile) === 0 ? 'launch' : 'card';
-}
-
-/** Launch the door's default run (the Foundry, the starter hull, no stake change), optionally wagering Threats. */
-export function launchSwarmDoor(bus, { threats = null } = {}) {
-  const setup = swarmPlaySetup();
-  if (!setup) return false;
-  const picked = normalizeThreatIds(threats);
-  if (picked.length) setup.swarmThreats = picked;
-  return requestCrucibleRun(bus, setup, SWARM_RULESET);
-}
-
 /** Launch setup for the round named by the live Swarm checkpoint. */
 export function swarmResumeSetup(resume) {
   if (!resume) return null;

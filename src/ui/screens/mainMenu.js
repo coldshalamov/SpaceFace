@@ -1063,26 +1063,7 @@ export const mainMenuScreen = {
       || (ctx && ctx.state && ctx.state.mode) || '';
     if (shownMode && shownMode !== 'menu') return;
     this._swarmDoorBusy = true;
-    const latch = (this._swarmDoorLatch = (this._swarmDoorLatch || 0) + 1);
-    let launched = false;
-    let offs = [];
-    let offFailed = null;
-    let unlockTimer = null;
-    // After a launch the door stays latched until the title hides, so a held Enter cannot open the
-    // card over the loading cover. A failed start arrives after this press has returned, so its
-    // release is subscribed here — before the route split, on the one-press launch and the card
-    // route alike — and lives until the latch opens.
-    const unlock = () => {
-      if (unlockTimer !== null) { clearTimeout(unlockTimer); unlockTimer = null; }
-      if (offFailed) { try { offFailed(); } catch (_) { /* best-effort */ } offFailed = null; }
-      if (this._swarmDoorLatch !== latch) return;
-      this._swarmDoorLatch = latch + 1;
-      this._swarmDoorBusy = false;
-    };
     try {
-      if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
-        offFailed = ctx.bus.on('game:startFailed', unlock);
-      }
       // Hear this run's feats from the title press on. One tracker per bus — installing here
       // is a no-op when one already lives, and run:started clears it.
       const { runOverFeatTrackerFor } = await import('./crucible.js');
@@ -1092,10 +1073,7 @@ export const mainMenuScreen = {
     } catch {
       pushWhenReady(ctx, 'crucible', 'Swarm');
     } finally {
-      for (const off of offs) { try { if (typeof off === 'function') off(); } catch (_) { /* best-effort */ } }
-      // A failed launch frees the door at once; a launched one keeps the release until it lands.
-      if (launched && this._swarmDoorLatch === latch) unlockTimer = setTimeout(unlock, 10000);
-      else unlock();
+      this._swarmDoorBusy = false;
     }
   },
 

@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  launchSwarmDoor, lastCrucibleSetup, clearCrucibleSetup, swarmDoorRoute, swarmRunsStarted, requestCrucibleRun, swarmPlaySetup,
+  lastCrucibleSetup, clearCrucibleSetup, swarmRunsStarted, requestCrucibleRun, swarmPlaySetup,
 } from '../src/ui/crucibleLaunch.js';
 import { loadCrucibleMeta, saveCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { SWARM_THREATS } from '../src/data/swarmThreats.js';
+import { createGameState } from '../src/core/gameState.js';
+import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
+import { crucibleScreen } from '../src/ui/screens/crucible.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 function memoryStorage() {
@@ -20,7 +23,7 @@ function recordingBus() {
   const events = [];
   return { events, emit(name, payload) { events.push({ name, payload }); }, on() { return () => {}; } };
 }
-// The doors subscribe for the life of a latched press, so a test bus needs real listeners.
+// The doors subscribe for the life of a press, so a test bus needs real listeners.
 function liveBus() {
   const events = [];
   const listeners = new Map();
@@ -44,31 +47,107 @@ function liveBus() {
   };
 }
 
-test('a fresh pilot presses Swarm and launches round 1 on the Foundry with no Threat', () => {
+async function waitFor(fn, tries = 60) {
+  for (let i = 0; i < tries; i += 1) {
+    const value = fn();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return null;
+}
+
+// Mount the real Crucible setup screen under mini-dom with the node shims the other door tests use.
+function mountSetupRoute(t) {
   memoryStorage();
+  const dom = installDom();
+  const { document } = dom;
+  document.addEventListener = (...args) => document.body.addEventListener(...args);
+  document.removeEventListener = (...args) => document.body.removeEventListener(...args);
+  const createElement = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const node = createElement(tag);
+    node.append = (...children) => {
+      for (const child of children) {
+        node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+      }
+    };
+    node.prepend = (child) => node.insertBefore(child, node.firstChild);
+    node.removeChild = (child) => {
+      node.childNodes.splice(node.childNodes.indexOf(child), 1);
+      child.parentNode = null;
+      return child;
+    };
+    node.replaceChild = (child, previous) => { previous.replaceWith(child); return previous; };
+    node.replaceChildren = (...children) => {
+      for (const child of [...node.childNodes]) node.removeChild(child);
+      node.append(...children);
+    };
+    return node;
+  };
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const bus = liveBus();
+  const ctx = { bus, state: createGameState(4242), registry: { get: () => null } };
+  const menu = Object.create(mainMenuScreen);
+  menu._swarmDoorBusy = false;
+  const screen = Object.create(crucibleScreen);
+  t.after(() => {
+    try { screen.dispose?.(); } catch { /* best-effort */ }
+    dom.restore();
+    clearCrucibleSetup();
+  });
+  return { document, root, bus, ctx, menu, screen };
+}
+
+test('the title Swarm door opens setup, and its Launch shows the wager popup before the run starts', async (t) => {
+  const { document, root, bus, ctx, menu, screen } = mountSetupRoute(t);
   assert.equal(swarmRunsStarted(), 0);
-  assert.equal(swarmDoorRoute(), 'launch');
-  const bus = recordingBus();
-  assert.equal(launchSwarmDoor(bus), true);
-  const sent = bus.events.find((e) => e.name === 'game:new');
-  assert.ok(sent, 'the press emits the ordinary new-game request');
+  await menu._playSwarm(ctx);
+  assert.ok(bus.events.some((e) => e.name === 'ui:pushScreen' && e.payload?.id === 'crucible'),
+    'the title door opens the Crucible setup screen');
+  assert.equal(bus.events.some((e) => e.name === 'game:new'), false, 'the title door never launches by itself');
+  assert.equal(menu._swarmDoorBusy, false, 'the door frees itself once the setup screen opens');
+
+  screen.mount(root, ctx);
+  root.querySelector('.orr-prep-continue').click();
+  assert.equal(root.dataset.prepStep, '1');
+  const launch = root.querySelector('.sf-swarm-enter-key');
+  assert.ok(launch, 'the setup screen has its Launch key');
+  launch.click();
+  const fly = await waitFor(() => document.querySelector('#sf-confirm-root .sf-confirm__ok'));
+  assert.ok(fly, 'the wager popup opens at Launch');
+  assert.equal(document.querySelector('#sf-confirm-root #sf-confirm-title')?.textContent, 'Raise the stakes?');
+  assert.equal(bus.events.some((e) => e.name === 'game:new'), false, 'nothing launches until Fly');
+  fly.click();
+  const sent = await waitFor(() => bus.events.find((e) => e.name === 'game:new'));
+  assert.ok(sent, 'Fly emits the ordinary new-game request');
   const setup = lastCrucibleSetup();
   assert.equal(setup.arenaId, 'helios_core');
   assert.equal(setup.wave, 1);
-  assert.equal(lastCrucibleSetup().swarmThreats, undefined);
-  assert.equal(loadCrucibleMeta().runsStarted, 1, 'the launch counts once');
+  assert.equal(setup.swarmThreats, undefined);
+  assert.equal(loadCrucibleMeta().runsStarted, 1, 'the live launch counts once');
 });
 
-test('from run 2 the door asks for the card, and the card launch carries the picked Threats', () => {
-  memoryStorage();
-  launchSwarmDoor(recordingBus());
-  assert.equal(swarmDoorRoute(), 'card');
-  const bus = recordingBus();
-  assert.equal(launchSwarmDoor(bus, { threats: [SWARM_THREATS[0].id, 'not_a_threat'] }), true);
-  const sent = bus.events.find((e) => e.name === 'game:new');
-  assert.ok(sent);
-  assert.deepEqual(lastCrucibleSetup().swarmThreats, [SWARM_THREATS[0].id]);
-  assert.equal(loadCrucibleMeta().runsStarted, 2);
+test('a setup Threat pick seeds the wager popup and rides the launch after Fly', async (t) => {
+  const { document, root, bus, ctx, menu, screen } = mountSetupRoute(t);
+  await menu._playSwarm(ctx);
+  screen.mount(root, ctx);
+  const seeded = SWARM_THREATS[0].id;
+  const tile = [...root.querySelectorAll('.sf-crd-threat')].find((node) => node.dataset.threatId === seeded);
+  assert.ok(tile, 'the setup screen offers the Threat');
+  tile.click();
+  root.querySelector('.orr-prep-continue').click();
+  root.querySelector('.sf-swarm-enter-key').click();
+  const fly = await waitFor(() => document.querySelector('#sf-confirm-root .sf-confirm__ok'));
+  assert.ok(fly, 'the wager popup opened at Launch');
+  const chip = [...document.querySelectorAll('.sf-swarm-card__threat')].find((node) => node.dataset.threat === seeded);
+  assert.ok(chip, 'the popup shows the Threat chips');
+  assert.equal(chip.getAttribute('aria-checked'), 'true', 'the popup opens seeded with the setup pick');
+  fly.click();
+  const sent = await waitFor(() => bus.events.find((e) => e.name === 'game:new'));
+  assert.ok(sent, 'Fly starts the run');
+  assert.deepEqual(lastCrucibleSetup().swarmThreats, [seeded], 'the wager travelled on the launch');
+  assert.equal(loadCrucibleMeta().runsStarted, 1);
 });
 
 test('an old save that already played counts as started, and every launch counts once', () => {
@@ -77,14 +156,14 @@ test('an old save that already played counts as started, and every launch counts
   meta.records.lifetime = { ...(meta.records.lifetime || {}), runs: 3, deepestWave: 4 };
   delete meta.runsStarted;
   saveCrucibleMeta(meta);
-  assert.equal(swarmDoorRoute(), 'card');
+  assert.equal(swarmRunsStarted(), 3);
   memoryStorage();
   const setup = swarmPlaySetup();
   assert.equal(requestCrucibleRun(recordingBus(), setup, 'swarm'), true);
   assert.equal(swarmRunsStarted(), 1);
 });
 
-test('the worker settling a run against its boot-time copy cannot send the pilot back to the one-press launch', () => {
+test('the worker settling a run against its boot-time copy cannot reset the pilot to new', () => {
   memoryStorage();
   const mainStorage = globalThis.localStorage;
   // The worker seeded its own copy before the bump: explicit runsStarted 0.
@@ -97,8 +176,8 @@ test('the worker settling a run against its boot-time copy cannot send the pilot
     removeItem: (k) => { seeded.delete(k); },
   };
   saveCrucibleMeta(workerCopy, workerStorage);
-  launchSwarmDoor(recordingBus());
-  assert.equal(swarmDoorRoute(), 'card');
+  assert.equal(requestCrucibleRun(recordingBus(), swarmPlaySetup(), 'swarm'), true);
+  assert.equal(swarmRunsStarted(), 1);
   const result = {
     outcome: 'defeat', seed: 11, ruleset: 'swarm', arenaId: 'helios_core', wave: 2, deepestWave: 2, wavesCleared: 1,
     highestRoundEntered: 2, lastRoundCleared: 1, roundThreatBudget: 100, roundThreatResolved: 50, score: 500, credits: 10, bestChain: 2,
@@ -108,15 +187,15 @@ test('the worker settling a run against its boot-time copy cannot send the pilot
   // The relay writes the worker's copy over main's, counter and all.
   mainStorage.setItem('sf.save.crucible_meta', workerStorage.getItem('sf.save.crucible_meta'));
   assert.equal(loadCrucibleMeta().runsStarted, 0, 'the relay really did reset the counter');
-  assert.equal(swarmDoorRoute(), 'card', 'the second press still gets the card');
+  assert.equal(swarmRunsStarted(), 1, 'the settled run still marks the pilot as started');
 });
 
 test('the Swarm door guard reads the mode the screen manager shows and never blocks on an unknown one', async () => {
-  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  const { mainMenuScreen: menu } = await import('../src/ui/screens/mainMenu.js');
   const press = async (managerMode, stateMode) => {
     memoryStorage();
     const bus = liveBus();
-    const host = Object.create(mainMenuScreen);
+    const host = Object.create(menu);
     host._swarmDoorBusy = false;
     await host._playSwarm({
       bus,
@@ -133,15 +212,16 @@ test('the Swarm door guard reads the mode the screen manager shows and never blo
 });
 
 test('the Swarm door opens the setup screen and frees itself at once (no launch latch)', async () => {
-  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  const { mainMenuScreen: menu } = await import('../src/ui/screens/mainMenu.js');
   memoryStorage();
   const bus = liveBus();
-  const host = Object.create(mainMenuScreen);
+  const host = Object.create(menu);
   host._swarmDoorBusy = false;
   await host._playSwarm({ bus, screenManager: { mode: () => 'menu' }, state: { mode: 'menu' } });
   assert.ok(bus.events.some((e) => e.name === 'ui:pushScreen' && e.payload?.id === 'crucible'), 'the press opens the Crucible setup screen');
   assert.equal(bus.events.some((e) => e.name === 'game:new'), false, 'the door itself never launches a run');
   assert.equal(host._swarmDoorBusy, false, 'the door is free again: the setup screen owns the launch from here');
+  assert.equal(host._swarmDoorLatch, undefined, 'no launch latch is kept on the menu');
 });
 
 test('the wager popup shows at Launch: seeded with the setup picks, Fly resolves them, no Ship and room button', async (t) => {
@@ -181,10 +261,10 @@ test('the wager popup shows at Launch: seeded with the setup picks, Fly resolves
 });
 
 test('a second Swarm press while the door is busy does not open the setup twice', async () => {
-  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  const { mainMenuScreen: menu } = await import('../src/ui/screens/mainMenu.js');
   memoryStorage();
   const bus = liveBus();
-  const host = Object.create(mainMenuScreen);
+  const host = Object.create(menu);
   host._swarmDoorBusy = false;
   const ctx = { bus, screenManager: { mode: () => 'menu' }, state: { mode: 'menu' } };
   const first = host._playSwarm(ctx);

@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { crucibleHullSetupFor, crucibleLaunchConfig, launchSwarmDoor, swarmRunsStarted } from '../src/ui/crucibleLaunch.js';
+import { crucibleHullSetupFor, crucibleLaunchConfig, swarmPlaySetup, swarmRunsStarted } from '../src/ui/crucibleLaunch.js';
+import { requestSharedCrucibleRun } from '../src/ui/screens/shareCode.js';
 import { applySandboxSetup, buildSandboxLaunchConfig } from '../src/ui/sandbox/sandboxSetup.js';
 import { loadCrucibleMeta, saveCrucibleMeta, CRUCIBLE_META_STORAGE_KEY } from '../src/systems/survivalRecords.js';
 import { difficultyDamageScale } from '../src/data/difficulty.js';
@@ -163,7 +164,7 @@ test('a first door launch keeps the ramp after the launch itself counts the run'
   const setup = crucibleHullSetupFor({ hullId: 'ship_hornet', seed: 4242 }).value;
   const config = crucibleLaunchConfig(setup, 'swarm');
   assert.equal(config.newPilot, true, 'stamped when the launch config is built');
-  launchSwarmDoor({ emit() {} });
+  assert.equal(requestSharedCrucibleRun({ emit() {} }, swarmPlaySetup(), 'swarm'), true);
   assert.equal(swarmRunsStarted(), 1, 'the launch counted itself before the setup applies');
   const h = launch({ keepStorage: true, configOverride: config });
   try {
