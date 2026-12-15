@@ -455,6 +455,43 @@ function installDom({ width = 1280, height = 800, touchDevice = true } = {}) {
       return true;
     },
     ropeRelease() { return lift(13); },
+    /** A thumb pressed and held on a deck hold key (Back, Mine), optionally slid by dx/dy. */
+    holdKey(selector, id, dx = 0, dy = 0) {
+      const key = deckEl(selector);
+      if (!key) return false;
+      press({ id, x: 200, y: 300 }, dx, dy, key);
+      return true;
+    },
+    /** A held thumb resting where it is for a quarter second (packets with no travel), so its
+     *  lift reads as a let-go and not as the stick's quick flick-dash. */
+    rest(id) {
+      const c = contacts.get(id);
+      if (!c) return false;
+      for (let i = 0; i < 16; i += 1) finger('pointermove', id, c.x, c.y, c.target);
+      return true;
+    },
+    /** Lift a held contact the ordinary way (pointerup). */
+    lift,
+    /** The browser takes a contact back mid-hold (a system gesture, a notification shade). */
+    cancel(id) {
+      const c = contacts.get(id);
+      if (!c) return false;
+      contacts.delete(id);
+      finger('pointercancel', id, c.x, c.y, c.target);
+      return true;
+    },
+    /** The window loses focus with thumbs still down (app switcher, incoming call). */
+    blur() {
+      fire('blur', {});
+      contacts.clear();
+    },
+    /** A second open-space finger beside the stick thumb, spread apart: the pinch that zooms. */
+    pinchOut() {
+      press({ id: 17, x: STICK.x + 40, y: STICK.y + 30 }, 60, 45);
+      return true;
+    },
+    /** Lift every finger still down. */
+    liftAll() { for (const id of [...contacts.keys()]) lift(id); },
     /** Tap a deck key (Boost, Pause, Dock, an arc power) by its selector. */
     tapKey(selector) {
       const key = deckEl(selector);
@@ -684,12 +721,13 @@ const FLIGHT_MATRIX = [
     },
   },
   {
-    // The phone deck has no reverse: the stick says where to go and the hull turns to it.
     verb: 'reverse thrust',
     read: (st) => st.input.moveZ < -0.5,
     serves: {
       keyboard: keyAction('reverse'),
       gamepad: { down: (d, p) => { p.axes[0] = -1; }, up: (d, p) => { p.axes[0] = 0; } },
+      // the deck's Back key beside Boost: held, the engines run astern
+      touch: { down: (d) => d.holdKey('[data-role="reverse"]', 15), up: (d) => d.lift(15) },
     },
   },
   {
@@ -708,9 +746,10 @@ const FLIGHT_MATRIX = [
   {
     verb: 'strafe',
     read: (st) => Math.abs(st.input.moveX) > 0.5,
-    // G18-02: keyboard strafe left the letters for the context wheel's latch slices (Q), so the
-    // keyboard reaches it through the wheel, not a key this matrix can press.
     serves: {
+      // G18-02 moved strafe off the letters (Q is the wheel, E interact); it keeps its own keys,
+      // the < and > pair, beside the wheel's latch slices.
+      keyboard: keyAction('strafeLeft'),
       // Under twin-stick the drive stick's screen-lateral push IS the strafe — the same
       // world vector decomposed onto the hull's side axis.
       gamepad: { down: (d, p) => { p.axes[1] = -1; }, up: (d, p) => { p.axes[1] = 0; } },
@@ -748,11 +787,13 @@ const FLIGHT_MATRIX = [
     verb: 'mining beam (fire group 2)',
     // G18-02 one set of keys: RMB is the Line in every context — the mouse's world-tool
     // hold lane is retired, so the mouse is no longer a mining modality. Mining ships a
-    // real seat on keyboard (G) and pad (D-pad left). The phone deck has no mining key.
+    // real seat on keyboard (G), pad (D-pad left) and the phone deck's Mine key beside the gun.
     read: (st) => st.input.fireGroup === 2 && st.input.actions.aimedMine === true,
     serves: {
       keyboard: keyAction('mine'),
       gamepad: padAction('mine'),
+      // held and slid, the Mine key runs the beam and aims it the way the gun thumb aims
+      touch: { down: (d) => d.holdKey('[data-role="mine"]', 16, -40, -30), up: (d) => d.lift(16) },
     },
   },
   {
@@ -823,10 +864,10 @@ for (const row of FLIGHT_MATRIX) {
   }
 }
 
-check(coverage.keyboard >= 7, 'keyboard serves the flight verbs it is supposed to serve');
+check(coverage.keyboard >= 8, 'keyboard serves the flight verbs it is supposed to serve, strafe included');
 check(coverage.mouse >= 2, 'mouse serves fire and aim');
 check(coverage.gamepad >= 9, 'gamepad serves the full flight verb set');
-check(coverage.touch >= 7, 'touch serves the flight verbs the phone deck puts under the thumbs');
+check(coverage.touch >= 9, 'touch serves the flight verbs the phone deck puts under the thumbs, reverse and mining included');
 
 // The Massline ships with a primary key AND a permanent alias. Assert that EVERY declared
 // binding latches the line, rather than pinning the array's text — a rebind is still fine, an
@@ -1062,6 +1103,7 @@ const REQUIRED_PAD_ACTIONS = [
 const DECK_KEYS = [
   ['Pause', '.mf-pause'], ['Dock', '.mf-dock'], ['Boost', '.mf-boost'], ['Rope', '[data-role="tether"]'],
   ['More (the power wheel)', '.mf-edge'], ['gun', '[data-role="fire"]'],
+  ['Back (reverse thrust)', '[data-role="reverse"]'], ['Mine', '[data-role="mine"]'],
 ];
 const ARC_POWERS = ['pull', 'shove', 'pin', 'bomb', 'rig'];
 // [verb, how a thumb reaches it]
@@ -1126,6 +1168,120 @@ const TOUCH_MENU_VERBS = [
   setTouch(null);
   check(s.dom.deck() !== null && s.ctx.touch.isConnected() === true,
     'the Settings touch Auto state returns to auto-detect immediately');
+}
+
+// Swarm's arcade set refuses the mining beam, so the deck shows no Mine key there (a dead key is
+// worse than none); Back stays, as S does.
+{
+  const s = newSession();
+  s.tick();
+  check(!s.dom.deckEl('[data-role="mine"]').hidden, 'the Mine key stands beside the gun in Adventure flight');
+  s.state.run = { kind: 'survival', phase: 'active', ruleset: 'swarm' };
+  s.tick();
+  check(s.dom.deckEl('[data-role="mine"]').hidden === true && !s.dom.deckEl('[data-role="reverse"]').hidden,
+    'in a Swarm run the Mine key steps off the deck and Back stays');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5b. Touch cancellation. A finger lifted mid-drag, a system gesture that takes the contact
+//     back (pointercancel / lost capture), the window losing focus, and a second finger that
+//     turns the stick into a pinch must each release whatever the verb was holding — and a
+//     cancel is never a tap: no shot, no Rope latch or throw on the way out.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const HELD_TOUCH_VERBS = [
+  ['the stick (thrust)', (d) => d.stickDrag(90, 0), 11, (st) => st.input.moveZ > 0.5, (st) => Math.abs(st.input.moveZ) < 0.001],
+  ['the gun (fire)', (d) => d.gunDrag(), 12, (st) => st.input.fire === true, (st) => st.input.fire === false],
+  ['the Rope key (latch)', (d) => d.ropePress(), 13, (st) => st.input.actions.tetherFire === true,
+    (st) => st.input.actions.tetherFire !== true],
+  ['the Back key (reverse)', (d) => d.holdKey('[data-role="reverse"]', 15), 15, (st) => st.input.moveZ < -0.5,
+    (st) => Math.abs(st.input.moveZ) < 0.001],
+  ['the Mine key (beam)', (d) => d.holdKey('[data-role="mine"]', 16, -40, -30), 16,
+    (st) => st.input.actions.aimedMine === true, (st) => st.input.actions.aimedMine !== true && st.input.fireGroup !== 2],
+];
+
+/** Hold a verb, end it `how`, and prove the merged input is neutral for the next few ticks. */
+function proveReleased(name, how, end) {
+  for (const [verb, down, id, live, quiet] of HELD_TOUCH_VERBS) {
+    const s = newSession();
+    s.tick();
+    down(s.dom);
+    s.tick();
+    check(live(s.state), `${verb} is live while held (${name})`);
+    end(s.dom, id);
+    let fired = false;
+    for (let i = 0; i < 4; i += 1) {
+      s.tick();
+      assert.ok(quiet(s.state), `${verb} must be released ${i + 1} tick(s) after ${name}`);
+      if (s.ctx.touch.actions.fire?.pressed === true || s.state.input.fire === true) fired = true;
+    }
+    ok(`${name} releases ${verb}`);
+    if (name !== 'the finger lifting') check(!fired, `${name} on ${verb} fires no shot on the way out`);
+  }
+}
+
+// A thumb that rests and lifts lets go; a quick straight stick release is the flick-dash, a verb of its own.
+proveReleased('the finger lifting', 'pointerup', (d, id) => { d.rest(id); d.lift(id); });
+proveReleased('a system gesture (pointercancel)', 'pointercancel', (d, id) => d.cancel(id));
+proveReleased('the window losing focus', 'blur', (d) => d.blur());
+
+// A cancelled Rope press is not a tap: the line neither latches nor throws on the way out.
+{
+  const s = newSession();
+  s.tick();
+  s.dom.ropePress();
+  s.tick();
+  s.dom.cancel(13);
+  let acted = false;
+  for (let i = 0; i < 4; i += 1) {
+    s.tick();
+    const a = s.state.input.actions;
+    if (a.tetherFire === true || a.tetherCut === true || a.throwTap === true) acted = true;
+  }
+  check(!acted, 'a cancelled Rope contact neither latches, cuts nor throws on the way out');
+}
+
+// A second finger: the stick thumb's mate spreads into a pinch. The pinch owns the camera, so the
+// drive and every held verb let go at once, and lifting everything afterwards fires no parting shot.
+{
+  const s = newSession();
+  s.tick();
+  s.dom.stickDrag(90, 0);
+  s.dom.gunDrag();
+  s.dom.holdKey('[data-role="mine"]', 16, -40, -30);
+  s.tick();
+  check(s.state.input.moveZ > 0.5 && s.state.input.fire === true && s.state.input.actions.aimedMine === true,
+    'stick, gun and Mine are all live before the second finger');
+  s.dom.pinchOut();
+  s.tick();
+  check(Math.abs(s.state.input.moveZ) < 0.001 && s.state.input.fire === false
+    && s.state.input.actions.aimedMine !== true && s.state.input.fireGroup !== 2,
+    'a second finger that pinches releases the drive, silences the gun and releases the mining beam');
+  s.dom.liftAll();
+  let fired = false;
+  for (let i = 0; i < 4; i += 1) {
+    s.tick();
+    if (s.state.input.fire === true || s.state.input.actions.aimedMine === true
+      || s.ctx.touch.actions.fire?.pressed === true) fired = true;
+  }
+  check(!fired && Math.abs(s.state.input.moveZ) < 0.001, 'lifting after the pinch leaves no shot, beam or drive behind');
+}
+
+// The Back key is a held verb too: a pinch lets it go with the stick and the gun.
+{
+  const s = newSession();
+  s.tick();
+  s.dom.stickDrag(90, 0);
+  s.dom.holdKey('[data-role="reverse"]', 15);
+  s.tick();
+  check(s.state.input.moveZ < -0.5, 'Back is live before the second finger');
+  s.dom.pinchOut();
+  s.tick();
+  check(Math.abs(s.state.input.moveZ) < 0.001, 'a second finger that pinches releases Back with the drive');
+  s.dom.liftAll();
+  let drove = false;
+  for (let i = 0; i < 4; i += 1) { s.tick(); if (Math.abs(s.state.input.moveZ) > 0.001) drove = true; }
+  check(!drove, 'lifting after the pinch leaves no reverse thrust behind');
 }
 
 // Auto-detect must not enable touch on a desktop with no touch points — the deck would eat

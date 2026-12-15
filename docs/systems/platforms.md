@@ -20,7 +20,8 @@ connected pad's face-button letters or PlayStation shapes. Rumble follows impact
 verbs. Unplugging a pad pauses the flight and shows "Controller disconnected — keyboard and mouse are live."
 
 On a phone, held sideways, the game shows a touch deck: a floating left stick, a right-thumb gun
-zone, the Rope button, five power buttons on an arc, and a Boost key. Held upright, a card says
+zone, the Rope button, five power buttons on an arc, a Boost key, Back (hold to back away), and, in
+Adventure, Mine (hold to run the mining beam, slide to aim). Held upright, a card says
 "Turn your phone sideways to fly". The deck appears on its own on a touch device and the first
 touch on any other device can turn it on.
 

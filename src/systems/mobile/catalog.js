@@ -41,6 +41,7 @@ export const POWER_PAGES = Object.freeze([
 export const ALL_POWERS = POWER_PAGES.flatMap(p => p.powers);
 const paths = {
   gun: 'M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z M18 9V5 M21 8V5',
+  pick: 'M4 20L15.5 8.5 M8 5a11 11 0 0 1 11 11',
   tether: 'M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4 M2 16l6 6',
   charge: 'M8 6h8v13H8z M10 3h4 M11 10l3 2-3 3',
   blast: 'M12 2l2 6 6-3-3 6 5 3-7 1 1 7-5-5-6 4 2-7-5-3 7-1z',

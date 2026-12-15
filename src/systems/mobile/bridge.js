@@ -142,9 +142,11 @@ export function enhanceMobileTouch(touch, ctx = {}, {
       if (host?._holdToggleLatches) {
         for (const verb of ['boost','brake','massline','reelIn','reelOut','gyreSnare']) host._holdToggleLatches[verb] = false;
       }
-    } else if (role === 'fire') {
-      frame.actions.fire = false; touch._btnHeld.fire = false;
-      if (touch.actions.fire) touch.actions.fire.held = false;
+    } else if (role === 'fire' || role === 'mine') {
+      frame.actions[role] = false; touch._btnHeld[role] = false;
+      if (touch.actions[role]) touch.actions[role].held = false;
+    } else if (role === 'reverse') {
+      frame.actions.reverse = false; touch.axes.leftY = 0;
     } else if (role === 'stick') {
       touch.axes.leftX = 0; touch.axes.leftY = 0; touch._btnHeld.boost = false;
     }
@@ -291,6 +293,14 @@ export function enhanceMobileTouch(touch, ctx = {}, {
       ? screenDirection(frame.flight.x, frame.flight.y, ctx.helpers, p, width, height) : null;
     const drive = chase ? racingTouchDrive(frame.flight)
       : steerToward(direction, p?.rot || 0, frame.flight.magnitude);
+    // The Back key runs the engines astern while it is held, the keyboard's S on the deck: the
+    // ship backs away along its tail, a thumb on the stick still swings the nose, and the
+    // input merge brakes a forward glide before it backs up, as it does for S. A resting stick
+    // thumb's hold-still brake gives way to the deliberate press.
+    if (frame.actions.reverse) {
+      drive.thrust = -1; drive.brake = false;
+      frame.flight.brake = frame.actions.brake = false;
+    }
     if (chase) {
       frame.flight.brake = frame.actions.brake = drive.brake;
       frame.flight.boost = frame.flight.boost && !drive.brake && drive.thrust > 0.1;
@@ -301,7 +311,8 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     this.axes.rightX = 0; this.axes.rightY = 0;
     // Gun drag is deliberate independent aim; otherwise weapons/tether follow stick or heading.
     let aim = frame.aim ? screenDirection(frame.aim.x, frame.aim.y, ctx.helpers, p, width, height) : direction;
-    if (!aim && (frame.actions.fire || frame.actions.tether || Object.keys(frame.actions).some(a => VIRTUAL_ACTIONS.has(a) && frame.actions[a]))) {
+    if (!aim && (frame.actions.fire || frame.actions.mine || frame.actions.tether
+      || Object.keys(frame.actions).some(a => VIRTUAL_ACTIONS.has(a) && frame.actions[a]))) {
       aim = { x:Math.cos(p?.rot || 0), z:Math.sin(p?.rot || 0) };
     }
     if (aim) { this.axes.rightX = aim.x; this.axes.rightY = -aim.z; }
@@ -317,6 +328,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     }
     previousHolds = holds;
     this._btnHeld.fire = !!frame.actions.fire;
+    this._btnHeld.mine = !!frame.actions.mine;
     this._btnHeld.boost = !!frame.flight.boost;
     if (model.activity) { this._activityPending = true; model.activity = false; }
     deviceTick(dt, live, inputHost);

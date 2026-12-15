@@ -369,7 +369,7 @@ test('the phone deck keeps the twin-stick grammar and its accessible doors', () 
   assert.match(view, /ARC_POWER_IDS = Object\.freeze\(\['pull', 'shove', 'pin', 'bomb', 'rig'\]\)/);
   assert.match(view, /data-power="\$\{power\.id\}"/);
   assert.match(view, /class="mf-arc" role="group" aria-label="Powers"/);
-  assert.match(view, /<span class="mf-key-word">Line<\/span>/);
+  assert.match(view, /<span class="mf-key-word">Rope<\/span>/);
   assert.match(view, /class="mf-boost"/);
   assert.match(view, /class="mf-edge" aria-label="All powers: open the full control panel" aria-expanded="false"/);
   assert.match(view, /edge\.setAttribute\('aria-expanded', 'true'\)/);

@@ -61,11 +61,11 @@ export class MobileGestures {
         const d = Math.hypot(b.x - a.x, b.y - a.y);
         if (Math.abs(d - this.pinchBase.d0) > PINCH_GESTURE_MIN_PX) {
           this.pinch = { a: a.id, b: b.id, d0: d };
-          // Gun contacts already down are suppressed for the rest of their hold: the release a
-          // pinch leaves behind is "without firing", not a last shot as the stick re-arms.
-          for (const q of this.pointers.values()) if (q.role === 'fire') {
+          // Contacts already down are suppressed for the rest of their hold: the release a
+          // pinch leaves behind is silent, not a last shot, beam or burn as the stick re-arms.
+          for (const q of this.pointers.values()) if (q.role !== 'stick' && q.role !== 'pinch') {
             q.suppressed = true;
-            this.cancelledRoles.add('fire');
+            this.cancelledRoles.add(q.role);
           }
         }
       }
@@ -116,6 +116,16 @@ export class MobileGestures {
   /** The Boost key's latch. Returns the new state. */
   toggleBoost() { this.boostLatch = !this.boostLatch; this.activity = true; return this.boostLatch; }
   held(role) { return [...this.pointers.values()].some(p => p.role === role); }
+  /** The right thumb that aims: a held Mine key steers the beam, otherwise the gun contact does. */
+  aimContact() {
+    let gun = null;
+    for (const p of this.pointers.values()) {
+      if (p.suppressed) continue;
+      if (p.role === 'mine') return p;
+      if (p.role === 'fire') gun = p;
+    }
+    return gun;
+  }
   /** Live finger separation of the active pinch pair; null unless a pinch is live. */
   pinchDistance() {
     const g = this.pinch; if (!g) return null;
@@ -163,7 +173,7 @@ export class MobileGestures {
     }
     const released = this.fireRelease;
     this.fireRelease = null;
-    const gun = this.pinch ? null : released || [...this.pointers.values()].find(p => p.role === 'fire' && !p.suppressed);
+    const gun = this.pinch ? null : released || this.aimContact();
     const aim = gun && Math.hypot(gun.x - gun.ox, gun.y - gun.oy) > 14
       ? shapeStick(gun.x - gun.ox, gun.y - gun.oy, gun.radius) : null;
     const tether = [...this.pointers.values()].find(p => p.role === 'tether');

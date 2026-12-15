@@ -80,6 +80,13 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-gun[data-aim="1"] .mf-aimring { opacity:1; }
 #sf-touch-overlay .mf-a-edge { fill:none; stroke:rgb(var(--mf-bone) / .42); stroke-width:1.4; stroke-dasharray:2 7; }
 #sf-touch-overlay .mf-a-arc { fill:none; stroke:var(--mf-hand-hot); stroke-width:4; stroke-linecap:round; }
+/* MINE: a second trigger beside the gun. Held, it runs the mining beam; the thumb slides on it to aim, the gun's grammar in ice */
+#sf-touch-overlay .mf-mine { right:calc(84px * var(--mf-scale) + 14px); bottom:0; box-sizing:border-box; width:calc(60px * var(--mf-scale)); height:calc(60px * var(--mf-scale)); min-width:44px; min-height:44px; border:1px solid rgb(var(--mf-bone) / .4); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); }
+#sf-touch-overlay .mf-mine > svg:not([class]) { width:calc(22px * var(--mf-scale)); height:calc(22px * var(--mf-scale)); }
+#sf-touch-overlay .mf-mine .mf-key-word { font-stretch:100%; letter-spacing:.04em; }
+#sf-touch-overlay .mf-mine[data-held="1"] { transform:scale(.95); background:rgb(var(--mf-ice)); border-color:var(--mf-phos); color:#06121f; }
+#sf-touch-overlay .mf-mine[data-aim="1"] .mf-aimring { opacity:1; }
+#sf-touch-overlay .mf-mine .mf-a-arc { stroke:rgb(var(--mf-ice)); }
 /* LINE: the large ring above the gun thumb; latched, a bead of ice orbits it (data in motion) */
 #sf-touch-overlay .mf-tether { right:0; bottom:calc(104px * var(--mf-scale)); width:calc(92px * var(--mf-scale)); height:calc(92px * var(--mf-scale)); padding-bottom:9px; }
 #sf-touch-overlay .mf-tether .mf-key-word { letter-spacing:.04em; font-size:14px; font-stretch:100%; }
@@ -106,11 +113,18 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-beam-bloom { stroke:color-mix(in srgb, var(--mf-hand) 24%, transparent); stroke-width:9; stroke-linecap:round; }
 #sf-touch-overlay .mf-beam-core { stroke:var(--mf-hand-hot); stroke-width:1.6; stroke-linecap:round; stroke-dasharray:3 8; }
 #sf-touch-overlay .mf-beam-tip { fill:var(--mf-hand-hot); }
+#sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-bloom { stroke:rgb(var(--mf-ice) / .26); }
+#sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-core { stroke:rgb(var(--mf-ice)); stroke-dasharray:none; }
+#sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-tip { fill:rgb(var(--mf-ice)); }
 /* BOOST: a tap latch above the left stick's landing area (the left thumb must return to the stick) */
 #sf-touch-overlay .mf-boost { position:absolute; z-index:6; left:calc(16px + var(--sf-safe-left,0px)); top:48%; box-sizing:border-box; width:calc(64px * var(--mf-scale)); height:calc(64px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:3px; padding:0; border:1px solid rgb(var(--mf-bone) / .4); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); pointer-events:auto; touch-action:manipulation; font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:.04em; text-transform:uppercase; }
 #sf-touch-overlay .mf-boost svg { width:calc(22px * var(--mf-scale)); height:calc(22px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 #sf-touch-overlay .mf-boost[data-on="1"] { background:var(--mf-hand); border-color:var(--mf-hand-hot); color:#1c1406; }
 #sf-touch-overlay .mf-boost:hover { border-color:rgb(var(--mf-bone) / .74); }
+/* BACK: the engines astern while held. It sits beside Boost, inboard, under the same thumb, with Boost's chevrons turned round */
+#sf-touch-overlay .mf-reverse { position:absolute; z-index:6; left:calc(16px + var(--sf-safe-left,0px) + max(44px, 64px * var(--mf-scale)) + 12px); top:48%; box-sizing:border-box; width:calc(64px * var(--mf-scale)); height:calc(64px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:3px; padding:0; border:1px solid rgb(var(--mf-bone) / .4); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); pointer-events:auto; touch-action:none; font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:.04em; text-transform:uppercase; transition:transform 90ms ease; }
+#sf-touch-overlay .mf-reverse svg { width:calc(22px * var(--mf-scale)); height:calc(22px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#sf-touch-overlay .mf-reverse[data-held="1"] { transform:scale(.95); background:var(--mf-hand); border-color:var(--mf-hand-hot); color:#1c1406; }
 /* the contextual DOCK key: the deck's verb shape (45-degree cut) in glass with amber ink, above the radar */
 #sf-touch-overlay .mf-dock { position:absolute; z-index:7; right:0; left:auto; top:calc(-52px * var(--mf-scale)); isolation:isolate; display:inline-flex; align-items:center; justify-content:center; min-height:50px; min-width:120px; padding:0 22px 0 18px; border:0; background:none; color:var(--mf-hand-hot); pointer-events:auto; touch-action:manipulation; font:800 15px/1 var(--mf-face); font-stretch:125%; letter-spacing:.12em; text-transform:uppercase; animation:mf-key-in 260ms var(--mf-over) both; }
 #sf-touch-overlay .mf-dock::before { content:''; position:absolute; inset:0; z-index:-1; background:color-mix(in srgb, var(--mf-void) 78%, transparent); clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
@@ -389,6 +403,7 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  #sf-touch-overlay .mf-buttons { bottom:calc(12px + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-tether { bottom:calc(88px * var(--mf-scale)); width:calc(84px * var(--mf-scale)); height:calc(84px * var(--mf-scale)); }
  #sf-touch-overlay .mf-gun { width:calc(74px * var(--mf-scale)); height:calc(74px * var(--mf-scale)); }
+ #sf-touch-overlay .mf-mine { right:calc(74px * var(--mf-scale) + 12px); bottom:0; width:calc(56px * var(--mf-scale)); height:calc(56px * var(--mf-scale)); }
  #sf-touch-overlay .mf-reel { bottom:calc(12px + 72px * var(--mf-scale) + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-speed b { font-size:20px; }
  #sf-touch-overlay .mf-status { gap:8px; }
@@ -400,6 +415,7 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
 #sf-touch-overlay[data-layout="compact"] .mf-arc { transform:scale(.9); transform-origin:100% 100%; }
 #sf-touch-overlay[data-layout="compact"] .mf-buttons { transform:scale(.9); transform-origin:100% 100%; }
 #sf-touch-overlay[data-layout="compact"] .mf-boost { transform:scale(.9); transform-origin:0 50%; }
+#sf-touch-overlay[data-layout="compact"] .mf-reverse { transform:scale(.9); transform-origin:0 50%; }
 /* ---- left hand: the whole grammar mirrors; Pause stays top right ---- */
 #sf-touch-overlay[data-lefty="1"] .mf-arc { right:auto; left:calc(60px + var(--sf-safe-left,0px)); }
 #sf-touch-overlay[data-lefty="1"] .mf-edge { left:0; right:auto; }
@@ -407,6 +423,8 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
 #sf-touch-overlay[data-lefty="1"] .mf-gun { right:auto; left:0; }
 #sf-touch-overlay[data-lefty="1"] .mf-tether { right:auto; left:0; }
 #sf-touch-overlay[data-lefty="1"] .mf-boost { left:auto; right:calc(16px + var(--sf-safe-right,0px)); }
+#sf-touch-overlay[data-lefty="1"] .mf-reverse { left:auto; right:calc(16px + var(--sf-safe-right,0px) + max(44px, 64px * var(--mf-scale)) + 12px); }
+#sf-touch-overlay[data-lefty="1"] .mf-mine { right:auto; left:calc(84px * var(--mf-scale) + 14px); }
 #sf-touch-overlay[data-lefty="1"] .mf-dock { left:0; right:auto; }
 #sf-touch-overlay[data-lefty="1"] .mf-reel { right:auto; left:calc(144px + 104px * var(--mf-scale) + 10px + var(--sf-safe-left,0px)); }
 #sf-touch-overlay[data-lefty="1"] .mf-reel > i { right:auto; left:14px; }
