@@ -18,7 +18,7 @@
     {"id":"resume-input","scope":"foundation","direction":"Carry focus and glyphs with the active device. Unplug a pad over the chart, close with keys and resume. Clear held actions without losing a fresh tap. Preserve pause and a controller route back.","parts":["fh2-hands-chart","fh2-hands-swap","fh2-engine-boot-save-input-25-input-device-robustness","fh2-gap-pad-menu-navigation","fh2-look-screens-glyphs-follow-device"]},
     {"id":"phone-flight","scope":"foundation","direction":"Use a single reachable phone deck. Complete thrust, grab, drag, release and pause across touch cancellation. Delete old callers with their duplicate deck.","parts":["fh2-gap-touch-verbs-and-phone-preset","fh2-converge-legacy-touch-delete"]},
     {"id":"worker-roster","scope":"foundation","direction":"Apply one frame of stable actor rows, including held Continue. Publish once per step. Recycle an id between adjacent frames and require the new occupant to replace pose, appearance and attachments together.","parts":["fh2-engine-render-rtb2-roster-applier","fh2-engine-render-rtb2-continue-receipt","fh2-engine-render-worker-single-publish"]},
-    {"id":"display-time","scope":"foundation","direction":"Sample two committed snapshots on the shared clock. Stall presentation and drain the bounded simulation debt. Match camera, pilot, muzzle and input time. No extra timer, extrapolated combat result or hidden debt reset.","parts":["fh2-engine-render-fence-delete","fh2-engine-render-facade-copy-delete","fh2-perf-display-clock-main","fh2-perf-display-clock"]},
+    {"id":"display-time","scope":"foundation","direction":"Sample two committed snapshots on the shared clock. Stall presentation and drain the bounded simulation debt. Match camera, pilot, muzzle and input time. No extra timer, extrapolated combat result or hidden debt reset. (Open display-clock parts superseded 12-15 by the TIME foundation jobs: the worker free-runs its clock and main's DisplayClock samples the presented moment; TIME-2.)","parts":["fh2-engine-render-fence-delete","fh2-engine-render-facade-copy-delete"]},
     {"id":"pointer-truth","scope":"foundation","direction":"Invert the presented camera once for aim, Line and telekinesis. Share the resulting ray and one mark pass. Pan while charging beside a screen edge and check the grabbed body under the cursor.","parts":["fh2-feel-frame-19-pointer-ray-core","fh2-feel-frame-20-pointer-ray-render-adopt","fh2-feel-frame-21-verb-marks-one-draw","fh2-feel-frame-22-verb-marks-tk-preview"]},
     {"id":"worker-retire","scope":"foundation","direction":"Retire the duplicate frame pump after replacement. Keep headless replay and a player-visible recoverable worker failure. Exercise a stalled reply during pause and a genuinely lost worker in flight.","parts":["fh2-engine-render-transport-misc-delete","fh2-engine-boot-save-input-05d-main-lane-runners-delete","fh2-engine-boot-save-input-17-worker-heartbeat-restart"]},
     {"id":"worker-input","scope":"foundation","direction":"Stage held axes and ordered action edges through one input queue. Delete each old sender with its last reader. Replay mixed devices, pause and focus loss once. Preserve fast press and release pairs through backpressure.","parts":["fh2-engine-boot-save-input-20-input-ring-kbm-sampler","fh2-engine-boot-save-input-20b-input-ring-kbm-delete-emitters","fh2-engine-boot-save-input-21-input-ring-pad-touch","fh2-engine-boot-save-input-22-input-edge-latch-tape","fh2-engine-boot-save-input-22b-input-edge-golden-rerecord","fh2-engine-boot-save-input-23-input-dom-forward-delete","fh2-engine-boot-save-input-24-input-loose-messages"]},
@@ -12752,39 +12752,6 @@
     "perfStage": 4
   },
   {
-    "id": "fh2-perf-display-clock",
-    "title": "The worker steps fixed 60 Hz ticks toward targetTick with Atomics.waitAsync; wall accrual and wake machinery are deleted",
-    "area": "engine-render",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2-perf-display-clock.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/core/wholeSimBrowserWorker.js",
-      "src/core/simulationRunner.js",
-      "src/core/renderTable.js",
-      "test/frame-clock-traces.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-worker-single-publish",
-      "fh2-engine-render-fence-delete",
-      "fh2-engine-render-gpu-frame-split",
-      "fh2-perf-display-clock-main",
-      "fh2-perf-frame-bench"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3,
-    "perfStage": 4,
-    "bench": {
-      "cmd": "node scripts/fleet/game-lock.mjs run -- node scripts/probe-flight-profile.mjs --profile-launch",
-      "row": "Long frames and input age",
-      "target": "Lower tail input age, pointer and thrust still update together"
-    }
-  },
-  {
     "id": "fh2-perf-save-write-off-main",
     "title": "Autosave writes through the worker store; the synchronous localStorage write and rotation path is deleted",
     "area": "engine-sim",
@@ -13261,40 +13228,6 @@
       "cmd": "node --test test/render-program-trace.test.mjs test/program-budget.test.mjs",
       "row": "Program count per preset today (166-300)",
       "target": "Count at or under the committed ratchet; every live material is in the table."
-    }
-  },
-  {
-    "id": "fh2-perf-display-clock-main",
-    "title": "Main presents at gameNow minus D between the bracketing pair, driven by targetTick and publishedTick header words",
-    "area": "engine-render",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2-perf-display-clock-main.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/core/clock.js",
-      "src/core/renderTable.js",
-      "src/render/worldFrame.js",
-      "src/core/presentationRunner.js",
-      "src/core/wholeSimBrowserWorker.js",
-      "test/frame-clock-traces.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-worker-single-publish",
-      "fh2-engine-render-fence-delete",
-      "fh2-engine-render-gpu-frame-split",
-      "fh2-perf-frame-bench"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3,
-    "perfStage": 4,
-    "bench": {
-      "cmd": "node --test test/frame-clock-traces.test.mjs",
-      "row": "None for pacing; the traces fail on the old loop",
-      "target": "Bracketing pair published in at least 99 percent of steady frames; gameNow never above publishedTick + D; no frame advances presented time by more than its interval after recovery."
     }
   },
   {

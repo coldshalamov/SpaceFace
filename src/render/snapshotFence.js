@@ -1,5 +1,7 @@
 // A display sample holds references to the committed worker pair and to
-// render-side bindings. DisplayClock in core/clock.js is the only time source.
+// render-side bindings. Main samples it at the presented moment the DisplayClock
+// (core/clock.js, owned by simLaneMain) picks for this frame; the worker's
+// free-running FixedStepClock owns the ticks themselves.
 import { sampleRenderPose } from '../core/renderTable.js';
 export { poseSpanAlpha, resolveExtrapolationAlpha } from '../core/renderTable.js';
 

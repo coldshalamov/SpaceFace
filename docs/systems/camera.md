@@ -157,6 +157,9 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
 - Cruise camera response: the camera ignores cruise events today. The decision is a charging zoom
   ease of about 8 percent and a snap-back over about 400 ms when mass-lock drops cruise (the charge
   effects live in `src/render/vfx.js`, the prograde tick in `src/ui/hud.js`).
+- The camera reads the one frame record per presented frame. Today it follows the presented
+  (interpolated) mesh pose through `interpolatedGlobalToFrame`. target: the camera reads the frame
+  record, TIME-13.
 
 Not planned (contradicted by R10 and the hard law): kill-cam kiss zoom, trauma on shield break,
 hull hit, kill and tether snap, and hit-stop on kills. Impacts are felt on the body that was hit.

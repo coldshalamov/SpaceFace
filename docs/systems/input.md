@@ -64,6 +64,14 @@ Defaults are in `src/core/defaultSettings.js`. The settings screen is `src/ui/sc
 - Boss-arrival rumble and a "no rumble in menus" rule as a separate switch (CX-140). Not found in the code.
 - Minimap caption legibility on a 390 px frame, the Swarm Run Over one-column phone plate, station and map tabs re-checked at 844x390 and 568x320, a real-handset 30 fps check and a notched-device safe-area pass (32_MOBILE_AND_CONTROLLER).
 - A live walk of each input context with the Help card open, and a physical-pad check of the combat gate (X5 STATUS).
+- One physical-input owner (`DeviceHub`), one focus stack and one gamepad poll. Today
+  `src/core/inputCapture.js` feeds descriptors into `src/systems/input.js`; 152 `keydown`/`keyup`
+  listener sites remain in `src`, 45 of them on `window` or `document`, and `getGamepads` is called
+  from eight files. target: one physical-input owner and one focus stack, TIME-22.
+- Global key listeners register with the input router and the listener row locks at 0. target:
+  global key listeners register with the input router, TIME-25.
+- Pointer aim and press ownership move onto the displayed frame (today aim is read from the camera
+  projection on main). target: pointer aim and press ownership on the displayed frame, TIME-28.
 
 ## 5. Traps
 

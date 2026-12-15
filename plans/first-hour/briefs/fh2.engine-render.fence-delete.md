@@ -3,7 +3,7 @@
 - **Player gets:** Ship, circle, rope and shots come from one instant: no body is ever on a different clock from the thing attached to it.
 - **Feel / skill / environment:** Feel: the frame the owner called "the frame" reads clean. Skill: aiming lead is true. Environment: none.
 - **Design call:**
-- Absorbs `engine.presented-clock-accessors`' render half and `mine-engine-audits.pres-one-clock-presented-moment`. `snapshotFence.js` (2,187 lines), `presentationBindMemo.js` and `presentationPublisher.js` go. `worldFrame.js` is the FrameClock: `gameNow`, present the table slot pair at `gameNow - D`, clamp to the newest published tick plus D, never extrapolate.
+- Absorbs `engine.presented-clock-accessors`' render half and `mine-engine-audits.pres-one-clock-presented-moment`. `snapshotFence.js` (2,187 lines), `presentationBindMemo.js` and `presentationPublisher.js` go. `worldFrame.js` is the rendered-frame clock over the presented pair: main's `DisplayClock` picks one presented moment per displayed frame from the newest committed publication, the renderer draws the pair there, and the worker owns the target tick. Never extrapolate.
 - Rebuild.E critic 11: when the clock is outside the 8-slot ring, the feed holds the newest slot; stated, tested.
 - Single-writer note: this job is the only writer of `src/core/presentationRunner.js` for the fence removal; the main-lane delete (wave 1) has landed.
 - **Build:**
@@ -21,7 +21,7 @@
 
 ## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
 
-- **Design call:** Add the I2 main-half rules: gameNow in 1/12000-tick sub-ticks, advance min(realDt,50 ms) x timeScale, clamp to publishedTick + D, D = max(1, 60/refresh), present the pair at gameNow minus D, never extrapolate. Remove the _fencePack* state, the pack wallet and the degrade twin in the same job. The worker half is fh2-perf-display-clock, which runs after this job (one writer of presentationRunner.js and worldFrame.js).
+- **Design call:** Main's `DisplayClock` (I2) keeps one presented moment per displayed frame from the newest committed publication; there is no demand clock and no `targetTick` header word. Remove the _fencePack* state, the pack wallet and the degrade twin in the same job. The worker half that was `fh2-perf-display-clock` is superseded 12-15 by the TIME foundation jobs (TIME-2); this job stays one writer of `presentationRunner.js` and `worldFrame.js`.
 - **Depends on:** fh2-engine-render-worker-single-publish, fh2-engine-render-main-lane-delete, fh2-perf-main-lane-bench, fh2-perf-frame-bench
 
 ## Risk tier and checks

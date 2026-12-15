@@ -1,7 +1,9 @@
-// ONE WORLD CLOCK. One immutable WorldFrame per rendered frame; every world-space layer advances by
-// the same game-time delta for that frame. The player's ship is a world-space body like any other:
-// it is drawn at the same presented moment (the fence's jitter buffer keeps that moment a few ms
-// behind the newest sim pack on a clean stream, so the ship still answers the stick at once).
+// ONE RENDERED-FRAME CLOCK FOR WORLD-SPACE LAYERS. One immutable WorldFrame per rendered frame;
+// every world-space layer advances by the same game-time delta for that frame. The player's ship is
+// a world-space body like any other: it is drawn at the same presented moment (main's DisplayClock
+// keeps that moment up to one tick behind the newest sim pack on a clean stream, so the ship still
+// answers the stick at once). The worker's FixedStepClock owns the ticks; this frame only reads the
+// presented result.
 //
 // Which clock each lane uses:
 //   world `dt` (slows in bullet time / the level-up pick, 0 while the world holds or Photo pauses)
