@@ -65,7 +65,7 @@ export function createSaveHandler(backend) {
 }
 
 function httpTransport(fetch) {
-  return async ({ bytes, ...request }) => {
+  async function send({ bytes, ...request }) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(request)) {
       if (value !== undefined) query.set(key, JSON.stringify(value));
@@ -75,10 +75,13 @@ function httpTransport(fetch) {
       body: bytes, cache: 'no-store', redirect: 'error',
     });
     if (!response.ok) throw new Error(await response.text() || 'Save request failed');
+    // The same loopback origin can serve a disposable store or a player launch.
+    send.temporary = response.headers.get('X-SFS-Temporary') === '1';
     if (response.status === 204) return null;
     if (request.op === 'list') return response.json();
     return { recovery: response.headers.get('X-SFS-Recovery') === '1', bytes: new Uint8Array(await response.arrayBuffer()) };
-  };
+  }
+  return send;
 }
 
 // Hosted pages have no filesystem. Web Locks serialize compare-and-commit across
@@ -140,6 +143,7 @@ export function createSaveFileStore(request = defaultTransport()) {
     const scope = { kind, campaignId };
     const folder = saveFolder(scope);
     return Object.freeze({
+      get temporary() { return request.temporary === true; },
       list: () => request({ op: 'list', ...scope }),
       async read(slot) {
         const entry = await request({ op: 'read', ...scope, slot: checkSlot(slot) });

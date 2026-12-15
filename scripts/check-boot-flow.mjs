@@ -16,14 +16,8 @@ const SHOT = argv.shot || `.devshots/perf/boot-flow${BAD_SAVE ? '-bad-save' : ''
 const WIDTH = Number(argv.width || 1280);
 const HEIGHT = Number(argv.height || 800);
 
-// D131: the spawned dev server must NOT mount the machine save drawer. Without an
-// override, server.js falls back to the real player store (resolveMountedPlayerStoreDir)
-// whose per-request readdirSync + readFileSync of every slot file can block the shared
-// server event loop long enough for the boot contract fetch's own 15 s
-// AbortSignal.timeout (main.js loadScenarioContract) to consume the whole overlay
-// budget — the fresh-profile "boot overlay never hides, mode null" stall this check
-// kept hitting on the shared host. A mounted-but-empty temp store keeps the production
-// store code path while making the boot deterministic; mods stay unmounted.
+// A plain server has disposable SFS saves and no legacy drawer. Mount an
+// explicit temporary store to exercise both save routes on a fresh profile.
 const PLAYER_STORE_DIR = mkdtempSync(join(tmpdir(), 'sf-boot-flow-'));
 
 const chrome = [

@@ -403,8 +403,7 @@ async function probePlayerStoreWithRetry(gameUrl, attempts = 4) {
 }
 
 function withPlayerStore(env, storeDir) {
-  // Leave the default implicit so the server can distinguish a sandbox override
-  // (including smoke runs) from the standard Electron userData folder.
+  // Only custom stores (including smoke runs) travel in the environment.
   if (storeDir !== resolvePlayerSaveDir({ ...env, SPACEFACE_PLAYER_STORE_DIR: '' })) {
     env.SPACEFACE_PLAYER_STORE_DIR = storeDir;
   } else {
@@ -419,7 +418,9 @@ function startBrowserServer({ build, webRoot, port, storeDir }) {
     ...playerWebRootEnv(build === 'player' ? webRoot : ''),
     NODE_ENV: build === 'player' ? 'production' : 'development',
   }, storeDir);
-  return spawn(process.execPath, ['server.js', String(port)], {
+  const args = ['server.js', String(port)];
+  if (!Object.hasOwn(env, 'SPACEFACE_PLAYER_STORE_DIR')) args.push('--player-saves');
+  return spawn(process.execPath, args, {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,

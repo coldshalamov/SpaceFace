@@ -100,12 +100,22 @@ owner: `race:reset`, `race:restart`, `race:abort`, `game:exitToMenu`, `save:rest
 meetings and livery still use `spaceface.racingCareer.v1` in browser storage.
 
 **Personal bests.** The page opens `profile/racing.sfs` through `src/save/store/saveFileStore.js`.
-Desktop IPC and the local server's binary `/__spaceface_saves` route share the Electron userData
-saves folder. Hosted web stores the same file and backup in one IndexedDB transaction.
-`racingProfile.js` imports `spaceface.raceRecords.v2` and `spaceface.racingGhosts.v1` only when
-the file is absent. Those names also identify the two fields in the worker's in-memory snapshot.
-The page stages them at worker init, race arm and save/load. It commits the record and tape
-from one worker reply together and waits for pending writes on normal desktop quit.
+Desktop IPC and the browser Play and Dev launchers share the Electron userData saves folder.
+The launchers, `npm start` and `npm run serve` pass `--player-saves`. A plain `node server.js`
+mounts `/__spaceface_saves` in a temporary folder removed on exit. Disposable servers
+leave the origin's legacy records and import marker alone. A nonempty
+`SPACEFACE_PLAYER_STORE_DIR` always puts the files under that directory's `saves/`.
+Hosted web stores the same file and backup in one IndexedDB transaction.
+
+Each browser or desktop origin merges its old `spaceface.raceRecords.v2` and
+`spaceface.racingGhosts.v1` into the shared file once. The faster time and faster ghost win.
+`racingProfile.js` sets `spaceface.racingImported.v1` in that origin after the write succeeds,
+or immediately if there is nothing to import. This keeps a deleted ghost from returning.
+
+The page stages the two racing fields at worker init, race arm and save/load. It commits
+the record and tape from one worker reply together. After a failed startup read, it must
+reopen the file and merge pending finishes before writing. The desktop quit flush retries
+unsaved results once and reports a persistent failure once per changed result.
 
 Each handle is scoped to profile, Swarm or a single campaign. The SFS1 prefix frames a JSON
 card and gzip payload. SHA-256 covers prefix, header and payload. Listing verifies the files

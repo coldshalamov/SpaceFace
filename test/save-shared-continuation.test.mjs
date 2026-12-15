@@ -4,16 +4,14 @@
 //   * scripts/lib/playerSaveStore.cjs owns one on-disk drawer (SpaceFace/player-saves, or
 //     SPACEFACE_PLAYER_STORE_DIR) served on /__spaceface_player_store by attachPlayerStore().
 //   * scripts/lib/gameServer.cjs mounts that route through createGameServer({playerStoreDir}),
-//     which BOTH shells build their loopback server with — server.js resolves it via
-//     resolveMountedPlayerStoreDir(), electron/main.cjs via resolvePlayerSaveDir(process.env);
-//     for an unset variable those are literally the same function call.
+//     which both shells use. The browser launcher opts into Electron's player drawer
+//     with --player-saves. Plain servers expose only the disposable binary save route.
 //   * src/save/sharedPlayerStore.js is the single client adapter: it mirrors sf.save.* /
 //     sf.recovery.* / profile keys between this shell's localStorage and whichever loopback
 //     origin served the game, merging last-writer-wins with deletion tombstones. No code path
 //     in src/save branches on the shell.
-//   * Isolation controls exist on purpose and are NOT save divergence: an empty
-//     SPACEFACE_PLAYER_STORE_DIR unmounts the store for browser test servers, and Electron
-//     evidence runs pass playerStoreDir:null via launchConfig.isolatedEvidence.
+//   * A custom store overrides both browser folders. Electron evidence runs
+//     pass playerStoreDir:null via launchConfig.isolatedEvidence.
 //
 // These tests simulate the two shells against one real drawer — the fetch stub routes the
 // loopback calls to the exact readPlayerStoreKeysSync/writePlayerStoreKeysSync the HTTP
@@ -33,13 +31,13 @@ import { save as saveDefinition } from '../src/save/saveSystem.js';
 import { resetSharedPlayerStoreMemoForTests } from '../src/save/sharedPlayerStore.js';
 
 const require = createRequire(import.meta.url);
+const { browserSaveRoots } = require('../scripts/lib/saveFileHost.cjs');
 const { createGameServer } = require('../scripts/lib/gameServer.cjs');
 const {
   PLAYER_STORE_ROUTE,
   readPlayerStoreKeysSync,
   writePlayerStoreKeysSync,
   resolvePlayerSaveDir,
-  resolveMountedPlayerStoreDir,
 } = require('../scripts/lib/playerSaveStore.cjs');
 
 function vec(x = 0, z = 0) {
@@ -634,17 +632,21 @@ test('shared-store status stays transient and out of the serialized envelope', (
     'shared-store publication does not change the versioned envelope');
 });
 
-test('both shells resolve the same default player drawer', () => {
-  // Electron launches the store with resolvePlayerSaveDir(process.env); browser game servers
-  // mount via resolveMountedPlayerStoreDir(env). With the variable unset both must resolve the
-  // one drawer — a drift here would silently fork Continue between the shells.
-  assert.equal(resolveMountedPlayerStoreDir({}), resolvePlayerSaveDir({}));
-  assert.equal(
-    resolveMountedPlayerStoreDir({ SPACEFACE_PLAYER_STORE_DIR: '  shared-drawer  ' }),
-    resolvePlayerSaveDir({ SPACEFACE_PLAYER_STORE_DIR: 'shared-drawer' }),
-    'an explicit override lands in the same place for both shells',
-  );
-  // The deliberate asymmetry: an EMPTY override unmounts the store for isolated browser test
-  // servers (Electron's equivalent isolation is playerStoreDir:null via isolatedEvidence).
-  assert.equal(resolveMountedPlayerStoreDir({ SPACEFACE_PLAYER_STORE_DIR: '' }), '');
+test('only a player launch shares the desktop drawer, and explicit overrides stay isolated', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-launch-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const env = { APPDATA: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home };
+  const player = browserSaveRoots(env, ['--player-saves']);
+  assert.equal(player.playerStoreDir, resolvePlayerSaveDir(env));
+  assert.equal(player.saveRoot, path.join(path.dirname(player.playerStoreDir), 'saves'));
+  const override = { ...env, SPACEFACE_PLAYER_STORE_DIR: '  ' + home + '  ' };
+  assert.deepEqual(browserSaveRoots(override, ['--player-saves']), {
+    playerStoreDir: resolvePlayerSaveDir(override), saveRoot: path.join(home, 'saves'),
+  });
+  for (const isolated of [env, { ...env, SPACEFACE_PLAYER_STORE_DIR: '' }]) {
+    const server = browserSaveRoots(isolated, []);
+    assert.equal(server.playerStoreDir, null);
+    assert.notEqual(server.saveRoot, player.saveRoot);
+    assert.equal(path.dirname(path.dirname(server.saveRoot)), os.tmpdir());
+  }
 });

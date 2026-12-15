@@ -1,23 +1,33 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const { mkdtempSync, rmSync } = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { setTimeout: wait } = require('node:timers/promises');
 const { acquireStoreWriter } = require('./storeWriter.cjs');
+const { resolvePlayerSaveDir } = require('./playerSaveStore.cjs');
 const { createSaveHandler, SAVE_ROUTE } = require('../../src/save/store/saveFileStore.js');
 const { MAX_SFS_BYTES } = require('../../src/save/store/sfsCodec.js');
 
-// The old store used XDG_DATA_HOME on Linux. Electron's userData uses XDG_CONFIG_HOME.
-// A harness overriding player-saves owns its entire sandbox, never its parent.
-function browserSaveRoot(env, legacyDir) {
-  if (!legacyDir) return null;
-  if (env.SPACEFACE_PLAYER_STORE_DIR) return path.join(legacyDir, 'saves');
+// Only an explicit player launch may share Electron's folders. Keep the legacy
+// route absent on disposable servers so the launcher won't reuse one for play.
+function browserSaveRoots(env, argv) {
+  if (env.SPACEFACE_PLAYER_STORE_DIR?.trim()) {
+    const playerStoreDir = resolvePlayerSaveDir(env);
+    return { playerStoreDir, saveRoot: path.join(playerStoreDir, 'saves') };
+  }
+  if (!argv.includes('--player-saves')) {
+    const sandbox = mkdtempSync(path.join(os.tmpdir(), 'spaceface-server-'));
+    process.once('exit', () => rmSync(sandbox, { recursive: true, force: true }));
+    return { playerStoreDir: null, saveRoot: path.join(sandbox, 'saves') };
+  }
+  // The old store used XDG_DATA_HOME on Linux. Electron uses XDG_CONFIG_HOME.
   const home = os.homedir();
   const base = process.platform === 'win32' ? env.APPDATA || path.join(home, 'AppData', 'Roaming')
     : process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support')
     : env.XDG_CONFIG_HOME || path.join(home, '.config');
-  return path.join(base, 'SpaceFace', 'saves');
+  return { playerStoreDir: resolvePlayerSaveDir(env), saveRoot: path.join(base, 'SpaceFace', 'saves') };
 }
 
 async function statOrNull(file) {
@@ -33,7 +43,7 @@ async function syncDirectory(dir) {
   } catch { /* the file itself was flushed before either rename */ }
 }
 
-function createSaveFileHost(root, { afterStep } = {}) {
+function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
   if (!root || !path.isAbsolute(root)) throw new Error('Invalid saves root');
 
   // Reject links at every user-selected component, including an existing slot.
@@ -127,6 +137,7 @@ function createSaveFileHost(root, { afterStep } = {}) {
     stateChanging: true,
     async handle(req, res) {
       res.setHeader('Cache-Control', 'no-store');
+      if (temporary) res.setHeader('X-SFS-Temporary', '1');
       try {
         if (req.headers['content-type'] !== 'application/octet-stream') throw new Error('Invalid save type');
         const query = new URL(req.url, 'http://localhost').searchParams;
@@ -162,4 +173,4 @@ function createSaveFileHost(root, { afterStep } = {}) {
   return { request, route };
 }
 
-module.exports = { createSaveFileHost, browserSaveRoot };
+module.exports = { createSaveFileHost, browserSaveRoots };

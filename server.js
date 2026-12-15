@@ -1,5 +1,5 @@
 // Zero-dependency static file server for SpaceFace (browser dev path).
-// Dev + local play: `node server.js [port]` (default 8123), then open http://localhost:8123/
+// `node server.js [port]` uses temporary saves. Use npm start for local play.
 //
 // The HTTP core (MIME table, dev-freshness, static serving, containment check) lives in
 // scripts/lib/gameServer.cjs and is SHARED with electron/main.cjs so the two launchers can never
@@ -12,13 +12,13 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { createSaveFileHost, browserSaveRoot } = require('./scripts/lib/saveFileHost.cjs');
+const { createSaveFileHost, browserSaveRoots } = require('./scripts/lib/saveFileHost.cjs');
 const { createGameServer } = require('./scripts/lib/gameServer.cjs');
-const { resolveMountedPlayerStoreDir } = require('./scripts/lib/playerSaveStore.cjs');
 const { resolveMountedUserContentDir } = require('./scripts/lib/userContentStore.cjs');
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
-const PORT = Number(process.argv[2] || process.env.PORT || 8123);
+const args = process.argv.slice(2);
+const PORT = Number(args.find(arg => arg !== '--player-saves') || process.env.PORT || 8123);
 // Player-build route (PLAYER-BUILD-1): serve the lean bundle in build/web instead of the
 // raw source tree, exactly like a packaged install. Explicit-only; default stays dev.
 const playerWebRoot = (() => {
@@ -86,21 +86,19 @@ async function handleShot(req, res, { root }) {
   });
 }
 
-const playerStoreDir = resolveMountedPlayerStoreDir(process.env);
-const saveRoot = browserSaveRoot(process.env, playerStoreDir);
+const { playerStoreDir, saveRoot } = browserSaveRoots(process.env, args);
+if (!playerStoreDir) {
+  // Run the sandbox exit cleanup on Ctrl+C and normal termination signals.
+  process.once('SIGINT', () => process.exit(130));
+  process.once('SIGTERM', () => process.exit(143));
+}
 const server = createGameServer({
   root: SERVE_ROOT,
   async: true,
   devDiagnostics: !playerWebRoot,
   // Player bundle bytes are immutable per build: pin them like a packaged install.
   ...(playerWebRoot ? { appSourceImmutable: true } : {}),
-  // Default to the real save directory rather than leaving the store unmounted. Previously only
-  // the browser launcher (scripts/launch.mjs) set SPACEFACE_PLAYER_STORE_DIR, so `npm start` served
-  // no store: every /__spaceface_player_store request 404'd and saves silently fell back to
-  // origin-scoped localStorage. That fails soft, which is worse than failing loud -- the two
-  // launch paths saw DIFFERENT SAVE SETS and nothing said so. The env var still overrides for
-  // isolated harnesses.
-  playerStoreDir: playerStoreDir || undefined,
+  playerStoreDir,
   // User content ("mods") — PQ-172.00. SPACEFACE_USER_CONTENT_DIR overrides; a repo-local
   // user-content/ directory mounts when present (dev convenience); otherwise the platform
   // app-data mods dir is the default home. Isolated harnesses pass SPACEFACE_USER_CONTENT_DIR=''
@@ -117,7 +115,7 @@ const server = createGameServer({
   // otherwise — see scripts/lib/gameServer.cjs. No browser-only route here; the two hosts
   // must not drift.
   extraRoutes: [
-    ...(saveRoot ? [createSaveFileHost(saveRoot).route] : []),
+    createSaveFileHost(saveRoot, { temporary: !playerStoreDir }).route,
     ...(!playerWebRoot ? [{
       test: (method, url) => method === 'POST' && url.startsWith('/__shot'),
       stateChanging: true,

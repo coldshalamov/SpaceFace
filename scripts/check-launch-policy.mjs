@@ -145,14 +145,20 @@ for (const removed of [
   assert.equal(existsSync(join(ROOT, removed)), false, `${removed} is a redundant launcher and must be gone`);
 }
 
+const packageJson = JSON.parse(read('package.json'));
+for (const script of ['start', 'serve']) {
+  assert.match(packageJson.scripts[script], /\bnode server\.js\b.*\s--player-saves(?:\s|$)/,
+    'npm ' + script + ' must opt into player saves');
+}
 const launcherScript = read('scripts/launch.mjs');
 assert.match(launcherScript, /export async function probeSpaceFace/, 'The launcher must probe the route before opening the browser');
 assert.match(launcherScript, /SpaceFace is already running/, 'The launcher must reuse an existing healthy SpaceFace server');
 assert.match(launcherScript, /waitForSpaceFace/, 'The launcher must wait for readiness after starting the server');
-assert.match(launcherScript, /SPACEFACE_PLAYER_STORE_DIR/, 'The launcher must hand the shared player save directory to the game server');
+assert.match(launcherScript, /if \(!Object\.hasOwn\(env, 'SPACEFACE_PLAYER_STORE_DIR'\)\) args\.push\('--player-saves'\)/,
+  'Only the ordinary player launch opts into shared saves. Smoke servers keep their custom store');
 assert.match(launcherScript, /provisionElectronRuntime\(\{ root: ROOT \}\)/, 'The desktop route must provision the declared Electron runtime');
-assert.match(devServer, /playerStoreDir:\s*resolveMountedPlayerStoreDir\(process\.env\)/,
-  'Browser source and player roots must resolve the shared store and honor an isolated store override');
+assert.match(devServer, /browserSaveRoots\(process\.env, args\)/,
+  'Both browser server roots must use the same opt-in save policy');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RUNTIME — backend defaults, asset mode, save canonicalization, no URL forks.
@@ -276,7 +282,6 @@ assert.match(bundle, /dropLabels:\s*\['SF_DEBUG_ONLY'\]/,
 assert.doesNotMatch(bundle, /copyDir\(join\(ROOT, 'assets', 'ships'\)/,
   'Production bundle must not ship Blender sources/evidence by copying the entire ship authoring tree');
 
-const packageJson = JSON.parse(read('package.json'));
 const packageFiles = (((packageJson || {}).build || {}).files || []).map(normalizeRel);
 for (const assetRoot of ['assets/cinematics', 'assets/ui', 'assets/ships']) {
   assert.ok(!isPackagedRoot(assetRoot, packageFiles),

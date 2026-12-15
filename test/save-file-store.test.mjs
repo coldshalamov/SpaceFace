@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { fork, spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createGameServer } from '../scripts/lib/gameServer.cjs';
-import { createSaveFileHost, browserSaveRoot } from '../scripts/lib/saveFileHost.cjs';
+import { createSaveFileHost, browserSaveRoots } from '../scripts/lib/saveFileHost.cjs';
 import { createSaveFileStore, SAVE_ROUTE } from '../src/save/store/saveFileStore.js';
 import { encodeSfs } from '../src/save/store/sfsCodec.js';
 import { openRacingProfile } from '../src/save/store/racingProfile.js';
@@ -25,6 +26,168 @@ const header = (generation, schema = 1) => ({
 });
 const bytes = n => new Uint8Array([0, n, 255]);
 const disk = (root, options) => createSaveFileStore(createSaveFileHost(root, options).request);
+
+function legacyStore(records = {}) {
+  const map = new Map();
+  const storage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
+  for (const [key, time] of Object.entries(records)) rememberRaceRecord(storage, key, time);
+  return storage;
+}
+
+function flakyProfile(root, failures) {
+  const host = createSaveFileHost(root);
+  const calls = [];
+  const profile = createSaveFileStore(message => {
+    calls.push(message.op);
+    if (failures[message.op] > 0) {
+      failures[message.op]--;
+      throw new Error('Save I/O failed');
+    }
+    return host.request(message);
+  }).profile();
+  return { profile, calls };
+}
+
+function finishRace(storage, elapsed = 0.1) {
+  const params = { courseId: 'course', racingContractId: 'trial', raceStartSimS: 0,
+    gates: [{ x: 0, z: 0 }, { x: 10, z: 0 }], laps: 1 };
+  const player = { alive: true, pos: { x: 0, z: 0 }, rot: 0, mass: 10 };
+  const state = { simTime: 0, playerId: 1, entities: new Map([[1, player]]) };
+  observeRacingGhost(params, player, state, { storage, events: [{ lap: 0, gateIndex: 0, elapsedS: 0 }] });
+  player.pos.x = 10;
+  state.simTime = elapsed;
+  params.raceClean = true;
+  const { tape } = observeRacingGhost(params, player, state, { storage, finish: true,
+    events: [{ lap: 0, gateIndex: 1, elapsedS: elapsed, finished: true }] });
+  const key = raceRecordKey(params, tape.meta.category);
+  rememberRaceRecord(storage, key, elapsed);
+  return key;
+}
+
+test('plain server.js mounts a disposable save route without touching player data', async t => {
+  const root = await sandbox(t);
+  const temp = await mkdtemp(path.join(root, 'temp-'));
+  const home = path.join(root, 'player');
+  const probe = createServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  const env = { ...process.env, PORT: String(port), SPACEFACE_DEV_SIM_WORKER_BUNDLE: '0',
+    SPACEFACE_USER_CONTENT_DIR: '', TEMP: temp, TMP: temp, TMPDIR: temp,
+    APPDATA: home, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home };
+  delete env.SPACEFACE_PLAYER_STORE_DIR;
+  // A normal exit runs cleanup on Windows too, where child.kill() forcibly terminates Node.
+  const child = fork('server.js', [], { env, silent: true, windowsHide: true, timeout: 15000,
+    execArgv: ['--import=data:text/javascript,process.once("disconnect",()=>process.exit(0))'] });
+  const exited = once(child, 'exit');
+  try {
+    const [output] = await Promise.race([once(child.stdout, 'data'), exited]);
+    assert.match(String(output), /server running/);
+    const origin = 'http://127.0.0.1:' + port;
+    const fetch = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', (url, init) => fetch(new URL(url, origin), init));
+    globalThis.location = new URL(origin);
+    t.after(() => { delete globalThis.location; });
+    const legacy = legacyStore({ realBest: 42 });
+    const page = openRacingProfile(createSaveFileStore().profile(), 'test', legacy);
+    await page.ready;
+    assert.equal(legacy.getItem(imported), null, 'leave this origin available to the player launch');
+    rememberRaceRecord(page, 'practice', 28);
+    assert.deepEqual(await page.flush(), { ok: true });
+    assert.equal((await readdir(root)).includes('player'), false);
+    const dirs = await readdir(temp);
+    assert.equal(dirs.length, 1);
+    const stored = openRacingProfile(disk(path.join(temp, dirs[0], 'saves')).profile(), 'test');
+    await stored.ready;
+    assert.deepEqual(readRaceRecords(stored), { practice: 28 });
+  } finally {
+    if (child.connected) child.disconnect();
+    await exited;
+  }
+  assert.deepEqual(await readdir(temp), []);
+});
+
+const imported = 'spaceface.racingImported.v1';
+
+test('each origin merges legacy bests and ghosts once into an existing racing file', async t => {
+  const root = await sandbox(t);
+  const file = disk(root).profile();
+  const desktop = legacyStore({ home: 41, away: 60 });
+  const key = finishRace(desktop);
+  await openRacingProfile(file, 'test', desktop).ready;
+  const browser = legacyStore({ home: 45, away: 55, newCourse: 30 });
+  finishRace(browser, 0.08);
+  const page = openRacingProfile(file, 'test', browser);
+  await page.ready;
+  assert.deepEqual(readRaceRecords(page), { home: 41, away: 55, newCourse: 30, [key]: 0.08 });
+  assert.equal(listRacingGhosts(page)[0].elapsedS, 0.08);
+  assert.ok(browser.getItem(imported));
+  assert.ok(clearRacingGhostByKey(page, key).ok);
+  assert.deepEqual(await page.flush(), { ok: true });
+  const reload = openRacingProfile(file, 'test', browser);
+  await reload.ready;
+  assert.deepEqual(listRacingGhosts(reload), []);
+  assert.equal((await file.read('racing')).header.generation, 3);
+});
+
+test('a failed startup read blocks race writes until a successful reopen merges the finish', async t => {
+  const root = await sandbox(t);
+  const legacy = legacyStore({ earlier: 31 });
+  const { profile, calls } = flakyProfile(root, { read: 3 });
+  const page = openRacingProfile(profile, 'test', legacy);
+  assert.deepEqual(await page.ready, {});
+  const key = finishRace(page);
+  const result = await page.flush();
+  assert.deepEqual(calls, ['read', 'read', 'read']);
+  assert.equal(result.ok, false);
+  assert.equal(legacy.getItem(imported), null);
+  assert.deepEqual(await readdir(root), []);
+  assert.deepEqual(await page.flush(), { ok: true });
+  const reload = openRacingProfile(disk(root).profile(), 'test');
+  await reload.ready;
+  assert.deepEqual(readRaceRecords(reload), { earlier: 31, [key]: 0.1 });
+  assert.equal(listRacingGhosts(reload)[0].key, key);
+});
+
+test('quit retries failed writes and reports a persistent failure once per unsaved result', async t => {
+  const root = await sandbox(t);
+  const legacy = legacyStore({ earlier: 31 });
+  const failures = { write: 1 };
+  const { profile, calls } = flakyProfile(root, failures);
+  const page = openRacingProfile(profile, 'test', legacy);
+  await page.ready;
+  assert.equal(legacy.getItem(imported), null);
+  assert.deepEqual(await page.flush(), { ok: true });
+  assert.deepEqual(calls, ['read', 'write', 'write']);
+  assert.ok(legacy.getItem(imported));
+  failures.write = Infinity;
+  rememberRaceRecord(page, 'lap', 33);
+  assert.deepEqual(await page.flush(), { ok: false, reason: 'Save I/O failed' });
+  assert.deepEqual(await page.flush(), { ok: true });
+  rememberRaceRecord(page, 'lap', 29);
+  assert.equal((await page.flush()).ok, false);
+  failures.write = 0;
+  assert.deepEqual(await page.flush(), { ok: true });
+  const reload = openRacingProfile(disk(root).profile(), 'test');
+  await reload.ready;
+  assert.deepEqual(readRaceRecords(reload), { earlier: 31, lap: 29 });
+});
+
+test('empty legacy collections and read errors alone never create a racing file or block quit', async t => {
+  const root = await sandbox(t);
+  const legacy = legacyStore();
+  legacy.setItem('spaceface.racingGhosts.v1', JSON.stringify({ version: 1, tapes: [] }));
+  const { profile, calls } = flakyProfile(root, { read: 1 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const page = openRacingProfile(profile, 'test', legacy);
+    await page.ready;
+    assert.deepEqual(await page.flush(), { ok: true });
+  }
+  assert.ok(legacy.getItem(imported));
+  assert.deepEqual(calls, ['read', 'read']);
+  assert.deepEqual(await readdir(root), []);
+});
 
 test('kill the writer at each filesystem boundary, recover and reclaim its dead lock', async t => {
   const root = await sandbox(t);
@@ -110,7 +273,7 @@ test('a newer incumbent is protected even when only the backup survives', async 
 
 test('dev server and desktop share one racing file, including worker writes, ghost deletion and reload', async t => {
   const sandboxDir = await sandbox(t);
-  const root = browserSaveRoot({ SPACEFACE_PLAYER_STORE_DIR: sandboxDir }, sandboxDir);
+  const { saveRoot: root } = browserSaveRoots({ SPACEFACE_PLAYER_STORE_DIR: sandboxDir }, []);
   assert.equal(root, path.join(sandboxDir, 'saves'));
   const host = createSaveFileHost(root);
   const server = createGameServer({ root: sandboxDir, extraRoutes: [host.route] });
@@ -127,26 +290,13 @@ test('dev server and desktop share one racing file, including worker writes, gho
   });
   assert.equal(foreign.status, 403);
 
-  const legacy = new Map();
-  const source = { getItem: key => legacy.get(key), setItem: (key, value) => legacy.set(key, value) };
-  rememberRaceRecord(source, 'old-course', 54);
+  const source = legacyStore({ 'old-course': 54 });
   const page = openRacingProfile(createSaveFileStore().profile(), 'test', source);
   await page.ready;
   assert.equal(readRaceRecords(page)['old-course'], 54);
   const ops = [];
   const worker = { getItem: key => page.getItem(key), setItem: (key, value) => ops.push({ op: 'set', key, value }) };
-  const params = { courseId: 'course', racingContractId: 'trial', raceStartSimS: 0,
-    gates: [{ x: 0, z: 0 }, { x: 10, z: 0 }], laps: 1 };
-  const player = { alive: true, pos: { x: 0, z: 0 }, rot: 0, mass: 10 };
-  const state = { simTime: 0, playerId: 1, entities: new Map([[1, player]]) };
-  observeRacingGhost(params, player, state, { storage: worker, events: [{ lap: 0, gateIndex: 0, elapsedS: 0 }] });
-  player.pos.x = 10;
-  state.simTime = 0.1;
-  params.raceClean = true;
-  const { tape } = observeRacingGhost(params, player, state, { storage: worker, finish: true,
-    events: [{ lap: 0, gateIndex: 1, elapsedS: 0.1, finished: true }] });
-  const key = raceRecordKey(params, tape.meta.category);
-  rememberRaceRecord(worker, key, 0.1);
+  const key = finishRace(worker);
   applyLaneSaveStorageOps(ops);
   assert.deepEqual(await page.flush(), { ok: true });
   const desktop = openRacingProfile(disk(root).profile(), 'test');
