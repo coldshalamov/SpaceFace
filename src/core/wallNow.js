@@ -7,3 +7,9 @@ export function wallNowMs() {
     ? performance.now()
     : Date.now();
 }
+
+// Calendar stamps for persisted records. The performance clock above is
+// relative to a process start and cannot be compared across sessions.
+export function wallNowIso() {
+  return new Date().toISOString();
+}

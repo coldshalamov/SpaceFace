@@ -151,7 +151,6 @@
     "src/localization/sourceText.js -> src/localization/pipeline.js",
     "src/runtime/laneSimulationService.js -> src/core/inputCapture.js",
     "src/runtime/laneSimulationService.js -> src/core/physics.js",
-    "src/runtime/laneSimulationService.js -> src/save/store/racingStorage.js",
     "src/runtime/nodeSystemFactoryTable.js -> src/core/physics.js",
     "src/runtime/nodeSystemFactoryTable.js -> src/systems/autoTargetAssist.js",
     "src/runtime/nodeSystemFactoryTable.js -> src/systems/input.js",
@@ -168,11 +167,8 @@
     "src/systems/input.js -> src/core/inputCapture.js",
     "src/systems/missionStoryOps.js -> src/localization/sourceText.js",
     "src/systems/missions.js -> src/localization/sourceText.js",
-    "src/systems/missions.js -> src/save/store/racingStorage.js",
     "src/systems/npcJobsRuntime.js -> src/localization/sourceText.js",
     "src/systems/onboarding.js -> src/core/graphicsProfileBootstrap.js",
-    "src/systems/racingGhosts.js -> src/save/store/racingStorage.js",
-    "src/systems/racingSteer.js -> src/save/store/racingStorage.js",
     "src/systems/survivorPod.js -> src/localization/sourceText.js"
   ],
   "computedImports": {

@@ -372,8 +372,8 @@ export const survivalRun = {
   },
 
   _onRunEnded({ reason, outcome } = {}) {
-    const run = this.state?.run;
-    if (run?.kind === 'survival' && isSwarmRuleset(run.ruleset)) {
+    const run = liveSurvivalRun(this.state);
+    if (run && isSwarmRuleset(run.ruleset)) {
       if (outcome === 'victory' || outcome === 'defeat' || reason === 'player_retired' || reason === 'extracted') {
         clearSwarmResume();
       } else {

@@ -1,5 +1,6 @@
 import KEYS from '../storageKeys.json' with { type: 'json' };
 import { firstHourRowsFor } from '../../data/firstHourProfileKeys.js';
+import { wallNowIso } from '../../core/wallNow.js';
 import { applyRacingOp } from './racingStorage.js';
 
 // Only these records cross the player port. There are no paths, campaign
@@ -195,7 +196,7 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
           const generation = slot === 'resume' && previous === null ? newResumeGeneration() : (previous ?? 0) + 1;
           await handle.write(slot, {
             kind: handle === swarm ? 'swarm' : 'profile', campaignId: null, schema: 1, gameVersion,
-            savedAt: new Date().toISOString(), generation, playtime: 0, card: { name: slot },
+            savedAt: wallNowIso(), generation, playtime: 0, card: { name: slot },
           }, encoder.encode(raw), previous);
           generations[slot] = generation;
         }
