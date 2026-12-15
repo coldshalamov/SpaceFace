@@ -14,6 +14,7 @@ import { fields } from '../src/systems/fields.js';
 import { massSeed } from '../src/systems/massSeed.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { swarmSupply } from '../src/systems/swarmSupply.js';
+import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
@@ -189,6 +190,32 @@ function swarmPowers(extraSystems = []) {
     { phase: 'active', wave: 1 });
   return t;
 }
+
+fieldTest('Shove moves a Brood mite whose local serial matches the pilot entity ID', () => {
+  function velocityAfterStep(shove) {
+    const t = swarmPowers();
+    const owner = t.sim.registry.get('fields');
+    const brood = createBroodEngine({ bus: t.sim.bus, getState: () => t.state,
+      fieldList: () => owner.kernelList() });
+    brood.prepareWave(t.state.run, 1);
+    brood.spawnWave(t.state);
+    const { body } = brood.census();
+    const i = body.serial.indexOf(t.player.id);
+    assert.ok(i >= 0 && body.alive[i], 'a live mite shares the numeric ID');
+    body.px[i] = t.player.pos.x + 50;
+    body.pz[i] = t.player.pos.z;
+    if (shove) t.key('Digit2', true);
+    t.step();
+    if (shove) {
+      const pulse = owner.kernelList().find(f => f.kind === 'repulsor');
+      assert.equal(pulse.filters.excludeId, t.player.id, 'the deploying ship is still immune');
+    }
+    brood.step(t.state);
+    assert.ok(body.alive[i]);
+    return body.vx[i];
+  }
+  assert.ok(velocityAfterStep(true) > velocityAfterStep(false), 'the pulse adds outward velocity to the mite');
+});
 
 fieldTest('a press-mode Pull in Swarm deploys at its press world point through a newer projection and key release', () => {
   const t = swarmPowers();

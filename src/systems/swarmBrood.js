@@ -464,7 +464,9 @@ export function createBroodEngine(deps = {}) {
   const playerFields = [];
   const posScratch = { x: 0, z: 0 };
   const velScratch = { x: 0, z: 0 };
-  const fieldProfileScratch = { mass: 8, type: 'drone', team: 'brood', fieldResponseMult: 1, id: 0 };
+  // Field ID filters address entities. Brood lives have independent serials
+  // starting at 1, so using a serial here gives one mite the pilot's immunity.
+  const fieldProfileScratch = { mass: 8, type: 'drone', team: 'brood', fieldResponseMult: 1, id: null };
 
   // lob pool (spitter acid arcs) — ballistic dots with an authored arc height
   const lobX = new Float32Array(BROOD_LOB_MAX);
@@ -1822,7 +1824,6 @@ export function createBroodEngine(deps = {}) {
           velScratch.x = vx[i];
           velScratch.z = vz[i];
           fieldProfileScratch.mass = liveFamilyMass[fam];
-          fieldProfileScratch.id = serial[i];
           sampleFieldAcceleration(posScratch, velScratch, fields, simTime, fieldProfileScratch, accel);
           ax += accel.ax;
           az += accel.az;
