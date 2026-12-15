@@ -58,6 +58,8 @@ export class ChartWorldModel {
     // Tile index: key (chartLod.tileKeyFor) -> { band, fingerprint, features }.
     this.tiles = new Map();
     this.featuresById = new Map();
+    this._catalog = null;
+    this._catalogInputs = [];
     this.sectorId = null;
     this.worldRevision = 0;
     // The ground's own counter: it moves only when a tile's terrain (everything but the moving
@@ -260,66 +262,25 @@ export class ChartWorldModel {
     this.timeS = timeS;
     this.sectorId = currentSectorIdOf(snapshot);
 
-    const features = buildSnapshotFeatures(snapshot, options);
-    const nextById = new Map();
-    for (const feature of features) {
-      if (!nextById.has(feature.id)) nextById.set(feature.id, feature);
+    // The scope and chart share the same index. Keep the galaxy's sealed tiles across refreshes.
+    // A live station, rock or contact only needs to rebuild the tiles it actually occupies.
+    const live = collectEntityFeatures(snapshot, options);
+    const records = sectorRecordsOf(snapshot);
+    if (catalogChanged(this._catalogInputs, records, this.sectorId, live) || !this._catalog) {
+      this._catalog = indexFeatures(collectCatalogFeatures(records, this.sectorId, live));
     }
-
-    // Group into per-band tiles; a feature sits in one tile per band it is
-    // visible in.
-    const nextTiles = new Map();
-    for (const feature of nextById.values()) {
-      const minRank = chartBandRank(minBandForKind(feature.kind));
-      for (const band of CHART_BANDS) {
-        if (band.rank < minRank) continue;
-        const key = tileKeyFor(band.id, feature.x, feature.z);
-        let tile = nextTiles.get(key);
-        if (!tile) {
-          tile = { band: band.id, features: [] };
-          nextTiles.set(key, tile);
-        }
-        tile.features.push(feature);
-      }
-    }
-
-    // A tile's fingerprint is two halves: the ground (what a baked tile and the static marks
-    // draw: place, size, count, holder and the current-sector rim) and the moving marks (traffic,
-    // wrecks, pickups). Any change moves worldRevision; only a ground change moves staticRevision.
-    // Each feature's fragment is written once, however many bands it sits in.
-    const fragments = new Map();
-    const fragmentOf = (f) => {
-      let s = fragments.get(f);
-      if (s === undefined) {
-        s = `${f.id}@${Math.round(f.x)},${Math.round(f.z)}r${Math.round(f.radius || 0)}c${f.count || 0}`;
-        if (!LIVE_KINDS.has(f.kind)) s += `${f.current ? '*' : ''}f${f.factionId || ''}`;
-        fragments.set(f, s);
-      }
-      return s;
-    };
+    const { tiles: nextTiles, byId: nextById } = indexFeatures(live.features, this._catalog);
     let changedTiles = 0;
     let removedTiles = 0;
     let staticChanged = false;
     for (const [key, tile] of nextTiles) {
-      tile.features.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      let ground = '';
-      let live = '';
-      for (const f of tile.features) {
-        if (LIVE_KINDS.has(f.kind)) live += `${fragmentOf(f)};`;
-        else ground += `${fragmentOf(f)};`;
-      }
       const previous = this.tiles.get(key);
-      if (previous && previous.ground === ground && previous.live === live) {
+      if (previous === tile) continue;
+      if (previous && previous.ground === tile.ground && previous.live === tile.live) {
         nextTiles.set(key, previous);
       } else {
         changedTiles++;
-        if ((previous ? previous.ground : '') !== ground) staticChanged = true;
-        nextTiles.set(key, Object.freeze({
-          band: tile.band,
-          ground,
-          live,
-          features: Object.freeze(tile.features),
-        }));
+        if ((previous ? previous.ground : '') !== tile.ground) staticChanged = true;
       }
     }
     for (const [key, tile] of this.tiles) {
@@ -432,6 +393,8 @@ export class ChartWorldModel {
     // refresh rebuilds them. Emptying the index is a tile change like any other.
     this.tiles.clear();
     this.featuresById.clear();
+    this._catalog = null;
+    this._catalogInputs.length = 0;
     this.worldRevision++;
     this.staticRevision++;
     this.lastRefresh = null;
@@ -651,20 +614,91 @@ function makeFeature(feature) {
   });
 }
 
-function buildSnapshotFeatures(snapshot, options) {
+// Catalog tiles are immutable. Copy a bucket on the first insertion only, so when a live object
+// leaves a tile its original catalog bucket is already available, including an empty background.
+function indexFeatures(features, catalog = null) {
+  const byId = new Map(catalog?.byId);
+  const tiles = new Map(catalog?.tiles);
+  const dirty = [];
+  for (const feature of features) {
+    if (byId.has(feature.id)) continue;
+    byId.set(feature.id, feature);
+    const minRank = chartBandRank(minBandForKind(feature.kind));
+    for (const band of CHART_BANDS) {
+      if (band.rank < minRank) continue;
+      const key = tileKeyFor(band.id, feature.x, feature.z);
+      let tile = tiles.get(key);
+      if (!tile || Object.isFrozen(tile)) {
+        tile = { band: band.id, features: tile ? tile.features.slice() : [], ground: '', live: '' };
+        tiles.set(key, tile);
+        dirty.push(tile);
+      }
+      tile.features.push(feature);
+    }
+  }
+  // The renderer invalidates baked terrain only on a ground change. A moving ship changes the
+  // live half alone. Write each fragment once however many bands the feature appears in.
+  const fragments = new Map();
+  for (const tile of dirty) {
+    tile.features.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const f of tile.features) {
+      const live = LIVE_KINDS.has(f.kind);
+      let s = fragments.get(f);
+      if (s === undefined) {
+        s = `${f.id}@${Math.round(f.x)},${Math.round(f.z)}r${Math.round(f.radius || 0)}c${f.count || 0}`;
+        if (!live) s += `${f.current ? '*' : ''}f${f.factionId || ''}`;
+        fragments.set(f, s);
+      }
+      if (live) tile.live += s + ';';
+      else tile.ground += s + ';';
+    }
+    Object.freeze(tile.features);
+    Object.freeze(tile);
+  }
+  return { byId, tiles };
+}
+
+// Snapshots can replace the records or mutate them in place. Compare only values used to project
+// the catalog, retaining scalars rather than the worker snapshot. A live port suppresses its
+// authored fallback until it leaves, even if its coordinates change on every refresh.
+function catalogChanged(inputs, records, sectorId, { liveStationIds, liveGateTargets }) {
+  let i = 0;
+  let changed = false;
+  const put = value => {
+    if (inputs[i] !== value) { changed = true; inputs[i] = value; }
+    i++;
+  };
+  put(sectorId);
+  put(records.length);
+  for (const r of records) {
+    put(r.id); put(r.name); put(r.owner || r.factionId); put(r.worldRadius);
+    put(r.neighbors?.length);
+    for (const id of r.neighbors || []) put(id);
+    const hazards = Array.isArray(r.hazards) ? r.hazards : [];
+    put(hazards.length);
+    for (const h of hazards) {
+      put(h?.type); put(h?.center?.x); put(h?.center?.z); put(h?.radius);
+    }
+    put(r.stations?.length);
+    for (const s of r.stations || []) {
+      const anchor = s && (s.pos || s.anchor || s.position);
+      put(s?.id); put(s?.name); put(s?.factionId); put(anchor?.x); put(anchor?.z);
+      put(liveStationIds.has(String(s?.id)));
+    }
+    put(r.gates?.length);
+    for (const gate of r.gates || []) {
+      const anchor = gate && (gate.pos || gate.anchor || gate.position);
+      put(gate?.to); put(anchor?.x); put(anchor?.z);
+      put(liveGateTargets.has(`${r.id}:${gate?.to}`));
+    }
+  }
+  if (inputs.length !== i) { inputs.length = i; changed = true; }
+  return changed;
+}
+
+function collectCatalogFeatures(records, currentSectorId, { liveStationIds, liveGateTargets }) {
   const features = [];
-  const records = sectorRecordsOf(snapshot);
   const recordById = new Map(records.map((record) => [record.id, record]));
-  const currentSectorId = currentSectorIdOf(snapshot);
-  const playerId = snapshot.playerId;
-  const entities = snapshotEntities(snapshot);
-  const player = playerId != null
-    ? entities.find((e) => e && e.id === playerId)
-    : null;
-  const hostileFn = typeof options.isHostile === 'function' ? options.isHostile : null;
-  // A surface that draws only the ground (the flight minimap: its contacts are its own live layer)
-  // passes liveKinds: false and the model never builds traffic, wreck or pickup features.
-  const liveKinds = options.liveKinds !== false;
 
   // Sector shapes, lanes, faction fronts and hazard zones from the records.
   const laneKeys = new Set();
@@ -737,19 +771,80 @@ function buildSnapshotFeatures(snapshot, options) {
     });
   }
 
+  // Record station/gate fallbacks for sectors with no live entity yet. Their
+  // anchors are sector-local (converted once, to the global frame above).
+  for (const record of records) {
+    const origin = sectorGlobalOrigin(record.id);
+    for (const station of record.stations || []) {
+      if (!station || !station.id || liveStationIds.has(String(station.id))) continue;
+      const anchor = finitePoint(station.pos || station.anchor || station.position);
+      const global = anchor ? sectorLocalToGlobalForSector(anchor, record.id) : origin;
+      features.push(makeFeature({
+        id: `station:${station.id}`,
+        kind: 'station',
+        name: station.name || station.id,
+        x: global.x,
+        z: global.z,
+        sectorId: record.id,
+        factionId: station.factionId || record.owner || record.factionId || null,
+        stationId: station.id,
+        anchored: !!anchor,
+      }));
+    }
+    for (const gate of record.gates || []) {
+      if (!gate || !gate.to) continue;
+      if (liveGateTargets.has(`${record.id}:${gate.to}`)) continue;
+      const anchor = finitePoint(gate.pos || gate.anchor || gate.position);
+      const global = anchor ? sectorLocalToGlobalForSector(anchor, record.id) : origin;
+      features.push(makeFeature({
+        id: `gate:${record.id}:${gate.to}`,
+        kind: 'gate',
+        name: `Gate → ${(recordById.get(gate.to) || {}).name || gate.to}`,
+        x: global.x,
+        z: global.z,
+        sectorId: record.id,
+        targetSectorId: gate.to,
+        anchored: !!anchor,
+      }));
+    }
+  }
+
+  return features;
+}
+
+function collectEntityFeatures(snapshot, options) {
+  const features = [];
+  const currentSectorId = currentSectorIdOf(snapshot);
+  const playerId = snapshot.playerId;
+  const entities = snapshotEntities(snapshot);
+  const liveKinds = options.liveKinds !== false;
+  const hostileFn = liveKinds && typeof options.isHostile === 'function' ? options.isHostile : null;
+  const player = hostileFn && playerId != null
+    ? entities.find((e) => e && e.id === playerId)
+    : null;
   // Live entities win over record fallbacks: stations/gates, traffic, rocks,
   // wrecks and pickups exactly where the sim has them.
   const liveStationIds = new Set();
   const liveGateTargets = new Set();
   const rockFeatures = [];
   for (const entity of entities) {
-    if (!entity || entity.alive === false || !finitePoint(entity.pos)) continue;
+    if (!entity || entity.alive === false) continue;
+    // Reject projectiles, FX and (for the minimap) tactical contacts before resolving a home
+    // sector. An untagged entity otherwise triggers a nearest-sector search across the galaxy.
+    const type = entity.type;
+    if (type !== 'station' && type !== 'asteroid') {
+      if (!liveKinds) continue;
+      if (type === 'ship' || type === 'drone') {
+        if (playerId != null && entity.id === playerId) continue;
+      } else if (type !== 'wreck' && type !== 'pickup') continue;
+    }
+    if (!finitePoint(entity.pos)) continue;
     const data = entity.data || {};
     const sectorId = entityHomeSector(entity, entity.pos);
     if (entity.type === 'station') {
       const isGate = !!(data.isGate || data.isWormhole);
       const stationId = data.stationId || null;
-      if (stationId) liveStationIds.add(stationId);
+      liveStationIds.add(String(stationId || entity.id));
       if (isGate) {
         const targetSectorId = data.gateTo || data.targetSectorId || data.linkSectorId || null;
         if (targetSectorId) liveGateTargets.add(`${sectorId}:${targetSectorId}`);
@@ -768,7 +863,6 @@ function buildSnapshotFeatures(snapshot, options) {
         targetSectorId: isGate ? (data.gateTo || data.targetSectorId || data.linkSectorId || null) : null,
       }));
     } else if (entity.type === 'ship' || entity.type === 'drone') {
-      if (!liveKinds || (playerId != null && entity.id === playerId)) continue;
       let hostile = !!(data.hostile);
       if (hostileFn) {
         try { hostile = !!hostileFn(entity, player && player.team, snapshot); } catch (_) { /* keep the flag fallback */ }
@@ -801,7 +895,7 @@ function buildSnapshotFeatures(snapshot, options) {
       });
       rockFeatures.push(rock);
       features.push(rock);
-    } else if (liveKinds && (entity.type === 'wreck' || entity.type === 'pickup')) {
+    } else if (entity.type === 'wreck' || entity.type === 'pickup') {
       features.push(makeFeature({
         id: `${entity.type}:${entity.id}`,
         kind: entity.type,
@@ -869,45 +963,7 @@ function buildSnapshotFeatures(snapshot, options) {
     }));
   }
 
-  // Record station/gate fallbacks for sectors with no live entity yet. Their
-  // anchors are sector-local (converted once, to the global frame above).
-  for (const record of records) {
-    const origin = sectorGlobalOrigin(record.id);
-    for (const station of record.stations || []) {
-      if (!station || !station.id || liveStationIds.has(station.id)) continue;
-      const anchor = finitePoint(station.pos || station.anchor || station.position);
-      const global = anchor ? sectorLocalToGlobalForSector(anchor, record.id) : origin;
-      features.push(makeFeature({
-        id: `station:${station.id}`,
-        kind: 'station',
-        name: station.name || station.id,
-        x: global.x,
-        z: global.z,
-        sectorId: record.id,
-        factionId: station.factionId || record.owner || record.factionId || null,
-        stationId: station.id,
-        anchored: !!anchor,
-      }));
-    }
-    for (const gate of record.gates || []) {
-      if (!gate || !gate.to) continue;
-      if (liveGateTargets.has(`${record.id}:${gate.to}`)) continue;
-      const anchor = finitePoint(gate.pos || gate.anchor || gate.position);
-      const global = anchor ? sectorLocalToGlobalForSector(anchor, record.id) : origin;
-      features.push(makeFeature({
-        id: `gate:${record.id}:${gate.to}`,
-        kind: 'gate',
-        name: `Gate → ${(recordById.get(gate.to) || {}).name || gate.to}`,
-        x: global.x,
-        z: global.z,
-        sectorId: record.id,
-        targetSectorId: gate.to,
-        anchored: !!anchor,
-      }));
-    }
-  }
-
-  return features;
+  return { features, liveStationIds, liveGateTargets };
 }
 
 function sortContacts(contacts, center) {

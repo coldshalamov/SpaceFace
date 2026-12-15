@@ -106,6 +106,54 @@ test('chart world model carries features at every band; a sector rock is local-o
   assert.ok(model.featuresForBand('local').some((f) => f.id === rockFeatureId && f.x === rock.pos.x));
 });
 
+test('flight scope retains sector terrain while rocks move and reads changed sector records', () => {
+  const { state, helpers, player } = bootWorld();
+  const rock = helpers.spawnEntity({
+    type: 'asteroid', radius: 18,
+    pos: { x: player.pos.x + 300, z: player.pos.z + 120 },
+  });
+  const model = new ChartWorldModel();
+  const scope = { liveKinds: false };
+  model.refresh(state, scope);
+  const sector = model.featureById(`sector:${HELIOS}`);
+  assert.ok(sector?.current);
+  rock.pos.x += 5000;
+  model.refresh(state, scope);
+  assert.equal(model.featureById(`sector:${HELIOS}`), sector, 'the sector projection survives rock movement');
+  assert.equal(model.featuresForBand('local').find(f => f.id === `rock:${rock.id}`)?.x, rock.pos.x);
+
+  const next = model.featuresForBand('system').find(f => f.kind === 'sector' && !f.current);
+  state.world.currentSectorId = next.sectorId;
+  model.refresh(state, scope);
+  assert.equal(model.featureById(next.id).current, true);
+  assert.equal(model.featureById(sector.id).current, false);
+});
+
+test('a live port overrides the catalog anchor and its departure restores the current authored position', () => {
+  const { state, helpers } = bootWorld();
+  const port = { id: 'station_chart_test', pos: { x: 48, z: 50 } };
+  const record = { id: HELIOS, owner: 'dock', stations: [port] };
+  state.content = { ...state.content, sectors: [record] };
+  const model = new ChartWorldModel();
+  const refresh = () => model.refresh(state, { liveKinds: false });
+  const id = `station:${port.id}`;
+  refresh();
+  assert.equal(model.featureById(id).x, 48);
+  record.owner = 'port';
+  port.pos.x = 62;
+  refresh();
+  assert.equal(model.featureById(id).factionId, 'port');
+  assert.equal(model.featureById(id).x, 62);
+  const live = helpers.spawnEntity({
+    type: 'station', data: { stationId: port.id }, pos: { x: 820, z: 90 },
+  });
+  refresh();
+  assert.equal(model.featureById(id).x, live.pos.x);
+  live.alive = false;
+  refresh();
+  assert.deepEqual(model.featuresForBand('local').filter(f => f.id === id).map(f => f.x), [62]);
+});
+
 test('the chart screen syncs the new model on its live route', () => {
   const { state, helpers, player } = bootWorld(23);
   const traffic = helpers.spawnEntity({
