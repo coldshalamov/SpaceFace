@@ -14,7 +14,7 @@
 // ever checks HEAD, so a --commit naming any other commit fails here instead of silently
 // checking the wrong tree.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -62,7 +62,7 @@ export function runPrecheck({ root = ROOT, commit: ref } = {}) {
   }
   const commit = head;
   const logPath = join(root, '.devshots', 'fleet', 'gate-products.log');
-  rmSync(logPath, { force: true });
+  const startedAt = Date.now();
   const result = spawnSync(process.execPath, [join(root, 'scripts/fleet/gate.mjs'), '--until=products'], {
     cwd: root, windowsHide: true, encoding: 'utf8', maxBuffer: 32 << 20, timeout: GATE_TIMEOUT_MS,
   });
@@ -81,7 +81,10 @@ export function runPrecheck({ root = ROOT, commit: ref } = {}) {
     steps.push({ label: stage, ok });
     lines.push(ok ? `PASS ${stage}` : `FAIL ${stage}${failed ? '' : ' (not reached)'}`);
   }
-  if (existsSync(logPath)) {
+  // The gate writes this shared log; only trust it when this run wrote it (mtime at or
+  // after our start), never a leftover from an earlier run that failed before products.
+  // Deleting it up front would race a concurrent gate whose wrapper still has to read it.
+  if (existsSync(logPath) && statSync(logPath).mtimeMs >= startedAt) {
     for (const line of readFileSync(logPath, 'utf8').split(/\r?\n/)) {
       if (line.startsWith('[generated]')) lines.push(line);
     }
