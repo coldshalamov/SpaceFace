@@ -120,6 +120,31 @@ function isWinchBraceAnchor(entity) {
   return mass >= 1800;
 }
 
+// The sampled line takes precedence. A fresh latch can precede its first sample,
+// and a restored line can precede both the sample and any attach receipt.
+export function playerTetherLink(state, attachedId) {
+  const byId = state.combat?.attachments?.byId;
+  const playerId = state.playerId;
+  if (!byId || playerId == null) return null;
+  const tether = state.player?.tether;
+  const sampled = tether?.active && byId[tether.attachmentId];
+  if (isActiveAttachment(sampled) && sampled.ownerId === playerId) return sampled;
+
+  const sockets = state.combat.entities?.[playerId]?.sockets;
+  if (attachedId != null && isPlayerLine(byId[attachedId], playerId, sockets)) return byId[attachedId];
+  for (const id in byId) {
+    if (isPlayerLine(byId[id], playerId, sockets)) return byId[id];
+  }
+  return null;
+}
+
+function isPlayerLine(link, playerId, sockets) {
+  if (!isActiveAttachment(link) || link.ownerId !== playerId) return false;
+  // Clamps and snares can also be owned by the pilot. Legacy rows may lack sockets.
+  const tags = sockets?.[link.sourceSocketId]?.tags;
+  return !tags || tags.includes('tether_spool') || tags.includes('massline');
+}
+
 /** Resolve the winch brace for a hull about to take a recoil impulse: its live tether_standard
  *  running taut to a massive anchor (rock, station frame, or Mass Seed). Returns the
  *  attachment, the anchor, and the unit line axis (hull -> anchor); null when not braced. */

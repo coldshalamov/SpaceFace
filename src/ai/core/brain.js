@@ -436,7 +436,6 @@ function takeHelm(row, tick, seed) {
     authRetryAt: returning ? row.authRetryAt : 0,
     cycle: returning ? row.cycle : 0,
     thinkSlot: returning ? row.thinkSlot : undefined, pendingThink: returning && row.pendingThink,
-    hull: undefined, shield: undefined,
     target: null, targetGeneration: null, frame: null, wing: null, recipe: null,
     mind: returning ? row.mind : null, ward: null, peel: undefined, searching: false, screenPost: null,
     strikeX: 0, strikeZ: 0, closest: Infinity,

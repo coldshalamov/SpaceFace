@@ -18,6 +18,7 @@ import { isPlayerWanted } from '../systems/heat.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { ObjectiveKind, distance2, stableId } from './contracts.js';
 import { resolveCapitalOpening } from '../combat/subsystems.js';
+import { playerTetherLink } from '../combat/attachments.js';
 
 const TICKS_PER_SECOND = 60;
 export const MIN_AI_RESPONSE_WINDOW_S = 1;
@@ -919,28 +920,16 @@ function allowed() {
   return { ok: true, reason: 'authorized' };
 }
 
-// The player tether mirror is first sampled on the tick after creation.
-// Resolve the actual attachment in the meantime, including a same-tick cut.
+// The attach receipt gives us a lookup hint before the first tether sample.
+// Only the attachment owner can say whether that line is still live.
 const pendingGrip = new WeakMap();
 
 export function notePilotAttachment(state, event) {
-  if (event?.actorId !== state.playerId || event.attachmentDefId !== 'tether_standard') return;
-  const link = state.combat?.attachments?.byId?.[event.attachmentId];
-  if (link) pendingGrip.set(state, link);
+  if (event?.actorId === state.playerId) pendingGrip.set(state, event.attachmentId);
 }
 
 export function pilotGrip(state) {
-  const byId = state.combat?.attachments?.byId;
-  const pending = pendingGrip.get(state);
-  if (pending) {
-    if (pending.state === 'active' && byId?.[pending.id] === pending && pending.ownerId === state.playerId) return pending;
-    pendingGrip.delete(state);
-  }
-  if (!byId) return null;
-  for (const link of Object.values(byId)) {
-    if (link?.state === 'active' && link.ownerId === state.playerId && link.defId === 'tether_standard') return link;
-  }
-  return null;
+  return playerTetherLink(state, pendingGrip.get(state));
 }
 
 // Special encounters keep their own restraint and steering rules.

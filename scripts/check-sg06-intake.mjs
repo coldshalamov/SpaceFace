@@ -1,4 +1,4 @@
-import { hasLegacyFireIntentMutation } from './lib/aiIntentOwnership.mjs';
+import { assertAIIntentOwnership } from './lib/aiIntentOwnership.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -107,12 +107,11 @@ function assertAiActionPort() {
 }
 
 function assertNoPrivilegedAiMutation() {
-  for (const rel of existingFiles(['src/ai', 'src/systems/tacticalAI.js'])) {
-    const text = stripComments(read(rel));
+  const files = existingFiles(['src/ai', 'src/systems/tacticalAI.js']).map(rel => [rel, read(rel)]);
+  assertAIIntentOwnership(files);
+  for (const [rel, source] of files) {
+    const text = stripComments(source);
     assert(!/\brouteDamage\s*\(/.test(text), `${rel} must not call combat damage routing directly`);
-    // A module's own class fields (this.cap is the brain's array capacity) are not combat resources.
-    assert(!/(?<!this)\.(?:hp|hull|shield|armor|cap)\s*(?:=|\+=|-=|--|\+\+)/.test(text), `${rel} must not mutate combat resources directly`);
-    assert(!hasLegacyFireIntentMutation(text), `${rel} must not use legacy intent fire shortcuts`);
     assert(!/\bstate\s*\.\s*player\b/.test(text), `${rel} must not read hidden player state directly`);
   }
 }

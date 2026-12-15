@@ -7,6 +7,9 @@ import {
   isHostileForAI,
   isOffensiveActionDef,
   maintainFirstSessionAttackerOwnership,
+  notePilotAttachment,
+  pilotGrip,
+  playerGripsFighter,
   protectedStationAt,
   refreshFirstSessionAttackerOwnership,
 } from '../src/ai/engagementAuthority.js';
@@ -15,6 +18,8 @@ import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/do
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
 import { clearIneligibleAIFiringIntents } from '../src/systems/aiPorts.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createCombatKernel } from '../src/combat/kernel.js';
 
 function ship(id, team, pos, ai = {}) {
   return {
@@ -80,6 +85,39 @@ function stateWith(ai = authorizedAI(), options = {}) {
     combat: { trace: { events: options.events || [] } },
   };
 }
+
+test('pilot grip follows the player’s standard and action Masslines from latch through same-tick cut', () => {
+  const state = stateWith();
+  const fighter = state.entities.get(2);
+  fighter.data.runCohort = 'survival';
+  const bus = createBus();
+  const helpers = {
+    getEntity: id => state.entities.get(id),
+    combatPhysics: { createAttachment: spec => spec.attachmentId, cutAttachment: () => true },
+  };
+  const { attachments } = createCombatKernel({ state, bus, helpers });
+  let beforeReceipt;
+  bus.on('tether:attached', event => {
+    beforeReceipt = pilotGrip(state);
+    notePilotAttachment(state, event);
+  });
+  for (const defId of ['tether_standard', 'attachment_massline']) {
+    const result = attachments.create({ defId, ownerId: state.playerId, targetId: fighter.id });
+    assert.ok(result.ok, result.reason);
+    assert.equal(beforeReceipt, result.attachment, 'the roster alone must work when no attach receipt was seen');
+    assert.equal(pilotGrip(state), result.attachment);
+    assert.equal(playerGripsFighter(state, fighter), true);
+    assert.ok(attachments.cut(result.attachment.id, state.playerId).ok);
+    assert.equal(pilotGrip(state), null);
+    assert.equal(playerGripsFighter(state, fighter), false);
+  }
+  const snare = attachments.create({ defId: 'attachment_transverse_snare', ownerId: state.playerId, targetId: fighter.id });
+  assert.ok(snare.ok, snare.reason);
+  assert.equal(pilotGrip(state), null, 'a snare attached at a hull socket is not the pilot’s line');
+  const incoming = attachments.create({ defId: 'attachment_massline', ownerId: fighter.id, targetId: state.playerId });
+  assert.ok(incoming.ok, incoming.reason);
+  assert.equal(pilotGrip(state), null, 'the other end of an NPC line is not the player’s grip');
+});
 
 function authorize(state, overrides = {}) {
   const self = state.entities.get(2);

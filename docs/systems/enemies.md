@@ -27,6 +27,12 @@ In Adventure an ordinary hostile does not know where the player is. It sits unaw
 - `src/ai/adventureSenses.js` (`updateAdventureSenses`, `SENSE_STATE`) owns the unaware, suspicious, engaged and returning states. Records sit in a per-state `WeakMap`, never saved. Swarm, mission, story and boss-tagged ships are exempt.
 - `isEliteCombatant(entity)` in `src/data/enemies.js` names the hulls that must show intent: sector bosses, `data.encounterBoss`, remembered aces, nemesis rivals and rare specialists.
 
+### Firing and restraint
+
+- `src/systems/aiFireIntent.js` owns the trigger and fire group. Traffic and job routes release both through `clearAITrigger` without changing the last combat verdict. Only the firing gate can approve a shot.
+- `pilotGrip` reads `playerTetherLink` from `src/combat/attachments.js`. A fighter caught on either the standard rope or the action Massline leaves ordinary pack control. The live attachment decides even before the first tether sample and immediately after a cut.
+- Enemy mind stores hull fractions from 0 to 1 in `obs.hull` and `msg.hull`. Combat owns the ship’s hit points. SG-06 checks both record names and rejects stale exceptions.
+
 ### The boss record
 
 - `src/systems/capitalBossRecord.js`: `stampBoss(target, {kind, name, wave, fightId, scoreId, mode})` writes `data.boss` once at spawn (and sets `data.scanLabel`). `bossOf(entity)` reads it. `kind` is `swarm`, `commander`, `capital` or `sector`; `mode` is `swarm`, `gauntlet` or `adventure`. `bossFightId`, `fightModeOf`, `fightWaveOf` build and read fight ids (`swarm:w10`).

@@ -2,6 +2,7 @@
 // pack or doctrine — drives its hull through this single writer, so there is exactly one place
 // where slew, turn-before-burn and brake limits live.
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle } from '../contracts.js';
+import { clearAITrigger } from '../../systems/aiFireIntent.js';
 
 import { measureYawRate, smoothControls, yawRateTorqueFor } from '../steeringMotor.js';
 
@@ -75,14 +76,15 @@ export function writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast
 
 // Traffic and job directors retain their own route, interruption and resume
 // clocks. Flight V3 reads one local-axis command regardless of who has the leg.
-export function writeRouteIntent(entity, moveX, moveZ, boost, fire, fireGroup, aimAngle, brake) {
+export function writeRouteIntent(entity, moveX, moveZ, boost, _fire, _fireGroup, aimAngle, brake) {
   const data = entity.data ??= {};
   let intent = data.intent ??= {};
   if (Object.isFrozen(intent)) intent = data.intent = { ...intent };
   intent.moveX = moveX;
   intent.moveZ = moveZ;
   intent.boost = boost;
-  Object.assign(intent, { fire, fireGroup });
+  // Traffic and job legs only disarm. They cannot grant firing authority.
+  clearAITrigger(intent);
   intent.aimAngle = aimAngle;
   if (brake !== undefined) {
     intent.brake = brake;

@@ -51,7 +51,7 @@ export function planPackPilot(row, head, player, tick, distance) {
   mind.lastTick = tick;
   mind.nextTick = tick + ROW_PERIOD;
   obs.pos = e.pos;
-  Object.assign(obs, { hull: e.hullMax > 0 ? unitValue(e.hull / e.hullMax) : 1 });
+  obs.hull = e.hullMax > 0 ? unitValue(e.hull / e.hullMax) : 1;
   obs.energy = e.capMax > 0 ? unitValue(e.cap / e.capMax) : 1;
   obs.range = distance;
   obs.incoming = tick < row.dodgeUntil ? 1 : 0;
@@ -100,7 +100,8 @@ export function planPackPilot(row, head, player, tick, distance) {
   msg.targetId = target.id; msg.chargeId = mind.plan.chargeId;
   msg.verb = mind.plan.verb; msg.phase = mind.plan.phase;
   msg.pos.x = e.pos.x; msg.pos.z = e.pos.z;
-  Object.assign(msg, { hull: obs.hull, bid: mind.initiative });
+  msg.hull = obs.hull;
+  msg.bid = mind.initiative;
   msg.readyAt = now + tuning.radioLatency;
   msg.expiresAt = now + tuning.radioTTL;
 }

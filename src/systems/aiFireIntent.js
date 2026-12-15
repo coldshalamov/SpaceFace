@@ -589,9 +589,14 @@ export function clearAIFiringIntent(intent, reason = null, blockerId = null) {
   clearFire(intent, reason, blockerId);
 }
 
-function clearFire(intent, reason = null, blockerId = null) {
+// A route handoff releases the trigger without changing the last combat verdict.
+export function clearAITrigger(intent) {
   intent.fire = false;
   intent.fireGroup = null;
+}
+
+function clearFire(intent, reason = null, blockerId = null) {
+  clearAITrigger(intent);
   intent.fireBlockReason = reason;
   intent.fireBlockerId = blockerId;
 }
