@@ -11,6 +11,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { vfx } from '../src/render/vfx.js';
+import { COMBAT_DRAW_ROW } from '../src/runtime/combatDrawPacket.js';
+import { createProjectileDrawView, createProjectileDrawWriter, PROJECTILE_DRAW_SCOPE } from '../src/runtime/projectileDrawFrames.js';
 import { SEEKER_TELL_MAX_ACTIVE, SEEKER_TELL_COLOR_YOU, SEEKER_TELL_COLOR_OTHER,
   SEEKER_TELL_REDUCED_PERIOD_MUL, SEEKER_TELL_PERIOD_S, seekerTellLit } from '../src/render/seekerTell.js';
 
@@ -33,6 +35,12 @@ function consume(h, main, reply) {
   h.state.entityList = [...main.entities.values()];
 }
 function lamp(h, id) { return h.system._seekerTellNext.get(id)?.sprite; }
+
+function presentWarnings(h) {
+  // The frame dispatcher prepares the projectile sample before running the lamp emitter.
+  h.system._weaponPresenter.update(DT, { state: h.state, camera: h.state.render.camera, interpolationAlpha: 1 });
+  h.system._emitSeekerTells(DT);
+}
 
 test('canonical guided round and countermeasure changes reach the actual main pooled warning', async () => {
   const lane = createSimHost();
@@ -64,7 +72,7 @@ test('canonical guided round and countermeasure changes reach the actual main po
 
     // Controlled mirror-pose fixture through the existing main pose owner, without extrapolation.
     applyFacadePose(main, missile.id, { x: mirror.pos.x + 50, y: 0, z: 0, rot: 0 });
-    h.system._emitSeekerTells(DT);
+    presentWarnings(h);
     assert.equal(lamp(h, missile.id).x, mirror.pos.x);
     assert.equal(lamp(h, missile.id).z, mirror.pos.z);
 
@@ -78,7 +86,7 @@ test('canonical guided round and countermeasure changes reach the actual main po
     assert.equal(mirror.data.targetId, missile.data.targetId);
     assert.equal(mirror.data.diverted, true);
     assert.equal(mirror.data.guidanceBroken, true);
-    h.system._emitSeekerTells(DT);
+    presentWarnings(h);
     assert.deepEqual(colorOf(lamp(h, missile.id)), color(SEEKER_TELL_COLOR_OTHER));
 
     // Exact diff-owner check: no kinematic change may be required to carry false/null/zero.
@@ -93,7 +101,7 @@ test('canonical guided round and countermeasure changes reach the actual main po
     assert.equal(mirror.data.turnRate, 0);
     assert.equal(mirror.data.diverted, false);
     assert.equal(mirror.data.guidanceBroken, false);
-    h.system._emitSeekerTells(DT);
+    presentWarnings(h);
     assert.equal(lamp(h, missile.id), undefined, 'a zero-steering round loses its warning');
 
     const staleReceipt = diverted.entityVitals.filter(([id]) => id === missile.id);
@@ -117,13 +125,52 @@ test('canonical guided round and countermeasure changes reach the actual main po
     assert.equal(otherOrder.entities.get(replacement.id).data.targetId, player.id,
       'receipt-before-replacement cannot bleed through a fresh spawn');
     assert.equal(otherOrder.entities.get(replacement.id).occupantGeneration, replacement.occupantGeneration);
-    h.system._emitSeekerTells(DT);
+    presentWarnings(h);
     const oldLamp = lamp(h, replacement.id);
     applyDestroyIds(main, [replacement.id]);
-    h.system._emitSeekerTells(DT);
+    presentWarnings(h);
     assert.equal(oldLamp.alive, false);
     assert.equal(h.system._seekerTellNext.size, 0);
   } finally { lane.shutdown(); }
+});
+
+test('committed missile poses join guidance from their own life and retire with the draw', () => {
+  const main = createReadModel();
+  const player = { entityId: 1, occupantGeneration: 1, type: 'ship', alive: true, x: 0, z: 0, data: {} };
+  const missile = { entityId: 2, occupantGeneration: 4, type: 'projectile', alive: true, x: 100, z: 0,
+    radius: 2, data: { weaponId: 'wpn_missile_rack_m', kind: 'missile', turnRate: 1.5, targetId: 1, targetGeneration: 1 } };
+  applySpawnInfos(main, [player, missile]);
+  const h = renderer(main, 1);
+  const view = createProjectileDrawView(), fill = createProjectileDrawWriter();
+  const columns = { rows: new Float64Array(COMBAT_DRAW_ROW.STRIDE), capacity: 1 };
+  // applySpawnInfos puts the generation on a non-enumerable property. The
+  // packet writer reads it directly from the original simulation life.
+  const source = { ...main.entities.get(2), occupantGeneration: missile.occupantGeneration,
+    pos: { x: 40, y: 0, z: 0 }, vel: { x: 90, y: 0, z: 0 } };
+  h.state.weaponVfxProjectiles = view.entities;
+  const show = (tick, entityList) => {
+    const counts = fill({ tick, entityList }, columns);
+    if (entityList.length) assert.equal(columns.rows[COMBAT_DRAW_ROW.BIRTH_GENERATION], source.occupantGeneration);
+    view.apply({ ...columns, ...counts, scope: PROJECTILE_DRAW_SCOPE, epoch: 1,
+      sequence: tick, coverageTick: tick, simTime: tick / 60 });
+    view.presentAt(tick / 60);
+    presentWarnings(h);
+  };
+  show(10, [source]);
+  assert.notStrictEqual(view.entities[0], main.entities.get(2));
+  assert.equal(lamp(h, 2).x, 40, 'the warning follows the displayed head, not the newer mirror pose');
+  assert.deepEqual(colorOf(lamp(h, 2)), color(SEEKER_TELL_COLOR_YOU));
+  main.entities.get(2).data.targetId = 97;
+  presentWarnings(h);
+  assert.deepEqual(colorOf(lamp(h, 2)), color(SEEKER_TELL_COLOR_OTHER));
+  applySpawnInfos(main, [{ ...missile, occupantGeneration: 5 }]);
+  presentWarnings(h);
+  assert.equal(lamp(h, 2), undefined, 'a newer mirror cannot light an older held round');
+  source.occupantGeneration = 5;
+  show(11, [source]);
+  assert.ok(lamp(h, 2));
+  show(12, []);
+  assert.equal(lamp(h, 2), undefined, 'a retained mirror cannot keep a retired draw alive');
 });
 
 test('steady accessible pooled marks are bounded, life-owned and cleared by canonical scene/save boundaries', () => {
@@ -134,23 +181,23 @@ test('steady accessible pooled marks are bounded, life-owned and cleared by cano
     data: { kind: 'missile', turnRate: 1.5, targetId: 1, targetGeneration: 1 } });
   applySpawnInfos(main, infos);
   const h = renderer(main, 1);
-  h.system._emitSeekerTells(DT);
+  presentWarnings(h);
   assert.equal(h.system._seekerTellNext.size, SEEKER_TELL_MAX_ACTIVE);
   assert.equal(h.system._liveSpriteCount, SEEKER_TELL_MAX_ACTIVE);
   const entry = h.system._seekerTellNext.get(2), sprite = entry.sprite;
   for (let i = 1; i <= 60; i++) {
     h.state.simTime = i / 60;
-    h.system._emitSeekerTells(DT);
+    presentWarnings(h);
     h.system._integrateSprites(DT);
     assert.equal(h.system._seekerTellNext.get(2), entry);
     assert.equal(lamp(h, 2), sprite, 'reduced flash is steady, not a repeated birth/fade');
   }
   assert.equal(h.system._liveSpriteCount, SEEKER_TELL_MAX_ACTIVE);
   applySpawnInfos(main, [{ ...infos[0], occupantGeneration: 900 }]);
-  h.system._emitSeekerTells(DT);
+  presentWarnings(h);
   assert.deepEqual(colorOf(lamp(h, 2)), color(SEEKER_TELL_COLOR_OTHER), 'recycled player life never inherits hot targeting');
   for (const event of ['save:restoring', 'save:loaded', 'sector:exit', 'sector:enter', 'game:new', 'game:exitToMenu']) {
-    h.system._emitSeekerTells(DT);
+    presentWarnings(h);
     h.bus.emit(event, {});
     assert.equal(h.system._seekerTellNext.size, 0, event);
     assert.equal(h.system._liveSpriteCount, 0, event);
@@ -173,11 +220,14 @@ test('retiring the final seeker publishes an empty instanced draw immediately', 
       data: { kind: 'missile', turnRate: 1.5, targetId: 1, targetGeneration: 1 } },
   ]);
   const h = renderer(main, 1);
-  h.system._emitSeekerTells(DT);
+  presentWarnings(h);
   h.system._integrateSprites(0);
-  assert.equal(h.system._spriteBatches.glow.mesh.count, 1, 'the actual instanced publisher contains the warning');
+  // The projected size selects either the full or small glow mesh.
+  const batches = h.system._spriteBatches;
+  const published = () => batches.glow.mesh.count + (batches.lo?.glow.mesh.count ?? 0);
+  assert.equal(published(), 1, 'the actual instanced publisher contains exactly one warning');
   applyDestroyIds(main, [2]);
-  h.system._emitSeekerTells(DT);
+  presentWarnings(h);
   assert.equal(h.system._liveSpriteCount, 0);
-  assert.equal(h.system._spriteBatches.glow.mesh.count, 0, 'CPU retirement cannot leave a previous draw alive');
+  assert.equal(published(), 0, 'CPU retirement cannot leave a previous draw alive in either glow mesh');
 });

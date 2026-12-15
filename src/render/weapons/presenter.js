@@ -40,6 +40,7 @@ import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js'
 import { boltHeadCap, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
+import { seekerTellHuntsPlayer, seekerTellOfProjectile } from '../seekerTell.js';
 
 function projectileRecipe(entity) {
   if (entity.weaponDrawKey) return weaponDrawRecipe(entity.weaponDrawKey);
@@ -48,7 +49,6 @@ function projectileRecipe(entity) {
 
 const _color = new THREE.Color();
 const _local = { x: 0, z: 0 };
-const _seen = new Set();
 const _headCap = { length: 0, width: 0 };
 const _ribbonWorld = { x: 0, z: 0 };
 const _ribbonLookAt = { x: 0, z: 0 };
@@ -172,6 +172,29 @@ function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
 }
 
+// Keep rows in the incoming draw order. A stable slot needs no map operation.
+// Move a displaced survivor to the incoming row's old slot (or append it for
+// a birth). Only retired rows remain above the live prefix after the walk.
+function seatProjectile(sample, index, id) {
+  const rows = sample.rows;
+  const displaced = rows[index];
+  if (displaced && displaced.id === id) return displaced;
+  let row = sample.byId.get(id);
+  if (!row) {
+    row = sample.spare.pop() || {};
+    row.id = id;
+    row.index = rows.length;
+    sample.byId.set(id, row);
+  }
+  if (displaced) {
+    rows[row.index] = displaced;
+    displaced.index = row.index;
+  }
+  rows[index] = row;
+  row.index = index;
+  return row;
+}
+
 export class WeaponVfxPresenter {
   constructor(options = {}) {
     this.scene = options.scene || null;
@@ -189,15 +212,6 @@ export class WeaponVfxPresenter {
     this.discharges = new WeaponDischargePool(this.scene);
     this.heavyImpacts = new HeavyImpactVfx(this.scene);
     this._motorMeshes = new WeakSet();
-    // The firing hull's radius per live bolt, latched at first sight: a round keeps the size it
-    // was fired at when its firer dies mid-flight. Two maps swap each sync, so a retired round's
-    // entry drops out with no per-bolt bookkeeping. Projectile ids recycle, so the latch also
-    // holds the occupant generation it was taken for: a new round on a reused id never inherits
-    // the old round's firer.
-    this._boltFirerRadius = new Map();
-    this._boltFirerRadiusNext = new Map();
-    this._boltFirerGeneration = new Map();
-    this._boltFirerGenerationNext = new Map();
     // One resolver for the whole weapon-surface pool: source slots follow the firing socket,
     // impact slots re-lift their retained target-local contact each frame.
     this._dischargePoseResolver = (slot) => this._resolveSurfacePose(slot);
@@ -222,7 +236,6 @@ export class WeaponVfxPresenter {
     this._scarSkid = { skidX: 0, skidY: 0, skidZ: 0, stretch: 1, grazing: 0 };
     this._lastPlayerSurfaceSplashAt = -Infinity;
     this._nearMissPlayerLocal = { x: 0, z: 0 };
-    this._nearMissLocal = { x: 0, z: 0 };
     this._lightCullWorld = { x: 0, z: 0 };
     this._lightCullLook = { x: 0, z: 0 };
     this._wellLocal = { x: 0, z: 0 };
@@ -275,6 +288,9 @@ export class WeaponVfxPresenter {
       count: 0,
       rows: [],
       spare: [],
+      byId: new Map(),
+      pursuingPlayer: [],
+      otherSeekers: [],
     };
   }
 
@@ -590,11 +606,15 @@ export class WeaponVfxPresenter {
     this._presenterQuietEmpty = false;
   }
 
-  _publishProjectileSample(count) {
+  _publishProjectileSample(count, pursuing = 0, other = 0) {
     const sample = this.projectileSample;
+    sample.pursuingPlayer.length = pursuing;
+    sample.otherSeekers.length = other;
     while (sample.rows.length > count) {
       const row = sample.rows.pop();
-      row.entity = row.recipe = null;
+      sample.byId.delete(row.id);
+      row.entity = row.recipe = row.guidance = null;
+      row.firerRadius = undefined;
       sample.spare.push(row);
     }
     sample.frame++;
@@ -639,7 +659,6 @@ export class WeaponVfxPresenter {
       context.depthHeight,
     );
     this._syncBolts(entities, alpha, camera, dt, accessibilityProfile);
-    this._updateNearMiss(dt, entities, alpha, camera);
     this.scorches.update(dt, this._scorchPoseCallback);
     this._syncWellDistortion();
     this.distortion.update(dt);
@@ -648,11 +667,11 @@ export class WeaponVfxPresenter {
     this.ribbons.setBudgetActive(vfxBudgetOn);
     this.ribbons.setCamera(camera, viewportHeight);
     this.ribbons.update(dt, camera && camera.position, accessibilityProfile);
-    if (this._presenterAllQuiet(entities)) this._presenterQuietLatch();
+    if (this._presenterAllQuiet()) this._presenterQuietLatch();
   }
 
-  _presenterAllQuiet(entities) {
-    entities = entities || [];
+  _presenterAllQuiet() {
+    if (this.projectileSample.count > 0) return false;
     if (this.discharges.activeCount > 0) return false;
     if (this.scorches.live > 0 || (this.scorches.mesh && this.scorches.mesh.count > 0)) return false;
     if (this.distortion.live > 0 || (this.distortion.mesh && this.distortion.mesh.count > 0)) return false;
@@ -666,18 +685,6 @@ export class WeaponVfxPresenter {
       || (this.wellDistortion.mesh && this.wellDistortion.mesh.count > 0)) return false;
     if (shieldContactsActiveCount() > 0) return false;
     if (!this._wellDistortionQuietEmpty) return false;
-    if (entities && entities.length > 0) {
-      // Typed projectiles lane may be empty while entityList fallback still holds ships.
-      const index = this.state && this.state.entityIndex;
-      if (entityIndexMarked(index) && Array.isArray(index.projectiles)) {
-        if (index.projectiles.length > 0) return false;
-      } else {
-        for (let i = 0; i < entities.length; i++) {
-          const e = entities[i];
-          if (e && e.alive && e.type === 'projectile') return false;
-        }
-      }
-    }
     return true;
   }
 
@@ -726,7 +733,6 @@ export class WeaponVfxPresenter {
     // sync so the first shot after a rank-up already draws fatter. Hostile bolts ignore it.
     this.bolts.setTotalRanks(this._rankTotal());
     this.bolts.beginFrame(dt, accessibilityProfile);
-    _seen.clear();
     const camPos = camera && camera.position;
     const state = this.state;
     const player = state && state.entities && typeof state.entities.get === 'function'
@@ -743,15 +749,16 @@ export class WeaponVfxPresenter {
       ?? ((state && state.settings && state.settings.video && state.settings.video.motionReduce)
         ? 0 : readOwnedExceptionalSpeed(state));
     const sweepStep = Number.isFinite(dt) && dt > 0 ? Math.min(dt, BOLT_SWEEP_MAX_STEP_S) : 0;
-    const firerRadius = this._boltFirerRadius;
-    const firerRadiusNext = this._boltFirerRadiusNext;
-    const firerGeneration = this._boltFirerGeneration;
-    const firerGenerationNext = this._boltFirerGenerationNext;
-    firerRadiusNext.clear();
-    firerGenerationNext.clear();
+    this._nearMissAcc += dt;
+    let checkNearMiss = this._nearMissAcc >= 0.05;
+    if (checkNearMiss) {
+      this._nearMissAcc = 0;
+      checkNearMiss = accessibilityProfile.id === 'full' && !!player?.pos;
+    }
+    const nearPlayer = checkNearMiss && this.toLocalXZ(player.pos.x, player.pos.z, this._nearMissPlayerLocal);
+    const playerX = nearPlayer && nearPlayer.x, playerZ = nearPlayer && nearPlayer.z;
     const sample = this.projectileSample;
-    let count = 0;
-    const sampleRows = sample.rows;
+    let count = 0, pursuing = 0, other = 0;
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
@@ -777,12 +784,21 @@ export class WeaponVfxPresenter {
         from,
       );
       const ribbon = !entity.terminal && recipeUsesRibbonWake(recipe);
-      const sampleIndex = count++;
-      let sampleRow = sampleRows[sampleIndex];
-      if (!sampleRow) sampleRow = sampleRows[sampleIndex] = sample.spare.pop() || {};
+      const sampleRow = seatProjectile(sample, count++, entity.id);
+      const generation = entity.occupantGeneration ?? 0;
+      const worldEpoch = entity.worldEpoch ?? 0;
+      // Core clears ownerId when the firing hull retires (null locally, 0 on the draw
+      // wire). The round keeps its launch size. Only unstamped rows need owner identity
+      // as a fallback for a recycled projectile whose presentation object was reused.
+      const ownerChanged = entity.occupantGeneration == null && entity.ownerId != null && entity.ownerId !== 0
+        && (sampleRow.ownerId !== entity.ownerId || sampleRow.ownerGeneration !== (entity.ownerGeneration ?? null));
+      if (sampleRow.life !== generation || sampleRow.worldEpoch !== worldEpoch || ownerChanged
+          || (entity.occupantGeneration == null && sampleRow.entity !== entity)) {
+        sampleRow.firerRadius = undefined;
+      }
       sampleRow.entity = entity;
-      sampleRow.id = entity.id;
-      sampleRow.life = entity.occupantGeneration ?? 0;
+      sampleRow.life = generation;
+      sampleRow.worldEpoch = worldEpoch;
       sampleRow.recipe = recipe;
       sampleRow.x = currX;
       sampleRow.y = y;
@@ -795,17 +811,42 @@ export class WeaponVfxPresenter {
       sampleRow.ribbonVisible = ribbon && onFrame;
       sampleRow.ownerId = entity.ownerId;
       sampleRow.ownerGeneration = entity.ownerGeneration ?? null;
+      sampleRow.guidance = null;
+      if (!entity.terminal && (entity.data?.kind === 'missile' || recipe.family === 'missile')) {
+        // The committed draw row owns position, while the structural mirror
+        // owns mutable guidance. Never attach another life to a held segment.
+        const guide = state?.entities?.get?.(entity.id);
+        if (guide?.alive && guide.type === 'projectile' && (guide === entity
+            || (committed && entity.occupantGeneration != null && guide.occupantGeneration === generation
+              && (guide.worldEpoch == null || guide.worldEpoch === worldEpoch)))
+            && seekerTellOfProjectile(guide.data)) {
+          sampleRow.guidance = guide;
+          if (seekerTellHuntsPlayer(guide.data, state.playerId, player?.occupantGeneration)) {
+            sample.pursuingPlayer[pursuing++] = sampleRow;
+          } else sample.otherSeekers[other++] = sampleRow;
+        }
+      }
+      // The first qualifying pass at 20 Hz gets the haze. Reuse this frame's
+      // displayed head even when the worker already interpolated its sweep.
+      if (checkNearMiss && !entity.terminal && entity.ownerId !== state.playerId && recipe.flight.mode !== FLIGHT_MODE.NONE) {
+        const dx = currLocal.x - playerX, dz = currLocal.z - playerZ;
+        const dist2 = dx * dx + dz * dz;
+        if (dist2 < NEAR_MISS_RADIUS * NEAR_MISS_RADIUS && dist2 > 1.5 * 1.5) {
+          this._nearMissSpec.x = currLocal.x;
+          this._nearMissSpec.z = currLocal.z;
+          this._nearMissSpec.strength = 0.55 * (1 - Math.sqrt(dist2) / NEAR_MISS_RADIUS);
+          this.distortion.spawn(this._nearMissSpec);
+          checkNearMiss = false;
+        }
+      }
       if (ribbon) {
-        _seen.add(entity.id);
         if (onFrame) {
-          const occupantGeneration = entity.occupantGeneration ?? 0;
-          const worldEpoch = entity.worldEpoch ?? 0;
-          this.ribbons.detachReleased(entity.id, occupantGeneration, worldEpoch);
+          this.ribbons.detachReleased(entity.id, generation, worldEpoch);
           if (!this.ribbons.byEntity.has(entity.id)) {
             flightColorsForEntity(recipe, entity, this._flightColors);
             const ribbon = this._ribbonSpec;
             ribbon.entityId = entity.id;
-            ribbon.occupantGeneration = occupantGeneration;
+            ribbon.occupantGeneration = generation;
             ribbon.worldEpoch = worldEpoch;
             ribbon.x = currLocal.x; ribbon.y = y; ribbon.z = currLocal.z;
             // Exceptional wake: same bounded amplification the trail plan applied —
@@ -829,16 +870,13 @@ export class WeaponVfxPresenter {
       }
       const motor = recipe.flight.motor === true;
       if (recipe.flight.mode !== FLIGHT_MODE.ENERGY_CARD && (!motor || entity.terminal)) continue;
-      const firer = entity.ownerId != null && state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(entity.ownerId)
-        : null;
-      const liveFirerRadius = firer && firer.alive !== false ? Number(firer.radius) : NaN;
-      const generation = entity.occupantGeneration ?? 0;
-      const latched = firerGeneration.get(entity.id) === generation ? firerRadius.get(entity.id) : undefined;
-      const boltFirerRadius = latched ?? (liveFirerRadius > 0 ? liveFirerRadius : undefined);
-      if (boltFirerRadius !== undefined) {
-        firerRadiusNext.set(entity.id, boltFirerRadius);
-        firerGenerationNext.set(entity.id, generation);
+      // A round keeps its launch size after the firer dies or its id recycles.
+      if (sampleRow.firerRadius === undefined && entity.ownerId != null) {
+        const firer = state?.entities?.get?.(entity.ownerId);
+        if (firer && firer.alive !== false && firer.radius > 0
+            && (entity.ownerGeneration == null || firer.occupantGeneration === entity.ownerGeneration)) {
+          sampleRow.firerRadius = Number(firer.radius);
+        }
       }
       if (!onFrame) continue;
       if (motor) {
@@ -905,7 +943,7 @@ export class WeaponVfxPresenter {
       bolt.coreR = cr; bolt.coreG = cg; bolt.coreB = cb;
       bolt.sheathR = _color.r; bolt.sheathG = _color.g; bolt.sheathB = _color.b;
       bolt.minPixels = boltPixelFloor(recipe.flight.pixelFloor, playerBolt);
-      boltHeadCap(recipe.flight, boltFirerRadius, _headCap);
+      boltHeadCap(recipe.flight, sampleRow.firerRadius, _headCap);
       bolt.headCapLength = _headCap.length;
       bolt.headCapWidth = _headCap.width;
       bolt.playerOwned = playerBolt;
@@ -919,43 +957,11 @@ export class WeaponVfxPresenter {
       this.bolts.writeBolt(bolt);
     }
     if (state?.render) state.render.projectilePressure = hostileCount > busyAt;
-    this._boltFirerRadius = firerRadiusNext;
-    this._boltFirerRadiusNext = firerRadius;
-    this._boltFirerGeneration = firerGenerationNext;
-    this._boltFirerGenerationNext = firerGeneration;
-    for (const [entityId] of this.ribbons.byEntity) {
-      if (!_seen.has(entityId)) this.ribbons.release(entityId);
+    this._publishProjectileSample(count, pursuing, other);
+    for (const entityId of this.ribbons.byEntity.keys()) {
+      if (!sample.byId.get(entityId)?.ribbon) this.ribbons.release(entityId);
     }
-    this._publishProjectileSample(count);
     this.bolts.commit();
-  }
-
-  _updateNearMiss(dt, entities, alpha, camera) {
-    this._nearMissAcc += dt;
-    if (this._nearMissAcc < 0.05) return;
-    this._nearMissAcc = 0;
-    if (this._a11y().id !== 'full') return;
-    const player = this.state && this.state.entities && this.state.entities.get(this.state.playerId);
-    if (!player || !player.pos) return;
-    const pLocal = this.toLocalXZ(player.pos.x, player.pos.z, this._nearMissPlayerLocal);
-    for (let i = 0; i < entities.length; i++) {
-      const entity = entities[i];
-      if (!entity || !entity.alive || entity.type !== 'projectile') continue;
-      if (entity.terminal || entity.ownerId === this.state.playerId) continue;
-      const recipe = projectileRecipe(entity);
-      if (recipe.flight.mode === FLIGHT_MODE.NONE) continue;
-      const currX = interpolate(entity.prevPos, entity.pos, alpha, 'x');
-      const currZ = interpolate(entity.prevPos, entity.pos, alpha, 'z');
-      const local = this.toLocalXZ(currX, currZ, this._nearMissLocal);
-      const dist = Math.hypot(local.x - pLocal.x, local.z - pLocal.z);
-      if (dist < NEAR_MISS_RADIUS && dist > 1.5) {
-        this._nearMissSpec.x = local.x;
-        this._nearMissSpec.z = local.z;
-        this._nearMissSpec.strength = 0.55 * (1 - dist / NEAR_MISS_RADIUS);
-        this.distortion.spawn(this._nearMissSpec);
-        break;
-      }
-    }
   }
 
   _syncWellDistortion() {
@@ -1384,6 +1390,8 @@ export class WeaponVfxPresenter {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this._publishProjectileSample(0);
+    this.projectileSample.spare.length = 0;
     this._wellDistortionQuietEmpty = false;
     this._wellDistortionQuietActiveLen = -1;
     this._wellDistortionQuietActiveRef = null;

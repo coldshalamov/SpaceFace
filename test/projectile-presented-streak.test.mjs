@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { clearRecycledEntityPointers } from '../src/core/coreSystem.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { createDisplaySample, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
@@ -91,6 +92,57 @@ test('a fresh bolt streak is clamped to the distance travelled since spawn', () 
   shot.pos.x = shot.latestPos.x = 0;
   presenter.update(1 / 60, { state, camera, interpolationAlpha: 1, viewportHeight: 720 });
   assert.equal(tail.getX(0), head.getX(0), 'zero travel leaves a zero-length streak');
+});
+
+test('a displayed volley keeps launch sizes through reordering and retires them at life boundaries', t => {
+  const { state, presenter, camera } = presenterHarness();
+  t.after(() => presenter.dispose());
+  state.playerId = 1;
+  state.entities.set(1, { id: 1, alive: true, pos: { x: 0, z: 0 } });
+  const firer = { id: 8, radius: 36, alive: true, occupantGeneration: 2 };
+  state.entities.set(firer.id, firer);
+  const big = { ...committedPulse(5), ownerId: firer.id, ownerGeneration: 2 };
+  const small = { ...committedPulse(7), id: 18, ownerId: 99 };
+  // The committed head is near the player. Interpolating it again misses the pass.
+  big.prevPos.x = -40;
+  const haze = [];
+  const spawn = presenter.distortion.spawn.bind(presenter.distortion);
+  presenter.distortion.spawn = spec => { haze.push(spec.x); return spawn(spec); };
+  const present = (...shots) => {
+    state.weaponVfxProjectiles = shots;
+    presenter.update(0.05, { state, camera, interpolationAlpha: 0, viewportHeight: 720 });
+  };
+  present(big, small);
+  const sample = presenter.projectileSample;
+  const [a, b] = sample.rows;
+  const large = presenter.bolts.limits.getY(0), normal = presenter.bolts.limits.getY(1);
+  assert.ok(large > normal);
+  assert.deepEqual(haze, [5], 'one near miss follows the first displayed head');
+  state.entities.delete(firer.id);
+  state.entityList = [big, small];
+  clearRecycledEntityPointers(state, firer.id);
+  assert.equal(big.ownerId, null, 'the live round loses its retired firer reference');
+  present(small, big);
+  assert.strictEqual(sample.rows[0], b);
+  assert.strictEqual(sample.rows[1], a);
+  assert.equal(presenter.bolts.limits.getY(1), large);
+  assert.deepEqual(haze, [5, 7], 'the next pass follows the new draw order');
+  big.occupantGeneration++;
+  big.ownerId = firer.id;
+  present(big);
+  assert.equal(presenter.bolts.limits.getY(0), normal, 'a reused id cannot inherit launch size');
+  assert.equal(b.entity, null, 'retirement releases the old presented entity');
+  state.entities.set(firer.id, firer);
+  present(big);
+  assert.equal(presenter.bolts.limits.getY(0), large);
+  firer.occupantGeneration++;
+  big.worldEpoch++;
+  present(big);
+  assert.equal(presenter.bolts.limits.getY(0), normal, 'a later world cannot read the recycled owner');
+  present();
+  assert.equal(sample.rows.length, 0);
+  assert.equal(sample.byId.size, 0);
+  assert.equal(a.entity, null);
 });
 
 test('a coalesced tick 10 to 13 packet plays continuous bounded projectile motion', () => {
@@ -313,10 +365,12 @@ test('one swept card reaches the committed hit, then the same id starts without 
   assert.equal(show(10, [shot]), 0);
   frame.noteOutcome({ kind: 'projectile:hit', tick: 11, payload: { projectileId: shot.id, pos: { x: 1800, z: 0 } } });
   assert.equal(show(11, []), 1, 'the segment crosses the view even with both ends outside');
+  assert.equal(presenter.projectileSample.rows[0].terminal, true);
   const { head, tail } = boltAttributes(scene);
   assert.equal(head.getX(0), 1800);
   assert.equal(tail.getX(0), -2000);
   assert.equal(show(12, []), 0);
+  assert.equal(presenter.projectileSample.byId.size, 0, 'the contact interval owns the last retained row');
   shot.occupantGeneration++;
   shot.pos.x = -3;
   assert.equal(show(13, [shot]), 1);

@@ -48,9 +48,7 @@ import {
   SEEKER_TELL_MAX_ACTIVE,
   SEEKER_TELL_MAX_RANGE_WU,
   SEEKER_TELL_REDUCED_PERIOD_MUL,
-  seekerTellHuntsPlayer,
   seekerTellLit,
-  seekerTellOfProjectile,
   seekerTellPhase,
   seekerTellSizes,
 } from './seekerTell.js';
@@ -15848,8 +15846,10 @@ export const vfx = {
 
   _emitSeekerTells(dt) {
     if (!this._scene) return false;
-    const list = this._projectileSampleRows();
-    if (!list.length) {
+    const frame = this._weaponPresenter?.projectileSample;
+    const pursuing = frame?.pursuingPlayer.length || 0;
+    const total = pursuing + (frame?.otherSeekers.length || 0);
+    if (!total) {
       this._clearSeekerTells();
       return false;
     }
@@ -15866,29 +15866,25 @@ export const vfx = {
     const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
     const sizes = this._seekerTellSizesScratch || (this._seekerTellSizesScratch = {});
     let retained = 0, anyLit = false;
-    // The weapon presenter's frame projectile sample is the only projectile walk; its two bounded
-    // passes admit player-seeking rounds first and allocate a record once per projectile life.
-    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < list.length; i++) {
-      const sample = list[i];
-      const e = sample && sample.entity;
-      if (!e || !e.alive || e.type !== 'projectile' || !e.pos || this._ent(e.id) !== e) continue;
-      const data = e.data;
-      const read = seekerTellOfProjectile(data);
-      if (!read) continue;
-      const huntsYou = seekerTellHuntsPlayer(data, state.playerId, player.occupantGeneration);
-      if (huntsYou !== (pass === 0)) continue;
+    // The bolt walk grouped only guided rounds, in their displayed order.
+    // Keep the pilot's pursuers first without visiting ordinary tracers.
+    for (let i = 0; i < total && retained < SEEKER_TELL_MAX_ACTIVE; i++) {
+      const huntsYou = i < pursuing;
+      const sample = huntsYou ? frame.pursuingPlayer[i] : frame.otherSeekers[i - pursuing];
+      const e = sample.guidance;
+      if (!e?.alive || this._ent(sample.id) !== e || (e.occupantGeneration ?? 0) !== sample.life) continue;
       const ex = sample.x;
       const ez = sample.z;
       const dx = px - ex, dz = pz - ez;
       if (dx * dx + dz * dz > range2) continue;
-      if (retained++ >= SEEKER_TELL_MAX_ACTIVE) continue;
+      retained++;
       let entry = next.get(e.id);
-      if (entry && (entry.entity !== e || entry.generation !== e.occupantGeneration)) {
+      if (entry && (entry.entity !== e || entry.generation !== e.occupantGeneration || entry.worldEpoch !== sample.worldEpoch)) {
         this._retireSeekerTell(entry);
         next.delete(e.id); entry = null;
       }
       if (!entry) {
-        entry = { entity: e, generation: e.occupantGeneration, phase: seekerTellPhase(e.id),
+        entry = { entity: e, generation: e.occupantGeneration, worldEpoch: sample.worldEpoch, phase: seekerTellPhase(e.id),
           sprite: null, slot: -1, serial: -1, stamp };
         next.set(e.id, entry);
       }
