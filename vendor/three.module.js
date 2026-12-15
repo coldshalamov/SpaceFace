@@ -7780,6 +7780,18 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 	}
 
+	// The folded world surfaces own a single camera/pass block. Inject it
+	// before tone mapping, after Three has selected the final vertex layout.
+	// Other shaders, including the stock fallback, retain Three's uniforms.
+	const flightFrame = parameters.flightMaterialBlock && renderer.spacefaceProgramFactory?.framePrefix;
+	if ( flightFrame ) {
+
+		prefixVertex = flightFrame( prefixVertex );
+		prefixFragment = flightFrame( prefixFragment );
+		fragmentShader = renderer.spacefaceProgramFactory.withoutFrameUniforms( fragmentShader );
+
+	}
+
 	const vertexGlsl = versionString + prefixVertex + vertexShader;
 	const fragmentGlsl = versionString + prefixFragment + fragmentShader;
 	const shaderSourceKey = spacefaceProgramSourceKey( vertexGlsl, fragmentGlsl, parameters.shaderID != null )
@@ -7908,6 +7920,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 		}
 
 		if ( parameters.flightMaterialBlock ) self.sfMaterialIndex = gl.getUniformBlockIndex( program, 'SfFlightMaterial' );
+		if ( flightFrame ) self.sfFrameIndex = gl.getUniformBlockIndex( program, 'SfFlightFrame' );
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
 		self.sfAwaitingLink = false;
@@ -16554,7 +16567,7 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	// Flight materials share one binding point, never one per hull. Each
 	// buffer belongs to the material properties of this WebGL context.
-	let flightPoint, boundFlightBlock;
+	let flightPoint, boundFlightBlock, flightFrame;
 	const flightPages = new Set();
 	const availablePages = new Set();
 	const alignment = gl.getParameter( gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT );
@@ -16581,6 +16594,70 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		const offset = page.free.pop();
 		if ( page.free.length === 0 ) availablePages.delete( page );
 		return { data, ints: new Int32Array( data.buffer ), page, offset };
+
+	}
+
+	// One block for the current view, shared across every folded surface.
+	// It belongs to this context, independent of every material's lifetime.
+	function bindFlightFrame( factory, program, camera, fog, renderer, target, colorSpace, serial ) {
+
+		let block = flightFrame;
+		if ( ! block ) {
+
+			const data = new Float32Array( factory.frameFloats );
+			block = flightFrame = {
+				point: allocateBindingPointIndex(), buffer: gl.createBuffer(), color: new Color(),
+				data, ints: new Int32Array( data.buffer ), previous: new Int32Array( data.length ),
+				bound: false, serial: - 1
+			};
+			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
+			gl.bufferData( gl.UNIFORM_BUFFER, data.byteLength, gl.DYNAMIC_DRAW );
+			info.spacefaceSubmission?.( 'bufferUploads' );
+
+		}
+
+		if ( ! program.sfFrameBound ) {
+
+			gl.uniformBlockBinding( program.program, program.sfFrameIndex, block.point );
+			program.sfFrameBound = true;
+
+		}
+
+		if ( ! block.bound ) {
+
+			gl.bindBufferBase( gl.UNIFORM_BUFFER, block.point, block.buffer );
+			block.bound = true;
+
+		}
+
+		const tone = target === null || target.isXRRenderTarget === true ? renderer.toneMapping : NoToneMapping;
+		if ( block.serial === serial && block.cameraId === camera.id && block.fog === fog &&
+			block.output === colorSpace && block.tone === tone && block.exposure === renderer.toneMappingExposure ) return;
+
+		block.serial = serial;
+		block.cameraId = camera.id;
+		block.fog = fog;
+		block.output = colorSpace;
+		block.tone = tone;
+		block.exposure = renderer.toneMappingExposure;
+		if ( factory.writeFrameBlock( block, camera, fog, block.exposure, colorSpace, tone ) ) {
+
+			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
+			gl.bufferSubData( gl.UNIFORM_BUFFER, 0, block.data );
+
+		}
+
+	}
+
+	function resetFlightBindings() {
+
+		boundFlightBlock = null;
+		if ( flightFrame ) {
+
+			flightFrame.bound = false;
+			flightFrame.serial = - 1;
+
+		}
 
 	}
 
@@ -17051,7 +17128,8 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		for ( const page of flightPages ) gl.deleteBuffer( page.buffer );
 		flightPages.clear();
 		availablePages.clear();
-		boundFlightBlock = flightPoint = undefined;
+		if ( flightFrame ) gl.deleteBuffer( flightFrame.buffer );
+		boundFlightBlock = flightPoint = flightFrame = undefined;
 		allocatedBindingPoints = [];
 		buffers = {};
 		updateList = {};
@@ -17061,7 +17139,7 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 	return {
 
 		bind: bind,
-		bindFlightMaterial, releaseFlightMaterial,
+		bindFlightFrame, resetFlightBindings, bindFlightMaterial, releaseFlightMaterial,
 		update: update,
 
 		dispose: dispose
@@ -18729,14 +18807,14 @@ class WebGLRenderer {
 		// One retained reference per declared program in this context's own
 		// WebGLPrograms cache. A material still takes and releases its own
 		// reference through the normal source-deduplicated acquireProgram path.
-		this.compileFlightPrograms = function ( recipes ) {
+		this.compileFlightPrograms = function ( recipes, firstIndex = 0 ) {
 
 			const parallel = extensions.has( 'KHR_parallel_shader_compile' );
 			const multiDraw = extensions.has( 'WEBGL_multi_draw' );
 			return recipes.map( ( recipe, index ) => programCache.acquireProgram( {
 				...recipe, rendererExtensionParallelShaderCompile: parallel,
 				extensionMultiDraw: multiDraw && recipe.extensionMultiDraw,
-			}, 'flight:declared:' + index ) );
+			}, 'flight:declared:' + ( firstIndex + index ) ) );
 
 		};
 
@@ -20705,15 +20783,12 @@ class WebGLRenderer {
 
 				}
 
-				p_uniforms.setValue( _gl, 'projectionMatrix', camera.projectionMatrix );
+				if ( program.sfFrameIndex === undefined ) {
 
-				p_uniforms.setValue( _gl, 'viewMatrix', camera.matrixWorldInverse );
-
-				const uCamPos = p_uniforms.map.cameraPosition;
-
-				if ( uCamPos !== undefined ) {
-
-					uCamPos.setValue( _gl, _vector3.setFromMatrixPosition( camera.matrixWorld ) );
+					p_uniforms.setValue( _gl, 'projectionMatrix', camera.projectionMatrix );
+					p_uniforms.setValue( _gl, 'viewMatrix', camera.matrixWorldInverse );
+					const uCamPos = p_uniforms.map.cameraPosition;
+					if ( uCamPos !== undefined ) uCamPos.setValue( _gl, _vector3.setFromMatrixPosition( camera.matrixWorld ) );
 
 				}
 
@@ -20726,12 +20801,12 @@ class WebGLRenderer {
 
 				// consider moving isOrthographic to UniformLib and WebGLMaterials, see https://github.com/mrdoob/three.js/pull/26467#issuecomment-1645185067
 
-				if ( material.isMeshPhongMaterial ||
+				if ( program.sfFrameIndex === undefined && ( material.isMeshPhongMaterial ||
 					material.isMeshToonMaterial ||
 					material.isMeshLambertMaterial ||
 					material.isMeshBasicMaterial ||
 					material.isMeshStandardMaterial ||
-					material.isShaderMaterial ) {
+					material.isShaderMaterial ) ) {
 
 					p_uniforms.setValue( _gl, 'isOrthographic', camera.isOrthographicCamera === true );
 
@@ -20749,6 +20824,12 @@ class WebGLRenderer {
 					refreshLights = true;		// remains set until update done
 
 				}
+
+			}
+
+			if ( program.sfFrameIndex !== undefined ) {
+
+				uniformsGroups.bindFlightFrame( _this.spacefaceProgramFactory, program, camera, fog, _this, _currentRenderTarget, colorSpace, _sfRenderSerial );
 
 			}
 
@@ -20853,7 +20934,7 @@ class WebGLRenderer {
 
 			if ( refreshMaterial ) {
 
-				p_uniforms.setValue( _gl, 'toneMappingExposure', _this.toneMappingExposure );
+				if ( program.sfFrameIndex === undefined ) p_uniforms.setValue( _gl, 'toneMappingExposure', _this.toneMappingExposure );
 
 				if ( materialProperties.needsLights ) {
 
@@ -20872,7 +20953,7 @@ class WebGLRenderer {
 
 				// refresh uniforms common to several materials
 
-				if ( fog && material.fog === true ) {
+				if ( program.sfFrameIndex === undefined && fog && material.fog === true ) {
 
 					materials.refreshFogUniforms( m_uniforms, fog );
 
@@ -21719,6 +21800,7 @@ class WebGLRenderer {
 
 			state.reset();
 			bindingStates.reset();
+			uniformsGroups.resetFlightBindings();
 
 		};
 

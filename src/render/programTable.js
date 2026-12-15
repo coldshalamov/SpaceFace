@@ -267,9 +267,58 @@ export function bindFlightProgram(p, existing, sourceKey) {
   expandSurface(p);
 }
 
-// Both stages see the same std140 layout. Authored layout, pigment and
-// feature switches change on binding, unlike heat, frost, lighting and maps.
-// Keep those live uniforms on Three's normal path. Each row is 16 bytes.
+// Both shader stages use this exact std140 layout. The renderer injects it
+// into its standard prefix, ahead of the tone-mapping helper functions.
+const frameBlock = `layout(std140) uniform SfFlightFrame {
+  mat4 projectionMatrix;
+  mat4 viewMatrix;
+  vec3 cameraPosition; bool isOrthographic;
+  vec3 fogColor; float fogDensity;
+  float fogNear; float fogFar; float toneMappingExposure; float sfFrameReserved;
+  vec4 sfFramePass;
+};`;
+
+// Fog and transmission declare their uniforms in Three's expanded chunks.
+// Strip just the frame declarations on the supported folded surfaces.
+function withoutFrameUniforms(source) {
+  return source.replace(/uniform\s+(?:mat4|vec3|bool|float)\s+(?:projectionMatrix|viewMatrix|cameraPosition|isOrthographic|fogColor|fogDensity|fogNear|fogFar|toneMappingExposure)\s*;/g, '');
+}
+
+function framePrefix(prefix) {
+  return withoutFrameUniforms(prefix.replace('uniform mat4 viewMatrix;', frameBlock));
+}
+
+function writeFrameBlock(block, camera, fog, exposure, outputSpace, toneMapping) {
+  const { data, ints, previous } = block;
+  camera.projectionMatrix.toArray(data, 0);
+  camera.matrixWorldInverse.toArray(data, 16);
+  const position = camera.matrixWorld.elements;
+  data[32] = position[12];
+  data[33] = position[13];
+  data[34] = position[14];
+  ints[35] = +(camera.isOrthographicCamera === true);
+  if (fog) {
+    const color = fog.color.getRGB(block.color, outputSpace);
+    data[36] = color.r;
+    data[37] = color.g;
+    data[38] = color.b;
+  } else data[36] = data[37] = data[38] = 0;
+  data[39] = fog?.isFogExp2 ? fog.density : 0;
+  data[40] = fog?.isFog ? fog.near : 0;
+  data[41] = fog?.isFog ? fog.far : 0;
+  data[42] = exposure;
+  data[44] = +(outputSpace === SRGBColorSpace);
+  data[45] = +!!toneMapping;
+  for (let i = 0; i < ints.length; ++i) {
+    if (ints[i] === previous[i]) continue;
+    previous.set(ints);
+    return true;
+  }
+  return false;
+}
+
+// Authored layout, pigment and feature switches change on binding, unlike
+// heat, frost, lighting and maps. Keep those live uniforms on Three's path.
 const materialBlock = `layout(std140) uniform SfFlightMaterial {
   vec4 sfFlightOutput;
   vec4 sfFlightMaps;
@@ -295,8 +344,8 @@ function useMaterialBlock(shader) {
     (declaration, name) => blockFields.has(name) ? '' : declaration);
 }
 
-function sameRow(a, b) {
-  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+function sameRow(a, b, offset = 0) {
+  return a[offset] === b[0] && a[offset + 1] === b[1] && a[offset + 2] === b[2] && a[offset + 3] === b[3];
 }
 
 function writeVector(data, index, uniform) {
@@ -305,19 +354,24 @@ function writeVector(data, index, uniform) {
   else data[index] = data[index + 1] = data[index + 2] = 0;
 }
 
-// The binding token belongs to one material, including its output target
-// and layout. Three's material.version alone does not cover a target change.
+// The pass token changes with any of the four switch rows. Compare rows
+// only on a new binding, since a target-only change leaves this block alone.
 function writeMaterialBlock(block, material, u) {
   const data = block.data;
-  const token = u.sfFlightPass.value;
-  const changed = block.token !== token || block.version !== material.version;
+  const pass = u.sfFlightPass.value;
+  const output = u.sfFlightOutput.value, maps = u.sfFlightMaps.value, detail = u.sfFlightDetail.value;
+  const changed = block.version !== material.version || data[13] !== +!!material.toneMapped
+    || (block.token !== pass && (data[14] !== pass[2] || data[15] !== pass[3]
+      || !sameRow(data, output) || !sameRow(data, maps, 4) || !sameRow(data, detail, 8)));
+  block.token = pass;
   if (changed) {
-    block.token = token;
     block.version = material.version;
-    data.set(u.sfFlightOutput.value, 0);
-    data.set(u.sfFlightMaps.value, 4);
-    data.set(u.sfFlightDetail.value, 8);
-    data.set(token, 12);
+    data.set(output, 0);
+    data.set(maps, 4);
+    data.set(detail, 8);
+    data[13] = +!!material.toneMapped;
+    data[14] = pass[2];
+    data[15] = pass[3];
     data[16] = u.sfMaterialFeatures?.value[0] || 0;
     data[17] = u.sfMaterialFeatures?.value[1] || 0;
     block.ints[18] = u.sfSurfaceMode?.value || 0;
@@ -458,8 +512,8 @@ uniform vec4 sfFlightMaps;
 uniform vec4 sfFlightDetail;
 uniform vec4 sfFlightPass;
 ` + p.fragmentShader
-    .replace('#include <tonemapping_fragment>', gated('tonemapping_fragment', 'sfFlightPass.y'))
-    .replace('#include <colorspace_fragment>', gated('colorspace_fragment', 'sfFlightPass.x'))
+    .replace('#include <tonemapping_fragment>', gated('tonemapping_fragment', block ? 'sfFramePass.y * sfFlightPass.y' : 'sfFlightPass.y'))
+    .replace('#include <colorspace_fragment>', gated('colorspace_fragment', block ? 'sfFramePass.x' : 'sfFlightPass.x'))
     .replace('#include <alphatest_fragment>', gated('alphatest_fragment', 'sfFlightPass.w'))
     .replace('#include <aomap_fragment>', gated('aomap_fragment', 'sfFlightDetail.x'))
     .replace('#include <opaque_fragment>',
@@ -552,6 +606,10 @@ export const flightProgramFactory = Object.freeze({
   declaredPrograms,
   select: selectFlightProgram,
   bind: bindFlightProgram,
+  frameFloats: 48,
+  framePrefix,
+  withoutFrameUniforms,
+  writeFrameBlock,
   materialFloats: 64,
   writeMaterialBlock,
   sourceParameters,

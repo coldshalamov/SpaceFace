@@ -260,9 +260,11 @@ test('a geometry admission uploads two shared stores and preserves each draw and
 test('folded hulls share aligned ranges without uploading static state again and keep live paint', () => {
   const { canvas, context } = createContext();
   const writes = [], binds = [], releases = [];
-  context.getUniformBlockIndex = () => 0;
+  context.getUniformBlockIndex = (_program, name) => ({ SfFlightMaterial: 0, SfFlightFrame: 1 }[name] ?? 0);
   context.bindBufferRange = (target, point, buffer, offset, size) => binds.push({ buffer, offset, size });
-  context.bufferSubData = (target, offset, data) => { if (target === context.UNIFORM_BUFFER) writes.push(data.slice()); };
+  context.bufferSubData = (target, offset, data) => {
+    if (target === context.UNIFORM_BUFFER && data.length === 64) writes.push(data.slice());
+  };
   context.deleteBuffer = buffer => releases.push(buffer);
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   renderer.spacefaceProgramFactory = flightProgramFactory;
@@ -693,4 +695,89 @@ test('an admitted rigid layout skips schema preparation for ordered groups and f
   assert.equal(admitCompiledRigidLayout(geometry), true);
   geometry.dispose();
   assert.equal(commands.layoutFor(geometry, geometry.index), null);
+});
+
+test('shared flight frame uploads once per changed camera or projection without refreshing materials', () => {
+  const { canvas, context, draws } = createContext();
+  const uniformWrites = [], shaders = [];
+  context.shaderSource = (_, source) => shaders.push(source);
+  context.getUniformBlockIndex = (_program, name) => ({ SfFlightMaterial: 0, SfFlightFrame: 1 }[name] ?? 0);
+  context.bufferSubData = (target, offset, data) => {
+    if (target === context.UNIFORM_BUFFER) uniformWrites.push(data.slice());
+  };
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xff0000, 2, 25);
+  const geometry = new THREE.PlaneGeometry();
+  const materials = [
+    new THREE.MeshStandardMaterial({ color: 0xff0000 }),
+    new THREE.MeshStandardMaterial({ color: 0x0000ff, toneMapped: false, alphaTest: 0.5 }),
+  ];
+  for (const material of materials) scene.add(new THREE.Mesh(geometry, material));
+  const perspective = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+  perspective.position.set(0, 0, 5);
+  const orthographic = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 100);
+  orthographic.position.set(0, 0, 5);
+  const frameWrites = () => uniformWrites.filter(data => data.length === 48);
+  const materialWrites = () => uniformWrites.filter(data => data.length === 64);
+  const assertFrame = (frame, camera, isOrthographic) => {
+    assert.deepEqual([...frame.slice(0, 16)], [...new Float32Array(camera.projectionMatrix.elements)]);
+    assert.deepEqual([...frame.slice(16, 32)], [...new Float32Array(camera.matrixWorldInverse.elements)]);
+    const position = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    assert.deepEqual([...frame.slice(32, 35)], [...new Float32Array(position.toArray())]);
+    assert.equal(new Int32Array(frame.buffer, frame.byteOffset, frame.length)[35], isOrthographic ? 1 : 0);
+  };
+
+  renderer.render(scene, perspective);
+  assert.equal(draws.length, 2, 'both planes paint on the first pass');
+  assert.equal(frameWrites().length, 1, 'both paints share one frame upload');
+  assert.equal(materialWrites().length, 2, 'each material uploads its block once');
+  assertFrame(frameWrites()[0], perspective, false);
+  assert.deepEqual([...frameWrites()[0].slice(36, 46)], [1, 0, 0, 0, 2, 25, 1, 0, 1, 1]);
+  assert.deepEqual(materialWrites().map(row => [...row.slice(13, 16)]), [[1, 0, 0], [0, 0, 1]],
+    'tone-map eligibility and cutouts stay per material');
+  const folded = shaders.filter(source => source.includes('uniform SfFlightMaterial'));
+  assert.ok(folded.length >= 2);
+  for (const shader of folded) {
+    assert.match(shader, /layout\(std140\) uniform SfFlightFrame/);
+    assert.doesNotMatch(shader, /uniform \w+ (?:projectionMatrix|viewMatrix|cameraPosition|isOrthographic|fogColor|fogDensity|fogNear|fogFar|toneMappingExposure);/);
+  }
+
+  renderer.render(scene, perspective);
+  assert.equal(frameWrites().length, 1, 'an unchanged camera has no further frame upload');
+
+  const cachedMaterials = materialWrites().length;
+  perspective.position.set(2, 1, 6);
+  renderer.render(scene, perspective);
+  assert.equal(frameWrites().length, 2, 'camera motion uploads a new frame');
+  assert.equal(materialWrites().length, cachedMaterials, 'camera motion adds no material uploads');
+  assertFrame(frameWrites()[1], perspective, false);
+
+  perspective.fov = 60;
+  perspective.updateProjectionMatrix();
+  renderer.render(scene, perspective);
+  assert.equal(frameWrites().length, 3, 'changing projection uploads a new frame');
+  assert.equal(materialWrites().length, cachedMaterials, 'projection change adds no material uploads');
+  assertFrame(frameWrites()[2], perspective, false);
+
+  orthographic.position.set(-1, 2, 5);
+  orthographic.updateProjectionMatrix();
+  renderer.render(scene, orthographic);
+  assert.equal(frameWrites().length, 4, 'switching to the orthographic camera uploads a new frame');
+  assert.equal(materialWrites().length, cachedMaterials, 'camera switch adds no material uploads');
+  assertFrame(frameWrites()[3], orthographic, true);
+
+  scene.fog.far = 30;
+  renderer.toneMappingExposure = 0.5;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.render(scene, orthographic);
+  assert.equal(frameWrites().length, 5);
+  assert.deepEqual([...frameWrites()[4].slice(40, 46)], [2, 30, 0.5, 0, 0, 0]);
+  assert.equal(materialWrites().length, cachedMaterials, 'output changes do not dirty each material');
+  geometry.dispose();
+  for (const material of materials) material.dispose();
+  renderer.dispose();
 });
