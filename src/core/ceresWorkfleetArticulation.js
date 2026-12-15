@@ -1,3 +1,5 @@
+import { ROSTER_WORKFLEET } from './physicsBodyTable.js';
+import { coincidentSpineForCollider } from './physics/bodyRecord.js';
 // Native authority for the two named Ceres slide rigs. Runtime requests a target; only
 // this fixed-step motor accepts motion. Neither rendering nor jobs advance the fraction.
 import {
@@ -82,3 +84,59 @@ export function stepCeresWorkfleetSlides(owner, rec, dt, pairsForm, refreshSpine
   syncCeresWorkfleetColliders(rec, refreshSpine, owner.RAPIER);
   return true;
 }
+
+// ceresWorkfleetSlideRole answers null for a body with no collision manifest (no recipe matches
+// an absent manifest id), so the role and identity reads are only needed when one exists.
+function ceresSlideRoleFor(entity) {
+  const body = entity && entity.physicsBody;
+  const manifest = body && body.collisionProxyManifest;
+  return manifest ? ceresWorkfleetSlideRole(entity, manifest) : null;
+}
+
+function syncRecord(owner, rec) {
+  const row = owner._rowOf(rec);
+  if (!ceresSlideRoleFor(rec.entity)) {
+    // The table keeps this "no role" verdict with its inputs, so the sync pass can skip the
+    // evaluation while they hold (physicsBodyTable.workfleetSkippable).
+    if (row >= 0) owner._bodyTable.captureWorkfleet(row, rec.entity, false);
+    owner.ceresWorkfleetRecords.delete(rec);
+    return;
+  }
+  if (row >= 0) {
+    owner._bodyTable.captureWorkfleet(row, rec.entity, true);
+    owner._bodyTable.rosterFlags[row] |= ROSTER_WORKFLEET;
+  }
+  rec.ceresWorkfleetEntity = rec.entity;
+  rec.ceresWorkfleetLife = rec.entity.occupantGeneration;
+  syncCeresWorkfleetColliders(rec, coincidentSpineForCollider, owner.RAPIER);
+  owner.ceresWorkfleetRecords.add(rec);
+  // Workfleet articulation rewrites the collider set after mint — the pooled-reuse
+  // contract assumes the creation-time colliders, so the record leaves the pool.
+  rec.poolKey = null;
+  rec.poolGeo = null;
+}
+
+export const ceresBodyPlugin = {
+  install(owner) { owner.ceresWorkfleetRecords = new Set(); },
+  requiresFreshBody: ceresWorkfleetSlideRole,
+  articulated(rec) { return !!rec.ceresWorkfleetEntity; },
+  keepsAwake(rec) { return !!rec.ceresWorkfleetEntity; },
+  needsSync(table, row, entity, body, rec) {
+    return (body.collisionProxyManifest != null || rec.ceresWorkfleetEntity)
+      && !table.workfleetSkippable(row, entity);
+  },
+  sync: syncRecord,
+  rebind(rec, entity) {
+    if (!ceresWorkfleetSlideRole(entity)) return;
+    rec.ceresWorkfleetEntity = entity;
+    rec.ceresWorkfleetLife = entity.occupantGeneration;
+  },
+  step(owner, pairsForm) {
+    // The fixed cradle is outside the dynamic roster. Only visit registered rigs.
+    for (const rec of owner.ceresWorkfleetRecords) {
+      stepCeresWorkfleetSlides(owner, rec, owner.fixedDt, pairsForm, coincidentSpineForCollider);
+    }
+  },
+  remove(owner, rec) { owner.ceresWorkfleetRecords.delete(rec); },
+  dispose(owner) { owner.ceresWorkfleetRecords.clear(); },
+};

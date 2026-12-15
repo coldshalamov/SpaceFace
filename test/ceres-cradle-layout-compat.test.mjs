@@ -104,9 +104,9 @@ for(const stage of ['partial-colliders','registered-ownership'])test(`injected $
    h.native.world.createCollider=function(...args){if(++count===4)throw new Error('injected partial collider failure');return f.apply(this,args);};
    restore=()=>h.native.world.createCollider=f;
   }else{
-   const f=h.native._syncCeresWorkfleetRecord;
-   h.native._syncCeresWorkfleetRecord=function(rec){f.call(this,rec);assert.equal(this.ceresWorkfleetRecords.has(rec),true);throw new Error('injected after registration');};
-   restore=()=>h.native._syncCeresWorkfleetRecord=f;
+   const f=h.native._syncBodyPlugins;
+   h.native._syncBodyPlugins=function(rec){f.call(this,rec);assert.equal(this.ceresWorkfleetRecords.has(rec),true);throw new Error('injected after registration');};
+   restore=()=>h.native._syncBodyPlugins=f;
   }
   const out=admitCeresCradleLayout(h.state,h.native,h.cradle);restore();
   assert.equal(out.reason,'native-admission-failed',JSON.stringify(out));assert.match(out.error,/injected/);unchanged(h,before);

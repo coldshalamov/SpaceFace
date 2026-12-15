@@ -51,8 +51,8 @@ for(const change of ['data','life','spec','record','origin','root','extra-collid
 });
 for(const claim of ['record','collider-owner','manual','suspended','native-joint'])test(`failed staging retains a ${claim} claim and retries only after its release`,async()=>{
  const f=await quarantined(),{owner,frame,rec,other}=f;let staged,joint;
- const original=owner._syncCeresWorkfleetRecord;
- owner._syncCeresWorkfleetRecord=function(next){staged=next;
+ const original=owner._syncBodyPlugins;
+ owner._syncBodyPlugins=function(next){staged=next;
   if(claim==='record')owner.records.set(987654,next);
   if(claim==='collider-owner')owner._colliderOwners.set(next.collider.handle,{rec:next,collider:next.collider});
   if(claim==='manual')owner.attachments.set('stage-claim',{owner:next,target:other});
@@ -65,14 +65,14 @@ for(const claim of ['record','collider-owner','manual','suspended','native-joint
   assert.equal(owner.records.get(frame.id),rec);assert.equal(owner.records.get(f.peer.id),other);
   assert.equal(owner.orchardAuthorityAvailable(),false);
   if(joint)assert.equal(owner.world.impulseJoints.get(joint.handle),joint);
-  delete owner._syncCeresWorkfleetRecord;
+  delete owner._syncBodyPlugins;
   if(claim==='record')owner.records.delete(987654);
   if(claim==='collider-owner')owner._colliderOwners.delete(staged.collider.handle);
   owner.attachments.delete('stage-claim');owner._suspendedAttachments.delete('stage-claim');
   if(joint)owner.world.removeImpulseJoint(joint,true);
   assert.equal(owner.recoverOrchardFrame(),true);assert.notEqual(owner.world.getRigidBody(staged.body.handle),staged.body);
   assert.ok(owner.readOrchardFramePose(frame));assert.equal(owner.records.get(f.peer.id),other);
- }finally{delete owner._syncCeresWorkfleetRecord;f.close();}
+ }finally{delete owner._syncBodyPlugins;f.close();}
 });
 test('coincident root nudge is refused before allocation and may retry after the blocker moves',async()=>{
  const f=await quarantined(),{owner,rec}=f,resolve=owner._resolveCoincidentSpawnSlot;let calls=0;
@@ -93,13 +93,13 @@ test('a new unsupported retirement dispatch stops before invocation and resumes 
 });
 test('cold owner replacement during staged construction keeps the successor usable',async()=>{
  const f=await quarantined(),{owner}=f,oldWorld=owner.world;let replaced=false;
- owner._syncCeresWorkfleetRecord=function(){replaced=true;delete owner._syncCeresWorkfleetRecord;owner.rebuildWorldFromEntities([f.frame,f.peer],{orchardColdRestore:true});};
+ owner._syncBodyPlugins=function(){replaced=true;delete owner._syncBodyPlugins;owner.rebuildWorldFromEntities([f.frame,f.peer],{orchardColdRestore:true});};
  try {
   assert.equal(owner.recoverOrchardFrame(),false);assert.equal(replaced,true);assert.notEqual(owner.world,oldWorld);
   assert.ok(owner.readOrchardFramePose(f.frame));assert.ok(owner.exportBodyRecords());
   owner.step(1/60,2);owner.publishCompletedOrchardContacts(owner.completedOrchardTail(),()=>owner.drainContactImpacts());
   assert.equal(f.frame.data.orchardCollars.progress[1],1);
- }finally{delete owner._syncCeresWorkfleetRecord;f.close();}
+ }finally{delete owner._syncBodyPlugins;f.close();}
 });
 
 

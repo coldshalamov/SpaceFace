@@ -1,7 +1,6 @@
 // Body record layout and native operations shared by the owner, springs and sleep policy.
 import { bodyTranslation, bodyLinvel } from '../rapierBodyIO.js';
 import { occupantGenerationOf } from '../entity.js';
-import { LATCH_BODY_ID } from '../../data/latchNineBody.js';
 
 export const SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION = 1;
 export const SG02_DYNAMIC_BODY_OWNER_DT = 1 / 60;
@@ -15,12 +14,8 @@ export const STEP_SAUCER = 32;
 export const STEP_DEFER_TELEMETRY = 128;
 export const SNAPSHOT_SCALARS = Symbol('snapshotScalars');
 
-// isLatchBody(entity) requires this exact manifest id, so a body without it can never bind a
-// latch motor: stepLatchNative would return false without touching anything.
-export function mayBeLatchBody(entity) {
-  const body = entity && entity.physicsBody;
-  const manifest = body && body.collisionProxyManifest;
-  return !!manifest && manifest.id === LATCH_BODY_ID;
+export function boundedYawRate(value) {
+  return clamp(finite(value), -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
 }
 
 export function recordBelongsToPriorLife(rec, entity) {

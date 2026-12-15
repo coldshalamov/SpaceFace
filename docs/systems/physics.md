@@ -44,6 +44,15 @@ and hit through `sweepProjectiles` (below).
 - `src/core/sg02DynamicBodyOwner.js`: the one owner of native bodies, colliders, joints and
   attachments. It builds a body from an entity's `physicsBody` spec, rebuilds failed bodies, and
   holds the failure ladder (`takeExhaustedNativeBodyRebuilds`).
+- `src/core/physics/bodySave.js` reads schema 5 body and attachment records, accepts legacy
+  schemas 3 and 4, and stages the replacement world. Immediate and paced loads share the
+  same restore and publication steps. Closing a paced load frees its uncommitted world.
+- `src/core/physics/bodyPlugins.js` registers Orchard, Ceres and Latch-9 in that order on
+  each owner. Orchard guards native construction, pod transfers and recovery. Ceres syncs
+  articulated colliders and steps its registered rigs, including the fixed cradle, before
+  the dynamic roster. Latch-9 advances paddles in that roster after the yaw read opens.
+  Hooks receive the active owner or its isolated staging view, so a reload can replace
+  the world without leaving callbacks bound to the old bodies.
 - `src/core/physics/contactResponse.js` chooses continuous collision detection on sync and wake,
   applies mass and tumble changes, merges impact receipts and limits solver-induced motion.
   `src/core/physics/floorLaw.js` builds the arena floor and keels, tracks loose bodies through

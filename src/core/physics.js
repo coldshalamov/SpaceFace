@@ -1,11 +1,9 @@
 import { idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
-import {
-  orchardRestoreInputsRequired, captureOrchardRestoreInputs, orchardRestoreInputsCurrent,
-  orchardRestoreContextCurrent, registerOrchardPoseReader, isCurrentOrchardPoseReader,
-} from './anvilOrchardNative.js';
-export { readOrchardNativePose } from './anvilOrchardNative.js';
+import { bodyRestore } from './physics/bodyPlugins.js';
+import { registerOrchardPoseReader, isCurrentOrchardPoseReader } from './orchardPoseReader.js';
+export { readOrchardNativePose } from './orchardPoseReader.js';
 import { queryProxySweepCandidates, sweepCollisionProxyInto } from './collisionProxySweep.js';
 import { dedupWarn } from './warnDedup.js';
 import { reconcileMachineryBeforePhysics } from './machineryPresentation.js';
@@ -668,7 +666,7 @@ export const physics = {
     const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
     const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
     const current=()=>this._nativeRestoreLease===lease && retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
-    if(restoreContext!==null && !orchardRestoreContextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    if(restoreContext!==null && !bodyRestore.contextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
     resetActivityRuntimeForRestore(state);
     yield 'native-restore-activity-reset';
     if (!live() || !current()) return 'superseded';
@@ -686,10 +684,8 @@ export const physics = {
     applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
     this._pendingAnchoredRecoil = null;
     if(!current())return 'superseded';
-    const needsOrchardInputs=restoreContext!==null && orchardRestoreInputsRequired(state,entities);
-    const orchardRestoreInputs=needsOrchardInputs?captureOrchardRestoreInputs(context,state,entities,this,ORCHARD_RESTORE_CAPABILITIES.get(this)):null;
-    if(needsOrchardInputs && (!orchardRestoreInputs || !orchardRestoreInputsCurrent(orchardRestoreInputs))){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    if(orchardRestoreInputs && !orchardRestoreInputsCurrent(orchardRestoreInputs)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
+    if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
     // The one load path: Rapier is rebuilt from the entities and the saved body records are applied to it.
     for (const step of owner.rebuildWorldFromEntitiesSteps(entities, {
       frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
@@ -735,7 +731,7 @@ export const physics = {
     const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
     const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
     const current=()=>retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
-    if(restoreContext!==null && !orchardRestoreContextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    if(restoreContext!==null && !bodyRestore.contextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
     resetActivityRuntimeForRestore(state);
     reconcileMachineryBeforePhysics(state);
     reconcileLatchBeforePhysics(state);
@@ -747,10 +743,8 @@ export const physics = {
     applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
     this._pendingAnchoredRecoil = null;
     if(!current())return false;
-    const needsOrchardInputs=restoreContext!==null && orchardRestoreInputsRequired(state,entities);
-    const orchardRestoreInputs=needsOrchardInputs?captureOrchardRestoreInputs(context,state,entities,this,ORCHARD_RESTORE_CAPABILITIES.get(this)):null;
-    if(needsOrchardInputs && (!orchardRestoreInputs || !orchardRestoreInputsCurrent(orchardRestoreInputs))){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    if(orchardRestoreInputs && !orchardRestoreInputsCurrent(orchardRestoreInputs)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
+    if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
     this._sg02.rebuildWorldFromEntities(entities, {
       frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
       floorLaw: resolveArenaFloorLaw(state),

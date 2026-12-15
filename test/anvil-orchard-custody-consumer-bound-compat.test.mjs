@@ -23,9 +23,9 @@ for(const failure of ['gust','worker-copy','worker-life','row-copy','row-in-plac
  const h=await setup();try{const prior=h.sim.state.sites.anvilOrchard;let claim;
   if(failure==='gust')h.sim.state.tick=720;
   if(failure==='worker-copy')h.sim.state.entities.set(h.worker.id,{...h.worker});
-  if(!['gust','worker-copy'].includes(failure))h.owner._syncCeresWorkfleetRecord=function(rec){if(failure==='worker-life')h.sim.state.entities.set(h.worker.id,{...h.worker,occupantGeneration:h.worker.occupantGeneration+1});if(failure==='row-copy')h.sim.state.sites.anvilOrchard=structuredClone(prior);if(failure==='row-in-place')prior.phaseAnchorTick=1;if(failure==='same-id-claim'){claim=h.sim.spawn({id:rec.entity.id,type:'fx',physicsBody:false,data:{foreign:true}});}};
+  if(!['gust','worker-copy'].includes(failure))h.owner._syncBodyPlugins=function(rec){if(failure==='worker-life')h.sim.state.entities.set(h.worker.id,{...h.worker,occupantGeneration:h.worker.occupantGeneration+1});if(failure==='row-copy')h.sim.state.sites.anvilOrchard=structuredClone(prior);if(failure==='row-in-place')prior.phaseAnchorTick=1;if(failure==='same-id-claim'){claim=h.sim.spawn({id:rec.entity.id,type:'fx',physicsBody:false,data:{foreign:true}});}};
   assert.equal(h.accept(),0);assert.equal(h.sim.state.sites.anvilOrchard.sourceRemaining,48);assert.equal(h.sim.state.sites.anvilOrchard.lots.length,0);assert.equal(h.sim.state.entityList.filter(e=>e.data?.orchardKind==='pod').length,0);assert.deepEqual(h.frame.data.orchardCollars.cycles,[0,0,0]);if(claim)assert.equal(h.sim.state.entities.get(claim.id),claim);
- }finally{delete h.owner._syncCeresWorkfleetRecord;h.close();}
+ }finally{delete h.owner._syncBodyPlugins;h.close();}
 });
 test('actual Save Continue during public spawn preserves committed finite/native custody exactly once',async()=>{
  const h=await setup();try{const saves=h.sim.registry.get('save');let loaded=false;
@@ -36,9 +36,9 @@ test('actual Save Continue during public spawn preserves committed finite/native
 });
 test('real Continue during native preflight publishes no old ledger or pod',async()=>{
  const h=await setup();try{const saves=h.sim.registry.get('save'),envelope=JSON.parse(JSON.stringify(saves.serialize('before-private')));delete envelope.checksum;let loaded=false;
-  h.owner._syncCeresWorkfleetRecord=function(){delete h.owner._syncCeresWorkfleetRecord;assert.equal(saves.loadEnvelope(envelope),true);h.facade._finishNativeRestore();loaded=true;};
+  h.owner._syncBodyPlugins=function(){delete h.owner._syncBodyPlugins;assert.equal(saves.loadEnvelope(envelope),true);h.facade._finishNativeRestore();loaded=true;};
   assert.equal(h.accept(),0);assert.equal(loaded,true);assert.equal(h.sim.state.sites.anvilOrchard.sourceRemaining,48);assert.equal(h.sim.state.sites.anvilOrchard.lots.length,0);assert.equal(h.sim.state.entityList.filter(e=>e.data?.orchardKind==='pod').length,0);assert.equal(await h.facade.prepareBackend(h.sim.state),true);
- }finally{delete h.owner._syncCeresWorkfleetRecord;h.close();}
+ }finally{delete h.owner._syncBodyPlugins;h.close();}
 });
 test('partial fixed pod fills through exact native custody without a second body or lot',async()=>{
  const h=await setup();try{assert.equal(h.accept(1),1);const pod=h.sim.state.entityList.find(e=>e.data?.orchardKind==='pod'),record=h.owner.records.get(pod.id),body=record.body,world=h.owner.world;
@@ -77,9 +77,9 @@ for(const key of ['entity','body'])test(`fill native commit refuses a post-prefl
  }finally{if(rec&&descriptor)Object.defineProperty(rec,key,descriptor);h.owner.cancelOrchardPodInsertion();h.close();}
 });
 test('recursive harvest admission during native preflight cannot allocate or debit a second lot',async()=>{
- const h=await setup();try{let nested=null;h.owner._syncCeresWorkfleetRecord=function(){nested=h.machine.acceptOrchardHarvest(h.worker,{frame:h.frame,socket:0,qty:4,commodityId:ANVIL_ORCHARD.commodityId});};
+ const h=await setup();try{let nested=null;h.owner._syncBodyPlugins=function(){nested=h.machine.acceptOrchardHarvest(h.worker,{frame:h.frame,socket:0,qty:4,commodityId:ANVIL_ORCHARD.commodityId});};
   assert.equal(h.accept(2),2);assert.equal(nested,0);assert.equal(h.sim.state.sites.anvilOrchard.sourceRemaining,46);assert.equal(h.sim.state.sites.anvilOrchard.lots.length,1);assert.equal(h.sim.state.entityList.filter(e=>e.data?.orchardKind==='pod').length,1);
- }finally{delete h.owner._syncCeresWorkfleetRecord;h.close();}
+ }finally{delete h.owner._syncBodyPlugins;h.close();}
 });
 test('automatic intake selection fills an existing partial capsule before allocating another socket',async()=>{
  const h=await setup();try{const accept=qty=>h.machine.acceptOrchardHarvest(h.worker,{frame:h.frame,qty,commodityId:ANVIL_ORCHARD.commodityId});assert.equal(accept(2),2);assert.equal(accept(2),2);assert.equal(accept(4),4);const row=h.sim.state.sites.anvilOrchard;

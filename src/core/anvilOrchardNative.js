@@ -5,7 +5,9 @@ import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardHistoryFitsTick, orchardP
 import { ORCHARD_GEOMETRY as G, ORCHARD_FRAME_BODY_ID, ORCHARD_POD_BODY_ID, orchardFrameBodySpec, orchardPodBodySpec } from '../data/anvilOrchardBody.js';
 import { ensurePhysicsBodySpec, preparePhysicsBodyNormalizationAdoption, preparePhysicsBodyNormalizationReplacement, resolvePhysicsBodySpec, consumePhysicsCommand, consumeProjectileContinuation } from './physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
-import { prepareOrchardNativeObservation, orchardPairClearance, observeOrchardNativeObjects, observeOrchardWorld, orchardPlacementClearance } from './anvilOrchardCollarQuery.js';
+import { orchardRapierBaseline } from './rapierCompatRuntime.js';
+import { ContactResponse } from './physics/contactResponse.js';
+import { createOrchardNativeLane, prepareOrchardNativeObservation, orchardPairClearance, observeOrchardNativeObjects, observeOrchardWorld, orchardPlacementClearance } from './anvilOrchardCollarQuery.js';
 import { planarProxyPrismHalfHeight } from './planarProxyGeometry.js';
 import { ColumnVec3 } from './transformTable.js';
 
@@ -621,7 +623,7 @@ function observationMatches(body, p, origin, constants) {
 
 const ownerContexts = new WeakMap();
 /** Called once by the real owner constructor before it exposes itself. Repeated registration
- * cannot acquire a capability for an existing owner. The capability stays in SG02 private state. */
+ * cannot acquire a capability for an existing owner. Only the private native context holds the capability. */
 export function registerOrchardOwner(owner, capability, lane, restoreCapability = null) {
   if (ownerContexts.has(owner) || !capability || typeof capability !== 'object') return false;
   ownerContexts.set(owner, { owner, capability, restoreCapability, lane, world: owner.world, records: owner.records,
@@ -1263,7 +1265,7 @@ function recoveryView(owner,q,ticket) {
   view.dynamicRecords=new Set(Set.prototype.values.call(owner.dynamicRecords));view.ceresWorkfleetRecords=new Set(Set.prototype.values.call(owner.ceresWorkfleetRecords));
   view._frameScratch={x:0,z:0};view._globalScratch={x:0,z:0};
   // A private view has no owner capability and never solves, exports, or disposes its world.
-  recoveryViews.set(view,{references:ticket.references || ticket.current,full:ticket.current});return view;
+  recoveryViews.set(view,{references:ticket.references || ticket.current,full:ticket.current,ticket});return view;
 }
 function recoverySnapshot(ctx,q,guard) {
   const owner=ctx.owner,view=recoveryView(owner,q,{current:()=>true}),p=q.lease;
@@ -1881,3 +1883,227 @@ export function prepareOrchardPodHandoff(owner,capability,frame,entity,socket,st
  }catch(_){abort();return null;}
 }
 export function resumeOrchardPodHandoff(owner,capability){const ctx=ownerContexts.get(owner);return !!ctx && ctx.capability===capability && ctx.custody?.kind==='pod-handoff' && !!ctx.custody.resume?.();}
+
+// A callback may have deliberately published a just-allocated object before construction
+// refuses its source lease. Cleanup must not retire that exact new claim or its constraints.
+function orchardAllocationClaimed(owner, world, queue, body, colliders = []) {
+  const current = () => owner.world === world && owner._eventQueue === queue;
+  const touches = rec => rec?.body === body || colliders.includes(rec?.collider)
+    || rec?.colliders?.some(c => colliders.includes(c));
+  const semanticClaim = () => [...owner.records.values()].some(touches)
+    || [...owner._colliderOwners.values()].some(e => touches(e.rec) || colliders.includes(e.collider))
+    || [owner.attachments, owner._suspendedAttachments].some(map => [...map.values()].some(a =>
+      touches(a.owner) || touches(a.target) || touches(a.attachment?.owner) || touches(a.attachment?.target)));
+  if (!current() || semanticClaim()) return true;
+  for (const entry of owner._colliderOwners.values()) {
+    if (touches(entry.rec) || colliders.includes(entry.collider)) return true;
+    if (!current()) return true;
+    const parent = entry.collider?.parent();
+    if (!current() || parent === body) return true;
+  }
+  for (const entries of [owner.attachments, owner._suspendedAttachments]) {
+    for (const a of entries.values()) if (touches(a.owner) || touches(a.target)
+      || touches(a.attachment?.owner) || touches(a.attachment?.target)) return true;
+  }
+  for (const joints of [world.impulseJoints, world.multibodyJoints]) {
+    let claimed = false;
+    joints.forEach(joint => {
+      if (claimed || !current()) { claimed = true; return; }
+      const first = joint.body1();
+      if (!current() || first === body) { claimed = true; return; }
+      const second = joint.body2();
+      if (!current() || second === body) claimed = true;
+    });
+    if (claimed || !current()) return true;
+  }
+  return !current() || semanticClaim();
+}
+
+// Owner operations use their receiver, never a captured world. A staging view copies the
+// same methods but has no private context. Adoption moves the context to the destination.
+function capabilityFor(owner) {
+  return ownerContexts.get(owner)?.capability;
+}
+
+function createStagedRecord(owner, handoff = false) {
+  const create = ownerContexts.get(owner)?.createRecord;
+  return (view, entity, spec, replacing, ticket) => {
+    const record = create.call(view, entity, spec, replacing);
+    if (handoff) {
+      if (!ticket.current()) throw Error('orchard_handoff_superseded');
+      new ContactResponse(view).applyCcdGate(record, entity);
+      if (!ticket.current()) throw Error('orchard_handoff_superseded');
+    }
+    return record;
+  };
+}
+
+const orchardCommands = {
+  readOrchardPodReady(entity, state) { return readOrchardPodReady(this, entity, state); },
+  readOrchardFramePose(entity) { return readOrchardFramePose(this, entity); },
+  requestOrchardMotion(entity, socket, target, tick) {
+    return requestOrchardMotion(this, capabilityFor(this), entity, socket, target, tick);
+  },
+  requestOrchardFiniteRelease(entity, socket, state) {
+    return requestOrchardFiniteRelease(this, capabilityFor(this), entity, socket, state);
+  },
+  requestOrchardFiniteClose(entity, socket, state) {
+    return requestOrchardFiniteClose(this, capabilityFor(this), entity, socket, state);
+  },
+  prepareOrchardPodCollection(entity, state) {
+    return prepareOrchardPodCollection(this, capabilityFor(this), entity, state);
+  },
+  commitOrchardPodLoss(frame, entity, state, receipt) {
+    return commitOrchardPodLoss(this, capabilityFor(this), frame, entity, state, receipt);
+  },
+  prepareOrchardPodHandoff(frame, entity, socket, state) {
+    return prepareOrchardPodHandoff(this, capabilityFor(this), frame, entity, socket, state, createStagedRecord(this, true));
+  },
+  resumeOrchardPodHandoff() { return resumeOrchardPodHandoff(this, capabilityFor(this)); },
+  prepareOrchardPodFill(frame, entity, socket, amount, state) {
+    return prepareOrchardPodFill(this, capabilityFor(this), frame, entity, socket, amount, state);
+  },
+  prepareOrchardPodInsertion(frame, entity, socket, state) {
+    return prepareOrchardPodInsertion(this, capabilityFor(this), frame, entity, socket,
+      resolvePhysicsBodySpec(entity), createStagedRecord(this), state);
+  },
+  cancelOrchardPodInsertion() { return cancelOrchardPodInsertion(this, capabilityFor(this)); },
+  queryOrchardPodCavity(entity, socket) { return queryOrchardPodCavity(this, capabilityFor(this), entity, socket); },
+  orchardAuthorityAvailable() { return orchardOwnerAvailable(this); },
+  recoverOrchardFrame() { return this._bodyPlugins.recover(this); },
+  publishCompletedOrchardContacts(token, publisher) {
+    return publishOrchardCompletedContacts(this, capabilityFor(this), token, publisher);
+  },
+  completedOrchardTail() { return completedTail(this); },
+};
+
+function completedTail(owner) { return ownerContexts.get(owner)?.completedTail || null; }
+function ownsRoot(entity) { return claimsOrchardFrame(entity) || claimsOrchardPod(entity); }
+
+// One authority brackets the entire solve. The public step token is the world identity,
+// so neither a recovery view nor a superseded step can reach the private boundary.
+const custody = {
+  mutationReady: orchardNativeMutationReady,
+  completedTail,
+  clearTail(owner) { ownerContexts.get(owner).completedTail = null; },
+  beginStep(owner) {
+    const ctx = ownerContexts.get(owner);
+    const boundary = beginOrchardOwnerStep(owner, ctx.capability);
+    if (!boundary) return null;
+    ctx.boundary = boundary;
+    return boundary.world;
+  },
+  stepCurrent(owner, world) {
+    const ctx = ownerContexts.get(owner);
+    return ctx.world === world && orchardStepCurrent(owner, ctx.capability, ctx.boundary);
+  },
+  finishStep(owner, world, tick, count) {
+    const ctx = ownerContexts.get(owner);
+    if (ctx.world !== world) return null;
+    ctx.completedTail = finishOrchardOwnerStep(owner, ctx.capability, ctx.boundary, tick, count);
+    ctx.boundary = null;
+    return ctx.completedTail;
+  },
+  cancelStep(owner, world) {
+    const ctx = ownerContexts.get(owner);
+    if (ctx.world === world) {
+      cancelOrchardOwnerStep(owner, ctx.capability, ctx.boundary);
+      ctx.boundary = null;
+    }
+  },
+  beforeSolve(owner) {
+    if (!permitOrchardNativeSolve(owner, capabilityFor(owner))) throw new Error('orchard_native_solve_refused');
+  },
+  retire(owner) {
+    const ctx = ownerContexts.get(owner);
+    if (ctx) {
+      ctx.completedTail = null;
+      retireOrchardOwner(owner, ctx.capability);
+    }
+  },
+  ownsRoot,
+  rootMatches(owner, rec, entity) {
+    return (claimsOrchardFrame(entity) && orchardFrameRootMatches(owner, rec.body, entity))
+      || (!rec.spec.dynamic && claimsOrchardPod(entity) && orchardFixedPodRootMatches(owner, rec.body, entity));
+  },
+  isInvalidSource(error) {
+    return error?.message === 'invalid_orchard_frame_source' || error?.message === 'orchard_motor_storage_already_claimed';
+  },
+  recoveryTicket(owner) { return recoveryViews.get(owner)?.ticket; },
+  checkConstruction(owner, recovery, prepared, world, queue) {
+    if (recovery && !recovery.current()) throw new Error('orchard_recovery_superseded');
+    if (prepared && (owner._eventQueue !== queue || !orchardConstructionCurrent(owner, prepared, world))) {
+      throw new Error('orchard_construction_superseded');
+    }
+  },
+  refuseNudge() { throw new Error('orchard_frame_root_nudge_refused'); },
+  initialize: initializeOrchardFrame,
+  spines: orchardFrameSpines,
+  retain: retainConstructedOrchardFrame,
+  allocationClaimed: orchardAllocationClaimed,
+  prepareRetirement(owner, rec, options) {
+    return options.orchardResidency === true ? prepareOrchardResidencyRetirement(owner, rec) : null;
+  },
+  detach: detachOrchardFrame,
+};
+
+export const orchardBodyPlugin = {
+  install(owner, options, createRecord) {
+    const lane = createOrchardNativeLane(owner.RAPIER, owner.world, orchardRapierBaseline(owner.RAPIER));
+    if (!registerOrchardOwner(owner, Object.freeze({}), lane, options.orchardRestoreCapability)) {
+      throw new Error('orchard_owner_already_registered');
+    }
+    ownerContexts.get(owner).createRecord = createRecord;
+  },
+  commands: orchardCommands,
+  custody,
+  prepare(owner, entity) { return prepareOrchardFrameConstruction(entity, owner); },
+  requiresFreshBody: ownsRoot,
+  resident: retainOrchardResidentPod,
+  afterSync(owner) { publishOrchardPoseReceipts(owner, capabilityFor(owner)); },
+  recover(owner) {
+    return recoverOrchardFrame(owner, capabilityFor(owner), createStagedRecord(owner),
+      (body, colliders) => orchardAllocationClaimed(owner, owner.world, owner._eventQueue, body, colliders));
+  },
+  exportReady(owner) {
+    if (!orchardNativeExportReady(owner)) return false;
+    for (const record of owner.records.values()) if (!orchardFrameSnapshotReady(owner, record)) return false;
+    for (const pending of owner._pendingNativeRebuilds.values()) if (pending.entity?.data?.orchardCollars !== undefined) return false;
+    return true;
+  },
+  restoreContextCurrent: orchardRestoreContextCurrent,
+  captureRestore(context, state, entities, facade, capability) {
+    if (context === null || !orchardRestoreInputsRequired(state, entities)) return null;
+    const plan = captureOrchardRestoreInputs(context, state, entities, facade, capability);
+    // Recheck after the first callback-capable observation, before entering native staging.
+    return plan && orchardRestoreInputsCurrent(plan) && orchardRestoreInputsCurrent(plan) ? plan : false;
+  },
+  validateRestore(owner, options) {
+    if (options.orchardRestoreInputs && !orchardRestoreInputsCurrent(options.orchardRestoreInputs, owner)) {
+      throw Error('orchard_restore_inputs_changed');
+    }
+  },
+  prepareRestore(candidate, originals) {
+    permitOrchardConstructionRehomes(candidate, capabilityFor(candidate), originals);
+  },
+  transferOptions(options) {
+    return { orchardColdRestore: options.orchardColdRestore === true, orchardFiniteState: options.orchardFiniteState,
+      orchardRestoreInputs: options.orchardRestoreInputs };
+  },
+  prepareTransfer(candidate, owner, contracts, options) {
+    const transfer = prepareOrchardFrameTransfer(candidate, owner, contracts, {
+      coldMotor: options.orchardColdRestore === true, finiteState: options.orchardFiniteState,
+      restoreInputs: options.orchardRestoreInputs,
+    });
+    return {
+      mirrors: transfer.mirrors,
+      current: transfer.current,
+      validatePublication(destinationCurrent) {
+        if (!transfer.current(true) || !transfer.nativeCurrent() || !transfer.current(true) || !destinationCurrent()) {
+          throw new Error('orchard_source_changed_during_publication');
+        }
+      },
+      commit: transfer.commit,
+    };
+  },
+};

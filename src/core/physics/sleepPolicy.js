@@ -3,7 +3,7 @@ import { SIM_TIER } from '../../world/activityClassification.js';
 import { wakeBody } from '../rapierBodyIO.js';
 import { watchSleepingCommands } from '../physicsAuthority.js';
 import { ROSTER_FLOOR } from '../physicsBodyTable.js';
-import { STEP_FLOOR, STEP_HELM_LOCKED, SNAPSHOT_SCALARS, finite, mayBeLatchBody, resetBodyForces } from './bodyRecord.js';
+import { STEP_FLOOR, STEP_HELM_LOCKED, SNAPSHOT_SCALARS, finite, resetBodyForces } from './bodyRecord.js';
 
 // A loose body that is exactly resting sleeps in Rapier: asteroids, wrecks, payloads, debris and
 // pickups below the abstract/dormant/aggregate tiers. The wake paths keep authored spin (a minted
@@ -178,7 +178,7 @@ export function publishRest(owner, rec, row) {
     rec._forcesDirty = false;
   }
   if (rec._tumbling || rec._pendingPierceScale != null
-    || mayBeLatchBody(rec.entity) || rec.ceresWorkfleetEntity) return;
+    || owner._bodyPlugins.keepsAwake(rec)) return;
   table.rest(row);
   watchSleepingCommands(rec.entity, owner._commandWakes);
 }

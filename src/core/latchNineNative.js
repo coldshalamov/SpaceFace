@@ -1,6 +1,7 @@
+import { coincidentSpineForCollider } from './physics/bodyRecord.js';
 // Latch-only physical paddle motor; native contacts and accepted angles have one writer.
 import {LATCH_GEOMETRY as G} from '../data/latchNineGeometry.js';
-import {LATCH_RADIUS,isLatchBody,latchPaddlePose,latchPaddleSweep} from '../data/latchNineBody.js';
+import {LATCH_BODY_ID,LATCH_RADIUS,isLatchBody,latchPaddlePose,latchPaddleSweep} from '../data/latchNineBody.js';
 import {planarProxyObbHalfHeight} from './planarProxyGeometry.js';
 const bindings=new WeakMap(),entityBindings=new WeakMap();
 const qYaw=a=>({x:0,y:-Math.sin(a/2),z:0,w:Math.cos(a/2)});
@@ -70,3 +71,21 @@ export function readLatchApproachEvidence(state,tender,out=[]){
  out.length=0;owner.sampleSolidContacts(player.id,{out});
  return {tick:owner.tick,player,playerLife:player.occupantGeneration,playerBody:record.body,playerSpec:player.physicsBody,station,stationLife:station.occupantGeneration,stationBody:stationRecord.body,enterSerial:state.world?.enterSerial,tender,tenderLife:tender.occupantGeneration,tenderBody:binding.rec.body,hull:player.hull,lastDamageT:player.lastDamageT,clear:out.length===0};
 }
+
+// isLatchBody(entity) requires this exact manifest id, so a body without it can never bind a
+// latch motor: stepLatchNative would return false without touching anything.
+function mayBeLatchBody(entity) {
+  const body = entity && entity.physicsBody;
+  const manifest = body && body.collisionProxyManifest;
+  return !!manifest && manifest.id === LATCH_BODY_ID;
+}
+
+export const latchNineBodyPlugin = {
+  keepsAwake(rec) { return mayBeLatchBody(rec.entity); },
+  // This must run inside the existing roster pass, after opening the pre-step yaw.
+  stepRecord(owner, rec, pairsForm) {
+    if (mayBeLatchBody(rec.entity)) {
+      stepLatchNative(owner, rec, owner.fixedDt, pairsForm, coincidentSpineForCollider);
+    }
+  },
+};

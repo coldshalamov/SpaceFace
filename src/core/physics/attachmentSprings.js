@@ -1,6 +1,5 @@
 // One spring pass per fixed step. The body owner keeps the live and suspended attachment maps.
 import { frameToGlobal } from '../coordinates.js';
-import { orchardNativeMutationReady } from '../anvilOrchardNative.js';
 import { bodyTranslation, bodyRotation, bodyLinvel, applyBodyImpulse } from '../rapierBodyIO.js';
 import { resolvePhysicsBodySpec, consumePhysicsCommand, consumeProjectileContinuation } from '../physicsAuthority.js';
 import { stableEntityKeyOf } from '../stableEntityIdentity.js';
@@ -52,7 +51,7 @@ const SPRING_TUNES = Object.freeze({
 });
 
 export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
-  if(!orchardNativeMutationReady(bodyOwner))return false;
+  if (!bodyOwner._bodyPlugins.custody.mutationReady(bodyOwner)) return false;
   const attachmentId = String(input.attachmentId || '');
   if (!attachmentId || bodyOwner.attachments.has(attachmentId) || bodyOwner._suspendedAttachments.has(attachmentId)) return false;
   const owner = bodyOwner.records.get(input.ownerId);
@@ -102,7 +101,7 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
 }
 
 export function setAttachmentReel(bodyOwner, input = {}) {
-  if(!orchardNativeMutationReady(bodyOwner))return false;
+  if (!bodyOwner._bodyPlugins.custody.mutationReady(bodyOwner)) return false;
   const attachment = findAttachment(bodyOwner, input);
   if (!attachment) return false;
   const requested = positive(input.restLength, attachment.restLength);
@@ -116,7 +115,7 @@ export function setAttachmentReel(bodyOwner, input = {}) {
 }
 
 export function cutAttachment(bodyOwner, input = {}) {
-  if(!orchardNativeMutationReady(bodyOwner))return false;
+  if (!bodyOwner._bodyPlugins.custody.mutationReady(bodyOwner)) return false;
   const parkedId = String(input.attachmentId || input.physicsHandle?.id || input.physicsHandle || '');
   if (bodyOwner._suspendedAttachments.delete(parkedId)) {
     observeRelease(parkedId,input.tick??bodyOwner.tick,input.reason||'cut');

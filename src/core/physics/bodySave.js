@@ -1,0 +1,529 @@
+// Body records and atomic replacement of the native world. Both loading routes use the
+// same staging and publication sequence. A paced load can yield only before publication.
+import { validatePhysicsSavePayload } from '../../save/physicsSaveValidation.js';
+import { clearPhysicsBodyNativeFailure } from '../physicsAuthority.js';
+import { stableEntityKeyOf, legacyStableEntityKeyOf } from '../stableEntityIdentity.js';
+import { occupantGenerationOf } from '../entity.js';
+import { globalToFrame } from '../coordinates.js';
+import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
+import {
+  bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
+  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, sleepBody,
+} from '../rapierBodyIO.js';
+import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
+import { SNAPSHOT_SCALARS, boundedYawRate, finite, invalidatePreStepYaw, quatFromYawInto, _quatWriteScratch } from './bodyRecord.js';
+
+// The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
+export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
+
+/**
+ * The save envelope's physics section: one small record per body, read from the entity and body
+ * tables the owner already keeps (no Rapier snapshot, no attestation). Entity scalars carry
+ * position and velocity; this adds what a rebuilt world cannot re-derive: resting sleep, the
+ * 3D state of a floor body, body-response scales, tumble material and the contact-episode and
+ * throw-provenance clocks. Load rebuilds Rapier from the entities and applies these records
+ * (`rebuildWorldFromEntities[Steps]`), so a save never pays for a solver snapshot (R27).
+ */
+export function exportBodyRecords(owner) {
+  if (!owner._bodyPlugins.exportReady(owner)) return null;
+  const bodies = {};
+  const bodyOrder = [];
+  const attachments = {};
+  const attachmentOrder = [];
+  for (const [id, attachment] of owner.attachments) {
+    const key = String(id);
+    attachments[key] = {
+      attachmentId: key,
+      defId: String(attachment.defId || 'unknown'),
+      ownerId: String(attachment.ownerId),
+      targetId: String(attachment.targetId),
+      sourceSocketId: attachment.sourceSocketId ?? null,
+      targetSocketId: attachment.targetSocketId ?? null,
+      sourceAnchorLocal: saveRecordPlain(normalizeLocalAnchor(attachment.anchorA)),
+      targetAnchorLocal: saveRecordPlain(normalizeLocalAnchor(attachment.anchorB)),
+      restLength: finite(attachment.restLength),
+      break: saveRecordPlain(attachment.break),
+      spring: saveRecordPlain(attachment.spring),
+      forceScale: finite(attachment.forceScale, 1),
+      reelRevision: Math.max(0, Math.trunc(finite(attachment.reelRevision))),
+      springState: saveRecordPlain(cloneSpringState(attachment.springState)),
+      tick: Math.max(0, Math.trunc(finite(attachment.createdTick))),
+    };
+    attachmentOrder.push(key);
+  }
+  for (const [id, rec] of owner.records) {
+    if (!rec || !rec.body || !rec.entity) return null;
+    const entity = rec.entity, key = String(id);
+    const row = {
+      x: finite(entity.pos?.x), z: finite(entity.pos?.z), vx: finite(entity.vel?.x), vz: finite(entity.vel?.z),
+      yaw: finite(entity.rot), wy: finite(entity.angVel),
+      sleeping: rec.spec.dynamic === true && rec.body.isSleeping() === true,
+      sleepAllowed: rec._sleepAllowed ?? null,
+      sourceLife: occupantGenerationOf(entity) ?? null,
+    };
+    row.entityType = entity.type;
+    const stableKey = stableEntityKeyOf(entity);
+    if (stableKey) row.stableKey = stableKey;
+    if (entity.isPlayer === true) row.isPlayer = true;
+    if (rec.bodyResponseMassScale !== 1) row.massScale = rec.bodyResponseMassScale;
+    if (rec.bodyResponseInertiaScale !== 1) row.inertiaScale = rec.bodyResponseInertiaScale;
+    if (rec._tumbleMaterial === true) row.tumble = true;
+    const lastTick = rec._playerContactLastTick ?? null, debt = rec._playerContactCumulativeDeltaV ?? 0;
+    const impulseAge = Number.isSafeInteger(rec._impulseStampTick) && rec._impulseStampTick <= owner.tick
+      ? owner.tick - rec._impulseStampTick : null;
+    // S1: recent-throw provenance survives save/load as an AGE, so a body thrown just
+    // before the save still reads thrown for the rest of the provenance window.
+    if (lastTick !== null || debt > 0 || impulseAge !== null) {
+      row.contactEpisode = { lastTick, cumulativeDeltaV: debt, ...(impulseAge !== null ? { impulseAgeTicks: impulseAge } : {}) };
+    }
+    if (rec.floorBody === true) {
+      const t = bodyTranslation(rec.body), v = bodyLinvel(rec.body), q = bodyRotation(rec.body), w = bodyAngvel(rec.body);
+      row.floor = { y: finite(t.y), vy: finite(v.y), q: [finite(q.x), finite(q.y), finite(q.z), finite(q.w)],
+        w: [finite(w.x), finite(w.y), finite(w.z)] };
+    }
+    bodies[key] = row;
+    bodyOrder.push(key);
+  }
+  return {
+    schema: SG02_BODY_RECORDS_SCHEMA_VERSION,
+    backend: 'rapier-dynamic',
+    tick: owner.tick,
+    accumulator: finite(owner.accumulator),
+    frameOrigin: { x: owner._frameOrigin.x, z: owner._frameOrigin.z },
+    frameOriginSeq: owner._frameOriginSeq,
+    bodyOrder,
+    bodies,
+    attachmentOrder,
+    attachments,
+  };
+}
+
+export function rebuildWorldFromEntities(owner, Owner, entities, options) {
+  // Immediate rebuild uses the unpaced sync and completes in the first turn.
+  return rebuildWorldFromEntitiesSteps(owner, Owner, entities, options, undefined, false).next().value;
+}
+
+export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], options = {}, yieldEvery = 16, paced = true) {
+  owner._bodyPlugins.validateRestore(owner, options);
+  const destinationBoundary = retainNativeDestination(owner);
+  const bodyRestore = retainBodyRecords(options);
+  const originalContracts = new Map(entities.filter(Boolean).map(entity => [entity, {
+    spec: entity.physicsBody, data: entity.data, life: entity.occupantGeneration,
+  }]));
+  const candidate = new Owner(owner.RAPIER, {
+    fixedDt: owner.fixedDt, quantum: owner.quantum, mode: owner.mode,
+    captureContactImpacts: owner.captureContactImpacts, publishTelemetry: owner.publishTelemetry,
+    frameOrigin: options.frameOrigin || owner._frameOrigin,
+    frameOriginSeq: options.frameOriginSeq ?? owner._frameOriginSeq,
+  });
+  // Keep the step clock monotonic for throw provenance and contact episodes.
+  candidate.tick = Math.max(owner.tick, bodyRestore ? bodyRestore.tick : 0);
+  // The floor law decides which bodies are 3D floor bodies; the rebuilt world needs it before it mints any.
+  const floorLaw = Object.hasOwn(options, 'floorLaw') ? options.floorLaw : owner._floorLaw;
+  if (floorLaw) candidate.setFloorLaw(floorLaw);
+  let committed = false;
+  try {
+    // Construction may move coincident spawns. Stage those mirrors too so a later
+    // native construction failure cannot mutate entities belonging to the old owner.
+    const originals = new Map();
+    const staged = orderEntitiesForRestore(entities, bodyRestore).map(entity => {
+      if (!entity) return entity;
+      const scratch = { ...entity, pos: entity.pos && { ...entity.pos },
+        prevPos: entity.prevPos && { ...entity.prevPos }, vel: entity.vel && { ...entity.vel },
+        flags: entity.flags && { ...entity.flags } };
+      if (Object.hasOwn(entity, 'occupantGeneration')) Object.defineProperty(scratch, 'occupantGeneration', Object.getOwnPropertyDescriptor(entity, 'occupantGeneration'));
+      originals.set(scratch, entity);
+      return scratch;
+    });
+    candidate._bodyPlugins.prepareRestore(candidate, originals);
+    if (paced) {
+      yield 'native-rebuild-staged';
+      yield* candidate.syncFromEntitiesSteps(staged, yieldEvery);
+    } else {
+      candidate.syncFromEntities(staged);
+    }
+    if (candidate._pendingNativeRebuilds.size) throw new Error('scalar_body_reconstruction_failed');
+    const mirrors = [];
+    for (const rec of candidate.records.values()) {
+      const scratch = rec.entity, entity = originals.get(scratch);
+      for (const property of ['pos', 'prevPos']) {
+        for (const key of ['x', 'z']) {
+          if (entity[property] && scratch[property] && entity[property][key] !== scratch[property][key]) {
+            mirrors.push({ entity: entity[property], key, value: scratch[property][key] });
+          }
+        }
+      }
+      rec.entity = entity;
+      candidate._bodyPlugins.rebind(rec, entity);
+    }
+    if (paced) yield 'native-rebuild-mirrored';
+    restoreBodyRecords(candidate, bodyRestore, originalContracts, entities);
+    restoreAttachmentRecords(candidate, bodyRestore);
+    owner._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, ...candidate._bodyPlugins.transferOptions(options) });
+    committed = true;
+  } finally {
+    // A generator abandoned mid-drive (iterator.return on a parked drive)
+    // runs finally but never catch — the scratch RAPIER world + its
+    // colliders would leak without the committed flag.
+    if (!committed) candidate.dispose();
+  }
+}
+
+// Apply the saved body records to the freshly built bodies. Contact budgets, throw provenance,
+// resting sleep, body-response scales, tumble material and a floor body's 3D state are gameplay
+// facts a scalar rebuild cannot re-derive. A record applies only to the body it describes: the
+// same explicit remap or same-life check, the same unmoved entity, and (for everything but the
+// throw stamp) the same saved pose. A body the save does not describe simply keeps its scalar
+// rebuild.
+function restoreBodyRecords(owner, restore, originalContracts, entities) {
+  if (!restore || !restore.current()) return;
+  const { rows, remap, tick } = restore;
+  if (Number.isFinite(restore.accumulator) && restore.accumulator >= 0) owner.accumulator = restore.accumulator;
+  const byId = new Map([...owner.records.values()].map(rec => [String(rec.entity.id), rec]));
+  const stableEntities = new Map();
+  for (const entity of entities) {
+    const key = stableEntityKeyOf(entity);
+    if (!key) continue;
+    if (stableEntities.has(key)) stableEntities.set(key, null);
+    else stableEntities.set(key, entity);
+  }
+  for (const [savedId, saved] of rows) {
+    const remapped = remap ? remap.get(savedId) : null;
+    let id = remapped;
+    if (id == null && saved.stableKey) id = stableEntities.get(saved.stableKey)?.id ?? null;
+    if (id == null) id = savedId;
+    if (id == null) continue;
+    const rec = byId.get(String(id));
+    const entity = rec?.entity, original = originalContracts.get(entity);
+    if (!entity || entity.alive === false || !rec.spec.dynamic
+      || !original || !entities.includes(entity) || original.life !== entity.occupantGeneration
+      || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
+    // A row from before the shard key split names a shard by its parent boulder's key; the
+    // explicit remap already proved which body it is, so that old key still matches it.
+    if ((saved.entityType && entity.type !== saved.entityType)
+      || (saved.stableKey && stableEntityKeyOf(entity) !== saved.stableKey
+        && !(remapped != null && legacyStableEntityKeyOf(entity) === saved.stableKey))) continue;
+    if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
+      || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
+    const episode = saved.contactEpisode;
+    // S1: recent-throw provenance survives rebuild for ANY body (thrown rocks and hulls are
+    // not players) — restored as a stamp behind the restore tick, never a refreshed window.
+    if (Number.isSafeInteger(episode?.impulseAgeTicks) && episode.impulseAgeTicks >= 0) {
+      rec._impulseStampTick = tick - episode.impulseAgeTicks;
+    }
+    // Schema 5 rows are the body truth for regenerated entities as well as serialized ones:
+    // sector respawning rebuilds a rock at its authored pose with zero velocity, while the row
+    // carries the pose and momentum the physics world had when the save was written. Apply the
+    // planar state before the same-body gate; otherwise the gate circularly refuses exactly the
+    // regenerated bodies the row exists to restore.
+    if ([saved.x, saved.z, saved.vx, saved.vz, saved.yaw, saved.wy].every(Number.isFinite)) {
+      const local = globalToFrame({ x: saved.x, z: saved.z }, owner._frameOrigin, {});
+      const wy = boundedYawRate(saved.wy);
+      entity.pos.x = saved.x;
+      entity.pos.z = saved.z;
+      if (entity.prevPos && typeof entity.prevPos === 'object') {
+        entity.prevPos.x = saved.x;
+        entity.prevPos.z = saved.z;
+      }
+      entity.vel.x = saved.vx;
+      entity.vel.z = saved.vz;
+      entity.rot = saved.yaw;
+      entity.angVel = saved.wy;
+      const floorBody = rec.floorBody === true;
+      const currentY = floorBody ? finite(bodyTranslation(rec.body).y) : 0;
+      const currentVy = floorBody ? finite(bodyLinvel(rec.body).y) : 0;
+      setBodyTranslation(rec.body, { x: local.x, y: currentY, z: local.z }, true);
+      if (!floorBody) setBodyRotation(rec.body, quatFromYawInto(saved.yaw, _quatWriteScratch), true);
+      invalidatePreStepYaw(rec);
+      setBodyLinvel(rec.body, { x: saved.vx, y: currentVy, z: saved.vz }, true);
+      if (!floorBody) setBodyAngvel(rec.body, { x: 0, y: -wy, z: 0 }, true);
+      owner._setBodyPose(rec, local.x, local.z);
+      owner._markPostDirty(rec, POST_P_DIRTY | POST_V_DIRTY);
+      owner._bodyTable.setKinematics(owner._ensureRow(rec), local.x, local.z, saved.vx, saved.vz, saved.yaw, wy);
+      rec.snapshot.id = entity.id;
+      const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
+      snapshot.x = saved.x;
+      snapshot.z = saved.z;
+      snapshot.yaw = saved.yaw;
+      snapshot.vx = saved.vx;
+      snapshot.vz = saved.vz;
+      snapshot.wy = wy;
+      rec.snapshot.revision = rec.revision;
+    }
+    // Everything below describes the body AS SAVED; an entity that moved since is a different body.
+    if (!sameBodyPose(entity, saved)) continue;
+    if (saved.massScale !== 1 || saved.inertiaScale !== 1) {
+      owner.contactResponse.applyBodyResponse(rec, { massScale: saved.massScale, inertiaScale: saved.inertiaScale });
+    }
+    if (saved.tumble === true) owner.contactResponse.syncTumbleMaterial(rec, true);
+    const f = saved.floor;
+    if (f && rec.floorBody === true) {
+      const t = bodyTranslation(rec.body), v = bodyLinvel(rec.body);
+      setBodyTranslation(rec.body, { x: t.x, y: f.y, z: t.z }, false);
+      setBodyRotation(rec.body, { x: f.q[0], y: f.q[1], z: f.q[2], w: f.q[3] }, false);
+      setBodyLinvel(rec.body, { x: v.x, y: f.vy, z: v.z }, false);
+      setBodyAngvel(rec.body, { x: f.w[0], y: f.w[1], z: f.w[2] }, false);
+    }
+    // Rapier sleep clears velocities, so only an exactly resting body is put back to sleep.
+    const resting = saved.vx === 0 && saved.vz === 0 && saved.wy === 0
+      && (!f || (f.vy === 0 && f.w[0] === 0 && f.w[1] === 0 && f.w[2] === 0));
+    if (saved.sleeping === true && resting && (rec.floorBody === true || rec._createdCanSleep === true)
+      && typeof rec.body.isSleeping === 'function' && !rec.body.isSleeping()) sleepBody(rec.body);
+    if (entity.isPlayer !== true || saved.isPlayer !== true) continue;
+    // A stale episode is still honest provenance: older envelopes serialized the world tick
+    // as 0, so a real saved lastTick reads as "from the future" here, and an episode older
+    // than the bridge window simply resets its give budget at the next live contact (the
+    // consumer already compares tickNow - lastTick against PLAYER_CONTACT_EVENT_BRIDGE_TICKS).
+    // Dropping either case loses the throw/contact history the save contract preserves.
+    if (!episode || !Number.isSafeInteger(episode.lastTick) || episode.lastTick < 0
+      || !Number.isFinite(episode.cumulativeDeltaV) || episode.cumulativeDeltaV < 0) continue;
+    rec._playerContactLastTick = episode.lastTick;
+    rec._playerContactCumulativeDeltaV = episode.cumulativeDeltaV;
+  }
+}
+
+export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) {
+  const destinationBoundary = options.destinationBoundary || retainNativeDestination(owner);
+  if (!destinationBoundary()) throw new Error('native_owner_superseded');
+  const transfer = candidate._bodyPlugins.prepareTransfer(candidate, owner, options.originalContracts, options);
+  mirrors.push(...transfer.mirrors);
+  const previousWorld = owner.world, previousQueue = owner._eventQueue;
+  const previousFailures = owner._pendingNativeRebuilds;
+  const contactCallback = owner._contactManifoldCb;
+  // Native staging must not publish a partial set of sleeping mirrors either. Game entities
+  // use ordinary data properties; refuse accessor/read-only destinations before writing any.
+  for (const rec of candidate.records.values()) {
+    const entity = rec.entity, value = rec.spec.dynamic && rec.body.isSleeping();
+    if (entity.physicsSleeping === value) continue;
+    mirrors.push({ entity, key: 'physicsSleeping', value });
+  }
+  for (const mirror of mirrors) {
+    const descriptor = Object.getOwnPropertyDescriptor(mirror.entity, mirror.key);
+    let writable = false;
+    if (descriptor) {
+      if ('value' in descriptor) {
+        writable = descriptor.writable === true;
+        mirror.rollbackValue = descriptor.value;
+      } else if (typeof descriptor.set === 'function') {
+        // ColumnVec3 transform slots are accessor-backed table views. They are writable through
+        // the setter even though they have no data descriptor's `writable` flag; capture the
+        // current value so publication rollback has the same atomic contract as a data field.
+        writable = true;
+        mirror.rollbackValue = mirror.entity[mirror.key];
+      }
+    } else {
+      writable = Object.isExtensible(mirror.entity);
+    }
+    if (!writable) throw new Error('entity_mirror_not_writable');
+    mirror.descriptor = descriptor;
+  }
+  // Every owner slot is constructor-owned, configurable data. Check before publication so
+  // the following replacement cannot fail midway on an externally sealed/read-only owner.
+  if (!Object.isExtensible(owner)) throw new Error('native_owner_not_extensible');
+  for (const descriptor of Object.values(Object.getOwnPropertyDescriptors(owner))) {
+    if (!descriptor.configurable) throw new Error('native_owner_slot_not_configurable');
+  }
+  if (!destinationBoundary() || !transfer.current()) throw new Error('native_owner_superseded');
+  let written = 0;
+  try {
+    for (const mirror of mirrors) {
+      // A store, not a reconfigure. defineProperty on an existing data field deprecates the
+      // shared entity map, and the next property read migrates every body to dictionary mode.
+      mirror.entity[mirror.key] = mirror.value;
+      written++;
+      if (!destinationBoundary()) throw new Error('native_owner_superseded');
+    }
+    transfer.validatePublication(destinationBoundary);
+    if (!Object.isExtensible(owner) || Object.values(Object.getOwnPropertyDescriptors(owner)).some(d => !d.configurable)) throw new Error('native_owner_slot_not_configurable');
+  } catch (error) {
+    for (let index = written - 1; destinationBoundary() && index >= 0; index--) {
+      const mirror = mirrors[index];
+      if (mirror.descriptor) mirror.entity[mirror.key] = mirror.rollbackValue;
+      else delete mirror.entity[mirror.key];
+    }
+    throw error;
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(candidate);
+  // Keep the passes bound to the live owner when adopting the staged world and its rows.
+  descriptors.contactResponse.value = owner.contactResponse;
+  descriptors.floorPhysics.value = owner.floorPhysics;
+  descriptors._contactManifoldCb.value = contactCallback;
+  for (const key of Object.keys(owner)) if (!(key in descriptors)) delete owner[key];
+  Object.defineProperties(owner, descriptors);
+  transfer.commit();
+  for (const pending of previousFailures.values()) {
+    clearPhysicsBodyNativeFailure(pending.entity, owner, pending.failureReceipt);
+  }
+  // Publication succeeded. Cleanup is best-effort and MUST NOT escape into the staging
+  // catch, which would otherwise free the world now installed on the live owner.
+  for (const cleanup of [
+    () => previousQueue?.free(),
+    () => previousWorld?.free(),
+  ]) {
+    try { cleanup(); }
+    catch (_) { owner._diagnostics.nativeCleanupFailed = true; }
+  }
+}
+
+// Cold owner replacement retains its destination before any callback-capable native staging.
+function retainNativeDestination(owner) {
+  const slots = ['world', '_eventQueue', 'records', '_colliderOwners', 'dynamicRecords', 'attachments', '_suspendedAttachments'];
+  const refs = slots.map(key => [key, owner[key]]);
+  const maps = refs.filter(([, value]) => value instanceof Map).map(([key, value]) => [key, [...value]]);
+  const sets = refs.filter(([, value]) => value instanceof Set).map(([key, value]) => [key, [...value]]);
+  const colliderEntries = [...owner._colliderOwners.values()].map(entry => ({ entry, rec: entry.rec, collider: entry.collider }));
+  const records = [...owner.records.values()].map(rec => ({ rec, entity: rec.entity, body: rec.body, spec: rec.spec,
+    collider: rec.collider, colliders: rec.colliders, members: [...rec.colliders] }));
+  return () => colliderEntries.every(r => r.entry.rec === r.rec && r.entry.collider === r.collider)
+    && records.every(r => r.rec.entity === r.entity && r.rec.body === r.body && r.rec.spec === r.spec
+      && r.rec.collider === r.collider && r.rec.colliders === r.colliders && r.colliders.length === r.members.length
+      && r.members.every((c, i) => r.colliders[i] === c))
+    && refs.every(([key, value]) => owner[key] === value)
+    && maps.every(([key, entries]) => owner[key].size === entries.length && entries.every(([id, value]) => owner[key].get(id) === value))
+    && sets.every(([key, entries]) => owner[key].size === entries.length && entries.every(value => owner[key].has(value)));
+}
+
+// The saved scalars still describe this entity exactly (the save round-trips them verbatim).
+function sameBodyPose(entity, saved) {
+  return [entity.pos?.x, entity.pos?.z, entity.vel?.x, entity.vel?.z, entity.rot, entity.angVel].every(Number.isFinite)
+    && entity.pos.x === saved.x && entity.pos.z === saved.z && entity.vel.x === saved.vx && entity.vel.z === saved.vz
+    && entity.rot === saved.yaw && entity.angVel === saved.wy;
+}
+
+/**
+ * Read any `data.physics` payload the game ever wrote into one shape: { tick, accumulator, order,
+ * rows: Map(savedId -> record) }. Schema 5 is the current body-record export. Schema 3/4 are the
+ * retired solver-snapshot envelopes: their per-body fields are read directly and the snapshot bytes
+ * and attestation tables are never decoded. Null, `{ anchoredRecoil }` and unknown shapes return
+ * null (the world is then rebuilt from entity scalars alone). Rows are fresh plain copies, so a
+ * later mutation of the payload cannot change a retained claim.
+ */
+export function normalizePhysicsSavePayload(payload) {
+  if (!payload || typeof payload !== 'object' || !validatePhysicsSavePayload(payload).ok) return null;
+  const schema = payload.schema;
+  if ((schema !== 3 && schema !== 4 && schema !== 5) || payload.backend !== 'rapier-dynamic'
+    || !Array.isArray(payload.bodyOrder) || !payload.bodies || typeof payload.bodies !== 'object') return null;
+  const nat = v => Number.isSafeInteger(v) && v >= 0;
+  const positiveOr1 = v => (Number.isFinite(v) && v > 0 ? v : 1);
+  const rows = new Map(), order = [];
+  for (const id of payload.bodyOrder) {
+    if (typeof id !== 'string' || !Object.hasOwn(payload.bodies, id) || rows.has(id)) continue;
+    const r = payload.bodies[id];
+    if (!r || typeof r !== 'object') continue;
+    let row;
+    if (schema === 5) {
+      row = { x: r.x, z: r.z, vx: r.vx, vz: r.vz, yaw: r.yaw, wy: r.wy, sleeping: r.sleeping === true,
+        sleepAllowed: typeof r.sleepAllowed === 'boolean' ? r.sleepAllowed : null,
+        sourceLife: nat(r.sourceLife) ? r.sourceLife : null, isPlayer: r.isPlayer === true,
+        entityType: typeof r.entityType === 'string' ? r.entityType : null,
+        stableKey: typeof r.stableKey === 'string' ? r.stableKey : null,
+        massScale: positiveOr1(r.massScale), inertiaScale: positiveOr1(r.inertiaScale), tumble: r.tumble === true,
+        contactEpisode: null, floor: null };
+    } else {
+      const s = r.state;
+      if (!s || typeof s !== 'object' || !['x', 'z', 'vx', 'vz', 'yaw', 'wy'].every(k => Number.isFinite(s[k]))) continue;
+      row = { x: s.x, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, wy: s.wy, sleeping: false,
+        sleepAllowed: typeof r.sleepAllowed === 'boolean' ? r.sleepAllowed : null,
+        sourceLife: nat(r.sourceLife) ? r.sourceLife : null, isPlayer: r.identity?.isPlayer === true,
+        massScale: positiveOr1(r.bodyResponseMassScale), inertiaScale: positiveOr1(r.bodyResponseInertiaScale),
+        tumble: r.tumbleMaterial === true, contactEpisode: null, floor: null };
+    }
+    const c = r.contactEpisode;
+    if (c && typeof c === 'object' && (c.lastTick === null || nat(c.lastTick))
+      && Number.isFinite(c.cumulativeDeltaV) && c.cumulativeDeltaV >= 0) {
+      row.contactEpisode = { lastTick: c.lastTick, cumulativeDeltaV: c.cumulativeDeltaV };
+      if (nat(c.impulseAgeTicks)) row.contactEpisode.impulseAgeTicks = c.impulseAgeTicks;
+    }
+    const f = schema === 5 ? r.floor : null;
+    if (f && Array.isArray(f.q) && f.q.length === 4 && Array.isArray(f.w) && f.w.length === 3
+      && Number.isFinite(f.y) && Number.isFinite(f.vy)) row.floor = { y: f.y, vy: f.vy, q: [...f.q], w: [...f.w] };
+    rows.set(id, row);
+    order.push(id);
+  }
+  const attachments = new Map(), attachmentOrder = [];
+  if (schema === 5 && payload.attachments && typeof payload.attachments === 'object' && Array.isArray(payload.attachmentOrder)) {
+    for (const id of payload.attachmentOrder) {
+      const r = payload.attachments[id];
+      if (typeof id !== 'string' || !r || typeof r !== 'object' || attachments.has(id)) continue;
+      attachments.set(id, {
+        defId: String(r.defId || 'unknown'),
+        ownerId: String(r.ownerId), targetId: String(r.targetId),
+        sourceSocketId: r.sourceSocketId ?? null, targetSocketId: r.targetSocketId ?? null,
+        sourceAnchorLocal: normalizeLocalAnchor(r.sourceAnchorLocal),
+        targetAnchorLocal: normalizeLocalAnchor(r.targetAnchorLocal),
+        restLength: Number.isFinite(r.restLength) ? r.restLength : 1,
+        break: r.break && typeof r.break === 'object' ? { ...r.break } : {},
+        spring: r.spring && typeof r.spring === 'object' ? { ...r.spring } : {},
+        forceScale: Number.isFinite(r.forceScale) ? r.forceScale : 1,
+        reelRevision: nat(r.reelRevision) ? r.reelRevision : 0,
+        springState: r.springState && typeof r.springState === 'object' ? { ...r.springState } : null,
+        tick: nat(r.tick) ? r.tick : 0,
+      });
+      attachmentOrder.push(id);
+    }
+  }
+  return { tick: nat(payload.tick) ? payload.tick : 0,
+    accumulator: Number.isFinite(payload.accumulator) && payload.accumulator >= 0 ? payload.accumulator : 0,
+    order, rows, attachments, attachmentOrder };
+}
+
+// Capture the save owner's mapping before paced construction can yield. Semantic aliases do
+// not claim bodies; duplicate body claims, a changed map, or a changed restore clock refuse
+// only this optional metadata transfer. The scalar world remains an honest reconstruction.
+function retainBodyRecords(options) {
+  const source = options.bodyRecords;
+  const normalized = normalizePhysicsSavePayload(source);
+  const tick = options.bodyRecordsTick, sourceMap = options.entityIdRemap;
+  if (!normalized || !Number.isSafeInteger(tick) || tick < 0
+    || (sourceMap != null && !(sourceMap instanceof Map))) return null;
+  const remap = sourceMap == null ? null : new Map(sourceMap), targets = new Set();
+  if (remap) for (const [id, target] of remap) {
+    if (typeof id !== 'string' || target == null) return null;
+    if (!normalized.rows.has(id)) continue;
+    if (targets.has(String(target))) return null;
+    targets.add(String(target));
+  }
+  return { rows: normalized.rows, order: normalized.order, attachments: normalized.attachments, attachmentOrder: normalized.attachmentOrder,
+    accumulator: normalized.accumulator, remap, tick,
+    current: () => options.bodyRecords === source
+    && options.bodyRecordsTick === tick && options.entityIdRemap === sourceMap
+    && (!remap || (sourceMap.size === remap.size && [...remap].every(([id, target]) => sourceMap.get(id) === target)))
+    && (typeof options.bodyRecordsCurrent !== 'function' || options.bodyRecordsCurrent()) };
+}
+
+function saveRecordPlain(value) {
+  if (Array.isArray(value)) return value.map(saveRecordPlain);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value)) {
+      if (typeof value[key] === 'function' || value[key] === undefined) continue;
+      out[key] = saveRecordPlain(value[key]);
+    }
+    return out;
+  }
+  return typeof value === 'number' && !Number.isFinite(value) ? null : value;
+}
+
+// Bodies the save described are minted first, in the saved order (so solver iteration order
+// matches the saved world); anything new keeps its place after them.
+function orderEntitiesForRestore(entities, restore) {
+  if (!restore || !restore.order.length) return entities;
+  const rank = new Map(), stableRank = new Map();
+  for (const savedId of restore.order) {
+    const row = restore.rows.get(savedId);
+    const id = restore.remap ? (restore.remap.get(savedId) ?? savedId) : savedId;
+    const r = rank.size;
+    if (id != null && !rank.has(String(id))) rank.set(String(id), r);
+    if (row && row.stableKey && !stableRank.has(row.stableKey)) stableRank.set(row.stableKey, r);
+  }
+  if (!rank.size) return entities;
+  const saved = [], rest = [];
+  for (const entity of entities) {
+    let r = entity ? rank.get(String(entity.id)) : undefined;
+    const stableKey = stableEntityKeyOf(entity);
+    if (r === undefined && stableKey) r = stableRank.get(stableKey);
+    if (r === undefined) rest.push(entity); else saved.push([r, entity]);
+  }
+  saved.sort((a, b) => a[0] - b[0]);
+  return [...saved.map(pair => pair[1]), ...rest];
+}

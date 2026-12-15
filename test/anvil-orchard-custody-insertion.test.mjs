@@ -37,11 +37,11 @@ test('closed-cycle insertion preserves other jaw progress, pending intent and sa
 for(const claim of ['record','collider','manual','suspended','joint'])test(`failed insertion preserves a foreign ${claim} claim until deliberate cleanup`,async()=>{
  const h=await setup();let allocated,joint;try{
   const peer=h.sim.spawn({type:'payload',pos:{x:14000,z:9000},radius:1,hull:100,physicsBody:{dynamic:true,mass:10,inertiaY:10,shape:'ball',material:'pod'},data:{}});h.owner.syncFromEntities([h.frame,peer]);const other=h.owner.records.get(peer.id);
-  h.owner._syncCeresWorkfleetRecord=function(rec){allocated=rec;if(claim==='record')h.owner.records.set(98765,rec);if(claim==='collider')h.owner._colliderOwners.set(rec.collider.handle,{rec,collider:rec.collider});if(claim==='manual')h.owner.attachments.set('claim',{owner:rec,target:other});if(claim==='suspended')h.owner._suspendedAttachments.set('claim',{attachment:{owner:rec,target:other}});if(claim==='joint')joint=h.owner.world.createImpulseJoint(h.owner.RAPIER.JointData.rope(1000,{x:0,y:0,z:0},{x:0,y:0,z:0}),rec.body,other.body,true);throw Error('claimed-stage');};
+  h.owner._syncBodyPlugins=function(rec){allocated=rec;if(claim==='record')h.owner.records.set(98765,rec);if(claim==='collider')h.owner._colliderOwners.set(rec.collider.handle,{rec,collider:rec.collider});if(claim==='manual')h.owner.attachments.set('claim',{owner:rec,target:other});if(claim==='suspended')h.owner._suspendedAttachments.set('claim',{attachment:{owner:rec,target:other}});if(claim==='joint')joint=h.owner.world.createImpulseJoint(h.owner.RAPIER.JointData.rope(1000,{x:0,y:0,z:0},{x:0,y:0,z:0}),rec.body,other.body,true);throw Error('claimed-stage');};
   const stage=h.stage();assert.equal(h.owner.prepareOrchardPodInsertion(h.frame,stage.entity,1),null);assert.ok(allocated);assert.equal(h.owner.world.getRigidBody(allocated.body.handle),allocated.body);assert.equal(h.owner.orchardAuthorityAvailable(),false);assert.equal(h.owner.cancelOrchardPodInsertion(),false);assert.equal(h.sim.state.entities.has(stage.entity.id),false);assert.deepEqual(h.frame.data.orchardCollars.cycles,[0,0,0]);
-  delete h.owner._syncCeresWorkfleetRecord;if(claim==='record')h.owner.records.delete(98765);if(claim==='collider')h.owner._colliderOwners.delete(allocated.collider.handle);h.owner.attachments.delete('claim');h.owner._suspendedAttachments.delete('claim');if(joint)h.owner.world.removeImpulseJoint(joint,true);
+  delete h.owner._syncBodyPlugins;if(claim==='record')h.owner.records.delete(98765);if(claim==='collider')h.owner._colliderOwners.delete(allocated.collider.handle);h.owner.attachments.delete('claim');h.owner._suspendedAttachments.delete('claim');if(joint)h.owner.world.removeImpulseJoint(joint,true);
   assert.equal(h.owner.cancelOrchardPodInsertion(),true);assert.equal(h.owner.world.getRigidBody(allocated.body.handle),null);assert.equal(h.owner.orchardAuthorityAvailable(),true);assert.equal(h.owner.records.get(peer.id),other);stage.abort();
- }finally{delete h.owner._syncCeresWorkfleetRecord;h.close();}
+ }finally{delete h.owner._syncBodyPlugins;h.close();}
 });
 for(const seam of ['data','native','slot'])test(`changed ${seam} between insertion preparation and commit retains prior publication`,async()=>{
  const h=await setup();try{const stage=h.stage(),oldData=h.frame.data,p=h.owner.prepareOrchardPodInsertion(h.frame,stage.entity,1);assert.ok(p);
@@ -51,9 +51,9 @@ for(const seam of ['data','native','slot'])test(`changed ${seam} between inserti
  }finally{h.close();}
 });
 test('cold owner replacement during private allocation stops the old insertion without touching the successor',async()=>{
- const h=await setup();try{const world=h.owner.world,stage=h.stage();let changed=false;h.owner._syncCeresWorkfleetRecord=function(){changed=true;delete h.owner._syncCeresWorkfleetRecord;h.owner.rebuildWorldFromEntities([h.frame],{orchardColdRestore:true});};
+ const h=await setup();try{const world=h.owner.world,stage=h.stage();let changed=false;h.owner._syncBodyPlugins=function(){changed=true;delete h.owner._syncBodyPlugins;h.owner.rebuildWorldFromEntities([h.frame],{orchardColdRestore:true});};
   assert.equal(h.owner.prepareOrchardPodInsertion(h.frame,stage.entity,1),null);assert.equal(changed,true);assert.notEqual(h.owner.world,world);assert.equal(h.owner.world.bodies.len(),1);assert.ok(h.owner.readOrchardFramePose(h.frame));assert.ok(h.owner.exportBodyRecords());assert.equal(h.sim.state.entities.has(stage.entity.id),false);stage.abort();
- }finally{delete h.owner._syncCeresWorkfleetRecord;h.close();}
+ }finally{delete h.owner._syncBodyPlugins;h.close();}
 });
 test('real Save JSON Continue after staged publication preserves one finite debit, fixed pod and cold frame cycle',async()=>{
  const {physics}=await import('../src/core/physics.js');const {save}=await import('../src/save/saveSystem.js');const {asteroidSites}=await import('../src/systems/asteroidSites.js');const {createOrchardRecord,normalizeOrchardRecord}=await import('../src/data/anvilOrchard.js');
@@ -98,9 +98,9 @@ test('an added foreign native collider retains the aborted body until that alloc
  }finally{h.close();}
 });
 for(const key of ['entity','spec','revision','spines'])test(`factory record ${key} substitution refuses before publication`,async()=>{
- const h=await setup();try{h.owner._syncCeresWorkfleetRecord=function(r){if(key==='entity')r.entity={...r.entity};if(key==='spec')r.spec.mass+=1;if(key==='revision')r.revision++;if(key==='spines')r.coincidentSpines[0].ox=10;};
+ const h=await setup();try{h.owner._syncBodyPlugins=function(r){if(key==='entity')r.entity={...r.entity};if(key==='spec')r.spec.mass+=1;if(key==='revision')r.revision++;if(key==='spines')r.coincidentSpines[0].ox=10;};
   const stage=h.stage();assert.equal(h.owner.prepareOrchardPodInsertion(h.frame,stage.entity,1),null);assert.equal(h.owner.world.bodies.len(),1);assert.equal(h.owner.orchardAuthorityAvailable(),true);assert.equal(h.sim.state.entities.has(stage.entity.id),false);stage.abort();
- }finally{delete h.owner._syncCeresWorkfleetRecord;h.close();}
+ }finally{delete h.owner._syncBodyPlugins;h.close();}
 });
 
 test('fixed insertion requires explicit non-tetherable custody before any native allocation',async()=>{

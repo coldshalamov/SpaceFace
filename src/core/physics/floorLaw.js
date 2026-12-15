@@ -1,5 +1,4 @@
 // Arena floor, loose-body motion and the planar publication pass share the native body table.
-import { claimsOrchardFrame, claimsOrchardPod } from '../anvilOrchardNative.js';
 import { POST_HAS, POST_P_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ } from '../physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
@@ -102,7 +101,7 @@ export class FloorLaw {
       const entity = rec.entity;
       if (!entity || this.owner.records.get(entity.id) !== rec) { this.owner._floorConversions.delete(rec); continue; }
       const material = contactMaterialFor(entity, rec.spec);
-      const wantFloor = law !== null && floorLawLooseEligible(law, entity, rec.spec, material);
+      const wantFloor = law !== null && floorLawLooseEligible(this.owner, law, entity, rec.spec, material);
       const wantKeel = law !== null && !wantFloor && rec.spec.dynamic === true && !material.ghost
         && (entity.type === 'ship' || entity.type === 'drone');
       if ((rec.floorBody === true) !== wantFloor) {
@@ -506,13 +505,13 @@ const KEEL_MIN_HALF_HEIGHT = 6;
 const FLOOR_SLAB_MIN_HALF = 16000;
 const FLOOR_OUT_OF_WORLD_DEPTH = 120;
 
-export function floorLawLooseEligible(law, entity, spec, material) {
+export function floorLawLooseEligible(owner, law, entity, spec, material) {
   if (!law || !entity || !spec || spec.dynamic !== true) return false;
   if (!FLOOR_LAW_LOOSE_TYPES.has(entity.type)) return false;
   if (material && material.ghost) return false;
   if (spec.material === 'projectile' || spec.material === 'sensor') return false;
   if (entity.isPlayer === true) return false;
-  if (claimsOrchardFrame(entity) || claimsOrchardPod(entity)) return false;
+  if (owner._bodyPlugins.custody.ownsRoot(entity)) return false;
   return true;
 }
 
