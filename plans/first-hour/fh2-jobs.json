@@ -37795,7 +37795,13 @@
     "design/overhaul/25_FIRST_HOUR_PLAN.md",
     "design/overhaul/27_DUPLICATE_SYSTEMS.md",
     "design/overhaul/29_MATURITY_MAP.md",
-    "design/overhaul/30_SHOW_RUN_SHEET.md"
+    "design/overhaul/30_SHOW_RUN_SHEET.md",
+    "design/overhaul/00_RULINGS.md",
+    "design/vision/ALPHA_PROGRAM.md",
+    "plans/first-hour/catalog/plan-catalog.json",
+    "scripts/audit-sector-cast.mjs",
+    "src/render/canvasTextureStore.js",
+    "design/perf/README.md"
   ],
   "serialOn": [],
   "tagAliases": [
