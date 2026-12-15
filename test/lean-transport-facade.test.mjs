@@ -658,17 +658,22 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   const { laneRpc, laneSetMode } = await import('../src/core/simLaneCommands.js');
   const { createRenderTableReader, RENDER_ROW, RENDER_ROW_STRIDE } = await import('../src/core/renderTable.js');
   let worker = null;
-  const toWorker = [];
   // Messages cross realms asynchronously in the game: never deliver inside the sender's call.
-  const h = makeLane(t, 'lean', { forward: (msg) => { if (msg.kind !== 'init') setTimeout(() => worker?.send(msg), 0); else toWorker.push(msg); } });
+  const h = makeLane(t, 'lean', { forward: (msg) => {
+    if (msg.kind !== 'init') setTimeout(() => worker?.send(msg), 0);
+  } });
   const init = h.posts[0];
+  assert.equal(init.kind, 'init');
+  assert.equal(init.incarnation, h.lane.incarnation);
   worker = await startWorker('facade-live');
   t.after(() => worker.shutdown());
   worker.listen((message) => { if (message.kind !== 'ready') setTimeout(() => h.receive(message), 0); });
-  const ready = await worker.init({
-    seq: init.seq, renderTable: init.renderTable, eventRing: init.eventRing,
-  });
+  // Forward the lane's complete handoff. The channel matches the attempt and
+  // incarnation on both ready and the later native boot RPC acknowledgements.
+  const ready = await worker.init({ ...init, seed: 4242, scenarioContract: SCENARIO, timeScale: 0 });
+  assert.deepEqual(ready.nativeReceipt, { attemptId: init.attemptId, incarnation: init.incarnation });
   h.receive(ready);
+  await h.lane.readyPromise;
   assert.equal(h.diag().lean.active, true);
   // No pose table is shared with this worker: only the render table can move the facade.
 

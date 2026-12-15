@@ -326,6 +326,38 @@ test('leanPayload never mutates the legacy value and restores wrapped values', (
   assert.deepStrictEqual(wrappedVitals, { payload: null, envelope: { w: 1, entityId: 9 } });
 });
 
+test('leanPayload reads a plain getter once and keeps exact U+001F $nf paths through JSON', () => {
+  let reads = 0;
+  const vector = { x: 3, z: 4 };
+  const payload = {
+    get vector() { reads++; return vector; },
+    arr: [Infinity, { deep: -Infinity }],
+    obj: { nan: NaN, nested: { nothing: undefined } },
+    finite: { label: 'ok', nested: { value: 2 } },
+  };
+  const encoded = leanPayload(payload, { m: 'flight' });
+  assert.equal(reads, 1, 'the own enumerable getter is read once');
+  assert.deepStrictEqual(Object.keys(encoded.$nf), [
+    'arr\u001f0',
+    'arr\u001f1\u001fdeep',
+    'obj\u001fnan',
+    'obj\u001fnested\u001fnothing',
+  ]);
+  assert.deepStrictEqual(Object.values(encoded.$nf), ['Infinity', '-Infinity', 'NaN', 'undefined']);
+  assert.equal(Object.hasOwn(leanPayload({ finite: { nested: { value: 2 } } }), '$nf'), false,
+    'a finite nested object has no $nf');
+  const restored = restoreLeanPayload(JSON.parse(JSON.stringify(encoded)));
+  assert.deepStrictEqual(restored, {
+    payload: {
+      vector,
+      arr: [Infinity, { deep: -Infinity }],
+      obj: { nan: NaN, nested: { nothing: undefined } },
+      finite: { label: 'ok', nested: { value: 2 } },
+    },
+    envelope: { m: 'flight' },
+  });
+});
+
 test('each durable key applies at exactly one marker, in the legacy apply order', () => {
   const phased = [...LEAN_DURABLE_OPEN_KEYS, ...LEAN_DURABLE_PRE_KEYS, ...LEAN_DURABLE_POST_KEYS];
   assert.equal(new Set(phased).size, phased.length, 'no key applies twice');

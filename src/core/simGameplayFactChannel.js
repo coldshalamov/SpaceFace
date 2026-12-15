@@ -116,21 +116,32 @@ function nonFiniteCode(value) {
 const PATH_SEPARATOR = '\u001f';
 const MAX_WALK_DEPTH = 32;
 
-/** Every value at any depth the ring's JSON tail would change: { path: code }, or null. */
-function lostValues(value, rootPath) {
-  let lost = null;
-  const walk = (v, path, depth) => {
-    const code = nonFiniteCode(v);
-    if (code !== null) { (lost ??= {})[path] = code; return; }
-    if (v === null || typeof v !== 'object' || depth >= MAX_WALK_DEPTH) return;
-    const prefix = path === '' ? '' : path + PATH_SEPARATOR;
-    if (Array.isArray(v)) {
-      for (let i = 0; i < v.length; i++) walk(v[i], prefix + i, depth + 1);
-    } else if (leanPlainObject(v)) {
-      for (const key in v) if (Object.hasOwn(v, key)) walk(v[key], prefix + key, depth + 1);
+// Share one key stack across nested fields of a payload. Most vectors and
+// arrays contain only ordinary values, so encode a path only on actual loss.
+function lostValues(value, path, depth, lost) {
+  const code = nonFiniteCode(value);
+  if (code !== null) {
+    let key = path[0];
+    for (let i = 1; i <= depth; i++) {
+      key = key === '' ? String(path[i]) : key + PATH_SEPARATOR + path[i];
     }
-  };
-  walk(value, rootPath, 0);
+    (lost ??= {})[key] = code;
+    return lost;
+  }
+  if (value === null || typeof value !== 'object' || depth >= MAX_WALK_DEPTH) return lost;
+  const next = depth + 1;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      path[next] = i;
+      lost = lostValues(value[i], path, next, lost);
+    }
+  } else if (leanPlainObject(value)) {
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) continue;
+      path[next] = key;
+      lost = lostValues(value[key], path, next, lost);
+    }
+  }
   return lost;
 }
 
@@ -142,15 +153,21 @@ function lostValues(value, rootPath) {
  */
 export function leanPayload(value, envelope = null, extra = null) {
   let out;
-  let lost;
+  let lost = null;
   if (leanPlainObject(value)) {
     out = {};
-    for (const key in value) if (Object.hasOwn(value, key)) out[key] = value[key];
-    lost = null;
+    let path;
     for (const key in value) {
       if (!Object.hasOwn(value, key)) continue;
-      const found = lostValues(value[key], key);
-      if (found) lost = lost ? Object.assign(lost, found) : found;
+      const field = value[key];
+      out[key] = field;
+      if (field !== null && typeof field === 'object') {
+        (path ??= [])[0] = key;
+        lost = lostValues(field, path, 0, lost);
+      } else {
+        const code = nonFiniteCode(field);
+        if (code !== null) (lost ??= {})[key] = code;
+      }
     }
     if (extra) for (const key in extra) if (Object.hasOwn(extra, key)) out[key] = extra[key];
     if (envelope) out[LEAN_ENVELOPE_KEY] = envelope;
@@ -159,7 +176,7 @@ export function leanPayload(value, envelope = null, extra = null) {
     if (extra) for (const key in extra) if (Object.hasOwn(extra, key)) out[key] = extra[key];
     out[LEAN_ENVELOPE_KEY] = envelope ? { ...envelope, w: 1 } : { w: 1 };
     out[LEAN_WRAPPED_KEY] = value;
-    lost = lostValues(value, '');
+    lost = lostValues(value, [''], 0, null);
   }
   if (lost) out[LEAN_NONFINITE_KEY] = lost;
   return out;
