@@ -13,30 +13,19 @@ import {
 import { save } from '../src/save/saveSystem.js';
 import { decodeSaveEnvelopeText, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 
-function memoryStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return [...values.keys()][index] ?? null; },
-    getItem(key) { return values.get(String(key)) ?? null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-  };
-}
+import { campaignStore } from './helpers/campaignStore.mjs';
 
-function fixture(t) {
-  const previousStorage = globalThis.localStorage;
-  const storage = memoryStorage();
+async function fixture(t) {
+  const disk = await campaignStore(t);
   const requests = [];
-  const { host } = saveWriterHarness(t);
-  const { port } = host.connect();
+  const { host } = saveWriterHarness(t, { transport: disk.request });
+  const { port } = host.connect({ kind: 'campaigns' });
   const post = port.postMessage.bind(port);
   port.postMessage = (message, transfer) => {
     requests.push(structuredClone(message));
     post(message, transfer);
   };
   const saveClient = createSaveClient(port);
-  globalThis.localStorage = storage;
   const state = createGameState(47);
   state.mode = 'flight';
   state.tick = 7200;
@@ -73,10 +62,8 @@ function fixture(t) {
   t.after(async () => {
     system._beginRunEpoch('test_cleanup');
     saveClient.close();
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
   });
-  return { system, state, bus, storage, requests, ward, reward };
+  return { system, state, bus, disk, requests, ward, reward };
 }
 
 function terminalReceipt(bus) {
@@ -91,7 +78,7 @@ function terminalReceipt(bus) {
 }
 
 test('interval autosave with the installed production adapter retains a playable ship and ward memory through the page save worker', { timeout: 10000 }, async (t) => {
-  const h = fixture(t);
+  const h = await fixture(t);
   // No system serializer: exercises the adapter's owner-bound state fallback exactly as the
   // capture loop calls readers (without binding `this` at the call site).
   const release = installCounterweightCircuitSaveAdapter(h.system);
@@ -100,7 +87,7 @@ test('interval autosave with the installed production adapter retains a playable
   h.system.update(1 / 60, h.state);
   const result = await done;
   assert.equal(result.event, 'save:completed', JSON.stringify(result.payload));
-  const raw = h.storage.getItem('sf.save.auto');
+  const raw = await h.system.exportSlotAsync('auto');
   assert.equal(typeof raw, 'string');
   const decoded = await decodeSaveEnvelopeText(raw);
   assert.equal(decoded.ok, true);
@@ -115,9 +102,8 @@ test('interval autosave with the installed production adapter retains a playable
   assert.deepEqual(envelope.data.missions.lanternWardReward, h.reward);
   assert.equal((await restorePrepareSaveJsonAsync(raw, CURRENT_VERSION)).ok, true,
     'stored autosave must pass the production Continue preparation gate');
-  assert.ok(h.requests.some((request) => request.type === 'encode_begin'));
-  assert.ok(h.requests.some((request) => request.type === 'encode_part' && request.payload.key === 'entities'));
-  assert.ok(h.requests.some((request) => request.type === 'encode_finish'));
+  assert.ok(h.requests.some(request => request.type === 'file' && request.payload.op === 'write'
+    && request.payload.data.entities.player.type === 'ship'));
   assert.equal(h.system._autosaveInFlight, false);
   assert.equal(h.system._lastAutosavePlaytime, 120);
 });
@@ -129,24 +115,26 @@ for (const [name, plan] of [
   ['throwing factory', () => { throw new Error('adapter failed'); }],
 ]) {
   test(`invalid ${name} capture plan reports failure and preserves the previous slot`, { timeout: 10000 }, async (t) => {
-    const h = fixture(t);
+    const h = await fixture(t);
     const previous = h.system.serialize('auto');
-    const raw = JSON.stringify(previous);
-    h.storage.setItem('sf.save.auto', raw);
+    const id = h.system._campaignId = crypto.randomUUID();
+    await h.disk.seed(id, 'auto', previous);
+    const handle = h.disk.store.campaign(id);
+    const raw = await handle.raw('auto');
     h.system._saveCapturePlan = plan;
     const done = terminalReceipt(h.bus);
     h.system.update(1 / 60, h.state);
     const result = await done;
     assert.equal(result.event, 'save:error');
     assert.equal(result.payload.failure, 'invalid_capture_plan');
-    assert.equal(h.storage.getItem('sf.save.auto'), raw);
-    assert.equal(h.requests.some((request) => request.type === 'encode_begin'), false);
+    assert.deepEqual(await handle.raw('auto'), raw);
+    assert.equal(h.requests.some(request => request.type === 'file' && request.payload.op === 'write'), false);
     assert.equal(h.system._autosaveInFlight, false);
     assert.equal(h.system._lastAutosavePlaytime, 0, 'failed capture must remain retryable');
     h.system._saveCapturePlan = save._saveCapturePlan;
     const retry = terminalReceipt(h.bus);
     h.system.update(1 / 60, h.state);
     assert.equal((await retry).event, 'save:completed');
-    assert.equal((await restorePrepareSaveJsonAsync(h.storage.getItem('sf.save.auto'), CURRENT_VERSION)).ok, true);
+    assert.equal((await restorePrepareSaveJsonAsync(await h.system.exportSlotAsync('auto-2'), CURRENT_VERSION)).ok, true);
   });
 }
