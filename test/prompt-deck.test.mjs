@@ -528,14 +528,15 @@ test('the live wreck recovery card keeps non-cancel keys, gives cancel 0 and lea
   try {
     bus.emit('recovery:decisionReady', readout(false));
     let buttons = liveCardButtons(deck);
-    assert.deepEqual(buttons.map((b) => b.lastElementChild.textContent), ['RESCUE', 'BLACK BOX', 'STRIP']);
-    // Pre-TIDY-3B (RESCUE disabled): BLACK BOX 6, STRIP 7. Now cancel BLACK BOX is 0,
-    // STRIP keeps 7, and BLACK BOX's old key 6 stays empty.
+    assert.deepEqual(buttons.map((b) => b.lastElementChild.textContent), ['RESCUE', 'STRIP', 'BLACK BOX'],
+      'TIDY-3G rule 3: the cancel choice is drawn last, after STRIP');
+    // Pre-TIDY-3B (RESCUE disabled): BLACK BOX 6, STRIP 7. Now cancel BLACK BOX is 0 and is
+    // drawn last, STRIP keeps 7, and BLACK BOX's old key 6 stays empty.
     const noSurvivorChoices = [
       { id: 'rescue', disabled: true }, { id: 'blackbox', cancel: true }, { id: 'strip' },
     ];
     assert.deepEqual(preTidyKeys(noSurvivorChoices), ['', '6', '7']);
-    assert.deepEqual(printedKeys(buttons), ['', '0', '7']);
+    assert.deepEqual(printedKeys(buttons), ['', '7', '0'], 'TIDY-3G rule 3: printed keys read top-down 7, 0');
     doc.dispatch('keydown', { key: '6', code: 'Digit6' });
     assert.deepEqual(chosen, [], "the cancel choice's old key 6 does nothing");
     assert.equal(deck.hasDecision('recovery'), true);
@@ -556,8 +557,8 @@ test('the live wreck recovery card keeps non-cancel keys, gives cancel 0 and lea
       { id: 'rescue' }, { id: 'blackbox', cancel: true }, { id: 'strip' },
     ];
     assert.deepEqual(preTidyKeys(withSurvivorChoices), ['6', '7', '8']);
-    assert.deepEqual(printedKeys(buttons), ['6', '0', '8'],
-      'RESCUE keeps 6, cancel BLACK BOX is 0, STRIP keeps 8');
+    assert.deepEqual(printedKeys(buttons), ['6', '8', '0'],
+      'TIDY-3G rule 3: RESCUE keeps 6, STRIP keeps 8, cancel BLACK BOX is 0 and drawn last');
     doc.dispatch('keydown', { key: '7', code: 'Digit7' });
     assert.deepEqual(chosen, [], "the cancel choice's old key 7 does nothing");
     doc.dispatch('keydown', { key: '8', code: 'Digit8' });
@@ -567,7 +568,8 @@ test('the live wreck recovery card keeps non-cancel keys, gives cancel 0 and lea
     doc.dispatch('keydown', { key: '0', code: 'Digit0' });
     assert.deepEqual(chosen.map((p) => p.choice), ['strip', 'rescue', 'blackbox']);
     const liveWithSurvivor = doc.getElementById('sf-prompt-deck-live').textContent;
-    assert.match(liveWithSurvivor, /6 RESCUE, 0 BLACK BOX, 8 STRIP/);
+    assert.match(liveWithSurvivor, /6 RESCUE, 8 STRIP, 0 BLACK BOX/,
+      'TIDY-3G rule 3: the announcement reads the drawn rows with cancel last');
   } finally {
     recovery.destroy();
     deck.destroy();
@@ -594,10 +596,12 @@ test('the live pirate toll card keeps COMPLY on 6 and RUN on 8, puts cancel REFU
   try {
     bus.emit('pirateParley:demand', demand);
     const buttons = liveCardButtons(deck);
-    assert.deepEqual(buttons.map((b) => b.lastElementChild.textContent), ['COMPLY', 'REFUSE', 'RUN 1.2 KM']);
+    assert.deepEqual(buttons.map((b) => b.lastElementChild.textContent), ['COMPLY', 'RUN 1.2 KM', 'REFUSE'],
+      'TIDY-3G rule 3: the cancel choice REFUSE is drawn last');
     const choices = [{ id: 'comply' }, { id: 'refuse', cancel: true }, { id: 'run' }];
     assert.deepEqual(preTidyKeys(choices), ['6', '7', '8']);
-    assert.deepEqual(printedKeys(buttons), ['6', '0', '8']);
+    assert.deepEqual(printedKeys(buttons), ['6', '8', '0'],
+      'TIDY-3G rule 3: COMPLY 6, RUN 8, cancel REFUSE 0 drawn last');
     doc.dispatch('keydown', { key: '7', code: 'Digit7' });
     assert.deepEqual(chosen, [], "the cancel choice's old key 7 does nothing");
     assert.equal(deck.hasDecision('pirateParley'), true);
@@ -644,8 +648,8 @@ test('a collapsed chip announces only its own raise key, not the visible card an
   try {
     bus.emit('pirateParley:demand', demand);
     assert.equal(deck.raisedId, 'pirateParley');
-    assert.match(doc.getElementById('sf-prompt-deck-live').textContent, /6 COMPLY, 0 REFUSE, 8 RUN 1\.2 KM/,
-      'the full toll card reads the keys it prints');
+    assert.match(doc.getElementById('sf-prompt-deck-live').textContent, /6 COMPLY, 8 RUN 1\.2 KM, 0 REFUSE/,
+      'the full toll card reads the keys it prints, in drawn order with cancel last');
 
     bus.emit('recovery:decisionReady', readout);
     assert.equal(deck.raisedId, 'pirateParley', 'the sooner deadline keeps the full card');
@@ -665,8 +669,8 @@ test('a collapsed chip announces only its own raise key, not the visible card an
     assert.deepEqual(chosen, [], 'the announced key raises the chip and answers nothing');
     assert.equal(deck.raisedId, 'recovery');
     assert.equal(deck.el.children[0].dataset.deckId, 'recovery', 'the chip is now the full card');
-    assert.match(doc.getElementById('sf-prompt-deck-live').textContent, /6 RESCUE, 0 BLACK BOX, 8 STRIP/,
-      'a raised card announces its choices with the keys it now prints');
+    assert.match(doc.getElementById('sf-prompt-deck-live').textContent, /6 RESCUE, 8 STRIP, 0 BLACK BOX/,
+      'a raised card announces its choices with the keys it now prints, cancel last');
 
     // The toll card is now the chip; re-offered by its producer, it must announce its own raise
     // key and forget the full-card keys it printed before the demotion.
@@ -944,5 +948,156 @@ test('TIDY-3F rule 5: blocked rows stay visible greyed without a key on their as
     ], 'TIDY-3F rule 5: the blocked row sits in authored order on the page of the answerable choice before it');
     assert.equal(button('bottom').disabled, true, 'page 2 blocked row is drawn greyed');
     assert.equal(button('bottom').title, 'Needs a free clamp', 'title maps to the reason tooltip');
+  } finally { deck.destroy(); }
+});
+
+// ── TIDY-3G: the pad's A glyph sits on the highlighted row, keyboard/mouse paging lights no ring,
+//    and the exit choice is drawn last. All through the real deck (offerDecision / gamepadNav /
+//    gamepadCapture / routeDigit / keydown), no hand-set fields. ──
+
+test('TIDY-3G rule 1: a pad nav move keeps A and the ring on the highlighted row, and accept fires it', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const chosen = [];
+  const choiceButtons = () => deckChoiceButtons(deck).filter((btn) => btn.dataset?.choiceId);
+  const keyOf = (id) => choiceButtons().find((btn) => btn.dataset.choiceId === id)?.firstElementChild.textContent;
+  const ringOf = () => choiceButtons().find((btn) => btn.classList.contains('is-highlight'))?.dataset.choiceId;
+  const liveText = () => doc.getElementById('sf-prompt-deck-live').textContent;
+  setPromptDevice('gamepad');
+  try {
+    deck.offerDecision({
+      id: 'toll', headline: 'Toll', choices: [
+        { id: 'pay', label: 'Pay' }, { id: 'run', label: 'Run' },
+        { id: 'back', label: 'Back off', cancel: true },
+      ],
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    assert.equal(keyOf('pay'), 'A', 'before any move A sits on the first drawn row');
+    assert.equal(ringOf(), undefined, 'no ring before the first nav move');
+    deck.gamepadNav('down');
+    assert.equal(ringOf(), 'run', 'the ring sits on row 2 after one d-pad move');
+    assert.equal(keyOf('run'), 'A', 'TIDY-3G rule 1: A is printed on the highlighted row 2');
+    assert.equal(keyOf('pay'), '', 'A left row 1 with the ring');
+    assert.match(liveText(), /A Run, B Back off/,
+      'TIDY-3G rule 1: the live region names A on the highlighted row on every move');
+    assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+    assert.deepEqual(chosen.at(-1), { choiceId: 'run', source: 'gamepad' },
+      'TIDY-3G rule 1: accept fires the highlighted row 2');
+
+    // Paged card: A follows the cursor across a page flip as well.
+    deck.clearAll();
+    deck.offerDecision({
+      id: 'bench', headline: 'Bench', choices: [
+        { id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' },
+        { id: 'd', label: 'D' }, { id: 'e', label: 'E' }, { id: 'close', label: 'Close', cancel: true },
+      ],
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    deck.gamepadNav('down');
+    assert.equal(ringOf(), 'b');
+    assert.equal(keyOf('b'), 'A', 'TIDY-3G rule 1: paged card prints A on the highlighted row 2');
+    deck.gamepadNav('down');
+    deck.gamepadNav('down');
+    assert.equal(ringOf(), 'd', 'nav past page 1 flips to page 2');
+    assert.equal(keyOf('d'), 'A', 'TIDY-3G rule 1: A prints on the page-2 highlighted row');
+    assert.match(liveText(), /A D, E, MORE · page 2 of 2, B Close/);
+  } finally {
+    setPromptDevice('kbm');
+    deck.destroy();
+  }
+});
+
+test('TIDY-3G rule 2: mouse and keyboard paging leaves the pad ring off, and capture still seats it', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const chosen = [];
+  const options = [
+    { id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' },
+    { id: 'd', label: 'D' }, { id: 'e', label: 'E' }, { id: 'f', label: 'F' },
+    { id: 'close', label: 'Close', cancel: true },
+  ];
+  const choiceButtons = () => deckChoiceButtons(deck).filter((btn) => btn.dataset?.choiceId);
+  const ringed = () => choiceButtons().filter((btn) => btn.classList.contains('is-highlight'))
+    .map((btn) => btn.dataset.choiceId);
+  const keyOf = (id) => choiceButtons().find((btn) => btn.dataset.choiceId === id)?.firstElementChild.textContent;
+  setPromptDevice('kbm');
+  try {
+    const offer = () => deck.offerDecision({
+      id: 'bench', headline: 'Bench', choices: options,
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    offer();
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.equal(keyOf('d'), '6', 'keyboard MORE turns to page 2');
+    assert.deepEqual(ringed(), [], 'TIDY-3G rule 2: keyboard paging leaves the highlight null — no pad ring');
+    assert.deepEqual(keyOf('a'), undefined, 'page 1 rows left the glass');
+
+    deck.clearAll();
+    offer();
+    deckMoreButton(deck).click();
+    assert.equal(keyOf('d'), '6', 'clicking MORE turns to page 2');
+    assert.deepEqual(ringed(), [], 'TIDY-3G rule 2: mouse paging leaves the highlight null — no pad ring');
+    assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+    assert.deepEqual(chosen.at(-1), { choiceId: 'd', source: 'gamepad' },
+      'TIDY-3F rule 3 holds: capture re-seats a null highlight on the shown page first row before firing');
+
+    // On a pad, paging does move the cursor to the new page's first row.
+    deck.clearAll();
+    setPromptDevice('gamepad');
+    offer();
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.deepEqual(ringed(), ['d'], 'TIDY-3G rule 2: on a pad page 9 seats the highlight on page 2 row 1');
+    assert.equal(keyOf('d'), 'A');
+  } finally {
+    setPromptDevice('kbm');
+    deck.destroy();
+  }
+});
+
+test('TIDY-3G rule 3: a cancel choice authored first is drawn last on every page, keys unchanged', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const rows = () => deckChoiceButtons(deck).map((btn) => [
+    btn.dataset.choiceId || 'more', btn.firstElementChild.textContent, btn.lastElementChild.textContent,
+  ]);
+  const liveText = () => doc.getElementById('sf-prompt-deck-live').textContent;
+  try {
+    deck.offerDecision({
+      id: 'recovery', headline: 'Wreck', choices: [
+        { id: 'blackbox', label: 'BLACK BOX', cancel: true },
+        { id: 'strip', label: 'STRIP' },
+      ],
+    });
+    assert.deepEqual(rows(), [
+      ['strip', '7', 'STRIP'], ['blackbox', '0', 'BLACK BOX'],
+    ], 'TIDY-3G rule 3: an unpaged cancel choice authored first is drawn last; STRIP keeps key 7');
+    assert.match(liveText(), /7 STRIP, 0 BLACK BOX/, 'the announcement reads the drawn order');
+
+    deck.clearAll();
+    deck.offerDecision({
+      id: 'bench', headline: 'Bench', choices: [
+        { id: 'close', label: 'Close', cancel: true },
+        { id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' },
+        { id: 'd', label: 'D' }, { id: 'e', label: 'E' },
+      ],
+    });
+    assert.deepEqual(rows(), [
+      ['a', '6', 'A'], ['b', '7', 'B'], ['c', '8', 'C'], ['more', '9', 'MORE'], ['close', '0', 'Close'],
+    ], 'TIDY-3G rule 3: page 1 reads top-down 6, 7, 8, 9 MORE, 0 with cancel last');
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.deepEqual(rows(), [
+      ['d', '6', 'D'], ['e', '7', 'E'], ['more', '9', 'MORE'], ['close', '0', 'Close'],
+    ], 'TIDY-3G rule 3: page 2 keeps cancel last after MORE');
+    assert.match(liveText(), /6 D, 7 E, 9 MORE · page 2 of 2, 0 Close/);
+    assert.deepEqual(routeDigit([{
+      id: 'bench', choices: [
+        { id: 'close', cancel: true }, { id: 'a' }, { id: 'b' }, { id: 'c' },
+        { id: 'd' }, { id: 'e' },
+      ],
+    }], 'bench', '0'), { type: 'choose', id: 'bench', choiceId: 'close' },
+    'TIDY-3G rule 3: the cancel choice still answers key 0');
   } finally { deck.destroy(); }
 });

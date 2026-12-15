@@ -137,28 +137,30 @@ function disabledChoicePage(choices, index) {
   return page;
 }
 
-/** Indices of the rows drawn on `page`, in authored order. Unpaged cards draw every row; a paged
+/** Indices of the rows drawn on `page`, in screen order. Unpaged cards draw every row; a paged
  *  card draws its page's answerable non-cancel choices, its enabled cancel choice on every page,
- *  and its blocked rows on the page rule 5 assigns them. */
+ *  and its blocked rows on the page rule 5 assigns them. TIDY-3G rule 3: the enabled cancel
+ *  choice is always the card's last row, so printed keys read top-down 6, 7, 8, (9 MORE), 0. */
 function shownChoiceIndices(choices, page) {
   const list = choices || [];
   const paged = cardPages(list);
   const onPage = paged ? new Set(pageChoiceIndices(list, page)) : null;
   const shown = [];
+  const cancelRows = [];
   list.forEach((choice, i) => {
     if (!choice) return;
     if (choice.disabled) {
       if (!paged || disabledChoicePage(list, i) === page) shown.push(i);
     } else if (choice.cancel === true) {
-      shown.push(i);
+      cancelRows.push(i);
     } else if (!paged || onPage.has(i)) {
       shown.push(i);
     }
   });
-  return shown;
+  return shown.concat(cancelRows);
 }
 
-/** The first drawn, answerable row of `page` — where the pad prints A and the highlight starts. */
+/** The first drawn, answerable row of `page` — where the pad's highlight starts. */
 function firstDrawnRow(choices, page) {
   if (cardPages(choices)) {
     const onPage = pageChoiceIndices(choices, page);
@@ -167,6 +169,13 @@ function firstDrawnRow(choices, page) {
   const shown = shownChoiceIndices(choices, page);
   for (const i of shown) if (choices[i] && !choices[i].disabled) return i;
   return -1;
+}
+
+/** TIDY-3G rule 1: the drawn row the pad prints A on — the highlighted row when it is drawn and
+ *  answerable on this page, otherwise the page's first drawn answerable row. */
+function padAcceptRow(entry, choices, page, firstUsable) {
+  const row = entry.highlightIndex;
+  return row != null && drawnAnswerableRows(choices, page).includes(row) ? row : firstUsable;
 }
 
 /** Indices of every drawn, answerable row on `page` — the only rows the pad may highlight or fire. */
@@ -607,6 +616,7 @@ export function createPromptDeck(ctx = {}) {
     const paged = cardPages(choices);
     const page = pageIndexFor(entry, choices);
     const firstUsable = firstDrawnRow(choices, page);
+    const acceptRow = pad ? padAcceptRow(entry, choices, page, firstUsable) : -1;
     // TIDY-3F rules 4-5: a paged card shows its current page's three answerable choices, its
     // enabled cancel choice, and any blocked rows assigned to this page (greyed, no key). The
     // rebuild signature covers the drawn rows themselves — ids, disabled flags, page — so
@@ -642,7 +652,7 @@ export function createPromptDeck(ctx = {}) {
       if (choice.reason || choice.title) btn.title = choice.reason || choice.title || '';
       else btn.removeAttribute('title');
       const keyNum = choice.disabled ? ''
-        : (pad ? (i === firstUsable ? 'A' : (choice.cancel ? 'B' : ''))
+        : (pad ? (i === acceptRow ? 'A' : (choice.cancel ? 'B' : ''))
           : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
       btn.setAttribute('aria-label', `${choice.label}.${choice.disabled ? ' Unavailable.' : ''}${keyNum ? ` Key ${keyNum}.` : ''}`);
       setText(btn.firstElementChild, keyNum);
@@ -1017,7 +1027,10 @@ export function createPromptDeck(ctx = {}) {
     if (!entry) return false;
     const spec = entry.spec;
     const choices = (spec.choices || []);
-    const usable = choices.map((c, i) => ({ c, i })).filter(({ c }) => c && !c.disabled);
+    // TIDY-3G rule 3: nav walks the rows in drawn order — the cancel choice last, as it is drawn.
+    const usable = choices.map((c, i) => ({ c, i }))
+      .filter(({ c }) => c && !c.disabled)
+      .sort((a, b) => (a.c.cancel === true ? 1 : 0) - (b.c.cancel === true ? 1 : 0));
     if (usable.length < 2) return false;
     const page = pageIndexFor(entry, choices);
     const rows = drawnAnswerableRows(choices, page);
@@ -1037,13 +1050,13 @@ export function createPromptDeck(ctx = {}) {
       const position = answerableChoices(choices).indexOf(next.i);
       if (position >= 0) {
         const nextPage = Math.max(0, Math.floor(position / PAGE_CHOICE_COUNT));
-        if (nextPage !== pageIndexFor(entry, choices)) {
-          entry.pageIndex = nextPage;
-          layout();
-          announce(entry);
-        }
+        if (nextPage !== pageIndexFor(entry, choices)) entry.pageIndex = nextPage;
       }
     }
+    // TIDY-3G rule 1: every move re-prints A on the highlighted row (layout keeps the existing
+    // buttons — the drawn-set signature has no highlight in it) and reads the new row aloud.
+    layout();
+    announce(entry);
     syncChoiceHighlight();
     return true;
   }
@@ -1071,18 +1084,24 @@ export function createPromptDeck(ctx = {}) {
   }
 
   /** TIDY-3F: advance a paged card to its next page, wrapping back to the first. This is UI state
-   *  only — it answers nothing and writes nothing the simulation owns. Turning the page moves the
-   *  highlight (and the pad's A slot) to the new page's first drawn answerable row, so accept can
-   *  only fire what is on the glass. */
+   *  only — it answers nothing and writes nothing the simulation owns. TIDY-3G rule 2: a page
+   *  turn moves the highlight to the new page's first drawn answerable row only when a highlight
+   *  already existed or the prompt device is a pad; mouse/keyboard paging leaves it null so no
+   *  pad ring appears (gamepadCapture re-seats a null/off-page highlight before firing). */
   function pageNext(id) {
     if (destroyed || fenced()) return false;
     const entry = entries.get(id);
     if (!entry || entry.visible === false) return false;
     const choices = entry.spec.choices || [];
     if (!cardPages(choices)) return false;
+    const hadHighlight = entry.highlightIndex != null;
     entry.pageIndex = (pageIndexFor(entry, choices) + 1) % pageCountFor(choices);
-    const first = firstDrawnRow(choices, entry.pageIndex);
-    entry.highlightIndex = first >= 0 ? first : null;
+    if (hadHighlight || getPromptDevice() === 'gamepad') {
+      const first = firstDrawnRow(choices, entry.pageIndex);
+      entry.highlightIndex = first >= 0 ? first : null;
+    } else {
+      entry.highlightIndex = null;
+    }
     layout();
     announce(entry);
     return true;
@@ -1327,10 +1346,14 @@ export function createPromptDeck(ctx = {}) {
     const page = pageIndexFor(entry, choices);
     const pageCount = pageCountFor(choices);
     const firstUsable = firstDrawnRow(choices, page);
+    const acceptRow = pad ? padAcceptRow(entry, choices, page, firstUsable) : -1;
+    const rowKey = (c, i) => (c.disabled ? ''
+      : (pad ? (i === acceptRow ? 'A' : (c.cancel ? 'B' : ''))
+        : promptAnswerKey(slots[i] == null ? -1 : slots[i])));
     let choiceText;
     if (paged) {
-      // TIDY-3F: read the drawn rows of the page the card is showing in authored order — keyed
-      // answerable choices, blocked rows with no key, MORE before cancel, then the cancel row.
+      // TIDY-3F/TIDY-3G: read the drawn rows of the page the card is showing in screen order —
+      // keyed answerable choices, blocked rows with no key, MORE before cancel, then cancel last.
       const shown = shownChoiceIndices(choices, page);
       const parts = [];
       let moreAdded = false;
@@ -1342,20 +1365,16 @@ export function createPromptDeck(ctx = {}) {
           parts.push(moreText);
           moreAdded = true;
         }
-        let key = '';
-        if (!c.disabled) {
-          if (c.cancel) key = pad ? 'B' : promptAnswerKey(slots[i] == null ? -1 : slots[i]);
-          else key = pad ? (i === firstUsable ? 'A' : '') : promptAnswerKey(slots[i] == null ? -1 : slots[i]);
-        }
+        const key = rowKey(c, i);
         parts.push(`${key ? `${key} ` : ''}${c.label}`);
       }
       if (!moreAdded) parts.push(moreText);
       choiceText = parts.join(', ');
     } else {
-      choiceText = choices.map((c, i) => {
-        const key = c.disabled ? ''
-          : (pad ? (i === firstUsable ? 'A' : (c.cancel ? 'B' : ''))
-            : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
+      const shown = shownChoiceIndices(choices, page);
+      choiceText = shown.map((i) => {
+        const c = choices[i];
+        const key = rowKey(c, i);
         return `${key ? `${key} ` : ''}${c.label}`;
       }).join(', ');
     }

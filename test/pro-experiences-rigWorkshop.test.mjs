@@ -1475,7 +1475,10 @@ test('the live Ratchet bench card pages all 8 choices; keys alone and the pad al
       assert.equal(highlighted(), id, `nav reached ${id}`);
       const rowKeys = keys();
       const rowStart = { edit: 'edit', couple: 'edit', release: 'edit', power: 'power', care: 'power', rigs: 'power', jobs: 'jobs' }[id];
-      assert.equal(rowKeys[rowStart], 'A', `the page holding ${id} prints A on its first choice`);
+      assert.equal(rowKeys[id], 'A', `TIDY-3G rule 1: the highlighted row ${id} prints A`);
+      if (rowStart !== id) {
+        assert.equal(rowKeys[rowStart], '', 'TIDY-3G rule 1: A leaves the page first row for the highlighted row');
+      }
       assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
       assert.equal(chosen.at(-1)?.choiceId, id, `${id} answered by the pad alone`);
       assert.equal(chosen.at(-1)?.source, 'gamepad');
