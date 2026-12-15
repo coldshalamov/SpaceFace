@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 import { checkpointFlight, takeCheckpointTow } from './helpers/checkpoint-flight.mjs';
 import { assertSaveCaptureDetached } from '../src/save/saveSystem.js';
 import { encodeSavePayload } from '../src/save/saveWorker.js';
 
 test('Quick captures a moving ship and its tow before the first yield', async t => {
-  const flight = checkpointFlight(t);
+  const flight = await campaignFlight(t);
   const { save, state } = flight;
   const tow = takeCheckpointTow(flight);
   const player = state.entities.get(state.playerId);
@@ -20,7 +21,7 @@ test('Quick captures a moving ship and its tow before the first yield', async t 
   state.player.cargo.capMass += 40;
   assert.deepEqual(encodeSavePayload({ data }), original);
   assert.equal(await writing, true);
-  assert.equal(save.load('quick'), true);
+  assert.equal(await save.load('quick'), true);
   const restored = state.entities.get(state.playerId);
   assert.equal(restored.pos.x, 50);
   assert.equal(restored.hull, 100);
