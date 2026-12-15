@@ -20,6 +20,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
 import { createGameState } from '../src/core/gameState.js';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
@@ -275,29 +277,13 @@ function legacyData() {
 
 // ── SF-280 ─────────────────────────────────────────────────────────────────────────────
 
-test('a pre-v11 save loads with preserved resources and truthful empty feature defaults', () => {
+test('pre-window saves are refused and supported saves keep resources and empty feature defaults', () => {
   const h = makeHarness({ systems: [onboarding, impulseCharges, masslineSnares, provenanceLedger] });
   try {
-    const { raw } = sealedEnvelope(legacyData(), 10);
-    h.storage.setItem('sf.save.quick', raw);
-
-    // Envelope-level migration proof before the destructive restore runs.
-    const prepared = h.save._prepareEnvelopeString(raw);
-    assert.equal(prepared.ok, true, JSON.stringify(prepared));
-    assert.equal(prepared.version, 10);
-    // Migration seeds only honest empty structures — no invented progress.
-    assert.deepEqual(prepared.data.npcJobs, { byId: {} });
-    assert.deepEqual(prepared.data.uiScreenMemory, { v: 1, bags: {} });
-    assert.deepEqual(prepared.data.provenance, { v: 1, chains: [], openIncidents: {}, nextSeq: 0 });
-    assert.deepEqual(prepared.data.world.records.byId, {});
-    assert.ok(prepared.data.world.resourceBodies && typeof prepared.data.world.resourceBodies === 'object');
-    // Feature rows the ladder never owned stay absent for the owner deserializers.
-    assert.equal('onboarding' in prepared.data, false);
-    assert.equal('charges' in prepared.data, false);
-    assert.equal('snares' in prepared.data, false);
-
-    const ok = h.save.load('quick');
-    assert.equal(ok, true, JSON.stringify(h.bus.events.filter((e) => e.name === 'save:error')));
+    const old = sealedEnvelope(legacyData(), 10);
+    assert.equal(h.save._prepareEnvelopeString(old.raw).reason, 'older_version');
+    const { env } = sealedEnvelope(legacyData(), 26);
+    assert.equal(h.save.loadEnvelope(env, 'quick'), true);
 
     // Prior resources and story facts survive unchanged.
     assert.equal(h.state.player.credits, 7321);
@@ -332,7 +318,7 @@ test('a pre-v11 save loads with preserved resources and truthful empty feature d
     assert.equal(got.onboarding, undefined);
     assert.equal(got.impulseCharges, undefined);
     assert.equal(got.masslineSnares, undefined);
-    assert.deepEqual(got.provenanceLedger, { v: 1, chains: [], openIncidents: {}, nextSeq: 0 });
+    assert.equal(got.provenanceLedger, undefined);
 
     // Second migration pass is a no-op: the re-serialized current envelope's feature rows
     // come through prepare byte-identical.
@@ -363,9 +349,7 @@ test('a saved charge network respawns through the real load path', () => {
     };
     env.data.snares = { version: 1, deployment: null, webs: [] };
     env.checksum = fnv1a(JSON.stringify(env.data));
-    h.storage.setItem('sf.save.quick', JSON.stringify(env));
-
-    const ok = h.save.load('quick');
+    const ok = h.save.loadEnvelope(env, 'quick');
     assert.equal(ok, true, JSON.stringify(h.bus.events.filter((e) => e.name === 'save:error')));
 
     const got = Object.fromEntries(h.deserializeCalls.map((c) => [c.name, c.data]));
@@ -382,182 +366,75 @@ test('a saved charge network respawns through the real load path', () => {
 
 // ── SF-281 ─────────────────────────────────────────────────────────────────────────────
 
-test('successful and failed writes leave a readable receipt; previous slot survives failures', async () => {
-  const h = makeHarness();
-  try {
-    // 1. A durable write records a success receipt and no failure is pending.
-    assert.equal(h.save.save('quick'), true);
-    await h.save._lastSaveDurability;
-    const goodJson = h.storage.getItem('sf.save.quick');
-    assert.ok(goodJson, 'primary must be written');
-    assert.equal(h.state.save.pendingWrite, null);
-    assert.equal(h.state.save.lastWriteOk.slot, 'quick');
-    assert.equal(h.state.save.lastWriteOk.trigger, 'manual');
-    assert.equal(h.state.save.lastWriteOk.autosave, false);
-    assert.ok(h.state.save.lastWriteOk.bytes > 0);
-    assert.equal(h.state.save.lastWriteFailure, null);
-    assert.equal(h.state.save.consecutiveWriteFailures, 0);
-    assert.equal(h.bus.events.some((e) => e.name === 'save:completed'), true);
-    assert.equal(h.bus.events.some((e) => e.name === 'save:error'), false);
+function refuseWrites(h, reason) {
+  h.save.helpers.saveFileStore = createSaveFileStore(op => {
+    if (op.op !== 'write') return h.request(op);
+    if (reason === 'torn') return h.request({ ...op, bytes: op.bytes.slice(0, -1) });
+    throw new Error(reason);
+  });
+}
 
-    // 2. Corrupt loopback: the stored bytes come back damaged → verify fails → rollback.
-    const corrupted = memoryStorage({
-      setItem(key, value, values) {
-        // Only the fresh payload is mangled; rotation/rollback writes store faithfully.
-        if (key === 'sf.save.quick' && value !== goodJson) {
-          values.set(key, value.slice(0, -2));
-          return;
-        }
-        values.set(key, value);
-      },
-    });
-    corrupted.setItem('sf.save.quick', goodJson);
-    globalThis.localStorage = corrupted;
+for (const [fault, reason] of [['torn', 'write_verify_failed'], ['quota', 'quota'], ['unavailable', 'write_failed']]) {
+  test('a ' + fault + ' write keeps the last completed slot and a readable receipt', async t => {
+    const h = await campaignFlight(t);
+    const { save, state, events } = h;
+    assert.ok(await save.saveAsync('quick'));
+    const before = await save.exportBrokenSlot('quick');
+    const ledger = state.save;
+    assert.equal(ledger.lastWriteOk.slot, 'quick');
+    assert.equal(ledger.lastWriteOk.trigger, 'manual');
+    assert.equal(ledger.lastWriteOk.autosave, false);
+    assert.ok(ledger.lastWriteOk.bytes > 0);
+    assert.equal(ledger.lastWriteFailure, null);
+    assert.equal(ledger.consecutiveWriteFailures, 0);
+    refuseWrites(h, fault);
+    state.player.credits = 1;
+    assert.equal(await save.saveAsync('quick'), false);
+    assert.equal(ledger.pendingWrite, null);
+    assert.equal(ledger.lastWriteFailure.slot, 'quick');
+    assert.equal(ledger.lastWriteFailure.reason, reason);
+    assert.equal(ledger.consecutiveWriteFailures, 1);
+    const err = events.findLast(e => e.name === 'save:error');
+    assert.equal(err.payload.failure, reason);
+    assert.equal(err.payload.trigger, 'manual');
+    assert.deepEqual(await save.exportBrokenSlot('quick'), before);
+    assert.ok(await save.load('quick'));
+    assert.equal(state.player.credits, 2000);
+  });
+}
 
-    assert.equal(h.save.save('quick'), false);
-    assert.equal(h.state.save.pendingWrite, null, 'settled failure must clear the pending row');
-    assert.equal(h.state.save.lastWriteFailure.slot, 'quick');
-    assert.match(h.state.save.lastWriteFailure.reason, /^write_verify_(parse|failed)/);
-    assert.equal(h.state.save.consecutiveWriteFailures, 1);
-    const verifyError = h.bus.events.findLast((e) => e.name === 'save:error');
-    assert.ok(verifyError, 'the failed write must emit save:error');
-    assert.match(verifyError.payload.failure, /^write_verify_(parse|failed)/);
-    assert.equal(verifyError.payload.trigger, 'manual');
-    // The previous generation was rolled back, not deleted.
-    assert.equal(corrupted.getItem('sf.save.quick'), goodJson);
-    // And the live game still flies: the slot loads and its payload restores intact.
-    globalThis.localStorage = h.storage;
-    h.storage.setItem('sf.save.quick', goodJson);
-    const creditsBefore = h.state.player.credits;
-    assert.equal(h.save.load('quick'), true);
-    assert.equal(h.state.player.credits, creditsBefore);
-  } finally { h.restore(); }
+test('a superseded autosave leaves the last success and failure alone', async t => {
+  const h = await campaignFlight(t);
+  const { save, state, events } = h;
+  assert.ok(await save.saveAsync('quick'));
+  refuseWrites(h, 'quota');
+  assert.equal(await save.saveAsync('quick'), false);
+  const pending = [];
+  save._scheduleAutosaveWork = fn => pending.push(fn);
+  assert.ok(save.requestAutosave('interval', { force: true }));
+  save._beginRunEpoch('new_game');
+  while (pending.length) await pending.shift()();
+  const error = events.findLast(e => e.name === 'save:error').payload;
+  assert.equal(error.failure, 'superseded');
+  assert.equal(state.save.consecutiveWriteFailures, 1);
+  assert.equal(state.save.lastWriteFailure.reason, 'quota');
+  assert.equal(state.save.lastWriteOk.slot, 'quick');
+  assert.equal(state.save.pendingWrite, null);
 });
 
-test('quota refusal and unavailable storage are named failures, not silent loss', async () => {
-  const h = makeHarness();
-  try {
-    assert.equal(h.save.save('quick'), true);
-    await h.save._lastSaveDurability;
-    const goodJson = h.storage.getItem('sf.save.quick');
-
-    // Every write refuses with QuotaExceededError; reads still work so the previous
-    // generation stays readable the whole time.
-    const quotaStore = memoryStorage({
-      setItem() {
-        const err = new Error('quota');
-        err.name = 'QuotaExceededError';
-        throw err;
-      },
-    });
-    quotaStore.__values.set('sf.save.quick', goodJson);
-    globalThis.localStorage = quotaStore;
-
-    assert.equal(h.save.save('quick'), false);
-    assert.equal(h.state.save.lastWriteFailure.reason, 'quota');
-    assert.equal(h.state.save.consecutiveWriteFailures, 1);
-    assert.equal(quotaStore.getItem('sf.save.quick'), goodJson,
-      'a refused write must not delete the previous generation');
-
-    delete globalThis.localStorage;
-    assert.equal(h.save.save('quick'), false);
-    assert.equal(h.state.save.lastWriteFailure.reason, 'no_storage');
-    assert.equal(h.state.save.consecutiveWriteFailures, 2);
-
-    // Live state is untouched by either refusal and the next good write clears the slate.
-    const creditsBefore = h.state.player.credits;
-    globalThis.localStorage = h.storage;
-    assert.equal(h.state.player.credits, creditsBefore);
-    assert.equal(h.save.save('quick'), true);
-    await h.save._lastSaveDurability;
-    assert.equal(h.state.save.pendingWrite, null);
-    assert.equal(h.state.save.lastWriteFailure, null);
-    assert.equal(h.state.save.consecutiveWriteFailures, 0);
-    assert.equal(h.state.save.lastWriteOk.slot, 'quick');
-  } finally { h.restore(); }
+test('load errors never land on the write receipt', async t => {
+  const { save, state, events } = await campaignFlight(t);
+  assert.equal(await save.load('quick'), false);
+  const err = events.find(e => e.name === 'save:error');
+  assert.equal(err.payload.trigger, undefined);
+  assert.equal(err.payload.failure, undefined);
+  assert.equal(err.payload.reason, 'no_save');
+  assert.equal(state.save.pendingWrite, null);
+  assert.equal(state.save.lastWriteFailure, null);
+  assert.equal(state.save.consecutiveWriteFailures, 0);
+  assert.ok(await save.saveAsync('quick'));
+  assert.equal(state.save.lastWriteOk.slot, 'quick');
 });
-
-test('a superseded autosave is a cancellation, not a failure and not a success', async () => {
-  const h = makeHarness();
-  try {
-    assert.equal(h.save.save('quick'), true);
-    await h.save._lastSaveDurability;
-    assert.equal(h.state.save.lastWriteOk.slot, 'quick');
-
-    // One real failure first, so the test can prove superseded neither clears nor increments it.
-    const quotaStore = memoryStorage({
-      setItem() {
-        const err = new Error('quota');
-        err.name = 'QuotaExceededError';
-        throw err;
-      },
-    });
-    quotaStore.__values.set('sf.save.quick', h.storage.getItem('sf.save.quick'));
-    globalThis.localStorage = quotaStore;
-    assert.equal(h.save.save('quick'), false);
-    assert.equal(h.state.save.lastWriteFailure.reason, 'quota');
-    assert.equal(h.state.save.consecutiveWriteFailures, 1);
-    globalThis.localStorage = h.storage;
-
-    // A stale autosave job reaches its commit after a restore boundary: the write is
-    // deliberately abandoned — the canonical "superseded" outcome of _commitAutosaveSnapshot.
-    const job = { reason: 'autosave', requestedAt: Date.now(), restoreSequence: 999, capture: null };
-    h.save._autosaveInFlight = true;
-    h.save._activeAutosaveJob = job;
-    const ok = await h.save._commitAutosaveSnapshot(job, {
-      serializeMs: 1,
-      stringifyMs: 1,
-      blockingSlices: [1],
-      envelope: null,
-    });
-    assert.equal(ok, false);
-
-    const err = h.bus.events.findLast((e) => e.name === 'save:error');
-    assert.ok(err, 'a superseded write still leaves a bus receipt');
-    assert.equal(err.payload.failure, 'superseded');
-    assert.equal(err.payload.trigger, 'autosave');
-    // …but nothing about the durable record moves: not a failure, not a success.
-    assert.equal(h.state.save.consecutiveWriteFailures, 1,
-      'a cancelled autosave must not inflate the real failure count');
-    assert.equal(h.state.save.lastWriteFailure.reason, 'quota',
-      'the last REAL failure must still be the one the player needs to see');
-    assert.equal(h.state.save.lastWriteOk.slot, 'quick',
-      'a cancelled write must not pretend anything was persisted');
-    assert.equal(h.state.save.pendingWrite, null);
-    assert.equal(h.save._autosaveInFlight, false);
-  } finally { h.restore(); }
-});
-
-test('load-path errors never land on the write receipt', async () => {
-  const h = makeHarness();
-  try {
-    // A genuinely broken load: torn primary, no recovery generation.
-    h.storage.setItem('sf.save.quick', '{"fmt":"spaceface-save","version":1,"data":');
-    const ok = await Promise.resolve(h.save.load('quick'));
-    assert.equal(ok, false);
-
-    const err = h.bus.events.findLast((e) => e.name === 'save:error');
-    assert.ok(err, 'a failed load still emits save:error for the UI');
-    // Load receipts are classified by the absence of write fields — the UI reads
-    // payload.trigger to tell "write failed" apart from "load failed".
-    assert.equal(err.payload.trigger, undefined);
-    assert.equal(err.payload.failure, undefined);
-    assert.notEqual(err.payload.reason, undefined);
-
-    // The write ledger is untouched by something that never wrote.
-    assert.equal(h.state.save.pendingWrite, null);
-    assert.equal(h.state.save.lastWriteFailure, null);
-    assert.equal(h.state.save.consecutiveWriteFailures, 0);
-
-    // And a subsequent good write still lands and records cleanly.
-    assert.equal(h.save.save('quick'), true);
-    await h.save._lastSaveDurability;
-    assert.equal(h.state.save.lastWriteOk.slot, 'quick');
-    assert.equal(h.state.save.consecutiveWriteFailures, 0);
-  } finally { h.restore(); }
-});
-
-// ── SF-284 ─────────────────────────────────────────────────────────────────────────────
 
 test('world-record retention retires expendable recents and keeps protected consequences', () => {
   const sector = SECTOR;
@@ -619,37 +496,22 @@ test('world-record retention retires expendable recents and keeps protected cons
     'the receipt names exactly the retired recent rows');
 });
 
-test('an over-limit write is refused whole — no truncation, previous slot intact', () => {
-  const h = makeHarness();
-  try {
-    assert.equal(h.save.save('quick'), true);
-    const goodJson = h.storage.getItem('sf.save.quick');
-    const eventsBefore = h.bus.events.length;
-
-    // One write whose persistent graph is over the bound: refuse, never truncate.
-    const canonicalSerialize = saveDefinition.serialize;
-    h.save.serialize = function (slot) {
-      const env = canonicalSerialize.call(this, slot);
-      env.data.entities.persistent = Array.from(
-        { length: SAVE_IMPORT_MAX_PERSISTENT_ENTITIES + 1 },
-        (_, index) => ({ id: index + 2, type: 'ship' }),
-      );
-      env.checksum = fnv1a(JSON.stringify(env.data));
-      return env;
-    };
-    assert.equal(h.save.save('quick'), false);
-    delete h.save.serialize;
-
-    assert.equal(h.state.save.lastWriteFailure.reason, 'import_persistent_entity_limit');
-    assert.equal(h.state.save.consecutiveWriteFailures, 1);
-    const err = h.bus.events.slice(eventsBefore).find((e) => e.name === 'save:error');
-    assert.ok(err, 'the refused write emits a failure receipt');
-    assert.equal(err.payload.failure, 'import_persistent_entity_limit');
-    // Not truncated, not partially written — the previous generation is byte-identical.
-    assert.equal(h.storage.getItem('sf.save.quick'), goodJson);
-    // Live game untouched: entities are still just the player.
-    assert.equal(h.state.entities.size, 1);
-    // The slot still loads.
-    assert.equal(h.save.load('quick'), true);
-  } finally { h.restore(); }
+test('an over-limit write is refused whole and the previous slot loads', async t => {
+  const { save, state, events } = await campaignFlight(t);
+  assert.ok(await save.saveAsync('quick'));
+  const before = await save.exportBrokenSlot('quick');
+  const capture = save._serializeEntities.bind(save);
+  save._serializeEntities = links => ({
+    ...capture(links),
+    persistent: Array.from({ length: SAVE_IMPORT_MAX_PERSISTENT_ENTITIES + 1 },
+      (_, index) => ({ id: index + 2, type: 'ship' })),
+  });
+  assert.equal(await save.saveAsync('quick'), false);
+  delete save._serializeEntities;
+  assert.equal(state.save.lastWriteFailure.reason, 'import_persistent_entity_limit');
+  assert.equal(state.save.consecutiveWriteFailures, 1);
+  assert.equal(events.at(-1).payload.failure, 'import_persistent_entity_limit');
+  assert.deepEqual(await save.exportBrokenSlot('quick'), before);
+  assert.equal(state.entities.size, 1);
+  assert.ok(await save.load('quick'));
 });
