@@ -281,7 +281,7 @@ test('finite Tethys: existing world-record cap fails closed for an uncaptured or
     const entity=f.sim.spawn({type:'ship',homeSectorId:SECTOR,pos:{x:200+i*30,z:0},data:{worldRecordId:`cap-original-${i}`,durable:true,trafficRole:'hauler'}});
     assert.ok(worldOwner.upsertWorldRecord(entity));
   }
-  worldOwner._captureSectorDurableRecords(SECTOR);
+  worldOwner._commitSectorDurableRecords(SECTOR);
   assert.equal(f.state.world.records.byId[f.rec.worldRecordId],undefined);
   assert.ok(!f.entity.data.worldRecordId,'cap refuses and clears uncaptured identity');
   assert.equal(f.emit(),0);assert.equal(f.entity.data.cargoManifest.totalQty,6);

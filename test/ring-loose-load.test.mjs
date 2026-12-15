@@ -108,8 +108,9 @@ test('fixture: moved and destroyed tub retain finite world-record custody', () =
   const recordId = body.data.worldRecordId;
   body.pos.x += 210; body.pos.z += 80;
   const moved = { x: body.pos.x, z: body.pos.z };
-  world._captureSectorDurableRecords(SECTOR, { reason: 'loose-tub-fixture' });
-  const records = JSON.parse(JSON.stringify(sim.state.world.records));
+  const before = structuredClone(sim.state.world.records);
+  const { records } = world.serialize();
+  assert.deepEqual(sim.state.world.records, before);
   assert.equal(records.byId[recordId].pos.x, moved.x);
   const restored = setup();
   try {

@@ -318,18 +318,24 @@ export function hasResourceBodyHeat(condition) {
   return condition?.heat > 0 || condition?.reacted === true;
 }
 
+// Heat can be the only change to a recipe rock. Observe both live and dormant
+// slots in the same order for save and eviction, without binding a mining ID.
+export function* projectHeatedDeposits(state, bag, sectorId) {
+  for (const bodies of [state.entityList, state.world?.asteroidField?.rocks]) {
+    for (const body of bodies || []) {
+      if (body?.type !== 'asteroid' || !hasResourceBodyHeat(body.data?.materialCondition)) continue;
+      const home = body.homeSectorId || body.data.homeSectorId || body.data.sectorId || state.world?.currentSectorId;
+      if (sectorId && sectorId !== home) continue;
+      const captured = captureFieldResourceBody(state, body, bag);
+      if (captured) yield captured;
+    }
+  }
+}
+
 export function serializeResourceBodyBag(bag, opts = {}, state = null) {
   const normalized = normalizeResourceBodyBag(bag, opts);
-  // Heat can be the only change to a recipe rock. Observe it in the save copy,
-  // without commissioning a live mining record or linking the entity to one.
   if (state) {
-    for (const bodies of [state.entityList, state.world?.asteroidField?.rocks]) {
-      for (const body of bodies || []) {
-        if (body?.type !== 'asteroid' || !hasResourceBodyHeat(body.data?.materialCondition)) continue;
-        const captured = captureFieldResourceBody(state, body, normalized);
-        if (captured) upsertResourceBody(normalized, captured, opts);
-      }
-    }
+    for (const record of projectHeatedDeposits(state, normalized)) upsertResourceBody(normalized, record, opts);
   }
   const byId = {};
   for (const id of Object.keys(normalized.byId).sort()) byId[id] = normalized.byId[id];

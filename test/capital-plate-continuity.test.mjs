@@ -108,7 +108,7 @@ test('sector retirement retains exact plate recipe, remaining salvage, pose and 
     plate.data.salvagePool.cmdty_scrap_metal = 1;
     plate.data.salvageTimeLeft = 2.5; plate.data._carry = 0.75; plate.rot = 0.9; plate.angVel = -0.4;
     const expected = body(plate);
-    h.world._captureSectorDurableRecords(SECTOR);
+    h.world._commitSectorDurableRecords(SECTOR);
     const id = plate.data.worldRecordId;
     assert.ok(id);
     h.world._despawnEntitiesForSector(SECTOR); h.sim.bus.flush();
@@ -127,7 +127,7 @@ test('lost and fully consumed plates never refill or rematerialize after Continu
   const h = boot();
   try {
     const [lost, consumed] = tearAll(h);
-    h.world._captureSectorDurableRecords(SECTOR);
+    h.world._commitSectorDurableRecords(SECTOR);
     const ids = [lost, consumed].map(e => e.data.worldRecordId);
     h.sim.helpers.removeEntity(lost.id, { immediate: true });
     const replacement = h.sim.spawn({ type: 'wreck', data: {}, mass: 3 });
@@ -198,7 +198,7 @@ test('Swarm keeps transient arena plates and Last Argument retains its own plate
 test('production New Game boot clears plates, world recipes and prior fight receipts', async () => {
   const h = boot();
   try {
-    tearAll(h); h.world._captureSectorDurableRecords(SECTOR);
+    tearAll(h); h.world._commitSectorDurableRecords(SECTOR);
     await runNewGameSimBoot({ state: h.state, helpers: h.sim.helpers, bus: h.sim.bus,
       registry: h.sim.registry, opts: { seed: 940 } });
     assert.equal(slabs(h).length, 0);

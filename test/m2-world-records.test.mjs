@@ -132,7 +132,7 @@ test('world capture excludes every PQ-017 runtime entity while asteroidSites kee
   assert.ok(live.length >= 7);
   assert.ok(live.every((entity) => entity.data.persistenceOwner === 'asteroidSites'));
 
-  world._captureSectorDurableRecords(HELIOS, { reason: 'pq017-owner-proof' });
+  world._commitSectorDurableRecords(HELIOS, { reason: 'pq017-owner-proof' });
   assert.equal(Object.keys(state.world.records.byId).some((id) => id.startsWith('world_site_helios_relay')), false);
   const serialized = sites.serialize();
   // Every authored World Site serializes exactly once, in manifest order, with no duplicates and
@@ -193,6 +193,41 @@ test('serializeRecordsBag never emits frameOrigin / residentSectors / sectorCont
 });
 
 // ── demote / promote identity ───────────────────────────────────────────────────────────────
+
+test('a save observes both resident tiers and eviction commits the same reduced wreck once', () => {
+  const { state, world, helpers } = bootWorld(110);
+  world.enterSector(HELIOS);
+  world._setSectorTier(CERES, RESIDENCY_TIER.REDUCED);
+  assert.equal(state.world.residentSectors[HELIOS].tier, RESIDENCY_TIER.FULL);
+  assert.equal(state.world.residentSectors[CERES].tier, RESIDENCY_TIER.REDUCED);
+  const spawn = sectorId => {
+    const wreck = helpers.spawnEntity({
+      type: 'wreck', pos: world._toGlobal({ x: 107, z: 81 }, sectorId),
+      radius: 7, mass: 12, hull: 39, hullMax: 70, data: { wreckClass: 'hauler' },
+    });
+    world._stampHomeSector(wreck, sectorId);
+    return wreck;
+  };
+  const full = spawn(HELIOS), reduced = spawn(CERES);
+  const before = structuredClone(state.world.records);
+  const snapshot = world.serialize().records;
+  const ids = Object.keys(snapshot.byId);
+  assert.deepEqual(ids, [...ids].sort());
+  assert.deepEqual(state.world.records, before);
+  for (const wreck of [full, reduced]) {
+    assert.equal(wreck.data.worldRecordId, undefined);
+    const rows = recordsForSector(snapshot, wreck.homeSectorId).filter(row =>
+      row.kind === RECORD_KIND.WRECK && row.pos.x === wreck.pos.x && row.pos.z === wreck.pos.z);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].hull, 39);
+  }
+  world._setSectorTier(CERES, RESIDENCY_TIER.RECORD_ONLY);
+  assert.equal(full.data.worldRecordId, undefined);
+  assert.equal(state.entities.has(reduced.id), false);
+  const committed = serializeRecordsBag(state.world.records).byId[reduced.data.worldRecordId];
+  assert.equal(committed.durableReason, 'evict');
+  assert.deepEqual({ ...committed, durableReason: 'serialize' }, snapshot.byId[reduced.data.worldRecordId]);
+});
 
 test('demote to RECORD_ONLY captures durable NPCs; promote restores same record ids without reroll', () => {
   const { state, world, helpers } = bootWorld(101);
@@ -931,12 +966,15 @@ test('missionTag is recognized as durable mission identity for capture', () => {
   });
   ent.homeSectorId = HELIOS;
   // No worldRecordId yet — capture on demote must still classify as mission_target.
-  world._captureSectorDurableRecords(HELIOS, { reason: 'test_mission_tag' });
+  const projected = world.serialize().records;
+  assert.equal(ent.data.worldRecordId, undefined);
+  world._demoteSectorToRecordOnly(HELIOS);
   const bag = ensureWorldRecords(state.world);
   const ids = Object.keys(bag.byId).filter((id) => bag.byId[id].missionId === 'm_capture_805');
   assert.equal(ids.length, 1);
   assert.equal(bag.byId[ids[0]].kind, RECORD_KIND.MISSION_TARGET);
   assert.equal(ent.data.worldRecordId, ids[0]);
+  assert.deepEqual(projected.byId[ids[0]], { ...serializeRecordsBag(bag).byId[ids[0]], durableReason: 'serialize' });
 });
 
 test('real entity:killed path mints an ambient-classifiable tombstone', () => {

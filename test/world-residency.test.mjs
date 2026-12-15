@@ -129,7 +129,7 @@ test('Helios to Tethys retires the outgoing FULL sector once before promotion', 
   drainArrivals(world);
   const anchors = structuralIdsForSector(state, HELIOS);
   assert.equal(state.world.residentSectors[TETHYS].tier, RESIDENCY_TIER.REDUCED);
-  const capture = t.mock.method(world, '_captureSectorDurableRecords');
+  const capture = t.mock.method(world, '_commitSectorDurableRecords');
   const helios = sectorGlobalOrigin(HELIOS);
   const tethys = sectorGlobalOrigin(TETHYS);
   player.pos.x = helios.x + (tethys.x - helios.x) * 0.95;

@@ -813,7 +813,7 @@ test('the durable record carries the body, never the door — readiness follows 
     const moved = { x: body.pos.x + 500, z: body.pos.z - 120 };
     body.pos.x = moved.x;
     body.pos.z = moved.z;
-    boot.world._captureSectorDurableRecords(spec.sectorId, { reason: 'revisit-slice-test' });
+    boot.world._commitSectorDurableRecords(spec.sectorId, { reason: 'revisit-slice-test' });
     const bag = boot.state.world.records;
     assert.ok(bag.byId[recordId], `${door.id}: the durable record is captured`);
     assert.equal(bag.byId[recordId].pos.x, moved.x, `${door.id}: the moved pose is the record`);

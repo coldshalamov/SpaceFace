@@ -295,7 +295,7 @@ test('recipe provenance survives spawn, capture, world save, and Continue restor
   assert.equal(live.data.recordSource, 'sector_embodiment');
   assert.equal(live.data.recipeKey, 'convoy_itinerary:2');
 
-  first.world._captureSectorDurableRecords(RECORD_SECTOR, { reason: 'test_capture' });
+  first.world._commitSectorDurableRecords(RECORD_SECTOR, { reason: 'test_capture' });
   const captured = first.state.world.records.byId[intent.proposedRecordId];
   assert.equal(captured.recordSource, 'sector_embodiment');
   assert.equal(captured.recipeKey, 'convoy_itinerary:2');

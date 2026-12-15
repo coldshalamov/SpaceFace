@@ -51,6 +51,10 @@ Sectors are charted or fogged. Jumping to a sector or scanning it files a chart 
 
 At capture, the encounter director projects the Nest visit and the Runaway Kiln's current motion into the save. A pending Nest kill stays pending until gameplay settles it. Shipjack refreshes assigned wing hulls only in the detached player record, including after a sliced inventory copy. World overlays current Bolus poses on the saved ecology flags. These reads leave the live encounter ledger, tow and rewards alone.
 
+The world projects the current sector first, followed by its other FULL and REDUCED residents. `projectSectorRecords` keeps actor order for convoy admission and uses stable record IDs for wrecks, salvor workpieces and carriers. `serializeRecordsBag` sorts the output by ID. A new carrier ID or an over-cap convoy refusal affects only the save's entity, job, navigation and combat copies. Live identity stamps, index changes, job release and despawn belong to residency strip and eviction.
+
+`projectHeatedDeposits` reads both physical rocks and dormant field slots. Saving writes heat into the detached resource ledger. Eviction commits it before the field disappears. A strip leaves the field in place.
+
 `world.serialize()` writes `discovery`, `records` (`serializeRecordsBag`), `resourceBodies`, `farActors`, `embodiment` and `alienEcology`, among others. New game seeds discovery from authored `charted` flags (`_seedChartedDiscovery`). `world` sets `saveSnapshotOwned`. Zone, anchor, origin and composition tables are code, not save data.
 
 ## 3. Rules and numbers in force

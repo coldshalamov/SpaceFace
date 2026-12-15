@@ -1,15 +1,17 @@
 import { forEachFieldRock } from '../src/world/livingWorldViews.js';
 import * as worldRecords from '../src/world/worldRecords.js';
-import { isLanternWardHardwareEntity } from '../src/data/lanternWardHardware.js';
+import { createSimulation } from '../src/core/sim.js';
+import { world as worldSystem } from '../src/systems/world.js';
+import { missionSpawningOps as spawning } from '../src/systems/missionSpawningOps.js';
+import { missionObjectiveOps as objective } from '../src/systems/missionObjectiveOps.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { starterWorkSite, authoredStarterSite, starterBuoySpec, starterMiningFocus, starterMiningReceiptMatches, starterBuoyRecordMarker, starterBuoyFromRecord, isStarterBuoyRecord, STARTER_WORKDAY_VERSION, registerStarterBuoyTow } from '../src/missions/starterWorkday.js';
+import { starterWorkSite, authoredStarterSite, starterBuoySpec, starterMiningFocus, starterMiningReceiptMatches, starterBuoyFromRecord, isStarterBuoyRecord, STARTER_WORKDAY_VERSION, registerStarterBuoyTow } from '../src/missions/starterWorkday.js';
 import { activeOwnedShip, nextStarterStep } from '../src/data/starterJobs.js';
 import * as cinderRoute from '../src/missions/cinderRoute.js';
 import * as weighingWorksite from '../src/missions/weighingWorksite.js';
 import * as tenderHaul from '../src/missions/tenderHaul.js';
-import { isNinthMouthBody } from '../src/world/ceresNinthMouthBodies.js';
 import { isSpineBreakOperation } from '../src/missions/spineBreakWorksite.js';
 import { loseMawBody } from '../src/missions/mawWorksite.js';
 import { registerMassScaleTow } from '../src/systems/cargoCustody.js';
@@ -186,31 +188,22 @@ test('actual durable capture/normalize/restore preserves moved damaged buoy and 
    const e={...starterBuoySpec(m,global),alive:true,id:90,homeSectorId:m.destSectorId};
    Object.assign(e.data,{physicalRole:'slag_core',worldRecordId:`wr_buoy_${step}`,identityKey:`mission:${m.id}:0`,missionId:m.id});
    e.pos={x:321,z:-987};e.vel={x:-3,z:5};e.rot=1.2;e.angVel=0.5;e.hull=67;
-   const viewSource=src('src/world/livingWorldViews.js');
-   const captureViews=Function(viewSource.replace(/export /g,'')+';return {forEachLivingWorldActor,isLivingWorldActor,indexedTypeScan,registerEntityWorldRecordId};')();
-   const worldSource=src('src/systems/world.js');
-   const declaredViewBindings=worldSource.match(/import \{([^}]+)\} from '\.\.\/world\/livingWorldViews\.js';/)[1].split(',').map(x=>x.trim());
-   for (const name of ['forEachLivingWorldActor','isLivingWorldActor','indexedTypeScan','registerEntityWorldRecordId']) {
-     assert.ok(declaredViewBindings.includes(name),`world capture requires real import binding ${name}`);
-   }
-   assert.match(worldSource,/import \{ starterBuoyRecordMarker \} from '\.\.\/missions\/starterWorkday\.js';/);
-
-   const start=worldSource.indexOf('  _captureSectorDurableRecords(sectorId, opts = {}) {');
-   const method=worldSource.slice(start,worldSource.indexOf('\n  /**',start));
-   const captureDeps={...records,...captureViews,starterBuoyRecordMarker,isLanternWardHardwareEntity,isNinthMouthBody,captureBolusRib:()=>{},TETHYS_BLACK_MARKET_RUN:{sectorId:'elsewhere',runId:'other-run'}};
-   const capture=Function(...Object.keys(captureDeps),`return ({${method}})._captureSectorDurableRecords;`)(...Object.values(captureDeps));
    const ordinaryPayload={...e,id:91,data:{...e.data,starterWorkdayVersion:undefined,worldRecordId:'ordinary_payload'}};
-   const captureState={world:{currentSectorId:m.destSectorId},entityList:[e,ordinaryPayload],entities:new Map([[90,e],[91,ordinaryPayload]]),
-     entityIndex:{__spacefaceEntityIndexV1:true,ready:step!==2,payloads:[e,ordinaryPayload]}};
-   const captureCtx={state:captureState,_destroyEntitiesAtIndices:()=>{}};
-   const baselineMethod=readFileSync(new URL('./fixtures/world-capture-baseline.pinned.txt',import.meta.url),'utf8');
-   const baselineCapture=Function(...Object.keys(captureDeps),`return ({${baselineMethod}})._captureSectorDurableRecords;`)(...Object.values(captureDeps));
-   baselineCapture.call(captureCtx,m.destSectorId,{reason:'serialize'});
-   assert.equal(Object.keys(captureState.world.records.byId).length,0); // baseline omits payload
-   capture.call(captureCtx,m.destSectorId,{reason:'serialize'});
-   capture.call(captureCtx,m.destSectorId,{reason:'serialize'});
-   assert.equal(Object.keys(captureState.world.records.byId).length,1);
-   const rec=captureState.world.records.byId[e.data.worldRecordId];
+   const sim=createSimulation({seed:47,systems:[],updateOrder:[]});
+   const captureState=sim.state;
+   captureState.world.currentSectorId=m.destSectorId;
+   sim.spawn(e);
+   sim.spawn(ordinaryPayload);
+   const world=Object.create(worldSystem);
+   world.init(sim.registry.ctx);
+   captureState.entityIndex.ready=step!==2;
+   const before=structuredClone(captureState.world.records);
+   const {byId}=world.serialize().records;
+   assert.deepEqual(Object.keys(byId),[e.data.worldRecordId]);
+   assert.deepEqual(world.serialize().records.byId,byId);
+   assert.deepEqual(captureState.world.records,before);
+   const rec=byId[e.data.worldRecordId];
+   sim.dispose();
    assert.equal(rec.extra.starterWorkdayBuoy.step,step);
    const saved=records.normalizeRecord(JSON.parse(JSON.stringify(rec)));
    const restored=records.spawnSpecFromRecord(saved);
@@ -219,25 +212,19 @@ test('actual durable capture/normalize/restore preserves moved damaged buoy and 
    assert.equal(restored.data.identityKey,e.data.identityKey);assert.equal(restored.data.physicalRole,'slag_core');
    assert.deepEqual(restored.pos,e.pos);assert.deepEqual(restored.vel,e.vel);assert.equal(restored.hull,67);
    assert.equal(restored.rot,1.2);assert.equal(restored.angVel,0.5);assert.equal(restored.physicsBody.mass,[18,19,20][step-1]);
-   const fn=(name)=>Function(`return (${src('src/systems/missionShared.js').match(new RegExp(`export function ${name}\\([^]*?\\n}`))[0].replace('export ', '')});`)();
-   const views=Function(src('src/world/livingWorldViews.js').replace(/export /g,'')+';return {forEachJobInteractable,forEachLivingWorldActor};')();
-   const missionDeps={...views,authoredStarterSite,starterBuoySpec,missionIdentityOf:records.missionIdentityOf,
-     missionTargetSlotOf:fn('missionTargetSlotOf'),lowestVacantSlot:fn('lowestVacantSlot'),physicalRoleOf:fn('physicalRoleOf'),
-     PHYSICAL_ROLE:{SLAG_CORE:'slag_core'},PHYSICAL_TYPE_SET:new Set(['tow_recovery']),isCampaign47aB2Rescue:()=>false,
-     stableEntityId:String,syncEntitySectorMembership:()=>{}};
-   const spawning=loadOps('src/systems/missionSpawningOps.js','missionSpawningOps',missionDeps);
-   const objective=loadOps('src/systems/missionObjectiveOps.js','missionObjectiveOps',missionDeps);
-   Object.assign(restored,{id:191,alive:true});
-   const state={world:{currentSectorId:m.destSectorId},entities:new Map([[191,restored]]),
-     entityIndex:{__spacefaceEntityIndexV1:true,ready:true,payloads:[restored]}};
+   const reloaded=createSimulation({seed:47,systems:[],updateOrder:[]});
+   const state=reloaded.state;
+   state.world.currentSectorId=m.destSectorId;
+   const carrier=reloaded.spawn(restored);
    const ctx={state,_stampMissionTargetIdentity:spawning._stampMissionTargetIdentity,_countPhysicalRoles:objective._countPhysicalRoles,
      helpers:{spawnEntity:()=>{throw Error('duplicate spawn after durable restore');}},
      bus:{emit:()=>{throw Error('unexpected reward/event replay');}}};
    assert.equal(spawning._adoptLiveMissionTargets.call(ctx,m),1);
    assert.equal(spawning._adoptLiveMissionTargets.call(ctx,m),0);
    objective._spawnPhysicalTargetsFor.call(ctx,m,()=>()=>0.2,999,999);
-   assert.deepEqual(m.targetEntityIds,[191]);assert.equal(state.entities.get(191),restored);
-   const again=records.captureEntityRecord({...restored,alive:true},{sectorId:m.destSectorId});
+   assert.deepEqual(m.targetEntityIds,[carrier.id]);assert.equal(state.entities.get(carrier.id),carrier);
+   const again=records.captureEntityRecord(carrier,{sectorId:m.destSectorId});
+   reloaded.dispose();
    assert.deepEqual(again.extra.starterWorkdayBuoy,saved.extra.starterWorkdayBuoy);
    for(const patch of [{step:4},{step:1.2},{version:2},{jobId:'starter_wasp'},{role:'tower'}]){
      const bad=structuredClone(saved);Object.assign(bad.extra.starterWorkdayBuoy,patch);

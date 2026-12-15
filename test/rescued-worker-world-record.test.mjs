@@ -58,7 +58,7 @@ test('world capture and rematerialization preserve the replacement body, never s
  const t=boot();try{
   t.rescue();t.due();assert.equal(t.rec().outcome,'returned');const first=t.hulls()[0],id=t.rec().worldRecordId;
   const w=t.sim.registry.get('world');
-  w._captureSectorDurableRecords(SECTOR,{reason:'test_return_body'});
+  w._commitSectorDurableRecords(SECTOR,{reason:'test_return_body'});
   assert.equal(t.state.world.records.byId[id].ai.rescuedWorkerPerson,t.rec().personKey);
   w._despawnEntityIds(new Set([first.id]));assert.equal(t.hulls().length,0);
   t.host._clearRuntime();t.due();assert.equal(t.hulls().length,0,'absent resident belongs to world, not a new spawn');
@@ -86,7 +86,7 @@ test('an existing terminal return body never receives another identity or body',
 test('death immediately after world rematerialization cannot create a recursive rescued person',()=>{
  const t=boot();try{
   t.rescue();t.due();const w=t.sim.registry.get('world'),id=t.rec().worldRecordId,person=t.rec().personKey;
-  w._captureSectorDurableRecords(SECTOR,{reason:'test_return_body'});w._despawnEntityIds(new Set([t.hulls()[0].id]));
+  w._commitSectorDurableRecords(SECTOR,{reason:'test_return_body'});w._despawnEntityIds(new Set([t.hulls()[0].id]));
   t.host._clearRuntime();w._rematerializeSectorRecords(SECTOR,{},'FULL');const body=t.hulls()[0];
   assert.equal(body.data.ai.rescuedWorkerPerson,person);
   t.bus.emit('entity:killed',{id:body.id});body.alive=false;t.state.entities.delete(body.id);
@@ -115,7 +115,7 @@ test('a foreign durable record at the return identity blocks migration without m
  const t=boot();try{
   t.rescue();const id=`${t.rec().personKey}:return`;
   const body=t.sim.spawn({type:'ship',team:2,pos:{...t.route[0].pos},hull:100,homeSectorId:SECTOR,data:{worldRecordId:id,sectorId:SECTOR,defId:'ship_wasp'}});
-  const w=t.sim.registry.get('world');w._captureSectorDurableRecords(SECTOR,{reason:'foreign_fixture'});w._despawnEntityIds(new Set([body.id]));
+  const w=t.sim.registry.get('world');w._commitSectorDurableRecords(SECTOR,{reason:'foreign_fixture'});w._despawnEntityIds(new Set([body.id]));
   const before=JSON.stringify(t.state.world.records.byId[id]);t.due();assert.equal(t.rec().worldRecordId,t.recordId);assert.equal(t.rec().outcome,'rescued');assert.equal(JSON.stringify(t.state.world.records.byId[id]),before);
  }finally{t.close();}
 });

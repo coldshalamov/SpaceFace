@@ -6,17 +6,58 @@ import { addEnvironmentHeat } from '../src/systems/environmentMaterials.js';
 import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
 import { promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { findResourceBodyForEntity } from '../src/world/resourceBodyRecords.js';
+import { MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR, RECORD_KIND, recordsForSector, serializeRecordsBag } from '../src/world/worldRecords.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { NEST_VISIT, nestPosition } from '../src/data/nestVisit.js';
 import { BOLUS_SECTOR_ID, BOLUS_RIB_STATE } from '../src/data/theBolus.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { admitVessel } from '../src/shipjack/model.js';
 
-test('saving mid-flight records hot rocks without changing any live entity or field row', async t => {
+function fillConvoyLedger(world, sectorId) {
+  const { helpers } = world;
+  // Job assignment pins a record immediately. Only new ambient hulls
+  // compete for the remaining slots. Existing workers must keep their jobs.
+  let last;
+  for (let i = 0; i <= MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR; i++) {
+    const hull = helpers.spawnEntity({
+      type: 'ship', pos: { x: 1200 + i * 40, z: 300 }, radius: 6, mass: 20, hull: 60, hullMax: 60,
+      data: { trafficRole: 'hauler' },
+    });
+    world._stampHomeSector(hull, sectorId);
+    const recordId = world._assignDurableRecordId(hull, sectorId, RECORD_KIND.CONVOY, 'traffic:hauler');
+    last = { hull, recordId };
+  }
+  return last;
+}
+
+function residentState(state) {
+  const index = state.entityIndex;
+  return structuredClone({
+    residents: state.world.residentSectors, records: state.world.records, resources: state.world.resourceBodies,
+    jobs: state.npcJobs, rng: state.rng.getState(), tow: state.player.tether, lines: state.combat.attachments.byId,
+    ids: [...state.entities.keys()], version: index.version, lanes: index.laneVersions,
+    holders: Array.from(index.byWorldRecordId, ([id, entity]) => [id, entity.id]),
+    counts: index.byWorldRecordIdCount,
+  });
+}
+
+test('saving under tow projects hot rocks, an unstamped wreck and a refused convoy until eviction', async t => {
   const host = await bootSimHost({ seed: 73311 });
   t.after(() => host.dispose());
   await host.enterFlight({ steps: 3 });
   const { state, registry } = host;
+  const world = registry.get('world');
+  const sectorId = state.world.currentSectorId;
+  const tub = state.entityList.find(e => e.data?.oneOffId === 'oneoff_cracker_loose_ore_tub');
+  world.relocatePlayerInSector({ x: tub.pos.x - 45, z: tub.pos.z, heading: 0 });
+  registry.get('physics').update(1 / 60, state);
+  const { kernel } = registry.get('combat');
+  const line = kernel.attachments.create({ defId: 'tether_standard', ownerId: state.playerId, targetId: tub.id });
+  assert.ok(line.ok, line.reason);
+  registry.get('tetherGameplay').update(1 / 60, state);
+  assert.equal(state.player.tether.targetId, tub.id);
+  const refused = fillConvoyLedger(world, sectorId);
+  assert.equal(state.entityIndex.byWorldRecordId.get(refused.recordId), refused.hull);
   const field = state.world.asteroidField;
   const isStarter = e => e.data?.authoredBoulderId === 'ladder_f_helios_starter_4_4';
   const rock = state.entityList.find(isStarter) || promoteAsteroidFieldRock(
@@ -32,26 +73,30 @@ test('saving mid-flight records hot rocks without changing any live entity or fi
     pos: { x: tender.pos.x, z: tender.pos.z }, targetEntityId: tender.id,
     stable: captureEntitySelection(tender), label: tender.data.name,
   });
-  const { kernel } = registry.get('combat');
   const runtime = ensureCombatant(state, tender, kernel.catalog);
   const burn = kernel.statuses.schedule(tender, runtime,
     { id: 'status_burning', stacks: 1, durationTicks: 240 }, { attackerId: state.playerId });
   assert.ok(burn.ok, burn.reason);
   const before = structuredClone(state.entityList);
   const rows = structuredClone(field.rocks);
-  const records = structuredClone(state.world.resourceBodies);
-  const actors = structuredClone(state.world.records);
+  const residents = residentState(state);
   const link = rock.data.resourceBodyId;
   const slot = dormant.data.asteroidSlotId;
 
   const envelope = registry.get('save').serialize('quick');
+  assert.equal(JSON.stringify(world.serialize().records), JSON.stringify(envelope.data.world.records));
+  assert.deepEqual(residentState(state), residents);
+  assert.ok(!envelope.data.world.records.byId[refused.recordId]);
+  assert.ok(Object.keys(envelope.data.npcJobs.byId).length > 0);
+  assert.equal(recordsForSector(envelope.data.world.records, sectorId)
+    .filter(r => r.kind === RECORD_KIND.CONVOY && r.alive).length, MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR);
+  assert.ok(!envelope.data.entities.persistent.some(e => e.id === refused.hull.id));
+  assert.equal(refused.hull.data.worldRecordId, refused.recordId);
   assert.equal(state.entityList.length, before.length);
   for (const [i, entity] of state.entityList.entries()) {
     assert.deepEqual(structuredClone(entity), before[i], `changed ${entity.type} #${entity.id}`);
   }
   assert.deepEqual(structuredClone(field.rocks), rows);
-  assert.deepEqual(state.world.resourceBodies, records);
-  assert.deepEqual(structuredClone(state.world.records), actors);
   const wreck = envelope.data.entities.persistent.find(e => e.data?.uniqueWreckId === 'wreck_choir_tender');
   assert.ok(envelope.data.world.records.byId[wreck.data.worldRecordId]);
   assert.equal(wreck.stableEntityKey, `world:${wreck.data.worldRecordId}`);
@@ -62,6 +107,19 @@ test('saving mid-flight records hot rocks without changing any live entity or fi
   const saved = envelope.data.world.resourceBodies;
   assert.equal(findResourceBodyForEntity(saved, rock).materialCondition.heat, 15);
   assert.equal(findResourceBodyForEntity(saved, dormant).materialCondition.heat, 7);
+  world._demoteSectorToRecordOnly(sectorId);
+  assert.equal(state.world.records.byId[refused.recordId], undefined);
+  assert.equal(state.entityIndex.byWorldRecordId.has(refused.recordId), false);
+  assert.equal(tender.data.worldRecordId, wreck.data.worldRecordId);
+  const committed = recordsForSector(serializeRecordsBag(state.world.records), sectorId);
+  const projected = recordsForSector(envelope.data.world.records, sectorId);
+  // First observations retain the operation that created them on disk.
+  assert.deepEqual(committed.map(row => row.durableReason === 'evict' && !residents.records.byId[row.recordId]
+    ? { ...row, durableReason: 'serialize' } : row), projected);
+  for (const body of [rock, dormant]) {
+    const record = findResourceBodyForEntity(saved, body);
+    assert.deepEqual(state.world.resourceBodies.byId[record.recordId], record);
+  }
   assert.equal((await host.reload(envelope)).ok, true);
   const restored = state.entityList.find(isStarter);
   assert.equal(restored.data.resourceBodyId, link);

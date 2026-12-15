@@ -254,7 +254,7 @@ test('world rematerialization catches a record forward from simulation time zero
 
   state.tick = 972;
   state.simTime = 16.2;
-  world._captureSectorDurableRecords('sector_helios_prime');
+  world._commitSectorDurableRecords('sector_helios_prime');
   assert.equal(state.world.records.byId[recordId].createdTick, 123,
     'a later residency capture must not restart the record age at the Continue tick');
 });

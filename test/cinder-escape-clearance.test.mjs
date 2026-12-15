@@ -141,7 +141,7 @@ test('partial Cinder escape offloads and returns as ordinary NPC while remaining
   };
   const escaped = targets[0];
   const recordId = escaped.data.worldRecordId;
-  world._captureSectorDurableRecords(m.destSectorId, { reason: 'test_before_escape' });
+  world._commitSectorDurableRecords(m.destSectorId, { reason: 'test_before_escape' });
   assert.equal(ensureWorldRecords(state.world).byId[recordId].kind, RECORD_KIND.MISSION_TARGET);
 
   missionSpawningOps._resolveEscapedCinderTargets.call(owner, m, state);
@@ -151,7 +151,7 @@ test('partial Cinder escape offloads and returns as ordinary NPC while remaining
 
   // This is the production offload capture boundary. A live escapee remains an ordinary actor,
   // while the other two mission slots retain their exact mission-owned durable rows.
-  world._captureSectorDurableRecords(m.destSectorId, { reason: 'test_offload_after_escape' });
+  world._commitSectorDurableRecords(m.destSectorId, { reason: 'test_offload_after_escape' });
   const bag = ensureWorldRecords(state.world);
   const escapedRecord = bag.byId[recordId];
   assert.ok(escapedRecord, 'the still-live escapee keeps a durable actor record');

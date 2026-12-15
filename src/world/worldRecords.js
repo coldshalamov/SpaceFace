@@ -1,5 +1,7 @@
 import { isDetachedCapitalPlate, isCapitalPlateRecord, captureCapitalPlateSource, capitalPlateSpecFromRecord } from '../combat/capitalPlatePersistence.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { forEachLivingWorldActor, indexedTypeScan } from './livingWorldViews.js';
+import { TETHYS_BLACK_MARKET_RUN } from '../data/frontierRumors.js';
 import { starterBuoyRecordMarker, starterBuoyFromRecord, isStarterBuoyRecord } from '../missions/starterWorkday.js';
 import { captureOrchardWorkDamage } from '../combat/orchardWorkDamage.js';
 import {claimsTallyAssessor} from './tallyThreeIdentity.js';
@@ -708,6 +710,81 @@ export function canonicalTrafficIntent(entity, opts = {}, previous = null) {
     parameters: { from, to },
     resultSeed,
   });
+}
+
+/**
+ * Observe residents in membership order, then actor-lane order within each sector.
+ * Upserts replace rows and may prune keys, so only the mutable containers need
+ * forking. Bindings describe what to do with carriers, never change them here.
+ */
+export function projectSectorRecords(state, sectorIds, reason) {
+  const source = state.world.records;
+  const records = { ...source, byId: { ...source?.byId } };
+  if (source?.retentionReceipts) records.retentionReceipts = source.retentionReceipts.slice();
+  if (source?.retentionReport) {
+    records.retentionReport = { ...source.retentionReport, sectors: { ...source.retentionReport.sectors } };
+  }
+  const bindings = [];
+  const residents = new Map();
+  for (const id of sectorIds) residents.set(id, []);
+  const collect = entity => {
+    const data = entity.data;
+    // The entrance parcel and its escorts belong exclusively to their rumor.
+    if (data?.tethysEntranceRunId === TETHYS_BLACK_MARKET_RUN.runId) return;
+    const home = entity.homeSectorId || data?.homeSectorId;
+    const sector = data?.sectorId;
+    if (!residents.has(home) && !residents.has(sector)) return;
+    if (!entityIsDurableCandidate(entity, state.playerId)) return;
+    residents.get(home)?.push(entity);
+    if (sector !== home) residents.get(sector)?.push(entity);
+  };
+  forEachLivingWorldActor(state, collect);
+  // Only finite work payloads pass entityHasDurableMarkers. They are outside
+  // the actor lanes and follow them in the original capture order.
+  for (const entity of indexedTypeScan(state, 'payloads')) {
+    if (entity?.type === 'payload') collect(entity);
+  }
+
+  const tick = state.tick | 0;
+  const seed = state.meta?.seed || 1;
+  const simTime = Number.isFinite(state.simTime) ? state.simTime : tick;
+  for (const [sectorId, entities] of residents) {
+    const epoch = state.world.residentSectors?.[sectorId]?.epoch;
+    let aliveConvoys;
+    for (const entity of entities) {
+      const data = entity.data;
+      const record = captureEntityRecord(entity, {
+        sectorId, seed, tick, simTime, epoch: Number.isFinite(epoch) ? epoch : 0,
+        createdTick: data?.recordCreatedTick || tick, durableReason: reason,
+        recordsBag: records, stationSource: state,
+      });
+      if (!record) continue;
+      const { recordId } = record;
+      // Refreshing an existing convoy never consumes another slot. Count the
+      // ledger only on the first new convoy, including earlier projected rows.
+      if (record.kind === RECORD_KIND.CONVOY && !records.byId[recordId]) {
+        aliveConvoys ??= recordsForSector(records, sectorId).filter(row =>
+          row.kind === RECORD_KIND.CONVOY && row.alive !== false
+          && row.outcome !== 'destroyed' && row.outcome !== 'defeated').length;
+        if (aliveConvoys >= MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR) {
+          bindings.push({ entity, recordId, refused: true });
+          continue;
+        }
+        aliveConvoys++;
+      }
+      // A standing cast member returns to its berth, at rest.
+      const slot = data?.ambientSlot;
+      if (slot?.home) {
+        record.extra = { ...record.extra, ambientSlot: clonePlain(slot) };
+        record.pos = { x: slot.home.x, z: slot.home.z };
+        record.vel = { x: 0, z: 0 };
+        record.angVel = 0;
+      }
+      upsertRecord(records, record);
+      bindings.push({ entity, recordId, refused: false });
+    }
+  }
+  return { records, bindings };
 }
 
 /** Disk serialization: durable only; sorted keys; no liveEntityId / frame / residency. */

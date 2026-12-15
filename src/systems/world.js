@@ -1,7 +1,6 @@
 import { entityIndexReady } from '../core/entityIndexRead.js';
 import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
 import { reserveHitchTurn } from '../data/claimableBodies.js';
-import { starterBuoyRecordMarker } from '../missions/starterWorkday.js';
 import {TALLY_THREE} from '../data/tallyThree.js';
 import {tallyAssessorRecordSpec} from '../world/tallyThreeIdentity.js';
 import { handlePayloadSectorTransition } from '../combat/industrialBeam.js';
@@ -176,7 +175,6 @@ import {
   sectorMembershipAtGlobal,
 } from '../data/sectorCoordinates.js';
 import {
-  MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR,
   RECORD_KIND,
   applyRecordVitals,
   bindEntityToRecord,
@@ -186,7 +184,7 @@ import {
   ensureWorldRecords,
   recordPlayerHullLoss,
   entityHasDurableMarkers,
-  entityIsDurableCandidate,
+  projectSectorRecords,
   findLiveEntityForRecord,
   isAmbientSlotRecord,
   markRecordDestroyed,
@@ -200,7 +198,7 @@ import {
   stableRecordId,
   upsertRecord,
 } from '../world/worldRecords.js';
-import { bumpCollidesFlipEpoch, entityIndexLaneVersion, forEachLivingWorldActor, isLivingWorldActor, indexedShipLikeScan, indexedTypeScan, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
+import { bumpCollidesFlipEpoch, entityIndexLaneVersion, indexedShipLikeScan, indexedTypeScan, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
 import { setEntityType } from '../core/entityQuery.js';
 import { presentationEntityIdForCourseTarget, resolveContract47aRecoveryTarget } from '../ui/navigationWaypoint.js';
@@ -226,8 +224,6 @@ import {
 import { markAuxRowDirty, markAuxRowRemoved } from '../world/auxRowJournal.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
 import { lanternWardReservations, materializeLanternWardDressing } from '../world/lanternWardDressing.js';
-import { isNinthMouthBody } from '../world/ceresNinthMouthBodies.js';
-import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
 import { isRacingCorridorSession, racingCorridorSceneryShift } from '../world/racingCorridor.js';
 import { requestDecodeRunwayPromote, resetWorldPresentationTables } from '../world/presentationSources.js';
 import {
@@ -302,6 +298,7 @@ import {
   ensureResourceBodies,
   findResourceBodyForEntity,
   hasResourceBodyHeat,
+  projectHeatedDeposits,
   isFullyRecoveredResourceBody,
   regrowthVerdict,
   resourceBodyHasActiveBooking,
@@ -2393,10 +2390,7 @@ export const world = {
     const kill = new Set();
     for (const id of (active.enemies || [])) kill.add(id);
     for (const d of (active.dressing || [])) if (d && d.id != null) kill.add(d.id);
-    // Capture every durable sector record and collect the exact extras for removal in the same
-    // entity-list walk. Sector entry used to scan the full population twice here (capture, then
-    // despawn), making outgoing retirement a measurable arrival-frame cost.
-    this._captureSectorDurableRecords(sectorId, { reason: 'strip_full', despawnIds: kill });
+    this._commitSectorDurableRecords(sectorId, { reason: 'strip_full', despawnIds: kill });
     // POI markers (and band-landmark hulls) share the dressing table with the FULL props, and this
     // strip also runs the instant a neighbour is first materialized REDUCED. A sector-wide drop
     // erased every non-live POI there before its first frame (the Skerris Throne, the Resonant
@@ -2412,7 +2406,12 @@ export const world = {
 
   _demoteSectorToRecordOnly(sectorId) {
     // Write epoch-stable durable records before scoped despawn (identity must not reroll).
-    this._captureSectorDurableRecords(sectorId, { reason: 'evict' });
+    this._commitSectorDurableRecords(sectorId, { reason: 'evict' });
+    // Strip keeps the field. Eviction drops both the live bodies and the dormant slots.
+    const resources = this.state.world.resourceBodies;
+    for (const record of projectHeatedDeposits(this.state, resources, sectorId)) {
+      upsertResourceBody(resources, record, this._resourceBodyRetentionOptions());
+    }
     if (sectorId === TETHYS_BLACK_MARKET_RUN.sectorId) this._tethysRunEntities = {};
     this._despawnEntitiesForSector(sectorId);
     if (this.state.world.sectorContents) {
@@ -2425,147 +2424,38 @@ export const world = {
   // M2-C2 durable records — capture on demote, rematerialize on promote (exactly once)
   // =========================================================================================
 
-  /**
-   * Snapshot durable ships/wrecks/mission targets for a sector into world.records.
-   * Does not touch structural stations/gates/asteroids (authored rematerialize).
-   */
-  _captureSectorDurableRecords(sectorId, opts = {}) {
-    if (!opts.snapshot) captureBolusRib(this, sectorId, opts);
+  // Residency alone commits the projection. Select strip victims before a
+  // refused job can release a hull's persistence mark.
+  _commitSectorDurableRecords(sectorId, opts = {}) {
     const state = this.state;
-    const snapshot = opts.snapshot;
-    if (sectorId === TETHYS_BLACK_MARKET_RUN.sectorId) this._captureTethysEntranceParcel(snapshot);
-    const bag = snapshot ? snapshot.records : ensureWorldRecords(state.world);
-    const recMeta = state.world.residentSectors && state.world.residentSectors[sectorId];
-    const epoch = recMeta && Number.isFinite(recMeta.epoch) ? recMeta.epoch : 0;
-    const tick = state.tick | 0;
-    const seed = (state.meta && state.meta.seed) || 1;
-    const list = state.entityList || [];
-    const despawnIds = opts.despawnIds instanceof Set ? opts.despawnIds : null;
-    const despawnIndexes = despawnIds && despawnIds.size ? [] : null;
-    if (despawnIndexes) {
+    captureBolusRib(this, sectorId, opts);
+    if (sectorId === TETHYS_BLACK_MARKET_RUN.sectorId) this._captureTethysEntranceParcel();
+    const despawnIndexes = [];
+    if (opts.despawnIds?.size) {
+      const list = state.entityList;
       for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (!e) continue;
-        const home = e.homeSectorId || (e.data && e.data.homeSectorId);
-        if (despawnIds.has(e.id)
-            && !this._isProtectedFromResidency(e)
-            && (!home || home === sectorId)) {
-          despawnIndexes.push(i);
-        }
+        const entity = list[i];
+        if (!entity || !opts.despawnIds.has(entity.id) || this._isProtectedFromResidency(entity)) continue;
+        const home = entity.homeSectorId || entity.data?.homeSectorId;
+        if (!home || home === sectorId) despawnIndexes.push(i);
       }
     }
-    // Alive-convoy ledger bound (MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR). Counted lazily once
-    // per capture pass; an existing record id always refreshes, only first-time convoy
-    // captures spend slots. A hull skipped by the cap stays live ambience — it is not
-    // persisted and must not keep the phantom record id it was stamped with.
-    let aliveConvoyRecords = -1;
-    const countAliveConvoyRecords = () => {
-      if (aliveConvoyRecords < 0) {
-        aliveConvoyRecords = 0;
-        for (const r of recordsForSector(bag, sectorId)) {
-          if (r && r.kind === RECORD_KIND.CONVOY && r.alive !== false
-            && r.outcome !== 'destroyed' && r.outcome !== 'defeated') {
-            aliveConvoyRecords++;
-          }
+    const bag = ensureWorldRecords(state.world);
+    const { records, bindings } = projectSectorRecords(state, [sectorId], opts.reason || 'evict');
+    Object.assign(bag, records);
+    for (const { entity, recordId, refused } of bindings) {
+      if (refused) {
+        if (entity.data?.worldRecordId === recordId) {
+          delete entity.data.worldRecordId;
+          registerEntityWorldRecordId(state.entityIndex, entity);
         }
+        // A job without its convoy record could never re-link after Continue.
+        this.helpers?.npcJobs?.release?.(`job:${recordId}`);
+      } else {
+        if (entity.data) entity.data.worldRecordId = recordId;
+        registerEntityWorldRecordId(state.entityIndex, entity);
       }
-      return aliveConvoyRecords;
-    };
-    const capture = (e) => {
-      // The bounded entrance run lives under its rumor record, never in two save owners.
-      if (e.data?.tethysEntranceRunId === TETHYS_BLACK_MARKET_RUN.runId) return;
-      const home = e.homeSectorId || (e.data && e.data.homeSectorId);
-      const dataSector = e.data && e.data.sectorId;
-      // Require explicit sector ownership — never attach homeless traffic to the wrong bag.
-      const ownedHere = home === sectorId || dataSector === sectorId;
-      if (!ownedHere) return;
-      if (!entityIsDurableCandidate(e, state.playerId)) return;
-      // Protected mission-pinned still get a durable record for Continue rematerialize,
-      // even though live despawn skips them.
-      const captured = captureEntityRecord(e, {
-        sectorId,
-        seed,
-        epoch,
-        tick,
-        simTime: Number.isFinite(state.simTime) ? state.simTime : tick,
-        createdTick: (e.data && e.data.recordCreatedTick) || tick,
-        durableReason: opts.reason || 'evict',
-        previousRecord: e.data && e.data.worldRecordId ? bag.byId[e.data.worldRecordId] : null,
-        recordsBag: bag,
-        stationSource: state,
-        extra: e.data && e.data.worldRecordId && bag.byId[e.data.worldRecordId]
-          ? bag.byId[e.data.worldRecordId].extra
-          : null,
-      });
-      if (!captured) return;
-      if (captured.kind === RECORD_KIND.CONVOY && !bag.byId[captured.recordId]) {
-        if (countAliveConvoyRecords() >= MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR) {
-          if (snapshot) {
-            // Drop the refused binding only in the save. The hull may still be
-            // needed by an independent owner (a tow, a mission or a pending stunt).
-            if (snapshot.links) {
-              const jobId = `job:${captured.recordId}`;
-              const copy = snapshot.links.carrier(e);
-              delete copy.data.worldRecordId;
-              if (copy.data.jobId === jobId) {
-                delete copy.data.jobId;
-                delete copy.data.jobPhase;
-                delete copy.data.jobProgress;
-                this.helpers?.npcJobs?.releaseJobOwnedPersistence?.(copy);
-              }
-              snapshot.links.refusedJobs.add(jobId);
-            }
-            return;
-          }
-          if (e.data && e.data.worldRecordId === captured.recordId) {
-            delete e.data.worldRecordId;
-            // Unregistered clear — decrement the counted lane now so the refused record id
-            // can't leave a stale positive entry (or a stale miss-memo negative) behind.
-            registerEntityWorldRecordId(state && state.entityIndex, e);
-          }
-          // The hull's job is keyed on that record id and re-enters the world ONLY through a
-          // persisted record — npcJobsRuntime restores every job VIRTUAL and re-links it by
-          // worldRecordId — so a refused record leaves a job nothing will ever bind. Release it
-          // here or the bag grows ~+4 phantom convoy jobs per save/load roundtrip until the save
-          // quota refuses writes (release soak: 5 MB of storage by cycle 42). The hull itself
-          // stays live ambience under the ordinary traffic stepper, exactly as before.
-          this.helpers?.npcJobs?.release?.(`job:${captured.recordId}`);
-          return;
-        }
-        aliveConvoyRecords++;
-      }
-      const ambientSlot = e.data && e.data.ambientSlot;
-      if (ambientSlot && typeof ambientSlot === 'object' && ambientSlot.home) {
-        // A standing cast member is remembered where it lives, at rest — not wherever its
-        // last dogfight left it, drifting ballistically for the hours the player is away.
-        captured.extra = { ...(captured.extra || {}), ambientSlot: JSON.parse(JSON.stringify(ambientSlot)) };
-        captured.pos = { x: ambientSlot.home.x, z: ambientSlot.home.z };
-        captured.vel = { x: 0, z: 0 };
-        captured.angVel = 0;
-      }
-      upsertRecord(bag, captured);
-      if (snapshot) {
-        // Save the carrier under the same key as its record. Residency alone owns
-        // live identity stamps and their counted index.
-        if (snapshot.links && e.data && e.data.worldRecordId !== captured.recordId) {
-          snapshot.links.carrier(e).data.worldRecordId = captured.recordId;
-        }
-        return;
-      }
-      if (e.data) e.data.worldRecordId = captured.recordId;
-      // Register the stamp with the counted lane — the delete path above registers its clear;
-      // an unregistered write leaves byWorldRecordId/byWorldRecordIdCount missing this carrier,
-      // so every lookup takes the self-heal walk and the lane never bumps.
-      registerEntityWorldRecordId(state && state.entityIndex, e);
-    };
-    forEachLivingWorldActor(state, capture);
-    // These exact finite work payloads sit outside the actor view. All other payloads
-    // retain their existing persistence paths, and an actor is never captured twice.
-    for (const e of indexedTypeScan(state, 'payloads')) {
-      if (e?.type === 'payload' && !isLivingWorldActor(e)
-          && (starterBuoyRecordMarker(e) || isLanternWardHardwareEntity(e) || isNinthMouthBody(e))) capture(e);
     }
-    // Match _despawnEntityIds' reverse walk and swap-pop ordering without a second population scan.
     this._destroyEntitiesAtIndices(despawnIndexes);
   },
 
@@ -9109,18 +8999,24 @@ export const world = {
     return true;
   },
 
-  _captureTethysEntranceParcel(snapshot) {
-    const run = tethysBlackMarketRun(snapshot ? { world: snapshot } : this.state);
-    if (!run || run.phase === 'available') return;
-    const id = this._tethysRunEntities.parcel;
-    if (id == null) return; // RECORD_ONLY keeps its last snapshot until rematerialization.
-    const pod = this.state.entities.get(id);
-    run.parcel = isJettisonedCargoPod(pod) ? {
+  _projectTethysEntranceParcel(run) {
+    if (!run || run.phase === 'available' || this._tethysRunEntities.parcel == null) return;
+    const pod = this.state.entities.get(this._tethysRunEntities.parcel);
+    return isJettisonedCargoPod(pod) ? {
       pos: { x: pod.pos.x, z: pod.pos.z }, vel: { x: pod.vel.x, z: pod.vel.z },
       hull: pod.hull, data: cloneSaveTree(pod.data),
     } : null;
+  },
+
+  _captureTethysEntranceParcel() {
+    const run = tethysBlackMarketRun(this.state);
+    const parcel = this._projectTethysEntranceParcel(run);
+    if (parcel === undefined) return; // RECORD_ONLY retains the last observation.
+    run.parcel = parcel;
     const resident = this.state.world.residentSectors?.[run.sectorId];
-    if (!snapshot && !pod?.alive && resident?.tier === RESIDENCY_TIER.RECORD_ONLY) delete this._tethysRunEntities.parcel;
+    if (resident?.tier === RESIDENCY_TIER.RECORD_ONLY && !this.state.entities.get(this._tethysRunEntities.parcel)?.alive) {
+      delete this._tethysRunEntities.parcel;
+    }
   },
 
   _ensureTethysEntranceRun(sectorId) {
@@ -9269,29 +9165,35 @@ export const world = {
   // =========================================================================================
   serialize(links) {
     const state = this.state;
-    // Upserts replace rows. Fork only the containers they change, then let
-    // serializeRecordsBag detach the rows once, after refreshing all residents.
-    const source = state.world.records;
-    const snapshot = {
-      records: {
-        byId: { ...source?.byId },
-        hullLosses: source?.hullLosses,
-        retentionReceipts: source?.retentionReceipts?.slice(),
-      },
-      frontierRumors: cloneSaveTree(normalizeFrontierRumorState(state.world.frontierRumors)),
-      links,
-    };
-    const capture = { reason: 'serialize', snapshot };
     const membership = state.world.currentSectorId;
-    if (membership) this._captureSectorDurableRecords(membership, capture);
-    // Also snapshot any other FULL/REDUCED resident that still has live entities.
-    const residents = state.world.residentSectors || {};
-    for (const sid of Object.keys(residents)) {
-      if (sid === membership) continue;
-      const tier = residents[sid] && residents[sid].tier;
-      if (tier === RESIDENCY_TIER.FULL || tier === RESIDENCY_TIER.REDUCED) {
-        this._captureSectorDurableRecords(sid, capture);
+    const sectors = new Set(membership ? [membership] : []);
+    for (const [id, resident] of Object.entries(state.world.residentSectors || {})) {
+      if (resident?.tier === RESIDENCY_TIER.FULL || resident?.tier === RESIDENCY_TIER.REDUCED) sectors.add(id);
+    }
+    const { records, bindings } = projectSectorRecords(state, sectors, 'serialize');
+    // Keep navigation, combat and the persistent entity list on the same
+    // save-local identity. A refused hull may still belong to a tow or mission.
+    if (links) for (const { entity, recordId, refused } of bindings) {
+      if (refused) {
+        const jobId = `job:${recordId}`;
+        const copy = links.carrier(entity);
+        delete copy.data.worldRecordId;
+        if (copy.data.jobId === jobId) {
+          delete copy.data.jobId;
+          delete copy.data.jobPhase;
+          delete copy.data.jobProgress;
+          this.helpers?.npcJobs?.releaseJobOwnedPersistence?.(copy);
+        }
+        links.refusedJobs.add(jobId);
+      } else if (entity.data && entity.data.worldRecordId !== recordId) {
+        links.carrier(entity).data.worldRecordId = recordId;
       }
+    }
+    const frontierRumors = cloneSaveTree(normalizeFrontierRumorState(state.world.frontierRumors));
+    if (sectors.has(TETHYS_BLACK_MARKET_RUN.sectorId)) {
+      const run = tethysBlackMarketRun({ world: { frontierRumors } });
+      const parcel = this._projectTethysEntranceParcel(run);
+      if (parcel !== undefined) run.parcel = parcel;
     }
     // Saves never resume a transition FSM. Once Choice C is confirmed, normalize an in-flight
     // snapshot to its inevitable return instead of reloading at Ashfall with the ending already
@@ -9319,7 +9221,7 @@ export const world = {
       wreckCourtRulings: normalizeCourtRulings(state.world.wreckCourtRulings),
       scanPings: cloneSaveTree(state.world.scanPings || {}),
       pendingSpawns: cloneSaveTree(state.world.pendingSpawns || {}),
-      frontierRumors: snapshot.frontierRumors,
+      frontierRumors,
       vestaOreCache: cloneSaveTree(normalizeVestaOreCacheState(state.world.vestaOreCache)),
       pallasHiddenCache: cloneSaveTree(normalizePallasHiddenCacheState(state.world.pallasHiddenCache)),
       // Economy resource-work publisher: persisted seq allocator + denied cooldowns + receipts.
@@ -9327,7 +9229,7 @@ export const world = {
       // Arrangement v0 preserves old saves; v1 is a generation policy, not saved geometry.
       arrangementVersion: readArrangementVersion(state.world.arrangementVersion, ARRANGEMENT_VERSION),
       // v11: durable global-space entity records (never frameOrigin / residentSectors / sectorContents).
-      records: serializeRecordsBag(snapshot.records),
+      records: serializeRecordsBag(records),
       resourceBodies: serializeResourceBodyBag(state.world.resourceBodies, this._resourceBodyRetentionOptions(), state),
       // Shelved far actors are durable run state: without them a virtualized NPC rematerializes
       // live on load and the next serialize captures a fat record where the save held a thin one.

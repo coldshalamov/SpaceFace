@@ -77,7 +77,7 @@ test('the tug keeps its durable identity and moved pose through sector remateria
   tug.angVel = 0.14;
   const identity = tug.data.worldRecordId;
 
-  system._captureSectorDurableRecords(sector.id, { reason: 'strip_full' });
+  system._commitSectorDurableRecords(sector.id, { reason: 'strip_full' });
   entities.delete(tug.id);
   entityList.splice(entityList.indexOf(tug), 1);
   const secondActive = { pois: [], stations: [], gates: [], dressing: [] };

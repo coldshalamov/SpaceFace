@@ -109,7 +109,7 @@ test('station radio connects actual world rescue, Save, admitted replacement shi
 test('world-resident absence is quiet until actual rematerialization and original job re-admission',()=>{
  const t=returned();try{
   const w=t.sim.registry.get('world'),id=t.rec().worldRecordId,first=t.hulls()[0];assert.ok(projection(t));
-  w._captureSectorDurableRecords(SECTOR,{reason:'radio_shift_test'});w._despawnEntityIds(new Set([first.id]));t.host._clearRuntime();
+  w._commitSectorDurableRecords(SECTOR,{reason:'radio_shift_test'});w._despawnEntityIds(new Set([first.id]));t.host._clearRuntime();
   t.due();assert.equal(t.hulls().length,0);assert.equal(projection(t),null,'absence is neither a working shift nor a final loss');
   w._rematerializeSectorRecords(SECTOR,{},'FULL');t.due();assert.equal(t.hulls().length,1);assert.equal(t.hulls()[0].data.worldRecordId,id);assert.ok(projection(t));
  }finally{t.close();}

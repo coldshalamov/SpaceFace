@@ -84,7 +84,7 @@ test('a cap refusal excludes the hull and job from autosave but only releases th
   }
   for (const { jobId } of kept) assert.ok(jobId, 'a stamped convoy hull gets a durable job');
 
-  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
+  world._commitSectorDurableRecords(SECTOR, { reason: 'strip_full' });
   const convoyRecords = recordsForSector(state.world.records, SECTOR)
     .filter((rec) => rec.kind === RECORD_KIND.CONVOY && rec.alive !== false);
   assert.equal(convoyRecords.length, MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR, 'the ledger fills to the cap');
@@ -116,7 +116,7 @@ test('a cap refusal excludes the hull and job from autosave but only releases th
   assert.equal(refused.data.jobId, refusedJobId);
   assert.equal(state.npcJobs.byId[refusedJobId].entityId, refused.id);
 
-  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
+  world._commitSectorDurableRecords(SECTOR, { reason: 'strip_full' });
 
   assert.equal(state.world.records.byId[refusedRecordId], undefined,
     'the cap refuses the over-cap convoy record');
@@ -133,18 +133,18 @@ test('an over-cap refusal does not disturb an already-persisted convoy identity'
   const { state, helpers, world } = boot();
   const first = convoyHull(helpers, 0);
   const jobId = assignHauler(helpers, first);
-  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
+  world._commitSectorDurableRecords(SECTOR, { reason: 'strip_full' });
   assert.ok(state.world.records.byId[first.data.worldRecordId], 'the first convoy persists');
 
   for (let i = 1; i < MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR; i += 1) {
     const hull = convoyHull(helpers, i);
     assignHauler(helpers, hull);
   }
-  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
+  world._commitSectorDurableRecords(SECTOR, { reason: 'strip_full' });
 
   const extra = convoyHull(helpers, MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR);
   assignHauler(helpers, extra);
-  world._captureSectorDurableRecords(SECTOR, { reason: 'strip_full' });
+  world._commitSectorDurableRecords(SECTOR, { reason: 'strip_full' });
 
   assert.ok(state.world.records.byId[first.data.worldRecordId], 'an existing identity always refreshes');
   assert.equal(state.npcJobs.byId[jobId]?.entityId, first.id, 'the persisted hull keeps its live job link');
