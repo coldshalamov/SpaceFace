@@ -1,6 +1,7 @@
 import { createSectorEnterMaterializer } from './residencyManager.js';
 import { leanFlightAdmission } from './residencyManager.js';
 
+import { sourceSampleSeconds } from '../core/clock.js';
 import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFrame.js';
 import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
@@ -1642,7 +1643,7 @@ function runGlassSweptFieldDiscovery(owner, scan, strictCamera = false) {
   const { x, z } = scan.lookOrigin;
   const { halfX, halfZ } = scan.glass;
   // Admission measures drift from the last exact source sample.
-  const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
+  const simTime = sourceSampleSeconds(state);
   const age = Math.max(0, simTime - (field.minDriftRockLastExactT ?? simTime));
   // The ordinary chunked sweep covers long ballistic drifts. The frame lane only
   // searches the current glass neighborhood, plus one cell of dormant drift.
@@ -1996,7 +1997,7 @@ function flightMeshEvictionDue(owner, entity, mesh, radius, options) {
   }
   if (!mounted) return true;
   // Residency keeps a mounted mesh through a brief source absence.
-  const time = Number(state.simTime) || 0;
+  const time = sourceSampleSeconds(state);
   if (mesh.__sfOutsideSince == null || time < mesh.__sfOutsideSince) mesh.__sfOutsideSince = time;
   return time - mesh.__sfOutsideSince >= FLIGHT_KEEP_SECONDS;
 }
@@ -2044,7 +2045,7 @@ export function meshBuildRetryDue(entity, state, wallNowMs = null) {
   // Admission retries are scheduled in source time.
   const retryAtSim = Number(entity._meshBuildRetryAtSim);
   return !Number.isFinite(retryAtSim)
-    || (Number(state && state.simTime) || 0) >= retryAtSim;
+    || sourceSampleSeconds(state) >= retryAtSim;
 }
 
 /** Pure authored-admission policy: spatial runway, explicit focus, never whole-sector eagerness. */
@@ -3085,7 +3086,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
   const entities = state && state.entities;
   if (!state || !render || !entities || typeof entities.values !== 'function') return null;
   // Residency diagnostics timestamp source arrivals, never clip motion.
-  const simTime = Number(state.simTime) || 0;
+  const simTime = sourceSampleSeconds(state);
   const player = (typeof entities.get === 'function' ? entities.get(state.playerId) : null) || null;
   const px = Number(player && player.pos && player.pos.x) || 0;
   const pz = Number(player && player.pos && player.pos.z) || 0;
@@ -16394,7 +16395,7 @@ export const render = {
             getLoadSession(state).holds.sectorShellAdmission = false;
             getLoadSession(state).holds.sectorShellAdmissionSerial = null;
             // Loading sets the source-time end of the arrival hold.
-            const sim = Number(state.simTime);
+            const sim = sourceSampleSeconds(state, NaN);
             if (Number.isFinite(sim) && state.mode === 'flight') {
               getLoadSession(state).holds.firstFlightResidencyUntil = sim + SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS;
             }
@@ -21981,7 +21982,7 @@ export const render = {
       deadlineGlassOnly = !lateStartAllowed || forcedApproach;
     }
     // Residency budget and retries share the source timestamp throughout the drain.
-    let simNow = Number(this.state && this.state.simTime) || 0;
+    let simNow = sourceSampleSeconds(this.state);
     let drainBeatSeen = this._residencySweepBeatStamp | 0;
     let hoistedDeadlineBuilds = false;
     // The scan-context mint and the O(entityList) newcomer census ride their own
@@ -22073,7 +22074,7 @@ export const render = {
       const drainBeat = this._residencySweepBeatStamp | 0;
       if (drainBeat !== drainBeatSeen) {
         drainBeatSeen = drainBeat;
-        simNow = Number(this.state && this.state.simTime) || 0;
+        simNow = sourceSampleSeconds(this.state);
         drainScan = makeHoldExemptScanContext(this.state);
         drainScanOpts.scan = drainScan;
         glassVerdictMemo.clear();
@@ -22218,7 +22219,7 @@ export const render = {
         } else {
           const retryDelayS = 0.25 * failures;
           e._meshBuildRetryAtSim = simNow + retryDelayS;
-          // state.simTime is intentionally paused during the loading shell. Keep the
+          // The source clock pauses during loading. Keep the
           // deterministic sim deadline for flight, but give loading its own monotonic
           // deadline so a transient asset race gets a real retry before readiness times out.
           e._meshBuildRetryAtWallMs = now() + retryDelayS * 1000;
@@ -22251,7 +22252,7 @@ export const render = {
       // Routine telemetry, not a defect: every New Game and every same-sector load builds
       // the first-flight set in the opening seconds. console.warn would fail release
       // evidence's zero-warning contract.
-      if (this.state.mode === 'flight' && (Number(this.state.simTime) || 0) < 3) {
+      if (this.state.mode === 'flight' && sourceSampleSeconds(this.state) < 3) {
         console.info('[render] first-flight build', {
           id: e.id,
           type: e.type,
@@ -23153,7 +23154,7 @@ export const render = {
   _packSimTime() {
     const feed = this._poseFeedResult;
     if (feed && feed.active === true) return feed.simTime;
-    return this.state && this.state.simTime;
+    return sourceSampleSeconds(this.state, NaN);
   },
 
   _livePosePublicationOptions(presentationFrame) {
@@ -23360,7 +23361,7 @@ export const render = {
     const worldFrame = getWorldFrame();
     const headless = worldFrame.frame === 0;
     const simNow = !headless ? worldFrame.t
-      : (Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : now); // one-clock: headless harness, no frame begun
+      : sourceSampleSeconds(this.state, now); // one-clock: headless harness, no frame begun
     noteWorldLayer('entity-closures', worldFrame.free || worldFrame.jumped || !Number.isFinite(this._worldPrevSimNow)
       ? worldFrame.dt : simNow - this._worldPrevSimNow);
     this._worldPrevSimNow = worldFrame.free ? NaN : simNow;
@@ -25176,7 +25177,7 @@ export const render = {
     if (this._snapshotFence && this._presentationWorld) {
       // Publication stamps the source endpoint on a lifecycle reset.
       const packed = this._snapshotFence.publish(this._presentationWorld,
-        state && state.simTime, this._advancePosePackEpoch(publication), null);
+        sourceSampleSeconds(state, NaN), this._advancePosePackEpoch(publication), null);
       this._snapshotSourceTick = state && Number.isInteger(state.tick) ? state.tick : 0;
       this._publishSnapshotFenceStats(packed);
     }
@@ -25987,7 +25988,7 @@ export const render = {
       const data = this.renderer.userData || (this.renderer.userData = {});
       // Loading diagnostics measure source age.
       const firstFlight = this.state && this.state.mode === 'flight'
-        && (Number(this.state.simTime) || 0) < 3;
+        && sourceSampleSeconds(this.state) < 3;
       data.spacefaceBrickWarnMs = firstFlight ? 100 : 200;
     }
     const publication = this._presentationPublisher.consume(presentationFrame,
@@ -27700,7 +27701,7 @@ export function releaseDeferredPipelineAdmissionsAfterVeil(owner) {
   if (holds.firstFlightDeferred === false || veil.holdsSim === true) return false;
   // Only an in-flight sector arrival has a relative publication deadline.
   // Loading owns the deferral and its corresponding release.
-  if (holds.firstFlightDeferredUntil != null && (Number(state.simTime) || 0) < holds.firstFlightDeferredUntil) return false;
+  if (holds.firstFlightDeferredUntil != null && sourceSampleSeconds(state) < holds.firstFlightDeferredUntil) return false;
   holds.firstFlightDeferred = false;
   holds.firstFlightDeferredUntil = null;
   void render.resumeDeferredPipelineAdmissions({ force: true });
@@ -27791,7 +27792,7 @@ export function armSectorArrivalPublishRelease(owner, holdSeconds = SECTOR_ARRIV
   if (!render) return owner;
   const hold = Math.max(0, Number(holdSeconds) || 0);
   // Loading records this deadline against the source world.
-  getLoadSession(render).holds.firstFlightDeferredUntil = (Number(state.simTime) || 0) + hold;
+  getLoadSession(render).holds.firstFlightDeferredUntil = sourceSampleSeconds(state) + hold;
   getLoadSession(owner).holds.firstFlightDeferred = true;
   return owner;
 }

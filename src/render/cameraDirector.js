@@ -735,8 +735,7 @@ export function createCameraDirector() {
   let transitionStartZoom = DEFAULT_ZOOM;
   let transitionStartNear = 1;
   let transitionElapsed = CAMERA_DIRECTOR_EASE_S;
-  // Flap-governor state. `clockS` is a presentation-local accumulator (never state.simTime —
-  // slow time must not stretch the governor's wall-clock sense of "recent").
+  // The camera switch cooldown measures wall seconds, including during slow motion.
   let clockS = 0;
   let governorLockUntilS = -Infinity;
   const pairFamilyEntryClocks = [];

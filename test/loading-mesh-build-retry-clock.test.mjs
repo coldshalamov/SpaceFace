@@ -28,3 +28,13 @@ test('flight mesh retries retain the deterministic simulation deadline', () => {
   flight.simTime = 12.25;
   assert.equal(meshBuildRetryDue(entity, flight, 5000), true);
 });
+
+test('a tick-only flight sample uses the same retry deadline as a full publication', () => {
+  const target = { _meshBuildRetryAtSim: 12.25 };
+  const flight = { mode: 'flight', tick: 734 };
+  assert.equal(meshBuildRetryDue(target, flight, 50000), false);
+  flight.tick++;
+  assert.equal(meshBuildRetryDue(target, flight, 50000), true);
+  flight.simTime = 12;
+  assert.equal(meshBuildRetryDue(target, flight, 50000), false, 'a supplied timestamp owns the sample');
+});

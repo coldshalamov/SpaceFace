@@ -7,6 +7,16 @@
 export const TICKS_PER_SECOND = 60;
 export const SIM_DT = 1 / TICKS_PER_SECOND;
 
+// Timestamp of the source sample, for snapshot fences and simulation deadlines.
+// During loading a tick-only sample may precede the full state. Never advance it
+// with wall time or use it to animate a frame between worker publications.
+export function sourceSampleSeconds(state, missing = 0) {
+  const seconds = state?.simTime;
+  if (Number.isFinite(seconds)) return seconds;
+  const tick = state?.tick;
+  return Number.isFinite(tick) ? tick / TICKS_PER_SECOND : missing;
+}
+
 // The one now(): the leaf wall clock (src/core/wallNow.js), re-exported under the clock module's
 // name. Pacing only; it never enters a step.
 export { wallNowMs as nowMs } from './wallNow.js';
