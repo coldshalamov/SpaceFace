@@ -5,7 +5,10 @@ import { syncFocusLossHold } from '../src/core/focusLossHold.js';
 import { createLoadSession } from '../src/core/loadSession.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { laneDomEvent, laneRpc } from '../src/core/simLaneCommands.js';
+import { laneDomEvent, laneRpc, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { createLaneProgressPublisher } from '../src/runtime/laneSimulationService.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
@@ -71,6 +74,61 @@ function timedFixture(t, sab = false) {
 }
 
 for (const sab of [false, true]) {
+  test(`Launch completes after a silent 15 s native wait (${sab ? 'shared' : 'transfer'})`, async t => {
+    const stages = [];
+    const waiting = Promise.withResolvers();
+    const native = Promise.withResolvers();
+    const publisher = createLaneProgressPublisher(() => performance.now(), msg => {
+      // The shared sample can arrive before the message declaring its budget.
+      if (sab && msg.budgetMs) f.dispatch(250);
+      f.receive(msg);
+      if (msg.budgetMs) waiting.resolve(msg);
+    });
+    const host = await createSimTestHost({ boot: null, hostOptions: {
+      onOperationSlice(slice) {
+        if (slice) stages.push(slice);
+        publisher.complete(slice);
+      },
+    } });
+    t.after(() => host.dispose());
+    host.registry.get('physics')._sg02OwnerFactory = async options => {
+      await native.promise;
+      return createSg02DynamicBodyOwner(options);
+    };
+    const f = timedFixture(t, sab);
+    publisher.bind(f.posts[0].sabArena);
+    f.lane.runner.setClockActive(false);
+    // Hold a menu command open so a short RPC and Launch ship together.
+    if (sab) laneDomEvent({ type: 'keydown', code: 'KeyW' });
+    const short = sab && laneRpc('noop', {});
+    const launch = laneRpc('newGameBoot', { launchGeneration: 1, opts: { seed: 47 } });
+    if (sab) f.reply();
+    const { commands } = f.commands().at(-1);
+    uninstallSimCommandSink(); // Run the worker half in this realm.
+    const reply = host.lane.tick({ tick: 1, steps: 0, commands });
+    const wait = await Promise.race([waiting.promise, reply]);
+    assert.equal(wait.budgetMs, 20_000);
+    assert.equal(wait.rpcId, commands.find(c => c.p.op === 'newGameBoot').p.id);
+    assert.equal(f.lane.getDiagnostics().supervisor.operationId, wait.rpcId);
+    assert.ok(stages.some(s => s.name === 'run-reset'));
+    assert.ok(stages.some(s => s.name === 'scene-built'));
+    f.dispatch(10_000);
+    const ping = f.posts.at(-1);
+    if (ping.kind === 'lanePing') f.receive(publisher.pong(ping.id));
+    f.dispatch(sab ? 4_750 : 5_000);
+    assert.equal(f.lane.runner.isClosed(), false);
+    assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+    native.resolve();
+    const { rpcAcks } = await reply;
+    assert.equal(rpcAcks[0].ok, true, rpcAcks[0].reason);
+    assert.ok(stages.some(s => s.name === 'roster-chunk'));
+    assert.equal(stages.at(-1).name, 'physics-prepared');
+    assert.ok(stages.every((s, i) => s.stage === i + 1 && s.rpcId === wait.rpcId));
+    f.reply({ rpcAcks });
+    if (sab) assert.equal((await short).ok, true);
+    assert.equal((await launch).result.publication.launchGeneration, 1);
+  });
+
   test(`F9 progresses for 45 seconds, then holds for picture admission (${sab ? 'shared' : 'transfer'})`, t => {
     const f = timedFixture(t, sab);
     f.bus.emit('game:load', { slot: 'quick' });
@@ -92,6 +150,42 @@ for (const sab of [false, true]) {
     assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
   });
 }
+
+test('Continue gives SG-02 its 60 s timeout and a lost reply gets only one second of grace', async t => {
+  const waiting = Promise.withResolvers();
+  let disconnected = false;
+  const publisher = createLaneProgressPublisher(() => performance.now(), msg => {
+    if (!disconnected) f.receive(msg);
+    if (msg.budgetMs) waiting.resolve(msg);
+  });
+  const host = await createSimTestHost({ boot: null, hostOptions: { onOperationSlice: publisher.complete } });
+  t.after(() => host.dispose());
+  const physics = host.registry.get('physics');
+  physics._sg02OwnerFactory = () => new Promise(() => {});
+  const f = timedFixture(t);
+  f.lane.runner.setClockActive(false);
+  const rejected = assert.rejects(laneRpc('physicsPrep', { backend: 'rapier-dynamic' }), /RPC physicsPrep.*60000ms/);
+  const { commands } = f.commands().at(-1);
+  uninstallSimCommandSink();
+  const reply = host.lane.tick({ tick: 1, steps: 0, commands });
+  let settled = false;
+  reply.then(() => { settled = true; });
+  const wait = await Promise.race([waiting.promise, reply]);
+  assert.equal(wait.budgetMs, 60_000);
+  f.dispatch(59_999);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false);
+  disconnected = true;
+  f.dispatch(1);
+  assert.equal(f.posts.at(-1).kind, 'lanePing');
+  assert.equal((await reply).rpcAcks[0].ok, false);
+  assert.equal(physics._diag.sg02InitTimedOut, true);
+  f.dispatch(999);
+  assert.equal(f.lane.runner.isClosed(), false);
+  f.dispatch(1);
+  await rejected;
+});
 
 test('unrelated receipts and command ACKs do not discharge F9 or renew progress', t => {
   const f = timedFixture(t);

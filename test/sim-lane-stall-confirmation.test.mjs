@@ -5,8 +5,9 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBrowserChannel } from '../src/runtime/simWorkerChannel.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { laneRpc } from '../src/core/simLaneCommands.js';
+import { createLaneProgressPublisher } from '../src/runtime/laneSimulationService.js';
 
-async function fixture(t) {
+async function fixture(t, step = true) {
   let clock = 0;
   const performanceDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
   Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => clock } });
@@ -35,7 +36,7 @@ async function fixture(t) {
   });
   onMessage({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   await lane.readyPromise;
-  lane.runner.stepOnce();
+  if (step) lane.runner.stepOnce();
   const firstFlight = posts.at(-1);
   return {
     lane, state, bus, posts, firstFlight, receive: onMessage,
@@ -44,6 +45,45 @@ async function fixture(t) {
     dispatch: (ms = 100) => { clock += ms; t.mock.timers.tick(ms); },
   };
 }
+
+test('a stuck Launch cannot renew its native deadline by repeating a stage or answering a ping', async t => {
+  const f = await fixture(t, false);
+  const rejected = assert.rejects(laneRpc('newGameBoot', { opts: { seed: 47 } }), /RPC newGameBoot.*20000ms/);
+  const rpcId = f.posts.at(-1).commands.find(c => c.t === 'rpc').p.id;
+  let declaration;
+  const worker = createLaneProgressPublisher(() => performance.now(), msg => {
+    declaration = msg;
+    f.receive(msg);
+  });
+  f.dispatch(5000);
+  worker.complete({ rpcId, stage: 1, name: 'sg02-init', budgetMs: 20_000 });
+  f.dispatch(19_999);
+  f.receive(declaration);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  f.dispatch(1);
+  const ping = f.posts.at(-1);
+  assert.equal(ping.kind, 'lanePing');
+  f.receive(worker.pong(ping.id));
+  await rejected;
+});
+
+test('the next roster slice cuts short a sleeping native timer and stale declarations stay retired', async t => {
+  const f = await fixture(t, false);
+  const rejected = assert.rejects(laneRpc('physicsPrep', {}), /RPC physicsPrep.*10000ms/);
+  const rpcId = f.posts.at(-1).commands.find(c => c.t === 'rpc').p.id;
+  const worker = createLaneProgressPublisher(() => performance.now(), f.receive);
+  worker.complete({ rpcId, stage: 1, name: 'sg02-init', budgetMs: 60_000 });
+  f.dispatch(15_000);
+  worker.complete({ rpcId, stage: 2, name: 'sg02-ready' });
+  worker.complete({ rpcId: 'previous', stage: 1, name: 'sg02-init', budgetMs: 60_000 });
+  f.dispatch(9999);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  f.dispatch(1);
+  const ping = f.posts.at(-1);
+  assert.equal(ping.kind, 'lanePing');
+  f.receive(worker.pong(ping.id));
+  await rejected;
+});
 
 test('a missed step gets one ping and a silent worker fails once after grace', async t => {
   const f = await fixture(t);

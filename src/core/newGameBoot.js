@@ -227,7 +227,7 @@ export function resetCombatInputMode(state, registry) {
 export async function runNewGameSimBoot({
   state, helpers, bus, registry, opts = {}, newGamePlus = null,
   isCurrent = () => true, nextPaint = async () => {}, nextFrameTick = async () => {},
-  onPhysicsPrep = null, awaitPhysicsPrep = false, beforeScenePrepared = null,
+  onPhysicsPrep = null, awaitPhysicsPrep = false, beforeScenePrepared = null, onStage = null,
 }) {
   // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
   // is a multi-hundred-ms stretch, and it must not brick on the previous screen.
@@ -237,6 +237,7 @@ export async function runNewGameSimBoot({
     bus.emit('entity:destroyed', { id: e.id, type: e.type, pos: { x: e.pos.x, z: e.pos.z }, radius: e.radius, factionId: e.factionId, reason: 'run_reset' });
     if (!isCurrent()) return { aborted: true };
     if (++cleared % 16 === 0) {
+      onStage?.('roster-cleared-chunk');
       await nextPaint();
       if (!isCurrent()) return { aborted: true };
     }
@@ -256,6 +257,7 @@ export async function runNewGameSimBoot({
   createTimeEffects(state).set('runtime:loading', { scale: 0 });
   resetCombatInputMode(state, registry);
   if (!isCurrent()) return { aborted: true };
+  onStage?.('run-reset');
   // Let the loading shell paint the "preparing" stage between the synchronous chunks —
   // the bar's smoothing loop only moves when the compositor gets a frame.
   await nextPaint();
@@ -272,6 +274,7 @@ export async function runNewGameSimBoot({
     },
   });
   if (!resetCompleted || !isCurrent()) return { aborted: true };
+  onStage?.('systems-reset');
   // Many systems/VFX listen only to the legacy `game:newGame` alias. The public route emits
   // `game:new`; without this alias, titles, fragile cargo, cloak, and presentation caches
   // keep the previous run's instance state.
@@ -298,6 +301,7 @@ export async function runNewGameSimBoot({
   if (!swarmHullId) applyStarterPick(state, ships, opts);
   applyRacingLoadout(state, ships, opts);
   if (!isCurrent()) return { aborted: true };
+  onStage?.('starter-equipped');
   // Single-frame breath: a committed paint is reserved for the boundary just
   // before the scene bootstrap — this one only needs to yield.
   await nextFrameTick();
@@ -338,8 +342,11 @@ export async function runNewGameSimBoot({
 
   // Create the canonical player and starting sector before readiness waits. This gives the
   // renderer real entity boundaries to upgrade while the route remains frozen in loading.
-  await runBootstrapScene(state, helpers, bus, registry, { yield: () => nextFrameTick(), swarmBoot });
+  await runBootstrapScene(state, helpers, bus, registry, {
+    yield: () => { onStage?.('sector-built'); return nextFrameTick(); }, swarmBoot,
+  });
   if (!isCurrent()) return { aborted: true };
+  onStage?.('scene-built');
   // Run-specific loadouts and arena placement must exist before visual/GPU admission.
   // Installing them on game:started prepares the wrong hull, then replaces it in flight.
   const scenePrepared = opts?.crucibleLaunch === true ? { crucibleLaunch: true } : {};
@@ -355,14 +362,16 @@ export async function runNewGameSimBoot({
     // Fresh-run entities were just spawned while timeScale was 0; reset so no record
     // from a prior run's entity objects survives into the new world. The catch marker
     // only suppresses the unhandled-rejection window before the physics gate awaits it.
+    onStage?.('physics-prepare');
     const physicsPrep = Promise.resolve()
-      .then(() => physicsSystem.prepareBackend(state, { reset: true, initTimeoutMs: 20000 }));
+      .then(() => physicsSystem.prepareBackend(state, { reset: true, initTimeoutMs: 20_000, onStage }));
     physicsPrep.catch(() => {});
     if (onPhysicsPrep) onPhysicsPrep(physicsPrep);
     if (awaitPhysicsPrep && (await physicsPrep) === false) {
       throw new GameStartReadinessError('PHYSICS_BACKEND_UNAVAILABLE', 'physics-authority',
         'The dynamic physics backend did not initialize.');
     }
+    if (awaitPhysicsPrep) onStage?.('physics-prepared');
   }
   if (opts.name) state.player.name = opts.name;
   if (opts.difficulty) state.settings.gameplay.difficulty = opts.difficulty;

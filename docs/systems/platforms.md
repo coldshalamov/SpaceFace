@@ -86,12 +86,19 @@ public web build. Isolation unlocks SharedArrayBuffer and the sim worker transpo
 **One stepper.** The simulation worker is the only clock owner (`clockOwner: 'worker-local'`); the presentation runner never advances simulation ticks, it only flushes controls and consumes completed ticks. Behind the loading veil the worker clock is held and the page queues at most eight explicit `stepOnce()` warm steps. The worker clock also pulls instant telekinesis edges (`isInstantTelekinesisEdge`).
 
 **Simulation recovery.** Each worker has one supervisor in `src/core/simLaneMain.js`.
-Boot and Launch share its 180-second startup window. After startup, ten seconds without a
-completed step or operation slice triggers a ping. A matching pong with unchanged progress,
-or a second without a reply, ends the lane. Termination ends it immediately. Pause, the
-loading veil and restore admission can hold flight without spending that deadline. Posted
-RPCs and restores still need to make progress. The worker writes the counter in shared
-command header word 12 or sends updates over the pose port at most four times a second.
+Boot and Launch share its 180-second window until the worker is ready. After that, ten
+seconds without a completed step or operation slice triggers a ping. A matching pong with
+unchanged progress, or a second without a reply, ends the lane. Termination ends it
+immediately. Pause, the loading veil and restore admission can hold flight without spending
+that deadline. Posted RPCs and restores still need to make progress.
+
+Launch numbers the run reset, scene construction, physics preparation and roster batches
+within its RPC. An SG-02 wait declares its own timeout (20 seconds on Launch, 60 on Continue,
+or the remaining time when joining an existing init). For that stage the supervisor uses the
+longer of ten seconds and the declared wait. Physics owns the timeout. The next advance
+restores the ordinary window. The worker writes the counter in shared command header word
+12 or coalesces transfer updates to four per second. Wait boundaries also travel immediately
+over the ping port with the counter and RPC id.
 The loading screen watches graphics work separately. Retry preserves the selected game
 or save across worker replacement. Back clears that choice.
 

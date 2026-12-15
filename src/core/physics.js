@@ -642,6 +642,10 @@ export const physics = {
     this._nativeRestoreContext = cold?options:null;
     this._nativeRestorePending = true;
     if (!this._sg02) return false;
+    return yield* this._driveNativeRestoreSteps();
+  },
+
+  *_driveNativeRestoreSteps() {
     // Only the paced driver may finish this restore while it has a staged world.
     const lease = {};
     this._nativeRestoreLease = lease;
@@ -716,8 +720,14 @@ export const physics = {
     return true;
   },
 
-  _finishNativeRestore() {
+  _finishNativeRestore(onStage = null) {
     if (!this._sg02 || !this._nativeRestorePending || this._nativeRestoreDeferred || this._nativeRestoreLease) return false;
+    if (onStage) {
+      // Drain the same staged rebuild synchronously on Launch. Each yield is real
+      // work (including every 16 collider mints), with one atomic roster commit.
+      for (const step of this._driveNativeRestoreSteps()) onStage(step ?? 'roster-chunk');
+      return !this._nativeRestorePending;
+    }
     const state = this.state;
     const payload = this._pendingSg02Snapshot;
     const restoreTick = state.tick;
@@ -789,6 +799,22 @@ export const physics = {
       if (!Number.isFinite(armedAt) || armedAt <= 0) return initTimeoutMs;
       return Math.max(0, initTimeoutMs - (perfNow() - armedAt));
     };
+    const { onStage } = options;
+    const waitForInit = async (budgetMs) => {
+      let timer;
+      const settled = Promise.race([
+        Promise.resolve(this._sg02Init).then(() => true, () => true),
+        new Promise(resolve => { timer = setTimeout(() => resolve(false), budgetMs); }),
+      ]);
+      // Arm the native deadline first. The supervisor only covers silence while
+      // this wait owns the worker, including the residual budget on a join.
+      onStage?.('sg02-init', budgetMs);
+      try { return await settled; }
+      finally {
+        clearTimeout(timer);
+        onStage?.('sg02-wait-ended');
+      }
+    };
     // An explicit prepare is bounded by user action — a backoff residual short enough
     // to fit inside the init envelope is worth waiting out so the prepare mints a real
     // attempt instead of fast-answering `false` on a skipped mint. Per-tick callers
@@ -802,7 +828,9 @@ export const physics = {
       const remainingMs = rapierRuntimeBlockedRemainingMs();
       if (remainingMs > 0 && remainingMs <= initTimeoutMs) {
         const sg02TokenAtDefer = this._sg02Token;
+        onStage?.('sg02-retry-delay', remainingMs + 1);
         await new Promise((resolve) => { setTimeout(resolve, remainingMs + 1); });
+        onStage?.('sg02-retry-ready');
         if (sg02TokenAtDefer !== this._sg02Token) {
           // A concurrent prepare minted while this one waited out the window —
           // the fresher call owns the race, but a `false` here is what the live
@@ -810,13 +838,7 @@ export const physics = {
           // backend bounce under overlapping Continue+reset clicks. Adopt the
           // winner's in-flight init on the same envelope instead.
           if (this._sg02Init) {
-            let adoptTimer = null;
-            const adopted = await Promise.race([
-              Promise.resolve(this._sg02Init).then(() => true, () => true),
-              new Promise((resolve) => { adoptTimer = setTimeout(() => resolve(false), sg02InitJoinMs()); }),
-            ]);
-            if (adoptTimer !== null) clearTimeout(adoptTimer);
-            if (!adopted) return false;
+            if (!await waitForInit(sg02InitJoinMs())) return false;
             this._updateSg02DynamicAuthority(0, state, SG02_PREPARE_SYNC_OPTIONS);
             this._diag.tickMs = 0;
             this._publishRuntime(state);
@@ -831,38 +853,26 @@ export const physics = {
       // and mint a second concurrent wasm world-init (the loser ran to
       // completion before dispose). Await the pending init's settle on the same
       // envelope so N overlapping clicks can't fan out N inits.
-      if (this._sg02Init) {
-        let settleTimer = null;
-        await Promise.race([
-          Promise.resolve(this._sg02Init).then(() => true, () => true),
-          new Promise((resolve) => { settleTimer = setTimeout(() => resolve(false), sg02InitJoinMs()); }),
-        ]);
-        if (settleTimer !== null) clearTimeout(settleTimer);
-      }
+      if (this._sg02Init) await waitForInit(sg02InitJoinMs());
       this._disableSg02DynamicAuthority();
     }
     const initBeforePrepare = this._sg02Init;
-    this._updateSg02DynamicAuthority(0, state);
+    // A late init may still install its owner, but cannot report for a retired RPC.
+    let report = onStage;
+    this._updateSg02DynamicAuthority(0, state, null, report && (name => report?.(name)));
     if (this._sg02Init) {
-      let timer = null;
       const sg02TokenAtPrepare = this._sg02Token;
-      const settled = await Promise.race([
-        Promise.resolve(this._sg02Init).then(() => true, () => true),
-        // Only a mint issued by this call owns a fresh bring-up envelope. Joining an
-        // existing promise must honor the caller's remaining budget, just like reset/adopt.
-        new Promise((resolve) => {
-          timer = setTimeout(() => resolve(false), this._sg02Init === initBeforePrepare
-            ? sg02InitJoinMs() : SG02_INIT_PREPARE_TIMEOUT_MS);
-        }),
-      ]);
-      if (timer !== null) clearTimeout(timer);
+      const budgetMs = this._sg02Init === initBeforePrepare ? sg02InitJoinMs()
+        : reset ? initTimeoutMs : SG02_INIT_PREPARE_TIMEOUT_MS;
+      const settled = await waitForInit(budgetMs);
+      report = null;
       // A retry/reset that landed during the wait owns the authority now: this stale
       // tail must not run an out-of-schedule step, drain the new owner's contact
       // receipts early, or stomp its runtime diagnostics.
       if (sg02TokenAtPrepare !== this._sg02Token) return false;
       if (!settled) {
         dedupWarn('physics:sg02-init-timeout', '[physics] SG-02 dynamic authority init did not settle within'
-          + ` ${Math.round(initTimeoutMs)} ms; startup fails closed to a retryable state instead of`
+          + ` ${Math.round(budgetMs)} ms; startup fails closed to a retryable state instead of`
           + ' holding the session frozen at loading. A late init still installs for the next attempt.');
         this._diag.sg02InitTimedOut = true;
         this._diag.tickMs = 0;
@@ -995,7 +1005,7 @@ export const physics = {
     return acceptance.accepted > 0 || acceptance.legacyFullConsume;
   },
 
-  _updateSg02DynamicAuthority(dt, state, nativeSyncOptions = null) {
+  _updateSg02DynamicAuthority(dt, state, nativeSyncOptions = null, onStage = null) {
     this._diag.backend = 'rapier-dynamic';
     // A missing authority retries every tick the sim runs — the only gate is whether an
     // attempt is already pending. The runtime's wall-clock failure window refuses inside
@@ -1021,7 +1031,8 @@ export const physics = {
           }
           this._sg02 = owner;
           this._syncSg02FrameOrigin(state);
-          if (this._nativeRestorePending && !this._nativeRestoreDeferred) this._finishNativeRestore();
+          onStage?.('sg02-ready');
+          if (this._nativeRestorePending && !this._nativeRestoreDeferred) this._finishNativeRestore(onStage);
           return owner;
         })
         .catch((err) => {
@@ -1055,7 +1066,7 @@ export const physics = {
     }
 
     if (this._nativeRestoreDeferred) return;
-    if (this._nativeRestorePending) this._finishNativeRestore();
+    if (this._nativeRestorePending) this._finishNativeRestore(onStage);
     if (this._nativeRestorePending) {this._diag.rapierReady=false;this._diag.sg02Ready=false;return;}
     if (!this._sg02?.orchardAuthorityAvailable()) {
       const retainedOwner=this._sg02,retainedWorld=retainedOwner?.world,retainedEpoch=this._sg02Token;

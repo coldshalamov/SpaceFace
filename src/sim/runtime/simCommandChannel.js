@@ -294,7 +294,7 @@ export function applySimCommandEnvelope(env, ctx) {
         return { type: SIM_COMMAND_TYPES.RPC, rpcAck: { id, ok: false, reason: 'unhandled-rpc-op', op } };
       }
       try {
-        const result = handler(p.payload, ctx);
+        const result = handler(p.payload, ctx, id);
         if (result && typeof result.then === 'function') {
           // Async rpc: caller (handleTick) awaits pendingRpcs after the drain.
           return { type: SIM_COMMAND_TYPES.RPC, rpcPending: { id, op, promise: result } };

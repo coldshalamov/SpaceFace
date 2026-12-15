@@ -82,7 +82,7 @@ import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalV
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../sim/runtime/ceresNinthMouthMirror.js';
 import { setLaneViewport, setLaneModalActive } from '../core/inputCapture.js';
 import { nowNs, realmMemoryUsage, installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../sim/runtime/simRealm.js';
-import { sabArenaTotalBytes } from '../sim/runtime/simSabEnvelope.js';
+import { SAB_LANE_PROGRESS, sabArenaTotalBytes } from '../sim/runtime/simSabEnvelope.js';
 import { insertAsteroidFieldRock, isPromotedFieldRock, nativeFieldRockLife, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { insertFarActor, promoteFarActor } from '../world/farActorTable.js';
 import { dropDressingRow, insertDressingRow } from '../world/dressingTable.js';
@@ -187,6 +187,37 @@ const SAB_SLOT_BYTES_PER_RECORD = 18 * 8 + 1 + 2;
 // Layout v2: [header][journal slots][cmd envelope ring][reply envelope ring]
 // — see src/sim/runtime/simSabEnvelope.js for the tail region.
 const SAB_LAYOUT_VERSION = 2;
+
+// One sequence for the worker lifetime, independent of ticks and restores.
+// A ping reads this sequence outside the directive chain without advancing it.
+export function createLaneProgressPublisher(now, post) {
+  let header = null;
+  let progress = 0;
+  let nextPost = 0;
+  let nativeWait = false;
+  function complete(slice) {
+    progress = (progress + 1) >>> 0;
+    if (header) Atomics.store(header, SAB_LANE_PROGRESS, progress);
+    // The shared word only carries a sequence. Deliver wait boundaries on the
+    // ping port on both transports, even inside the transfer coalescing window.
+    const declaresWait = slice?.budgetMs > 0;
+    if (declaresWait || nativeWait) {
+      nativeWait = declaresWait;
+      post({ kind: 'laneStage', progress, ...slice });
+      return;
+    }
+    if (header) return;
+    const time = now();
+    if (time < nextPost) return;
+    nextPost = time + 250;
+    post({ kind: 'laneProgress', progress, ...slice });
+  }
+  return {
+    bind(arena) { header = arena?.header ?? null; },
+    complete,
+    pong(id) { return { kind: 'lanePong', id, progress }; },
+  };
+}
 
 // SAB needs crossOriginIsolated in browsers (COOP/COEP — the dev server does
 // not send them today, so a renderer flip detects 'unavailable' and stays on
@@ -2212,6 +2243,14 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   }
 
   function buildRpcHandlers(state, simLike, registry) {
+    // Each handler owns its sequence, even when a command batch starts several promises.
+    function rpcStages(rpcId) {
+      let stage = 0;
+      return onOperationSlice && ((name, budgetMs) => {
+        onOperationSlice({ rpcId, stage: ++stage, name, budgetMs });
+      });
+    }
+
     const sim = simLike;
     return new Map([
       ['quote', (args) => {
@@ -2276,8 +2315,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         }
         return result;
       }],
-      ['physicsPrep', async (args) => {
-        const result = await preparePhysicsBackend(registry, state, (args && args.backend) || 'rapier-dynamic');
+      ['physicsPrep', async (args, ctx, id) => {
+        const onStage = rpcStages(id);
+        onStage?.('physics-prepare');
+        const result = await preparePhysicsBackend(registry, state, (args && args.backend) || 'rapier-dynamic', { onStage });
+        onStage?.('physics-prepared');
         // A graphics Retry reuses the fitted room. Only that same pilot can carry it forward.
         if (Number.isSafeInteger(args?.launchGeneration)
             && state.entities.get(state.playerId)?.occupantGeneration === args.playerGeneration) {
@@ -2316,7 +2358,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       // system resets, starter pick, NG+, scene bootstrap) replays inside this directive
       // window. The ack resolves after the kicked physics-prep promise settles, so the
       // caller's physics gate still holds.
-      ['newGameBoot', async (args) => {
+      ['newGameBoot', async (args, ctx, id) => {
         // A fresh boot supersedes any earlier pending receipt (aborted or
         // never-consumed lifecycle) — stage only on a completed boot.
         host.pendingGameStarted = null;
@@ -2331,6 +2373,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           opts: (args && args.opts) || {},
           newGamePlus: (args && args.newGamePlus) || null,
           awaitPhysicsPrep: true,
+          onStage: rpcStages(id),
           beforeScenePrepared: sandboxSetup ? () => {
             applySandboxSetup({ state, helpers: sim.helpers, registry, bus: host.bus }, sandboxSetup);
             const active = state.player?.ownedShips?.[state.player.activeShipIndex];

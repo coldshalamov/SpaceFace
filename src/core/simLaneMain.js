@@ -911,7 +911,7 @@ export function createSimLaneRuntime({
   let requiredOutcomeAdmissionRefusals = 0;
   if (poseChannel) {
     poseChannel.port1.onmessage = ({ data }) => {
-      if (data?.kind === 'laneProgress' || data?.kind === 'lanePong') supervisor.receive(data);
+      if (data?.kind === 'laneProgress' || data?.kind === 'laneStage' || data?.kind === 'lanePong') supervisor.receive(data);
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
       if (data?.kind === 'combatDrawPacket') receiveCombatDrawTransfer(data);
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
@@ -1487,7 +1487,9 @@ export function createSimLaneRuntime({
     const header = initParts.sabArena?.header;
     let phase = null;
     let operation = null;
+    let waitingRpc = null;
     let progress = 0;
+    let budget = WORK_SILENCE_MS;
     let deadline = 0;
     let timer = null;
     let ping = null;
@@ -1503,12 +1505,38 @@ export function createSimLaneRuntime({
       timer?.unref?.();
     }
 
-    function advance(sequence) {
+    function advance(sequence, slice) {
       // Signed difference handles the Int32 wrap and rejects stale transfers.
-      if (!Number.isInteger(sequence) || ((sequence - progress) | 0) <= 0) return;
+      if (!Number.isInteger(sequence)) return;
+      const delta = (sequence - progress) | 0;
+      if (delta < 0) return;
+      // All RPCs in a batch share one reply. A short RPC at the head cannot
+      // acknowledge until a later Launch in that same batch finishes.
+      const rpc = slice?.kind === 'laneStage' ? postedRpcs.get(slice.rpcId) : null;
+      const declared = rpc && rpc.commandSequence === operation?.commandSequence
+        && Number.isFinite(slice.budgetMs) ? slice.budgetMs : 0;
+      if (delta === 0) {
+        // SAB can be sampled before the matching declaration arrives. Attach
+        // the budget to that sample without restarting time on a duplicate.
+        if (header && declared > budget) {
+          waitingRpc = rpc;
+          deadline += declared - budget;
+          budget = declared;
+          ping = null;
+        }
+        return;
+      }
       progress = sequence >>> 0;
-      deadline = nowMs() + (phase === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS);
+      waitingRpc = declared > 0 ? rpc : null;
+      const previousBudget = budget;
+      budget = phase === 'starting' ? START_SILENCE_MS : Math.max(WORK_SILENCE_MS, declared);
+      deadline = nowMs() + budget;
       ping = null;
+      // A transfer timer may still be asleep until the old native deadline.
+      if (!header && timer !== null && budget < previousBudget) {
+        cancel();
+        arm(budget);
+      }
     }
 
     function sync() {
@@ -1527,18 +1555,19 @@ export function createSimLaneRuntime({
       cancel();
       phase = mode;
       operation = next;
+      waitingRpc = null;
       if (state.render) state.render.laneLoading = mode === 'starting' || mode === 'operation';
       if (header) progress = Atomics.load(header, SAB_LANE_PROGRESS) >>> 0;
       if (mode === 'held') return;
-      const budget = mode === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS;
+      budget = mode === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS;
       deadline = nowMs() + budget;
       arm(header && mode !== 'starting' ? 250 : budget);
     }
 
     function stalled() {
-      const name = operation?.name ?? 'flight';
+      const name = waitingRpc?.name ?? operation?.name ?? 'flight';
       failLane(phase === 'starting' ? 'sim worker took too long to start'
-        : `sim worker ${name} made no progress for ${WORK_SILENCE_MS}ms`, phase);
+        : `sim worker ${name} made no progress for ${budget}ms`, phase);
     }
 
     function check() {
@@ -1566,7 +1595,7 @@ export function createSimLaneRuntime({
       if (laneClosed) return;
       sync();
       if (msg.kind === 'lanePong' && (ping === null || msg.id !== ping)) return;
-      advance(msg.progress);
+      advance(msg.progress, msg);
       if (header) advance(Atomics.load(header, SAB_LANE_PROGRESS));
       if (msg.kind === 'lanePong' && ping !== null) stalled();
     }
@@ -1577,9 +1606,10 @@ export function createSimLaneRuntime({
         cancel();
         if (state.render) delete state.render.laneLoading;
         operation = null;
+        waitingRpc = null;
         phase = laneError ? 'failed' : 'closed';
       },
-      snapshot: () => ({ phase, progress, operationId: operation?.id, ping }),
+      snapshot: () => ({ phase, progress, operationId: waitingRpc?.id ?? operation?.id, ping }),
     };
   }
   const supervisor = createLaneSupervisor();
@@ -1618,7 +1648,7 @@ export function createSimLaneRuntime({
       }
       return;
     }
-    if (msg.kind === 'laneProgress' || msg.kind === 'lanePong') {
+    if (msg.kind === 'laneProgress' || msg.kind === 'laneStage' || msg.kind === 'lanePong') {
       supervisor.receive(msg);
       return;
     }
@@ -3060,7 +3090,7 @@ export function createSimLaneRuntime({
         compatibilityBarrierCommandSequence = commandSequence;
       }
       if (t === 'rpc') {
-        if (pendingRpcs.has(p.id)) postedRpcs.set(p.id, { id: p.id, name: `RPC ${p.op}` });
+        if (pendingRpcs.has(p.id)) postedRpcs.set(p.id, { id: p.id, name: `RPC ${p.op}`, commandSequence });
       } else if (t === 'bus' && p.emit === 'game:load') {
         const admission = p.payload?.continueAdmission;
         pendingRestore = { id: admission ?? commandSequence, name: 'restore', admission, slot: p.payload?.slot || 'latest' };
