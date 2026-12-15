@@ -594,6 +594,13 @@ export function createPromptDeck(ctx = {}) {
     if (destroyed) return;
     const view = doc.defaultView;
     currentFullSlots = fullSlotsForViewport(view?.innerWidth ?? Infinity, view?.innerHeight ?? Infinity);
+    // This pass owns which key every entry prints. Clear the previous pass's reading before the
+    // loops below reassign it, so an entry that is no longer rendered (hidden, or demoted to a
+    // chip) can never announce a key that is not on its card.
+    for (const entry of entries.values()) {
+      entry.choiceSlots = undefined;
+      entry.chipSlot = undefined;
+    }
     const order = planLadder(visibleEntries().map((e) => ({
       id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq,
       choices: e.spec.choices,
@@ -643,6 +650,7 @@ export function createPromptDeck(ctx = {}) {
     for (const id of full) {
       const entry = entries.get(id);
       entry.choiceSlots = slotPlan.get(id)?.choiceSlots || [];
+      entry.chipSlot = null;
       entry.chipEl = null;
       entry.frameEl.hidden = false;
       entry.frameEl.classList.toggle('sf-prompt--raised', id === raisedId);
@@ -652,10 +660,15 @@ export function createPromptDeck(ctx = {}) {
     for (const id of chips) {
       const entry = entries.get(id);
       if (!entry.chipEl) entry.chipEl = buildChip(entry);
+      // A chip prints one key, the one that raises it — its choices' keys belong to the visible
+      // card. Record that slot and drop any full-card plan so nothing reads the visible card's
+      // answer keys off a chip (TIDY-3D).
+      entry.chipSlot = slotPlan.get(id)?.chipSlot ?? -1;
+      entry.choiceSlots = [];
       // CONTROLLER-1: the pad has no chip-raise gesture, so a chip prints no key on a pad
       // (never a blank cap — the whole cap is hidden) and the digit returns with the keyboard.
       const padDevice = getPromptDevice() === 'gamepad';
-      const chipKey = padDevice ? '' : promptAnswerKey(slotPlan.get(id)?.chipSlot ?? -1);
+      const chipKey = padDevice ? '' : promptAnswerKey(entry.chipSlot);
       entry.chipKeyEl.hidden = padDevice;
       setText(entry.chipKeyEl, chipKey);
       setText(entry.chipLabelEl, entry.spec.headline || entry.spec.id);
@@ -853,6 +866,9 @@ export function createPromptDeck(ctx = {}) {
     raisedId = id;
     raisedExplicit = true;
     layout();
+    // A raised chip is the full card now: read out its choices with the keys layout() just gave
+    // them (TIDY-3D). Raising an already-full card repeats the same text and announce() dedupes.
+    announce(entries.get(id));
     return true;
   }
 
@@ -1034,11 +1050,23 @@ export function createPromptDeck(ctx = {}) {
 
   function announce(entry) {
     const spec = entry.spec;
+    const pad = getPromptDevice() === 'gamepad';
+    // A chip prints exactly one key — the one that raises it. Its choices are not on the card and
+    // their keys belong to the visible card, so the live region must never read them out
+    // (TIDY-3D). On a pad a chip prints no key at all (CONTROLLER-1), so it is announced by title.
+    if (entry.chipSlot != null) {
+      const title = spec.headline || spec.id;
+      const key = pad ? '' : promptAnswerKey(entry.chipSlot);
+      const text = key ? `${title} waiting, press ${key} to raise.` : `${title} waiting.`;
+      if (text === lastLiveText) return;
+      lastLiveText = text;
+      live.textContent = text;
+      return;
+    }
     const choices = spec.choices || [];
     const slots = entry.choiceSlots && entry.choiceSlots.length === choices.length
       ? entry.choiceSlots
       : (assignDisplaySlots([{ id: spec.id, choices }], 1).get(spec.id)?.choiceSlots || []);
-    const pad = getPromptDevice() === 'gamepad';
     const firstUsable = choices.findIndex((c) => !c.disabled);
     const choiceText = choices.map((c, i) => {
       const key = c.disabled ? ''

@@ -8,6 +8,7 @@ import { createAftermathChoicePrompt } from '../src/ui/aftermathChoicePrompt.js'
 import { createRecoveryEncounterPrompt } from '../src/ui/recoveryEncounterPrompt.js';
 import { createPirateParleyPrompt } from '../src/ui/pirateParleyPrompt.js';
 import { promptAnswerKey } from '../src/data/inputContexts.js';
+import { setPromptDevice } from '../src/ui/bindings.js';
 import { createCounterweightCircuitPromptSystem, CIRCUIT_PROMPT_ID } from '../src/features/counterweightCircuit/prompts.js';
 import { createRigWorkshopPresentation } from '../src/features/rigWorkshop/presentation.js';
 import assert from 'node:assert/strict';
@@ -543,6 +544,87 @@ test('the live pirate toll card keeps COMPLY on 6 and RUN on 8, puts cancel REFU
     assert.equal(chosen.at(-1).choice, 'run');
     assert.deepEqual(chosen.map((p) => p.choice), ['comply', 'refuse', 'run']);
   } finally {
+    parley.destroy();
+    deck.destroy();
+    globalThis.document = previousDocument;
+  }
+});
+
+test('a collapsed chip announces only its own raise key, not the visible card answer keys (TIDY-3D)', () => {
+  const previousDocument = globalThis.document;
+  const doc = promptDeckDocument(1500, 900);
+  globalThis.document = doc;
+  const state = liveCardState();
+  const bus = createBus();
+  const deck = createPromptDeck({ document: doc, state, bus });
+  const parley = createPirateParleyPrompt({ state, bus });
+  const recovery = createRecoveryEncounterPrompt({ state, bus, document: doc });
+  const chosen = [];
+  bus.on('pirateParley:choose', (payload) => chosen.push({ deck: 'pirateParley', ...payload }));
+  bus.on('recovery:choose', (payload) => chosen.push({ deck: 'recovery', ...payload }));
+  const demand = {
+    squadId: 'sq-toll', hailerId: 'raider-1', memberIds: ['raider-1'], doctrineId: 'toll',
+    factionId: 'faction_reach', phase: 'demand', startedAt: 5, demandAt: 10, deadlineAt: 18,
+    demand: { kind: 'cargo', commodityId: 'cmdty_refined_metals', amount: 3, qty: 3 },
+    choice: null, escapeRadius: 1200, tithe: { kind: 'cargo' }, recognized: false, grudged: false,
+  };
+  const readout = {
+    recoveryId: 'recovery:test-wreck', phase: 'decision', sectorId: state.world.currentSectorId,
+    entityId: 2, pos: { x: 0, z: 0 }, classification: 'freighter',
+    condition: 'intact_hull', conditionLabel: 'DISABLED FREIGHTER', ownership: 'unclaimed',
+    legalStatus: 'salvage', hasSurvivor: true, poweredSurprise: null, hazard: null,
+    hazardRemaining_s: null, stabilization: 1, stabilizationMode: 'station_keeping',
+    stabilizeRequired_s: 6, retryReason: null, committedChoice: null, towClear_wu: 260,
+  };
+  try {
+    bus.emit('pirateParley:demand', demand);
+    assert.equal(deck.raisedId, 'pirateParley');
+    assert.match(doc.getElementById('sf-prompt-deck-live').textContent, /6 COMPLY, 0 REFUSE, 8 RUN 1\.2 KM/,
+      'the full toll card reads the keys it prints');
+
+    bus.emit('recovery:decisionReady', readout);
+    assert.equal(deck.raisedId, 'pirateParley', 'the sooner deadline keeps the full card');
+    const chip = deck.el.children[1];
+    assert.equal(chip.dataset.deckId, 'recovery');
+    assert.ok(chip.classList.contains('sf-prompt-chip'));
+    const chipKey = chip.firstElementChild.textContent;
+    assert.equal(chipKey, '9', 'the chip prints the raise key it actually routes');
+    const chipLive = doc.getElementById('sf-prompt-deck-live').textContent;
+    assert.match(chipLive, /DISABLED FREIGHTER waiting, press 9 to raise/,
+      'the chip announces its own raise key');
+    assert.doesNotMatch(chipLive, /6 RESCUE|0 BLACK BOX|8 STRIP/,
+      "the chip must not read the toll card's answer keys as its own");
+    assert.doesNotMatch(chipLive, /Choices:/);
+
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.deepEqual(chosen, [], 'the announced key raises the chip and answers nothing');
+    assert.equal(deck.raisedId, 'recovery');
+    assert.equal(deck.el.children[0].dataset.deckId, 'recovery', 'the chip is now the full card');
+    assert.match(doc.getElementById('sf-prompt-deck-live').textContent, /6 RESCUE, 0 BLACK BOX, 8 STRIP/,
+      'a raised card announces its choices with the keys it now prints');
+
+    // The toll card is now the chip; re-offered by its producer, it must announce its own raise
+    // key and forget the full-card keys it printed before the demotion.
+    bus.emit('pirateParley:demand', demand);
+    const tollChip = deck.el.children[1];
+    assert.equal(tollChip.dataset.deckId, 'pirateParley');
+    assert.ok(tollChip.classList.contains('sf-prompt-chip'));
+    assert.equal(tollChip.firstElementChild.textContent, '9');
+    const tollChipLive = doc.getElementById('sf-prompt-deck-live').textContent;
+    assert.match(tollChipLive, /press 9 to raise/);
+    assert.doesNotMatch(tollChipLive, /6 RESCUE|0 BLACK BOX|8 STRIP/,
+      'a card demoted to a chip forgets its old full-card keys');
+
+    // CONTROLLER-1: on a pad a chip prints no key, so the announcement must not name one.
+    setPromptDevice('gamepad');
+    bus.emit('pirateParley:demand', demand);
+    assert.equal(deck.el.children[1].firstElementChild.hidden, true);
+    const padChipLive = doc.getElementById('sf-prompt-deck-live').textContent;
+    assert.equal(padChipLive, 'JETTISON 3 METALS waiting.');
+    assert.doesNotMatch(padChipLive, /press|to raise/, 'a pad chip announcement names no key');
+  } finally {
+    setPromptDevice('kbm');
+    recovery.destroy();
     parley.destroy();
     deck.destroy();
     globalThis.document = previousDocument;
