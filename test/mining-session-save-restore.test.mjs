@@ -6,10 +6,10 @@ import { cargo } from '../src/systems/cargo.js';
 import { drill, drillSessionTarget, tileIndex } from '../src/systems/drill.js';
 import { save } from '../src/save/saveSystem.js';
 
-test('saving an active visit settles its charge, restores rock progress, and starts a newly bound session', () => {
+test('saving after a blast keeps the active visit’s cut, restores rock progress, and starts a newly bound session', () => {
   const sim = createSimulation({ seed: 4242, systems: [ships, cargo, drill, save], updateOrder: [] });
   try {
-    const { state, bus } = sim;
+    const { state } = sim;
     const get = name => sim.registry.get(name);
     state.mode = 'flight';
     state.world.currentSectorId = 'sector_helios_prime';
@@ -20,7 +20,7 @@ test('saving an active visit settles its charge, restores rock progress, and sta
     state.playerId = player.id;
     state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 100, capMass: 100 };
     const rock = sim.spawn({ type: 'asteroid', alive: true, pos: { x: 30, z: 0 },
-      flags: { persistent: true }, data: { yieldU: 100, fieldId: 'mining-save' } });
+      flags: { persistent: true }, data: { yieldU: 100, chargeStock: 1, fieldId: 'mining-save' } });
     const owner = get('drill');
     assert.equal(owner.begin(rock.id), true);
     const oldSession = state.drill;
@@ -28,13 +28,13 @@ test('saving an active visit settles its charge, restores rock progress, and sta
       'a copied live session does not acquire producer authority');
     oldSession.rockBudget = 5; oldSession.rockBudgetMax = 50;
     oldSession.field[14][2] = { type: 'vein', ore: 'cmdty_ore_iron', yieldU: 10, tierReq: 1 };
-    oldSession.charge = { col: 14, row: 2, payload: 'blast', pattern: [{ col: 14, row: 2 }] };
-
-    // The save writer emits this before capturing either the synchronous or paced envelope.
-    bus.emit('save:started', { slot: 'mining', reason: 'test' });
+    assert.ok(owner.armCharge());
+    assert.ok(owner.plantCharge());
+    assert.ok(oldSession.charge.pattern.some(cell => cell.col === 14 && cell.row === 2));
+    for (let i = 0; i < 300 && oldSession.charge; i++) owner.tickInput({}, 1 / 60);
     assert.equal(oldSession.charge, null);
     const envelope = JSON.parse(JSON.stringify(get('save').serialize('mining')));
-    assert.equal(envelope.data.drill, undefined, 'the active field is not a save payload');
+    assert.ok(!envelope.data.drill, 'a spent charge has no fuse left to settle');
     assert.equal(get('save').loadEnvelope(envelope, 'mining'), true);
     assert.equal(state.drill, null, 'restore closes the transient visit');
 
