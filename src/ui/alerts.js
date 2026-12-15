@@ -661,7 +661,7 @@ export function createAlerts(ctx) {
     for (const key of [...map.keys()]) clear(key);
     blockedMills = new Set();
   };
-  for (const name of ['save:loaded', 'game:new', 'game:newGame', 'run:ended', 'run:resultsReady']) {
+  for (const name of ['game:exitToMenu', 'save:loaded', 'game:new', 'game:newGame', 'run:ended', 'run:resultsReady']) {
     bus.on(name, clearSessionNotifications);
   }
 

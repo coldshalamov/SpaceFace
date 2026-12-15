@@ -1387,6 +1387,7 @@ export function createPromptDeck(ctx = {}) {
   if (bus && typeof bus.on === 'function') {
     const voidAll = () => clearAll();
     lifecycleOffs.push(bus.on('sector:exit', voidAll));
+    lifecycleOffs.push(bus.on('game:exitToMenu', voidAll));
     lifecycleOffs.push(bus.on('game:new', voidAll));
     lifecycleOffs.push(bus.on('game:newGame', voidAll));
     lifecycleOffs.push(bus.on('game:load', voidAll));

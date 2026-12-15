@@ -20,6 +20,10 @@ function installDom() {
       removeChild(c) { const i = el.children.indexOf(c); if (i >= 0) el.children.splice(i, 1); c.parentNode = null; return c; },
       remove() { if (el.parentNode) el.parentNode.removeChild(el); },
       addEventListener() {}, querySelector() { return null; },
+      querySelectorAll(selector) {
+        return selector === '.sf-alert, .sf-stage__item' ? el.children.slice() : [];
+      },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; },
       get textContent() { return el.children.map((c) => c.textContent).join('') || el._text; },
       set textContent(v) { el._text = String(v == null ? '' : v); },
     };
@@ -71,6 +75,18 @@ test('WORLD-25: another entity crossing a zone never raises the line', () => {
   h.bus.emit('hazard:enter', { entityId: 'npc_9', zoneType: 'radiation', intensity: 1 });
   h.bus.emit('hazard:exit', { entityId: 'npc_9', zoneType: 'radiation' });
   assert.equal(h.alertsEl.children.length, 0);
+});
+
+test('Main Menu retires a persistent debris warning even without a hazard exit', () => {
+  const h = harness();
+  const crossing = { entityId: 'player_1', zoneType: 'debris' };
+  h.bus.emit('hazard:enter', crossing);
+  assert.deepEqual(pillTexts(h.alertsEl), ['DEBRIS FIELD · HULL ON IMPACT']);
+  h.bus.emit('game:exitToMenu', { source: 'pause' });
+  assert.deepEqual(pillTexts(h.alertsEl), []);
+  h.bus.emit('game:started');
+  h.bus.emit('hazard:enter', crossing);
+  assert.deepEqual(pillTexts(h.alertsEl), ['DEBRIS FIELD · HULL ON IMPACT']);
 });
 
 test('WORLD-25: overlapping hazards keep independent lines', () => {

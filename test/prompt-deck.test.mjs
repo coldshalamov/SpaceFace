@@ -4,6 +4,7 @@
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
+import { createBlackFlagPrompt } from '../src/ui/blackFlag.js';
 import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
 import { createAftermathChoicePrompt } from '../src/ui/aftermathChoicePrompt.js';
 import { createRecoveryEncounterPrompt } from '../src/ui/recoveryEncounterPrompt.js';
@@ -42,6 +43,36 @@ test('a new flight clears the last round announcement and permits the next one',
       assert.equal(deck.size, 0);
     }
   } finally { deck.destroy(); }
+});
+
+test('Empty Seat survives pause and resume, then leaves the announcement region on Main Menu', () => {
+  const doc = promptDeckDocument(1280, 720);
+  const bus = createBus();
+  const target = { id: 2, alive: true, data: { vesselId: 'recovery' } };
+  const state = { mode: 'flight', simTime: 300, playerId: 1, player: {}, ui: {},
+    run: { kind: 'adventure' }, entities: new Map([[target.id, target]]) };
+  // The producer subscribes first in uiRoot. It resolves the card before the deck sees the exit.
+  let deck;
+  const prompt = createBlackFlagPrompt({ state, bus }, { deck: () => deck });
+  deck = createPromptDeck({ document: doc, state, bus });
+  try {
+    const live = doc.getElementById('sf-prompt-deck-live');
+    bus.emit('shipjack:opportunity', { entityId: target.id, vesselId: target.data.vesselId,
+      encounterId: 'black_flag_empty_seat' });
+    for (let i = 0; i < 8; i++) prompt.frame();
+    assert.match(live.textContent, /Empty Seat/);
+    state.mode = 'paused';
+    deck.tick();
+    assert.equal(deck.size, 1);
+    state.mode = 'flight';
+    deck.tick();
+    assert.equal(deck.el.hidden, false);
+    state.mode = 'paused';
+    deck.tick();
+    bus.emit('game:exitToMenu', { source: 'pause' });
+    assert.equal(deck.size, 0);
+    assert.equal(live.textContent, '');
+  } finally { prompt.dispose(); deck.destroy(); }
 });
 
 test('ladder orders soonest deadline first, offer sequence breaks ties', () => {
