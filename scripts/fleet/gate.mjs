@@ -8,7 +8,7 @@ import { hostname, release } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
+import { DELETES_CLEAR_GUIDANCE, verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const HASH = /^[a-f0-9]{64}$/;
@@ -112,7 +112,7 @@ function verifyQuick(output, envelope) {
 
 export async function deletesStage({ root, commit, base = null, deadline, manifests }) {
   const result = verifyCandidateDeletes({ root, commit, base, deadline, ...(manifests ? { manifests } : {}) });
-  if (!result.ok) throw new Error(result.failures.join('; '));
+  if (!result.ok) throw new Error(`${result.failures.join('; ')}; ${DELETES_CLEAR_GUIDANCE}`);
   return {
     range: result.range,
     tags: result.tags,

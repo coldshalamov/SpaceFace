@@ -919,7 +919,11 @@ test('the deletes stage checks every tagged commit since the green base, not onl
   f.write('src/follow-up.js', 'export const followUp = 1;\n');
   f.git('add', '--', 'src/follow-up.js');
   f.git('commit', '--quiet', '-m', 'Follow-up after the claim', '--', 'src/follow-up.js');
-  assert.match(f.run('base'), /FAIL deletes: .*deletions survive: src\/still-here\.js/);
+  const red = f.run('base');
+  assert.match(red, /FAIL deletes: .*deletions survive: src\/still-here\.js/);
+  assert.match(red, /finish the deletes/);
+  assert.match(red, /correct the job row/);
+  assert.match(red, /withdraw the claim with a commit whose subject starts with "Revert" and carries the same tag/);
   assert.ok(!existsSync(f.receipt(f.git('rev-parse', 'HEAD'))), 'a candidate with a surviving deletion is not green');
 });
 

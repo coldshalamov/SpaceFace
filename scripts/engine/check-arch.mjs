@@ -9,6 +9,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { deleteSyntaxProblem } from '../lib/landingDeletes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RATCHETS_PATH = path.join(ROOT, 'scripts', 'engine', 'ratchets.json');
@@ -363,11 +364,34 @@ export function countTestsReadingSource(sources, allow = []) {
   return Object.fromEntries(Object.keys(counts).sort().map((file) => [file, counts[file]]));
 }
 
+// Absent entries share the landing gate's one parser (landingDeletes.deleteSyntaxProblem):
+// an entry the gate would call invalid fails here too, with the same detail text.
+function absentRowSyntaxFailures(rowId, row) {
+  if (!row || row.kind !== 'absent') return [];
+  const failures = [];
+  for (const entry of row.entries || []) {
+    const problem = deleteSyntaxProblem(entry);
+    if (problem) failures.push(`[${rowId}] invalid absent entry: ${problem.detail}`);
+  }
+  return failures;
+}
+
+export function absentEntrySyntaxFailures(ratchet) {
+  const failures = [];
+  for (const rowId of Object.keys(ratchet?.rows || {}).sort()) {
+    failures.push(...absentRowSyntaxFailures(rowId, ratchet.rows[rowId]));
+  }
+  return failures;
+}
+
 // `absent` row entries are paths or path:symbol pairs. Return the entries still present.
+// An entry the shared parser rejects can never count as absent, so it reads as present
+// here; evaluateRatchets reports its syntax problem separately instead.
 export function findPresentAbsentEntries(entries, { hasPath, readFile }) {
   const present = [];
   for (const entry of entries || []) {
     if (typeof entry !== 'string' || entry === '') continue;
+    if (deleteSyntaxProblem(entry)) { present.push(entry); continue; }
     const colon = entry.indexOf(':');
     if (colon === -1) {
       if (hasPath(entry)) present.push(entry);
@@ -1266,8 +1290,10 @@ export function evaluateRatchets(current, ratchet) {
   for (const rowId of Object.keys(rows).sort()) {
     const row = rows[rowId] || {};
     if (row.kind === 'absent') {
+      failures.push(...absentRowSyntaxFailures(rowId, row));
       const present = new Set(curRows[rowId]?.present || []);
       for (const entry of row.entries || []) {
+        if (deleteSyntaxProblem(entry)) continue;
         if (present.has(entry)) failures.push(`[${rowId}] ${entry}: absent row entry is still present`);
       }
     } else if (row.kind === 'count') {
@@ -1330,7 +1356,16 @@ export function tightenRatchets(ratchet, current) {
 
 function loadRatchets() {
   const raw = fs.readFileSync(RATCHETS_PATH, 'utf8');
-  return JSON.parse(raw);
+  const parsed = JSON.parse(raw);
+  const failures = absentEntrySyntaxFailures(parsed);
+  if (failures.length > 0) {
+    const error = new Error(
+      `check-arch: invalid absent entries in scripts/engine/ratchets.json:\n${failures.join('\n')}`,
+    );
+    error.absentSyntaxFailures = failures;
+    throw error;
+  }
+  return parsed;
 }
 
 function ratchetsFromCurrent(current, existing = {}) {
@@ -1401,12 +1436,23 @@ if (isMainModule()) {
   let existing;
   try {
     existing = loadRatchets();
-  } catch {
+  } catch (error) {
+    // An invalid absent entry is a load failure, not a missing file: never fall
+    // through to recording over the ratchets that carry the bad entry.
+    if (error?.absentSyntaxFailures) {
+      for (const f of error.absentSyntaxFailures) console.error(`check-arch FAIL ${f}`);
+      process.exit(1);
+    }
     existing = null;
   }
   const current = collectCurrent(existing);
   if (record) {
     const ratchet = { ...(existing || {}), ...ratchetsFromCurrent(current, existing || {}) };
+    const syntaxFailures = absentEntrySyntaxFailures(ratchet);
+    if (syntaxFailures.length > 0) {
+      for (const f of syntaxFailures) console.error(`check-arch FAIL ${f}`);
+      process.exit(1);
+    }
     fs.writeFileSync(RATCHETS_PATH, `${JSON.stringify(ratchet, null, 2)}\n`);
     console.log('recorded scripts/engine/ratchets.json');
     for (const line of summarizeRatchets(ratchet)) console.log(line);

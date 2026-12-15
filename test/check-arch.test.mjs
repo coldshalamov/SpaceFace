@@ -1,15 +1,17 @@
 // In-memory fixtures for scripts/engine/check-arch.mjs. No real src file is read.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { deleteSyntaxProblem } from '../scripts/lib/landingDeletes.mjs';
 import {
   scanFile,
   evaluateRatchets,
   findPresentAbsentEntries,
+  absentEntrySyntaxFailures,
   countSourceTextReads,
   countTestsReadingSource,
   measureTestsReadingSource,
@@ -115,6 +117,56 @@ test('an absent row fails on a planted path and a planted symbol', () => {
     { rows: { cleanupRow: { kind: 'absent', entries: pruned } } },
   );
   assert.equal(clean.ok, true);
+});
+
+test('an absent entry the shared parser rejects fails with the gate syntax message, even when nothing is present', () => {
+  const bad = 'src/x.js:Math.random(';
+  const detail = deleteSyntaxProblem(bad).detail;
+  const ratchet = { rows: { cleanupRow: { kind: 'absent', entries: [bad, 'src/core/alive.js:KEPT'] } } };
+  // The file being gone cannot save an entry the shared parser rejects.
+  const present = findPresentAbsentEntries(ratchet.rows.cleanupRow.entries, {
+    hasPath: () => false,
+    readFile: () => null,
+  });
+  assert.deepEqual(present, [bad]);
+  assert.deepEqual(absentEntrySyntaxFailures(ratchet), [`[cleanupRow] invalid absent entry: ${detail}`]);
+  for (const curPresent of [present, []]) {
+    const result = evaluateRatchets({ rows: { cleanupRow: { present: curPresent } } }, ratchet);
+    assert.equal(result.ok, false);
+    assert.ok(result.failures.some((f) => f.includes('cleanupRow') && f.includes(detail)), result.failures.join('\n'));
+    assert.ok(!result.failures.some((f) => f.includes('still present')), result.failures.join('\n'));
+  }
+  const valid = { rows: { cleanupRow: { kind: 'absent', entries: ['src/core/alive.js:KEPT', 'src/core/gone.js'] } } };
+  assert.deepEqual(absentEntrySyntaxFailures(valid), []);
+  assert.equal(evaluateRatchets({ rows: { cleanupRow: { present: [] } } }, valid).ok, true);
+});
+
+test('check-arch load and record refuse an invalid absent entry without rewriting ratchets.json', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'check-arch-load-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'scripts', 'engine'), { recursive: true });
+  mkdirSync(join(dir, 'scripts', 'lib'), { recursive: true });
+  copyFileSync(new URL('../scripts/engine/check-arch.mjs', import.meta.url),
+    join(dir, 'scripts', 'engine', 'check-arch.mjs'));
+  copyFileSync(new URL('../scripts/lib/landingDeletes.mjs', import.meta.url),
+    join(dir, 'scripts', 'lib', 'landingDeletes.mjs'));
+  const ratchetsPath = join(dir, 'scripts', 'engine', 'ratchets.json');
+  const original = `${JSON.stringify({
+    rows: { cleanupRow: { kind: 'absent', entries: ['src/x.js:Math.random('] } },
+  }, null, 2)}\n`;
+  writeFileSync(ratchetsPath, original);
+  const detail = deleteSyntaxProblem('src/x.js:Math.random(').detail;
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  delete env.NODE_PATH;
+  for (const args of [[], ['--record'], ['--tighten']]) {
+    const run = spawnSync(process.execPath, [join(dir, 'scripts', 'engine', 'check-arch.mjs'), ...args], {
+      cwd: dir, encoding: 'utf8', windowsHide: true, env,
+    });
+    assert.equal(run.status, 1, `${args.join(' ')}: ${run.stdout}${run.stderr}`);
+    assert.ok(`${run.stdout}${run.stderr}`.includes(detail), `${args.join(' ')}: ${run.stdout}${run.stderr}`);
+    assert.equal(readFileSync(ratchetsPath, 'utf8'), original);
+  }
 });
 
 test('a count row fails on growth, including a new file', () => {
