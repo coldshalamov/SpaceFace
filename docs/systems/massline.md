@@ -19,9 +19,9 @@ weight (Line Class, still its name on screen) and by rope heads bought or earned
 
 ## 2. How it works
 
-**Physics owner.** `src/core/sg02DynamicBodyOwner.js` steps the attachment as a damped radial spring
-(`spring: { K, zeta, captureS }` from the def). The old rope joint (`JointData.rope`) is used only for
-defs that carry a legacy spring (`usesLegacyRopeSpring`). The spring never pushes, and ramps in over
+**Physics owner.** `src/core/sg02DynamicBodyOwner.js` calls `applyAttachmentSprings` in
+`src/core/physics/attachmentSprings.js` before the native solve. The Rope uses a damped radial spring
+(`spring: { K, zeta, captureS }` from the def). The spring never pushes, and ramps in over
 `captureS` so a taut line swings the body instead of bouncing it. It writes the attachment's `phase`
 (`slack`, `capture`, `loaded`, `overload`) and its `lastTension`, `lastImpulse`, `lastYank`.
 

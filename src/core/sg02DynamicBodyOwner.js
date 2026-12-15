@@ -27,13 +27,12 @@ import {
   wakeBody, sleepBody,
 } from './rapierBodyIO.js';
 import { ColumnVec3 } from './transformTable.js';
-import { LATCH_BODY_ID } from '../data/latchNineBody.js';
 import { stepCeresWorkfleetSlides, syncCeresWorkfleetColliders } from './ceresWorkfleetArticulation.js';
 import { ceresWorkfleetSlideRole } from '../data/ceresWorkfleetArticulation.js';
 import {
   consumeAnchoredPhysicsImpulse, hasPendingAnchoredPhysicsImpulse, anchoredPhysicsImpulseRevision,
   queuePhysicsImpulse, prepareExternalPhysicsImpulse,
-  consumePhysicsCommand, watchSleepingCommands,
+  consumePhysicsCommand,
   takeConsumedPhysicsControlReceipt,
   consumeProjectileContinuation,
   markPhysicsBodyNativeFailure,
@@ -64,17 +63,32 @@ import { createOrchardNativeLane } from './anvilOrchardCollarQuery.js';
 const ORCHARD_OWNER_CAPABILITIES = new WeakMap();
 const ORCHARD_OWNER_TAILS = new WeakMap();
 const ORCHARD_RECOVERY_FACTORIES = new WeakMap();
-import { observeAppliedImpulse, observeConstraint, observeRelease, observeContact, journalFor } from '../combat/stuntEvidence.js';
+import { observeAppliedImpulse, observeContact, journalFor } from '../combat/stuntEvidence.js';
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { SIM_TIER } from '../world/activityClassification.js';
 import { resolveGovernedCombatSpeed } from './flight/propulsionCatalog.js';
 import { dressingDirtyYawRowsForLayer } from '../world/solidDressing.js';
+import {
+  SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, SNAPSHOT_SCALARS,
+  STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED, STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY,
+  mayBeLatchBody, recordBelongsToPriorLife, resetBodyForces, effectiveMass, velocityAtPointInto,
+  writeEntityVelFromBody, recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
+} from './physics/bodyRecord.js';
+import {
+  createAttachment, setAttachmentReel, cutAttachment, getAttachmentTelemetry, applyAttachmentSprings,
+  parkRecordAttachments, resumeSuspendedAttachments, restoreAttachmentRecords, cloneSpringState,
+  localAnchorFromWorld, normalizeLocalAnchor,
+} from './physics/attachmentSprings.js';
+import {
+  mayRapierIslandSleep, checkRestingInputs, refreshSleepPolicy, refreshBodySleepPolicy, sleepingRecordSkipsCpu,
+  wakeSleepingBody, publishRest, stampPublishedSleep, stampIslandSleep,
+} from './physics/sleepPolicy.js';
 
-export const SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION = 1;
+export { SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT };
+export { mayRapierIslandSleep, shouldSkipSleepingKinematics } from './physics/sleepPolicy.js';
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
-export const SG02_DYNAMIC_BODY_OWNER_DT = 1 / 60;
 export const SG02_DYNAMIC_BODY_OWNER_QUANTUM = 1e-4;
 // Contact-force receipts are gameplay signals, not solver inputs. A zero threshold makes every
 // resting hull pressure and compound-proxy scrape cross the WASM event queue even though the
@@ -86,15 +100,7 @@ const POSE_RESYNC_EPS2 = 1e-4;
 // Post-solve readback masks (rapierBodyIO.js): every awake body, and the player with its rotation.
 const POST_READ_BODY = BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL;
 const POST_READ_PLAYER = POST_READ_BODY | BODY_ROTATION;
-const STEP_PLAYER = 1;
-const STEP_FLOOR = 2;
-const STEP_PREDICTED = 4;
-const STEP_TUMBLING = 8;
-const STEP_HELM_LOCKED = 16;
-const STEP_SAUCER = 32;
-const STEP_DEFER_TELEMETRY = 128;
 const KIN_VIEW_FIELD = Object.freeze({ kinX: 'x', kinZ: 'z', kinVx: 'vx', kinVz: 'vz', kinYaw: 'yaw', kinWy: 'wy' });
-const SNAPSHOT_SCALARS = Symbol('snapshotScalars');
 // Read-only contact observations are issued by this owner, never by gameplay proximity tests.
 const ISSUED_SOLID_CONTACTS = new WeakMap();
 export function isNativeSolidContact(value, source = null, target = null) {
@@ -106,14 +112,6 @@ export function isNativeSolidContact(value, source = null, target = null) {
     && (!source || source===issued.source) && (!target || target===issued.target);
 }
 
-// isLatchBody(entity) requires this exact manifest id, so a body without it can never bind a
-// latch motor: stepLatchNative would return false without touching anything.
-function mayBeLatchBody(entity) {
-  const body = entity && entity.physicsBody;
-  const manifest = body && body.collisionProxyManifest;
-  return !!manifest && manifest.id === LATCH_BODY_ID;
-}
-
 // ceresWorkfleetSlideRole answers null for a body with no collision manifest (no recipe matches
 // an absent manifest id), so the role and identity reads are only needed when one exists.
 function ceresSlideRoleFor(entity) {
@@ -122,79 +120,7 @@ function ceresSlideRoleFor(entity) {
   return manifest ? ceresWorkfleetSlideRole(entity, manifest) : null;
 }
 
-// A loose body that is exactly resting sleeps in Rapier: asteroids, wrecks, payloads, debris and
-// pickups below the abstract/dormant/aggregate tiers. The wake paths keep authored spin (a minted
-// body with spin stays awake for its first solve) and the save carries the body's sleep state.
-function isLooseRestingBody(type) {
-  return type === 'asteroid'
-    || type === 'wreck'
-    || type === 'payload'
-    || type === 'debris'
-    || type === 'pickup';
-}
-
-export function mayRapierIslandSleep(entity, spec) {
-  if (!entity || !spec || spec.dynamic !== true) return false;
-  if (spec.material === 'projectile' || entity.type === 'projectile' || entity.isPlayer === true) return false;
-  if (!isLooseRestingBody(entity.type)) {
-    const tier = entity.activity?.simTier;
-    if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
-  }
-  const data = entity.data;
-  // A fresh fracture can be born on a no-interpolation frame. That is a temporary
-  // wake condition, not a reason to mint a native body which can never sleep.
-  if (entity.flags && entity.flags.noInterp && !data?.physicalBreakup) return false;
-  if (data && (data.jobId || data.activityActorSlotId || data.ceresActivityCast)) return false;
-  return true;
-}
-
-/** Sleeping islands keep last pose; skip WASM translation/linvel writeback. */
-export function shouldSkipSleepingKinematics(entity, spec, opts = {}) {
-  if (opts.sleeping !== true) return false;
-  if (opts.held === true || opts.hadCommand === true) return false;
-  return mayRapierIslandSleep(entity, spec);
-}
-
-const CAPTURE_SLACK_S = 0.1;
 const REELED_ATTACHMENT_REPLAY_QUANTUM = 1e-7;
-const MAX_STRETCH_RATIO = 0.45;
-const REEL_SAFE_STRETCH_RATIO = 0.43;
-const STRETCH_EPSILON = 1e-6;
-// THE ROPE IS A ROPE (PQ-137.07, FEEL_CONTRACT bar B7; design/VISION.md "swing around a huge
-// asteroid and let go flying"). A spring with an authored K stretches in proportion to the load it
-// carries, and a hull swinging at 1.5x cruise on a 100 WU line carries mu * v_t^2 / r of it: with
-// K = 140 that stretched the line 10 % on the real path (41 % by the audit's arithmetic), and read
-// as a bungee. A rope does not care how hard you swing. Its stiffness rises with the coupled load,
-// so the line stays within this fraction of its length under whatever swing it is asked to hold,
-// and the authored K remains the floor that shapes the gentle regime and the soft catch.
-const LOAD_STRETCH_RATIO = 0.05;
-// omega * dt bound for the load-scaled stiffness (semi-implicit Euler at 60 Hz is stable below 2;
-// half of one keeps the damping impulse under the body's own momentum as well).
-const STABLE_OMEGA_DT = 0.5;
-// While the pilot actively reels in (holds G / negative reelDelta), the winch hauls harder so a
-// thrusting target can't cancel the pull by matching the spring force. This multiplier is GATED to
-// active reel only — it does not affect neutral auto-hold or slingshot capture, so the massline-feel
-// golden (which issues no reel command) is unaffected. 1.15 = +15% pull while reeling.
-const REEL_BOOST_K_MULT = 1.15;
-// When actively reeling, the winch must still shorten the line against a fleeing target. The
-// opening-speed guard (safeReelRestLength) and the per-step re-lengthening (reelSlip) exist to keep
-// the line from snapping under sudden yanks — but applied indiscriminately they make reel-in
-// impossible against any thrust (the bug: "I never get closer"). Below, the reelSlip path only
-// re-lengthens when stretch is right at the break edge, so a violently fleeing capital can still
-// snap the line (the intended escape) but a normal haul no longer pays out.
-const REEL_SLIP_RELENGTH_RATIO = 0.95;
-// Twin Bridle is the one paired line with an authored tension rating. Keep a small physical
-// overshoot window so the attachment service can observe a strict `>` rating breach and cut the
-// line, while preventing the spring from injecting an unbounded impulse into either hull.
-const TWIN_BRIDLE_DEF_ID = 'attachment_twin_bridle';
-const TWIN_BRIDLE_TENSION_OVERSHOOT = 1.05;
-// A player cut spends remaining whip PE. Occupational cleanup and load-breaks do not.
-const PLAYER_WHIP_RELEASE_REASONS = new Set(['tether_cut', 'cut']);
-const SPRING_TUNES = Object.freeze({
-  tether_standard: Object.freeze({ K: 140, zeta: 0.95, captureS: 0.35, maxStretchRatio: 1.44, reelSafeStretchRatio: 1.32 }),
-  attachment_massline: Object.freeze({ K: 170, zeta: 0.90, captureS: 0.30 }),
-});
-
 // Contact-response materials, keyed by physicsBody.material (physicsAuthority.defaultMaterial).
 // friction is 0 EVERYWHERE: hulls in vacuum have no grip, and — mechanically — contact friction
 // on ball colliders is what converted every bump into huge yaw spin (tangential impulse × body
@@ -665,7 +591,7 @@ export class Sg02DynamicBodyOwner {
     for (const [id, rec] of this.records) {
       if (!live.has(id)) {const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world)return false;}
     }
-    this._resumeSuspendedAttachments(live);
+    resumeSuspendedAttachments(this, live);
     this._staticLayerVersion = null;
     this._writeSyncDiagnostics('full', count, 0, 0, -1);
     publishOrchardPoseReceipts(this,ORCHARD_OWNER_CAPABILITIES.get(this));
@@ -886,7 +812,7 @@ export class Sg02DynamicBodyOwner {
         if (ceresWorkfleetSlideRole(entity)) {rec.ceresWorkfleetEntity=entity;rec.ceresWorkfleetLife=entity.occupantGeneration;}
       }
       candidate._restoreBodyRecords(bodyRestore, originalContracts, entities, mirrors);
-      candidate._restoreAttachmentRecords(bodyRestore);
+      restoreAttachmentRecords(candidate, bodyRestore);
       this._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, orchardColdRestore:options.orchardColdRestore===true,orchardFiniteState:options.orchardFiniteState,orchardRestoreInputs:options.orchardRestoreInputs });
     } catch (error) { candidate.dispose(); throw error; }
   }
@@ -930,7 +856,7 @@ export class Sg02DynamicBodyOwner {
     for (const [id, rec] of this.records) {
       if (!live.has(id)) {const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world)return false;}
     }
-    this._resumeSuspendedAttachments(live);
+    resumeSuspendedAttachments(this, live);
     this._staticLayerVersion = null;
     this._writeSyncDiagnostics('full', count, 0, 0, -1);
     publishOrchardPoseReceipts(this,ORCHARD_OWNER_CAPABILITIES.get(this));
@@ -990,7 +916,7 @@ export class Sg02DynamicBodyOwner {
       }
       yield 'native-rebuild-mirrored';
       candidate._restoreBodyRecords(bodyRestore, originalContracts, entities, mirrors);
-      candidate._restoreAttachmentRecords(bodyRestore);
+      restoreAttachmentRecords(candidate, bodyRestore);
       this._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, orchardColdRestore:options.orchardColdRestore===true,orchardFiniteState:options.orchardFiniteState,orchardRestoreInputs:options.orchardRestoreInputs });
       committed = true;
     } finally {
@@ -1111,35 +1037,6 @@ export class Sg02DynamicBodyOwner {
         || !Number.isFinite(episode.cumulativeDeltaV) || episode.cumulativeDeltaV < 0) continue;
       rec._playerContactLastTick = episode.lastTick;
       rec._playerContactCumulativeDeltaV = episode.cumulativeDeltaV;
-    }
-  }
-
-  _restoreAttachmentRecords(restore) {
-    if (!restore || !restore.current() || !restore.attachments) return;
-    const stableEntities = stableEntityMapForRestore(this.records);
-    for (const savedId of restore.attachmentOrder) {
-      const saved = restore.attachments.get(savedId);
-      if (!saved) continue;
-      const ownerId = resolveRestoredBodyId(saved.ownerId, restore, stableEntities);
-      const targetId = resolveRestoredBodyId(saved.targetId, restore, stableEntities);
-      if (ownerId == null || targetId == null) continue;
-      this.createAttachment({
-        attachmentId: savedId,
-        defId: saved.defId,
-        ownerId,
-        targetId,
-        sourceSocketId: saved.sourceSocketId,
-        targetSocketId: saved.targetSocketId,
-        sourceAnchorLocal: saved.sourceAnchorLocal,
-        targetAnchorLocal: saved.targetAnchorLocal,
-        restLength: saved.restLength,
-        break: saved.break,
-        spring: saved.spring,
-        forceScale: saved.forceScale,
-        reelRevision: saved.reelRevision,
-        springState: saved.springState,
-        tick: saved.tick,
-      });
     }
   }
 
@@ -1402,7 +1299,7 @@ export class Sg02DynamicBodyOwner {
     }
     this._diagnostics.rosterObjectVisits = rosterObjectVisits;
     if (sphOn) { sph.record('body.roster', nowNs() - sphT); sphT = nowNs(); }
-    this._resumeSuspendedAttachments({ has: (id) => this._dynamicLiveThisPass(id) }, this._liveStaticEntityIds);
+    resumeSuspendedAttachments(this, { has: (id) => this._dynamicLiveThisPass(id) }, this._liveStaticEntityIds);
     // An entity that died or left the dynamic layer while waiting for its mint is no
     // longer a pending impulse target.
     for (const id of this._deferredMintEntities.keys()) {
@@ -1425,7 +1322,7 @@ export class Sg02DynamicBodyOwner {
 
   _rosterRowSettled(table, row, entity, id, body, type) {
     if (!this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
-    if (table.resting(row)) this._checkRestingInputs(table, row, entity);
+    if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
     let proxyId = table.cachedProxyId(row, entity, body, spec);
     if (proxyId === undefined && excludesImplicitRosterProxy(entity, body, type)) proxyId = null;
@@ -1468,7 +1365,7 @@ export class Sg02DynamicBodyOwner {
   _reconcileBoundRosterRow(rec, row, entity, id, body, type) {
     const table = this._bodyTable;
     if (rec.entity !== entity || !this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
-    if (table.resting(row)) this._checkRestingInputs(table, row, entity);
+    if (table.resting(row)) checkRestingInputs(table, row, entity);
 
     // The ordinary body revision controls the native shape/material contract. Proxy
     // selection can also change with live authored identity (for example a hull swap)
@@ -1905,166 +1802,10 @@ export class Sg02DynamicBodyOwner {
     return rows;
   }
 
-  createAttachment(input = {}, targetToAdmit = null) {
-    if(!orchardNativeMutationReady(this))return false;
-    const attachmentId = String(input.attachmentId || '');
-    if (!attachmentId || this.attachments.has(attachmentId) || this._suspendedAttachments.has(attachmentId)) return false;
-    const owner = this.records.get(input.ownerId);
-    if (!owner || owner.entity.physicsBody === false || input.ownerId === input.targetId) return false;
-    let target = this.records.get(input.targetId);
-    if (targetToAdmit && targetToAdmit.id === input.targetId
-        && (!target || recordBelongsToPriorLife(target, targetToAdmit))) {
-      // A fracture can rebind to a shard born after this tick's ordinary body sync.
-      if (targetToAdmit.alive === false || targetToAdmit.physicsBody === false) return false;
-      const spec = resolvePhysicsBodySpec(targetToAdmit);
-      target = spec?.radius > 0 ? this._syncRecord(targetToAdmit, spec, input.targetId, true) : null;
-    }
-    if (!target || target.entity.physicsBody === false) return false;
-    const sourceWorld = this._globalPointToFrameLocal(input.sourceWorld, bodyTranslation(owner.body));
-    const targetWorld = this._globalPointToFrameLocal(input.targetWorld, bodyTranslation(target.body));
-    const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
-    const targetAnchorLocal = normalizeLocalAnchor(input.targetAnchorLocal);
-    if (owner.floorBody) sourceWorld.y = bodyTranslation(owner.body).y;
-    if (target.floorBody) targetWorld.y = bodyTranslation(target.body).y;
-    const restLength = Number.isFinite(input.restLength) && input.restLength >= 0 ? input.restLength : anchorDistance(sourceWorld, targetWorld);
-    const attachment = {
-      id: attachmentId,
-      defId: String(input.defId || 'unknown'),
-      ownerId: owner.entity.id,
-      targetId: target.entity.id,
-      sourceSocketId: input.sourceSocketId == null ? null : String(input.sourceSocketId),
-      targetSocketId: input.targetSocketId == null ? null : String(input.targetSocketId),
-      owner,
-      target,
-      ownerEntity:owner.entity, ownerLife:owner.entity.occupantGeneration,
-      targetEntity:target.entity, targetLife:target.entity.occupantGeneration,
-      anchorA: sourceAnchorLocal || localAnchorFromWorld(owner, sourceWorld),
-      anchorB: targetAnchorLocal || localAnchorFromWorld(target, targetWorld),
-      restLength,
-      break: normalizeBreak(input.break),
-      spring: normalizeSpring(input.spring || (input.break && input.break.spring), input.defId, input.break),
-      forceScale: clamp(finite(input.forceScale, 1), 0, 4),
-      reelRevision: Math.max(0, Math.trunc(finite(input.reelRevision))),
-      springState: normalizeSpringState(input.springState),
-      springScratch: createSpringScratch(),
-      createdTick: Math.max(0, Math.trunc(finite(input.tick))),
-    };
-    this.attachments.set(attachment.id, attachment);
-    this._wakeSleepingBody(owner);
-    this._wakeSleepingBody(target);
-    return { id: attachment.id, attachmentId: attachment.id, ownerId: attachment.ownerId, targetId: attachment.targetId };
-  }
-
-  setAttachmentReel(input = {}) {
-    if(!orchardNativeMutationReady(this))return false;
-    const attachment = this._findAttachment(input);
-    if (!attachment) return false;
-    const requested = positive(input.restLength, attachment.restLength);
-    if (requested < attachment.restLength && attachment.springState) attachment.springState.reelSlip = true;
-    attachment.restLength = safeReelRestLength(attachment, requested, this.fixedDt);
-    attachment.reelRevision = Math.max(
-      Math.max(0, Math.trunc(finite(attachment.reelRevision))) + 1,
-      Math.max(0, Math.trunc(finite(input.reelRevision))),
-    );
-    return { restLength: attachment.restLength };
-  }
-
-  cutAttachment(input = {}) {
-    if(!orchardNativeMutationReady(this))return false;
-    const parkedId = String(input.attachmentId || input.physicsHandle?.id || input.physicsHandle || '');
-    if (this._suspendedAttachments.delete(parkedId)) {
-      observeRelease(parkedId,input.tick??this.tick,input.reason||'cut');
-      return true;
-    }
-    const attachment = this._findAttachment(input);
-    if (!attachment) return false;
-    const reason = typeof input.reason === 'string' && input.reason ? input.reason : 'cut';
-    const loadBreak = !!(attachment.springState && attachment.springState.breakRequested);
-    if (usesElasticWhipSpring(attachment.spring)) {
-      if (!loadBreak && PLAYER_WHIP_RELEASE_REASONS.has(reason)) {
-        const evidenceBefore=journalFor()?bodyLinvel(attachment.target.body):null;
-        this._spendElasticWhipStoredEnergy(attachment);
-        if(evidenceBefore)observeAppliedImpulse(attachment.target.entity,evidenceBefore,bodyLinvel(attachment.target.body),
-          {actorId:attachment.ownerId,weaponId:attachment.defId,attachmentId:attachment.id},input.tick??this.tick,'constraint');
-      } else if (attachment.springState) {
-        attachment.springState.lastStoredEnergy = 0;
-      }
-    }
-    observeRelease(attachment.id, input.tick ?? this.tick, loadBreak ? 'break' : reason);
-    this.attachments.delete(attachment.id);
-    if (this._floorLaw) {
-      // A fling off the line keeps its ballistic arc.
-      if (attachment.target && attachment.target.floorBody === true) loftFloorBodyOnRelease(attachment.target, this._floorLaw, input.loftAim || null);
-      if (attachment.owner && attachment.owner.floorBody === true) loftFloorBodyOnRelease(attachment.owner, this._floorLaw, input.loftAim || null);
-    }
-    return true;
-  }
-
-  getAttachmentTelemetry(input = {}) {
-    const attachment = this._findAttachment(input);
-    if (!attachment) return null;
-    const { source: sourceLocal, target: targetLocal, distance, nx, nz } = lineGeometry(attachment);
-    const ownerVelocity = bodyLinvel(attachment.owner.body);
-    const targetVelocity = bodyLinvel(attachment.target.body);
-    const relativeVelocityX = targetVelocity.x - ownerVelocity.x;
-    const relativeVelocityZ = targetVelocity.z - ownerVelocity.z;
-    const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz;
-    const stretch = Math.max(0, distance - attachment.restLength);
-    const springState = attachment.springState || createSpringState();
-    const yank = finite(springState.lastYank || 0, 0);
-    const spring = attachment.spring || normalizeSpring(null, attachment.defId, attachment.break);
-    const frameCoupler = usesFrameCoupler(spring);
-    const damping = frameCoupler ? 0
-      : dampingForSpring(spring, reducedMass(attachment.owner, attachment.target));
-    const fallbackTension = frameCoupler
-      ? 0
-      : Math.min(spring.maxForce, stretch * spring.K + damping * Math.max(0, relativeSpeed));
-    // Coupler state is initialized at creation, so zero is a measured zero (capture ramp, matched
-    // frames, or slack), not a missing sample to replace with a hypothetical full-gain force.
-    const telemetryTension = frameCoupler
-      ? Math.max(0, springState.lastTension)
-      : Math.max(0, springState.lastTension || fallbackTension);
-    const telemetryImpulse = frameCoupler
-      ? Math.max(0, springState.lastImpulse)
-      : Math.max(0, springState.lastImpulse || telemetryTension * this.fixedDt);
-    const source = frameToGlobal(sourceLocal, this._frameOrigin);
-    const target = frameToGlobal(targetLocal, this._frameOrigin);
-    source.y = sourceLocal.y;
-    target.y = targetLocal.y;
-    return Object.freeze({
-      schemaVersion: SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION,
-      attachmentId: attachment.id,
-      restLength: attachment.restLength,
-      distance,
-      stretch,
-      relativeSpeed,
-      frameErrorSpeed: frameCoupler ? Math.max(0, relativeSpeed) : 0,
-      yank,
-      tension: telemetryTension,
-      impulse: telemetryImpulse,
-      phase: springState.phase || 'slack',
-      captureT: Math.max(0, finite(springState.captureT)),
-      springK: frameCoupler ? 0 : spring.K,
-      springDamping: damping,
-      // The stiffness the line actually carried this tick (authored K or the load-scaled value,
-      // whichever held), the load-scaled value itself, and the worse of the geometric edge and
-      // the load rating. B7's instrument reads these; the HUD reads phase.
-      stiffness: frameCoupler ? null : Math.max(0, finite(springState.lastStiffness, spring.K)),
-      loadStiffness: frameCoupler ? null : Math.max(0, finite(springState.lastLoadStiffness, 0)),
-      overloadRatio: frameCoupler ? null : Math.max(0, finite(springState.lastOverloadRatio, 0)),
-      storedEnergy: frameCoupler
-        ? 0
-        : Math.max(0, finite(springState.lastStoredEnergy, 0.5 * spring.K * stretch * stretch)),
-      spentEnergy: frameCoupler
-        ? 0
-        : Math.max(0, finite(springState.lastSpentEnergy, 0)),
-      breakRequested: !!springState.breakRequested,
-      springState: Object.freeze(cloneSpringState(springState)),
-      sourceWorld: Object.freeze(source),
-      targetWorld: Object.freeze(target),
-      tick: this.tick,
-    });
-  }
+  createAttachment(input = {}, targetToAdmit = null) { return createAttachment(this, input, targetToAdmit); }
+  setAttachmentReel(input = {}) { return setAttachmentReel(this, input); }
+  cutAttachment(input = {}) { return cutAttachment(this, input); }
+  getAttachmentTelemetry(input = {}) { return getAttachmentTelemetry(this, input); }
 
   _bodyIn(table) {
     // Only a tow or the pilot's velocity override can change a second time
@@ -2073,7 +1814,7 @@ export class Sg02DynamicBodyOwner {
     let deferredCount = 0;
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
-    this._refreshSleepPolicy();
+    refreshSleepPolicy(this);
     // A queue write can arrive after roster sync or between catch-up substeps.
     // Select the row here. Only the actual command may impart motion (a
     // cancelled control or a neutral stick still leaves the island asleep).
@@ -2098,7 +1839,7 @@ export class Sg02DynamicBodyOwner {
         const entity = rec.entity;
         const carry = entity?.carry;
         const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
-        const held = this._refreshBodySleepPolicy(rec, activeCarry);
+        const held = refreshBodySleepPolicy(this, rec, activeCarry);
         const player = entity?.isPlayer;
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.
@@ -2149,7 +1890,7 @@ export class Sg02DynamicBodyOwner {
         // body — so the bounce rewrite is authoritative motion, never "pure contact response".
         const continuation = consumeProjectileContinuation(rec.entity);
         rec._hadCommand = !!command;
-        const asleep = !command && !continuation && this._sleepingRecordSkipsCpu(rec, false);
+        const asleep = !command && !continuation && sleepingRecordSkipsCpu(this, rec, false);
         if (!asleep) {
           if (rec._forcesDirty === true) resetBodyForces(rec.body);
           rec._forcesDirty = false;
@@ -2186,7 +1927,7 @@ export class Sg02DynamicBodyOwner {
         if (player || held) {
           deferred[deferredCount++] = row;
         } else if ((asleep && !pierce)
-          || ((command || continuation || pierce) && this._sleepingRecordSkipsCpu(rec, false))) {
+          || ((command || continuation || pierce) && sleepingRecordSkipsCpu(this, rec, false))) {
           closePreStepAngular(rec);
           invalidatePreStepYaw(rec);
           closePreStepYaw(rec);
@@ -2197,7 +1938,7 @@ export class Sg02DynamicBodyOwner {
       }
 
       const recoilRecords = this._stepAnchoredRecoil();
-      this._applyAttachmentSprings();
+      applyAttachmentSprings(this);
 
       // Apply the alien drive after tow impulses, before the collision solve.
       // The solver must still be able to slide or stop a ship against a wall.
@@ -2214,7 +1955,7 @@ export class Sg02DynamicBodyOwner {
         }
         // The work between the two passes can wake a body. Only reuse the first
         // native awake result, and only for the same body before the solve.
-        if (this._sleepingRecordSkipsCpu(rec, false)) {
+        if (sleepingRecordSkipsCpu(this, rec, false)) {
           closePreStepAngular(rec);
           invalidatePreStepYaw(rec);
           closePreStepYaw(rec);
@@ -2409,7 +2150,7 @@ export class Sg02DynamicBodyOwner {
       outMasks[i] = 0;
       // Preserve the solver's sleep verdict before any give write can wake a body.
       rec._postStepAwakeConfirmed = false;
-      rec._postStepSleepSkip = this._sleepingRecordSkipsCpu(rec, true);
+      rec._postStepSleepSkip = sleepingRecordSkipsCpu(this, rec, true);
       if (rec._postStepSleepSkip) {
         invalidatePreStepYaw(rec);
         closePreStepYaw(rec);
@@ -2463,8 +2204,8 @@ export class Sg02DynamicBodyOwner {
       for (let i = 0; i < stepReceipts.length; i++) {
         const receipt = stepReceipts[i];
         this._contactImpacts.push(receipt);
-        this._wakeSleepingBody(this.records.get(receipt.aId));
-        this._wakeSleepingBody(this.records.get(receipt.bId));
+        wakeSleepingBody(this, this.records.get(receipt.aId));
+        wakeSleepingBody(this, this.records.get(receipt.bId));
       }
     }
 
@@ -2479,7 +2220,7 @@ export class Sg02DynamicBodyOwner {
       if (!mask) {
         rec._skippedSleepKinematics = rec._postStepSleepSkip === true;
         if (rec._skippedSleepKinematics) {
-          this._publishRest(rec, row);
+          publishRest(this, rec, row);
           publishedSleeping++;
           continue;
         }
@@ -2511,11 +2252,11 @@ export class Sg02DynamicBodyOwner {
   _publishBodyRow(rec, row) {
     this._syncEntityFromKinematics(rec, row);
     if (this._bodyTable.stepFlags[row] & STEP_DEFER_TELEMETRY) {
-      if (rec.entity.physicsSleeping === true) this._stampIslandSleep(rec, false);
+      if (rec.entity.physicsSleeping === true) stampIslandSleep(rec, false);
       return 0;
     }
     this._publishTelemetry(rec);
-    return this._stampPublishedSleep(rec);
+    return stampPublishedSleep(rec);
   }
 
   _stepAnchoredRecoil() {
@@ -2591,174 +2332,6 @@ export class Sg02DynamicBodyOwner {
       rec._anchoredRecoilProfile = recoil;
       this._anchoredRecoilRosterDirty = true;
     }
-  }
-
-  // Sleep stamp for a published (awake-path) body, after its writes landed. Contact wakes already
-  // invalidated the first verdict, and corrections and replay writes can wake this body too. An
-  // awake post-step body cannot fall back asleep mid-step, so Rapier is only asked when sleep
-  // was not ruled out. Returns 1 when the body is published asleep.
-  _stampPublishedSleep(rec) {
-    if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
-      const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
-        && rec.body.isSleeping() === true;
-      this._stampIslandSleep(rec, sleeping);
-      return sleeping ? 1 : 0;
-    }
-    return rec.entity?.physicsSleeping === true ? 1 : 0;
-  }
-
-  _wakeSleepingBody(rec) {
-    if (!rec || !rec.body) return;
-    this._bodyTable.activate(rec._row);
-    // Explicit wakes between the post-step passes invalidate the cached skip verdict.
-    rec._postStepSleepSkip = false;
-    if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
-    if (typeof rec.body.setCanSleep === 'function') {
-      rec.body.setCanSleep(false);
-      rec._sleepAllowed = false;
-    }
-    if (rec.entity) rec.entity.physicsSleeping = false;
-  }
-
-  _refreshSleepPolicy() {
-    const held = this._sleepHeld;
-    // This set owns legacy replay canonicalization; a modern reel revision alone cannot enable it.
-    const reeled = this._sleepReeled;
-    held.clear();
-    reeled.clear();
-    for (const attachment of this.attachments.values()) {
-      if (attachment.owner) held.add(attachment.owner);
-      if (attachment.target) held.add(attachment.target);
-      const isReeled = Math.max(0, Math.trunc(finite(attachment.reelRevision))) > 0;
-      if (isReeled && attachment.spring?.canonicalizeReplay === true) {
-        if (attachment.owner) reeled.add(attachment.owner);
-        if (attachment.target) reeled.add(attachment.target);
-      }
-    }
-  }
-
-  // Non-command edits are already visible in the ordinary binding/pose pass.
-  // A changed tier, job or clamp must reach policy before the very next solve.
-  _checkRestingInputs(table, row, entity) {
-    const floor = (table.rosterFlags[row] & ROSTER_FLOOR) !== 0;
-    if (entity.physicsSleeping !== true || entity.carry || entity.flags?.noInterp
-      || (floor ? entity.data?.craneHeld : !mayRapierIslandSleep(entity, table.rosterSpec[row]))) {
-      table.activate(row);
-    }
-  }
-
-  _refreshBodySleepPolicy(rec, activeCarry) {
-    const held = this._sleepHeld.size !== 0 && this._sleepHeld.has(rec);
-    // Rapier is allowed to sleep a gently spinning free body long before it looks
-    // stationary. Use the last native row (chip publication can be sliced), including
-    // the speed at the rim. Keep native dwell, hold, contact and command wake rules.
-    const movingFragment = !rec.floorBody && rec.entity.data?.physicalBreakup === true
-      && this._bodyTable.fragmentMoving(rec._row, rec.spec.radius);
-    if (rec.floorBody === true) {
-      // FLOOR-GRAVITY-1: a body on a line rides at the line's height (the Massline carries its
-      // load); gravity takes it back the moment the line lets go.
-      // A suspended billet is still the same tetherable floor body. A clamp
-      // holds it against rope force until the room trips the latch. Keep the
-      // ordinary rope carry spring off while the clamp owns the height. When a
-      // line opens the jaws, the load drops off the clearance onto the line.
-      const clamped = rec.entity.data?.craneHeld === true;
-      if ((rec._craneHeld === true) !== clamped) {
-        rec.body.lockTranslations(clamped, true);
-        rec.body.lockRotations(clamped, true);
-        if (!clamped && held && this._floorLaw) dropOntoLine(rec, this._floorLaw);
-        rec._craneHeld = clamped;
-      }
-      const carried = (held || rec.entity.data?.orbitHeld === true) && !clamped;
-      if (carried) rec._floorThrow = null;
-      if ((rec._floorCarried === true) !== carried) {
-        rec._floorCarried = carried;
-        if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
-      }
-    }
-    const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec))
-      && !held && !activeCarry && !rec._craneHeld && !rec._floorThrow && !movingFragment
-      && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
-    if (rec._sleepAllowed !== allow) {
-      rec._sleepAllowed = allow;
-      if (rec.body && typeof rec.body.setCanSleep === 'function') rec.body.setCanSleep(allow);
-    }
-    // Compat RigidBody exposes no setCanSleep, so WASM canSleep is fixed at creation by
-    // desc.setCanSleep. A body created while sleep-eligible keeps canSleep=true for life:
-    // while ineligible it is kept awake by waking it every tick — the same hammer the old
-    // unconditional wakeUp() applied (a body that slept would surface physicsSleeping=true).
-    // A body created with canSleep=false can never sleep; the hammer was always a no-op for it.
-    if (!allow && rec._createdCanSleep === true
-        && rec.body && typeof rec.body.wakeUp === 'function') {
-      wakeBody(rec.body);
-    }
-    return held;
-  }
-
-  _sleepingRecordSkipsCpu(rec, afterStep) {
-    if (!rec || !rec.body || typeof rec.body.isSleeping !== 'function') return false;
-    // Ineligible bodies are provably awake at this point: either created canSleep=false
-    // (cannot sleep) or woken by the keep-awake hammer in _refreshSleepPolicy this tick.
-    if (rec._sleepAllowed === false) {
-      if (afterStep) rec._postStepAwakeConfirmed = true;
-      return false;
-    }
-    const sleeping = rec.body.isSleeping();
-    if (sleeping !== true) {
-      if (afterStep) rec._postStepAwakeConfirmed = true;
-      return false;
-    }
-    if (rec.floorBody) return afterStep || !rec._hadCommand;
-    return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
-      sleeping: true,
-      held: this._sleepReeled.has(rec),
-      hadCommand: afterStep ? false : rec._hadCommand === true,
-    });
-  }
-
-  _publishRest(rec, row) {
-    // Sleep is a transition even for a chip whose telemetry turn is later.
-    // A solver wake has no prediction of its own. Contacts must see a
-    // stationary partner, never the velocity or give flags of its last flight.
-    const table = this._bodyTable;
-    this._stampIslandSleep(rec, true);
-    table.kinVx[row] = table.kinVz[row] = table.kinWy[row] = 0;
-    table.setPrediction(row, table.kinX[row], table.kinZ[row], 0, 0, table.kinYaw[row], 0);
-    table.stepFlags[row] &= STEP_FLOOR | STEP_HELM_LOCKED;
-    const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
-    snapshot.vx = snapshot.vz = snapshot.wy = 0;
-    // A neutral control can leave a force accumulator on a sleeping island.
-    // Clear it once with wake=false, before a contact can wake the island.
-    if (rec._forcesDirty) {
-      resetBodyForces(rec.body);
-      rec._forcesDirty = false;
-    }
-    if (rec._tumbling || rec._pendingPierceScale != null
-      || mayBeLatchBody(rec.entity) || rec.ceresWorkfleetEntity) return;
-    table.rest(row);
-    watchSleepingCommands(rec.entity, this._commandWakes);
-  }
-
-  _stampIslandSleep(rec, sleeping) {
-    if (!rec || !rec.entity || !rec.body) return;
-    const entity = rec.entity;
-    const wantSleep = sleeping === true;
-    if (entity.physicsSleeping !== wantSleep) entity.physicsSleeping = wantSleep;
-    if (wantSleep) {
-      // Rapier clears a sleeping body's velocities. The entity mirror must agree: a save that
-      // carried the pre-sleep residual would wake on reload with motion the uninterrupted body
-      // never had (measured as a reload hash divergence in check:sim). The pose is frozen, so a
-      // zero mirror is the truthful one.
-      if (entity.vel) {
-        entity.vel.x = 0;
-        entity.vel.z = 0;
-        if (rec.floorBody) entity.vel.y = 0;
-      }
-      entity.angVel = 0;
-    }
-    const handle = rec.body.handle;
-    const islandId = typeof handle === 'number' ? handle
-      : (typeof rec.body.islandId === 'function' ? rec.body.islandId() | 0 : 0);
-    if (entity.physicsIslandId !== islandId) entity.physicsIslandId = islandId;
   }
 
   _canonicalizeManualSpringBody(rec, row) {
@@ -4055,7 +3628,7 @@ export class Sg02DynamicBodyOwner {
     if (live && rec.entity.physicsBody === false) {
       consumePhysicsCommand(rec.entity);
       consumeProjectileContinuation(rec.entity);
-      this._parkRecordAttachments(rec);
+      parkRecordAttachments(this, rec);
     }
     if (live) {
       for (const attachment of this.attachments.values()) {
@@ -4172,7 +3745,7 @@ export class Sg02DynamicBodyOwner {
     if (!rec) return true;
     const priorLife = recordBelongsToPriorLife(rec, entity);
     if (!priorLife && rec.entity !== entity) return false;
-    if (!priorLife) this._parkRecordAttachments(rec, true);
+    if (!priorLife) parkRecordAttachments(this, rec, true);
     return this._removeRecord(entity.id, rec, { priorLife }) !== false;
   }
 
@@ -4214,18 +3787,6 @@ export class Sg02DynamicBodyOwner {
     return this._exhaustedNativeBodyRebuilds.splice(0, this._exhaustedNativeBodyRebuilds.length);
   }
 
-  _parkRecordAttachments(rec, preserveSpring = false) {
-    for (const attachment of this.attachments.values()) {
-      if (attachment.owner !== rec && attachment.target !== rec) continue;
-      this._suspendedAttachments.set(attachment.id, {
-        attachment, withdrawn: new Set([rec.entity]), preserveSpring,
-        owner: attachment.ownerEntity, ownerLife: attachment.ownerLife,
-        target: attachment.targetEntity, targetLife: attachment.targetLife,
-      });
-      this.attachments.delete(attachment.id);
-    }
-  }
-
   // Was `id` live in the dynamic roster of the current sync pass? Either it entered the live-id
   // Set, or its current record's body-table row carries this pass's stamp.
   _dynamicLiveThisPass(id, rec = this.records.get(id)) {
@@ -4236,7 +3797,7 @@ export class Sg02DynamicBodyOwner {
     return table.owns(row, rec) && table.stamp[row] === this._syncSerial;
   }
 
-  _resumeSuspendedAttachments(liveIds, staticLiveIds = null) {
+  _retryPendingNativeRebuilds(liveIds, staticLiveIds = null) {
     // A failed static rebuild will not receive another static-version edge. Retry only these
     // explicit pending lives, rather than rescanning the world or reusing the obsolete body.
     for (const [id, pending] of this._pendingNativeRebuilds) {
@@ -4288,42 +3849,6 @@ export class Sg02DynamicBodyOwner {
         if (!isIsolatedNativeAllocationFailure(error)) throw error;
         this._noteNativeRebuildFailure(id,pending,error);
       }
-    }
-    for (const [id, parked] of this._suspendedAttachments) {
-      if (parked.owner.alive === false || parked.target.alive === false
-        || parked.owner.occupantGeneration !== parked.ownerLife || parked.target.occupantGeneration !== parked.targetLife) continue;
-      // Commands queued while absent have no physical recipient and must never replay on return.
-      if (parked.owner.physicsBody === false) parked.withdrawn.add(parked.owner);
-      if (parked.target.physicsBody === false) parked.withdrawn.add(parked.target);
-      for (const entity of parked.withdrawn) {
-        consumePhysicsCommand(entity);
-        consumeProjectileContinuation(entity);
-      }
-      const owner = this.records.get(parked.owner.id), target = this.records.get(parked.target.id);
-      if (owner?.entity !== parked.owner || target?.entity !== parked.target
-        || parked.owner.physicsBody === false || parked.target.physicsBody === false) continue;
-      if (parked.resumeOwner!==owner || parked.resumeTarget!==target) {
-        parked.resumeOwner=owner;parked.resumeTarget=target;parked.resumeAttempts=0;
-      }
-      if (parked.resumeAttempts>=4 || parked.resumeSerial===this._syncSerial) continue;
-      parked.resumeAttempts++;parked.resumeSerial=this._syncSerial;
-      const old = parked.attachment;
-      if (parked.preserveSpring) {
-        old.owner=owner;old.target=target;
-        this.attachments.set(id,old);this._suspendedAttachments.delete(id);continue;
-      }
-      this._suspendedAttachments.delete(id);
-      let result;
-      try {result = this.createAttachment({
-        attachmentId: id, defId: old.defId, ownerId: parked.owner.id, targetId: parked.target.id,
-        sourceSocketId: old.sourceSocketId, targetSocketId: old.targetSocketId,
-        sourceAnchorLocal: old.anchorA, targetAnchorLocal: old.anchorB, restLength: old.restLength,
-        break: old.break, spring: old.spring, forceScale: old.forceScale,
-        reelRevision: old.reelRevision, tick: old.createdTick,
-        // Begin a new capture ramp; pre-withdrawal strain/whip energy is not a queued impulse.
-        springState: null,
-      });} catch {result=false;}
-      if (!result) this._suspendedAttachments.set(id, parked);
     }
   }
 
@@ -4383,7 +3908,7 @@ export class Sg02DynamicBodyOwner {
     if (rec.spec && rec.ccdEnabled !== !!rec.spec.ccd && typeof rec.body.enableCcd === 'function') {
       rec.body.enableCcd(!!rec.spec.ccd);
     }
-    // _refreshSleepPolicy toggles canSleep at runtime (attachment holds, noInterp) without
+    // refreshBodySleepPolicy toggles canSleep at runtime (attachment holds, noInterp) without
     // touching the key — restore the authored eligibility so the entry matches its bucket.
     if (typeof rec.body.setCanSleep === 'function') {
       rec.body.setCanSleep(mayRapierIslandSleep(rec.entity, rec.spec));
@@ -4470,7 +3995,7 @@ export class Sg02DynamicBodyOwner {
     } catch (error) {
       if (isNativeModuleTrap(error)) throw error;
       if (rec) {
-        if (rec.entity === entity) this._parkRecordAttachments(rec, true);
+        if (rec.entity === entity) parkRecordAttachments(this, rec, true);
         if (this._removeRecord(entity.id, rec) === false) {
           if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
           rec.entity = entity;
@@ -4505,7 +4030,7 @@ export class Sg02DynamicBodyOwner {
           let next;
           try {next = this._createRecord(entity, spec, rec);} catch (error) {
             if (!isIsolatedNativeAllocationFailure(error)) throw error;
-            this._parkRecordAttachments(rec,true);
+            parkRecordAttachments(this, rec,true);
             this._removeRecord(entity.id,rec);
             this._queueNativeRebuildFailure(entity,error,spec);
             return null;
@@ -4578,7 +4103,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _syncRecordMotion(rec, entity, id, preserveRebound, type) {
-    if (this._bodyTable.resting(rec._row)) this._checkRestingInputs(this._bodyTable, rec._row, entity);
+    if (this._bodyTable.resting(rec._row)) checkRestingInputs(this._bodyTable, rec._row, entity);
     if (preserveRebound) this._reboundEntityIds.delete(id);
     else this._maybeResyncBodyPose(rec, entity);
     this._applyCcdGate(rec, entity, type);
@@ -5054,7 +4579,7 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.z = 0;
       setBodyAngvel(rec.body, _vecWriteScratch, true);
     }
-    this._wakeSleepingBody(rec);
+    wakeSleepingBody(this, rec);
     this._bodyTable.setKinematics(this._ensureRow(rec), resyncX, resyncZ, vx, vz, yaw, wy);
     rec.snapshot.id = entity.id;
     const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
@@ -5394,6 +4919,63 @@ export class Sg02DynamicBodyOwner {
     this._floorStatic = null;
     if (!floor) return;
     if (this.world.getRigidBody(floor.body.handle) === floor.body) this.world.removeRigidBody(floor.body);
+  }
+
+  /**
+   * A line takes a load off an overhead clamp (the crane's billet when the jaws open): the clearance
+   * belonged to the clamp, so the load drops to the line's height. It leaves at the speed the carry
+   * spring brakes to a stop exactly there (x e^-rt): most of the way down in a quarter second, never
+   * pressed onto whatever lies under it.
+   */
+  _dropOntoLine(rec) {
+    const law = this._floorLaw;
+    const drop = finite(bodyTranslation(rec.body).y) - floorCarryY(rec, law);
+    if (!(drop > 0)) return;
+    const v = bodyLinvel(rec.body);
+    _vecWriteScratch.x = finite(v.x);
+    _vecWriteScratch.y = -FLOOR_CARRY_RATE * drop;
+    _vecWriteScratch.z = finite(v.z);
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
+  }
+
+  _loftFloorBodyOnRelease(rec, aim = null) {
+    const law = this._floorLaw;
+    if (!rec || !rec.body) return;
+    const v = bodyLinvel(rec.body);
+    const planar = Math.hypot(finite(v.x), finite(v.z));
+    if (!(planar > THROW_LOFT_FROM)) return;
+    const g = positive(law.gravity, 150);
+    const p = bodyTranslation(rec.body);
+    let loft;
+    if (aim && Number.isFinite(aim.distance) && aim.distance > 0) {
+      // A throw aimed at a craft: arrive at the craft's own height at its near edge, so a medium
+      // throw lands ON the hull instead of meeting its keel column 35 WU above it (the measured
+      // phantom hit). A far target needs more loft than the cap allows and falls back to the carry
+      // arc; a close one gets a flat, fast throw.
+      const reach = Math.max(1, aim.distance - Math.max(0, Number(aim.radius) || 0));
+      const airtime = reach / planar;
+      const rise = finite(law.hoverY) - finite(p.y);
+      loft = Math.min(THROW_LOFT_MAX, Math.max(0, 0.5 * g * airtime + rise / airtime));
+    } else {
+      const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
+      const drop = Math.max(0, finite(p.y) - rest);
+      const airtime = THROW_CARRY_WU / planar;
+      // A directional throw has no target. Rise to the flight plane by the
+      // midpoint of its carry, or at the apex if it comes sooner.
+      const rise = Math.max(0, law.hoverY - finite(p.y));
+      const climbTime = Math.min(airtime * 0.5, Math.sqrt(2 * rise / g));
+      const climb = climbTime > 0 ? rise / climbTime + 0.5 * g * climbTime : 0;
+      const carry = Math.max(climb, g * airtime * 0.5 - drop / airtime);
+      const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
+      loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
+    }
+    if (finite(v.y) >= loft) return;
+    // A throw's loft is a gameplay rise: it keeps the full rise bound while it climbs.
+    rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), loft);
+    _vecWriteScratch.x = finite(v.x);
+    _vecWriteScratch.y = loft;
+    _vecWriteScratch.z = finite(v.z);
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
   }
 
   _captureFloorExpected(rec, row) {
@@ -5780,299 +5362,6 @@ export class Sg02DynamicBodyOwner {
       af.x, af.y, af.z, at.x, at.y, at.z, this.mode,
     );
   }
-
-  _findAttachment(input = {}) {
-    const fromHandle = input.physicsHandle && typeof input.physicsHandle === 'object' ? input.physicsHandle.id : input.physicsHandle;
-    const id = String(input.attachmentId || fromHandle || '');
-    return id ? this.attachments.get(id) || null : null;
-  }
-
-  _applyAttachmentSprings() {
-    for (const attachment of this.attachments.values()) {
-      const before = journalFor() ? bodyLinvel(attachment.target.body) : null;
-      this._applyAttachmentSpring(attachment);
-      if (before) observeConstraint(attachment, before, bodyLinvel(attachment.target.body), this.tick);
-    }
-    // reelSlip is an edge signal: setAttachmentReel sets it on each tick it actually shortens the
-    // line (i.e. the player is still holding G this tick). Clearing it after the spring pass means
-    // the +15% reel boost and the relaxed opening-speed guard only apply during ACTIVE reel — if
-    // the player releases G, setAttachmentReel is not called next tick, reelSlip stays false, and
-    // the line reverts to normal capture/hold behavior with the break-guard re-armed.
-    for (const attachment of this.attachments.values()) {
-      if (attachment.springState) attachment.springState.reelSlip = false;
-    }
-  }
-
-  _applyAttachmentSpring(attachment) {
-    const state = attachment.springState || (attachment.springState = createSpringState());
-    const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
-    const spring = attachment.spring || (attachment.spring = normalizeSpring(null, attachment.defId, attachment.break));
-    let restLength = positive(attachment.restLength, 0);
-    const { source, target, distance, nx, nz } = lineGeometry(attachment);
-    let stretch = Math.max(0, distance - restLength);
-
-    const maxStretchRatio = positive(spring.maxStretchRatio, MAX_STRETCH_RATIO);
-    const reelSafeStretchRatio = positive(spring.reelSafeStretchRatio,
-      Math.min(REEL_SAFE_STRETCH_RATIO, Math.max(0.05, maxStretchRatio - 0.04)));
-
-    if (state.reelSlip && restLength > 0 && stretch > restLength * maxStretchRatio * REEL_SLIP_RELENGTH_RATIO) {
-      // Only pay out line when stretch is right at the break edge (a violently fleeing capital that
-      // would otherwise snap). Normal reel-in no longer re-lengthens, so holding G actually hauls.
-      restLength = distance / (1 + maxStretchRatio * REEL_SLIP_RELENGTH_RATIO);
-      attachment.restLength = restLength;
-      stretch = Math.max(0, distance - restLength);
-    }
-
-    if (usesFrameCoupler(spring)) {
-      this._applyFrameCoupler(attachment, state, scratch, {
-        source, target, distance, restLength, stretch, maxStretchRatio, nx, nz,
-      });
-      return;
-    }
-
-    state.breakRequested = false;
-    state.lastStretch = stretch;
-    if (!(stretch > STRETCH_EPSILON)) {
-      state.slackS += this.fixedDt;
-      state.captureT = 0;
-      state.captureActive = false;
-      state.wasTaut = false;
-      state.phase = 'slack';
-      state.lastTension = 0;
-      state.lastImpulse = 0;
-      state.lastRelativeSpeed = 0;
-      state.lastYank = 0;
-      state.lastSpentEnergy = Math.max(0, finite(state.lastStoredEnergy, 0));
-      state.lastStoredEnergy = 0;
-      return;
-    }
-
-    velocityAtPointInto(scratch.velocityA, attachment.owner, source);
-    velocityAtPointInto(scratch.velocityB, attachment.target, target);
-    const rvx = scratch.velocityB.x - scratch.velocityA.x;
-    const rvz = scratch.velocityB.z - scratch.velocityA.z;
-    const relativeSpeed = rvx * nx + rvz * nz;
-    const prevRel = finite(state.lastRelativeSpeed, 0);
-    const yank = (relativeSpeed - prevRel) / this.fixedDt;
-    const mu = transportClampAnchorMass(attachment, source, target, nx, nz, scratch);
-    const damping = dampingForSpring(spring, mu);
-
-    if (!state.wasTaut && state.slackS >= CAPTURE_SLACK_S) {
-      state.captureActive = true;
-      state.captureT = 0;
-    }
-    state.wasTaut = true;
-    state.slackS = 0;
-
-    const captureS = positive(spring.captureS, 0);
-    const inCapture = state.captureActive && state.captureT < captureS;
-    const captureX = inCapture && captureS > 0 ? clamp(state.captureT / captureS, 0, 1) : 1;
-    const smooth = smoothstep(captureX);
-    // The coupled load: the centripetal force the line must carry to keep the two bodies on their
-    // swing, mu * v_t^2 / r, from the tangential part of the relative velocity at the anchors.
-    // Stiffness scaled to that load holds the swing inside LOAD_STRETCH_RATIO of the line; below
-    // the load where that matters the authored K is the floor, so gentle play and the soft catch
-    // are bit-identical to before. Damping follows the effective stiffness so the line stays at
-    // its authored damping ratio instead of ringing when it stiffens.
-    const tangentialSq = Math.max(0, rvx * rvx + rvz * rvz - relativeSpeed * relativeSpeed);
-    const coupledLoad = mu * tangentialSq / Math.max(distance, STRETCH_EPSILON);
-    const loadStiffness = coupledLoad
-      / Math.max(positive(spring.loadStretchRatio, LOAD_STRETCH_RATIO) * restLength, STRETCH_EPSILON);
-    // The explicit spring is only stable while omega * dt stays small: on a short line, or a light
-    // pair swung hard, the load-scaled stiffness can ask for an omega the 60 Hz step cannot carry
-    // (MEASURED 2026-09-05: Cinder Sluice with the rope kit blew a body's position out of the
-    // spatial hash). The cap keeps omega * dt at STABLE_OMEGA_DT; the authored K is never lowered
-    // by it, and the B7 swing (a 100 WU line at 1.5x cruise) sits an order of magnitude under it.
-    const stabilityMass = scratch.clampStabilityMass;
-    const stiffnessCap = stabilityMass * (STABLE_OMEGA_DT / this.fixedDt) ** 2;
-    const tautK = Math.min(Math.max(spring.K, loadStiffness), Math.max(spring.K, stiffnessCap));
-    const tautDamping = tautK > spring.K ? dampingForStiffness(tautK, spring, mu) : damping;
-    const k = inCapture ? tautK * smooth * smooth : tautK;
-    const c = inCapture ? tautDamping * (0.5 + 0.5 * smooth) : tautDamping;
-    state.lastStiffness = k;
-    state.lastLoadStiffness = loadStiffness;
-    // Active reel hauls harder so a thrusting target can't cancel the pull. GATED to reelSlip
-    // (set only on an explicit shorten command from setAttachmentReel) and to the post-capture
-    // regime: capture-phase k is left untouched so the soft-catch envelope (massline-feel golden)
-    // is preserved. Damping is NOT boosted — only the spring term — so the line pulls harder
-    // without becoming twitchy.
-    const reelBoost = state.reelSlip && !inCapture ? REEL_BOOST_K_MULT : 1;
-    let force = Math.max(0, k * reelBoost * stretch + c * relativeSpeed);
-    // Active winch haul: when the player is reeling (reelSlip) and the target is opening distance
-    // (positive relativeSpeed = target moving away), add an owner-biased pull beyond the spring so
-    // hold-to-reel actually closes gap against a thrusting ship. Without this, a fleeing target's
-    // thrust cancels the spring pull and the player never gains ground (the "won't reel in" bug).
-    // The haul is proportional to the opening relativeSpeed and bounded so it can never dominate
-    // the spring's elasticity model — it only offsets the target's escape velocity. Gated to the
-    // post-capture regime so the soft-catch envelope is preserved.
-    if (state.reelSlip && !inCapture && relativeSpeed > 0) {
-      const haul = clamp(c * 0.6 * relativeSpeed, 0, k * stretch * 1.2);
-      force += haul;
-    }
-    // A specialized Tractor remains a physical rope, not a telekinetic position writer. Its
-    // snapshotted finite-force rating caps the complete radial spring/damping/haul result. The
-    // ordinary standard line normalizes maxForce to Infinity and is bit-identical here.
-    const forceScale = clamp(finite(attachment.forceScale, 1), 0, 4);
-    // Backward Euler solves v' = v - J/mu, s' = s + dt*v' using the same
-    // authored spring/damping. No velocity rewrite or additional damping factor.
-    if (scratch.clampHasOffset) {
-      force = Math.max(0, (force + k * reelBoost * relativeSpeed * this.fixedDt) * forceScale)
-        / (1 + c * forceScale * this.fixedDt / mu + k * reelBoost * forceScale * this.fixedDt * this.fixedDt / mu);
-    }
-
-    // The scoped implicit result includes forceScale. Cap that final physical force,
-    // not its pre-solve numerator. Centered and other constraint laws keep their order.
-    force = Math.min(force, spring.maxForce);
-
-    // Crossing the authored stretch edge enters a recoverable overload regime. The previous path
-    // zeroed corrective force and fabricated an immediate threshold breach, making recovery nearly
-    // impossible once the line crossed its edge. Keep applying the bounded physical spring while
-    // publishing normalized overload telemetry; the semantic massline authority then owns the
-    // deterministic grace/catastrophic cut policy. Pulling back inside the edge clears this signal.
-    //
-    // A line BREAKS by its load rating, never by how far it happens to be stretched (PQ-137.07):
-    // the break request and the tension the massline authority grades are the physical force
-    // against the authored maxTension. The geometric edge stays as telemetry and as the 'overload'
-    // phase the HUD shows, so a line at its edge still reads as strained.
-    const geometricOverloadRatio = restLength > 0
-      ? stretch / Math.max(restLength * maxStretchRatio, STRETCH_EPSILON)
-      : 0;
-    const tensionRating = finite(attachment.break.maxTension, Infinity);
-    const loadRatio = Number.isFinite(tensionRating) && tensionRating > 0 ? force / tensionRating : 0;
-    state.breakRequested = loadRatio >= 1
-      || (usesElasticWhipSpring(spring) && geometricOverloadRatio >= 1);
-
-    const forceImpulse = force * this.fixedDt;
-    const impulse = forceImpulse * (scratch.clampHasOffset ? 1 : forceScale);
-    if (impulse > 0) {
-      applyLineImpulse(attachment, impulse);
-      accumulateForce(attachment.owner, scratch.impulseA, this.fixedDt);
-      accumulateForce(attachment.target, scratch.impulseB, this.fixedDt);
-    }
-
-    state.lastTension = force;
-    state.lastImpulse = forceImpulse;
-    state.lastRelativeSpeed = relativeSpeed;
-    state.lastYank = yank;
-    {
-      const prevStored = Math.max(0, finite(state.lastStoredEnergy, 0));
-      state.lastStoredEnergy = 0.5 * spring.K * stretch * stretch;
-      state.lastSpentEnergy = Math.max(0, prevStored - state.lastStoredEnergy);
-    }
-    state.lastOverloadRatio = Math.max(geometricOverloadRatio, loadRatio);
-    state.phase = geometricOverloadRatio > 1 ? 'overload'
-      : inCapture ? 'capture'
-      : loadRatio >= 0.75 ? 'overload'
-      : 'loaded';
-    if (inCapture) {
-      state.captureT += this.fixedDt;
-      if (state.captureT >= captureS) state.captureActive = false;
-    }
-  }
-
-  _applyFrameCoupler(attachment, state, scratch, geometry) {
-    const { distance, restLength, stretch, maxStretchRatio, nx, nz } = geometry;
-    const spring = attachment.spring;
-    state.breakRequested = false;
-    state.lastStretch = stretch;
-
-    // A coupler is still unilateral: below the chosen line length it is slack and has no authority.
-    // The small edge allowance admits the exact engagement distance on the first fixed tick.
-    if (distance + STRETCH_EPSILON < restLength) {
-      state.slackS += this.fixedDt;
-      state.captureT = 0;
-      state.captureActive = false;
-      state.wasTaut = false;
-      state.phase = 'slack';
-      state.lastTension = 0;
-      state.lastImpulse = 0;
-      state.lastRelativeSpeed = 0;
-      state.lastFrameErrorSpeed = 0;
-      state.lastYank = 0;
-      return;
-    }
-
-    const velocityA = bodyLinvel(attachment.owner.body);
-    const velocityB = bodyLinvel(attachment.target.body);
-    const rvx = finite(velocityB.x) - finite(velocityA.x);
-    const rvz = finite(velocityB.z) - finite(velocityA.z);
-    const relativeSpeed = rvx * nx + rvz * nz;
-    const openingSpeed = Math.max(0, relativeSpeed);
-    const previousRelativeSpeed = finite(state.lastRelativeSpeed, 0);
-    const yank = (relativeSpeed - previousRelativeSpeed) / this.fixedDt;
-
-    if (!state.wasTaut && state.slackS >= CAPTURE_SLACK_S) {
-      state.captureActive = true;
-      state.captureT = 0;
-    }
-    state.wasTaut = true;
-    state.slackS = 0;
-
-    const captureS = positive(spring.captureS, 0);
-    const inCapture = state.captureActive && state.captureT < captureS;
-    const captureX = inCapture && captureS > 0 ? clamp(state.captureT / captureS, 0, 1) : 1;
-    const gain = spring.velocityGain * smoothstep(captureX);
-    const mu = reducedMass(attachment.owner, attachment.target);
-    // PQ-029.02: the winched rest length is the hitch. A taut coupler is a unilateral
-    // damped spring to that length — tension only, still no sideways frame match.
-    const restore = positive(spring.K, 0) * stretch;
-    const dashpot = 2 * positive(spring.zeta, 0) * Math.sqrt(positive(spring.K, 0) * mu) * relativeSpeed;
-    const openingDamper = mu * gain * openingSpeed;
-    const force = Math.min(spring.maxForce, Math.max(0, restore + dashpot + openingDamper));
-    const forceImpulse = force * this.fixedDt;
-    const impulse = forceImpulse * clamp(finite(attachment.forceScale, 1), 0, 4);
-    if (impulse > 0) {
-      // A Frame Coupler changes how a taut rope damps separation; it does not gain a
-      // sideways velocity controller. Equal/opposite impulses therefore stay on the line.
-      applyLineImpulse(attachment, impulse);
-      accumulateForce(attachment.owner, scratch.impulseA, this.fixedDt);
-      accumulateForce(attachment.target, scratch.impulseB, this.fixedDt);
-    }
-
-    const geometricOverloadRatio = restLength > 0
-      ? stretch / Math.max(restLength * maxStretchRatio, STRETCH_EPSILON)
-      : 0;
-    const tensionRating = finite(attachment.break.maxTension, Infinity);
-    const loadRatio = Number.isFinite(tensionRating) && tensionRating > 0 ? force / tensionRating : 0;
-    // Same law as the ordinary rope (PQ-137.07): the hitch breaks by load, not by how far
-    // a 200-mass tow happens to be stretched in a turn.
-    state.breakRequested = loadRatio >= 1;
-    state.lastTension = force;
-    state.lastImpulse = forceImpulse;
-    state.lastRelativeSpeed = relativeSpeed;
-    state.lastFrameErrorSpeed = openingSpeed;
-    state.lastYank = yank;
-    state.phase = geometricOverloadRatio > 1 ? 'overload'
-      : inCapture ? 'capture'
-      : 'loaded';
-    if (inCapture) {
-      state.captureT += this.fixedDt;
-      if (state.captureT >= captureS) state.captureActive = false;
-    }
-  }
-
-  // Remaining ½ k s² is spent as a closing impulse along the line. Magnitude is the stored
-  // energy, not a separate weapon table. Load-break zeroes the quantity without this dump.
-  _spendElasticWhipStoredEnergy(attachment) {
-    const state = attachment.springState || (attachment.springState = createSpringState());
-    const energy = Math.max(0, finite(state.lastStoredEnergy, 0));
-    if (!(energy > 0)) return 0;
-    lineGeometry(attachment);
-    const mu = reducedMass(attachment.owner, attachment.target);
-    if (!(mu > 0)) {
-      state.lastSpentEnergy = energy;
-      state.lastStoredEnergy = 0;
-      return 0;
-    }
-    const impulse = mu * Math.sqrt((2 * energy) / mu);
-    applyLineImpulse(attachment, impulse);
-    writeEntityVelFromBody(attachment.owner);
-    writeEntityVelFromBody(attachment.target);
-    state.lastSpentEnergy = energy;
-    state.lastStoredEnergy = 0;
-    return energy;
-  }
-
 }
 
 async function loadRapierCompat() {
@@ -6098,352 +5387,8 @@ function declareSteppedRecordFields(record) {
   record._playerYawCeilingApplied = undefined;
 }
 
-function resetBodyForces(body) {
-  if (!body) return;
-  // Clearing the user-force accumulators is bookkeeping, not work — the writes that fill
-  // those channels already carry their own wake=true, so the clear never needs to wake a body.
-  if (typeof body.resetForces === 'function') body.resetForces(false);
-  if (typeof body.resetTorques === 'function') body.resetTorques(false);
-}
-
 function worldPoint(source, fallback = zero3()) {
   return { x: finite(source && source.x, fallback.x), y: finite(source && source.y, 0), z: finite(source && source.z, fallback.z) };
-}
-
-function localAnchorFromWorld(rec, world) {
-  const p = bodyTranslation(rec.body);
-  const yaw = yawFromQuat(bodyRotation(rec.body));
-  const dx = finite(world.x) - p.x;
-  const dz = finite(world.z) - p.z;
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  return { x: c * dx + s * dz, y: 0, z: -s * dx + c * dz };
-}
-
-function normalizeLocalAnchor(value) {
-  if (!value || typeof value !== 'object' || !Number.isFinite(value.x) || !Number.isFinite(value.z)) return null;
-  return { x: value.x, y: Number.isFinite(value.y) ? value.y : 0, z: value.z };
-}
-
-function normalizeBreak(value = {}) {
-  return {
-    maxTension: positive(value.maxTension, Infinity),
-    maxImpulse: positive(value.maxImpulse, Infinity),
-    stiffness: positive(value.stiffness, 10),
-    damping: positive(value.damping, 0),
-  };
-}
-
-function normalizeSpring(value = {}, defId = '', breakValue = {}) {
-  const tune = SPRING_TUNES[String(defId || '')] || null;
-  const maxStretchRatio = positive(value && value.maxStretchRatio, positive(tune && tune.maxStretchRatio, MAX_STRETCH_RATIO));
-  const requestedMode = value && value.mode;
-  const requestedMaxForce = positive(value && value.maxForce, Infinity);
-  const tensionRating = positive(breakValue && breakValue.maxTension, Infinity);
-  const maxForce = String(defId || '') === TWIN_BRIDLE_DEF_ID && Number.isFinite(tensionRating)
-    ? Math.min(requestedMaxForce, tensionRating * TWIN_BRIDLE_TENSION_OVERSHOOT)
-    : requestedMaxForce;
-  return {
-    // The 47-A replay policy canonicalizes reeled bodies while the spring stays live throughout.
-    canonicalizeReplay: value?.canonicalizeReplay === true,
-    mode: requestedMode === 'frame_coupler' ? 'frame_coupler' : 'spring',
-    K: positive(value && value.K, positive(value && value.k, positive(tune && tune.K, positive(breakValue && breakValue.stiffness, 140)))),
-    zeta: positive(value && value.zeta, positive(tune && tune.zeta, 0.95)),
-    captureS: positive(value && value.captureS, positive(tune && tune.captureS, 0.35)),
-    maxForce,
-    velocityGain: positive(value && value.velocityGain, 0),
-    maxStretchRatio,
-    reelSafeStretchRatio: positive(value && value.reelSafeStretchRatio,
-      positive(tune && tune.reelSafeStretchRatio, Math.min(REEL_SAFE_STRETCH_RATIO, Math.max(0.05, maxStretchRatio - 0.04)))),
-  };
-}
-
-function usesFrameCoupler(spring) {
-  return spring && spring.mode === 'frame_coupler';
-}
-
-function usesElasticWhipSpring(spring) {
-  return !!(spring && spring.K >= 240 && spring.K <= 280 && spring.zeta > 0 && spring.zeta < 0.4);
-}
-
-function createSpringState() {
-  return {
-    slackS: CAPTURE_SLACK_S,
-    captureT: 0,
-    captureActive: false,
-    wasTaut: false,
-    reelSlip: false,
-    phase: 'slack',
-    breakRequested: false,
-    lastStretch: 0,
-    lastRelativeSpeed: 0,
-    lastFrameErrorSpeed: 0,
-    lastYank: 0,
-    lastTension: 0,
-    lastImpulse: 0,
-    lastStoredEnergy: 0,
-    lastSpentEnergy: 0,
-  };
-}
-
-function normalizeSpringState(value = null) {
-  const state = createSpringState();
-  if (!value || typeof value !== 'object') return state;
-  state.slackS = Math.max(0, finite(value.slackS, state.slackS));
-  state.captureT = Math.max(0, finite(value.captureT, state.captureT));
-  state.captureActive = !!value.captureActive;
-  state.wasTaut = !!value.wasTaut;
-  state.reelSlip = !!value.reelSlip;
-  state.phase = typeof value.phase === 'string' && value.phase ? value.phase : state.phase;
-  state.breakRequested = !!value.breakRequested;
-  state.lastStretch = Math.max(0, finite(value.lastStretch));
-  state.lastRelativeSpeed = finite(value.lastRelativeSpeed);
-  state.lastFrameErrorSpeed = Math.max(0, finite(value.lastFrameErrorSpeed));
-  state.lastYank = finite(value.lastYank);
-  state.lastTension = Math.max(0, finite(value.lastTension));
-  state.lastImpulse = Math.max(0, finite(value.lastImpulse));
-  state.lastStoredEnergy = Math.max(0, finite(value.lastStoredEnergy));
-  state.lastSpentEnergy = Math.max(0, finite(value.lastSpentEnergy));
-  return state;
-}
-
-function cloneSpringState(value = null) {
-  const state = normalizeSpringState(value);
-  return {
-    slackS: state.slackS,
-    captureT: state.captureT,
-    captureActive: state.captureActive,
-    wasTaut: state.wasTaut,
-    reelSlip: state.reelSlip,
-    phase: state.phase,
-    breakRequested: state.breakRequested,
-    lastStretch: state.lastStretch,
-    lastRelativeSpeed: state.lastRelativeSpeed,
-    lastFrameErrorSpeed: state.lastFrameErrorSpeed,
-    lastYank: state.lastYank,
-    lastTension: state.lastTension,
-    lastImpulse: state.lastImpulse,
-    lastStoredEnergy: state.lastStoredEnergy,
-    lastSpentEnergy: state.lastSpentEnergy,
-  };
-}
-
-function createSpringScratch() {
-  return {
-    source: zero3(),
-    target: zero3(),
-    velocityA: zero3(),
-    velocityB: zero3(),
-    impulseA: zero3(),
-    impulseB: zero3(),
-  };
-}
-
-function safeReelRestLength(attachment, requested, dt = SG02_DYNAMIC_BODY_OWNER_DT) {
-  const current = positive(attachment && attachment.restLength, requested);
-  if (!(requested < current)) return requested;
-  const spring = attachment.spring || normalizeSpring(null, attachment.defId, attachment.break);
-  const maxStretchRatio = positive(spring && spring.maxStretchRatio, MAX_STRETCH_RATIO);
-  const reelSafeStretchRatio = positive(spring && spring.reelSafeStretchRatio,
-    Math.min(REEL_SAFE_STRETCH_RATIO, Math.max(0.05, maxStretchRatio - 0.04)));
-  const state = attachment.springState;
-  const activeReel = !!(state && state.reelSlip);
-  const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
-  const { source, target, distance } = lineGeometry(attachment);
-  const dx = target.x - source.x;
-  const dz = target.z - source.z;
-  const invD = distance > 1e-9 ? 1 / distance : 0;
-  velocityAtPointInto(scratch.velocityA, attachment.owner, source);
-  velocityAtPointInto(scratch.velocityB, attachment.target, target);
-  const openingSpeed = invD > 0
-    ? Math.max(0, (scratch.velocityB.x - scratch.velocityA.x) * dx * invD + (scratch.velocityB.z - scratch.velocityA.z) * dz * invD)
-    : 0;
-  // Active winch: shorten steadily against tension. Only the snap-break edge may veto a shorten —
-  // the softer reelSafeStretch guard made haul-in impossible whenever the line was loaded and the
-  // target was opening distance (the player "never got closer"). Passive / non-reel paths keep the
-  // opening-speed guard so yanks still cannot snap the line through an accidental shorten.
-  if (activeReel) {
-    const minByBreakEdge = distance / (1 + maxStretchRatio);
-    return Math.max(requested, minByBreakEdge);
-  }
-  const spanForGuard = distance + openingSpeed * Math.max(0, finite(dt));
-  const minByGuard = spanForGuard / (1 + reelSafeStretchRatio);
-  return Math.max(requested, minByGuard);
-}
-
-// Radial effective mass for the actual application points. Only the transport clamp
-// and explicit off-centre opt-ins apply this law; centered Massline/whip paths remain unchanged.
-function transportClampAnchorMass(attachment, source, target, nx, nz, out = null) {
-  const linearMass = reducedMass(attachment.owner, attachment.target);
-  let directionalInverse = 0, maximumInverse = 0;
-  if (attachment.defId === 'attachment_transport_clamp' && linearMass > 0) {
-    for (let i = 0; i < 2; i++) {
-      const rec = i === 0 ? attachment.owner : attachment.target;
-      if (!rec.spec.dynamic || !recordTakesOffCentreImpulse(rec)) continue;
-      const at = i === 0 ? source : target, com = rec.body.worldCom();
-      const dx = at.x - com.x, dz = at.z - com.z;
-      const inverseInertia = rec.body.effectiveWorldInvInertia().m22;
-      const lever = dx * nz - dz * nx;
-      directionalInverse += lever * lever * inverseInertia;
-      // The short line can rotate during one step. Bound omega using the maximum
-      // angular Jacobian over planar directions, not only its initial direction.
-      maximumInverse += (dx * dx + dz * dz) * inverseInertia;
-    }
-  }
-  if (out) {
-    out.clampHasOffset = maximumInverse > 0;
-    out.clampStabilityMass = maximumInverse > 0 ? 1 / (1 / linearMass + maximumInverse) : linearMass;
-  }
-  return directionalInverse > 0 ? 1 / (1 / linearMass + directionalInverse) : linearMass;
-}
-
-function reducedMass(a, b) {
-  const ma = effectiveMass(a);
-  const mb = effectiveMass(b);
-  if (!Number.isFinite(ma) && !Number.isFinite(mb)) return 0;
-  if (!Number.isFinite(ma)) return positive(mb, 0);
-  if (!Number.isFinite(mb)) return positive(ma, 0);
-  const sum = ma + mb;
-  return sum > 0 ? (ma * mb) / sum : 0;
-}
-
-function effectiveMass(rec) {
-  if (!rec || !rec.spec || !rec.spec.dynamic) return Infinity;
-  if (rec.body && typeof rec.body.mass === 'function') return positive(rec.body.mass(), positive(rec.spec.mass, 1));
-  return positive(rec.spec.mass, 1);
-}
-
-function dampingForSpring(spring, mu) {
-  return dampingForStiffness(positive(spring && spring.K, 1), spring, mu);
-}
-
-/** Critical-ratio damping for an arbitrary stiffness: the authored zeta, whatever the line's K is now. */
-function dampingForStiffness(k, spring, mu) {
-  return mu > 0 ? 2 * positive(spring && spring.zeta, 0.95) * Math.sqrt(positive(k, 1) * mu) : 0;
-}
-
-function anchorDistance(a, b) {
-  return Math.hypot(b.x - a.x, b.z - a.z);
-}
-
-// Keep the 3D sockets for drawing and torque. Only the planar chord loads
-// the spring, so a crane drop cannot pay out line or yank the pilot.
-function lineGeometry(attachment) {
-  const scratch = attachment.springScratch;
-  const a = worldAnchorInto(scratch.source, attachment.owner, attachment.anchorA);
-  const b = worldAnchorInto(scratch.target, attachment.target, attachment.anchorB);
-  const d = scratch.distance = anchorDistance(a, b);
-  scratch.nx = d > 1e-9 ? (b.x - a.x) / d : 1;
-  scratch.nz = d > 1e-9 ? (b.z - a.z) / d : 0;
-  return scratch;
-}
-
-function applyLineImpulse(attachment, impulse) {
-  const { impulseA: a, impulseB: b, nx, nz, source, target } = attachment.springScratch;
-  a.x = nx * impulse;
-  a.y = 0;
-  a.z = nz * impulse;
-  b.x = -a.x;
-  b.y = -a.y;
-  b.z = -a.z;
-  applyAttachmentImpulse(attachment, a, b, source, target);
-}
-
-function worldAnchorInto(out, rec, local) {
-  const p = bodyTranslation(rec.body);
-  const yaw = yawFromQuat(bodyRotation(rec.body));
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  out.x = p.x + c * local.x - s * local.z;
-  out.y = rec.floorBody ? p.y : 0;
-  out.z = p.z + s * local.x + c * local.z;
-  return out;
-}
-
-function velocityAtPointInto(out, rec, point) {
-  if (rec.body && typeof rec.body.velocityAtPoint === 'function') {
-    const v = rec.body.velocityAtPoint(point);
-    out.x = finite(v.x);
-    out.y = rec.floorBody ? finite(v.y) : 0;
-    out.z = finite(v.z);
-    return out;
-  }
-  const v = bodyLinvel(rec.body);
-  out.x = finite(v.x);
-  out.y = rec.floorBody ? finite(v.y) : 0;
-  out.z = finite(v.z);
-  return out;
-}
-
-function applyAttachmentImpulse(attachment, impulseA, impulseB, source, target) {
-  if (attachment && attachment.defId === 'tether_standard') {
-    // The standard Massline owns only the radial constraint. Steering, speed policy and release
-    // velocity remain with the ordinary flight controller and the player's actual momentum.
-    applyCenterImpulse(attachment.owner, impulseA);
-    applyCenterImpulse(attachment.target, impulseB);
-    return;
-  }
-  applyImpulseAtPoint(attachment.owner, impulseA, source);
-  applyImpulseAtPoint(attachment.target, impulseB, target);
-}
-
-function applyCenterImpulse(rec, impulse) {
-  if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body) return;
-  applyBodyImpulse(rec.body, impulse, true);
-}
-
-function writeEntityVelFromBody(rec) {
-  if (!rec || !rec.body || !rec.entity) return;
-  const v = bodyLinvel(rec.body);
-  const vel = rec.entity.vel || (rec.entity.vel = { x: 0, z: 0 });
-  vel.x = finite(v.x);
-  vel.z = finite(v.z);
-  if (rec.kinematics) {
-    rec.kinematics.vx = finite(v.x);
-    rec.kinematics.vz = finite(v.z);
-  }
-}
-
-// PQ-137.11 C. The player's hull never takes an off-centre impulse, from any source: a weapon hit
-// at a hardpoint, a charge, a rope anchor. Every other body still does, so a rock still tumbles and
-// a hostile still spins when it is hit off-centre.
-function recordTakesOffCentreImpulse(rec) {
-  return !(rec && rec.entity && rec.entity.isPlayer === true);
-}
-
-// FLOOR-GRAVITY-1: hit points and line anchors are planar (the flight plane, y 0). On a free body
-// lying below the plane that makes the lever arm vertical, so a sideways hit became a hard tumble
-// about a horizontal axis that threw small debris off the deck at 200-600 WU/s (seen live in the
-// Foundry: wrecks climbing to y 1270). Take the point at the body's own height: a hit spins it
-// about the vertical exactly as it does in open space; the bounded floor lift is its up-kick.
-const _floorPointScratch = { x: 0, y: 0, z: 0 };
-function floorBodyPointAtHeight(rec, point) {
-  if (!point || !rec || rec.floorBody !== true || !rec.body) return point;
-  _floorPointScratch.x = finite(point.x);
-  _floorPointScratch.y = finite(bodyTranslation(rec.body).y);
-  _floorPointScratch.z = finite(point.z);
-  return _floorPointScratch;
-}
-
-function applyImpulseAtPoint(rec, impulse, point) {
-  if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body) return;
-  if (recordTakesOffCentreImpulse(rec) && typeof rec.body.applyImpulseAtPoint === 'function') {
-    rec.body.applyImpulseAtPoint(impulse, floorBodyPointAtHeight(rec, point), true);
-    return;
-  }
-  if (!recordTakesOffCentreImpulse(rec)) {
-    rec._playerOffCentreImpulsesCentred = (rec._playerOffCentreImpulsesCentred || 0) + 1;
-  }
-  applyBodyImpulse(rec.body, impulse, true);
-}
-
-function accumulateForce(rec, impulse, dt) {
-  if (!rec || !rec.spec || !rec.spec.dynamic || !(dt > 0)) return;
-  const invDt = 1 / dt;
-  rec._forceTotalsDirty = true;
-  rec.appliedForce.x += impulse.x * invDt;
-  rec.appliedForce.y += impulse.y * invDt;
-  rec.appliedForce.z += impulse.z * invDt;
 }
 
 function planeForce(value) {
@@ -6611,10 +5556,6 @@ function add3Into(a, b) {
   return a;
 }
 
-function zero3() {
-  return { x: 0, y: 0, z: 0 };
-}
-
 function setZero3(value) {
   value.x = 0;
   value.y = 0;
@@ -6667,10 +5608,6 @@ function quatFromYaw(yaw) {
   return { x: 0, y: -Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
 }
 
-function yawFromQuat(q) {
-  return -Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
-}
-
 function quantize(value, quantum) {
   return Math.round(finite(value) / quantum) * quantum;
 }
@@ -6699,13 +5636,6 @@ function createBodySnapshot(quantum, id, x, z, yaw, vx, vz, wy, revision) {
 function compareIds(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   return String(a).localeCompare(String(b));
-}
-
-function recordBelongsToPriorLife(rec, entity) {
-  if (!rec) return false;
-  const currentLife = occupantGenerationOf(entity);
-  const recordedLife = rec._poseLife ?? occupantGenerationOf(rec.entity);
-  return currentLife != null && recordedLife != null && currentLife !== recordedLife;
 }
 
 function excludesImplicitRosterProxy(entity, body, type) {
@@ -7038,22 +5968,6 @@ function floorCarryY(rec, law) {
   return Math.max(law.hoverY, law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + FLOOR_CARRY_DECK_GAP);
 }
 
-/**
- * A line takes a load off an overhead clamp (the crane's billet when the jaws open): the clearance
- * belonged to the clamp, so the load drops to the line's height. It leaves at the speed the carry
- * spring brakes to a stop exactly there (x e^-rt): most of the way down in a quarter second, never
- * pressed onto whatever lies under it.
- */
-function dropOntoLine(rec, law) {
-  const drop = finite(bodyTranslation(rec.body).y) - floorCarryY(rec, law);
-  if (!(drop > 0)) return;
-  const v = bodyLinvel(rec.body);
-  _vecWriteScratch.x = finite(v.x);
-  _vecWriteScratch.y = -FLOOR_CARRY_RATE * drop;
-  _vecWriteScratch.z = finite(v.z);
-  setBodyLinvel(rec.body, _vecWriteScratch, true);
-}
-
 /** Principal inertia of the body's box, keeping the authored yaw inertia (gameplay-tuned spin). */
 function floorBodyInertia(entity, spec, inertiaScale = 1) {
   const e = floorBodyHalfExtents(entity, spec);
@@ -7168,45 +6082,6 @@ const THROW_LOFT_FROM = 60;   // below this a release is a set-down: no loft
 // reach (88 at 100 WU, 87 at 160 vs 90 zero-g), where the old ramp landed it short. The cost is a
 // higher arc for medium throws (apex ~40 WU), which the keel-column frame judged.
 const THROW_LOFT_FULL = 90;
-
-function loftFloorBodyOnRelease(rec, law, aim = null) {
-  if (!rec || !rec.body) return;
-  const v = bodyLinvel(rec.body);
-  const planar = Math.hypot(finite(v.x), finite(v.z));
-  if (!(planar > THROW_LOFT_FROM)) return;
-  const g = positive(law.gravity, 150);
-  const p = bodyTranslation(rec.body);
-  let loft;
-  if (aim && Number.isFinite(aim.distance) && aim.distance > 0) {
-    // A throw aimed at a craft: arrive at the craft's own height at its near edge, so a medium
-    // throw lands ON the hull instead of meeting its keel column 35 WU above it (the measured
-    // phantom hit). A far target needs more loft than the cap allows and falls back to the carry
-    // arc; a close one gets a flat, fast throw.
-    const reach = Math.max(1, aim.distance - Math.max(0, Number(aim.radius) || 0));
-    const airtime = reach / planar;
-    const rise = finite(law.hoverY) - finite(p.y);
-    loft = Math.min(THROW_LOFT_MAX, Math.max(0, 0.5 * g * airtime + rise / airtime));
-  } else {
-    const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
-    const drop = Math.max(0, finite(p.y) - rest);
-    const airtime = THROW_CARRY_WU / planar;
-    // A directional throw has no target. Rise to the flight plane by the
-    // midpoint of its carry, or at the apex if it comes sooner.
-    const rise = Math.max(0, law.hoverY - finite(p.y));
-    const climbTime = Math.min(airtime * 0.5, Math.sqrt(2 * rise / g));
-    const climb = climbTime > 0 ? rise / climbTime + 0.5 * g * climbTime : 0;
-    const carry = Math.max(climb, g * airtime * 0.5 - drop / airtime);
-    const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
-    loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
-  }
-  if (finite(v.y) >= loft) return;
-  // A throw's loft is a gameplay rise: it keeps the full rise bound while it climbs.
-  rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), loft);
-  _vecWriteScratch.x = finite(v.x);
-  _vecWriteScratch.y = loft;
-  _vecWriteScratch.z = finite(v.z);
-  setBodyLinvel(rec.body, _vecWriteScratch, true);
-}
 
 // A free body's motion has the same kind of sanity bound a planar body's has (its yaw-rate
 // ceiling and contact dv budget). Nothing in a hall throws a body up faster than a blast's lift or
@@ -7477,25 +6352,8 @@ function wrapAngle(value) {
   return out;
 }
 
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}
-
 function boundedYawRate(value) {
   return clamp(finite(value), -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
-}
-
-function smoothstep(value) {
-  const x = clamp(value, 0, 1);
-  return x * x * (3 - 2 * x);
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value + 0 : fallback;
 }
 
 function normalizeFrameOriginSeq(seq) {
@@ -7691,38 +6549,6 @@ function saveRecordPlain(value) {
     return out;
   }
   return typeof value === 'number' && !Number.isFinite(value) ? null : value;
-}
-
-function stableEntityMapForRestore(records) {
-  const out = new Map();
-  for (const rec of records.values()) {
-    const entity = rec && rec.entity;
-    const key = stableEntityKeyOf(entity);
-    if (!key) continue;
-    if (out.has(key)) out.set(key, null);
-    else out.set(key, entity);
-  }
-  return out;
-}
-
-function resolveRestoredBodyId(savedId, restore, stableEntities) {
-  const key = String(savedId);
-  let id = restore.remap ? restore.remap.get(key) : null;
-  const row = restore.rows && restore.rows.get(key);
-  // With a save remap, a line endpoint is the body the remap names (the same proof combat
-  // restores its line record through) or a durable world record found by its own key. An
-  // endpoint the load did not bring back is not restored: falling back to a raw id or a
-  // shared key welded a towed rock's line onto a different rock and slung the ship.
-  if (restore.remap) {
-    if (id == null && row && typeof row.stableKey === 'string' && row.stableKey.startsWith('world:')) {
-      id = stableEntities.get(row.stableKey)?.id ?? null;
-    }
-    if (id == null) return null;
-  } else {
-    if (id == null && row && row.stableKey) id = stableEntities.get(row.stableKey)?.id ?? null;
-    if (id == null) id = key;
-  }
-  return typeof id === 'string' && /^-?\d+$/.test(id) ? Number(id) : id;
 }
 
 // Bodies the save described are minted first, in the saved order (so solver iteration order

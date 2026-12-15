@@ -358,15 +358,16 @@ test('presentation does no compile work and sleeping islands skip extra WASM', a
     assert.equal(state.render.drainAfterPresentCompile, undefined);
   } finally { loop.close(); }
   const owner = fs.readFileSync(path.join(ROOT, 'src/core/sg02DynamicBodyOwner.js'), 'utf8');
+  const sleepPolicy = fs.readFileSync(path.join(ROOT, 'src/core/physics/sleepPolicy.js'), 'utf8');
   // Sleep can skip ordinary step work only after honoring commanded motion,
   // bounce continuations and the pending velocity change from piercing.
-  assert.match(owner, /const asleep = !command && !continuation && this\._sleepingRecordSkipsCpu\(rec, false\)/);
+  assert.match(owner, /const asleep = !command && !continuation && sleepingRecordSkipsCpu\(this, rec, false\)/);
   assert.match(owner, /asleep && !pierce[\s\S]*?closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);/);
-  assert.match(owner, /rec\._sleepAllowed !== allow/);
+  assert.match(sleepPolicy, /rec\._sleepAllowed !== allow/);
   // The post-step verdict is cached once per record per step: a sleeping island skips the
   // WASM kinematics readback and the give pass (a no-op on a body that did not move), and the
   // finalize loop reuses the verdict instead of a second isSleeping() crossing.
-  assert.match(owner, /rec\._postStepSleepSkip = this\._sleepingRecordSkipsCpu\(rec, true\)/);
+  assert.match(owner, /rec\._postStepSleepSkip = sleepingRecordSkipsCpu\(this, rec, true\)/);
   const weapons = fs.readFileSync(path.join(ROOT, 'src/systems/weapons.js'), 'utf8');
   assert.match(weapons, /physicsSleeping === true && !firing/);
   const coreSrc = fs.readFileSync(path.join(ROOT, 'src/core/coreSystem.js'), 'utf8');

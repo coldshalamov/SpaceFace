@@ -44,6 +44,10 @@ and hit through `sweepProjectiles` (below).
 - `src/core/sg02DynamicBodyOwner.js`: the one owner of native bodies, colliders, joints and
   attachments. It builds a body from an entity's `physicsBody` spec, rebuilds failed bodies, and
   holds the failure ladder (`takeExhaustedNativeBodyRebuilds`).
+- The owner calls `src/core/physics/attachmentSprings.js` to create, reel, solve, cut and
+  restore lines. `src/core/physics/sleepPolicy.js` keeps held bodies awake and publishes rest
+  after the solve. Both work on the owner's records using the flags, snapshot fields and
+  native body helpers in `src/core/physics/bodyRecord.js`.
 - `src/core/physicsAuthority.js`: the intent surface other systems use: `queuePhysicsImpulse`,
   `queuePhysicsTorqueImpulse`, `writePhysicsControl`, `writePhysicsBodyResponse`,
   `consumePhysicsCommand`, `resolvePhysicsBodySpec`, `PHYSICS_NATIVE_BODY_FAILED_REASON`

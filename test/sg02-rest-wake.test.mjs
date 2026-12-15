@@ -73,11 +73,15 @@ test('sparse input and output follow native order across bit 31, table growth an
     assert.equal(owner.step(dt, 1, summary).dynamicSleeping, 70);
     assert.equal(replacement.vel.x, 0);
 
-    const visits = [], reads = [];
-    const policy = owner._refreshBodySleepPolicy, read = owner._readPostStepKinematics;
-    owner._refreshBodySleepPolicy = function (rec, ...args) {
-      visits.push(rec.entity.id);
-      return policy.call(this, rec, ...args);
+    // The first selection feeds the pre-solve policy. Copy it before the
+    // post-solve pass can reuse the same sparse row buffer.
+    const table = owner._bodyTable, stepRows = table.stepRows;
+    const reads = [], read = owner._readPostStepKinematics;
+    let visits;
+    table.stepRows = function () {
+      const rows = stepRows.call(this);
+      visits ??= Array.from(rows.subarray(0, this.stepCount), row => this.records[row].entity.id);
+      return rows;
     };
     owner._readPostStepKinematics = function (rec, ...args) {
       reads.push(rec.entity.id);
@@ -90,6 +94,7 @@ test('sparse input and output follow native order across bit 31, table growth an
 
     // Queue in the opposite order, after sync. Neither activity order nor
     // the recycled low row may reorder the native pass.
+    visits = undefined;
     sync(owner, bodies);
     queuePhysicsImpulse(replacement, { x: 80, z: 0 });
     queuePhysicsTorqueImpulse(bodies[65], { y: 400 });
