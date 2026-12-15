@@ -77,6 +77,26 @@ test('window resizes preserve the complete flight picture until one replacement 
   } finally { globalThis.window = previous; }
 });
 
+test('minimizing during flight keeps the last camera and world until a valid resize', () => {
+  const previous = globalThis.window;
+  const { owner, sizes, canvas } = harness();
+  let cameraUpdates = 0;
+  owner.cam.onResize = () => { cameraUpdates++; };
+  try {
+    globalThis.window = { innerWidth: 0, innerHeight: 0, devicePixelRatio: 1 };
+    owner.onResize();
+    assert.equal(owner._windowResizePending, true);
+    assert.equal(cameraUpdates, 0);
+    assert.equal(canvas.picture, 'last complete world');
+    window.innerWidth = 480;
+    window.innerHeight = 768;
+    owner.onResize();
+    assert.deepEqual(sizes, [[480, 768]]);
+    assert.equal(cameraUpdates, 1);
+    assert.equal(owner._windowResizePending, false);
+  } finally { globalThis.window = previous; }
+});
+
 test('a skipped or lost world draw gives no fresh submission credit', () => {
   const { owner, renderer } = harness();
   owner.scene = new THREE.Scene();

@@ -4,6 +4,32 @@ import { HalfFloatType, OneFactor, PerspectiveCamera, Scene, UnsignedInt101111Ty
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/post/postPresentation.js';
 
+test('fullscreen changes resize the final world once and retain an unchanged capped raster', () => {
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+  }, { qualityPreset: 'medium', ao: false, packedHdr: 'off', sceneSamples: 0 });
+  try {
+    graph.setSize(1280, 720);
+    const world = graph.sceneTarget;
+    const bloom = graph.bloomTargets[0];
+    const changes = [];
+    const allocate = graph._allocate.bind(graph);
+    graph._allocate = () => { allocate(); changes.push([graph.sceneTarget.width, graph.sceneTarget.height]); };
+    graph.setSize(1920, 1080, { renderScale: 2 / 3 });
+    assert.equal(graph.sceneTarget, world);
+    assert.equal(graph.bloomTargets[0], bloom);
+    assert.equal(graph._casActive(), true);
+    graph._ensureCasTarget();
+    graph.setSize(1280, 720, { renderScale: 1 });
+    assert.equal(graph.casTarget, null);
+    assert.deepEqual(changes, []);
+    graph.setSize(1920, 1200, { renderScale: 0.6 });
+    assert.deepEqual(changes, [[1152, 720]]);
+    graph.setSize(1920, 1200, { renderScale: 1 });
+    assert.deepEqual(changes.at(-1), [1920, 1200]);
+  } finally { graph.dispose(); }
+});
+
 function fixture({ ao, shadows, fail = false } = {}) {
   const events = [];
   const camera = {};

@@ -386,18 +386,26 @@ export class SpaceRenderGraph {
     this._allocate();
   }
 
-  setSize(width, height) {
+  setSize(width, height, options = null) {
     const w = Math.max(1, Math.floor(width));
     const h = Math.max(1, Math.floor(height));
-    if (w === this.width && h === this.height) return;
-    this.width = w;
-    this.height = h;
-    this.slowTimeMask?.resize(w, h);
-    this._allocate();
+    const resized = w !== this.width || h !== this.height;
+    if (resized) {
+      this.width = w;
+      this.height = h;
+      this.slowTimeMask?.resize(w, h);
+    }
+    // Resolve the new display and world scale together. A capped world can
+    // keep its color, depth and bloom targets across a fullscreen transition.
+    if (options) this.setOptions(options);
+    else if (resized) this._allocate();
+    if (this.casTarget && !this._casActive()) {
+      this.casTarget.dispose();
+      this.casTarget = null;
+    }
   }
 
   setOptions(patch = {}) {
-    const previousRenderScale = this.options.renderScale;
     const previousAoScale = this.options.aoScale;
     const previousAo = this.options.ao;
     const previousPlan = this.postPlan;
@@ -429,7 +437,8 @@ export class SpaceRenderGraph {
     u.uGrain.value = finite(this.options.grain, 0);
     u.uSharpen.value = this.options.sharpen === true ? 0.35 : clamp(finite(this.options.sharpen, 0), 0, 1);
     this._resolveTargetFormat();
-    if (this.sceneTarget && (previousRenderScale !== this.options.renderScale
+    if (this.sceneTarget && (this.sceneTarget.width !== this._scaledWidth()
+      || this.sceneTarget.height !== this._scaledHeight()
       || previousAoScale !== this.options.aoScale || previousAo !== this.options.ao
       || previousPlan !== this.postPlan || previousSamples !== this.sceneSamples
       || previousPacked !== this.packedHdrMode || previousBloomDivisor !== this._firstBloomDivisor())) {

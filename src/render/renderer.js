@@ -27572,11 +27572,10 @@ export const render = {
     // The scene uses the full selected raster in play. Diagnostic sub-rects reuse these targets.
     if (this._renderGraph) {
       const video = this.state?.settings?.video || {};
-      this._renderGraph.setOptions({
+      this._renderGraph.setSize(drawSize.x, drawSize.y, {
         ao: video.qualityPreset === 'high' && video.ao !== false,
         renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
       });
-      this._renderGraph.setSize(drawSize.x, drawSize.y);
       const target = this._renderGraph.sceneTarget;
       if (target) publishWorldRaster(this.renderer, target.width, target.height);
     }
@@ -27605,6 +27604,12 @@ export const render = {
   },
 
   onResize() {
+    // A minimized or detached window can report zero before restoring. Keep
+    // the last complete buffer and camera until a usable viewport exists.
+    if (!(window.innerWidth > 0 && window.innerHeight > 0)) {
+      this._windowResizePending = true;
+      return;
+    }
     this._windowResizePending = false;
     // CSS changes immediately, even while an orientation resize retains the old GPU buffer.
     this._syncProjectionViewport();
