@@ -6,6 +6,7 @@
 // report assembly/JSON/storage happens only when the page hides or unloads.
 
 import { setHitchTelemetrySink } from './hitchTelemetry.js';
+import { wallNowMs as nowMs } from './wallNow.js';
 import { classifyRingFrame, HITCH_RING_CLASSES } from './hitchClassifier.js';
 import { bootLedger } from './loadSession.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
@@ -46,11 +47,6 @@ const MAX_PENDING_GPU_ROWS = 8;
 const PACE_WINDOW_MS = 10_000;
 const PACE_SAMPLE_INTERVAL_MS = 16;
 const PACE_SAMPLES = Math.ceil(PACE_WINDOW_MS / PACE_SAMPLE_INTERVAL_MS) + 2;
-
-function nowMs() {
-  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-    ? performance.now() : Date.now();
-}
 
 function percentile(sorted, q) {
   if (!sorted.length) return 0;

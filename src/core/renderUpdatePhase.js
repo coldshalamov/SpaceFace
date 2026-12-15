@@ -21,6 +21,7 @@ import {
   tickUiStagePrewarm,
   uiStageResident,
 } from '../render/uiStage.js';
+import { wallNowMs as defaultNow } from './wallNow.js';
 
 const VFX_ERROR_LOG_CAP = 20;
 let vfxErrorLogCount = 0;
@@ -292,10 +293,4 @@ function recordRenderSplit(record, prepareMs, drawMs, postMs) {
   record('renderPrepare', prepareMs);
   record('renderDraw', drawMs);
   record('renderPost', postMs);
-}
-
-function defaultNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : 0;
 }

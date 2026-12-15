@@ -4,8 +4,6 @@
 // one bounded jump rather than spinning zero-delay catch-up turns. Pacing only: which
 // steps run, and their order, is unchanged, so determinism and the replay golden hold.
 
-import { perfNow } from './perfRuntime.js';
-
 export const TICKS_PER_SECOND = 60;
 export const SIM_DT = 1 / TICKS_PER_SECOND;
 
@@ -37,11 +35,9 @@ export class DisplayClock {
   }
 }
 
-// The one now(): the host-pacing read goes through perfNow(), the sanctioned wall-clock seam
-// (src/core/perfRuntime.js). Pacing only; it never enters a step.
-export function nowMs() {
-  return perfNow();
-}
+// The one now(): the leaf wall clock (src/core/wallNow.js), re-exported under the clock module's
+// name. Pacing only; it never enters a step.
+export { wallNowMs as nowMs } from './wallNow.js';
 
 // Reply work budget for one tick directive: once the host has spent this much wall time
 // inside a directive it stops early and leaves the unexecuted steps in the bounded

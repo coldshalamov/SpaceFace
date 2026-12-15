@@ -11,6 +11,7 @@
 // lane's per-reply noteWorkerReply hook skips too).
 
 import { CREDITS } from '../data/credits.js';
+import { wallNowMs as nowMs } from './wallNow.js';
 
 const RING_FRAMES = 1800;          // ~30 s at 60 Hz
 const RING_REPLIES = 2048;         // 2–10 Hz replies → 3–6 minutes of arrivals
@@ -85,11 +86,6 @@ const REPLY_FIELDS = Object.freeze([
 const HELD_SPEED = 5;              // wu/s — below this a still pose is not a freeze
 const WORKER_REPLY_GAP_EVENT_MS = 250; // a gap this long is hitch evidence, not ordinary cadence
 const HELD_EPSILON_WU = 0.001;
-
-function nowMs() {
-  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-    ? performance.now() : Date.now();
-}
 
 function percentile(sorted, q) {
   if (!sorted.length) return 0;
