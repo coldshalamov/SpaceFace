@@ -9944,7 +9944,7 @@ export const render = {
     });
     if (state.render) {
       state.render.sectorArchetypeBank = this._sectorArchetypeBank;
-      state.render.drawMisses = createDrawMisses();
+      state.render.drawMisses = SF_DEV ? createDrawMisses() : null;
       this._noteFlightPicture = createFlightVisibility(this, state.render.drawMisses);
       // The active sector load's finished cost over planned cost (0..1; 1 when nothing is loading).
       state.render.progress = () => {

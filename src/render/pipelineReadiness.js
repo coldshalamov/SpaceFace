@@ -2948,7 +2948,7 @@ export function installFlightGpuCounters(renderer, render, revealed) {
     if (!revealed()) return;
     counts[kind]++;
     if (kind !== 'programLinks') return;
-    render.drawMisses.lateCompile++;
+    if (render.drawMisses) render.drawMisses.lateCompile++;
     renderer.sfRecordFlightLink?.(name, key, subject);
     if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
       onGlassPrograms.programs++;

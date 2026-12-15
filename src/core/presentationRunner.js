@@ -1942,7 +1942,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             sample.simGapApplications = diagnostics.simGapApplications;
             sample.simGapHeldFrames = diagnostics.simGapHeldFrames;
             sample.playerRow = presentedPoseRow;
-            sample.popIn = state.render?.drawMisses?.popIn ?? 0;
+            sample.popIn = state.render?.drawMisses?.popIn ?? null;
             sample.lane = 'worker';
             sample.transport = simulationRunner.clockOwner;
             sample.mode = state.mode;

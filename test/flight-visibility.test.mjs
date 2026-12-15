@@ -254,6 +254,94 @@ test('the last resident stand-in stays through the upload latch and gives way in
   assert.equal(marker.visible, false);
 });
 
+for (const diagnostics of [false, true]) test(`submitted lives bridge missing poses and restore plume buffers with diagnostics ${diagnostics ? 'on' : 'off'}`, () => {
+  const { state, owner, body } = flight();
+  const counts = state.render.drawMisses = diagnostics ? createDrawMisses() : null;
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 1000);
+  camera.position.z = 100;
+  camera.updateMatrixWorld();
+  owner.cam = { obj: camera };
+  owner.viewport = { width: 1600, height: 900 };
+  const frame = owner._entityFrame = createRenderEntityFrame();
+  const target = {};
+  owner._renderGraph = { sceneTarget: target };
+  const { renderer, scene } = owner;
+  renderer.getRenderTarget = () => target;
+  renderer.info = { render: { calls: 0 } };
+  renderer.renderLists = { get() { assert.fail('colour submission already captured this frame'); } };
+  const released = [];
+  owner._assetResidency = { releaseOwner(mesh) { released.push(mesh); } };
+  body.pos.x = 0;
+  body.type = 'ship';
+  const mount = () => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BoxGeometry()));
+    root.userData.presentationOccupantGeneration = body.occupantGeneration;
+    scene.add(root);
+    body.mesh = root;
+    owner._meshes.set(body.id, root);
+    return root;
+  };
+  const original = mount();
+  const layer = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+  const data = new Float32Array([1, 2, 3, 4, 5, 6]);
+  const stream = new THREE.InstancedInterleavedBuffer(data, 3);
+  layer.geometry.setAttribute('instanceOffset', new THREE.InterleavedBufferAttribute(stream, 3, 0));
+  layer.__sfDriveSlots = [{ hullId: 99, hullLife: 1 }, { hullId: body.id, hullLife: body.occupantGeneration }];
+  const present = createFlightVisibility(owner, counts);
+  const { afterOpaque, afterTransparent } = renderer.sfFlightColour;
+  function picture(published, refused = false) {
+    beginRenderEntityFrame(frame);
+    if (published) classifyRenderEntity(frame, body, body.mesh);
+    endRenderEntityFrame(frame);
+    const leaf = body.mesh.children[0];
+    const list = {
+      opaque: published ? [{ object: leaf }] : [], transmissive: [], transparent: [{ object: layer }],
+      refused: new Set(refused ? [leaf] : []),
+    };
+    const submitted = [];
+    const items = afterOpaque(scene, camera, list, object => {
+      if (list.refused.has(object)) return;
+      renderer.info.render.calls++;
+      submitted.push(object);
+    }, { update(attribute) { assert.deepEqual([...attribute.array.slice(0, 3)], [4, 5, 6]); } });
+    const plumes = items.length ? layer.count : 0;
+    afterTransparent(items, list.refused);
+    assert.equal(layer.count, 2, 'transparent pass always restores the original prefix');
+    assert.equal(stream.array, data);
+    present();
+    return { submitted, plumes };
+  }
+
+  assert.deepEqual(picture(true), { submitted: [], plumes: 1 });
+  original.removeFromParent();
+  const replacement = mount();
+  const current = replacement.children[0];
+  assert.deepEqual(picture(false), { submitted: [current], plumes: 1 });
+  assert.deepEqual(picture(false), { submitted: [current], plumes: 1 }, 'the carried hull is a real submitted life');
+  replacement.__sfResidentLoan = original;
+  assert.deepEqual(picture(true, true), { submitted: [original.children[0]], plumes: 1 });
+  assert.equal(released.length, 0);
+  assert.deepEqual(picture(true), { submitted: [], plumes: 1 });
+  assert.deepEqual(released, [original]);
+  assert.deepEqual(picture(true, true), { submitted: [], plumes: 0 }, 'refused geometry cannot light a plume');
+  assert.deepEqual(picture(false), { submitted: [], plumes: 0 }, 'a failed picture cannot authorize the next carry');
+  assert.deepEqual(picture(true), { submitted: [], plumes: 1 });
+  state.entities.set(body.id, { ...body, occupantGeneration: body.occupantGeneration + 1 });
+  assert.deepEqual(picture(false), { submitted: [], plumes: 0 }, 'old worker facades cannot cover a new occupant');
+  if (diagnostics) {
+    assert.equal(counts.retainedDraws, 2);
+    assert.equal(counts.standInDraws, 1);
+    assert.equal(counts.plumeFrames, 6);
+    assert.equal(counts.plumeWithoutHull, 0);
+    assert.equal(counts.disappeared, 1);
+  } else {
+    assert.equal(state.render.drawEvents, null);
+    assert.equal(renderer.sfRecordFlightLink, null);
+    assert.equal(current.__sfRejectedFrame, undefined);
+  }
+});
+
 test('colour submission, including a refused draw, drives both the player ring and the frame trace', () => {
   const { state, owner, body } = flight();
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 1000);

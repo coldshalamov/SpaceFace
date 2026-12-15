@@ -86,7 +86,7 @@ export function createPropulsionVisibility(hasHull, counts, player) {
     return selected;
   }
 
-  function finish(items, refused) {
+  function measurePlumes(items, refused) {
     let orphan = false, submitted = false;
     for (let i = 0; i < items.length; i++) {
       const { object, group } = items[i];
@@ -116,6 +116,10 @@ export function createPropulsionVisibility(hasHull, counts, player) {
     }
     if (submitted) counts.plumeFrames++;
     if (orphan) counts.plumeWithoutHull++;
+  }
+
+  function finish(items, refused) {
+    if (counts) measurePlumes(items, refused);
     for (let i = 0; i < compacted.length; ++i) {
       const mesh = compacted[i];
       mesh.count = mesh.__sfFullDriveCount;
