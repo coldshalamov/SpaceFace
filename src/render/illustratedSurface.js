@@ -6,6 +6,7 @@
 // gains a clear coat — a sharp second specular lobe (sun glint + mirrored environment) and a
 // coloured grazing rim. The pastel albedo lift is gone: paint shows its authored value.
 import { Color, Material, ShaderChunk, Vector3, Vector4 } from 'three';
+import { DIRECT_LIGHT_CALL, LOCAL_LIGHT_CHUNK } from './localLightShader.js';
 import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
 import { STENCIL_GLSL, stencilFallbackTexture } from './illustratedStencils.js';
 import { WEAR_GLSL } from './illustratedWear.js';
@@ -41,29 +42,15 @@ export function hasAttestedIllustratedPlowRimHook(material) {
 // real shadow visibility. Reuse the existing directional loop for the smooth geometric term;
 // rebuilding it from raw light colors would put unoccluded sunlight back into a shadow.
 function nocturnePhysicalLightChunk() {
-  const chunk = ShaderChunk.lights_fragment_begin;
+  const chunk = LOCAL_LIGHT_CHUNK;
   const directional = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
   const end = '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )';
-  const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  const call = DIRECT_LIGHT_CALL;
   const startIndex = chunk.indexOf(directional), endIndex = chunk.indexOf(end);
-  const local = chunk.slice(0, startIndex);
+  const localLights = chunk.slice(0, startIndex);
   if (startIndex < 0 || endIndex < startIndex || !chunk.slice(startIndex, endIndex).includes(call)) {
     throw new Error('[render] NOCTURNE physical light shader contract changed');
   }
-  // Fixed light slots stay linked through combat. Empty slots skip all local work.
-  // For lit slots, Three's own attenuation and shadow/map code remain authoritative.
-  const gateLocalLight = (source, light) => {
-    const assign = `${light} = ${light}s[ i ];`;
-    const start = source.indexOf(assign);
-    const shade = source.indexOf(call, start + assign.length);
-    if (start < 0 || shade < 0 || source.slice(start, shade).includes('#pragma unroll_loop_end')) {
-      throw new Error(`[render] NOCTURNE ${light} shader contract changed`);
-    }
-    const evalLight = source.slice(start + assign.length, shade);
-    return source.slice(0, start) + `${assign}\n\t\tif ( ${light}.color != vec3(0.0) ) {${evalLight}`
-      + `if ( directLight.visible ) { ${call} }\n\t\t}` + source.slice(shade + call.length);
-  };
-  const localLights = gateLocalLight(gateLocalLight(local, 'pointLight'), 'spotLight');
   const sun = chunk.slice(startIndex, endIndex).replace(call, `
     sfShadowedDirectional[ i ] = directLight.color;
     ${call}

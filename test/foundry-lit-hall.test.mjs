@@ -79,7 +79,9 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
   a.onBeforeCompile(shader);
   t.after(() => { a.dispose(); b.dispose(); source.dispose(); });
   assert.match(shader.fragmentShader, /foundryHemisphere\(/);
-  assert.match(shader.fragmentShader, /foundryEventLit\(foundryDeckXZ\)/);
+  assert.match(shader.fragmentShader, /foundryEventLit\(foundryDeckXZ, foundryOccHere\)/);
+  assert.match(shader.fragmentShader, /if \( pointLight.color != vec3\(0.0\) \) \{\s*getPointLightInfo/);
+  assert.match(shader.fragmentShader, /if \( directLight.visible \) \{\s*RE_Direct/);
   assert.doesNotMatch(shader.fragmentShader, /vec3\(0\.02\)/);
   assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
 });

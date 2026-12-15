@@ -8,7 +8,7 @@ import * as THREE from 'three';
  * and to keep a lit face on its own side of a wall. Re-upload happens when a footprint changes, never
  * per frame.
  */
-const BLUR_RADIUS = 3;
+export const FOUNDRY_CONTACT_RADIUS = 3;
 
 export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }) {
   const cellX = (maxX - minX) / width;
@@ -51,11 +51,11 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
     solid.set(staticSolid);
     for (const b of banks) stamp(solid, b.x, b.z, b.hx, b.hz, b.yaw);
     // Separable box blur of the solid mask, then the solid interior itself is cleared.
-    const span = BLUR_RADIUS * 2 + 1;
+    const span = FOUNDRY_CONTACT_RADIUS * 2 + 1;
     for (let j = 0; j < height; j++) {
       for (let i = 0; i < width; i++) {
         let sum = 0;
-        for (let k = -BLUR_RADIUS; k <= BLUR_RADIUS; k++) {
+        for (let k = -FOUNDRY_CONTACT_RADIUS; k <= FOUNDRY_CONTACT_RADIUS; k++) {
           const x = Math.min(width - 1, Math.max(0, i + k));
           sum += solid[j * width + x];
         }
@@ -65,7 +65,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
     for (let j = 0; j < height; j++) {
       for (let i = 0; i < width; i++) {
         let sum = 0;
-        for (let k = -BLUR_RADIUS; k <= BLUR_RADIUS; k++) {
+        for (let k = -FOUNDRY_CONTACT_RADIUS; k <= FOUNDRY_CONTACT_RADIUS; k++) {
           const y = Math.min(height - 1, Math.max(0, j + k));
           sum += scratch[y * width + i];
         }

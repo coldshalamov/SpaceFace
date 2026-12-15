@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
-import { createFoundryOccupancy } from './foundryOccupancy.js';
+import { LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
+import { createFoundryOccupancy, FOUNDRY_CONTACT_RADIUS } from './foundryOccupancy.js';
 
 /** The worn-steel albedo program: ONE map and ONE colour gain, shared by the Foundry walls and by every yard
  * or outlaw station kit (authoredMaterialProfiles' station owner surface imports these, never copies them). */
@@ -109,7 +110,7 @@ const hallLightsChunk = [
   // the pooled points); hulls still take the lamps through their own materials.
   ['#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
   ['getAmbientLightIrradiance( ambientLightColor )', 'vec3( 0.0 )'],
-].reduce((chunk, [from, to]) => chunk.replace(from, to), THREE.ShaderChunk.lights_fragment_begin);
+].reduce((chunk, [from, to]) => chunk.replace(from, to), LOCAL_LIGHT_CHUNK);
 export const FOUNDRY_HALL_LIGHTS_STRIPPED = !/NUM_DIR_LIGHTS > 0 \) && defined|NUM_SPOT_LIGHTS > 0 \) && defined|ambientLightColor/.test(hallLightsChunk);
 const hallLightsOnly = '';
 const ownLightsBegin = hallLightsChunk;
@@ -131,8 +132,17 @@ vec2 foundryOcc(vec2 at) {
 export const FOUNDRY_EVENT_LOS_STEPS = 4;
 export const FOUNDRY_EVENT_LOS_STEP_WU = 3;
 const eventLosGlsl = /* glsl */`
-vec3 foundryEventLit(vec2 at) {
+vec3 foundryEventLit(vec2 at, vec2 occupancy) {
+  if (occupancy.r >= 1.0) return vec3(0.0);
   vec3 here = foundryEventAt(at);
+  if (here == vec3(0.0)) return here;
+  // The contact mask includes every solid within its blur radius. The nearest
+  // centre is at most half a cell away and bilinear samples reach one cell.
+  // Travel < R - 0.5 therefore stays within R integer cells of that centre.
+  // Preserve the full march for finer grids and anywhere near a wall.
+  vec2 marchCells = vec2(textureSize(foundryOccupancy, 0)) * foundryBounds.zw
+    * ${(FOUNDRY_EVENT_LOS_STEPS * FOUNDRY_EVENT_LOS_STEP_WU).toFixed(1)};
+  if (occupancy == vec2(0.0) && max(marchCells.x, marchCells.y) < ${(FOUNDRY_CONTACT_RADIUS - 0.5).toFixed(1)}) return here;
   const float tx = ${FOUNDRY_EVENT_TEXEL_WU.toFixed(1)};
   vec3 one = vec3(1.0);
   vec2 grad = vec2(dot(foundryEventAt(at + vec2(tx, 0.0)) - foundryEventAt(at - vec2(tx, 0.0)), one),
@@ -239,7 +249,7 @@ ${shader.fragmentShader}`
             vec4 deckLight = foundrySample(foundryDeckXZ);
             vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0))
               + deckLight.rgb * foundryFloorLightResponse
-              + foundryEventLit(foundryDeckXZ) * (1.0 - foundryOccHere.r))
+              + foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r))
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
             // Contact shadow under each column, a thin cool lip just outside it.
             float toolEdge = max(0.0, 1.0 - 7.0 * abs(deckLight.a - 0.64));
@@ -326,7 +336,8 @@ ${shader.fragmentShader}`
             // A face is lit by a source on its own side of a wall: sample the splat one cell out along the
             // face normal and take it only where that point is open floor.
             vec2 foundryOut = foundryEventXZ + foundryFaceN.xz * 10.0;
-            foundryIrradiance += 0.6 * foundryEventLit(foundryOut) * (1.0 - foundryOcc(foundryOut).r);
+            vec2 faceOcc = foundryOcc(foundryOut);
+            foundryIrradiance += 0.6 * foundryEventLit(foundryOut, faceOcc) * (1.0 - faceOcc.r);
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
           }
         `);
