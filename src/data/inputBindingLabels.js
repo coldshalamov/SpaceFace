@@ -110,6 +110,41 @@ export function activeScheme(state) {
   return SCHEME_BINDINGS[s] ? s : 'pilot';
 }
 
+// Explicit owners of saved custom codes, keyed by the resolved power (legacy aliases fold onto
+// their power). Cached per bindings object — `binding()` runs every tick — and revalidated by
+// entry identity/length, because the Settings screen mutates this same object in place when a
+// player rebinds on the main lane (a fresh identity alone would serve the pre-rebind map there).
+const explicitOwnerCache = new WeakMap();
+
+function explicitSnapshotMatches(cfg, snapshot) {
+  if (Object.keys(cfg).length !== snapshot.length) return false;
+  for (const [owner, codes, length] of snapshot) {
+    if (!Object.prototype.hasOwnProperty.call(cfg, owner) || cfg[owner] !== codes) return false;
+    if (length >= 0 && cfg[owner].length !== length) return false;
+  }
+  return true;
+}
+
+function explicitOwnersByCode(cfg) {
+  if (!cfg || typeof cfg !== 'object') return null;
+  const cached = explicitOwnerCache.get(cfg);
+  if (cached && explicitSnapshotMatches(cfg, cached.snapshot)) return cached.byCode;
+  const byCode = new Map();
+  const snapshot = [];
+  for (const [owner, codes] of Object.entries(cfg)) {
+    snapshot.push([owner, codes, Array.isArray(codes) ? codes.length : -1]);
+    const powerOwner = powerVerbFor(owner);
+    for (const code of Array.isArray(codes) ? codes : (codes ? [codes] : [])) {
+      if (!code) continue;
+      let owners = byCode.get(code);
+      if (!owners) byCode.set(code, owners = new Set());
+      owners.add(powerOwner);
+    }
+  }
+  explicitOwnerCache.set(cfg, { byCode, snapshot });
+  return byCode;
+}
+
 // Resolve the live binding for an action: player rebinds (settings) win, then the active scheme's
 // table, then classic defaults. Always returns an array of codes.
 //
@@ -133,10 +168,17 @@ export function binding(state, action) {
   const list = custom
     || (contextStockBindings(state)?.[power] || undefined)
     || scheme[power] || DEFAULT_BINDINGS[power];
-  // A returning player's explicit use of a restored default key takes precedence over stock.
-  if (!custom && cfg && (power === 'boost' || power === 'tether')) {
-    return list.filter(code => !Object.entries(cfg).some(([owner, codes]) =>
-      owner !== power && (Array.isArray(codes) ? codes.includes(code) : codes === code)));
+  // A code another action explicitly owns never also fires its stock seat (was boost/tether
+  // only): a saved Comma cycleBomb must not strafe, a saved Digit2 pull must not shove.
+  if (!custom && cfg) {
+    const ownersByCode = explicitOwnersByCode(cfg);
+    if (ownersByCode && ownersByCode.size) {
+      const stock = Array.isArray(list) ? list : (list ? [list] : []);
+      return stock.filter((code) => {
+        const owners = ownersByCode.get(code);
+        return !owners || (owners.size === 1 && owners.has(power));
+      });
+    }
   }
   return Array.isArray(list) ? list : (list ? [list] : []);
 }
@@ -148,6 +190,14 @@ const ARROW_GLYPHS = Object.freeze({
 });
 const ARROW_WORDS = Object.freeze({
   ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+});
+// US-layout glyphs for the writing-system punctuation codes. On a non-US layout the printed
+// glyph for the physical code differs (AZERTY's Comma key prints ';'), so the layout map
+// wins whenever it names one visible character; this table is only the fallback.
+const PUNCTUATION_GLYPHS = Object.freeze({
+  Backquote: '`', Quote: "'", Backslash: '\\', IntlBackslash: '\\',
+  BracketLeft: '[', BracketRight: ']', Comma: ',', Period: '.',
+  Minus: '-', Equal: '=', Semicolon: ';', Slash: '/',
 });
 
 /** Mouse buttons are not remappable; empty `fire` still means the left mouse button. */
@@ -170,6 +220,13 @@ export async function readKeyboardLayout(keyboard) {
 /** Short player-facing name for one KeyboardEvent.code. */
 export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
   if (!code) return '';
+  if (Object.prototype.hasOwnProperty.call(PUNCTUATION_GLYPHS, code)) {
+    const printed = printedKeys?.get?.(code);
+    if (typeof printed === 'string' && [...printed].length === 1 && /\S/u.test(printed) && printed > ' ' && printed !== '\x7f') {
+      return printed;
+    }
+    return PUNCTUATION_GLYPHS[code];
+  }
   if (/^Key[A-Z]$/.test(code)) {
     const letter = printedKeys?.get?.(code);
     return typeof letter === 'string' && /^\p{L}$/u.test(letter) ? letter.toUpperCase() : code.slice(3);
@@ -189,18 +246,6 @@ export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
   if (code === 'AltRight') return 'R-Alt';
   if (code === 'NumLock') return 'Num Lock';
   if (code === 'CapsLock') return 'Caps Lock';
-  if (code === 'Backquote') return '`';
-  if (code === 'Quote') return "'";
-  if (code === 'Backslash' || code === 'IntlBackslash') return '\\';
-  if (code === 'BracketLeft') return '[';
-  if (code === 'BracketRight') return ']';
-  if (code === 'Comma') return ',';
-  if (code === 'Period') return '.';
-  if (code === 'Minus') return '-';
-  if (code === 'Equal') return '=';
-  if (code === 'Semicolon') return ';';
-  if (code === 'Quote') return "'";
-  if (code === 'Slash') return '/';
   if (code === 'MetaLeft') return 'L-Meta';
   if (code === 'MetaRight') return 'R-Meta';
   if (code === 'Enter') return 'Enter';

@@ -44,7 +44,8 @@ test('each socket names the power verb that is actually bound today', () => {
 
 test('codeToLabel renders the key a player recognises, not the DOM code', () => {
   assert.equal(codeToLabel('Digit4'), '4');
-  assert.equal(codeToLabel('Numpad7'), 'Num7');
+  // INPUT-KEYS-1: the rail delegates to formatBindingCode, whose numpad spelling is 'Num 7'.
+  assert.equal(codeToLabel('Numpad7'), 'Num 7');
   assert.equal(codeToLabel('KeyB'), 'B');
   assert.equal(codeToLabel('CapsLock'), 'Caps Lock');
   assert.equal(codeToLabel(''), '');

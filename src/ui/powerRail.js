@@ -50,7 +50,7 @@ import { staticVerbSentence } from '../data/arsenalWords.js';
 import { collectorRailSlot } from '../data/collectorKnot.js';
 import { collectorFitted } from '../core/fields/fieldReadModel.js';
 import { pluralWord } from './numberFormat.js';
-import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { formatBindingCode, resolveActionLabel } from '../data/inputBindingLabels.js';
 
 
 export const BAND_DRIVE = 'DRIVE';
@@ -205,47 +205,12 @@ export function slotDescription(index) {
 }
 
 /**
- * Turn a KeyboardEvent `code` into the label a player recognises. `Digit4` is "4", not "Digit4",
- * and a chord like `Shift+O` survives intact.
+ * Turn a KeyboardEvent `code` into the label a player recognises. Delegates to
+ * `formatBindingCode` — the one label table every surface (Help, HUD, rail) prints from,
+ * including the keyboard-layout glyph for punctuation — never a rail-local copy.
  */
 export function codeToLabel(code) {
-  const raw = String(code == null ? '' : code);
-  if (!raw) return '';
-  const digit = /^Digit(\d)$/.exec(raw);
-  if (digit) return digit[1];
-  const numpad = /^Numpad(\d)$/.exec(raw);
-  if (numpad) return `Num${numpad[1]}`;
-  if (raw === 'Comma') return ',';
-  if (raw === 'Period') return '.';
-  if (raw === 'Minus') return '-';
-  if (raw === 'Equal') return '=';
-  if (raw === 'Semicolon') return ';';
-  if (raw === 'Quote') return "'";
-  if (raw === 'Backquote') return '`';
-  if (raw === 'Backslash' || raw === 'IntlBackslash') return '\\';
-  if (raw === 'BracketLeft') return '[';
-  if (raw === 'BracketRight') return ']';
-  if (raw === 'Slash') return '/';
-  if (raw === 'MetaLeft') return 'L-Meta';
-  if (raw === 'MetaRight') return 'R-Meta';
-  if (raw === 'NumpadEnter') return 'Num Enter';
-  if (raw === 'NumpadAdd') return 'Num +';
-  if (raw === 'NumpadSubtract') return 'Num -';
-  if (raw === 'NumpadMultiply') return 'Num *';
-  if (raw === 'NumpadDivide') return 'Num /';
-  if (raw === 'NumpadDecimal') return 'Num .';
-  if (raw === 'PageUp') return 'Pg Up';
-  if (raw === 'PageDown') return 'Pg Dn';
-  if (raw === 'Insert') return 'Ins';
-  if (raw === 'Delete') return 'Del';
-  if (raw === 'PrintScreen') return 'PrtSc';
-  if (raw === 'ContextMenu') return 'Menu';
-  if (raw === 'Escape') return 'Esc';
-  if (raw === 'Backspace') return 'Bksp';
-  const letter = /^Key([A-Z])$/.exec(raw);
-  if (letter) return letter[1];
-  // Last resort is never the raw DOM code — split the camel case at least ('IntlRo' → 'Ro').
-  return raw.replace(/^(Key|Digit|Numpad)/, '').replace(/([a-z])([A-Z])/g, '$1 $2') || raw;
+  return formatBindingCode(code == null ? '' : String(code));
 }
 
 /**
