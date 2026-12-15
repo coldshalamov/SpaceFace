@@ -18,6 +18,8 @@ import { runMigrations, save } from '../src/save/saveSystem.js';
 
 const v26Raw = readFileSync(new URL('./fixtures/save-migrations/v26.json', import.meta.url), 'utf8');
 const clone = (value) => JSON.parse(JSON.stringify(value));
+// Section validation reads the save owner's live state (registered random streams).
+if (!save.state) save.state = createGameState(47);
 
 test('the chain is contiguous from the oldest supported version to CURRENT_VERSION', () => {
   assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);

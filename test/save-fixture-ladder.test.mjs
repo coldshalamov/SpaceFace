@@ -11,7 +11,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js';
 import { COORDINATE_SCHEMA } from '../src/core/coordinates.js';
+import { createGameState } from '../src/core/gameState.js';
 import { runMigrations, save } from '../src/save/saveSystem.js';
+
+// Section validation reads the save owner's live state (registered random streams).
+if (!save.state) save.state = createGameState(47);
 
 // One fixture per supported version, OLDEST_SUPPORTED_SAVE_VERSION..CURRENT_VERSION. When
 // CURRENT_VERSION moves, add the new rung; when a Play release advances the floor, delete

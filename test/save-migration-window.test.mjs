@@ -21,6 +21,7 @@ import {
   OLDEST_SUPPORTED_SAVE_VERSION as WINDOW_OLDEST,
 } from '../src/save/saveVersionWindow.js';
 import { readSaveVersion, runMigrations, save } from '../src/save/saveSystem.js';
+import { createGameState } from '../src/core/gameState.js';
 import {
   readSaveVersion as workerReadSaveVersion,
   restorePrepareSaveJson,
@@ -31,6 +32,8 @@ import { campaignIo } from '../src/save/store/saveIoWorker.js';
 import { campaignStore } from './helpers/campaignStore.mjs';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
+// The section validator reads the save owner's live state (for registered stream systems).
+if (!save.state) save.state = createGameState(47);
 
 function fixtureUrl(name) {
   return new URL(`./fixtures/save-migrations/${name}.json`, import.meta.url);

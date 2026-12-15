@@ -11,6 +11,10 @@ import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION, MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { readSaveVersion, runMigrations, save } from '../src/save/saveSystem.js';
 import { COORDINATE_SCHEMA } from '../src/core/coordinates.js';
+import { createGameState } from '../src/core/gameState.js';
+
+// Section validation reads the save owner's live state (registered random streams).
+if (!save.state) save.state = createGameState(47);
 
 const FIXTURE_VERSIONS = Array.from(
   { length: CURRENT_VERSION - OLDEST_SUPPORTED_SAVE_VERSION + 1 },
