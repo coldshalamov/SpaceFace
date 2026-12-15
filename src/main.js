@@ -493,8 +493,9 @@ async function bootBody(handoff = null) {
       });
       if (noLane) {
         unloadHome.flush();
-        await racingProfile?.flush();
-        return noLane;
+        // A racing result that still could not be written keeps the shell open on "Save not finished".
+        const racingResult = await racingProfile?.flush();
+        return racingResult?.ok === false ? racingResult : noLane;
       }
       const owner = ctx.registry?.get?.('save');
       const result = owner?.prepareForQuit ? await owner.prepareForQuit() : { ok: false, reason: 'save-system-unavailable' };
@@ -503,7 +504,7 @@ async function bootBody(handoff = null) {
       let achievementResult;
       try {
         achievementResult = achievements?.prepareForQuit ? await achievements.prepareForQuit() : { ok: true };
-        if (achievementResult?.ok && racingProfile) await racingProfile.flush();
+        if (achievementResult?.ok && racingProfile) achievementResult = await racingProfile.flush();
         return achievementResult;
       } finally {
         if (achievementResult?.ok !== true) await owner.cancelPreparedQuit?.();
