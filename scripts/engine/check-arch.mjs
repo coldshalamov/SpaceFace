@@ -1107,9 +1107,174 @@ function listAllTrackedFiles({ root = ROOT, commit } = {}) {
   return new Set(out.split('\n').map((s) => s.trim()).filter((s) => s !== ''));
 }
 
+// Clock and pump rows folded from the one-world-clock scan and the one-frame-loop allow-list.
+// Each row is a shrink-only per-file count under rows; baselines live in ratchets.json.
+export const CLOCK_ROW_IDS = [
+  'rawClockReads',
+  'rawFramePumps',
+  'presentationSimTimeReads',
+  'renderTimeScaleReads',
+  'renderRawFrameDtReads',
+  'privateDt',
+  'pacingScaleReads',
+  'runnerAlphaReads',
+  'accumulatorReads',
+  'getGamepads',
+  'globalKeyListeners',
+];
+
+const CLOCK_CLIENT_PREFIXES = [
+  'src/render/', 'src/ui/', 'src/audio/', 'src/runtime/',
+  'src/features/', 'src/presentation/', 'src/core/',
+];
+const RAW_CLOCK_EXCLUDED = new Set([
+  'src/core/wallNow.js',
+  'src/render/gpuTimers.js',
+  'src/core/presentationRunner.js',
+]);
+const RAW_PUMP_EXCLUDED = new Set([
+  'src/core/presentationRunner.js',
+  'src/ui/uiFrameClock.js',
+]);
+const RAW_CLOCK_RE = /\bMath\s*\.\s*random\b|\bDate\s*\.\s*now\b|\bperformance\s*\.\s*now\b|\bnew\s+Date\s*\(/g;
+const RAW_PUMP_CALL_RE = /(?:^|[^\w$])(?:[\w$]+\??\.)*(?:requestAnimationFrame|setInterval)\s*\(/g;
+const RENDER_CLOCK_PATTERNS = {
+  presentationSimTimeReads: /\bstate\b[\w.?]*\??\.simTime\b|\bstate\s*&&\s*state\.simTime\b/,
+  renderTimeScaleReads: /\bstate\b[\w.?]*\??\.timeScale\b/,
+  renderRawFrameDtReads: /\b(?:_lastFrameDt|_lastRawFrameDt|_presentationFrameDt|presentElapsedS|rawFrameDt)\b/,
+};
+const PRIVATE_DT_RE = /\(\s*(?:now|t|time|ts|timestamp|at|nowMs|seconds?|sec)\s*-\s*(?:last\w*|prev\w*|previous\w*|this\._last\w*|this\.last\w*|_last\w*|\w*last\w*)\s*\)\s*\/\s*1000/i;
+const PACING_SCALE_RE = /\b(?:easedPacingScale|isTimedPacing|samplePacingRamp)\b/g;
+const RUNNER_ALPHA_CALL_RE = /\??\.\s*interpolationAlpha\s*\(/g;
+const ACCUMULATOR_REF_RE = /\bstate\b[\w.?]*\??\.accumulator\b|\bstate\s*&&\s*state\.accumulator\b/g;
+const GAMEPAD_POLL_RE = /\.\s*getGamepads\b/;
+const GLOBAL_KEY_LISTENER_RE = /\b(?:window|document|win|doc|documentRef|globalThis|self)(?:\s*\??\.\s*defaultView)?\s*\??\.\s*addEventListener\s*(?:\?\.)?\s*\(\s*['"](?:keydown|keyup)['"]/;
+
+function isClockSourceFile(filePath) {
+  return /\.m?js$/.test(filePath) && !/\.test\.m?js$/.test(filePath) && !/\.generated\.js$/.test(filePath);
+}
+
+function isClientClockFile(filePath) {
+  return CLOCK_CLIENT_PREFIXES.some((prefix) => filePath.startsWith(prefix));
+}
+
+function clockSourceEntries(sources) {
+  if (sources instanceof Map) return [...sources.entries()];
+  return Object.entries(sources || {});
+}
+
+function countRegexMatches(text, pattern) {
+  const re = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+  let n = 0;
+  while (re.exec(text) !== null) n++;
+  return n;
+}
+
+function countMatchingLines(text, pattern) {
+  let n = 0;
+  for (const line of String(text || '').split(/\r?\n/)) if (pattern.test(line)) n++;
+  return n;
+}
+
+function countRawFramePumps(filePath, strippedCode) {
+  if (RAW_PUMP_EXCLUDED.has(filePath)) return 0;
+  let code = strippedCode;
+  if (filePath === 'src/ui/titleEntry.js') {
+    code = code.replace(/(?:^|[^\w$])(?:[\w$]+\??\.)*requestAnimationFrame\s*\(\s*pump\s*\)/g, ' ');
+  }
+  return countRegexMatches(code, RAW_PUMP_CALL_RE);
+}
+
+function countRenderClockLines(text, strippedCode, pattern) {
+  const codeLines = strippedCode.split(/\r?\n/);
+  const rawLines = String(text || '').split(/\r?\n/);
+  let n = 0;
+  for (let i = 0; i < codeLines.length; i++) {
+    if (!pattern.test(codeLines[i])) continue;
+    const line = rawLines[i] || '';
+    const prev = i > 0 ? (rawLines[i - 1] || '') : '';
+    const excused = /one-clock:\s*\S/.test(line)
+      || (/^\s*\/\//.test(prev) && /one-clock:\s*\S/.test(prev));
+    if (!excused) n++;
+  }
+  return n;
+}
+
+function countAccumulatorReads(code) {
+  const re = new RegExp(ACCUMULATOR_REF_RE.source, 'g');
+  let n = 0;
+  let match;
+  while ((match = re.exec(code)) !== null) {
+    const after = code.slice(match.index + match[0].length);
+    if (/^\s*(?:=(?!=)|[+\-*/%&|^]=|\?\?=|&&=|\|\|=|\+\+|--)/.test(after)) continue;
+    n++;
+  }
+  return n;
+}
+
+// Measure several clock rows from a { path: source } Map or object in one pass. The rule is
+// decided by row id so ratchets.json stays plain per-file counts.
+export function measureClockRows(rowIds, sources) {
+  const wanted = new Set(rowIds);
+  const out = {};
+  for (const id of rowIds) out[id] = {};
+  const add = (id, file, n) => {
+    if (wanted.has(id) && n > 0) out[id][file] = n;
+  };
+  for (const [file, source] of clockSourceEntries(sources)) {
+    if (!isClockSourceFile(file)) continue;
+    const text = String(source || '');
+    let codeNoStrings = null;
+    let codeKeepStrings = null;
+    const noStrings = () => (codeNoStrings ??= stripCommentsAndStrings(text));
+    const keepStrings = () => (codeKeepStrings ??= stripCommentsPreserveStrings(text));
+    if (wanted.has('rawClockReads') && !file.startsWith('src/testing/') && !RAW_CLOCK_EXCLUDED.has(file)) {
+      add('rawClockReads', file, countRegexMatches(noStrings(), RAW_CLOCK_RE));
+    }
+    if (wanted.has('rawFramePumps')) add('rawFramePumps', file, countRawFramePumps(file, keepStrings()));
+    if (file.startsWith('src/render/')) {
+      for (const id of ['presentationSimTimeReads', 'renderTimeScaleReads', 'renderRawFrameDtReads']) {
+        if (wanted.has(id)) add(id, file, countRenderClockLines(text, keepStrings(), RENDER_CLOCK_PATTERNS[id]));
+      }
+    }
+    if (isClientClockFile(file)) {
+      if (wanted.has('privateDt')) add('privateDt', file, countMatchingLines(noStrings(), PRIVATE_DT_RE));
+      if (wanted.has('pacingScaleReads') && file !== 'src/core/timeEffects.js') {
+        add('pacingScaleReads', file, countRegexMatches(noStrings(), PACING_SCALE_RE));
+      }
+      if (wanted.has('runnerAlphaReads')) add('runnerAlphaReads', file, countRegexMatches(noStrings(), RUNNER_ALPHA_CALL_RE));
+      if (wanted.has('accumulatorReads')) add('accumulatorReads', file, countAccumulatorReads(noStrings()));
+    }
+    if (file !== 'src/core/inputCapture.js') {
+      if (wanted.has('getGamepads')) add('getGamepads', file, countMatchingLines(noStrings(), GAMEPAD_POLL_RE));
+      if (wanted.has('globalKeyListeners')) add('globalKeyListeners', file, countMatchingLines(keepStrings(), GLOBAL_KEY_LISTENER_RE));
+    }
+  }
+  for (const id of rowIds) {
+    out[id] = { counts: Object.fromEntries(Object.keys(out[id]).sort().map((file) => [file, out[id][file]])) };
+  }
+  return out;
+}
+
+export function measureClockRow(rowId, sources) {
+  if (!CLOCK_ROW_IDS.includes(rowId)) throw new Error(`check-arch: unknown clock row '${rowId}'`);
+  return measureClockRows([rowId], sources)[rowId];
+}
+
+const CLOCK_ROW_CACHE = new WeakMap();
 const COUNT_ROW_MEASURERS = {
   testsReadingSource: measureTestsReadingSource,
 };
+for (const rowId of CLOCK_ROW_IDS) {
+  COUNT_ROW_MEASURERS[rowId] = (row, options) => {
+    let cache = CLOCK_ROW_CACHE.get(options);
+    if (!cache) {
+      cache = measureClockRows(CLOCK_ROW_IDS, options.sources || {});
+      CLOCK_ROW_CACHE.set(options, cache);
+    }
+    return cache[rowId];
+  };
+}
 
 function measureRows(ratchet, options = {}) {
   const rowDefs = ratchet && ratchet.rows
@@ -1147,15 +1312,15 @@ function measureRows(ratchet, options = {}) {
 export function collectCurrent(ratchet = null, options = {}) {
   const allFiles = options.exportFiles ? [...options.exportFiles].filter(file => file.startsWith('src/')) : listSrcFiles();
   const threeDomHits = {};
-  const rawClockPerFile = {};
-  const rawClockHits = {};
   const largeFiles = [];
   const largeFileLines = {};
   const coreContents = new Map();
+  const sources = new Map();
   for (const file of allFiles) {
     // A file deleted but not yet committed is still in `git ls-files`; skip it.
     if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
     const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    if (isSourceFile(file)) sources.set(file, content);
     const lineCount = countLines(content);
     if (isSourceFile(file) && lineCount > LARGE_THRESHOLD) {
       largeFiles.push(file);
@@ -1164,10 +1329,6 @@ export function collectCurrent(ratchet = null, options = {}) {
     if (isSimFile(file)) {
       const scan = scanFile(file, content);
       if (scan.threeDomHits.length > 0) threeDomHits[file] = scan.threeDomHits;
-      if (scan.rawClockCount > 0) {
-        rawClockPerFile[file] = scan.rawClockCount;
-        rawClockHits[file] = scan.rawClockHits;
-      }
     }
     if (file.startsWith('src/core/') && isSourceFile(file)) {
       coreContents.set(file, content);
@@ -1177,13 +1338,11 @@ export function collectCurrent(ratchet = null, options = {}) {
   const { cycles, edges } = findCoreCycles(coreContents);
   return {
     threeDomHits,
-    rawClockPerFile,
-    rawClockHits,
     largeFiles,
     largeFileLines,
     coreCycles: cycles,
     cycleEdges: edges,
-    rows: measureRows(ratchet, options),
+    rows: measureRows(ratchet, { ...options, sources }),
   };
 }
 
@@ -1202,15 +1361,12 @@ export function evaluateRatchets(current, ratchet) {
   const failures = [];
   const suggestions = [];
   const curThree = current.threeDomHits || {};
-  const curClock = current.rawClockPerFile || {};
-  const curClockHits = current.rawClockHits || {};
   const curLarge = [...(current.largeFiles || [])].sort();
   const curLargeLines = current.largeFileLines || {};
   const curCycles = (current.coreCycles || []).map((c) => [...c].sort());
   const curEdges = current.cycleEdges || [];
 
   const allowlist = [...(ratchet.threeDomAllowlist || [])].sort();
-  const ratClock = ratchet.rawClockPerFile || {};
   const ratLarge = [...(ratchet.largeFiles || [])].sort();
   const ratCycles = normalizeRatchetCycles(ratchet.coreCycles || []);
 
@@ -1226,31 +1382,6 @@ export function evaluateRatchets(current, ratchet) {
     suggestions.push(
       `threeDomAllowlist could shrink ${allowlist.length} -> ${stillAllowlisted.length}: remove ${stale.join(', ')}; new value: ${JSON.stringify(stillAllowlisted.sort())}`,
     );
-  }
-
-  for (const file of Object.keys(curClock).sort()) {
-    const hits = curClockHits[file] || [];
-    if (!(file in ratClock)) {
-      for (const h of hits.length > 0 ? hits : [{ line: 0, pattern: '' }]) {
-        const at = h.line > 0 ? `${file}:${h.line}` : file;
-        failures.push(`${at} raw clock use (${h.pattern || 'Math.random/Date.now/performance.now'}) in new file (no ratchet entry; count ${curClock[file]})`);
-      }
-      continue;
-    }
-    if (curClock[file] > ratClock[file]) {
-      for (const h of hits.length > 0 ? hits : [{ line: 0, pattern: '' }]) {
-        const at = h.line > 0 ? `${file}:${h.line}` : file;
-        failures.push(`${at} raw clock count ${curClock[file]} exceeds ratchet ${ratClock[file]} for ${file} (${h.pattern || 'raw clock'})`);
-      }
-    }
-  }
-  for (const file of Object.keys(ratClock).sort()) {
-    const cur = curClock[file];
-    if (cur === undefined) {
-      suggestions.push(`rawClockPerFile['${file}'] dropped ${ratClock[file]} -> 0; remove the entry from ratchets.json`);
-    } else if (cur < ratClock[file]) {
-      suggestions.push(`rawClockPerFile['${file}'] dropped ${ratClock[file]} -> ${cur}; set rawClockPerFile['${file}'] to ${cur}`);
-    }
   }
 
   const ratLargeSet = new Set(ratLarge);
@@ -1370,10 +1501,6 @@ function loadRatchets() {
 }
 
 function ratchetsFromCurrent(current, existing = {}) {
-  const rawPerFile = {};
-  for (const file of Object.keys(current.rawClockPerFile).sort()) {
-    rawPerFile[file] = current.rawClockPerFile[file];
-  }
   const existingRows = existing.rows && Object.keys(existing.rows).length > 0
     ? existing.rows
     : { testsReadingSource: { kind: 'count', allow: TESTS_READING_SOURCE_ALLOW, counts: {} } };
@@ -1388,7 +1515,6 @@ function ratchetsFromCurrent(current, existing = {}) {
   }
   return {
     threeDomAllowlist: Object.keys(current.threeDomHits).sort(),
-    rawClockPerFile: rawPerFile,
     largeFiles: [...current.largeFiles].sort(),
     coreCycles: (current.coreCycles || []).map((c) => [...c].sort()),
     rows,
@@ -1396,10 +1522,8 @@ function ratchetsFromCurrent(current, existing = {}) {
 }
 
 function summarizeRatchets(ratchet) {
-  const clockTotal = Object.values(ratchet.rawClockPerFile || {}).reduce((a, b) => a + b, 0);
   const lines = [
     `three/DOM allowlist: ${(ratchet.threeDomAllowlist || []).length}`,
-    `raw-clock uses: ${clockTotal} across ${Object.keys(ratchet.rawClockPerFile || {}).length} files`,
     `files over ${LARGE_THRESHOLD} lines: ${(ratchet.largeFiles || []).length}`,
     `core cycles: ${(ratchet.coreCycles || []).length}`,
   ];
@@ -1459,6 +1583,7 @@ if (isMainModule()) {
   const current = collectCurrent(existing, options);
   if (record) {
     const ratchet = { ...(existing || {}), ...ratchetsFromCurrent(current, existing || {}) };
+    delete ratchet.rawClockPerFile;
     const syntaxFailures = absentEntrySyntaxFailures(ratchet);
     if (syntaxFailures.length > 0) {
       for (const f of syntaxFailures) console.error(`check-arch FAIL ${f}`);
@@ -1474,7 +1599,7 @@ if (isMainModule()) {
     process.exit(1);
   }
   const ratchet = existing;
-  for (const key of ['threeDomAllowlist', 'rawClockPerFile', 'largeFiles', 'coreCycles', 'rows']) {
+  for (const key of ['threeDomAllowlist', 'largeFiles', 'coreCycles', 'rows']) {
     if (!(key in ratchet)) {
       console.error(`check-arch: ratchets.json is missing '${key}'`);
       process.exit(1);

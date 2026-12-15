@@ -16,6 +16,8 @@ import {
   countTestsReadingSource,
   measureTestsReadingSource,
   tightenRatchets,
+  measureClockRow,
+  CLOCK_ROW_IDS,
   TESTS_READING_SOURCE_ALLOW,
 } from '../scripts/engine/check-arch.mjs';
 
@@ -36,7 +38,7 @@ test('a sim file importing three fails the empty allowlist', () => {
   assert.ok(result.failures.some((f) => f.includes('src/core/test.js:2')));
 });
 
-test('a comment mentioning Math.random passes', () => {
+test('a comment or string mentioning a clock is not a raw clock read', () => {
   const source = [
     '// Never call Math.random here; use state.rng and state.simTime.',
     '/* Also avoid Date.now and performance.now; window and document are banned. */',
@@ -47,36 +49,165 @@ test('a comment mentioning Math.random passes', () => {
   const scan = scanFile('src/core/test.js', source);
   assert.equal(scan.rawClockCount, 0);
   assert.equal(scan.threeDomHits.length, 0);
+  const sources = { 'src/core/test.js': source, 'src/render/test.js': source, 'src/ui/test.js': source };
+  for (const rowId of CLOCK_ROW_IDS) {
+    assert.deepEqual(measureClockRow(rowId, sources).counts, {}, rowId);
+  }
   const result = evaluateRatchets(
-    { threeDomHits: {}, rawClockPerFile: {} },
-    { threeDomAllowlist: [], rawClockPerFile: {}, largeFiles: [], coreCycles: [] },
+    { threeDomHits: {}, rows: {} },
+    { threeDomAllowlist: [], largeFiles: [], coreCycles: [], rows: {} },
   );
   assert.equal(result.ok, true);
 });
 
-test('a ratchet number that rises fails', () => {
-  const result = evaluateRatchets(
-    {
-      threeDomHits: {},
-      rawClockPerFile: { 'src/core/a.js': 4 },
-      rawClockHits: { 'src/core/a.js': [{ line: 3, pattern: 'Math.random' }] },
-    },
-    { threeDomAllowlist: [], rawClockPerFile: { 'src/core/a.js': 2 }, largeFiles: [], coreCycles: [] },
-  );
+test('a raw clock ratchet that rises fails and a fall passes with the new value', () => {
+  const grown = measureClockRow('rawClockReads', {
+    'src/ui/a.js': 'const a = performance.now();\nconst b = Date.now();\nconst c = Math.random();',
+  });
+  assert.deepEqual(grown.counts, { 'src/ui/a.js': 3 });
+  const ratchet = { rows: { rawClockReads: { kind: 'count', counts: { 'src/ui/a.js': 2 } } } };
+  const failed = evaluateRatchets({ rows: { rawClockReads: grown } }, ratchet);
+  assert.equal(failed.ok, false);
+  assert.ok(failed.failures.some((f) => f.includes('[rawClockReads]') && f.includes('src/ui/a.js')));
+  const dropped = measureClockRow('rawClockReads', { 'src/ui/a.js': 'const a = performance.now();' });
+  const passed = evaluateRatchets({ rows: { rawClockReads: dropped } }, ratchet);
+  assert.equal(passed.ok, true);
+  const text = passed.suggestions.join('\n');
+  assert.ok(text.includes('[rawClockReads]'));
+  assert.ok(text.includes('src/ui/a.js 2 -> 1'));
+});
+
+test('one added raw rAF in src/ui turns the rawFramePumps row red', () => {
+  const ratchet = {
+    rows: { rawFramePumps: { kind: 'count', counts: { 'src/ui/clock.js': 1 } } },
+  };
+  const clean = measureClockRow('rawFramePumps', {
+    'src/ui/clock.js': 'function loop() { requestAnimationFrame(loop); }',
+  });
+  assert.deepEqual(clean.counts, { 'src/ui/clock.js': 1 });
+  assert.equal(evaluateRatchets({ rows: { rawFramePumps: clean } }, ratchet).ok, true);
+  const added = measureClockRow('rawFramePumps', {
+    'src/ui/clock.js': 'function loop() { requestAnimationFrame(loop); }\nwindow.setInterval(tick, 16);',
+  });
+  assert.deepEqual(added.counts, { 'src/ui/clock.js': 2 });
+  const result = evaluateRatchets({ rows: { rawFramePumps: added } }, ratchet);
   assert.equal(result.ok, false);
-  assert.ok(result.failures.some((f) => f.includes('src/core/a.js')));
-  assert.ok(result.failures.some((f) => f.includes('src/core/a.js:3')));
+  assert.ok(result.failures.some((f) => f.includes('[rawFramePumps]') && f.includes('src/ui/clock.js') && f.includes('2')));
+  const newFile = measureClockRow('rawFramePumps', { 'src/ui/new.js': 'requestAnimationFrame(tick);' });
+  const red = evaluateRatchets({ rows: { rawFramePumps: newFile } }, ratchet);
+  assert.ok(red.failures.some((f) => f.includes('[rawFramePumps] src/ui/new.js')));
 });
 
-test('a number that falls passes and reports the new value', () => {
-  const result = evaluateRatchets(
-    { threeDomHits: {}, rawClockPerFile: { 'src/core/a.js': 3 } },
-    { threeDomAllowlist: [], rawClockPerFile: { 'src/core/a.js': 5 }, largeFiles: [], coreCycles: [] },
-  );
-  assert.equal(result.ok, true);
-  const text = result.suggestions.join('\n');
-  assert.ok(text.includes('src/core/a.js'));
-  assert.ok(text.includes('3'));
+test('rawFramePumps exempts the frame host, uiFrameClock and titleEntry rAF(pump) only', () => {
+  const sources = {
+    'src/core/presentationRunner.js': 'requestAnimationFrame(tick);\nsetInterval(tick, 1);',
+    'src/ui/uiFrameClock.js': 'requestAnimationFrame(tick);',
+    'src/ui/titleEntry.js': [
+      'clockFrame = win.requestAnimationFrame(pump);',
+      "await new Promise((resolve) => win.requestAnimationFrame(resolve));",
+      'win.requestAnimationFrame(stream);',
+    ].join('\n'),
+  };
+  assert.deepEqual(measureClockRow('rawFramePumps', sources).counts, { 'src/ui/titleEntry.js': 2 });
+});
+
+test('rawClockReads folds the legacy raw clocks and exempts wallNow, gpuTimers and the frame host', () => {
+  const sources = {
+    'src/core/wallNow.js': 'performance.now();\nDate.now();',
+    'src/render/gpuTimers.js': 'performance.now();',
+    'src/core/presentationRunner.js': 'Date.now();',
+    'src/ui/a.js': 'Math.random();\nnew Date();\nperformance.now();\nDate.now();',
+    'src/core/simLaneMain.js': 'const t = Date.now();',
+    'src/testing/lab/probe.js': 'Date.now();',
+  };
+  assert.deepEqual(measureClockRow('rawClockReads', sources).counts, {
+    'src/core/simLaneMain.js': 1,
+    'src/ui/a.js': 4,
+  });
+});
+
+test('presentation simTime reads count lines in src/render and honour one-clock excuses', () => {
+  const sources = {
+    'src/render/a.js': [
+      'const one = state.simTime;',
+      'const two = state.simTime; // one-clock: receipt freshness gate',
+      '// one-clock: headless fallback',
+      'const three = state.simTime;',
+      'const four = state.simTime;',
+    ].join('\n'),
+    'src/ui/b.js': 'const t = state.simTime;',
+  };
+  assert.deepEqual(measureClockRow('presentationSimTimeReads', sources).counts, { 'src/render/a.js': 2 });
+});
+
+test('render time scale and raw frame dt reads are counted', () => {
+  const sources = {
+    'src/render/a.js': [
+      'const s = state.timeScale;',
+      'const d = presentationFrame.presentElapsedS;',
+      'const e = this._presentationFrameDt; // one-clock: harness fallback',
+    ].join('\n'),
+  };
+  assert.deepEqual(measureClockRow('renderTimeScaleReads', sources).counts, { 'src/render/a.js': 1 });
+  assert.deepEqual(measureClockRow('renderRawFrameDtReads', sources).counts, { 'src/render/a.js': 1 });
+});
+
+test('private dt counts (now - last) / 1000 derivations in client folders only', () => {
+  const sources = {
+    'src/ui/screen.js': 'const dt = Math.min(0.1, (now - last) / 1000);\nif (now - last < 500) return;',
+    'src/render/host.js': 'const dt = last ? (now - this._lastTime) / 1000 : 0;',
+    'src/systems/x.js': 'const dt = (now - last) / 1000;',
+  };
+  assert.deepEqual(measureClockRow('privateDt', sources).counts, {
+    'src/render/host.js': 1,
+    'src/ui/screen.js': 1,
+  });
+});
+
+test('pacing scale, runner alpha and accumulator rows count their real sites', () => {
+  const sources = {
+    'src/core/timeEffects.js': 'export function easedPacingScale() {}\nexport function isTimedPacing() {}',
+    'src/render/r.js': [
+      'const a = timeEffects.easedPacingScale(state);',
+      'const b = easedPacingScale(state);',
+      'const c = isTimedPacing(state);',
+    ].join('\n'),
+    'src/core/presentationRunner.js': [
+      'const alpha = simulationRunner.interpolationAlpha();',
+      'const acc = Number(state.accumulator);',
+      'state.accumulator = 1;',
+      'const mirror = state.render?.interpolationAlpha;',
+    ].join('\n'),
+    'src/core/simLaneMain.js': [
+      'interpolationAlpha() {',
+      '  return state.accumulator / 2;',
+      '}',
+      'state.accumulator += 1;',
+    ].join('\n'),
+  };
+  assert.deepEqual(measureClockRow('pacingScaleReads', sources).counts, { 'src/render/r.js': 3 });
+  assert.deepEqual(measureClockRow('runnerAlphaReads', sources).counts, { 'src/core/presentationRunner.js': 1 });
+  assert.deepEqual(measureClockRow('accumulatorReads', sources).counts, {
+    'src/core/presentationRunner.js': 1,
+    'src/core/simLaneMain.js': 1,
+  });
+});
+
+test('getGamepads and global key listener rows exclude inputCapture and element listeners', () => {
+  const sources = {
+    'src/core/inputCapture.js': "navigator.getGamepads();\nwindow.addEventListener('keydown', onKey);",
+    'src/ui/pad.js': 'const pads = navigator.getGamepads();\nconst more = nav.getGamepads?.();',
+    'src/ui/keys.js': [
+      "window.addEventListener('keydown', onKey);",
+      "doc.addEventListener('keyup', onKey);",
+      "button.addEventListener('keydown', onKey);",
+      "window.removeEventListener('keydown', onKey);",
+      "documentRef.addEventListener?.('keydown', onKey);",
+      "document.defaultView?.addEventListener('keydown', block);",
+    ].join('\n'),
+  };
+  assert.deepEqual(measureClockRow('getGamepads', sources).counts, { 'src/ui/pad.js': 2 });
+  assert.deepEqual(measureClockRow('globalKeyListeners', sources).counts, { 'src/ui/keys.js': 4 });
 });
 
 test('an absent row fails on a planted path and a planted symbol', () => {

@@ -39,9 +39,9 @@ file from `git ls-files src` once and compares the current scan with `ratchets.j
 ratchet may only stay the same or shrink.
 
 The legacy sets and counts are `threeDomAllowlist` (sim files allowed to reference the global DOM
-or `three`), `rawClockPerFile` (raw `Math.random`, `Date.now`, `performance.now`, `new Date`
-calls per sim file), `largeFiles` (source files over 3,500 lines), and `coreCycles` (allowed
-`src/core` import cycles).
+or `three`), `largeFiles` (source files over 3,500 lines), and `coreCycles` (allowed
+`src/core` import cycles). Raw clocks are ratcheted in `rows` (the former `rawClockPerFile`
+legacy ratchet folded into `rawClockReads`).
 
 The three/DOM scan parses each sim file with `@babel/parser` and tracks lexical scopes. It counts
 only unbound global `window`, `document` and `navigator` references (a function parameter, local
@@ -98,6 +98,33 @@ the gate's `CONTRACTS` files in `scripts/fleet/gate.mjs`, and the owner-ruling c
 `test/f-aim-over-hud.test.mjs`, and the `test/pace-assist*.test.mjs` tests). GATE-17 and test
 triage never delete an allowed file.
 
+The clock and pump rows folded the former one-world-clock scan and one-frame-loop allow-list into
+the same shrink-only per-file ratchet:
+
+- `rawClockReads` counts raw `performance.now`, `Date.now`, `Math.random` and `new Date` in `src`
+  outside `src/testing`, `src/core/wallNow.js`, `src/render/gpuTimers.js` and the frame host
+  `src/core/presentationRunner.js`. It replaces the legacy `rawClockPerFile` sim ratchet.
+- `rawFramePumps` counts `requestAnimationFrame` and `setInterval` calls across `src` outside the
+  frame host `presentationRunner.js` and `uiFrameClock.js`, and outside `titleEntry`'s
+  `requestAnimationFrame(pump)` handoff.
+- `presentationSimTimeReads`, `renderTimeScaleReads` and `renderRawFrameDtReads` count those clock
+  reads in `src/render` per line; a `one-clock: <reason>` comment on the line or the line above
+  exempts the read. They keep the world-clock rules the deleted script enforced.
+- `privateDt` counts private `(now - last) / 1000` derivatives in the page folders (`src/render`,
+  `src/ui`, `src/audio`, `src/runtime`, `src/features`, `src/presentation`, `src/core`).
+- `pacingScaleReads` counts reads of `easedPacingScale`, `isTimedPacing` and `samplePacingRamp`
+  outside their defining file `src/core/timeEffects.js`.
+- `runnerAlphaReads` counts `.interpolationAlpha(...)` calls (the runner's positional alpha);
+  `accumulatorReads` counts reads of `state.accumulator` (writes are ignored).
+- `getGamepads` counts lines that poll or feature-test a `.getGamepads` member outside
+  `src/core/inputCapture.js`.
+- `globalKeyListeners` counts `keydown`/`keyup` `addEventListener` registrations on
+  `window`/`document` (and their `win`/`doc` aliases) outside `src/core/inputCapture.js`.
+
+The former `npm run check:one-clock` script, its inventory/overlay loader and their focused tests
+are deleted; the row baselines in `ratchets.json` are the only clock ratchet. Later TIME jobs lower
+the rows they own instead of editing `ratchets.json` by hand; the lead re-tightens once per batch.
+
 Both depths of `scripts/fleet/gate.mjs` run these contracts on a committed export. The stage
 table sets the time limit for each check and determines which passes a receipt must contain.
 Release requires every landing check on that same commit, even when the verified build is
@@ -114,15 +141,17 @@ establish or re-establish a baseline, never to hide growth.
 - `threeDomAllowlist`: 24 files with real global DOM references (FND-SIM-27 removed the page
   globals from `stationBroadcast.js`, `sectorSim.js` and `flightV3.js`).
 - Giant-file threshold: 3,500 lines.
-- `testsReadingSource`: 941 files and 1,760 source-reading calls at the GATE-5 baseline; the
+- `testsReadingSource`: 944 files and 1,761 source-reading calls at the current baseline; the
   source-file allow list is the `allow` array in `scripts/engine/ratchets.json`.
+- Clock and pump rows: `rawClockReads`, `rawFramePumps`, `presentationSimTimeReads`,
+  `renderTimeScaleReads`, `renderRawFrameDtReads`, `privateDt`, `pacingScaleReads`,
+  `runnerAlphaReads`, `accumulatorReads`, `getGamepads`, `globalKeyListeners`; per-file baselines
+  are in `scripts/engine/ratchets.json` and may only shrink.
 - `--tighten` only lowers count rows; it fails without writing when any row or legacy ratchet has
   a violation.
 
 ## 4. Decided, not yet built
 
-- TIME-3 adds the clock and pump count rows across the whole client and deletes the competing
-  one-world-clock scripts.
 - STRUCT-8 replaces `largeFiles`' set membership with per-file size-ceiling count rows, and adds
   its presentation-boundary and raw run-kind count rows.
 - Every domain adds its own rows in its first job.
