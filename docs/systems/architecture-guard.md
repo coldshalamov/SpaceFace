@@ -47,6 +47,21 @@ A `[FND:id]` or `[fh2:id]` subject claims a row. Older packet tags are recognize
 or literal `path:symbol` and each named ratchet. A claim with surviving code stays open.
 Where `supersededBy` is set, the successor owns the remaining work.
 
+`scripts/engine/behaviour-lock.mjs` checks three replay promises alongside the recorded digests.
+
+- Adventure compares canonical snapshots immediately before and after each save, including
+  47-A in `scripts/sf-sim-cli.mjs`, rollback copies and individual autosave slices. A write
+  reports the replay, simulation tick and first changed path. A capture `todo` applies only
+  to its named subtree at its specified tick. Other writes in that same save still fail.
+  Swarm has no campaign capture.
+- `swarm-restart` compares the first 300 ticks of the cold start with the first 300 ticks
+  after Again. Each leg starts its own event digest after launch. The whole replay still
+  checks the death and restart sequence. A manifest `todo` names the job responsible for
+  a known mismatch. The deletes stage rejects that job while the marker survives.
+- At each `swarm-r1` checkpoint, three or more nearby hostiles within 900 units require
+  a pace target of 0.88. Otherwise the target is 1. The replay reads `paceAssistTarget`
+  without setting a time effect, and must reach a crowded checkpoint.
+
 The first count row is `testsReadingSource`. It counts calls in `test/**/*.{mjs,js,cjs}` that read
 `src/`, `styles/`, `*.md` or `package.json` as text (for example `readFileSync('src/...')`), per
 file. It resolves constant paths and local readFile wrapper helpers through the parser, and falls

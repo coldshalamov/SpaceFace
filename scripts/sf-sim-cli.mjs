@@ -31,6 +31,7 @@ import {
 } from '../src/sim/runtime/simScenarioDriver.js';
 import { configure47aTacticalAI } from '../src/data/scenarios/47aLiveScene.js';
 import { comparePersistentSnapshots, persistentSnapshot } from './lib/persistentSet.mjs';
+import { watchReplayCaptures } from './lib/replayCapture.mjs';
 
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
@@ -287,6 +288,7 @@ async function run47a({
     scenarioContract: scenarioContract.document,
   });
   const { state, bus, registry } = h;
+  const captures = watchReplayCaptures(h, 'adv-47a');
   await h.enterFlight({ steps: 0 });
   state.player.credits = 5000;
   if (counterTetherProbe) setup47aCounterTetherProbe(state, counterTetherProbe);
@@ -429,14 +431,11 @@ async function run47a({
     // snapshots and the next tick see the same live combat handoff.
     update47aScenarioActorIntents(state, { counterTetherProbe });
     if (canonicalizeAt != null && state.tick === canonicalizeAt && persistentAtCanonical == null) {
-      const saveSys = registry.get('save');
-      if (saveSys && typeof saveSys.serialize === 'function') saveSys.serialize('sf-sim-canonicalize');
+      captures.serialize('sf-sim-canonicalize');
       persistentAtCanonical = persistentSnapshot(state);
     }
     if (reloadAt != null && state.tick === reloadAt) {
-      const saveSys = registry.get('save');
-      assert(saveSys && typeof saveSys.serialize === 'function', 'reload-at requires the save system');
-      const envelope = saveSys.serialize('sf-sim-reload');
+      const envelope = captures.serialize('sf-sim-reload');
       assert.equal((await h.reload(envelope, 'sf-sim-reload')).ok, true, 'save/load reload should restore the run');
       persistentAtReload = persistentSnapshot(state);
       metrics.saveReloads++;
@@ -472,10 +471,9 @@ async function run47a({
     combatTrace = readCombatTrace(state.combat, traceLimit == null ? {} : { limit: traceLimit });
   }
   if (writeEnvelopePath) {
-    const saveSys = registry.get('save');
-    assert(saveSys && typeof saveSys.serialize === 'function', 'write-envelope requires the save system');
-    writeFileSync(writeEnvelopePath, JSON.stringify(saveSys.serialize('sf-sim-prefix')));
+    writeFileSync(writeEnvelopePath, JSON.stringify(captures.serialize('sf-sim-prefix')));
   }
+  captures.finish();
   eventTrace.dispose();
   h.dispose();
   return includeTrace

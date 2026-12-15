@@ -55,7 +55,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { stableEntityKeyOf } from '../../src/core/stableEntityIdentity.js';
+import { canonicalStringify, snapshotSimState } from '../../src/core/simSnapshot.js';
+import { paceAssistTarget } from '../../src/core/flightPacing.js';
+import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
 import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persistentSet.mjs';
+import { watchReplayCaptures } from '../lib/replayCapture.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -123,6 +127,54 @@ function familyCounts(state) {
   return sorted;
 }
 
+// Rapier handles identify allocations, not gameplay. Strip them only from the snapshot.
+function dropHandles(v) {
+  if (Array.isArray(v)) { for (const x of v) dropHandles(x); return v; }
+  if (v && typeof v === 'object') { delete v.physicsIslandId; for (const k of Object.keys(v)) dropHandles(v[k]); }
+  return v;
+}
+
+export function replayCheckpoint(state, tick, evHash, evCount, final = false) {
+  const fam = familyCounts(state);
+  const point = {
+    tick, simTick: state.tick,
+    state: sha(canonicalStringify(dropHandles(snapshotSimState(state)))),
+    pop: { digest: sha(JSON.stringify(fam)), n: state.entityList.length },
+    ev: { digest: (evHash >>> 0).toString(16), n: evCount },
+  };
+  if (final) point.pop.families = fam;
+  return point;
+}
+
+function checkpointDifferences(cold, again) {
+  const fields = [];
+  if (cold.state !== again.state) fields.push('state');
+  if (cold.pop.digest !== again.pop.digest || cold.pop.n !== again.pop.n) fields.push('pop');
+  if (cold.ev.digest !== again.ev.digest || cold.ev.n !== again.ev.n) fields.push('events');
+  return fields;
+}
+
+export function checkRestart(id, cold, again, rule) {
+  const fields = checkpointDifferences(cold, again);
+  if (!fields.length) return null;
+  const detail = `${id} tick ${again.tick}: Again differs from cold start after ${cold.tick} ticks (${fields.join('+')})`;
+  if (rule.todo) return `TODO ${rule.todo}: ${detail}`;
+  throw new Error(detail);
+}
+
+// The manifest describes the encounter independently of the clock's implementation.
+// A constant 1 must fail even if the clock has stopped detecting crowds altogether.
+export function checkPaceFloor(state, rule, id, tick) {
+  const player = state.entities.get(state.playerId);
+  const nearby = player?.alive && player.pos ? state.entityIndex.shipLike.filter(hull =>
+    hull !== player && hull.alive && hull.pos && isHostileToPlayer(hull, player.team, state)
+    && Math.hypot(hull.pos.x - player.pos.x, hull.pos.z - player.pos.z) <= rule.radius).length : 0;
+  const expected = nearby >= rule.hostiles ? rule.target : 1;
+  const actual = paceAssistTarget(state);
+  if (actual !== expected) throw new Error(`${id} tick ${tick}: ${nearby} nearby hostiles, pace target ${actual}, expected ${expected}`);
+  return nearby >= rule.hostiles;
+}
+
 // What the player holds, by kind, at one instant of a run: the body on the line, the hold, the paid
 // bore charge set on a rock (the only drill state that crosses a save). A body is named by its stable
 // key where it has one: entity ids are allocator state and a reload can hand the same number to a
@@ -153,13 +205,12 @@ export function custodySnapshot(state) {
 async function loadHarness() {
   const harness = await import('../../src/testing/bots/harness.js');
   const pilot = await import('../../src/testing/bots/pilotBot.js');
-  const snap = await import('../../src/core/simSnapshot.js');
   const evt = await import('../../src/core/eventTrace.js');
   const drv = await import('../../src/sim/runtime/simScenarioDriver.js');
   const lib = await import('../../src/sim/runtime/simRealm.js');
   const { readFileSync: rf } = await import('node:fs');
   lib.installRealmFs({ readFileSync: rf, resolve });
-  return { harness, pilot, snap, evt, drv };
+  return { harness, pilot, evt, drv };
 }
 
 // Script ops. Each receives the live context; all are deterministic and use public owners/events.
@@ -167,7 +218,6 @@ const OPS = {
   // Kill every hostile ship/drone through the combat owner (drives round clear -> next round).
   async clearHostiles(ctx) {
     const combat = ctx.rt.getSystem('combat');
-    const { isHostileToPlayer } = await import('../../src/systems/scannerReadModel.js');
     const st = ctx.state;
     const player = st.entities.get(st.playerId);
     const victims = st.entityList.filter((e) => e.alive && (e.type === 'ship' || e.type === 'drone')
@@ -289,7 +339,7 @@ export async function runChild(spec, variant = 'main', outPath = null) {
   const { rt, launch } = await bootRun(spec, H);
   const state = rt.state;
   const bus = rt.bus;
-  const registry = { get: (n) => rt.getSystem(n), ctx: { state, bus, helpers: rt.getHelpers() } };
+  const captures = spec.boot.kind === 'adventure' ? watchReplayCaptures(rt.simHost, spec.id) : null;
   const interval = spec.interval || 100;
   const ticks = spec.ticks;
   const makeBot = () => H.pilot.createPilotBot({ persona: spec.driver.persona || 'gunner:ordinary', seed: spec.boot.seed });
@@ -307,6 +357,9 @@ export async function runChild(spec, variant = 'main', outPath = null) {
   const eventTicks = {};
   const ai = createAIEvents();
   let evHash = 0x811c9dc5; let evCount = 0;
+  let againAt = null, againHash = 0x811c9dc5, againCount = 0;
+  const restart = spec.restartEquivalence;
+  let sawCrowd = false;
   const evDump = process.env.BL_EVLOG ? [] : null; // debugging aid: BL_EVLOG=<file> writes the full ordered event log
   const origEmit = bus.emit;
   const strHash = (h, s) => { for (let i = 0; i < s.length; i++) h = fnvMix(h, s.charCodeAt(i)); return h; };
@@ -317,8 +370,13 @@ export async function runChild(spec, variant = 'main', outPath = null) {
       if (event.startsWith('save:')) body = '';
       else try { body = JSON.stringify(H.evt.sanitizePayload(payload)).replace(WALL_CLOCK_ISO, 'WALLCLOCK'); } catch { body = '[unserializable]'; }
       if (evDump) evDump.push(`${state.tick}|${event}|${body}`);
-      evHash = strHash(evHash, `${state.tick}|${event}|${body}\n`);
+      const row = `${state.tick}|${event}|${body}\n`;
+      evHash = strHash(evHash, row);
       evCount++;
+      if (againAt != null && ctx.step < againAt + restart.ticks) {
+        againHash = strHash(againHash, row);
+        againCount++;
+      }
       evByName[event] = (evByName[event] || 0) + 1;
       if (orderEvents.has(event)) (eventTicks[event] ||= []).push([(ctx.step ?? -1) + 1, evCount - 1]);
       ai.observe(event, payload, state.tick);
@@ -350,14 +408,6 @@ export async function runChild(spec, variant = 'main', outPath = null) {
   const checkpoints = [];
   const pulses = [];
   let pulseChain = 0x811c9dc5;
-  // physicsIslandId is the Rapier body handle: allocation detail, not gameplay (lead ruling), so it is
-  // left out of the state digest. Entities still carry it.
-  const dropHandles = (v) => {
-    if (Array.isArray(v)) { for (const x of v) dropHandles(x); return v; }
-    if (v && typeof v === 'object') { delete v.physicsIslandId; for (const k of Object.keys(v)) dropHandles(v[k]); }
-    return v;
-  };
-  const stateHash = () => sha(H.snap.canonicalStringify(dropHandles(H.snap.snapshotSimState(state))));
   const reloadTick = variant.startsWith('reload') ? spec.reloadAt : null;
   const persistentTick = spec.reloadAt ?? null;
   let persistentAtReload = null;
@@ -370,11 +420,20 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     for (const op of script.get(i) || []) {
       if (!OPS[op.op]) throw new Error(`unknown op ${op.op}`);
       await OPS[op.op](ctx, op);
+      if (restart && op.op === 'restartRun') {
+        // The first leg is itself a cold boot of this recipe. Its checkpoint
+        // precedes the scripted death. Start a fresh event stream after Again
+        // without touching the whole-run event digest or its ordered promises.
+        if (againAt != null || (op.seed ?? spec.boot.seed) !== spec.boot.seed
+            || spec.script.some(step => step.tick < restart.ticks)) {
+          throw new Error(`${spec.id}: retry requires a matching, uninterrupted cold start`);
+        }
+        againAt = i;
+      }
     }
     if (reloadTick != null && i === reloadTick && !reloaded) {
       custodyBefore = custodySnapshot(state);
-      const saveSys = rt.getSystem('save');
-      const envelope = saveSys.serialize('behaviour-lock');
+      const envelope = captures.serialize('behaviour-lock', spec.capturePurity);
       const reloadResult = await rt.simHost.reload(envelope, 'behaviour-lock');
       custodyAfter = custodySnapshot(state);
       reloaded = { ok: reloadResult.ok, tick: state.tick };
@@ -415,16 +474,19 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     const t = i + 1; // loop step: the sim holds state.tick still while docked (frozen/keepalive), so steps are the clock
     if (t % PULSE_EVERY === 0) pulses.push((pulseChain >>> 0).toString(16));
     if (t % interval === 0 || i === ticks - 1) {
-      const fam = familyCounts(state);
-      checkpoints.push({
-        tick: t, simTick: state.tick,
-        state: stateHash(),
-        pop: { digest: sha(JSON.stringify(fam)), n: state.entityList.length },
-        ev: { digest: (evHash >>> 0).toString(16), n: evCount },
-      });
-      if (i === ticks - 1) checkpoints.at(-1).pop.families = fam;
+      checkpoints.push(replayCheckpoint(state, t, evHash, evCount, t === ticks));
+      if (spec.paceAssist && checkPaceFloor(state, spec.paceAssist, spec.id, t)) sawCrowd = true;
     }
   }
+  if (captures) notes.push(...captures.finish());
+  if (restart) {
+    const cold = checkpoints.find(point => point.tick === restart.ticks);
+    const again = checkpoints.find(point => point.tick === againAt + restart.ticks);
+    if (againAt == null || !cold || !again) throw new Error(`${spec.id}: missing cold or Again checkpoint`);
+    const todo = checkRestart(spec.id, cold, { ...again, ev: { digest: againHash.toString(16), n: againCount } }, restart);
+    if (todo) notes.push(todo);
+  }
+  if (spec.paceAssist && !sawCrowd) throw new Error(`${spec.id}: no crowded pace checkpoint`);
   const player = state.entities.get(state.playerId);
   const result = {
     schema: 'spaceface.behaviourLock.result.v1',
@@ -464,7 +526,11 @@ async function runSfSim47a(spec, variant, outPath) {
   if (variant === 'reload' || variant === 'reload2') args.push('--reload-at', String(spec.reloadAt));
   else if (spec.reloadAt != null) args.push('--canonicalize-at', String(spec.reloadAt));
   const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  if (run.status !== 0) throw new Error(`sf-sim failed: ${(run.stderr || run.stdout).slice(-400)}`);
+  if (run.status !== 0) {
+    const log = run.stderr || run.stdout;
+    const cause = log.split(/\r?\n/).find(line => /^\w*Error(?: \[.+?\])?:/.test(line));
+    throw new Error(`sf-sim failed: ${cause || log.slice(-400)}`);
+  }
   const out = JSON.parse(run.stdout);
   const result = {
     schema: 'spaceface.behaviourLock.result.v1', id: spec.id, variant, ticks: spec.ticks, external: 'sf-sim-47a',
@@ -531,9 +597,7 @@ function diffRuns(expected, actual) {
     const e = ec[i]; const a = ac[i];
     if (!e || !a) { note('length', (e || a).tick); break; }
     if (e.tick !== a.tick || e.simTick !== a.simTick) { note('tick', Math.min(e.tick, a.tick)); break; }
-    if (e.state !== a.state) note('state', a.tick);
-    if (e.pop.digest !== a.pop.digest || e.pop.n !== a.pop.n) note('pop', a.tick);
-    if (e.ev.digest !== a.ev.digest || e.ev.n !== a.ev.n) note('events', a.tick);
+    for (const field of checkpointDifferences(e, a)) note(field, a.tick);
   }
   if (expected.pulses !== actual.pulses) {
     const ep = expected.pulses.split(','); const ap = actual.pulses.split(',');
@@ -770,6 +834,8 @@ async function runAll(mode) {
       failures++; lines.push(`FAIL ${s.id}  crashed: ${(m.error || r?.error || r2?.error || '').slice(0, 300)}`); continue;
     }
     const verdict = judgeReplay(mode, s, m.result, r ? r.result : null, r2 ? r2.result : null, { secs });
+    const notes = new Set([m, r, r2].flatMap(child => child?.result.notes ?? []));
+    for (const note of notes) if (note.startsWith('TODO ')) lines.push(note);
     if (verdict.warn) { warnings++; lines.push(`WARN ${s.id}  ${verdict.warn}`); }
     if (!verdict.ok) failures++;
     lines.push(verdict.line);

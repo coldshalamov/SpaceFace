@@ -266,6 +266,10 @@
     "persona": "gunner:ordinary"
    },
    "covers": "Swarm Again: death, run over, New Game route back into round 1",
+   "restartEquivalence": {
+    "ticks": 300,
+    "todo": "LIFE-43"
+   },
    "script": [
     {
      "tick": 300,
@@ -330,6 +334,11 @@
    },
    "covers": "Adventure sector traffic + flight (first-hour route bot) + save/load mid-flight",
    "reloadAt": 450,
+   "capturePurity": {
+    "todo": "LIFE-29",
+    "tick": 450,
+    "path": "state.entities[].data.itinerary.lanternWard"
+   },
    "custody": [
     "cargo"
    ],
@@ -356,6 +365,11 @@
     "persona": "bruiser:ordinary"
    },
    "covers": "Swarm Foundry round 1 through three Wasp batches after the opening kill and the round clear",
+   "paceAssist": {
+    "hostiles": 3,
+    "radius": 900,
+    "target": 0.88
+   },
    "mustHappen": {
     "combat:damage": 1,
     "entity:killed": 1,
@@ -417,6 +431,11 @@
    },
    "covers": "mining + cargo + market buy/sale + station dock/undock",
    "reloadAt": 350,
+   "capturePurity": {
+    "todo": "LIFE-29",
+    "tick": 350,
+    "path": "state.entities[].data.itinerary.lanternWard"
+   },
    "custody": [
     "cargo"
    ],
