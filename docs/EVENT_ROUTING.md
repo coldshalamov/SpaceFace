@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2250 events · 8066 routing sites.
+> 2250 events · 8071 routing sites.
 
 ## By event (alphabetical)
 
@@ -217,7 +217,7 @@
 | `capitalBoss:countered` | — | `ui/toasts.js` |
 | `capitalBoss:detach` | `systems/missions.js` | — |
 | `capitalBoss:disarmed` | — | `ui/toasts.js` |
-| `capitalBoss:ended` | — | `audio/audioSystem.js`, `ui/toasts.js` |
+| `capitalBoss:ended` | — | `audio/audioSystem.js`, `ui/alerts.js`, `ui/toasts.js` |
 | `capitalBoss:hit` | — | `ui/toasts.js` |
 | `capitalBoss:keelbreakerStun` | `systems/capitalBossEncounters.js` | — |
 | `capitalBoss:mawDeath` | `systems/capitalBossRuntime.js` | — |
@@ -1462,7 +1462,7 @@
 | `run:draftRerollRequested` | — | `systems/survivalDraft.js` |
 | `run:draftResolved` | — | `systems/survivalRun.js`, `ui/loadingPresenter.js` |
 | `run:endRequested` | `save/saveSystem.js` | `systems/runSession.js` |
-| `run:ended` | — | `audio/audioSystem.js`, `render/feel.js`, `systems/fields.js`, `systems/mines.js`, `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/survivalDraft.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `ui/contextWheel.js`, `ui/encounterChoicePrompt.js`, `ui/hud.js`, `ui/loadingPresenter.js`, `ui/stuntCallout.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
+| `run:ended` | — | `audio/audioSystem.js`, `render/feel.js`, `systems/fields.js`, `systems/mines.js`, `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/survivalDraft.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `ui/capitalBossOverlayMount.js`, `ui/contextWheel.js`, `ui/encounterChoicePrompt.js`, `ui/hud.js`, `ui/loadingPresenter.js`, `ui/stuntCallout.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `run:extractionRequested` | `systems/survivalExtraction.js` | `systems/survivalRun.js` |
 | `run:levelUp` | — | `systems/survivalAnnounce.js`, `ui/survivalHud.js` |
 | `run:loadoutReady` | `ui/sandbox/sandboxSetup.js` | `systems/ships.js`, `systems/survivalRun.js`, `systems/swarmSupply.js`, `systems/world.js` |
@@ -1483,7 +1483,7 @@
 | `run:refitFitRequested` | — | `systems/survivalDraft.js` |
 | `run:refitSellRequested` | — | `systems/survivalDraft.js` |
 | `run:refitStripRequested` | — | `systems/survivalDraft.js` |
-| `run:resultsReady` | — | `systems/achievements.js`, `ui/stuntCallout.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
+| `run:resultsReady` | — | `systems/achievements.js`, `ui/capitalBossOverlayMount.js`, `ui/stuntCallout.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
 | `run:retireRequested` | — | `systems/runSession.js` |
 | `run:roleProblemStamped` | `systems/survivalSwarm.js` | — |
 | `run:spendRejected` | — | `runtime/laneSimulationService.js`, `systems/survivalDraft.js`, `systems/swarmFloor.js` |
@@ -1499,7 +1499,7 @@
 | `run:waveIntroComplete` | — | `systems/survivalRun.js` |
 | `run:waveMaterialized` | — | `systems/survivalAnnounce.js` |
 | `run:wavePlanFailed` | — | `systems/survivalResults.js` |
-| `run:wavePlanned` | — | `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/tetherGameplay.js`, `ui/survivalHud.js` |
+| `run:wavePlanned` | — | `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/tetherGameplay.js`, `ui/alerts.js`, `ui/survivalHud.js` |
 | `run:waveProgress` | — | `ui/survivalHud.js` |
 | `run:waveStarted` | — | `systems/survivalAnnounce.js`, `systems/survivalResults.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmEvents.js`, `systems/swarmJuice.js`, `ui/encounterChoicePrompt.js`, `ui/screens/pause.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `ruud:cut` | `systems/ruud.js` | — |
@@ -2181,7 +2181,7 @@
 | `vestaOreCache:pickupReady` | `systems/world.js` | — |
 | `vestaOreCache:resolved` | `systems/world.js` | `ui/recoveryEncounterPrompt.js` |
 | `vfx:burst` | `systems/capitalBossRuntime.js`, `systems/plants/heistNinthMouthDoor.js`, `systems/plants/jobBellLoad.js`, `systems/plants/jobPlateWithYourName.js`, `systems/plants/jobWrongAddress.js`, `systems/plants/pl17OldRacer.js`, `systems/plants/pl21Lamplighter.js`, `systems/plants/pl27RejectedPlates.js`, `systems/plants/pl47HotContainer.js`, `systems/plants/pl49WeddingConvoy.js`, `systems/plants/pl64TheHeckler.js`, `systems/plants/pl68Leftovers.js`, `systems/plants/pl73RibStreetBall.js`, `systems/plants/pl74PaintPod.js`, `systems/plants/pl76LighthouseBeam.js`, `systems/plants/pl88Crowd.js`, `systems/plants/pl96SomethingBig.js`, `systems/plants/tumblerVaultHeist.js`, `systems/stageKillers.js` ×3 | — |
-| `voice:cancel` | `ui/alerts.js`, `ui/survivalHud.js` | `ui/voiceArbiter.js` |
+| `voice:cancel` | `ui/alerts.js` ×2, `ui/survivalHud.js` | `ui/voiceArbiter.js` |
 | `voice:clear` | `ui/survivalHud.js`, `ui/voiceArbiter.js` ×3 | `ui/alerts.js` |
 | `voice:dismiss` | `ui/bindings.js`, `ui/input.js` | `ui/voiceArbiter.js` |
 | `voice:say` | `audio/audioSystem.js` ×2, `features/breakwaterSpur/runtime.js`, `features/salvageOutfits/presentation.js`, `systems/achievements.js`, `systems/mines.js` ×4, `systems/plants/afterHoursCoach.js`, `systems/plants/anselsDish.js`, `systems/plants/badMagnetPlant.js`, `systems/plants/borrowedBoost.js`, `systems/plants/carriedWord.js`, `systems/plants/chasedThiefPlant.js`, `systems/plants/darkStretchPlant.js`, `systems/plants/kidMechanic.js`, `systems/plants/kindChecker.js`, `systems/plants/loanerGunPlant.js`, `systems/plants/movingHousePlant.js`, `systems/plants/onTheCallPlant.js`, `systems/plants/ownFaultPlant.js`, `systems/plants/pl107EmptySlot.js`, `systems/plants/pl129SomebodysCrate.js`, `systems/plants/pl171RattleInB.js`, `systems/plants/pl172ShadeMarket.js`, `systems/plants/pl179KesslersNumber.js`, `systems/plants/pl183TheWeather.js`, `systems/plants/pl192AgainMaybe.js`, `systems/plants/pl214PyrrhaBox.js`, `systems/plants/pl257GutterRun.js`, `systems/plants/pl260FiftiethVisit.js`, `systems/plants/pl333NoQuestionsShelf.js`, `systems/plants/pl334WindBreakChain.js`, `systems/plants/pl335DawnLine.js`, `systems/plants/pl336LampKeeper.js`, `systems/plants/pl337HonorUrn.js`, `systems/plants/pl338TowPost.js`, `systems/plants/pl339SignalMirror.js`, `systems/plants/pl340EchoCount.js`, `systems/plants/pl341RestringBuoys.js`, `systems/plants/pl342BleedVent.js`, `systems/plants/pl343LiftBell.js`, `systems/plants/pl344NeedsList.js`, `systems/plants/pl345KettleWindow.js`, `systems/plants/pl346FixedRope.js`, `systems/plants/pl347SmallHullDrum.js`, `systems/plants/pl348SeamKitchen.js`, `systems/plants/pl349MercyTug.js`, `systems/plants/pl350KeyWall.js`, `systems/plants/pl351SamplePad.js`, `systems/plants/pl352ChalkedName.js`, `systems/plants/pl353CleanStamp.js`, `systems/plants/pl355TheUnit.js`, `systems/plants/pl362NameOnPlate.js` ×2, `systems/plants/rescueDividend.js`, `systems/plants/reversedRobberyPlant.js`, `systems/plants/spareBed.js`, `systems/plants/sponsorshipPlant.js`, `systems/plants/umbrellaCrane.js`, `systems/plants/veteranTapPlant.js`, `systems/survivalAnnounce.js` ×2, `systems/world.js` ×2, `ui/alerts.js`, `ui/hud.js` | `ui/voiceArbiter.js` |
@@ -2280,7 +2280,7 @@
 - `capitalBoss:actChanged` — 2 subscriber(s)
 - `capitalBoss:countered` — 1 subscriber(s)
 - `capitalBoss:disarmed` — 1 subscriber(s)
-- `capitalBoss:ended` — 2 subscriber(s)
+- `capitalBoss:ended` — 3 subscriber(s)
 - `capitalBoss:hit` — 1 subscriber(s)
 - `capitalBoss:recovery` — 1 subscriber(s)
 - `capitalBoss:started` — 1 subscriber(s)
@@ -2421,7 +2421,7 @@
 - `run:draftLockRequested` — 1 subscriber(s)
 - `run:draftRerollRequested` — 1 subscriber(s)
 - `run:draftResolved` — 2 subscriber(s)
-- `run:ended` — 27 subscriber(s)
+- `run:ended` — 28 subscriber(s)
 - `run:levelUp` — 2 subscriber(s)
 - `run:modifierChosen` — 1 subscriber(s)
 - `run:modifierRecorded` — 1 subscriber(s)
@@ -2436,7 +2436,7 @@
 - `run:refitFitRequested` — 1 subscriber(s)
 - `run:refitSellRequested` — 1 subscriber(s)
 - `run:refitStripRequested` — 1 subscriber(s)
-- `run:resultsReady` — 4 subscriber(s)
+- `run:resultsReady` — 5 subscriber(s)
 - `run:retireRequested` — 1 subscriber(s)
 - `run:spendRejected` — 3 subscriber(s)
 - `run:spent` — 3 subscriber(s)
@@ -2447,7 +2447,7 @@
 - `run:waveIntroComplete` — 1 subscriber(s)
 - `run:waveMaterialized` — 1 subscriber(s)
 - `run:wavePlanFailed` — 1 subscriber(s)
-- `run:wavePlanned` — 8 subscriber(s)
+- `run:wavePlanned` — 9 subscriber(s)
 - `run:waveProgress` — 1 subscriber(s)
 - `run:waveStarted` — 10 subscriber(s)
 - `salvage:ventReactor` — 1 subscriber(s)
