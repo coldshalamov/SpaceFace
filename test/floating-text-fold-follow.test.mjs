@@ -8,10 +8,11 @@ import { createGameState } from '../src/core/gameState.js';
 import { createFloatingText } from '../src/ui/floatingText.js';
 import { createFloatLedger } from '../src/ui/floatingTextRules.js';
 
-function setup(t, ledger) {
+function setup(t, ledger, { defaultView, avoidRects } = {}) {
   const prev = globalThis.document;
   const made = [];
   const doc = {
+    defaultView,
     createElement() {
       const el = { id: '', style: {}, className: '', children: [],
         get textContent() { return this._text !== undefined ? this._text : this.children.map((c) => c.textContent).join(''); },
@@ -31,7 +32,7 @@ function setup(t, ledger) {
   const bus = createBus();
   const seen = [];
   const text = createFloatingText({
-    state, bus, floatLedger: ledger,
+    state, bus, floatLedger: ledger, avoidRects,
     helpers: { worldToScreen: (p, out) => { seen.push({ x: p.x, z: p.z }); const o = out || {}; o.x = p.x; o.y = p.z; o.onScreen = true; return o; } },
   });
   t.after(() => { text.destroy(); if (prev === undefined) delete globalThis.document; else globalThis.document = prev; });
@@ -42,6 +43,55 @@ function hull(state, id, x, z) {
   state.entities.set(id, e);
   return e;
 }
+
+test('live word boxes follow folded damage and remeasure an identical pooled life without a layout read', (t) => {
+  const watched = new Set();
+  let publish;
+  class ResizeObserver {
+    constructor(callback) { publish = callback; }
+    observe(el, options) { assert.equal(options.box, 'border-box'); watched.add(el); }
+    unobserve(el) { watched.delete(el); }
+    disconnect() { watched.clear(); }
+  }
+  const { state, bus, text } = setup(t, createFloatLedger(), {
+    defaultView: { ResizeObserver },
+    avoidRects: { get: () => [{ x: 220, y: 170, w: 40, h: 60 }] },
+  });
+  state.settings.video = { motionReduce: true };
+  state.settings.gameplay.hitPips = false;
+  hull(state, 11, 200, 200);
+  const hit = amount => bus.emit('combat:damage', { amount, targetId: 11, attackerId: state.playerId });
+  const pool = document.getElementById('sf-floattext').children.filter(el => el.className === 'sf-ft');
+  for (const el of pool) Object.defineProperties(el, {
+    offsetWidth: { get() { assert.fail('synchronous word width'); } },
+    offsetHeight: { get() { assert.fail('synchronous word height'); } },
+  });
+  hit(5);
+  const [word] = watched;
+  const layout = width => publish([{ target: word, borderBoxSize: [{ inlineSize: width, blockSize: 20 }] }]);
+  text.update(.05);
+  assert.equal(word.style.opacity, '0', 'first box is pending');
+  layout(12);
+  text.update(.05);
+  assert.ok(Number(word.style.opacity) > 0);
+  const firstSeat = word.style.transform;
+  hit(120);
+  layout(64);
+  text.update(.05);
+  assert.equal(word.textContent, '125');
+  assert.notEqual(word.style.transform, firstSeat, 'the longer number moves clear of the panel');
+  const wideSeat = word.style.transform;
+  text.update(1);
+  assert.equal(watched.size, 0);
+
+  for (let i = 1; i < pool.length; i++) { hit(5); text.update(1); }
+  hit(125);
+  assert.ok(watched.has(word), 'reuse subscribes again before a paint can report a zero size');
+  layout(64);
+  text.update(.05);
+  assert.equal(word.style.transform, wideSeat);
+  assert.ok(Number(word.style.opacity) > 0);
+});
 
 test('a total folded on a moving hull stays at the kill point after the hull dies', (t) => {
   const { state, bus, text, seen } = setup(t, createFloatLedger());

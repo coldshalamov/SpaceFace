@@ -15,7 +15,7 @@ import { damageLayer, admitLayerVoice } from '../audio/hitVoice.js';
 import { shouldHideOwnRepDelta } from '../story/endings/publicIdentity.js';
 import { lawStandingFoldFor } from './lawStandingFold.js';
 import { floatLedger, floatPriority, seatOutOfRects } from './floatingTextRules.js';
-import { createAvoidRects, createSelectorRects, afterLayout } from './hudAvoidRects.js';
+import { createAvoidRects, createSelectorRects } from './hudAvoidRects.js';
 import { loadingShellVisible } from '../localization/idleWarmPolicy.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { swarmTapModById } from '../data/swarmMods.js';
@@ -211,9 +211,6 @@ export const FLOOR_PAD_UNDER_FIRE_WINDOW_S = 2.5;
 export const FLOOR_PAD_UNDER_FIRE_HOSTILE_WU = 210;
 
 /** True when the player recently took damage or has a live hostile close enough to fight. */
-// A size asked of the post-layout slot that has not come back this long later is read directly.
-const FT_SIZE_PATIENCE_MS = 250;
-
 export function isPlayerUnderFire(state, now = 0, lastPlayerDamageAt = -Infinity) {
   if (Number.isFinite(now) && Number.isFinite(lastPlayerDamageAt)
     && now >= lastPlayerDamageAt && (now - lastPlayerDamageAt) <= FLOOR_PAD_UNDER_FIRE_WINDOW_S) {
@@ -375,10 +372,25 @@ export function createFloatingText(ctx) {
     layer.appendChild(el);
     nodes.push({ el, mark, label, alive: false, age: 0, life: 1, x: 0, y: 0, vy: 0, vx: 0, oy: 0,
       targetId: null, entity: null, wx: 0, wz: 0, damage: 0, damageClass: null,
-      entry: null, w: 0, h: 0, textDirty: true, offScreen: false, priority: 1, playerRelevant: false });
+      entry: null, w: 0, h: 0, sizePending: false, offScreen: false, priority: 1, playerRelevant: false });
   }
   let head = 0;
   let activeCount = 0;
+
+  // Layout supplies every live word's untransformed box in one batch. This also tracks a
+  // climbing damage total, merged pickup or font change without measuring during HUD writes.
+  const WordObserver = document.defaultView?.ResizeObserver;
+  const observedWords = new Map();
+  const wordObserver = typeof WordObserver === 'function' ? new WordObserver((entries) => {
+    for (const item of entries) {
+      const n = observedWords.get(item.target);
+      if (!n) continue;
+      const box = item.borderBoxSize?.[0] ?? item.borderBoxSize;
+      n.w = Math.round(box?.inlineSize ?? item.contentRect.width);
+      n.h = Math.round(box?.blockSize ?? item.contentRect.height);
+      n.sizePending = false;
+    }
+  }) : null;
 
   // A01-04 — Foundry floor pad labels. A pad is a lit till: its name+price rides a small
   // persistent world-anchored div above the body, readable at any zoom because it is
@@ -743,6 +755,9 @@ export function createFloatingText(ctx) {
 
   function retire(n) {
     if (!n || !n.alive) return;
+    // A subsequent word can reuse the very same element and size before the next paint.
+    // Starting a new observation then still delivers an initial box for that life.
+    if (observedWords.delete(n.el)) wordObserver.unobserve(n.el);
     n.alive = false;
     if (n.entry) { ledger.release(n.entry); n.entry = null; }
     if (activeCount > 0) activeCount--;
@@ -762,7 +777,8 @@ export function createFloatingText(ctx) {
     // G16-04: pip marks and control receipts are flat marks; every other word goes through the
     // shared ledger — identical words merge, four at most, lowest priority gives way.
     let entry = null;
-    if (!opts.controlReceipt && !/sf-ft--pip/.test(cls)) {
+    const isPip = /sf-ft--pip/.test(cls);
+    if (!opts.controlReceipt && !isPip) {
       let sx = 0, sy = 0;
       if (helpers.worldToScreen) {
         _ftWorld.x = wx; _ftWorld.z = wz;
@@ -804,10 +820,10 @@ export function createFloatingText(ctx) {
     if (n.alive) retire(n);
     activeCount++;
     n.alive = true; n.age = 0; n.life = opts.life || 0.95;
-    n.entry = entry; n.w = 0; n.h = 0; n.sizeAskedAt = -Infinity;
+    n.entry = entry; n.w = 0; n.h = 0; n.sizePending = !isPip;
     if (entry) {
       entry.node = n;
-      entry.refresh = (t) => { n.label.textContent = t; n.age = 0; n.w = 0; n.h = 0; n.sizeAskedAt = -Infinity; };
+      entry.refresh = (t) => { n.label.textContent = t; n.age = 0; if (!wordObserver) n.sizePending = true; };
       entry.evict = () => { entry.node = null; n.entry = null; retire(n); };
     }
     n.priority = priority;
@@ -826,7 +842,11 @@ export function createFloatingText(ctx) {
     n.el.className = 'sf-ft ' + cls + (n.worldReceipt ? ' sf-ft--world-receipt' : '');
     n.label.textContent = text;
     n.el.style.display = 'block';
-    n.el.style.opacity = n.worldReceipt ? '0' : '1';
+    n.el.style.opacity = n.worldReceipt || (wordObserver && !isPip) ? '0' : '1';
+    if (wordObserver && !isPip) {
+      observedWords.set(n.el, n);
+      wordObserver.observe(n.el, { box: 'border-box' });
+    }
     n.el.style.transform = 'translate3d(0,0,0) translate(-50%,-50%)';
     n._sfHudTransform = 'translate3d(0,0,0) translate(-50%,-50%)';
     n._sfOpacity = n.el.style.opacity;
@@ -901,6 +921,7 @@ export function createFloatingText(ctx) {
       n.damage += amount;
       n.label.textContent = String(Math.round(n.damage));
       n.el.className = 'sf-ft ' + cls + (n.damage >= 25 ? ' sf-ft--big' : '');
+      if (!wordObserver) n.sizePending = true;
       n.age = 0;
       n.wx = fx; n.wz = fz;
       if (n.entry) ledger.touch?.(n.entry);
@@ -1081,38 +1102,18 @@ export function createFloatingText(ctx) {
       const sc = n.worldReceipt || reduced ? 1 : popScale(n.age);
       // G16-04: a word never sits in the Swarm centre column or over a HUD corner panel — slide it to
       // the nearest clear seat, or dim it to 35% when there is none.
-      // A new word's size is read in the post-layout slot (hudAvoidRects afterLayout), where the
-      // browser has already laid the page out: reading it here, after this frame's HUD writes,
-      // laid the whole page out on the spot (up to 43 ms a word in a round-6 Swarm fight). The word
-      // stays invisible until sized - one frame - so it never shows unseated over the centre
-      // column.
-      // Hit pips have fixed CSS shapes and do not use word seating or receipt leaders.
-      const isPip = /sf-ft--pip/.test(n.el.className);
-      let sizing = false;
-      if (!isPip && !n.w && n.el.style.display !== 'none') {
-        const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
-        if (typeof document !== 'undefined'
-          && !(nowMs - n.sizeAskedAt > FT_SIZE_PATIENCE_MS && n.sizeAskedAt > -Infinity)) {
-          sizing = true;
-          if (n.sizeAskedAt === -Infinity) {
-            const el = n.el;
-            const node = n;
-            const asked = afterLayout(document, () => {
-              if (!node.alive || node.el !== el || node.w) return;
-              node.w = el.offsetWidth || 0; node.h = el.offsetHeight || 0;
-              // An empty word measures 0: stop asking and let it show unseated, as before.
-              if (!node.w) node.sizeAskedAt = -1e9;
-            });
-            if (asked) n.sizeAskedAt = nowMs;
-            else { sizing = false; n.w = n.el.offsetWidth || 0; n.h = n.el.offsetHeight || 0; }
-          }
-        } else if (n.sizeAskedAt !== -1e9) { n.w = n.el.offsetWidth || 0; n.h = n.el.offsetHeight || 0; }
+      // A host without an observer has no post-layout notification. Fixed hit pips never
+      // request a box, so they stay immediate on both paths.
+      if (!wordObserver && n.sizePending) {
+        n.w = n.el.offsetWidth || 0;
+        n.h = n.el.offsetHeight || 0;
+        n.sizePending = false;
       }
       const side = n.worldReceipt && s.x + n.w + 28 > vw ? -1 : 1;
       const across = n.worldReceipt ? side * (n.w / 2 + 22) : drift;
       let px = s.x + across, py = s.y + riseY, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
-      if (!isPip && n.w > 0 && n.h > 0) {
+      if (n.w > 0 && n.h > 0) {
         const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, avoid.get(), { w: vw, h: vh });
         px = seat.x + n.w / 2; py = seat.y + n.h / 2; seatFade = seat.fade;
       }
@@ -1165,7 +1166,7 @@ export function createFloatingText(ctx) {
         const over = Math.max(overX, overY);
         nextOpacity = String(over >= 1 ? 0 : (1 - t * t) * (1 - over) * seatFade);
       }
-      if (sizing) nextOpacity = '0';
+      if (n.sizePending) nextOpacity = '0';
       // Lean: opacity to the hundredth a pixel can show, so a fading word is not a new string a frame.
       if (nextOpacity !== '0') nextOpacity = String(Math.round(Number(nextOpacity) * 100) / 100);
       if (n._sfOpacity !== nextOpacity) {
@@ -1186,6 +1187,7 @@ export function createFloatingText(ctx) {
         try { unsubscribe(); } catch (_) { /* bus teardown is best effort */ }
       }
       for (const n of nodes) retire(n);
+      wordObserver?.disconnect();
       padStaticsObserver?.disconnect?.();
       padStaticsWin?.removeEventListener?.('resize', markPadStaticsStale);
       for (const node of padNodes.values()) {
