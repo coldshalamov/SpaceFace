@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// BEHAVIOUR LOCK (ENGINE_PLAN Phase 2) — deterministic headless replays that prove the game behaves
+// BEHAVIOUR LOCK — deterministic headless replays that prove the game behaves
 // exactly the same after a structural change. No window, no GPU, no game lock, no wall time.
 //
 //   node scripts/engine/behaviour-lock.mjs record [--only=id,id] [--jobs=N]

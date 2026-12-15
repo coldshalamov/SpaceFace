@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WORLD STILLS (ENGINE_PLAN: render-side behaviour lock). Renders the real renderer over fixed simulation states
+// WORLD STILLS (render-side behaviour lock). Renders the real renderer over fixed simulation states
 // and compares PNGs + draw lists, so a render-port change can be judged without playing the game.
 //
 //   node scripts/engine/world-stills.mjs programs [--bake] [--sources=path.jsonl] [--out=dir]  (both openings, serial)
