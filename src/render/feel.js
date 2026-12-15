@@ -38,7 +38,6 @@ import {
 import { resolveMasslineFeelPunch } from './masslinePresentation.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
-import { shouldRedrawAfterLatePresent } from './admissionSliceBudget.js';
 import { fillSpeedLineStreak, speedLineStreakGradient } from './speedLineStrokeCache.js';
 import {
   createBodyImpactCompressionBook,
@@ -703,7 +702,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (this._streaks) this._streaks.length = 0;
       this._slOpacity = 0;
       this._slGrain = 0;
-      this._slSkippedLast = false;
       if (cvs.style.opacity !== '0') cvs.style.opacity = '0';
       this._speedLinesQuietIdle = false;
       return;
@@ -728,7 +726,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     if (this._slOpacity <= 0.01 && this._slGrain <= 0.002) {
       if (this._streaks) this._streaks.length = 0;   // reset so streaks re-seed on next burst
       if (cvs.style.opacity !== '0') cvs.style.opacity = '0';
-      this._slSkippedLast = false;
       // Fully idle silent (opacity/grain floor, no wake) → quiet latch.
       this._speedLinesQuietMaxSpd = maxSpd;
       if (!this._speedLinesQuietMaybeAwake()) {
@@ -736,13 +733,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       }
       return;
     }
-
-    const lastPresent = this.state && this.state.render && this.state.render.lastPresentDtMs;
-    if (!shouldRedrawAfterLatePresent(lastPresent, this._slSkippedLast === true)) {
-      this._slSkippedLast = true;
-      return;
-    }
-    this._slSkippedLast = false;
 
     // Sync canvas size to window (only on change to avoid clearing needlessly)
     const w = window.innerWidth;

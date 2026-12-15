@@ -57,7 +57,6 @@ export function shouldStartHeavyAdmission(lastPresentDtMs, lateMs = 22, baseline
 /**
  * Keep late presents from starting another 100ms+ compose. After several
  * skipped beats, start exactly one item so 30 Hz cannot leave ships meshless.
- * Overlays still use the one-frame skip-then-force helper below.
  */
 export function shouldStartHeavyAdmissionEventually(
   lastPresentDtMs,
@@ -79,11 +78,6 @@ export function shouldStartHeavyAdmissionEventually(
 export function shouldStartWorkAfterLatePresent(lastPresentDtMs, skippedLast, lateMs = 22) {
   if (skippedLast === true) return true;
   return shouldStartHeavyAdmission(lastPresentDtMs, lateMs);
-}
-
-/** After a missed vsync, keep last overlay pixels one frame so present can recover. */
-export function shouldRedrawAfterLatePresent(lastPresentDtMs, skippedLast, lateMs = 22) {
-  return shouldStartWorkAfterLatePresent(lastPresentDtMs, skippedLast, lateMs);
 }
 
 export function admissionSliceOverHardLimit(options = {}) {

@@ -22,6 +22,10 @@ in that window, which main copies before returning the buffer. A new epoch or
 lifecycle cuts the history. The existing display path can still pin its accepted
 snapshot and previous tick for the duration of a draw.
 
+The [speed-line overlay](../../src/render/feel.js) advances and redraws its
+visible wake on every presented frame. At a 30 fps cap that gives 30 updates
+per second. Hidden and idle overlays still skip canvas work.
+
 ## Presentation randomness
 
 Seeded presentation noise draws from the one canonical
@@ -63,6 +67,11 @@ reconcile the scene with the current run, advance the Foundry machines and
 update the other arena stages. [Shadow policy](../../src/render/rendererShadows.js)
 positions the shadow camera, selects casters and tracks lights and receivers.
 Both use [shared renderer helpers](../../src/render/rendererShared.js).
+
+During flight, an active realtime shadow map refreshes on the same present
+when casters, the light frustum or the snapped follow point change. Pending
+refreshes stay armed until drawn. A clean map reuses its depth texture. This
+rule applies in space and in the Foundry at every frame cap.
 
 ## World matrices
 

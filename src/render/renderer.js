@@ -543,10 +543,7 @@ import {
   survivalDefersArenaDressingJob,
 } from './authoredUpgradePolicy.js';
 import { createRetainedRigidOpaqueBatchController, buildRigidOpaqueBatchSpecimens, clearRigidOpaqueBatchWarmedKeys, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
-import {
-  scheduleRealtimeShadowRefresh,
-  shouldRefreshRealtimeShadowMap,
-} from './shadowPresentCadence.js';
+import { scheduleRealtimeShadowRefresh } from './shadowPresentCadence.js';
 import {
   armCallbackAfterPresent,
   createBackgroundDrainDispatcher,
@@ -28213,7 +28210,6 @@ export const render = {
     }
     const shadowFollowChanged = tryPresentedCall(this, 'shadow-follow', tailShadowFollow, false, false);
     if (this._keyLight && this._keyLight.shadow && this.renderer && this.renderer.shadowMap) {
-      const refreshWasPending = this._shadowRefreshScheduled === true;
       // Same pinned-keys contract as the opening path: the tally, not the map flags, gates work.
       const shadowMapActive = this._shadowSettingOn === true
         && (this._shadowReceiverCount > 0
@@ -28224,14 +28220,8 @@ export const render = {
         || shadowFollowChanged
         || this._shadowRefreshScheduled === true
       );
-      const refreshShadow = !loading && (this._foundrySet ? dirty : shouldRefreshRealtimeShadowMap({
-        lastPresentDtMs: this.state && this.state.render && this.state.render.lastPresentDtMs,
-        skippedLast: this._shadowPresentSkipped === true || refreshWasPending,
-        dirty,
-      }));
       this._shadowRefreshScheduled = tryPresentedCall(this, 'shadow-refresh-schedule', tailShadowRefreshSchedule, false,
-        shadowMapActive && refreshShadow);
-      this._shadowPresentSkipped = dirty && !refreshShadow;
+        !loading && dirty);
       if (this._shadowRefreshScheduled) {
         tryPresentedCall(this, 'shadow-follow', tailShadowFollow, false, true);
       }
