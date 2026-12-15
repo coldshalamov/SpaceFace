@@ -123,6 +123,27 @@ test('the 20 s exact-touch timer reports the wrappers that never linked', async 
   ]);
 });
 
+test('a recorded load-stage timeout reaches the session-log proof a lead reads', async () => {
+  const { ensureHitchRecorder } = await import('../src/core/hitchRecorder.js');
+  const { formatWaveProof, extractWaveProof } = await import('../scripts/engine/read-proof.mjs');
+  const frameTruth = { noteEvent() {}, exportJSON() { return {}; } };
+  const recorder = ensureHitchRecorder(
+    { frameTruth, entities: new Map() },
+    { frameTruth, windowTarget: null, nowMs: () => 5000, devTooling: false },
+  );
+  try {
+    recorder.observeFrame({ rawFrameDtMs: 40, callbackMs: 10, compileMs: 35, tick: 1, steps: 1 }, 5000);
+    noteLoadTimerExpired('proof-stage', 4, 3000);
+    const written = recorder.writeRing('test');
+    const row = { stage: 'proof-stage', ms: 3000, pending: 4 };
+    assert.deepEqual(written.boot.timedOutStages.find((entry) => entry.stage === 'proof-stage'), row,
+      'the session log carries the timed-out stage');
+    assert.deepEqual(extractWaveProof(written).loadTimeouts.find((entry) => entry.stage === 'proof-stage'), row,
+      'the proof record a lead reads carries it too');
+    assert.match(formatWaveProof(written), /load-stage timeouts: .*proof-stage\(3000ms, 4 pending\)/);
+  } finally { recorder.destroy(); }
+});
+
 function presenterHarness(state = { mode: 'loading', render: {} }) {
   const overlay = fakeElement();
   const document = { getElementById: () => overlay, querySelector: () => null, createElement: () => fakeElement() };

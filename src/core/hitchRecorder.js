@@ -8,7 +8,7 @@
 import { setHitchTelemetrySink } from './hitchTelemetry.js';
 import { wallNowMs as nowMs } from './wallNow.js';
 import { classifyRingFrame, HITCH_RING_CLASSES } from './hitchClassifier.js';
-import { bootLedger } from './loadSession.js';
+import { bootLedger, loadReport } from './loadSession.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 
 // The worst-frame ring is the player-build part: always on, a typed-array ring, written with the
@@ -480,6 +480,9 @@ export function ensureHitchRecorder(state, options = {}) {
     const classes = {};
     for (let i = 0; i < HITCH_RING_CLASSES.length; i++) classes[HITCH_RING_CLASSES[i]] = ringClassCounts[i];
     const spans = bootLedger.spans();
+    // Every load stage that gave up with work unfinished rides here, so the proof file a lead
+    // reads after a boot names the stage the launch skipped instead of leaving a silent hole.
+    const loadTimeouts = loadReport.timedOutStages.map((row) => ({ ...row }));
     const sessionSeconds = Math.round((clock() - ringStartedAtMs) / 100) / 10;
     const meanFps = ringTotalMs > 0 ? Math.round((ringFrames * 1000 / ringTotalMs) * 10) / 10 : 0;
     const worstMs = Math.round(ringWorstMs * 10) / 10;
@@ -552,9 +555,10 @@ export function ensureHitchRecorder(state, options = {}) {
         drawEvents: state.render?.drawEvents?.slice() || [],
         flightGpu: state.render?.flightGpu ? { ...state.render.flightGpu } : null,
         bootSpans: spans,
+        loadTimeouts,
       },
       // The page's launch-stage table: names and kinds become strings only here, at write time.
-      boot: { spans },
+      boot: { spans, timedOutStages: loadTimeouts },
       worst: order.map((i) => {
         const row = {
           ms: Math.round(ringMs[i] * 10) / 10,

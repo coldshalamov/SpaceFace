@@ -56,6 +56,7 @@ export function extractWaveProof(input) {
       classCounts: input.classCounts && typeof input.classCounts === 'object' ? input.classCounts : {},
       drawMisses: drawMissesOf(input),
       bootSpans: Array.isArray(input.boot?.spans) ? input.boot.spans : [],
+      loadTimeouts: Array.isArray(input.boot?.timedOutStages) ? input.boot.timedOutStages : [],
     };
   }
   throw new Error('not a SpaceFace session log (no proof record and not a hitch-ring report)');
@@ -146,6 +147,15 @@ export function formatWaveProof(input, { file = null, before = null, beforeFile 
       const ms = Number.isFinite(span?.ms) ? `${span.ms}ms` : 'still open';
       lines.push(`  ${span?.name || 'unknown'} (${span?.kind || 'compute'}): ${ms}`);
     }
+  }
+  const timeouts = Array.isArray(proof.loadTimeouts) ? proof.loadTimeouts : [];
+  if (timeouts.length) {
+    const describe = (row) => {
+      const pending = row?.pending == null ? ''
+        : `, ${typeof row.pending === 'object' ? JSON.stringify(row.pending) : row.pending} pending`;
+      return `${row?.stage || 'unknown'}(${Number.isFinite(row?.ms) ? `${row.ms}ms` : '?'}${pending})`;
+    };
+    lines.push(`load-stage timeouts: ${timeouts.map(describe).join(' ')}`);
   }
   return lines.join('\n');
 }
