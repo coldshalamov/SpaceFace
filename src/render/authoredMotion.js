@@ -134,41 +134,6 @@ export function authoredMotionControllersForRig(rigId) {
 }
 
 /**
- * The authored-motion clock. It tracks sim time while the sim advances — clips paired with
- * sim quantities (payout, damage windows) stay locked to it — and falls back to wall-clock
- * delta while the sim is frozen. Docked work lives on the keepalive's wall dt (the yard's
- * jobs tick while ui.docked pins simTime at zero), so their clips must follow the same clock
- * or a docked deploy renders its rest key for the whole job.
- */
-export function createAuthoredClock({ simNow, wallNow, frozenByDesign } = {}) {
-  const readSim = typeof simNow === 'function' ? simNow : () => 0;
-  // Docked/menu: sim time is pinned on purpose while real work (yard jobs) keeps running, so
-  // clips advance on the second clock there. frozenByDesign is accepted for older callers.
-  void frozenByDesign;
-  const readWall = typeof wallNow === 'function' ? wallNow : () => 0;
-  let clockS = null;
-  let lastSim = 0;
-  let lastWall = 0;
-  return function authoredClock() {
-    const sim = Number(readSim()) || 0;
-    const wall = Number(readWall()) || 0;
-    if (clockS == null) {
-      clockS = sim;
-    } else {
-      const simDelta = sim - lastSim;
-      const wallDelta = wall - lastWall;
-      // Monotonic forward: a sim reset (new game/sector) never runs clips backwards — the
-      // held branch also covers backwards jumps by taking the second clock's delta. The live
-      // renderer passes the WorldFrame's moment and its phase clock, so no wall time enters here.
-      clockS += simDelta > 0 ? simDelta : Math.min(Math.max(wallDelta, 0), 0.5);
-    }
-    lastSim = sim;
-    lastWall = wall;
-    return clockS;
-  };
-}
-
-/**
  * Bind one bank per bound pivot root and attach the composite driver to the ship root.
  *
  * Returns a detach callback for the render-package dispose path (a package generation swap or a
@@ -478,16 +443,14 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
   if (!bus || typeof bus.on !== 'function') return null;
   const playerId = () => (typeof playerEntityId === 'function' ? playerEntityId() : null);
   const simNow = () => (typeof clock === 'function' ? Number(clock()) || 0 : 0);
-  const rawSimNow = () => (typeof simClock === 'function' ? Number(simClock()) : null);
-  // Clip anchors live on the clock the evaluators run. While the dock freeze pins simTime the
-  // authored clock keeps advancing on wall dt, so a payload's simTime is translated onto that
-  // domain — anchoring on raw simTime would leave the anchor permanently behind the eval clock
-  // after any freeze and every later sim-anchored clip would evaluate past its end and park.
+  const presentedTime = () => (typeof simClock === 'function' ? Number(simClock()) : null);
+  // A tick may arrive ahead of the displayed hull. Keep its offset from the
+  // selected game time when translating it to the continuous dock/flight phase.
   const anchorS = (payload) => {
-    const raw = rawSimNow();
-    return payload && Number.isFinite(payload.simTime) && raw != null
-      ? simNow() + (payload.simTime - raw)
-      : simNow();
+    const at = simNow();
+    if (!Number.isFinite(payload?.simTime)) return at;
+    const presented = presentedTime();
+    return Number.isFinite(presented) ? at + (payload.simTime - presented) : at;
   };
   // Returns the number of controllers that accepted — callers can fall back to a fanout
   // when the addressed entity carries no banked rig (an unbanked hornet swallows the verb).

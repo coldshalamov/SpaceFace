@@ -428,7 +428,7 @@ import {
 } from './shadowCasterPolicy.js';
 import { updateShipPitchPresentation } from './shipPitchPresentation.js';
 import { createShipMicroMotionTracker, globalShipMicroMotion } from './shipMicroMotion.js';
-import { installAuthoredMotionBus, createAuthoredClock, isAttestedRigidMotionOwner } from './authoredMotion.js';
+import { installAuthoredMotionBus, isAttestedRigidMotionOwner } from './authoredMotion.js';
 import { hasBoundRigidMotionNode } from '../contracts/motionBank.js';
 import { createForgeCrownTracker, globalForgeCrown } from './forgeRegentCrown.js';
 import { createLawArenaDressing, globalLawArenaDressing } from './lawArenaDressing.js';
@@ -1640,6 +1640,7 @@ function runGlassSweptFieldDiscovery(owner, scan, strictCamera = false) {
   }
   const { x, z } = scan.lookOrigin;
   const { halfX, halfZ } = scan.glass;
+  // Admission measures drift from the last exact source sample.
   const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
   const age = Math.max(0, simTime - (field.minDriftRockLastExactT ?? simTime));
   // The ordinary chunked sweep covers long ballistic drifts. The frame lane only
@@ -1993,6 +1994,7 @@ function flightMeshEvictionDue(owner, entity, mesh, radius, options) {
     return false;
   }
   if (!mounted) return true;
+  // Residency keeps a mounted mesh through a brief source absence.
   const time = Number(state.simTime) || 0;
   if (mesh.__sfOutsideSince == null || time < mesh.__sfOutsideSince) mesh.__sfOutsideSince = time;
   return time - mesh.__sfOutsideSince >= FLIGHT_KEEP_SECONDS;
@@ -2038,6 +2040,7 @@ export function meshBuildRetryDue(entity, state, wallNowMs = null) {
         : Date.now());
     return nowMs >= retryAtWallMs;
   }
+  // Admission retries are scheduled in source time.
   const retryAtSim = Number(entity._meshBuildRetryAtSim);
   return !Number.isFinite(retryAtSim)
     || (Number(state && state.simTime) || 0) >= retryAtSim;
@@ -3080,6 +3083,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
   const render = state && state.render;
   const entities = state && state.entities;
   if (!state || !render || !entities || typeof entities.values !== 'function') return null;
+  // Residency diagnostics timestamp source arrivals, never clip motion.
   const simTime = Number(state.simTime) || 0;
   const player = (typeof entities.get === 'function' ? entities.get(state.playerId) : null) || null;
   const px = Number(player && player.pos && player.pos.x) || 0;
@@ -15705,21 +15709,12 @@ export const render = {
     // ANI-00: gameplay events reach entity-keyed motion controllers only through the accepted
     // source gate — a scan pulse drives the dish rig it was emitted for and nothing else.
     if (typeof this._authoredMotionUnbind === 'function') this._authoredMotionUnbind();
-    // Docked yard jobs tick on the keepalive's wall clock while ui.docked freezes simTime —
-    // the authored-motion clock must follow the same convention or a docked service deploy
-    // renders its rest key for the whole job. Sim time still governs while it advances.
-    this._authoredClockAdvance = createAuthoredClock({
-      // ONE WORLD CLOCK: the presented moment while flying, the world phase while it is held on
-      // purpose (docked yard work keeps moving).
-      simNow: () => worldTime(),
-      wallNow: () => worldPhase(),
-      frozenByDesign: () => !!(state.ui && state.ui.docked) || state.mode !== 'flight',
-    });
+    // One selected sample owns both the clip and the hull. Phase includes the
+    // docked interval so service clips continue while gameplay is held.
     this._authoredMotionUnbind = installAuthoredMotionBus(bus, {
       state,
-      clock: () => this._authoredClockAdvance(),
-      // Raw simTime lets the bus translate simTime-carrying payloads onto the authored clock.
-      simClock: () => Number(state.simTime) || 0,
+      clock: worldPhase,
+      simClock: worldTime,
       // Station-service payloads carry no entity id — the jobs only ever belong to the player.
       playerEntityId: () => state.playerId,
       meshLifeForId: (id) => this._meshes.get(id)?.userData?.presentationOccupantGeneration,
@@ -16403,6 +16398,7 @@ export const render = {
             if (entryStale(cookOwner.generation)) return;
             getLoadSession(state).holds.sectorShellAdmission = false;
             getLoadSession(state).holds.sectorShellAdmissionSerial = null;
+            // Loading sets the source-time end of the arrival hold.
             const sim = Number(state.simTime);
             if (Number.isFinite(sim) && state.mode === 'flight') {
               getLoadSession(state).holds.firstFlightResidencyUntil = sim + SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS;
@@ -21989,6 +21985,7 @@ export const render = {
       forcedApproach = lateStartAllowed && forcedBySkips;
       deadlineGlassOnly = !lateStartAllowed || forcedApproach;
     }
+    // Residency budget and retries share the source timestamp throughout the drain.
     let simNow = Number(this.state && this.state.simTime) || 0;
     let drainBeatSeen = this._residencySweepBeatStamp | 0;
     let hoistedDeadlineBuilds = false;
@@ -23157,6 +23154,7 @@ export const render = {
   },
 
   // The sim moment the newest pack describes: the pose table's when it feeds this frame.
+  // Publication stamps source snapshots before any presentation sampling.
   _packSimTime() {
     const feed = this._poseFeedResult;
     if (feed && feed.active === true) return feed.simTime;
@@ -23371,10 +23369,7 @@ export const render = {
     noteWorldLayer('entity-closures', worldFrame.free || worldFrame.jumped || !Number.isFinite(this._worldPrevSimNow)
       ? worldFrame.dt : simNow - this._worldPrevSimNow);
     this._worldPrevSimNow = worldFrame.free ? NaN : simNow;
-    // Authored-motion clips evaluate on the same clock the bus dispatches with — sim while it
-    // advances, wall while the dock freeze holds simTime. Distinct from simNow on purpose:
-    // fan/plume/damage flicker stay frozen with the world, yard work does not.
-    const authoredNow = this._authoredClockAdvance ? this._authoredClockAdvance() : simNow;
+    const authoredNow = headless ? simNow : worldFrame.phase;
     const presFrameDt = !headless ? worldFrame.dt
       : Math.max(0, this._presentationFrameDt || 0); // one-clock: headless harness, no frame begun
     noteWorldLayer('entity-motion', presFrameDt);
@@ -24118,7 +24113,7 @@ export const render = {
         if (entity && shieldBubble) {
           // Per-ship fallback material: same shell clock as the pooled lane, same sim-time source.
           // Quiet-latches while flash/contact/collapse are cold (see shieldBubblePresentation.js).
-          // simNow already anchors to state.simTime; presFrameDt carries the flash decay so a hard
+          // simNow already anchors to the presented sample; presFrameDt carries the flash decay so a hard
           // freeze holds uFlash still instead of decaying on the wall clock.
           updateEntityShieldBubblePresentation(
             entity,
@@ -25185,6 +25180,7 @@ export const render = {
     while (this._presentationWorld?.pendingMeshBindings?.size && this._bindPublishedPresentationMeshes()) yield;
 
     if (this._snapshotFence && this._presentationWorld) {
+      // Publication stamps the source endpoint on a lifecycle reset.
       const packed = this._snapshotFence.publish(this._presentationWorld,
         state && state.simTime, this._advancePosePackEpoch(publication), null);
       this._snapshotSourceTick = state && Number.isInteger(state.tick) ? state.tick : 0;
@@ -25994,6 +25990,7 @@ export const render = {
     this._presentationFrameDt = clock.gameDt;
     if (this.renderer) {
       const data = this.renderer.userData || (this.renderer.userData = {});
+      // Loading diagnostics measure source age.
       const firstFlight = this.state && this.state.mode === 'flight'
         && (Number(this.state.simTime) || 0) < 3;
       data.spacefaceBrickWarnMs = firstFlight ? 100 : 200;
@@ -27704,6 +27701,7 @@ export function releaseDeferredPipelineAdmissionsAfterVeil(owner) {
   const { holds, veil } = getLoadSession(owner);
   if (holds.firstFlightDeferred === false || veil.holdsSim === true) return false;
   // Only an in-flight sector arrival has a relative publication deadline.
+  // Loading owns the deferral and its corresponding release.
   if (holds.firstFlightDeferredUntil != null && (Number(state.simTime) || 0) < holds.firstFlightDeferredUntil) return false;
   holds.firstFlightDeferred = false;
   holds.firstFlightDeferredUntil = null;
@@ -27794,6 +27792,7 @@ export function armSectorArrivalPublishRelease(owner, holdSeconds = SECTOR_ARRIV
   const render = state && state.render;
   if (!render) return owner;
   const hold = Math.max(0, Number(holdSeconds) || 0);
+  // Loading records this deadline against the source world.
   getLoadSession(render).holds.firstFlightDeferredUntil = (Number(state.simTime) || 0) + hold;
   getLoadSession(owner).holds.firstFlightDeferred = true;
   return owner;

@@ -11,7 +11,6 @@ import { borrowedVoiceRingBody, borrowedVoiceRecorderBody, borrowedVoiceRingRadi
   borrowedVoiceRecorderRadius } from '../src/data/borrowedVoiceBody.js';
 import { borrowedVoice, borrowedVoicePresentation } from '../src/systems/borrowedVoice.js';
 import { validateMotionBank } from '../src/contracts/motionBank.js';
-import { createAuthoredClock } from '../src/render/authoredMotion.js';
 import { createBorrowedVoiceVisualDriver, BORROWED_VOICE_FAN_NODES,
   BORROWED_VOICE_RECEIVER_NODE } from '../src/render/borrowedVoiceVisuals.js';
 import { beginWorldFrame, resetWorldFrame, worldPhase, worldTime } from '../src/render/worldFrame.js';
@@ -82,10 +81,9 @@ function fixture(key = 'a') {
 }
 
 function flightDraw(h) {
-  const authoredClock = createAuthoredClock({ simNow: worldTime, wallNow: worldPhase });
   return (presentedS = h.state.simTime, free = false) => {
     beginWorldFrame({ presentedS, fallbackS: h.state.simTime, wallDt: .1, free });
-    h.main.step({}, authoredClock());
+    h.main.step({}, worldPhase());
   };
 }
 

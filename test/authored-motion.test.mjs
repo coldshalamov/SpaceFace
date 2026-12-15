@@ -21,9 +21,10 @@ import {
   attachAuthoredMotionDriver,
   attachAuthoredMotionDriverSteps,
   authoredMotionControllersFor,
-  createAuthoredClock,
   installAuthoredMotionBus,
 } from '../src/render/authoredMotion.js';
+
+import { beginWorldFrame, resetWorldFrame, worldPhase, worldTime } from '../src/render/worldFrame.js';
 
 const BANK = {
   schema: MOTION_BANK_SCHEMA,
@@ -586,49 +587,29 @@ test('completions for other job types or job ids never consume the arm flag', ()
   unbind();
 });
 
-test('createAuthoredClock follows sim while it advances and wall time while frozen', () => {
-  let sim = 100;
-  let wall = 50;
-  const clock = createAuthoredClock({ simNow: () => sim, wallNow: () => wall });
-
-  assert.equal(clock(), 100, 'seeds from sim time');
-  sim += 2;
-  wall += 5;
-  assert.equal(clock(), 102, 'tracks sim while it advances — wall delta ignored');
-  wall += 0.3; // sim frozen (docked): the yard keepalive convention drives the clock
-  assert.equal(clock(), 102.3, 'advances on wall dt while the sim is frozen');
-  wall += 3; // a hidden-tab hitch is capped so clips cannot teleport through their timeline
-  assert.equal(clock(), 102.8, 'wall deltas beyond the 0.5s cap are absorbed');
-  sim += 10;
-  wall += 1;
-  assert.equal(clock(), 112.8, 're-locks to sim the moment it advances again');
-  sim = 4; // sector reset — clock must stay monotonic forward
-  wall += 0.25;
-  const after = clock();
-  assert.ok(after >= 112.8 && after <= 113.3, 'a sim reset never runs clips backwards');
-});
-
-test('simTime-carrying payloads are translated onto the authored clock across a dock freeze', () => {
+test('a scanner pulse follows the selected hull sample through repeated frames and a dock freeze', (t) => {
+  resetWorldFrame();
+  t.after(resetWorldFrame);
   const bank = JSON.parse(JSON.stringify(SERVICE_BANK));
   const root = makeServiceRig();
   const ship = new THREE.Object3D();
   const controller = bindAuthoredMotion(root, bank);
   attachAuthoredMotionDriver(ship, { id: 'player-1' }, [controller]);
-  let sim = 100;
-  let wall = 0;
-  const authored = createAuthoredClock({ simNow: () => sim, wallNow: () => wall });
   const { emit, bus } = makeServiceBus();
   const unbind = installAuthoredMotionBus(bus, {
-    clock: authored, simClock: () => sim, playerEntityId: () => 'player-1',
+    clock: worldPhase, simClock: worldTime, playerEntityId: () => 'player-1',
   });
-
-  assert.equal(authored(), 100);
-  for (let i = 0; i < 40; i += 1) { wall += 0.5; authored(); } // docked 20s, frame-by-frame
-  assert.equal(authored(), 120);
-  // scanner emitted its clip anchor as raw simTime=100 while the eval clock reads 120 —
-  // without translation the clip would evaluate 20s past its end and park instantly.
-  emit('scan:pulse', { source: 'player-scanner', scannerId: 'player-1', seq: 1, simTime: 100 });
-  controller.update(120.4);
+  beginWorldFrame({ presentedS: 100, wallDt: 0.02 });
+  for (let i = 0; i < 100; i++) beginWorldFrame({ free: true, wallDt: 0.2 });
+  assert.ok(Math.abs(worldPhase() - 20) < 1e-6);
+  assert.equal(worldTime(), 100);
+  beginWorldFrame({ presentedS: 100, wallDt: 0.05 });
+  emit('scan:pulse', { source: 'player-scanner', scannerId: 'player-1', seq: 1, simTime: 100.05 });
+  for (const presentedS of [100, 100.05, 100.15, 100.25, 100.45]) {
+    beginWorldFrame({ presentedS, wallDt: 0.1 });
+    controller.update(worldPhase());
+  }
+  assert.ok(Math.abs(controller.clipElapsed('sweep', worldPhase()) - 0.4) < 1e-6);
   assert.ok(controller.clipActive('sweep'), 'sweep stays alive on the authored clock after a freeze');
   unbind();
 });
