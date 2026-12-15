@@ -13,10 +13,11 @@ import {
   compareOccupiedSlotNewestFirst,
   isUnsafePlainKey,
   isSaveSlotId as isSaveSlotIdPure,
-  normalizeSlotSummary,
   selectLatestOccupiedSlot as selectLatestOccupiedSlotPure,
 } from './saveSlotIdentity.js';
-import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
+import { FMT, navString, normalizeMissionSavePayload, slotCardFromEnvelopeData } from './slotCard.js';
+export { slotCardFromEnvelopeData, resolveSlotModeWord } from './slotCard.js';
+export { runMigrations } from './migrations.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { configureRacingCorridorSession } from '../world/racingCorridor.js';
@@ -30,15 +31,13 @@ import {
   PROVENANCE_CHAIN_CAP, PROVENANCE_NODE_CAP, PROVENANCE_OPEN_INCIDENT_CAP,
 } from '../systems/provenanceLedger.js';
 import { FENCES } from '../data/fences.js';
-import { MIGRATIONS, CURRENT_VERSION, migrateCinderglassJob, migrateDrillSection } from './migrations.js';
+import { runMigrations, CURRENT_VERSION, migrateDrillSection } from './migrations.js';
 import { createScreenMemory } from '../ui/screenMemory.js';
 import { normalizeWatchlist } from './watchlist.js';
-import { playerFacingContractTitle } from '../ui/sim/missionRecap.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
 import { captureEntropy, restoreEntropy } from './sectionRegistry.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { starterBuoySavedMass } from '../missions/starterWorkday.js';
-import { STORY_BEATS } from '../data/missions.js';
 import { restoreCombatState, restoreCombatStateSteps, resolveWorldJobCombatRef, hasPendingCeresWorkfleetAttachments,
   resumeCeresWorkfleetAttachments, cancelPendingCeresWorkfleetAttachments, restoreCinderTowAttachment,
   ceresWorkfleetEntityRef, ceresWorkfleetRefKey, resolveCeresWorkfleetEntityRef, ceresWorkfleetHostileAttachmentOwners, ceresWorkfleetIncomingSavedOwnerIds } from '../combat/persistence.js';
@@ -75,7 +74,6 @@ import {
 import {
   buildNewGamePlusCandidate,
   buildNewGamePlusOverlay,
-  completedEndingChoiceFromSaveData,
   completedEndingChoiceFromStory,
 } from '../core/newGamePlus.js';
 import { COORDINATE_SCHEMA, applyFrameOrigin, deriveFrameOrigin } from '../core/coordinates.js';
@@ -136,7 +134,6 @@ import { afterContinueShipbreakingYard } from '../features/shipbreakingYard/save
 import { wallNowMs as nowMs } from '../core/wallNow.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
-const FMT = 'spaceface-save';
 const AUTOSAVE_SLOT = 'auto';
 // Import limits are deliberately generous relative to current saves (which are normally well
 // below 1 MiB) while bounding parser, migration, and restore work before any recursive operation.
@@ -4861,26 +4858,6 @@ function roundSaveMs(value) {
 // rejection contract lives on this one reader.
 export { readSaveVersion };
 
-// Run the ordered migration chain from `fromVer` up to CURRENT_VERSION, mutating `data` in place.
-// Returns false if the cinderglass migrate rejects the data, if a migration throws, or if the
-// chain has a gap at `fromVer` (caller aborts the load without touching live state or the slot:
-// a half-migrated save is never loaded as-is). Exported for the migration-ladder proof.
-export function runMigrations(data, fromVer) {
-  try { migrateCinderglassJob(data); } catch (err) { console.error('[save] cinderglass job invalid', err); return false; }
-  let v = fromVer | 0;
-  let guard = 0;
-  while (v < CURRENT_VERSION && guard++ < 64) {
-    const step = MIGRATIONS.find((m) => m.from === v);
-    if (!step) {
-      console.error('[save] migration chain gap at v' + v + ': refusing to load unmigrated data');
-      return false;
-    }
-    try { step.fn(data); } catch (err) { console.error('[save] migration ' + v + '→' + step.to, err); return false; }
-    v = step.to;
-  }
-  return v === CURRENT_VERSION;
-}
-
 function hasRestorablePlayer(data) {
   const player = data && data.entities && data.entities.player;
   return !!(player && typeof player === 'object');
@@ -5760,10 +5737,6 @@ function sanitizeNavPos(pos) {
   return { x: pos.x, z: pos.z };
 }
 
-function navString(value) {
-  return typeof value === 'string' && value ? value : null;
-}
-
 function navEntityId(value) {
   if (typeof value === 'string' && value) return value;
   if (Number.isFinite(value)) return String(value);
@@ -5810,41 +5783,6 @@ function navWithStableEntityIdentity(state, links) {
   return nav;
 }
 
-function navObjectiveSummary(nav) {
-  const waypoint = nav && nav.waypoint;
-  if (!waypoint || typeof waypoint !== 'object' || Array.isArray(waypoint)) return '';
-  const label = navString(waypoint.label);
-  const reason = navString(waypoint.reason);
-  const text = label || reason;
-  if (waypoint.kind === 'trade') return clipSaveSummary('Route: ' + (text || 'Trade destination'));
-  if (waypoint.kind === 'mission') return clipSaveSummary('Mission: ' + (text || 'Tracked contract'));
-  if (waypoint.kind === 'story') return clipSaveSummary('Story: ' + (text || 'Story objective'));
-  if (waypoint.onboarding) return clipSaveSummary('Tutorial: ' + (text || 'Tutorial objective'));
-  return clipSaveSummary('Objective: ' + (text || 'Waypoint'));
-}
-
-function missionObjectiveSummary(missions, trackedMissionId) {
-  const active = missions && Array.isArray(missions.active) ? missions.active.filter((m) => m && m.status === 'active') : [];
-  if (!active.length) return '';
-  const tracked = trackedMissionId ? active.find((m) => m.id === trackedMissionId) : null;
-  const mission = tracked || active[0];
-  const title = playerFacingContractTitle(mission);
-  return clipSaveSummary('Mission: ' + (title || 'Active contract'));
-}
-
-function storyObjectiveSummary(story) {
-  const beatIndex = Number.isFinite(story && story.beatIndex) ? story.beatIndex : 0;
-  const beat = STORY_BEATS[beatIndex];
-  if (!beat) return '';
-  const title = readableMissionType(beat.id || ('beat_' + beatIndex));
-  const objective = beat.objective || 'Follow the current story objective.';
-  return clipSaveSummary('Story: ' + title + ' - ' + objective);
-}
-
-function resumeObjectiveSummary(parts) {
-  return parts.navSummary || parts.missionSummary || parts.storySummary || '';
-}
-
 // Profile sidecars share the save namespace, but can never be game-load targets.
 export function isSaveSlotId(slot) {
   return isSaveSlotIdPure(slot, {
@@ -5863,100 +5801,6 @@ export function isSaveSlotId(slot) {
  */
 export function selectLatestOccupiedSlot(slots) {
   return selectLatestOccupiedSlotPure(slots, isSaveSlotId);
-}
-
-/**
- * The slot's game-mode word, resolved from the envelope the card already reads.
- * PRO-20: swarm and gauntlet runs never reach a campaign slot (autosave and every
- * write path refuse them while a survival run is live, and physics-venue flights
- * are lifetime-owned), so the only modes a stored envelope can hold are adventure
- * and racing — an adventure file with a live authored circuit race aboard. The word
- * is DERIVED on the read path; the envelope bytes are untouched.
- */
-export function resolveSlotModeWord(data) {
-  const missions = normalizeMissionSavePayload(data && data.missions);
-  const active = Array.isArray(missions.active) ? missions.active : [];
-  for (const mission of active) {
-    if (!mission || mission.status !== 'active' || mission.type !== 'race') continue;
-    const params = mission.params && typeof mission.params === 'object' ? mission.params : null;
-    // An authored circuit race (board, board race, time trial, cup heat) carries the
-    // circuit's contract id. Adventure speed contracts share type 'race' but name an
-    // adventureSpeedId with racingKind 'adventure' — those stay adventure content.
-    if (!params || typeof params.racingContractId !== 'string' || !params.racingContractId) continue;
-    if (typeof params.adventureSpeedId === 'string' && params.adventureSpeedId) continue;
-    if (params.racingKind === 'adventure') continue;
-    return 'racing';
-  }
-  return 'adventure';
-}
-
-/**
- * Menu card for one written envelope. Credits, ship, route, and story come from that envelope,
- * not from whatever the live run did while the bytes were encoding. `sectorNameOf` resolves the
- * frozen sector id against the authored table; it must not read the live current sector.
- * Untrusted disk scans keep the checksum gate in `slotMetaFromEnvelope` so this write path does
- * not stringify the whole save a second time.
- */
-export function slotCardFromEnvelopeData(slot, env, sectorNameOf = null) {
-  if (!env || typeof env !== 'object' || env.fmt !== FMT) return null;
-  const versionRead = readSaveVersion(env.version);
-  if (!versionRead.ok) return null;
-  const data = env.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-  const player = data.player && typeof data.player === 'object' && !Array.isArray(data.player) ? data.player : {};
-  const world = data.world && typeof data.world === 'object' && !Array.isArray(data.world) ? data.world : {};
-  const meta = data.meta && typeof data.meta === 'object' && !Array.isArray(data.meta) ? data.meta : {};
-  const sectorId = typeof world.currentSectorId === 'string' ? world.currentSectorId : '';
-  const named = typeof sectorNameOf === 'function' ? sectorNameOf(sectorId) : '';
-  const sector = sectorId && world.sectors && world.sectors[sectorId];
-  const activeIndex = Number.isInteger(player.activeShipIndex) ? player.activeShipIndex : 0;
-  const ownedShips = Array.isArray(player.ownedShips) ? player.ownedShips : [];
-  const activeShip = ownedShips[activeIndex] || ownedShips[0] || {};
-  const missions = normalizeMissionSavePayload(data.missions);
-  const story = data.story || missions.story;
-  const navSummary = navObjectiveSummary(data.nav);
-  const missionSummary = missionObjectiveSummary(missions, null);
-  const storySummary = storyObjectiveSummary(story);
-  const playtimeS = Number.isFinite(env.playtimeS) ? env.playtimeS : meta.playtimeS;
-  // The header summary wins when the writer stamped one; an older envelope derives
-  // the same card from its data, so no slot ever lists blank for want of the stamp.
-  const summary = normalizeSlotSummary(env.summary, buildSlotSummary({ data, playtimeS }));
-  return {
-    slot,
-    savedAt: env.savedAt || meta.lastSavedAt || meta.savedAt || '',
-    playtimeS: Number.isFinite(playtimeS) ? playtimeS : 0,
-    summary,
-    round: summary.round,
-    build: summary.build,
-    minutes: summary.minutes,
-    credits: Number.isFinite(player.credits) ? player.credits : undefined,
-    sectorName: named || sector?.name || SECTOR_NAME_BY_ID.get(sectorId) || sector?.id || sectorId || '',
-    shipName: activeShip.defId || '',
-    navObjectiveSummary: navSummary,
-    missionSummary,
-    storySummary,
-    objectiveSummary: resumeObjectiveSummary({ navSummary, missionSummary, storySummary }),
-    endingChoice: completedEndingChoiceFromSaveData(data) || undefined,
-    mode: resolveSlotModeWord(data),
-    version: env.version,
-    ...(typeof env.label === 'string' && env.label.trim() ? { label: env.label.trim().slice(0, 48) } : {}),
-    ...(boundSlotThumbnail(env.thumbnail)
-      ? { thumbnail: boundSlotThumbnail(env.thumbnail) }
-      : {}),
-  };
-}
-
-function readableMissionType(value) {
-  return String(value || 'contract')
-    .split(/[\s_]+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-function clipSaveSummary(value) {
-  const s = String(value || '').replace(/\s+/g, ' ').trim();
-  return s.length > 96 ? s.slice(0, 93).trimEnd() + '...' : s;
 }
 
 function sanitizeRestoredSettings(settings) {
@@ -6140,14 +5984,4 @@ function normalizeControlBindings(bindings) {
 
 function safeStringify(data) {
   return JSON.stringify(data);
-}
-
-function normalizeMissionSavePayload(d) {
-  if (!d || typeof d !== 'object') return {};
-  // Legacy saves stored { missions:{...}, story:{...} } before the save system delegated to the
-  // missions system's own serializer.
-  if (d.missions && !d.boards && !d.active) {
-    return Object.assign({}, d.missions, { story: d.story || d.missions.story });
-  }
-  return d;
 }

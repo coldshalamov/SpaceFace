@@ -84,3 +84,23 @@ export function migrateCinderglassJob(data) {
 export function migrateDrillSection(data) {
   if (!Object.hasOwn(data, 'drill')) data.drill = null;
 }
+
+// Run the ordered migration chain from `fromVer` up to CURRENT_VERSION, mutating `data` in place.
+// Returns false if the cinderglass migrate rejects the data, if a migration throws, or if the
+// chain has a gap at `fromVer` (caller aborts the load without touching live state or the slot:
+// a half-migrated save is never loaded as-is). Exported for the migration-ladder proof.
+export function runMigrations(data, fromVer) {
+  try { migrateCinderglassJob(data); } catch (err) { console.error('[save] cinderglass job invalid', err); return false; }
+  let v = fromVer | 0;
+  let guard = 0;
+  while (v < CURRENT_VERSION && guard++ < 64) {
+    const step = MIGRATIONS.find((m) => m.from === v);
+    if (!step) {
+      console.error('[save] migration chain gap at v' + v + ': refusing to load unmigrated data');
+      return false;
+    }
+    try { step.fn(data); } catch (err) { console.error('[save] migration ' + v + '→' + step.to, err); return false; }
+    v = step.to;
+  }
+  return v === CURRENT_VERSION;
+}
