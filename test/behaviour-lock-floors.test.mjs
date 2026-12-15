@@ -325,7 +325,7 @@ test('landed and unknown reloadExact jobs fail even when reload equals straight'
     const expired = judge('LIFE-W10', () => 'landed');
     assert.equal(expired.ok, false);
     assert.match(expired.line, /^FAIL .*LIFE-W10.*landed.*delete.*reloadExact/);
-    const unknown = judge('LIFE-NO-SUCH-JOB');
+    const unknown = judge('LIFE-NO-SUCH-JOB', () => 'unknown');
     assert.equal(unknown.ok, false);
     assert.match(unknown.line, /^FAIL .*unknown.*LIFE-NO-SUCH-JOB/);
   }
