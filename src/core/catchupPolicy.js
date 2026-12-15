@@ -14,7 +14,6 @@ import {
   CALENDAR_CLOCK_PERIOD_TICKS,
   SYSTEM_CLOCK,
   calendarCohortTickMod,
-  getSystemCapability,
   getSystemClock,
   SIM_MODE,
   systemCadencePhase,
@@ -426,11 +425,4 @@ export function getStepExecutionStats(partitions, state) {
 
 export function shouldRunSystemThisStep(systemName, state) {
   return !shouldSkipSystemThisStep(systemName, state);
-}
-
-/** Kept for callers that still branch on the old HUD/voice capability names. */
-export function isLegacyCatchupPresentationCapability(systemName) {
-  const cap = getSystemCapability(systemName);
-  const kind = cap && cap.capability;
-  return kind === 'hud' || kind === 'voice';
 }

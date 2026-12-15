@@ -41,11 +41,28 @@ export function createAuthoritativeStepper({
   }
   const hasDispatchMode = typeof bus?.setDispatchMode === 'function';
 
-  function recordTiming(perf, profile, now, name, startTime) {
-    const elapsed = now() - startTime;
-    perf?.recordSystem(name, elapsed);
-    if (profile) profiler.record(name, perf ? elapsed * 1e6 : elapsed);
-  }
+  // One scratch record per stepper. The top-level spans never overlap.
+  // A nameless begin times work without counting a system invocation.
+  const recorder = {
+    tier1: null,
+    perf: null,
+    profile: false,
+    now: null,
+    start: 0,
+    count(name) {
+      recorder.tier1?.countSystemInvocation(name);
+    },
+    begin(name) {
+      if (name) this.count(name);
+      if (this.now) this.start = this.now();
+    },
+    end(name) {
+      if (!this.now) return;
+      const elapsed = this.now() - this.start;
+      this.perf?.recordSystem(name, elapsed);
+      if (this.profile) profiler.record(name, this.perf ? elapsed * 1e6 : elapsed);
+    },
+  };
 
   function keepalive(dt = 0, wallDt = dt) {
     keepaliveRequest.dt = dt;
@@ -64,7 +81,7 @@ export function createAuthoritativeStepper({
     const perf = getPerf?.(state);
     const start = perf ? perfNow() : 0;
     const tier1 = worker ? null : (perf || state.perfRuntime)?.tier1;
-    const countSystems = !!tier1 && tier1.isEnabled();
+    const counter = tier1?.isEnabled() ? tier1 : null;
     const frozen = shouldSkipFullTickSystems(state);
 
     // Worker presentation already flows through its journal. Preserve its spawn
@@ -75,8 +92,9 @@ export function createAuthoritativeStepper({
     if (deferred) bus?.beginStep?.(state.playerId);
     try {
       if (frozen) {
-        if (headless && countSystems) {
-          keepaliveRequest.onInvoke = name => tier1.countSystemInvocation(name);
+        if (headless && counter) {
+          recorder.tier1 = counter;
+          keepaliveRequest.onInvoke = recorder.count;
         }
         try {
           keepalive(dt);
@@ -102,73 +120,58 @@ export function createAuthoritativeStepper({
       if (worker) advanceCollisionProxyResolveEpoch();
       const profile = profiler.active;
       const measure = perf?.shouldMeasureSystemsThisStep(state.tick) || profile;
-      const now = perf ? perfNow : nowNs;
+      let rec = null;
+      if (measure || counter) {
+        rec = recorder;
+        rec.tier1 = counter;
+        rec.perf = perf;
+        rec.profile = profile;
+        rec.now = measure ? (perf ? perfNow : nowNs) : null;
+      }
       if (profile) profiler.beginTick();
 
-      if (!measure && !countSystems) {
-        if (core?.preStep) core.preStep(dt, state);
-        if (input?.update) {
-          tickBoundary?.beforeInputSample?.();
-          input.update(dt, state);
-        }
-        publishBoundary(tickBoundary);
-        postInputPartitions.drainStep(dt, state);
-        const queue = stepQueue();
-        for (let i = 0; i < queue.length; i++) {
-          const { system, clock, idle } = queue[i];
-          const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
-          if (idle && system.hasWork(state) === false) continue;
-          system.update(turn?.dt ?? dt, state, turn?.work);
-        }
-        if (deferred) bus?.drainStepDeferred?.();
-        if (core?.lifetimeSweep) core.lifetimeSweep(dt, state);
-        if (worker) advanceCollisionProxyResolveEpoch();
-        return 'gameplay';
-      }
-
       if (core?.preStep) {
-        if (countSystems) tier1.countSystemInvocation('core.preStep');
-        const t = measure ? now() : 0;
+        rec?.begin('core.preStep');
         try { core.preStep(dt, state); }
-        finally { if (measure) recordTiming(perf, profile, now, 'core.preStep', t); }
+        finally { rec?.end('core.preStep'); }
       }
       if (input?.update) {
-        if (countSystems) tier1.countSystemInvocation(input.name || 'input');
-        const t = measure ? now() : 0;
+        rec?.begin(input.name || 'input');
         try {
           tickBoundary?.beforeInputSample?.();
           input.update(dt, state);
         }
-        finally { if (measure) recordTiming(perf, profile, now, input.name || 'input', t); }
+        finally { rec?.end(input.name || 'input'); }
       }
-      const boundaryStart = worker && profile ? now() : 0;
+      const boundaryRecorder = worker && profile ? rec : null;
+      boundaryRecorder?.begin();
       publishBoundary(tickBoundary);
-      if (worker && profile) recordTiming(perf, profile, now, 'core.publishInputCommand', boundaryStart);
+      boundaryRecorder?.end('core.publishInputCommand');
 
-      const drainStart = measure ? now() : 0;
+      rec?.begin();
       try { postInputPartitions.drainStep(dt, state); }
-      finally { if (measure) recordTiming(perf, profile, now, 'core.tickDrains', drainStart); }
+      finally { rec?.end('core.tickDrains'); }
 
       const queue = stepQueue();
       for (let i = 0; i < queue.length; i++) {
         const { system, clock, idle } = queue[i];
         const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
-        const t = measure ? now() : 0;
+        // Include the idle probe in the timing row, but count only updates.
+        rec?.begin();
         try {
           if (idle && system.hasWork(state) === false) continue;
-          if (countSystems) tier1.countSystemInvocation(system.name);
+          rec?.count(system.name);
           system.update(turn?.dt ?? dt, state, turn?.work);
         } finally {
-          if (measure) recordTiming(perf, profile, now, system.name, t);
+          rec?.end(system.name);
         }
       }
 
       if (deferred) bus?.drainStepDeferred?.();
       if (core?.lifetimeSweep) {
-        if (countSystems) tier1.countSystemInvocation('core.lifetimeSweep');
-        const t = measure ? now() : 0;
+        rec?.begin('core.lifetimeSweep');
         try { core.lifetimeSweep(dt, state); }
-        finally { if (measure) recordTiming(perf, profile, now, 'core.lifetimeSweep', t); }
+        finally { rec?.end('core.lifetimeSweep'); }
       }
       if (profile) profiler.endTick(state.tick);
       // RPCs and materialization between worker steps start with a fresh resolve cache.

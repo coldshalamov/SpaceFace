@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catchupPolicy.js';
-import { ALL_SIM_MODES, PRODUCTION_UPDATE_ORDER } from '../src/sim/schedule.js';
+import { createPerfCounters } from '../src/core/perfCounters.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { getSimStepProfiler } from '../src/core/simStepProfiler.js';
+import { ALL_SIM_MODES, PRODUCTION_UPDATE_ORDER, isWorkerLaneSystemId, systemRunsInMode } from '../src/sim/schedule.js';
 
 // The original production queues, one comma-separated list per tick. Init and update
 // order differ, and moving a calendar owner in the list can also change its phase.
@@ -24,3 +27,57 @@ for (const mode of ALL_SIM_MODES) {
     assert.equal(hash.digest('hex'), before[mode]);
   });
 }
+
+test('retail and profiled worker ticks publish input and drain before the same flight updates', t => {
+  const profiler = getSimStepProfiler();
+  t.after(() => {
+    profiler.setEnabled(false);
+    profiler.reset();
+  });
+  const names = PRODUCTION_UPDATE_ORDER.filter(isWorkerLaneSystemId);
+  // The first tick admits every phase, including calendar owners.
+  const updates = names.filter(name => name !== 'input' && systemRunsInMode(name, 'flight'));
+  for (const enabled of [false, true]) {
+    profiler.reset();
+    profiler.setEnabled(enabled);
+    const calls = [];
+    const systems = names.map(name => ({ name, update() { calls.push(name); } }));
+    systems.find(s => s.name === 'economy').drainTick = () => calls.push('drain');
+    const sim = createSimulation({ systems, stepMode: 'worker', runtimeConfig: { profileId: 'production' } });
+    t.after(() => sim.dispose());
+    sim.state.mode = 'flight';
+    sim.stepWithResult(SIM_DT, {
+      beforeInputSample() { calls.push('sample'); },
+      publishInputCommand(input, tick) {
+        assert.equal(input, sim.state.input);
+        assert.equal(tick, 1);
+        calls.push('publish');
+      },
+    });
+    assert.deepEqual(calls, ['sample', 'input', 'publish', 'drain', ...updates]);
+    assert.deepEqual(profiler.lastTick().systems.map(row => row.id), enabled ? [
+      'core.preStep', 'input', 'core.publishInputCommand', 'core.tickDrains', ...updates, 'core.lifetimeSweep',
+    ] : []);
+  }
+});
+
+test('headless invocation counts exclude idle probes and tick drains', t => {
+  const tier1 = createPerfCounters();
+  tier1.setEnabled(true);
+  const calls = [];
+  const systems = [{
+    name: 'vaelLiens',
+    drainTick() { calls.push('drain'); },
+    hasWork(state) { calls.push('probe'); return state.tick === 2; },
+    update() { calls.push('update'); },
+  }];
+  const sim = createSimulation({ systems, runtimeConfig: { profileId: 'production' } });
+  t.after(() => sim.dispose());
+  sim.state.mode = 'flight';
+  sim.state.perfRuntime = { tier1 };
+  sim.runTicks(2);
+  assert.deepEqual(calls, ['drain', 'probe', 'drain', 'probe', 'update']);
+  assert.deepEqual(tier1.snapshot().causes.systemInvocations, {
+    'core.preStep': 2, 'core.lifetimeSweep': 2, vaelLiens: 1,
+  });
+});
