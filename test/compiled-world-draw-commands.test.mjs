@@ -297,6 +297,64 @@ test('folded hulls share aligned ranges without uploading static state again and
   renderer.dispose();
 });
 
+test('folded paint writes its block once and keeps live UV controls, texture swaps and hooks', () => {
+  const { canvas, context } = createContext();
+  context.getUniformBlockIndex = (_, name) => name === 'SfFlightMaterial' ? 0 : 1;
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const map = new THREE.Texture(), geometry = new THREE.PlaneGeometry();
+  const material = new THREE.MeshStandardMaterial({ map });
+  scene.add(new THREE.Mesh(geometry, material));
+  const draw = () => renderer.render(scene, camera);
+  draw();
+  const { uniforms, sfMaterialBlock } = renderer.properties.get(material);
+  assert.ok(sfMaterialBlock);
+  const copies = [];
+  for (const key of ['diffuse', 'emissive', 'mapTransform']) {
+    const value = uniforms[key].value, copy = value.copy;
+    value.copy = function (source) { copies.push(key); return copy.call(this, source); };
+  }
+  material.color.setRGB(1, 0, 0);
+  material.opacity = .5;
+  material.emissive.setRGB(0, 1, 0);
+  material.emissiveIntensity = .25;
+  material.roughness = .75;
+  material.metalness = .5;
+  draw();
+  assert.deepEqual([...sfMaterialBlock.data.slice(52, 61)], [1, 0, 0, .5, 0, .25, 0, .75, .5]);
+  assert.deepEqual(copies, [], 'no classic paint or default transform copy');
+
+  const uv = uniforms.mapTransform.value;
+  map.offset.x = .25;
+  draw();
+  assert.equal(uv.elements[6], .25);
+  map.matrixAutoUpdate = false;
+  map.matrix.makeTranslation(.5, .75);
+  draw();
+  assert.ok(uv.equals(map.matrix));
+  const version = material.version;
+  const replacement = material.map = new THREE.Texture();
+  draw();
+  assert.equal(material.version, version);
+  assert.equal(uniforms.map.value, replacement);
+  assert.ok(uv.equals(new THREE.Matrix3()), 'a default map clears the previous manual transform');
+  replacement.updateMatrix = function () { this.matrix.makeTranslation(.125, .5); };
+  draw();
+  assert.equal(uv.elements[6], .125);
+
+  material.onBeforeRender = () => material.color.setRGB(0, 0, 1);
+  draw();
+  assert.ok(uniforms.diffuse.value.equals(material.color), 'custom hooks retain classic values');
+  assert.ok(copies.includes('emissive'));
+  material.dispose();
+  geometry.dispose();
+  map.dispose();
+  replacement.dispose();
+  renderer.dispose();
+});
+
 test('opening variants compile each shared stage once per context and still link each distinct pair', () => {
   const { canvas, context } = createContext();
   const compiled = [], deleted = [];

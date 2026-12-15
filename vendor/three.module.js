@@ -15966,9 +15966,20 @@ _m.set( -1, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 );
 
 function WebGLMaterials( renderer, properties ) {
 
-	function refreshTransformUniform( map, uniform ) {
+	const textureUpdateMatrix = Texture.prototype.updateMatrix;
+	const identityUV = new Matrix3();
+
+	function refreshTransformUniform( map, uniform, flight ) {
 
 		if ( map.matrixAutoUpdate === true ) {
+
+			// SpaceFace: most hull textures use the default UVs. Check the two
+			// live matrices as well as the controls: a replaced map or a return
+			// from manual UVs may still have a non-identity transform.
+			if ( flight && map.updateMatrix === textureUpdateMatrix &&
+				map.rotation === 0 && map.offset.x === 0 && map.offset.y === 0 &&
+				map.repeat.x === 1 && map.repeat.y === 1 &&
+				map.matrix.equals( identityUV ) && uniform.value.equals( identityUV ) ) return;
 
 			map.updateMatrix();
 
@@ -15995,7 +16006,7 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshMaterialUniforms( uniforms, material, pixelRatio, height, transmissionRenderTarget ) {
+	function refreshMaterialUniforms( uniforms, material, pixelRatio, height, transmissionRenderTarget, flight ) {
 
 		if ( material.isNodeMaterial ) {
 
@@ -16003,11 +16014,11 @@ function WebGLMaterials( renderer, properties ) {
 
 		} else if ( material.isMeshBasicMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, flight );
 
 		} else if ( material.isMeshLambertMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, flight );
 
 			if ( material.envMap ) {
 
@@ -16022,7 +16033,7 @@ function WebGLMaterials( renderer, properties ) {
 
 		} else if ( material.isMeshPhongMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, flight );
 			refreshUniformsPhong( uniforms, material );
 
 			if ( material.envMap ) {
@@ -16033,12 +16044,12 @@ function WebGLMaterials( renderer, properties ) {
 
 		} else if ( material.isMeshStandardMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
-			refreshUniformsStandard( uniforms, material );
+			refreshUniformsCommon( uniforms, material, flight );
+			refreshUniformsStandard( uniforms, material, flight );
 
 			if ( material.isMeshPhysicalMaterial ) {
 
-				refreshUniformsPhysical( uniforms, material, transmissionRenderTarget );
+				refreshUniformsPhysical( uniforms, material, transmissionRenderTarget, flight );
 
 			}
 
@@ -16076,7 +16087,7 @@ function WebGLMaterials( renderer, properties ) {
 
 		} else if ( material.isSpriteMaterial ) {
 
-			refreshUniformsSprites( uniforms, material );
+			refreshUniformsSprites( uniforms, material, flight );
 
 		} else if ( material.isShadowMaterial ) {
 
@@ -16091,19 +16102,15 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsCommon( uniforms, material ) {
+	function refreshUniformsCommon( uniforms, material, flight ) {
 
-		uniforms.opacity.value = material.opacity;
+		// SfFlightMaterial already took these values directly from the material.
+		if ( ! flight ) {
 
-		if ( material.color ) {
+			uniforms.opacity.value = material.opacity;
 
-			uniforms.diffuse.value.copy( material.color );
-
-		}
-
-		if ( material.emissive ) {
-
-			uniforms.emissive.value.copy( material.emissive ).multiplyScalar( material.emissiveIntensity );
+			if ( material.color ) uniforms.diffuse.value.copy( material.color );
+			if ( material.emissive ) uniforms.emissive.value.copy( material.emissive ).multiplyScalar( material.emissiveIntensity );
 
 		}
 
@@ -16111,7 +16118,7 @@ function WebGLMaterials( renderer, properties ) {
 
 			uniforms.map.value = material.map;
 
-			refreshTransformUniform( material.map, uniforms.mapTransform );
+			refreshTransformUniform( material.map, uniforms.mapTransform, flight );
 
 		}
 
@@ -16143,7 +16150,7 @@ function WebGLMaterials( renderer, properties ) {
 
 			uniforms.normalMap.value = material.normalMap;
 
-			refreshTransformUniform( material.normalMap, uniforms.normalMapTransform );
+			refreshTransformUniform( material.normalMap, uniforms.normalMapTransform, flight );
 
 			uniforms.normalScale.value.copy( material.normalScale );
 
@@ -16170,7 +16177,7 @@ function WebGLMaterials( renderer, properties ) {
 
 			uniforms.emissiveMap.value = material.emissiveMap;
 
-			refreshTransformUniform( material.emissiveMap, uniforms.emissiveMapTransform );
+			refreshTransformUniform( material.emissiveMap, uniforms.emissiveMapTransform, flight );
 
 		}
 
@@ -16210,7 +16217,7 @@ function WebGLMaterials( renderer, properties ) {
 			uniforms.reflectivity.value = material.reflectivity;
 			// A shared physical shader also serves Standard, which has no
 			// material.ior. Preserve Three's default dielectric reflectance.
-			uniforms.ior.value = material.ior ?? 1.5;
+			if ( ! flight ) uniforms.ior.value = material.ior ?? 1.5;
 			uniforms.refractionRatio.value = material.refractionRatio;
 
 		}
@@ -16229,7 +16236,7 @@ function WebGLMaterials( renderer, properties ) {
 			uniforms.aoMap.value = material.aoMap;
 			uniforms.aoMapIntensity.value = material.aoMapIntensity;
 
-			refreshTransformUniform( material.aoMap, uniforms.aoMapTransform );
+			refreshTransformUniform( material.aoMap, uniforms.aoMapTransform, flight );
 
 		}
 
@@ -16289,17 +16296,21 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsSprites( uniforms, material ) {
+	function refreshUniformsSprites( uniforms, material, flight ) {
 
-		uniforms.diffuse.value.copy( material.color );
-		uniforms.opacity.value = material.opacity;
+		if ( ! flight ) {
+
+			uniforms.diffuse.value.copy( material.color );
+			uniforms.opacity.value = material.opacity;
+
+		}
 		uniforms.rotation.value = material.rotation;
 
 		if ( material.map ) {
 
 			uniforms.map.value = material.map;
 
-			refreshTransformUniform( material.map, uniforms.mapTransform );
+			refreshTransformUniform( material.map, uniforms.mapTransform, flight );
 
 		}
 
@@ -16336,25 +16347,28 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsStandard( uniforms, material ) {
+	function refreshUniformsStandard( uniforms, material, flight ) {
 
-		uniforms.metalness.value = material.metalness;
+		if ( ! flight ) {
+
+			uniforms.metalness.value = material.metalness;
+			uniforms.roughness.value = material.roughness;
+
+		}
 
 		if ( material.metalnessMap ) {
 
 			uniforms.metalnessMap.value = material.metalnessMap;
 
-			refreshTransformUniform( material.metalnessMap, uniforms.metalnessMapTransform );
+			refreshTransformUniform( material.metalnessMap, uniforms.metalnessMapTransform, flight );
 
 		}
-
-		uniforms.roughness.value = material.roughness;
 
 		if ( material.roughnessMap ) {
 
 			uniforms.roughnessMap.value = material.roughnessMap;
 
-			refreshTransformUniform( material.roughnessMap, uniforms.roughnessMapTransform );
+			refreshTransformUniform( material.roughnessMap, uniforms.roughnessMapTransform, flight );
 
 		}
 
@@ -16368,9 +16382,9 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsPhysical( uniforms, material, transmissionRenderTarget ) {
+	function refreshUniformsPhysical( uniforms, material, transmissionRenderTarget, flight ) {
 
-		uniforms.ior.value = material.ior; // also part of uniforms common
+		if ( ! flight ) uniforms.ior.value = material.ior; // also part of uniforms common
 
 		if ( material.sheen > 0 ) {
 
@@ -16398,8 +16412,12 @@ function WebGLMaterials( renderer, properties ) {
 
 		if ( material.clearcoat > 0 ) {
 
-			uniforms.clearcoat.value = material.clearcoat;
-			uniforms.clearcoatRoughness.value = material.clearcoatRoughness;
+			if ( ! flight ) {
+
+				uniforms.clearcoat.value = material.clearcoat;
+				uniforms.clearcoatRoughness.value = material.clearcoatRoughness;
+
+			}
 
 			if ( material.clearcoatMap ) {
 
@@ -20965,7 +20983,13 @@ class WebGLRenderer {
 
 				}
 
-				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ] );
+				// A custom hook can alias the stock uniform objects into its own
+				// values, even if the linked surface uses the same block layout.
+				const flight = program.sfMaterialIndex !== undefined &&
+					object.onBeforeRender === rigidNormalBeforeRender && object.onAfterRender === rigidNormalAfterRender &&
+					material.onBeforeCompile === rigidNormalBeforeCompile && material.onBeforeRender === rigidNormalMaterialBeforeRender &&
+					material.customProgramCacheKey === rigidNormalProgramCacheKey;
+				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ], flight );
 
 				// light probe volume
 
