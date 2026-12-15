@@ -9,7 +9,9 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
-import { handleSaveWorkerRequest } from '../src/save/saveWorker.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+let disk;
+test.beforeEach(async t => { disk = await campaignStore(t); });
 
 const SOURCE = fs.readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
 
@@ -77,27 +79,14 @@ function harness({ realPlayer = true } = {}) {
     },
   };
   const tasks = [];
-  const workerTasks = [];
   const delays = [];
-  save.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
+  save.init({ state, bus, helpers: { saveFileStore: disk.store }, registry: { get() { return null; } } });
   if (!realPlayer) save._hasPlayerEntity = () => false;
   save._scheduleAutosaveWork = (callback, retry = false, delayMs = undefined) => {
     delays.push(delayMs);
     tasks.push(callback);
     return tasks.length;
   };
-  save._saveClient = { openRequest: () => ({
-    onmessage: null,
-    onerror: null,
-    postMessage(message) {
-      const cloned = structuredClone(message);
-      workerTasks.push(() => {
-        const response = handleSaveWorkerRequest(cloned);
-        if (response) this.onmessage?.({ data: response });
-      });
-    },
-    close() {},
-  }) };
   save._autosavePending = null;
   save._autosaveInFlight = false;
   save._autosaveGeneration = 0;
@@ -109,22 +98,17 @@ function harness({ realPlayer = true } = {}) {
   save._playerDead = false;
 
   const h = {
-    state, bus, events, storage, tasks, workerTasks, delays, player,
+    state, bus, events, storage, tasks, delays, player,
     started: () => events.filter((e) => e.name === 'save:started').length,
     completed: () => events.filter((e) => e.name === 'save:completed').length,
     // Run exactly one queued hop (a calm retry, a capture slice or a worker reply).
     hop() {
       if (tasks.length) { tasks.shift()(); return true; }
-      if (workerTasks.length) { workerTasks.shift()(); return true; }
       return false;
     },
     async drain(limit = 800) {
       let turns = 0;
-      for (let idle = 0; turns < limit && idle < 3;) {
-        if (h.hop()) { turns++; idle = 0; continue; }
-        idle++;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      while (tasks.length && turns++ < limit) await tasks.shift()();
       assert.ok(turns < limit, 'autosave task graph must settle');
     },
     restore() {
@@ -187,12 +171,12 @@ test('a hostile blocks a forced undock write; it lands after the hostile leaves,
     assert.equal(save._autosavePending, job, `retry ${i + 1} keeps the SAME job object (identity, not a new job)`);
   }
   assert.equal(h.started(), 0, 'a forced undock must not start a write while a hostile is within 1,000 WU');
-  assert.equal(h.storage.getItem('sf.save.auto'), null);
+  assert.deepEqual(await save.listSlots(), {});
   h.state.entities.delete(50);
   await h.drain();
   assert.equal(h.started(), 1, 'the first calm second writes the waiting job');
   assert.equal(h.completed(), 1);
-  assert.ok(h.storage.getItem('sf.save.auto'), 'the autosave slot is written');
+  assert.ok(await save.exportSlotAsync('auto'), 'the autosave slot is written');
 }));
 
 test('no hard cap: a hostile held for 120 sim seconds never lets the save through', async () => withHarness(async (h) => {
@@ -285,19 +269,19 @@ test('payment: 4,999 cr does not save, 5,000 cr does (trade total, ship price, m
   assert.equal(triggerCount(h, 'module:purchased', { price: 5000 }), 1);
 }));
 
-test('ring of 3: three autosaves leave the primary, the recovery copy and the older generation', async () => withHarness(async (h) => {
+test('ring of 3: three autosaves occupy three independently readable files', async () => withHarness(async (h) => {
   const written = [];
   for (let run = 0; run < 3; run++) {
     h.state.meta.playtimeS += 10; // make each generation's bytes distinct
     save._lastAutosaveAt = -Infinity;
     assert.equal(save.requestAutosave(`ring_${run}`, { force: true }), true);
     await h.drain();
-    written.push(h.storage.getItem('sf.save.auto'));
+    written.push(await save.exportSlotAsync(h.events.findLast(e => e.name === 'save:completed').payload.fileSlot));
   }
   assert.equal(h.completed(), 3);
-  assert.equal(h.storage.getItem('sf.save.auto'), written[2]);
-  assert.equal(h.storage.getItem('sf.recovery.auto'), written[1]);
-  assert.equal(h.storage.getItem('sf.recovery.index'), written[0]);
+  assert.equal(await save.exportSlotAsync('auto'), written[0]);
+  assert.equal(await save.exportSlotAsync('auto-2'), written[1]);
+  assert.equal(await save.exportSlotAsync('auto-3'), written[2]);
 }));
 
 test('dead or restoring still refuses an autosave', async () => withHarness(async (h) => {
