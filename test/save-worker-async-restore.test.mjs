@@ -1,23 +1,5 @@
-/**
- * Budgeted async restore (fh2-engine-boot-save-input-36-save-restore-async-budget):
- *
- * The worker restore lane now runs the chunked async twin instead of one
- * synchronous task: the same validated prepare and restore order, but a task
- * boundary per RESTORE_YIELD_SLICE_MS slice. These tests drive the real
- * producer seams existing save suites use (bootRealPath + the save system's
- * own load routes) and pin three things:
- *
- *  - async and sync restore land byte-identical player-visible state;
- *  - a large fixture restores in slices (frame yields between slices, each
- *    slice bounded by the driver's slice budget) instead of one long task;
- *  - a previous-version envelope (v28, one migration behind current) loads
- *    through the same async lane and migrates to the same state.
- *
- * Premise note: job 36a's named validateEnvelope/adoptValidated split never
- * landed; the landed staged seam is _prepareEnvelopeString(Yielded) +
- * _restorePreparedEnvelope(Async). This job budgets that landed path; it does
- * not invent a second staged system.
- */
+// Restore the same six hundred persistent rocks through a direct envelope,
+// the asynchronous campaign reader, and a migrated previous generation.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
@@ -26,21 +8,7 @@ import { addCargo } from '../src/systems/cargo.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { fnv1a } from '../src/save/checksum.js';
 
-function storage() {
-  const previous = globalThis.localStorage;
-  const rows = new Map();
-  globalThis.localStorage = {
-    getItem: key => rows.get(key) ?? null,
-    setItem: (key, value) => rows.set(key, String(value)),
-    removeItem: key => rows.delete(key),
-    key: index => [...rows.keys()][index] ?? null,
-    get length() { return rows.size; },
-  };
-  return { rows, restore() {
-    if (previous === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previous;
-  } };
-}
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function snapshotOf(state) {
   const player = state.entities.get(state.playerId);
@@ -71,8 +39,9 @@ async function bootWithFixture(store) {
   state.player.credits = 4242;
   assert.equal(addCargo(state, 'cmdty_ore_iron', 37), 37);
   const owner = run.runtime.getSystem('save');
-  assert.equal(owner.save('quick'), true, 'fixture save writes');
-  const raw = store.rows.get('sf.save.quick');
+  owner.helpers.saveFileStore = store.store;
+  assert.ok(await owner.saveAsync('quick'), 'fixture save writes');
+  const raw = await owner.exportSlotAsync('quick');
   assert.equal(typeof raw, 'string', 'fixture bytes landed in the store');
   const env = JSON.parse(raw);
   assert.ok(env.data.entities.persistent.length >= 600,
@@ -80,8 +49,8 @@ async function bootWithFixture(store) {
   return { run, owner, raw, env };
 }
 
-test('async restore lands the identical state as the synchronous restore', async () => {
-  const store = storage();
+test('async restore lands the identical state as the synchronous restore', async t => {
+  const store = await campaignStore(t);
   let run;
   try {
     const fixture = await bootWithFixture(store);
@@ -94,31 +63,30 @@ test('async restore lands the identical state as the synchronous restore', async
     // Synchronous lane first.
     state.player.credits = 1;
     run.step(5);
-    assert.equal(owner.load('quick'), true, 'sync load accepts');
+    assert.equal(owner.loadEnvelope(JSON.parse(fixture.raw), 'quick'), true, 'sync load accepts');
     const syncSnapshot = snapshotOf(state);
     assert.deepEqual(syncSnapshot, savedSnapshot, 'sync restore reproduced the saved state');
 
     // Async lane second, from a differently-mutated live world.
     state.player.credits = 7;
     run.step(5);
-    assert.equal(await owner.load('quick', { preferAsync: true }), true, 'async load accepts');
+    assert.equal(await owner.load('quick'), true, 'async load accepts');
     const asyncSnapshot = snapshotOf(state);
     assert.deepEqual(asyncSnapshot, syncSnapshot,
       'budgeted async restore lands the same final state as the sync restore (no semantic drift)');
     assert.equal(state.player.credits, 4242);
     // Cargo rides the restored state, proven through a fresh save's bytes
     // (the live cargo root's shape is the cargo system's own, not save's).
-    assert.equal(owner.save('quick'), true, 're-save after async restore writes');
-    const resaved = JSON.parse(store.rows.get('sf.save.quick'));
+    assert.ok(await owner.saveAsync('quick'), 're-save after async restore writes');
+    const resaved = JSON.parse(await owner.exportSlotAsync('quick'));
     assert.equal(resaved.data.cargo.items.cmdty_ore_iron, 37);
   } finally {
     run?.dispose();
-    store.restore();
   }
 });
 
-test('a large fixture restores in bounded slices, never one long task', async () => {
-  const store = storage();
+test('a large fixture restores in bounded slices, never one long task', async t => {
+  const store = await campaignStore(t);
   let run;
   try {
     const fixture = await bootWithFixture(store);
@@ -135,7 +103,7 @@ test('a large fixture restores in bounded slices, never one long task', async ()
     };
     let restored;
     try {
-      restored = await owner.load('quick', { preferAsync: true });
+      restored = await owner.load('quick');
     } finally {
       owner._restoreFrameYield = originalYield;
     }
@@ -161,12 +129,11 @@ test('a large fixture restores in bounded slices, never one long task', async ()
       `no slice ran unbounded (longest inter-yield gap ${maxSliceMs} ms over ${yieldStamps.length} yields)`);
   } finally {
     run?.dispose();
-    store.restore();
   }
 });
 
-test('a previous-version envelope loads through the async lane and migrates', async () => {
-  const store = storage();
+test('a previous-version envelope loads through the async lane and migrates', async t => {
+  const store = await campaignStore(t);
   let run;
   try {
     const fixture = await bootWithFixture(store);
@@ -176,20 +143,19 @@ test('a previous-version envelope loads through the async lane and migrates', as
 
     // Previous shape: the same valid data one version behind current. The
     // checksum covers data only, so the downgraded envelope stays honest;
-    // the async lane's migration chain (28 -> 29) runs inside prepare.
+    // the async lane's migration chain runs inside prepare.
     assert.ok(CURRENT_VERSION >= 29, 'fixture premise: a v28 predecessor exists');
     const previous = { ...env, version: CURRENT_VERSION - 1 };
     previous.checksum = fnv1a(JSON.stringify(previous.data));
-    store.rows.set('sf.save.quick', JSON.stringify(previous));
+    await store.seed('previous', 'quick', previous);
 
     state.player.credits = 5;
     run.step(3);
-    assert.equal(await owner.load('quick', { preferAsync: true }), true,
+    assert.equal(await owner.load('previous:quick'), true,
       'previous-version envelope restores through the budgeted async lane');
     assert.equal(state.player.credits, 4242, 'migrated restore lands the saved state');
     assert.ok(state.entityList.length >= 600, 'migrated restore carries the fixture entities');
   } finally {
     run?.dispose();
-    store.restore();
   }
 });
