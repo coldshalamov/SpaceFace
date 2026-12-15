@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { STORY_BRANCH_INTRO_TAG } from '../src/data/missions.js';
-import { missions as missionsProto } from '../src/systems/missions.js';
+import { addCargo } from '../src/systems/cargo.js';
+import { missions as missionsProto, CONTRACT_47A_SAMPLE_ID } from '../src/systems/missions.js';
 import { story as storyProto } from '../src/systems/story.js';
 import {
   BRANCH_CHAIN,
@@ -86,6 +87,12 @@ function toB1(h) {
   if (b0) {
     b0.params = b0.params || {};
     b0.params.sampleRecovered = true;
+    b0.params.sampleRecoveredAt = h.state.simTime;
+    assert.equal(addCargo(h.state, CONTRACT_47A_SAMPLE_ID, 1), 1);
+    h.state.story.persistentCargo ??= [];
+    if (!h.state.story.persistentCargo.includes(CONTRACT_47A_SAMPLE_ID)) {
+      h.state.story.persistentCargo.push(CONTRACT_47A_SAMPLE_ID);
+    }
     b0.objectiveProgress = 1;
   }
   h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1 });
@@ -201,7 +208,7 @@ test('B2 cinder-board contract survives Continue', () => {
   completeMission(h, acceptStoryOffer(h, 'station_tethys', 'campaign47a:b1:infested'));
   acceptStoryOffer(h, 'station_tethys', 'campaign47a:b2:cinder');
   const before = contractSnapshot(h.state);
-  assert.equal(before.type, 'salvage_retrieval');
+  assert.equal(before.type, 'patrol_clear');
   assert.equal(before.storyTag, 'campaign47a:b2:cinder');
   const next = roundTrip(h);
   assert.deepEqual(contractSnapshot(next.state), { ...before, targetEntityIds: [] });
