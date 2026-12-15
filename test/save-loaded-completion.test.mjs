@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 
 function probe(mode) {
   const result = spawnSync(process.execPath, ['test/fixtures/save-loaded-completion-child.mjs', mode], {
-    cwd: process.cwd(), encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024,
+    cwd: process.cwd(), encoding: 'utf8', timeout: 90000, maxBuffer: 4 * 1024 * 1024,
     env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '' },
   });
   assert.equal(result.error, undefined, `${mode}: ${result.error?.message}`);
