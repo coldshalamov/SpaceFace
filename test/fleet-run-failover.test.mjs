@@ -24,9 +24,9 @@ test('PARTIAL receipt with a landed commit ends the job: no failover, no resume,
   assert.equal(failover.route, undefined);
   assert.equal(decideEmberFailover({ hits: 99, threshold: EMBER_END_FAILOVER_HITS, nextRoute: 'ember11b', receiptText: partialWithHash }).action, 'stop');
 
-  // Retry/resume guard refuses another attempt.
-  assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: partialWithHash }), false);
-  assert.equal(shouldResumeOnLimit({ exitCode: 75, limited: true, receiptText: partialWithHash, receiptDone: false }), false);
+  // Retry/resume guard refuses another attempt when the next one starts from a fresh prompt.
+  assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: partialWithHash, sameSession: false }), false);
+  assert.equal(shouldResumeOnLimit({ exitCode: 75, limited: true, receiptText: partialWithHash, receiptDone: false, sameSession: false }), false);
 
   // finish() central guard strips extra.failover, so EXIT.json has no failover and no child spawns.
   const extra = { failover: 'ember11b', attempts: 1 };
@@ -85,7 +85,7 @@ test('every protocol Result with a 7-40 hex Commit hash blocks failover; DONE st
     const text = `# Receipt CX-test\nResult: ${result}\nCommit: ${HASH}\n`;
     assert.equal(receiptBlocksFailover(text), true, result);
     assert.equal(decideEmberFailover({ hits: 3, nextRoute: 'ember11b', receiptText: text }).action, 'stop', result);
-    assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: text }), false, result);
+    assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: text, sameSession: false }), false, result);
   }
   assert.equal(receiptCommitHash('# Receipt\nResult: DONE\nCommit: abc123\n'), null, '6 hex chars is not a commit hash');
   assert.equal(receiptCommitHash('# Receipt\nResult: DONE\nCommit: abc1234\n'), 'abc1234');
@@ -94,6 +94,17 @@ test('every protocol Result with a 7-40 hex Commit hash blocks failover; DONE st
   assert.equal(decideEmberFailover({ hits: 3, nextRoute: 'ember11b', receiptText: doneNoCommit }).action, 'stop');
   assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: doneNoCommit }), false);
   assert.equal(decideEmberFailover({ hits: 3, nextRoute: 'ember11b', receiptDone: true }).action, 'stop');
+});
+
+test('same-session resume after a limit resumes a landed PARTIAL receipt; DONE still stops', () => {
+  const partialWithHash = `# Receipt CX-test\nResult: PARTIAL\nCommit: ${HASH}\n## Notes\nstopped at half\n`;
+  assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: partialWithHash, sameSession: true }), true);
+  assert.equal(shouldResumeOnLimit({ exitCode: 75, limited: true, receiptText: partialWithHash, receiptDone: false, sameSession: true }), true);
+  const doneWithHash = `# Receipt CX-test\nResult: DONE\nCommit: ${HASH}\n`;
+  assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: doneWithHash, sameSession: true }), false);
+  assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: true, receiptText: partialWithHash, receiptDone: true, sameSession: true }), false);
+  assert.equal(shouldResumeOnLimit({ exitCode: 0, limited: true, receiptText: partialWithHash, sameSession: true }), false);
+  assert.equal(shouldResumeOnLimit({ exitCode: 1, limited: false, receiptText: partialWithHash, sameSession: true }), false);
 });
 
 test('Ember scanner ignores a diff of run.mjs, grep-numbered output and indented tool text (0 hits)', () => {
@@ -198,19 +209,46 @@ test('muse CLI failure lines and structured error events count; non-error JSON d
   assert.equal(jsonTool.hits, 0);
 });
 
-test('end-of-run close branch fails over on a single CLI error line (threshold >=1)', () => {
+test('end-of-run close branch fails over only on a trailing CLI error line (threshold >=1)', () => {
   const scanner = createEmberRateLimitScanner();
   scanner.push('Error: rate_limit_error: Rate limit exceeded. Please try again later.\n');
   assert.equal(scanner.hits, 1);
+  assert.equal(scanner.trailingHits, 1);
   assert.equal(scanner.end(), 1);
 
-  const endDecision = decideEmberFailover({ hits: scanner.hits, threshold: EMBER_END_FAILOVER_HITS, nextRoute: 'ember11b', receiptText: '' });
+  const endDecision = decideEmberFailover({ hits: scanner.trailingHits, threshold: EMBER_END_FAILOVER_HITS, nextRoute: 'ember11b', receiptText: '' });
   assert.equal(endDecision.action, 'failover');
   assert.equal(endDecision.route, 'ember11b');
 
   // The same single hit is below the mid-run threshold of 3.
   assert.equal(EMBER_END_FAILOVER_HITS, 1);
   assert.equal(decideEmberFailover({ hits: scanner.hits, threshold: EMBER_FAILOVER_HITS, nextRoute: 'ember11b', receiptText: '' }).action, 'none');
+});
+
+test('an early recovered overload line does not fail over at close; whole-attempt hits still drive mid-run failover', () => {
+  const recovered = createEmberRateLimitScanner();
+  recovered.push('! retrying (attempt 2): server_error: The inference service is overloaded. Please try again later.\n');
+  recovered.push('I fixed the parser and committed part one.\n');
+  recovered.push('\n');
+  assert.equal(recovered.hits, 1);
+  assert.equal(recovered.trailingHits, 0);
+  assert.equal(decideEmberFailover({ hits: recovered.trailingHits, threshold: EMBER_END_FAILOVER_HITS, nextRoute: 'ember11b', receiptText: '' }).action, 'none');
+
+  // An empty line after a limit line does not reset the trailing counter.
+  const blank = createEmberRateLimitScanner();
+  blank.push('Error: rate_limit_error: Rate limit exceeded. Please try again later.\n\n');
+  assert.equal(blank.hits, 1);
+  assert.equal(blank.trailingHits, 1);
+
+  // Three limit lines spread across the attempt fail over mid-run even after recovery.
+  const midRun = createEmberRateLimitScanner();
+  midRun.push('! retrying (attempt 2): overloaded\nrecovered output\n');
+  midRun.push('! retrying (attempt 3): overloaded\nrecovered output\n');
+  midRun.push('! retrying (attempt 4): overloaded\nstill working\n');
+  assert.equal(midRun.hits, 3);
+  assert.equal(midRun.trailingHits, 0);
+  assert.equal(decideEmberFailover({ hits: midRun.trailingHits, threshold: EMBER_END_FAILOVER_HITS, nextRoute: 'ember11b', receiptText: '' }).action, 'none');
+  assert.equal(decideEmberFailover({ hits: midRun.hits, threshold: EMBER_FAILOVER_HITS, nextRoute: 'ember11b', receiptText: '' }).action, 'failover');
 });
 
 test('ANSI colour codes around ! retrying still count, including CRLF split across chunks', () => {

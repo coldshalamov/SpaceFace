@@ -537,8 +537,9 @@ function launch(resume) {
     if (isZcodeBackend(backend)) {
       // The process has exited, so no turn is running: now (and only now) decide whether to continue.
       if (!zSession) zSession = zcodeFindSession();
-      // A landed commit (even on a PARTIAL receipt) finishes the job; never wait or resume.
-      const receiptDone = receiptFinished() || receiptHasLandedCommit();
+      // A landed commit (even on a PARTIAL receipt) finishes the job when the next attempt would
+      // start from a fresh prompt (no session to resume); with a session, resume it with -r.
+      const receiptDone = receiptFinished() || (!zSession && receiptHasLandedCommit());
       // Reset cards restore coding-plan allowances only; a Start Plan seat (zcode54)
       // waits for its own refill instead of burning a card that cannot help it.
       const cards = backend === 'zcode' && isQuotaExhaustedText(tail) ? zcodeBankedCards() : 0;
@@ -564,7 +565,7 @@ function launch(resume) {
     }
     {
       const decision = decideEmberFailover({
-        hits: limitScanner.hits,
+        hits: limitScanner.trailingHits,
         threshold: EMBER_END_FAILOVER_HITS,
         nextRoute: nextEmberRoute(),
         receiptText: receiptTextNow(),
@@ -586,7 +587,10 @@ function launch(resume) {
     // 13:06 cut off nine deepseek runs at once). The session is on disk; resume it instead of ending the run.
     const limited = /rate limit|retryable"?\s*:\s*true|429|overloaded|try again|ECONNRESET|socket connection was closed|ECONNREFUSED/i.test(tail);
     const receiptDone = receiptFinished();
-    if (shouldResumeOnLimit({ exitCode: code, limited, receiptText: receiptTextNow(), receiptDone }) && attempt < MAX_ATTEMPTS && Date.now() + 120_000 < deadline) {
+    // Same-session backends resume in place (devin/sonnet -c, OpenCode-model seats -s). Fusion
+    // starts a fresh prompt, so a landed PARTIAL commit still ends it.
+    const sameSession = (devin && !fusion) || backend in OPENCODE_MODELS;
+    if (shouldResumeOnLimit({ exitCode: code, limited, receiptText: receiptTextNow(), receiptDone, sameSession }) && attempt < MAX_ATTEMPTS && Date.now() + 120_000 < deadline) {
       const waitS = Math.min(300, 45 * attempt);
       log.write(`
 [fleet] rate limited; resuming in ${waitS}s

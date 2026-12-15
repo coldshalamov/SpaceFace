@@ -47,12 +47,22 @@ export function isEmberRateLimitLine(rawLine, { stderr = false } = {}) {
 }
 
 /** Stateful chunk-to-line scanner for stdout/stderr: buffers partial lines per stream,
- *  strips ANSI and CRLF, and counts qualifying CLI rate-limit lines one hit each. */
+ *  strips ANSI and CRLF, and counts qualifying CLI rate-limit lines one hit each.
+ *  `hits` counts the whole attempt (mid-run threshold); `trailingHits` counts only the
+ *  qualifying lines at the end of the stream, reset to 0 by any non-empty line that does not
+ *  qualify, so the end-of-run decision only fires on a limit that ended the attempt. */
 export function createEmberRateLimitScanner() {
   let hits = 0;
+  let trailingHits = 0;
   const pending = { stdout: '', stderr: '' };
   const scanLine = (raw, stderr) => {
-    if (isEmberRateLimitLine(raw, { stderr })) hits += 1;
+    if (isEmberRateLimitLine(raw, { stderr })) {
+      hits += 1;
+      trailingHits += 1;
+      return;
+    }
+    const line = stripAnsi(String(raw ?? '').replace(/\r+$/g, '')).replace(/\r/g, '');
+    if (line.trim()) trailingHits = 0;
   };
   const push = (chunk, { stderr = false } = {}) => {
     const key = stderr ? 'stderr' : 'stdout';
@@ -74,8 +84,9 @@ export function createEmberRateLimitScanner() {
   return {
     push,
     end,
-    reset() { hits = 0; pending.stdout = ''; pending.stderr = ''; },
+    reset() { hits = 0; trailingHits = 0; pending.stdout = ''; pending.stderr = ''; },
     get hits() { return hits; },
+    get trailingHits() { return trailingHits; },
   };
 }
 
@@ -92,10 +103,13 @@ export function decideEmberFailover({ hits = 0, threshold = EMBER_FAILOVER_HITS,
 }
 
 /** Resume/retry guard for a rate-limited non-zero exit: false when a receipt records a finished
- *  job or a landed commit (even PARTIAL), so no second attempt starts. */
-export function shouldResumeOnLimit({ exitCode = 0, limited = false, receiptText = '', receiptDone = false } = {}) {
+ *  job, or when the backend relaunches from a fresh prompt and the receipt records a landed
+ *  commit (even PARTIAL), so no second attempt starts. Backends that resume their own session
+ *  (-r/-c/-s) pass `sameSession: true` so a PARTIAL receipt with a landed commit keeps resuming. */
+export function shouldResumeOnLimit({ exitCode = 0, limited = false, receiptText = '', receiptDone = false, sameSession = false } = {}) {
   if (exitCode === 0 || !limited) return false;
-  if (receiptDone || receiptIsDone(receiptText) || receiptBlocksFailover(receiptText)) return false;
+  if (receiptDone || receiptIsDone(receiptText)) return false;
+  if (!sameSession && receiptBlocksFailover(receiptText)) return false;
   return true;
 }
 

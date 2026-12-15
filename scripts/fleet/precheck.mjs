@@ -239,6 +239,10 @@ export function runPrecheck({ root = ROOT, commit: ref, waitMin = DEFAULT_WAIT_M
   // Every gate run keeps its logs in its own run directory; read only the directory of
   // the gate process this precheck spawned, never another run's log.
   const runMatch = /^GATE RUN ([a-f0-9]{7,64}-\d+)\r?$/m.exec(gateOutput);
+  // The gate resolves HEAD after the lock wait, so report what it actually checked: the
+  // full sha from its export line, or the 12-character prefix in its run id.
+  const exportMatch = /^PASS export [\d.]+s ([a-f0-9]{7,64})\r?$/m.exec(gateOutput);
+  const checked = exportMatch?.[1] || (runMatch ? runMatch[1].replace(/-\d+$/, '') : commit);
   const runId = runMatch?.[1] || (Number.isSafeInteger(result.pid) ? `${commit.slice(0, 12)}-${result.pid}` : null);
   const logPath = runId ? join(root, '.devshots', 'fleet', 'gate-runs', runId, 'products.log') : null;
   let productsLog = '';
@@ -251,8 +255,17 @@ export function runPrecheck({ root = ROOT, commit: ref, waitMin = DEFAULT_WAIT_M
   const failures = steps.filter(step => !step.ok).length;
   const ok = result.status === 0 && !result.error && failures === 0;
   if (!ok) say(`  Fix: ${fixFor(failLine, productsLog)}`);
-  say(ok ? `[precheck] PASS ${commit}` : `[precheck] FAIL ${commit}`);
-  return { ok, commit, requested: wanted, steps, failures, lines, gateOutput };
+  const sameCommit = checked === commit
+    || (checked.length < commit.length && commit.startsWith(checked))
+    || (commit.length < checked.length && checked.startsWith(commit));
+  if (!sameCommit) {
+    const ancestor = git(root, 'merge-base', '--is-ancestor', commit, checked) !== null;
+    say(ancestor
+      ? `checked HEAD ${checked}, which is newer than the requested ${commit}`
+      : `checked HEAD ${checked}, which differs from the requested ${commit}`);
+  }
+  say(ok ? `[precheck] PASS ${checked}` : `[precheck] FAIL ${checked}`);
+  return { ok, commit: checked, requested: wanted, checked, steps, failures, lines, gateOutput };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
