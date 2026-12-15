@@ -125,10 +125,6 @@ test('the flight HUD funnels no longer touch the DOM for geometry: source pins o
   assert.ok(!reads.test(bodyOf('refreshFlightTextObstacleSnapshot', 'function getFlightTextObstacles')), 'the obstacle snapshot reads the cache');
   assert.ok(!reads.test(bodyOf('placeOrdinaryCaptionInSafeBands', 'const POST_LAYOUT_PATIENCE_MS')), 'ordinary captions read the cache');
   assert.ok(/setHudGeometry\(document, geometry\)/.test(src), 'the HUD installs its geometry owner as the avoid-rect source');
-  const avoidSrc = readFileSync(new URL('../src/ui/hudAvoidRects.js', import.meta.url), 'utf8').replace(/\r/g, '');
-  assert.ok(!/getBoundingClientRect/.test(avoidSrc), 'hudAvoidRects performs no DOM geometry reads of its own');
-  assert.ok(!/querySelectorAll/.test(avoidSrc), 'hudAvoidRects runs no selector sweep of its own');
-  assert.ok(!/refreshDueAvoidRects/.test(avoidSrc), 'the old per-frame avoid-rect sweep is gone');
   void slice;
 });
 

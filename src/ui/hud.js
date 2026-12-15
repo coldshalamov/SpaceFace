@@ -2117,15 +2117,12 @@ export function createHud(ctx, alerts) {
   // heights and the few computed-style words from its cache, which is filled where the browser has already
   // laid out (ResizeObserver callback, a task after paint). Nothing in a frame or a placement flush asks
   // the DOM where a plate is. A real change re-seats the lanes once through onChange.
-  const geometry = createHudGeometry({
-    avoidSelectors: AVOID_SELECTORS,
-    onChange: () => {
-      invalidateAndPlaceHudOverlays();
-      publishClusterReserve();
-      publishLeftReserve();
-      reseatGoalMarkerForLayout();
-    },
-  });
+  const geometry = createHudGeometry({ avoidSelectors: AVOID_SELECTORS, onChange: () => {
+    invalidateAndPlaceHudOverlays();
+    publishClusterReserve();
+    publishLeftReserve();
+    reseatGoalMarkerForLayout();
+  } });
   setHudGeometry(document, geometry);
   hudUnsubscribers.push(() => { setHudGeometry(document, null); geometry.destroy(); });
   // The goal caption's size follows CSS (text scale and wrapping), not a per-character guess. Read
