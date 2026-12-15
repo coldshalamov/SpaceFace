@@ -1,5 +1,99 @@
 import * as THREE from 'three';
-import { admitCompiledProjectionGroup } from './compiledWorldDrawCommands.js';
+
+// The normal Three traversal reads this only on Groups. Symbols keep clones
+// and serialised scenes free of the runtime ownership records.
+const projectionGroupKey = Symbol.for('spaceface.staticProjectionGroup');
+const projectionOwners = new WeakMap();
+
+export function invalidateStaticProjectionGroup(group) {
+  delete group[projectionGroupKey];
+  if (!projectionOwners.delete(group)) return;
+  group.removeEventListener('childadded', scheduleProjectionRefresh);
+  group.removeEventListener('childremoved', scheduleProjectionRefresh);
+}
+
+function scheduleProjectionRefresh({ target: group, type, child }) {
+  const owner = projectionOwners.get(group);
+  if (!owner) return;
+  // Three appends children and shifts the suffix on removal. Batch temporary
+  // GPU staging moves without ever presenting stale child order.
+  const start = type === 'childadded' ? group.children.length - 1 : owner.members.get(child)?.index ?? 0;
+  const pending = owner.first !== Infinity;
+  owner.first = Math.min(owner.first, start);
+  if (pending) return;
+  delete group[projectionGroupKey];
+  queueMicrotask(() => {
+    if (projectionOwners.get(group) === owner) refreshStaticProjectionGroup(group, owner);
+  });
+}
+
+export function admitStaticProjectionGroup(group) {
+  if (group.isGroup !== true) return;
+  let owner = projectionOwners.get(group);
+  if (owner?.first === Infinity) return;
+  if (!owner) {
+    const rows = [];
+    rows.rebind = rebindProjectionRow;
+    owner = { rows, first: 0, members: new WeakMap() };
+    projectionOwners.set(group, owner);
+    refreshStaticProjectionGroup(group, owner);
+    if (!rows.some(Boolean)) {
+      delete group[projectionGroupKey];
+      projectionOwners.delete(group);
+      return;
+    }
+    group.addEventListener('childadded', scheduleProjectionRefresh);
+    group.addEventListener('childremoved', scheduleProjectionRefresh);
+  } else refreshStaticProjectionGroup(group, owner);
+}
+
+function projectionRow(object, index) {
+  if (object.isMesh !== true || object.isLOD || object.isLight ||
+      object.isSkinnedMesh || object.isBatchedMesh ||
+      (object.type !== 'Mesh' && object.type !== 'InstancedMesh') ||
+      object.matrixAutoUpdate !== false || object.children.length !== 0) return null;
+
+  const { geometry, material } = object;
+  if (geometry?.isBufferGeometry !== true || material?.isMaterial !== true ||
+      Array.isArray(material) || object.morphTargetInfluences || object.morphTexture) return null;
+  for (const name in geometry.morphAttributes) if (geometry.morphAttributes[name]?.length) return null;
+
+  if (object.isInstancedMesh === true) {
+    const sphere = object.boundingSphere;
+    if (sphere == null || !Number.isFinite(sphere.radius) ||
+        (object.count > 0 && sphere.radius < 0) ||
+        !Number.isFinite(sphere.center.x) || !Number.isFinite(sphere.center.y) ||
+        !Number.isFinite(sphere.center.z)) return null;
+  }
+  return { object, geometry, material, index };
+}
+
+// The projector already compares the live resources. A mesh swap emits no
+// child event, so repair just that row where the mismatch was observed.
+function rebindProjectionRow(group, index, child) {
+  const owner = projectionOwners.get(group);
+  if (!owner) return;
+  const row = projectionRow(child, index);
+  owner.rows[index] = row;
+  if (row) owner.members.set(child, row);
+  else owner.members.delete(child);
+}
+
+function refreshStaticProjectionGroup(group, owner) {
+  const { rows, members } = owner;
+  const children = group.children;
+  for (let i = owner.first; i < children.length; i++) {
+    const child = children[i];
+    const row = members.get(child);
+    if (row && row.geometry === child.geometry && row.material === child.material && !child.children.length) {
+      row.index = i;
+      rows[i] = row;
+    } else rebindProjectionRow(group, i, child);
+  }
+  rows.length = children.length;
+  owner.first = Infinity;
+  group[projectionGroupKey] = rows;
+}
 
 const nativeMatrixWorldUpdate = THREE.Object3D.prototype.updateMatrixWorld;
 
@@ -176,7 +270,7 @@ function markStaticMatrixSubtrees(node) {
   for (let i = 0; i < children.length; i++) {
     if (!markStaticMatrixSubtrees(children[i])) frozen = false;
   }
-  if (node.isGroup && children.length >= 4) admitCompiledProjectionGroup(node);
+  if (node.isGroup && children.length >= 4) admitStaticProjectionGroup(node);
   admitRigidGroup(node);
   if (node.userData) {
     if (frozen) node.userData.sfMatrixFrozen = true;
@@ -241,7 +335,7 @@ export function* freezeStaticChildMatricesSteps(root) {
     const node = order[i];
     let frozenSubtree = node.matrixAutoUpdate === false;
     const children = node.children || [];
-    if (node.isGroup && children.length >= 4) admitCompiledProjectionGroup(node);
+    if (node.isGroup && children.length >= 4) admitStaticProjectionGroup(node);
     admitRigidGroup(node);
     for (let j = 0; j < children.length; j++) {
       const ud = children[j].userData;

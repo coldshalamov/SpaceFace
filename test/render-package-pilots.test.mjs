@@ -362,7 +362,11 @@ test('retail Three keeps clip-depth ordering for meshes, instance bounds and spr
   // Upload callbacks can change the bounds between frustum rejection and sorting.
   positions.onUpload(() => geometry.boundingSphere.center.set(2, 3, 4));
 
-  const rendered = renderer.renderAndCaptureList(scene, camera);
+  const draws = [];
+  for (const object of [mesh, instanced, sprite, nearSprite]) object.onBeforeRender = () => draws.push(object);
+  const frame = renderer.info.render.frame;
+  renderer.render(scene, camera);
+  const rendered = renderer.renderLists.get(scene, 0);
   const meshDepth = (object, center) => new THREE.Vector4().copy(center)
     .applyMatrix4(object.matrixWorld).applyMatrix4(projection).z;
   const spriteDepth = (object) => new THREE.Vector4().setFromMatrixPosition(object.matrixWorld)
@@ -378,6 +382,23 @@ test('retail Three keeps clip-depth ordering for meshes, instance bounds and spr
   for (const { object, z } of [...rendered.opaque, ...rendered.transparent]) {
     assert.equal(z, depthOf.get(object));
   }
+  assert.deepEqual(draws, [mesh, instanced, sprite, nearSprite]);
+  // A new frame sees the live hierarchy, including a hidden parent and an emptied pool.
+  const parent = new THREE.Group();
+  parent.add(mesh);
+  parent.visible = false;
+  scene.add(parent);
+  instanced.count = 0;
+  draws.length = 0;
+  renderer.render(scene, camera);
+  assert.deepEqual(draws, [sprite, nearSprite]);
+  parent.visible = true;
+  parent.position.x = 2;
+  draws.length = 0;
+  renderer.render(scene, camera);
+  assert.deepEqual(draws, [mesh, sprite, nearSprite]);
+  assert.equal(renderer.info.render.frame, frame + 3);
+  assert.equal(mesh.matrixWorld.elements[12], mesh.position.x + parent.position.x);
   instanced.dispose();
   geometry.dispose();
   material.dispose();
@@ -442,12 +463,15 @@ test('retail presented draws preserve ordered passes, material swaps and context
     if (presented) guard.hide(scene, colorTarget);
     try {
       mutate?.();
-      const captured = renderer.renderAndCaptureList(scene, camera);
-      if (normals && captured) {
+      // Flight refreshes shadows on the color pass only.
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, camera);
+      if (normals) {
         scene.overrideMaterial = normalMaterial;
         renderer.__sfGraphNormalPass = true;
         renderer.setRenderTarget(normalTarget);
-        renderer.renderCapturedList(scene, camera, captured);
+        renderer.render(scene, camera);
       }
       return drawLog;
     } finally {

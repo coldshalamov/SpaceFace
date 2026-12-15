@@ -38,8 +38,6 @@ function fixture({ ao, shadows, fail = false } = {}) {
     setRenderTarget: (next) => { target = next; },
     clear() {},
     render: () => draw('scene'),
-    renderAndCaptureList() { assert.fail('AO must not capture the world list'); },
-    renderCapturedList() { assert.fail('AO must not replay the world list'); },
   };
   const graph = Object.assign(Object.create(SpaceRenderGraph.prototype), {
     renderer, options: { ao, vignette: 0.125 }, sceneTarget: {},
@@ -161,21 +159,6 @@ test('authored caster scope surrounds only the world shadow traversal', () => {
   assert.throws(() => broken.graph.render(broken.scene, broken.camera,
     { withWorldShadows() { throw new Error('shadow fault'); } }), /shadow fault/);
   broken.checkRestored();
-});
-
-test('the compiled world comparison submits the compiled scene once with AO enabled', () => {
-  const { graph, scene, camera } = fixture({ ao: true, shadows: false });
-  const renderer = graph.renderer;
-  const passes = [];
-  renderer.renderCompiledWorld = (world, view, commands) => {
-    assert.equal(world, scene);
-    assert.equal(view, camera);
-    passes.push(commands);
-  };
-  graph.options.compiledWorldDrawCommands = true;
-  assert.equal(graph.render(scene, camera), true);
-  assert.equal(passes.length, 1);
-  assert.ok(passes[0]);
 });
 
 test('unavailable AO/shadows do not mint phantom timings and a failed draw closes its query', () => {

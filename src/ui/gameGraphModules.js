@@ -1002,7 +1002,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/assetIndex.js",
   "../render/renderPackageLoader.js",
   "../render/stormshiftCollectorMotion.js",
-  "../render/compiledWorldDrawCommands.js",
   "../render/staticChildMatrices.js",
   "../render/lastArgumentVisuals.js",
   "../characters/redKiteRules.js",

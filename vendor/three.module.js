@@ -24,12 +24,8 @@
  *  - exported spacefaceSelectedProgramDeferred: setProgram defers an unlinked program while
  *    renderer.__sfUnreadyDrawGuardDepth > 0, through renderer.__sfDeferSelectedProgram.
  *    Callers: src/render/bloom.js installUnreadyDrawGuard, src/render/openingGpuAdmission.js.
- *  - renderBufferDirect(..., admitProgram) with getProgram/setProgram admitProgram: a draw proves
- *    its exact variant before acquireProgram and returns false when refused; the function carries
- *    spacefaceSelectsPresentedProgram. Used by bloom.js only when
- *    globalThis.__sfRfx.exactPresentedProgramSelection === true (measurement harness).
- *  - _sfUnreadyDrawSerial and renderer.__sfMarkCaptureDrawUnready: a refused or first-link draw
- *    voids any retained capture or program tag below.
+ *  - renderBufferDirect(..., admitProgram) lets a reused Foundry Tap verify its original
+ *    program before acquiring another one during exact-target admission (residencyManager.js).
  *  - WebGLPrograms idleProgramLimit renderer parameter (released programs idle-cached):
  *    src/render/renderer.js. WebGLProgram.isReady after destroy() reports true so pollers release.
  *    compile(scene, camera, targetScene) collects lights from targetScene (asset precompile).
@@ -44,26 +40,13 @@
  * Exact-target admission
  *  - canFilterExactTargetDrawables, renderExactTargetDrawables, projectObject
  *    exactTargetDrawables/pruneBranches, __sfExactTargetTouch: src/render/openingGpuAdmission.js.
- * Capture, replay and quad pass
- *  - renderAndCaptureList / renderCapturedList (PERF-138, W138-W142): the AO normal pass replays
- *    the colour pass's sorted list. Capture and replay are per-call requests
- *    (_sfCaptureRequest, _sfReplayRequest, _sfCompletedCapture); a scene.onBeforeRender flagged
- *    spacefaceDynamicBufferHook receives the capture so dynamic buffers publish once.
- *    Callers: src/render/post/spaceRenderGraph.js (settings.video.renderGraph, the High preset),
- *    src/render/dynamicBufferRanges.js, src/render/worker/pictureGpuAdmission.js,
- *    scripts/lib/depthNormalReplay.mjs.
- *  - __sfRetainRigidNormalSubmission with _sfRigidNormalReplay: setProgram keeps the normal-pass
- *    program across rigid draws. Only scripts/lib/depthNormalReplay.mjs sets it.
+ * Projection and quad pass
+ *  - Static group projection reuses leaf rows from staticChildMatrices.js and repairs
+ *    changed bindings while the native walk checks layers, visibility and descendants.
  *  - renderQuadPass (W140 F-A): fullscreen post quad without the render() prelude.
  *    Callers: src/render/bloom.js, src/render/post/spaceRenderGraph.js.
  *  - Render-list sorter flag sortsWholeList: src/render/opaqueStateSort.js.
- * Compiled world draw commands (off unless globalThis.__sfRfx.compiledWorldDrawCommands === true)
- *  - renderCompiledWorld, _sfCompiledDrawScope, compiledWorldSource, selectCompiledWorldProgram,
- *    submitCompiledWorldDraw, projectMesh and projectObject projectionCommands,
- *    WebGLBindingStates.setup(compiledRigid, layout, metrics) VAO-lookup skip,
- *    WebGLState.isCurrentProgram, and the rigidNormal* hook snapshots.
- *    Callers: src/render/compiledWorldDrawCommands.js, src/render/post/spaceRenderGraph.js,
- *    src/render/arenaSets/foundrySet.js, scripts/lib/depthNormalReplay.mjs.
+ *  - Built-in material hooks guard the folded flight material uniform refresh.
  * Buffers and textures
  *  - WebGLAttributes resize failures carry __sfBufferResizeDiagnostic:
  *    src/render/bufferResizeDiagnostic.js. WebGLBindingStates walks the linked attribute order.
@@ -86,7 +69,7 @@
  * addons/utils/WorkerPool.js
  *  - trimIdleWorkers(): src/render/assetLoader.js trimIdleKtx2Workers (window GPU park).
  */
-import { Matrix3, Object3D, Vector2, Color, Vector3, mergeUniforms, CubeUVReflectionMapping, Mesh, BoxGeometry, ShaderMaterial, BackSide, cloneUniforms, Matrix4, InstancedMesh, MeshStandardMaterial, MeshPhysicalMaterial, ColorManagement, SRGBTransfer, PlaneGeometry, FrontSide, getUnlitUniformColorSpace, IntType, warn, HalfFloatType, UnsignedByteType, FloatType, RGBAFormat, Plane, CubeReflectionMapping, CubeRefractionMapping, BufferGeometry, OrthographicCamera, PerspectiveCamera, NoToneMapping, MeshBasicMaterial, error, NoBlending, WebGLRenderTarget, BufferAttribute, LinearSRGBColorSpace, LinearFilter, CubeTexture, LinearMipmapLinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, warnOnce, Uint32BufferAttribute, Uint16BufferAttribute, DataArrayTexture, Vector4, DepthTexture, Float32BufferAttribute, RawShaderMaterial, CustomToneMapping, NeutralToneMapping, AgXToneMapping, ACESFilmicToneMapping, CineonToneMapping, ReinhardToneMapping, LinearToneMapping, Data3DTexture, GreaterEqualCompare, LessEqualCompare, Texture, GLSL3, VSMShadowMap, PCFShadowMap, AddOperation, MixOperation, MultiplyOperation, LinearTransfer, UniformsUtils, DoubleSide, NormalBlending, TangentSpaceNormalMap, ObjectSpaceNormalMap, Layers, Material, MeshNormalMaterial, RGFormat, RG11_EAC_Format, RED_GREEN_RGTC2_Format, MeshDepthMaterial, MeshDistanceMaterial, PCFSoftShadowMap, DepthFormat, NearestFilter, CubeDepthTexture, UnsignedIntType, Frustum, LessEqualDepth, ReverseSubtractEquation, SubtractEquation, AddEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, ZeroFactor, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessDepth, AlwaysDepth, NeverDepth, CullFaceNone, CullFaceBack, CullFaceFront, CustomBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, ReversedDepthFuncs, MinEquation, MaxEquation, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, LinearMipmapNearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NotEqualCompare, GreaterCompare, EqualCompare, LessCompare, AlwaysCompare, NeverCompare, NoColorSpace, DepthStencilFormat, getByteLength, UnsignedInt248Type, UnsignedShortType, createElementNS, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt5999Type, UnsignedInt101111Type, ByteType, ShortType, AlphaFormat, RGBFormat, RedFormat, RedIntegerFormat, RGIntegerFormat, RGBAIntegerFormat, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, SIGNED_RED_GREEN_RGTC2_Format, ExternalTexture, EventDispatcher, ArrayCamera, WebXRController, RAD2DEG, DataTexture, createCanvasElement, SRGBColorSpace, REVISION, log, WebGLCoordinateSystem, probeAsync } from './three.core.js';
+import { Matrix3, Object3D, Vector2, Color, Vector3, mergeUniforms, CubeUVReflectionMapping, Mesh, BoxGeometry, ShaderMaterial, BackSide, cloneUniforms, Matrix4, InstancedMesh, ColorManagement, SRGBTransfer, PlaneGeometry, FrontSide, getUnlitUniformColorSpace, IntType, warn, HalfFloatType, UnsignedByteType, FloatType, RGBAFormat, Plane, CubeReflectionMapping, CubeRefractionMapping, BufferGeometry, OrthographicCamera, PerspectiveCamera, NoToneMapping, MeshBasicMaterial, error, NoBlending, WebGLRenderTarget, BufferAttribute, LinearSRGBColorSpace, LinearFilter, CubeTexture, LinearMipmapLinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, warnOnce, Uint32BufferAttribute, Uint16BufferAttribute, DataArrayTexture, Vector4, DepthTexture, Float32BufferAttribute, RawShaderMaterial, CustomToneMapping, NeutralToneMapping, AgXToneMapping, ACESFilmicToneMapping, CineonToneMapping, ReinhardToneMapping, LinearToneMapping, Data3DTexture, GreaterEqualCompare, LessEqualCompare, Texture, GLSL3, VSMShadowMap, PCFShadowMap, AddOperation, MixOperation, MultiplyOperation, LinearTransfer, UniformsUtils, DoubleSide, NormalBlending, TangentSpaceNormalMap, ObjectSpaceNormalMap, Layers, Material, RGFormat, RG11_EAC_Format, RED_GREEN_RGTC2_Format, MeshDepthMaterial, MeshDistanceMaterial, PCFSoftShadowMap, DepthFormat, NearestFilter, CubeDepthTexture, UnsignedIntType, Frustum, LessEqualDepth, ReverseSubtractEquation, SubtractEquation, AddEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, ZeroFactor, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessDepth, AlwaysDepth, NeverDepth, CullFaceNone, CullFaceBack, CullFaceFront, CustomBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, ReversedDepthFuncs, MinEquation, MaxEquation, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, LinearMipmapNearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NotEqualCompare, GreaterCompare, EqualCompare, LessCompare, AlwaysCompare, NeverCompare, NoColorSpace, DepthStencilFormat, getByteLength, UnsignedInt248Type, UnsignedShortType, createElementNS, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt5999Type, UnsignedInt101111Type, ByteType, ShortType, AlphaFormat, RGBFormat, RedFormat, RedIntegerFormat, RGIntegerFormat, RGBAIntegerFormat, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, SIGNED_RED_GREEN_RGTC2_Format, ExternalTexture, EventDispatcher, ArrayCamera, WebXRController, RAD2DEG, DataTexture, createCanvasElement, SRGBColorSpace, REVISION, log, WebGLCoordinateSystem, probeAsync } from './three.core.js';
 export { AdditiveAnimationBlendMode, AlwaysStencilFunc, AmbientLight, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxHelper, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, Compatibility, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CylinderGeometry, Cylindrical, DataTextureLoader, DataUtils, DecrementStencilOp, DecrementWrapStencilOp, DefaultLoadingManager, DetachedBindMode, DirectionalLight, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicDrawUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, EqualStencilFunc, Euler, ExtrudeGeometry, FileLoader, Float16BufferAttribute, Fog, FogExp2, FramebufferTexture, FrustumArray, GLBufferAttribute, GLSL1, GreaterEqualStencilFunc, GreaterStencilFunc, GridHelper, Group, HTMLTexture, HemisphereLight, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, IncrementStencilOp, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, InvertStencilOp, KeepStencilOp, KeyframeTrack, LOD, LatheGeometry, LessEqualStencilFunc, LessStencilFunc, Light, LightProbe, Line, Line3, LineBasicMaterial, LineCurve, LineCurve3, LineDashedMaterial, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, Loader, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, Material, MaterialBlending, MaterialLoader, MathUtils, Matrix2, MeshLambertMaterial, MeshMatcapMaterial, MeshNormalMaterial, MeshPhongMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshToonMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NeverStencilFunc, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NotEqualStencilFunc, NumberKeyframeTrack, Object3D, ObjectLoader, OctahedronGeometry, Path, PlaneHelper, PointLight, PointLightHelper, Points, PointsMaterial, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, Quaternion, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGBIntegerFormat, RGDepthPacking, Ray, Raycaster, RectAreaLight, RenderTarget, RenderTarget3D, ReplaceStencilOp, RingGeometry, Scene, ShadowMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, SphereGeometry, Spherical, SphericalHarmonics3, SplineCurve, SpotLight, SpotLightHelper, Sprite, SpriteMaterial, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TetrahedronGeometry, TextureLoader, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGPUCoordinateSystem, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, ZeroStencilOp, getConsoleFunction, setConsoleFunction } from './three.core.js';
 
 // SpaceFace (Pole E): WebGLShadowMap.renderObject re-walks the whole scene graph on every
@@ -2083,15 +2066,10 @@ function WebGLBindingStates( gl, attributes ) {
 	const defaultState = createBindingState( null );
 	let currentState = defaultState;
 	let forceUpdate = false;
-	let compiledState = null;
 
-	function setup( object, material, program, geometry, index, compiledRigid = false, layout = null, metrics = null ) {
+	function setup( object, material, program, geometry, index ) {
 
-		let updateBuffers = false;
-
-		const reuse = compiledRigid && ! forceUpdate && compiledState === currentState &&
-			currentState.geometry === geometry && currentState.program === program;
-		const state = reuse ? currentState : getBindingState( object, geometry, program, material );
+		const state = getBindingState( object, geometry, program, material );
 
 		if ( currentState !== state ) {
 
@@ -2100,18 +2078,8 @@ function WebGLBindingStates( gl, attributes ) {
 
 		}
 
-		// Retain live attribute and index validation after skipping the VAO lookup.
-		if ( compiledRigid ) {
-			state.geometry = geometry;
-			state.program = program;
-			compiledState = state;
-		}
-		const reuseLayout = layout !== null && state.layout === layout;
-		if ( state.layout !== null ) state.layout = null;
-		if ( ! reuseLayout ) {
-			updateBuffers = needsUpdate( object, geometry, program, index );
-			if ( updateBuffers ) saveCache( object, geometry, program, index );
-		}
+		const updateBuffers = needsUpdate( object, geometry, program, index );
+		if ( updateBuffers ) saveCache( object, geometry, program, index );
 
 		if ( index !== null ) {
 
@@ -2132,10 +2100,6 @@ function WebGLBindingStates( gl, attributes ) {
 			}
 
 		}
-
-		if ( layout !== null ) state.layout = layout;
-		if ( reuseLayout ) metrics.layout++;
-		return reuse;
 
 	}
 
@@ -2230,8 +2194,7 @@ function WebGLBindingStates( gl, attributes ) {
 			attributeDivisors: attributeDivisors,
 			object: vao,
 			attributes: [],
-			index: null,
-			layout: null
+			index: null
 
 		};
 
@@ -2573,8 +2536,6 @@ function WebGLBindingStates( gl, attributes ) {
 
 	function releaseStatesOfGeometry( geometry ) {
 
-		compiledState = null;
-
 		if ( bindingStates[ geometry.id ] === undefined ) return;
 
 		const objectMap = bindingStates[ geometry.id ];
@@ -2607,8 +2568,6 @@ function WebGLBindingStates( gl, attributes ) {
 
 	function releaseStatesOfProgram( program ) {
 
-		compiledState = null;
-
 		for ( const geometryId in bindingStates ) {
 
 			const objectMap = bindingStates[ geometryId ];
@@ -2638,8 +2597,6 @@ function WebGLBindingStates( gl, attributes ) {
 	}
 
 	function releaseStatesOfObject( object ) {
-
-		compiledState = null;
 
 		for ( const geometryId in bindingStates ) {
 
@@ -2683,7 +2640,6 @@ function WebGLBindingStates( gl, attributes ) {
 	function reset() {
 
 		resetDefaultState();
-		compiledState = null;
 		forceUpdate = true;
 
 		if ( currentState === defaultState ) return;
@@ -10607,11 +10563,11 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 }
 
 // Capture the standard hooks before optional game instrumentation installs wrappers.
-const rigidNormalBeforeRender = Object3D.prototype.onBeforeRender;
-const rigidNormalAfterRender = Object3D.prototype.onAfterRender;
-const rigidNormalMaterialBeforeRender = Material.prototype.onBeforeRender;
-const rigidNormalBeforeCompile = Material.prototype.onBeforeCompile;
-const rigidNormalProgramCacheKey = Material.prototype.customProgramCacheKey;
+const stockObjectBeforeRender = Object3D.prototype.onBeforeRender;
+const stockObjectAfterRender = Object3D.prototype.onAfterRender;
+const stockMaterialBeforeRender = Material.prototype.onBeforeRender;
+const stockMaterialBeforeCompile = Material.prototype.onBeforeCompile;
+const stockMaterialProgramCacheKey = Material.prototype.customProgramCacheKey;
 
 function WebGLState( gl, extensions ) {
 
@@ -11952,7 +11908,6 @@ function WebGLState( gl, extensions ) {
 		bindFramebuffer: bindFramebuffer,
 		drawBuffers: drawBuffers,
 
-		isCurrentProgram: ( program ) => currentProgram === program,
 		useProgram: useProgram,
 
 		setBlending: setBlending,
@@ -18415,7 +18370,6 @@ class WebGLRenderer {
 			background.setClearColor( clearColor, clearAlpha );
 			_this.setRenderTarget( null );
 			_currentCamera = null;
-			_sfCompletedCapture = null;
 			_isContextLost = false;
 
 		}
@@ -18472,29 +18426,18 @@ class WebGLRenderer {
 
 		// Buffer rendering
 
-		let _sfCompiledDrawScope = null;
-		const _sfProjectionGroupKey = Symbol.for( 'spaceface.compiledProjectionGroup' );
+		const _sfProjectionGroupKey = Symbol.for( 'spaceface.staticProjectionGroup' );
+		// One serial per native render or quad pass scopes the shared flight camera block.
+		let _sfRenderSerial = 0;
 
-		// The public draw wrappers still receive every draw, including callbacks,
-		// upload admission, diagnostics, and exact program selection. The compiled
-		// command replaces only the tail inside the same submission entry point.
+		// Foundry Tap admission can require an already-prepared program before drawing.
 		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group, admitProgram ) {
 
-			const scope = _sfCompiledDrawScope;
-			const inScope = scope !== null && scope.serial === _sfRenderSerial;
-			const previous = inScope ? scope.previous : null;
-			if ( inScope ) scope.previous = null;
-			const depthDraw = scene === null;
-			const source = inScope ? compiledWorldSource( scope, scene, geometry, material, object, group ) : null;
-
-			if ( depthDraw ) scene = _emptyScene;
+			if ( scene === null ) scene = _emptyScene;
 			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinant() < 0 );
-			const program = source !== null && ! depthDraw
-				? selectCompiledWorldProgram( scope, previous, camera, scene, geometry, material, object, admitProgram )
-				: setProgram( camera, scene, geometry, material, object, admitProgram );
+			const program = setProgram( camera, scene, geometry, material, object, admitProgram );
 			if ( program === null ) {
 
-				_sfUnreadyDrawSerial ++;
 				currentRenderList?.refused?.add( object );
 				return false;
 
@@ -18502,17 +18445,6 @@ class WebGLRenderer {
 
 			if ( currentRenderList?.refused?.size ) currentRenderList.refused.delete( object );
 			state.setMaterial( material, frontFaceCW );
-
-			// Texture uploads during program setup can call an onUpdate hook.
-			// Resolve the live span at the same boundary as an ordinary draw.
-			const command = source !== null && material.wireframe !== true && ! geometry.isInstancedBufferGeometry
-				? scope.commands.resolve( object, geometry, source, group ) : null;
-			if ( command !== null ) {
-				submitCompiledWorldDraw( scope, command, program, material, object, depthDraw );
-				return;
-			}
-
-			//
 
 			let index = geometry.index;
 			let rangeFactor = 1;
@@ -18662,123 +18594,12 @@ class WebGLRenderer {
 
 		};
 
-		function compiledWorldSource( scope, scene, geometry, material, object, group ) {
-			if ( _isContextLost || _nodesHandler !== null || _this.__sfExactTargetTouch === true ||
-				_currentRenderTarget === null || _currentRenderTarget.isXRRenderTarget === true ||
-				material.wireframe === true || geometry.index === null || geometry.isInstancedBufferGeometry ) return null;
-			const prototype = Object.getPrototypeOf( object );
-			if ( prototype !== Mesh.prototype && prototype !== InstancedMesh.prototype ) return null;
-			const morphs = geometry.morphAttributes;
-			if ( morphs.position !== undefined || morphs.normal !== undefined || morphs.color !== undefined ||
-				( object.isInstancedMesh && object.morphTexture !== null ) ||
-				object.onBeforeRender !== rigidNormalBeforeRender || object.onAfterRender !== rigidNormalAfterRender ||
-				material.onBeforeRender !== rigidNormalMaterialBeforeRender ||
-				material.onBeforeCompile !== rigidNormalBeforeCompile || material.customProgramCacheKey !== rigidNormalProgramCacheKey ) return null;
-
-			const source = group === null ? object.material : object.material[ group.materialIndex ];
-			if ( source == null || geometry !== object.geometry ) return null;
-			const kind = Object.getPrototypeOf( material );
-			if ( scene === null ) {
-				if ( kind !== MeshDepthMaterial.prototype || object.customDepthMaterial ||
-					object.onBeforeShadow !== Object3D.prototype.onBeforeShadow ||
-					object.onAfterShadow !== Object3D.prototype.onAfterShadow ) return null;
-			} else if ( scene === scope.scene && scene.overrideMaterial === material && _this.__sfGraphNormalPass === true ) {
-				if ( kind !== MeshNormalMaterial.prototype ) return null;
-			} else if ( scene !== scope.scene || scene.overrideMaterial !== null || source !== material ||
-				material.transparent || material.transmission > 0 ||
-				( kind !== MeshStandardMaterial.prototype && kind !== MeshPhysicalMaterial.prototype && kind !== MeshBasicMaterial.prototype ) ) {
-				return null;
-			}
-			return source;
-		}
-
-		function submitCompiledWorldDraw( scope, command, program, material, object, depthDraw ) {
-			if ( command.count < 0 || command.count === Infinity ) return;
-			const rigid = ! object.isInstancedMesh;
-			const layout = rigid ? scope.commands.layoutFor( command.geometry, command.index ) : null;
-			const metrics = scope.commands.metrics;
-			if ( bindingStates.setup( object, material, program, command.geometry, command.index, rigid, layout, metrics ) ) {
-				metrics.binding++;
-			}
-			indexedBufferRenderer.setIndex( attributes.get( command.index ) );
-			indexedBufferRenderer.setMode( _gl.TRIANGLES );
-			if ( object.isInstancedMesh ) {
-				indexedBufferRenderer.renderInstances( command.start, command.count, object.count );
-			} else {
-				indexedBufferRenderer.render( command.start, command.count );
-			}
-			if ( depthDraw ) scope.commands.metrics.depth++;
-			else if ( _this.__sfGraphNormalPass === true ) scope.commands.metrics.normal++;
-			else scope.commands.metrics.color++;
-		}
-
-		function selectCompiledWorldProgram( scope, previous, camera, scene, geometry, material, object, admitProgram ) {
-			// A mutable shadow variant always runs the full program/material path.
-			// Native selection also resolves the current PMREM and binds uniform groups.
-			const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial )
-				? scene.environment : null;
-			const shareable = ! _clippingEnabled && currentRenderState.state.lightProbeGridArray.length === 0 &&
-				environment == null && material.envMap == null && material.uniformsGroups === undefined;
-			const bindings = shareable ? properties.get( material ) : null;
-			const vertexAlphas = material.vertexColors === true && geometry.attributes.color?.itemSize === 4;
-			const instancingColor = object.isInstancedMesh && object.instanceColor !== null;
-			const vertexTangents = !! geometry.attributes.tangent && ( !! material.normalMap || material.anisotropy > 0 );
-			const lights = currentRenderState.state.lights;
-			let program;
-			if ( shareable && previous !== null && previous.bindings === bindings &&
-				bindings.__version === material.version && previous.program === bindings.currentProgram &&
-				previous.handle === previous.program.program && state.isCurrentProgram( previous.handle ) &&
-				_currentMaterialId === material.id && _currentCamera === camera &&
-				previous.target === _currentRenderTarget && previous.face === _currentActiveCubeFace &&
-				previous.level === _currentActiveMipmapLevel && previous.unreadyDrawSerial === _sfUnreadyDrawSerial &&
-				previous.scene === scene && previous.fog === scene.fog && previous.environment === scene.environment &&
-				previous.envMap === material.envMap && bindings.outputColorSpace === ColorManagement.workingColorSpace &&
-				( ! bindings.needsLights || bindings.lightsStateVersion === lights.state.version ) &&
-				( previous.program.spacefaceCanonicalVertexFeatures === true ||
-					( bindings.instancing === object.isInstancedMesh && bindings.instancingColor === instancingColor &&
-						bindings.vertexAlphas === vertexAlphas ) ) &&
-				bindings.vertexTangents === vertexTangents ) {
-				program = previous.program;
-				if ( admitProgram && ! admitProgram( program, bindings ) ) return null;
-				if ( ! admitProgram && spacefaceSelectedProgramDeferred( _this, bindings, program, object, material, false ) ) return null;
-				textures.resetTextureUnits();
-				refreshShadowSamplers( bindings, lights, previous.uniforms );
-				if ( bindings.receiveShadow !== object.receiveShadow ) {
-					bindings.receiveShadow = object.receiveShadow;
-					previous.uniforms.setValue( _gl, 'receiveShadow', object.receiveShadow );
-				}
-				uploadObjectMatrices( previous.uniforms, object, geometry, material );
-				scope.previous = previous;
-				scope.commands.metrics.program++;
-				return program;
-			}
-
-			program = setProgram( camera, scene, geometry, material, object, admitProgram );
-			if ( shareable && program !== null ) {
-				const tag = scope.tag;
-				tag.bindings = bindings;
-				tag.program = program;
-				tag.handle = program.program;
-				tag.uniforms = program.getUniforms();
-				tag.scene = scene;
-				tag.fog = scene.fog;
-				tag.environment = scene.environment;
-				tag.envMap = material.envMap;
-				tag.target = _currentRenderTarget;
-				tag.face = _currentActiveCubeFace;
-				tag.level = _currentActiveMipmapLevel;
-				tag.unreadyDrawSerial = _sfUnreadyDrawSerial;
-				scope.previous = tag;
-			}
-			return program;
-		}
-
 		this.renderBufferDirect.spacefaceSelectsPresentedProgram = true;
 
 		this.sfAbandonDeadProgram = function ( program, retireLink = false ) {
 
 			if ( ! program || _isContextLost || _gl.isContextLost() ) return false;
-			if ( programCache.abandonDeadProgram( program, retireLink ) ) _sfUnreadyDrawSerial ++;
+			programCache.abandonDeadProgram( program, retireLink );
 			return true;
 
 		};
@@ -19123,20 +18944,9 @@ class WebGLRenderer {
 		 * @param {Object3D} scene - The scene to render.
 		 * @param {Camera} camera - The camera.
 		 */
-		this.render = function ( scene, camera, capturedList ) {
+		this.render = function ( scene, camera ) {
 
-			const capture = _sfCaptureRequest;
-			_sfCaptureRequest = null;
-			const replay = _sfReplayRequest;
-			if ( replay !== null ) {
-
-				capturedList = replay.list;
-				_sfReplayRequest = null;
-
-			}
-			const completedCapture = _sfCompletedCapture;
-			_sfCompletedCapture = null;
-			const renderSerial = ++ _sfRenderSerial;
+			_sfRenderSerial ++;
 			const exactTarget = _exactTarget;
 			const exactTargetDrawables = exactTarget?.drawables ?? null;
 			_exactTarget = null;
@@ -19165,11 +18975,7 @@ class WebGLRenderer {
 
 			// update scene graph
 
-			// SpaceFace (W142): the capture contract forbids any scene mutation between
-			// capture and replay, so the second walk is bit-identical dead work — skip it
-			// on replay. Camera stays unconditional: it's O(1) and covers the edge where
-			// the replayed camera isn't literally the same object state.
-			if ( !capturedList && scene.matrixWorldAutoUpdate === true ) scene.updateMatrixWorld();
+			if ( scene.matrixWorldAutoUpdate === true ) scene.updateMatrixWorld();
 
 			// update camera matrices and frustum
 
@@ -19183,45 +18989,7 @@ class WebGLRenderer {
 
 			}
 
-			// The dynamic-buffer hook may reuse only an immediately preceding, completed
-			// offscreen color submission. Nothing about the captured list proves uploads.
-			const sceneHook = scene.onBeforeRender;
-			const canSharePublication = sceneHook?.spacefaceDynamicBufferHook === true &&
-				renderStateStack.length === 0 && ! isXRPresenting && _nodesHandler === null &&
-				camera.isArrayCamera !== true && exactTarget === null && ! useOutput &&
-				_currentRenderTarget !== null && scene.onAfterRender === Object3D.prototype.onAfterRender;
-			const capturePublication = canSharePublication && ! capturedList && capture !== null;
-			if ( capturePublication ) {
-
-				capture.scene = scene;
-				capture.camera = camera;
-				capture.layers = camera.layers.mask;
-				capture.hook = sceneHook;
-				capture.target = _currentRenderTarget;
-				capture.unreadyDrawSerial = _sfUnreadyDrawSerial;
-
-			}
-
-			const replayPublication = canSharePublication && capturedList && completedCapture !== null &&
-				completedCapture.list === capturedList && completedCapture.scene === scene &&
-				completedCapture.camera === camera && completedCapture.layers === camera.layers.mask &&
-				completedCapture.hook === sceneHook && completedCapture.target !== _currentRenderTarget &&
-				completedCapture.unreadyDrawSerial === _sfUnreadyDrawSerial &&
-				scene.overrideMaterial?.isMeshNormalMaterial === true;
-			if ( scene.isScene === true ) {
-
-				if ( capturePublication || replayPublication ) {
-
-					sceneHook.call( scene, _this, scene, camera, _currentRenderTarget,
-						capturePublication ? capture : completedCapture );
-
-				} else {
-
-					scene.onBeforeRender( _this, scene, camera, _currentRenderTarget );
-
-				}
-
-			}
+			if ( scene.isScene === true ) scene.onBeforeRender( _this, scene, camera, _currentRenderTarget );
 
 			currentRenderState = renderStates.get( scene, renderStateStack.length );
 			currentRenderState.init( camera );
@@ -19229,33 +18997,18 @@ class WebGLRenderer {
 			currentRenderState.state.textureUnits = textures.getTextureUnits();
 			renderStateStack.push( currentRenderState );
 
-			// SpaceFace (W141): a capturedList replay never runs projectObject — the only
-			// consumer of _projScreenMatrix/_frustum — so skip the recompute. Falsy check
-			// matches the `if ( capturedList )` replay predicate (W142 F-B).
-			if ( !capturedList ) {
-
-				_projScreenMatrix.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
-				_frustum.setFromProjectionMatrix( _projScreenMatrix, WebGLCoordinateSystem, camera.reversedDepth );
-
-			}
+			_projScreenMatrix.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
+			_frustum.setFromProjectionMatrix( _projScreenMatrix, WebGLCoordinateSystem, camera.reversedDepth );
 
 			_localClippingEnabled = this.localClippingEnabled;
 			_clippingEnabled = clipping.init( this.clippingPlanes, _localClippingEnabled );
 
-			// A complete adjacent color pass already owns the sorted rows. Check only
-			// its instanced entries, after the replay hook has published current counts.
-			let borrowCapture = replayPublication && capturedList === _sfCapturedShell && _sfRenderSerial === renderSerial;
-			if ( borrowCapture ) {
-				for ( const object of _sfCapturedInstances ) {
-					if ( object.count <= 0 ) { borrowCapture = false; break; }
-				}
-			}
-			currentRenderList = borrowCapture ? capturedList : renderLists.get( scene, renderListStack.length );
-			if ( ! borrowCapture ) currentRenderList.init();
+			currentRenderList = renderLists.get( scene, renderListStack.length );
+			currentRenderList.init();
 
 			renderListStack.push( currentRenderList );
 
-			if ( !capturedList && xr.enabled === true && xr.isPresenting === true ) {
+			if ( xr.enabled === true && xr.isPresenting === true ) {
 
 				const depthSensingMesh = _this.xr.getDepthSensingMesh();
 
@@ -19269,78 +19022,22 @@ class WebGLRenderer {
 
 			_renderBackground = xr.enabled === false || xr.isPresenting === false || xr.hasDepthSensing() === false;
 
-			if ( capturedList && ! borrowCapture ) {
+			projectObject( scene, camera, 0, _this.sortObjects, exactTargetDrawables, exactTarget?.admissionPass );
+			currentRenderList.finish();
 
-				// SpaceFace (PERF-138 F1): replay the first pass's finished, sorted arrays
-				// instead of re-walking the scene — the AO/normal pass re-derives exactly
-				// the drawable set pass 1 enumerated (same scene, same camera, same
-				// epoch). Zero-count instanced items are dropped here, replacing the
-				// per-pass traverseVisible mask. Contract: no scene mutation between
-				// capture and replay — only the override material changes.
-				const capturedLists = [ capturedList.opaque, capturedList.transmissive, capturedList.transparent ];
-				const replayLists = [ currentRenderList.opaque, currentRenderList.transmissive, currentRenderList.transparent ];
-				for ( let l = 0; l < 3; l ++ ) {
+			if ( _this.sortObjects === true ) {
 
-					const src = capturedLists[ l ], dst = replayLists[ l ];
-					for ( let i = 0, il = src.length; i < il; i ++ ) {
-
-						const item = src[ i ];
-						const object = item.object;
-						if ( object.isInstancedMesh === true && object.count <= 0 ) continue;
-						dst.push( item );
-
-					}
-
-				}
-
-			} else if ( ! capturedList ) {
-
-				const drawScope = _sfCompiledDrawScope;
-				const projectionCommands = exactTargetDrawables === null && drawScope?.scene === scene &&
-					drawScope.serial === renderSerial && drawScope.commands.projectionGroupKey !== undefined
-					? drawScope.commands : null;
-				projectObject( scene, camera, 0, _this.sortObjects, exactTargetDrawables, exactTarget?.admissionPass, projectionCommands );
-
-				currentRenderList.finish();
-
-				if ( _this.sortObjects === true ) {
-
-					currentRenderList.sort( _opaqueSort, _transparentSort );
-
-				}
-
-				if ( _renderBackground ) {
-
-					background.addToRenderList( currentRenderList, scene );
-
-				}
-
-				// Depth-gated: only the outermost render may capture. A render nested
-				// inside pass 1 (e.g. a first-time CubeUV conversion) would otherwise
-				// overwrite the outer captured list and replay the wrong scene's items.
-				if ( capture !== null && renderListStack.length === 1 ) {
-
-					// Persistent shell: the captured arrays are consumed before the next
-					// capture on this renderer, so reusing them drops ~6 allocs/frame (W140-F2).
-					const shell = _sfCapturedShell;
-					shell.refused = currentRenderList.refused;
-					_sfCapturedInstances.length = 0;
-					const instances = capturePublication ? _sfCapturedInstances : null;
-					copyCaptureRows( currentRenderList.opaque, shell.opaque, instances );
-					copyCaptureRows( currentRenderList.transmissive, shell.transmissive, instances );
-					copyCaptureRows( currentRenderList.transparent, shell.transparent, instances );
-					capture.list = shell;
-
-				}
+				currentRenderList.sort( _opaqueSort, _transparentSort );
 
 			}
 
-			//
+			if ( _renderBackground ) {
 
-			// SpaceFace: a captured replay must NOT mint a new frame — objects.update is
-			// keyed on info.render.frame, and a second tick re-pays the WeakMap
-			// bookkeeping for every drawable (no GL re-upload — version-gated anyway).
-			if ( !capturedList ) this.info.render.frame ++;
+				background.addToRenderList( currentRenderList, scene );
+
+			}
+
+			this.info.render.frame ++;
 
 			if ( _clippingEnabled === true ) clipping.beginShadows();
 
@@ -19363,12 +19060,7 @@ class WebGLRenderer {
 				const opaqueObjects = currentRenderList.opaque;
 				const transmissiveObjects = currentRenderList.transmissive;
 
-				// SpaceFace (W141): on a capturedList replay the lightsArray is empty
-				// (projectObject, which collects lights, is skipped) — setupLights would
-				// only bump the lights version and force lit materials to rewire for a
-				// state identical to init. Replay contract draws unlit overrides only;
-				// a future lit override must reintroduce setupLights here.
-				if ( !capturedList ) currentRenderState.setupLights();
+				currentRenderState.setupLights();
 
 				if ( camera.isArrayCamera ) {
 
@@ -19425,10 +19117,7 @@ class WebGLRenderer {
 
 					} else {
 
-						// Only the ordinary camera's captured scene draws can retain a program.
-						if ( replay !== null && replay === _sfRigidNormalReplay ) replay.serial = renderSerial;
 						renderScene( currentRenderList, scene, camera );
-						if ( replay !== null ) replay.serial = -1;
 
 					}
 
@@ -19505,16 +19194,6 @@ class WebGLRenderer {
 
 			}
 
-			if ( capturePublication && capture.list !== null && _sfRenderSerial === renderSerial &&
-				capture.target === _currentRenderTarget && capture.layers === camera.layers.mask &&
-				capture.hook === scene.onBeforeRender && capture.unreadyDrawSerial === _sfUnreadyDrawSerial &&
-				_isContextLost === false ) {
-
-				capture.complete = true;
-				_sfCompletedCapture = capture;
-
-			}
-
 		};
 
 		// SpaceFace (W140 F-A): fullscreen post passes draw a fixed 1-mesh quad
@@ -19528,10 +19207,7 @@ class WebGLRenderer {
 		//
 		// Mutable bookkeeping kept verbatim, so the next main render observes
 		// exactly what an upstream render() leaves: renderStates/renderLists
-		// stack push + restore (a render() nested inside this pass can never
-		// satisfy the capture gate's renderListStack.length === 1, so
-		// the captured list is never clobbered — renderQuadPass itself does not
-		// run the capture branch and cannot capture), textureUnits
+		// stack push + restore (including nested renders), textureUnits
 		// save/restore, clipping.init + setGlobalState, info.render.frame mint
 		// (upstream mints per render() call; objects.update / VideoTexture /
 		// UBO-upload dedup is frame-keyed), info.reset under autoReset, scene
@@ -19554,11 +19230,10 @@ class WebGLRenderer {
 		// render's module-level flag.
 		// Contract: scene contents are top-level drawable objects (the fixed
 		// FullscreenQuad/bloom quad scenes) — a non-Scene drawable may be passed
-		// directly. No captured-list support; capture/replay stays on render().
+		// directly.
 		this.renderQuadPass = function ( scene, camera ) {
 
 			_sfRenderSerial ++;
-			_sfCompletedCapture = null;
 
 			if ( camera !== undefined && camera.isCamera !== true ) {
 
@@ -19715,85 +19390,6 @@ class WebGLRenderer {
 
 		};
 
-		// SpaceFace (PERF-138 F1): capture/replay pair for SpaceRenderGraph's color→AO
-		// double submission. renderAndCaptureList returns the finished, sorted render
-		// arrays of pass 1; renderCapturedList re-runs the identical prelude + draw
-		// path on them without re-walking the scene.
-		let _sfCaptureRequest = null;
-		let _sfReplayRequest = null;
-		let _sfRigidNormalReplay = null;
-		let _sfCompletedCapture = null;
-		let _sfRenderSerial = 0;
-		let _sfUnreadyDrawSerial = 0;
-		this.__sfMarkCaptureDrawUnready = function () { _sfUnreadyDrawSerial ++; };
-		// Persistent capture shell (W140-F2): the list's arrays are refilled per capture
-		// instead of re-allocated — consumed before the next capture on this renderer.
-		const _sfCapturedShell = { opaque: [], transmissive: [], transparent: [] };
-		const _sfCapturedInstances = [];
-
-		function copyCaptureRows( source, target, instances ) {
-			target.length = 0;
-			for ( let i = 0; i < source.length; i ++ ) {
-				const item = source[ i ];
-				target.push( item );
-				if ( instances !== null && item.object.isInstancedMesh === true ) instances.push( item.object );
-			}
-		}
-
-		this.renderAndCaptureList = function ( scene, camera, commands ) {
-
-			const capture = { list: null, complete: false };
-			_sfCaptureRequest = capture;
-			try {
-
-				if ( commands ) this.renderCompiledWorld( scene, camera, commands );
-				else this.render( scene, camera );
-
-			} finally {
-
-				_sfCaptureRequest = null;
-
-			}
-			return capture.list;
-
-		};
-
-		this.renderCompiledWorld = function ( scene, camera, commands ) {
-			const previous = _sfCompiledDrawScope;
-			_sfCompiledDrawScope = { commands, scene, serial: _sfRenderSerial + 1, previous: null, tag: {} };
-			try {
-				return this.render( scene, camera );
-			} finally {
-				_sfCompiledDrawScope = previous;
-			}
-		};
-
-		this.renderCapturedList = function ( scene, camera, capturedList, commands ) {
-
-			const replay = { list: capturedList, serial: -1, hits: 0, materialProperties: null };
-			_sfReplayRequest = replay;
-			const previous = _sfRigidNormalReplay;
-			if ( capturedList && this.__sfRetainRigidNormalSubmission === true && this.__sfGraphNormalPass === true ) {
-
-				_sfRigidNormalReplay = replay;
-
-			}
-			try {
-
-				if ( commands && capturedList ) this.renderCompiledWorld( scene, camera, commands );
-				else this.render( scene, camera );
-
-			} finally {
-
-				_sfReplayRequest = null;
-				_sfRigidNormalReplay = previous;
-
-			}
-
-			return replay.hits;
-
-		};
-
 		// The render list only sorts on clip-space z. Keep the original world product
 		// and projection row ordering without calculating unused clip x, y and w.
 		function projectSortZ( projection, x, y, z, w ) {
@@ -19869,7 +19465,7 @@ class WebGLRenderer {
 
 		}
 
-		function projectObject( object, camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, projectionCommands = null, covered = false ) {
+		function projectObject( object, camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, covered = false ) {
 
 			if ( object.visible === false ) return;
 			const rigid = exactTargetDrawables === null && object.sfRigidGroup;
@@ -19950,19 +19546,17 @@ class WebGLRenderer {
 			const rows = exactTargetDrawables === null && object.isGroup === true
 				? object[ _sfProjectionGroupKey ] : undefined;
 			if ( rows ) {
-				if ( projectionCommands ) projectionCommands.metrics.projectionGroups ++;
 				for ( let i = 0, l = children.length; i < l; i ++ ) {
 					const child = children[ i ];
 					const row = rows[ i ];
 					if ( row?.object === child && child.parent === object && child.children.length === 0 &&
 						child.geometry === row.geometry && child.material === row.material ) {
-						if ( projectionCommands ) projectionCommands.metrics.projectionMeshes ++;
 						if ( child.visible !== false && child.layers.test( camera.layers ) ) {
 							projectMesh( child, groupOrder, sortObjects, row.material, covered );
 						}
 					} else {
 						if ( row?.object === child && child.parent === object ) rows.rebind( object, i, child );
-						projectObject( child, camera, groupOrder, sortObjects, null, false, projectionCommands, covered );
+						projectObject( child, camera, groupOrder, sortObjects, null, false, covered );
 					}
 				}
 				return;
@@ -19970,7 +19564,7 @@ class WebGLRenderer {
 
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-				projectObject( children[ i ], camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, projectionCommands, covered );
+				projectObject( children[ i ], camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, covered );
 
 			}
 
@@ -20174,11 +19768,6 @@ class WebGLRenderer {
 
 		function renderObject( object, scene, camera, geometry, material, group ) {
 
-			const scope = _sfCompiledDrawScope;
-			if ( scope !== null && ( object.onBeforeRender !== rigidNormalBeforeRender ||
-				object.onAfterRender !== rigidNormalAfterRender || material.onBeforeRender !== rigidNormalMaterialBeforeRender ) ) {
-				scope.previous = null;
-			}
 			object.onBeforeRender( _this, scene, camera, geometry, material, group );
 
 			object.modelViewMatrix.multiplyMatrices( camera.matrixWorldInverse, object.matrixWorld );
@@ -20268,8 +19857,8 @@ class WebGLRenderer {
 
 			let programs = materialProperties.programs;
 			let program;
-			// A presented draw must prove its exact variant before acquireProgram.
-			// Offscreen admission retains ownership of a missing variant's compile.
+			// Admission of a reused package may require the exact linked variant
+			// of the original warm draw, before acquireProgram can issue a new one.
 			if ( admitProgram ) {
 
 				program = programs?.get( programCacheKey );
@@ -20336,7 +19925,6 @@ class WebGLRenderer {
 
 			} else {
 
-				_sfUnreadyDrawSerial ++;
 				parameters.uniforms = programCache.getUniforms( material );
 
 				// Use node builder for node materials if available
@@ -20469,24 +20057,6 @@ class WebGLRenderer {
 
 		}
 
-		function canRetainRigidNormalProgram( scene, geometry, material, object ) {
-
-			return ! _isContextLost && ! _clippingEnabled &&
-				_currentRenderTarget !== null && _currentRenderTarget.isXRRenderTarget !== true &&
-				material === scene.overrideMaterial && Object.getPrototypeOf( material ) === MeshNormalMaterial.prototype &&
-				material.onBeforeRender === rigidNormalMaterialBeforeRender &&
-				material.onBeforeCompile === rigidNormalBeforeCompile && material.customProgramCacheKey === rigidNormalProgramCacheKey &&
-				material.transparent === false && material.vertexColors === false && ! material.fog &&
-				! material.envMap && ! material.normalMap && ! material.bumpMap && ! material.displacementMap &&
-				material.uniformsGroups === undefined && ! ( material.anisotropy > 0 ) &&
-				Object.getPrototypeOf( object ) === Mesh.prototype &&
-				object.onBeforeRender === rigidNormalBeforeRender && object.onAfterRender === rigidNormalAfterRender &&
-				! geometry.isInstancedBufferGeometry && geometry.morphAttributes.position === undefined &&
-				geometry.morphAttributes.normal === undefined && geometry.morphAttributes.color === undefined &&
-				currentRenderState.state.lightProbeGridArray.length === 0;
-
-		}
-
 		function refreshShadowSamplers( materialProperties, lights, p_uniforms ) {
 
 			// Pre-allocate texture units for shadow samplers before setting data textures
@@ -20536,38 +20106,6 @@ class WebGLRenderer {
 
 			textures.resetTextureUnits();
 
-			const replay = _sfRigidNormalReplay;
-			let retainedProperties;
-			if ( replay !== null && replay.serial === _sfRenderSerial ) {
-
-				const previousProperties = replay.materialProperties;
-				replay.materialProperties = null;
-				if ( canRetainRigidNormalProgram( scene, geometry, material, object ) ) {
-
-					retainedProperties = properties.get( material );
-					const program = retainedProperties.currentProgram;
-					if ( retainedProperties === previousProperties && program === replay.program &&
-						program.program === replay.handle && state.isCurrentProgram( replay.handle ) &&
-						material.version === retainedProperties.__version && _currentMaterialId === material.id &&
-						_currentCamera === camera && _currentRenderTarget === replay.target &&
-						_sfUnreadyDrawSerial === replay.unreadyDrawSerial &&
-						retainedProperties.outputColorSpace === ColorManagement.workingColorSpace &&
-						retainedProperties.receiveShadow === object.receiveShadow ) {
-
-						if ( admitProgram && ! admitProgram( program, retainedProperties ) ) return null;
-						if ( ! admitProgram && spacefaceSelectedProgramDeferred( _this, retainedProperties, program, object, material, false ) ) return null;
-
-						uploadObjectMatrices( replay.uniforms, object, geometry, material );
-						replay.materialProperties = retainedProperties;
-						replay.hits ++;
-						return program;
-
-					}
-
-				}
-
-			}
-
 			const fog = scene.fog;
 			const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
 			const colorSpace = ( _currentRenderTarget === null ) ? _this.outputColorSpace : ( _currentRenderTarget.isXRRenderTarget === true ? _currentRenderTarget.texture.colorSpace : ColorManagement.workingColorSpace );
@@ -20594,7 +20132,7 @@ class WebGLRenderer {
 			const morphAttribute = geometry.morphAttributes.position || geometry.morphAttributes.normal || geometry.morphAttributes.color;
 			const morphTargetsCount = ( morphAttribute !== undefined ) ? morphAttribute.length : 0;
 
-			const materialProperties = retainedProperties ?? properties.get( material );
+			const materialProperties = properties.get( material );
 			const lights = currentRenderState.state.lights;
 
 			if ( _clippingEnabled === true ) {
@@ -20742,7 +20280,7 @@ class WebGLRenderer {
 
 			if ( needsProgramChange === true ) {
 
-				program = admitProgram ? getProgram( material, scene, object, materialProperties, admitProgram ) : getProgram( material, scene, object );
+				program = getProgram( material, scene, object, materialProperties, admitProgram );
 				if ( program === null ) return null;
 
 				// notify the node builder that the program has changed so uniforms and update nodes can
@@ -20986,9 +20524,9 @@ class WebGLRenderer {
 				// A custom hook can alias the stock uniform objects into its own
 				// values, even if the linked surface uses the same block layout.
 				const flight = program.sfMaterialIndex !== undefined &&
-					object.onBeforeRender === rigidNormalBeforeRender && object.onAfterRender === rigidNormalAfterRender &&
-					material.onBeforeCompile === rigidNormalBeforeCompile && material.onBeforeRender === rigidNormalMaterialBeforeRender &&
-					material.customProgramCacheKey === rigidNormalProgramCacheKey;
+					object.onBeforeRender === stockObjectBeforeRender && object.onAfterRender === stockObjectAfterRender &&
+					material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
+					material.customProgramCacheKey === stockMaterialProgramCacheKey;
 				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ], flight );
 
 				// light probe volume
@@ -21039,17 +20577,6 @@ class WebGLRenderer {
 					uniformsGroups.bind( group, program );
 
 				}
-
-			}
-
-			if ( retainedProperties !== undefined && replay.serial === _sfRenderSerial ) {
-
-				replay.materialProperties = retainedProperties;
-				replay.program = program;
-				replay.handle = program.program;
-				replay.uniforms = p_uniforms;
-				replay.target = _currentRenderTarget;
-				replay.unreadyDrawSerial = _sfUnreadyDrawSerial;
 
 			}
 

@@ -34,7 +34,6 @@ import { planForPreset } from './postChainPlan.js';
 import { bindHallShafts, hallUniforms } from './hallShafts.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
-import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
 import { LOOK_POST_UNIFORMS } from '../look.js';
 import { createSlowTimeMask, SLOW_TIME_MASK_THRESHOLD, SLOW_TIME_POST_UNIFORMS } from './compositeSlowTime.js';
 import {
@@ -560,13 +559,9 @@ export class SpaceRenderGraph {
   _renderWorld(scene, camera, gpu, gpuOrigin) {
     const renderer = this.renderer;
     const renderWorldPass = this._renderWorldPass ??= createGraphWorldPass(renderer);
-    const compiled = this.options.compiledWorldDrawCommands === true;
-    const commands = compiled && typeof renderer.renderCompiledWorld === 'function'
-      ? (this._worldDrawCommands ??= createCompiledWorldDrawCommands()) : undefined;
     renderer.setRenderTarget(this.sceneTarget);
     renderer.clear(true, true, true);
-    renderWorldPass(commands ? () => renderer.renderCompiledWorld(scene, camera, commands)
-      : () => renderer.render(scene, camera),
+    renderWorldPass(() => renderer.render(scene, camera),
       gpu, gpuOrigin, 'graphScene', 'graphShadow');
     if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
   }
@@ -717,7 +712,7 @@ export class SpaceRenderGraph {
     const previousDistortionLive = this._distortionLive;
     const onPreparationStep = options.onPreparationStep;
     let atmosphereTargets = 0;
-    const screenPrograms = [];
+    const screenPrograms = new Set();
     if (renderer.compile) {
       // The output format changes the program. Dust, TK selection and photo
       // grading are per-draw inputs and never invalidate a linked material.
@@ -728,7 +723,7 @@ export class SpaceRenderGraph {
           renderer.setRenderTarget(target);
           renderer.compile(this.quad.scene, this.quad.camera);
           const program = renderer.properties?.get(this.compositeMaterial)?.currentProgram;
-          if (program && !screenPrograms.includes(program)) screenPrograms.push(program);
+          if (program) screenPrograms.add(program);
         } finally {
           this.quad.mesh.material = previousMaterial;
           renderer.setRenderTarget(previousTarget);
@@ -796,7 +791,7 @@ export class SpaceRenderGraph {
             pScene.traverse((obj) => {
               if (obj?.isMesh && obj.material && renderer.properties) {
                 const prog = renderer.properties.get(obj.material)?.currentProgram;
-                if (prog) screenPrograms.push(prog);
+                if (prog) screenPrograms.add(prog);
               }
             });
           } finally {
@@ -812,14 +807,14 @@ export class SpaceRenderGraph {
       if (typeof renderer.compile === 'function') {
         // casMaterial is on the opening plan's list whether or not CAS is active at this size, so its
         // program must exist before the first-draw gate probes it (an unlinked material refuses the frame).
-        const materials = [this.compositeMaterial, this.casMaterial];
-        for (const material of materials) {
-          onPreparationStep?.('compile-display-program', material.name);
-          this.quad.mesh.material = material;
-          renderer.compile(this.quad.scene, this.quad.camera);
-          const program = renderer.properties?.get(material)?.currentProgram;
-          if (program) screenPrograms.push(program);
-        }
+        // Both output formats of the composite were issued above. Only
+        // reconstruction is left, even when the opening viewport is native.
+        const material = this.casMaterial;
+        onPreparationStep?.('compile-display-program', material.name);
+        this.quad.mesh.material = material;
+        renderer.compile(this.quad.scene, this.quad.camera);
+        const program = renderer.properties?.get(material)?.currentProgram;
+        if (program) screenPrograms.add(program);
       }
     } finally {
       this._distortionLive = previousDistortionLive;

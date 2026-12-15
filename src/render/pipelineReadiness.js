@@ -3298,7 +3298,6 @@ function installUnreadyDrawGuard(renderer) {
       const reason = (object && object.__sfResidencyRefusalReason) || 'geometry-not-resident';
       if (object) object.__sfResidencyRefusalReason = null;
       residency.noteRefusedDraw?.(object, reason);
-      renderer.__sfMarkCaptureDrawUnready?.();
       return undefined;
     }
     // Recover available mip donors and check live upload safety in one allocation-free
@@ -3310,7 +3309,6 @@ function installUnreadyDrawGuard(renderer) {
       queuePresentedDetachRehydrate(renderer, { geometry, material });
       if (!presentedColor || !object || !material) {
         if (presented) residency?.noteRefusedDraw?.(object, 'presented-detach');
-        renderer.__sfMarkCaptureDrawUnready?.();
         return undefined;
       }
     }
@@ -3376,7 +3374,6 @@ function installUnreadyDrawGuard(renderer) {
         }
         if (!textureDeadlineExpired || uploadBlocked) {
           residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
-          renderer.__sfMarkCaptureDrawUnready?.();
           return undefined;
         }
         residency.noteTextureFailOpen?.();
@@ -3458,7 +3455,6 @@ function installUnreadyDrawGuard(renderer) {
       } catch (_) { /* draw as today */ }
       if (!compiled) {
         leanClean = false;
-        renderer.__sfMarkCaptureDrawUnready?.();
         if (drawGuardGl && typeof drawGuardGl.isContextLost === 'function' && drawGuardGl.isContextLost()) {
           return undefined;
         }

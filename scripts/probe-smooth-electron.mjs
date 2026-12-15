@@ -32,7 +32,6 @@
 // --accepted-picture-camera: sample selected-picture age and drawn camera on that tape's accepted world submits.
 // --reference-worker=<js>: capture the isolated launch's worker bundle once and reuse exact bytes.
 // --gpu-frame-limit=1|2: compare bounded unfinished WebGL world submissions with a pinned tape and worker.
-// --depth-normals-replay: after measurement, compare normal sources on one paused Foundry frame.
 //
 // --profile: a sampling CPU profile of the main thread across the judged window, counted only while
 // the world is live, written as <out>/profile.txt (+ profile.json, main.cpuprofile): self, by-file,
@@ -150,16 +149,12 @@ const ACTIVE_CENSUS = argv.census === 'active';
 const GPU_PASS_DIAGNOSTIC = argv['gpu-pass-diagnostic'] === true;
 const POINT_GUARD_REPLAY = argv['deck-point-guard-replay'] === true;
 const ACTIVE_CHUNKS_REPLAY = argv['active-chunks-replay'] === true;
-const DEPTH_NORMAL_REPLAY = argv['depth-normals-replay'] === true;
 const DECK_REPLAY = argv['deck-order-replay'] === true || POINT_GUARD_REPLAY || ACTIVE_CHUNKS_REPLAY;
 if (DECK_REPLAY && (!REFERENCE || ROUTE !== 'swarm' || CENSUS || ACTIVE_CENSUS || GPU_PASS_DIAGNOSTIC)) {
   throw new Error('Frozen picture comparisons require an otherwise uninstrumented reference Swarm route');
 }
 if (ACTIVE_CENSUS && (!REFERENCE || ROUTE !== 'swarm')) {
   throw new Error('--census=active requires the reference Swarm route');
-}
-if (DEPTH_NORMAL_REPLAY && (!REFERENCE || ROUTE !== 'swarm' || DECK_REPLAY || CENSUS || ACTIVE_CENSUS || GPU_PASS_DIAGNOSTIC)) {
-  throw new Error('Depth-normal replay requires the reference Swarm route without other draw diagnostics');
 }
 const SCHEDULING = REFERENCE ? 'focused'
   : ['both', 'focused', 'unfocused'].includes(argv.scheduling) ? argv.scheduling : 'both';
@@ -240,8 +235,8 @@ const report = { schema: 'spaceface.smooth.v1', route: ROUTE, round: ROUTE === '
   frameEvidence: 'world draw submissions sampled by requestAnimationFrame',
   errors: [], notes: [] };
 if (referenceWorker) report.referenceWorker = referenceWorker;
-if (GPU_PASS_DIAGNOSTIC || ACTIVE_CENSUS || DECK_REPLAY || DEPTH_NORMAL_REPLAY) {
-  report.diagnostic = DEPTH_NORMAL_REPLAY ? 'frozen-depth-normals' : ACTIVE_CHUNKS_REPLAY ? 'frozen-active-authored-chunks'
+if (GPU_PASS_DIAGNOSTIC || ACTIVE_CENSUS || DECK_REPLAY) {
+  report.diagnostic = ACTIVE_CHUNKS_REPLAY ? 'frozen-active-authored-chunks'
     : POINT_GUARD_REPLAY ? 'frozen-deck-point-guard' : DECK_REPLAY ? 'frozen-deck-order'
     : ACTIVE_CENSUS ? 'active-draw-census' : 'gpu-pass-diagnostic';
   report.acceptanceEligible = false;
@@ -1246,7 +1241,7 @@ try {
   // the judged window, so the capture's own stall is never measured.
   for (let i = 0; i < 12 && !(await isLive()); i++) { await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {}); await sleep(500); }
   if (await isLive()) { await sleep(1200); await page.screenshot({ path: join(OUT, 'live.png') }).catch(() => {}); }
-  if (!GPU_PASS_DIAGNOSTIC && !DEPTH_NORMAL_REPLAY) {
+  if (!GPU_PASS_DIAGNOSTIC) {
     report.gpu = await page.evaluate(async () => {
       const capture = window.__sm.startGpuCapture();
       if (!capture) return { status: 'unavailable' };
@@ -1267,30 +1262,6 @@ try {
     } catch (e) { report.notes.push(`census failed: ${String(e).slice(0, 200)}`); }
   }
   hand.releaseAll(); hand.stop();
-  if (DEPTH_NORMAL_REPLAY) {
-    try {
-      if (!await isLive()) throw new Error('No mounted live fight for the depth-normal replay');
-      await page.keyboard.press('Escape');
-      await page.waitForFunction(() => {
-        const { state } = window.SF;
-        return state.mode === 'paused' || state.ui?.screenStack?.at(-1) === 'pause';
-      }, null, { timeout: 8000 });
-      const { frames, ...comparison } = await page.evaluate(async () => {
-        const { compareDepthNormals } = await import('/scripts/lib/depthNormalReplay.mjs');
-        return compareDepthNormals();
-      });
-      report.depthNormalsReplay = { ...comparison, pictures: {} };
-      for (const variant of ['baseline', 'candidate']) for (const crop of ['frame', 'floor', 'player']) {
-        const url = frames?.[variant]?.[crop];
-        if (!url) continue;
-        const path = `depth-normals-${variant}-${crop}.png`;
-        writeFileSync(join(OUT, path), Buffer.from(url.slice('data:image/png;base64,'.length), 'base64'));
-        (report.depthNormalsReplay.pictures[variant] ||= {})[crop] = path;
-      }
-    } catch (error) {
-      report.depthNormalsReplay = { ok: false, reason: String(error?.message || error).slice(0, 300) };
-    }
-  }
 
   // ---- collect ----
   const raw = await page.evaluate(() => {

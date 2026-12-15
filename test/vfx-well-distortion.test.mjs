@@ -134,8 +134,6 @@ function makeGraphRenderer(options = {}) {
         autoClear: renderer.autoClear,
       });
     },
-    renderAndCaptureList(scene, camera) { this.render(scene, camera); return { opaque: [], transmissive: [], transparent: [] }; },
-    renderCapturedList(scene, camera) { this.render(scene, camera); },
   };
   return {
     renderer,
@@ -380,12 +378,11 @@ test('well producers stay preallocated and select the active compositor hook', (
   );
   assert.equal(
     activeWeaponRenderGraph({ settings: { video: { renderGraph: false } }, render: { renderGraph: graphStub } }),
-    null,
-    'without an attached active compositor there is no refraction target',
+    graphStub,
+    'the attached graph also supplies the default bloom route',
   );
-  const bloomStub = { id: 'default-bloom' };
-  assert.equal(activeWeaponRenderGraph({ settings: { video: { renderGraph: false } },
-    render: { bloom: bloomStub, renderGraph: graphStub } }), bloomStub);
+  assert.equal(activeWeaponRenderGraph({ render: { bloom: {} } }), null,
+    'without a world compositor there is no separate refraction target');
   presenter.dispose();
 });
 

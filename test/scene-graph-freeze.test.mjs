@@ -126,32 +126,13 @@ test('PERF-138 transform-signature memo: unchanged nodes skip compose, world out
   assert.equal(composed, 2, 'manual needsUpdate re-runs compose');
 });
 
-test('PERF-138 F1 captured render-list replay pair exists and gates projectObject', () => {
-  assert.match(SRC, /this\.render = function \( scene, camera, capturedList \)/);
-  // Capture and replay are per-call requests on the same renderer (patch index: _sfCaptureRequest
-  // / _sfReplayRequest), and both carry the optional compiled-world `commands` argument.
-  assert.match(SRC, /this\.renderAndCaptureList = function \( scene, camera, commands \)/);
-  assert.match(SRC, /this\.renderCapturedList = function \( scene, camera, capturedList, commands \)/);
-  assert.match(SRC, /_sfCaptureRequest = capture;/);
-  assert.match(SRC, /_sfReplayRequest = replay;/);
-  // Replay injects finished sorted arrays (zero-count instanced dropped) and skips the scene walk
-  // the frozen-subtree prune rides on; the live path still projects + finishes + sorts + adds
-  // background.
-  assert.match(SRC, /if \( !capturedList && scene\.matrixWorldAutoUpdate === true \) scene\.updateMatrixWorld\(\);/);
-  assert.match(SRC, /if \( capturedList \)/);
-  assert.match(SRC, /object\.isInstancedMesh === true && object\.count <= 0 \) continue/);
-  assert.match(SRC, /if \( !capturedList \) this\.info\.render\.frame \+\+/);
-});
-
 test('W140 F-A renderQuadPass keeps the render-state bookkeeping contract', () => {
   assert.match(SRC, /this\.renderQuadPass = function \( scene, camera \)/);
   // Draws each top-level drawable through the same objects.update → renderObject
   // tail the finished list takes; no projectObject/render-list assembly.
   assert.match(SRC, /function renderQuadObject\( object, scene, camera, overrideMaterial \)/);
   assert.match(SRC, /renderQuadObject\( children\[ i \], scene, camera, overrideMaterial \)/);
-  // Bookkeeping kept: stack pushes (a nested render can never satisfy the capture
-  // gate inside this pass), textureUnits save, the frame mint, autoReset-aware
-  // info.reset, and the renderScene depth/color-mask tail.
+  // Keep the native background gate on this path as well.
   assert.match(SRC, /const renderBackground = xr\.enabled === false/);
 });
 

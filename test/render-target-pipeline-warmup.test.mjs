@@ -276,6 +276,7 @@ test('render graph warms and draws AO from the scene depth attachment', async ()
   const renders = [];
   const priorTarget = { name: 'prior target' };
   const gl = {};
+  const compiled = [];
   let screenFirstUses = 0;
   const screen = { program: {}, isReady: () => true, getUniforms() { screenFirstUses++; } };
   const record = { currentProgram: null };
@@ -291,8 +292,8 @@ test('render graph warms and draws AO from the scene depth attachment', async ()
     getContext: () => gl,
     info: { programs: [screen] },
     properties: { get: () => record },
-    compile() {
-      assert.equal(activeTarget, null);
+    compile(scene) {
+      compiled.push([scene.children[0].material, activeTarget]);
       record.currentProgram = screen;
     },
   };
@@ -309,8 +310,12 @@ test('render graph warms and draws AO from the scene depth attachment', async ()
   assert.ok(renders.some((entry) => entry.target === graph.bloomTargets[0]));
   assert.deepEqual(result, { skipped: false, targets: initializedTargets.length });
   assert.strictEqual(activeTarget, priorTarget);
-  // Two display programs link: the composite and the CAS reconstruct (the opening plan lists both).
-  assert.equal(screenFirstUses, 2);
+  assert.deepEqual(compiled, [
+    [graph.compositeMaterial, graph.distortionTarget],
+    [graph.compositeMaterial, null],
+    [graph.casMaterial, null],
+  ]);
+  assert.equal(screenFirstUses, 1, 'a shared program is linked once across the requested layouts');
 
   const world = new THREE.Scene();
   renders.length = 0;
@@ -339,9 +344,8 @@ test('render graph admits its composite resources with no AO or bloom pass and r
   const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: false });
   graph._distortionLive = true;
   const result = await graph.prepareResources({ camera: new THREE.PerspectiveCamera() });
-  // Scene + distortion warm targets, plus the present target: this single-sampled
-  // (non-WebGL2) graph runs FXAA at native size, so its present target warms too.
-  assert.deepEqual(result, { skipped: false, targets: 3 });
+  // Native output resolves edges in the composite, without a second screen target.
+  assert.deepEqual(result, { skipped: false, targets: 2 });
   assert.deepEqual(renderedTargets, [graph.distortionTarget]);
   assert.strictEqual(graph.compositeMaterial.uniforms.tDistortion.value, graph.blackBloomTexture,
     'the composite warmup destination is never sampled as an active distortion input');
@@ -427,23 +431,21 @@ test('AO and zero/off bloom skip their pass families without skipping presentati
   graph.render(scene, new THREE.PerspectiveCamera(), { time: 0 });
 
   assert.equal(renders.filter((candidate) => candidate === scene).length, 1, 'AO off renders the world once');
-  // Non-WebGL2 here means a single-sampled scene target, so the present pass runs FXAA:
-  // scene + canonical composite + FXAA present.
-  assert.equal(renders.length, 3, 'scene plus canonical composite and its FXAA present remain');
+  assert.equal(renders.length, 2, 'the native scene resolves edges in its composite');
   assert.deepEqual(graph.diagnostics().passFamilies,
     {
       scene: 1, ao: 0, atmosphere: 0, bloom: 0,
-      distortion: 0, composite: 1, photoGrade: 0, fxaa: 1,
+      distortion: 0, composite: 1, photoGrade: 0, cas: 0,
     });
 
   renders.length = 0;
   graph.setOptions({ bloom: true, bloomStrength: 0 });
   assert.equal(graph.diagnostics().bloomLevels, 0,
     'zero effective strength must release the unused bloom pyramid');
-  assert.equal(graph.diagnostics().renderTargetCount, 3,
-    'zero-strength bloom retains the scene, distortion and FXAA present targets');
+  assert.equal(graph.diagnostics().renderTargetCount, 2,
+    'zero-strength bloom retains only the scene and distortion targets at native size');
   graph.render(scene, new THREE.PerspectiveCamera(), { time: 0 });
-  assert.equal(renders.length, 3, 'zero strength also skips every bloom pass (scene, composite, FXAA present)');
+  assert.equal(renders.length, 2, 'zero strength also skips every bloom pass (scene and composite)');
   assert.equal(graph.diagnostics().bloomPasses, 0);
   graph.setOptions({ bloomStrength: 0.5 });
   assert.equal(graph.diagnostics().bloomLevels, 1,
@@ -626,8 +628,8 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
     /prepareStartupGpuResidency\(renderer,\s*scene,\s*\{[\s\S]*?beforeSubmit:\s*assertPictureSealActive,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'the current-sector picture seal must publish its blocking residency slices');
   assert.match(source,
-    /prepareStartupGeometryResidency\(renderer,\s*warmRoots,\s*\{[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
-    'warm-roots geometry residency must publish its slices');
+    /prepareStartupGeometryResidency\(renderer,\s*scene,\s*\{[^}]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
+    'the final scene geometry seal must publish its slices');
   const residency = await readFile(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
   assert.match(residency,
     /prepareStartupGpuResidency\(renderer,\s*unresidentPools,\s*\{[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,

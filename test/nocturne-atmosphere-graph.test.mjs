@@ -26,8 +26,6 @@ function fixture({ ao = true, renderScale = 0.75 } = {}) {
       const material = scene.overrideMaterial || scene.children[0]?.material;
       draws.push({ target, material, atmosphere: material?.uniforms?.uNocturneAtmosphere?.value });
     },
-    renderAndCaptureList(scene, camera) { this.render(scene, camera); return { opaque: [] }; },
-    renderCapturedList(scene, camera) { this.render(scene, camera); },
   };
   const graph = new SpaceRenderGraph(renderer, { ao, bloom: false, renderScale });
   graph.setSize(800, 600);

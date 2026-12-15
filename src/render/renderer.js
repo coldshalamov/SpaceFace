@@ -10538,6 +10538,7 @@ export const render = {
         // behind the shell so the first presented frame admits nothing new.
         if (lifecycle.isActive()) {
           await prepareStartupGeometryResidency(renderer, scene, {
+            onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
             includeEmpty: true,
             yieldToMain: yieldToBrowser,
             paceQueue: paceBootQueue,
