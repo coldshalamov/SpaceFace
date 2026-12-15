@@ -890,7 +890,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../core/runTransitionGuard.js",
   "../runtime/workerContinueTransition.js",
   "../runtime/tabLock.js",
-  "../core/crowdCore/coreTransformTable.js",
   "../core/runReset.js",
   "../data/aiBehaviours.js",
   "../ai/racingDriver.js",
