@@ -149,7 +149,9 @@ export function renderGeneratedCatalogJson(inventory) {
 }
 
 export function inventoryDigest(entries) {
-  const stable = (entries || []).map((entry) => [entry.key, entry.message, entry.path, entry.sink, entry.line]);
+  // Key, message, file and sink, never the line: the landing gate checks this digest, and a line
+  // number moves with every unrelated edit above a string. Keys are already content-addressed.
+  const stable = (entries || []).map((entry) => [entry.key, entry.message, entry.path, entry.sink]);
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex');
 }
 
