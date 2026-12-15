@@ -14,13 +14,19 @@ import { swarmArena } from '../src/systems/swarmArena.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { accumulateBossPlateTear, initBossArmorPlates } from '../src/combat/bossArmorPlates.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
+import { FOUNDRY_CRANE } from '../src/data/foundryArenaPlan.js';
+import { fillCommittedLine } from '../src/runtime/combatLineFrames.js';
+import { COMBAT_DRAW_ATTACHMENT as A } from '../src/runtime/combatDrawPacket.js';
 
 const rooms = ['helios_core', 'cryo_drift'];
 const dt = 1 / 60;
 
 // One clean firing lane in each arena. Supply normalized input at the keyboard/mouse
 // boundary and leave selection, the guns, flight, contacts and damage on the live schedule.
-async function engage(arenaId, kind) {
+async function engage(arenaId, kind, { range = 90, aimRange = range, pierce = false } = {}) {
   const runtime = createAuthoritativeRuntime({
     seed: 4242, systems: [autoTargetAssist, telekinesis, collisionConsequences, weapons, physicsSystem, combat, tetherGameplay],
   });
@@ -30,6 +36,7 @@ async function engage(arenaId, kind) {
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
     state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 4242 });
     Object.assign(state.run, { arenaId, phase: 'active', wave: 1 });
+    if (pierce) state.run.pilot = { ...state.run.pilot, nodes: ['gunner_pierce'] };
     const player = runtime.spawn(makeShipEntitySpec('ship_hornet', {
       isPlayer: true, player: state.player, factionId: 'faction_free',
       fittings: [kind.startsWith('beam') ? 'wpn_beam_laser_m' : 'wpn_pulse_laser_s'], legacyWeaponFallback: false,
@@ -40,20 +47,25 @@ async function engage(arenaId, kind) {
     assert.ok(await physics.prepareBackend(state, { reset: true }));
     const law = resolveArenaFloorLaw(state);
     assert.equal(!!law, arenaId === rooms[0]);
-    const enemy = runtime.spawn({
+    const spawnEnemy = (x, z) => runtime.spawn({
       ...makeShipEntitySpec('ship_kestrel', {
-        pos: { x: 180, z: 0 }, team: 1, ai: { huntPlayer: true }, legacyWeaponFallback: false,
+        pos: { x, z }, team: 1, ai: { huntPlayer: true }, legacyWeaponFallback: false,
       }),
       vel: { x: 0, z: kind === 'crossing' ? 60 : 0 },
     });
-    const initialHealth = enemy.hull + enemy.shield + enemy.armorHp;
+    let enemy = kind === 'plate' ? null : spawnEnemy(90 + range, 0);
     let body;
-    if (kind === 'crate' || kind === 'low crate') {
+    if (kind === 'plate') {
+      const boss = { id: 'boss', pos: { x: 112, z: 0 }, rot: Math.PI, radius: 34, mass: 400, isCapitalBoss: true };
+      initBossArmorPlates(boss);
+      body = runtime.spawn(accumulateBossPlateTear(state, boss, dt, { burst: 999 }).spawnSpec);
+    } else if (kind === 'crate' || kind === 'low crate') {
       body = runtime.spawn({ type: 'prop', pos: { x: 90, z: 0 }, radius: kind === 'crate' ? 21 : 9, mass: 24,
         collides: true, collisionMask: Masks.PROJECTILE, physicsBody: { dynamic: true }, hull: 500, hullMax: 500 });
     } else if (kind !== 'hover' && kind !== 'crossing') {
       const arena = Object.assign(Object.create(swarmArena), { state, helpers: runtime.getHelpers() });
-      const id = arena._spawnDebrisRock(90, 0, kind === 'boulder' || kind === 'beam tall' ? 20 : 9, state.rng, 0, {});
+      const large = ['boulder', 'beam tall', 'box'].includes(kind);
+      const id = arena._spawnDebrisRock(90, 0, large ? 20 : 9, state.rng, 0, {});
       body = state.entities.get(id);
       if (law && (kind === 'overhead' || kind === 'flying')) body.pos.y = kind === 'overhead' ? 44 : 4;
     }
@@ -63,6 +75,20 @@ async function engage(arenaId, kind) {
     input.aimAngle = 0;
     input.aimIntentActive = true;
     const step = () => runtime.step(dt);
+    if (kind === 'plate') {
+      step();
+      input.telekinesisEdges = [
+        { kind: 'right', pressed: true, x: 40, z: -20 },
+        { kind: 'right', pressed: false, x: 85, z: 20 },
+        { kind: 'cancel', pressed: true, x: 85, z: 20 },
+      ];
+      step();
+      input.telekinesisEdges = [];
+      for (let i = 0; i < 30; i++) step();
+      assert.equal(body.data.orbitHeld, true);
+      enemy = spawnEnemy(body.pos.x + range, body.pos.z);
+    }
+    const initialHealth = enemy.hull + enemy.shield + enemy.armorHp;
     const result = { kind, shots: [] };
     bus.on('entity:spawned', ({ entity: e }) => {
       if (e.type === 'projectile' && e.ownerId === player.id) {
@@ -83,7 +109,7 @@ async function engage(arenaId, kind) {
     bus.on('telekinesis:cast', ({ thrown }) => { result.thrown = thrown; });
     let latch;
     bus.on('tether:latched', event => { latch = event; });
-    step();
+    if (kind !== 'plate') step();
     result.height = body?.pos.y;
     if (kind === 'rope') {
       input.actions.tetherFire = true;
@@ -96,23 +122,31 @@ async function engage(arenaId, kind) {
       result.length = line?.restLength;
       if (line) {
         const a = line.sourceWorld, b = line.targetWorld;
-        assert.equal(line.distance, Math.hypot(b.x - a.x, b.z - a.z, b.y - a.y));
+        assert.equal(line.distance, Math.hypot(b.x - a.x, b.z - a.z));
         assert.ok(Math.abs(line.restLength - line.distance) < 0.01);
       }
       for (let i = 0; i < 55; i++) step();
       result.carried = body.pos.y;
-    } else if (kind === 'throw') {
-      input.telekinesisEdges = [
-        { kind: 'right', pressed: true, x: 70, z: -20 },
-        { kind: 'right', pressed: false, x: 110, z: 20 },
-        { kind: 'left', pressed: true, x: 90, z: 0 },
-        { kind: 'left', pressed: false, x: 220, z: 0 },
-      ];
+    } else if (['throw', 'box', 'plate'].includes(kind)) {
+      // Put the rock near the front of the 160-square box so the 60 WU target stays outside.
+      const half = kind === 'box' ? 80 : 20;
+      const { x, z } = body.pos;
+      input.telekinesisEdges = [{ kind: 'right', pressed: true, x: x + 20 - 2 * half, z: z - half }];
+      if (kind !== 'plate') input.telekinesisEdges.push({ kind: 'right', pressed: false, x: x + 20, z: z + half });
+      input.telekinesisEdges.push({ kind: 'left', pressed: true, x, z },
+        { kind: 'left', pressed: false, x: kind === 'throw' ? 220 : x + aimRange, z });
       step();
       input.telekinesisEdges = [];
-      result.launch = [body.vel.x, body.vel.y];
-      for (let i = 0; i < 55 && !result.contact; i++) step();
+      result.launch = { speed: body.vel.x, height: body.pos.y };
+      for (let i = 0; i < 150 && !result.contact; i++) {
+        step();
+        if (law && !result.drop && body.vel.y < -1) {
+          result.drop = { tick: i + 2, travel: body.pos.x - x };
+        }
+      }
       step();
+      result.afterY = body.pos.y;
+      result.afterVy = body.vel.y;
       result.damage = initialHealth - (enemy.hull + enemy.shield + enemy.armorHp);
     } else {
       if (kind === 'crossing') input.selectEdges = [{ kind: 'tab', x: 180, z: 0 }];
@@ -155,7 +189,7 @@ for (const kind of ['hover', 'crossing', 'crate', 'low crate', 'floor', 'boulder
         assert.equal(r.damage > 0, clears);
       } else if (kind === 'throw') {
         assert.equal(r.thrown, 1);
-        if (r === results[0]) assert.ok(r.launch[1] > 0, 'throws lift clear of the deck');
+        if (r === results[0]) assert.ok(r.launch.height > r.height, 'throws lift clear of the deck');
         assert.ok(r.contact);
         assert.ok(r.damage > 0, 'the throw hurt the ship');
       } else if (kind === 'rope') {
@@ -183,3 +217,91 @@ for (const kind of ['hover', 'crossing', 'crate', 'low crate', 'floor', 'boulder
     }
   });
 }
+
+for (const kind of ['box', 'plate']) {
+  for (const range of [60, 120, 200]) {
+    test(`Swarm parity – ${kind} thrown ${range} WU`, async t => {
+      const floor = await engage(rooms[0], kind, { range });
+      const space = await engage(rooms[1], kind, { range });
+      t.diagnostic(JSON.stringify({ floor, space }));
+      for (const r of [space, floor]) {
+        assert.equal(r.thrown, 1);
+        assert.ok(r.contact && r.damage > 0, 'the throw strikes and hurts the hull');
+      }
+      assert.ok(Math.abs(floor.contact.height) < 1, 'the throw reaches the hull at flight height');
+      assert.ok(Math.abs(floor.launch.speed / space.launch.speed - 1) < 0.01);
+      assert.ok(Math.abs(floor.contact.kick / space.contact.kick - 1) < 0.01);
+      assert.equal(floor.damage, space.damage);
+    });
+  }
+}
+
+test('Foundry – a missed throw falls at the cursor range or after two seconds', async () => {
+  const near = await engage(rooms[0], 'box', { range: 900, aimRange: 120 });
+  assert.ok(near.drop.travel >= 120 && near.drop.travel < 120 + 2 * near.launch.speed * dt);
+  assert.ok(near.afterY < -4, 'the rock returns to the deck');
+  const far = await engage(rooms[0], 'box', { range: 900 });
+  assert.equal(far.drop.tick, 121);
+  assert.ok(far.afterY < -4);
+});
+
+test('Foundry – piercing a hull ends level flight before the aimed range', async () => {
+  const hit = await engage(rooms[0], 'box', { range: 120, aimRange: 500, pierce: true });
+  assert.ok(hit.contact && hit.damage > 0);
+  assert.equal(hit.contact.kick, 0, 'the rock pierced without a solver shove');
+  assert.ok(hit.afterVy < -1, 'gravity resumes on the tick after the hit');
+});
+
+test('Foundry crane – the line stays taut as the jaws open and the billet drops', async t => {
+  const runtime = createAuthoritativeRuntime({ seed: 4242, systems: [survivalArena, physicsSystem, combat, tetherGameplay] });
+  t.after(() => runtime.dispose());
+  const { state, bus } = runtime;
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.run = Object.assign(createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 4242 }),
+    { arenaId: rooms[0], phase: 'active', wave: 1 });
+  const pilot = runtime.spawn(makeShipEntitySpec('ship_kestrel', {
+    isPlayer: true, player: state.player, factionId: 'faction_free',
+  }));
+  state.playerId = pilot.id;
+  let billet, opened;
+  bus.on('foundry:craneLoad', e => { billet = state.entities.get(e.entityId); });
+  bus.on('foundry:craneRelease', e => { if (e.stolen) opened = state.tick; });
+  bus.emit('run:wavePlanned', { wave: 1, plan: planOrdinarySwarmRound(state.run, 1) });
+  const arena = runtime.getSystem('survivalArena');
+  arena.update(dt, state);
+  state.simTime += FOUNDRY_CRANE.firstS;
+  arena.update(dt, state);
+  state.simTime += FOUNDRY_CRANE.travelS;
+  arena.update(dt, state);
+  assert.ok(billet?.data.craneHeld);
+  pilot.pos.x = billet.pos.x - 150;
+  pilot.pos.z = billet.pos.z;
+  const physics = runtime.getSystem('physics');
+  assert.ok(await physics.prepareBackend(state, { reset: true }));
+  const step = () => runtime.step(dt);
+  state.input.aimWorld = { x: billet.pos.x, z: billet.pos.z };
+  state.input.aimIntentActive = true;
+  state.input.actions = {};
+  step();
+  const high = billet.pos.y;
+  state.input.actions.tetherFire = true;
+  step();
+  state.input.actions.tetherFire = false;
+  if (opened == null) step();
+  assert.equal(opened, state.tick);
+  const columns = { attachments: new Float64Array(A.STRIDE), attachmentCapacity: 1 };
+  for (let i = 1; i <= 30; i++) {
+    step();
+    const line = physics._sg02.getAttachmentTelemetry(runtime.getSystem('tetherGameplay')._active);
+    const a = line.sourceWorld, b = line.targetWorld;
+    const span = Math.hypot(b.x - a.x, b.z - a.z);
+    assert.equal(line.distance, span);
+    assert.ok(line.restLength - span < 0.1, `tick +${i}: ${line.restLength - span} WU slack`);
+    assert.ok(Math.abs(b.y - billet.pos.y) < 0.1);
+    assert.equal(fillCommittedLine(state, columns, 0), 1);
+    assert.ok(Math.abs(columns.attachments[A.BY] - billet.pos.y) < 0.1, 'the drawn endpoint follows the falling billet');
+    assert.ok(columns.attachments[A.REST_LENGTH] - span < 0.1);
+  }
+  assert.ok(high - billet.pos.y > 45);
+});

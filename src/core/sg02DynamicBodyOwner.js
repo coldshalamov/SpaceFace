@@ -1752,6 +1752,7 @@ export class Sg02DynamicBodyOwner {
       applyBodyImpulse(rec.body, impulse, true);
     }
     if (rec.floorBody === true && this._floorLaw && input.reason !== 'swarm_round_settle') {
+      if (rec._floorThrow) endFloorThrow(rec);
       // FLOOR-GRAVITY-1: a hit on a body sitting on the floor kicks it up as well as out (the
       // floor takes the blast's downward half). Bounded, so nothing leaves the hall.
       applyFloorLift(rec, impulse, this._floorLaw);
@@ -1992,8 +1993,7 @@ export class Sg02DynamicBodyOwner {
     observeRelease(attachment.id, input.tick ?? this.tick, loadBreak ? 'break' : reason);
     this.attachments.delete(attachment.id);
     if (this._floorLaw) {
-      // FLOOR-GRAVITY-1: a body let go off a line leaves with a low loft, like any throw under
-      // gravity, so it flies to its mark instead of dropping onto the floor at the ship's feet.
+      // A fling off the line keeps its ballistic arc.
       if (attachment.target && attachment.target.floorBody === true) loftFloorBodyOnRelease(attachment.target, this._floorLaw, input.loftAim || null);
       if (attachment.owner && attachment.owner.floorBody === true) loftFloorBodyOnRelease(attachment.owner, this._floorLaw, input.loftAim || null);
     }
@@ -2003,12 +2003,12 @@ export class Sg02DynamicBodyOwner {
   getAttachmentTelemetry(input = {}) {
     const attachment = this._findAttachment(input);
     if (!attachment) return null;
-    const { source: sourceLocal, target: targetLocal, distance, nx, ny, nz } = lineGeometry(attachment);
+    const { source: sourceLocal, target: targetLocal, distance, nx, nz } = lineGeometry(attachment);
     const ownerVelocity = bodyLinvel(attachment.owner.body);
     const targetVelocity = bodyLinvel(attachment.target.body);
     const relativeVelocityX = targetVelocity.x - ownerVelocity.x;
     const relativeVelocityZ = targetVelocity.z - ownerVelocity.z;
-    const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz + (targetVelocity.y - ownerVelocity.y) * ny;
+    const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz;
     const stretch = Math.max(0, distance - attachment.restLength);
     const springState = attachment.springState || createSpringState();
     const yank = finite(springState.lastYank || 0, 0);
@@ -2669,13 +2669,14 @@ export class Sg02DynamicBodyOwner {
         rec._craneHeld = clamped;
       }
       const carried = (held || rec.entity.data?.orbitHeld === true) && !clamped;
+      if (carried) rec._floorThrow = null;
       if ((rec._floorCarried === true) !== carried) {
         rec._floorCarried = carried;
         if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
       }
     }
     const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec))
-      && !held && !activeCarry && !rec._craneHeld && !movingFragment
+      && !held && !activeCarry && !rec._craneHeld && !rec._floorThrow && !movingFragment
       && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
     if (rec._sleepAllowed !== allow) {
       rec._sleepAllowed = allow;
@@ -5171,10 +5172,10 @@ export class Sg02DynamicBodyOwner {
     for (const impulse of command.impulses || []) {
       const before = journalFor() ? bodyLinvel(rec.body) : null;
       applyBodyImpulse(rec.body, planeForceInto(impulse, _planeForceScratch), true);
-      // A TK release arrives through the queued impulse lane. A held orbit
-      // rides the carry spring, and a grip that stops a body has no launch speed.
-      if (rec.floorBody && this._floorLaw && impulse.kind === 'telekinesis' && !rec._floorCarried) {
-        loftFloorBodyOnRelease(rec, this._floorLaw);
+      if (rec.floorBody && this._floorLaw && impulse.kind === 'telekinesis' && !rec._floorCarried && !rec._craneHeld) {
+        const aim = impulse.provenance?.throwAim;
+        if (aim !== undefined) launchFloorThrow(rec, this._floorLaw, aim, this.fixedDt);
+        else if (rec._floorThrow) endFloorThrow(rec); // Cold Grip stopped a throw
       }
       // S1: impulse provenance — a queued impulse moved this body, so it reads as "thrown"
       // for the bowling-pin rule inside the provenance window. Cost is one int per impulse.
@@ -5418,6 +5419,10 @@ export class Sg02DynamicBodyOwner {
     const w = bodyAngvel(rec.body);
     const p = bodyTranslation(rec.body);
     const dt = this.fixedDt;
+    if (rec._floorThrow) {
+      rec._floorThrow.x = p.x;
+      rec._floorThrow.z = p.z;
+    }
     const mass = positive(rec.effectiveMass, rec.spec.mass);
     const vx = finite(v.x) + rec.controlForce.x / mass * dt;
     const vz = finite(v.z) + rec.controlForce.z / mass * dt;
@@ -5441,6 +5446,12 @@ export class Sg02DynamicBodyOwner {
     const pX = post[o + PLANAR_TX];
     const pY = post[o + PLANAR_TY];
     const pZ = post[o + PLANAR_TZ];
+    const flight = rec._floorThrow;
+    if (flight) {
+      flight.remaining -= Math.hypot(pX - flight.x, pZ - flight.z);
+      // The contact stamp includes piercing hits that bypass solver impulses.
+      if (rec._hadContactTick === this.tick || flight.remaining <= 0 || --flight.ticks <= 0) endFloorThrow(rec);
+    }
     this._postLinvel(row);
     this._postAngvel(row);
     // The floor publication always takes the solver's live attitude.
@@ -5797,7 +5808,7 @@ export class Sg02DynamicBodyOwner {
     const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
     const spring = attachment.spring || (attachment.spring = normalizeSpring(null, attachment.defId, attachment.break));
     let restLength = positive(attachment.restLength, 0);
-    const { source, target, distance, nx, ny, nz } = lineGeometry(attachment);
+    const { source, target, distance, nx, nz } = lineGeometry(attachment);
     let stretch = Math.max(0, distance - restLength);
 
     const maxStretchRatio = positive(spring.maxStretchRatio, MAX_STRETCH_RATIO);
@@ -5814,7 +5825,7 @@ export class Sg02DynamicBodyOwner {
 
     if (usesFrameCoupler(spring)) {
       this._applyFrameCoupler(attachment, state, scratch, {
-        source, target, distance, restLength, stretch, maxStretchRatio, nx, ny, nz,
+        source, target, distance, restLength, stretch, maxStretchRatio, nx, nz,
       });
       return;
     }
@@ -5839,9 +5850,8 @@ export class Sg02DynamicBodyOwner {
     velocityAtPointInto(scratch.velocityA, attachment.owner, source);
     velocityAtPointInto(scratch.velocityB, attachment.target, target);
     const rvx = scratch.velocityB.x - scratch.velocityA.x;
-    const rvy = scratch.velocityB.y - scratch.velocityA.y;
     const rvz = scratch.velocityB.z - scratch.velocityA.z;
-    const relativeSpeed = rvx * nx + rvz * nz + rvy * ny;
+    const relativeSpeed = rvx * nx + rvz * nz;
     const prevRel = finite(state.lastRelativeSpeed, 0);
     const yank = (relativeSpeed - prevRel) / this.fixedDt;
     const mu = transportClampAnchorMass(attachment, source, target, nx, nz, scratch);
@@ -5864,7 +5874,7 @@ export class Sg02DynamicBodyOwner {
     // the load where that matters the authored K is the floor, so gentle play and the soft catch
     // are bit-identical to before. Damping follows the effective stiffness so the line stays at
     // its authored damping ratio instead of ringing when it stiffens.
-    const tangentialSq = Math.max(0, rvx * rvx + rvz * rvz + rvy * rvy - relativeSpeed * relativeSpeed);
+    const tangentialSq = Math.max(0, rvx * rvx + rvz * rvz - relativeSpeed * relativeSpeed);
     const coupledLoad = mu * tangentialSq / Math.max(distance, STRETCH_EPSILON);
     const loadStiffness = coupledLoad
       / Math.max(positive(spring.loadStretchRatio, LOAD_STRETCH_RATIO) * restLength, STRETCH_EPSILON);
@@ -5961,7 +5971,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _applyFrameCoupler(attachment, state, scratch, geometry) {
-    const { distance, restLength, stretch, maxStretchRatio, nx, ny, nz } = geometry;
+    const { distance, restLength, stretch, maxStretchRatio, nx, nz } = geometry;
     const spring = attachment.spring;
     state.breakRequested = false;
     state.lastStretch = stretch;
@@ -5986,7 +5996,7 @@ export class Sg02DynamicBodyOwner {
     const velocityB = bodyLinvel(attachment.target.body);
     const rvx = finite(velocityB.x) - finite(velocityA.x);
     const rvz = finite(velocityB.z) - finite(velocityA.z);
-    const relativeSpeed = rvx * nx + rvz * nz + (finite(velocityB.y) - finite(velocityA.y)) * ny;
+    const relativeSpeed = rvx * nx + rvz * nz;
     const openingSpeed = Math.max(0, relativeSpeed);
     const previousRelativeSpeed = finite(state.lastRelativeSpeed, 0);
     const yank = (relativeSpeed - previousRelativeSpeed) / this.fixedDt;
@@ -6241,14 +6251,12 @@ function safeReelRestLength(attachment, requested, dt = SG02_DYNAMIC_BODY_OWNER_
   const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
   const { source, target, distance } = lineGeometry(attachment);
   const dx = target.x - source.x;
-  const dy = target.y - source.y;
   const dz = target.z - source.z;
   const invD = distance > 1e-9 ? 1 / distance : 0;
   velocityAtPointInto(scratch.velocityA, attachment.owner, source);
   velocityAtPointInto(scratch.velocityB, attachment.target, target);
   const openingSpeed = invD > 0
-    ? Math.max(0, (scratch.velocityB.x - scratch.velocityA.x) * dx * invD + (scratch.velocityB.z - scratch.velocityA.z) * dz * invD
-      + (scratch.velocityB.y - scratch.velocityA.y) * dy * invD)
+    ? Math.max(0, (scratch.velocityB.x - scratch.velocityA.x) * dx * invD + (scratch.velocityB.z - scratch.velocityA.z) * dz * invD)
     : 0;
   // Active winch: shorten steadily against tension. Only the snap-break edge may veto a shorten —
   // the softer reelSafeStretch guard made haul-in impossible whenever the line was loaded and the
@@ -6315,27 +6323,25 @@ function dampingForStiffness(k, spring, mu) {
 }
 
 function anchorDistance(a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-  return dy ? Math.hypot(dx, dz, dy) : Math.hypot(dx, dz);
+  return Math.hypot(b.x - a.x, b.z - a.z);
 }
 
-// All line readers use the same endpoints as the drawing: a planar socket
-// riding at the body's current height, including during lift and release.
+// Keep the 3D sockets for drawing and torque. Only the planar chord loads
+// the spring, so a crane drop cannot pay out line or yank the pilot.
 function lineGeometry(attachment) {
   const scratch = attachment.springScratch;
   const a = worldAnchorInto(scratch.source, attachment.owner, attachment.anchorA);
   const b = worldAnchorInto(scratch.target, attachment.target, attachment.anchorB);
   const d = scratch.distance = anchorDistance(a, b);
   scratch.nx = d > 1e-9 ? (b.x - a.x) / d : 1;
-  scratch.ny = d > 1e-9 ? (b.y - a.y) / d : 0;
   scratch.nz = d > 1e-9 ? (b.z - a.z) / d : 0;
   return scratch;
 }
 
 function applyLineImpulse(attachment, impulse) {
-  const { impulseA: a, impulseB: b, nx, ny, nz, source, target } = attachment.springScratch;
+  const { impulseA: a, impulseB: b, nx, nz, source, target } = attachment.springScratch;
   a.x = nx * impulse;
-  a.y = ny * impulse;
+  a.y = 0;
   a.z = nz * impulse;
   b.x = -a.x;
   b.y = -a.y;
@@ -7133,6 +7139,28 @@ function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImp
 // A throw's carry: a body let go off a line at throwing speed leaves on an arc that keeps it in
 // the air for this far (the Massline's working throw range) before it lands and skids.
 const THROW_CARRY_WU = 300;
+const FLOOR_THROW_MAX_S = 2;
+
+// The box and salvo already chose the planar velocity. Lift into the hull
+// band once, keeping oversized loads off the deck. Measure actual travel in
+// each solve's local frame so damping and frame shifts cannot change range.
+function launchFloorThrow(rec, law, aim, dt) {
+  const p = bodyTranslation(rec.body);
+  const v = bodyLinvel(rec.body);
+  const origin = rec.entity.pos;
+  const range = aim && Math.hypot(aim.x - origin.x, aim.z - origin.z);
+  rec._floorThrow = { remaining: positive(range, THROW_CARRY_WU), ticks: Math.ceil(FLOOR_THROW_MAX_S / dt) };
+  rec._floorPrevVy = 0;
+  setBodyTranslation(rec.body, { x: p.x, y: floorCarryY(rec, law), z: p.z }, true);
+  setBodyLinvel(rec.body, { x: v.x, y: 0, z: v.z }, true);
+  rec.body.setGravityScale(0, true);
+}
+
+function endFloorThrow(rec) {
+  rec._floorThrow = null;
+  rec.body.setGravityScale(1, true);
+}
+
 const THROW_LOFT_MAX = 110;
 const THROW_LOFT_FROM = 60;   // below this a release is a set-down: no loft
 // FLOOR-GRAVITY-1 continue #3 (lead ruling): full loft from 90 WU/s, not 150. Live Line releases

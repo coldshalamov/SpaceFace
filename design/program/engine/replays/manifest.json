@@ -375,7 +375,7 @@
    },
    "driver": {
     "kind": "bot",
-    "persona": "gunner:ordinary"
+    "persona": "gunner:expert"
    },
    "covers": "Swarm round 12 through the inbound warning and the wave's reinforcement surge (the pre-rebuild tape remains the performance fixture)",
    "mustHappen": {

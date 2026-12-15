@@ -317,8 +317,14 @@ test('a body on a line rides at the line height; let go, it falls back to the fl
     const resting = load.pos.y;
     assert.ok(resting < -15, `load rests on the floor first (${resting})`);
     assert.ok(owner.createAttachment({ attachmentId: 'carry', ownerId: 96, targetId: 95, defId: 'tether_standard',
-      sourceWorld: { x: -80, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 80 }));
-    run(owner, [load, holder], 1.5);
+      sourceWorld: { x: -80, z: 0 }, targetWorld: { x: 0, z: 0 } }));
+    run(owner, [load, holder], 1.5, () => {
+      const line = owner.getAttachmentTelemetry({ attachmentId: 'carry' });
+      assert.equal(line.restLength, 80, 'the vertical gap adds no rope at latch');
+      assert.ok(Math.abs(line.targetWorld.y - load.pos.y) < 0.01);
+      assert.ok(Math.abs(line.relativeSpeed) < 0.01, 'lifting the rock alone produces no radial motion');
+      assert.ok(Math.abs(line.distance - line.restLength) < 0.01);
+    });
     const carried = load.pos.y;
     owner.cutAttachment({ attachmentId: 'carry', reason: 'tether_cut' });
     let landedAt = null;

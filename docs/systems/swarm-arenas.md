@@ -61,7 +61,9 @@ The old wave-15 and depot sketches that describe an open-space Foundry or hidden
 
 - Foundry offsets in `SWARM_FLOOR_PLANS` are from the hall centre; the other rooms use offsets from the room anchor. Do not mix the two frames.
 - Only the Foundry has a floor law. A loose body in another room never carries `entity.quat`, so `isFloorLawBody` is false there.
-- Shots stay at flight height. They pass above low scrap and under airborne loads, and strike loose bodies where the swept round meets the tilted Rapier box. A hovering hull only contacts loose mass between its belly and roof. The rope pays out to the load's current height and lifts it toward the flight plane.
+- Shots stay at flight height. They pass above low scrap and under airborne loads, and strike loose bodies where the swept round meets the tilted Rapier box. A hovering hull only contacts loose mass between its belly and roof.
+- Telekinesis lifts boxed throws and orbit salvos into the hull band. They fly level until impact, the distance to the release point (300 WU for a facing-only throw), or two seconds, whichever comes first. Then gravity resumes. A fling off the rope keeps its arc.
+- Rope length, tension and snags use the planar span. The cable follows the load's actual height as it rises off the deck or drops from the crane, so the jaws can open without leaving slack.
 - `ARENA_LAWS` names the fiction (`banks`, `pull`, `freeze`); the library's `law` names the field mechanism (pull, freeze). Keep both in step.
 - Crystal rock is a placeholder body; no arena row may list it (`environmentFamiliesFor`).
 - The two zero-g rooms must stay `omitDeck`; adding a floor law to them would drop loose rocks out of their pockets.

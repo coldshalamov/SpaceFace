@@ -32,7 +32,7 @@ import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { momentDetector } from './momentDetector.js';
 import { throwClearanceOffset } from './spawnClearance.js';
 import {
-  TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
+  TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS, TELEKINESIS_MIN_EDGE_WU,
   TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_COLD_GRIP_S, TELEKINESIS_BURNING_STATUS_ID,
   TELEKINESIS_ORBIT_MAX_PLATES, TELEKINESIS_ORBIT_THROW_BOXES, TELEKINESIS_ORBIT_MAX_MASS,
   TELEKINESIS_ORBIT_SEAM_PLATE_HULL, TELEKINESIS_ORBIT_THROW_HOLD_S, TELEKINESIS_ORBIT_OWNER_PASS_S,
@@ -473,7 +473,7 @@ export const telekinesis = {
     // and charged to the same cast budget (the boxes when this cast drew any, otherwise the
     // reference box). Plates gathered by this very cast stay in orbit.
     const ids = this._launchSalvo(
-      state, tk, dir, boxes.length ? boxes : TELEKINESIS_ORBIT_THROW_BOXES, freezeKernel, salvo,
+      state, tk, dir, edge, boxes.length ? boxes : TELEKINESIS_ORBIT_THROW_BOXES, freezeKernel, salvo,
     );
     const thrown = ids.length;
     if (ids.length > LAST_CAST_IDS_MAX) ids.length = LAST_CAST_IDS_MAX;
@@ -702,7 +702,7 @@ export const telekinesis = {
 
   // One cast, one ordering and one impulse per life, including plates from
   // previous casts. A newly caught plate stays in orbit for the next throw.
-  _launchSalvo(state, tk, dir, boxes, freezeKernel, salvo = []) {
+  _launchSalvo(state, tk, dir, aim, boxes, freezeKernel, salvo = []) {
     const pilot = state.entities.get(state.playerId);
     for (const entry of tk.orbit) {
       if (!entry || entry.shattered || entry.cast >= tk.castSeq) continue;
@@ -711,9 +711,12 @@ export const telekinesis = {
       salvo.push(salvoMember(pilot, body, dir, true));
     }
     salvo.sort(compareSalvoMembers);
+    // Only a release carries an aim. Orbit steering and Cold Grip queue the same
+    // impulse kind. A facing-only release has no point to range against.
+    const throwAim = aim ? { x: aim.x, z: aim.z } : null;
     const evidence = {
       kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
-      provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
+      provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick, throwAim },
     };
     const ids = [];
     let blocked = false;
@@ -774,7 +777,8 @@ export const telekinesis = {
       return;
     }
     const freezeKernel = telekinesisReleasesFrozen(state) ? this._kernel() : null;
-    const ids = this._launchSalvo(state, tk, dir, TELEKINESIS_ORBIT_THROW_BOXES, freezeKernel);
+    const aim = Math.hypot(edge.x - player.pos.x, edge.z - player.pos.z) >= TELEKINESIS_MIN_EDGE_WU ? edge : null;
+    const ids = this._launchSalvo(state, tk, dir, aim, TELEKINESIS_ORBIT_THROW_BOXES, freezeKernel);
     tk.lastCast = {
       tick: state.tick, boxes: [], dir: { x: dir.x, z: dir.z }, ids,
     };
