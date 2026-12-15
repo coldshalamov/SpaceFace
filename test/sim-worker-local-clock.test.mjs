@@ -335,7 +335,12 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
     const loaded = next(id, context);
     if (id !== url.href) return loaded;
     return { ...loaded, source: Buffer.from(loaded.source).toString() + `
-      export { host, dispatchDirective, cancelLocalClockWake, runLocalClockTick, effectiveTimeScale, publishCombatDraw };
+      export { dispatchDirective, cancelLocalClockWake, runLocalClockTick, publishCombatDraw };
+      export const host = new Proxy({}, {
+        get(_, prop) { return simulation?.host?.[prop]; },
+        set(_, prop, value) { if (simulation?.host) simulation.host[prop] = value; return true; },
+      });
+      export const effectiveTimeScale = () => simulation?.effectiveTimeScale();
     ` };
   } });
   let worker;
@@ -363,8 +368,13 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
     for (const ship of ships) state.entities.set(ship.id, ship);
     state.entityIndex.shipLike = { [Symbol.iterator]() { scans++; return ships.values(); } };
     const startTick = state.tick;
+    let stepCalls = 0, freezeAtCall = -1;
     host.liveStep = createLiveFlightStep({
-      step(dt) { state.tick++; state.simTime += dt; return 'gameplay'; },
+      step(dt) {
+        stepCalls++;
+        if (stepCalls === freezeAtCall) return 'keepalive';
+        state.tick++; state.simTime += dt; return 'gameplay';
+      },
       currentTick: () => state.tick, nativeCompleted: () => true,
       publish: commits => worker.publishCombatDraw(state, commits),
     });
@@ -422,6 +432,21 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
     await settle(0.88);
     ships[3].pos.x = 901;
     await settle(1);
+
+    // A frozen keepalive step in the middle of a turn still consumes its
+    // scheduled slot: the next gameplay slot reads its own stamp, two
+    // crossings after the previous slot, not the frozen step's stamp.
+    freezeAtCall = stepCalls + 2;
+    const frozenBefore = reader.latest().slot;
+    await wake(70);
+    assert.ok(stepCalls >= freezeAtCall + 1, 'the turn ran past the frozen step');
+    const frozenPair = reader.bracket(frozenBefore.simTime + 1.5 * SIM_DT);
+    assert.equal(frozenPair.slotA.tick, frozenBefore.tick + 1);
+    assert.equal(frozenPair.slotB.tick, frozenBefore.tick + 2);
+    const frozenSpacing = frozenPair.slotB.deadlineMs - frozenPair.slotA.deadlineMs;
+    assert.ok(frozenSpacing > SIM_DT * 1000 * 1.5 && frozenSpacing < SIM_DT * 1000 * 2.5,
+      `the slot after the frozen step reads its own stamp (spacing ${frozenSpacing}ms)`);
+    freezeAtCall = -1;
 
     await send({ kind: 'clockControl', active: false });
     const paused = state.tick;

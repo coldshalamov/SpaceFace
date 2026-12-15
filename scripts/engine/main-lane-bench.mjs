@@ -99,7 +99,7 @@ if (!initParts.renderTableDescriptor) {
 // sim-worker-presentation-vitals / d210 fixture shape, with delivery queued so
 // publish time and main-apply time stay separately timed).
 const stepHook = { fn: null };
-const worker = createSimHost({ onStep: (state) => stepHook.fn?.(state) });
+const worker = createSimHost({ onStep: (state, journal, stepPhase) => stepHook.fn?.(state, journal, stepPhase) });
 const bus = createBus();
 const mainState = createGameState(seed);
 let leanH = null;

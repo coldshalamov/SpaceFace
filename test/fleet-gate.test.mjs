@@ -867,9 +867,34 @@ test('release verifies the bytes, reuses a test-only commit and rebuilds after a
   const next = read();
   assert.equal(next.steps.find(step => step.name === 'retail').reused, false);
   assert.notEqual(next.releaseDigest, first.releaseDigest);
+  // A tampered cached byte is a cache miss, not a gate failure: the release
+  // stage rebuilds from the same committed tree and passes with the same digest.
   f.write('build/gate-cache/web/index.html', 'unverified bytes');
-  assert.match(f.run('reuse', 1, 'release'), /FAIL retail: Release bytes do not match/);
-  assert.ok(!existsSync(f.receipt(next.commit)), 'failed rerun removes the previous pass');
+  f.run('next', 0, 'release');
+  const rebuilt = read();
+  assert.equal(rebuilt.steps.find(step => step.name === 'retail').reused, false);
+  assert.equal(rebuilt.releaseDigest, next.releaseDigest);
+  assert.ok(existsSync(f.receipt(next.commit)), 'the rebuilt rerun is green');
+  // A corrupted cached receipt (its checksum no longer matches) also rebuilds.
+  const cached = JSON.parse(readFileSync(join(f.root, 'build/gate-cache/bundle.json'), 'utf8'));
+  cached.releaseDigest = 'b'.repeat(64);
+  writeFileSync(join(f.root, 'build/gate-cache/bundle.json'), JSON.stringify(cached));
+  f.run('next', 0, 'release');
+  assert.equal(read().steps.find(step => step.name === 'retail').reused, false);
+  assert.equal(read().releaseDigest, next.releaseDigest);
+  assert.match(f.run('reuse', 0, 'release'), /verified cache/, 'the rebuilt cache verifies');
+  // .gitattributes is part of the cache key: git archive applies its eol rules
+  // to the exported bytes, so an attribute-only change misses the cache.
+  f.write('.gitattributes', '# cache key v1\n');
+  f.git('add', '--', '.gitattributes');
+  f.git('commit', '--quiet', '-m', 'Attributes one', '--', '.gitattributes');
+  f.run('next', 0, 'release');
+  assert.equal(read().steps.find(step => step.name === 'retail').reused, false);
+  f.write('.gitattributes', '# cache key v2\n');
+  f.git('commit', '--quiet', '-m', 'Attributes two', '--', '.gitattributes');
+  f.run('next', 0, 'release');
+  assert.equal(read().steps.find(step => step.name === 'retail').reused, false);
+  assert.match(f.run('reuse', 0, 'release'), /verified cache/);
   assert.ok(existsSync(f.receipt(f.commit)), 'prior green ancestor survives');
 });
 

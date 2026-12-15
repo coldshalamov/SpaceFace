@@ -85,6 +85,30 @@ test('the next roster slice cuts short a sleeping native timer and stale declara
   await rejected;
 });
 
+test('a budget-free slice from another producer does not cut an open declared wait back to 10 s', async t => {
+  const f = await fixture(t, false);
+  const rejected = assert.rejects(laneRpc('physicsPrep', {}), /RPC physicsPrep.*45000ms/);
+  const rpcId = f.posts.at(-1).commands.find(c => c.t === 'rpc').p.id;
+  const worker = createLaneProgressPublisher(() => performance.now(), f.receive);
+  worker.complete({ rpcId, stage: 1, name: 'sg02-init', budgetMs: 60_000 });
+  f.dispatch(15_000);
+  // Another producer (an ack/save slice with no budget of its own) speaks
+  // while the 60 s wait is still open. The publisher re-declares the largest
+  // remaining budget (45 s here) instead of clearing the wait, so main does
+  // not drop back to the ordinary 10 s silence window.
+  worker.complete({ rpcId: 'another-producer', stage: 1, name: 'save-slice' });
+  f.dispatch(10_000);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false,
+    'the open 60 s wait survived past the ordinary 10 s window');
+  f.dispatch(34_999);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  f.dispatch(1);
+  const ping = f.posts.at(-1);
+  assert.equal(ping.kind, 'lanePing');
+  f.receive(worker.pong(ping.id));
+  await rejected;
+});
+
 test('a missed step gets one ping and a silent worker fails once after grace', async t => {
   const f = await fixture(t);
   const failures = [];

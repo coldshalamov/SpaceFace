@@ -147,7 +147,14 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
   renderTableWriter.writeTick(state, state.tick, state.simTime, deadlineMs, journal, localClock, restore, combat);
 }
 
-function onSimStep(state, journal) {
+function onSimStep(state, journal, stepPhase) {
+  // A frozen keepalive step ran in this turn and owns a scheduled slot, but it
+  // has no new tick picture to publish. Consume the slot only, so the next
+  // gameplay step reads the stamp for its own step, not the frozen step's.
+  if (stepPhase === 'keepalive') {
+    if (localClock.scheduledSteps > 0) localClock.scheduledSteps--;
+    return;
+  }
   localClock.stepCount++;
   laneProgress.complete();
   // A flight commit has already sealed this exact step, including its reliable

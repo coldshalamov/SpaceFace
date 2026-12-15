@@ -194,15 +194,47 @@ export function createLaneProgressPublisher(now, post) {
   let header = null;
   let progress = 0;
   let nextPost = 0;
-  let nativeWait = false;
+  // Declared native waits are per RPC, keyed by rpcId. One producer's
+  // budget-free slice (its concluding stage, an rpc ack, a save slice) clears
+  // only its own entry; while another producer's wait is still open it
+  // re-declares that wait's largest remaining budget instead of dropping main
+  // back to the ordinary silence window. Remaining is budget minus elapsed,
+  // so re-declaring never renews the original deadline.
+  const waits = new Map();
+  function largestRemaining() {
+    let best = null;
+    const at = now();
+    for (const [rpcId, wait] of waits) {
+      const remaining = wait.budgetMs - (at - wait.declaredAt);
+      if (!(remaining > 0)) { waits.delete(rpcId); continue; }
+      if (!best || remaining > best.remaining) best = { rpcId, remaining, ...wait };
+    }
+    return best;
+  }
   function complete(slice) {
     progress = (progress + 1) >>> 0;
     if (header) Atomics.store(header, SAB_LANE_PROGRESS, progress);
     // The shared word only carries a sequence. Deliver wait boundaries on the
     // ping port on both transports, even inside the transfer coalescing window.
-    const declaresWait = slice?.budgetMs > 0;
-    if (declaresWait || nativeWait) {
-      nativeWait = declaresWait;
+    const rpcId = slice?.rpcId;
+    if (slice?.budgetMs > 0) {
+      if (rpcId != null) {
+        waits.set(rpcId, { budgetMs: slice.budgetMs, declaredAt: now(), name: slice.name, stage: slice.stage });
+      }
+      post({ kind: 'laneStage', progress, ...slice });
+      return;
+    }
+    const clearedOwn = rpcId != null && waits.delete(rpcId);
+    const open = largestRemaining();
+    if (open) {
+      post({ kind: 'laneStage', progress, ...slice, rpcId: open.rpcId, budgetMs: open.remaining,
+        ...(open.name !== undefined ? { name: open.name } : {}),
+        ...(open.stage !== undefined ? { stage: open.stage } : {}) });
+      return;
+    }
+    if (clearedOwn) {
+      // Its own wait just ended and nothing else is open: say so at once so
+      // main cuts its silence window back to the ordinary one.
       post({ kind: 'laneStage', progress, ...slice });
       return;
     }
@@ -3253,7 +3285,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     });
     // Async rpc ops (physicsPrep, newGame) resolve inside this directive window —
     // still before the tick steps, preserving drain-before-step ordering.
-    if (onOperationSlice) for (let i = 0; i < drain.rpcAcks.length; i++) onOperationSlice();
+    // Each settled rpc clears only its own declared wait (see the publisher).
+    if (onOperationSlice) for (let i = 0; i < drain.rpcAcks.length; i++) {
+      onOperationSlice({ rpcId: drain.rpcAcks[i]?.id });
+    }
     for (const pending of drain.pendingRpcs) {
       try {
         const result = await pending.promise;
@@ -3267,7 +3302,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         });
         host.lastRpcAck = { op: pending.op, ok: false, reason: String((e && e.message) || e) };
       }
-      onOperationSlice?.();
+      // This rpc's own finally: clears only its entry in the publisher.
+      onOperationSlice?.({ rpcId: pending.id });
     }
     host.lastInputSeq = drain.inputSeq || 0;
     host.lastInputWallMs = drain.inputWallMs || 0;
@@ -3332,9 +3368,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       if (stepPhase === 'gameplay') host.referenceInputTape?.commit(state, captureReferenceTapeComparison);
       stepsExecuted++;
       // Shared pose table (browser worker): publish this step's poses latest-wins, outside the
-      // reply journal. Read-only of sim state; production lane only.
-      if (stepPhase !== 'keepalive' && typeof onStep === 'function') {
-        try { onStep(state, journal); } catch (_) { /* the picture feed never breaks a step */ }
+      // reply journal. Read-only of sim state; production lane only. Every executed step
+      // reaches the callback with its phase, including a frozen keepalive step, so the
+      // worker can consume that step's scheduled slot without publishing a picture for it.
+      if (typeof onStep === 'function') {
+        try { onStep(state, journal, stepPhase); } catch (_) { /* the picture feed never breaks a step */ }
       }
       // Crash probe (--probe crash, init.crashAt): an unhandled step exception
       // must surface to the main lane as a rejected directive — the same

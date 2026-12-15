@@ -52,7 +52,13 @@ export function createLeanWorkerHarness({ init, host }) {
   };
   const publisher = producer ? createLeanTurnPublisher(producer) : null;
 
-  function onStep(state) {
+  let lastPublishedSimTime = null;
+  function onStep(state, journal, stepPhase) {
+    // Frozen keepalive steps reach this callback so hosts can consume their
+    // scheduled slot; they publish no new picture. The simTime check keeps
+    // that true through wrappers that forward only the state.
+    if (stepPhase === 'keepalive' || state.simTime === lastPublishedSimTime) return;
+    lastPublishedSimTime = state.simTime;
     if (writer) {
       try {
         writer.writeTick(state, state.tick, state.simTime, Date.now());

@@ -170,8 +170,10 @@ async function retail(context) {
     const path = join(root, 'node_modules', name, 'package.json');
     return [name, existsSync(path) ? json(path).version : null];
   });
+  // git archive applies .gitattributes eol rules to the exported bytes, so the
+  // attributes are part of the cache key even though they are not bundled.
   const inputDigest = sha(JSON.stringify({
-    tree: git(root, deadline, 'ls-tree', '-z', commit, '--', ...BUNDLE_INPUTS),
+    tree: git(root, deadline, 'ls-tree', '-z', commit, '--', ...BUNDLE_INPUTS, '.gitattributes'),
     node: process.version, os: process.platform, arch: process.arch, tools,
   }));
   const { assertReleasePathSafe, renameReleasePathWithRetry, RELEASE_RECEIPT_FILE } = await import('../lib/releasePackaging.mjs');
@@ -186,19 +188,35 @@ async function retail(context) {
       throw new Error('Release build receipt changed');
     }
   };
-  let record;
+  // A bad cache is a cache miss, never a gate failure: unreadable, schema-bad
+  // or checksum-bad receipts and byte mismatches rebuild below, retiring the
+  // old cache as part of staging the fresh one.
+  let record = null;
+  const discardCache = (error) => {
+    record = null;
+    log(`gate cache unusable (${String(error?.message || error).replace(/\s*\n\s*/g, ' ')}); rebuilding\n`);
+  };
   if (existsSync(cache)) {
-    record = readRecord(receipt);
-    if (record.schema !== 'spaceface.gateBundle.v1' || record.outcome !== 'passed'
-        || !HASH.test(record.releaseDigest) || !HASH.test(record.receiptDigest)) {
-      throw new Error('Incomplete gate bundle receipt');
+    try {
+      record = readRecord(receipt);
+      if (record.schema !== 'spaceface.gateBundle.v1' || record.outcome !== 'passed'
+          || !HASH.test(record.releaseDigest) || !HASH.test(record.receiptDigest)) {
+        throw new Error('Incomplete gate bundle receipt');
+      }
+      if (record.inputDigest !== inputDigest) record = null;
+    } catch (error) {
+      discardCache(error);
     }
-    if (record.inputDigest !== inputDigest) record = null;
+  }
+  if (record) {
+    try {
+      await verify(record);
+    } catch (error) {
+      discardCache(error);
+    }
   }
   const reused = !!record;
-  if (record) {
-    await verify(record);
-  } else {
+  if (!record) {
     const fresh = await build({ env, log, deadline });
     for (const { name, argv } of webReleaseVerificationSteps({ sourceRoot: cleanRoot, includeSmoke: false })) {
       await run({ name, args: argv });
