@@ -10,7 +10,14 @@ export const FLIGHT_CSS = `
   color:rgb(var(--mf-bone)); font:600 14px/1.25 var(--mf-face); font-stretch:112%; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 #sf-touch-overlay [hidden] { display:none!important; }
 #sf-touch-overlay button { font:inherit; font-stretch:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-#sf-touch-overlay button:focus-visible { outline:2px solid var(--mf-hand-hot); outline-offset:3px; }
+/* One focus ring for every deck key: the bright Hand-hot inner ring over a dark void halo, so the
+   ring clears 3:1 against any scene under the deck (a single bright ring measured 1.7-2.7:1 over
+   the lit truss). Same token for every key, never per-key colours. */
+#sf-touch-overlay button:focus-visible { outline:2px solid var(--mf-hand-hot)!important; outline-offset:2px!important; box-shadow:0 0 0 7px var(--mf-void,#05070a)!important; transition:box-shadow 0s!important; }
+/* Round keys clip a box-shadow to their circle, leaving the outer band's corners showing the scene.
+   Paint the same two-tone frame (dark void halo, Hand-hot inner ring) as square layers for them. */
+#sf-touch-overlay :is(.mf-power,.mf-boost,.mf-reverse,.mf-mine,.mf-node):focus-visible::before { content:''; position:absolute; inset:-7px; border:7px solid var(--mf-void,#05070a); border-radius:2px; pointer-events:none; }
+#sf-touch-overlay :is(.mf-power,.mf-boost,.mf-reverse,.mf-mine,.mf-node):focus-visible::after { content:''; position:absolute; inset:-4px; border:2px solid var(--mf-hand-hot); border-radius:3px; pointer-events:none; }
 #sf-touch-overlay .mf-flight { position:absolute; inset:0; pointer-events:none; }
 /* shared ring art: a luminous band with a crisp edge (ORRERY weight rule), glass behind for legibility */
 #sf-touch-overlay :is(.mf-r-band,.mf-r-edge,.mf-r-plate,.mf-r-glyph,.mf-r-pulse) { fill:none; }
@@ -418,14 +425,17 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
 #sf-touch-overlay[data-layout="compact"] .mf-reverse { transform:scale(.9); transform-origin:0 50%; }
 /* ---- left hand: the whole grammar mirrors; Pause stays top right ---- */
 #sf-touch-overlay[data-lefty="1"] .mf-arc { right:auto; left:calc(60px + var(--sf-safe-left,0px)); }
-#sf-touch-overlay[data-lefty="1"] .mf-edge { left:0; right:auto; }
+/* In lefty the arc mirrors under the top-left objective card; MORE and DOCK ride its inboard
+   (right) shoulder, the card's free side, never onto the card. MORE drops 8px onto that shoulder
+   so it also clears the centred top tell line there. */
+#sf-touch-overlay[data-lefty="1"] .mf-edge { left:auto; right:0; top:calc(-44px * var(--mf-scale)); }
 #sf-touch-overlay[data-lefty="1"] .mf-buttons { right:auto; left:calc(144px + var(--sf-safe-left,0px)); }
 #sf-touch-overlay[data-lefty="1"] .mf-gun { right:auto; left:0; }
 #sf-touch-overlay[data-lefty="1"] .mf-tether { right:auto; left:0; }
 #sf-touch-overlay[data-lefty="1"] .mf-boost { left:auto; right:calc(16px + var(--sf-safe-right,0px)); }
 #sf-touch-overlay[data-lefty="1"] .mf-reverse { left:auto; right:calc(16px + var(--sf-safe-right,0px) + max(44px, 64px * var(--mf-scale)) + 12px); }
 #sf-touch-overlay[data-lefty="1"] .mf-mine { right:auto; left:calc(84px * var(--mf-scale) + 14px); }
-#sf-touch-overlay[data-lefty="1"] .mf-dock { left:0; right:auto; }
+#sf-touch-overlay[data-lefty="1"] .mf-dock { left:auto; right:0; }
 #sf-touch-overlay[data-lefty="1"] .mf-reel { right:auto; left:calc(144px + 104px * var(--mf-scale) + 10px + var(--sf-safe-left,0px)); }
 #sf-touch-overlay[data-lefty="1"] .mf-reel > i { right:auto; left:14px; }
 #sf-touch-overlay[data-lefty="1"] .mf-reel .mf-reel-rail { right:auto; left:4px; }

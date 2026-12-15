@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MOBILE_CSS } from '../src/systems/mobile/mobileCssSource.js';
+import { MOBILE_FLIGHT_LAYOUT_CSS } from '../src/ui/orrery/mobileFlightLayouts.js';
 
 const rule = (selector) => {
   const at = MOBILE_CSS.indexOf(selector);
@@ -41,4 +42,38 @@ test('phone flight: the pinned wheel panel keeps 12px node gaps and 44px tabs', 
   assert.match(MOBILE_CSS, /\.mf-wheel\[data-pinned="1"\]\s+\.mf-tab\s*\{[^}]*min-width:\s*44px/,
     'every pinned tab is at least 44px wide (Gear measured 41px)');
   assert.match(MOBILE_CSS, /\.mf-wheel\[data-pinned="1"\]\s+\.mf-tab\s*\{[^}]*min-height:\s*44px/);
+});
+
+test('phone flight: in lefty MORE and DOCK ride the arc\'s inboard shoulder, clear of the objective card', () => {
+  // In lefty the arc mirrors under the top-left objective card; pinning MORE/DOCK to the arc's
+  // left edge sat them on the card (1950 px^2 at 844x390, 2663 px^2 at 667x375).
+  const edge = MOBILE_CSS.match(/#sf-touch-overlay\[data-lefty="1"\] \.mf-edge\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(edge, /left:\s*auto/, 'lefty MORE no longer pins to the arc left/card side');
+  assert.match(edge, /right:\s*0/, 'lefty MORE anchors to the arc right (card\'s free) side');
+  assert.match(edge, /top:\s*calc\(-44px \* var\(--mf-scale\)\)/, 'lefty MORE drops onto the shoulder clear of the centred top tell');
+  assert.doesNotMatch(edge, /left:\s*0/, 'lefty MORE never sits over the objective card');
+  const dock = MOBILE_CSS.match(/#sf-touch-overlay\[data-lefty="1"\] \.mf-dock\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(dock, /left:\s*auto/);
+  assert.match(dock, /right:\s*0/);
+});
+
+test('phone objective DETAILS: Close sits whole inside the sheet with a 12px inset and is not clipped by the tracker', () => {
+  const panel = MOBILE_FLIGHT_LAYOUT_CSS.match(/#hud \.sf-mt-details:not\(\[hidden\]\)\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(panel, /padding:\s*12px/, 'the details sheet keeps a 12px edge margin around Close');
+  const close = [...MOBILE_FLIGHT_LAYOUT_CSS.matchAll(/#hud \.sf-mt-details-close\s*\{([^}]+)\}/g)].map((m) => m[1]).at(-1) || '';
+  assert.match(close, /padding:\s*6px 12px/, 'Close text keeps a full 12px inset inside its button');
+  assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
+    /\.sf-mission-tracker:has\(\.sf-mt-details:not\(\[hidden\]\)\)\s*\{[^}]*overflow:\s*visible/,
+    'the open fixed details sheet is not clipped by the tracker card');
+});
+
+test('phone flight: every deck key wears one two-tone focus ring (bright Hand-hot inner ring over a dark void halo)', () => {
+  const focus = rule('#sf-touch-overlay button:focus-visible');
+  assert.match(focus, /outline:\s*2px solid var\(--mf-hand-hot\)!important/, 'bright inner ring uses the deck Hand-hot token');
+  assert.match(focus, /outline-offset:\s*2px!important/);
+  assert.match(focus, /box-shadow:\s*0 0 0 7px var\(--mf-void,#05070a\)!important/, 'dark void halo sits outside the bright ring');
+  assert.match(MOBILE_CSS,
+    /:is\(\.mf-power,\.mf-boost,\.mf-reverse,\.mf-mine,\.mf-node\):focus-visible::before\s*\{[^}]*border:7px solid var\(--mf-void/,
+    'round keys paint the same dark halo as a square frame so the band corners clear 3:1');
+  assert.doesNotMatch(MOBILE_CSS, /\.mf-power:focus-visible\s*\{/, 'no per-key focus colours');
 });

@@ -184,7 +184,7 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
     left:calc(8px + var(--sf-safe-left,0px)); top:calc(46px + var(--sf-safe-top,0px));
     box-sizing:border-box; width:min(280px,calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)));
     max-height:calc(100dvh - 120px - var(--sf-safe-top,0px) - var(--sf-safe-bottom,0px));
-    padding:10px; color:var(--dp-ink,#e8e2d4); background:var(--dp-void,#05070a); border:1px solid var(--dp-metal-hi,#777);
+    padding:12px; color:var(--dp-ink,#e8e2d4); background:var(--dp-void,#05070a); border:1px solid var(--dp-metal-hi,#777);
     font:14px/1.4 var(--dp-face-body,system-ui,sans-serif); pointer-events:auto;
   }
   @media (orientation:portrait) {
@@ -198,7 +198,10 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
     touch-action:pan-y; -webkit-overflow-scrolling:touch;
     white-space:pre-line; overflow-wrap:anywhere;
   }
-  ${FLIGHT} #hud .sf-mt-details-close { flex:none; align-self:flex-end; margin-bottom:8px; }
+  ${FLIGHT} #hud .sf-mt-details-close { flex:none; align-self:flex-end; margin-bottom:8px; padding:6px 12px; }
+  /* The fixed details sheet paints outside the tracker card; drop the tracker's one-line
+     overflow clip while the sheet is open so Close is never cut by its ancestor. */
+  ${FLIGHT} #hud > .sf-leftcontext > .sf-mission-tracker:has(.sf-mt-details:not([hidden])) { overflow:visible!important; }
   /* MOB-02: the DETAILS chip is gone from sight; it stretches invisible across the one-line
      tracker so a tap anywhere on the objective line (and the existing keyboard focus) keeps
      opening the same details sheet. */
