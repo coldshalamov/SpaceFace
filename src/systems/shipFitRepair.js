@@ -53,7 +53,9 @@ export function reconcileIllegalFittings(state, deps) {
       if (!defId) return;
       const def = defById(defId);
       const slot = slots[slotIndex];
-      if (def && slot && fits(slot, def)) return;
+      // An id this build cannot resolve stays fitted exactly as saved (weapon lists and
+      // derived stats already skip a null def); never let it fall into the repair below.
+      if (!def || (slot && fits(slot, def))) return;
       if (!slot && def) {
         const targetIndex = slots.findIndex((candidate, i) => !owned.fittings[i] && fits(candidate, def));
         if (targetIndex >= 0) {
@@ -74,7 +76,7 @@ export function reconcileIllegalFittings(state, deps) {
       p.moduleInventory.push(inst ? { ...inst } : { instanceId: deps.nextInstanceId(), defId });
       movedHere += 1;
       deps.bus.emit('toast', {
-        text: (deps.fitRefusalText(slot, def) || def.name + ' does not fit this slot') + ' It is in your inventory.',
+        text: (deps.fitRefusalText(slot, def) || (def ? def.name : String(defId)) + ' does not fit this slot') + ' It is in your inventory.',
         kind: 'warn',
         ttl: 6,
       });
