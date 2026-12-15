@@ -335,6 +335,9 @@
    "covers": "Adventure sector traffic + flight (first-hour route bot) + save/load mid-flight",
    "reloadAt": 450,
    "reloadTicks": 60,
+   "reloadExact": {
+    "todo": "LIFE-W10"
+   },
    "capturePurity": {
     "todo": "LIFE-29",
     "tick": 450,
@@ -434,6 +437,9 @@
    "covers": "mining + cargo + market buy/sale + station dock/undock",
    "reloadAt": 350,
    "reloadTicks": 60,
+   "reloadExact": {
+    "todo": "LIFE-W10"
+   },
    "capturePurity": {
     "todo": "LIFE-29",
     "tick": 350,

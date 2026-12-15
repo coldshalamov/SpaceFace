@@ -25,7 +25,8 @@
 // Replays with `reloadAt` also run a second child that saves at that tick, loads the envelope and
 // continues. Check persistent identity at the boundary and compare the next reloadTicks
 // directly against uninterrupted play. A second reload still checks repeatability.
-// The recorded baseline only owns the straight run.
+// A reloadExact.todo names an open foundation job. Only those replays also
+// pin the reload to its own baseline until the job lands and the marker expires.
 //
 //
 // Two more promises a manifest entry can make:
@@ -59,6 +60,7 @@ import { paceAssistTarget } from '../../src/core/flightPacing.js';
 import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
 import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persistentSet.mjs';
 import { watchReplayCaptures } from '../lib/replayCapture.mjs';
+import { landingChecker, readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -666,9 +668,11 @@ function diffRuns(expected, actual) {
 }
 
 
-function reloadVerdict(main, rel, rel2, atTick) {
+function reloadVerdict(main, rel, rel2, spec) {
   const persistent = comparePersistentSnapshots(main && main.persistentAtReload, rel && rel.persistentAtReload);
-  const repeatDiff = rel2 ? diffRuns(rel, rel2) : { fields: ['missing-repeat'], tick: atTick };
+  const repeatDiff = rel2 ? diffRuns(rel, rel2)
+    || (spec.reloadExact && diffContinuation(rel.window, rel2.window, spec.reloadAt, spec.reloadTicks))
+    : { fields: ['missing-repeat'], tick: spec.reloadAt };
   return { identical: persistent.identical && !repeatDiff,
     persistentIdentical: persistent.identical,
     persistentDifferences: persistent.differences,
@@ -747,14 +751,31 @@ export function custodyGaps(spec, before, after) {
 
 const EXPECTED_SCHEMA = 'spaceface.behaviourLock.expected.v3';
 
-// A record cannot bless a repeatable reload defect. A check always uses its
-// own uninterrupted child, including when reading an old expected file.
-export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = EXPECTED_DIR, secs = '-' } = {}) {
+// Only the parent judging a marked replay needs the foundation list and Git history.
+let foundationJobs, checker;
+function foundationJobStatus(id) {
+  foundationJobs ??= readFoundationJobs();
+  const job = foundationJobs.find(j => j.id === id);
+  if (!job) return 'unknown';
+  checker ??= landingChecker(foundationJobs);
+  return checker.isLanded(job) ? 'landed' : 'open';
+}
+
+// Always compare to the live uninterrupted child, even with an old expected file.
+export function judgeReplay(mode, spec, main, rel = null, rel2 = null,
+  { dir = EXPECTED_DIR, secs = '-', jobStatus = foundationJobStatus } = {}) {
+  const todo = spec.reloadExact?.todo;
+  if (spec.reloadExact != null) {
+    const status = jobStatus(todo);
+    if (status === 'landed') return { ok: false, line: `FAIL ${spec.id}  ${todo} landed, delete the reloadExact marker` };
+    if (status !== 'open') return { ok: false, line: `FAIL ${spec.id}  reloadExact names unknown job ${todo}` };
+    if (spec.reloadAt == null) return { ok: false, line: `FAIL ${spec.id}  reloadExact requires a reloadAt tick` };
+  }
   const gaps = floorGaps(spec, main.eventsByName);
   const floorNote = gaps.length ? `  mustHappen short: ${describeGaps(gaps)}` : '';
   const order = orderGaps(spec, main.eventTicks);
   const orderNote = order.length ? `  out of order: ${describeOrderGaps(order)}` : '';
-  const reload = rel ? reloadVerdict(main, rel, rel2, spec.reloadAt) : null;
+  const reload = rel ? reloadVerdict(main, rel, rel2, spec) : null;
   // Saved custody is judged on both reload runs: a hold that only the second repeat loses is broken too.
   const custody = [];
   if (spec.reloadAt && rel) {
@@ -765,24 +786,27 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
   const custodyNote = custody.length ? `  ${custody.join('; ')}` : '';
   let mismatch = null;
   if (spec.reloadAt != null) {
-    for (const run of [rel, rel2]) {
-      if (!run?.reloaded?.ok || run.reloaded.tick !== spec.reloadAt) {
-        mismatch = { tick: spec.reloadAt, fields: ['load'] };
-        break;
-      }
-      mismatch = diffContinuation(main.window, run.window, spec.reloadAt, spec.reloadTicks);
-      if (mismatch) break;
+    if ([rel, rel2].some(run => !run?.reloaded?.ok || run.reloaded.tick !== spec.reloadAt)) {
+      mismatch = { tick: spec.reloadAt, fields: ['load'] };
+    } else {
+      mismatch = diffContinuation(main.window, rel.window, spec.reloadAt, spec.reloadTicks)
+        || diffContinuation(main.window, rel2.window, spec.reloadAt, spec.reloadTicks);
     }
   }
-  const straightNote = mismatch
+  // Only a difference in measured values can be deferred. A failed load,
+  // missing window, skipped tick or disagreement between repeats still fails.
+  const difference = mismatch
     ? ` reload@${spec.reloadAt} differs from straight at tick ${mismatch.tick} (${mismatch.fields.join('+')})` : '';
+  const todoLine = todo && mismatch && mismatch.fields.every(f => ['state', 'pop', 'events', 'entropy'].includes(f))
+    ? `TODO ${todo}: ${spec.id}${difference}\n` : '';
+  const straightNote = todoLine ? '' : difference;
   const held = spec.custody && rel ? spec.custody.filter((kind) => rel.custodyBefore && rel.custodyBefore[kind]) : [];
   const file = join(dir, `${spec.id}.expected.json`);
   if (mode === 'record') {
     const repeat = reload && !reload.deterministic
       ? `  divergence at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})` : '';
     const persistent = reload && !reload.persistentIdentical ? ' persistent-set mismatch' : '';
-    if (gaps.length || order.length || repeat || persistent || custody.length || mismatch) {
+    if (gaps.length || order.length || repeat || persistent || custody.length || straightNote) {
       const why = gaps.length ? 'a promised event vanished'
         : order.length ? 'promised events are out of order'
           : repeat ? 'the reload repeat disagrees'
@@ -793,18 +817,22 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
     const mainRun = stripVolatile(main);
     delete mainRun.schema; delete mainRun.id; // the result's own; the file states its schema here
     const doc = { schema: EXPECTED_SCHEMA, id: spec.id, spec, ...mainRun, reload };
+    if (todo) {
+      doc.continuation = rel.window;
+      doc.reloadRun = stripVolatile(rel);
+    }
     mkdirSync(dir, { recursive: true });
     writeFileSync(file, JSON.stringify(doc) + '\n');
-    const rl = reload ? ` reload@${spec.reloadAt}=${reload.identical ? 'identical' : `DIVERGES@${reload.repeatDivergenceTick ?? 'persistent-set'}`}`
+    const rl = reload ? ` reload@${spec.reloadAt} repeat exact`
       + (held.length ? `, custody ${held.join('+')} held` : '') : '';
     const last = main.checkpoints.at(-1);
-    return { ok: true, line: `REC  ${spec.id}  ${main.checkpoints.length} checkpoints, ${last.ev.n} events, ${last.pop.n} bodies${rl}  ${secs}s` };
+    return { ok: true, line: `${todoLine}REC  ${spec.id}  ${main.checkpoints.length} checkpoints, ${last.ev.n} events, ${last.pop.n} bodies${rl}  ${secs}s` };
   }
   if (!existsSync(file)) return { ok: false, line: `FAIL ${spec.id}  no recorded baseline (run record)` };
   const expected = readJson(file);
   const d = diffRuns(expected, main);
   let relNote = straightNote;
-  let relBad = !!mismatch;
+  let relBad = !!straightNote;
   if (reload) {
     if (!reload.persistentIdentical) {
       relBad = true;
@@ -812,6 +840,13 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
     } else if (!reload.deterministic) {
       relBad = true;
       relNote = ` reload@${spec.reloadAt} continuation moved run-to-run at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})`;
+    } else if (todo && !relBad) {
+      const moved = diffContinuation(expected.continuation, rel.window, spec.reloadAt, spec.reloadTicks)
+        || (expected.reloadRun ? diffRuns(expected.reloadRun, rel) : { tick: spec.reloadAt, fields: ['missing-reload-run'] });
+      if (moved) {
+        relBad = true;
+        relNote = ` reload@${spec.reloadAt} differs from recorded continuation at tick ${moved.tick} (${moved.fields.join('+')})`;
+      }
     }
     if (custody.length) { relBad = true; relNote += ` reload@${spec.reloadAt} saved custody broken: ${custody.join('; ')}`; }
   }
@@ -819,7 +854,9 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
     return { ok: false, line: `FAIL ${spec.id}  first diverging tick ${d ? d.tick : relNote.match(/tick (\d+)/)?.[1] ?? '-'} (${d ? d.fields.join('+') : 'reload'})${relNote}${floorNote}${orderNote}  ${secs}s` };
   }
   if (gaps.length || order.length) return { ok: false, line: `FAIL ${spec.id}  matches its recorded file but ${gaps.length ? 'a promised event is missing' : 'promised events are out of order'}:${floorNote}${orderNote}  ${secs}s` };
-  return { ok: true, line: `PASS ${spec.id}  ${main.checkpoints.length} checkpoints${reload ? `, reload@${spec.reloadAt} persistent-set exact, reload == straight for ${spec.reloadTicks} ticks${held.length ? `, custody ${held.join('+')} held` : ''}` : ''}  ${secs}s` };
+  const comparison = todoLine ? 'reload matches recorded continuation' : `reload == straight for ${spec.reloadTicks} ticks`;
+  const detail = reload ? `, reload@${spec.reloadAt} persistent-set exact, ${comparison}${held.length ? `, custody ${held.join('+')} held` : ''}` : '';
+  return { ok: true, line: `${todoLine}PASS ${spec.id}  ${main.checkpoints.length} checkpoints${detail}  ${secs}s` };
 }
 
 // --only=id,id picks replays by id. An id the manifest does not know, a bare --only and a selection

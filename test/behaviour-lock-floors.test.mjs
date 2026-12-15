@@ -216,7 +216,12 @@ const trafficReload = () => {
   return { ...run, reloaded: { ok: true, tick: TRAFFIC.spec.reloadAt }, custodyBefore: hold, custodyAfter: hold };
 };
 const afterReload = (run, atTick) => run.checkpoints.filter((c) => c.tick > atTick);
-const trafficSpec = () => ({ ...clone(TRAFFIC.spec), reloadTicks: 3 });
+// Keep the strict controls independent of any temporary marker in a recorded spec.
+function exactSpec(doc) {
+  const { reloadExact, ...spec } = clone(doc.spec);
+  return { ...spec, reloadTicks: 3 };
+}
+const trafficSpec = () => exactSpec(TRAFFIC);
 
 test('a reload repeat that continues differently fails check and is not recorded', (t) => {
   const spec = trafficSpec();
@@ -277,6 +282,55 @@ test('two identical reloads cannot establish their own baseline or hide a differ
   assert.equal(judgeReplay('check', spec, trafficRun(), null, null, { dir }).ok, false);
 });
 
+test('an open reloadExact job excuses only the straight comparison and pins the recorded continuation', t => {
+  const dir = scratch(t);
+  const spec = { ...trafficSpec(), reloadExact: { todo: 'LIFE-W10' } };
+  const main = trafficRun(), rel = trafficReload();
+  rel.window.at[0].pop.n--;
+  const options = { dir, jobStatus: id => id === 'LIFE-W10' ? 'open' : 'unknown' };
+  const judge = (mode, run = rel, repeat = clone(run)) => judgeReplay(mode, spec, main, run, repeat, options);
+  for (const mode of ['record', 'check']) {
+    const verdict = judge(mode);
+    assert.equal(verdict.ok, true, verdict.line);
+    assert.match(verdict.line, /^TODO LIFE-W10: adv-sector-traffic reload@450 differs from straight at tick 451 \(pop\)$/m);
+    assert.doesNotMatch(verdict.line, /reload == straight/);
+  }
+  const moved = clone(rel);
+  moved.window.at[1].entropy = 'different';
+  const drift = judge('check', moved);
+  assert.equal(drift.ok, false, drift.line);
+  assert.match(drift.line, /recorded continuation at tick 452 \(entropy\)/);
+  const late = clone(rel);
+  afterReload(late, spec.reloadAt)[1].state = 'different';
+  assert.match(judge('check', late).line, /recorded continuation at tick 600 \(state\)/);
+  for (const mode of ['check', 'record']) {
+    assert.equal(judge(mode, rel, moved).ok, false, 'even the dense repeat must agree');
+    const failed = clone(rel);
+    failed.reloaded.ok = false;
+    assert.equal(judge(mode, rel, failed).ok, false, 'the repeat must actually load');
+    const truncated = clone(rel);
+    truncated.window.at.pop();
+    assert.equal(judge(mode, truncated).ok, false, 'the same missing tick twice cannot pass');
+  }
+  main.checkpoints[0].state = 'different';
+  assert.match(judge('check').line, /^FAIL adv-sector-traffic +first diverging tick 100 \(state\)/);
+});
+
+test('landed and unknown reloadExact jobs fail even when reload equals straight', t => {
+  const dir = scratch(t);
+  for (const mode of ['record', 'check']) {
+    const judge = (todo, jobStatus) => judgeReplay(mode, { ...trafficSpec(), reloadExact: { todo } },
+      trafficRun(), trafficReload(), trafficReload(), { dir, jobStatus });
+    const expired = judge('LIFE-W10', () => 'landed');
+    assert.equal(expired.ok, false);
+    assert.match(expired.line, /^FAIL .*LIFE-W10.*landed.*delete.*reloadExact/);
+    const unknown = judge('LIFE-NO-SUCH-JOB');
+    assert.equal(unknown.ok, false);
+    assert.match(unknown.line, /^FAIL .*unknown.*LIFE-NO-SUCH-JOB/);
+  }
+  assert.equal(existsSync(join(dir, 'adv-sector-traffic.expected.json')), false);
+});
+
 test('a reload with no valid continuation cannot record', t => {
   const run = trafficReload();
   for (const ticks of [0, 4, undefined]) {
@@ -292,7 +346,7 @@ test('a reload with no valid continuation cannot record', t => {
 const HELD = { cargo: { holder: 'player', items: { cmdty_food: 3, cmdty_silicate: 2, cmdty_unclassified_composite: 1 } } };
 const ECON = goldenOf('adv-econ-mining');
 const econReload = () => ({  ...withWindow(ECON), reloaded: { ok: true, tick: ECON.spec.reloadAt }, custodyBefore: clone(HELD), custodyAfter: clone(HELD) });
-const econSpec = () => ({ ...clone(ECON.spec), reloadTicks: 3, custody: ['cargo'] });
+const econSpec = () => ({ ...exactSpec(ECON), custody: ['cargo'] });
 
 test('saved custody holds: the hold at the save is the hold after the load, or check fails and nothing is recorded', (t) => {
   const spec = econSpec();
