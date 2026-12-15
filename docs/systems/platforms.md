@@ -148,6 +148,10 @@ achievements and Swarm progress.
   bloom level at strength 0.32, no sun shadows, low particles, `frameCap` 30, no dynamic
   resolution. It is a fixed picture, chosen in Settings, Video, Hardware preset.
 - The default frame cap is `DEFAULT_VIDEO_FRAME_CAP`, 60.
+- A frame cap gates presentation only: skipped rAF callbacks still accumulate the presented wall
+  interval (`presentElapsedS`). Title film, held death frame, pause, menus, map, the docked station
+  stage and the HUD/diagnostics owners all advance on that interval, so UI and overlays keep wall
+  speed under the cap; the single-callback `frameDt` is only the headless fallback.
 
 ## 4. Decided, not yet built
 

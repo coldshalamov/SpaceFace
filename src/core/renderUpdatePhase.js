@@ -62,8 +62,7 @@ export function runRenderUpdatePhase({
   // The world/fence is wall-paced by the accumulated present elapsed, not the last rAF callback.
   // VFX, camera follow, feel and the UI's frame clock must advance at the same wall speed or a
   // 30 Hz cap makes them run at 0.5x (0.25x on a 120 Hz panel) while the ship moves at 1x.
-  const presentDt = presentationFrame && Number.isFinite(presentationFrame.presentElapsedS)
-    ? Math.max(0, presentationFrame.presentElapsedS) : frameDt;
+  const presentDt = presentedIntervalS(presentationFrame, frameDt);
 
   // The renderer keeps this flag set from deliberate context park through resource rehydration.
   // The parked state clears as soon as the browser restores its GL context, before that rebuild.
@@ -90,12 +89,12 @@ export function runRenderUpdatePhase({
   if (titleCinematic || heldDeathFrame) {
     // Preserve the framebuffer under the opaque title film or a held death frame.
     // The UI and feel still get their clocks. The world journal waits for the next prepare.
-    beginFreeWorldFrame(state, frameDt);
+    beginFreeWorldFrame(state, presentDt);
     if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);
     recordRenderSplit(record, 0, 0, 0);
     record('vfx', 0);
-    const errors = runFeelAndUi({ feel, ui, frameDt, state, record, clock });
+    const errors = runFeelAndUi({ feel, ui, frameDt: presentDt, state, record, clock });
     if (errors.feelError) throw errors.feelError;
     if (errors.uiError) throw errors.uiError;
     return false;
@@ -106,11 +105,11 @@ export function runRenderUpdatePhase({
     // lit world drawn here, in the game's one context, while the simulation stays stopped. A screen
     // that asked for nothing leaves the canvas exactly as it found it (pause keeps the held flight
     // frame), and the stage costs nothing at all.
-    beginFreeWorldFrame(state, frameDt);
+    beginFreeWorldFrame(state, presentDt);
     const stageStart = clock();
     let stageMs = 0;
     try {
-      presentUiStage({ render, state, frameDt });
+      presentUiStage({ render, state, frameDt: presentDt });
     } catch (error) {
       uiStageErrorLogCount++;
       if (uiStageErrorLogCount <= UI_STAGE_ERROR_LOG_CAP) console.error('[loop] ui stage error:', error);
@@ -122,7 +121,7 @@ export function runRenderUpdatePhase({
     recordRenderSplit(record, stageMs, 0, 0);
     record('vfx', 0);
     record('feel', 0);
-    runFeelAndUi({ feel, ui, frameDt, state, record, clock });
+    runFeelAndUi({ feel, ui, frameDt: presentDt, state, record, clock });
     // A stage draw is not a world presentation frame: `prepareFrame` never ran, so the journal range
     // this frame carries has not been consumed and must not be acknowledged.
     return false;
@@ -279,6 +278,13 @@ const _feelUiResult = { feelError: null, uiError: null };
 // ONE WORLD CLOCK: a frame that does not run the flight prepare (docked stage, menus, a held
 // frame, the worker picture) has no presented moment. Its decor free-runs on the wall step, so
 // everything that reads the WorldFrame still shares one delta. prepareFrame builds the flight frame.
+// Wall time since the previous presented frame (cap-skipped callbacks included), with the
+// single-callback frameDt as the headless fallback.
+export function presentedIntervalS(presentationFrame, frameDt) {
+  return presentationFrame && Number.isFinite(presentationFrame.presentElapsedS)
+    ? Math.max(0, presentationFrame.presentElapsedS) : frameDt;
+}
+
 function beginFreeWorldFrame(state, wallDt) {
   beginWorldFrame({ wallDt, free: true, fallbackS: Number(state && state.simTime) });
 }

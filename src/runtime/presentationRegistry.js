@@ -9,7 +9,7 @@ import { createLaneSystemFacade } from './laneSystemFacades.js';
 import { createGamepad } from '../systems/gamepad.js';
 import { laneKeepalive } from '../core/simLaneCommands.js';
 import { ensurePerfRuntime, perfNow } from '../core/perfRuntime.js';
-import { runRenderUpdatePhase } from '../core/renderUpdatePhase.js';
+import { runRenderUpdatePhase, presentedIntervalS } from '../core/renderUpdatePhase.js';
 
 // <generated:system-bindings>
 // Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.
@@ -153,8 +153,11 @@ export function createPresentationRegistry(ctx) {
         return runRenderUpdatePhase({ state, bus: ctx.bus, render, vfx, feel, ui, alpha, frameDt,
           presentationFrame, recordPhase: (name, ms) => perf.recordPhase(name, ms), now: perfNow });
       } finally {
+        // HUD owners and diagnostics pace on the presented wall interval, so a frame cap
+        // (which skips callbacks) cannot slow menus or overlays to half speed.
+        const presentDt = presentedIntervalS(presentationFrame, frameDt);
         for (const system of hud) {
-          try { system.update(frameDt, state); }
+          try { system.update(presentDt, state); }
           catch (error) {
             const count = (hudErrors.get(system.name) || 0) + 1;
             hudErrors.set(system.name, count);
@@ -162,7 +165,7 @@ export function createPresentationRegistry(ctx) {
             else if (count === 11) console.error(`[loop] further ${system.name} presentation errors suppressed`);
           }
         }
-        try { state.render?.diagnostics?.update?.(frameDt); }
+        try { state.render?.diagnostics?.update?.(presentDt); }
         catch (error) {
           const n = (perf._diagErrorLogCount = (perf._diagErrorLogCount || 0) + 1);
           if (n <= 20) console.error('[loop] diagnostics error:', error);
