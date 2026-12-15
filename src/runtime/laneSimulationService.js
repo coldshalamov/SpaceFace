@@ -3037,11 +3037,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (msg.commands?.length) host.liveStep?.invalidatePublication();
     host.registry.get('save')?.beginSaveStep?.();
 
-    // Command drain + input application happen per directive even when steps === 0 —
-    // the runner-level gate (timeScale<=0 skips advanceFixedTimestep) must not strand
-    // unpause/load commands addressed to a non-ticking worker. Stage 1: every
-    // directive-side mutation arrives as a typed {input|bus|settings|rpc} envelope
-    // folded in wire order through the shared channel.
+    // Drain in wire order even at zero steps so pause, load and save commands still take effect.
     if (Number.isSafeInteger(msg.generation) && msg.generation >= 0) {
       host.lifecycleGeneration = msg.generation;
       setTimeEffectsGeneration(state, msg.generation);
