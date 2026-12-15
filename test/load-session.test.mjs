@@ -216,3 +216,39 @@ test('a loading swap carries the veil shown record, the running stall watch and 
   dropLoadSession(owner, state, 'renderer-disposed');
   assert.equal(stopped, 1, 'a dropped session stops the watch it still owns');
 });
+
+// LOAD-5C pins. The probe script and the renderer boundary-settle loop cannot be driven without a
+// game boot (the lead runs the probe once per batch), so these pin the contract in source: the
+// [load] warning passes the probe's warning filter, the timed-out stages are copied into the probe
+// report JSON, the boundary settle names what actually timed out, and the first-combat sample
+// starts at the probe's first firing input instead of the idle window after reveal.
+test('the probe carries load timeouts into its report and measures the first fight from first input', () => {
+  const probe = fs.readFileSync(new URL('../scripts/probe-player-build.mjs', import.meta.url), 'utf8');
+  assert.ok(probe.includes('(SpaceFace|boot|startup|render|load)'),
+    'a [load] console warning must pass the probe warning filter, not be dropped');
+  assert.ok(probe.includes('loadSession?.report?.timedOutStages'),
+    'the probe must read loadReport.timedOutStages from the live page');
+  assert.ok(probe.includes('loadReport: { timedOutStages: loadTimedOutStages }'),
+    'the probe report JSON must carry the timed-out stages (a receipt, never a failure)');
+  assert.ok(probe.includes("mouse.down({ button: 'left' })"), 'the first-combat sample holds LMB fire');
+  assert.ok(probe.includes("keyboard.press('Digit1')"), 'the first-combat sample presses the first power');
+  assert.ok(probe.includes('firstCombatInputAtMs + 3000'),
+    'the first-combat sample runs 3 s from that press');
+  for (const field of ['completeStepMsP50', 'completeStepMsP95', 'completeStepMsP99', 'completeStepMsMax']) {
+    assert.ok(probe.includes(field), `the first-combat report names ${field}`);
+  }
+  assert.ok(!probe.includes('start + 600'), 'the first-combat sample no longer reads the idle 600 ms after reveal');
+});
+
+test('the boundary settle writes a boundary-settle row only when its queue is idle', () => {
+  const renderer = fs.readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const at = renderer.indexOf('const queueIdleAtTimeout');
+  assert.ok(at > 0, 'the boundary-settle timeout row must branch on whether the queue was idle');
+  const block = renderer.slice(at, at + 1200);
+  assert.ok(block.includes("noteLoadTimerExpired('boundary-settle'"),
+    'an idle queue with pending boundary meshes is a boundary-settle timeout');
+  assert.ok(block.includes('boundaryMeshes: pendingBoundaryCount'),
+    'the boundary-settle row names the pending boundary meshes');
+  assert.ok(block.includes("noteLoadTimerExpired('authored-upgrade-queue'"),
+    'a busy queue keeps the authored-upgrade-queue row');
+});

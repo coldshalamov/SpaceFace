@@ -13,6 +13,7 @@ import {
   enqueueBoundaryUpgrade,
   holdAuthoredUpgradeQueueForFirstFlight,
 } from '../src/render/partsLibrary.js';
+import { loadReport } from '../src/core/loadSession.js';
 import { settleOpeningCompositionTail } from '../src/render/precompile.js';
 
 const yieldTick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -105,6 +106,7 @@ test('the tail settle drains the opening lane and transfers its hold when flight
   assert.equal(holdAuthoredUpgradeQueueForFirstFlight(scene), true);
   assert.equal(describeAuthoredUpgradeQueue(scene).firstFlightHeld, true);
 
+  const rowsBefore = loadReport.timedOutStages.length;
   const receipt = await settleOpeningCompositionTail(state, {
     budgetMs: 5000,
     yieldToMain: async () => {
@@ -114,6 +116,8 @@ test('the tail settle drains the opening lane and transfers its hold when flight
 
   assert.equal(receipt.skipped, false);
   assert.equal(receipt.settled, true, `expected a settled exit, got ${JSON.stringify(receipt)}`);
+  assert.equal(loadReport.timedOutStages.length, rowsBefore,
+    'a settled tail writes no load-report row');
   assert.ok(receipt.kicked >= 1, 'the still-waiting opening boundary must be requested');
   assert.equal(receipt.pending, 0);
   assert.equal(receipt.inFlight, 0);
@@ -145,6 +149,7 @@ test('the tail settle fails open on budget expiry while work remains in flight',
   });
   holdAuthoredUpgradeQueueForFirstFlight(scene);
 
+  const rowsBefore = loadReport.timedOutStages.length;
   const receipt = await settleOpeningCompositionTail(state, {
     budgetMs: 120,
     yieldToMain: async () => {
@@ -154,6 +159,13 @@ test('the tail settle fails open on budget expiry while work remains in flight',
 
   assert.equal(receipt.skipped, false);
   assert.equal(receipt.settled, false, 'a never-settling lane must not be reported settled');
+  // One row for the tail's whole budget, not one per 4 s wait slice (the waits stay silent).
+  const rows = loadReport.timedOutStages.slice(rowsBefore);
+  assert.equal(rows.length, 1, `expected exactly one load-report row, got ${JSON.stringify(rows)}`);
+  assert.equal(rows[0].stage, 'authored-upgrade-queue');
+  assert.equal(rows[0].ms, 120);
+  assert.ok(rows[0].pending.pending + rows[0].pending.inFlight > 0,
+    `the row must name the queue work still busy, got ${JSON.stringify(rows[0])}`);
   assert.ok(receipt.waitedMs >= 100, 'the settle must actually spend its budget waiting');
   assert.ok(receipt.waitedMs < 5000, 'the settle must fail open instead of hanging the shell');
   assert.equal(describeAuthoredUpgradeQueue(scene).firstFlightHeld, false);

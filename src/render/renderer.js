@@ -15515,11 +15515,13 @@ export const render = {
         const settleDeadline = settleStarted + settleBudgetMs;
         let settleResult = null;
         let settleOutcome = 'resolved';
+        // Hoisted so the timeout row after the loop names the last sweep's boundary count.
+        let pendingBoundaryCount = 0;
         for (;;) {
           const sliceMs = settleDeadline - prepareNow();
           if (sliceMs <= 0) { settleOutcome = 'timeout'; break; }
           if (cookStale()) return cookSuperseded;
-          let pendingBoundaryCount = 0;
+          pendingBoundaryCount = 0;
           {
             // Drive the settle sweep under its own slice clock — the per-iteration
             // _meshes census used to run atomic inside the wait loop.
@@ -15569,12 +15571,25 @@ export const render = {
                 && settleResult.compiling !== true));
             if (queueIdle && pendingBoundaryCount === 0) break;
         }
-        // One row for the settle's own budget, not one per 4 s slice.
+        // One row for the settle's own budget, not one per 4 s slice. It names what actually
+        // timed out: the upgrade queue only when the queue itself was busy; boundary meshes
+        // still pending with an idle queue are the boundary settle's own row.
         if (settleOutcome === 'timeout') {
-          noteLoadTimerExpired('authored-upgrade-queue', {
-            pending: settleResult ? settleResult.pending : null,
-            inFlight: settleResult ? settleResult.inFlight : null,
-          }, settleBudgetMs);
+          const queueIdleAtTimeout = settleResult && (settleResult.idle === true
+            || (settleResult.pending === 0 && settleResult.inFlight === 0
+              && settleResult.compiling !== true));
+          if (queueIdleAtTimeout && pendingBoundaryCount > 0) {
+            noteLoadTimerExpired('boundary-settle', {
+              pending: settleResult.pending,
+              inFlight: settleResult.inFlight,
+              boundaryMeshes: pendingBoundaryCount,
+            }, settleBudgetMs);
+          } else if (!queueIdleAtTimeout) {
+            noteLoadTimerExpired('authored-upgrade-queue', {
+              pending: settleResult ? settleResult.pending : null,
+              inFlight: settleResult ? settleResult.inFlight : null,
+            }, settleBudgetMs);
+          }
         }
         recordOpeningCookStep(state.render, 'live.survivalBoundarySettle', settleStarted, settleOutcome, {
           queuedPipelines: Number(flightTablePending(renderer)),

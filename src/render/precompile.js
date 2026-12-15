@@ -37,6 +37,7 @@ import { applyRealtimeCanopyPolicy } from './canopyMaterialPolicy.js';
 import { build47aScenarioProp } from './scenarioProps47a.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
+import { noteLoadTimerExpired } from '../core/loadSession.js';
 import { createWormholePipelineMesh } from './spaceBackground.js';
 import { buildVfxPrecompileSalvoSliced, createVfxPrecompileSalvo, visiblePointLightBudget } from './vfx.js';
 import { ensurePlumeNoiseVolume } from './thruster/volume/plumeNoiseVolume.js';
@@ -759,11 +760,19 @@ export async function settleOpeningCompositionTail(state, options = {}) {
     stats = await waitForAuthoredUpgradeQueueIdle(scene, {
       timeoutMs: Math.min(4000, Math.max(0, deadline - now())),
       yieldToMain,
+      // This loop owns the budget: one row after the loop (below), not one per 4 s slice.
+      reportTimeout: false,
       pump: () => pumpAuthoredUpgradeQueue(scene, { only: onlyOpening }),
     });
     polls += 1;
     flushPipelineLane();
     if (stats && stats.idle === true && residencyPending() === 0) break;
+  }
+  // One row for the tail's own budget, only when the loop ended by deadline with the queue
+  // still busy — the per-slice waits above stay silent (reportTimeout: false).
+  if (now() >= deadline && stats && stats.idle !== true
+    && (stats.pending > 0 || stats.inFlight > 0 || stats.compiling === true)) {
+    noteLoadTimerExpired('authored-upgrade-queue', { pending: stats.pending, inFlight: stats.inFlight }, budgetMs);
   }
   // The tail await of the last lane drain must stay bounded: a wedged compile otherwise
   // parks here past the budget and (worse) leaves the first-flight hold un-rearmed below.

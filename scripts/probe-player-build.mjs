@@ -310,9 +310,13 @@ const liveFootageAblation = flightCadence ? {
 // One row per player-bundle thrust check: the sampled speed and control witness while W was held.
 const controlTraces = [];
 const consoleErrors = [];
-// The game's own startup and render warnings ([SpaceFace]/[boot]/[startup]/[render]) carry the loading verdict a
+// The game's own startup and render warnings ([SpaceFace]/[boot]/[startup]/[render]/[load]) carry the loading verdict a
 // player bundle cannot expose any other way (no debug hook): a stalled launch names its blocker here.
 const consoleWarnings = [];
+// A copy of the page's load report (loadReport.timedOutStages), refreshed from the live page
+// before each report write and copied into report.json below. It never fails the run: a timed-out
+// load stage is a receipt in the report, not a gate failure.
+let loadTimedOutStages = null;
 const pendingWarnings = new Set();
 const pageErrors = [];
 const failedRequests = [];
@@ -1392,11 +1396,12 @@ async function runSwarmAgainCycles() {
       attempt.error = attempt.error ? `${attempt.error}. ${message}` : message;
       record('SCREEN_CAPTURE', false, `cycle ${cycle}: ${message}`);
     }
-    if (swarmAgainSoak) writeReport(false);
+    if (swarmAgainSoak) { await refreshLoadTimedOutStages(); writeReport(false); }
     if (cycle < againCycles) {
       route = await recoverAgainRoute();
       if (!route) {
         record('SWARM_AGAIN_ROUTE', false, `could not resume the ordinary route after cycle ${cycle}`);
+        await refreshLoadTimedOutStages();
         writeReport(false);
         break;
       }
@@ -1539,7 +1544,7 @@ try {
     if (msg.type() === 'error' && msg.location().url?.endsWith('/__spaceface_player_store')
       && /404/.test(msg.text())) return;
     if (msg.type() === 'error') consoleErrors.push(`${msg.text()} @${msg.location().url}`);
-    if (msg.type() === 'warning' && /^\[(SpaceFace|boot|startup|render)\]/.test(msg.text()) && consoleWarnings.length < 40) {
+    if (msg.type() === 'warning' && /^\[(SpaceFace|boot|startup|render|load)\]/.test(msg.text()) && consoleWarnings.length < 40) {
       const row = { text: msg.text().slice(0, 300), args: null };
       consoleWarnings.push(row);
       const job = Promise.all(msg.args().slice(1).map(arg => arg.jsonValue().catch(() => null)))
@@ -1670,13 +1675,32 @@ try {
             sample: Array.isArray(census.solidUndrawn) ? census.solidUndrawn.slice(0, 8) : [],
           } : null;
         }).catch(() => null);
-        // Isolate the first visible combat steps from loading work and steady-state cadence.
-        const reveal = swarmLaunchEvidence.reveal.atMs;
-        const opening = await page.evaluate(start => window.__SF_LANE_FLIGHT_TIMING__?.(start, start + 600), reveal);
-        swarmLaunchEvidence.firstCombat = opening;
-        record('SWARM_FIRST_COMBAT', opening?.completeStepSamples > 0 && !opening.fault && !opening.unpublishedSteps,
-          opening ? `${opening.completeStepSamples} steps in 600 ms, max ${opening.completeStepMsMax} ms, ${opening.unpublishedSteps} unpublished`
-            : 'Worker timing unavailable');
+        // Measure the first fight, not the idle stretch before it: hold fire (LMB) and press the
+        // first power (Digit1) right here after reveal, then sample the lane timing for 3 s from
+        // that press. (LIFE-22 removed the hidden rehearsal that warmed combat code, so this is
+        // the number that says whether the first volley, power and kill now stutter.)
+        let firstCombat = null;
+        let firstCombatError = null;
+        let firstCombatInputAtMs = null;
+        try {
+          await page.mouse.move(viewport.width / 2 + 8, viewport.height / 2 + 2);
+          await page.mouse.down({ button: 'left' });
+          firstCombatInputAtMs = await page.evaluate(() => performance.now());
+          await page.keyboard.press('Digit1');
+          await page.waitForFunction(atMs => performance.now() >= atMs + 3000, firstCombatInputAtMs,
+            { timeout: T(8000) }).catch(() => null);
+          firstCombat = await page.evaluate(([start, end]) => window.__SF_LANE_FLIGHT_TIMING__?.(start, end) ?? null,
+            [firstCombatInputAtMs, firstCombatInputAtMs + 3000]);
+        } catch (error) {
+          firstCombatError = String(error?.message || error).slice(0, 160);
+        } finally {
+          await page.mouse.up({ button: 'left' }).catch(() => {});
+        }
+        swarmLaunchEvidence.firstCombat = firstCombat;
+        if (firstCombatInputAtMs !== null) swarmLaunchEvidence.firstCombatInputAtMs = firstCombatInputAtMs;
+        record('SWARM_FIRST_COMBAT', firstCombat?.completeStepSamples > 0 && !firstCombat.fault && !firstCombat.unpublishedSteps,
+          firstCombat ? `${firstCombat.completeStepSamples} steps in 3 s from first input, p50 ${firstCombat.completeStepMsP50} ms, p95 ${firstCombat.completeStepMsP95} ms, p99 ${firstCombat.completeStepMsP99} ms, max ${firstCombat.completeStepMsMax} ms, ${firstCombat.unpublishedSteps} unpublished`
+            : firstCombatError ?? 'Worker timing unavailable');
       }
       const state = await page.evaluate(readFlightState);
       if (swarmArena) await recordSwarmArenaFlight(state);
@@ -1773,6 +1797,10 @@ try {
     await capture('failure.png').catch(() => {});
   }
 } finally {
+  await refreshLoadTimedOutStages();
+  if (loadTimedOutStages?.length) {
+    trace(`load timed-out stages (${loadTimedOutStages.length}): ${JSON.stringify(loadTimedOutStages).slice(0, 2000)}`);
+  }
   await Promise.race([Promise.allSettled([...pendingWarnings]), new Promise(resolve => setTimeout(resolve, 3000))]);
   server?.kill();
   await browser?.close().catch(() => {});
@@ -1799,6 +1827,24 @@ record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 
   + (pageErrors.length ? ` page-first: ${pageErrors[0]}` : '')
   + (realRequestFailures.length ? ` req-first: ${realRequestFailures[0]}` : ''));
 
+// Copy the page's one load report into this process before a report write (the page may be
+// closed by the time the final report is written). Rows already captured survive a failed read.
+async function refreshLoadTimedOutStages() {
+  if (!page || page.isClosed()) return loadTimedOutStages;
+  const rows = await withPlaywrightDeadline(T(5000), () => new Error('Load report did not respond'),
+    () => page.evaluate(() => {
+      const timedOut = window.SF?.state?.render?.loadSession?.report?.timedOutStages;
+      if (!Array.isArray(timedOut)) return null;
+      return timedOut.map(row => {
+        let pending = row?.pending ?? null;
+        try { pending = JSON.parse(JSON.stringify(pending)); } catch { pending = String(pending); }
+        return { stage: String(row?.stage ?? 'load-stage'), ms: Number.isFinite(row?.ms) ? row.ms : null, pending };
+      });
+    })).catch(() => null);
+  if (rows !== null) loadTimedOutStages = rows;
+  return loadTimedOutStages;
+}
+
 function writeReport(ok) {
   const destination = path.join(OUT, 'report.json');
   const temporary = `${destination}.tmp`;
@@ -1817,7 +1863,8 @@ function writeReport(ok) {
     doorTimes, controlTraces,
     scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : menuCycles ? 'swarm-menu' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
-    consoleErrors, consoleWarnings, pageErrors, failedRequests, httpErrors, serverLog,
+    consoleErrors, consoleWarnings, loadReport: { timedOutStages: loadTimedOutStages },
+    pageErrors, failedRequests, httpErrors, serverLog,
   }, null, 2) + '\n');
   renameSync(temporary, destination);
 }

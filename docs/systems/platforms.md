@@ -137,7 +137,11 @@ unfinished: `getLoadSession(state).report.timedOutStages`, one `{ stage, ms, pen
 timer. It covers the 25 s authored-library prepare race and visual hand-off, the 45 s opening
 stall reject, the 60 s flight-program-table and 20 s per-draw shader-link deadlines, the 20 s
 exact-touch retry, the 6 s and 8 s
-authored-queue settles, the 15 s startup-picture wake and the 500 ms / 3 s reveal drain caps. A row
+authored-queue settles, the 15 s startup-picture wake and the 500 ms / 3 s reveal drain caps. The
+boundary settle writes a `boundary-settle` row (with `boundaryMeshes`) when its upgrade queue is
+idle but boundary meshes are still pending, and an `authored-upgrade-queue` row only when the
+queue itself was busy; the opening-composition tail writes one `authored-upgrade-queue` row for
+its whole budget, not one per wait slice. A row
 never fails a load; it names the stage that skipped its work so a probe can find it. Dev builds log
 one line per row; `setLoadTimeoutThrows(true)` (tests only) makes a timed-out stage throw instead of
 continuing. Each timer is deleted with the stage job that replaces it (LOAD-16, LOAD-17, LOAD-19).
