@@ -73,7 +73,6 @@
     "src/testing/playerTruth/reader.js": "tool",
     "src/testing/policies/masslinePolicies.js": "tool",
     "src/testing/simTestHost.js": "test",
-    "src/save/saveSyncGzip.js": "test",
     "src/ui/kit/lab.js": "authoring"
   },
   "pageEdges": [
@@ -220,6 +219,7 @@
     "scripts/fleet/game-lock.mjs :: new URL('./host-slots.mjs', import.meta.url).href": ["scripts/fleet/host-slots.mjs"],
     "scripts/fleet/gate.mjs :: 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')": [],
     "scripts/fleet/looks/look-bench.mjs :: pathToFileURL(resolve('src/data/sectorVisualProfiles.js')).href": ["src/data/sectorVisualProfiles.js"],
+    "scripts/gen-world-site-bindings.mjs :: pathToFileURL(join(root, TARGET)).href": ["src/data/worldSiteAssetBindings.js"],
     "scripts/inspect-bolus-rib.mjs :: pathToFileURL(path.resolve(baselineRoot, 'src/render/faunaVisuals.js')).href": ["src/render/faunaVisuals.js"],
     "scripts/lib/bench-rows/index.mjs :: new URL(encodeURIComponent(name), directory)": [],
     "scripts/lib/bench/verbBench.mjs :: pathToFileURL(join(SCENARIOS_DIR, name)).href": [],
