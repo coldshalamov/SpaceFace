@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 
+import scenario47a from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SIM_DT } from '../src/core/clock.js';
@@ -143,7 +143,7 @@ test('ready and tick own their columns while live births, visuals and retirement
   const buffer = createSimEventRingBuffer({ capacity: 1024 });
   const consumer = new SimEventRingConsumer(buffer);
   const ready = await send({ kind: 'init', clockMode: 'worker-local', eventRing: buffer, seed: 4242,
-    scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
+    scenarioContract: structuredClone(scenario47a) });
   const { runtime, state, journal } = worker.simulation.host;
   const helpers = runtime.getHelpers();
   const rebuild = ready.initRebuild;
@@ -245,7 +245,7 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
   };
   await send({ kind: 'init', profile: 'production', seed: 4242, clockMode: 'worker-local',
     timeScale: 1, renderTable: table, combatDrawTransport: transfer ? 'transfer' : 'shared',
-    scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
+    scenarioContract: structuredClone(scenario47a) });
   try {
     const { host } = worker;
     const { state } = host;
@@ -419,7 +419,7 @@ test('a production transferable worker acknowledges its combat packet schema at 
     send({
       kind: 'init', seq: 'combat-ready', profile: 'production', clockMode: 'worker-local',
       combatDrawTransport: 'transfer', timeScale: 0, seed: 4242, settings: {},
-      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')),
+      scenarioContract: structuredClone(scenario47a),
     });
     await waitFor(() => replies.some(reply => reply.seq === 'combat-ready'));
     const ready = replies.find(reply => reply.seq === 'combat-ready');
@@ -478,9 +478,6 @@ test('active worker-local commands wait for the next timer tick', { timeout: 600
     await import(`../src/core/wholeSimBrowserWorker.js?active-command-queue-${Date.now()}`);
     const workerOnMessage = workerSelf.onmessage;
     assert.equal(typeof workerOnMessage, 'function');
-    const scenarioContract = JSON.parse(readFileSync(
-      new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8',
-    ));
     const state = createGameState(4242);
     state.timeScale = 0;
     lane = createSimLaneRuntime({
@@ -490,7 +487,7 @@ test('active worker-local commands wait for the next timer tick', { timeout: 600
       flags: { lane: 'worker', warnings: [], sab: false },
       clockMode: 'worker-local',
       helpers: {
-        scenarioContract,
+        scenarioContract: structuredClone(scenario47a),
         scenarioContractPath: 'src/data/scenarios/47a.scenario.json',
         scenarioContractHash: 'active-command-queue-fixture',
         raycastToPlane(_ndc, hit) {
