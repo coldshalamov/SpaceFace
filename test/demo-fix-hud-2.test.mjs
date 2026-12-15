@@ -52,6 +52,48 @@ test('standing HULL CRITICAL and Missile lock wear the lamp class; a timed Shiel
   }
 });
 
+test('a new round retires the previous boss voice and a debrief clears persistent combat warnings', () => {
+  const dom = fakeDom();
+  const previous = globalThis.document;
+  globalThis.document = dom;
+  const root = dom.createElement('div');
+  root.id = 'alerts';
+  root.removeChild = child => {
+    root.children.splice(root.children.indexOf(child), 1);
+    child.parentNode = null;
+  };
+  dom.head.appendChild(root);
+  try {
+    const bus = createBus();
+    const state = { playerId: 'p', run: { kind: 'survival', ruleset: 'swarm' } };
+    const alerts = createAlerts({ bus, state });
+    const cancelled = [];
+    bus.on('voice:cancel', p => cancelled.push(p.id));
+    const fightId = 'fifth-round';
+    const id = `capital:${fightId}`;
+    bus.emit('voice:surface', { id, channel: 'objective', text: 'Victory line' });
+    const floor = root.children.find(el => el.classList.contains('sf-alert--floor'));
+    bus.emit('capitalBoss:ended', { fightId, outcome: 'victory' });
+    assert.equal(floor.style.visibility, 'visible', 'the closing beat is allowed to play');
+    bus.emit('run:wavePlanned', { wave: 6 });
+    assert.deepEqual(cancelled, [id], 'the old voice cannot be promoted later');
+    assert.equal(floor.style.visibility, 'hidden');
+    bus.emit('voice:surface', { id: 'next', channel: 'alert', text: 'New warning' });
+    bus.emit('voice:clear', { id });
+    assert.equal(floor.style.visibility, 'visible', 'an older expiry leaves the new warning alone');
+    assert.equal(floor.textContent, 'New warning');
+    for (const name of ['run:ended', 'run:resultsReady']) {
+      const hull = alerts.raise({ key: 'low-hull', sev: 'danger', text: 'HULL CRITICAL', ttl: Infinity });
+      bus.emit(name, {});
+      assert.equal(hull.el, null, 'the warning retires without needing one more pilot sample');
+      assert.equal(floor.style.visibility, 'hidden');
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
+
 test('a receipt hidden by the voice seat does not age out, demo review 2026-11-23', () => {
   let nowMs = 10_000;
   const realNow = performance.now;

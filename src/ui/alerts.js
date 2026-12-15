@@ -634,16 +634,34 @@ export function createAlerts(ctx) {
   // Present the arbiter's single floor as the top-center one-voice line.
   bus.on('voice:surface', surfaceFloor);
   bus.on('voice:clear', clearFloor);
+  // The score voices its closing line just before it emits ended. Keep the
+  // victory beat, then retire this fight's voice when the next round takes over.
+  // Cancel queued copies too. Both the presenter and the arbiter match by ID,
+  // so a delayed expiry cannot silence a newer warning.
+  const finishedBossVoices = new Set();
+  bus.on('capitalBoss:ended', (p) => {
+    if (ctx.state?.run?.kind === 'survival' && p?.fightId != null) {
+      finishedBossVoices.add(`capital:${p.fightId}`);
+    }
+  });
+  bus.on('run:wavePlanned', () => {
+    for (const id of finishedBossVoices) {
+      clearFloor({ id });
+      bus.emit('voice:cancel', { id });
+    }
+    finishedBossVoices.clear();
+  });
   // Play Again keeps this presenter mounted. A bark from the last fight no longer owns the floor.
-  bus.on('run:started', () => clearFloor());
+  bus.on('run:started', () => { finishedBossVoices.clear(); clearFloor(); });
   // Session boundary (same events as the receipt lane): the floor, condition pills and their live
   // regions belonged to the previous run. Clear them before any restored-session state re-reads.
   const clearSessionNotifications = () => {
+    finishedBossVoices.clear();
     clearFloor();
     for (const key of [...map.keys()]) clear(key);
     blockedMills = new Set();
   };
-  for (const name of ['save:loaded', 'game:new', 'game:newGame']) {
+  for (const name of ['save:loaded', 'game:new', 'game:newGame', 'run:ended', 'run:resultsReady']) {
     bus.on(name, clearSessionNotifications);
   }
 

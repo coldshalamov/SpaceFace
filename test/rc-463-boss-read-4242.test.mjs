@@ -364,6 +364,16 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     fight.cast = { id: 'next', beatId: 'sounding_shot', startedAt: fight.clock, locked: false };
     barLine();
     assert.equal(groupText(shown())[2], 'SOUNDING SHOT');
+    const instructionLive = live.find(region => region.textContent.includes(soundingShot.title));
+    assert.ok(instructionLive, 'the active attack remains accessible');
+    fight.terminal = 'victory';
+    fight.cast = null;
+    boss.alive = false;
+    syncFight();
+    assert.ok(mount.wantsFrame(state), 'the departing fight still gets a retirement frame');
+    mount.draw(state);
+    assert.equal(instructionLive.textContent, '', 'a defeated boss leaves no old instruction for the next round');
+    assert.equal(shown(), undefined);
   } finally {
     mount.destroy(); swarmJuiceHud.destroy(); env.restore();
   }

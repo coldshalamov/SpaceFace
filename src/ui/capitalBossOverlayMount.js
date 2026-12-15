@@ -218,6 +218,13 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
   // (the time-critical one) first.
   let pendingCasts = '';
   let pendingOther = '';
+  let hasLiveAnnouncement = false;
+  const clearLiveAnnouncement = () => {
+    pendingCasts = '';
+    pendingOther = '';
+    if (hasLiveAnnouncement) liveRegion.textContent = '';
+    hasLiveAnnouncement = false;
+  };
   const announce = (key, text, urgent = false) => {
     if (!text || announced.has(key)) return;
     announced.add(key);
@@ -226,6 +233,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
   };
   const flushAnnouncements = () => {
     if (!pendingCasts && !pendingOther) return;
+    hasLiveAnnouncement = true;
     liveRegion.textContent = pendingCasts && pendingOther
       ? `${pendingCasts} ${pendingOther}` : (pendingCasts || pendingOther);
     pendingCasts = '';
@@ -597,9 +605,11 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     if (overlay && typeof overlay.plateAnchors === 'function') overlay.plateAnchors(plateFeed);
     // The ordinary frame: no fight on the player, nothing on screen. Nothing to place,
     // nothing to write — return before any layout work.
-    if (readouts.length === 0 && !anyShown() && !stackHost._rect) {
-      flushAnnouncements();
-      return;
+    if (readouts.length === 0) {
+      // The Swarm bar can have retired its last word before the fight ended.
+      // Retire the full accessible instruction even when no card needs hiding.
+      clearLiveAnnouncement();
+      if (!anyShown() && !stackHost._rect) return;
     }
     const showHealth = !(st && st.run && st.run.kind === 'survival');
     // Swarm: no separate boss card on any screen. The move's word rides the boss bar once
@@ -724,7 +734,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     pendingOther = '';
     // The live region keeps its last text until overwritten. A new game has no restored fight to
     // overwrite it, so the old act/cast announcement would otherwise remain in the a11y tree.
-    if (clearLive && liveRegion && liveRegion.textContent) liveRegion.textContent = '';
+    if (clearLive) clearLiveAnnouncement();
     for (const group of groups) {
       group.fightId = null;
       group.actId = null;
@@ -743,6 +753,8 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
   const offRestore = bus.on('save:loaded', onSaveLoaded);
   const offNewGame = bus.on('game:new', onNewGame);
   const offNewGameAlias = bus.on('game:newGame', onNewGame);
+  const offEnded = bus.on('run:ended', clearLiveAnnouncement);
+  const offResults = bus.on('run:resultsReady', clearLiveAnnouncement);
 
   return {
     // Live while a non-terminal fight record exists in flight — the draw may have telegraph
@@ -762,7 +774,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
       }
       return anyShown() || !canvas.hidden
         || !!(overlay && typeof overlay.hasActiveCues === 'function' && overlay.hasActiveCues())
-        || !!pendingCasts || !!pendingOther;
+        || hasLiveAnnouncement || !!pendingCasts || !!pendingOther;
     },
     draw(currentState) {
       const st = currentState || state;
@@ -808,6 +820,10 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
       else if (bus.off) bus.off('game:new', onNewGame);
       if (typeof offNewGameAlias === 'function') offNewGameAlias();
       else if (bus.off) bus.off('game:newGame', onNewGame);
+      if (typeof offEnded === 'function') offEnded();
+      else if (bus.off) bus.off('run:ended', clearLiveAnnouncement);
+      if (typeof offResults === 'function') offResults();
+      else if (bus.off) bus.off('run:resultsReady', clearLiveAnnouncement);
       overlay.destroy();
       for (const group of groups) group.scaleInst.dispose();
       groups.length = 0;

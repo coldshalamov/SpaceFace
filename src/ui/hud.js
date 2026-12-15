@@ -4491,8 +4491,20 @@ export function createHud(ctx, alerts) {
   let _objarrowModeStreak = 0;
   let _objarrowModeWanted = null;
 
+  // alerts.js retires the lamps on both a death and a victory debrief. Drop
+  // their hysteresis as well, even if the pilot left the entity table first.
+  function resetSafetyAlerts() {
+    lowHullActive = lowShieldActive = lowFuelActive = bingoFuelActive = fuelWarnArmed = false;
+    lowFuelText = '';
+    if (root) setClass(root, 'sf-hud--danger-quiet', false);
+  }
+  on('run:ended', resetSafetyAlerts);
+  on('run:resultsReady', resetSafetyAlerts);
+
   function syncSafetyAlerts(p, hullFrac, shieldFrac, fuelFrac) {
     if (!alerts || !p) return;
+    const run = state.run;
+    if (run?.kind === 'survival' && (run.phase === 'ended' || run.phase === 'victory')) return;
     if (hullFrac == null) hullFrac = p.hullMax ? clamp01(p.hull / p.hullMax) : 0;
     if (shieldFrac == null) shieldFrac = p.shieldMax ? clamp01(p.shield / p.shieldMax) : 0;
     // Hysteresis: shield regen ≈ incoming DPS parks the fraction ON the 20% line and strobed the
