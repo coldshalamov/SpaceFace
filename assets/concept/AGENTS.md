@@ -7,10 +7,12 @@
 - Graphics route: `docs/visual-assets/README.md`; imagegen handoffs in
   `docs/visual-assets/AGENT_PROMPTS.md` §§ E–F.
 
-Do not add `assets/concept/` paths to `src/` (`check-asset-reachability` will flag NOT BUNDLED).
-Do not substitute a concept JPG for a missing GLB. Read `index.json` before authoring a new
-`place_*` or hull. Copy the *look* into live folders (`ships/parts/`, `portraits/`). Record prompt,
-hashes, tool/model, selected/rejected traits, and license for generated references.
+Adding `assets/concept/` paths to `src/` is flagged NOT BUNDLED by `check-asset-reachability`.
+A concept JPG does not substitute for a missing GLB. `assets/concept/index.json` is the index for
+new `place_*` or hull inspiration; the look is copied into `assets/ships/parts/` and
+`assets/portraits/`. Generated references record prompt, hashes, tool/model, selected/rejected
+traits and license.
 
-Promotion: concept → Blender export → `assets/ships/parts/` → finalize → release build →
-`parts_manifest.json` + `partsLibrary.js`. `index.json` does not prove the target is built.
+Promotion path: concept → Blender export → `assets/ships/parts/` → finalize → release build →
+`assets/ships/parts/parts_manifest.json` + `src/render/partsLibrary.js`. `assets/concept/index.json`
+does not prove the target is built.

@@ -1,8 +1,13 @@
 # electron/
 
-Desktop shell only. It serves the same game route as the browser.
+Desktop shell only; it serves the same game route as the browser. Shell contract and launchers:
+`docs/systems/platforms.md`.
 
-- `main.cjs` must not change gameplay, assets, or reachability. Isolated evidence must not use the player save directory.
-- `preload.cjs` is the bridge. Do not expose Node to the page beyond the existing API.
-- Player saves go to the shared loopback store both shells read.
-- `check:launch-policy` is the contract. Shell concerns stay in this folder.
+- `electron/main.cjs` does not change gameplay, assets or reachability. Isolated evidence runs with
+  `SPACEFACE_ELECTRON_TEST_MODE=isolated-evidence` and its own save store, never the player save
+  directory.
+- `electron/preload.cjs` is the bridge; Node reaches the page only through the existing API.
+- Player saves go to the shared loopback store both shells read (`scripts/lib/playerSaveStore.cjs`).
+- `scripts/check-launch-policy.mjs` (`check:launch-policy`) is the contract. Shell concerns stay in
+  this folder (`main.cjs`, `preload.cjs`, `windowState.cjs`, `autoUpdate.cjs`, `cacheSwitches.cjs`,
+  `shipPreview.cjs`, `steamworks.cjs`, `workshopMods.cjs`).

@@ -2,10 +2,10 @@
 
 Place GLBs: the physical objects a player flies up to. Stations, gates, buoys, hulks, rocks.
 
-**Authority.** `assets/ships/AGENTS.md` owns promotion, export, and evidence for this tree — read it
-first. This file covers only what is specific to *places*: gameplay art vs **map proxy**, and when
-bespoke Blender work is justified. Data registration: **`src/data/PLACE_REGISTRATION.md`**. Hero
-candidates: [`HERO_PLACES.md`](./HERO_PLACES.md).
+**Authority.** `assets/ships/AGENTS.md` owns promotion, export and evidence for this tree. This file
+covers only what is specific to *places*: gameplay art vs **map proxy**, and when bespoke Blender work
+is justified. Data registration: `src/data/PLACE_REGISTRATION.md`. Hero candidates:
+[`HERO_PLACES.md`](./HERO_PLACES.md).
 
 ## A map proxy is not the place's art
 
@@ -40,11 +40,11 @@ node scripts/promote-place-archetype.mjs <place_id>
 ```
 
 Builder: `tools/art/blender/author_place_archetype.py`. Finalize through
-`tools/art/finalize_part.mjs`. Register in `parts_manifest.json` as `archetypeGlb` or `landmarkGlb`.
-A hero that exceeds the ordinary part profile must declare `budgetClass: "landmark"`.
+`tools/art/finalize_part.mjs`. Register in `assets/ships/parts/parts_manifest.json` as `archetypeGlb` or
+`landmarkGlb`. A hero that exceeds the ordinary part profile declares `budgetClass: "landmark"`.
 
 ## Validating
 
-`npm run check:atlas-integrity`, `check:parts-manifest`,
-`check:asset-reachability`. Overweight proxy *sources* are findings for `check:parts-manifest`, not
-atlas-gate failures.
+`npm run check:atlas-integrity`, `npm run check:parts-manifest`,
+`npm run check:asset-reachability`. Overweight proxy *sources* are findings for `check:parts-manifest`,
+not atlas-gate failures.

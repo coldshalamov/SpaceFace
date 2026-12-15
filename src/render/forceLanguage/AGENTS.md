@@ -1,16 +1,16 @@
-# Force-language VFX: mandatory animation contract
+# Force-language VFX: animation contract
 
-Read `docs/visual-assets/VFX_LIFECYCLE_STANDARD.md` before changing this directory.
+Lifecycle standard: `docs/visual-assets/VFX_LIFECYCLE_STANDARD.md`. Rendering overview:
+`docs/systems/rendering.md`.
 
-An existing powered tool must visibly animate with **zero affected bodies**. `engaged` is contact,
-not power. Every recipe needs ignition/build, sustained shape/transport motion, and a distinct
-release. A screenshot or a changing uniform cannot prove this. Run the production-adapter pixel
-capture and include the movie and `temporal-results.json` with source hashes.
+An existing powered tool visibly animates with **zero affected bodies**. `engaged` is contact, not
+power. Every recipe has ignition/build, sustained shape/transport motion, and a distinct release; a
+screenshot or a changing uniform does not show that.
 
-Keep simulation state read-only; snapshot reused producer values into retained slots. Keep the
-true footprint separate from the growing body; remove force boundaries immediately on release.
-Respect pause, accessibility, floating origins, stable id reuse, and bounded residue admission.
-Do not add a private animation loop or expand the point-light budget.
+Simulation state is read-only; reused producer values are snapshotted into retained slots. The true
+footprint stays separate from the growing body; force boundaries remove immediately on release.
+Respect pause, accessibility, floating origins, stable id reuse, and bounded residue admission. No
+private animation loop; the point-light budget is fixed.
 
-Checks: `npm run check:vfx-force-language`, `check:vfx-sleep`, `check:vfx-techniques`,
+Checks: `npm run check:vfx-force-language`, `check:vfx-sleep`, `check:vfx-techniques`, and
 `npm run capture:vfx-force-language -- --video` (Python Playwright + Chromium; ffmpeg for video).

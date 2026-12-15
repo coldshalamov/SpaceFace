@@ -1,33 +1,33 @@
 <!-- LIFETIME: STABLE -->
-# Deterministic gameplay lab agent guide
+# Deterministic gameplay lab
 
-Root `AGENTS.md`, then [`../../../docs/VALIDATION_WORKFLOW.md`](../../../docs/VALIDATION_WORKFLOW.md).
-This scope owns the scenario runtime, evidence classes, oracles, checkpoints, replay/equivalence
-executors, and focused Chromium parity host.
+The offline scenario runtime, evidence classes, oracles, checkpoints, replay/equivalence executors,
+and focused Chromium parity host. Root policy: root `AGENTS.md`; validation reference:
+`docs/VALIDATION_WORKFLOW.md`.
 
-Entry: `../../contracts/simScenarioSchema.js`, CLI `../../../scripts/sf-lab.mjs`, examples
-`../scenarios/`, ADR `../../../design/lab/adr/0001-deterministic-gameplay-lab.md`, coverage
+Entry: `src/contracts/simScenarioSchema.js`, CLI `scripts/sf-lab.mjs`, examples in
+`src/testing/scenarios/`, ADR `design/lab/adr/0001-deterministic-gameplay-lab.md`, coverage
 [`KNOWN_GAPS.md`](./KNOWN_GAPS.md).
 
 ## Certification boundary
 
 Public certifying APIs select their own systems, execute their own arms, and evaluate their own
-equivalence. Callers may not inject systems, results, skipped assertions, or seals. `*Internal` /
-`nonPromoting` / `internal-test` are not acceptance evidence. Multi-run claims belong to `repeat`,
-`saveLoadCompare`, or `differentialReplay`. Every declared assertion is consumed exactly once.
-Never upgrade focused execution to `production-fixture` or detached Chromium to `public-route`.
-Changes need adversarial false-positive coverage, not only a happy path.
+equivalence. Callers cannot inject systems, results, skipped assertions, or seals. `*Internal` /
+`nonPromoting` / `internal-test` results are not acceptance evidence. Multi-run claims belong to
+`repeat`, `saveLoadCompare`, or `differentialReplay`. Every declared assertion is consumed exactly
+once. Focused execution is never `production-fixture` and detached Chromium is never `public-route`.
+Certification-boundary changes need adversarial false-positive coverage, not only a happy path.
 
 ## Scenario rules
 
-Copy the nearest scenario; validate against `spaceface.simScenario.v1`. Fixed seed/ticks,
+The nearest scenario is the template; `spaceface.simScenario.v1` is the schema. Fixed seed/ticks,
 tick-indexed input, `state.rng` / `state.simTime` — never wall-time gameplay control. A single-arm
-scenario uses `sf lab run`; declared equivalence must use its parent command. Lab rendering is
-detached; player-visible quality still needs the live route.
+scenario uses `sf lab run`; declared equivalence uses its parent command. Lab rendering is detached;
+player-visible quality needs the live route.
 
 ## Verification
 
-Run the lab tests named by the changed seam (`node --test test/lab-*.test.mjs` and the matching
-schema/runner/checkpoint/parity files). Certification-boundary edits also need the applicable
-`holistic-*` and `lab-false-positive-guards` regressions. Direct browser runs are diagnostic.
-Broker acceptance uses `scripts/validation-manifests/` and `scripts/validation-broker-cli.mjs`.
+The lab tests for a changed seam are the `test/` files named `lab-*` and the matching
+schema/runner/checkpoint/parity files; certification-boundary edits also cover the applicable
+`holistic-*` and `lab-false-positive-guards` regressions. Direct browser runs are diagnostic. Broker
+acceptance uses `scripts/validation-manifests/` and `scripts/validation-broker-cli.mjs`.
