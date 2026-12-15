@@ -94,7 +94,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `salvageTender` | `features/salvageTender/runtime.js` | 7 | 0 | `salvageTender:reset`×2, `salvageTender:close`×1, `salvageTender:cue`×1 |
 | `convoyRaid` | `features/convoyRaid/runtime.js` | 0 | 0 | — |
 | `towjaw` | `features/towjaw/runtime.js` | 0 | 5 | — |
-| `derelictExpedition` | `runtime/laneSystemFacades.js` | 1 | 4 | `lane:facadeMiss`×1 |
+| `derelictExpedition` | `runtime/laneSystemFacades.js` | 1 | 1 | `lane:facadeMiss`×1 |
 | `kineticCatalysts` | `features/kineticCatalysts/runtime.js` | 0 | 0 | — |
 | `physics` | `core/physics.js` | 13 | 5 | `projectile:hit`×3, `dock:range`×2, `gate:range`×2 |
 | `reactiveMatter` | `systems/reactiveMatter.js` | 0 | 3 | — |
@@ -254,7 +254,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `worldClock` | `systems/worldClock.js` | 8 | 0 | `audio:cue`×1, `calendar:festival`×1, `calendar:marketDay`×1 |
 | `worldPressure` | `systems/worldPressure.js` | 13 | 0 | `comms:log`×2, `sectorsim:impulse`×2, `news:publish`×1 |
 | `lineProgression` | `systems/lineProgression.js` | 2 | 4 | `line:classChanged`×1, `line:recordStamped`×1 |
-| `save` | `save/saveSystem.js` | 70 | 31 | `save:error`×41, `mode:changed`×4, `save:envelopePrepared`×3 |
+| `save` | `save/saveSystem.js` | 48 | 30 | `save:error`×24, `mode:changed`×4, `save:deleted`×2 |
 
 ## Render-phase order (every animation frame)
 
