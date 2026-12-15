@@ -834,14 +834,15 @@ export function createMarketNews(ctx) {
     tickerTimer = null;
   }
 
-  function scheduleTicker(items) {
+  function scheduleTicker(items, dwellMs = 7000) {
     clearTickerTimer();
     if (items.length < 2 || typeof window === 'undefined' || typeof window.setTimeout !== 'function') return;
+    const delay = Number.isFinite(dwellMs) ? Math.max(7000, dwellMs) : 7000;
     tickerTimer = window.setTimeout(() => {
       tickerTimer = null;
       tickerIndex = (tickerIndex + 1) % items.length;
       renderTicker();
-    }, 7000);
+    }, delay);
   }
 
   function ensureTicker() {
@@ -889,6 +890,7 @@ export function createMarketNews(ctx) {
     }
     tickerIndex %= items.length;
     const item = items[tickerIndex];
+    let dwellMs = 7000;
     const span = document.createElement('span');
     span.className = 'sf-news-ticker__item sf-news-ticker__item--' + (item.kind || 'event');
     const shown = tickerItemText(item);
@@ -929,6 +931,9 @@ export function createMarketNews(ctx) {
           span.classList.add('is-scroll-once');
           span.style.setProperty('--sf-news-scroll-shift', `${-overflowPx.toFixed(2)}px`);
           span.style.setProperty('--sf-news-scroll-dur', `${tickerScrollDuration(overflowPx).toFixed(2)}s`);
+          // The headline stays until its scroll pass and settle have finished, so a long line
+          // (especially at Large text) is never cut off mid-word by the rotation timer.
+          dwellMs = Math.max(7000, Math.ceil((0.35 + tickerScrollDuration(overflowPx)) * 1000) + 1500);
           if (typeof span.addEventListener === 'function') {
             const settleRest = (event) => {
               if (event && event.animationName && event.animationName !== 'sf-news-scroll-once') return;
@@ -948,7 +953,7 @@ export function createMarketNews(ctx) {
         span.textContent = shown;
       }
     }
-    scheduleTicker(items);
+    scheduleTicker(items, dwellMs);
   }
 
   // initial paint (no-op headless)

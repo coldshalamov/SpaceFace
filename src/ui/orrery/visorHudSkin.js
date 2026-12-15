@@ -255,7 +255,7 @@ ${S} #hud > .sf-leftcontext > :not(.sf-mission-tracker) { background:var(--visor
 ${S} #hud > .sf-leftcontext > .sf-commtape {
   padding:5px 9px; row-gap:3px;
 }
-${S} #hud { --sf-utility-chip-h:calc(46px * var(--sf-text-scale, 1)); --sf-utility-chip-pad:calc(12px * var(--sf-text-scale, 1)); }
+${S} { --sf-utility-chip-h:calc(46px * var(--sf-text-scale, 1)); --sf-utility-chip-pad:calc(12px * var(--sf-text-scale, 1)); }
 ${S} #hud .sf-commtape__news { padding-top:3px; min-width:0; max-width:min(360px, 34vw); overflow:hidden; }
 /* The wire is a headline, not a watermark: a dark backing plate under the words so a bright
    station or sun behind the glass cannot swallow the grey type (contrast floor, STATION_STANDARD). */

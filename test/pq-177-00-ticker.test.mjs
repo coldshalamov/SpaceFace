@@ -369,8 +369,10 @@ test('the live HUD BAND tape mounts one silent rotating ticker without duplicati
     'marketNews listens for that host-ready handoff');
   assert.match(marketSrc, /el\.setAttribute\('aria-live', 'off'\)/,
     'the durable feed does not re-announce the one-voice alert floor');
-  assert.match(marketSrc, /window\.setTimeout\([\s\S]*?7000\)/,
+  assert.match(marketSrc, /window\.setTimeout\([\s\S]*?delay\)/,
     'multiple cited lines rotate at a bounded cadence');
+  assert.match(marketSrc, /scheduleTicker\(items, dwellMs\)/,
+    'the rotation timer waits for the current headline scroll dwell');
   assert.doesNotMatch(marketSrc, /setInterval\(/,
     'the feed owns no permanent interval loop');
   assert.match(hudStyles, /\.sf-commtape__news \{ min-width:0; flex:1 1 0; overflow:hidden; \}/,

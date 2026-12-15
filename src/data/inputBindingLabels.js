@@ -220,16 +220,13 @@ export async function readKeyboardLayout(keyboard) {
 /** Short player-facing name for one KeyboardEvent.code. */
 export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
   if (!code) return '';
-  if (Object.prototype.hasOwnProperty.call(PUNCTUATION_GLYPHS, code)) {
+  const keyLetter = /^Key[A-Z]$/.test(code);
+  if (keyLetter || Object.prototype.hasOwnProperty.call(PUNCTUATION_GLYPHS, code)) {
     const printed = printedKeys?.get?.(code);
     if (typeof printed === 'string' && [...printed].length === 1 && /\S/u.test(printed) && printed > ' ' && printed !== '\x7f') {
-      return printed;
+      return /^\p{L}$/u.test(printed) ? printed.toUpperCase() : printed;
     }
-    return PUNCTUATION_GLYPHS[code];
-  }
-  if (/^Key[A-Z]$/.test(code)) {
-    const letter = printedKeys?.get?.(code);
-    return typeof letter === 'string' && /^\p{L}$/u.test(letter) ? letter.toUpperCase() : code.slice(3);
+    return keyLetter ? code.slice(3) : PUNCTUATION_GLYPHS[code];
   }
   if (/^Digit\d$/.test(code)) return code.slice(5);
   if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;

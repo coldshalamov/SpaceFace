@@ -3548,7 +3548,7 @@
     position:absolute!important; z-index:auto!important; contain:style!important;
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud:has(.sf-mt-details:not([hidden])) {
-    z-index:auto!important; contain:style!important;
+    z-index:auto!important; contain:style!important; opacity:1!important;
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud:has(.sf-mt-details:not([hidden])) > .sf-leftcontext {
     z-index:auto!important;

@@ -195,7 +195,7 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
     position:absolute!important; z-index:auto!important; contain:style!important;
   }
   ${FLIGHT} #hud:has(.sf-mt-details:not([hidden])) {
-    z-index:auto!important; contain:style!important;
+    z-index:auto!important; contain:style!important; opacity:1!important;
   }
   ${FLIGHT} #hud:has(.sf-mt-details:not([hidden])) > .sf-leftcontext {
     z-index:auto!important;
