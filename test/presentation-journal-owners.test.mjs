@@ -167,3 +167,91 @@ test('core detaches every journal producer before terminal close', () => {
     'direct late publication must fail even after producer detachment',
   );
 });
+
+test('suppressed transforms skip per-mover publication while spawn, visual and destroy continue', () => {
+  const state = createGameState(44444);
+  const bus = createBus();
+  let suppressed = true;
+  const presentationJournal = createPresentationJournal(32, {
+    suppressTransforms: () => suppressed,
+  });
+  let transformCalls = 0;
+  const recordTransform = presentationJournal.recordTransformIfChanged;
+  presentationJournal.recordTransformIfChanged = function (tick, entity) {
+    transformCalls++;
+    return recordTransform.call(this, tick, entity);
+  };
+  const helpers = {};
+  core.init({ state, bus, helpers, presentationJournal });
+
+  try {
+    const moverA = helpers.spawnEntity({
+      type: 'ship', pos: { x: 0, z: 0 }, ttl: Infinity, data: {},
+    });
+    const moverB = helpers.spawnEntity({
+      type: 'ship', pos: { x: 20, z: 0 }, ttl: Infinity, data: {},
+    });
+    const doomed = helpers.spawnEntity({
+      type: 'ship', pos: { x: -20, z: 0 }, ttl: Infinity, data: {},
+    });
+    assert.deepEqual(
+      [1, 2, 3].map((sequence) => recordAt(presentationJournal, sequence).kind),
+      [
+        PRESENTATION_JOURNAL_KINDS.SPAWN,
+        PRESENTATION_JOURNAL_KINDS.SPAWN,
+        PRESENTATION_JOURNAL_KINDS.SPAWN,
+      ],
+    );
+    assert.equal(presentationJournal.wantsTransformRecords(), false);
+
+    core.preStep(LOOP_FIXED_DT, state);
+    moverA.pos.x = 14;
+    moverA.rot = 0.5;
+    moverB.pos.x = 34;
+    moverB.rot = -0.25;
+    markDirty(state, moverA.id, DIRTY.POSE);
+    markDirty(state, moverB.id, DIRTY.POSE);
+    bus.emit('ship:appearanceChanged', { id: moverA.id });
+    doomed.alive = false;
+    core.lifetimeSweep(LOOP_FIXED_DT, state);
+
+    assert.equal(transformCalls, 0,
+      'suppressed lifetime sweep must not invoke recordTransformIfChanged per mover');
+    assert.deepEqual(
+      [4, 5].map((sequence) => recordAt(presentationJournal, sequence).kind),
+      [PRESENTATION_JOURNAL_KINDS.VISUAL, PRESENTATION_JOURNAL_KINDS.DESTROY],
+    );
+    assert.equal(presentationJournal.getWriteSequence(), 5);
+    assert.equal(state.entities.has(doomed.id), false);
+    assert.equal(state.entities.has(moverA.id), true);
+    assert.equal(state.entities.has(moverB.id), true);
+
+    suppressed = false;
+    assert.equal(presentationJournal.wantsTransformRecords(), true);
+    core.preStep(LOOP_FIXED_DT, state);
+    moverA.pos.x = 28;
+    moverA.rot = 0.75;
+    moverB.pos.x = 18;
+    moverB.pos.z = -6;
+    markDirty(state, moverA.id, DIRTY.POSE);
+    markDirty(state, moverB.id, DIRTY.POSE);
+    core.lifetimeSweep(LOOP_FIXED_DT, state);
+
+    assert.equal(transformCalls, 2, 'resumed sweep publishes each moved entity once');
+    const transforms = new Map();
+    for (let sequence = 6; sequence <= presentationJournal.getWriteSequence(); sequence++) {
+      const record = recordAt(presentationJournal, sequence);
+      assert.equal(record.kind, PRESENTATION_JOURNAL_KINDS.TRANSFORM);
+      transforms.set(record.entityId, record);
+    }
+    assert.equal(transforms.size, 2);
+    assert.equal(transforms.get(moverA.id).x, 28);
+    assert.equal(transforms.get(moverA.id).rot, 0.75);
+    assert.equal(transforms.get(moverA.id).tick, 2);
+    assert.equal(transforms.get(moverB.id).x, 18);
+    assert.equal(transforms.get(moverB.id).z, -6);
+    assert.equal(transforms.get(moverB.id).tick, 2);
+  } finally {
+    core.destroy();
+  }
+});

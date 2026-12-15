@@ -1047,21 +1047,25 @@ export const core = {
       }
       collectCorpses(list, state.playerId, corpseIndices, false);
     }
-    const dirty = collectDirtyIds(
-      state,
-      DIRTY.MEMBERSHIP | DIRTY.POSE,
-      this._lifetimeDirty || (this._lifetimeDirty = []),
-    );
-    const entities = state.entities;
-    const player = entities && typeof entities.get === 'function' ? entities.get(state.playerId) : null;
-    if (player && player.alive && !this._presentationPausedForDock && isMovableEntity(player)) {
-      this._publishPresentation?.('recordTransformIfChanged', player);
-    }
-    for (let i = 0; i < dirty.length; i++) {
-      const e = entities && typeof entities.get === 'function' ? entities.get(dirty[i]) : null;
-      if (!e || e.id === state.playerId || !e.alive) continue;
-      if (!this._presentationPausedForDock && isMovableEntity(e)) {
-        this._publishPresentation?.('recordTransformIfChanged', e);
+    // The worker table already publishes the poses of every journaled life. Skip the dirty
+    // roster and its entity lookups there, but keep gameplay dirty bits and life events intact.
+    const journal = this.presentationJournal;
+    if (!this._presentationPausedForDock && typeof journal?.recordTransformIfChanged === 'function'
+        && (typeof journal.wantsTransformRecords !== 'function' || this._publishPresentation?.('wantsTransformRecords'))) {
+      const dirty = collectDirtyIds(
+        state,
+        DIRTY.MEMBERSHIP | DIRTY.POSE,
+        this._lifetimeDirty || (this._lifetimeDirty = []),
+      );
+      const entities = state.entities;
+      const player = entities && typeof entities.get === 'function' ? entities.get(state.playerId) : null;
+      if (player && player.alive && isMovableEntity(player)) {
+        this._publishPresentation?.('recordTransformIfChanged', player);
+      }
+      for (let i = 0; i < dirty.length; i++) {
+        const e = entities && typeof entities.get === 'function' ? entities.get(dirty[i]) : null;
+        if (!e || e.id === state.playerId || !e.alive) continue;
+        if (isMovableEntity(e)) this._publishPresentation?.('recordTransformIfChanged', e);
       }
     }
     const tier1 = state.perfRuntime && state.perfRuntime.tier1;

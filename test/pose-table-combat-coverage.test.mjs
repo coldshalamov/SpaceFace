@@ -20,6 +20,8 @@ async function workerFixture(t, shared) {
     if (moduleUrl !== url.href) return loaded;
     return { ...loaded, source: Buffer.from(loaded.source).toString() + `
 export function connect(table, send) {
+  // The publisher normally connects after lane creation. This fixture has no physics host.
+  simulation = { host: { tableVitals: null, pendingEvents: [] } };
   localClock.enabled = true;
   localClock.stopped = false;
   localClock.lifecycleGeneration = 0;
@@ -58,7 +60,11 @@ for (const shared of [true, false]) test(`one ${shared ? 'shared' : 'transferred
   t.after(() => lane.close());
   const table = shared ? posts[0].renderTable : null;
   const transfers = [];
-  const ready = worker.connect(table, msg => { transfers.push(msg); receive(msg); });
+  const ready = worker.connect(table, msg => {
+    // The port also delivers the resume picture, which has its own acknowledgement.
+    if (msg.kind === 'poseTable') transfers.push(msg);
+    receive(msg);
+  });
   receive({ kind: 'ready', seq: posts[0].seq, ...ready });
   const player = {
     ...makeShipEntitySpec('ship_kestrel', {

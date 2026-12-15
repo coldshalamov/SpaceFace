@@ -506,11 +506,15 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     return sequence;
   }
 
+  // The worker can hand poses to the render/pose table. Read ownership live, so a table
+  // handoff never changes the journal's lifecycle, transfer cursor or retained records.
+  function wantsTransformRecords() {
+    return !suppressTransforms || !suppressTransforms();
+  }
+
   function recordTransform(tick, entity) {
     assertOpen();
-    // NO-FREEZE: a shared pose table (simPoseTable.js) owns per-tick poses in the worker lane, so
-    // the journal keeps only spawns, destroys and visual changes (option suppressTransforms).
-    if (suppressTransforms && suppressTransforms()) return 0;
+    if (!wantsTransformRecords()) return 0;
     return recordCoalescible(
       PRESENTATION_JOURNAL_KINDS.TRANSFORM,
       tick,
@@ -521,7 +525,7 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
 
   function recordTransformIfChanged(tick, entity) {
     assertOpen();
-    if (suppressTransforms && suppressTransforms()) return 0;
+    if (!wantsTransformRecords()) return 0;
     return poseChanged(entity) ? recordTransform(tick, entity) : 0;
   }
 
@@ -768,6 +772,7 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     capacity: size,
     recordSpawn,
     recordDestroy,
+    wantsTransformRecords,
     recordTransform,
     recordTransformIfChanged,
     recordVisual,
