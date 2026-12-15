@@ -5,34 +5,25 @@ import { save } from '../src/save/saveSystem.js';
 import { economy } from '../src/systems/economy.js';
 import { world } from '../src/systems/world.js';
 
-function boot(t) {
-  const bytes = new Map();
-  const previousStorage = globalThis.localStorage;
-  globalThis.localStorage = {
-    get length() { return bytes.size; },
-    key: index => [...bytes.keys()][index] ?? null,
-    getItem: key => bytes.get(key) ?? null,
-    setItem: (key, value) => bytes.set(key, String(value)),
-    removeItem: key => bytes.delete(key),
-  };
-  const sim = createSimulation({ seed: 4242, systems: [{ ...world, update() {} }, economy, save], updateOrder: [] });
-  t.after(() => {
-    sim.dispose();
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  });
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+
+async function boot(t) {
+  const { store, request } = await campaignStore(t);
+  const sim = createSimulation({ helpers: { saveFileStore: store }, seed: 4242, systems: [{ ...world, update() {} }, economy, save], updateOrder: [] });
+  t.after(() => sim.dispose());
   const { state, bus } = sim;
   state.mode = 'flight';
   state.world.currentSectorId = 'sector_helios_prime';
   state.playerId = sim.spawn({ type: 'ship', hull: 100, radius: 8, pos: { x: 0, z: 0 } }).id;
   state.player.credits = 5000;
-  return { state, bus, bytes, save: sim.registry.get('save'), world: sim.registry.get('world') };
+  return { state, bus, request, save: sim.registry.get('save'), world: sim.registry.get('world') };
 }
 
 test('F5 during a paid gate charge refuses the write and preserves the previous Continue', async t => {
-  const h = boot(t);
-  assert.equal(h.save.save('quick'), true);
-  const previous = h.bytes.get('sf.save.quick');
+  const h = await boot(t);
+  assert.equal(await h.save.saveAsync('quick'), true);
+  const previous = await h.save.exportSlotAsync('quick');
   h.bus.emit('world:requestJump', { targetSectorId: 'sector_tethys_junction', via: 'gate' });
   assert.equal(h.state.jump.state, 'CHARGING');
   assert.equal(h.state.player.credits, 4820);
@@ -43,7 +34,7 @@ test('F5 during a paid gate charge refuses the write and preserves the previous 
   }
   h.bus.emit('game:save', { slot: 'quick' });
   assert.deepEqual(events, [['save:error', 'jump_in_progress']]);
-  assert.equal(h.bytes.get('sf.save.quick'), previous);
+  assert.equal(await h.save.exportSlotAsync('quick'), previous);
   assert.equal(await h.save.load('latest'), true);
   assert.equal(h.state.world.currentSectorId, 'sector_helios_prime');
   assert.equal(h.state.jump.state, 'IDLE');
@@ -51,17 +42,17 @@ test('F5 during a paid gate charge refuses the write and preserves the previous 
 });
 
 test('both write lanes refuse a jump in transit and save again after it settles', async t => {
-  const h = boot(t);
+  const h = await boot(t);
   h.bus.emit('world:requestJump', { targetSectorId: 'sector_tethys_junction', via: 'gate' });
   h.world._tickCharging(h.state.jump.chargeNeeded, h.state);
   assert.equal(h.state.jump.state, 'JUMPING');
   const refused = [];
   h.bus.on('save:error', p => refused.push(p.reason));
-  assert.equal(h.save.save('quick'), false);
+  h.bus.emit('game:save', { slot: 'quick' });
   h.state.mode = 'paused';
   assert.equal(await h.save.saveAsync('quick'), false);
   assert.deepEqual(refused, ['jump_in_progress', 'jump_in_progress']);
-  assert.equal(h.bytes.has('sf.save.quick'), false);
+  assert.deepEqual(await h.save.listSlots(), {});
 
   h.state.mode = 'flight';
   // Deferred enter: the tunnel drains a fixed sim-step slice per tick and lands the
@@ -70,30 +61,42 @@ test('both write lanes refuse a jump in transit and save again after it settles'
     h.world._tickJumping(2, h.state);
   }
   assert.equal(h.state.world.currentSectorId, 'sector_tethys_junction');
-  assert.equal(h.save.save('quick'), true);
-  const stored = JSON.parse(h.bytes.get('sf.save.quick'));
+  assert.equal(await h.save.saveAsync('quick'), true);
+  const stored = JSON.parse(await h.save.exportSlotAsync('quick'));
   assert.equal(stored.data.world.currentSectorId, 'sector_tethys_junction');
   assert.equal(stored.data.player.credits, 4820);
 });
 
 test('a refused F5 leaves the pending receipt of an earlier coherent save', async t => {
-  const h = boot(t);
+  const h = await boot(t);
   h.state.mode = 'paused';
+  // Pause at the host only after the earlier capture is coherent. A jump
+  // during capture itself correctly invalidates that snapshot (next case).
+  const writing = Promise.withResolvers(), resume = Promise.withResolvers();
+  h.save.helpers.saveFileStore = createSaveFileStore(async op => {
+    if (op.op === 'write') {
+      writing.resolve();
+      await resume.promise;
+    }
+    return h.request(op);
+  });
   const earlier = h.save.saveAsync('quick');
+  await writing.promise;
   const pending = h.state.save.pendingWrite;
   assert.ok(pending);
   h.state.mode = 'flight';
   h.bus.emit('world:requestJump', { targetSectorId: 'sector_tethys_junction', via: 'gate' });
   h.bus.emit('game:save', { slot: 'quick' });
   assert.equal(h.state.save.pendingWrite, pending);
+  resume.resolve();
   assert.equal(await earlier, true);
-  const stored = JSON.parse(h.bytes.get('sf.save.quick'));
+  const stored = JSON.parse(await h.save.exportSlotAsync('quick'));
   assert.equal(stored.data.world.jump.state, 'IDLE');
   assert.equal(stored.data.player.credits, 5000);
 });
 
 test('a paced save cannot retake its snapshot after the player resumes and starts a jump', async t => {
-  const h = boot(t);
+  const h = await boot(t);
   h.state.mode = 'paused';
   const steps = h.save._serializeDataSteps;
   let resume;
@@ -120,11 +123,11 @@ test('a paced save cannot retake its snapshot after the player resumes and start
   resume();
   assert.equal(await saving, false);
   assert.deepEqual(refused, ['jump_in_progress']);
-  assert.equal(h.bytes.has('sf.save.quick'), false);
+  assert.deepEqual(await h.save.listSlots(), {});
 });
 
 test('a confirmed Ashfall ending still saves its committed return and drive fare', async t => {
-  const h = boot(t);
+  const h = await boot(t);
   h.state.world.currentSectorId = 'sector_ashfall_reach';
   h.state.fuel.current = 80;
   Object.assign(h.state.jump, {
@@ -133,7 +136,7 @@ test('a confirmed Ashfall ending still saves its committed return and drive fare
   });
   h.state.mode = 'paused';
   assert.equal(await h.save.saveAsync('quick'), true);
-  const stored = JSON.parse(h.bytes.get('sf.save.quick'));
+  const stored = JSON.parse(await h.save.exportSlotAsync('quick'));
   assert.equal(stored.data.world.currentSectorId, 'sector_helios_prime');
   assert.equal(stored.data.world.jump.state, 'COOLDOWN');
   assert.equal(stored.data.world.fuel.current, 68);
