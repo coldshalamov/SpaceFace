@@ -7,7 +7,7 @@
 //
 // The same seed always produces the same case stream and the same reason histogram. Lanes under
 // test, all production code paths:
-//   * save.importString        — the sync file/string import (prepare → migrate → restore)
+//   * save.importString        — file/string import (prepare → migrate → restore → campaign write)
 //   * save.importFile          — the File lane (stubbed FileReader, same import inside)
 //   * validateSaveJson(Async)  — the worker's pure envelope validation (gzip-aware)
 //   * restorePrepareSaveJsonAsync — the worker's decode+prepare used by the async load lane
@@ -37,7 +37,7 @@ export const CORE_VALIDATE_REASONS = Object.freeze([
 // neither ok:true nor one of these strings is a contract violation.
 export const NAMED_REASONS = Object.freeze([
   ...CORE_VALIDATE_REASONS,
-  'migration_failed', 'load_failed',
+  'older_version', 'migration_failed', 'load_failed',
   'import_too_large', 'import_depth_limit', 'import_node_limit',
   'import_collection_limit', 'import_persistent_entity_limit', 'import_cycle',
   'compressed_envelope', 'gz_unsupported', 'gz_decode_failed',
@@ -371,6 +371,15 @@ function installSaveHarness() {
   save._restoreSequence = 0;
   save._hasPlayerEntity = () => false;
   save._restore = (data, slot) => { restored.push({ data, slot }); return { restored: true, slot }; };
+  // The fuzz boundary ends at the post-restore write. Only acknowledge a
+  // handoff of this candidate to its newly committed campaign and slot.
+  const campaigns = new Map();
+  save.saveAsync = async slot => {
+    const candidate = restored.at(-1);
+    if (!save._campaignId || campaigns.has(save._campaignId) || candidate?.slot !== slot) return false;
+    campaigns.set(save._campaignId, candidate);
+    return true;
+  };
 
   globalThis.localStorage = memoryStorage();
   globalThis.Worker = class {};
