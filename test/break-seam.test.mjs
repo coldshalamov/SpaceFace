@@ -269,11 +269,36 @@ test('the final beam cut waits for every chunk and keeps the rock motion and thr
   assert.ok(parts.length >= 2 && parts.length <= 3);
   assert.deepEqual(observed, parts.map(() => [false, parts.length]));
   conserved(rock, parts);
-  assert.equal(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap - parts.length + 1), false);
+  assert.ok(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap),
+    'floating mining chunks consume no durable fracture slots');
+  assert.equal(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap + 1), false);
   for (const part of parts) {
     assert.equal(part.data.lastThrowerId, pilot.id);
     assert.equal(part.carry.expiresTick, rock.carry.expiresTick);
   }
+});
+
+test('mining keeps working with more than 32 pieces of loose ore in flight', t => {
+  const sim = createSimulation({ seed: 73, systems: [mining] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, mass: 40, radius: 10 });
+  state.playerId = pilot.id;
+  const cutter = sim.registry.get('mining');
+  for (let i = 0; i < 18; i++) {
+    state.tick++;
+    const rock = sim.spawn({
+      type: 'asteroid', pos: { x: 100 + i * 100, z: 0 }, radius: 30, mass: 500,
+      hull: 1, hullMax: 50,
+      data: { typeId: 'ast_metallic', oreHP: 1, oreHPMax: 50, yieldU: 40 },
+    });
+    cutter.applyMining(rock.id, 4000, 1 / 60, pilot.id);
+    assert.equal(rock.alive, false, 'rock ' + (i + 1) + ' must still break');
+  }
+  const floating = state.entityList.filter(e => e.alive && e.data?.isChunk);
+  assert.ok(floating.length > PHYSICAL_BREAKUP_LAW.livePieceCap);
+  assert.ok(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap));
 });
 
 test('a shattered orbit rack saves the sealed shipment on exactly one lasting chip', async t => {

@@ -24,6 +24,7 @@
 // table is another owner's lane; that mirror is the only save seam (there is no section-table
 // serialize/deserialize pair: the save envelope clones state.story whole).
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
+import { resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '../data/collisionProxyManifests.js';
 import {
   STATION_PART_DEFS, STATION_PART_FLAGS_KEY, stationPartDefForStationType, stationPartsBag,
   stationPartRow, normalizeStationPartRow, stationLifeProfile,
@@ -192,20 +193,20 @@ export function createStationParts() {
       }
     },
 
-    /** The tank's berth on its station: approach-side (toward the sector origin), swung 0.6 rad
-     *  off the dock lane, seated flush on the station flank at the dock ring radius — the drum
-     *  wall nestles to the hull and its cradle struts bridge the shoulder gap into the flank,
-     *  well clear of the station's main collision sphere. Deterministic. */
+    /** Seat the tank on the flank of the actual approach lane. The hull's docking
+     *  gap can be rotated away from the sector origin by the collision model. */
     _anchor(station, def) {
-      const origin = sectorGlobalOrigin(this.state?.world?.currentSectorId);
-      let dx = 1, dz = 0;
-      if (origin && station.pos) {
-        dx = origin.x - station.pos.x; dz = origin.z - station.pos.z;
-        const len = Math.hypot(dx, dz);
-        if (len > 1) { dx /= len; dz /= len; } else { dx = 1; dz = 0; }
+      const manifest = resolveCollisionProxyManifest(station);
+      let a;
+      if (manifest?.docking) {
+        a = resolveCorridorAxisWorld(station, manifest).bearingRad + Math.PI / 3;
+      } else {
+        const origin = sectorGlobalOrigin(this.state?.world?.currentSectorId);
+        const x = origin ? origin.x - station.pos.x : 0;
+        const z = origin ? origin.z - station.pos.z : 0;
+        a = (Math.hypot(x, z) > 1 ? Math.atan2(z, x) : 0) + 0.6;
       }
-      const a = Math.atan2(dz, dx) + 0.6;
-      dx = Math.cos(a); dz = Math.sin(a);
+      const dx = Math.cos(a), dz = Math.sin(a);
       // Flush on the flank at the dock ring radius (dockRadius): the upright drum's wall sits
       // on the hull surface there and the bracket struts (drawn to the station, local -X) span
       // the shoulder wedge into the flank — mounted on the station, not floating off it. The
@@ -215,11 +216,12 @@ export function createStationParts() {
         x: station.pos.x + dx * dist, z: station.pos.z + dz * dist, dx, dz, ang: a,
       };
     },
-    _seat(entity, x, z) {
+    _seat(entity, { x, z, ang }) {
       if (!entity || !entity.pos) return;
       const dx = entity.pos.x - x, dz = entity.pos.z - z;
       if (dx * dx + dz * dz > 4) {
         entity.pos.x = x; entity.pos.z = z;
+        entity.rot = ang + (entity.data?.stationPartWreck ? 0.4 : 0);
         if (entity.vel) { entity.vel.x = 0; entity.vel.z = 0; }
       }
     },
@@ -299,7 +301,7 @@ export function createStationParts() {
         if (!liveWreck && this.helpers?.spawnEntity) {
           this._registerBody(this.helpers.spawnEntity(this._wreckSpec(station, def, anchor)), stationId);
         }
-        else if (liveWreck) this._seat(liveWreck, anchor.x, anchor.z);
+        else if (liveWreck) this._seat(liveWreck, anchor);
         this._ensureWelder(station, def, anchor);
         return;
       }
@@ -307,7 +309,7 @@ export function createStationParts() {
       const welder = this._findWelder(stationId);
       if (welder) this._removeEntity(welder);
       if (tank) {
-        this._seat(tank, anchor.x, anchor.z);
+        this._seat(tank, anchor);
         if (row && row.state === 'damaged' && Number.isFinite(Number(row.hp))
           && Math.abs((Number(tank.hull) || 0) - Number(row.hp)) > 0.001) {
           tank.hull = Math.min(def.hp, Math.max(1, Number(row.hp)));

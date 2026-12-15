@@ -50,7 +50,7 @@ function isPiece(data) {
   return data?.collisionTearOff === true || !!data?.fracturePiece || !!data?.arenaShardOf
     || data?.mawHalf === true || data?.swarmBossChunk === true
     || data?.detachedBossPlate === true || !!data?.capitalPlate
-    || data?.bulkMassU != null && data.isChunk === true || !!data?.reactiveMatter?.parentId;
+    || !!data?.reactiveMatter?.parentId;
 }
 
 function trackPiece(ledger, entity, plating = false) {

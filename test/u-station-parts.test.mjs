@@ -15,6 +15,7 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { economy, serviceUnitCr } from '../src/systems/economy.js';
 import { createStationParts } from '../src/systems/stationParts.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
+import { resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '../src/data/collisionProxyManifests.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import {
@@ -135,6 +136,23 @@ function findWelder(state) {
   return (state.entityList || []).find((e) => e && e.alive !== false
     && e.data?.stationPartWelder === true && e.data?.welderForStationId === STATION_ID) || null;
 }
+
+test('Helios keeps the fuel tank outside the full capture lane on spawn and reload', () => {
+  const { station, tank, bus } = boot();
+  const manifest = resolveCollisionProxyManifest(station);
+  const axis = resolveCorridorAxisWorld(station, manifest);
+  const halfWidth = manifest.docking.capture.halfWidth * station.data.dockRadius;
+  const clear = () => {
+    const x = tank.pos.x - station.pos.x, z = tank.pos.z - station.pos.z;
+    assert.ok(Math.abs(x * axis.z - z * axis.x) > halfWidth + tank.radius);
+  };
+  clear();
+  // A persisted tank from the obstructed approach must move with its cradle.
+  tank.pos.x = station.pos.x + axis.x * 105;
+  tank.pos.z = station.pos.z + axis.z * 105;
+  bus.emit('save:loaded', {});
+  clear();
+});
 
 function shootUntilDown(env, maxTicks = 3600) {
   let sawDamage = false;
