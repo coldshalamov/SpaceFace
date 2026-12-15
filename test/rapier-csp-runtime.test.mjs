@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads';
 import { compilePhysicsModules, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { PHYSICS_BUILD } from '../src/core/physicsModules.js';
 import scenario from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
+import census from '../src/data/modelTruthCensus.json' with { type: 'json' };
 
 import {
   createRapierCspFunctionConstructor,
@@ -35,7 +36,7 @@ function startWorker(host, physicsModules, WorkerImpl = PhysicsWorker) {
   const channel = host.start({
     WorkerImpl, physicsModules,
     contractPromise: Promise.resolve({ document: scenario }),
-    censusFetchText: () => readFile(new URL('../src/data/modelTruthCensus.json', import.meta.url)),
+    censusFetchText: () => JSON.stringify(census),
     initFields: { seed: 47, withPoseChannel: false, clockMode: 'manual' },
   });
   return new Promise((resolve, reject) => {
