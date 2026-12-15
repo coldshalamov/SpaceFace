@@ -1936,19 +1936,22 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
     // blurred footprint: crisp (2 WU) at the body, dissolving (8 WU) toward the tip, and never
     // wider than a share of the body itself, so a fighter is not dissolved to nothing.
     // (The quad's basis already carries the body's tilt, so the tile is read as it was baked.)
+    float softLod = min(log2(max(1.0, min(${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, vBlurCap) * vLod.x)), ${SHADOW_MAX_LOD});
     float best = 0.0;
     for (int i = 0; i < ${SHADOW_SWEEP_TAPS}; i++) {
+      // The atlas stores coverage in [0,1]. No remaining tap can beat this one's weight.
+      float weight = 1.0 - float(i) / ${SHADOW_SWEEP_TAPS}.0;
+      if (best >= weight) break;
       float t = (float(i) + 0.5) / ${SHADOW_SWEEP_TAPS}.0;
       vec2 s = p - t * vSweep;
       float blurWu = min(max(mix(${FLOOR_MARK_SHADOW_EDGE_NEAR_WU}.0, ${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, t), vLod.y * 0.5), vBlurCap);
       float lod = min(log2(max(1.0, blurWu * vLod.x)), ${SHADOW_MAX_LOD});
       float cov = footprint(s, lod);
-      // Toward the tip the outline also gives up its detail.
-      if (t > 0.25) {
-        float softLod = min(log2(max(1.0, min(${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, vBlurCap) * vLod.x)), ${SHADOW_MAX_LOD});
+      // Small hulls often hit the same mip cap for both samples at this coordinate.
+      if (t > 0.25 && lod != softLod) {
         cov = mix(cov, footprint(s, softLod), smoothstep(0.25, 1.0, t));
       }
-      best = max(best, cov * (1.0 - float(i) / ${SHADOW_SWEEP_TAPS}.0));
+      best = max(best, cov * weight);
     }
     if (best < 0.01) discard;
     float darkness = uMaxDarkness * vStrength * best;

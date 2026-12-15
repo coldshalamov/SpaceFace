@@ -748,6 +748,12 @@ test('laid shadows in the system: ships and pooled rocks share a draw with disti
   const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
   const warm = fm.shadowMaterial;
   assert.doesNotMatch(warm.vertexShader, /\b\d+\.\d+\.\d+\b/, 'the warm shader emits valid decimal literals');
+  assert.match(warm.fragmentShader,
+    /if \(t > 0\.25 && lod != softLod\)\s*\{[^}]*footprint\(s, softLod\)/,
+    'reuse equal mips, but keep the tip blend even when long sweeps make the primary mip coarser');
+  assert.match(warm.fragmentShader,
+    /float weight = 1\.0 - float\(i\) \/ 8\.0;\s*if \(best >= weight\) break;[\s\S]*?footprint\(s, lod\)/,
+    'stop before a texture fetch only when even full coverage cannot increase the swept maximum');
   assert.equal(warm.depthTest, true);
   assert.equal(warm.depthWrite, false);
   assert.equal(warm.blending, THREE.MultiplyBlending);
