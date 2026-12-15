@@ -5,7 +5,36 @@ import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catc
 import { createPerfCounters } from '../src/core/perfCounters.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { getSimStepProfiler } from '../src/core/simStepProfiler.js';
-import { ALL_SIM_MODES, PRODUCTION_UPDATE_ORDER, isWorkerLaneSystemId, systemRunsInMode } from '../src/sim/schedule.js';
+import {
+  ALL_SIM_MODES, PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, SYSTEM_ALIASES, SYSTEM_DECLARATIONS,
+  canonicalSystemId, getDeclaredSystemClock, isWorkerLaneSystemId, systemRunsInMode,
+  validateSystemBindings,
+} from '../src/sim/schedule.js';
+
+test('generation rejects duplicate owners, reordered init rows and aliases without one direct target', () => {
+  const ids = [...PRODUCTION_INIT_ORDER];
+  assert.throws(() => validateSystemBindings([...ids, 'core'], SYSTEM_ALIASES), /Duplicate system id/);
+  assert.throws(() => validateSystemBindings(ids, [...SYSTEM_ALIASES, ['input', 'core']]), /duplicate system alias/);
+  assert.throws(() => validateSystemBindings(ids, [...SYSTEM_ALIASES, ['pilot', 'flight']]), /Dangling system alias/);
+  assert.throws(() => validateSystemBindings(ids, SYSTEM_ALIASES.slice(1)), /Missing or misdirected/);
+  const [core, next] = SYSTEM_DECLARATIONS;
+  const reordered = [{ ...next, initRank: core.initRank - 1 }, core];
+  assert.throws(() => validateSystemBindings([next.id, core.id], [], reordered), /core must initialize first/);
+  [ids[1], ids[2]] = [ids[2], ids[1]];
+  assert.throws(() => validateSystemBindings(ids, SYSTEM_ALIASES), /init order/);
+});
+
+test('registry names inherit the schedule of their owner, including init-only bindings', () => {
+  for (const [name, id] of SYSTEM_ALIASES) {
+    assert.equal(canonicalSystemId(name), id);
+    assert.equal(getDeclaredSystemClock(name), getDeclaredSystemClock(id));
+    assert.ok(!PRODUCTION_INIT_ORDER.includes(name));
+    assert.ok(!PRODUCTION_UPDATE_ORDER.includes(name));
+  }
+  assert.equal(getDeclaredSystemClock('flight'), 'table');
+  assert.equal(getDeclaredSystemClock('moralTrap'), 'calendar');
+  assert.equal(getDeclaredSystemClock('contractClauses'), null);
+});
 
 // The original production queues, one comma-separated list per tick. Init and update
 // order differ, and moving a calendar owner in the list can also change its phase.

@@ -3,6 +3,9 @@
 // profileId, hashes, orders, slots, capabilities, and evidence classification.
 
 import {
+  canonicalSystemId,
+  claimSystemName,
+  SYSTEM_ALIASES,
   getAuthoritativeInitOrder,
   getAuthoritativeUpdateOrder,
   getManifestIdentityPayload,
@@ -71,10 +74,29 @@ export function resolveRuntimeManifest(options = {}) {
     }
   }
 
-  // Slot identities affect material runtime behavior (AI/flight backends). Include them in
-  // the manifest hash so evidence/replay/cache consumers can distinguish different backends.
-  // G7: explicit system lists bind slots from the actual system objects (not leave unbound).
-  const selectedSlots = resolveSelectedSlots(options.slots, explicitSystems, options.systemLookup);
+  // Resolve each definition once, in subscription order. The update list and
+  // fingerprint must use those same objects even for a host-provided lookup.
+  let authoritativeSystems = null;
+  let authoritativeUpdateOrder = null;
+  const slots = { ...options.slots };
+  if (explicitSystems) {
+    authoritativeSystems = Object.freeze(explicitSystems.slice());
+    authoritativeUpdateOrder = authoritativeSystems;
+    for (const system of explicitSystems) {
+      const id = canonicalSystemId(system?.name);
+      if (getSystemCapability(id).slot) slots[id] = system;
+    }
+  } else if (options.systemLookup) {
+    const byId = materializeSystems(authoritativeSystemIds, options.systemLookup, slots);
+    authoritativeSystems = Object.freeze([...byId.values()]);
+    authoritativeUpdateOrder = Object.freeze(authoritativeUpdateOrderIds.map(id => {
+      if (!byId.has(id)) throw new Error(`resolveRuntimeManifest: uninitialized update owner "${id}"`);
+      return byId.get(id);
+    }));
+    slots.aiSlot = byId.get('aiSlot');
+    slots.flightSlot = byId.get('flightSlot');
+  }
+  const selectedSlots = resolveSelectedSlots(slots);
 
   const profileHash = fingerprintPayload({
     schema: 'spaceface.runtimeProfile.v1',
@@ -108,23 +130,6 @@ export function resolveRuntimeManifest(options = {}) {
     ),
   );
 
-  let authoritativeSystems = null;
-  let authoritativeUpdateOrder = null;
-
-  if (explicitSystems) {
-    authoritativeSystems = Object.freeze(explicitSystems.slice());
-    authoritativeUpdateOrder = authoritativeSystems;
-  } else if (options.systemLookup) {
-    const lookup = normalizeLookup(options.systemLookup);
-    const slots = options.slots || {};
-    authoritativeSystems = Object.freeze(
-      materializeOrder(authoritativeSystemIds, lookup, slots, 'init'),
-    );
-    authoritativeUpdateOrder = Object.freeze(
-      materializeOrder(authoritativeUpdateOrderIds, lookup, slots, 'update'),
-    );
-  }
-
   return Object.freeze({
     schema: 'spaceface.resolvedRuntimeManifest.v1',
     profileId: profile.id,
@@ -146,82 +151,40 @@ export function resolveRuntimeManifest(options = {}) {
   });
 }
 
-/**
- * Resolve selected AI/flight slot identities for hashing and inspection.
- * Prefer the explicit `aiBackend` label (createRegistry passes it).
- *
- * G7: when an explicit system list includes flightV3 / tacticalAI / ai,
- * bind the corresponding slot from the system object.
- *
- * @param {{ aiSlot?: object, flightSlot?: object, aiBackend?: string }|null|undefined} slots
- * @param {object[]|null|undefined} explicitSystems
- */
-function resolveSelectedSlots(slots, explicitSystems = null, systemLookup = null) {
-  const s = slots || {};
-  const lookup = systemLookup ? normalizeLookup(systemLookup) : null;
-  let aiSlot = s.aiSlot || lookup?.get('aiSlot') || lookup?.get('ai') || null;
-  let flightSlot = s.flightSlot || lookup?.get('flightSlot') || lookup?.get('flight') || null;
-  let aiBackend = typeof s.aiBackend === 'string' && s.aiBackend ? s.aiBackend : null;
-
-  if (Array.isArray(explicitSystems)) {
-    for (const sys of explicitSystems) {
-      if (!sys || typeof sys !== 'object') continue;
-      const name = typeof sys.name === 'string' ? sys.name : '';
-      if (name === 'tacticalAI') {
-        aiSlot = sys;
-        if (!aiBackend) aiBackend = 'sg06-tactical';
-      } else if (name === 'ai') {
-        aiSlot = sys;
-        if (!aiBackend) aiBackend = 'legacy';
-      } else if (name === 'flight' || name === 'flightV3') {
-        flightSlot = sys;
-      }
-    }
-  }
-
-  const aiName = aiSlot && typeof aiSlot.name === 'string' ? aiSlot.name : null;
-  const flightName = flightSlot && typeof flightSlot.name === 'string' ? flightSlot.name : null;
-
+function resolveSelectedSlots({ aiSlot, flightSlot, aiBackend }) {
+  const aiName = aiSlot?.name;
   if (!aiBackend && aiName) {
     if (aiName === 'tacticalAI') aiBackend = 'sg06-tactical';
     else if (aiName === 'ai') aiBackend = 'legacy';
     else aiBackend = aiName;
   }
-
   return Object.freeze({
     aiSlot: aiName || 'aiSlot',
-    flightSlot: flightName || 'flightSlot',
+    flightSlot: flightSlot?.name || 'flightSlot',
     aiBackend: aiBackend || 'unbound',
   });
 }
 
-function normalizeLookup(systemLookup) {
-  if (systemLookup instanceof Map) return systemLookup;
-  if (systemLookup && typeof systemLookup.get === 'function') return systemLookup;
-  const map = new Map();
-  if (systemLookup && typeof systemLookup === 'object') {
-    for (const [k, v] of Object.entries(systemLookup)) map.set(k, v);
-  }
-  return map;
-}
-
-function materializeOrder(ids, lookup, slots, kind) {
-  const out = [];
+function materializeSystems(ids, lookup, slots) {
+  const read = typeof lookup.get === 'function' ? id => lookup.get(id) : id => lookup[id];
+  const byId = new Map();
+  const names = new Set();
   for (const id of ids) {
-    let system = null;
-    if (id === 'aiSlot') {
-      system = slots.aiSlot || lookup.get('aiSlot') || lookup.get('ai');
-    } else if (id === 'flightSlot') {
-      system = slots.flightSlot || lookup.get('flightSlot') || lookup.get('flight');
-    } else {
-      system = lookup.get(id);
-    }
-    if (!system) {
-      throw new Error(`resolveRuntimeManifest: missing system "${id}" for ${kind} order`);
-    }
-    out.push(system);
+    const system = (getSystemCapability(id).slot && slots[id]) || read(id);
+    if (!system) throw new Error(`resolveRuntimeManifest: missing system "${id}" for init order`);
+    claimSystemName(names, id, system);
+    byId.set(id, system);
   }
-  return out;
+  // A host may provide canonical ids alone. Any supplied aliases must agree.
+  // Explicit slot overrides replace the entire binding, including its aliases.
+  for (const [name, id] of SYSTEM_ALIASES) {
+    if (!byId.has(id) || (getSystemCapability(id).slot && slots[id])) continue;
+    const alias = read(name);
+    if (alias !== undefined && alias !== byId.get(id)) {
+      throw new Error('Misdirected system alias ' + name + ' -> ' + id);
+    }
+  }
+  return byId;
 }
 
 /**

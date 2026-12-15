@@ -1,9 +1,38 @@
 // Profile resolution over the shared, import-safe system schedule.
 import {
   PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, PRESENTATION_PLATFORM_IDS, SLOT_SYSTEM_IDS,
-  isWorkerLaneSystemId,
+  isWorkerLaneSystemId, SYSTEM_DECLARATIONS, canonicalSystemId, systemRegistryName, validateSystemBindings,
 } from '../sim/schedule.js';
 export * from '../sim/schedule.js';
+
+// Each generated lane binds definitions in init order. Injected slots may supply
+// their own registry names, but may never claim another owner's id or alias.
+export function bindSystemEntries(lane, entries, aliases, overrides = {}) {
+  const expected = SYSTEM_DECLARATIONS.filter(d => d.lane === lane);
+  validateSystemBindings(entries.map(([id]) => id), aliases, expected);
+  const lookup = new Map(entries);
+  for (const [name, id] of aliases) lookup.set(name, lookup.get(id));
+  const names = new Set();
+  for (const [i, [id, system]] of entries.entries()) {
+    const name = claimSystemName(names, id, system);
+    if (name === expected[i].registryName) continue;
+    if (!expected[i].cap.slot || overrides[id] !== system) {
+      throw new Error('Unexpected registry name for ' + id + ': ' + name);
+    }
+    lookup.set(name, system);
+  }
+  return lookup;
+}
+
+export function claimSystemName(names, id, system) {
+  const name = system?.name;
+  if (!name || typeof name !== 'string') throw new Error('Missing system name for ' + id);
+  if (names.has(name) || (systemRegistryName(name) && canonicalSystemId(name) !== id)) {
+    throw new Error('Duplicate system name ' + name + ' for ' + id);
+  }
+  names.add(name);
+  return name;
+}
 
 export function isPresentationPlatformId(id) {
   return PRESENTATION_PLATFORM_IDS.includes(id);

@@ -1,5 +1,6 @@
 // Static worker/Node bindings. The defaults construct a fresh tactical brain and
 // a campaign-only chronicler for each runtime. Slots can be supplied by the host.
+import { bindSystemEntries } from './authoritativeSystemManifest.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { PRODUCTION_ENEMY_MIND_CONFIG } from '../systems/tacticalAI.js';
 
@@ -265,10 +266,10 @@ import { worldPressure } from '../systems/worldPressure.js';
 import { lineProgression } from '../systems/lineProgression.js';
 import { save } from '../save/saveSystem.js';
 
-function createEntries(options) {
+function createLookup(options) {
   const tacticalOptions = { config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } };
   const campaignOptions = { shouldObserve: state => !isRunSealed(state) };
-  return [
+  return bindSystemEntries('worker', [
     ['core', core],
     ['runSession', runSession],
     ['survivalWave', survivalWave],
@@ -528,7 +529,15 @@ function createEntries(options) {
     ['worldPressure', worldPressure],
     ['lineProgression', lineProgression],
     ['save', save],
-  ];
+  ], [
+    ['tacticalAI', 'aiSlot'],
+    ['ai', 'aiSlot'],
+    ['flight', 'flightSlot'],
+    ['flightV3', 'flightSlot'],
+    ['v2Flavor', 'v2FlavorRuntime'],
+    ['contractClauses', 'contractClausesSystem'],
+    ['moralTrap', 'moralTrapSystem'],
+  ], options);
 }
 // </generated:system-bindings>
 
@@ -539,13 +548,7 @@ import { lawWitnessesNear } from '../systems/lawSecurity.js';
 
 /** @param {{ aiSlot?: object, flightSlot?: object }} [options] */
 export function getNodeSystemFactoryTable(options = {}) {
-  const lookup = new Map();
-  for (const [id, system] of createEntries(options)) {
-    lookup.set(id, system);
-    if (system.name) lookup.set(system.name, system);
-  }
-  lookup.set('ai', lookup.get('aiSlot'));
-  lookup.set('flight', lookup.get('flightSlot'));
+  const lookup = createLookup(options);
   setScannerSiteProjectionSource({ find: findAsteroidSiteFromState, project: projectAsteroidSiteFromState });
   setDeadDropWitnessSource(lawWitnessesNear);
   return lookup;

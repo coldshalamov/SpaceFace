@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  SYSTEM_DECLARATIONS, validateSystemOrder, validateSystemModeDeclarations,
+  SYSTEM_DECLARATIONS, SYSTEM_ALIASES, validateSystemBindings, validateSystemOrder, validateSystemModeDeclarations,
   validateSystemClockDeclarations,
 } from '../src/sim/schedule.js';
 
@@ -13,8 +13,11 @@ const end = '// </generated:system-bindings>';
 
 function bindings(lane) {
   const imports = [], entries = [];
-  for (const { id, cap, binding, lane: owner, platformRank } of SYSTEM_DECLARATIONS) {
-    if (owner !== lane) continue;
+  const declarations = SYSTEM_DECLARATIONS.filter(d => d.lane === lane);
+  const ids = declarations.map(d => d.id);
+  const aliases = SYSTEM_ALIASES.filter(([, id]) => ids.includes(id));
+  validateSystemBindings(ids, aliases, declarations);
+  for (const { id, cap, binding, platformRank } of declarations) {
     const { module, exportName, kind, args } = binding;
     imports.push({ rank: platformRank ?? Infinity, line: `import { ${exportName} } from '${module}';` });
     let value = exportName;
@@ -27,12 +30,14 @@ function bindings(lane) {
     begin, '// Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.',
     // Keep the render graph ahead of its HUD consumers, as in the player load waves.
     ...imports.sort((a, b) => a.rank - b.rank).map(entry => entry.line), '',
-    `function createEntries(${lane === 'worker' ? 'options' : ''}) {`,
+    `function createLookup(${lane === 'worker' ? 'options' : ''}) {`,
     ...(lane === 'worker' ? [
       '  const tacticalOptions = { config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } };',
       '  const campaignOptions = { shouldObserve: state => !isRunSealed(state) };',
     ] : []),
-    '  return [', ...entries, '  ];', '}', end,
+    `  return bindSystemEntries('${lane}', [`, ...entries,
+    '  ], [', ...aliases.map(([name, id]) => `    ['${name}', '${id}'],`),
+    lane === 'worker' ? '  ], options);' : '  ]);', '}', end,
   ].join('\n');
 }
 

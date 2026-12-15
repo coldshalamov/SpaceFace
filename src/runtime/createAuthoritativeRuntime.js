@@ -4,6 +4,7 @@ import { bindRuntimeToState } from './bindRuntimeToState.js';
 import { createSimulation } from '../core/sim.js';
 import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { getRuntimeProfile } from './runtimeProfiles.js';
+import { canonicalSystemId } from './authoritativeSystemManifest.js';
 import { getNodeSystemFactoryTable } from './nodeSystemFactoryTable.js';
 
 function destroySimulationSystems(systems) {
@@ -39,21 +40,10 @@ export function createAuthoritativeRuntime(options = {}) {
   const profileId = options.profileId || (options.systems ? null : 'production');
   const explicit = Array.isArray(options.systems) ? options.systems : null;
   let systemLookup = options.systemLookup;
-  let slots = options.slots || null;
+  const slots = options.slots;
   if (!explicit && !systemLookup && options.nodeSafeOnly === true) {
     // The worker and Node use the same tactical AI and flight V3 defaults.
-    systemLookup = getNodeSystemFactoryTable({
-      aiSlot: slots && slots.aiSlot,
-      flightSlot: slots && slots.flightSlot,
-    });
-    const aiSlot = (slots && slots.aiSlot) || systemLookup.get('aiSlot');
-    const flightSlot = (slots && slots.flightSlot) || systemLookup.get('flightSlot');
-    slots = {
-      aiSlot,
-      flightSlot,
-      aiBackend: (slots && slots.aiBackend)
-        || ((aiSlot && aiSlot.name === 'tacticalAI') ? 'sg06-tactical' : 'legacy'),
-    };
+    systemLookup = getNodeSystemFactoryTable(slots || {});
   }
 
   const resolved = resolveRuntimeManifest({
@@ -85,6 +75,7 @@ export function createAuthoritativeRuntime(options = {}) {
 
   const profile = getRuntimeProfile(resolved.profileId);
   let sim = null;
+  const registryNames = new Map();
 
   if (options.createSimulation !== false) {
     let systemsForInit = explicit;
@@ -117,6 +108,12 @@ export function createAuthoritativeRuntime(options = {}) {
         // sim (presentationAdapters records into it; the host drains it).
         presentationJournal: options.presentationJournal || null,
       });
+      // Keep only name translations. Definitions are templates, and the
+      // host's input lookup may change after this run has initialized.
+      for (const [i, system] of resolved.authoritativeSystems.entries()) {
+        const id = canonicalSystemId(resolved.authoritativeSystemIds[i]);
+        if (system.name !== id) registryNames.set(id, system.name);
+      }
       if (sim.state) {
         bindRuntimeToState(sim.state, config, resolved);
       }
@@ -142,10 +139,8 @@ export function createAuthoritativeRuntime(options = {}) {
     },
     getSystem(name) {
       if (!sim) return null;
-      // The table maps slot, manifest and exported names to the same definition.
-      // Callers must always get the initialized instance forked by createSimulation.
-      const definition = systemLookup?.get?.(name);
-      return sim.registry.get(definition?.name || name);
+      const id = canonicalSystemId(name);
+      return sim.registry.get(registryNames.get(id) || id);
     },
     getHelpers() {
       if (!sim) return null;

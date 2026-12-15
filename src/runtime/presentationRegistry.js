@@ -1,7 +1,9 @@
 // Main-thread presentation owners for the whole-simulation worker lane.
 import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { DEFAULT_RUNTIME_PROFILE_ID } from './runtimeProfiles.js';
-import { isWorkerLaneSystemId, isMainLanePresentationSystemId } from './authoritativeSystemManifest.js';
+import {
+  bindSystemEntries, canonicalSystemId, systemRegistryName, isWorkerLaneSystemId, isMainLanePresentationSystemId,
+} from './authoritativeSystemManifest.js';
 import { bindRuntimeToState } from './bindRuntimeToState.js';
 import { createSystemLifecycle, TEARDOWN_DEPENDENCIES } from './registryLifecycle.js';
 import { createCampaignSlotReader } from '../save/saveSlotIdentity.js';
@@ -54,8 +56,8 @@ import { cargoConscience } from '../ui/cargoConscience.js';
 import { securityReadoutSystem } from '../ui/securityReadout.js';
 import { priceForecastSystem } from '../ui/priceForecast.js';
 
-function createEntries() {
-  return [
+function createLookup() {
+  return bindSystemEntries('presentation', [
     ['lastShiftPrompt', lastShiftPrompt],
     ['redKitePrompt', redKitePrompt],
     ['ilexArkPrompt', ilexArkPrompt],
@@ -96,7 +98,8 @@ function createEntries() {
     ['feel', feel],
     ['audio', audio],
     ['ui', ui],
-  ];
+  ], [
+  ]);
 }
 // </generated:system-bindings>
 
@@ -118,18 +121,11 @@ export function createPresentationRegistry(ctx) {
   // The AI slot is always the live tactical backend (the compatibility ai.js was deleted in Q4).
   const resolved = resolveRuntimeManifest({
     profileId: gameplay.runtimeProfile || DEFAULT_RUNTIME_PROFILE_ID,
-    slots: { aiSlot: { name: 'tacticalAI' }, flightSlot: { name: 'flight' },
-      aiBackend: 'sg06-tactical' },
+    slots: { aiSlot: { name: systemRegistryName('aiSlot') }, flightSlot: { name: systemRegistryName('flightSlot') } },
   });
+  const lookup = createLookup();
+  const systems = resolved.authoritativeSystemIds.filter(isMainLanePresentationSystemId).map(id => lookup.get(id));
   bindRuntimeToState(ctx.state, resolved, resolved);
-  const lookup = new Map(createEntries());
-  const presentationIds = resolved.authoritativeSystemIds.filter(isMainLanePresentationSystemId);
-  const systems = presentationIds.map(id => {
-    const system = lookup.get(id);
-    if (!system) throw new Error(`Missing presentation registry owner: ${id}`);
-    return system;
-  });
-  const byName = new Map(systems.map(system => [system.name, system]));
   const simOwned = new Set(resolved.authoritativeSystemIds.filter(isWorkerLaneSystemId));
   const facade = createLaneSystemFacade(ctx);
   const save = createCampaignSlotReader(key => localStorage.getItem(key), facade('save'));
@@ -143,7 +139,8 @@ export function createPresentationRegistry(ctx) {
     systems, updateOrder: [], runtimeManifest: resolved, ctx,
     get(name) {
       if (name === 'save') return save;
-      return simOwned.has(name) ? facade(name) : byName.get(name);
+      const id = canonicalSystemId(name);
+      return simOwned.has(id) ? facade(id) : lookup.get(id);
     },
     init: lifecycle.init, initAsync: lifecycle.initAsync, destroy: lifecycle.destroy,
     keepalive(_dt = 0, wallDt = _dt) { laneKeepalive(wallDt); },

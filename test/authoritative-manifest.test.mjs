@@ -12,6 +12,8 @@ import {
   PRESENTATION_PLATFORM_IDS,
   PRODUCTION_INIT_ORDER,
   PRODUCTION_UPDATE_ORDER,
+  SYSTEM_ALIASES,
+  bindSystemEntries,
   isMainLanePresentationSystemId,
   isWorkerLaneSystemId,
   getSystemClock,
@@ -128,13 +130,62 @@ test('the worker initializes the filtered production order and steps the same in
     for (const [i, id] of manifest.authoritativeUpdateOrderIds.entries()) {
       assert.equal(runtime.getSystem(id)?.definition, manifest.authoritativeUpdateOrder[i], id);
     }
-    assert.equal(runtime.getSystem('ai'), runtime.getSystem('tacticalAI'));
-    assert.equal(runtime.getSystem('flight'), runtime.getSystem('flightSlot'));
-    assert.equal(runtime.getSystem('moralTrap'), runtime.getSystem('moralTrapSystem'));
+    for (const [alias, id] of SYSTEM_ALIASES.filter(([, id]) => isWorkerLaneSystemId(id))) {
+      assert.equal(runtime.getSystem(alias), runtime.getSystem(id), alias);
+    }
+    const brain = runtime.getSystem('aiSlot'), flight = runtime.getSystem('flightSlot');
+    assert.equal(brain.name, 'tacticalAI');
+    assert.notEqual(brain, brain.definition);
+    assert.equal(brain.handleAgentRequest({ method: 'ai.contract' }).ok, true);
+    assert.equal(brain.brain, runtime.getHelpers().aiCore);
+    assert.equal(flight.name, 'flight');
+    assert.notEqual(flight, flight.definition);
+    assert.equal(flight.state, runtime.state);
+    assert.equal(flight.bus, runtime.bus);
     assert.equal(runtime.getSystem('masslineHud'), null);
   } finally {
     runtime.dispose();
   }
+});
+
+test('the host lookup is consumed once and cannot retarget the initialized registry', t => {
+  const table = getNodeSystemFactoryTable();
+  const seen = new Set();
+  const runtime = createAuthoritativeRuntime({
+    nodeSafeOnly: true, seed: 23,
+    systemLookup: { get(id) {
+      assert.ok(!seen.has(id), 'second lookup of ' + id);
+      seen.add(id);
+      return table.get(id);
+    } },
+  });
+  t.after(() => runtime.dispose());
+  table.clear();
+  const { manifest } = runtime;
+  for (const [i, id] of manifest.authoritativeUpdateOrderIds.entries()) {
+    const init = manifest.authoritativeSystems[manifest.authoritativeSystemIds.indexOf(id)];
+    assert.equal(manifest.authoritativeUpdateOrder[i], init, id);
+    assert.equal(runtime.getSystem(id).definition, init, id);
+  }
+  assert.equal(runtime.getSystem('ai'), runtime.getSystem('tacticalAI'));
+  assert.equal(runtime.getSystem('flightV3'), runtime.getSystem('flight'));
+});
+
+test('production rejects name collisions and stale or dangling aliases before initialization', () => {
+  const shared = { name: 'sameOwner' };
+  assert.throws(() => getNodeSystemFactoryTable({ aiSlot: shared, flightSlot: shared }), /Duplicate system name/);
+  assert.throws(() => getNodeSystemFactoryTable({ aiSlot: { name: 'render' } }), /Duplicate system name/);
+  const table = getNodeSystemFactoryTable();
+  const resolve = () => resolveRuntimeManifest({ nodeSafeOnly: true, systemLookup: table });
+  table.set('ai', table.get('flightSlot'));
+  assert.throws(resolve, /Misdirected system alias ai/);
+  table.delete('aiSlot');
+  assert.throws(resolve, /missing system "aiSlot" for init order/);
+  const entries = PRODUCTION_INIT_ORDER.filter(isMainLanePresentationSystemId).map(id => [id, { name: id }]);
+  assert.throws(() => bindSystemEntries('presentation', entries, [['panel', 'missing']]), /Dangling system alias/);
+  assert.throws(() => bindSystemEntries('presentation', entries.toReversed(), []), /init order/);
+  entries[1][1] = entries[0][1];
+  assert.throws(() => bindSystemEntries('presentation', entries, []), /Duplicate system name/);
 });
 
 test('injected slots, aliases and per-runtime factories survive materialization', () => {
@@ -249,6 +300,11 @@ test('every init owner has exactly one real binding across the two lanes', () =>
   const presentation = createPresentationRegistry({ state: createGameState(17), bus: createBus(), helpers: {} });
   const main = new Set(presentation.systems.map(system => system.name));
   const worker = getNodeSystemFactoryTable();
+  assert.deepEqual(presentation.systems, PRODUCTION_INIT_ORDER.filter(isMainLanePresentationSystemId)
+    .map(id => presentation.get(id)));
+  assert.deepEqual(presentation.runtimeManifest.selectedSlots, {
+    aiSlot: 'tacticalAI', flightSlot: 'flight', aiBackend: 'sg06-tactical',
+  });
   for (const id of PRODUCTION_INIT_ORDER) {
     assert.equal(main.has(id), isMainLanePresentationSystemId(id), id);
     assert.equal(worker.has(id), !main.has(id), id);

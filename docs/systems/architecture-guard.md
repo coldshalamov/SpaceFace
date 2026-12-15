@@ -129,6 +129,17 @@ establish or re-establish a baseline, never to hide growth.
 - The three/DOM scan is scope-aware: a local identifier named `window` is not a DOM reference,
   while `typeof window`, `window.foo`, `document.body` and `navigator.*` are when unbound.
 
+## System bindings
+
+Declare each owner once in `src/sim/schedule.js`. The id identifies its schedule row.
+Set `registryName` when the initialized object's name differs and list any other names in
+`aliases`. For example, `aiSlot` initializes `tacticalAI` and also answers to `ai`.
+An init-only owner has a null update and still participates in subscription order.
+
+Run `node scripts/generate-system-bindings.mjs` after changing a binding. Generation and
+both live registries check init order and reject duplicate names and invalid alias targets.
+The worker resolves each definition once, then looks up its initialized instance by name.
+
 ## 6. Where to change X
 
 - Row kinds, measurers and CLI flags: `scripts/engine/check-arch.mjs`.

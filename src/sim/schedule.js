@@ -27,12 +27,6 @@ export const CALENDAR_CLOCK_PERIOD_TICKS = 30;
 export const CALENDAR_CLOCK_COHORTS = 3;
 export const CALENDAR_CLOCK_COHORT_STRIDE = CALENDAR_CLOCK_PERIOD_TICKS / CALENDAR_CLOCK_COHORTS;
 
-export function clockLookupId(id) {
-  if (id === 'ai' || id === 'tacticalAI') return 'aiSlot';
-  if (id === 'moralTrap') return 'moralTrapSystem';
-  return id;
-}
-
 /**
  * E3 — Simulation execution modes and mode-scoped system scheduling.
  * Every id in PRODUCTION_UPDATE_ORDER carries an explicit mode scope declaration.
@@ -107,6 +101,7 @@ const eventScopes = new Map([ALL, ADVENTURE, SWARM].map(modes => [modes, Object.
 
 function system(initRank, id, update, {
   cap = GAMEPLAY, events = null, idle = null, platformRank = null,
+  registryName = id, aliases = [],
   module = '../systems/' + id + '.js', exportName = id, factory, clone = false, args = null,
 } = {}) {
   // Node-safe deck adapters and DOM-guarded HUDs still belong exclusively to main.
@@ -117,6 +112,7 @@ function system(initRank, id, update, {
   if (events && !eventScopes.has(events)) throw new Error('Unknown event scope for ' + id);
   return Object.freeze({
     id, initRank, lane, cap, platformRank, binding, idle, events: eventScopes.get(events) || null,
+    registryName, aliases: Object.freeze(registryName === id ? aliases : [registryName, ...aliases]),
     update: update && { id, ...update },
   });
 }
@@ -144,7 +140,8 @@ const declarations = [
   system(1660, 'mothlight', table(ADVENTURE), { events: ADVENTURE }),
   system(1680, 'palletJack', table(ADVENTURE), { events: ADVENTURE }),
   system(1700, 'secondRinse', near(ADVENTURE, 6, 3), { events: ADVENTURE }),
-  system(360, 'aiSlot', table(ALL), { cap: AI, module: '../systems/tacticalAI.js', factory: 'createTacticalAISystem', args: 'tacticalOptions' }),
+  system(360, 'aiSlot', table(ALL), { cap: AI, registryName: 'tacticalAI', aliases: ['ai'],
+    module: '../systems/tacticalAI.js', factory: 'createTacticalAISystem', args: 'tacticalOptions' }),
   system(350, 'barkDirector', calendar(ALL, 3)),
   system(470, 'aiEncounter', table(ALL, 6, 1)),
   system(480, 'actions', table(ALL)),
@@ -153,7 +150,8 @@ const declarations = [
   system(420, 'orbitalGallery', table(ADVENTURE), { events: ADVENTURE, module: '../gallery/orbital/system.js' }),
   system(430, 'kineticLeague', table(ADVENTURE), { events: ADVENTURE, module: '../sports/kineticLeague/system.js', factory: 'createKineticLeague' }),
   system(490, 'heroManeuvers', table(ALL)),
-  system(500, 'flightSlot', table(ALL), { cap: FLIGHT, module: '../systems/flightV3.js', exportName: 'flightV3' }),
+  system(500, 'flightSlot', table(ALL), { cap: FLIGHT, registryName: 'flight', aliases: ['flightV3'],
+    module: '../systems/flightV3.js', exportName: 'flightV3' }),
   system(510, 'cruise', table(ADVENTURE), { events: ADVENTURE }),
   system(1600, 'redKite', table(ADVENTURE), { events: ADVENTURE }),
   system(1630, 'ilexArk', table(ADVENTURE), { events: ADVENTURE }),
@@ -339,7 +337,7 @@ const declarations = [
   system(2520, 'swarmJuiceHud', glass(ALL), { cap: HUD, module: '../ui/swarmJuiceHud.js' }),
   system(2530, 'crucibleFocus', glass(ALL), { cap: HUD, module: '../ui/crucibleFocus.js' }),
   system(2590, 'noFireAdvisory', calendar(ADVENTURE, 52), { module: '../data/stationBubbles.js' }),
-  system(2740, 'moralTrapSystem', calendar(ADVENTURE, 53), { module: '../systems/moralTrap.js' }),
+  system(2740, 'moralTrapSystem', calendar(ADVENTURE, 53), { registryName: 'moralTrap', module: '../systems/moralTrap.js' }),
   system(2750, 'moralMemory', calendar(ADVENTURE, 74), { exportName: 'moralMemorySystem' }),
   system(2760, 'special500', calendar(ADVENTURE, 75), { module: '../systems/special500Director.js', exportName: 'special500Director' }),
   system(2770, 'special500Spectacle', calendar(ADVENTURE, 76)),
@@ -392,7 +390,7 @@ const declarations = [
   system(2300, 'presentationAdapters', null),
   system(2310, 'ships', null),
   system(2350, 'varianceAdjustmentBerth', null, { events: ADVENTURE }),
-  system(2410, 'v2FlavorRuntime', null),
+  system(2410, 'v2FlavorRuntime', null, { registryName: 'v2Flavor' }),
   system(2540, 'sectorPostcard', null, { cap: DECK_PROMPT, module: '../ui/sectorPostcard.js' }),
   system(2550, 'sectorArrivalPlate', null, { cap: HUD, module: '../ui/sectorArrivalPlate.js' }),
   system(2560, 'dockDenyBanner', null, { cap: DECK_PROMPT, module: '../ui/dockDenyBanner.js' }),
@@ -411,7 +409,7 @@ const declarations = [
   system(2700, 'cargoConscience', null, { cap: DECK_PROMPT, module: '../ui/cargoConscience.js' }),
   system(2710, 'securityReadoutSystem', null, { cap: DECK_PROMPT, module: '../ui/securityReadout.js' }),
   system(2720, 'priceForecastSystem', null, { cap: DECK_PROMPT, module: '../ui/priceForecast.js' }),
-  system(2730, 'contractClausesSystem', null, { module: '../systems/contractClauses.js' }),
+  system(2730, 'contractClausesSystem', null, { registryName: 'contractClauses', module: '../systems/contractClauses.js' }),
   system(2820, 'special500DockLedger', null),
   system(2830, 'special500HullLog', null),
   system(2840, 'special500ReadEverything', null),
@@ -425,12 +423,52 @@ const declarations = [
   system(2970, 'ui', null, { cap: PLATFORM, platformRank: 4, module: '../ui/uiRoot.js' }),
 ];
 
-const systems = new Map(declarations.map(d => [d.id, d]));
-if (systems.size !== declarations.length) throw new Error('Duplicate system id');
-if (new Set(declarations.map(d => d.initRank)).size !== declarations.length) throw new Error('Duplicate init rank');
-
 export const SYSTEM_DECLARATIONS = Object.freeze([...declarations].sort((a, b) => a.initRank - b.initRank));
 export const PRODUCTION_INIT_ORDER = Object.freeze(SYSTEM_DECLARATIONS.map(d => d.id));
+export const SYSTEM_ALIASES = Object.freeze(SYSTEM_DECLARATIONS.flatMap(
+  d => d.aliases.map(name => Object.freeze([name, d.id]))));
+
+// Validate before constructing a Map can silently replace an owner. Only a real
+// init row can be a target, including event-only owners with no update row.
+export function validateSystemBindings(ids, aliases, expected = SYSTEM_DECLARATIONS) {
+  const names = new Set(ids);
+  if (names.size !== ids.length) throw new Error('Duplicate system id');
+  if (ids.length !== expected.length) throw new Error('Incomplete system init order');
+  // createSimulation always prepends core, regardless of the declared ranks.
+  if (expected.some(d => d.lane === 'worker') && ids[0] !== 'core') {
+    throw new Error('Invalid system init order: core must initialize first');
+  }
+  let rank = -Infinity;
+  for (const [i, { id, initRank }] of expected.entries()) {
+    if (!id || typeof id !== 'string' || ids[i] !== id || !Number.isInteger(initRank) || initRank <= rank) {
+      throw new Error('Invalid system init order at ' + id);
+    }
+    rank = initRank;
+  }
+  const targets = new Map();
+  for (const [name, id] of aliases) {
+    if (!names.has(id)) throw new Error('Dangling system alias ' + name + ' -> ' + id);
+    if (!name || typeof name !== 'string' || names.has(name) || targets.has(name)) {
+      throw new Error('Invalid or duplicate system alias ' + name);
+    }
+    targets.set(name, id);
+  }
+  let count = 0;
+  for (const { id, aliases: required } of expected) {
+    for (const name of required) {
+      count++;
+      if (targets.get(name) !== id) throw new Error('Missing or misdirected system alias ' + name + ' -> ' + id);
+    }
+  }
+  if (targets.size !== count) throw new Error('Undeclared system alias');
+  return targets;
+}
+
+const aliasTargets = validateSystemBindings(PRODUCTION_INIT_ORDER, SYSTEM_ALIASES);
+const systems = new Map(declarations.map(d => [d.id, d]));
+export function canonicalSystemId(name) { return aliasTargets.get(name) ?? name; }
+export function systemRegistryName(id) { return systems.get(canonicalSystemId(id))?.registryName; }
+
 export const SLOT_SYSTEM_IDS = Object.freeze(SYSTEM_DECLARATIONS.filter(d => d.cap.slot).map(d => d.id));
 // Platform exclusions are part of the v1 manifest fingerprint, in their original order.
 export const PRESENTATION_PLATFORM_IDS = Object.freeze(SYSTEM_DECLARATIONS.filter(d => d.platformRank != null)
@@ -440,11 +478,11 @@ export const SYSTEM_CAPABILITIES = Object.freeze(Object.fromEntries(
 export const SYSTEM_IDLE = Object.freeze(Object.fromEntries(
   declarations.filter(d => d.idle).map(d => [d.id, d.idle])));
 
-export function isWorkerLaneSystemId(id) { return systems.get(id)?.lane === 'worker'; }
-export function isMainLanePresentationSystemId(id) { return systems.get(id)?.lane === 'presentation'; }
+export function isWorkerLaneSystemId(id) { return systems.get(canonicalSystemId(id))?.lane === 'worker'; }
+export function isMainLanePresentationSystemId(id) { return systems.get(canonicalSystemId(id))?.lane === 'presentation'; }
 export function isNodeSafeSystemId(id) { return getSystemCapability(id).nodeSafe; }
-export function getSystemCapability(id) { return systems.get(id)?.cap || GAMEPLAY; }
-export function getSystemEventModeScope(id) { return systems.get(clockLookupId(id))?.events || null; }
+export function getSystemCapability(id) { return systems.get(canonicalSystemId(id))?.cap || GAMEPLAY; }
+export function getSystemEventModeScope(id) { return systems.get(canonicalSystemId(id))?.events || null; }
 
 const rows = declarations.filter(d => d.update).map(d => d.update);
 
@@ -532,6 +570,7 @@ export function validateSystemOrder(ids = PRODUCTION_UPDATE_ORDER) {
   const positions = new Map(ids.map((id, i) => [id, i]));
   const failures = [];
   if (positions.size !== ids.length) failures.push('duplicate update owner');
+  for (const id of ids) if (!systems.has(id)) failures.push('update owner missing from init order: ' + id);
   if (ids[0] !== 'input') failures.push('input must publish the pilot command first');
   if (ids.at(-1) !== 'save') failures.push('save must run after all simulation owners');
   for (const [before, after, handoff] of ORDER_CONSTRAINT) {
@@ -550,7 +589,7 @@ export const SYSTEM_CADENCE_TICKS = Object.freeze(Object.fromEntries(
   rows.filter(r => r.clock !== SYSTEM_CLOCK.CALENDAR && r.period > 1)
     .map(r => [r.id, Object.freeze([r.period, r.phase])])));
 export function calendarCohortIndex(id) {
-  const idx = byId.get(clockLookupId(id))?.rank ?? -1;
+  const idx = byId.get(canonicalSystemId(id))?.rank ?? -1;
   // Capability-clocked ids outside the list land in the last cohort deterministically.
   return ((idx % CALENDAR_CLOCK_COHORTS) + CALENDAR_CLOCK_COHORTS) % CALENDAR_CLOCK_COHORTS;
 }
@@ -582,7 +621,7 @@ const CALENDAR_CLOCK_SUB_PHASE = new Map();
 
 /** Sub-phase inside the owner's 10-tick cohort window (0 = cohort base tick). */
 export function calendarCohortSubPhase(id) {
-  return CALENDAR_CLOCK_SUB_PHASE.get(clockLookupId(id)) || 0;
+  return CALENDAR_CLOCK_SUB_PHASE.get(canonicalSystemId(id)) || 0;
 }
 
 /** The tick%30 value this calendar owner fires on (production profile). */
@@ -600,12 +639,12 @@ for (const r of rows) {
 export const SYSTEM_SCHEDULE = Object.freeze(rows);
 
 export function systemScans(id) {
-  return byId.get(clockLookupId(id))?.scans;
+  return byId.get(canonicalSystemId(id))?.scans;
 }
 
 /** Period in ticks for a cadenced system (1 = every tick). */
 export function systemCadenceTicks(id) {
-  const row = SYSTEM_CADENCE_TICKS[clockLookupId(id)];
+  const row = SYSTEM_CADENCE_TICKS[canonicalSystemId(id)];
   const p = row ? row[0] : 1;
   return Number.isInteger(p) && p > 1 ? p : 1;
 }
@@ -614,7 +653,7 @@ export function systemCadenceTicks(id) {
 export function systemCadencePhase(id) {
   const p = systemCadenceTicks(id);
   if (p <= 1) return 0;
-  const row = SYSTEM_CADENCE_TICKS[clockLookupId(id)];
+  const row = SYSTEM_CADENCE_TICKS[canonicalSystemId(id)];
   return ((row[1] | 0) % p + p) % p;
 }
 
@@ -625,12 +664,10 @@ export function systemCadencePhase(id) {
  */
 export function getDeclaredSystemClock(id) {
   // Hosts partition instantiated systems by name, after resolving manifest slots.
-  // Both AI backends inherit aiSlot's clock after slot resolution.
-  // moralTrap's object name is not the manifest id; without the alias it is clocked as table.
-  const clockId = clockLookupId(id);
+  const clockId = canonicalSystemId(id);
   const mapped = byId.get(clockId)?.clock;
   if (mapped) return mapped;
-  const cap = SYSTEM_CAPABILITIES[id];
+  const cap = SYSTEM_CAPABILITIES[clockId];
   const kind = cap && cap.capability;
   if (kind === 'hud' || kind === 'voice' || kind === 'presentation') return SYSTEM_CLOCK.GLASS;
   return null;
@@ -639,7 +676,7 @@ export function getDeclaredSystemClock(id) {
 export function getSystemClock(id) {
   const declared = getDeclaredSystemClock(id);
   if (declared) return declared;
-  const clockId = clockLookupId(id);
+  const clockId = canonicalSystemId(id);
   if (PRODUCTION_UPDATE_ORDER.includes(clockId)) {
     // A registered production system with no clock declaration is a manifest bug, not a
     // default. Throw so the missing line surfaces at host init, not as a silent 60 Hz join.
@@ -692,7 +729,7 @@ export function validateSystemClockDeclarations(updateIds = PRODUCTION_UPDATE_OR
 }
 
 export function getDeclaredSystemModeScope(id) {
-  const lookupId = clockLookupId(id);
+  const lookupId = canonicalSystemId(id);
   const scope = SYSTEM_MODE_DECLARATIONS[lookupId];
   return scope || null;
 }
@@ -700,7 +737,7 @@ export function getDeclaredSystemModeScope(id) {
 export function getSystemModeScope(id) {
   const declared = getDeclaredSystemModeScope(id);
   if (declared) return declared;
-  const lookupId = clockLookupId(id);
+  const lookupId = canonicalSystemId(id);
   if (PRODUCTION_UPDATE_ORDER.includes(lookupId)) {
     throw new Error(
       `[manifest] system '${id}' is in PRODUCTION_UPDATE_ORDER but has no declared mode scope —`
