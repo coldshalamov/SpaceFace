@@ -6,8 +6,8 @@
 // manifest exactly like scripts/run-actual-game-playthrough.mjs, then per cycle (52 cycles):
 // dock at st_helios_prime, seed cargo, 6 real economy.execute sells (chronicler mints trade
 // stories), 8 combat:damage tension observations, 30 s of real sim steps, undock, measure the
-// serialized payload, then run the REAL public save.save('quick') / save.load('quick')
-// round-trip through a Map-backed localStorage shim.
+// serialized payload, then run the REAL public save.saveAsync('quick') / save.load('quick')
+// round-trip through an isolated SFS campaign.
 //
 // FLAT criterion (stated, not stubbed) over the tail window cycles 42-52, where every authored
 // retention ramp is provably past plateau (96 chronicler stories: one story per sell, so 6
@@ -63,23 +63,7 @@ import assert from 'node:assert/strict';
 // variable would mount the real shared save drawer (AGENTS.md §9).
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
 
-// Map-backed localStorage shim so the REAL public save.save('quick')/save.load('quick') path
-// runs (saveSystem._writeSlot / load read the global localStorage).
-function installLocalStorageShim() {
-  const store = new Map();
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem(k) { return store.has(String(k)) ? store.get(String(k)) : null; },
-      setItem(k, v) { store.set(String(k), String(v)); },
-      removeItem(k) { store.delete(String(k)); },
-      key(i) { return Array.from(store.keys())[Number(i)] ?? null; },
-      get length() { return store.size; },
-    },
-  });
-  return store;
-}
-
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { actions } from '../src/systems/actions.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -172,7 +156,6 @@ const PERSISTENT_FLAT_SLOPE_PER_CYCLE = 0.3;
 
 // ── boot: the production manifest, exactly like scripts/run-actual-game-playthrough.mjs ─────
 async function bootSoakSim() {
-  installLocalStorageShim();
   const tacticalAI = createTacticalAISystem();
   const chronicler = createChronicler({
     shouldObserve: (state) => !isRunSealed(state),
@@ -309,11 +292,12 @@ function parityArmTrendSlope(points) {
   return Math.min(armMinimums[0], armMinimums[1]);
 }
 
-test('dock/trade save-load soak: serialized payload is flat in the tail window', async () => {
+test('dock/trade save-load soak: serialized payload is flat in the tail window', async t => {
   const sim = await bootSoakSim();
   const { state, bus, registry } = sim;
   const econ = registry.get('economy');
   const saveSys = registry.get('save');
+  saveSys.helpers.saveFileStore = (await campaignStore(t)).store;
 
   const bytes = [];
   const censuses = [];
@@ -362,9 +346,9 @@ test('dock/trade save-load soak: serialized payload is flat in the tail window',
     persistentCounts.push(persistentEntityCount(state));
     jobCounts.push(Object.keys(state.npcJobs.byId).length);
 
-    // Real public save/load round-trip through the localStorage shim.
-    assert.equal(saveSys.save('quick'), true, `cycle ${c}: save.save('quick') must succeed`);
-    assert.equal(saveSys.load('quick'), true, `cycle ${c}: save.load('quick') must succeed`);
+    // Real public save/load round-trip through SFS.
+    assert.equal(await saveSys.saveAsync('quick'), true, `cycle ${c}: save.saveAsync('quick') must succeed`);
+    assert.equal(await saveSys.load('quick'), true, `cycle ${c}: save.load('quick') must succeed`);
 
     console.log(`[save-growth] cycle ${String(c).padStart(2)} `
       + `bytes=${json.length} (${(json.length / 1024).toFixed(2)} KB) `
