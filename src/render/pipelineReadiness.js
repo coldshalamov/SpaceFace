@@ -18,7 +18,7 @@ import {
 } from './leanDrawProof.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { programKeyTable } from './programCanon.js';
-import { makeGpuQueuePacer } from './gpuQueuePace.js';
+import { makeGpuQueuePacer, deviceBudgetSpent, scheduleDeviceCheck } from './gpuQueuePace.js';
 import {
   orientationDetachedHoldActive,
   orientationHoldHidesDrawable,
@@ -2038,7 +2038,7 @@ function prepareProgramsCooperatively(renderer, programs, { isActive, timeoutMs 
         }
         let left = pending.size;
         for (const i of pending) {
-          if (!left-- || shaderPollBudgetSpent(poll)) break;
+          if (!left-- || deviceBudgetSpent(poll)) break;
           pending.delete(i);
           poll.queries++;
           try {
@@ -2052,12 +2052,12 @@ function prepareProgramsCooperatively(renderer, programs, { isActive, timeoutMs 
             outcomes[i] = { ok: false, error };
           }
         }
-        if (pending.size) scheduleShaderPoll(gl, check);
+        if (pending.size) scheduleDeviceCheck(gl, check);
         else resolve(outcomes);
       } catch (error) { reject(error); }
     };
     // First use runs on the next turn. Only a pending link needs a retry delay.
-    scheduleShaderPoll(gl, check, 0);
+    scheduleDeviceCheck(gl, check, 0);
   });
 }
 
@@ -2478,47 +2478,7 @@ function programReadiness(program) {
   return ready ? 'ready' : 'pending';
 }
 
-const shaderPollsByContext = new WeakMap();
 const shaderPollNow = () => globalThis.performance?.now?.() ?? Date.now();
-
-function shaderPollBudgetSpent(poll) {
-  return poll.queries >= 8 || (poll.queries > 0 && shaderPollNow() - poll.started >= 2);
-}
-
-function armShaderPoll(queue, delay = 10) {
-  if (queue.running || queue.timer !== null || queue.checks.size === 0) return;
-  queue.timer = setTimeout(() => {
-    queue.timer = null;
-    queue.running = true;
-    const poll = { started: shaderPollNow(), queries: 0, results: new Map() };
-    let remaining = queue.checks.size;
-    for (const check of queue.checks) {
-      if (--remaining < 0 || shaderPollBudgetSpent(poll)) break;
-      queue.checks.delete(check);
-      // Unfinished checks rejoin at the back to share the next budget fairly.
-      check(poll);
-    }
-    queue.running = false;
-    armShaderPoll(queue);
-  }, delay);
-}
-
-function scheduleShaderPoll(context, check, delay) {
-  let queue = shaderPollsByContext.get(context);
-  if (!queue) {
-    queue = { timer: null, running: false, checks: new Set() };
-    shaderPollsByContext.set(context, queue);
-  }
-  queue.checks.add(check);
-  armShaderPoll(queue, delay);
-  return () => {
-    queue.checks.delete(check);
-    if (queue.checks.size === 0 && queue.timer !== null) {
-      clearTimeout(queue.timer);
-      queue.timer = null;
-    }
-  };
-}
 
 // A loading cohort and an individual compile can own the same native link.
 // Poll it once per context turn, and resume at the first unvisited program.
@@ -2536,7 +2496,7 @@ function watchShaderLinks(gl, generation, programs, timeoutMs, finish, fail, pro
         return;
       }
       cursor ??= programs.values();
-      while (!shaderPollBudgetSpent(poll)) {
+      while (!deviceBudgetSpent(poll)) {
         const next = cursor.next();
         if (next.done) { cursor = null; break; }
         const program = next.value;
@@ -2566,10 +2526,10 @@ function watchShaderLinks(gl, generation, programs, timeoutMs, finish, fail, pro
       progress?.update(total - programs.size);
       if (!programs.size) finish({ contextLost: false });
       else if (shaderPollNow() >= deadline) finish({ contextLost: false, readinessTimedOut: true });
-      else cancel = scheduleShaderPoll(context, check);
+      else cancel = scheduleDeviceCheck(context, check);
     } catch (error) { fail(error); }
   };
-  cancel = scheduleShaderPoll(context, check);
+  cancel = scheduleDeviceCheck(context, check);
   return () => { stopped = true; cancel(); };
 }
 

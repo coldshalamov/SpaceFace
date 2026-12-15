@@ -715,7 +715,7 @@ import {
   describeOpeningAdmissionIdentityDeltaSteps,
   drawableHideSession,
   drawableHideSessionSteps,
-  retryPendingExactTouch,
+  createExactSubjectSubmitter,
   touchSubjectOnExactTarget,
   collectAdmissionUnitsPaced,
 } from './residencyManager.js';
@@ -10896,36 +10896,10 @@ export const render = {
       return error;
     };
     const isOwnerInactiveTouchError = (error) => error && error.code === 'SF_EXACT_TARGET_OWNER_INACTIVE';
-    const submitExactSubjectTouch = (subject, isActive = null, urgent = false, menuSliced = false, programOptions) => {
-      const pace = makeGpuQueuePacer(renderer, { scheduleTask: postTaskAtBackgroundPriorityBounded });
-      const submit = () => {
-        if (isRetiredRigidOpaqueBatch(subject)
-          || (typeof isActive === 'function' && !isActive(subject))) throw ownerInactiveTouchError();
-        // The pacer may wait behind another producer. Reveal only inside its synchronous
-        // reservation: overlapping root/descendant jobs must never capture each other's
-        // temporary visibility/count/range and restore that warm state into live flight.
-        const restore = revealSubjectWithAncestors(subject);
-        try { return touchExactTargetSubject(subject, programOptions); }
-        finally { restore(); }
-      };
-      const submitOffFrame = () => pace?.submit
-        ? pace.submit(submit, { urgent: urgent === true, isActive: () => !isActive || isActive(subject) })
-        : Promise.resolve().then(submit);
-      const pending = retryPendingExactTouch(
-        () => menuSliced ? admissionPaceYield().then(submitOffFrame) : submitOffFrame(),
-        { renderer, isActive: () => !isRetiredRigidOpaqueBatch(subject) && (!isActive || isActive(subject)) },
-      );
-      return Promise.resolve(pending).then((result) => {
-        // The serial queue can reject a stale owner before running submit. Convert its tagged
-        // skip into the same cancellation used by the exact callback so awaited admission owners
-        // never mistake an inactive target for a successful exact draw.
-        if (isRetiredRigidOpaqueBatch(subject)
-          || (result && result.skipped === true && result.reason === 'owner-inactive')) {
-          throw ownerInactiveTouchError();
-        }
-        return result;
-      });
-    };
+    const submitExactSubjectTouch = createExactSubjectSubmitter(renderer, {
+      ownerInactiveTouchError, revealSubjectWithAncestors, touchExactTargetSubject,
+      admissionPaceYield: () => admissionPaceYield(),
+    });
     const openingResourceContext = () => openingPreparationContext(
       renderer, this._envMap || scene.environment, this._renderGraph?.sceneTarget, POST_PROCESS_ROUTE.GRAPH,
       currentResidencyContextGeneration(), shadowCensusEpoch(), this._shadowDepthEnabled(),

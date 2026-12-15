@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { preparePipelineSubjectResidency } from '../src/render/renderer.js';
 import { beginScenePipelineReadinessBatch, scenePipelineReadinessBatchOpen, createGpuResidencyAdmissionTracker } from '../src/render/pipelineReadiness.js';
-import { makeGpuQueueSubmitter } from '../src/render/gpuQueuePace.js';
+import { makeGpuQueueSubmitter, scheduleDeviceCheck, submitFlightUpload } from '../src/render/gpuQueuePace.js';
 import { prepareStartupGpuResidency, prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 
 function fixture({ parallel = false, rejectIndex = -1 } = {}) {
@@ -55,6 +55,48 @@ function textureRoot(index) {
   texture.name = `upload-${index}`;
   return new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: texture }));
 }
+
+test('flight uploads on a parallel-link device share one turn budget with program checks', async () => {
+  const { renderer, uploads } = fixture({ parallel: true });
+  renderer.userData = { spacefaceHiddenLinkWindow: () => false };
+  const init = renderer.initTexture;
+  let current = 0, peak = 0;
+  const issued = () => {
+    if (current === 0) queueMicrotask(() => { current = 0; });
+    peak = Math.max(peak, ++current);
+  };
+  renderer.initTexture = texture => { issued(); init(texture); };
+  renderer.initGeometryBuffers = () => { issued(); };
+  const options = { yieldToMain: async () => {}, includeGeometry: false };
+  const tasks = Array.from({ length: 18 }, (_, i) =>
+    prepareStartupGpuResidency(renderer, textureRoot(i), options));
+  let links = 0;
+  for (let i = 0; i < 9; i++) tasks.push(new Promise(resolve =>
+    scheduleDeviceCheck(renderer.getContext(), turn => {
+      turn.queries++;
+      links++;
+      issued();
+      resolve();
+    }, 0)));
+  tasks.push(prepareStartupGeometryResidency(renderer, textureRoot(90), { yieldToMain: options.yieldToMain }));
+  await Promise.all(tasks);
+  assert.equal(uploads.length, 18);
+  assert.equal(links, 9);
+  assert.ok(peak <= 8, 'no sibling producer may open a second budget in this turn');
+});
+
+test('a failed upload and a replaced context do not poison the device queue', async () => {
+  const { renderer, fault } = fixture({ parallel: true });
+  const retired = submitFlightUpload(renderer, () => assert.fail('retired upload ran'));
+  renderer.properties = {};
+  const failure = submitFlightUpload(renderer, () => { throw fault; });
+  const next = submitFlightUpload(renderer, () => 'present');
+  await Promise.all([
+    assert.rejects(retired, { name: 'AbortError' }),
+    assert.rejects(failure, error => error === fault),
+    next.then(value => assert.equal(value, 'present')),
+  ]);
+});
 
 for (const count of [1, 8, 32]) {
   test(`${count} actual residency producers share a bounded submission queue`, async () => {

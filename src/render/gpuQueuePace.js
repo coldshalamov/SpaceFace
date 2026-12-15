@@ -6,6 +6,82 @@ import { bootShellPacingActive, pacedBootShellYield } from '../core/bootShellPac
 
 const DEFAULT_UNSTICK_MS = 48;
 
+// The driver can link shaders in parallel, but the browser still issues
+// buffer, texture and reflection calls on the same thread. Share that work
+// across producers on this GL context. Never wait on the GPU in a turn.
+const deviceQueues = new WeakMap();
+const deviceNow = () => globalThis.performance?.now?.() ?? Date.now();
+const UPLOAD_TURN_BYTES = 2 * 1024 * 1024;
+
+export function deviceBudgetSpent(turn) {
+  return turn.queries >= 8 || turn.bytes >= UPLOAD_TURN_BYTES
+    || (turn.queries > 0 && deviceNow() - turn.started >= 2);
+}
+
+function armDeviceQueue(queue, delay = 10) {
+  if (queue.running || queue.checks.size === 0) return;
+  if (queue.timer !== null) {
+    if (delay >= queue.delay) return;
+    clearTimeout(queue.timer);
+  }
+  queue.delay = delay;
+  queue.timer = setTimeout(() => {
+    queue.timer = null;
+    queue.running = true;
+    const turn = { started: deviceNow(), queries: 0, bytes: 0, results: new Map() };
+    let remaining = queue.checks.size;
+    try {
+      for (const check of queue.checks) {
+        if (!remaining-- || deviceBudgetSpent(turn)) break;
+        queue.checks.delete(check);
+        // Pending links rotate to the back. Never await a nested owner here.
+        check(turn);
+      }
+    } finally {
+      queue.running = false;
+      armDeviceQueue(queue, queue.uploads > 0 ? 0 : 10);
+    }
+  }, delay);
+}
+
+export function scheduleDeviceCheck(context, check, delay) {
+  let queue = deviceQueues.get(context);
+  if (!queue) {
+    queue = { timer: null, running: false, checks: new Set(), uploads: 0, delay: 0 };
+    deviceQueues.set(context, queue);
+  }
+  queue.checks.add(check);
+  armDeviceQueue(queue, delay);
+  return () => {
+    queue.checks.delete(check);
+    if (!queue.checks.size && queue.timer !== null) {
+      clearTimeout(queue.timer);
+      queue.timer = null;
+    }
+  };
+}
+
+// Upload callbacks issue one synchronous unit. A large indivisible map
+// can consume a turn by itself. Do not drop it or reduce its resolution.
+export function submitFlightUpload(renderer, issue, bytes = 0) {
+  const context = renderer.getContext();
+  const properties = renderer.properties;
+  return new Promise((resolve, reject) => {
+    scheduleDeviceCheck(context, turn => {
+      deviceQueues.get(context).uploads--;
+      turn.queries++;
+      turn.bytes += bytes;
+      try {
+        if (renderer.properties !== properties || renderer.getContext() !== context || context.isContextLost?.()) {
+          throw Object.assign(new Error('Flight upload context changed'), { name: 'AbortError' });
+        }
+        resolve(issue());
+      } catch (error) { reject(error); }
+    }, 0);
+    deviceQueues.get(context).uploads++;
+  });
+}
+
 function paceYield(unstickMs, scheduleTask) {
   if (bootShellPacingActive()) return pacedBootShellYield(() => Promise.resolve());
   return waitForPresentedFrame(unstickMs, scheduleTask);

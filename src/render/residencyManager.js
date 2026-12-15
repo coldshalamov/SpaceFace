@@ -10338,7 +10338,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
 
 
 import { noteHitchTelemetryEvent } from '../core/hitchTelemetry.js';
-import { makeGpuQueuePacer, makeGpuQueueSubmitter } from './gpuQueuePace.js';
+import { makeGpuQueuePacer, makeGpuQueueSubmitter, submitFlightUpload } from './gpuQueuePace.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import {
   detachPackageGeometry,
@@ -11369,6 +11369,8 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
             const outcome = await timeResidencySubmission(options.cookTiming, now,
               () => submitSerial(upload, { urgent: options.urgent === true }));
             if (outcome && outcome.contextLost) { interrupted = outcome; break; }
+          } else if (renderer.userData?.spacefaceHiddenLinkWindow?.() === false) {
+            await submitFlightUpload(renderer, upload, batch.estimatedBytes);
           } else upload();
         } finally {
           if (releaseCpu) releaseCpu();
@@ -11602,6 +11604,13 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       const outcome = await timeResidencySubmission(options.cookTiming, now,
         () => submitSerial(runBatch, { urgent: options.urgent === true, isActive: needsSubmission }));
       if (outcome && outcome.contextLost) return outcome;
+    } else if (renderer.userData?.spacefaceHiddenLinkWindow?.() === false) {
+      // A loading batch may reach this point after reveal. Respect the
+      // live device budget for each map, including this transition.
+      for (const upload of batch) {
+        await submitFlightUpload(renderer, upload, estimateTextureUploadBytes(upload.texture));
+        if (hitDeadline) break;
+      }
     } else {
       runBatch();
       if (paceQueue) await timeResidencySubmission(options.cookTiming, now, () => paceQueue());
@@ -12883,4 +12892,41 @@ export function createSectorEnterMaterializer({
         }
       }
     };
+}
+
+export function createExactSubjectSubmitter(renderer, {
+  ownerInactiveTouchError, revealSubjectWithAncestors, touchExactTargetSubject, admissionPaceYield, paceQueue,
+}) {
+  return (subject, isActive = null, urgent = false, menuSliced = false, programOptions) => {
+    const serial = makeGpuQueueSubmitter(renderer, { scheduleTask: postTaskAtBackgroundPriorityBounded, paceQueue });
+    const submit = () => {
+      if (isRetiredRigidOpaqueBatch(subject)
+        || (typeof isActive === 'function' && !isActive(subject))) throw ownerInactiveTouchError();
+      // The pacer may wait behind another producer. Reveal only inside its synchronous
+      // reservation: overlapping root/descendant jobs must never capture each other's
+      // temporary visibility/count/range and restore that warm state into live flight.
+      const restore = revealSubjectWithAncestors(subject);
+      try { return touchExactTargetSubject(subject, programOptions); }
+      finally { restore(); }
+    };
+    const submitOffFrame = () => serial
+      ? serial(submit, { urgent: urgent === true, isActive: () => !isActive || isActive(subject) })
+      : renderer.userData?.spacefaceHiddenLinkWindow?.() === false
+        ? submitFlightUpload(renderer, submit)
+        : Promise.resolve().then(submit);
+    const pending = retryPendingExactTouch(
+      () => menuSliced ? admissionPaceYield().then(submitOffFrame) : submitOffFrame(),
+      { renderer, isActive: () => !isRetiredRigidOpaqueBatch(subject) && (!isActive || isActive(subject)) },
+    );
+    return Promise.resolve(pending).then((result) => {
+      // The serial queue can reject a stale owner before running submit. Convert its tagged
+      // skip into the same cancellation used by the exact callback so awaited admission owners
+      // never mistake an inactive target for a successful exact draw.
+      if (isRetiredRigidOpaqueBatch(subject)
+        || (result && result.skipped === true && result.reason === 'owner-inactive')) {
+        throw ownerInactiveTouchError();
+      }
+      return result;
+    });
+  };
 }

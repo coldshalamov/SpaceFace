@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeGpuQueueSubmitter } from '../src/render/gpuQueuePace.js';
-import { retryPendingExactTouch } from '../src/render/residencyManager.js';
-import { isRetiredRigidOpaqueBatch } from '../src/render/rigidOpaqueBatch.js';
+import { createExactSubjectSubmitter } from '../src/render/residencyManager.js';
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 function owner({ parallel = false } = {}) {
@@ -91,21 +90,21 @@ test('KHR keeps its existing overlapping route without a serial reservation', ()
 // Exercise the exact renderer-local seam against the real shared serial queue,
 // without initializing WebGL or a game scene.
 async function exactTouchFixture({ parallel = false, touch = () => {}, yieldAdmission = () => Promise.resolve() } = {}) {
-  const {readFile}=await import('node:fs/promises');
-  const source=await readFile(new URL('../src/render/renderer.js',import.meta.url),'utf8');
-  const begin=source.indexOf('    const submitExactSubjectTouch = (');
-  const end=source.indexOf('    const openingStampContext =',begin);
-  assert.ok(begin>=0&&end>begin);
   const h=owner({parallel});let active=0,maxActive=0,restores=0;
   const submit=makeGpuQueueSubmitter(h.renderer,{paceQueue:async()=>{}});
-  const instantiate=new Function('renderer','makeGpuQueuePacer','postTaskAtBackgroundPriorityBounded',
-    'ownerInactiveTouchError','revealSubjectWithAncestors','touchExactTargetSubject',
-    'isRetiredRigidOpaqueBatch','retryPendingExactTouch','admissionPaceYield',
-    source.slice(begin,end)+'\nreturn submitExactSubjectTouch;');
-  const invoke=instantiate(h.renderer,()=>submit?{submit}:null,()=>{},
-    ()=>Object.assign(new Error('inactive'),{name:'AbortError'}),
-    subject=>{assert.equal(subject.visible,false);subject.visible=true;active++;maxActive=Math.max(active,maxActive);
-      return()=>{subject.visible=false;active--;restores++;};},touch,isRetiredRigidOpaqueBatch,retryPendingExactTouch,yieldAdmission);
+  const invoke = createExactSubjectSubmitter(h.renderer, {
+    paceQueue: async () => {},
+    ownerInactiveTouchError: () => Object.assign(new Error('inactive'), { name: 'AbortError' }),
+    revealSubjectWithAncestors(subject) {
+      assert.equal(subject.visible, false);
+      subject.visible = true;
+      active++;
+      maxActive = Math.max(active, maxActive);
+      return () => { subject.visible = false; active--; restores++; };
+    },
+    touchExactTargetSubject: touch,
+    admissionPaceYield: yieldAdmission,
+  });
   return {invoke,submit,counts:()=>({active,maxActive,restores})};
 }
 
