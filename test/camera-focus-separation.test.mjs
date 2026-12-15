@@ -26,6 +26,7 @@ import {
   resolveCombatCompositionZoomCap,
 } from '../src/render/camera.js';
 import {
+  readableHullZoomCeiling,
   createCameraFramingState,
   projectGroundPointNdc,
   stepCameraFraming,
@@ -1069,7 +1070,8 @@ test('a producer-granted flyby lease frames the pair through the one framing, th
   // The pair fit widens past the ordinary ±15% fight band, bounded by the min-hull ceiling.
   assert.ok(framing.targetZoom > TACTICAL_ZOOM * 1.15,
     `lease target zoom ${framing.targetZoom.toFixed(1)} beats the ordinary band`);
-  assert.ok(framing.targetZoom <= 330, 'the min-hull ceiling bounds the lease fit');
+  assert.ok(framing.targetZoom <= readableHullZoomCeiling(leased.radius, FOV, ASPECT) + 1e-6,
+    'the min-hull ceiling bounds the lease fit');
   assert.ok(Math.abs(state.camera.focus.x) > 60,
     `frame carries both ships toward the midpoint (${state.camera.focus.x.toFixed(1)})`);
   // True projection through the live camera: both hulls fully on screen under the flyby fit.
@@ -1174,7 +1176,8 @@ test('the flyby pair fit respects the HUD frame insets like a lock fit', () => {
     assert.equal(inset.flybyFit, true);
     assert.ok(inset.targetZoom > zero.targetZoom,
       `bottom inset widens the fit (${zero.targetZoom.toFixed(1)} -> ${inset.targetZoom.toFixed(1)})`);
-    assert.ok(inset.targetZoom <= 330, 'still bounded by the min-hull ceiling');
+    assert.ok(inset.targetZoom <= readableHullZoomCeiling(8, FOV, ASPECT) + 1e-6,
+      `still bounded by the min-hull ceiling (got ${inset.targetZoom}, ceiling ${readableHullZoomCeiling(8, FOV, ASPECT)})`);
   } finally {
     setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });
   }
@@ -1454,9 +1457,8 @@ test('autopilot gate approach eases to player + aperture framing from actual bou
   const frame = settle(director, 1.5, state, player);
   assert.equal(frame.mode, CameraDirectorMode.GATE_APPROACH);
   assert.equal(frame.targetId, gate.id);
-  assert.ok(frame.zoom > CAMERA_DIRECTOR_ENGINE_MAX_ZOOM,
-    'oversized gate may exceed the combat/manual ceiling only under gate autopilot');
-  assert.ok(frame.zoom <= CAMERA_DIRECTOR_GATE_MAX_ZOOM);
+  assert.ok(frame.zoom > CAMERA_DIRECTOR_MAX_ZOOM && frame.zoom <= CAMERA_DIRECTOR_GATE_MAX_ZOOM,
+    'oversized gate uses the wide gate envelope up to the legal chase ceiling only under gate autopilot');
   assert.ok(frame.nearPlane > 30, 'foreground slabs are clipped using the authored shallow-depth bound');
   assert.ok(frame.gateBoundsRadius > 370 && frame.gateApertureRadius > 195,
     'director publishes the actual visual envelope used for composition');

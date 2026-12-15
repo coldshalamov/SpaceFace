@@ -54,7 +54,7 @@ const FRAMINGS = Object.freeze([
   Object.freeze({ name: 'default', zoomRadii: 5.5, offsetRadii: 2.0 }),
   Object.freeze({ name: 'far', zoomRadii: 11.0, offsetRadii: 3.2 }),
 ]);
-const CAMERA_ZOOM_MAX = 330;   // src/render/camera.js
+const CAMERA_ZOOM_MAX = 720;   // src/render/tabletopPolicy.js
 const CAMERA_ZOOM_MIN = 45;    // src/render/camera.js; emitted zoom requests clamp here
 const NDC_LIMIT = 0.62;        // subject must sit inside this fraction of the frame
 const CAPSULE_FRAMINGS = PQ019A_CAPSULE_FRAMINGS;

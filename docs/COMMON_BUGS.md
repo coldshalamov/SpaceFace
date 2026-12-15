@@ -656,7 +656,7 @@ Growing the cell scaled every authored center (`base * tile / authoredTile`) and
 period, so the whole belt teleported. Slowing down stepped the tile back and teleported it again.
 The wrap shader's edge-shrink made the old layout wink out first.
 
-**Fix:** size each band's wrap cell for `CAMERA_ZOOM_MAX` (330) at construction and never change
+**Fix:** size each band's wrap cell for `CAMERA_ZOOM_MAX` (720) at construction and never change
 it. Chip centers are spawned in that frozen cell; the shader wraps them in place and does not
 rescale. Edge-shrink still hides the off-screen seam. Lock: `npm run check:parallax`
 (`test/parallax-wrap-density.test.mjs` + `scripts/check-parallax-layers.mjs`

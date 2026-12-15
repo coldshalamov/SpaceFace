@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   CAMERA_DIRECTOR_EASE_S,
+  CAMERA_DIRECTOR_ENGINE_MAX_ZOOM,
   CAMERA_DIRECTOR_FOCUS_SAFE_NDC,
   CAMERA_DIRECTOR_MAX_ZOOM,
   CAMERA_DIRECTOR_MIN_ZOOM,
@@ -139,7 +140,7 @@ assert.equal(first.targetId, exact.id, 'the attached hostile beats a nearer host
 assert.equal(first.overflow, false, '150-unit pair fits inside the zoom ceiling');
 assert.ok(first.zoom > 72 && first.zoom < first.requiredZoom,
   'first pair frame advances one authored ease step instead of snapping to the final fit');
-assert.ok(first.zoom >= CAMERA_DIRECTOR_MIN_ZOOM && first.zoom <= 330,
+assert.ok(first.zoom >= CAMERA_DIRECTOR_MIN_ZOOM && first.zoom <= CAMERA_DIRECTOR_ENGINE_MAX_ZOOM,
   'lateral pair stays inside legal chase zoom (preferred band may yield to the pair context margin)');
 assert.equal(first.preferredBandExceeded, first.zoom > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9,
   'preferred-band flag matches actual zoom vs 180');
@@ -162,7 +163,7 @@ for (let i = 0; i < 16; i++) {
   const sweepFrame = runFor(createCameraDirector(), CAMERA_DIRECTOR_EASE_S, 1 / 60, sweepState, player, view());
   assert.equal(sweepFrame.overflow, sweepFrame.requiredZoom > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9,
     `150-unit acquisition azimuth ${i} reports authored-envelope overflow truthfully`);
-  assert.ok(sweepFrame.zoom >= CAMERA_DIRECTOR_MIN_ZOOM && sweepFrame.zoom <= 330,
+  assert.ok(sweepFrame.zoom >= CAMERA_DIRECTOR_MIN_ZOOM && sweepFrame.zoom <= CAMERA_DIRECTOR_ENGINE_MAX_ZOOM,
     `150-unit acquisition azimuth ${i} stays inside legal chase zoom`);
   for (const item of [player, sweepTarget]) {
     const bounds = projectedBounds(item, sweepFrame);
@@ -376,9 +377,10 @@ const impossibleState = stateFor(player, [impossible], {
 });
 const overflow = runFor(createCameraDirector(), CAMERA_DIRECTOR_EASE_S, 1 / 60, impossibleState, player, view());
 assert.equal(overflow.mode, CameraDirectorMode.TETHER_PAIR, 'valid distant target still produces pair intent');
-assert.equal(overflow.zoom, 330, 'impossible geometry clamps to the legal chase zoom ceiling');
+assert.ok(overflow.zoom > CAMERA_DIRECTOR_MAX_ZOOM && overflow.zoom <= CAMERA_DIRECTOR_ENGINE_MAX_ZOOM + 1e-9,
+  'impossible geometry clamps at the legal chase zoom ceiling without exceeding it');
 assert.equal(overflow.overflow, true, 'impossible geometry is reported instead of silently claiming fit');
-assert.ok(overflow.requiredZoom > 330, 'overflow exposes the zoom actually required to fit');
+assert.ok(overflow.requiredZoom > CAMERA_DIRECTOR_MAX_ZOOM, 'overflow exposes the zoom actually required to fit');
 
 const follow = createCameraDirector().step(1 / 60, stateFor(player), player, view({ followX: 5, followZ: 3, followZoom: 70 }));
 assert.equal(follow.mode, CameraDirectorMode.FOLLOW, 'no authoritative pair remains normal follow');

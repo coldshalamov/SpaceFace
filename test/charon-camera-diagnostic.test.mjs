@@ -67,7 +67,7 @@ test('real identity and asset-specific readiness; owner framing uses measured wo
  try {const {state,calls}=stateFixture();assert.equal(charonCameraPageOperation('read').ready,true);
  state.entityList[1].mesh.userData.authoredAssetState='authored-prepared';assert.equal(charonCameraPageOperation('read').ready,false);
  state.entityList[1].mesh.userData.authoredAssetState='fallback-after-error';assert.equal(charonCameraPageOperation('read').ready,false);
- const before={...state.entityList[4].pos};const framing=charonCameraPageOperation('frame');assert.ok(framing.zoom>=45&&framing.zoom<=330);assert.deepEqual(state.entityList[4].pos,before);
+ const before={...state.entityList[4].pos};const framing=charonCameraPageOperation('frame');assert.ok(framing.zoom>=45&&framing.zoom<=720);assert.deepEqual(state.entityList[4].pos,before);
  assert.equal(calls[0].opts.reason,'charon-camera-diagnostic');assert.equal(calls[1].name,'camera:zoom');
  state.entityList[1].data.worldRecordId='replacement';assert.equal(charonCameraPageOperation('read').subjects[1].missing,true);
  assert.throws(()=>charonCameraPageOperation('frame'),/missing or ambiguous/);

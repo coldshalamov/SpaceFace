@@ -5,7 +5,7 @@ import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from '../ui/navigationWaypoint.js';
 import { pilotInterruptsHeliosArrival } from '../runtime/adventureArrival.js';
 import { readFrameOrigin } from './frameCoordinates.js';
-import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CAMERA_ZOOM_MIN, DEFAULT_ZOOM } from './tabletopPolicy.js';
+import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN, DEFAULT_ZOOM } from './tabletopPolicy.js';
 import { CAMERA_FRAMING_CONFIG } from '../data/cameraFraming.js';
 import { ORCHARD_GEOMETRY } from '../data/anvilOrchardBody.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
@@ -20,10 +20,10 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 export { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM };
 
 export const CAMERA_DIRECTOR_MIN_ZOOM = 58;
-// 58-180 is the authored pair envelope. A wider exact pair may use the chase camera's existing
-// legal 330 ceiling rather than crop either ship, but must report that authored-envelope overflow.
+// 58-180 is the authored pair envelope. A wider exact pair may use the chase camera's legal
+// manual zoom ceiling rather than crop either ship, but must report that authored-envelope overflow.
 export const CAMERA_DIRECTOR_MAX_ZOOM = 180;
-export const CAMERA_DIRECTOR_ENGINE_MAX_ZOOM = 330;
+export const CAMERA_DIRECTOR_ENGINE_MAX_ZOOM = CAMERA_ZOOM_MAX;
 // Standard combat-pair margin: content stays inside NDC +/-0.80 → 10% context each side.
 export const CAMERA_DIRECTOR_SAFE_NDC = 0.8;
 // Focus shares the same 10% functional safe frame; extra cinematic tightening must never push an
@@ -40,8 +40,8 @@ const INDUSTRIAL_SAFE_NDC = 0.72;
 const SEAM_MARKER_ID = 'onboarding:seam';
 const RAID_MARKER_ID = 'onboarding:raid';
 // Gate approach is a presentation-only cinematic envelope. Authored gates can be much larger than
-// combat contacts, so this ceiling intentionally exceeds the player's manual 330 wu zoom limit.
-// It is never reachable outside an active entity-targeted gate autopilot lease.
+// combat contacts; this ceiling matches the legal chase zoom limit and is never reachable outside
+// an active entity-targeted gate autopilot lease.
 export const CAMERA_DIRECTOR_GATE_MAX_ZOOM = 720;
 export const CAMERA_DIRECTOR_GATE_SAFE_NDC = 0.78;
 

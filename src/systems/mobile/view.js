@@ -511,8 +511,8 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     model.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
     if (p.role === 'stick') teach('stick');
     // A live pinch owns the camera distance: it writes the same requested-zoom field the wheel's
-    // camera:zoom consumer resolves against (cam.setZoom's own 45–330 band can't carry a phone's
-    // ~554 default), and the chase rig eases it every frame — no jumps. Bus reach never crosses
+    // camera:zoom consumer resolves against (cam.setZoom's desktop band can't carry a phone's
+    // aspect-scaled default), and the chase rig eases it every frame — no jumps. Bus reach never crosses
     // view.js; state.camera.zoom IS the owner's request record on the main lane.
     if (model.pinch && pinchZoom?.g !== model.pinch) {
       pinchZoom = { g: model.pinch, zoom0: Number.isFinite(state.camera?.zoom) && state.camera.zoom > 0

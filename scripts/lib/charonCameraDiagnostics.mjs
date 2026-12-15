@@ -201,11 +201,11 @@ export function charonCameraPageOperation(action) {
     if (!(fov>0&&fov<180&&aspect>0&&Number.isFinite(aspect))) throw new Error('Invalid camera projection');
     const halfAngle=Math.min(fov*Math.PI/360,Math.atan(Math.tan(fov*Math.PI/360)*aspect));
     const requested=extent/Math.sin(halfAngle)*1.1;
-    const zoom=Math.max(45,Math.min(330,requested));
+    const zoom=Math.max(45,Math.min(720,requested));
     if (!world.relocatePlayerInSector({...pose,heading:0},{reason:'charon-camera-diagnostic'})) throw new Error('World relocation rejected');
     sf.bus.emit('camera:zoom',{level:zoom});
     if (!s.render?.cameraCtrl?.snapToPlayer?.()) throw new Error('Camera snap unavailable');
-    return {pose,bounds,extent,zoom,requestedZoom:requested,fitClamped:requested>330,
+    return {pose,bounds,extent,zoom,requestedZoom:requested,fitClamped:requested>720,
       framingBasis:'Live subject collision/place radii and available authored visual bounds; clearance is a conservative proxy, not collision/visibility proof.'};
   }
   const player=s.entities.get(s.playerId);

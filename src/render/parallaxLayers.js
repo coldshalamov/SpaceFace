@@ -58,18 +58,35 @@ export function requiredParallaxWrapTile({
   return Math.max(halfSide, lookReach) * (Number.isFinite(margin) && margin > 0 ? margin : PARALLAX_TILE_MARGIN) * 2;
 }
 
-function freezeWrapTile(authored, y) {
-  const need = requiredParallaxWrapTile({ y, zoom: PARALLAX_WRAP_ZOOM_CAP });
+function wrapTileForZoom(authored, y, zoomCap) {
+  const need = requiredParallaxWrapTile({ y, zoom: zoomCap });
   return Math.max(authored, Math.ceil(need / 40) * 40);
 }
+function freezeWrapTile(authored, y) {
+  return wrapTileForZoom(authored, y, PARALLAX_WRAP_ZOOM_CAP);
+}
+// The chip populations were authored at the 330 WU ceiling. A larger manual ceiling enlarges the
+// frozen wrap cell, so scale each band's count with cell area to keep the on-screen density the
+// same as before at the default chase view.
+const PARALLAX_DENSITY_REFERENCE_ZOOM_CAP = 330 * PHYSICS_EARNED_SPEED_ZOOM_MAX
+  * (1 + CONTEXT_ZOOM_MAX) * BOOST_CAMERA_ZOOM_TARGET;
+function chipBand({ count, factor, authoredTile, y, yJitter, radius0, radius1 }) {
+  const tile = freezeWrapTile(authoredTile, y);
+  const referenceTile = wrapTileForZoom(authoredTile, y, PARALLAX_DENSITY_REFERENCE_ZOOM_CAP);
+  const scale = tile / referenceTile;
+  return {
+    count: Math.max(count, Math.round(count * scale * scale)),
+    factor, tile, y, yJitter, radius0, radius1,
+  };
+}
 
-const FAR = { count: 48, factor: 0.12, tile: freezeWrapTile(2400, -160), y: -160, yJitter: 24, radius0: 0.8, radius1: 4 };
-const MID = { count: 128, factor: 0.24, tile: freezeWrapTile(2000, -100), y: -100, yJitter: 16, radius0: 0.25, radius1: 1.2 };
-const NEAR = { count: 48, factor: 0.40, tile: freezeWrapTile(2000, -60), y: -60, yJitter: 10, radius0: 0.05, radius1: 0.2 };
+const FAR = chipBand({ count: 48, factor: 0.12, authoredTile: 2400, y: -160, yJitter: 24, radius0: 0.8, radius1: 4 });
+const MID = chipBand({ count: 128, factor: 0.24, authoredTile: 2000, y: -100, yJitter: 16, radius0: 0.25, radius1: 1.2 });
+const NEAR = chipBand({ count: 48, factor: 0.40, authoredTile: 2000, y: -60, yJitter: 10, radius0: 0.05, radius1: 0.2 });
 // Row 427 — the above-plane sheet. Tiny grains a little over the flight plane read as passable
 // near-field dust: they streak past the hull (highest parallax factor of any band) and are far
 // too small to read as obstacles. This is the layer that keeps empty-black frames honest.
-const DRIFT = { count: 64, factor: 0.58, tile: freezeWrapTile(2200, 34), y: 34, yJitter: 22, radius0: 0.03, radius1: 0.14 };
+const DRIFT = chipBand({ count: 64, factor: 0.58, authoredTile: 2200, y: 34, yJitter: 22, radius0: 0.03, radius1: 0.14 });
 export const PARALLAX_BANDS = { far: FAR, mid: MID, near: NEAR, drift: DRIFT };
 
 const MID_LOW_COUNT = Math.max(1, Math.floor(MID.count * 0.5));

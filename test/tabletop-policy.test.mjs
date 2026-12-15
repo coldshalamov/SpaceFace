@@ -12,6 +12,7 @@ import {
   shadowCastAxisDistance,
 } from '../src/render/shadowCasterPolicy.js';
 import {
+  CAMERA_ZOOM_MAX,
   TABLE_BAND,
   TABLE_HEARING_FAR_WU,
   TABLE_REFERENCE_SPEED_WU,
@@ -471,9 +472,10 @@ test('census splits glass, runway, and beyond without collapsing the table', () 
 });
 
 test('audio hearing follows the table, not a 900 WU horizon', () => {
-  const maxSubmit = submitCullHalfExtents(330, 50, 16 / 9, 160, 60);
+  const maxSubmit = submitCullHalfExtents(CAMERA_ZOOM_MAX, 50, 16 / 9, 160, 60);
   const onGlassCorner = Math.hypot(maxSubmit.halfX, maxSubmit.halfZ);
-  assert.ok(TABLE_HEARING_FAR_WU < 800, 'hearing is still a table, not the old 900 WU horizon');
+  assert.ok(TABLE_HEARING_FAR_WU < 1600,
+    'hearing follows the 720 WU manual-zoom table, not an unbounded horizon');
   assert.ok(TABLE_HEARING_FAR_WU >= onGlassCorner - 1e-6,
     'max-zoom on-glass ships must still be audible');
 });
@@ -609,9 +611,9 @@ test('instance far cull follows the table, not a 9000 WU horizon', async () => {
   assert.ok(far > 1500, `default instance far cull ${far} must cover a 90° max-zoom 16:9 table`);
   const close = tableInstanceFarCullWu(144, 50, 16 / 9);
   assert.ok(close < far, 'a close table culls leaked chunks sooner than the wide default');
-  const wide = tableInstanceFarCullWu(330, 90, 48 / 9);
+  const wide = tableInstanceFarCullWu(CAMERA_ZOOM_MAX, 90, 48 / 9);
   assert.ok(wide > far, 'a live ultrawide 90° table must not use the 16:9 default');
-  assert.equal(tableInstanceFarCullWu(330, 90, 16 / 9), far, 'same lens must reuse the cached envelope');
+  assert.equal(tableInstanceFarCullWu(CAMERA_ZOOM_MAX, 90, 16 / 9), far, 'same lens must reuse the cached envelope');
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
   assert.match(source, /tableInstanceFarCullWu/);

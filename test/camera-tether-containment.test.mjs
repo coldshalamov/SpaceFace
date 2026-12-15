@@ -14,11 +14,11 @@ const TILT = Math.PI / 3;
 
 function fixture() {
   // Gauntlet seed 4242, round 3: a Space latch at sim 213.267 moved the
-  // living player's hull below the screen while this long pair exceeded 330 WU zoom.
+  // living player's hull below the screen while this long pair exceeded the legal chase ceiling.
   const player = { id: 1, type: 'ship', alive: true, hull: 260, team: 0,
     radius: 12, pos: { x: -232, z: -5351 }, vel: { x: -14, z: -27 }, rot: 0 };
   const target = { id: 395, type: 'ship', alive: true, hull: 100, team: 1,
-    radius: 9, pos: { x: -141, z: -4994 }, vel: { x: 0, z: 0 },
+    radius: 9, pos: { x: -62, z: -4651 }, vel: { x: 0, z: 0 },
     data: { encounter: { id: 'gauntlet' } } };
   const state = { mode: 'flight', playerId: player.id, simTime: 213.267,
     entities: new Map([[player.id, player], [target.id, target]]), entityList: [player, target],

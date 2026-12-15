@@ -310,7 +310,9 @@ test('the pinch band stops at the device default, not the wheel ceiling', () => 
     w.finger.move(1, 60, 600); w.finger.move(2, 389, 600); // then spread to the cap
     assert.ok(w.state.camera.zoom <= d0 * MOBILE_PINCH_ZOOM_MAX_FACTOR + 1e-9,
       `pinch-out cannot open past 1.5x of the default (got ${w.state.camera.zoom.toFixed(0)})`);
-    assert.ok(d0 * MOBILE_PINCH_ZOOM_MAX_FACTOR > CAMERA_ZOOM_MAX,
-      'the band is deliberately wider than the wheel\'s 330 ceiling — the ruling needs it');
+    assert.ok(d0 * MOBILE_PINCH_ZOOM_MAX_FACTOR > 330,
+      'the device band still reaches wider than the old 330 chase ceiling');
+    assert.ok(d0 * MOBILE_PINCH_ZOOM_MAX_FACTOR < CAMERA_ZOOM_MAX,
+      'the phone pinch band stays device-scaled, below the desktop 720 manual ceiling');
   } finally { w.dispose(); }
 });

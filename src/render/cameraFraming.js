@@ -34,7 +34,7 @@ export const CRITICAL_SETTLE_90 = 3.88972016986743;
 const DEFAULT_FOV = 50;
 const DEFAULT_ASPECT = 16 / 9;
 const DEFAULT_TILT_DEG = 60;
-// The chase distances (default 144, floor 45, ceiling 330) are tabletopPolicy's: one table, not a copy.
+// The chase distances (default 144, floor 45, ceiling CAMERA_ZOOM_MAX) are tabletopPolicy's: one table, not a copy.
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
@@ -1527,7 +1527,7 @@ export function stepCameraFraming(
       const seedX = hasNearestAttacker ? px + (nearestAttackerX - px) * 0.5 : px;
       const seedZ = hasNearestAttacker ? pz + (nearestAttackerZ - pz) * 0.5 : pz;
       // Pair seed: the legacy solver's minZoomSeed was its active-pair containment floor
-      // (0.55 safe NDC, fit at both the pair midpoint and the player, capped at the 330
+      // (0.55 safe NDC, fit at both the pair midpoint and the player, capped at the
       // manual ceiling) — a lone far attacker must widen to that floor, not merely to the
       // looser 0.95 group fit. Ported from extendCompositionMinZoom.
       let pairSeed = 0;
@@ -1547,7 +1547,7 @@ export function stepCameraFraming(
         need = Math.max(need, pairNeed(nearestAttackerX, nearestAttackerZ, nearestRadius, seedX, seedZ));
         need = Math.max(need, pairNeed(px, pz, playerRadius, px, pz));
         need = Math.max(need, pairNeed(nearestAttackerX, nearestAttackerZ, nearestRadius, px, pz));
-        pairSeed = Math.min(330, groupCap, need);
+        pairSeed = Math.min(CAMERA_ZOOM_CEILING, groupCap, need);
       }
       resolveGroupFit({
         playerX: px, playerZ: pz, playerRadius,

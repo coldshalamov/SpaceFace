@@ -15,7 +15,7 @@
 //
 // Where the on-screen numbers come from (all read from live source, not guesses):
 //   camera  fov 50 deg, tilt 60 deg  — src/core/gameState.js (video.fov, camera.tilt)
-//   zoom    DEFAULT_ZOOM 144, chaseClose 58, manual range 45..330, speed factor
+//   zoom    DEFAULT_ZOOM 144, chaseClose 58, manual range 45..720, speed factor
 //           0.88..1.35 — src/render/tabletopPolicy.js
 //   px/WU   pxPerWu = H / (2 * D * tan(fov/2)); at 1920x1080, D=144 this is 8.04 px/WU.
 //           The game's own fragmentFamilies.js notes ~5.96 px/WU on 1280x800 at the
@@ -956,7 +956,7 @@ L.push('');
 L.push('## How the on-screen size is estimated (the formula, stated)');
 L.push('');
 L.push('- Camera (live defaults, `src/core/gameState.js` + `src/render/tabletopPolicy.js`): '
-  + 'fov 50°, tilt 60°, default zoom distance 144 WU (chase-close 58; manual 45–330; '
+  + 'fov 50°, tilt 60°, default zoom distance 144 WU (chase-close 58; manual 45–720; '
   + 'speed zoom widens cruise to ×1.35).');
 L.push(`- px per WU = 1080 / (2 · D · tan(25°)) = **${pxPerWuAt(DEFAULT_ZOOM).toFixed(2)} px/WU** at D=144 `
   + `(the game's own fragment-family comment quotes ~5.96 px/WU on 1280×800 — same formula at the smaller height).`);

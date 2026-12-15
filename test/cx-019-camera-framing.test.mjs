@@ -837,7 +837,7 @@ test('S5b a lock too far to read holds at the hull-size ceiling, keeps the ship 
 // The lock pulls the focus toward the target, but never so far that the ship parks in a corner
 // under the HUD; the target may go off frame (the arrow shows it).
 const LOCK_SHIP_NDC_LIMIT = 0.36;
-const LOCK_ZOOM_CEILING = 330;
+const LOCK_ZOOM_CEILING = 720;
 
 test('S5c a far lock keeps the ship inside the HUD-safe area (600 and 2000 WU), not parked in a corner', () => {
   for (const dist of [200, 400, 600, 2000]) {
@@ -1069,7 +1069,7 @@ test('frame insets: default bottom 0.14, clamps per side and left+right together
 
 test('frame insets: a lock fit keeps the target above the inset line; zero insets reproduce the symmetric fit', () => {
   const args = (ins) => requiredLineSwingZoom(
-    0, 0, 14, 0, -120, 40, 0, -60, 144, FOV, ASPECT, TILT_DEG, 0.82, 0, 330, null, ins,
+    0, 0, 14, 0, -120, 40, 0, -60, 144, FOV, ASPECT, TILT_DEG, 0.82, 0, LOCK_ZOOM_CEILING, null, ins,
   );
   const sym = args(null);
   const zero = args({ top: 0, bottom: 0, left: 0, right: 0 });
@@ -1104,8 +1104,8 @@ test('boss framing: locking an oversized hull frames the engagement edge, ship c
   }
   const diag = cam.zoomDiagnostics().framing;
   assert.equal(diag.largeSubject, true, 'the oversized hull is a large subject');
-  assert.ok(maxFramingZoom <= 330 + 1e-6, `framing never zooms past the ceiling (max ${maxFramingZoom.toFixed(1)})`);
-  assert.ok(diag.zoom < 330 * 0.92, `the fit stops at the engagement edge instead of slamming the ceiling (zoom ${diag.zoom.toFixed(1)})`);
+  assert.ok(maxFramingZoom <= LOCK_ZOOM_CEILING + 1e-6, `framing never zooms past the ceiling (max ${maxFramingZoom.toFixed(1)})`);
+  assert.ok(diag.zoom < LOCK_ZOOM_CEILING * 0.92, `the fit stops at the engagement edge instead of slamming the ceiling (zoom ${diag.zoom.toFixed(1)})`);
 
   const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
   assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, `the ship stays in the central 70% (${pNdc.x.toFixed(2)}, ${pNdc.y.toFixed(2)})`);

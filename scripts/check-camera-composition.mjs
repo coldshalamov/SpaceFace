@@ -52,7 +52,7 @@ near(recenterBiasScale(0.4, 0.4), 1, 'recenter should start with the current bia
 assert.ok(recenterBiasScale(0.383, 0.4) > 0.99, 'recenter should barely move on its first frame');
 near(recenterBiasScale(0, 0.4), 0, 'recenter should end fully player-centered');
 
-near(CAMERA_ZOOM_MAX, 330, 'manual camera zoom-out should extend 50 percent beyond the previous 220 ceiling');
+near(CAMERA_ZOOM_MAX, 720, 'manual camera zoom-out should reach the usable 720 WU tactical ceiling');
 near(CHASE_ZOOM_DEFAULT, 144, 'normal gameplay should use the selected wide 144 WU framing');
 near(resolveInitialChaseZoom(undefined), CHASE_ZOOM_DEFAULT,
   'missing camera state should fall back to recovery framing');

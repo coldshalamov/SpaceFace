@@ -1,9 +1,10 @@
 // Tabletop render policy for a tilted top-down chase camera.
 //
 // SpaceFace is a table, not a horizon flight sim. Default glass is ~170x100 WU;
-// maximum zoom-out is still only a few hundred units across. Submit, residency,
-// and shadows follow glass + a short measured approach runway (fast-ship travel
-// in a fraction of a second), never a multi-thousand-unit fake-visible box.
+// the manual zoom-out allowance reaches ~1630x1060 WU (720 WU chase distance at
+// 16:9), enough to read a whole arena fight. Submit, residency, and shadows follow
+// the live glass + a short measured approach runway (fast-ship travel in a fraction
+// of a second), never a multi-thousand-unit fake-visible box.
 //
 // Pure functions only. The renderer and probes share these numbers so tests can
 // drive the same policy the live path uses.
@@ -60,6 +61,12 @@ const _submitCullCache = {
 
 /** Typical live maxSpeed (engine.topSpeed * SPEED_SCALE) used when state has no ship. */
 export const TABLE_REFERENCE_SPEED_WU = 160;
+
+// Manual zoom band. The 720 WU ceiling is the default zoom-out allowance: ~5x the
+// opening distance and ~2.2x the old 330 ceiling, so a pilot can read a whole sector
+// fight or boss arena without hunting for a settings workaround.
+export const CAMERA_ZOOM_MIN = 45;
+export const CAMERA_ZOOM_MAX = 720;
 
 /** How far ahead a submitted root may sit so a fast crosser cannot pop. */
 export const TABLE_SUBMIT_APPROACH_SECONDS = 0.75;
@@ -157,7 +164,7 @@ export const TABLE_HEARING_PAN_WU = 200;
 
 /** Hearing follows the max-zoom table box, not a 900 WU horizon. */
 export function tableHearingFarWu(
-  zoom = 330,
+  zoom = CAMERA_ZOOM_MAX,
   fovDeg = 50,
   aspect = 16 / 9,
   tiltDeg = 60,
@@ -172,18 +179,18 @@ export const TABLE_HEARING_FAR_WU = tableHearingFarWu();
 /**
  * Last-resort instance far cull, as a 3D camera distance. Submit already
  * drops off-table roots. This only stops a leaked chunk from paying a
- * leftover 9000 WU horizon. Defaults cover the supported 90° / 330 WU
+ * leftover 9000 WU horizon. Defaults cover the supported 90° / 720 WU
  * 16:9 table; live callers must pass the actual camera envelope.
  */
 const _instanceFarCullCache = { key: '', value: 0 };
 
 export function tableInstanceFarCullWu(
-  zoom = 330,
+  zoom = CAMERA_ZOOM_MAX,
   fovDeg = 90,
   aspect = 16 / 9,
   tiltDeg = 60,
 ) {
-  const distance = Number.isFinite(zoom) ? zoom : 330;
+  const distance = Number.isFinite(zoom) ? zoom : CAMERA_ZOOM_MAX;
   const fov = Number.isFinite(fovDeg) ? fovDeg : 90;
   const aspectValue = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
   const tilt = Number.isFinite(tiltDeg) ? tiltDeg : 60;
@@ -202,7 +209,7 @@ export function tableInstanceFarCullWu(
  * Hostiles and the player stay awake regardless of this number.
  */
 export function tableAiAuthorityWu(
-  zoom = 330,
+  zoom = CAMERA_ZOOM_MAX,
   fovDeg = 50,
   aspect = 16 / 9,
   tiltDeg = 60,
@@ -569,21 +576,21 @@ export const ACTIVE_ATTACKER_LOOKAHEAD_SCALE = 0.6;
 // is meaningfully closer or a new active attacker appears.
 export const COMPOSITION_THREAT_STICK_S = 0.80;
 // B3b group fit: with one or more hostiles attacking, single-threat composition leaves every
-// attacker but the composed pair off-frame — and even a lone attacker holding past ~330 zoom's
-// depth reach stays invisible. The group pass fits the player plus every active attacker inside
+// attacker but the composed pair off-frame — and even a lone attacker holding past the manual
+// ceiling's depth reach stays invisible. The group pass fits the player plus every active attacker inside
 // GROUP_FIT_RANGE_WU into the frame — centroid focus, a fit-all minZoom, and a per-member sticky
 // hold so a juggled targetId cannot pump the frame. Past COMPOSITION_ZOOM_MAX the farthest member
 // is dropped rather than zooming the fight to miniatures.
-export const CAMERA_ZOOM_MIN = 45;
-export const CAMERA_ZOOM_MAX = 330; // Expansive manual zoom-out for sector and tactical visibility.
 // The combat-composition ceiling used to live in cameraDirector.js. It is a framing
 // policy number, and cameraDirector's own import chain (scanner -> ... -> activityRuntime)
 // already terminates inside this module — defining it here makes the dependency
 // acyclic: cameraDirector re-exports it from this single definition.
 export const CAMERA_DIRECTOR_COMBAT_MAX_ZOOM = 528;
-// Combat composition may open beyond the manual zoom ceiling: the report's engagement table holds
-// fights out to ~420 wu diagonal, which needs ~420+ of camera distance in the foreshortened depth
-// axis. Manual zoom stays at CAMERA_ZOOM_MAX; only an active-attacker fit spends the extra headroom.
+// Automatic combat composition keeps the authored 330..528 band independent of the pilot's
+// wider manual allowance: small hulls should never auto-zoom further just because the wheel can.
+const COMBAT_COMPOSITION_ZOOM_FLOOR = 330;
+// Combat composition may use the director's 528 WU headroom or the manual ceiling, whichever is
+// larger; the hull-aware cap in resolveCombatCompositionZoomCap still keeps small hulls legible.
 export const COMPOSITION_ZOOM_MAX = Math.max(CAMERA_ZOOM_MAX, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM);
 export const GROUP_FIT_RANGE_WU = CAMERA_DIRECTOR_COMBAT_MAX_ZOOM;
 // Group members are fitted inside the visible frame (the metric's own measure), not the 0.55
@@ -721,7 +728,7 @@ export function resolveInitialChaseZoom(zoom) {
 // matching distance is a ratio of glass half-extents, not a fixed zoom. On a 390x844 portrait
 // screen that lands near 554 wu (about twice today's horizontal glass), beyond the wheel's own
 // 330 ceiling: this is a device-scaled band, the same channel composition spends past
-// CAMERA_ZOOM_MAX, and the FOLLOW path consumes state.camera.zoom unclamped.
+// the manual ceiling, and the FOLLOW path consumes state.camera.zoom unclamped.
 export const DESKTOP_REFERENCE_ASPECT = 16 / 9;
 export const MOBILE_PINCH_ZOOM_MIN_FACTOR = 0.5;
 export const MOBILE_PINCH_ZOOM_MAX_FACTOR = 2.0;
@@ -1012,7 +1019,7 @@ export function resolveGroupFit(input, out = null) {
 
 export function resolveCombatCompositionZoomCap(player, view = {}) {
   const r = Number(player && player.radius);
-  if (!Number.isFinite(r) || r <= 0) return Math.min(CAMERA_ZOOM_MAX, COMPOSITION_ZOOM_MAX);
+  if (!Number.isFinite(r) || r <= 0) return Math.min(COMBAT_COMPOSITION_ZOOM_FLOOR, COMPOSITION_ZOOM_MAX);
   const fov = Math.max(10, Math.min(140, finiteOr(view.baseFov, finiteOr(view.fov, 50))));
   const tanHalf = Math.tan(fov * Math.PI / 360);
   const aspect = Math.max(0.45, finiteOr(view.aspect, 16 / 9));
@@ -1020,7 +1027,7 @@ export function resolveCombatCompositionZoomCap(player, view = {}) {
   const maxDepth = (r * 0.99) / (tanHalf * aspect * 0.04);
   const safeZPer = SAFE_VIEW_Z * tanHalf * 0.72;
   return Math.max(
-    CAMERA_ZOOM_MAX,
+    COMBAT_COMPOSITION_ZOOM_FLOOR,
     Math.min(
       COMPOSITION_ZOOM_MAX,
       maxDepth - Math.cos(tilt) * 22,

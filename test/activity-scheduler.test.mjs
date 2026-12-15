@@ -11,6 +11,7 @@ import {
   shouldRunOnTick,
 } from '../src/core/activityScheduler.js';
 import {
+  CAMERA_ZOOM_MAX,
   TABLE_AI_AUTHORITY_WU,
   submitCullHalfExtents,
   tableAiAuthorityWu,
@@ -104,7 +105,7 @@ test('ambient haulers plan slower when far; hostiles still think every tick', ()
 });
 
 test('passive AI sleeps beyond the largest table, not a 1400 WU horizon', () => {
-  const submit = submitCullHalfExtents(330, 50, 16 / 9);
+  const submit = submitCullHalfExtents(CAMERA_ZOOM_MAX, 50, 16 / 9);
   const tableCorner = Math.hypot(submit.halfX, submit.halfZ);
   assert.equal(tableAiAuthorityWu(), tableCorner);
   assert.ok(TABLE_AI_AUTHORITY_WU < 1400, `table AI ${TABLE_AI_AUTHORITY_WU} must beat the old 1400 horizon`);
@@ -136,7 +137,7 @@ test('sim AI authority follows requested zoom and settings FOV, not the render c
     settings: { video: { fov: 50 } },
   });
   const wide = tableSimAuthorityWuFromState({
-    camera: { zoom: 330 },
+    camera: { zoom: CAMERA_ZOOM_MAX },
     settings: { video: { fov: 90 } },
   });
   assert.ok(tight < 800, `default play AI ${tight} stays table-sized`);
@@ -146,19 +147,19 @@ test('sim AI authority follows requested zoom and settings FOV, not the render c
   assert.equal(isActiveOwner(hauler, { origin: { x: 0, z: 0 }, authorityRadius: wide }), true);
 
   const fromSettings = tableSimAuthorityWuFromState({
-    camera: { zoom: 330, liveZoom: 144, fov: 50, aspect: 16 / 9 },
+    camera: { zoom: CAMERA_ZOOM_MAX, liveZoom: 144, fov: 50, aspect: 16 / 9 },
     settings: { video: { fov: 90 } },
   });
   assert.equal(fromSettings, wide, 'render-frame liveZoom/fov/aspect must not change sim authority');
   const ultrawide = tableSimAuthorityWuFromState({
-    camera: { zoom: 330 },
+    camera: { zoom: CAMERA_ZOOM_MAX },
     settings: { video: { fov: 50 } },
   });
-  const tripleWideGlass = tableAiAuthorityWu(330, 50, 48 / 9);
+  const tripleWideGlass = tableAiAuthorityWu(CAMERA_ZOOM_MAX, 50, 48 / 9);
   assert.ok(ultrawide + 1e-6 >= tripleWideGlass,
     `sim authority ${ultrawide} must cover a 48:9 max-zoom glass ${tripleWideGlass}`);
   const liveRender = tableAiAuthorityWuFromState({
-    camera: { zoom: 330, liveZoom: 144, fov: 90, aspect: 16 / 9 },
+    camera: { zoom: CAMERA_ZOOM_MAX, liveZoom: 144, fov: 90, aspect: 16 / 9 },
   });
   assert.ok(liveRender > 1500, 'render/VFX path may still read the live glass');
 });

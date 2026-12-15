@@ -10,7 +10,7 @@ rotates and never shakes (only the racing stern view turns behind the ship). Hit
 acts: speed and boost open the frame, a fight widens it to hold the player and the attackers, and a
 rope swing is framed so the swing stays on screen.
 
-The opening zoom is 144 world units. The player can zoom by hand between 45 and 330; that is
+The opening zoom is 144 world units. The player can zoom by hand between 45 and 720; that is
 instant and never lags the hand. Automatic changes (speed, boost, fight extent) are eased.
 
 Lifting over a station or a big rock is automatic. The camera rises ahead of time so a roof never
@@ -96,11 +96,12 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
 ## 3. Rules and numbers in force
 
 - Opening zoom `DEFAULT_ZOOM` = 144 (`tabletopPolicy.js`). Close view factor 0.85
-  (`CHASE_ZOOM_CLOSE`). Manual zoom `CAMERA_ZOOM_MIN` 45 to `CAMERA_ZOOM_MAX` 330. Combat
-  composition may open to `COMPOSITION_ZOOM_MAX` (528, from `CAMERA_DIRECTOR_COMBAT_MAX_ZOOM`).
-  Gyre fit may reach `GYRE_COMPOSITION_ZOOM_MAX` 640, bowl 840. Gate approach
+  (`CHASE_ZOOM_CLOSE`). Manual zoom `CAMERA_ZOOM_MIN` 45 to `CAMERA_ZOOM_MAX` 720. Combat
+  composition ceiling `COMPOSITION_ZOOM_MAX` 720 (the larger of the manual ceiling and
+  `CAMERA_DIRECTOR_COMBAT_MAX_ZOOM` 528; `resolveCombatCompositionZoomCap` still caps by hull
+  legibility). Gyre fit may reach `GYRE_COMPOSITION_ZOOM_MAX` 640, bowl 840. Gate approach
   `CAMERA_DIRECTOR_GATE_MAX_ZOOM` 720. Director limits: min 58, max 180
-  (`CAMERA_DIRECTOR_MIN_ZOOM`, `CAMERA_DIRECTOR_MAX_ZOOM`), engine max 330.
+  (`CAMERA_DIRECTOR_MIN_ZOOM`, `CAMERA_DIRECTOR_MAX_ZOOM`), engine max 720.
 - Speed zoom `SPEED_ZOOM_MIN` 0.88 to `SPEED_ZOOM_MAX` 1.35; exceptional (earned) speed up to
   `PHYSICS_EARNED_SPEED_ZOOM_MAX` 2.5. Boost `BOOST_CAMERA_ZOOM_TARGET` 1.10, rises at 9.5 per
   second, falls at 1.2 per second. `ZOOM_LERP` 4.0 per second; outward zoom capped at 330 wu/s.

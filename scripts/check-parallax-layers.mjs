@@ -54,10 +54,10 @@ function checkWrapCellFrozenAcrossZoom() {
   assert.equal(tileOf(mid), midAuthored, 'mid tile is the frozen construction cell');
   assert.ok(midAuthored >= parallaxLayers.requiredParallaxWrapTile({
     y: parallaxLayers.PARALLAX_BANDS.mid.y,
-    zoom: 330,
+    zoom: parallaxLayers.PARALLAX_WRAP_ZOOM_CAP,
   }), 'mid cell covers the max-chase footprint so it never has to grow');
 
-  for (const zoom of [88, 144, 194, 330]) {
+  for (const zoom of [88, 144, 194, 330, 720]) {
     state.camera.zoom = zoom;
     state.camera.liveZoom = zoom;
     parallaxLayers.update(1 / 60);

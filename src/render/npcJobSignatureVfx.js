@@ -73,9 +73,8 @@ export const NPC_JOB_SIGNATURE_CAPACITY = 12;
  * confirmation: four live signatures projected to screen y -885, -896, -648 and -71 while the
  * counters happily reported them "drawn".
  *
- * 300 covers the bubble at maximum manual zoom-out (CAMERA_ZOOM_MAX 330 in render/camera.js) plus
- * headroom for tall hulls whose upper hardware clears the horizon. Anything past that spends pool
- * slots on geometry no player can ever see.
+ * 300 is the leftover close-camera cap. Live draw uses tableVfxDrawWuFromState, so the signature
+ * envelope follows the actual chase glass at every zoom, including the 720 WU manual ceiling.
  */
 /** Leftover close-camera cap. Live draw uses tableVfxDrawWuFromState. */
 export const NPC_JOB_SIGNATURE_DRAW_RANGE = 300;

@@ -51,7 +51,12 @@ import {
   bakeDeepFieldStructure,
   structureArtAspect,
 } from './deepFieldStructureArt.js';
-import { CAMERA_ZOOM_MAX, CONTEXT_ZOOM_MAX, SPEED_ZOOM_MAX } from './camera.js';
+import {
+  BOOST_CAMERA_ZOOM_TARGET,
+  CAMERA_ZOOM_MAX,
+  CONTEXT_ZOOM_MAX,
+  SPEED_ZOOM_MAX,
+} from './camera.js';
 import {
   isPlausibleCameraStep,
   readVelocityLanguage,
@@ -1824,8 +1829,34 @@ export class SpaceBackground {
     if (!(ext > 0)) ext = this.H * 8;
     this.quadSize = ext * 2 * Math.max(1.5, zoomHeadroom) * 1.35;
 
-    // star/flare wrap cell: must cover the footprint at max zoom with the +Z window bias
-    this.starCell = Math.max(this.H * 18, this.quadSize * 0.75);
+    // star/flare wrap cell: cover the actual footprint on both star planes at max zoom (with the
+    // boost opening) plus the +Z window bias. Deriving it from the much deeper nebula quad would
+    // over-size the star cell and force a needless 4-5x star-vertex increase at the 720 ceiling.
+    const maxCamY = cam.position.y * zoomHeadroom * BOOST_CAMERA_ZOOM_TARGET;
+    let starMaxX = 0;
+    let starMaxZ = 0;
+    for (const planeY of [this.bgY + STAR_DEPTH, this.bgY + STAR_DEPTH - DEEP_STAR_DROP]) {
+      const growth = Math.max(1, (maxCamY - planeY) / Math.max(1e-6, cam.position.y - planeY));
+      for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const p = castToPlane(cam, nx, ny, planeY, _hit);
+        if (!p) continue;
+        starMaxX = Math.max(starMaxX, Math.abs(p.x - cam.position.x) * growth);
+        starMaxZ = Math.max(starMaxZ, Math.max(0, p.z - cam.position.z) * growth);
+      }
+    }
+    const starCoverage = Math.max(
+      this.H * 18,
+      starMaxX * 2 * 1.08,
+      (starMaxZ / (0.5 + LOOK_BIAS_Z * 0.5)) * 1.08,
+    );
+    this.starCell = Math.ceil(starCoverage / 40) * 40;
+    // Preserve the sky's on-screen density at its authored 330 WU chase ceiling: the wrap cell
+    // grows with the manual zoom allowance, so the star population scales with cell area instead
+    // of thinning out across the larger cell. Synthetic measurement overrides leave scale at 1.
+    const referenceZoomHeadroom = (330 * SPEED_ZOOM_MAX * (1 + CONTEXT_ZOOM_MAX)) / zoomNow;
+    const referenceQuadSize = ext * 2 * Math.max(1.5, referenceZoomHeadroom) * 1.35;
+    const referenceCell = Math.max(this.H * 18, referenceQuadSize * 0.75);
+    this.starDensityScale = Math.max(1, (this.starCell / referenceCell) ** 2);
     this.windowBiasZ = this.starCell * LOOK_BIAS_Z * 0.5;
 
     // pixel scale for point/flare sizing (recomputed per frame — dynamic resolution changes it)
@@ -2445,11 +2476,13 @@ export class SpaceBackground {
   // the entry that would have built the very same one.
   _starFieldPlan(skySeed = this.skySeed, structure = this.backgroundStructure, recipe = this.deepFieldRecipe) {
     const st = structure || resolveBackgroundStructure(null);
-    const count = Math.max(200, Math.floor(this.starCount * st.starDensity));
+    const densityScale = Number.isFinite(this.starDensityScale) && this.starDensityScale > 0
+      ? this.starDensityScale : 1;
+    const count = Math.max(200, Math.floor(this.starCount * st.starDensity * densityScale));
     // Haze-star tier: a tail of very faint sub-pixel stars reserved in the SAME typed arrays and
     // drawn by the SAME Points call, so L3's draw count is unchanged. Medium+ tiers only - low
     // tier reserves none and its allocation stays identical to the shipped field.
-    const faintCount = this.lowTier ? 0 : 2048;
+    const faintCount = this.lowTier ? 0 : Math.max(2048, Math.round(2048 * densityScale));
     // DUST P3a — deep star floor. The star plane foreshortens under the tilted chase camera:
     // uniform world density projects into ~1/d^2 screen density, which collapses toward the
     // nadir. Default flight captures measured the near half of the frame at effectively zero
@@ -2468,8 +2501,11 @@ export class SpaceBackground {
     const cell = this.starCell;
     const deepArea = cell * cell;
     const deepCount = this.lowTier
-      ? Math.max(1024, Math.min(3584, Math.round(deepArea * 2.4e-4)))
-      : Math.min(this.tierName === 'mid' ? 11000 : 16000, Math.round(deepArea * 4.8e-4));
+      ? Math.max(1024, Math.min(Math.round(3584 * densityScale), Math.round(deepArea * 2.4e-4)))
+      : Math.min(
+        Math.round((this.tierName === 'mid' ? 11000 : 16000) * densityScale),
+        Math.round(deepArea * 4.8e-4),
+      );
     // gaussian clusters give the 6:1 dense/sparse contrast; a floor keeps voids from being empty
     const clusterRnd = mulberry32(skySeed + 202);
     const clusters = [];

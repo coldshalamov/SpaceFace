@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCameraDirector, CameraDirectorMode, resolveIndustrialWorkpoint, projectBodyNdc } from '../src/render/cameraDirector.js';
-import { createChaseCamera } from '../src/render/camera.js';
+import { CAMERA_ZOOM_MAX, createChaseCamera } from '../src/render/camera.js';
 import { tableWorldToScreen } from '../src/render/tabletopPolicy.js';
 import { ORCHARD_GEOMETRY } from '../src/data/anvilOrchardBody.js';
 import * as THREE from 'three';
@@ -27,7 +27,7 @@ test('a deliberate stationary site selection eases both real points into view an
   const playerNdc=projectBodyNdc(h.player,settled,view), workNdc=projectBodyNdc(h.clamp,settled,view);
   assert.ok(Math.abs(playerNdc.x)<.8 && Math.abs(playerNdc.y)<.8);
   assert.ok(Math.abs(workNdc.x)<.8 && Math.abs(workNdc.y)<.8);
-  assert.ok(settled.zoom>=144 && settled.zoom<=330);
+  assert.ok(settled.zoom>=144 && settled.zoom<=CAMERA_ZOOM_MAX);
   h.state.player.targetId=null;
   assert.equal(advance(h,dt).mode,CameraDirectorMode.RECOVER);
   assert.equal(advance(h,.6).mode,CameraDirectorMode.FOLLOW);
@@ -80,7 +80,7 @@ test('a real held payload edge widens only its active industrial context; narrow
   const withLoad=advance(h,3); assert.ok(withLoad.requiredZoom>baseline);
   load.pos={x:900,z:900}; assert.equal(advance(h,3).requiredZoom,baseline,'unrelated distant body does not widen view');
   const narrow={...view,aspect:.35}; const f=advance(h,3,narrow);
-  assert.ok(f.zoom<=330);
+  assert.ok(f.zoom<=CAMERA_ZOOM_MAX);
   const p=projectBodyNdc(h.player,f,narrow); assert.ok(Math.abs(p.x)<=.8 && Math.abs(p.y)<=.8);
 });
 

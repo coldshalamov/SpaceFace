@@ -124,6 +124,7 @@ import { armCallbackAfterPresent, postTaskAtBackgroundPriorityBounded } from './
 import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import { createAsyncAdmission, AUTHORED_ASYNC_DEADLINE_MS } from './asyncAdmission.js';
 import {
+  CAMERA_ZOOM_MAX,
   TABLE_BAND,
   TABLE_DECODE_RUNWAY_SECONDS,
   TABLE_FRAME_SKIRT_WU,
@@ -19557,7 +19558,7 @@ function instanceFarCullWuFromOpts(opts, camera) {
   const aspect = Number.isFinite(aspectOpt) && aspectOpt > 0 ? aspectOpt
     : (camera && Number.isFinite(camera.aspect) && camera.aspect > 0 ? camera.aspect : 16 / 9);
   return tableInstanceFarCullWu(
-    Number.isFinite(zoomOpt) ? zoomOpt : 330,
+    Number.isFinite(zoomOpt) ? zoomOpt : CAMERA_ZOOM_MAX,
     Number.isFinite(fov) ? fov : 90,
     Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9,
     Number.isFinite(tiltOpt) && tiltOpt > 5 ? tiltOpt : 60,
