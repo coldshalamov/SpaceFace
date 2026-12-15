@@ -8,8 +8,10 @@ import {
   modelTruthRow,
 } from '../src/data/modelTruth.js';
 
-test('Node import initializes the complete canonical census before synchronous consumers run', async () => {
-  const expected = JSON.parse(await readFile(new URL('../src/data/modelTruthCensus.json', import.meta.url), 'utf8'));
+const source = await readFile(new URL('../src/data/modelTruthCensus.json', import.meta.url));
+
+test('Node import initializes the complete canonical census before synchronous consumers run', () => {
+  const expected = JSON.parse(source);
   assert.deepEqual(modelTruthCensus(), expected);
   assert.equal(modelTruthRows().length, expected.rows.length);
   assert.equal(modelTruthRow('place_station_trade_hub')?.id, 'place_station_trade_hub');
@@ -66,7 +68,6 @@ test('browser census loading waits out a slow body, retries silence three times,
 
   const retry = browserCensus.loadModelTruthCensus(assetUrl);
   await settle();
-  const source = await readFile(new URL('../src/data/modelTruthCensus.json', import.meta.url));
   const chunk = Math.ceil(source.length / 3);
   for (let start = 0; start < source.length; start += chunk) {
     t.mock.timers.tick(25_000);
