@@ -22322,7 +22322,15 @@ export const render = {
       // prepares stacked on the first present. Cooked roots are stamped behind
       // the loading shell; leftovers stay off bloom until that stamp exists.
       const compileFn = this.state.render && this.state.render.compileObjectPipelines;
-      if (!holdFirstFlightBuffers && typeof compileFn === 'function') {
+      // The minted chip has four immutable shared parts. Once its native
+      // fallback is linked in this context and these exact carriers are
+      // admitted, another per-root compile would only latch the same draws.
+      const residentChip = e.type === 'pickup' && m.userData?.pickupVisual === 'credit_chip'
+        && this.state.mode === 'flight' && !holdLiveBuildBuffers && typeof compileFn === 'function'
+        && this._bodyFamilies?.isAdmitted(bodyAdmissionFamilyKey(e), this._bodyFamilyEpoch())
+        && this._crowdDraw?.hasAdmittedChip?.(m);
+      if (residentChip) this._bodyFamilies.release(m);
+      if (!holdFirstFlightBuffers && !residentChip && typeof compileFn === 'function') {
         // Backlog #24: time-slice in-flight admission (new ships + promoted rocks) the way
         // loading already does — after present, not stacked on the mesh-build drain turn.
         const sliceInFlight = this.state.mode === 'flight'

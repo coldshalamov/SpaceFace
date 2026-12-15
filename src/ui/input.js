@@ -340,9 +340,30 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // Modal pad-verb tracker (D30): raw X/Y edges + held-for duration for screens that declare
   // `onPadButton` — screen UI like the raw d-pad read, independent of the flight action map.
   const _padVerb = {
-    x: { held: false, heldFor: 0 },
-    y: { held: false, heldFor: 0 },
+    x: { ready: false, held: false, heldFor: 0 },
+    y: { ready: false, held: false, heldFor: 0 },
   };
+  let padVerbOwner = null;
+  let padBlurred = false;
+  function sendPadVerb(owner, name, sample) {
+    try { owner.onPadButton(name, sample, ctx); }
+    catch (e) { dedupError('uiInput.pad-button', '[uiInput] onPadButton error:', e); }
+  }
+  // Raw X/Y bypass the flight map's release latch. A hold belongs to one foreground
+  // screen only. Its successor must see neutral before accepting a fresh press.
+  function cancelPadVerbs() {
+    if (!padVerbOwner) return;
+    const owner = padVerbOwner;
+    padVerbOwner = null;
+    for (const [name, prev] of Object.entries(_padVerb)) {
+      const held = prev.held;
+      prev.ready = prev.held = false;
+      prev.heldFor = 0;
+      if (held) sendPadVerb(owner, name, { held: false, pressed: false, released: true, heldFor: 0 });
+    }
+  }
+  function onPadBlur() { padBlurred = true; cancelPadVerbs(); }
+  function onPadFocus() { padBlurred = false; }
   // CONTROLLER-1: the right stick scrolls the focused pane on a screen. Throttled so a held
   // stick is a steady walk, not a jump per frame.
   const _padScroll = { t: 0, last: null };
@@ -1414,6 +1435,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   document.addEventListener('keydown', onFlightHudFocusKeyDown, true);
   document.addEventListener('focusin', onFlightHudFocusIn);
   window.addEventListener('resize', onFlightHudResize);
+  window.addEventListener('blur', onPadBlur);
+  window.addEventListener('focus', onPadFocus);
   for (const type of blackoutPointerEvents) {
     document.addEventListener(type, onBlackoutPointerEvent, { capture: true, passive: false });
   }
@@ -1727,6 +1750,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
   function handleGamepadUi(dt) {
     if (!gp?.isConnected() || getGamepadConfig().enabled === false) {
+      cancelPadVerbs();
       if (gp?.deviceLostThisFrame) feedFocusedHold(document.activeElement, null, 0);
       return;
     }
@@ -1737,6 +1761,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     const captureHandler = typeof getGamepadCaptureHandler === 'function' ? getGamepadCaptureHandler() : null;
     gp.captureMode = !!captureHandler;
     if (captureHandler) {
+      cancelPadVerbs();
       const presses = typeof gp.drainButtonPresses === 'function' ? gp.drainButtonPresses() : [];
       _nav.up = _nav.down = _nav.left = _nav.right = false;
       _nav.holdT = 0;
@@ -1748,6 +1773,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
     if (typeof gp.drainButtonPresses === 'function') gp.drainButtonPresses();
     if (isUiInteractionFenced(state)) {
+      cancelPadVerbs();
       _nav.up = _nav.down = _nav.left = _nav.right = false;
       _nav.holdT = 0;
       _nav.repeatT = 0;
@@ -1756,6 +1782,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
     const modalOpen = screenManager.isOpen();
     const top = modalOpen && screenManager.top ? screenManager.top() : null;
+    const def = modalOpen && screenManager.getActiveScreenDef?.();
+    if (padVerbOwner && padVerbOwner !== def) cancelPadVerbs();
     // CONTROLLER-1: a screen opened on the pad shows its focus ring at once, before the first
     // D-pad move — the same class the ring is keyed on. A keyboard user on a pad-connected
     // machine never sees it because the prompt device is the arbiter.
@@ -1777,6 +1805,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // raw button array, so we expose them as pseudo actions on the gamepad object for convenience.
     // Since gamepad.js does not export dpad actions, read from the connected pad directly.
     const rawPad = getRawPad();
+    if (!rawPad) cancelPadVerbs();
     if (rawPad) {
       if (rawPad.buttons[12] && rawPad.buttons[12].pressed) navNow.up = true;
       if (rawPad.buttons[13] && rawPad.buttons[13].pressed) navNow.down = true;
@@ -1788,6 +1817,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // key, B cancels, and D-pad/stick moves focus between Cancel and the verb — a danger
     // dialog defaults to Cancel, so without nav a pad could never accept one.
     if (isConfirmOpen()) {
+      cancelPadVerbs();
       if (gp.actions.cancel?.pressed) { confirmGamepadCancel(); return; }
       const holding = feedFocusedHold(document.activeElement, gp.actions.accept, dt);
       if (!holding && gp.actions.accept?.pressed) confirmGamepadAccept();
@@ -1898,7 +1928,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
 
     if (modalOpen) {
-      const def = screenManager.getActiveScreenDef && screenManager.getActiveScreenDef();
       if (def && def.id === 'station') {
         if (gp.actions.tabPrev && gp.actions.tabPrev.pressed && cycleStationTab(-1)) {
           bus.emit('ui:navigate', {});
@@ -1935,6 +1964,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         bus.emit('ui:confirm', {});
       }
       if (gp.actions.cancel && gp.actions.cancel.pressed) {
+        cancelPadVerbs();
         const cabinetEntry = document.activeElement?.closest?.('.sf-cabinet-entry.is-pad-entry');
         if (cabinetEntry) {
           const skip = cabinetEntry.querySelector('.sf-cabinet-entry__skip');
@@ -1959,17 +1989,22 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       // Named pad verbs for screens that declare `onPadButton` (D30 refit footer): raw X/Y —
       // UI-layer buttons like the d-pad read above, so a screen can offer a tap verb and a
       // hold-to-fire verb without touching the flight action map or owning a timer.
-      if (def && typeof def.onPadButton === 'function' && rawPad) {
+      if (def && typeof def.onPadButton === 'function' && rawPad && !padBlurred) {
+        // Accept above can synchronously replace the screen or open a confirmation.
+        if (screenManager.top?.() !== top || isConfirmOpen()) { cancelPadVerbs(); return; }
+        padVerbOwner = def;
         for (const [name, idx] of [['x', 2], ['y', 3]]) {
           const down = !!(rawPad.buttons[idx] && rawPad.buttons[idx].pressed);
           const prev = _padVerb[name];
-          const heldFor = down ? prev.heldFor + dt : 0;
-          const st = { held: down, pressed: down && !prev.held, released: !down && prev.held, heldFor };
-          if (st.held || st.released) {
-            try { def.onPadButton(name, st, ctx); } catch (e) { dedupError('uiInput.pad-button', '[uiInput] onPadButton error:', e); }
+          if (!prev.ready) {
+            prev.ready = !down;
+            continue;
           }
+          const heldFor = down && prev.held ? prev.heldFor + Math.min(0.1, Math.max(0, Number(dt) || 0)) : 0;
+          const st = { held: down, pressed: down && !prev.held, released: !down && prev.held, heldFor };
           prev.held = down;
           prev.heldFor = heldFor;
+          if (st.held || st.released) sendPadVerb(def, name, st);
         }
       }
 
@@ -2101,10 +2136,14 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // The host samples through loading, including the callback that attempts
     // reveal. Consume edges without opening a menu behind the opaque shell.
     if (state.render?.loadSession?.veil?.opaque) {
+      cancelPadVerbs();
       gp?.drainButtonPresses?.();
       return;
     }
-    if (padLost && pauseForLostGamepad()) return;
+    if (padLost) {
+      cancelPadVerbs();
+      if (pauseForLostGamepad()) return;
+    }
     handleTouchUi();
     handleGamepadUi(dt);
   }
@@ -2114,6 +2153,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     dispose() {
       showHitches(false);
       cancelBiohazardDock();
+      cancelPadVerbs();
+      window.removeEventListener('blur', onPadBlur);
+      window.removeEventListener('focus', onPadFocus);
       document.removeEventListener('keydown', onBlackoutKeyDown, true);
       document.removeEventListener('keydown', onFlightHudFocusKeyDown, true);
       document.removeEventListener('focusin', onFlightHudFocusIn);

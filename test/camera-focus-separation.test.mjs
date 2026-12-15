@@ -715,6 +715,26 @@ test('live chase composition is invariant across matching frame origins', () => 
   }
 });
 
+test('a run starting minimized keeps a finite projection until a real viewport arrives', () => {
+  const player = entity(1, 0, 0, 7, { team: 0 });
+  const state = stateFor(player, []);
+  state.camera = { zoom: TACTICAL_ZOOM, tilt: TILT };
+  state.settings = { video: { fov: FOV } };
+  const viewport = { innerWidth: 0, innerHeight: 0 };
+  const camera = createChaseCamera(state, viewport);
+  assert.ok(camera.obj.projectionMatrixInverse.elements.every(Number.isFinite));
+  viewport.innerWidth = 1920;
+  viewport.innerHeight = 1080;
+  camera.onResize();
+  assert.equal(camera.obj.aspect, 1920 / 1080);
+  const valid = camera.obj.projectionMatrix.clone();
+  viewport.innerHeight = 0;
+  camera.onResize();
+  assert.ok(camera.obj.projectionMatrix.equals(valid));
+  const rebound = createChaseCamera(state, viewport, camera.obj);
+  assert.equal(rebound.obj.aspect, 1920 / 1080);
+});
+
 test('preallocated chase camera avoids constructor RNG and resets projection parameters', () => {
   const player = entity(1, 32, -18, 7, {
     team: 0,

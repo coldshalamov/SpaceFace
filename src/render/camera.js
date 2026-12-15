@@ -439,10 +439,15 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // The loading veil stamps its lift in page-relative milliseconds.
   const pageOriginMs = globalThis.performance?.timeOrigin ?? 0;
   // Far plane is deep (14k) so distant planets + far star layers render; fog still fades mid-distance.
-  const cam = projectionCamera || new THREE.PerspectiveCamera(state.settings.video.fov || 50, viewport.innerWidth / viewport.innerHeight, 1, 14000);
+  // The desktop host may create a run while the surface is minimized.
+  // Never put a singular projection into the shared camera, even at startup.
+  const hasViewport = () => viewport.innerWidth > 0 && viewport.innerHeight > 0;
+  const initialAspect = hasViewport() ? viewport.innerWidth / viewport.innerHeight
+    : (projectionCamera?.aspect > 0 && Number.isFinite(projectionCamera.aspect) ? projectionCamera.aspect : 1);
+  const cam = projectionCamera || new THREE.PerspectiveCamera(state.settings.video.fov || 50, initialAspect, 1, 14000);
   if (projectionCamera) {
     cam.fov = state.settings.video.fov || 50;
-    cam.aspect = viewport.innerWidth / viewport.innerHeight;
+    cam.aspect = initialAspect;
     cam.near = 1;
     cam.far = 14000;
     cam.zoom = 1;
@@ -456,7 +461,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // Settings UI (CX-058) can bind straight to it without modifying UI files yet.
   c.options = normalizeCameraFramingOptions(c.options || c.framingOptions);
   const tiltRad = (c.tilt || 60) * Math.PI / 180;
-  let cssHeight = viewport.innerHeight;
+  let cssHeight = hasViewport() ? viewport.innerHeight : 1;
   const offset = new THREE.Vector3();
   const computeOffset = (D) => {
     const distance = finiteOr(D, DEFAULT_ZOOM);
@@ -1541,6 +1546,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       stampDisplayedPose(stern ? 'racing' : 'overhead', _racingBlend.mix);
     },
     onResize() {
+      if (!hasViewport()) return;
       cssHeight = viewport.innerHeight;
       cam.aspect = viewport.innerWidth / cssHeight;
       cam.updateProjectionMatrix();

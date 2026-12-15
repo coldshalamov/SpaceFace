@@ -26,7 +26,7 @@ import { selectRopePivot } from '../combat/targetSelect.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { powerPressPoint } from '../data/powerVerbBindings.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
-import { Masks } from '../core/entity.js';
+import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
 
@@ -184,16 +184,20 @@ function stakeable(entity, state) {
     && isDynamicPhysicsBodyEntity(entity));
 }
 
-/**
- * The body under the cursor that a Pin press would stake, or null (then it plants a post). Pure
- * read of state.input.aimWorld against live bodies within the Pin's reach; the body whose centre
- * is nearest the cursor wins. One scan per press, never per tick.
- */
+function withinStakeReach(player, body, reach) {
+  return Math.hypot(body.pos.x - player.pos.x, body.pos.z - player.pos.z) <= reach + finite(body.radius, 0);
+}
+
+/** Stake a valid lock or the nearest body under the cursor. A miss plants a post. */
 export function massSeedStakeTarget(player, state) {
   const aim = state && state.entities ? pinAim(state) : null;
   if (!player || !player.pos || !aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
   const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
     + finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
+  // resolveAimPoint validates the lock, but its coordinates can lead a moving
+  // hull by a gun's whole flight time. The Pin bolt follows the marked body.
+  const locked = aim.targetId == null ? null : state.entities.get(aim.targetId);
+  if (stakeable(locked, state) && withinStakeReach(player, locked, reach)) return locked;
   const pad = MASS_SEED_DEF.stake.pickPad;
   let best = null;
   let bestD = Infinity;
@@ -206,7 +210,7 @@ export function massSeedStakeTarget(player, state) {
     const dz = e.pos.z - aim.z;
     const d2 = dx * dx + dz * dz;
     if (d2 > r * r || d2 >= bestD) continue;
-    if (Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > reach + finite(e.radius, 0)) continue;
+    if (!withinStakeReach(player, e, reach)) continue;
     best = e;
     bestD = d2;
   }
@@ -233,6 +237,12 @@ function ensureStakes(state) {
   if (s && s.schemaVersion === 1 && Array.isArray(s.list)) return s;
   state.massSeedStakes = { schemaVersion: 1, list: [] };
   return state.massSeedStakes;
+}
+
+// IDs can recycle while the bolt travels or while a staked ship is destroyed.
+function stakeBody(state, rec) {
+  const body = state.entities?.get?.(rec.targetId);
+  return body && occupantGenerationOf(body) === (rec.targetGeneration ?? null) ? body : null;
 }
 
 // Same aim convention as impulse charges: aim point direction from the player when the cursor
@@ -431,11 +441,12 @@ export const massSeed = {
     // A second stake on the same body refreshes it instead of stacking two springs.
     for (let i = stakes.list.length - 1; i >= 0; i--) {
       if (stakes.list[i].targetId !== target.id) continue;
-      unballastStakedBody(target, stakes.list[i].frozen);
+      unballastStakedBody(stakeBody(state, stakes.list[i]), stakes.list[i].frozen);
       stakes.list.splice(i, 1);
     }
     const rec = {
       targetId: target.id,
+      targetGeneration: occupantGenerationOf(target),
       ownerId: player.id,
       castAt: now,
       startAt: now + flightS,
@@ -460,7 +471,7 @@ export const massSeed = {
     const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
     for (let i = stakes.list.length - 1; i >= 0; i--) {
       const rec = stakes.list[i];
-      const target = state.entities && state.entities.get ? state.entities.get(rec.targetId) : null;
+      const target = stakeBody(state, rec);
       const gone = !target || target.alive === false || !target.pos;
       if (gone || now >= rec.endAt) {
         if (!gone) unballastStakedBody(target, rec.frozen);
@@ -510,8 +521,7 @@ export const massSeed = {
     const list = state.massSeedStakes.list || [];
     for (const rec of list) {
       if (rec.started) {
-        const target = state.entities && state.entities.get ? state.entities.get(rec.targetId) : null;
-        if (target) unballastStakedBody(target, rec.frozen);
+        unballastStakedBody(stakeBody(state, rec), rec.frozen);
         this.bus.emit('massSeed:stakeReleased', { targetId: rec.targetId, reason: why, pos: { ...rec.pos } });
       }
     }

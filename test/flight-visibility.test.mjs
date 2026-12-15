@@ -5,6 +5,8 @@ import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { createBodyFamilyLedger, bodyAdmissionFamilyKey } from '../src/render/bodyAdmissionFamilies.js';
+import { yieldAfterPresent } from '../src/render/compilePresentSlice.js';
 import { combatSpawnableExemplarSpecs, createVisualFactory } from '../src/render/visualFactory.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
@@ -199,6 +201,54 @@ test('published pickups reach their warm draws on the birth picture before the a
     endRenderEntityFrame(frame);
     const stats = pool.sync(frame.records, null, null, state);
     assert.equal(stats.instances, 5, 'all four chip parts and the scrap draw in the first view');
+  } finally {
+    pool.dispose();
+  }
+});
+
+test('published chips reuse admitted carriers without scheduling a second native compile per birth', async () => {
+  const { owner, state } = flight();
+  const world = owner._presentationWorld = createPresentationWorld();
+  const journal = createPresentationJournal(64);
+  const publisher = createPresentationPublisher(world, state, { journal });
+  owner.vf = createVisualFactory();
+  owner._drainMeshBuildQueue = render._drainMeshBuildQueue;
+  owner._queueHiddenSubtreeFreeze = render._queueHiddenSubtreeFreeze;
+  owner._bodyFamilyEpoch = render._bodyFamilyEpoch;
+  owner._bodyFamilies = createBodyFamilyLedger();
+  owner._shadowDepthEnabled = () => false;
+  const spec = combatSpawnableExemplarSpecs().find(s => s.data?.kind === 'credit_chip');
+  const admitted = [], compiled = [];
+  const pool = owner._crowdDraw = render._createCrowdDraw.call(owner, owner.scene, mesh => {
+    admitted.push(mesh);
+    mesh.userData.sfAdmittedOnce = true;
+  });
+  try {
+    state.mode = 'loading';
+    pool.warm(owner.vf.build(spec));
+    assert.equal(admitted.length, 4);
+    owner._bodyFamilies.noteAdmitted(bodyAdmissionFamilyKey(spec), owner._bodyFamilyEpoch());
+    state.mode = 'flight';
+    state.render.compileObjectPipelines = async root => { compiled.push(root); };
+    function publish(id) {
+      const drop = { ...spec, id, occupantGeneration: id, pos: { x: 8, z: 4 } };
+      state.entities.set(id, drop);
+      state.entityList.push(drop);
+      journal.recordSpawn(id, drop);
+      publisher.consume(null, { atomic: true });
+      render._bindPublishedPresentationMeshes.call(owner);
+      assert.equal(drop.mesh?.parent, owner.scene);
+      return drop.mesh;
+    }
+    const chip = publish(20);
+    assert.equal(chip.userData.sfFamilyAdmitted, true);
+    assert.ok(pool.hasAdmittedChip(chip));
+    admitted[0].userData.pipelinesPending = true;
+    const fallback = publish(21);
+    assert.equal(pool.hasAdmittedChip(fallback), false);
+    await yieldAfterPresent();
+    assert.equal(compiled.length, 1);
+    assert.strictEqual(compiled[0], fallback);
   } finally {
     pool.dispose();
   }

@@ -8,6 +8,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { createRunState } from '../src/core/runState.js';
+import { resolveAimPoint } from '../src/combat/aimPoint.js';
+import { tickSelection } from '../src/combat/targetSelect.js';
 import { createSimCommandRing, drainSimCommandEnvelopes } from '../src/sim/runtime/simCommandChannel.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { fields } from '../src/systems/fields.js';
@@ -260,6 +262,65 @@ fieldTest('Pin and sticky Bomb keep separate press points in the same Swarm tick
   assert.equal(charges.length, 1);
   assert.equal(t.state.player.cargo.items.cmdty_impulse_charge, 5, 'one charge was spent');
   assert.ok(charges[0].vel.z > 0 && Math.abs(charges[0].vel.x) < 1e-6);
+});
+
+fieldTest('Pin follows a crossing Tab lock through bolt flight even with a rock at the gun lead', () => {
+  const t = swarmPowers([massSeed]);
+  const wasp = t.sim.spawn({ ...makeShipEntitySpec('ship_wasp', {
+    team: 1, pos: { x: 280, z: 0 }, ai: { archetype: 'pirate' },
+  }), vel: { x: 0, z: 100 } });
+  t.player.data.weapons = [{ projSpeed: 360 }];
+  t.key('Tab', true); t.key('Tab', false); t.step();
+  tickSelection(t.state);
+  const lead = resolveAimPoint(t.state);
+  assert.equal(lead.targetId, wasp.id);
+  assert.ok(lead.lead && lead.z > wasp.radius + 16, 'gun lead clears the whole stake pick area');
+  const rock = t.sim.spawn({ type: 'asteroid', pos: { x: lead.x, z: lead.z }, vel: { x: 0, z: 0 },
+    radius: 8, mass: 50, hull: 100, hullMax: 100, collides: true, data: {} });
+  const casts = [], hits = [];
+  t.sim.bus.on('massSeed:stakeCast', p => casts.push(p.targetId));
+  t.sim.bus.on('massSeed:staked', p => hits.push(p));
+  const commands = createSimCommandRing();
+  commands.pushControl(flightKeyDownDescriptor(t.state, { code: 'Digit3' }, () => lead));
+  commands.pushControl(flightKeyUpDescriptor({ code: 'Digit3' }));
+  commands.pushControl({ type: 'cursorProjection', x: -200, z: 10 });
+  drainSimCommandEnvelopes(structuredClone(commands.drain()), {
+    state: t.state, ingestDomEvent: d => t.host.ingestLaneDomEvent(d),
+  });
+  t.step();
+  assert.deepEqual(casts, [wasp.id]);
+  assert.equal(hits.length, 0, 'the bolt still has to travel');
+  for (let i = 0; i < 30 && !hits.length; i++) {
+    wasp.pos.z += wasp.vel.z / 60;
+    t.step();
+  }
+  assert.deepEqual(hits.map(p => p.targetId), [wasp.id]);
+  assert.ok(hits[0].pos.z > 0 && hits[0].pos.z === wasp.pos.z, 'stake is planted at impact');
+  assert.equal(wasp.data.masslineAnchor, true);
+  assert.notEqual(rock.data.masslineAnchor, true);
+});
+
+fieldTest('Pin cannot ballast or restore another body that reuses the target ID', () => {
+  for (const afterImpact of [false, true]) {
+    const t = swarmPowers([massSeed]);
+    const spawn = mass => t.sim.spawn({ type: 'asteroid', pos: { x: 180, z: 0 }, vel: { x: 0, z: 0 },
+      radius: 8, mass, hull: 100, hullMax: 100, collides: true, data: {} });
+    const first = spawn(50);
+    t.host.ingestLaneDomEvent(flightKeyDownDescriptor(t.state, { code: 'Digit3' }, () => first.pos));
+    t.key('Digit3', false);
+    t.step();
+    assert.equal(t.state.massSeedStakes.list[0].targetId, first.id);
+    if (afterImpact) t.sim.runTicks(18);
+    assert.equal(first.data.masslineAnchor === true, afterImpact);
+    const id = first.id;
+    t.sim.helpers.removeEntity(id, { immediate: true });
+    const next = spawn(75);
+    assert.equal(next.id, id);
+    t.sim.runTicks(18);
+    assert.equal(t.state.massSeedStakes.list.length, 0);
+    assert.equal(next.mass, 75);
+    assert.notEqual(next.data.masslineAnchor, true);
+  }
 });
 
 fieldTest('Aim first still places Pull at release after a pointer move', () => {

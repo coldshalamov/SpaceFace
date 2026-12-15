@@ -10,6 +10,7 @@ import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } f
 import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
 import { instanceLampPhase } from '../lampBus.js';
 import { composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES } from '../creditChipBatch.js';
+import { SCRAP_FLIGHT_CAP } from '../scrapClearFlight.js';
 
 // A package can also be built for a station, a catalogue or a standalone
 // preview. Only the world scene has an actor submission owner.
@@ -688,6 +689,19 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   }
 
   return { bind, release, sync, finish, end, warm, buckets, stats,
+    hasAdmittedChip(root) {
+      const actor = actors.get(root);
+      if (!actor?.chip || actor.dirty || actor.rows.length !== partCount) return false;
+      for (const row of actor.rows) {
+        const range = row.range;
+        // Only adopt an already staged carrier. Never start an upload here.
+        // Leave capacity for the entire collection sweep, which seats first.
+        if (!isWarmDropRow(row) || range !== buckets[row.chipIndex] || (!range.mesh && !range.pending)
+            || range.reserve(1) < range.refs + SCRAP_FLIGHT_CAP
+            || range.mesh?.userData.sfAdmittedOnce !== true) return false;
+      }
+      return true;
+    },
     visitSubmitted(visit) {
       for (const range of active) {
         for (const row of range.rows) {
