@@ -158,12 +158,8 @@ function mockDocument() {
   return { elements, document: { createElement: fakeElement } };
 }
 
-function arcSlots(mock) {
-  return mock.elements.filter((el) => String(el.className).includes('sf-threat-halo__slot--arc'));
-}
-
-function visibleArcs(mock) {
-  return arcSlots(mock).filter((el) => el.style.display === 'block');
+function visibleRecords(halo) {
+  return halo.records.hostiles.filter((rec) => rec.show);
 }
 
 function haloHarness() {
@@ -221,13 +217,14 @@ test('incoming tells dim above 80% hostile pressure and regain contrast without 
       phase: 'fuse_cue', kind: 'detonator_fuse', durationTicks: DETONATOR_TELEGRAPH_TICKS, tick: 0,
     });
     h.bus.emit('ai:doctrinePhase', { entityId: 7, doctrineId: 'detonator_run', phase: 'fuse_cue', tick: 0 });
-    for (const [team, opacity] of [[player.team,'1'],[1,'0.4'],[player.team,'1']]) {
+    for (const [team, opacity] of [[player.team, 1], [1, 0.4], [player.team, 1]]) {
       shots[0].team = team;
       presenter._syncBolts(shots, 1, null, 1 / 60);
       h.halo.update(player, state, h.offscreen);
-      const arc = visibleArcs(h.mock)[0];
-      assert.equal(arc.style.opacity, opacity);
-      assert.equal(arc.attributes['aria-label'], 'DETONATOR — FUSE LIT');
+      const rec = visibleRecords(h.halo)[0];
+      assert.ok(rec, 'the telegraphed dart publishes a visible hostile record');
+      assert.equal(rec.opacity, opacity);
+      assert.equal(rec.ariaLabel, 'DETONATOR — FUSE LIT');
     }
   } finally { presenter.dispose(); h.restore(); }
 });
@@ -237,7 +234,7 @@ test('a weaponless dart keeps its edge mark for the whole armed window, then egr
   try {
     // Beyond the blast ring, unlit: an empty gun rack earns no mark (gate unchanged).
     h.halo.update(h.player, h.state, h.offscreen);
-    assert.equal(visibleArcs(h.mock).length, 0,
+    assert.equal(visibleRecords(h.halo).length, 0,
       'an unlit weaponless hull offscreen stays invisible — no blanket unarmed admission');
 
     // Fuse lights at tick 0 (the doctrine now declares the whole armed window).
@@ -247,10 +244,11 @@ test('a weaponless dart keeps its edge mark for the whole armed window, then egr
     });
     h.bus.emit('ai:doctrinePhase', { entityId: 7, doctrineId: 'detonator_run', phase: 'fuse_cue', tick: 0 });
     h.halo.update(h.player, h.state, h.offscreen);
-    let marks = visibleArcs(h.mock);
+    let marks = visibleRecords(h.halo);
     assert.equal(marks.length, 1, 'the lit dart earns the edge mark a gun rack would');
-    assert.equal(marks[0].attributes['data-telegraph-kind'], 'detonator_fuse');
-    assert.equal(marks[0].attributes['aria-label'], 'DETONATOR — FUSE LIT',
+    assert.equal(marks[0].telegraphKind, 'detonator_fuse');
+    assert.equal(marks[0].telegraph, true, 'the live cue paints the telegraph flag');
+    assert.equal(marks[0].ariaLabel, 'DETONATOR — FUSE LIT',
       'the mark names the danger class, not "UNKNOWN — ATTACKING"');
 
     // The commit run is still inbound well past the old 30-tick beat — the mark stays lit.
@@ -258,15 +256,15 @@ test('a weaponless dart keeps its edge mark for the whole armed window, then egr
     h.bus.emit('ai:doctrinePhase', { entityId: 7, doctrineId: 'detonator_run', phase: 'commit', tick: 32 });
     h.tick(300); // past slot grace so the fresh attributes repaint
     h.halo.update(h.player, h.state, h.offscreen);
-    marks = visibleArcs(h.mock);
+    marks = visibleRecords(h.halo);
     assert.equal(marks.length, 1, 'commit is still armed — the announce cannot die mid-run');
-    assert.equal(marks[0].attributes['data-telegraph-kind'], 'detonator_fuse');
+    assert.equal(marks[0].telegraphKind, 'detonator_fuse');
 
     // The run misses: breakaway retires the announce immediately, not at window end.
     h.bus.emit('ai:doctrinePhase', { entityId: 7, doctrineId: 'detonator_run', phase: 'breakaway', tick: 140 });
     h.tick(300);
     h.halo.update(h.player, h.state, h.offscreen);
-    assert.equal(visibleArcs(h.mock).length, 0,
+    assert.equal(visibleRecords(h.halo).length, 0,
       'a breakaway dart beyond its blast ring stops reading as announced ordnance');
   } finally {
     h.restore();
@@ -279,7 +277,7 @@ test('a fused hull inside its own blast ring holds the mark even after the annou
     // Parked just inside trigger+blast — no announce at all — the physics alone is the threat.
     h.dart.pos.x = DART_DEF.detonator.triggerRange + DART_DEF.detonator.blastRadius - 20;
     h.halo.update(h.player, h.state, h.offscreen);
-    assert.equal(visibleArcs(h.mock).length, 1,
+    assert.equal(visibleRecords(h.halo).length, 1,
       'a fused hull inside its own ring is a live bomb whether or not it announced');
 
     // Egress at the same distance: the announce dies but the ring is still hot.
@@ -291,10 +289,11 @@ test('a fused hull inside its own blast ring holds the mark even after the annou
     h.bus.emit('ai:doctrinePhase', { entityId: 7, doctrineId: 'detonator_run', phase: 'breakaway', tick: 40 });
     h.tick(300);
     h.halo.update(h.player, h.state, h.offscreen);
-    const marks = visibleArcs(h.mock);
+    const marks = visibleRecords(h.halo);
     assert.equal(marks.length, 1, 'inside the blast ring a missed dart is still the bomb it carries');
-    assert.equal(marks[0].attributes['data-telegraph-kind'], undefined,
+    assert.equal(marks[0].telegraphKind, null,
       'the retired announce no longer paints the telegraph pulse — the mark is proximity truth');
+    assert.equal(marks[0].telegraph, false);
   } finally {
     h.restore();
   }
@@ -308,20 +307,20 @@ test('a foreign doctrine phase or foreign entity cannot retire the dart fuse cue
       phase: 'fuse_cue', kind: 'detonator_fuse', durationTicks: DETONATOR_TELEGRAPH_TICKS, tick: 0,
     });
     h.halo.update(h.player, h.state, h.offscreen);
-    assert.equal(visibleArcs(h.mock).length, 1);
+    assert.equal(visibleRecords(h.halo).length, 1);
     // Another hull's breakaway does nothing.
     h.bus.emit('ai:doctrinePhase', { entityId: 99, doctrineId: 'detonator_run', phase: 'breakaway', tick: 10 });
     h.halo.update(h.player, h.state, h.offscreen);
-    assert.equal(visibleArcs(h.mock).length, 1, 'a foreign egress cannot retire this fuse');
+    assert.equal(visibleRecords(h.halo).length, 1, 'a foreign egress cannot retire this fuse');
     // The same hull under another doctrine does nothing either.
     h.bus.emit('ai:doctrinePhase', { entityId: 7, doctrineId: 'brawler_commit', phase: 'egress', tick: 12 });
     h.halo.update(h.player, h.state, h.offscreen);
-    assert.equal(visibleArcs(h.mock).length, 1, 'the drop keys on the detonator doctrine only');
+    assert.equal(visibleRecords(h.halo).length, 1, 'the drop keys on the detonator doctrine only');
     // The window still expires on its own when nothing else speaks.
     h.state.tick = DETONATOR_TELEGRAPH_TICKS + 30;
     h.tick(300);
     h.halo.update(h.player, h.state, h.offscreen);
-    assert.equal(visibleArcs(h.mock).length, 0, 'a cue that outlives its window retires by expiry');
+    assert.equal(visibleRecords(h.halo).length, 0, 'a cue that outlives its window retires by expiry');
   } finally {
     h.restore();
   }

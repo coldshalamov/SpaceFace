@@ -3430,7 +3430,7 @@ export function createHud(ctx, alerts) {
   const contactMarkScreen = { x: 0, y: 0, onScreen: false };
   const contactMarkEdgeWorld = { x: 0, y: 0, z: 0 };
   const contactMarkEdgeScreen = { x: 0, y: 0, onScreen: false };
-  const threatHalo = createThreatHalo(root, { bus: ctx.bus, lean: true });
+  const threatHalo = createThreatHalo(root, ctx.bus);
   const flightMarkerSource = {
     root,
     threatArcs,
@@ -3460,7 +3460,7 @@ export function createHud(ctx, alerts) {
     // Record families the canvas paints from.
     contactMarkRecs,
     contactMarkCount: 0,
-    threatHalo: threatHalo.leanRecords || null,
+    threatHalo: threatHalo.records || null,
     floorPads: floatingText.floorPadDots || null,
     massline: masslineMarkRecord,
     worldToScreen: (world, out) => helpers.worldToScreen(world, out),
@@ -3963,7 +3963,7 @@ export function createHud(ctx, alerts) {
     if (targetEdge.style.display !== 'none') reserved.push(targetMarkerRecord.bounds);
     // The marker canvas paints off-screen threat tags (e.g. "Wasp ×3 · 780 m") after this pass;
     // reserve their screen boxes so a FLYBY chip sits clear of them instead of over the words.
-    const haloRecords = threatHalo.leanRecords;
+    const haloRecords = threatHalo.records;
     if (haloRecords && Array.isArray(haloRecords.hostiles)) {
       const hostiles = haloRecords.hostiles;
       for (let i = 0; i < hostiles.length; i++) {

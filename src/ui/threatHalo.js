@@ -9,7 +9,7 @@ import { HUD_RATES } from './hudRates.js';
 import { countermeasureReadiness } from '../systems/countermeasures.js';
 import { countArmedOwnerMines } from '../systems/mines.js';
 import { resolveWaypointPresentationPosition } from './navigationWaypoint.js';
-import { INK_SHADOW, championNameplateFor } from './hudBrackets.js';
+import { championNameplateFor } from './hudBrackets.js';
 import {
   OCCUPATIONAL_ROLE_IDS,
   OCCUPATIONAL_SILHOUETTE_TOKENS,
@@ -132,7 +132,6 @@ export const CONTINUOUS_TELEGRAPH_KINDS = new Set(['wake_mines', 'attach_spool',
 const TELEGRAPH_KIND_SET = new Set(LEFTOVER_TELEGRAPH_KINDS);
 const HARVEST_HEARTBEAT_S = 0.2;
 const COMPAT_ATTACK_KINDS = new Set(['attackRun', 'alphaStrike']);
-const SLOT_TELEGRAPH_CLASS = 'sf-threat-halo__slot--telegraph';
 const TETHER_CUT_DOCTRINE = 'tether_control_raider';
 const TETHER_CUT_PHASES = new Set(['spool_cue', 'attach_window']);
 // The kamikaze dart's fuse announce stays live through its armed phases; every other phase
@@ -377,14 +376,12 @@ const ARC_DEPTH_PX = 26;
 const MISSILE_SIZE_PX = 22;
 
 // The countermeasure read (INF: the defense answer to the inbound-missile telegraph must be
-// readable at the threat itself, not behind a transient toast). It rides the existing missile
-// slots in this file's own token language: a thin currentColor ring (the same --k-signal amber
-// the chevron uses) that is the socket when full and the recharge sweep while refilling, plus a
-// one-word duration read while an effect is live. The extra along-edge room keeps the placement
-// solver honest about the word's footprint.
+// readable at the threat itself, not behind a transient toast). It rides the missile records in
+// this file's own token language: a thin currentColor ring (the same --k-signal amber the chevron
+// uses) that is the socket when full and the recharge sweep while refilling, plus a one-word
+// duration read while an effect is live. The extra along-edge room keeps the placement solver
+// honest about the word's footprint.
 const CM_LABEL_ALONG_PX = 64;
-const CM_RING_RADIUS_PX = 13;
-const CM_RING_CIRCUMFERENCE = 2 * Math.PI * CM_RING_RADIUS_PX;
 const CM_EFFECT_WORD = Object.freeze({ chaff: 'CHAFF', decoy: 'DECOY', ecm: 'JAMMING' });
 
 /**
@@ -604,159 +601,8 @@ function closingBucketOf(closing) {
   return 0;
 }
 
-function buildMissileGlyph() {
-  // Bordered + shaded chevron: two stroke chevrons over a filled plate (fill-opacity rides CSS).
-  // The plate is geometry, not a glow filter — the flight floor bans live filters on HUD vectors.
-  return '<svg class="sf-threat-halo__chev" viewBox="0 0 22 22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
-    + '<path class="sf-threat-halo__chev-plate" d="M3 5.4 L11 13.4 L19 5.4 L20.6 7 L11 16.6 L1.4 7 Z"/>'
-    + '<path d="M3 5 L11 13 L19 5"/>'
-    + '<path d="M5 11 L11 17 L17 11"/>'
-    + '</svg>';
-}
-
-function buildAttackerChevronGlyph() {
-  // Crisp red edge chevron pointing outward toward an off-screen attacker (0deg = UP for top edge;
-  // rotated along bearing angle via --sf-threat-angle). No ruler boxes, no live filters.
-  return '<svg class="sf-threat-halo__attacker-chev" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
-    + '<path class="sf-threat-halo__chev-plate" d="M12 3 L21 15 L17 15 L12 8.5 L7 15 L3 15 Z"/>'
-    + '<path class="sf-threat-halo__chev-stroke" d="M4 14.5 L12 4.5 L20 14.5"/>'
-    + '<path class="sf-threat-halo__chev-inner" d="M7.5 18.2 L12 12.6 L16.5 18.2"/>'
-    + '</svg>';
-}
-
-// The CM ring rides the chevron: a faint full circle is the socket ("the answer exists"), the
-// stroke refills from empty as the recharge runs (dashoffset driven per tick by the slot state).
-// Same stroke/token language as the chevron itself — currentColor on the --k-signal amber.
-// Bloom is geometry, never a filter: a wider faint arc under the core stroke (the flight floor
-// bans live blur/drop-shadow filters on HUD surfaces).
-function buildCmRing() {
-  const el = document.createElement('div');
-  el.className = 'sf-threat-halo__cmring';
-  const r = CM_RING_RADIUS_PX;
-  const c = CM_RING_CIRCUMFERENCE.toFixed(2);
-  el.innerHTML = '<svg viewBox="0 0 30 30" width="30" height="30" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
-    + `<circle cx="15" cy="15" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2"/>`
-    + `<circle class="sf-threat-halo__cmring-bloom" cx="15" cy="15" r="${r}" fill="none" stroke="currentColor"`
-    + ` stroke-opacity="0.22" stroke-width="5" stroke-linecap="round" transform="rotate(-90 15 15)"`
-    + ` stroke-dasharray="${c}" stroke-dashoffset="0"/>`
-    + `<circle class="sf-threat-halo__cmring-fill" cx="15" cy="15" r="${r}" fill="none" stroke="currentColor"`
-    + ` stroke-opacity="0.8" stroke-width="2" stroke-linecap="round" transform="rotate(-90 15 15)"`
-    + ` stroke-dasharray="${c}" stroke-dashoffset="0"/></svg>`;
-  const s = el.style;
-  s.position = 'absolute';
-  s.left = '50%';
-  s.top = '50%';
-  s.width = '30px';
-  s.height = '30px';
-  s.margin = '-15px 0 0 -15px';
-  s.color = 'var(--k-signal, #e6b478)';
-  return el;
-}
-
-// The filled circles inside the ring SVG (bloom under core). Browsers parse the innerHTML above,
-// so this resolves once and caches; the DOM-mock test harness does not parse HTML, so it degrades
-// to null and the test reads the slot's data-cm-frac attribute instead (same number the circles
-// would draw).
-function cmRingCircles(ring) {
-  if (ring._sfCircles === undefined) {
-    const query = typeof ring.querySelector === 'function' ? ring.querySelector.bind(ring) : null;
-    ring._sfCircles = query
-      ? {
-        fill: query('.sf-threat-halo__cmring-fill'),
-        bloom: query('.sf-threat-halo__cmring-bloom'),
-      }
-      : { fill: null, bloom: null };
-  }
-  return ring._sfCircles;
-}
-
-// The live-effect word ('JAMMING 4s'): micro-label in the slot's own amber, positioned per edge
-// by applyCountermeasureRead (toward frame center, where the halo owns the band). Legibility
-// comes from the house black scrim (hudBrackets INK_SHADOW), the same per-glyph scrim every
-// chromeless flight readout wears — never a colour glow filter.
-function buildCmLabel() {
-  const el = document.createElement('div');
-  el.className = 'sf-threat-halo__cmlabel';
-  const s = el.style;
-  s.position = 'absolute';
-  s.left = '50%';
-  s.top = '50%';
-  s.display = 'none';
-  s.whiteSpace = 'nowrap';
-  s.fontSize = '12px';
-  s.letterSpacing = '0.08em';
-  s.color = 'var(--k-signal, #e6b478)';
-  s.textShadow = INK_SHADOW;
-  return el;
-}
-
-function setDisplay(el, visible, mode = 'block') {
-  const next = visible ? mode : 'none';
-  if (el._sfDisplay === next) return;
-  el._sfDisplay = next;
-  el.style.display = next;
-}
-
-function setOpacity(el, opacity) {
-  const next = String(opacity);
-  if (el._sfOpacity === next) return;
-  el._sfOpacity = next;
-  el.style.opacity = next;
-}
-
-// S11 hunt pulse: a one-shot class on the slot. Cached so the overlay's ordinary passes do no
-// classList work unless the pulse actually starts or ends.
-function setHuntPulse(el, active) {
-  const next = active === true;
-  if (el._sfHuntPulse === next) return;
-  el._sfHuntPulse = next;
-  if (el.classList && typeof el.classList.toggle === 'function') {
-    el.classList.toggle('sf-threat-halo__slot--hunt', next);
-  }
-}
-
-// Quantized numeric early-out: settled chevrons rebuilt translate3d every overlay tick
-// just to strcmp _sfTransform. Cache tenths-of-a-px so a still cue skips toFixed + template.
-// Picture unchanged (same toFixed(1) rounding).
-function setHudTransform(el, x, y) {
-  const qx = Math.round(Number(x) * 10);
-  const qy = Math.round(Number(y) * 10);
-  if (el._sfHudTx === qx && el._sfHudTy === qy) return;
-  el._sfHudTx = qx;
-  el._sfHudTy = qy;
-  const next = `translate3d(${(qx / 10).toFixed(1)}px,${(qy / 10).toFixed(1)}px,0) translate(-50%,-50%)`;
-  el._sfTransform = next;
-  el.style.transform = next;
-}
-
-function setEdge(el, edge) {
-  if (el._sfEdge === edge) return;
-  el._sfEdge = edge;
-  el.setAttribute('data-edge', edge);
-}
-
-// Cached data-* writer: identical values skip the DOM mutation entirely.
-function setAttr(el, name, value) {
-  const next = value == null ? null : String(value);
-  const cache = el._sfAttrs || (el._sfAttrs = {});
-  if (cache[name] === next) return;
-  cache[name] = next;
-  if (next === null) el.removeAttribute(name);
-  else el.setAttribute(name, next);
-}
-
-function createSlot(className, innerHtml) {
-  const el = document.createElement('div');
-  el.className = className;
-  el.setAttribute('aria-hidden', 'true');
-  el.style.display = 'none';
-  el.innerHTML = innerHtml;
-  return el;
-}
-
-function createLeanHostileRecord() {
+function createHostileRecord() {
   return {
-    lean: true, _sfTag: true, _sfTagKind: true,
     show: false, x: 0, y: 0, edge: EDGE_TOP, deg: 0, opacity: 0.72,
     telegraph: false, telegraphKind: null, color: '', boost: false, huntAt: 0, _sfHuntPulse: false,
     mines: 0, ariaLabel: '', tagShow: false, tagSide: '', tagKind: '', tagDist: '',
@@ -765,108 +611,47 @@ function createLeanHostileRecord() {
   };
 }
 
-function createLeanMissileRecord() {
+function createMissileRecord() {
   return {
-    lean: true, show: false, x: 0, y: 0, edge: EDGE_TOP,
+    show: false, x: 0, y: 0, edge: EDGE_TOP,
     cm: null, cmFrac: 0, cmLabel: '', cmTowardCenter: false, _sfShownAt: 0,
   };
 }
 
-export function createThreatHalo(root, busOrOpts) {
+export function createThreatHalo(root, bus) {
   const noop = { update: () => {}, destroy: () => {}, noteTelegraph() {} };
   if (!root) return noop;
-  const bus = busOrOpts && typeof busOrOpts.on === 'function'
-    ? busOrOpts
-    : (busOrOpts && busOrOpts.bus && typeof busOrOpts.bus.on === 'function' ? busOrOpts.bus : null);
+  if (!bus || typeof bus.on !== 'function') bus = null;
 
-  // Lean presentation (track D, step D3; the HUD passes { lean: true } under SF_RENDER_PATH=lean):
-  // the slots are plain records the HUD's marker canvas paints in its one per-frame pass
+  // The halo produces plain records the HUD's marker canvas paints in its one per-frame pass
   // (markerCanvas.drawThreatHaloRecords). Placement, ranking, cues, latches, the ward mark and the
-  // harvest all run exactly as on the DOM path; only the element writes go. The layer element stays
-  // for the ward attribute and one visually-hidden accessible name for mine-carrying hulls.
-  const lean = !!(busOrOpts && typeof busOrOpts.on !== 'function' && busOrOpts.lean === true);
-
+  // harvest all run here. The layer element stays for the ward attribute and one visually-hidden
+  // accessible name for mine-carrying hulls.
   const layer = document.createElement('div');
   layer.className = 'sf-threat-halo';
   layer.style.display = 'none';
   root.appendChild(layer);
 
-  const missileGlyph = lean ? '' : buildMissileGlyph();
-  const attackerChevronGlyph = lean ? '' : buildAttackerChevronGlyph();
-
-  const hostileSlots = new Array(HOSTILE_LIMIT);
-  const missileSlots = new Array(MISSILE_LIMIT);
-  let leanRecords = null;
-  let leanSr = null;
-  if (lean) {
-    for (let i = 0; i < HOSTILE_LIMIT; i++) hostileSlots[i] = createLeanHostileRecord();
-    for (let i = 0; i < MISSILE_LIMIT; i++) missileSlots[i] = createLeanMissileRecord();
-    leanRecords = {
-      visible: false,
-      hostiles: hostileSlots,
-      hostileCount: HOSTILE_LIMIT,
-      missiles: missileSlots,
-      missileCount: MISSILE_LIMIT,
-      publication: 0,
-    };
-    leanSr = document.createElement('span');
-    leanSr.className = 'sf-threat-halo__sr';
-    if (leanSr.style) {
-      leanSr.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;'
-        + 'clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;';
-    }
-    leanSr.setAttribute('aria-hidden', 'true');
-    layer.appendChild(leanSr);
+  const hostileRecords = new Array(HOSTILE_LIMIT);
+  const missileRecords = new Array(MISSILE_LIMIT);
+  for (let i = 0; i < HOSTILE_LIMIT; i++) hostileRecords[i] = createHostileRecord();
+  for (let i = 0; i < MISSILE_LIMIT; i++) missileRecords[i] = createMissileRecord();
+  const records = {
+    visible: false,
+    hostiles: hostileRecords,
+    hostileCount: HOSTILE_LIMIT,
+    missiles: missileRecords,
+    missileCount: MISSILE_LIMIT,
+    publication: 0,
+  };
+  const srName = document.createElement('span');
+  srName.className = 'sf-threat-halo__sr';
+  if (srName.style) {
+    srName.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;'
+      + 'clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;';
   }
-  for (let i = 0; i < (lean ? 0 : HOSTILE_LIMIT); i++) {
-    const slot = createSlot('sf-threat-halo__slot sf-threat-halo__slot--arc', '');
-    const arc = document.createElement('div');
-    arc.className = 'sf-threat-halo__arc';
-    arc.innerHTML = attackerChevronGlyph;
-    slot.appendChild(arc);
-    slot._sfArc = arc;
-    slot._sfAttackerChev = arc.firstChild || null;
-    const mineCount = document.createElement('span');
-    mineCount.className = 'orr-value sf-threat-halo__minecount';
-    mineCount.setAttribute('aria-hidden', 'true');
-    Object.assign(mineCount.style, {
-      position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)',
-      display: 'none', fontSize: '12px', lineHeight: '12px', fontVariationSettings: "'wdth' 82",
-      color: 'var(--k-red)',
-    });
-    slot.appendChild(mineCount);
-    slot._sfMineCount = mineCount;
-    // The kind and distance ride beside the arrow, on the screen side of the edge.
-    const tag = document.createElement('span');
-    tag.className = 'sf-threat-halo__tag';
-    tag.setAttribute('aria-hidden', 'true');
-    const tagKind = document.createElement('b');
-    tagKind.className = 'sf-threat-halo__tag-kind';
-    const tagDist = document.createElement('span');
-    tagDist.className = 'sf-threat-halo__tag-dist';
-    tag.appendChild(tagKind);
-    tag.appendChild(tagDist);
-    if (tag.style) tag.style.display = 'none';
-    slot.appendChild(tag);
-    slot._sfTag = tag;
-    slot._sfTagKind = tagKind;
-    slot._sfTagDist = tagDist;
-    layer.appendChild(slot);
-    hostileSlots[i] = slot;
-  }
-
-  for (let i = 0; i < (lean ? 0 : MISSILE_LIMIT); i++) {
-    const slot = createSlot('sf-threat-halo__slot sf-threat-halo__slot--missile', missileGlyph);
-    slot._sfChev = slot.firstChild || null;
-    const cmRing = buildCmRing();
-    slot.appendChild(cmRing);
-    slot._sfCmRing = cmRing;
-    const cmLabel = buildCmLabel();
-    slot.appendChild(cmLabel);
-    slot._sfCmLabel = cmLabel;
-    layer.appendChild(slot);
-    missileSlots[i] = slot;
-  }
+  srName.setAttribute('aria-hidden', 'true');
+  layer.appendChild(srName);
 
   const hostileX = new Float64Array(HOSTILE_LIMIT);
   const hostileY = new Float64Array(HOSTILE_LIMIT);
@@ -917,8 +702,6 @@ export function createThreatHalo(root, busOrOpts) {
   const TAG_CLEAR_ALONG_H = 200;
   const TAG_CLEAR_ALONG_V = 64;
   function applyEdgeTag(slot, i, labelled) {
-    const tag = slot._sfTag;
-    if (!tag) return labelled;
     const e = haloState && haloState.entities && typeof haloState.entities.get === 'function'
       ? haloState.entities.get(hostileId[i]) : null;
     const p = haloPlayer;
@@ -944,15 +727,9 @@ export function createThreatHalo(root, busOrOpts) {
     // Three spare characters: a pack's count (' ×3') is written onto this tag after it is seated.
     const side = show ? edgeTagSide(edge, placement.x, placement.y, kind.length + dist.length + 4) : '';
     show = show && side !== '';
-    if (slot.lean) {
-      slot.tagShow = show;
-      if (!show) return labelled;
-      slot.tagSide = side;
-    } else {
-      setDisplay(tag, show, 'inline-flex');
-      if (!show) return labelled;
-      setAttr(slot, 'data-tag-side', side);
-    }
+    slot.tagShow = show;
+    if (!show) return labelled;
+    slot.tagSide = side;
     // Seat and count only. The pack's final word is written once, after every merge.
     tagEdge[labelled] = edge;
     tagAlong[labelled] = along;
@@ -965,23 +742,10 @@ export function createThreatHalo(root, busOrOpts) {
   function writeSeatedEdgeTags(n) {
     for (let k = 0; k < n; k++) {
       const slot = tagSlot[k];
-      if (!slot || !slot._sfTagKind) continue;
+      if (!slot) continue;
       const word = tagKindWord[k] || '';
-      const text = tagCount[k] > 1 ? `${word} ×${tagCount[k]}` : word;
-      const dist = tagDistText[k] || '';
-      if (slot.lean) {
-        slot.tagKind = text;
-        slot.tagDist = dist;
-        continue;
-      }
-      if (slot._sfTagKindText !== text) {
-        slot._sfTagKindText = text;
-        slot._sfTagKind.textContent = text;
-      }
-      if (slot._sfTagDistText !== dist) {
-        slot._sfTagDistText = dist;
-        slot._sfTagDist.textContent = dist;
-      }
+      slot.tagKind = tagCount[k] > 1 ? `${word} ×${tagCount[k]}` : word;
+      slot.tagDist = tagDistText[k] || '';
     }
   }
   const TAG_ARROW_HALF_PX = 13;
@@ -1541,68 +1305,17 @@ export function createThreatHalo(root, busOrOpts) {
     return true;
   }
 
-  function clearSlotTelegraph(slot) {
-    if (!slot) return;
-    setAttr(slot, 'data-telegraph-kind', null);
-    setAttr(slot, 'data-entity-id', null);
-    setAttr(slot, 'data-armed-mines', null);
-    setDisplay(slot._sfMineCount, false);
-    setAttr(slot, 'aria-hidden', 'true');
-    setAttr(slot, 'role', null);
-    setAttr(slot, 'data-placement-read', null);
-    slot._sfPlacementRead = null;
-    if (slot.className && slot.className.indexOf(SLOT_TELEGRAPH_CLASS) !== -1) {
-      slot.className = slot.className.replace(` ${SLOT_TELEGRAPH_CLASS}`, '').replace(SLOT_TELEGRAPH_CLASS, '');
-    }
-    setForceHue(slot, slot._sfArc, null, null);
-    setAttr(slot, 'aria-label', null);
-  }
-
-  // The cue paints itself from the authored force palette (PQ-161.02): channel attribute for the
-  // rules layer, inline colour + border so the palette hex drives the WHOLE instrument — the
-  // carriage's wash, hairline, ticks and bloom all read currentColor (hudStyles), so one inline
-  // write retints border and shading together.
-  function setForceHue(slot, arc, channel, hex) {
-    if (!slot) return;
-    const channelKey = channel || '';
-    if (slot._sfForceChannel !== channelKey) {
-      slot._sfForceChannel = channelKey;
-      if (channelKey) slot.setAttribute('data-force-channel', channelKey);
-      else slot.removeAttribute('data-force-channel');
-    }
-    if (!arc) return;
-    const colorKey = hex || '';
-    if (arc._sfForceColor !== colorKey) {
-      arc._sfForceColor = colorKey;
-      arc.style.borderColor = colorKey;
-      arc.style.color = colorKey;
-    }
-  }
-
   function hideAllSlots() {
-    if (lean) {
-      for (let i = 0; i < HOSTILE_LIMIT; i++) {
-        hideLeanHostile(hostileSlots[i]);
-        hostileSlots[i]._sfShownAt = 0;
-      }
-      for (let i = 0; i < MISSILE_LIMIT; i++) {
-        missileSlots[i].show = false;
-        missileSlots[i]._sfShownAt = 0;
-      }
-      leanRecords.visible = false;
-      writeLeanAccessibleName();
-      return;
-    }
     for (let i = 0; i < HOSTILE_LIMIT; i++) {
-      clearSlotTelegraph(hostileSlots[i]);
-      setDisplay(hostileSlots[i], false);
-      hostileSlots[i]._sfShownAt = 0;
+      hideHostileRecord(hostileRecords[i]);
+      hostileRecords[i]._sfShownAt = 0;
     }
     for (let i = 0; i < MISSILE_LIMIT; i++) {
-      setDisplay(missileSlots[i], false);
-      missileSlots[i]._sfShownAt = 0;
+      missileRecords[i].show = false;
+      missileRecords[i]._sfShownAt = 0;
     }
-    setDisplay(layer, false);
+    records.visible = false;
+    writeAccessibleName();
   }
 
   // Full lexicographic rank over the parallel candidate arrays. Every key after tier is coarse
@@ -1954,63 +1667,6 @@ export function createThreatHalo(root, busOrOpts) {
     sortMissileCandidates();
   }
 
-  // The effect word sits between the chevron and the screen's center along the edge — the band
-  // toward the corners carries HUD furniture; toward center is where the halo owns space.
-  function cmLabelTransform(edge, along) {
-    const axisMax = (edge === EDGE_LEFT || edge === EDGE_RIGHT) ? viewportH : viewportW;
-    const towardCenter = along * 2 >= axisMax;
-    if (edge === EDGE_TOP || edge === EDGE_BOTTOM) {
-      return towardCenter ? 'translate(calc(-100% - 15px), -50%)' : 'translate(15px, -50%)';
-    }
-    // A side-edge glyph's cross position is fixed 25 px in, so centre-aligning a wide word there
-    // would paint it past the screen edge. Anchor the word to the glyph's inner side instead: on
-    // the left edge it starts at the glyph, on the right edge it ends at the glyph. The vertical
-    // offset still picks the band toward frame centre.
-    if (edge === EDGE_LEFT) {
-      return towardCenter ? 'translate(0, calc(-100% - 15px))' : 'translate(0, 15px)';
-    }
-    return towardCenter ? 'translate(-100%, calc(-100% - 15px))' : 'translate(-100%, 15px)';
-  }
-
-  // The countermeasure read, applied to one visible missile slot: socket ring (full = the answer
-  // exists, sweeping back from empty while the recharge runs), dimmed chevron while the answer
-  // is unavailable, and the live-effect word with its seconds ceiling. All writes go through the
-  // cached setters so a settled read costs no DOM traffic.
-  function applyCountermeasureRead(slot, cmState, placement) {
-    setAttr(slot, 'data-cm', cmState ? cmState.mode : null);
-    setAttr(slot, 'data-cm-frac', cmState ? cmState.frac.toFixed(2) : null);
-    if (!cmState) {
-      setDisplay(slot._sfCmRing, false);
-      setDisplay(slot._sfCmLabel, false);
-      if (slot._sfChev) setOpacity(slot._sfChev, '1');
-      return;
-    }
-    setDisplay(slot._sfCmRing, true, 'block');
-    const circles = cmRingCircles(slot._sfCmRing);
-    const offset = Math.round(CM_RING_CIRCUMFERENCE * (1 - clamp(cmState.frac, 0, 1)) * 10);
-    const next = (offset / 10).toFixed(1);
-    for (const circle of [circles.fill, circles.bloom]) {
-      if (!circle) continue;
-      if (circle._sfDash !== offset) {
-        circle._sfDash = offset;
-        circle.setAttribute('stroke-dashoffset', next);
-      }
-    }
-    if (slot._sfChev) setOpacity(slot._sfChev, cmState.mode === 'cooling' ? '0.45' : '1');
-    const label = slot._sfCmLabel;
-    if (cmState.mode === 'effect' && cmState.label) {
-      setDisplay(label, true, 'block');
-      if (label.textContent !== cmState.label) label.textContent = cmState.label;
-      const side = cmLabelTransform(placement.edge, placement.along);
-      if (slot._sfCmSide !== side) {
-        slot._sfCmSide = side;
-        label.style.transform = side;
-      }
-    } else {
-      setDisplay(label, false);
-    }
-  }
-
   // Solver-failure grace: a reserved rect sweeping through an arc's only viable band made the
   // placement solver fail for a frame and the slot strobe off. A recently-shown slot holds its
   // last placement through a short window; only a sustained failure retires it.
@@ -2019,31 +1675,31 @@ export function createThreatHalo(root, busOrOpts) {
     return !!slot._sfShownAt && at - slot._sfShownAt < SLOT_GRACE_MS;
   }
 
-  // Lean: the mine-carrying hulls' accessible name, written only when the words change. The DOM
-  // path exposed each such slot as role=img with this label; here one hidden span carries them.
-  let leanSrText = null;
-  function writeLeanAccessibleName() {
+  // The mine-carrying hulls' accessible name, written only when the words change. One hidden
+  // span carries the names for mine-carrying hulls; every pixel is on the marker canvas.
+  let srNameText = null;
+  function writeAccessibleName() {
     let text = '';
     for (let i = 0; i < HOSTILE_LIMIT; i++) {
-      const rec = hostileSlots[i];
+      const rec = hostileRecords[i];
       if (rec.show && rec.mines > 0 && rec.ariaLabel) text += (text ? '; ' : '') + rec.ariaLabel;
     }
-    if (text === leanSrText) return;
-    leanSrText = text;
+    if (text === srNameText) return;
+    srNameText = text;
     if (text) {
-      leanSr.setAttribute('role', 'img');
-      leanSr.setAttribute('aria-label', text);
-      leanSr.setAttribute('aria-hidden', 'false');
+      srName.setAttribute('role', 'img');
+      srName.setAttribute('aria-label', text);
+      srName.setAttribute('aria-hidden', 'false');
     } else {
-      leanSr.removeAttribute('role');
-      leanSr.removeAttribute('aria-label');
-      leanSr.setAttribute('aria-hidden', 'true');
+      srName.removeAttribute('role');
+      srName.removeAttribute('aria-label');
+      srName.setAttribute('aria-hidden', 'true');
     }
     // The layer shows only to expose the name; every pixel is on the marker canvas.
-    setDisplay(layer, !!text, 'block');
+    layer.style.display = text ? 'block' : 'none';
   }
 
-  function hideLeanHostile(rec) {
+  function hideHostileRecord(rec) {
     rec.show = false;
     rec.id = null;
     rec.generation = null;
@@ -2059,15 +1715,15 @@ export function createThreatHalo(root, busOrOpts) {
     rec.huntAt = 0;
   }
 
-  function applySlotsLean(cmState) {
+  function applySlots(cmState) {
     let shown = 0;
     let labelled = 0;
     const publicationAt = performance.now();
     haloPublication += 1;
-    leanRecords.publication = haloPublication;
+    records.publication = haloPublication;
 
     for (let i = 0; i < HOSTILE_LIMIT; i++) {
-      const rec = hostileSlots[i];
+      const rec = hostileRecords[i];
       if (i >= hostileCount || !resolvePlacement(hostileX[i], hostileY[i], false)) {
         if (i < hostileCount && rec.show && rec.id != null && String(rec.id) === String(hostileId[i])
           && rec._sfPlacementRead?.generation === hostileLife[i] && slotInGrace(rec, publicationAt)) {
@@ -2076,7 +1732,7 @@ export function createThreatHalo(root, busOrOpts) {
           shown++;
           continue;
         }
-        hideLeanHostile(rec);
+        hideHostileRecord(rec);
         continue;
       }
       rec._sfShownAt = publicationAt;
@@ -2125,7 +1781,7 @@ export function createThreatHalo(root, busOrOpts) {
     writeSeatedEdgeTags(labelled);
 
     for (let i = 0; i < MISSILE_LIMIT; i++) {
-      const rec = missileSlots[i];
+      const rec = missileRecords[i];
       const wideWord = !!(cmState && cmState.mode === 'effect' && cmState.label);
       if (i >= missileCount || !resolvePlacement(missileX[i], missileY[i], true, wideWord)) {
         if (rec.show && slotInGrace(rec)) {
@@ -2148,135 +1804,14 @@ export function createThreatHalo(root, busOrOpts) {
       shown++;
     }
 
-    leanRecords.visible = shown > 0;
-    writeLeanAccessibleName();
-  }
-
-  function applySlots(cmState) {
-    if (lean) { applySlotsLean(cmState); return; }
-    let shown = 0;
-    let labelled = 0;
-    const publicationAt = performance.now();
-    haloPublication += 1;
-    setAttr(layer, 'data-placement-frame', haloPublication);
-
-    for (let i = 0; i < HOSTILE_LIMIT; i++) {
-      const slot = hostileSlots[i];
-      if (i >= hostileCount || !resolvePlacement(hostileX[i], hostileY[i], false)) {
-        // Grace belongs to a placement failure for this same eligible shooter. An actor
-        // entering the frame, dying or leaving the halo must retire its old arc now.
-        if (i < hostileCount && slot.getAttribute('data-entity-id') === String(hostileId[i])
-          && slot._sfPlacementRead?.generation === hostileLife[i] && slotInGrace(slot, publicationAt)) {
-          slot._sfPlacementRead.frame = haloPublication;
-          slot._sfPlacementRead.checkedAt = publicationAt;
-          setAttr(slot, 'data-placement-read', JSON.stringify(slot._sfPlacementRead));
-          shown++;
-          continue;
-        }
-        clearSlotTelegraph(slot);
-        setHuntPulse(slot, false);
-        setDisplay(slot, false);
-        continue;
-      }
-      slot._sfShownAt = publicationAt;
-      setDisplay(slot, true, 'block');
-      const huntKey = String(hostileId[i]);
-      const huntUntil = huntPulseUntil.get(huntKey);
-      const huntPulsing = huntUntil != null && publicationAt < huntUntil;
-      if (huntUntil != null && !huntPulsing) huntPulseUntil.delete(huntKey);
-      setHuntPulse(slot, huntPulsing);
-      setEdge(slot, placement.edge);
-      setHudTransform(slot, placement.x, placement.y);
-      if (slot._sfAttackerChev && slot._sfAttackerChev.style) {
-        const dx = hostileX[i] - viewportW * 0.5;
-        const dy = hostileY[i] - viewportH * 0.5;
-        const deg = Math.round(Math.atan2(dy, dx) * 180 / Math.PI + 90);
-        if (slot._sfThreatDeg !== deg) {
-          slot._sfThreatDeg = deg;
-          slot._sfAttackerChev.style.setProperty('--sf-threat-angle', `${deg}deg`);
-        }
-      }
-      setAttr(slot, 'data-role', hostileRole[i] || 'unknown');
-      setAttr(slot, 'data-silhouette-token', hostileToken[i] || 'token_silhouette_standard');
-      setAttr(slot, 'data-entity-id', hostileId[i] != null ? hostileId[i] : null);
-      // Bind observer custody to the pose that placed this chip, rather than a newer sim
-      // point read between overlay ticks. Grace is bounded by the existing placement window.
-      const placedAt = slot._sfShownAt;
-      slot._sfPlacementRead = { version: 1, id: hostileId[i],
-        generation: hostileLife[i], tick: haloTick, sim: haloSim, at: placedAt,
-        expiresAt: placedAt + SLOT_GRACE_MS, x: hostileX[i], y: hostileY[i],
-        frame: haloPublication, checkedAt: publicationAt,
-        onScreen: false, behind: hostileBehind[i] === 1 };
-      setAttr(slot, 'data-placement-read', JSON.stringify(slot._sfPlacementRead));
-      const cue = cueForIds(hostileId[i], null, hostileLife[i]);
-      setOpacity(slot, cue ? telegraphOpacity : hostileOpacity[i].toFixed(2));
-      if (cue) {
-        setAttr(slot, 'data-telegraph-kind', cue.kind);
-        if (slot.className.indexOf(SLOT_TELEGRAPH_CLASS) === -1) {
-          slot.className = `${slot.className} ${SLOT_TELEGRAPH_CLASS}`;
-        }
-        const channel = forceChannelForTelegraphKind(cue.kind);
-        setForceHue(slot, slot._sfArc, channel, channel ? getForcePaletteHex(channel) : null);
-      } else {
-        setAttr(slot, 'data-telegraph-kind', null);
-        if (slot.className.indexOf(SLOT_TELEGRAPH_CLASS) !== -1) {
-          slot.className = slot.className.replace(` ${SLOT_TELEGRAPH_CLASS}`, '').replace(SLOT_TELEGRAPH_CLASS, '');
-        }
-        setForceHue(slot, slot._sfArc, null, null);
-      }
-      setAttr(slot, 'data-faction', hostileFaction[i] || null);
-      // An unannounced hostile burning down on the player reads as the same amber edge pulse
-      // as an incoming torpedo; announced attack runs keep their telegraph hue instead.
-      setAttr(slot, 'data-closing', !cue && hostileBucket[i] >= 2 ? 'boost' : null);
-      const latch = tetherCutLatches.get(hostileId[i]);
-      const cutLabel = latch && latch._tetherCutLatch ? latch._tetherCutLabel : null;
-      // The lit fuse names what the mark means — a dart resolves no occupational role, so the
-      // generic label would only say "UNKNOWN — ATTACKING" and hide that this hull is the bomb.
-      const identityLabel = cue && cue.kind === 'detonator_fuse'
-        ? 'DETONATOR — FUSE LIT'
-        : hostileLabelFor(hostileRole[i], hostileBucket[i], !!cue, hostileMines[i]);
-      const mines = hostileMines[i];
-      const mineLabel = mines > 0 ? ` · ${mines} ${pluralWord(mines, 'MINE', 'MINES')}` : '';
-      setAttr(slot, 'aria-label', cutLabel ? cutLabel + mineLabel : identityLabel);
-      // Keep the numeral inside the arc's existing footprint and expose the whole named
-      // marker as one image; the decorative glyph and numeral need no duplicate reading.
-      setDisplay(slot._sfMineCount, mines > 0);
-      if (mines > 0 && slot._sfMineCount.textContent !== String(mines)) slot._sfMineCount.textContent = String(mines);
-      setAttr(slot, 'aria-hidden', mines > 0 ? 'false' : 'true');
-      setAttr(slot, 'role', mines > 0 ? 'img' : null);
-      setAttr(slot, 'data-armed-mines', mines > 0 ? mines : null);
-      labelled = applyEdgeTag(slot, i, labelled);
-      shown++;
-    }
-    writeSeatedEdgeTags(labelled);
-
-    for (let i = 0; i < MISSILE_LIMIT; i++) {
-      const slot = missileSlots[i];
-      const wideWord = !!(cmState && cmState.mode === 'effect' && cmState.label);
-      if (i >= missileCount || !resolvePlacement(missileX[i], missileY[i], true, wideWord)) {
-        if (slotInGrace(slot)) {
-          shown++;
-          continue;
-        }
-        setDisplay(slot, false);
-        continue;
-      }
-      slot._sfShownAt = performance.now();
-      setDisplay(slot, true, 'block');
-      setEdge(slot, placement.edge);
-      setHudTransform(slot, placement.x, placement.y);
-      applyCountermeasureRead(slot, cmState, placement);
-      setOpacity(slot, '0.92');
-      shown++;
-    }
-
-    setDisplay(layer, shown > 0, 'block');
+    records.visible = shown > 0;
+    writeAccessibleName();
   }
 
   return {
     noteTelegraph,
-    /** Lean records the marker canvas paints (null on the DOM path). */
-    leanRecords,
+    /** Plain records the marker canvas paints (markerCanvas.drawThreatHaloRecords). */
+    records,
     /** Test/introspection seam: a copy of reservation `index` as of the last update. */
     reservation(index) {
       const rect = reservedRects[index];

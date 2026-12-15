@@ -6,7 +6,8 @@
 // 1099w/659h, 959w/599h — hudStyles.js). The old reservation was a generic bottom-CENTRE rail
 // box from the pre-ORRERY HUD: it covered none of the Cluster, so a lower-left shooter pinned
 // its mark straight onto the dial and the BLAST key. These pins drive the real layout pass with
-// fake DOM/window plumbing and assert the published marker box never enters the furniture rect.
+// fake DOM/window plumbing and assert the published marker record's box never enters the furniture
+// rect.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,14 +42,12 @@ function mockDocument() {
   return { elements, document: { createElement: fakeElement } };
 }
 
-function visibleArcs(mock) {
-  return mock.elements.filter(
-    (el) => String(el.className).includes('sf-threat-halo__slot--arc') && el.style.display === 'block');
+function visibleArcs(halo) {
+  return halo.records.hostiles.filter((r) => r.show);
 }
 
-function visibleMissiles(mock) {
-  return mock.elements.filter(
-    (el) => String(el.className).includes('sf-threat-halo__slot--missile') && el.style.display === 'block');
+function visibleMissiles(halo) {
+  return halo.records.missiles.filter((r) => r.show);
 }
 
 /** The visor power-bar footprint the halo mirrors (1280×720, 1366×650, 1920×1080, 1024×640). */
@@ -84,22 +83,21 @@ function overlaps(a, b) {
     && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-function markerBox(slot, size = 26) {
-  // The glyph box is centred on the translate3d point: 26x26 for an attacker chevron, 22x22 for
-  // a missile chevron (its live countermeasure word is painted outside this box).
-  const m = /translate3d\((-?\d+(?:\.\d+)?)px,(-?\d+(?:\.\d+)?)px/.exec(slot.style.transform || '');
-  assert.ok(m, 'the slot carries its edge transform');
+function markerBox(rec, size = 26) {
+  // The glyph box is centred on the record's painted point: 26x26 for an attacker chevron, 22x22
+  // for a missile chevron (its live countermeasure word is painted outside this box).
+  assert.ok(Number.isFinite(rec.x) && Number.isFinite(rec.y), 'the record carries its edge point');
   const half = size / 2;
-  return { x: Number(m[1]) - half, y: Number(m[2]) - half, width: size, height: size };
+  return { x: rec.x - half, y: rec.y - half, width: size, height: size };
 }
 
-function boot(width, height, { missile = false, cmEffect = true, lean = false } = {}) {
+function boot(width, height, { missile = false, cmEffect = true } = {}) {
   const mock = mockDocument();
   const oldDoc = globalThis.document;
   const oldWin = globalThis.window;
   globalThis.document = mock.document;
   globalThis.window = { innerWidth: width, innerHeight: height };
-  const halo = createThreatHalo(mock.document.createElement('div'), lean ? { lean: true } : undefined);
+  const halo = createThreatHalo(mock.document.createElement('div'));
   const player = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
   const shooter = {
     id: 7, type: 'ship', team: 1, alive: true,
@@ -108,7 +106,7 @@ function boot(width, height, { missile = false, cmEffect = true, lean = false } 
   };
   let entityList = [player, shooter];
   if (missile) {
-    // A fitted ECM with a live effect: the missile slot carries 'JAMMING 4s', whose 64 px word
+    // A fitted ECM with a live effect: the missile record carries 'JAMMING 4s', whose 64 px word
     // never rotates, so the placement solver must keep the wide footprint clear of the edge.
     player.data = {
       fittings: ['mod_ecm_jammer_l'],
@@ -133,7 +131,7 @@ const LOWER_LEFT = (sx, sy) => (world, out) => {
 };
 
 test('a moving right-edge pack keeps its distance tag clear of a kill receipt and returns when it fades', () => {
-  const f = boot(1444, 814, { lean: true });
+  const f = boot(1444, 814);
   try {
     const wing = { ...f.shooter, id: 8 };
     f.state.entityList.push(wing);
@@ -141,7 +139,7 @@ test('a moving right-edge pack keeps its distance tag clear of a kill receipt an
     const project = LOWER_LEFT(1500, 181);
     const toast = { owner: 'receipt', left: 1142, top: 172, right: 1410, bottom: 218 };
     f.halo.update(f.player, f.state, project, [toast]);
-    const mark = f.halo.leanRecords.hostiles.find(r => r.show);
+    const mark = f.halo.records.hostiles.find(r => r.show);
     assert.ok(mark?.tagShow && mark.tagDist);
     assert.match(mark.tagKind, /×2/);
     assert.ok(mark.y + 13 < toast.top || mark.y - 13 > toast.bottom);
@@ -151,18 +149,18 @@ test('a moving right-edge pack keeps its distance tag clear of a kill receipt an
 });
 
 test('a top-edge pack slides clear of the whole utility row including Overhead', () => {
-  const f = boot(1540, 819, { lean: true });
+  const f = boot(1540, 819);
   try {
     const wing = { ...f.shooter, id: 8 };
     f.state.entityList.push(wing);
     f.state.entities.set(wing.id, wing);
     const row = { owner: 'utility', left: 924, top: 24, right: 1480, bottom: 54 };
     f.halo.update(f.player, f.state, LOWER_LEFT(1180, -70), [row]);
-    const mark = f.halo.leanRecords.hostiles.find(r => r.show);
+    const mark = f.halo.records.hostiles.find(r => r.show);
     assert.ok(mark?.tagShow && mark.tagDist);
     assert.match(mark.tagKind, /×2/);
     assert.equal(mark.tagSide, 'in', 'a sideways tag would cover the second pointer');
-    assert.ok(f.halo.leanRecords.hostiles.filter(r => r.show).every(r => r.y - 19 > row.bottom));
+    assert.ok(f.halo.records.hostiles.filter(r => r.show).every(r => r.y - 19 > row.bottom));
   } finally { f.restore(); }
 });
 
@@ -176,7 +174,7 @@ test('RC-08: a lower-left off-screen hostile parks beside the visor power bar, n
     const f = boot(w, h);
     try {
       f.halo.update(f.player, f.state, LOWER_LEFT(px, py));
-      const marks = visibleArcs(f.mock);
+      const marks = visibleArcs(f.halo);
       assert.equal(marks.length, 1, `${w}x${h}: the shooter keeps its chevron — nothing hid it`);
       const box = markerBox(marks[0]);
       const cluster = clusterRect(w, h);
@@ -184,7 +182,7 @@ test('RC-08: a lower-left off-screen hostile parks beside the visor power bar, n
         `${w}x${h}: chevron ${JSON.stringify(box)} must not overlap the visor bar ${JSON.stringify(cluster)}`);
       assert.ok(!overlaps(box, dockRect(w, h)),
         `${w}x${h}: chevron must not ride under the right dock either`);
-      const edge = marks[0].getAttribute('data-edge');
+      const edge = marks[0].edge;
       assert.ok(edge === 'bottom' || edge === 'left', `${w}x${h}: a lower-left bearing stays low or left`);
       const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
       if (edge === 'bottom') assert.ok(Math.abs(cy - (h - 25)) < 0.2, 'pinned to the bottom edge band');
@@ -200,11 +198,11 @@ test('RC-08: a straight-down left-side hostile clears the left column and the vi
   const f = boot(1280, 720);
   try {
     f.halo.update(f.player, f.state, LOWER_LEFT(-300, 600));
-    const marks = visibleArcs(f.mock);
+    const marks = visibleArcs(f.halo);
     assert.equal(marks.length, 1, 'the chevron publishes between the two reservations');
     const box = markerBox(marks[0]);
     assert.ok(!overlaps(box, clusterRect(1280, 720)), 'clear of the visor bar');
-    const edge = marks[0].getAttribute('data-edge');
+    const edge = marks[0].edge;
     assert.equal(edge, 'left');
     const cx = box.x + box.width / 2;
     assert.ok(Math.abs(cx - 25) < 0.2, 'still pinned to the left edge band');
@@ -226,19 +224,22 @@ test('RC-08: the along-edge reach keeps the rotating chevron diagonal and a miss
   assert.equal(edgeMarkerAlongReachPx(true, 11), 17, 'a missile without a live word reserves only its glyph');
 });
 
-/** The live word's painted box, conservatively: 12 px caps with letter spacing are under 90 px wide. */
-function cmLabelBox(slot, cx, cy) {
-  const t = slot._sfCmLabel.style.transform || '';
+/**
+ * The live word's painted box from the record, mirroring markerCanvas.drawHaloMissileRecord: a
+ * 90x20 box that never rotates (12 px caps with letter spacing are under 90 px wide), anchored to
+ * the glyph's inner side on a side edge and to the travel side on the top/bottom bands.
+ */
+function cmLabelBox(rec, cx, cy) {
   const W = 90;
   const H = 20;
-  const up = t.includes('calc(-100% - 15px)');
-  const lead = t.split(',')[0];
-  if (lead === 'translate(0') return { x: cx, y: up ? cy - 15 - H : cy + 15, width: W, height: H };
-  if (lead === 'translate(-100%') return { x: cx - W, y: up ? cy - 15 - H : cy + 15, width: W, height: H };
-  if (t.startsWith('translate(calc(-100% - 15px)')) {
-    return { x: cx - 15 - W, y: cy - H / 2, width: W, height: H };
+  if (rec.edge === 'top' || rec.edge === 'bottom') {
+    return rec.cmTowardCenter
+      ? { x: cx - 15 - W, y: cy - H / 2, width: W, height: H }
+      : { x: cx + 15, y: cy - H / 2, width: W, height: H };
   }
-  return { x: cx + 15, y: cy - H / 2, width: W, height: H };
+  const y = rec.cmTowardCenter ? cy - 15 - H : cy + 15;
+  const x = rec.edge === 'left' ? cx : cx - W;
+  return { x, y, width: W, height: H };
 }
 
 test('RC-08: a missile with a live countermeasure word hugs every corner with 6 px clear of every edge', () => {
@@ -261,16 +262,15 @@ test('RC-08: a missile with a live countermeasure word hugs every corner with 6 
     const f = boot(width, height, { missile: true });
     try {
       f.halo.update(f.player, f.state, LOWER_LEFT(sx, sy));
-      const slots = visibleMissiles(f.mock);
-      assert.equal(slots.length, 1, `${name}: the inbound seeker keeps its missile slot`);
-      const slot = slots[0];
-      assert.equal(slot.getAttribute('data-edge'), edge, `${name}: the marker sits on the ${edge} edge band`);
-      assert.equal(slot.getAttribute('data-cm'), 'effect', `${name}: the live countermeasure reads on the slot`);
-      assert.equal(slot._sfCmLabel.textContent, 'JAMMING 4s', `${name}: the live word is the effect name`);
-      assert.equal(slot._sfCmLabel.style.display, 'block', `${name}: the live word is shown`);
-      const box = markerBox(slot, 22);
+      const missiles = visibleMissiles(f.halo);
+      assert.equal(missiles.length, 1, `${name}: the inbound seeker keeps its missile record`);
+      const rec = missiles[0];
+      assert.equal(rec.edge, edge, `${name}: the marker sits on the ${edge} edge band`);
+      assert.equal(rec.cm, 'effect', `${name}: the live countermeasure reads on the record`);
+      assert.equal(rec.cmLabel, 'JAMMING 4s', `${name}: the live word is the effect name`);
+      const box = markerBox(rec, 22);
       clear(name, 'glyph', box);
-      clear(name, 'word', cmLabelBox(slot, box.x + box.width / 2, box.y + box.height / 2));
+      clear(name, 'word', cmLabelBox(rec, box.x + box.width / 2, box.y + box.height / 2));
     } finally {
       f.restore();
     }
@@ -306,24 +306,24 @@ test('RC-08: the live marker canvas anchors a side-edge word inside the glyph, n
   }
 });
 
-test('RC-08: the live lean records take the same tighter cooling reach as the DOM path', () => {
+test('RC-08: the live records take the same tighter cooling reach as the live word', () => {
   const width = 1920;
   const height = 1080;
-  const cooling = boot(width, height, { missile: true, cmEffect: false, lean: true });
-  const live = boot(width, height, { missile: true, lean: true });
+  const cooling = boot(width, height, { missile: true, cmEffect: false });
+  const live = boot(width, height, { missile: true });
   try {
     const sx = -40;
     const sy = height + 1000;
     cooling.halo.update(cooling.player, cooling.state, LOWER_LEFT(sx, sy));
     live.halo.update(live.player, live.state, LOWER_LEFT(sx, sy));
-    const cool = cooling.halo.leanRecords.missiles.find((r) => r.show);
-    const word = live.halo.leanRecords.missiles.find((r) => r.show);
-    assert.ok(cool && word, 'both lean missile records publish');
-    assert.equal(cool.cm, 'cooling', 'the lean record carries the recharge state');
+    const cool = cooling.halo.records.missiles.find((r) => r.show);
+    const word = live.halo.records.missiles.find((r) => r.show);
+    assert.ok(cool && word, 'both missile records publish');
+    assert.equal(cool.cm, 'cooling', 'the record carries the recharge state');
     assert.equal(cool.cmLabel, '', 'no word while only recharging');
     assert.equal(word.cm, 'effect', 'the live word record carries its effect');
     assert.equal(word.cmLabel, 'JAMMING 4s', 'the live word is in the record the canvas paints');
-    assert.ok(cool.x < word.x - 25, `the ordinary lean route parks the cooling marker closer (${cool.x} vs ${word.x})`);
+    assert.ok(cool.x < word.x - 25, `the cooling marker parks closer to the corner (${cool.x} vs ${word.x})`);
   } finally {
     cooling.restore();
     live.restore();
@@ -340,15 +340,13 @@ test('RC-08: a cooling missile with no word keeps only its glyph footprint and s
     const sy = height + 1000;
     cooling.halo.update(cooling.player, cooling.state, LOWER_LEFT(sx, sy));
     live.halo.update(live.player, live.state, LOWER_LEFT(sx, sy));
-    const coolSlot = visibleMissiles(cooling.mock)[0];
-    const liveSlot = visibleMissiles(live.mock)[0];
-    assert.ok(coolSlot && liveSlot, 'both seekers keep their bottom-edge slot');
-    assert.equal(coolSlot.getAttribute('data-cm'), 'cooling', 'the recharge reads on the slot');
-    assert.equal(coolSlot._sfCmLabel.style.display, 'none', 'no word while only recharging');
-    const coolBox = markerBox(coolSlot, 22);
-    const liveBox = markerBox(liveSlot, 22);
-    assert.ok(coolBox.x + coolBox.width / 2 < liveBox.x + liveBox.width / 2 - 25,
-      `a cooling missile must sit closer to the corner than the wide word marker (${coolBox.x} vs ${liveBox.x})`);
+    const cool = cooling.halo.records.missiles.find((r) => r.show);
+    const liveRec = live.halo.records.missiles.find((r) => r.show);
+    assert.ok(cool && liveRec, 'both seekers keep their bottom-edge record');
+    assert.equal(cool.cm, 'cooling', 'the recharge reads on the record');
+    assert.equal(cool.cmLabel, '', 'no word while only recharging');
+    assert.ok(cool.x < liveRec.x - 25,
+      `a cooling missile must sit closer to the corner than the wide word marker (${cool.x} vs ${liveRec.x})`);
   } finally {
     cooling.restore();
     live.restore();

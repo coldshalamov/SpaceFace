@@ -73,14 +73,12 @@ function hostile(id, pos, vel, extra = {}) {
   };
 }
 
-function arcSlots(mock) {
-  return mock.elements.filter((el) => String(el.className).includes('sf-threat-halo__slot--arc'));
+function shownHostiles(halo) {
+  return halo.records.hostiles.filter((rec) => rec.show);
 }
 
-function visibleIds(mock) {
-  return arcSlots(mock)
-    .filter((el) => el.style.display === 'block')
-    .map((el) => el.attributes['data-entity-id']);
+function visibleIds(halo) {
+  return shownHostiles(halo).map((rec) => rec.id);
 }
 
 // Same-tier hostiles at the right edge, near-equidistant, both drifting (bucket 0).
@@ -98,7 +96,7 @@ test('near-equal contacts keep their arcs stable while jitter stays inside one b
     const state = { tick: 100, simTime: 100 / 60, playerId: p.id, entityList: [p, a, b] };
     const project = projectorFor();
     halo.update(p, state, project);
-    assert.deepEqual(visibleIds(mock), ['alpha', 'beta'], 'nearer band-mate leads at rest');
+    assert.deepEqual(visibleIds(halo), ['alpha', 'beta'], 'nearer band-mate leads at rest');
 
     // Jitter both distances by ±30 WU for 30 ticks — beta even becomes nearer — without
     // crossing a band. The slot assignment (and therefore edge placement order) must not flip.
@@ -109,14 +107,14 @@ test('near-equal contacts keep their arcs stable while jitter stays inside one b
       state.tick = 101 + t;
       state.simTime = state.tick / 60;
       halo.update(p, state, project);
-      assert.deepEqual(visibleIds(mock), ['alpha', 'beta'],
+      assert.deepEqual(visibleIds(halo), ['alpha', 'beta'],
         `tick ${t}: raw-distance jitter must not reshuffle equal candidates`);
     }
 
     // A genuine band crossing (beta closes under 650) DOES reorder — urgency still wins.
     b.pos.x = 600;
     halo.update(p, state, project);
-    assert.deepEqual(visibleIds(mock), ['beta', 'alpha'], 'a real crossing reorders');
+    assert.deepEqual(visibleIds(halo), ['beta', 'alpha'], 'a real crossing reorders');
   } finally {
     globalThis.document = oldDoc;
   }
@@ -134,7 +132,7 @@ test('a fighter flying at the player holds a slot over an opening drifter when t
     const drifters = [1, 2, 3, 4].map((n) => hostile('drift' + n, { x: 200 + n * 100, z: 0 }, { x: -10, z: 0 }));
     const state = { tick: 10, simTime: 10 / 60, playerId: p.id, entityList: [p, closing, ...drifters] };
     halo.update(p, state, projectorFor(0.2));
-    const ids = visibleIds(mock);
+    const ids = visibleIds(halo);
     assert.equal(ids.length, 4, 'small cap: at most four hostile arcs');
     assert.ok(ids.includes('closing'), 'the attacker flying at the player survives eviction');
 
@@ -161,12 +159,12 @@ test('a telegraphed attacker is favored inside its tier, then the cue expires qu
       durationTicks: TELEGRAPH_CUE_TICKS, tick: 10,
     });
     halo.update(p, state, projectorFor(0.2));
-    assert.deepEqual(visibleIds(mock), ['announced', 'calm'],
+    assert.deepEqual(visibleIds(halo), ['announced', 'calm'],
       'the announced attack run outranks its tier-equal neighbor');
 
     const expired = { tick: 10 + TELEGRAPH_CUE_TICKS + 1, simTime: (10 + TELEGRAPH_CUE_TICKS + 1) / 60, playerId: p.id, entityList: [p, calm, announced] };
     halo.update(p, expired, projectorFor(0.2));
-    assert.deepEqual(visibleIds(mock), ['calm', 'announced'],
+    assert.deepEqual(visibleIds(halo), ['calm', 'announced'],
       'an expired cue drops back to band order without residue');
   } finally {
     globalThis.document = oldDoc;
@@ -185,7 +183,7 @@ test('harmless contacts never surface and mass still anchors the top slot', () =
     const hostileHulk = hostile('hulk', { x: 500, z: 0 }, { x: 0, z: 0 }, { role: 'capital' });
     const state = { tick: 10, simTime: 10 / 60, playerId: p.id, entityList: [p, friend, hostileScout, hostileHulk] };
     halo.update(p, state, projectorFor(0.2));
-    const ids = visibleIds(mock);
+    const ids = visibleIds(halo);
     assert.ok(!ids.includes('buddy'), 'friendly contact is never a threat arc');
     assert.deepEqual(ids, ['hulk', 'scout']);
   } finally {
@@ -212,11 +210,9 @@ test('no arc lands on the projected objective marker', () => {
     const overridesObjective = (px, py, rect) => (
       px > rect.x - 27 && px < rect.x + rect.w + 27 && py > rect.y - 9 && py < rect.y + rect.h + 9
     );
-    for (const el of arcSlots(mock)) {
-      if (el.style.display !== 'block') continue;
-      const m = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px/.exec(el.style.transform || '');
-      assert.ok(m, 'visible arc carries a transform');
-      assert.ok(!overridesObjective(Number(m[1]), Number(m[2]), box), 'arc pushed off the objective marker');
+    for (const rec of shownHostiles(halo)) {
+      assert.ok(Number.isFinite(rec.x) && Number.isFinite(rec.y), 'visible arc carries its placement');
+      assert.ok(!overridesObjective(rec.x, rec.y, box), 'arc pushed off the objective marker');
     }
   } finally {
     globalThis.document = oldDoc;

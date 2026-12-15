@@ -138,26 +138,39 @@ test('delayed mine arming reaches the halo through cloned worker replies without
     return out;
     }); } finally { globalThis.document = oldDocument; }
   };
-  const slot = () => mock.elements.find((el) =>
-    el.attributes['data-entity-id'] === String(layer.id) && el.style.display === 'block');
+  const record = () => halo.records.hostiles.find((rec) =>
+    rec.show && String(rec.id) === String(layer.id));
+  // The halo paints from plain records now; the hidden span is the only DOM left, and it carries
+  // the accessible name for mine-carrying hulls.
+  const sr = mock.elements.find((el) => String(el.className).includes('sf-threat-halo__sr'));
+  assert.ok(sr, 'the halo mounts its hidden accessible-name span');
   update();
-  assert.ok(slot(), 'the transported mine-layer has a visible halo');
-  assert.doesNotMatch(slot().attributes['aria-label'], /\d+ MINES?/);
+  assert.ok(record(), 'the transported mine-layer has a visible halo');
+  assert.equal(record().mines, 0, 'an unarmed screen is not a counted threat');
+  assert.doesNotMatch(record().ariaLabel, /\d+ MINES?/);
+  assert.equal(sr.attributes['aria-label'], undefined, 'no mine is spoken while the screen is unarmed');
+  assert.equal(sr.attributes['aria-hidden'], 'true');
   for (let i = 0; i < Math.ceil(MINE_ARM_DELAY_S * 60) + 1; i++) await tick();
   assert.equal(native.data.armed, true, 'the registered mine system arms the native mine');
   assert.equal(lane.journal.getRebuildGeneration(), generation, 'arming uses vitals without a journal rebuild');
   update();
-  assert.match(slot().attributes['aria-label'], /1 MINE/,
-    'the transported delayed-arm screen must reach the halo label');
-  const numeral = slot().children.find((el) => el.textContent === '1' && el.style.display !== 'none');
-  assert.ok(numeral, 'the armed screen draws its exposed numeral');
+  assert.equal(record().mines, 1, 'the transported delayed-arm screen must reach the halo count');
+  assert.match(record().ariaLabel, /1 MINE\b/,
+    'the armed screen carries its exposed count on the record');
+  assert.equal(sr.attributes['aria-label'], record().ariaLabel,
+    'the hidden span carries the record label');
+  assert.match(sr.attributes['aria-label'], /1 MINE\b/, 'the armed name speaks the mine count');
+  assert.equal(sr.attributes.role, 'img', 'the armed name is exposed as one image label');
+  assert.equal(sr.attributes['aria-hidden'], 'false');
   const steady = await tick();
   assert.ok(!steady.entityVitals.some(([id]) => id === native.id), 'unchanged armed mines send no new vitals row');
   native.hull = 0;
   await tick();
   update();
-  assert.equal(numeral.style.display, 'none', 'destroying the mine removes the numeral through the lane');
-  assert.doesNotMatch(slot().attributes['aria-label'], /\d+ MINES?/);
+  assert.equal(record().mines, 0, 'destroying the mine removes the count through the lane');
+  assert.doesNotMatch(record().ariaLabel, /\d+ MINES?/);
+  assert.equal(sr.attributes['aria-label'], undefined, 'the hidden span drops the name when the screen is gone');
+  assert.equal(sr.attributes['aria-hidden'], 'true');
 });
 
 test('post-spawn boost-thrown decoy reaches retained VFX, follows cloned bait positions, and expires', async (t) => {

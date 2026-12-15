@@ -1,9 +1,10 @@
 // The flight HUD paints its marker words and its minimap ground from caches (perf:hud-paint-diet).
 //
-// The live route: threatHalo.js (lean, as hud.js creates it) writes its edge-tag records, the HUD's
-// one marker canvas (createMarkerCanvas + paintFlightMarkers) paints them every frame, and the
-// flight minimap (createChartMinimap().paint) draws the chart ground from its ChartWorldModel.
-// These pins drive those producers with recording canvases and count the text and tile work.
+// The live route: threatHalo.js writes its off-screen threat records (hostiles, edge tags,
+// missiles), the HUD's one marker canvas (createMarkerCanvas + paintFlightMarkers) paints them every
+// frame, and the flight minimap (createChartMinimap().paint) draws the chart ground from its
+// ChartWorldModel. These pins drive those producers with recording canvases and count the text and
+// tile work.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,9 +121,9 @@ test('threat-halo edge tags rasterise each word once and blit it every frame aft
   const { document, canvases } = recordingDocument();
   const restore = installGlobals(document, width, height);
   try {
-    // The HUD's own construction: a lean halo and the shared marker canvas.
+    // The HUD's own construction: the halo and the shared marker canvas.
     const hudRoot = document.createElement('div');
-    const halo = createThreatHalo(hudRoot, { lean: true });
+    const halo = createThreatHalo(hudRoot);
     const layer = createMarkerCanvas(hudRoot);
     const screen = layer.el;
     const player = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
@@ -141,11 +142,11 @@ test('threat-halo edge tags rasterise each word once and blit it every frame aft
     const project = (w, out) => { out.x = sx; out.y = height + 900; out.onScreen = false; out.behind = false; return out; };
     const frame = () => {
       halo.update(player, state, project);
-      return paintFlightMarkers(layer, { threatHalo: halo.leanRecords, reducedMotion: true });
+      return paintFlightMarkers(layer, { threatHalo: halo.records, reducedMotion: true });
     };
 
     assert.equal(frame(), true, 'the marker canvas paints');
-    const rec = halo.leanRecords.hostiles.find((r) => r.show);
+    const rec = halo.records.hostiles.find((r) => r.show);
     assert.ok(rec && rec.tagShow, 'the live halo publishes a tagged edge record');
     assert.ok(rec.tagKind && rec.tagDist, `the tag carries a kind and a distance (${rec.tagKind} ${rec.tagDist})`);
     const firstDist = rec.tagDist;
@@ -168,7 +169,7 @@ test('threat-halo edge tags rasterise each word once and blit it every frame aft
     sx = 1100;
     frame();
     for (const c of canvases) assert.deepEqual(textWork(c), [], 'a moving tag costs no text work');
-    const moved = halo.leanRecords.hostiles.find((r) => r.show);
+    const moved = halo.records.hostiles.find((r) => r.show);
     const shift = moved.x - markerBefore;
     assert.ok(Math.abs(shift) > 20, `the edge marker moved (${markerBefore} -> ${moved.x})`);
     const after = blits(screen).map((call) => call[2]);
@@ -180,7 +181,7 @@ test('threat-halo edge tags rasterise each word once and blit it every frame aft
     clearLogs(canvases);
     raider.pos.z = 1500;
     frame();
-    const closer = halo.leanRecords.hostiles.find((r) => r.show);
+    const closer = halo.records.hostiles.find((r) => r.show);
     assert.ok(closer && closer.tagShow && closer.tagDist && closer.tagDist !== firstDist,
       `the closing raider reads a new distance (${firstDist} -> ${closer && closer.tagDist})`);
     const rasterised = canvases.flatMap((c) => textWork(c).filter((call) => call[0] === 'fillText').map((call) => call[1]));

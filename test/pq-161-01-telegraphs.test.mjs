@@ -11,6 +11,7 @@ import { physics } from '../src/core/physics.js';
 import { createSimulation } from '../src/core/sim.js';
 import {
   forceChannelForTelegraphKind,
+  getForcePaletteHex,
   TELEGRAPH_FORCE_CHANNELS,
 } from '../src/data/palettes.js';
 import { mines, MINE_TELEGRAPH_CUE, MINE_BLAST_DAMAGE } from '../src/systems/mines.js';
@@ -34,7 +35,6 @@ const SEED = 16101;
 const TICK_MS = 1000 / 60;
 
 function mockDocument() {
-  const elements = [];
   const fakeElement = (tag) => {
     const el = {
       tagName: String(tag || 'div').toUpperCase(),
@@ -58,10 +58,9 @@ function mockDocument() {
         child.parentNode = null;
       },
     };
-    elements.push(el);
     return el;
   };
-  return { elements, document: { createElement: fakeElement } };
+  return { document: { createElement: fakeElement } };
 }
 
 function offscreenWorldToScreen(world, out) {
@@ -609,15 +608,14 @@ test('PQ-161.01: threatHalo paints one leftover cue then expires', () => {
         targetId: player.id,
       });
       halo.update(player, state, offscreenWorldToScreen);
-      const slotted = mock.elements.filter((el) => (
-        el.style.display === 'block' && el.attributes['data-telegraph-kind'] === kind
-      ));
-      assert.ok(slotted.length >= 1, `hostile slot must carry leftover ${kind}`);
-      assert.ok(slotted.some((el) => String(el.className).includes('sf-threat-halo__slot--telegraph')),
-        `${kind} slot keeps the telegraph class`);
-      assert.equal(slotted[0].attributes['data-force-channel'], forceChannelForTelegraphKind(kind));
-      assert.equal(slotted[0].attributes['data-faction'], 'faction_reach',
-        'faction identity and force kind stay two channels on the same slot');
+      const slotted = halo.records.hostiles.filter((row) => row.show && row.telegraphKind === kind);
+      assert.ok(slotted.length >= 1, `hostile record must carry leftover ${kind}`);
+      const rec = slotted[0];
+      assert.equal(rec.telegraph, true, `${kind} record keeps the telegraph flag`);
+      assert.equal(rec.color, getForcePaletteHex(forceChannelForTelegraphKind(kind)),
+        `${kind} record paints its force channel colour`);
+      assert.equal(rec.faction, 'faction_reach',
+        'faction identity and force kind stay two channels on the same record');
 
       const expired = {
         tick: 10 + TELEGRAPH_CUE_TICKS + 1,
@@ -626,15 +624,13 @@ test('PQ-161.01: threatHalo paints one leftover cue then expires', () => {
         entityList: [player, hostile],
       };
       halo.update(player, expired, offscreenWorldToScreen);
-      const still = mock.elements.filter((el) => (
-        el.style.display === 'block' && el.attributes['data-telegraph-kind'] === kind
-      ));
+      const still = halo.records.hostiles.filter((row) => row.show && row.telegraphKind === kind);
       assert.equal(still.length, 0, `${kind} cue expires after one leftover window`);
     }
 
     // Retargeted: continuous hazards (wake_mines / attach_spool) stay lit from placement to
     // trigger instead of pulsing once. A 2 s mine arm (120 ticks) must still paint after the
-    // leftover 30-tick pulse window, then expire when that duration ends.
+    // leftover 36-tick pulse window, then expire when that duration ends.
     for (const kind of continuousKinds) {
       assert.equal(CONTINUOUS_TELEGRAPH_KINDS.has(kind), true, `${kind} is a continuous hazard`);
       const durationTicks = 120;
@@ -653,12 +649,12 @@ test('PQ-161.01: threatHalo paints one leftover cue then expires', () => {
         targetId: player.id,
       });
       halo.update(player, state, offscreenWorldToScreen);
-      const slotted = mock.elements.filter((el) => (
-        el.style.display === 'block' && el.attributes['data-telegraph-kind'] === kind
-      ));
-      assert.ok(slotted.length >= 1, `hostile slot must carry leftover ${kind}`);
-      assert.equal(slotted[0].attributes['data-force-channel'], forceChannelForTelegraphKind(kind));
-      assert.equal(slotted[0].attributes['data-faction'], 'faction_reach');
+      const slotted = halo.records.hostiles.filter((row) => row.show && row.telegraphKind === kind);
+      assert.ok(slotted.length >= 1, `hostile record must carry leftover ${kind}`);
+      assert.equal(slotted[0].telegraph, true, `${kind} record keeps the telegraph flag`);
+      assert.equal(slotted[0].color, getForcePaletteHex(forceChannelForTelegraphKind(kind)),
+        `${kind} record paints its force channel colour`);
+      assert.equal(slotted[0].faction, 'faction_reach');
 
       const stillArmed = {
         tick: 10 + TELEGRAPH_CUE_TICKS + 1,
@@ -667,10 +663,8 @@ test('PQ-161.01: threatHalo paints one leftover cue then expires', () => {
         entityList: [player, hostile],
       };
       halo.update(player, stillArmed, offscreenWorldToScreen);
-      const still = mock.elements.filter((el) => (
-        el.style.display === 'block' && el.attributes['data-telegraph-kind'] === kind
-      ));
-      assert.ok(still.length >= 1, `${kind} stays lit past the leftover 30-tick pulse`);
+      const still = halo.records.hostiles.filter((row) => row.show && row.telegraphKind === kind);
+      assert.ok(still.length >= 1, `${kind} stays lit past the leftover 36-tick pulse`);
 
       const expired = {
         tick: 10 + durationTicks + 1,
@@ -679,9 +673,7 @@ test('PQ-161.01: threatHalo paints one leftover cue then expires', () => {
         entityList: [player, hostile],
       };
       halo.update(player, expired, offscreenWorldToScreen);
-      const gone = mock.elements.filter((el) => (
-        el.style.display === 'block' && el.attributes['data-telegraph-kind'] === kind
-      ));
+      const gone = halo.records.hostiles.filter((row) => row.show && row.telegraphKind === kind);
       assert.equal(gone.length, 0, `${kind} cue expires when the continuous duration ends`);
     }
 
@@ -691,7 +683,7 @@ test('PQ-161.01: threatHalo paints one leftover cue then expires', () => {
   }
 });
 
-test('PQ-161.01: leftover mine harvest marks the owner slot without a same-breath death', () => {
+test('PQ-161.01: leftover mine harvest marks the owner record without a same-breath death', () => {
   const mock = mockDocument();
   const oldDoc = globalThis.document;
   globalThis.document = mock.document;
@@ -709,9 +701,11 @@ test('PQ-161.01: leftover mine harvest marks the owner slot without a same-breat
       playerId: player.id,
       entityList: [player, owner, t.mine],
     };
+    const mineRecords = () => halo.records.hostiles
+      .filter((row) => row.show && row.telegraphKind === 'wake_mines');
     halo.update(player, state, offscreenWorldToScreen);
-    const mineSlots = mock.elements.filter((el) => el.attributes['data-telegraph-kind'] === 'wake_mines');
-    assert.ok(mineSlots.length >= 1, 'leftover unarmed mine harvest paints wake_mines on the hostile slot');
+    assert.ok(mineRecords().length >= 1, 'leftover unarmed mine harvest paints wake_mines on the hostile record');
+    assert.equal(mineRecords()[0].telegraph, true, 'the harvested cue is a live telegraph record');
     assert.equal(t.deaths.length, 0, 'harvest is not a death inject');
 
     const later = {
@@ -721,27 +715,27 @@ test('PQ-161.01: leftover mine harvest marks the owner slot without a same-breat
       entityList: [player, owner, t.mine],
     };
     halo.update(player, later, offscreenWorldToScreen);
-    const stillMine = mock.elements.filter((el) => (
-      el.style.display === 'block' && el.attributes['data-telegraph-kind'] === 'wake_mines'
-    ));
-    assert.ok(stillMine.length >= 1, 'harvested mine stays lit past the leftover 30-tick pulse');
+    assert.ok(mineRecords().length >= 1, 'harvested mine stays lit past the leftover 36-tick pulse');
     halo.destroy();
   } finally {
     globalThis.document = oldDoc;
   }
 });
 
-test('PQ-161.01: live HUD binds leftover ai:telegraph and paints the leftover class', () => {
+test('PQ-161.01: live HUD binds leftover ai:telegraph into the marker canvas', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const hudSrc = readFileSync(join(here, '../src/ui/hud.js'), 'utf8');
-  const hudStyles = readFileSync(join(here, '../src/ui/views/hudStyles.js'), 'utf8');
-  const orbital = readFileSync(join(here, '../styles/orbital.css'), 'utf8');
+  const markerSrc = readFileSync(join(here, '../src/ui/markerCanvas.js'), 'utf8');
   assert.match(hudSrc, /createThreatHalo\(root,\s*ctx\.bus\)/,
     'default HUD must pass the leftover bus so doctrine ai:telegraph paints');
-  assert.match(hudStyles, /sf-threat-halo__slot--telegraph/,
-    'injected HUD CSS must style the leftover telegraph class');
-  assert.match(orbital, /#hud \.sf-threat-halo__slot--telegraph/,
-    'Orbital overlay must keep the leftover telegraph cue visible');
+  assert.match(hudSrc, /threatHalo:\s*threatHalo\.records/,
+    'the HUD hands the live halo records to the marker source');
+  assert.match(hudSrc, /paintFlightMarkers\(markerCanvas,\s*flightMarkerSource\)/,
+    'the marker source with the halo records reaches the marker canvas each draw');
+  assert.match(markerSrc, /export function drawThreatHaloRecords\(/,
+    'the marker canvas owns the halo record painter');
+  assert.match(markerSrc, /if \(source\.threatHalo\) drawThreatHaloRecords\(ctx, layer, source\.threatHalo, now, reduced\)/,
+    'the marker draw pass paints the bound halo records');
 });
 
 // The done-when clause: death-cause telemetry shows >=90% of deaths preceded by a telegraph. This

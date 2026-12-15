@@ -68,12 +68,8 @@ function mockDocument() {
   return { elements, document: { createElement: fakeElement } };
 }
 
-function arcSlots(mock) {
-  return mock.elements.filter((el) => String(el.className).includes('sf-threat-halo__slot--arc'));
-}
-
-function visibleArcs(mock) {
-  return arcSlots(mock).filter((el) => el.style.display === 'block');
+function visibleArcs(halo) {
+  return halo.records.hostiles.filter((rec) => rec.show);
 }
 
 test('G4 places one marker on the shooter quadrant and none for an in-frame or dead attacker', () => {
@@ -103,10 +99,11 @@ test('G4 places one marker on the shooter quadrant and none for an in-frame or d
     const realPerf = globalThis.performance;
     const t0 = realPerf.now();
     halo.update(player, state, offRight);
-    const marks = visibleArcs(mock);
+    const marks = visibleArcs(halo);
     assert.equal(marks.length, 1, 'one marker for the shooter, not one per bolt');
-    assert.equal(marks[0].attributes['data-entity-id'], 'raider');
-    assert.equal(marks[0].attributes['data-edge'], 'right');
+    assert.equal(marks[0].id, 'raider');
+    assert.equal(marks[0].edge, 'right');
+    assert.equal(halo.records.visible, true, 'records.visible mirrors the live edge mark');
     assert.equal(hostileCanShoot(shooter), true);
 
     const inFrame = (world, out) => {
@@ -116,18 +113,18 @@ test('G4 places one marker on the shooter quadrant and none for an in-frame or d
       return out;
     };
     halo.update(player, state, inFrame);
-    assert.equal(visibleArcs(mock).length, 0,
+    assert.equal(visibleArcs(halo).length, 0,
       'an in-frame attacker retires immediately, including inside placement grace');
     globalThis.performance = { now: () => t0 + 400 };
     try {
       halo.update(player, state, inFrame);
-      assert.equal(visibleArcs(mock).length, 0, 'a sustained in-frame attacker retires its edge mark');
+      assert.equal(visibleArcs(halo).length, 0, 'a sustained in-frame attacker retires its edge mark');
 
       halo.update(player, state, offRight);
-      assert.equal(visibleArcs(mock).length, 1);
+      assert.equal(visibleArcs(halo).length, 1);
       shooter.alive = false;
       halo.update(player, state, offRight);
-      assert.equal(visibleArcs(mock).length, 0, 'the mark dies with the hostile');
+      assert.equal(visibleArcs(halo).length, 0, 'the mark dies with the hostile');
     } finally {
       globalThis.performance = realPerf;
     }
@@ -152,22 +149,23 @@ test('G4 places and publishes the submitted local hull pose in its global frame'
       out.behind = false; return out;
     };
     halo.update(player, state, project);
-    const slot = visibleArcs(mock)[0];
-    assert.ok(slot, 'submitted hull at1600 remains offscreen despite the newer sim pose at900');
-    const placement = JSON.parse(slot.getAttribute('data-placement-read'));
+    const rec = visibleArcs(halo)[0];
+    assert.ok(rec, 'submitted hull at1600 remains offscreen despite the newer sim pose at900');
+    const placement = rec._sfPlacementRead;
     assert.equal(placement.id, shooter.id); assert.equal(placement.generation, 17);
     assert.equal(placement.x, 1600); assert.equal(placement.y, 360);
     assert.equal(placement.onScreen, false); assert.equal(placement.tick, state.tick);
     assert.ok(Number.isFinite(placement.at)); assert.ok(placement.expiresAt > placement.at);
     assert.equal(placement.checkedAt, placement.at);
-    assert.equal(placement.frame, Number(slot.parentNode.getAttribute('data-placement-frame')));
+    assert.equal(placement.frame, halo.records.publication);
     root.position.x = 100;
     halo.update(player, state, project);
-    assert.equal(visibleArcs(mock).length, 0, 'the submitted hull entering frame retires the marker');
-    assert.equal(slot.getAttribute('data-placement-read'), undefined, 'retired slot drops its placement');
+    assert.equal(visibleArcs(halo).length, 0, 'the submitted hull entering frame retires the marker');
+    assert.equal(rec.show, false, 'retired record is hidden');
+    assert.equal(rec._sfPlacementRead, null, 'retired record drops its placement');
     root.visible = false; shooter.pos.x = 1600;
     halo.update(player, state, project);
-    assert.equal(JSON.parse(visibleArcs(mock)[0].getAttribute('data-placement-read')).x, 1600,
+    assert.equal(visibleArcs(halo)[0]._sfPlacementRead.x, 1600,
       'an unavailable/pooled root uses the canonical global simulation anchor');
     halo.destroy();
   } finally { globalThis.document = oldDoc; }
@@ -195,9 +193,9 @@ test('G4 indexed candidates publish only the canonical live occupant generation'
     };
 
     halo.update(player, state, offRight);
-    let slot = visibleArcs(mock)[0];
-    assert.ok(slot, 'a canonical indexed shooter publishes an edge marker');
-    assert.equal(JSON.parse(slot.getAttribute('data-placement-read')).generation, 101);
+    let rec = visibleArcs(halo)[0];
+    assert.ok(rec, 'a canonical indexed shooter publishes an edge marker');
+    assert.equal(rec._sfPlacementRead.generation, 101);
 
     // Replacing an occupant without changing the list length leaves the derived index pointing
     // at the old object. The bucket is only an ID hint: resolve and publish the current life,
@@ -207,17 +205,17 @@ test('G4 indexed candidates publish only the canonical live occupant generation'
     state.entityList[1] = replacement;
     state.tick += 1; state.simTime += 1 / 60;
     halo.update(player, state, offRight);
-    slot = visibleArcs(mock)[0];
-    assert.ok(slot, 'a stale index resolves a current live replacement');
-    assert.equal(JSON.parse(slot.getAttribute('data-placement-read')).generation, 202);
+    rec = visibleArcs(halo)[0];
+    assert.ok(rec, 'a stale index resolves a current live replacement');
+    assert.equal(rec._sfPlacementRead.generation, 202);
 
     // Once the index carries the current object, its transported generation remains exact too.
     state.entityIndex.ships[0] = replacement;
     state.tick += 1; state.simTime += 1 / 60;
     halo.update(player, state, offRight);
-    slot = visibleArcs(mock)[0];
-    assert.ok(slot);
-    assert.equal(JSON.parse(slot.getAttribute('data-placement-read')).generation, 202);
+    rec = visibleArcs(halo)[0];
+    assert.ok(rec);
+    assert.equal(rec._sfPlacementRead.generation, 202);
 
     // A missing generation, dead/non-ship occupant, or friendly replacement is never allowed
     // to turn into a marker merely because the derived bucket still contains the old object.
@@ -225,7 +223,7 @@ test('G4 indexed candidates publish only the canonical live occupant generation'
     delete replacement.occupantGeneration;
     state.tick += 1; state.simTime += 1 / 60;
     halo.update(player, state, offRight);
-    assert.equal(visibleArcs(mock).length, 0, 'a missing canonical generation fails closed');
+    assert.equal(visibleArcs(halo).length, 0, 'a missing canonical generation fails closed');
 
     const dead = makeShooter(303);
     dead.alive = false;
@@ -233,21 +231,21 @@ test('G4 indexed candidates publish only the canonical live occupant generation'
     state.entityIndex.ships[0] = replacement;
     state.tick += 1; state.simTime += 1 / 60;
     halo.update(player, state, offRight);
-    assert.equal(visibleArcs(mock).length, 0, 'a dead canonical occupant fails closed');
+    assert.equal(visibleArcs(halo).length, 0, 'a dead canonical occupant fails closed');
 
     const wreck = makeShooter(404);
     wreck.type = 'wreck';
     state.entities.set(wreck.id, wreck);
     state.tick += 1; state.simTime += 1 / 60;
     halo.update(player, state, offRight);
-    assert.equal(visibleArcs(mock).length, 0, 'a type-flipped canonical occupant fails closed');
+    assert.equal(visibleArcs(halo).length, 0, 'a type-flipped canonical occupant fails closed');
 
     const friendly = makeShooter(505);
     friendly.team = 0;
     state.entities.set(friendly.id, friendly);
     state.tick += 1; state.simTime += 1 / 60;
     halo.update(player, state, offRight);
-    assert.equal(visibleArcs(mock).length, 0, 'a friendly canonical replacement is not a threat');
+    assert.equal(visibleArcs(halo).length, 0, 'a friendly canonical replacement is not a threat');
     halo.destroy();
   } finally { globalThis.document = oldDoc; }
 });
@@ -280,12 +278,11 @@ test('L1-14: a left-edge attacker chevron never lands on the round brief card', 
       return out;
     };
     halo.update(player, state, offLeft);
-    const marks = visibleArcs(mock);
+    const marks = visibleArcs(halo);
     assert.equal(marks.length, 1, 'the shooter still earns its chevron');
-    assert.equal(marks[0].attributes['data-edge'], 'left');
-    const m = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px/.exec(marks[0].style.transform || '');
-    assert.ok(m, 'the marker carries its placement');
-    const y = Number(m[2]);
+    assert.equal(marks[0].edge, 'left');
+    assert.ok(Number.isFinite(marks[0].x) && Number.isFinite(marks[0].y), 'the marker carries its placement');
+    const y = marks[0].y;
     const cardTop = teachLaneRect.y;
     const cardBottom = teachLaneRect.y + teachLaneRect.height;
     assert.ok(y < cardTop - 10 || y > cardBottom + 10,
@@ -295,10 +292,10 @@ test('L1-14: a left-edge attacker chevron never lands on the round brief card', 
     // the reservation, not some other furniture, is what moves the chevron.
     teachLaneRect.x = 0; teachLaneRect.y = 0; teachLaneRect.width = 0; teachLaneRect.height = 0;
     halo.update(player, state, offLeft);
-    const bare = visibleArcs(mock);
+    const bare = visibleArcs(halo);
     assert.equal(bare.length, 1);
-    const mb = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px/.exec(bare[0].style.transform || '');
-    const yBare = Number(mb[2]);
+    assert.ok(Number.isFinite(bare[0].y), 'the control marker carries its placement');
+    const yBare = bare[0].y;
     assert.ok(yBare >= 175 - 10 && yBare <= 250 + 10,
       `control: without the reservation the chevron stays in the card span (y ${yBare})`);
     assert.notEqual(y, yBare, 'the reservation is what moves the chevron');

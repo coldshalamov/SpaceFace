@@ -28,6 +28,7 @@ In Swarm the pilot cannot be hurt until the first real input of a round, and on 
 - Arsenal readout: `src/data/arsenalPresentation.js` projects the live weapon, fitting and binding into the one description the rail, shop and tooltips show; it reads rules and never restates them.
 - Pace: `src/systems/combatPace.js` (`createCombatPaceController`) publishes a time scale through `timeEffects`; `bulletTime.js` creates it.
 - Linked shield pylons: `src/systems/shieldPylons.js` with `pylonShield*` files in `src/combat/`; an endpoint is a damageable `fieldEmitter` body.
+- Off-screen threat halo: `src/ui/threatHalo.js` (`createThreatHalo`) owns placement, ranking, telegraph cues, the ward mark and the accessible mine count, publishing plain `records.hostiles` and `records.missiles` for `src/ui/markerCanvas.js` (`drawThreatHaloRecords`) to paint on the HUD's one marker canvas. Its only DOM element is the layer carrying the ward attribute and hidden accessible name.
 
 ### State and who writes it
 
@@ -104,3 +105,4 @@ Loot: overflow ore converts to credits at `LOOT_OVERFLOW_SCRAP_RATE` 0.08 (in `s
 - Damage layers, multipliers, rejections: `routeDamage` and `DAMAGE_MODEL`. Difficulty and newcomer ease: `src/data/difficulty.js`, `src/systems/swarmSafety.js`.
 - Kill payout: `combat.kill`; defeat and recovery: `beginPlayerDefeat`, `recoverPendingPlayer`; the dying beat: `DYING_WINDOW_LAW`.
 - A new status: a row in `STATUS_DEFS`, apply and expiry in `src/combat/statuses.js`, drawing in `src/render/statusAttachedVfx.js`.
+- Off-screen threat markers, edge tags, countermeasure ring/word and telegraph cues: `src/ui/threatHalo.js`; painting: `drawThreatHaloRecords` in `src/ui/markerCanvas.js`.

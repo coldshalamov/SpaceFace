@@ -68,12 +68,13 @@ function layArmedMine(state, ownerId, id, armed = true) {
   return mine;
 }
 
-const arcs = (mock) => mock.elements.filter((el) => String(el.className).includes('sf-threat-halo__slot--arc'));
-const shownArcs = (mock) => arcs(mock).filter((el) => el.style.display === 'block');
-const labelOf = (mock, id) => {
-  const el = shownArcs(mock).find((s) => s.attributes['data-entity-id'] === String(id));
-  return el ? el.attributes['aria-label'] : null;
+const shownRecords = (halo) => halo.records.hostiles.filter((rec) => rec.show);
+const recordFor = (halo, id) => shownRecords(halo).find((rec) => String(rec.id) === String(id)) || null;
+const labelOf = (halo, id) => {
+  const rec = recordFor(halo, id);
+  return rec ? rec.ariaLabel : null;
 };
+const srSpanOf = (mock) => mock.elements.find((el) => el.className === 'sf-threat-halo__sr') || null;
 
 test('countArmedOwnerMines counts only live armed hulls, not unarmed cargo', () => {
   const { state } = worldWithLayer();
@@ -95,7 +96,7 @@ test('mine-layer halo label carries its armed mine count and tracks lay and deto
     layArmedMine(state, layer.id, 11, true);
     layArmedMine(state, layer.id, 12, true);
     halo.update(player, state, projector);
-    const laid = labelOf(mock, layer.id);
+    const laid = labelOf(halo, layer.id);
     assert.ok(laid, 'mine-layer arc must be visible');
     assert.match(laid, /2 MINES/, `halo must count the laid screen, got: ${laid}`);
 
@@ -104,7 +105,7 @@ test('mine-layer halo label carries its armed mine count and tracks lay and deto
     spent.alive = false;
     spent.data.triggered = true;
     halo.update(player, state, projector);
-    const after = labelOf(mock, layer.id);
+    const after = labelOf(halo, layer.id);
     assert.ok(after, 'mine-layer arc must stay visible after one detonation');
     assert.match(after, /1 MINE/, `halo must track detonation, got: ${after}`);
     assert.doesNotMatch(after, /2 MINES/);
@@ -130,10 +131,10 @@ test('halo stays quiet: unarmed mine-layer screen and non-layer hulls carry no c
     state.entityList.push(raider);
     layArmedMine(state, raider.id, 22, true); // a stray hull's mine is not a screen
     halo.update(player, state, projector);
-    const layerLabel = labelOf(mock, layer.id);
+    const layerLabel = labelOf(halo, layer.id);
     assert.ok(layerLabel, 'mine-layer arc must be visible');
     assert.doesNotMatch(layerLabel, /\d+ MINES?/, `unarmed screen must stay quiet, got: ${layerLabel}`);
-    const raiderLabel = labelOf(mock, raider.id);
+    const raiderLabel = labelOf(halo, raider.id);
     assert.ok(raiderLabel, 'raider arc must be visible');
     assert.doesNotMatch(raiderLabel, /\d+ MINES?/, `non-layer hull must stay quiet, got: ${raiderLabel}`);
   } finally { globalThis.document = old; }
@@ -150,36 +151,53 @@ test('mine-layer marker renders an exposed count that follows laying and detonat
     const first = layArmedMine(state, layer.id, 31, true);
     const second = layArmedMine(state, layer.id, 32, true);
     halo.update(player, state, projector);
-    const slot = shownArcs(mock).find((s) => s.attributes['data-entity-id'] === layer.id);
-    const count = slot.children.find((el) => el.textContent === '2' && el.style.display !== 'none');
-    assert.ok(count, 'the rendered marker must contain a visible numeral for its two armed mines');
-    for (let el = count; el; el = el.parentNode) {
-      assert.notEqual(el.style.display, 'none', 'the count must have no hidden display ancestor');
-    }
-    for (let el = slot; el; el = el.parentNode) {
-      assert.notEqual(el.getAttribute('aria-hidden'), 'true', 'the marker name must reach accessibility clients');
-    }
-    assert.equal(slot.getAttribute('role'), 'img', 'the named marker must expose an accessible image');
-    assert.match(slot.getAttribute('aria-label'), /2 MINES/);
+    let rec = recordFor(halo, layer.id);
+    assert.ok(rec, 'the mine-layer publishes a visible hostile record');
+    assert.equal(rec.mines, 2, 'the record carries the two armed mines');
+    assert.match(rec.ariaLabel, /2 MINES/);
+    const sr = srSpanOf(mock);
+    assert.ok(sr, 'the halo keeps one visually-hidden accessible name span');
+    assert.equal(sr.getAttribute('role'), 'img', 'the named span must expose an accessible image');
+    assert.notEqual(sr.getAttribute('aria-hidden'), 'true', 'the marker name must reach accessibility clients');
+    assert.equal(sr.getAttribute('aria-label'), rec.ariaLabel);
+    const layerEl = mock.elements.find((el) => el.className === 'sf-threat-halo');
+    assert.ok(layerEl, 'the halo mounts its layer');
+    assert.equal(layerEl.style.display, 'block', 'the layer shows only to expose the accessible name');
 
     first.alive = false;
     first.data.triggered = true;
     halo.update(player, state, projector);
-    assert.equal(count.textContent, '1', 'detonation immediately reduces the drawn count');
-    assert.notEqual(count.style.display, 'none');
-    assert.match(slot.getAttribute('aria-label'), /1 MINE/);
+    rec = recordFor(halo, layer.id);
+    assert.ok(rec, 'the mine-layer stays visible after one detonation');
+    assert.equal(rec.mines, 1, 'detonation immediately reduces the count');
+    assert.match(rec.ariaLabel, /1 MINE/);
+    assert.doesNotMatch(rec.ariaLabel, /2 MINES/);
+    assert.equal(sr.getAttribute('role'), 'img');
+    assert.notEqual(sr.getAttribute('aria-hidden'), 'true');
+    assert.match(sr.getAttribute('aria-label'), /1 MINE/);
 
     second.alive = false;
     second.data.triggered = true;
     halo.update(player, state, projector);
-    assert.equal(count.style.display, 'none', 'zero armed mines draw no count');
-    assert.doesNotMatch(slot.getAttribute('aria-label'), /\d+ MINES?/);
+    rec = recordFor(halo, layer.id);
+    assert.ok(rec, 'a mine-layer with no armed mines still shows its hostile record');
+    assert.equal(rec.mines, 0, 'zero armed mines leaves no count on the record');
+    assert.doesNotMatch(rec.ariaLabel, /\d+ MINES?/);
+    assert.equal(sr.getAttribute('aria-hidden'), 'true', 'a zero-mine halo exposes no accessible name');
+    assert.equal(sr.getAttribute('role'), undefined, 'a zero-mine halo exposes no accessible image');
+    assert.equal(sr.getAttribute('aria-label'), undefined);
+    assert.equal(layerEl.style.display, 'none', 'the layer hides when no name is exposed');
 
     layArmedMine(state, layer.id, 33, true);
     halo.update(player, state, projector);
-    assert.equal(count.textContent, '1');
-    assert.notEqual(count.style.display, 'none', 'a newly armed mine restores the visible count');
-    assert.notEqual(slot.getAttribute('aria-hidden'), 'true');
+    rec = recordFor(halo, layer.id);
+    assert.ok(rec, 'the mine-layer stays visible after re-laying');
+    assert.equal(rec.mines, 1, 'a newly armed mine restores the count');
+    assert.match(rec.ariaLabel, /1 MINE/);
+    assert.equal(sr.getAttribute('role'), 'img');
+    assert.notEqual(sr.getAttribute('aria-hidden'), 'true');
+    assert.match(sr.getAttribute('aria-label'), /1 MINE/);
+    assert.equal(layerEl.style.display, 'block');
     halo.destroy();
   } finally { globalThis.document = old; }
 });

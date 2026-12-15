@@ -5,8 +5,8 @@
  *      the one-voice alert, and the shared deny cue (today that press was `return false`);
  *   3. effectT reaches 0 exactly durationS after deploy, and threatHalo's exported slot-state
  *      flips cooling→ready on the same tick the sim's cooldownT clamps to 0 (no UI lag);
- *   4. the live halo paints the read on the inbound-missile slot: data-cm mode, recharge frac,
- *      and the effect word ('JAMMING 4s' for the ECM module), hidden with no CM or no threat.
+ *   4. the live halo publishes the read on the inbound-missile record: cm mode, recharge frac,
+ *      and the effect word ('JAMMING 4s' for the ECM module), null with no CM or no threat.
  * Deterministic on seed 4242.
  */
 import assert from 'node:assert/strict';
@@ -204,9 +204,9 @@ test('seed 4242: effectT reaches 0 exactly durationS after deploy and the slot-s
     'the ready window opens exactly cooldownS-durationS after the effect ends');
 });
 
-// ── DOM side: the real createThreatHalo paints the read on the missile slot ────────────────────
-// The mock harness does not parse innerHTML, so the SVG circle resolves to null there; the slot's
-// data-cm / data-cm-frac attributes carry the same state the circle stroke would draw.
+// ── Record side: the real createThreatHalo publishes the read on the missile record ──────────
+// The mock document only backs the layer div and its visually-hidden sr span; every number the
+// marker canvas paints (drawHaloMissileRecord) is the record's own, so the record is asserted here.
 
 function mockDocument() {
   const elements = [];
@@ -276,65 +276,67 @@ function domBoot({ fittings = ['mod_chaff_dispenser_m'], cm } = {}) {
     return out;
   };
   const done = () => { globalThis.document = oldDoc; };
-  return { mock, halo, player, missile, state, project, done };
+  return { halo, records: halo.records, player, missile, state, project, done };
 }
 
-function missileSlots(mock) {
-  return mock.elements.filter((el) => String(el.className).includes('sf-threat-halo__slot--missile'));
+function visibleMissiles(records) {
+  return records.missiles.filter((r) => r.show);
 }
 
-test('halo paints the countermeasure read on the missile slot and flips cooling→ready on the slot itself', () => {
-  const { mock, halo, player, state, project, done } = domBoot({
+test('halo publishes the countermeasure read on the missile record and flips cooling→ready on the record itself', () => {
+  const { records, halo, player, state, project, done } = domBoot({
     cm: { cooldownT: 6.5, effectT: 0, effect: null },
   });
   try {
     halo.update(player, state, project);
-    const slots = missileSlots(mock).filter((el) => el.style.display === 'block');
-    assert.equal(slots.length, 1, 'the inbound seeker holds one missile slot');
-    const slot = slots[0];
-    assert.equal(slot.attributes['data-cm'], 'cooling', 'mid-recharge reads as cooling');
-    assert.equal(slot.attributes['data-cm-frac'], '0.19', `frac = 1 - 6.5/8 (got ${slot.attributes['data-cm-frac']})`);
-    assert.equal(slot._sfCmLabel.style.display, 'none', 'no effect word while only recharging');
+    const missiles = visibleMissiles(records);
+    assert.equal(missiles.length, 1, 'the inbound seeker holds one missile record');
+    const rec = missiles[0];
+    assert.equal(rec.cm, 'cooling', 'mid-recharge reads as cooling');
+    assert.equal(rec.cmFrac.toFixed(2), '0.19', `frac = 1 - 6.5/8 (got ${rec.cmFrac})`);
+    assert.equal(rec.cmLabel, '', 'no effect word while only recharging');
 
-    // Same slot, same threat, the tick the cooldown releases: the read flips to ready.
+    // Same record, same threat, the tick the cooldown releases: the read flips to ready.
     player.data.cm.cooldownT = 0;
     player.data.cm.effectT = 0;
     halo.update(player, state, project);
-    assert.equal(slot.attributes['data-cm'], 'ready', 'cooling→ready flips on the slot');
-    assert.equal(slot.attributes['data-cm-frac'], '1.00');
-    assert.equal(slot._sfCmLabel.style.display, 'none');
+    assert.equal(visibleMissiles(records)[0], rec, 'the same record carries the flip');
+    assert.equal(rec.cm, 'ready', 'cooling→ready flips on the record');
+    assert.equal(rec.cmFrac.toFixed(2), '1.00');
+    assert.equal(rec.cmLabel, '');
   } finally {
     done();
   }
 });
 
-test('while an effect is live the slot carries the duration word — JAMMING 4s for the ECM module', () => {
-  const { mock, halo, player, state, project, done } = domBoot({
+test('while an effect is live the missile record carries the duration word — JAMMING 4s for the ECM module', () => {
+  const { records, halo, player, state, project, done } = domBoot({
     fittings: ['mod_ecm_jammer_l'],
     cm: { cooldownT: 9, effectT: 4, effect: { cfg: { kind: 'ecm' } } },
   });
   try {
     halo.update(player, state, project);
-    const slot = missileSlots(mock).find((el) => el.style.display === 'block');
-    assert.ok(slot, 'threat slot visible under effect');
-    assert.equal(slot.attributes['data-cm'], 'effect');
-    assert.equal(slot._sfCmLabel.textContent, 'JAMMING 4s', `got: ${slot._sfCmLabel.textContent}`);
-    assert.equal(slot._sfCmLabel.style.display, 'block');
-    assert.equal(slot._sfCmRing.style.display, 'block', 'the recharge ring stays on during the effect');
+    const rec = visibleMissiles(records)[0];
+    assert.ok(rec, 'the missile threat is still marked under effect');
+    assert.equal(rec.cm, 'effect');
+    assert.equal(rec.cmLabel, 'JAMMING 4s', `got: ${rec.cmLabel}`);
+    // 1 - 9/12: the recharge ring keeps its live fill during the effect (markerCanvas draws it
+    // whenever rec.cm is set, so a non-zero frac is the ring staying on).
+    assert.equal(rec.cmFrac.toFixed(2), '0.25');
   } finally {
     done();
   }
 });
 
 test('the read is contextual: no CM fitted or no inbound seeker leaves no countermeasure trace', () => {
-  const { mock, halo, player, state, project, done } = domBoot({ fittings: [] });
+  const { records, halo, player, state, project, done } = domBoot({ fittings: [] });
   try {
     halo.update(player, state, project);
-    const slot = missileSlots(mock).find((el) => el.style.display === 'block');
-    assert.ok(slot, 'the missile threat itself still shows');
-    assert.equal(slot.attributes['data-cm'], undefined, 'no CM fitted: plain chevron, no socket');
-    assert.equal(slot._sfCmRing.style.display, 'none');
-    assert.equal(slot._sfCmLabel.style.display, 'none');
+    const rec = visibleMissiles(records)[0];
+    assert.ok(rec, 'the missile threat itself still shows');
+    assert.equal(rec.cm, null, 'no CM fitted: plain chevron record, no countermeasure socket');
+    assert.equal(rec.cmFrac, 0);
+    assert.equal(rec.cmLabel, '');
   } finally {
     done();
   }
@@ -343,8 +345,9 @@ test('the read is contextual: no CM fitted or no inbound seeker leaves no counte
   try {
     noThreat.state.entityList = [noThreat.player];
     noThreat.halo.update(noThreat.player, noThreat.state, noThreat.project);
-    const shown = missileSlots(noThreat.mock).filter((el) => el.style.display === 'block');
-    assert.equal(shown.length, 0, 'no inbound seeker: no slots, so no countermeasure read either');
+    const shown = visibleMissiles(noThreat.records);
+    assert.equal(shown.length, 0, 'no inbound seeker: no missile records, so no countermeasure read either');
+    assert.equal(noThreat.records.visible, false, 'the halo publishes nothing visible');
   } finally {
     noThreat.done();
   }

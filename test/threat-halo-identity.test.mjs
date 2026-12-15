@@ -36,7 +36,9 @@ function busOf() {
 const projector = (w, o) => { o.x = 640 + w.x * 0.2; o.y = 360 + w.z * 0.2; o.onScreen = false; return o; };
 const player = () => ({ id: 'player', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } });
 const hostile = (id, pos, vel, extra = {}) => ({ id, type: 'ship', team: 1, alive: true, pos, vel: vel || { x: 0, z: 0 }, data: { encounter: true, ...extra } });
-const arcs = (mock) => mock.elements.filter((el) => String(el.className).includes('sf-threat-halo__slot--arc'));
+// The halo now publishes plain records instead of DOM slot elements; a shown hostile record is
+// the same visible arc the old sf-threat-halo__slot--arc element carried.
+const arcs = (halo) => halo.records.hostiles.filter((rec) => rec.show);
 
 test('hostileLabelFor names role + closing state', () => {
   assert.equal(hostileLabelFor('raider', 2, false), 'RAIDER — CLOSING');
@@ -57,17 +59,18 @@ test('every visible hostile arc carries a readable label; closing outranks holdi
     const holder = hostile('holder', { x: 400, z: 0 }, { x: 0, z: 0 }, { role: 'miner' });
     const state = { tick: 10, simTime: 10 / 60, playerId: p.id, entityList: [p, closing, holder] };
     halo.update(p, state, projector);
-    const visible = arcs(mock).filter((el) => el.style.display === 'block');
+    const visible = arcs(halo);
     assert.equal(visible.length, 2);
-    for (const el of visible) {
-      const label = el.attributes['aria-label'];
+    assert.equal(halo.records.visible, true, 'records.visible mirrors that markers are on the glass');
+    for (const rec of visible) {
+      const label = rec.ariaLabel;
       assert.ok(label && label.length > 0, 'arc must name its shooter');
       assert.match(label, /CLOSING|HOLDING|DRIFTING|ATTACKING/);
     }
-    const byId = Object.fromEntries(visible.map((el) => [el.attributes['data-entity-id'], el.attributes['aria-label']]));
+    const byId = Object.fromEntries(visible.map((rec) => [rec.id, rec.ariaLabel]));
     assert.match(byId.closing, /CLOSING/);
     assert.match(byId.holder, /HOLDING/);
-    assert.equal(visible[0].attributes['data-entity-id'], 'closing', 'closing contact leads');
+    assert.equal(visible[0].id, 'closing', 'closing contact leads');
   } finally { globalThis.document = old; }
 });
 
@@ -89,9 +92,9 @@ test('near-corner bearing uses the viewport side before the chip inset is applie
       const attacker = hostile(404, { x: 400, z: 0 });
       const state = { tick: 2799, simTime: 46.65, playerId: p.id, entityList: [p, attacker] };
       halo.update(p, state, (_world, out) => Object.assign(out, { x, y, onScreen: false, behind: false }));
-      const visible = arcs(mock).filter((el) => el.style.display === 'block');
+      const visible = arcs(halo);
       assert.equal(visible.length, 1, `${edge} corner keeps the shooter marker`);
-      assert.equal(visible[0].getAttribute('data-edge'), edge, `${x},${y}`);
+      assert.equal(visible[0].edge, edge, `${x},${y}`);
       halo.destroy();
     }
   } finally { globalThis.document = old; }
@@ -109,9 +112,9 @@ test('telegraph wins the label while tether-cut latch still wins overall', () =>
     const state = { tick: 10, simTime: 10 / 60, playerId: p.id, entityList: [p, announced] };
     bus.emit('ai:telegraph', { entityId: 'announced', mineId: null, kind: 'engine_flare', durationTicks: TELEGRAPH_CUE_TICKS, tick: 10 });
     halo.update(p, state, projector);
-    const el = arcs(mock).find((s) => s.style.display === 'block');
-    assert.ok(el);
-    assert.match(el.attributes['aria-label'], /ATTACKING/);
+    const rec = arcs(halo)[0];
+    assert.ok(rec);
+    assert.match(rec.ariaLabel, /ATTACKING/);
   } finally { globalThis.document = old; }
 });
 
@@ -130,10 +133,9 @@ import {
 const intersects = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x
   && a.y < b.y + b.height && a.y + a.height > b.y;
 
-function markerBoxOf(slot) {
-  const m = /translate3d\((-?\d+(?:\.\d+)?)px,(-?\d+(?:\.\d+)?)px/.exec(slot.style.transform || '');
-  assert.ok(m, 'the slot carries its edge transform');
-  return { x: Number(m[1]) - 13, y: Number(m[2]) - 13, width: 26, height: 26 };
+function markerBoxOf(rec) {
+  assert.ok(Number.isFinite(rec.x) && Number.isFinite(rec.y), 'the record carries its edge placement');
+  return { x: rec.x - 13, y: rec.y - 13, width: 26, height: 26 };
 }
 
 /** One left-edge contact at screen height `sy`, a live waypoint, viewport w x h. */
@@ -152,7 +154,7 @@ function placeLeftContact(w, h, sy) {
     if (world.x === 0 && world.z === -2000) return Object.assign(out, { x: w * 0.5, y: -40, onScreen: false });
     return Object.assign(out, { x: -60, y: sy, onScreen: false, behind: false });
   });
-  const visible = arcs(mock).filter((el) => el.style.display === 'block');
+  const visible = arcs(halo);
   const result = { visible, objective: halo.reservation(6), teach: halo.reservation(7) };
   halo.destroy();
   return result;
@@ -177,9 +179,9 @@ test('UI-LANE-1: the left-edge chevron slides under the mounted round brief card
         Object.assign(teachLaneRect, card);
         const after = placeLeftContact(w, h, sy);
         assert.equal(after.visible.length, 1, `${w}x${h} y${sy}: the chevron stays on the glass, not hidden`);
-        const slot = after.visible[0];
-        assert.equal(slot.getAttribute('data-edge'), 'left', `${w}x${h} y${sy}: still on the left edge`);
-        const box = markerBoxOf(slot);
+        const rec = after.visible[0];
+        assert.equal(rec.edge, 'left', `${w}x${h} y${sy}: still on the left edge`);
+        const box = markerBoxOf(rec);
         assert.ok(!intersects(box, card),
           `${w}x${h} y${sy}: chevron ${JSON.stringify(box)} must not sit under the card ${JSON.stringify(card)}`);
         assert.ok(box.y >= card.y + card.height,

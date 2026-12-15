@@ -178,20 +178,20 @@ test('PQ-161.00: threatHalo integrates occupational silhouette rules and assigns
 
     halo.update(player, state, worldToScreen);
 
-    // Find slots that were displayed
-    const activeSlots = mockElements.filter((el) => el.style.display === 'block' && el.attributes['data-role']);
-    assert.ok(activeSlots.length >= 3, 'active slots populated for hostiles');
+    // Active records are the hostiles the halo is showing this pass.
+    const activeRecords = halo.records.hostiles.filter((rec) => rec.show);
+    assert.ok(activeRecords.length >= 3, 'active records populated for hostiles');
 
-    const rolesOnSlots = activeSlots.map((s) => s.attributes['data-role']);
-    const tokensOnSlots = activeSlots.map((s) => s.attributes['data-silhouette-token']);
+    const roles = activeRecords.map((rec) => rec.role);
+    const tokens = activeRecords.map((rec) => rec.token);
 
-    assert.ok(rolesOnSlots.includes('miner'), 'miner role applied to slot');
-    assert.ok(rolesOnSlots.includes('customs'), 'customs role applied to slot');
-    assert.ok(rolesOnSlots.includes('heavy'), 'heavy role applied to slot');
+    assert.ok(roles.includes('miner'), 'miner role applied to record');
+    assert.ok(roles.includes('customs'), 'customs role applied to record');
+    assert.ok(roles.includes('heavy'), 'heavy role applied to record');
 
-    assert.ok(tokensOnSlots.includes('token_silhouette_miner'), 'miner silhouette token applied');
-    assert.ok(tokensOnSlots.includes('token_silhouette_customs'), 'customs silhouette token applied');
-    assert.ok(tokensOnSlots.includes('token_silhouette_heavy'), 'heavy silhouette token applied');
+    assert.ok(tokens.includes('token_silhouette_miner'), 'miner silhouette token applied');
+    assert.ok(tokens.includes('token_silhouette_customs'), 'customs silhouette token applied');
+    assert.ok(tokens.includes('token_silhouette_heavy'), 'heavy silhouette token applied');
 
     halo.destroy();
   } finally {

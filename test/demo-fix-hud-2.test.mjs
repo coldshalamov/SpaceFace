@@ -170,7 +170,6 @@ test('the yield sheet never hides a lamp, demo review 2026-11-23', () => {
 });
 
 function haloDocument() {
-  const elements = [];
   const fakeElement = (tag) => {
     const el = {
       tagName: String(tag || 'div').toUpperCase(),
@@ -191,16 +190,9 @@ function haloDocument() {
         child.parentNode = null;
       },
     };
-    elements.push(el);
     return el;
   };
-  return { elements, document: { createElement: fakeElement } };
-}
-
-function walk(el, cls, out) {
-  if (String(el.className || '').includes(cls)) out.push(el);
-  for (const child of el.children || []) walk(child, cls, out);
-  return out;
+  return { document: { createElement: fakeElement } };
 }
 
 test('a pack tag is written once as Wasp ×N, demo review 2026-11-23', () => {
@@ -210,20 +202,6 @@ test('a pack tag is written once as Wasp ×N, demo review 2026-11-23', () => {
   try {
     const root = mock.document.createElement('div');
     const halo = createThreatHalo(root);
-    const kinds = walk(root, 'sf-threat-halo__tag-kind', []);
-    let writes = 0;
-    for (const el of kinds) {
-      let value = '';
-      Object.defineProperty(el, 'textContent', {
-        configurable: true,
-        get() { return value; },
-        set(v) {
-          const next = v == null ? '' : String(v);
-          if (next !== value) writes += 1;
-          value = next;
-        },
-      });
-    }
     const player = { id: 'player', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
     const wasp = (id, x) => ({
       id, type: 'ship', team: 1, alive: true, role: 'wasp',
@@ -243,11 +221,19 @@ test('a pack tag is written once as Wasp ×N, demo review 2026-11-23', () => {
       out.onScreen = false;
       return out;
     };
+    // The halo now publishes plain records the marker canvas paints. A pack is one tag carrying
+    // the count, still on the lead arrow's distance, beside both of the pack's arrows.
+    const tags = () => halo.records.hostiles
+      .filter((rec) => rec.show && rec.tagShow)
+      .map((rec) => `${rec.tagKind}|${rec.tagDist}`);
     halo.update(player, state, offRight);
+    assert.deepEqual(tags(), ['Wasp ×2|900 m'], `one pack count, got ${JSON.stringify(tags())}`);
     halo.update(player, state, offRight);
-    const shown = kinds.map((el) => el.textContent).filter(Boolean);
-    assert.deepEqual(shown, ['Wasp ×2'], `one pack count, got ${JSON.stringify(shown)}`);
-    assert.equal(writes, 1, `the pack count is written once per change, got ${writes}`);
+    assert.deepEqual(tags(), ['Wasp ×2|900 m'],
+      `the second pass writes no duplicate tag, got ${JSON.stringify(tags())}`);
+    assert.equal(halo.records.hostiles.filter((rec) => rec.show).length, 2,
+      'both wasp arrows stay on the edge under the one pack tag');
+    assert.equal(halo.records.visible, true, 'the halo reports its visible records');
     halo.destroy();
   } finally {
     if (previous === undefined) delete globalThis.document;
