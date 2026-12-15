@@ -39,7 +39,7 @@ testPackageRegistryAndSchemaWiring();
 console.log(`[check-battle-aftermath] PASS - ${sections} sections green`);
 
 function boot(seed = 717) {
-  const sim = createSimulation({ seed, systems: [aftermathWrecks, scanner] });
+  const sim = createSimulation({ seed, systems: [aftermathWrecks, scanner, Object.create(saveSystem)] });
   const { state, bus } = sim;
   state.mode = 'flight';
   state.world.currentSectorId = 'sector_pallas_drift';
@@ -218,28 +218,17 @@ function testSaveSystemPersistsAftermathMarkers() {
   emitKill(t, 0);
   emitKill(t, 1, { victimClass: 'patrol_lawman' });
 
-  const saveRuntime = Object.create(saveSystem);
-  saveRuntime.init({
-    state: t.state,
-    bus: t.bus,
-    helpers: {},
-    registry: {
-      get(name) {
-        if (name === 'aftermathWrecks') return t.sim.registry.get('aftermathWrecks');
-        return null;
-      },
-    },
-  });
-  const data = saveRuntime.serializeData();
+  const envelope = JSON.parse(JSON.stringify(t.sim.registry.get('save').serialize('quick')));
+  const { data } = envelope;
   assert.ok(data.aftermathWrecks && data.aftermathWrecks.bySector.sector_pallas_drift,
     'save data includes aftermathWrecks');
   assert.equal(data.aftermathWrecks.bySector.sector_pallas_drift.length, 2,
     'save data carries both markers');
 
   const restored = boot(722);
-  restored.sim.registry.get('aftermathWrecks').deserialize(data.aftermathWrecks);
-  assert.equal(aftermathForSector(restored.state, 'sector_pallas_drift').length, 2,
-    'system deserialize restores markers');
+  assert.equal(restored.sim.registry.get('save').loadEnvelope(envelope, 'quick'), true);
+  assert.deepEqual(aftermathForSector(restored.state, 'sector_pallas_drift').map(row => row.id),
+    data.aftermathWrecks.bySector.sector_pallas_drift.map(row => row.id));
   ok('save system serializes and restores aftermath markers');
 }
 
@@ -253,15 +242,6 @@ function testPackageRegistryAndSchemaWiring() {
     'aftermathWrecks registers after combat outcomes');
   assert.ok(at('mining') > at('aftermathWrecks') && at('missions') > at('aftermathWrecks'),
     'aftermathWrecks registers before the salvage readers (mining, missions)');
-
-  const saveSrc = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  const tableSrc = readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');
-  assert.match(tableSrc, /def\('aftermathWrecks',[^\n]*save\._callSerialize\('aftermathWrecks'\)/,
-    'save data includes aftermathWrecks');
-  // The restore may ride the plain or the chunked deserialize seam — SFQ-B228 moves regions
-  // between them; the contract is that aftermathWrecks restores through a deserialize call.
-  assert.match(saveSrc, /this\._callDeserialize(?:Chunked)?\('aftermathWrecks', data\.aftermathWrecks\)/,
-    'load restore hydrates aftermathWrecks');
 
   const migrationSrc = readFileSync(new URL('../src/save/migrations.js', import.meta.url), 'utf8');
   assert.match(migrationSrc, /from:\s*26,\s*to:\s*27/,
