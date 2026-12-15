@@ -110,33 +110,12 @@ async function importBags(store, records) {
   }
 }
 
-async function prepare(raw) {
-  // The title's ordinary boot never imports the save system or content tables.
-  const { decodeSaveEnvelopeText, restorePrepareSaveJson, SAVE_IMPORT_MAX_BYTES, saveImportByteLength }
-    = await import('../saveWorker.js');
-  if (saveImportByteLength(raw) > SAVE_IMPORT_MAX_BYTES) return { reason: 'import_too_large' };
-  const decoded = await decodeSaveEnvelopeText(raw);
-  if (!decoded.ok) return decoded;
-  const prepared = restorePrepareSaveJson(decoded.text);
-  if (!prepared.ok) return prepared;
-  const { env } = prepared;
-  const { slotCardFromEnvelopeData, runMigrations } = await import('../saveSystem.js');
-  const { savedContentIssue } = await import('../saveContentCheck.js');
-  const card = slotCardFromEnvelopeData(env.slot, env);
-  if (!Number.isFinite(Date.parse(card.savedAt)) || card.playtimeS < 0) return { reason: 'bad_format' };
-  // Migrate the parsed candidate for validation only. Keep the exact original
-  // envelope and checksum for the ordinary restore path and player exports.
-  if (!runMigrations(env.data, env.version)) return { reason: 'migration_failed' };
-  const reason = savedContentIssue(env.data);
-  if (reason) return { reason };
-  const meta = env.data.meta;
-  const identity = meta?.campaignId || env.campaignId || (Number.isSafeInteger(meta?.seed)
-    ? [meta.seed, meta.createdAt || ''] : [env.savedAt, env.checksum]);
-  const campaignId = 'legacy-' + (await digest(encoder.encode(JSON.stringify(identity)))).slice(0, 32);
-  return { campaignId, card, text: decoded.text };
-}
-
-async function importFlights(store, rows, deleted, seen) {
+async function importFlights(store, rows, deleted, seen, prepare) {
+  if (!rows.length) return;
+  if (!prepare) {
+    const { getPageSaveHost } = await import('../pageSaveHost.js');
+    prepare = getPageSaveHost().prepareLegacyFlight;
+  }
   const flights = [];
   for (const [key, raw] of rows) {
     let prepared;
@@ -150,7 +129,8 @@ async function importFlights(store, rows, deleted, seen) {
       await insert(store.quarantine(), id, 'quarantine', raw, 0, { key, reason: prepared.reason });
       continue;
     }
-    const { campaignId, card, text } = prepared;
+    const { identity, card, text } = prepared;
+    const campaignId = 'legacy-' + (await digest(encoder.encode(JSON.stringify(identity)))).slice(0, 32);
     const name = key === 'recovered' ? card.slot : key === KEYS.olderAutosaveKey ? 'auto'
       : key.slice(key.startsWith(KEYS.savePrefix) ? KEYS.savePrefix.length : KEYS.recoveryPrefix.length);
     if (key !== 'recovered' && Math.max(deleted.get(key) || 0, deleted.get(KEYS.savePrefix + name) || 0)
@@ -172,7 +152,7 @@ async function importFlights(store, rows, deleted, seen) {
   }
 }
 
-export async function importOnce(store, browser = globalThis) {
+export async function importOnce(store, browser = globalThis, prepareFlight) {
   const profile = store.profile();
   const prior = await profile.read(MARKER);
   const marker = prior ? JSON.parse(decoder.decode(prior.payload)) : { sources: [], seen: [], deleted: [] };
@@ -210,7 +190,7 @@ export async function importOnce(store, browser = globalThis) {
       deleted.set(target, Math.max(deleted.get(target) || 0, Date.parse(parse(raw)?.deletedAt) || 0));
     } else flights.push([key, raw]);
   }
-  await importFlights(store, flights, deleted, seen);
+  await importFlights(store, flights, deleted, seen, prepareFlight);
   if (seen.has('resume')) {
     records.delete('resume');
     const meta = records.get('crucible');

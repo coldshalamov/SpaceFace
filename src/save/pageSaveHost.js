@@ -155,11 +155,11 @@ export function createPageSaveHost({
     return { serial, port, close, get connected() { return !client.closed && clients.has(serial); } };
   }
 
-  function collection(kind) {
+  function sender(scope, type, resultType) {
     let client, id = 0;
-    async function send(payload) {
+    return async function send(payload) {
       if (!client) {
-        const link = connect({ kind }, reason => {
+        const link = connect(scope, reason => {
           client.close(reason);
           client = null;
         });
@@ -167,12 +167,16 @@ export function createPageSaveHost({
       }
       const request = client.openRequest(++id);
       return new Promise((resolve, reject) => {
-        request.onmessage = ({ data }) => data.type === 'file_result'
+        request.onmessage = ({ data }) => data.type === resultType
           ? resolve(data.result) : reject(new Error(data.reason));
         request.onerror = reject;
-        request.postMessage({ type: 'file', id, payload });
+        request.postMessage({ type, id, payload });
       });
-    }
+    };
+  }
+
+  function collection(kind) {
+    const send = sender({ kind }, 'file', 'file_result');
     return Object.freeze({
       get temporary() { return transport.temporary === true; },
       delete: (slot, expectedGeneration) => send({ op: 'delete', slot, expectedGeneration }),
@@ -204,5 +208,12 @@ export function createPageSaveHost({
     });
     return retiring;
   }
-  return { connect, profile: () => collection('profile'), swarm: () => collection('swarm'), drain, dispose };
+  return { connect, prepareLegacyFlight: sender(null, 'prepare_legacy', 'legacy_result'),
+    profile: () => collection('profile'), swarm: () => collection('swarm'), drain, dispose };
+}
+
+// A one-time import at the title and the subsequent game share one writer.
+let pageHost;
+export function getPageSaveHost() {
+  return pageHost ??= createPageSaveHost();
 }

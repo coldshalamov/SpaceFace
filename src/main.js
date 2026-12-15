@@ -11,7 +11,7 @@ import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, pu
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime, prepareSimLaneHost } from './core/simLaneMain.js';
 import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
-import { createPageSaveHost } from './save/pageSaveHost.js';
+import { getPageSaveHost } from './save/pageSaveHost.js';
 import { openPlayerProfile } from './save/store/playerProfile.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
 import { CREDITS } from './data/credits.js';
@@ -2076,7 +2076,7 @@ export function bootGameRuntime(handoff) { return boot(handoff); }
 // Start worker imports while the title streams the game graph. The lane adopts
 // the same channel and init reply when bootBody runs.
 // Load in parallel with the contract and census. Only init needs the racing bytes.
-const pageSaveHost = typeof window === 'undefined' ? null : createPageSaveHost();
+const pageSaveHost = typeof window === 'undefined' ? null : getPageSaveHost();
 const player = pageSaveHost && openPlayerProfile(pageSaveHost, CREDITS.version, {
   achievements: mergeAchievementBags, crucible: mergeCrucibleProfiles,
 });

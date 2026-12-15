@@ -8,7 +8,9 @@ import { campaignHost, campaignStore } from './helpers/campaignStore.mjs';
 import owner from './fixtures/save-import/owner.json' with { type: 'json' };
 import { createSaveFileHost } from '../scripts/lib/saveFileHost.cjs';
 import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
-import { importOnce } from '../src/save/store/importOnce.js';
+import { importOnce as importFromStore } from '../src/save/store/importOnce.js';
+import { prepareLegacyFlight } from '../src/save/store/legacyFlight.js';
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
 import { openPlayerProfile } from '../src/save/store/playerProfile.js';
 import { encodeSavePayload, gzipEnvelopeJson } from '../src/save/saveWorker.js';
 import { listCampaignSlots } from '../src/save/saveSlots.js';
@@ -17,6 +19,7 @@ import { latestContinueSave } from '../src/ui/screens/mainMenu.js';
 import { loadRowIds } from '../src/ui/screens/saveLoad.js';
 import { writeSwarmResume, swarmResumeFor } from '../src/systems/survivalRecords.js';
 
+const importOnce = (store, browser) => importFromStore(store, browser, prepareLegacyFlight);
 const copies = '.devshots/save-audit/copy-2026-12-14-owner-';
 const legacyDir = copies + 'old-saves';
 const envelopes = copies + 'browser-storage/envelopes';
@@ -82,7 +85,8 @@ test('Documents recovery, duplicate mirror, two rotations and a pre-window slot 
     'sf.recovery.index': await gzipEnvelopeJson(flight('sf.recovery.index')),
     'sf.save.quick': JSON.stringify({ ...JSON.parse(flight(auto)), slot: 'quick' }),
   });
-  await importOnce(store, { localStorage });
+  const { host } = saveWriterHarness(t);
+  await importFromStore(store, { localStorage }, host.prepareLegacyFlight);
   const cards = await listCampaignSlots(store);
   const { meta } = latestContinueSave(cards);
   assert.equal((await store.campaignIds()).length, 2);

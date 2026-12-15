@@ -58,7 +58,16 @@ export function serveSavePort(port, serial, scope, notify = report) {
     }
     let response;
     try {
-      if (type === 'file') {
+      if (type === 'prepare_legacy' && !scope && !assembling.has(id)) {
+        notify({ kind: 'accepted', serial, id, type });
+        const { prepareLegacyFlight } = await import('./store/legacyFlight.js');
+        try {
+          response = { type: 'legacy_result', result: await prepareLegacyFlight(payload) };
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+          response = { type: 'legacy_result', result: { reason: 'bad_format' } };
+        }
+      } else if (type === 'file') {
         if (!scope || assembling.has(id)) throw new Error('Invalid save scope');
         notify({ kind: 'accepted', serial, id, type, op: payload.op, slot: payload.slot, campaignId: payload.campaignId });
         response = await fileRequest(scope, serial, id, payload);
