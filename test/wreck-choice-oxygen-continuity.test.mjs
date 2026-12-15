@@ -381,3 +381,14 @@ test('a refused rescue accept leaves the board offer\'s stamped reward unchanged
     assert.equal(accepted.reward_cr, retryQuote.reward_cr);
   } finally { f.close(); }
 });
+
+test('destroy before init is inert and initialize then double destroy is clean', () => {
+  const f = boot();
+  try {
+    const adapter = Object.create(wreckChoicePrompt);
+    assert.doesNotThrow(() => adapter.destroy(), 'destroy before init must be a no-op');
+    adapter.init({ state: f.state, bus: f.bus });
+    assert.doesNotThrow(() => adapter.destroy());
+    assert.doesNotThrow(() => adapter.destroy(), 'a second destroy is a no-op');
+  } finally { f.close(); }
+});

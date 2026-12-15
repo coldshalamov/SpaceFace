@@ -298,6 +298,8 @@ export const wreckChoicePrompt = {
   },
 
   destroy() {
+    // Boot can be cancelled before this adapter's init runs.
+    if (!this._live) return;
     if (this._bus && this._bus.off) {
       if (this._onFound) this._bus.off('salvage:communicatorFound', this._onFound);
       if (this._onAccepted) this._bus.off('mission:accepted', this._onAccepted);
@@ -321,6 +323,8 @@ export const wreckChoicePrompt = {
     }
     this._dismissed.clear();
     this._resolveAll();
+    this._live = this._dismissed = null;
+    this._bus = this._state = this._ctx = null;
     this._onFound = this._onAccepted = this._onPodTerminal = this._onPodBlocked = null;
     this._onClear = this._onReentry = this._onNewGame = this._onRestore = null;
   },
