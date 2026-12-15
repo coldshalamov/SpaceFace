@@ -16,11 +16,11 @@ const mat = (extra = {}) => ({ id: nextId++, colorWrite: true, depthTest: true, 
 const item = (name, material, z = 0, renderOrder = 0) => ({ name, material, z, renderOrder });
 
 // Exercise the shipped list's row recycling and dispatch without creating a GL context.
-function nativeFrames(renderer) {
+function nativeFrames(renderer, makeOpaqueSort = createOpaqueStateSort) {
   const source = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('function painterSortStable('), source.indexOf('function WebGLRenderLists()'));
   const list = new Function(body + '\nreturn WebGLRenderList();')();
-  const opaque = createOpaqueStateSort(renderer), transparent = createTransparentStateSort(renderer);
+  const opaque = makeOpaqueSort(renderer), transparent = createTransparentStateSort(renderer);
   return rows => {
     list.init();
     for (const [id, material, z = 0, groupOrder = 0, renderOrder = 0] of rows) {
@@ -31,6 +31,51 @@ function nativeFrames(renderer) {
     return list;
   };
 }
+
+// Exercise both build values in this test process without replacing the dev
+// flag on the shared module graph or launching a second renderer.
+async function retailModule(path) {
+  const source = readFileSync(new URL(path, import.meta.url), 'utf8')
+    .replace(/^import \{ SF_DEV \} from .*?;$/m, 'const SF_DEV = false;')
+    .replace("from 'three';", `from '${import.meta.resolve('three')}';`);
+  return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+}
+
+test('retail retains native queue and binding order without visiting materials for diagnostics', async () => {
+  const retail = await retailModule('../src/render/opaqueStateSort.js');
+  const a = mat(), b = mat(), deck = markWideReceiver(mat()), mask = mat({ colorWrite: false });
+  const programs = new Map([[a, 6], [b, 2], [deck, 1]]);
+  let measurements = 0;
+  Object.defineProperty(a, 'isMeshStandardMaterial', { get() { measurements++; return true; } });
+  const bindings = [];
+  const renderer = { properties: { get(material) {
+    bindings.push(material.id);
+    return { currentProgram: { id: programs.get(material) } };
+  } } };
+  const devFrame = nativeFrames(renderer);
+  const playerFrame = nativeFrames({ ...renderer, getRenderTarget() { assert.fail('target census in retail'); } },
+    retail.createOpaqueStateSort);
+  const compare = rows => {
+    bindings.length = 0;
+    const order = devFrame(rows).opaque.map(row => row.id);
+    const measured = measurements;
+    assert.ok(measured > 0);
+    const devBindings = bindings.splice(0);
+    assert.deepEqual(playerFrame(rows).opaque.map(row => row.id), order);
+    assert.deepEqual(bindings, devBindings);
+    assert.equal(measurements, measured);
+  };
+  compare([[1, a, 5], [2, b], [3, a, 7], [4, mask], [5, deck], [6, b], [7, a]]);
+  programs.set(a, 1);
+  compare([[8, deck], [2, b], [3, a, 5], [1, a, 5], [7, a]]);
+  retail.resetOpaqueSortStats();
+  assert.equal(retail.opaqueSortStats, null);
+  const { createPerfCounters } = await retailModule('../src/core/perfCounters.js');
+  const counters = createPerfCounters();
+  counters.setEnabled(true);
+  assert.equal(counters.sampleOpaqueSortFrame(1, 8), false);
+  assert.equal(counters.snapshot().nondeterministic.opaqueSort, null);
+});
 
 test('native opaque rows keep exact live order through ties, joined barriers, removals and program changes', () => {
   const a = mat(), b = mat(), mask = mat({ colorWrite: false });

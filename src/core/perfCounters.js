@@ -1,3 +1,5 @@
+import { SF_DEV } from './devMode.js';
+
 // Tier-1 deterministic performance counters.
 //
 // WHY THIS IS SEPARATE FROM perfRuntime.js
@@ -286,7 +288,7 @@ export function createPerfCounters() {
   // opaqueSortStats deltas (presentationRunner). Culling and pass structure change what the sort
   // visits, so these are reported beside renderer.info and never enter deterministic equivalence.
   // Flat scalars allocated once; the sampler writes only when Tier-1 is enabled.
-  const opaqueSort = {
+  const opaqueSort = SF_DEV ? {
     samples: 0,
     lastSorts: 0,
     lastDraws: 0,
@@ -306,7 +308,7 @@ export function createPerfCounters() {
     totalMaterialSwitches: 0,
     totalLitMaterials: 0,
     totalEffectMaterials: 0,
-  };
+  } : null;
 
   /**
    * The one accumulation path. Every counter routes through here.
@@ -681,7 +683,7 @@ export function createPerfCounters() {
      */
     sampleOpaqueSortFrame(sorts = 0, draws = 0, programSwitches = 0, materialSwitches = 0,
       litMaterials = 0, effectMaterials = 0) {
-      if (!enabled) return false;
+      if (!enabled || !opaqueSort) return false;
       const s = Number.isFinite(sorts) && sorts >= 0 ? sorts : 0;
       const d = Number.isFinite(draws) && draws >= 0 ? draws : 0;
       const p = Number.isFinite(programSwitches) && programSwitches >= 0 ? programSwitches : 0;
@@ -744,7 +746,7 @@ export function createPerfCounters() {
       allocation.peakHeapBytes = null;
       allocation.endHeapBytes = null;
       for (const key of Object.keys(renderer)) renderer[key] = 0;
-      for (const key of Object.keys(opaqueSort)) opaqueSort[key] = 0;
+      if (opaqueSort) for (const key of Object.keys(opaqueSort)) opaqueSort[key] = 0;
     },
 
     /** Caller-owned snapshot. Allocates, so this is a report-time call, never a per-frame one. */
@@ -810,7 +812,7 @@ export function createPerfCounters() {
               trianglesEnd: renderer.trianglesEnd,
             },
           },
-          opaqueSort: {
+          opaqueSort: opaqueSort && {
             samples: opaqueSort.samples,
             last: {
               sorts: opaqueSort.lastSorts,

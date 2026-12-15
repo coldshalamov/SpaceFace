@@ -1685,12 +1685,12 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (capSkip) diagnostics.frameCapSkips++;
       let submittedPacket = false;
       if (!covered && !skipPresentation && !capSkip) {
-        const sortsBefore = opaqueSortStats.sorts;
-        const drawsBefore = opaqueSortStats.draws;
-        const switchesBefore = opaqueSortStats.switches;
-        const materialSwitchesBefore = opaqueSortStats.materialSwitches;
-        const litMaterialsBefore = opaqueSortStats.litMaterials;
-        const effectMaterialsBefore = opaqueSortStats.effectMaterials;
+        const sortsBefore = opaqueSortStats?.sorts;
+        const drawsBefore = opaqueSortStats?.draws;
+        const switchesBefore = opaqueSortStats?.switches;
+        const materialSwitchesBefore = opaqueSortStats?.materialSwitches;
+        const litMaterialsBefore = opaqueSortStats?.litMaterials;
+        const effectMaterialsBefore = opaqueSortStats?.effectMaterials;
         try {
           const veil = state.render?.loadSession?.veil;
           renderedSnapshot = presentLastCompletedSnapshot(worldFrame, frameDt, restoring, perf, rawFrameDt);
@@ -1699,7 +1699,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             if (!restore || restore.admission !== state.render.admissionRunGeneration
                 || restore.submittedFrame === state.render.worldSubmittedFrames) veil.reveal();
           }
-          if (renderedSnapshot) {
+          if (renderedSnapshot && opaqueSortStats) {
             opaqueSorts = opaqueSortStats.sorts - sortsBefore;
             opaqueDraws = opaqueSortStats.draws - drawsBefore;
             programSwitches = opaqueSortStats.switches - switchesBefore;
@@ -1960,9 +1960,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           // Sampling here binds draw/triangle and residency facts to this presentation frame;
           // sampling at the opening boundary would silently report the preceding frame instead.
           perf.tier1?.sampleRendererFrame(renderedSnapshot ? state.render?.diagnostics?.info : null);
-          if (renderedSnapshot) {
-            perf.tier1?.sampleOpaqueSortFrame(opaqueSorts ?? 0, opaqueDraws ?? 0, programSwitches ?? 0,
-              materialSwitches ?? 0, litMaterials ?? 0, effectMaterials ?? 0);
+          if (opaqueSorts !== null) {
+            perf.tier1?.sampleOpaqueSortFrame(opaqueSorts, opaqueDraws, programSwitches,
+              materialSwitches, litMaterials, effectMaterials);
           }
           if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) perf.tier1?.endFrame();
         }

@@ -19,6 +19,7 @@
 // front-to-back distance (early depth rejection), with the original traversal
 // order as the final tie-break (stable).
 import { AdditiveBlending, LessEqualDepth, LessDepth, NoBlending, NormalBlending } from 'three';
+import { SF_DEV } from '../core/devMode.js';
 
 function isBarrier(material) {
   return material.colorWrite === false
@@ -77,7 +78,7 @@ function byState(a, b) {
 // Module-level because the renderer creates the sorter; the host reads the shared object.
 // `passes` tags the same counts by the active render target (canvas, world colour, depth, shadow),
 // so shadow/depth/colour passes are not collapsed into one undifferentiated sum.
-export const opaqueSortStats = {
+export const opaqueSortStats = SF_DEV ? {
   sorts: 0,
   draws: 0,
   switches: 0,
@@ -91,14 +92,14 @@ export const opaqueSortStats = {
   lastEffectMaterials: 0,
   lastTarget: 'canvas',
   passes: [],
-};
+} : null;
 
 // Found by identity; kept out of the exported stats so serializing the stats never walks a render
 // target. Capped because render targets are recreated on resize; the oldest bucket is dropped then.
 const MAX_TRACKED_PASSES = 12;
-const passTargets = [];
-const seenLitMaterials = new Set();
-const seenEffectMaterials = new Set();
+const passTargets = SF_DEV ? [] : null;
+const seenLitMaterials = SF_DEV ? new Set() : null;
+const seenEffectMaterials = SF_DEV ? new Set() : null;
 
 function targetLabel(target) {
   if (!target) return 'canvas';
@@ -145,6 +146,7 @@ export function isLitWorldMaterial(material) {
 }
 
 export function resetOpaqueSortStats() {
+  if (!opaqueSortStats) return;
   opaqueSortStats.sorts = 0;
   opaqueSortStats.draws = 0;
   opaqueSortStats.switches = 0;
@@ -170,7 +172,7 @@ function programIdFor(props, material) {
 }
 
 export function createOpaqueStateSort(renderer) {
-  const readRenderTarget = renderer && typeof renderer.getRenderTarget === 'function'
+  const readRenderTarget = SF_DEV && renderer && typeof renderer.getRenderTarget === 'function'
     ? renderer.getRenderTarget : null;
   const scratch = [];
   function sortRange(list, start, end) {
@@ -242,6 +244,9 @@ export function createOpaqueStateSort(renderer) {
       }
     }
     sortRange(list, start, n);
+    // Three's properties.get can create a binding, even at a barrier. Keep
+    // resolution and ordering identical, omitting only the diagnostic walk.
+    if (!SF_DEV) return;
     let switches = 0, materialSwitches = 0, prevProgram = 0, prevMaterialId = null;
     seenLitMaterials.clear();
     seenEffectMaterials.clear();
