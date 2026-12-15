@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
+import {
+  disposePresentedSceneMatrices, presentedCastersDirty, updatePresentedSceneMatrices,
+} from '../src/render/presentedSceneMatrices.js';
+import { freezeStaticChildMatrices, freezeStaticTransformRootMarked } from '../src/render/staticChildMatrices.js';
+import { syncHarbourUnderlay } from '../src/render/harbourUnderlay.js';
+import { syncShadowCasterPolicy } from '../src/render/shadowCasterPolicy.js';
 
 // A live instance carrier (the mark partsLibrary pool chunks and the pool
 // carriers carry): fixed transform, instances live in its buffer, so the
@@ -83,6 +88,130 @@ function scene() {
   root.matrixWorldAutoUpdate = false;
   return root;
 }
+
+test('Helios buffer animation leaves the placed dock out of the roster until a rebase', t => {
+  const world = scene();
+  updatePresentedSceneMatrices(world);
+  const handle = syncHarbourUnderlay(world, 'sector_helios_prime');
+  t.after(() => handle.dispose());
+  const dock = handle.group;
+  const gantry = handle.meshes.get('place_maintenance_gantry');
+  updatePresentedSceneMatrices(world);
+  const start = gantry.matrixWorld.elements[12];
+  const version = gantry.instanceMatrix.version;
+  let visits = 0, reads = 0;
+  const update = dock.updateMatrixWorld;
+  dock.updateMatrixWorld = function (force) { visits++; update.call(this, force); };
+  let visible = dock.visible;
+  Object.defineProperty(dock, 'visible', {
+    configurable: true, get() { reads++; return visible; }, set(value) { visible = value; },
+  });
+  for (let i = 0; i < 5; i++) {
+    handle.update(0.1, null, { x: 0, z: 0 });
+    updatePresentedSceneMatrices(world);
+  }
+  assert.ok(gantry.instanceMatrix.version > version);
+  assert.equal(reads, 0, 'the presentation loop does not even poll the placed root');
+  assert.equal(visits, 0);
+  dock.visible = false;
+  handle.update(0.1, null, { x: -4096, z: 0 });
+  updatePresentedSceneMatrices(world);
+  assert.equal(dock.matrixWorldNeedsUpdate, true);
+  assert.equal(visits, 0);
+  handle.update(0.1, null, { x: -8192, z: 0 });
+  dock.visible = true;
+  updatePresentedSceneMatrices(world);
+  updatePresentedSceneMatrices(world);
+  assert.equal(visits, 1);
+  assert.equal(gantry.matrixWorld.elements[12], start + 8192);
+});
+
+test('a placed caster outside the view follows one dirty ancestor, then a nested graft stays live', () => {
+  const world = scene();
+  const hull = new THREE.Group(), mount = new THREE.Group(), part = new THREE.Mesh();
+  hull.add(mount);
+  mount.add(part);
+  hull.position.x = 120;
+  world.add(hull);
+  updatePresentedSceneMatrices(world);
+  freezeStaticChildMatrices(hull);
+  freezeStaticTransformRootMarked(hull);
+  syncShadowCasterPolicy(hull, 'lod0', { allowCast: true });
+  updatePresentedSceneMatrices(world);
+  const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 1, 100);
+  camera.position.z = 20;
+  camera.updateMatrixWorld();
+  const view = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  assert.equal(view.intersectsObject(part), false);
+  assert.equal(part.castShadow, true);
+  assert.equal(presentedCastersDirty(world), false);
+  let visits = 0;
+  const update = part.updateMatrixWorld;
+  part.updateMatrixWorld = function (force) { visits++; update.call(this, force); };
+  mount.position.x = 3;
+  mount.updateMatrix();
+  hull.position.x = 146;
+  hull.updateMatrix();
+  assert.equal(presentedCastersDirty(world), true);
+  updatePresentedSceneMatrices(world);
+  assert.equal(visits, 1);
+  assert.equal(part.matrixWorld.elements[12], 149);
+  assert.equal(presentedCastersDirty(world), false);
+  mount.visible = false;
+  part.position.x = 7;
+  part.updateMatrix();
+  updatePresentedSceneMatrices(world);
+  assert.equal(part.matrixWorldNeedsUpdate, true);
+  assert.equal(visits, 1);
+  mount.visible = true;
+  assert.equal(presentedCastersDirty(world), true);
+  updatePresentedSceneMatrices(world);
+  assert.equal(part.matrixWorld.elements[12], 156);
+  assert.equal(visits, 2);
+  const socket = new THREE.Object3D();
+  mount.add(socket);
+  let socketVisits = 0;
+  const pose = socket.updateMatrixWorld;
+  socket.updateMatrixWorld = function (force) { socketVisits++; pose.call(this, force); };
+  for (let i = 1; i <= 3; i++) {
+    socket.position.x = i;
+    updatePresentedSceneMatrices(world);
+    assert.equal(socket.matrixWorld.elements[12], 149 + i);
+    assert.equal(socketVisits, i);
+  }
+  part.geometry.dispose();
+  part.material.dispose();
+});
+
+test('removing or disposing a scene releases placement and carrier listeners', () => {
+  const world = scene();
+  const placed = new THREE.Group();
+  freezeStaticTransformRootMarked(placed);
+  const update = placed.updateMatrix;
+  const mesh = carrier(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const light = new THREE.DirectionalLight();
+  world.add(placed, mesh, light, light.target);
+  updatePresentedSceneMatrices(world);
+  world.remove(placed);
+  assert.equal(placed.updateMatrix, update);
+  world.add(placed);
+  disposePresentedSceneMatrices(world);
+  disposePresentedSceneMatrices(world);
+  assert.equal(placed.updateMatrix, update);
+  for (const node of [world, placed, mesh, light.target]) {
+    for (const type of ['added', 'removed', 'childadded', 'childremoved', 'staticplacement']) {
+      assert.equal(node._listeners?.[type]?.length || 0, 0);
+    }
+  }
+  placed.position.x = 17;
+  placed.updateMatrix();
+  updatePresentedSceneMatrices(world);
+  assert.equal(placed.matrixWorld.elements[12], 17);
+  mesh.dispose();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
 
 test('presented matrix refresh skips culled branches and refreshes their latest pose on re-entry', () => {
   const root = scene();

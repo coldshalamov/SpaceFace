@@ -1,7 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { freezeStaticChildMatrices, shouldFreezeStaticChild } from '../src/render/staticChildMatrices.js';
+import * as THREE from 'three';
+import {
+  freezeHiddenSubtreeMatrices, freezeStaticChildMatrices, freezeStaticTransformRoot,
+  isStaticPlacement, shouldFreezeStaticChild,
+} from '../src/render/staticChildMatrices.js';
+
+test('only a placement freeze can park a whole rigid tree', () => {
+  const root = new THREE.Group();
+  root.add(new THREE.Object3D());
+  root.matrixAutoUpdate = false;
+  root.updateMatrix();
+  freezeHiddenSubtreeMatrices(root);
+  assert.equal(isStaticPlacement(root), false, 'a cull freeze still needs a live re-entry path');
+  const placed = new THREE.Group();
+  placed.add(new THREE.Mesh());
+  freezeStaticChildMatrices(placed);
+  freezeStaticTransformRoot(placed);
+  assert.equal(isStaticPlacement(placed), true);
+  assert.equal(isStaticPlacement(placed.clone()), false, 'a clone must be placed by its own owner');
+  const socket = new THREE.Object3D();
+  socket.userData.spacefaceSocket = true;
+  placed.add(socket);
+  freezeStaticChildMatrices(placed);
+  freezeStaticTransformRoot(placed);
+  assert.equal(isStaticPlacement(placed), false);
+});
 
 function node(userData = {}, extras = {}) {
   return {

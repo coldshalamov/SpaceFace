@@ -55,6 +55,22 @@ their matrices while the hull stays in view. Crossing the visibility boundary,
 changing detail, fitting new parts, taking damage and repairing the ship all
 refresh its submission. A held camera can still see a change of fittings.
 
+## World matrices
+
+[The presentation pass](../../src/render/presentedSceneMatrices.js) updates moving
+scene roots once for colour, bloom and shadow depth. A placement owner calls
+[`freezeStaticTransformRoot`](../../src/render/staticChildMatrices.js) or its
+`Marked` variant after freezing the children. Only fully rigid placements leave
+the frame loop. The Helios gantry and tugs can animate their buffers while the
+dock stays parked. A temporary cull freeze never registers a placement.
+
+After changing a frozen transform, call `updateMatrix()` on the changed node.
+The highest changed ancestor updates the branch once. Hidden changes remain
+pending until reveal. Shadow scheduling reads the same changes even outside
+the view camera. Adding a child returns the placement to the moving pass so
+attachments follow their owners. Scene disposal releases the bindings and
+the listeners that track light targets.
+
 ## Crowd draws and lighting
 
 The [instance layer](../../src/render/instanceLayer/instanceLayer.js) chooses the

@@ -56,8 +56,6 @@ export function updatePresentedObjectMatrices(roots, force) {
         root.matrixWorldNeedsUpdate = true;
         continue;
       }
-      if (!force && root.userData?.sfMatrixFrozen && !root.matrixWorldNeedsUpdate
-          && !root.matrixAutoUpdate && root.sfOwnStaticWorld) continue;
       root.updateMatrixWorld(force);
     }
   } finally {
@@ -259,6 +257,19 @@ export function* freezeStaticChildMatricesSteps(root) {
   return frozen;
 }
 
+// Only placement owners can opt out of the scene walk. A temporary cull freeze
+// also sets sfMatrixFrozen, but has no such contract. Keep this out of clones.
+const placedRoots = new WeakSet();
+
+function notePlacement(root) {
+  placedRoots.add(root);
+  if (root.parent?.isScene) root.parent.dispatchEvent({ type: 'staticplacement', child: root });
+}
+
+export function isStaticPlacement(root) {
+  return placedRoots.has(root) && root.userData.sfMatrixFrozen === true && !root.matrixAutoUpdate;
+}
+
 // For entity roots whose local transform is written only at mount/seat/repose (stations, wrecks,
 // asteroids, planet sites, place boundaries): stop the per-frame compose as well so the subtree
 // below can actually prune out of the walk. Every transform writer on such a root must call
@@ -268,6 +279,7 @@ export function freezeStaticTransformRoot(root) {
   freezeLocal(root);
   markStaticMatrixSubtrees(root);
   remarkStaticMatrixAncestors(root);
+  notePlacement(root);
 }
 
 // Same output as freezeStaticTransformRoot for callers that just ran a
@@ -288,6 +300,7 @@ export function freezeStaticTransformRootMarked(root) {
     else if (root.userData.sfMatrixFrozen) root.userData.sfMatrixFrozen = false;
   }
   remarkStaticMatrixAncestors(root);
+  notePlacement(root);
 }
 
 // Cull-time twin of freezeStaticChildMatrices for sfHiddenFrozen mints: the hidden root's

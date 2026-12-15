@@ -34,7 +34,7 @@ import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterw
 import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { createYieldGateLane } from './titleDwellLanes.js';
-import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
+import { disposePresentedSceneMatrices, presentedCastersDirty, updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
@@ -8718,6 +8718,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._meshBuildQueuedIds = null;
   owner._meshes = null;
   owner.renderer = null;
+  disposePresentedSceneMatrices(owner.scene);
   owner.scene = null;
   owner.cam = null;
   owner.spaceBg = null;
@@ -28553,7 +28554,8 @@ export const render = {
 
   _preparePresentedShadows(shadowRadius, loading) {
     tryPresentedCall(this, 'shadow-map-enabled', tailShadowMapEnabled);
-    if (tryPresentedCall(this, 'keylight-frustum', tailKeyLightFrustum, false, shadowRadius)) {
+    if (tryPresentedCall(this, 'keylight-frustum', tailKeyLightFrustum, false, shadowRadius)
+        || presentedCastersDirty(this.scene)) {
       this._shadowMapDirty = true;
     }
     const shadowFollowChanged = tryPresentedCall(this, 'shadow-follow', tailShadowFollow, false, false);
@@ -30912,11 +30914,8 @@ export const render = {
       options.exposure = exposedWithVideoBrightness(options.exposure, this.state?.settings?.video);
       if (this.renderer) this.renderer.toneMappingExposure = options.exposure;
     }
-    // All transform writes for the frame are complete before this dispatch. One explicit walk
-    // here replaces the per-pass walk every renderer.render(scene, …) would otherwise repeat
-    // (scene.matrixWorldAutoUpdate is false; bloom, the graph scene pass, and the internal
-    // shadow-map pass all reuse this result). No force flag: clean subtrees keep their
-    // matrixWorldNeedsUpdate skip, matching the old per-pass call's multiply work.
+    // Finish moving roots and dirty placements once after the last pose write.
+    // Colour, bloom and shadow depth share these world matrices.
     updatePresentedSceneMatrices(scene);
     if (scene === this.scene && this._foundrySet) {
       const pickingLiveSectors = camera === this.cam?.obj && this.state?.mode === 'flight'
