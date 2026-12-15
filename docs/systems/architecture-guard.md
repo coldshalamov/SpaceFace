@@ -73,7 +73,7 @@ establish or re-establish a baseline, never to hide growth.
 - A test-file source read inside a loop over an object map of path strings can still be missed by
   the path evaluator; keep direct `readFileSync`/`readFile` calls visible in tests that must be
   counted.
-- `testsReadingSource` reads test files from disk (the working tree), not from the git index.
+- `testsReadingSource` reads test files from committed blobs at `HEAD` (`git grep` then `git cat-file --batch`), never from the working tree, so an uncommitted test edit cannot move the count.
 - The parsed `testsReadingSource` scan takes several seconds on the full test tree; it runs only on
   test files that contain a `readFileSync` or `readFile` call.
 

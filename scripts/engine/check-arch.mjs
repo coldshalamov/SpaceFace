@@ -3,10 +3,10 @@
 // src/core free of import cycles. Row ratchets in `rows` hold either `absent` entries
 // (a path or path:symbol that must be gone) or shrink-only per-file `count` rows. Every
 // ratchet number lives in ratchets.json and may only stay the same or shrink.
-// Files come from `git ls-files src`; test files for testsReadingSource from `git ls-files test`.
+// Files come from `git ls-files src`; test files for testsReadingSource from committed blobs at HEAD.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -547,9 +547,53 @@ function listSrcFiles() {
   return out.split('\n').map((s) => s.trim()).filter((s) => s !== '');
 }
 
-function listTestSourceFiles() {
-  const out = execFileSync('git', ['ls-files', 'test'], { cwd: ROOT, encoding: 'utf8' });
-  return out.split('\n').map((s) => s.trim()).filter((s) => /\.(?:mjs|js|cjs)$/i.test(s));
+// Test sources as they exist at one commit. Reading committed blobs (never the working tree)
+// keeps another agent's uncommitted test edit from moving the testsReadingSource count.
+export function readCommittedTestSources({ root = ROOT, commit = 'HEAD' } = {}) {
+  const listed = spawnSync('git', ['grep', '-l', '-I', '-F', 'readFile', commit, '--', 'test'], {
+    cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20,
+  });
+  if (listed.error) throw listed.error;
+  if (listed.status === 1) return new Map();
+  if (listed.status !== 0) {
+    const err = `${listed.stderr || ''}`.trim();
+    if (/pathspec 'test' did not match/i.test(err)) return new Map();
+    throw new Error(`git grep test sources at ${commit} failed: ${err}`);
+  }
+  const prefix = `${commit}:`;
+  const files = [...new Set(listed.stdout.split(/\r?\n/).map((line) => (
+    line.startsWith(prefix) ? line.slice(prefix.length) : line)).filter(Boolean))]
+    .filter((file) => /\.(?:mjs|js|cjs)$/i.test(file));
+  const sources = new Map();
+  if (!files.length) return sources;
+  const input = files.map((file) => `${commit}:${file}\n`).join('');
+  const batch = spawnSync('git', ['cat-file', '--batch'], {
+    cwd: root, input, windowsHide: true, maxBuffer: 64 << 20,
+  });
+  if (batch.error) throw batch.error;
+  if (batch.status !== 0) {
+    throw new Error(`git cat-file --batch at ${commit} failed: ${`${batch.stderr || ''}`.trim()}`);
+  }
+  const out = batch.stdout;
+  let at = 0;
+  for (const file of files) {
+    const eol = out.indexOf(0x0a, at);
+    if (eol < 0) break;
+    const header = out.toString('utf8', at, eol);
+    at = eol + 1;
+    const [oid, type, size] = header.split(' ');
+    if (type !== 'blob' || !/^[a-f0-9]+$/i.test(oid || '')) continue;
+    const length = Number(size);
+    if (!Number.isFinite(length) || at + length > out.length) continue;
+    sources.set(file, out.toString('utf8', at, at + length));
+    at += length + 1;
+  }
+  return sources;
+}
+
+export function measureTestsReadingSource(row, options = {}) {
+  const allow = Array.isArray(row?.allow) ? row.allow : TESTS_READING_SOURCE_ALLOW;
+  return { counts: countTestsReadingSource(readCommittedTestSources(options), allow) };
 }
 
 function listAllTrackedFiles() {
@@ -558,23 +602,10 @@ function listAllTrackedFiles() {
 }
 
 const COUNT_ROW_MEASURERS = {
-  testsReadingSource(row) {
-    const allow = Array.isArray(row.allow) ? row.allow : TESTS_READING_SOURCE_ALLOW;
-    const counts = {};
-    for (const file of listTestSourceFiles()) {
-      if (matchesName(file, allow)) continue;
-      const full = path.join(ROOT, file);
-      if (!fs.existsSync(full)) continue;
-      const source = fs.readFileSync(full, 'utf8');
-      if (!/\breadFile(?:Sync)?\s*\(/.test(source)) continue;
-      const n = countSourceTextReads(source);
-      if (n > 0) counts[file] = n;
-    }
-    return { counts: Object.fromEntries(Object.keys(counts).sort().map((file) => [file, counts[file]])) };
-  },
+  testsReadingSource: measureTestsReadingSource,
 };
 
-function measureRows(ratchet) {
+function measureRows(ratchet, options = {}) {
   const rowDefs = ratchet && ratchet.rows
     ? ratchet.rows
     : { testsReadingSource: { kind: 'count', allow: TESTS_READING_SOURCE_ALLOW, counts: {} } };
@@ -585,7 +616,7 @@ function measureRows(ratchet) {
     if (row.kind === 'count') {
       const measure = COUNT_ROW_MEASURERS[rowId];
       if (!measure) throw new Error(`check-arch: count row '${rowId}' has no measurer`);
-      measurements[rowId] = measure(row);
+      measurements[rowId] = measure(row, options);
     } else if (row.kind === 'absent') {
       trackedFiles ??= listAllTrackedFiles();
       const readFile = (file) => {
@@ -607,7 +638,7 @@ function measureRows(ratchet) {
 
 // Single pass: every src file is read from disk exactly once per run. Row measurements use
 // the ratchet's row definitions (their allow-lists and absent entries).
-export function collectCurrent(ratchet = null) {
+export function collectCurrent(ratchet = null, options = {}) {
   const allFiles = listSrcFiles();
   const threeDomHits = {};
   const rawClockPerFile = {};
@@ -646,7 +677,7 @@ export function collectCurrent(ratchet = null) {
     largeFileLines,
     coreCycles: cycles,
     cycleEdges: edges,
-    rows: measureRows(ratchet),
+    rows: measureRows(ratchet, options),
   };
 }
 

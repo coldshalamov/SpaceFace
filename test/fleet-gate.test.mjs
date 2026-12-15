@@ -818,6 +818,26 @@ test('landing verifies the committed export, reuses only verified bytes and leav
   assert.ok(existsSync(f.receipt(f.commit)), 'prior green ancestor survives');
 });
 
+test('the deletes stage checks every tagged commit since the green base, not only the tip', t => {
+  const f = landingFixture(t);
+  f.run('clean', 0);
+  mkdirSync(join(f.root, 'plans', 'first-hour'), { recursive: true });
+  mkdirSync(join(f.root, 'src'), { recursive: true });
+  f.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
+    assignments: [],
+    briefs: [{ id: 'fh2-base-widget', title: 'base widget', deletes: ['src/still-here.js'] }],
+  }, null, 2));
+  f.write('src/still-here.js', 'export const still = 1;\n');
+  f.git('add', '--', 'plans/first-hour/fh2-jobs.json', 'src/still-here.js');
+  f.git('commit', '--quiet', '-m', 'Claim the widget [fh2:fh2-base-widget]', '--',
+    'plans/first-hour/fh2-jobs.json', 'src/still-here.js');
+  f.write('src/follow-up.js', 'export const followUp = 1;\n');
+  f.git('add', '--', 'src/follow-up.js');
+  f.git('commit', '--quiet', '-m', 'Follow-up after the claim', '--', 'src/follow-up.js');
+  assert.match(f.run('base'), /FAIL deletes: .*deletions survive: src\/still-here\.js/);
+  assert.ok(!existsSync(f.receipt(f.git('rev-parse', 'HEAD'))), 'a candidate with a surviving deletion is not green');
+});
+
 test('failed child, replay drift, incomplete report and moving HEAD cannot certify a landing', t => {
   const f = landingFixture(t);
   assert.match(f.run('fail'), /FAIL sim-47a: .*exited with 17.*last completed: contracts/);

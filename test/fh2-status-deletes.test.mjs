@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  createLandingChecker, deleteSyntaxProblem, jobTagLanded, landedTagsFromSubjects, parseDelete,
+  createLandingChecker, deleteSyntaxProblem, findTestTodos, jobTagLanded, landedTagsFromSubjects, parseDelete,
 } from '../scripts/lib/landingDeletes.mjs';
 import { lintJobs } from '../plans/first-hour/fh2-status.mjs';
 import { deletesStage } from '../scripts/fleet/gate.mjs';
@@ -145,9 +145,11 @@ test('a todo naming a tagged job fails the gate deletes stage', async (t) => {
   withTestTodo.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
     assignments: [], briefs: [{ id: 'fh2-todo-job', title: 'todo job', deletes: ['src/gone.js'] }],
   }, null, 2));
+  // Split the fixture text in source so the scanner over this committed test tree cannot match it.
+  const testTodoText = 'fh2-todo' + '-job: old guard still wired';
   withTestTodo.write('test/example.test.mjs', [
     "import test from 'node:test';",
-    "test('the old path returns', { todo: 'fh2-todo-job: old guard still wired' }, () => {});",
+    `test('the old path returns', { todo: ${JSON.stringify(testTodoText)} }, () => {});`,
     '',
   ].join('\n'));
   const todoCommit = withTestTodo.commit(
@@ -162,9 +164,10 @@ test('a todo naming a tagged job fails the gate deletes stage', async (t) => {
   withManifestTodo.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
     assignments: [], briefs: [{ id: 'GATE-10', title: 'todo job', deletes: ['src/gone.js'] }],
   }, null, 2));
+  const manifestTodoText = 'GATE' + '-10 waits for the settled reload';
   withManifestTodo.write('design/program/engine/replays/manifest.json', JSON.stringify({
     schema: 'spaceface.replayManifest.v1',
-    replays: [{ id: 'adv-47a', todo: 'GATE-10 waits for the settled reload' }],
+    replays: [{ id: 'adv-47a', todo: manifestTodoText }],
   }, null, 2));
   const manifestCommit = withManifestTodo.commit(
     'Land GATE-10 [FND:GATE-10]', ['plans/first-hour/fh2-jobs.json', 'design/program/engine/replays/manifest.json'],
@@ -198,6 +201,44 @@ test('a todo naming a tagged job fails the gate deletes stage', async (t) => {
     () => deletesStage({ root: surviving.dir, commit: survivingCommit, base: null, deadline: Date.now() + 30000 }),
     /deletions survive: src\/still-here\.js/,
   );
+});
+
+test('the todo scanner does not report this test file\'s own fixture strings', (t) => {
+  const f = tempRepo(t);
+  f.write('test/fh2-status-deletes.test.mjs', readFileSync(fileURLToPath(import.meta.url), 'utf8'));
+  const commit = f.commit('Commit the delete fixtures', ['test/fh2-status-deletes.test.mjs']);
+  assert.deepEqual(findTestTodos({ root: f.dir, commit, deadline: Date.now() + 30000 }), []);
+});
+
+test('a job whose ratchet names an absent row fails while any entry in entries survives', async (t) => {
+  const f = tempRepo(t);
+  f.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
+    assignments: [],
+    briefs: [{ id: 'fh2-absent-row-job', title: 'absent row job', ratchets: ['gate5-cleanup'] }],
+  }, null, 2));
+  f.write('scripts/engine/ratchets.json', JSON.stringify({
+    rows: {
+      'gate5-cleanup': { kind: 'absent', entries: ['src/legacy.js', 'src/keep.js:OLD_SYMBOL'] },
+    },
+  }, null, 2));
+  f.write('src/legacy.js', 'export const legacy = 1;\n');
+  f.write('src/keep.js', 'export const OLD_SYMBOL = 1;\nexport const KEPT = 2;\n');
+  const claimed = f.commit('Land the absent-row job [fh2:fh2-absent-row-job]', [
+    'plans/first-hour/fh2-jobs.json', 'scripts/engine/ratchets.json', 'src/legacy.js', 'src/keep.js',
+  ]);
+  await assert.rejects(
+    () => deletesStage({ root: f.dir, commit: claimed, base: null, deadline: Date.now() + 30000 }),
+    (error) => /gate5-cleanup/.test(error.message)
+      && /src\/legacy\.js/.test(error.message) && /src\/keep\.js:OLD_SYMBOL/.test(error.message),
+  );
+
+  rmSync(join(f.dir, 'src/legacy.js'));
+  f.write('src/keep.js', 'export const KEPT = 2;\n');
+  const cleaned = f.commit('Remove the ratchet entries [fh2:fh2-absent-row-job]', ['src/legacy.js', 'src/keep.js']);
+  const landed = await deletesStage({ root: f.dir, commit: cleaned, base: null, deadline: Date.now() + 30000 });
+  assert.equal(landed.verified.length, 1);
+  assert.equal(landed.verified[0].id, 'fh2-absent-row-job');
+  assert.equal(landed.verified[0].landed, true);
 });
 
 test('the five backfilled rows read open at HEAD and the open work list is lint-clean', () => {

@@ -278,9 +278,19 @@ export function evaluateJobRatchets(job, { root = process.cwd(), ref = 'HEAD', d
         continue;
       }
       const kind = row.kind || row.type;
-      const spec = row.spec || row.delete || row.path;
-      if (kind === 'absent' && spec) {
-        if (deleteSurvives(spec, { root, ref, deadline }).survives) failed.push(`${id} (${spec} survives)`);
+      if (kind === 'absent') {
+        // A GATE-5 absent row names its entries as a list; older rows carry one spec/path.
+        const specs = [];
+        for (const value of [row.spec, row.delete, row.path]) {
+          if (typeof value === 'string' && value) specs.push(value);
+        }
+        if (Array.isArray(row.entries)) {
+          for (const entry of row.entries) {
+            if (typeof entry === 'string' && entry) specs.push(entry);
+          }
+        }
+        const surviving = specs.filter((spec) => deleteSurvives(spec, { root, ref, deadline }).survives);
+        if (surviving.length) failed.push(`${id} (${surviving.join(', ')} survives)`);
         continue;
       }
       if (kind === 'count') {

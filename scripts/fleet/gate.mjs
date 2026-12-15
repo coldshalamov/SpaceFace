@@ -76,7 +76,9 @@ function resolveInputs({ root, cleanRoot, commit, deadline, green }) {
     gateDigest: sha(readGit('ls-tree', '-r', '-z', commit, '--', 'scripts', 'electron', 'package.json', ...CONTRACTS, EXPECTATION)),
     host: { machine: hostname(), os: process.platform, release: release(), arch: process.arch, node: process.version },
   };
-  return { changed, identity };
+  // `base` also sits on the gate context so the deletes stage checks the whole batch
+  // since the last green receipt, not just the tip commit.
+  return { base, changed, identity };
 }
 
 function npmQuick() {

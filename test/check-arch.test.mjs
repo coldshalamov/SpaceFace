@@ -1,6 +1,10 @@
 // In-memory fixtures for scripts/engine/check-arch.mjs. No real src file is read.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
 import {
   scanFile,
@@ -8,6 +12,7 @@ import {
   findPresentAbsentEntries,
   countSourceTextReads,
   countTestsReadingSource,
+  measureTestsReadingSource,
   tightenRatchets,
   TESTS_READING_SOURCE_ALLOW,
 } from '../scripts/engine/check-arch.mjs';
@@ -176,6 +181,38 @@ test('testsReadingSource counts a planted readFileSync of source, styles, docs a
   assert.deepEqual(allowed, { 'test/owner-ruling.test.mjs': 4 });
   assert.deepEqual(countTestsReadingSource({ 'test/pace-assist-x.test.mjs': planted }, ['test/pace-assist*.test.mjs']),
     {});
+});
+
+test('testsReadingSource counts committed test blobs, never uncommitted working-tree edits', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'check-arch-row-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', [
+    '-c', 'user.name=Arch Test', '-c', 'user.email=arch@example.invalid',
+    '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args,
+  ], { cwd: dir, encoding: 'utf8', windowsHide: true }).trim();
+  const write = (file, content) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), content);
+  };
+  git('init', '--quiet', '--template=');
+  git('config', 'core.autocrlf', 'false');
+  write('test/committed.test.mjs', "readFileSync('src/core/one.js', 'utf8');\n");
+  write('test/clean.test.mjs', "readFileSync('test/fixtures/save.json', 'utf8');\n");
+  git('add', '--', 'test');
+  git('commit', '--quiet', '-m', 'Committed test fixtures', '--', 'test');
+
+  // Another agent's uncommitted edits: grow an existing file and add a new one.
+  write('test/committed.test.mjs', "readFileSync('src/core/one.js', 'utf8');\nreadFileSync('src/core/two.js', 'utf8');\n");
+  write('test/uncommitted.test.mjs', "readFileSync('src/core/three.js', 'utf8');\n");
+  const row = { kind: 'count', allow: [] };
+  assert.deepEqual(measureTestsReadingSource(row, { root: dir, commit: 'HEAD' }),
+    { counts: { 'test/committed.test.mjs': 1 } });
+
+  // Once committed, the same edit is counted at the new commit; the untracked file still is not.
+  git('add', '--', 'test/committed.test.mjs');
+  git('commit', '--quiet', '-m', 'Grow a committed test', '--', 'test/committed.test.mjs');
+  assert.deepEqual(measureTestsReadingSource(row, { root: dir, commit: 'HEAD' }),
+    { counts: { 'test/committed.test.mjs': 2 } });
 });
 
 test('testsReadingSource allows the owner-ruling, plain-words and gate contract files by name', () => {
