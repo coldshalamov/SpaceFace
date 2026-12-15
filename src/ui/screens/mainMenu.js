@@ -12,7 +12,7 @@ import { requestCodexTab } from '../codexRequests.js';
 import { coreText } from '../localizedCoreCopy.js';
 import { canQuit, requestQuit } from '../quitGame.js';
 import { el, words, settle, stamp, reducedMotion, cue, bindFocusLadder } from '../kit/index.js';
-import { earlierSaveLine, isSaveSlotId, isUnavailableAdventure, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
+import { earlierSaveLine, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { isPhoneLayout } from '../phoneLayout.js';
@@ -31,7 +31,7 @@ import {
   resetLeftoverVersionCache,
 } from '../releaseIdentity.js';
 import { bootMark } from '../../core/bootTimeline.js';
-import { onSaveStoreWrite } from '../../save/saveStoreGeneration.js';
+import { AUTO_SLOTS, onCampaignChange, slotName } from '../../save/saveSlots.js';
 import { requestUiFrame, cancelUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 export {
@@ -45,7 +45,6 @@ export {
   resetLeftoverVersionCache,
 } from '../releaseIdentity.js';
 
-const LS_PREFIX = 'sf.save.';
 
 /** The manager keeps exactly one screen on top; anything else means this menu is not current. */
 function menuIsCurrent(ctx) {
@@ -194,71 +193,6 @@ function nav(ctx, method, arg) {
   ctx.bus.emit('ui:' + method, { id: arg });
 }
 
-function readSaveIndex(ctx) {
-  const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
-  if (sys) {
-    // After validation the save system's own card map is the truth (the lane facade
-    // caches it off the 'save:slotsValidated' receipt): it names readable slots the
-    // persisted index omits and drops the unreadable newest slot the index promotes.
-    // Before validation it is null and the persisted index cards below still supply
-    // the first paint. Index cards only: never touch blob bytes on a menu render.
-    if (typeof sys.validatedSlotCards === 'function') {
-      try {
-        const validated = sys.validatedSlotCards();
-        if (validated && typeof validated === 'object') return normalizeSlots(validated);
-      } catch (e) {}
-    }
-    if (typeof sys.listSlotsIndexCards === 'function') { try { return normalizeSlots(sys.listSlotsIndexCards()); } catch (e) {} }
-    if (typeof sys.listSlots === 'function') { try { return normalizeSlots(sys.listSlots()); } catch (e) {} }
-    if (sys.index && typeof sys.index === 'object') { try { return normalizeSlots(sys.index); } catch (e) {} }
-  }
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const idxRaw = localStorage.getItem(LS_PREFIX + 'index');
-      if (idxRaw) { try { return normalizeSlots(JSON.parse(idxRaw)); } catch (e) {} }
-      const out = {};
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || !k.startsWith(LS_PREFIX) || k === LS_PREFIX + 'index') continue;
-        const slot = k.slice(LS_PREFIX.length);
-        if (!isSaveSlotId(slot)) continue;
-        try {
-          const env = JSON.parse(localStorage.getItem(k));
-          if (!env || (env.fmt !== 'spaceface-save' && env.fmt !== 'spaceface-save-gz')) continue;
-          const data = env && env.data;
-          const player = data && data.player;
-          const ownedShips = player && Array.isArray(player.ownedShips) ? player.ownedShips : [];
-          const owned = ownedShips[(player && player.activeShipIndex) || 0] || null;
-          out[slot] = {
-            slot,
-            savedAt: (env && env.savedAt) || (data && data.meta && data.meta.lastSavedAt) || '',
-            playtimeS: (env && env.playtimeS) || (data && data.meta && data.meta.playtimeS) || 0,
-            credits: player && player.credits,
-            sectorName: '',
-            shipName: owned && owned.defId,
-          };
-        } catch (e) {}
-      }
-      return out;
-    }
-  } catch (e) {}
-  return {};
-}
-
-function normalizeSlots(idx) {
-  if (!idx) return {};
-  const out = {};
-  if (Array.isArray(idx)) {
-    for (const item of idx) {
-      if (!item || item.slot == null) continue;
-      const slot = String(item.slot);
-      if (isSaveSlotId(slot)) out[slot] = Object.assign({ slot }, item);
-    }
-    return out;
-  }
-  for (const slot in idx) if (isSaveSlotId(slot) && idx[slot]) out[slot] = Object.assign({ slot }, idx[slot]);
-  return out;
-}
 
 export function presentTitleContinueLoadFailure(target, payload) {
   if (!target || !isTitleSaveReadFailure(payload)) return false;
@@ -315,6 +249,8 @@ function latestSave(slots) {
 }
 
 function slotLabel(id) {
+  id = slotName(id);
+  if (AUTO_SLOTS.includes(id)) return 'Autosave';
   if (id === 'quick' || id === 'autosave' || id === 'auto') return id.charAt(0).toUpperCase() + id.slice(1);
   return 'Slot ' + id;
 }
@@ -414,21 +350,6 @@ function showTitleLoad(r, show) {
   setTitleVerbPresent(r && r.bLoad, show);
 }
 
-/** Re-read the title's save door the moment a save lands in the store. A save written during the
- *  walk back to the title (the pause menu's Save, then Main Menu) can finish after the title has
- *  already read the index, and the run that wrote it may be gone, so no completion event is left to
- *  announce it: the store write itself is the signal. Bursts of writes settle into one re-read. */
-export function bindTitleSaveWrites(rerender, { delayMs = 60, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
-  let timer = null;
-  const off = onSaveStoreWrite(() => {
-    if (timer !== null) clearTimer(timer);
-    timer = setTimer(() => { timer = null; rerender(); }, delayMs);
-  });
-  return () => {
-    if (timer !== null) { clearTimer(timer); timer = null; }
-    off();
-  };
-}
 
 /**
  * TITLE-02 — the title is two doors, the two ways to play, and nothing that reads as unfinished
@@ -955,15 +876,11 @@ export const mainMenuScreen = {
     // data-k-ready is owned by the screen manager once `stage` is declared: live, plate, or
     // unavailable. The still is already in the tree as `.k-world--plate`.
 
-    // Continue follows the save store the moment it settles, not the next periodic refresh: the
-    // shared-store sync and a completed save both re-read the index.
     this._offBus = [];
     if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
-      for (const evt of ['save:store-synced', 'save:completed', 'save:deleted', 'save:slotsValidated']) {
-        const off = ctx.bus.on(evt, () => { if (refs) this._render(ctx); });
-        if (typeof off === 'function') this._offBus.push(off);
-      }
-      this._offBus.push(bindTitleSaveWrites(() => { if (refs && this._shown) this._render(ctx); }));
+      this._offBus.push(onCampaignChange(() => {
+        if (refs && this._shown) this._readCampaigns(ctx);
+      }));
       const offFailure = ctx.bus.on('save:error', (payload = {}) => {
         if (refs) handleTitleContinueLoadFailure(ctx, refs, payload);
       });
@@ -978,9 +895,29 @@ export const mainMenuScreen = {
 
     this._render(ctx);
   },
+  _readCampaigns(ctx) {
+    const view = refs;
+    if (!view) return;
+    const sys = ctx.registry?.get?.('save');
+    const read = Promise.resolve().then(() => sys?.listSlots?.() ?? {});
+    view.read = read;
+    return read.catch(() => null).then(cards => {
+      if (view !== refs || view.read !== read) return;
+      view.read = null;
+      view.cards = cards ?? {};
+      view.readFailed = !cards;
+      this._render(ctx);
+    });
+  },
+
 
   _pick(ctx, action) {
     // Any menu action ends the title's idle drift.
+    if (refs?.read && ['adventure', 'continue', 'newGame'].includes(action)) {
+      const view = refs;
+      refs.read.then(() => { if (refs === view && this._shown) this._pick(ctx, action); }, () => {});
+      return;
+    }
     this._attractLive = false;
     clearTitleContinueLoadFailureState(refs);
     // Continue's Play abort rides game:load (main.js); the other doors open their setup screen, which
@@ -1003,9 +940,7 @@ export const mainMenuScreen = {
       case 'continue': {
         // A fresh click is the retry path: restore the ordinary save summary before loading again.
         this._render(ctx);
-        const latest = this._latestSave !== undefined
-          ? this._latestSave
-          : latestContinueSave(readSaveIndex(ctx));
+        const latest = this._latestSave;
         if (!latest) {
           this._render(ctx);
           return;
@@ -1014,7 +949,7 @@ export const mainMenuScreen = {
         // underneath the veil; the veil lifts when the sector is live.
         const loc = (latest.meta && (latest.meta.sectorName || latest.meta.sectorSummary)) || 'Helios Belt';
         this._showContinueFade(ctx, String(loc));
-        ctx.bus.emit('game:load', { slot: latest.slot });
+        ctx.bus.emit('game:load', { slot: latest.slot, savedAt: latest.meta.savedAt });
         return;
       }
       case 'newGame': {
@@ -1023,7 +958,7 @@ export const mainMenuScreen = {
         if (this._latestSave || this._hasUnavailableSave) {
           this._confirm({
             title: 'Start a new game?',
-            body: 'Start fresh with a new ship and empty hold. The next autosave will replace your current autosave. Manual saves stay on disk.',
+            body: 'Start fresh with a new ship and empty hold. Your other Adventure campaigns and their saves stay on disk.',
             confirmLabel: 'New game',
             cancelLabel: 'Back',
           }).then((ok) => { if (ok) pushWhenReady(ctx, 'newGame', 'New game'); });
@@ -1078,11 +1013,8 @@ export const mainMenuScreen = {
   },
 
   // Cheap signature of everything the render reads that can change while the menu sits on top.
-  // The save index itself is event-driven ('save:store-synced'/'save:completed' re-render), so
-  // the periodic refresh only needs to re-run when one of these flips.
   _menuInputs(ctx) {
-    const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
-    const syncPending = !!(sys && typeof sys.isSharedStoreSyncPending === 'function' && sys.isSharedStoreSyncPending());
+    const syncPending = !!refs?.read;
     const inputs = [
       syncPending ? '1' : '0',
       screenReady(ctx, 'newGame') ? '1' : '0',
@@ -1139,14 +1071,11 @@ export const mainMenuScreen = {
     if (refs.bHelp) setScreenButtonReady(refs.bHelp, ctx, 'help', 'Help');
     if (refs.bCircuits) setScreenButtonReady(refs.bCircuits, ctx, 'raceBoard', 'Circuits');
     if (refs.bPhysics) setScreenButtonReady(refs.bPhysics, ctx, 'physicsVenues', 'Physics challenges');
-    const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
-    const syncPending = !!(sys && typeof sys.isSharedStoreSyncPending === 'function' && sys.isSharedStoreSyncPending());
-    const slots = readSaveIndex(ctx);
-    this._hasUnavailableSave = Object.values(slots).some(isUnavailableAdventure);
+    const syncPending = !!refs.read;
+    const slots = refs.cards ?? {};
+    this._hasUnavailableSave = Object.values(slots).some(card => !!card.reason);
     const scannedLatest = latestSave(slots) || this._hasUnavailableSave;
     const latest = latestContinueSave(slots);
-    // Continue reads this cache instead of re-scanning localStorage on the click frame —
-    // save:store-synced/save:completed re-render refreshes it, same horizon the summary shows.
     this._latestSave = latest;
     if (ctx && ctx.state) {
       const hasSave = !!latest;
@@ -1189,7 +1118,7 @@ export const mainMenuScreen = {
       bContinueRow(refs, true);
     } else {
       // A save too young to Continue still opens the Load door, so the line does not claim there is none.
-      refs.saveSummary.textContent = titleLoadAvailable(scannedLatest) ? '' : coreText('noSave');
+      refs.saveSummary.textContent = refs.readFailed ? 'Could not read Adventure saves' : titleLoadAvailable(scannedLatest) ? '' : coreText('noSave');
       setDisabled(refs.bContinue, true, 'No save found yet');
       showTitleLoad(refs, titleLoadAvailable(scannedLatest));
       // A dial does not show a dead verb: with no save there is nothing to continue, so the word
@@ -1271,6 +1200,7 @@ export const mainMenuScreen = {
 
   onShow(ctx) {
     this._swarmDoorBusy = false;
+    this._readCampaigns(ctx);
     this._render(ctx);
     // The title is cached across runs: a Swarm best settled while it was hidden must be
     // standing on the door now, not the read from the mount.

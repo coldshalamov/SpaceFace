@@ -7,27 +7,15 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { save } from '../src/save/saveSystem.js';
-import { createCampaignSlotReader } from '../src/save/saveSlotIdentity.js';
-import STORAGE_KEYS from '../src/save/storageKeys.json' with { type: 'json' };
+import { registerLaneRpcHandler } from '../src/core/simLaneCommands.js';
+import { listCampaignSlots } from '../src/save/saveSlots.js';
+import { campaignHost, campaignStore } from './helpers/campaignStore.mjs';
 import { latestContinueSave, mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import { slotRowSubLine, slotSummaryLines } from '../src/ui/screens/saveLoad.js';
 
-function campaign(t) {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const items = new Map();
-  const storage = {
-    get length() { return items.size; },
-    key(i) { return [...items.keys()][i] ?? null; },
-    getItem(key) { return items.get(key) ?? null; },
-    setItem(key, value) { items.set(key, String(value)); },
-    removeItem(key) { items.delete(key); },
-  };
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
-    else delete globalThis.localStorage;
-  });
-  const sim = createSimulation({ seed: 47, systems: [save] });
+async function campaign(t) {
+  const { store } = await campaignStore(t);
+  const sim = createSimulation({ seed: 47, systems: [save], helpers: { saveFileStore: store } });
   t.after(() => sim.dispose());
   const { state } = sim;
   state.mode = 'flight';
@@ -35,12 +23,12 @@ function campaign(t) {
   state.meta.playtimeS = 900;
   state.player.credits = 4200;
   state.playerId = sim.spawn({ type: 'ship', defId: 'ship_kestrel', pos: { x: 10, z: 20 } }).id;
-  return { state, storage, writer: sim.registry.get('save') };
+  return { state, store, writer: sim.registry.get('save') };
 }
 
-function assertAdventureLines(slots) {
+function assertAdventureLines(slots, campaignId) {
   const latest = latestContinueSave(slots);
-  assert.equal(latest?.slot, 'quick');
+  assert.equal(latest?.slot, campaignId + ':quick');
   const card = latest.meta;
   assert.equal(card.summary.round, null);
   assert.equal(card.round, null);
@@ -58,55 +46,56 @@ function assertAdventureLines(slots) {
   assert.doesNotMatch(slotSummaryLines(card).detail, /Round/);
 }
 
-test('Adventure writes no round and Continue and Load omit it', (t) => {
-  const { state, storage, writer } = campaign(t);
+test('Adventure writes no round and Continue and Load omit it', async t => {
+  const { state, store, writer } = await campaign(t);
   assert.deepEqual(state.run, createRunState());
-  assert.equal(writer.save('quick'), true);
-  const env = JSON.parse(storage.getItem('sf.save.quick'));
+  assert.equal(await writer.saveAsync('quick'), true);
+  const [id] = await store.campaignIds();
+  const { header, payload } = await store.campaign(id).read('quick');
+  const env = JSON.parse(new TextDecoder().decode(payload));
+  assert.equal(header.card.summary.round, null);
   assert.equal(env.summary.round, null);
   assert.equal(Object.hasOwn(env.data, 'run'), false);
-  assertAdventureLines(writer.listSlots());
+  assertAdventureLines(await writer.listSlots(), id);
 });
 
-test('an old Round 1 stamp cannot invent a round on either campaign card path', (t) => {
-  const { storage, writer } = campaign(t);
-  const env = writer.serialize('quick');
-  env.summary.round = 1;
-  storage.setItem('sf.save.quick', JSON.stringify(env));
-  assertAdventureLines(writer.listSlots());
-  // An index update without the file body derives its card from the live run.
-  const live = writer._updateIndex('quick', { ...env, data: null });
-  assertAdventureLines({ quick: live.card });
+test('cold title and live presentation read old Round 1 as Adventure and reject positive Swarm evidence', async t => {
+  const { h, save, store } = await campaignHost(t);
+  h.state.meta.playtimeS = 900;
+  h.state.player.credits = 4200;
+  assert.ok(await save.saveAsync('quick'));
+  const [id] = await store.campaignIds();
+  const handle = store.campaign(id);
+  const { header, payload } = await handle.read('quick');
+  // Older Adventure headers stamped Round 1 even for flights with no run.
+  header.card.round = header.card.summary.round = 1;
+  header.generation++;
+  await handle.write('quick', header, payload);
+  header.card.round = header.card.summary.round = 2;
+  header.savedAt = new Date(Date.parse(header.savedAt) + 1000).toISOString();
+  await handle.write('auto', header, payload);
+  const page = createPresentationRegistry({ state: createGameState(47), bus: createBus(), helpers: {} });
+  t.after(registerLaneRpcHandler('saveList', h.host.rpcHandlers.get('saveList')));
+  for (const cards of [await listCampaignSlots(store), await page.get('save').listSlots()]) {
+    assertAdventureLines(cards, id);
+    assert.equal(cards[id + ':auto'].reason, 'swarm_run');
+  }
+  assert.equal((await handle.read('quick')).header.card.round, 1, 'reading leaves the file intact');
 });
 
-test('the title and Load ignore a cached Adventure round before and after worker validation', (t) => {
-  const { storage, writer } = campaign(t);
-  assert.equal(writer.save('quick'), true);
-  // An existing installation can have a hash-matching index from the old writer.
-  const index = JSON.parse(storage.getItem(STORAGE_KEYS.indexKey));
-  index.quick.round = index.quick.summary.round = 1;
-  storage.setItem(STORAGE_KEYS.indexKey, JSON.stringify(index));
-  const title = createCampaignSlotReader(key => storage.getItem(key));
-  assert.equal(title.validatedSlotCards(), null);
-  assertAdventureLines(title.index);
-  const bus = createBus();
-  const page = createPresentationRegistry({ state: createGameState(47), bus, helpers: {} });
-  const reader = page.get('save');
-  assertAdventureLines(reader.index);
-  const slots = writer.listSlots();
-  bus.emit('save:slotsValidated', { slots });
-  assertAdventureLines(reader.validatedSlotCards());
-  assert.equal(JSON.parse(storage.getItem(STORAGE_KEYS.indexKey)).quick.round, 1);
-});
-
-test('only a live Swarm run reports a round and it cannot overwrite a campaign', (t) => {
-  const { state, writer } = campaign(t);
+test('only a live Swarm run reports a round and it cannot overwrite a campaign', async t => {
+  const { state, store, writer } = await campaign(t);
+  assert.equal(await writer.saveAsync('quick'), true);
+  const [id] = await store.campaignIds();
+  const handle = store.campaign(id);
+  const before = await handle.raw('quick');
   state.run = createRunState({ kind: 'survival' });
   assert.equal(writer.serialize('quick').summary.round, null);
   state.run.phase = 'active';
   state.run.wave = 2;
   assert.equal(writer.serialize('quick').summary.round, 3);
-  assert.equal(writer.save('quick'), false);
+  assert.equal(await writer.saveAsync('quick'), false);
+  assert.deepEqual(await handle.raw('quick'), before);
   state.run = createRunState({ kind: 'lab' });
   state.run.phase = 'active';
   assert.equal(writer.serialize('quick').summary.round, null);

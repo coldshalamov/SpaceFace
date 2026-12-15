@@ -2,7 +2,6 @@ import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { adventureSaveIssue } from './saveSlotIdentity.js';
 import { isSafeSlotThumbnail } from './slotStill.js';
-import { createSaveBlobStore } from './saveBlobStore.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 
 const encodeSessions = new Map();
@@ -637,71 +636,7 @@ function handleSaveWorkerRequestCore(request, { asyncFinal } = {}) {
     }
     return done(validateSaveJson(request.payload && request.payload.raw, request.payload && request.payload.currentVersion));
   }
-  if (request.type === 'rotate' || request.type === 'loadByPointer' || request.type === 'deleteGenerations') {
-    if (!asyncFinal) return { id: request.id, type: 'error', reason: 'store_async_only' };
-    const store = moduleBlobStore();
-    const p = request.payload || {};
-    if (!store) return Promise.resolve({ id: request.id, type: request.type, ok: false, reason: 'idb_unavailable' });
-    let work;
-    if (request.type === 'rotate') {
-      // Encoded autosaves already carry gzip when supported. Encode their exact
-      // envelope bytes here, with no compression or SHA work in the display realm.
-      const bytes = typeof p.raw === 'string' ? new TextEncoder().encode(p.raw).buffer : p.bytes;
-      work = store.rotateGeneration(p.slot, bytes, p.prevGeneration);
-    } else if (request.type === 'deleteGenerations') {
-      work = store.deleteGenerations(p.slot, p.generation);
-    } else work = store.loadGeneration(p.slot, p);
-    return work.then((result) => ({ id: request.id, type: request.type, ...result }));
-  }
-  if (request.type === 'store_put' || request.type === 'store_get'
-    || request.type === 'store_delete' || request.type === 'store_list') {
-    // IndexedDB blob store:
-    // async-only — the synchronous twin has no event loop to wait on.
-    if (!asyncFinal) return { id: request.id, type: 'error', reason: 'store_async_only' };
-    const started = workerNow();
-    const done = (response) => ({ id: request.id, ...response, workerCpuMs: workerNow() - started });
-    const store = moduleBlobStore();
-    if (!store) return Promise.resolve(done({ type: 'error', reason: 'idb_unavailable' }));
-    const payload = request.payload || {};
-    if (request.type === 'store_put') {
-      return store.put({ key: payload.key, gen: payload.gen, buffer: payload.buffer, gz: payload.gz })
-        .then((r) => done(r.ok ? { type: 'stored', receipt: r.receipt } : { type: 'error', reason: r.reason || 'store_put_failed' }),
-          () => done({ type: 'error', reason: 'store_put_failed' }));
-    }
-    if (request.type === 'store_get') {
-      return store.get(payload.key)
-        .then((r) => done(r.ok
-          ? { type: 'blob', ok: true, key: r.key, buffer: r.buffer, gz: r.gz, receipt: r.receipt }
-          : { type: 'blob', ok: false, key: payload.key, reason: r.reason || 'missing' }),
-          () => done({ type: 'blob', ok: false, key: payload.key, reason: 'store_get_failed' }));
-    }
-    if (request.type === 'store_delete') {
-      const deletion = Array.isArray(payload.keys)
-        ? store.deleteBlobs(payload.keys, payload.allAdventure === true)
-        : store.delete(payload.key);
-      return deletion
-        .then((r) => done({ type: 'stored_delete', key: payload.key, deleted: !!r.ok }),
-          () => done({ type: 'error', reason: 'store_delete_failed' }));
-    }
-    return store.list()
-      .then((r) => done({ type: 'blob_list', receipts: r.receipts || [] }),
-        () => done({ type: 'error', reason: 'store_list_failed' }));
-  }
   return { id: request.id, type: 'error', reason: 'unknown_request' };
-}
-
-// Worker store singleton, keyed to the realm's current indexedDB factory
-// (a swapped factory — test harness — gets a fresh store over the new factory).
-let _moduleBlobStore = null;
-let _moduleBlobStoreIdb = null;
-function moduleBlobStore() {
-  const idb = typeof globalThis !== 'undefined' ? globalThis.indexedDB : undefined;
-  if (!idb) return null;
-  if (!_moduleBlobStore || _moduleBlobStoreIdb !== idb) {
-    _moduleBlobStoreIdb = idb;
-    _moduleBlobStore = createSaveBlobStore({ indexedDB: idb });
-  }
-  return _moduleBlobStore;
 }
 
 function workerNow() {

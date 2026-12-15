@@ -1,0 +1,85 @@
+// Adventure operations execute on the page's one writer. A single request may
+// inspect several headers, but only a campaign handle ever touches a body.
+import { CREDITS } from '../../data/credits.js';
+import { CURRENT_VERSION } from '../../data/saveVersion.js';
+import { AUTO_SLOTS, listCampaignSlots, slotAddress } from '../saveSlots.js';
+import { adventureSaveIssue, compareOccupiedSlotNewestFirst } from '../saveSlotIdentity.js';
+import { stampSlotCard } from '../slotStill.js';
+import { cardDataFromEnvelope, encodeSavePayload, preflightSaveImport,
+  restorePrepareSaveJson, SAVE_WRITE_MAX_BYTES } from '../saveWorker.js';
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+async function writeSnapshot(handle, campaignId, { descriptor, data, card, options }) {
+  const issue = adventureSaveIssue({ ...descriptor, data });
+  if (issue) return { ok: false, reason: issue };
+  const bound = preflightSaveImport({ ...descriptor, data });
+  if (!bound.ok) return bound;
+  const rows = await handle.list();
+  let slot = descriptor.slot;
+  if (slot === 'auto') {
+    const autos = rows.filter(row => AUTO_SLOTS.includes(row.slot));
+    const available = AUTO_SLOTS.find(name => !autos.some(row => row.slot === name));
+    // Keep damaged files for export and never displace a newer build's save.
+    const writable = autos.filter(row => !row.damaged && row.header.schema <= CURRENT_VERSION)
+      .map(({ slot, header }) => ({ slot, savedAt: header.savedAt, playtimeS: header.playtime }));
+    slot = available || writable.sort(compareOccupiedSlotNewestFirst).at(-1)?.slot;
+    if (!slot) return { ok: false, reason: autos.some(row => row.damaged) ? 'damaged' : 'newer_version' };
+  } else if (AUTO_SLOTS.includes(slot)) throw new Error('Reserved autosave slot');
+  const previous = rows.find(row => row.slot === slot);
+  const prior = previous?.header;
+  if (previous?.damaged) return { ok: false, reason: 'damaged' };
+  if (prior?.schema > CURRENT_VERSION) return { ok: false, reason: 'newer_version', hadPrevious: true };
+  const envelope = stampSlotCard({ ...descriptor, slot }, options, prior?.card);
+  const payload = encoder.encode(encodeSavePayload({ descriptor: envelope, data }).json);
+  if (payload.length > SAVE_WRITE_MAX_BYTES) return { ok: false, reason: 'save_size_limit' };
+  const header = {
+    kind: 'campaign', campaignId, schema: descriptor.version, gameVersion: CREDITS.version,
+    savedAt: descriptor.savedAt, playtime: descriptor.playtimeS, generation: (prior?.generation ?? 0) + 1,
+    card: { ...card, slot, label: envelope.label, thumbnail: envelope.thumbnail },
+  };
+  await handle.write(slot, header, payload, prior?.generation ?? null);
+  return { ok: true, slot, bytes: payload.length, backupSavedAt: prior?.savedAt };
+}
+
+export async function campaignIo(store, request) {
+  const { op, campaignId, slot } = request;
+  if (op === 'list') return listCampaignSlots(store, campaignId);
+  if (op === 'erase') {
+    for (const id of await store.campaignIds()) {
+      const handle = store.campaign(id);
+      for (const row of await handle.list()) await handle.delete(row.slot);
+    }
+    return true;
+  }
+  const handle = store.campaign(campaignId);
+  if (op === 'write') {
+    if (slotAddress(slot, campaignId).campaignId !== campaignId || slot !== request.descriptor.slot)
+      throw new Error('Invalid campaign slot');
+    return writeSnapshot(handle, campaignId, request);
+  }
+  if (op === 'delete') { await handle.delete(slot); return true; }
+  if (op === 'raw') return handle.raw(slot);
+  if (!['read', 'export', 'preview'].includes(op)) throw new Error('Invalid campaign operation');
+  const entry = await (request.backup ? handle.readBackup(slot) : handle.read(slot));
+  if (!entry) return { ok: false, reason: request.backup ? 'no_backup' : 'no_save' };
+  if (entry.header.schema > CURRENT_VERSION) return { ok: false, reason: 'newer_version' };
+  if (request.savedAt && request.savedAt !== entry.header.savedAt) return { ok: false, reason: 'save_changed' };
+  const text = decoder.decode(entry.payload);
+  const verdict = restorePrepareSaveJson(text, CURRENT_VERSION);
+  if (!verdict.ok) return verdict;
+  if (op === 'preview') return { ok: true, data: cardDataFromEnvelope(verdict.env) };
+  if (op === 'export') return { ok: true, text };
+  return { ...verdict, recovery: entry.recovery };
+}
+
+// Preserve acceptance order even when compression of the first snapshot is slow.
+export function createCampaignQueue() {
+  let tail = Promise.resolve();
+  return (store, request) => {
+    const work = tail.then(() => campaignIo(store, request));
+    tail = work.catch(() => {});
+    return work;
+  };
+}

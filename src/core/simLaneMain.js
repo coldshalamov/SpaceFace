@@ -6,10 +6,6 @@
 import { SAB_LANE_PROGRESS } from '../sim/runtime/simSabEnvelope.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
-import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
-import { SAVE_POINTER_PREFIX, parsePointer, publishAutosavePointer } from '../save/saveBlobStore.js';
-import { sha256Hex } from '../runtime/runtimeFingerprint.js';
-import { noteHitchTelemetryEvent } from './hitchTelemetry.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
   combatCueRidesLeadClock,
@@ -123,63 +119,7 @@ const LANE_COMPLETED_TICK_CAPACITY = 8;
 // worker's own emits are never bridged back — that is the echo-prevention
 // invariant (worker→main replay runs under suppression).
 
-// Save/load replaces the worker storage snapshot. Stage the racing keys along
-// with the save keyspace so a later circuit can still see its previous best.
-function collectLaneSaveStorage(relayFallback = null, authoritativeFallback = null) {
-  const out = racingSnapshot();
-  try {
-    if (typeof localStorage !== 'undefined') {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (typeof key === 'string' && key.startsWith('sf.')) {
-          const v = localStorage.getItem(key);
-          if (typeof v === 'string') out[key] = v;
-        }
-      }
-    }
-  } catch (_) { /* storage enumeration unavailable — ship the empty map */ }
-  // Explicit supplemental bytes come from the save owner's validated shared-store cache.
-  // Accept only keys from its durable store allowlist and only strings. They are fresher than
-  // a prior worker relay that failed local storage, so clear that per-key relay entry.
-  const suppliedKeys = new Set();
-  if (authoritativeFallback && typeof authoritativeFallback === 'object') {
-    for (const [key, value] of Object.entries(authoritativeFallback)) {
-      if (isSharedPlayerStoreKey(key) && typeof value === 'string') {
-        out[key] = value;
-        suppliedKeys.add(key);
-        relayFallback?.delete(key);
-      }
-    }
-  }
-  if (relayFallback && typeof relayFallback.entries === 'function') {
-    for (const [key, entry] of relayFallback) {
-      if (!isSharedPlayerStoreKey(key)) continue;
-      if (suppliedKeys.has(key)) continue;
-      let current = null;
-      let currentKnown = false;
-      try {
-        if (typeof localStorage !== 'undefined') {
-          current = localStorage.getItem(key);
-          currentKnown = true;
-        }
-      } catch (_) { /* retain the relay copy if local state cannot be observed */ }
-      if (entry && typeof entry === 'object' && entry.baselineKnown === true
-        && currentKnown && current !== entry.baseline) {
-        relayFallback.delete(key);
-        continue;
-      }
-      if (entry && typeof entry === 'object' && entry.value === null) delete out[key];
-      else if (entry && typeof entry === 'object' && typeof entry.value === 'string') out[key] = entry.value;
-    }
-  }
-  return out;
-}
-
-const AUTO_SAVE_KEY = `${STORAGE_KEYS.savePrefix}auto`;
-const AUTO_RECOVERY_KEY = `${STORAGE_KEYS.recoveryPrefix}auto`;
-
-// Worker save writes ride on the next reply. Keep the relay per-operation so one malformed or
-// quota-blocked write cannot suppress later operations, and keep clear scoped to SpaceFace keys.
+// Only profile records and racing still use the storage relay.
 export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null, onCheck = null) {
   if (!Array.isArray(ops) || !ops.length) return;
   let storage;
@@ -198,21 +138,8 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
   };
   for (const op of ops) {
     if (!op || applyRacingOp(op)) continue;
-    // The worker's save receipt measures worker time. Time the actual localStorage work
-    // on this thread and attribute only operations identified with the autosave slot.
-    const autosave = op.op === 'publishPointer' || (op.op === 'set' && (op.key === AUTO_SAVE_KEY
-      || op.key === AUTO_RECOVERY_KEY || op.key === STORAGE_KEYS.olderAutosaveKey))
-      || (op.op === 'check' && op.value && Object.hasOwn(op.value, AUTO_SAVE_KEY));
-    const started = autosave ? nowMs() : 0;
     try {
-      if (op.op === 'publishPointer' && Number.isSafeInteger(op.key)) {
-        const result = publishAutosavePointer(storage, op.value || {});
-        if (result.ok) {
-          failedWrites?.delete(AUTO_SAVE_KEY);
-          relayFallback?.delete(AUTO_SAVE_KEY);
-        }
-        onCheck?.(op.key, result);
-      } else if (op.op === 'retire' && Array.isArray(op.value)) {
+      if (op.op === 'retire' && Array.isArray(op.value)) {
         for (const patch of op.value) {
           for (const [key, rejected] of Object.entries(patch || {})) {
             const retained = relayFallback?.get(key);
@@ -228,15 +155,7 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
           if (!isSharedPlayerStoreKey(key) || (expected !== null && typeof expected !== 'string')) { ok = false; continue; }
           const actual = storage ? storage.getItem(key) : null;
           snapshot[key] = actual;
-          const slot = key.startsWith(STORAGE_KEYS.savePrefix) ? key.slice(STORAGE_KEYS.savePrefix.length) : null;
-          const pointerRaw = slot && typeof expected === 'string'
-            ? storage?.getItem(SAVE_POINTER_PREFIX + slot) : null;
-          const pointer = pointerRaw != null ? parsePointer(pointerRaw) : null;
-          const matches = pointerRaw != null
-            ? !!pointer && pointer.slot === slot && pointer.sha256 === sha256Hex(expected)
-              && pointer.bytes === new TextEncoder().encode(expected).byteLength
-            : actual === expected;
-          if (!matches) {
+          if (actual !== expected) {
             ok = false;
             if (failedWrites?.get(key) === 'QuotaExceededError') { quota = true; quotaKeys.push(key); }
           }
@@ -245,21 +164,7 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
         for (const key of Object.keys(op.value)) failedWrites?.delete(key);
       } else if (op.op === 'set' && typeof op.key === 'string' && typeof op.value === 'string') {
         if (!storage) throw new Error('main storage unavailable');
-        // Do not publish a new slot index over an older primary after a quota failure.
-        // The worker's commit check will see the unchanged index and retry or fail closed.
-        if (op.key === STORAGE_KEYS.indexKey && failedWrites
-            && [...failedWrites].some(([key, reason]) => key.startsWith(STORAGE_KEYS.savePrefix)
-              && key !== STORAGE_KEYS.indexKey && reason === 'QuotaExceededError')) {
-          retainFailedWrite(op.key, op.value);
-          continue;
-        }
         storage.setItem(op.key, op.value);
-        // A successful synchronous fallback replaces pointer authority only
-        // after the host can read its replacement. Quota failures keep the pointer.
-        if (op.key === AUTO_SAVE_KEY && storage.getItem(SAVE_POINTER_PREFIX + 'auto') != null
-            && storage.getItem(op.key) === op.value) {
-          storage.removeItem(SAVE_POINTER_PREFIX + 'auto');
-        }
         failedWrites?.delete(op.key);
         if (isSharedPlayerStoreKey(op.key)) relayFallback?.delete(op.key);
       } else if (op.op === 'remove' && typeof op.key === 'string') {
@@ -286,7 +191,7 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
         }
       }
     } catch (error) {
-      if (op?.op === 'check' || op?.op === 'publishPointer') onCheck?.(op.key, { ok: false, quota: false, snapshot: {} });
+      if (op?.op === 'check') onCheck?.(op.key, { ok: false, quota: false, snapshot: {} });
       if (typeof op?.key === 'string') failedWrites?.set(op.key, error?.name || 'storage-error');
       // A worker save can exceed this browser's localStorage quota even though its durable
       // shared-store write succeeded. Keep the exact allowlisted bytes for the next worker read.
@@ -295,8 +200,6 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
       } else if (op?.op === 'remove' && isSharedPlayerStoreKey(op.key)) {
         retainFailedWrite(op.key, null);
       }
-    } finally {
-      if (autosave) noteHitchTelemetryEvent('autosaveMain', { durationMs: nowMs() - started });
     }
   }
 }
@@ -3293,15 +3196,7 @@ function buildLane({
     if ((suppressedForwardTypes.get(type) | 0) > 0) { suppressedEchoes++; return; }
     if (MAIN_TO_SIM_BUS_EVENTS.has(type)) {
       try {
-        let wirePayload = payload;
-        if (type === 'game:load' || type === 'game:save') {
-          // Stage the browser's save and local racing data in the worker.
-          const authoritativeFallback = payload && payload.__laneStorageFallback;
-          wirePayload = Object.assign({}, payload);
-          delete wirePayload.__laneStorageFallback;
-          wirePayload.__laneStorage = collectLaneSaveStorage(laneSaveRelayFallback,
-            authoritativeFallback);
-        }
+        const wirePayload = payload;
         // Same projection the worker→main bridge applies: live sim objects
         // flatten to { entityRef } tokens and unflattenable members reject
         // the whole emit (counted, never shipped malformed).

@@ -5,8 +5,8 @@ export { bindCommittedRange } from '../views/settingsControls.js';
 // left; the live section as engraved rows on one plate. Toggles are machined switches, numbers are
 // sliders, choices are keycaps, binds are keycaps. Every setting stays reachable (keyboard, pad,
 // rebind, reduced-motion). Unique chrome: styles/settings.css.
-// Sections: Audio / Video / Gameplay / Access / Controls. Every change writes state.settings and
-// emits settings:changed {section,key,value,persist?} (audio/render/save listen + live-apply/profile-persist).
+// Sections: Audio / Video / Gameplay / Capture / Access / Controls / Data. Setting changes write state.settings and
+// emit settings:changed {section,key,value,persist?} (audio/render/save listen + live-apply/profile-persist).
 // UI reads state.settings for display; the write to state.settings is the UI/settings
 // module's own owned subtree (§3.3 owner: ui/settings), so writing it here is in-scope.
 
@@ -137,7 +137,7 @@ function nav(ctx, method, arg) {
   ctx.bus.emit('ui:' + method, { id: arg });
 }
 
-const TABS = ['Audio', 'Video', 'Gameplay', 'Capture', 'Access', 'Controls'];
+const TABS = ['Audio', 'Video', 'Gameplay', 'Capture', 'Access', 'Controls', 'Data'];
 export { TABS as SETTINGS_TABS };
 
 /**
@@ -805,7 +805,14 @@ export const settingsScreen = {
     // A new page opens at its top, so its "More" cue (Access, Video, Controls) reads the whole page.
     refs.pane.scrollTop = 0;
     this._render(ctx, { restoreFocus: false });
-    try { if (refs.preview) refs.preview.show(tab, ctx.state.settings); } catch (e) { /* the preview is cosmetic */ }
+    try {
+      if (refs.preview) {
+        refs.preview.show(tab, ctx.state.settings);
+        // The phone layout forces a grid even on tabs without a preview.
+        const panel = refs.preview.el;
+        panel.style.setProperty('display', panel.hidden ? 'none' : '', 'important');
+      }
+    } catch (e) { /* the preview is cosmetic */ }
     if (!silent) {
       try { settle(refs.pane, { from: 'left', state: 'settings:' + tab }); } catch (e) { /* motion is cosmetic */ }
     }
@@ -884,7 +891,7 @@ export const settingsScreen = {
   async _eraseAdventureSaves(ctx) {
     const ok = await this._confirmReset({
       title: 'Erase all Adventure saves?',
-      body: 'Permanently delete every Adventure save and its backups. Settings, achievements and Swarm progress stay. This cannot be undone.',
+      body: 'Permanently delete every Adventure campaign and its backups. Your profile and Swarm progress stay. This cannot be undone.',
       confirmLabel: 'Erase all', cancelLabel: 'Keep saves', danger: true, holdToConfirm: true,
     });
     if (!ok) return;
@@ -1223,8 +1230,6 @@ export const settingsScreen = {
       rowToggle('Velocity vectoring assist', () => g.velocityVectoring !== false, (v) => this._set(ctx, 'gameplay', 'velocityVectoring', v));
       build.note('Turn your drift toward the nose while thrusting. Off leaves momentum unassisted.');
       rowSelect('Autosave', () => String(g.autosaveIntervalS), [['0', 'Off'], ['60', '60s'], ['120', '120s'], ['300', '300s']], (v) => this._set(ctx, 'gameplay', 'autosaveIntervalS', parseInt(v, 10)));
-      build.word('Erase all Adventure saves', () => this._eraseAdventureSaves(ctx),
-        'Deletes Adventure saves and backups. Keeps settings, achievements and Swarm progress.');
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
       // Damage numbers are on by default; floatingText suppresses on `=== false`.
       rowToggle('Damage numbers', () => g.damageNumbers !== false, (v) => this._set(ctx, 'gameplay', 'damageNumbers', v));
@@ -1477,6 +1482,11 @@ export const settingsScreen = {
       this._renderControlsRebind(ctx, pane);
       this._renderFixedShortcuts(pane);
       this._renderGamepadSettings(ctx, pane);
+    } else if (refs.active === 'Data') {
+      build.header('Adventure campaigns');
+      build.note('This removes all autosaves, quicksaves, manual saves and backups across every campaign. Your settings, achievements and Swarm progress stay.');
+      build.word('Erase all Adventure saves', () => this._eraseAdventureSaves(ctx),
+        'Hold to confirm. This cannot be undone.');
     }
     // Controls has its own, narrower reset (key bindings, below the grid); the other pages share this.
     if (RESET_PAGES[refs.active]) this._resetFoot(ctx, build, refs.active);

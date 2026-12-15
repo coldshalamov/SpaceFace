@@ -53,6 +53,35 @@ test('Settings mounts on kit stacks: the pane is the one scrolling stack, the ha
   assert.ok(pane.querySelectorAll('[data-sf-row]').length >= 5, 'Video rows rebuild in the pane');
 });
 
+test('Settings > Data owns Adventure erasure and requires a hold before deleting', async (t) => {
+  const dom = installDom();
+  t.after(() => dom.restore());
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  const confirmations = [];
+  let erased = 0;
+  const save = { eraseAdventureSaves() { erased++; return true; } };
+  const ctx = { state: createGameState(4242), bus: bus(), registry: { get: key => key === 'save' ? save : null } };
+  const screen = {
+    ...settingsScreen,
+    _confirmReset(options) { confirmations.push(options); return confirmations.length === 2; },
+  };
+  screen.mount(root, ctx);
+  const pane = root.querySelector('#sf-settings-pane');
+  root.querySelector('#sf-settings-tab-gameplay').click();
+  assert.doesNotMatch(pane.textContent, /Erase all Adventure saves/);
+  root.querySelector('#sf-settings-tab-data').click();
+  const erase = [...pane.querySelectorAll('button')].find(b => b.textContent.includes('Erase all Adventure saves'));
+  assert.ok(erase);
+  erase.click();
+  await Promise.resolve();
+  assert.equal(confirmations[0].holdToConfirm, true);
+  assert.equal(erased, 0);
+  erase.click();
+  await Promise.resolve();
+  assert.equal(erased, 1);
+});
+
 test('Pause mounts its verbs in a kit stack and its key strip in a kit row', (t) => {
   const dom = installDom();
   t.after(() => dom.restore());

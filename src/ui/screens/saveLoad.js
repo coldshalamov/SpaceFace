@@ -6,9 +6,7 @@ import { createSaveStage } from '../views/saveFrame.js';
 // glass; beside it the page of its record (where, how rich, how long, when, and the hull's scars,
 // yard repairs, titles, rap sheet and grudge): the credits roll, the readings decrypt, and its one primary verb is
 // the Lamp Key (composition: src/ui/orrery/saveLayouts.js). Keys for Load / Save here / Delete / Export /
-// Import / Back; every slot and confirm stays reachable. UI emits game:save/game:load {slot}; the save system owns persistence. Slot index
-// is read defensively from the save system's public API if present, else from localStorage
-// (manifest: SaveLoadScreen reads sf.save.index).
+// The simulation owns Adventure files. This screen displays the latest header read.
 
 import { livingHullPatchedScars, livingHullScars, normalizeLivingHull } from '../../core/livingHull.js';
 import { FACTION_SHORT_BY_ID } from '../../data/factions.js';
@@ -22,10 +20,9 @@ import { localizeText } from '../../localization/sourceText.js';
 import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { pluralWord } from '../numberFormat.js';
 import { SAVE_IMPORT_MAX_BYTES, saveImportByteLength, selectLatestOccupiedSlot } from '../../save/saveSystem.js';
-import { removeSaveBlobKey } from '../../save/saveBlobStore.js';
-import { earlierSaveLine, isUnavailableAdventure } from '../../save/saveSlotIdentity.js';
+import { AUTO_SLOTS, slotName } from '../../save/saveSlots.js';
+import { compareOccupiedSlotNewestFirst, earlierSaveLine, isUnavailableAdventure } from '../../save/saveSlotIdentity.js';
 import { saveErrorText } from '../saveFeedback.js';
-import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
@@ -46,7 +43,6 @@ import { rollTo, decrypt } from '../orrery/text.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import {
   backupKeptLine,
-  importDestination,
   loadFailureLine,
   profileImportedLine,
   recoveryFailedLine,
@@ -54,10 +50,6 @@ import {
   importResultLine,
 } from './saveNotices.js';
 
-const SLOT_COUNT = 5;        // quick + 4 manual slots shown
-const EARLIER_AUTO = 'earlier-auto'; // Load-only row, never a storage slot.
-const LS_PREFIX = 'sf.save.';
-const RECOVERY_PREFIX = 'sf.recovery.';
 const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const ACE_MEMORY_META = new Set([
   'schemaVersion', 'news', 'activeReturns', 'cultureIntros', 'planetChallenges', 'playerStyle', 'aces',
@@ -241,85 +233,22 @@ function nav(ctx, method, arg) {
   ctx.bus.emit('ui:' + method, { id: arg });
 }
 
-/** Read the save index. Prefer the save system's API; fall back to localStorage scan. */
-function readSlots(ctx) {
-  const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
-  // Preferred: save system exposes a slot index. Index cards first — the per-render read
-  // must not pay the authoritative blob scan on a stale generation; the validated merge
-  // repaints on 'save:slotsValidated' (listener below) and every load click re-validates
-  // real bytes through _prepareEnvelopeStringAsync anyway.
-  if (sys) {
-    // After validation the validated card map wins over the persisted index (see
-    // mainMenu.readSaveIndex); before it lands this stays null and the persisted
-    // cards below supply the first paint.
-    if (typeof sys.validatedSlotCards === 'function') {
-      try {
-        const validated = sys.validatedSlotCards();
-        if (validated && typeof validated === 'object') return normalize(validated);
-      } catch (e) {}
-    }
-    if (typeof sys.listSlotsIndexCards === 'function') { try { return normalize(sys.listSlotsIndexCards()); } catch (e) {} }
-    if (typeof sys.listSlots === 'function') { try { return normalize(sys.listSlots()); } catch (e) {} }
-    if (sys.index && typeof sys.index === 'object') { try { return normalize(sys.index); } catch (e) {} }
-  }
-  // Fallback: scan localStorage for sf.save.* entries.
-  const out = {};
-  try {
-    if (typeof localStorage !== 'undefined') {
-      // explicit index blob, if the save system wrote one
-      const idxRaw = localStorage.getItem(LS_PREFIX + 'index');
-      if (idxRaw) { try { return normalize(JSON.parse(idxRaw)); } catch (e) {} }
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || !k.startsWith(LS_PREFIX)) continue;
-        const slot = k.slice(LS_PREFIX.length);
-        if (slot === 'index') continue;
-        // sf.save.* also carries deletion tombstones and side-channel records (achievements,
-        // crucible meta) — only a real save envelope may claim a slot row.
-        let meta = null;
-        try {
-          const env = JSON.parse(localStorage.getItem(k));
-          if (!env || env.fmt !== 'spaceface-save') continue;
-          meta = env.meta || { savedAt: env.savedAt, playtimeS: env.playtimeS };
-        } catch (e) { continue; }
-        out[slot] = meta || {};
-      }
-    }
-  } catch (e) {}
-  return out;
-}
-
-function normalize(idx) {
-  // idx may be {slot:meta} or [{slot,...}]
-  if (Array.isArray(idx)) {
-    const o = {}; idx.forEach((e) => { if (e && e.slot != null) o[String(e.slot)] = e; }); return o;
-  }
-  return idx || {};
-}
-
 export function loadRowIds(slots) {
-  const ids = ['quick'];
-  if (slots.autosave) ids.push('autosave');
-  if (slots.auto) ids.push('auto');
-  if (slots.auto?.earlierAutosave) ids.push(EARLIER_AUTO);
-  for (let i = 1; i <= SLOT_COUNT - 1; i++) ids.push(String(i));
-  // Old installs shipped a named world. Keep it reachable alongside numbered slots.
-  for (const id of Object.keys(slots)) {
-    if (!ids.includes(id) && /^(m2-seamless-world|\d+)$/.test(id)) ids.push(id);
-  }
+  const ids = Object.keys(slots).sort((a, b) => compareOccupiedSlotNewestFirst(slots[a], slots[b]));
+  const active = new Set(ids.filter(id => slots[id].active !== false).map(slotName));
+  for (const name of ['quick', '1', '2', '3', '4']) if (!active.has(name)) ids.push(name);
   return ids;
 }
 
-function loadRowMeta(slots, id) {
-  return id === EARLIER_AUTO ? slots.auto.earlierAutosave : slots[id];
-}
+function loadRowMeta(slots, id) { return slots[id]; }
 
 export function loadSlotIntent(id, meta) {
-  return id === EARLIER_AUTO ? { slot: 'auto', earlierAutosave: meta.savedAt } : { slot: id };
+  return { slot: id, savedAt: meta.savedAt };
 }
 
 function slotLabel(id) {
-  if (id === EARLIER_AUTO) return 'Earlier autosave';
+  id = slotName(id);
+  if (AUTO_SLOTS.includes(id)) return 'Autosave';
   if (id === 'm2-seamless-world') return 'Legacy world';
   if (id === 'quick' || id === 'autosave' || id === 'auto') return id[0].toUpperCase() + id.slice(1);
   return 'Slot ' + id;
@@ -447,7 +376,6 @@ export function slotConfirmSummary(meta) {
  * slot, the same summary, and the same warning. Never let a second caller write its own wording.
  */
 export function loadConfirmBody(id, meta) {
-  if (id === EARLIER_AUTO) return 'Load ' + slotConfirmSummary(meta) + '? Unsaved progress will be lost.';
   return 'Loading will replace your current game with ' + slotLabel(id) + ': ' + slotConfirmSummary(meta) + '. Unsaved progress is lost.';
 }
 
@@ -457,7 +385,7 @@ function overwriteConfirmBody(id, meta) {
 
 export function importConfirmBody(file) {
   const name = (typeof file === 'string' ? file : (file && file.name)) || 'selected save file';
-  const dest = importSlotWord || 'the selected slot';
+  const dest = (importSlotWord || 'the selected slot') + ' in a new campaign';
   return 'Importing ' + name + ' into ' + dest + ' will validate and load that save immediately. Unsaved progress is lost.';
 }
 
@@ -538,6 +466,7 @@ export function slotModeLabel(meta) {
  */
 export function slotRowSubLine(meta, noteText) {
   if (!isOccupied(meta)) return 'Empty slot';
+  if (meta.reason === 'damaged') return 'Damaged save · Export or delete';
   if (isUnavailableAdventure(meta)) return unavailableLine(meta);
   if (meta.integrity === 'recovery') return earlierSaveLine(meta, shipLabel);
   if (meta.reason === 'newer_version') return 'This save is from a newer version of SpaceFace';
@@ -597,14 +526,14 @@ export function shouldOfferNewGameShortcut(meta, saveAllowed) {
  *  never answer a verb the slot does not offer. */
 export function stageActions(meta, occupied, saveAllowed, id) {
   const items = [];
-  if (id === EARLIER_AUTO) return [{ action: 'load', label: 'Load', primary: true }];
+  if (meta?.active === false || AUTO_SLOTS.includes(slotName(id)) || meta?.reason) saveAllowed = false;
   if (isUnavailableAdventure(meta)) {
     if (!saveAllowed) items.push({ action: 'newGame', label: 'New game', primary: true });
     items.push({ action: 'delete', label: 'Delete', danger: true });
     return items;
   }
   if (occupied) {
-    if (meta.reason !== 'newer_version') items.push({ action: 'load', label: 'Load', primary: true });
+    if (!meta.reason) items.push({ action: 'load', label: 'Load', primary: true });
     if (saveAllowed && meta.reason !== 'newer_version') items.push({ action: 'save', label: 'Save here' });
     items.push({ action: 'delete', label: 'Delete', danger: true });
   } else if (saveAllowed) {
@@ -1008,36 +937,10 @@ export function roundTripSavePortrait(source) {
   return { first, second, ok: JSON.stringify(first) === JSON.stringify(second) };
 }
 
-// Bounded per-slot memo keyed on the save store's generation signature: 'gen:' equality
-// already implies byte-identical slot bytes for every tracked writer, so a same-generation
-// stage re-render, re-pick, or scrub back-track reuses {raw, data} instead of paying another
-// getItem + full multi-MB parse per selection. A write bumps the generation and the entry
-// falls through. raws are shared string refs; `data` is the retained part — cap the map so
-// a long dwell can't grow it.
-const _slotDataMemo = new Map();
-const _SLOT_DATA_MEMO_MAX = 6;
-
+// A portrait is fetched only for the selected row, never to build the list.
 function readSlotSaveData(ctx, slot) {
-  const sys = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('save');
-  const sig = sys && typeof sys.saveStoreSignature === 'function' ? sys.saveStoreSignature() : null;
-  const hit = _slotDataMemo.get(slot);
-  if (hit && sig && hit.sig === sig) {
-    // Refresh recency — the oldest entry is evicted first.
-    _slotDataMemo.delete(slot);
-    _slotDataMemo.set(slot, hit);
-    return hit;
-  }
-  // The multi-MB getItem + JSON.parse a data fill needs stays off the pick task — the
-  // stage chrome renders from the card meta now, the blob materializes lazily inside
-  // the deferred fill/spec paths, and the portrait lands when the fill settles (or
-  // the spec arm's worker-parsed envelope arrives first).
-  const entry = { sig, slot, raw: null, data: null };
-  _slotDataMemo.delete(slot);
-  _slotDataMemo.set(slot, entry);
-  while (_slotDataMemo.size > _SLOT_DATA_MEMO_MAX) {
-    _slotDataMemo.delete(_slotDataMemo.keys().next().value);
-  }
-  return entry;
+  if (refs.preview?.slot !== slot) refs.preview = { slot, data: null };
+  return refs.preview;
 }
 
 // A pick burst only parses the row it settles on — same trailing-debounce idiom as the
@@ -1047,92 +950,17 @@ let _slotDataFillSlot = null;
 let _slotDataFillCtx = null;
 const _SLOT_DATA_FILL_MS = 180;
 
-function readSlotBlob(slot) {
-  try {
-    return (typeof localStorage !== 'undefined') ? localStorage.getItem(LS_PREFIX + slot) : null;
-  } catch (e) { return null; }
-}
-
-function fillSlotData(ctx, slot) {
-  const entry = _slotDataMemo.get(slot);
-  if (!entry || entry.data || entry.attempted) return;
+async function fillSlotData(ctx, slot) {
+  const entry = refs?.preview;
+  if (!entry || entry.slot !== slot || entry.attempted) return;
   entry.attempted = true;
-  // A covering spec arm already parses these bytes in the worker — flush its parked
-  // dispatch and let save:envelopeSpecPrepared fill the row instead of duplicating
-  // the multi-MB JSON.parse on this settle task.
-  const sys = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('save');
-  const spec = sys && typeof sys.coveringSpeculativePrepare === 'function'
-    ? sys.coveringSpeculativePrepare(slot) : null;
-  if (spec && typeof spec.dispatch === 'function') {
-    try {
-      Promise.resolve(spec.dispatch()).then((prepared) => {
-        // An ok verdict only fills the row when the arm's emit still fires — it is
-        // also gated on spec identity, live sig, and mode, so a supersede, disarm,
-        // or generation bump mid-flight resolves ok with no emit and no fill.
-        // Only skip the lazy tail when the emit could still run; coveringSpeculativePrepare
-        // re-proves identity + slot + live sig in one call.
-        if (prepared && prepared.ok === true
-            && sys.coveringSpeculativePrepare(slot) === spec) return;
-        try { fillSlotDataLazy(ctx, slot, entry); } catch (e) { /* best-effort */ }
-      });
-    } catch (e) {
-      try { fillSlotDataLazy(ctx, slot, entry); } catch (e2) { /* best-effort */ }
+  try {
+    const data = await refs.saveSys?.slotCardData?.(slot, refs.slots[slot]?.integrity === 'recovery');
+    if (data && refs?.preview === entry && refs.selected === slot) {
+      entry.data = data;
+      saveLoadScreen._renderStage(ctx);
     }
-    return;
-  }
-  fillSlotDataLazy(ctx, slot, entry);
-}
-
-function unwrapSlotDataRaw(raw) {
-  try { return unwrapSaveData(JSON.parse(raw)); } catch (e) { return null; }
-}
-
-function fillSlotDataLazy(ctx, slot, entry) {
-  // Re-resolve the live memo entry — between the consult and this deferred run an
-  // LRU eviction or a generation bump can replace it; writing the captured object
-  // would be silently lost (the new entry refills on its own consult either way).
-  entry = _slotDataMemo.get(slot) || entry;
-  if (!entry || entry.data) return;
-  const sys = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('save');
-  // A validated slot-index scan already parsed this blob into a card projection — consume
-  // it instead of materializing the multi-MB raw and posting it for an identical worker
-  // parse (W139-G2). The projection lives inside the sig-keyed cache, so a same-slot write
-  // re-mints it rather than serving stale data.
-  if (sys && typeof sys.slotCardData === 'function') {
-    let cached = null;
-    try { cached = sys.slotCardData(slot); } catch (e) { cached = null; }
-    if (cached) {
-      entry.data = cached;
-      if (refs && refs.selected === slot) saveLoadScreen._renderStage(ctx);
-      return;
-    }
-  }
-  const raw = entry.raw != null ? entry.raw : (entry.raw = readSlotBlob(slot));
-  if (!raw) return;
-  // The save worker parses + projects the portrait fields off-thread — the same
-  // multi-MB JSON.parse class the spec arm already moved. The sync tail is the
-  // byte-identical fallback for the no-worker lane or a peek failure.
-  if (sys && typeof sys.peekSaveCardData === 'function') {
-    let peek = null;
-    try { peek = sys.peekSaveCardData(raw); } catch (e) { peek = null; }
-    if (peek && typeof peek.then === 'function') {
-      const fillEntry = entry;
-      peek.then((cardData) => {
-        try {
-          // A same-slot write between dispatch and resolve re-mints the memo entry —
-          // only write onto the identity we consulted, or pre-bump card data gets
-          // stamped onto the new generation's entry and suppresses its fresh refill
-          // (a re-minted entry reschedules its own fill via attempted:false).
-          if (!fillEntry || _slotDataMemo.get(slot) !== fillEntry || fillEntry.data) return;
-          fillEntry.data = cardData || unwrapSlotDataRaw(raw);
-          if (refs && refs.selected === slot) saveLoadScreen._renderStage(ctx);
-        } catch (e) { /* speculative fill is best-effort */ }
-      });
-      return;
-    }
-  }
-  entry.data = unwrapSlotDataRaw(raw);
-  if (refs && refs.selected === slot) saveLoadScreen._renderStage(ctx);
+  } catch { /* The verified header is enough to keep Load usable. */ }
 }
 
 function scheduleSlotDataFill(ctx, slot) {
@@ -1305,8 +1133,8 @@ export const saveLoadScreen = {
     // a restore must still give the stage back. The loadRequested guard keeps write-path
     // and import noise (this screen's own importer, autosave quota) away from the stage.
     const LOAD_STAGE_REASONS = new Set([
-      'load_failed', 'restore_prepare_failed',
-      'read_failed', 'no_save', 'no_data', 'parse_failed', 'bad_format', 'checksum',
+      'load_failed', 'save_changed', 'restore_prepare_failed',
+      'read_failed', 'no_save', 'save_changed', 'damaged', 'no_data', 'parse_failed', 'bad_format', 'checksum',
       'newer_version', 'older_version', 'swarm_run', 'migration_failed', 'invalid_player', 'save_size_limit',
     ]);
     const unsubLoadFailed = ctx.bus.on('save:error', (payload = {}) => {
@@ -1318,7 +1146,7 @@ export const saveLoadScreen = {
         ? String(payload.slot)
         : (refs && refs.selected);
       if (refs && failSlot && (loadRequested || String(failSlot) === String(refs.selected))) {
-        if (refs.selected === EARLIER_AUTO || isUnavailableAdventure(payload)) refs.selected = failSlot;
+        if (refs.slots[failSlot]) refs.selected = failSlot;
         refs._loadFailure = { slot: String(failSlot), reason: reason || 'load_failed' };
       }
       if (!loadRequested) return;
@@ -1330,13 +1158,12 @@ export const saveLoadScreen = {
       if (this.hull.hasMount()) this.hull.activate(ctx);
     });
     // The slot list re-reads the store the moment it changes, not on the next periodic tick.
-    const unsubSynced = ctx.bus.on('save:store-synced', () => { if (refs) this._render(ctx); });
-    const unsubValidated = ctx.bus.on('save:slotsValidated', () => { if (refs) this._render(ctx); });
-    const unsubCompleted = ctx.bus.on('save:completed', () => { if (refs) this._render(ctx); });
+    const refresh = () => { if (refs?.shown) this._readCampaigns(ctx); };
+    const unsubCompleted = ctx.bus.on('save:completed', refresh);
     const unsubHealth = ctx.bus.on('storage:health', health => {
       if (refs) refs.sub.textContent = saveHeaderLine(refs.slots, health);
     });
-    const unsubDeleted = ctx.bus.on('save:deleted', () => { if (refs) this._render(ctx); });
+    const unsubDeleted = ctx.bus.on('save:deleted', refresh);
     this._notices = this._notices || {};
     const noteAndRender = (note) => {
       if (!note || note.slot == null || note.slot === '') return;
@@ -1357,20 +1184,6 @@ export const saveLoadScreen = {
       noteAndRender(note);
       const row = refs && refs.list && refs.list.querySelector('[data-id="' + note.focus + '"]');
       if (row && typeof row.focus === 'function') row.focus();
-    });
-    // A speculative prepare that resolves carries the worker-parsed envelope — the picked
-    // row's portrait fills straight from it without a main-thread parse.
-    const unsubSpecPrepared = ctx.bus.on('save:envelopeSpecPrepared', (payload = {}) => {
-      try {
-        const slot = payload.slot;
-        const data = unwrapSaveData(payload.data);
-        if (typeof slot !== 'string' || !slot || !data) return;
-        const sys = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('save');
-        const sig = sys && typeof sys.saveStoreSignature === 'function' ? sys.saveStoreSignature() : null;
-        const entry = _slotDataMemo.get(slot) || { sig, slot, raw: null, data: null };
-        if (!entry.data) { entry.data = data; entry.sig = sig; _slotDataMemo.set(slot, entry); }
-        if (refs && refs.selected === slot) this._renderStage(ctx);
-      } catch (e) { /* speculative fill is best-effort */ }
     });
 
     // Foot: Export, Import (the hidden file input stays), Back.
@@ -1412,8 +1225,8 @@ export const saveLoadScreen = {
       _loadFailure: null, _failPlateSig: '', _deleteHold: null, _deleteHoldVerb: null, _deleteKeyHeld: false,
       selected: null, shownShipId: null, ids: [], slots: {},
       saveSys: ctx && ctx.registry && ctx.registry.get ? ctx.registry.get('save') : null,
-      cancelHullRelease, unsubLoading, unsubStartFailed, unsubLoadFailed, unsubSynced, unsubValidated, unsubCompleted, unsubDeleted,
-      unsubRecovered, unsubBackup, unsubRecoveryFailed, unsubProfile, unsubSpecPrepared,
+      cancelHullRelease, unsubLoading, unsubStartFailed, unsubLoadFailed, unsubCompleted, unsubDeleted,
+      unsubRecovered, unsubBackup, unsubRecoveryFailed, unsubProfile,
       markLoadRequested: () => { loadRequested = true; },
       clearLoadRequest: () => { loadRequested = false; },
     };
@@ -1441,10 +1254,28 @@ export const saveLoadScreen = {
     this._render(ctx);
   },
 
+  async _readCampaigns(ctx) {
+    const view = refs;
+    const read = view.read = {};
+    try {
+      const slots = await view.saveSys?.listSlots?.() ?? {};
+      if (refs !== view || view.read !== read) return;
+      if (!Object.keys(view.slots).length) view.selected = null;
+      view.slots = slots;
+      view.preview = null;
+      view.readFailed = false;
+    } catch {
+      if (refs !== view || view.read !== read) return;
+      view.readFailed = true;
+    }
+    view.read = null;
+    this._render(ctx);
+  },
+
   _render(ctx) {
     if (!refs) return;
     // A repaint rebuilds the slot list (and the stage actions), detaching whatever held
-    // focus — the save:slotsValidated receipt lands while the player is arrowing the
+    // focus — the fresh header list arrives while the player is arrowing the
     // rows, and their highlight simply vanished to <body>. Remember the focused slot
     // row (or stage action word) so its replacement can take the same focus below;
     // focus anywhere else (the persistent foot words, the name field) is left alone.
@@ -1471,32 +1302,19 @@ export const saveLoadScreen = {
       if (inActions) focusAction = candidateAction;
     }
     this._slSig = this._slInputs(ctx);
-    const slots = readSlots(ctx);
-    const saveAllowed = canSave(ctx);
+    const slots = refs.slots;
+    const saveAllowed = canSave(ctx) && !refs.read && !refs.readFailed;
     const ids = loadRowIds(slots);
     if (!refs.selected || !ids.includes(refs.selected)) {
-      refs.selected = (ctx.state.save && ctx.state.save.currentSlot && ids.includes(ctx.state.save.currentSlot))
-        ? ctx.state.save.currentSlot
-        : (latestOccupiedSlot(slots) || 'quick');
-      // A restored selection never gets a pick event — arm its envelope decode on mount
-      // instead of leaving a non-default restore (currentSlot != latest-occupied) to
-      // click cold. Idempotent: the arm early-outs on same slot+sig and self-gates to
-      // frozen/menu + occupied slots.
-      if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') {
-        const picked = _slotDataMemo.get(refs.selected) || null;
-        ctx.bus.emit('save:loadSpeculationTarget', {
-          slot: refs.selected,
-          raw: picked && picked.raw,
-          sig: picked && picked.sig,
-        });
-      }
+      refs.selected = latestOccupiedSlot(slots) || ids[0];
     }
+    const campaigns = [...new Set(ids.map(id => slots[id]?.campaignId).filter(Boolean))];
     refs.ids = ids;
     refs.slots = slots;
     refs.saveAllowed = saveAllowed;
-    refs.sub.textContent = saveHeaderLine(slots, ctx.storageHealth?.status);
+    refs.sub.textContent = refs.readFailed ? 'Could not read Adventure saves' : refs.read ? 'Checking saves…' : saveHeaderLine(slots, ctx.storageHealth?.status);
 
-    const currentSlot = ctx.state.save && ctx.state.save.currentSlot;
+    const currentSlot = Object.keys(slots).find(id => slots[id].current) || ctx.state.save?.currentSlot;
     const latestSlot = latestOccupiedSlot(slots);
 
     const items = ids.map((id) => {
@@ -1504,10 +1322,13 @@ export const saveLoadScreen = {
       const occupied = isOccupied(meta);
       const summary = slotSummaryLines(meta);
       const note = this._notices && this._notices[id];
+      const campaign = campaigns.indexOf(meta?.campaignId);
+      const prefix = campaign >= 0 ? 'Campaign ' + (campaign + 1) + ' · ' : '';
+      const name = meta?.autoRank > 0 ? 'Earlier autosave' : meta?.label || slotLabel(id);
       return {
         id,
-        name: id === EARLIER_AUTO ? slotLabel(id) : (meta && meta.label) || slotLabel(id),
-        sub: id === EARLIER_AUTO ? earlierSaveLine(meta, shipLabel, false) : occupied
+        name: prefix + name,
+        sub: occupied
           ? slotRowSubLine(meta, note && note.text)
           : [summary.context, note && note.text].filter(Boolean).join(' · '),
         num: occupied ? fmtCredits(meta.credits) : '',
@@ -1637,36 +1458,24 @@ export const saveLoadScreen = {
     if (this._film) this._film.choose(id);
     if (!quiet) cue('move');
     this._renderStage(ctx);
-    // The row under the cursor is the slot Enter is about to load — arm its envelope decode
-    // during the dwell (saveSystem self-gates to frozen/menu and to occupied slots). The
-    // stage read already materialized the bytes this generation, so the arm rides the memo's
-    // raw instead of a second getItem on the same click task.
-    if (id !== EARLIER_AUTO && ctx && ctx.bus && typeof ctx.bus.emit === 'function') {
-      const picked = _slotDataMemo.get(id) || null;
-      ctx.bus.emit('save:loadSpeculationTarget', {
-        slot: id,
-        raw: picked && picked.raw,
-        sig: picked && picked.sig,
-      });
-    }
   },
 
   _renderStage(ctx) {
     if (!refs) return;
     const id = refs.selected;
     const meta = loadRowMeta(refs.slots, id);
-    refs.bExport.disabled = id === EARLIER_AUTO;
+    refs.bExport.disabled = !isOccupied(meta);
     const occupied = isOccupied(meta);
     this._renderFailurePlate(ctx, id, meta);
     const saveAllowed = refs.saveAllowed;
     // The primary blob belongs to the rejected run, not to the earlier ship.
-    const saved = occupied && !isUnavailableAdventure(meta) && meta.integrity !== 'recovery'
+    const saved = occupied && !meta.reason
       ? readSlotSaveData(ctx, id) : null;
     // A memo miss defers the whole fill — the blob materializes lazily inside the
     // settle task (or the spec arm's worker parse fills it first).
     if (saved && !saved.data && !saved.attempted) scheduleSlotDataFill(ctx, id);
     const saveData = saved && saved.data;
-    const currentSlot = ctx && ctx.state && ctx.state.save && ctx.state.save.currentSlot;
+    const currentSlot = meta?.current ? id : ctx.state?.save?.currentSlot;
     const portrait = occupied && !isUnavailableAdventure(meta)
       ? buildSavePortrait({
         data: saveData,
@@ -1709,7 +1518,7 @@ export const saveLoadScreen = {
     const notice = this._notices && this._notices[id];
     // Each reading is its own unbreakable run, so a narrow column wraps between them, never mid-phrase.
     const contextParts = [
-      id === EARLIER_AUTO ? slotLabel(id) : slotLabel(id) + ' save',
+      slotLabel(id),
       ...badges.filter((badge) => !/^v\d/.test(badge)),
       occupied && (flown ? 'flown ' + flown : 'filed'),
     ].filter(Boolean);
@@ -1909,18 +1718,13 @@ export const saveLoadScreen = {
   _renderFailurePlate(ctx, id, meta) {
     const plate = refs && refs.failPlate;
     if (!plate) return;
-    const fail = refs._loadFailure;
-    if (!fail || String(fail.slot) !== String(id)) {
+    const fail = refs._loadFailure?.slot === id ? refs._loadFailure
+      : meta?.reason === 'damaged' ? { slot: id, reason: 'checksum' } : null;
+    if (!fail) {
       if (!plate.hidden) { plate.hidden = true; plate.innerHTML = ''; refs._failPlateSig = ''; }
       return;
     }
-    let backupAvailable = !!(meta && (meta.recoveryAvailable || meta.integrity === 'recovery'));
-    if (!backupAvailable) {
-      try {
-        backupAvailable = typeof localStorage !== 'undefined'
-          && localStorage.getItem(RECOVERY_PREFIX + id) != null;
-      } catch (e) { backupAvailable = false; }
-    }
+    const backupAvailable = !!meta?.recoveryAvailable;
     const sig = fail.slot + '|' + fail.reason + '|' + (backupAvailable ? '1' : '0');
     if (sig === refs._failPlateSig && !plate.hidden) return;
     refs._failPlateSig = sig;
@@ -1970,17 +1774,14 @@ export const saveLoadScreen = {
     const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
     let text = null;
     if (sys && typeof sys.exportBrokenSlot === 'function') {
-      try { text = sys.exportBrokenSlot(id); } catch (e) { text = null; }
-    }
-    if (!text) {
-      try { text = (typeof localStorage !== 'undefined' && localStorage.getItem(LS_PREFIX + id)) || null; } catch (e) { text = null; }
+      try { text = await sys.exportBrokenSlot(id); } catch (e) { text = null; }
     }
     if (!text) { ctx.bus.emit('toast', { text: 'Nothing to export', kind: 'warn', ttl: 2500 }); return; }
     try {
-      const blob = new Blob([text], { type: 'application/json' });
+      const blob = new Blob([text], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = 'spaceface_' + id + '_broken.json';
+      a.href = url; a.download = 'spaceface_' + id.replace(':', '_') + '_broken.sfs';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
       ctx.bus.emit('toast', { text: slotLabel(id) + ' exported as a broken file', kind: 'info', ttl: 2500 });
@@ -2038,10 +1839,10 @@ export const saveLoadScreen = {
 
   async _act(ctx, action, id, meta, occupied) {
     if (isUnavailableAdventure(meta) && (action === 'save' || action === 'load')) return;
-    if (id === EARLIER_AUTO && action !== 'load') return;
+    if (action === 'save' && (meta?.active === false || meta?.reason || AUTO_SLOTS.includes(slotName(id)))) return;
     if (action === 'newGame') {
       if (Object.values(refs.slots).some(isOccupied) && !await confirm({
-        title: 'Start a new game?', body: 'The next autosave will replace your current autosave. Manual saves stay on disk.',
+        title: 'Start a new game?', body: 'Your other Adventure campaigns and their saves stay on disk.',
         confirmLabel: 'New game', cancelLabel: 'Back',
       })) return;
       nav(ctx, 'pushScreen', 'newGame');
@@ -2121,27 +1922,6 @@ export const saveLoadScreen = {
       let deleted = false;
       if (sys && typeof sys.deleteSlot === 'function') {
         try { deleted = (await sys.deleteSlot(id)) !== false; } catch (e) {}
-      } else {
-        // Bare-storage fallback: removing only the primary leaves the recovery copy and the index
-        // row behind, and the deleted slot resurrects on the next render/Continue scan.
-        try {
-          if (typeof localStorage !== 'undefined') {
-            // Through the one stamp writer: the generation bump stops the worker
-            // store's copy from resurrecting a slot deleted on this bare path.
-            removeSaveBlobKey(localStorage, LS_PREFIX + id);
-            removeSaveBlobKey(localStorage, RECOVERY_PREFIX + id);
-            if (id === 'auto') removeSaveBlobKey(localStorage, STORAGE_KEYS.olderAutosaveKey);
-            const idxRaw = localStorage.getItem(LS_PREFIX + 'index');
-            if (idxRaw) {
-              const idx = JSON.parse(idxRaw);
-              if (idx && typeof idx === 'object' && !Array.isArray(idx)) {
-                delete idx[id];
-                localStorage.setItem(LS_PREFIX + 'index', JSON.stringify(idx));
-              }
-            }
-            deleted = true;
-          }
-        } catch (e) {}
       }
       ctx.bus.emit('toast', { text: deleted ? slotLabel(id) + ' deleted' : 'Delete failed', kind: deleted ? 'info' : 'warn', ttl: 2500 });
       this._render(ctx);
@@ -2149,29 +1929,20 @@ export const saveLoadScreen = {
 
   async _export(ctx) {
     const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
-    const slots = readSlots(ctx);
+    const slots = refs.slots;
     const slot = exportSlotChoice(ctx, slots);
     let blobText = null;
     if (!slot) { ctx.bus.emit('toast', { text: 'Nothing to export', kind: 'warn', ttl: 2500 }); return; }
     if (refs) refs.selected = slot;
     if (sys && typeof sys.exportSlotAsync === 'function') {
       try { blobText = await sys.exportSlotAsync(slot); } catch (e) { blobText = null; }
-      if (blobText) { this._render(ctx); return; }
-    } else if (sys && typeof sys.exportSlot === 'function') {
-      try { blobText = sys.exportSlot(slot); } catch (e) { blobText = null; }
-      if (blobText) { this._render(ctx); return; }
-    }
-    if (sys && typeof sys.exportSave === 'function') { try { blobText = sys.exportSave(slot); } catch (e) {} }
-    if (blobText == null) {
-      // fallback: export the chosen slot raw from localStorage
-      try { blobText = (typeof localStorage !== 'undefined' && localStorage.getItem(LS_PREFIX + slot)) || null; } catch (e) {}
     }
     if (!blobText) { ctx.bus.emit('toast', { text: 'Nothing to export', kind: 'warn', ttl: 2500 }); return; }
     try {
       const blob = new Blob([blobText], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = 'spaceface_' + slot + '.json';
+      a.href = url; a.download = 'spaceface_' + slot.replace(':', '_') + '.json';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (e) { ctx.bus.emit('toast', { text: 'Export failed', kind: 'warn', ttl: 2500 }); }
@@ -2196,8 +1967,8 @@ export const saveLoadScreen = {
       rejectOversize(fileBytes);
       return;
     }
-    const slot = importDestination(refs?.selected === EARLIER_AUTO ? 'auto' : refs?.selected, refs?.ids);
-    const destinationWord = armImportDestination(slot);
+    const slot = /^\d+$/.test(slotName(refs?.selected)) ? slotName(refs.selected) : '1';
+    const destinationWord = armImportDestination(slot) + ' in a new campaign';
     const confirmed = await confirm({
       title: 'Import save file?',
       body: importConfirmBody(f),
@@ -2261,7 +2032,7 @@ export const saveLoadScreen = {
     if (!id || !Array.isArray(refs.ids) || !refs.ids.includes(id)) return false;
     const live = refs._actCtx;
     if (!live || live.id !== id) return false;
-    const actions = new Set(stageActions(live.meta, live.occupied, canSave(ctx), id).map((item) => item.action));
+    const actions = new Set(stageActions(live.meta, live.occupied, refs.saveAllowed, id).map((item) => item.action));
     const letter = key.toLowerCase();
     if (letter === 'l') {
       if (!actions.has('load')) return false;
@@ -2287,7 +2058,7 @@ export const saveLoadScreen = {
       return true;
     }
     if (letter === 'e') {
-      if (id === EARLIER_AUTO) return false;
+      if (!live.occupied) return false;
       if (typeof refs._exportAction === 'function') refs._exportAction();
       return true;
     }
@@ -2316,6 +2087,10 @@ export const saveLoadScreen = {
     if (this.hull && this.hull.restore()) refs.shownShipId = null;
     // ORRERY arrival: the rail draws itself and the frames rise onto their stations, one by one.
     refs.arrive = !!refs.orr;
+    refs.shown = true;
+    refs.selected = null;
+    refs.slots = {};
+    this._readCampaigns(ctx);
     this._render(ctx);
     try {
       settle(refs.title, { from: 'top', state: 'saveLoad:open' });
@@ -2341,12 +2116,7 @@ export const saveLoadScreen = {
   onHide() {
     refs?.releaseDeleteKey?.();
     cue('close');
-    // A pick armed 150ms before exit must not keep its parked dispatch — drop the arm so
-    // the clone + worker parse + visual warm don't land inside the next screen's window.
-    try {
-      const sys = refs && refs.saveSys;
-      if (sys && typeof sys.disarmSpeculativePrepare === 'function') sys.disarmSpeculativePrepare();
-    } catch (e) {}
+    if (refs) { refs.shown = false; refs.read = null; refs.preview = null; }
     if (_slotDataFillTimer != null) { clearTimeout(_slotDataFillTimer); _slotDataFillTimer = null; }
     if (this.hull) this.hull.deactivate();
   },
@@ -2373,11 +2143,9 @@ export const saveLoadScreen = {
       try { refs.unsubLoading(); } catch (e) { /* bus already gone */ }
       try { refs.unsubStartFailed(); } catch (e) { /* bus already gone */ }
       try { refs.unsubLoadFailed(); } catch (e) { /* bus already gone */ }
-      try { refs.unsubSynced(); } catch (e) { /* bus already gone */ }
-      try { refs.unsubValidated(); } catch (e) { /* bus already gone */ }
       try { refs.unsubCompleted(); } catch (e) { /* bus already gone */ }
       try { refs.unsubDeleted?.(); } catch (e) { /* bus already gone */ }
-      for (const key of ['unsubRecovered', 'unsubBackup', 'unsubRecoveryFailed', 'unsubProfile', 'unsubSpecPrepared', 'unsubHealth']) {
+      for (const key of ['unsubRecovered', 'unsubBackup', 'unsubRecoveryFailed', 'unsubProfile', 'unsubHealth']) {
         if (typeof refs[key] === 'function') refs[key]();
       }
       try {

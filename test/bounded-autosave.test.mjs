@@ -6,17 +6,20 @@ import test from 'node:test';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { createGameState } from '../src/core/gameState.js';
-import { save } from '../src/save/saveSystem.js';
-import { SAVE_STORE_GEN_KEY } from '../src/save/saveBlobStore.js';
+import { save as saveSystem } from '../src/save/saveSystem.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSaveClient } from '../src/save/saveClient.js';
+import { createSaveFileHost } from '../scripts/lib/saveFileHost.cjs';
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
+import { saveWriterHarness, SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
-import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import {
   decodeSaveEnvelopeText,
   encodeSavePayload,
   handleSaveWorkerRequest,
   validateSaveJson,
 } from '../src/save/saveWorker.js';
-import { retryToClean } from './helpers/retryToClean.mjs';
 
 const PERF_PROBE_SOURCE = fs.readFileSync(
   new URL('../scripts/probe-performance-profile.mjs', import.meta.url),
@@ -208,19 +211,6 @@ test('the page resolves the save entry once and reports construction failure', a
   }
 });
 
-function memoryStorage() {
-  const values = new Map();
-  const operations = [];
-  return {
-    get length() { return values.size; },
-    key(index) { return [...values.keys()][index] ?? null; },
-    getItem(key) { operations.push(['get', String(key)]); return values.get(String(key)) ?? null; },
-    setItem(key, value) { operations.push(['set', String(key)]); values.set(String(key), String(value)); },
-    removeItem(key) { operations.push(['remove', String(key)]); values.delete(String(key)); },
-    operations,
-  };
-}
-
 async function waitForCondition(predicate, pump, limit = 200) {
   for (let turn = 0; turn < limit; turn++) {
     if (predicate()) return true;
@@ -230,7 +220,7 @@ async function waitForCondition(predicate, pump, limit = 200) {
   return predicate();
 }
 
-function assertCanonicalSaveData(raw, message = 'worker save must match canonical serialization exactly') {
+function assertCanonicalSaveData(save, raw, message = 'worker save must match canonical serialization exactly') {
   const restored = JSON.parse(raw);
   const liveTick = save.state.tick;
   save.state.tick = restored.data.entities.tick;
@@ -243,545 +233,343 @@ function assertCanonicalSaveData(raw, message = 'worker save must match canonica
   assert.deepEqual(restored.data, canonical, message);
 }
 
-function pumpAutosaveUntil(harness, predicate, message, limit = 500) {
-  for (let turn = 0; turn < limit; turn++) {
-    if (predicate()) return;
-    harness.step();
-  }
-  assert.fail(message);
-}
-
-function autosaveHarness({
-  interruptFirstWorker = false,
-  productionCapture = false,
-  workerSetupMs = 0,
-  cloneFloorMs = 0,
-  advanceTickSerializations = 0,
-  advanceTickEveryScheduledTurn = false,
-  trackProductionSerializers = false,
-  serializerFloorMs = 0,
-} = {}) {
-  const previousStorage = globalThis.localStorage;
-  const originals = {
-    state: save.state, bus: save.bus, helpers: save.helpers, registry: save.registry,
-    capturePlan: save._saveCapturePlan, schedule: save._scheduleAutosaveWork,
-    saveClient: save._saveClient, hasPlayer: save._hasPlayerEntity,
-    pending: save._autosavePending, inFlight: save._autosaveInFlight,
-    generation: save._autosaveGeneration, requestId: save._saveWorkerRequestId,
-    runEpoch: save._runEpoch, activeRequests: save._activeSaveRequests,
-    activeJob: save._activeAutosaveJob, activeTransaction: save._activeAutosaveTransaction,
-    lastAt: save._lastAutosaveAt, lastPlaytime: save._lastAutosavePlaytime,
-    restoring: save._restoring, restoreSequence: save._restoreSequence, playerDead: save._playerDead,
-  };
-  const storage = memoryStorage();
+// Run a real save port, browser worker entry and disposable file host. The test
+// pumps only the simulation scheduler. Disk writes finish on their own clock.
+function autosaveHarness(t, { cloneFloorMs = 0, advanceTick = false, beforeWrite } = {}) {
+  const save = Object.create(saveSystem);
+  const root = fs.mkdtempSync(join(tmpdir(), 'sf-bounded-'));
+  const disk = createSaveFileHost(root);
+  const store = createSaveFileStore(disk.request);
+  const posts = [];
   const tasks = [];
-  const workerTasks = [];
   const events = [];
-  const fixture = largeDataFixture();
-  let requestCount = 0;
-  let requestClosures = 0;
-  let tickAdvances = 0;
-  let scheduledTurns = 0;
-  const serializerCalls = new Map();
-  const state = productionCapture ? productionStateFixture() : {
-    tick: fixture.entities.tick,
-    meta: { playtimeS: 1200, lastSavedAt: '' },
-    save: { currentSlot: null, lastAutosaveAt: null },
-    player: fixture.player,
-    world: { currentSectorId: 'sector_helios_prime', sectors: { sector_helios_prime: { name: 'Helios Prime' } } },
-    nav: {}, missions: { active: [] }, story: {}, ui: {}, mode: 'flight', jump: { state: 'IDLE' },
-  };
+  const state = productionStateFixture();
   ensurePerfRuntime(state);
-  globalThis.localStorage = storage;
+  const { host } = saveWriterHarness(t, {
+    async transport(call) {
+      if (call.op === 'write') await beforeWrite?.(call, store);
+      return disk.request(call);
+    },
+  });
+  const link = host.connect({ kind: 'campaigns' });
+  const { port } = link;
+  const post = port.postMessage.bind(port);
+  port.postMessage = (message, transfer) => {
+    if (message.type === 'file') {
+      posts.push(message.payload);
+      const until = performance.now() + cloneFloorMs;
+      while (performance.now() < until) { /* slow clone fixture */ }
+    }
+    post(message, transfer);
+  };
+  const saveClient = createSaveClient(port);
+  t.after(async () => {
+    await host.dispose();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  let scheduledTurns = 0;
+
   const handlers = new Map();
   const bus = {
     on(name, callback) {
       const list = handlers.get(name) || [];
       list.push(callback);
       handlers.set(name, list);
-      return () => this.off(name, callback);
-    },
-    off(name, callback) {
-      const list = handlers.get(name) || [];
-      handlers.set(name, list.filter((entry) => entry !== callback));
+      return () => handlers.set(name, list.filter(entry => entry !== callback));
     },
     emit(name, payload) {
       events.push({ name, payload });
       for (const callback of [...(handlers.get(name) || [])]) callback(payload);
     },
   };
-  const registry = {
-    get(name) {
-      if (name !== 'economy' || advanceTickSerializations <= 0) return null;
-      return {
-        serialize() {
-          if (tickAdvances < advanceTickSerializations) {
-            state.tick++;
-            tickAdvances++;
-          }
-          return state.economy;
-        },
-      };
-    },
-  };
-  save.init({ state, bus, helpers: {}, registry });
-  save._hasPlayerEntity = () => true;
-  if (productionCapture && trackProductionSerializers) {
-    const productionPlan = save._saveCapturePlan.bind(save);
-    save._saveCapturePlan = () => productionPlan().map(([key, read]) => [key, () => {
-      serializerCalls.set(key, (serializerCalls.get(key) || 0) + 1);
-      const value = read();
-      const until = performance.now() + serializerFloorMs;
-      while (performance.now() < until) { /* deterministic multi-slice starvation fixture */ }
-      return value;
-    }]);
-  }
-  if (!productionCapture) {
-    save._saveCapturePlan = () => Object.entries(fixture).map(([key, value]) => [key, () => structuredClone(value)]);
-  }
-  save._scheduleAutosaveWork = (callback) => {
+  save.init({ state, bus, helpers: { saveClient }, registry: new Map() });
+  save._scheduleAutosaveWork = callback => {
     tasks.push(() => {
       scheduledTurns++;
-      if (advanceTickEveryScheduledTurn) {
-        state.tick++;
-        tickAdvances++;
-      }
-      callback();
+      if (advanceTick) state.tick++;
+      return callback();
     });
-    return tasks.length;
   };
-  save._saveClient = { openRequest() {
-    const setupUntil = performance.now() + workerSetupMs;
-    while (performance.now() < setupUntil) { /* measured worker/blob setup stand-in */ }
-    const number = ++requestCount;
-    let terminated = false;
-    return {
-      onmessage: null,
-      onerror: null,
-      postMessage(message) {
-        const cloneStarted = performance.now();
-        const cloned = structuredClone(message);
-        const cloneUntil = cloneStarted + cloneFloorMs;
-        while (performance.now() < cloneUntil) { /* measured structured-clone stand-in */ }
-        workerTasks.push(() => {
-          if (terminated) return;
-          if (interruptFirstWorker && number === 1) this.onerror?.(new Error('interrupted'));
-          else {
-            const response = handleSaveWorkerRequest(cloned);
-            if (response) this.onmessage?.({ data: response });
-          }
-        });
-      },
-      close() { terminated = true; requestClosures++; },
-    };
-  } };
-  save._autosavePending = null;
-  save._autosaveInFlight = false;
-  save._autosaveGeneration = 0;
-  save._saveWorkerRequestId = 0;
-  save._lastAutosaveAt = -Infinity;
-  save._lastAutosavePlaytime = 0;
-  save._restoring = false;
-  save._restoreSequence = 0;
-  save._playerDead = false;
-
+  function capture() {
+    let pending;
+    for (let turns = 0; tasks.length; turns++) {
+      assert.ok(turns < 500, 'autosave task graph must settle');
+      pending = tasks.shift()();
+    }
+    return pending;
+  }
+  const campaign = () => store.campaign(save._campaignId);
+  async function raw(slot = 'auto', backup = false) {
+    const file = backup ? await campaign().readBackup(slot) : await campaign().read(slot);
+    assert.ok(file, 'expected durable ' + slot);
+    return new TextDecoder().decode(file.payload);
+  }
   return {
-    storage, tasks, workerTasks, events, fixture, state, bus,
-    get requestClosures() { return requestClosures; },
-    get requestCount() { return requestCount; },
-    get tickAdvances() { return tickAdvances; },
+    state, save, store, host, bus, tasks, events, posts, campaign, raw, capture,
     get scheduledTurns() { return scheduledTurns; },
-    serializerCalls,
-    // The paced lanes now suspend inside awaited worker roundtrips and
-    // _restoreFrameYield's setTimeout fallback — continuations re-arm their next
-    // scheduled step on the macrotask queue, which a purely synchronous drive can
-    // never observe. drain pumps one real tick whenever the queues run dry and
-    // treats three consecutive empty ticks as settled.
-    async drain(limit = 600) {
-      let turns = 0;
-      for (let idleRounds = 0; turns < limit && idleRounds < 3;) {
-        let didWork = false;
-        if (tasks.length) { tasks.shift()(); turns++; didWork = true; }
-        if (workerTasks.length) { workerTasks.shift()(); turns++; didWork = true; }
-        if (didWork) { idleRounds = 0; continue; }
-        idleRounds++;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-      assert.ok(turns < limit, 'autosave task graph must settle');
-    },
-    async step() {
-      if (tasks.length) tasks.shift()();
-      if (workerTasks.length) workerTasks.shift()();
-      if (!tasks.length && !workerTasks.length) {
-        // Suspended continuations re-arm on the macrotask queue — yield once so a
-        // step-driven loop sees work a synchronous pump can't.
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-    },
-    restore() {
-      Object.assign(save, {
-        state: originals.state, bus: originals.bus, helpers: originals.helpers, registry: originals.registry,
-        _saveCapturePlan: originals.capturePlan, _scheduleAutosaveWork: originals.schedule,
-        _saveClient: originals.saveClient, _hasPlayerEntity: originals.hasPlayer,
-        _autosavePending: originals.pending, _autosaveInFlight: originals.inFlight,
-        _autosaveGeneration: originals.generation, _saveWorkerRequestId: originals.requestId,
-        _runEpoch: originals.runEpoch, _activeSaveRequests: originals.activeRequests,
-        _activeAutosaveJob: originals.activeJob, _activeAutosaveTransaction: originals.activeTransaction,
-        _lastAutosaveAt: originals.lastAt, _lastAutosavePlaytime: originals.lastPlaytime,
-        _restoring: originals.restoring, _restoreSequence: originals.restoreSequence,
-        _playerDead: originals.playerDead,
-      });
-      if (previousStorage === undefined) delete globalThis.localStorage;
-      else globalThis.localStorage = previousStorage;
+    async drain() {
+      await capture();
+      assert.equal(save._autosaveInFlight, false, 'waiting for durable worker reply');
     },
   };
 }
 
-test('production capture plan is fixed-tick, worker-encoded, phased, and truthfully reports raw 8/12ms limits', async () => {
-  const h = autosaveHarness({ productionCapture: true });
-  try {
-    const old = encodeSavePayload({
-      descriptor: { fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-07-12T11:00:00.000Z', playtimeS: 1100, slot: 'auto' },
-      data: largeDataFixture(),
-    }).json;
-    h.storage.setItem('sf.save.auto', old);
-    h.storage.operations.length = 0;
-    assert.equal(save.requestAutosave('bounded', { force: true }), true);
-    await h.drain();
+test('production capture plan is fixed-tick, worker-encoded, phased, and truthfully reports raw 8/12ms limits', async t => {
+  const h = autosaveHarness(t);
+  const { save } = h;
+  assert.equal(save.requestAutosave('bounded', { force: true }), true);
+  await h.drain();
 
-    const complete = h.events.find((event) => event.name === 'save:completed');
-    assert.ok(complete, `worker path must publish one completed receipt; receipts=${JSON.stringify(h.events.filter((event) => event.name.startsWith('save:')))}`);
-    assert.equal(h.events.some((event) => event.name === 'save:error'), false);
-    assert.equal(typeof complete.payload.maxBlockingPhase, 'string');
-    assert.equal(complete.payload.totalBlockingMs, complete.payload.totalCpuMs,
-      'legacy totalCpuMs must remain an exact alias for synchronous wall/block observations');
-    assert.equal(complete.payload.observedTargetMet,
-      complete.payload.maxBlockingSliceMs <= 8,
-      'the 8ms scheduling target must report raw wall-clock misses instead of hiding contention');
-    // The load route no longer pre-runs a capture; the first real autosave is the only capture and
-    // pays JIT once, so this first cold capture is a measurement: the flag must be truthful. The
-    // unchanged 12ms hard limit is enforced on the warm serial autosaves below.
-    assert.equal(complete.payload.observedHardLimitMet, complete.payload.maxBlockingSliceMs <= 12,
-      'the 12ms hard-limit flag must report the raw slice truthfully');
-    assert.ok(Number.isFinite(complete.payload.captureStartedAtMs)
-      && Number.isFinite(complete.payload.captureEndedAtMs)
-      && complete.payload.captureEndedAtMs >= complete.payload.captureStartedAtMs,
-    'receipt must expose the exact browser-clock capture interval for long-task attribution');
-    assert.ok(complete.payload.workerSetupMs >= 0
-      && complete.payload.blockingSamples.some(({ phase }) => phase === 'encode_worker_setup'),
-    'worker/blob construction must be included in measured main-thread timing even below clock resolution');
-    assert.ok(complete.payload.workerDispatchMs > 0,
-      'structured-clone dispatch must be included in measured main-thread timing');
-    assert.ok(complete.payload.workerRoundtripMs >= complete.payload.workerDispatchMs,
-      'worker roundtrip wall latency must be reported separately from synchronous dispatch CPU');
-    assert.equal(complete.payload.serializerTimings.length >= 29, true,
-      'every production serializer must carry an individual timing sample');
-    assert.deepEqual(
-      [...new Set(complete.payload.serializerTimings.map(({ key }) => key))],
-      save._saveCapturePlan().map(([key]) => key),
-    );
-    if (complete.payload.maxSerializerMs > 12) {
-      assert.equal(typeof complete.payload.slowSerializer, 'string',
-        'a raw serializer wall observation over 12ms must remain attributed in telemetry');
-    }
-    if (process.env.SF_AUTOSAVE_DIAGNOSTICS === '1') {
-      const phases = {};
-      for (const sample of complete.payload.blockingSamples) {
-        const phase = phases[sample.phase] || { count: 0, totalMs: 0, maxMs: 0 };
-        phase.count++;
-        phase.totalMs += sample.ms;
-        phase.maxMs = Math.max(phase.maxMs, sample.ms);
-        phases[sample.phase] = phase;
-      }
-      console.log('[autosave-distribution]', JSON.stringify({
-        bytes: complete.payload.bytes,
-        totalCpuMs: complete.payload.totalCpuMs,
-        workerCpuMs: complete.payload.stringifyMs,
-        maxBlockingSliceMs: complete.payload.maxBlockingSliceMs,
-        maxBlockingPhase: complete.payload.maxBlockingPhase,
-        maxSerializerMs: complete.payload.maxSerializerMs,
-        phases,
-      }));
-    }
-    const raw = h.storage.getItem('sf.save.auto');
-    const restored = JSON.parse(raw);
-    assertCanonicalSaveData(raw, 'incremental worker path must preserve exact canonical save data');
-    assert.ok(raw.length >= 430_000 && raw.length <= 520_000,
-      `production serializer fixture should remain near the observed 473KB envelope, got ${raw.length}`);
-    assert.equal(restored.checksum, fnv1a(JSON.stringify(restored.data)));
-    assert.equal(restored.data.entities.tick, 72000);
-    assert.deepEqual(Object.keys(restored.data), save._saveCapturePlan().map(([key]) => key));
-    const durableHistories = [
-      restored.data.claims, restored.data.aceMemory, restored.data.lossLedger,
-      restored.data.aftermathWrecks, restored.data.fieldDepletion,
-      restored.data.livingPoiBehaviors, restored.data.signalInvestigation,
-      restored.data.recoveryEncounters, restored.data.regionalEcology,
-      restored.data.careerOrigins, restored.data.careerLadders,
-      restored.data.scenario, restored.data.automation,
-    ];
-    assert.equal(durableHistories.reduce((sum, item) => sum + (item.history?.length || 0), 0), 760);
-    assert.equal(h.storage.getItem('sf.recovery.auto'), old);
-    const writes = h.storage.operations.filter(([kind]) => kind === 'set').map(([, key]) => key);
-    assert.deepEqual(writes.slice(0, 5), [
-      SAVE_STORE_GEN_KEY, 'sf.recovery.auto', SAVE_STORE_GEN_KEY, 'sf.save.auto', 'sf.save.index',
-    ], 'stamp each generation before writing its bytes and publish the index last');
-    assert.equal(h.state.tick, 72000, 'autosave must not mutate simulation tick/state');
-    const saves = h.state.perfRuntime.getReport().saves;
-    assert.equal(saves.autosaveCount, 1);
-    assert.equal(saves.backup.samples, 1);
-    assert.equal(saves.readback.samples, 1);
-    assert.equal(saves.verify.samples, 1);
-    assert.equal(saves.workerSetup.samples, 1);
-    assert.equal(saves.workerDispatch.samples, 1);
-    assert.equal(saves.workerRoundtrip.samples, 1);
-    assert.equal(saves.maxSerializer.samples, 1);
-    assert.equal(saves.totalBlocking.samples, 1);
-    assert.equal(saves.targetMissCount, complete.payload.observedTargetMet ? 0 : 1,
-      'target misses are telemetry; the unchanged 12ms hard gate remains the acceptance boundary');
-    assert.equal(saves.hardLimitMissCount, complete.payload.observedHardLimitMet ? 0 : 1);
-  } finally { h.restore(); }
-});
-
-test('three serial production autosaves preserve exact data, report the 8ms target, and meet the raw 12ms hard limit', async () => {
-  const h = autosaveHarness({ productionCapture: true });
-  try {
-    const receipts = [];
-    const storedGenerations = [];
-    for (let run = 0; run < 3; run++) {
-      const eventStart = h.events.length;
-      assert.equal(save.requestAutosave(`serial_${run}`, { force: true }), true);
-      await h.drain();
-      const completed = h.events.slice(eventStart).find((event) => event.name === 'save:completed');
-      assert.ok(completed, `serial autosave ${run + 1} must complete`);
-      receipts.push(completed.payload);
-      assert.equal(completed.payload.observedTargetMet,
-        completed.payload.maxBlockingSliceMs <= 8,
-        `serial autosave ${run + 1} must truthfully report the raw 8ms target`);
-      assert.equal(completed.payload.observedHardLimitMet, true,
-        `serial autosave ${run + 1} must meet the raw 12ms hard limit`);
-      storedGenerations.push(h.storage.getItem('sf.save.auto'));
-      assertCanonicalSaveData(storedGenerations.at(-1),
-        `serial autosave ${run + 1} must match canonical serialization exactly`);
-    }
-    assert.equal(receipts.length, 3);
-    assert.equal(h.storage.getItem('sf.recovery.auto'), storedGenerations[1]);
-    assert.equal(h.storage.getItem('sf.recovery.index'), storedGenerations[0]);
-  } finally { h.restore(); }
-});
-
-test('periodic autosave reuses proven previous bytes and validates a foreign generation', async () => {
-  const h = autosaveHarness({ productionCapture: true });
-  const requestSaveWorker = save._requestSaveWorker;
-  let previousValidations = 0;
-  save._requestSaveWorker = function (type, ...args) {
-    if (type === 'validate') previousValidations++;
-    return requestSaveWorker.call(this, type, ...args);
-  };
-  try {
-    const slotKey = 'sf.save.auto';
-    const recoveryKey = 'sf.recovery.auto';
-    h.state.settings.gameplay.autosaveIntervalS = 120;
-    const interval = async () => {
-      h.state.meta.playtimeS += 120;
-      save._lastAutosaveAt = -Infinity; // The fixture advances playtime without waiting for wall debounce.
-      save.update(1 / 60, h.state);
-      await h.drain();
-      return h.storage.getItem(slotKey);
-    };
-
-    const first = await interval();
-    assert.ok(first, 'the periodic owner writes the initial save');
-    const second = await interval();
-    assert.notEqual(second, first);
-    assert.equal(h.storage.getItem(recoveryKey), first, 'the proven previous bytes still rotate');
-    assert.equal(previousValidations, 0, 'identical, already validated bytes do not return to the worker');
-
-    const foreign = JSON.stringify({ ...JSON.parse(second), savedAt: '2026-11-12T03:00:00.000Z' });
-    h.storage.setItem(slotKey, foreign);
-    assert.notEqual(await interval(), foreign);
-    assert.equal(previousValidations, 1, 'an unseen generation must validate before rotation');
-    assert.equal(h.storage.getItem(recoveryKey), foreign);
-  } finally {
-    save._requestSaveWorker = requestSaveWorker;
-    h.restore();
+  const complete = h.events.find((event) => event.name === 'save:completed');
+  assert.ok(complete, `worker path must publish one completed receipt; receipts=${JSON.stringify(h.events.filter((event) => event.name.startsWith('save:')))}`);
+  assert.equal(h.events.some((event) => event.name === 'save:error'), false);
+  assert.equal(typeof complete.payload.maxBlockingPhase, 'string');
+  assert.equal(complete.payload.totalBlockingMs, complete.payload.totalCpuMs,
+    'legacy totalCpuMs must remain an exact alias for synchronous wall/block observations');
+  assert.equal(complete.payload.observedTargetMet,
+    complete.payload.maxBlockingSliceMs <= 8,
+    'the 8ms scheduling target must report raw wall-clock misses instead of hiding contention');
+  // The load route no longer pre-runs a capture; the first real autosave is the only capture and
+  // pays JIT once, so this first cold capture is a measurement: the flag must be truthful. The
+  // unchanged 12ms hard limit is enforced on the warm serial autosaves below.
+  assert.equal(complete.payload.observedHardLimitMet, complete.payload.maxBlockingSliceMs <= 12,
+    'the 12ms hard-limit flag must report the raw slice truthfully');
+  assert.ok(Number.isFinite(complete.payload.captureStartedAtMs)
+    && Number.isFinite(complete.payload.captureEndedAtMs)
+    && complete.payload.captureEndedAtMs >= complete.payload.captureStartedAtMs,
+  'receipt must expose the exact browser-clock capture interval for long-task attribution');
+  assert.equal(complete.payload.workerSetupMs, 0, 'the page creates the writer once');
+  assert.ok(complete.payload.workerDispatchMs > 0, 'structured-clone dispatch must be timed');
+  assert.ok(complete.payload.workerRoundtripMs >= complete.payload.workerDispatchMs,
+    'worker roundtrip wall latency must be reported separately from synchronous dispatch CPU');
+  assert.equal(complete.payload.serializerTimings.length >= 29, true,
+    'every production serializer must carry an individual timing sample');
+  assert.deepEqual(
+    new Set(complete.payload.serializerTimings.map(({ key }) => key)),
+    new Set(save._saveCapturePlan().map(([key]) => key)),
+  );
+  if (complete.payload.maxSerializerMs > 12) {
+    assert.equal(typeof complete.payload.slowSerializer, 'string',
+      'a raw serializer wall observation over 12ms must remain attributed in telemetry');
   }
-});
-
-test('six simultaneous autosave requests coalesce into one exact production save', async () => {
-  const h = autosaveHarness({ productionCapture: true });
-  try {
-    const accepted = Array.from({ length: 6 }, (_, index) => (
-      save.requestAutosave(`simultaneous_${index}`, { force: true })
-    ));
-    assert.deepEqual(accepted, [true, false, false, false, false, false]);
-    await h.drain();
-    const completed = h.events.filter((event) => event.name === 'save:completed');
-    assert.equal(completed.length, 1);
-    assert.equal(h.events.some((event) => event.name === 'save:error'), false);
-    assertCanonicalSaveData(h.storage.getItem('sf.save.auto'));
-  } finally { h.restore(); }
-});
-
-test('interrupted encode worker falls back safely and keeps generation recovery playable', async () => {
-  const h = autosaveHarness({ interruptFirstWorker: true });
-  try {
-    const old = encodeSavePayload({
-      descriptor: { fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-07-12T11:00:00.000Z', playtimeS: 1100, slot: 'auto' },
-      data: largeDataFixture(),
-    }).json;
-    h.storage.setItem('sf.save.auto', old);
-    assert.equal(save.requestAutosave('worker_interrupt', { force: true }), true);
-    await h.drain();
-    assert.ok(h.events.some((event) => event.name === 'save:completed'),
-      `retry should complete; receipts=${JSON.stringify(h.events.filter((event) => event.name.startsWith('save:')))}`);
-    assert.ok(h.requestCount >= 2, 'an interrupted encoder must retry with a fresh request before sync fallback');
-    assert.equal(validateSaveJson(h.storage.getItem('sf.save.auto'), CURRENT_VERSION).ok, true);
-    assert.equal(h.storage.getItem('sf.recovery.auto'), old);
-    assert.equal(save._autosaveInFlight, false);
-  } finally { h.restore(); }
-});
-
-test('restore generation supersedes an in-flight worker result exactly once without overwriting the prior save', async () => {
-  const h = autosaveHarness();
-  try {
-    const old = encodeSavePayload({
-      descriptor: { fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-07-12T11:00:00.000Z', playtimeS: 1100, slot: 'auto' },
-      data: largeDataFixture(),
-    }).json;
-    h.storage.setItem('sf.save.auto', old);
-    assert.equal(save.requestAutosave('superseded', { force: true }), true);
-    h.tasks.shift()();
-    save._beginRestoreSequence();
-    assert.equal(await waitForCondition(
-      () => h.events.some((event) => event.name === 'save:error' && event.payload.failure === 'superseded'),
-      () => h.step(),
-    ), true, 'restore supersession receipt must arrive by condition, not an arbitrary delay');
-    await h.drain();
-    assert.equal(h.storage.getItem('sf.save.auto'), old);
-    assert.equal(h.events.filter((event) => (
-      event.name === 'save:error' && event.payload.failure === 'superseded'
-    )).length, 1, 'restore supersession must publish exactly one terminal receipt');
-    assert.equal(save._autosaveInFlight, false);
-  } finally { h.restore(); }
-});
-
-test('new-game and restore cancellation roll back every transaction phase with one terminal receipt', async () => {
-  const phaseCases = [
-    {
-      name: 'encode_worker', transition: 'restore', previous: true,
-      reached: (h) => save._activeSaveRequests.size > 0 && !save._activeAutosaveTransaction,
-    },
-    {
-      name: 'read_previous', transition: 'new_game', previous: true,
-      reached: () => !!save._activeAutosaveTransaction?.tx?.previousRaw,
-    },
-    {
-      name: 'backup_written', transition: 'restore', previous: true,
-      reached: (h) => h.storage.operations.some(([kind, key]) => kind === 'set' && key === 'sf.recovery.auto'),
-    },
-    {
-      name: 'primary_written_new_game', transition: 'new_game', previous: true,
-      reached: (h) => h.storage.operations.some(([kind, key]) => kind === 'set' && key === 'sf.save.auto'),
-    },
-    {
-      name: 'primary_written_restore', transition: 'restore', previous: true,
-      reached: (h) => h.storage.operations.some(([kind, key]) => kind === 'set' && key === 'sf.save.auto'),
-    },
-    {
-      name: 'readback_started', transition: 'new_game', previous: true,
-      reached: (h) => h.storage.operations.filter(([kind, key]) => kind === 'get' && key === 'sf.save.auto').length >= 2,
-    },
-    {
-      name: 'primary_without_previous', transition: 'restore', previous: false,
-      reached: (h) => h.storage.operations.some(([kind, key]) => kind === 'set' && key === 'sf.save.auto'),
-    },
+  if (process.env.SF_AUTOSAVE_DIAGNOSTICS === '1') {
+    const phases = {};
+    for (const sample of complete.payload.blockingSamples) {
+      const phase = phases[sample.phase] || { count: 0, totalMs: 0, maxMs: 0 };
+      phase.count++;
+      phase.totalMs += sample.ms;
+      phase.maxMs = Math.max(phase.maxMs, sample.ms);
+      phases[sample.phase] = phase;
+    }
+    console.log('[autosave-distribution]', JSON.stringify({
+      bytes: complete.payload.bytes,
+      totalCpuMs: complete.payload.totalCpuMs,
+      workerCpuMs: complete.payload.stringifyMs,
+      maxBlockingSliceMs: complete.payload.maxBlockingSliceMs,
+      maxBlockingPhase: complete.payload.maxBlockingPhase,
+      maxSerializerMs: complete.payload.maxSerializerMs,
+      phases,
+    }));
+  }
+  const raw = await h.raw();
+  const restored = JSON.parse(raw);
+  assertCanonicalSaveData(save, raw, 'incremental worker path must preserve exact canonical save data');
+  assert.ok(raw.length >= 430_000 && raw.length <= 520_000,
+    `production serializer fixture should remain near the observed 473KB envelope, got ${raw.length}`);
+  assert.equal(restored.checksum, fnv1a(JSON.stringify(restored.data)));
+  assert.equal(restored.data.entities.tick, 72000);
+  assert.deepEqual(Object.keys(restored.data), save._saveCapturePlan().map(([key]) => key));
+  const durableHistories = [
+    restored.data.claims, restored.data.aceMemory, restored.data.lossLedger,
+    restored.data.aftermathWrecks, restored.data.fieldDepletion,
+    restored.data.livingPoiBehaviors, restored.data.signalInvestigation,
+    restored.data.recoveryEncounters, restored.data.regionalEcology,
+    restored.data.careerOrigins, restored.data.careerLadders,
+    restored.data.scenario, restored.data.automation,
   ];
-
-  for (const phase of phaseCases) {
-    const h = autosaveHarness({ productionCapture: true });
-    try {
-      const old = phase.previous ? encodeSavePayload({
-        descriptor: { fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-07-12T11:00:00.000Z', playtimeS: 1100, slot: 'auto' },
-        data: largeDataFixture(),
-      }).json : null;
-      if (old) h.storage.setItem('sf.save.auto', old);
-      h.storage.operations.length = 0;
-      assert.equal(save.requestAutosave(`cancel_${phase.name}`, { force: true }), true);
-      pumpAutosaveUntil(h, () => phase.reached(h), `never reached ${phase.name}`);
-
-      if (phase.transition === 'new_game') h.bus.emit('game:new');
-      else save._beginRestoreSequence();
-      await h.drain(500);
-
-      assert.equal(h.storage.getItem('sf.save.auto'), old,
-        `${phase.name} cancellation must restore the prior primary or remove a newly-created slot`);
-      const cancellations = h.events.filter((event) => (
-        event.name === 'save:error' && event.payload.failure === 'superseded'
-      ));
-      assert.equal(cancellations.length, 1, `${phase.name} must publish exactly one terminal cancellation`);
-      assert.equal(h.events.some((event) => event.name === 'save:completed'), false);
-      assert.equal(save._autosaveInFlight, false);
-      assert.equal(save._activeAutosaveJob, null);
-      assert.equal(save._activeAutosaveTransaction, null);
-      assert.equal(h.tasks.length, 0);
-      assert.equal(h.workerTasks.length, 0);
-    } finally { h.restore(); }
-  }
+  assert.equal(durableHistories.reduce((sum, item) => sum + (item.history?.length || 0), 0), 760);
+  assert.equal(h.state.tick, 72000);
+  const saves = h.state.perfRuntime.getReport().saves;
+  assert.equal(h.posts.length, 1, 'all sections travel to the writer together');
+  assert.equal(h.posts[0].op, 'write');
+  assert.deepEqual(h.posts[0].data, restored.data);
+  assert.equal((await h.campaign().list()).length, 1);
+  assert.equal(saves.autosaveCount, 1);
+  assert.equal(saves.backup.samples, 1);
+  assert.equal(saves.readback.samples, 1);
+  assert.equal(saves.verify.samples, 1);
+  assert.equal(saves.workerSetup.samples, 1);
+  assert.equal(saves.workerDispatch.samples, 1);
+  assert.equal(saves.workerRoundtrip.samples, 1);
+  assert.equal(saves.maxSerializer.samples, 1);
+  assert.equal(saves.totalBlocking.samples, 1);
+  assert.equal(saves.targetMissCount, complete.payload.observedTargetMet ? 0 : 1,
+    'target misses are telemetry; the unchanged 12ms hard gate remains the acceptance boundary');
+  assert.equal(saves.hardLimitMissCount, complete.payload.observedHardLimitMet ? 0 : 1);
 });
 
-test('production snapshot completes during 120+ continuously advancing scheduled turns without rerunning serializers', async () => {
-  const h = autosaveHarness({
-    productionCapture: true,
-    advanceTickEveryScheduledTurn: true,
-    trackProductionSerializers: true,
-    serializerFloorMs: 0.12,
-    cloneFloorMs: 4.2,
-  });
-  try {
-    const old = encodeSavePayload({
-      descriptor: { fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-07-12T11:00:00.000Z', playtimeS: 1100, slot: 'auto' },
-      data: largeDataFixture(),
-    }).json;
-    h.storage.setItem('sf.save.auto', old);
-    h.storage.operations.length = 0;
-    assert.equal(save.requestAutosave('live_tick_churn', { force: true }), true);
-    for (let turn = 0; turn < 400 && !h.events.some((event) => (
-      event.name === 'save:completed' || event.name === 'save:error'
-    )); turn++) await h.step();
+test('three serial production autosaves preserve exact data, report the 8ms target, and meet the raw 12ms hard limit', async t => {
+  const h = autosaveHarness(t);
+  const { save } = h;
+  const receipts = [];
+  const storedGenerations = [];
+  for (let run = 0; run < 3; run++) {
+    const eventStart = h.events.length;
+    assert.equal(save.requestAutosave(`serial_${run}`, { force: true }), true);
+    await h.drain();
+    const completed = h.events.slice(eventStart).find((event) => event.name === 'save:completed');
+    assert.ok(completed, `serial autosave ${run + 1} must complete`);
+    receipts.push(completed.payload);
+    assert.equal(completed.payload.observedTargetMet,
+      completed.payload.maxBlockingSliceMs <= 8,
+      `serial autosave ${run + 1} must truthfully report the raw 8ms target`);
+    assert.equal(completed.payload.observedHardLimitMet, true,
+      `serial autosave ${run + 1} must meet the raw 12ms hard limit`);
+    storedGenerations.push(await h.raw(completed.payload.fileSlot));
+    assertCanonicalSaveData(save, storedGenerations.at(-1),
+      `serial autosave ${run + 1} must match canonical serialization exactly`);
+  }
+  assert.equal(receipts.length, 3);
+  assert.deepEqual(await Promise.all(['auto', 'auto-2', 'auto-3'].map(slot => h.raw(slot))), storedGenerations);
+});
 
-    // Cost-aware batching should yield under crowded clone pressure while the captured snapshot
-    // remains pinned to one tick and every serializer still runs exactly once.
-    assert.ok(h.scheduledTurns >= 120,
-      `fixture must exercise at least 120 tick-advancing task boundaries, got ${h.scheduledTurns}`);
-    assert.ok(h.tickAdvances >= 120,
-      `ticks must advance across scheduled hops, got ${h.tickAdvances}`);
-    const completed = h.events.find((event) => event.name === 'save:completed');
-    assert.ok(completed,
-      `live-tick autosave must terminate; events=${JSON.stringify(h.events.filter((event) => event.name.startsWith('save:')))}`);
-    const raw = h.storage.getItem('sf.save.auto');
-    const restored = JSON.parse(raw);
-    const capturePlan = save._saveCapturePlan();
-    const captureKeyCount = capturePlan.length;
-    assertCanonicalSaveData(raw, 'live-tick capture must equal the canonical snapshot at its captured tick');
-    assert.deepEqual(Object.keys(restored.data), capturePlan.map(([key]) => key));
-    assert.equal(h.serializerCalls.size, captureKeyCount);
-    for (const [key, calls] of h.serializerCalls) {
-      assert.equal(calls, 1, `${key} serializer must run exactly once`);
-    }
-    assert.equal(completed.payload.serializerTimings.length, captureKeyCount);
-    await h.drain(400);
-    assert.equal(h.tasks.length, 0);
-    assert.equal(h.workerTasks.length, 0);
+test('periodic saves rotate three files, and compare generations before replacing the oldest', async t => {
+  let conflict = false;
+  const h = autosaveHarness(t, { async beforeWrite(call, store) {
+    if (!conflict) return;
+    const handle = store.campaign(call.campaignId);
+    const current = await handle.read(call.slot);
+    assert.equal(call.expectedGeneration, current.header.generation);
+    await handle.write(call.slot, { ...current.header, generation: 99 }, current.payload, call.expectedGeneration);
+  } });
+  const { save, state } = h;
+  state.settings.gameplay.autosaveIntervalS = 120;
+  async function interval() {
+    state.meta.playtimeS += 120;
+    save._lastAutosaveAt = -Infinity;
+    save.update(1 / 60, state);
+    await h.drain();
+  }
+  await interval();
+  const first = await h.raw();
+  await interval();
+  await interval();
+  await interval();
+  assert.equal(h.events.filter(event => event.name === 'save:completed').length, 4);
+  assert.equal(await h.raw('auto', true), first);
+  assert.notEqual(await h.raw(), first);
+  conflict = true;
+  await interval();
+  assert.equal(h.events.filter(event => event.name === 'save:error').length, 1);
+  assert.equal((await h.campaign().read('auto-2')).header.generation, 99);
+});
+
+test('six simultaneous autosave requests coalesce into one exact production save', async t => {
+  const h = autosaveHarness(t);
+  const { save } = h;
+  const accepted = Array.from({ length: 6 }, (_, index) => (
+    save.requestAutosave(`simultaneous_${index}`, { force: true })
+  ));
+  assert.deepEqual(accepted, [true, false, false, false, false, false]);
+  await h.drain();
+  const completed = h.events.filter((event) => event.name === 'save:completed');
+  assert.equal(completed.length, 1);
+  assert.equal(h.events.some((event) => event.name === 'save:error'), false);
+  assert.equal(h.posts.length, 1);
+  assertCanonicalSaveData(save, await h.raw());
+});
+
+test('interrupted worker reports failure and keeps the previous generation playable without local fallback', async t => {
+  const h = autosaveHarness(t);
+  const { save } = h;
+  assert.ok(save.requestAutosave('first', { force: true }));
+  await h.drain();
+  const previous = await h.raw();
+  save._saveClient.close('save_worker_failed');
+  assert.ok(save.requestAutosave('worker_interrupt', { force: true }));
+  await h.drain();
+  assert.equal(h.events.filter(event => event.name === 'save:error').length, 1);
+  assert.equal(h.posts.length, 1);
+  assert.equal(await h.raw(), previous);
+  assert.equal(validateSaveJson(previous, CURRENT_VERSION).ok, true);
+});
+
+test('restore supersedes capture before dispatch, with one terminal receipt and no write', async t => {
+  const h = autosaveHarness(t);
+  const { save } = h;
+  assert.ok(save.requestAutosave('first', { force: true }));
+  await h.drain();
+  const previous = await h.raw();
+  assert.ok(save.requestAutosave('superseded', { force: true }));
+  h.tasks.shift()();
+  assert.equal(h.posts.length, 1);
+  save._beginRestoreSequence();
+  await h.drain();
+  assert.deepEqual(h.events.filter(event => event.name === 'save:error').map(event => event.payload.failure), ['superseded']);
+  assert.equal(await h.raw(), previous);
+  assert.equal(h.posts.length, 1);
+});
+
+test('new game cancels the old receipt, and a previously accepted write drains only to its original campaign', async t => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const h = autosaveHarness(t, { beforeWrite(call) { started.resolve(call); return release.promise; } });
+  const { save } = h;
+  assert.ok(save.requestAutosave('old_run', { force: true }));
+  const pending = h.capture();
+  try {
+    assert.equal(save._activeSaveRequests.size, 1);
+    const { campaignId } = await started.promise;
+    assert.equal(campaignId, save._campaignId);
+    h.bus.emit('game:new');
+    assert.equal(save._activeSaveRequests.size, 0);
+    const epoch = save._runEpoch;
+    h.bus.emit('game:newGame');
+    assert.equal(save._runEpoch, epoch, 'post-reset alias must not invalidate new work');
+    assert.notEqual(save._campaignId, campaignId);
+    release.resolve();
+    await pending;
+    await h.host.drain();
+    assert.equal((await h.store.campaign(campaignId).list()).length, 1);
+    assert.deepEqual(await h.campaign().list(), []);
+    assert.deepEqual(h.events.filter(event => event.name === 'save:error').map(event => event.payload.failure), ['superseded']);
+    assert.equal(h.events.some(event => event.name === 'save:completed'), false);
     assert.equal(save._autosaveInFlight, false);
-    assert.equal(save._activeAutosaveJob, null);
-    assert.equal(save._activeAutosaveTransaction, null);
-  } finally { h.restore(); }
+    h.bus.emit('game:started');
+    h.bus.emit('game:newGame');
+    assert.equal(save._runEpoch, epoch + 1);
+  } finally { release.resolve(); }
+});
+
+test('production snapshot remains at one tick during 120 ticks of concurrent flight without rerunning serializers', async t => {
+  const h = autosaveHarness(t, { advanceTick: true });
+  const { save, state } = h;
+  const calls = new Map();
+  const plan = save._saveCapturePlan.bind(save);
+  save._saveCapturePlan = () => plan().map(([key, read]) => [key, () => {
+    calls.set(key, (calls.get(key) || 0) + 1);
+    return read();
+  }]);
+  assert.ok(save.requestAutosave('live_tick_churn', { force: true }));
+  const pending = h.capture();
+  for (let turn = 0; turn < 120; turn++) {
+    state.tick++;
+    assert.equal(save.requestAutosave('flight', { force: true }), false);
+  }
+  await pending;
+  const raw = await h.raw();
+  assert.ok(JSON.parse(raw).data.entities.tick <= state.tick - 120);
+  assert.equal(h.posts.length, 1);
+  assert.equal(calls.size, plan().length);
+  for (const [key, count] of calls) assert.equal(count, 1, key + ' captured once');
+  assert.equal(save._activeAutosaveJob, null);
+  assertCanonicalSaveData(save, raw);
 });
 
 test('raw blocking observations are never rounded below the 8/12ms receipt thresholds', () => {
   const targetOverage = 8.000_001;
   const hardOverage = 12.000_001;
-  const timing = save._saveTiming({
+  const timing = saveSystem._saveTiming({
     slot: 'auto', reason: 'threshold_truth', autosave: true, started: performance.now(),
     blockingSamples: [
       { phase: 'target_boundary', ms: targetOverage },
@@ -798,69 +586,30 @@ test('raw blocking observations are never rounded below the 8/12ms receipt thres
     'every raw observation above 12ms must fail the hard flag, even below display rounding precision');
 });
 
-test('an indivisible 14ms serializer trips the unchanged hard-budget telemetry without losing the save', async () => {
-  const h = autosaveHarness();
+test('an indivisible 14ms serializer trips the unchanged hard-budget telemetry without losing the save', async t => {
+  const h = autosaveHarness(t);
+  const { save } = h;
   const originalPlan = save._saveCapturePlan;
-  try {
-    save._saveCapturePlan = () => {
-      const plan = originalPlan.call(save);
-      plan[0] = ['heavy-real-serializer', () => {
-        const until = performance.now() + 14;
-        while (performance.now() < until) { /* intentional test load */ }
-        return { captured: true };
-      }];
-      return plan;
-    };
-    assert.equal(save.requestAutosave('heavy_serializer', { force: true }), true);
-    await h.drain();
-    const completed = h.events.find((event) => event.name === 'save:completed');
-    assert.ok(completed, 'timing contention must never turn a valid snapshot into data loss');
-    assert.equal(completed.payload.observedHardLimitMet, false);
-    assert.ok(completed.payload.maxSerializerMs >= 12);
-    assert.equal(completed.payload.slowSerializer, 'heavy-real-serializer');
-    assert.equal(validateSaveJson(h.storage.getItem('sf.save.auto'), CURRENT_VERSION).ok, true);
-    const saves = h.state.perfRuntime.getReport().saves;
-    assert.equal(saves.targetMissCount, 1);
-    assert.equal(saves.hardLimitMissCount, 1);
-  } finally { h.restore(); }
-});
-
-test('new-game run epoch supersedes an in-flight autosave before any old-run write', async () => {
-  const h = autosaveHarness();
-  try {
-    const old = encodeSavePayload({
-      descriptor: { fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-07-12T11:00:00.000Z', playtimeS: 1100, slot: 'auto' },
-      data: largeDataFixture(),
-    }).json;
-    h.storage.setItem('sf.save.auto', old);
-    // This case proves lifecycle cancellation, not production-size capture (covered above). Keep
-    // capture tiny so controller CPU contention cannot finish/fail the snapshot before the route event.
-    save._saveCapturePlan = () => [['lifecycle', () => ({ run: 'old' })]];
-    assert.equal(save.requestAutosave('old_run', { force: true }), true);
-    while (h.tasks.length && h.workerTasks.length === 0) h.tasks.shift()();
-    assert.equal(save._activeSaveRequests.size, 1, 'encode request should be live before route transition');
-    h.bus.emit('game:new');
-    assert.equal(save._activeSaveRequests.size, 0, 'new run must close live save requests immediately');
-    assert.equal(h.requestClosures, 1);
-    await h.drain();
-    assert.equal(h.storage.getItem('sf.save.auto'), old);
-    assert.equal(save._autosaveInFlight, false);
-    const epoch = save._runEpoch;
-    h.bus.emit('game:newGame');
-    // The live route emits the legacy `game:newGame` alias mid-transition (main.js prepareRun),
-    // inside the epoch window `game:new` already opened at the route boundary. The assertions
-    // above prove that first bump fully superseded the old write, so a second bump adds no
-    // protection and would orphan autosave work the new epoch may have started during the
-    // transition — the `_epochOpenedByNew` guard suppresses it by contract.
-    assert.equal(save._runEpoch, epoch,
-      'game:newGame inside the game:new-opened transition must not bump the run epoch again');
-    // Once the run actually starts the window closes: a `game:newGame` emit outside a `game:new`
-    // transition (standalone/legacy emitter) still opens a fresh epoch.
-    h.bus.emit('game:started');
-    h.bus.emit('game:newGame');
-    assert.equal(save._runEpoch, epoch + 1,
-      'a standalone game:newGame still advances the run epoch once the transition has closed');
-  } finally { h.restore(); }
+  save._saveCapturePlan = () => {
+    const plan = originalPlan.call(save);
+    plan[0] = ['heavy-real-serializer', () => {
+      const until = performance.now() + 14;
+      while (performance.now() < until) { /* intentional test load */ }
+      return { captured: true };
+    }];
+    return plan;
+  };
+  assert.equal(save.requestAutosave('heavy_serializer', { force: true }), true);
+  await h.drain();
+  const completed = h.events.find((event) => event.name === 'save:completed');
+  assert.ok(completed, 'timing contention must never turn a valid snapshot into data loss');
+  assert.equal(completed.payload.observedHardLimitMet, false);
+  assert.ok(completed.payload.maxSerializerMs >= 12);
+  assert.equal(completed.payload.slowSerializer, 'heavy-real-serializer');
+  assert.equal(validateSaveJson(await h.raw(), CURRENT_VERSION).ok, true);
+  const saves = h.state.perfRuntime.getReport().saves;
+  assert.equal(saves.targetMissCount, 1);
+  assert.equal(saves.hardLimitMissCount, 1);
 });
 
 test('crowded-flight probe enforces the save system 12ms serializer and capture-task contract', () => {
@@ -933,90 +682,21 @@ test('production scheduler prefers prompt hops and never arms a 250ms idle deadl
     /AUTOSAVE_HARD_SLICE_MS\s*=\s*12/,
     'hard slice budget must remain 12ms and must never be relaxed',
   );
-  assert.match(
-    source,
-    /while \(encoder\.index < encoder\.entries\.length\)[\s\S]{0,400}AUTOSAVE_TARGET_SLICE_MS/,
-    'encode_part dispatch must batch multiple keys per scheduled callback under the 8ms target',
-  );
-  assert.match(
-    source,
-    /while \(offset < payload\.raw\.length\)[\s\S]{0,400}AUTOSAVE_TARGET_SLICE_MS/,
-    'validation dispatch must batch multiple chunks per scheduled callback under the 8ms target',
-  );
 });
-
-test('batched encode_part dispatch uses far fewer schedule turns than save keys while still completing', async () => {
-  const h = autosaveHarness({ productionCapture: true });
-  try {
-    assert.equal(save.requestAutosave('batched_encode', { force: true }), true);
-    // Pump only through encode scheduling: stop once worker encode finishes (transaction begins
-    // or terminal receipt). Count encode-phase scheduled turns separately from full drain.
-    let encodeScheduleTurns = 0;
-    const encodePhaseLimit = 200;
-    for (let turn = 0; turn < encodePhaseLimit; turn++) {
-      if (save._activeAutosaveTransaction || h.events.some((event) => (
-        event.name === 'save:completed' || event.name === 'save:error'
-      ))) break;
-      if (h.tasks.length) {
-        encodeScheduleTurns++;
-        h.tasks.shift()();
-      }
-      if (h.workerTasks.length) h.workerTasks.shift()();
-      if (!h.tasks.length && !h.workerTasks.length
-        && !save._activeAutosaveTransaction
-        && !h.events.some((event) => event.name === 'save:completed' || event.name === 'save:error')) {
-        // allow microtask/timeout-driven progress in harness via drain step
-        await h.step();
-      }
-    }
-    await h.drain();
-    const completed = h.events.find((event) => event.name === 'save:completed');
-    assert.ok(completed, 'batched encode path must complete');
-    const keyCount = completed.payload.serializerTimings.length;
-    assert.ok(keyCount >= 29, `production capture should expose many keys, got ${keyCount}`);
-    // Pre-repair: one hop per key plus setup ≈ keyCount+. Batched path must stay well under that.
-    assert.ok(
-      h.scheduledTurns < keyCount,
-      `total scheduled turns (${h.scheduledTurns}) must be below capture key count (${keyCount}) after batching`,
-    );
-    assert.ok(
-      encodeScheduleTurns < keyCount,
-      `encode-phase schedule turns (${encodeScheduleTurns}) must be below key count (${keyCount})`,
-    );
-    assert.ok(
-      encodeScheduleTurns <= Math.ceil(keyCount / 2) + 4,
-      `encode-phase schedule turns should be a small batch count, got ${encodeScheduleTurns} for ${keyCount} keys`,
-    );
-    assert.equal(completed.payload.observedHardLimitMet, true,
-      'batched encode must still meet the raw 12ms hard limit when posts are cheap');
-    assertCanonicalSaveData(h.storage.getItem('sf.save.auto'));
-  } finally { h.restore(); }
-});
-
-test('batched worker dispatch yields before repeated clone posts can cross the 12ms hard slice', async () => {
-  // D48 retry-to-clean: a host preemption/GC pause inside one measured task may spike a single
-  // sample. The raw 12ms bound is unchanged — an attempt passes only when every sample honours it.
-  await retryToClean(async () => {
-    const h = autosaveHarness({ productionCapture: true, cloneFloorMs: 6.2 });
-    try {
-      assert.equal(save.requestAutosave('bounded_clone_headroom', { force: true }), true);
-      await h.drain(500);
-      const completed = h.events.find((event) => event.name === 'save:completed');
-      assert.ok(completed, 'cost-aware encode and validation batches must still complete');
-      const batchedDispatches = completed.payload.blockingSamples.filter(({ phase }) => (
-        phase === 'encode_part_dispatch'
-        || phase.endsWith('validate_chunk_dispatch')
-        || phase.endsWith('validate_finish_dispatch')
-      ));
-      assert.ok(batchedDispatches.length > 4,
-        `fixture must exercise repeated worker dispatch tasks; got ${JSON.stringify(batchedDispatches)}`);
-      assert.equal(completed.payload.observedHardLimitMet, true,
-        `repeated clone posts must yield before crossing 12ms; ${JSON.stringify(batchedDispatches)}`);
-      assert.ok(batchedDispatches.every(({ ms }) => ms <= 12),
-        `every batched worker dispatch must remain within the raw hard slice; ${JSON.stringify(batchedDispatches)}`);
-      assertCanonicalSaveData(h.storage.getItem('sf.save.auto'));
-    } finally { h.restore(); }
-  }, { label: 'batched worker dispatch clone posts' });
+test('the worker receives one bounded snapshot, with no repeated per-key clone posts', async t => {
+  const h = autosaveHarness(t, { cloneFloorMs: 6.2 });
+  const { save } = h;
+  assert.ok(save.requestAutosave('bounded_clone_headroom', { force: true }));
+  await h.drain();
+  const completed = h.events.find(event => event.name === 'save:completed');
+  assert.ok(completed);
+  const keyCount = completed.payload.serializerTimings.length;
+  assert.ok(keyCount >= 29);
+  assert.ok(h.scheduledTurns <= Math.ceil(keyCount / 2) + 4);
+  assert.equal(h.posts.length, 1);
+  assert.ok(completed.payload.workerDispatchMs >= 6);
+  assert.equal(completed.payload.observedHardLimitMet, true);
+  assertCanonicalSaveData(save, await h.raw());
 });
 
 test('crowded-flight probe keeps listeners and records settle wait for in-flight autosave', () => {
@@ -1064,9 +744,9 @@ test('crowded-flight probe keeps listeners and records settle wait for in-flight
 });
 
 test('a raw wall observation above 12ms fails the hard budget flag (adversarial)', () => {
-  const timing = save._saveTiming({
+  const timing = saveSystem._saveTiming({
     slot: 'auto', reason: 'hard_fail_contract', autosave: true, started: performance.now(),
-    blockingSamples: [{ phase: 'encode_part_dispatch', ms: 12.5 }],
+    blockingSamples: [{ phase: 'snapshot_dispatch', ms: 12.5 }],
   });
   assert.equal(timing.maxBlockingSliceMs, 12.5);
   assert.equal(timing.observedHardLimitMet, false,
@@ -1077,7 +757,7 @@ test('a raw wall observation above 12ms fails the hard budget flag (adversarial)
 test('save serializer ownership is explicit and unmarked systems retain defensive isolation', () => {
   const owned = { nested: { value: 1 } };
   const borrowed = { nested: { value: 2 } };
-  const harness = Object.create(save);
+  const harness = Object.create(saveSystem);
   harness.registry = {
     get(name) {
       if (name === 'owned') return { saveSnapshotOwned: true, serialize: () => owned };
@@ -1095,9 +775,9 @@ test('save serializer ownership is explicit and unmarked systems retain defensiv
 });
 
 test('no boot-time physics warm-up exists: the physics reader is one pure call, cold or warm (R27)', () => {
-  const harness = Object.create(save);
+  const harness = Object.create(saveSystem);
   const calls = [];
-  assert.equal(typeof save.warmPhysicsCapture, 'undefined', 'a cold export that needs warming is a hitch; the body-record read has none');
+  assert.equal(typeof saveSystem.warmPhysicsCapture, 'undefined', 'a cold export that needs warming is a hitch; the body-record read has none');
   harness.state = { mode: 'flight' };
   harness.registry = { get: (name) => (name === 'physics' ? { serialize: (...args) => { calls.push(args.length); return { schema: 5 }; } } : null) };
   assert.deepEqual(harness._serializeNativePhysics(), { schema: 5 });

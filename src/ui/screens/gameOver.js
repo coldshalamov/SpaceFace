@@ -33,7 +33,7 @@ import { hullPosterUrl } from '../hullPosters.js';
 import { NEW_GAME, DEFAULT_STARTER_ID, starterById } from '../../data/newGameDefaults.js';
 import { escapeHtml } from '../comms.js';
 import { injectDeckplate } from '../deckplate/index.js';
-import { selectLatestOccupiedSlot } from '../../save/saveSystem.js';
+import { selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { labelCaseChain } from '../labelCase.js';
 import { rangeRungIndex } from './range.js';
 import { killcamStageRequestFor } from '../../sim/killcamTape.js';
@@ -310,24 +310,9 @@ export function capitalBossRetryOffer(ctx = {}) {
   };
 }
 
-/**
- * PRO-14 — the after-action model, and the "Load latest" verb the death screen was missing.
- *
- * The death screen offered exactly one save route: "Load save", which pushes the whole save browser.
- * So a player who died and wanted to go back to their last autosave had to open a modal, read a
- * slot list, and pick — on the one screen where the cheapest action is the one they almost always
- * want. The verb belongs beside the recovery key.
- *
- * `slots` is the live slot index (state.save.slots). It resolves the newest OCCUPIED slot through
- * the save system's own selectLatestOccupiedSlot, so this screen can never disagree with the save
- * browser about which save is newest, and it never invents a second "latest" rule.
- *
- * The verb is `loadLatestSlot`, never a raw id: the click handler resolves it again through the
- * trusted-slot confirmation, so the model exposes an intent and the save system still owns the load.
- */
-export function afterActionModel(ctx = {}) {
-  const state = ctx.state || {};
-  const slots = (state.save && state.save.slots) || {};
+// The browser owns load confirmation. This sheet only describes the newest
+// available flight from the campaign headers, and never suggests undoing Ironman.
+export function afterActionModel(ctx = {}, slots = {}) {
   const ironman = isIronmanDeath(ctx);
   const slot = ironman ? null : selectLatestOccupiedSlot(slots);
   return {
@@ -554,8 +539,6 @@ export const gameOverScreen = {
     this._bossRetryButton = bBossRetry;
 
     const bLoad = wordItem(list, 'Load earlier save');
-    bLoad.title = 'Open your saved games, newest first, without applying recovery consequences';
-    bLoad.setAttribute('aria-label', 'Load an earlier save instead of recovering this ship');
     bLoad.addEventListener('click', () => {
       cue('confirm');
       const mgr = getManager(ctx);
@@ -621,17 +604,9 @@ export const gameOverScreen = {
     });
     // Failed recovery stays on this modal. Refresh copy so Load/New paths appear if the receipt
     // was cleared, and keep the primary button available when combat re-armed from the receipt.
-    ctx.bus.on('player:recoveryFailed', () => {
-      this._refreshSummary(ctx);
-      // PRO-14: an autosave can land while the sheet is open, so the verb is re-settled with the
-      // receipt rather than left describing a drawer that has since gained a save.
-      this._syncLoadLatest(ctx);
-    });
+    ctx.bus.on('player:recoveryFailed', () => this._refreshSummary(ctx));
 
     rootEl.appendChild(foot);
-    // PRO-14: settle the verb once at build time so it is never offered in Ironman or with an
-    // empty save drawer.
-    this._syncLoadLatest(ctx);
     // The black box of the last sortie, along the foot: the screen's instrument to play.
     const tapeHost = el('section', 'sf-go-tape');
     tapeHost.setAttribute('aria-label', 'Last flight');
@@ -647,6 +622,9 @@ export const gameOverScreen = {
 
   onShow(ctx) {
     this._refreshSummary(ctx);
+    const refresh = () => this._refreshSaveHint(ctx);
+    this._saveListeners = ['save:completed', 'save:deleted'].map(event => ctx.bus.on(event, refresh));
+    refresh();
     this._armDeathSlide(ctx);
     // The cause resolves out of telemetry noise once the report is on the glass (ORRERY §4 #4).
     if (this._titleEl) this._stopTitleDecrypt = decrypt(this._titleEl, this._titleEl.textContent, { duration: 560, delay: 420 });
@@ -663,6 +641,9 @@ export const gameOverScreen = {
   },
 
   onHide() {
+    this._saveRead = null;
+    for (const off of this._saveListeners || []) off?.();
+    this._saveListeners = null;
     if (this._slideTimer) {
       clearTimeout(this._slideTimer);
       this._slideTimer = null;
@@ -871,22 +852,27 @@ export const gameOverScreen = {
     host.replaceChildren(...nodes);
   },
 
-  /** Restore is the one Lamp Key: the recovery berth when there is one, else the route the screen
-   *  focuses (Load save, or New Game in Ironman). The other words are small verbs with a notch. */
-  /**
-   * Warm the newest save while the player reads the sheet. Death then Load is the highest-frequency
-   * reload: the envelope speculation lane is armed here (and re-armed on refresh, since an autosave
-   * landing on an open sheet bumps the store generation). The ONE load verb ("Load earlier save")
-   * opens the browser, which lists that newest save first; Ironman keeps its own gate there.
-   */
-  _syncLoadLatest(ctx) {
-    const model = afterActionModel(ctx);
-    if (model.canLoadLatest && ctx && ctx.bus && model.loadLatestSlot) {
-      ctx.bus.emit('save:loadSpeculationTarget', { slot: model.loadLatestSlot });
+  async _refreshSaveHint(ctx) {
+    const button = this._loadButton;
+    const read = this._saveRead = {};
+    const label = 'Load an earlier save. Browse saved games, newest first';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    if (isIronmanDeath(ctx)) return;
+    let cards;
+    try { cards = await ctx.registry?.get?.('save')?.listSlots(); }
+    catch { return; } // Leave the browser available to retry or recover a backup.
+    if (this._saveRead !== read) return;
+    const { latestSlot } = afterActionModel(ctx, cards);
+    const sector = latestSlot && cards[latestSlot].sectorName;
+    if (sector) {
+      button.title = label + '. Latest save in ' + sector;
+      button.setAttribute('aria-label', button.title);
     }
-    return model;
   },
 
+  /** Restore is the one Lamp Key: the recovery berth when there is one, else the route the screen
+   *  focuses (Load save, or New Game in Ironman). The other words are small verbs with a notch. */
   _dressRestore(primary) {
     for (const button of [this._retryButton, this._loadButton, this._newButton, this._menuButton]) {
       if (!button || !button.classList) continue;
@@ -922,10 +908,6 @@ export const gameOverScreen = {
     // (player:recoveryFailed) lands in the receipt fields the signature covers. An unchanged
     // signature means the DOM already says it: no 14-node recap rebuild, no recovery innerHTML
     // re-parse.
-    // The drawer the verbs describe is a signature input too: a save landing (or rotating) while
-    // the sheet is open must re-run the paint so "Load latest" re-settles instead of staying
-    // grey over a save that now exists.
-    const latestSlot = selectLatestOccupiedSlot((state.save && state.save.slots) || {});
     const sig = [
       difficulty, death.cause, death.lifespan, state.meta && state.meta.playtimeS,
       stats.missionsDone, stats.kills, stats.tradesCount,
@@ -939,7 +921,6 @@ export const gameOverScreen = {
       recovery.insuranceStatus, recovery.coverageNote,
       recovery.policyName, recovery.premiumCr, recovery.deductibleCr,
       deathRangeOfferText(receipt),
-      latestSlot,
       state.player && state.player.heat,
       state.player && state.player.heatLastIncident ? 1 : 0,
     ].join('|');
@@ -1089,9 +1070,5 @@ export const gameOverScreen = {
     setWordHidden(this._menuButton, recoverable);
     this._defaultButton = recoverable ? this._retryButton : ironman ? this._newButton : this._loadButton;
     this._dressRestore(this._defaultButton);
-    // Re-settle the verb here too, not only at build/recoveryFailed: with the slot in the
-    // signature, the periodic repaint reaches this line the moment an autosave lands on an
-    // open sheet — the disabled-looking "Load latest" arms itself without a wasted click.
-    this._syncLoadLatest(ctx);
   },
 };

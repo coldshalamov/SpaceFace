@@ -31,7 +31,7 @@ touch on any other device can turn it on.
 `SpaceFace Dev in Browser.bat`). Flags: `--build=player|dev`, `--shell=desktop|browser`, `--smoke`,
 `--web-root=<dir>`, `--no-build`, `--port`, `--no-open`. It shares `scripts/lib/gameServer.cjs`
 (static server and headers), `scripts/lib/electronLaunchProtocol.cjs` (launch receipts) and
-`scripts/lib/playerSaveStore.cjs` (the shared save store) with the checks, so the routes cannot drift.
+`scripts/lib/saveFileHost.cjs` (the shared SFS file host) with the launch checks.
 The player build rebuilds `build/web` when the stamp in `build/player-build-stamp.json` no longer
 matches the source; a desktop release named in `build/player-release.json` wins over that.
 
@@ -105,8 +105,10 @@ writer's control channel. Closing a simulation discards unfinished assemblies. A
 writes keep running, and quit drains them even if the simulation has already closed.
 A writer fault fails pending calls and any outstanding file transport finishes before
 another writer starts. Node simulation fixtures use the codecs directly.
-
-The racing profile uses a separate profile port on this writer. The worker binds
+Adventure sends a plain snapshot to `src/save/store/saveIoWorker.js` over the simulation port.
+The worker chooses a destination in the campaign, serializes the snapshot once and writes a
+compressed, hashed SFS file. The host compares the generation under its writer lock before
+rotating the previous file to .bak. Racing uses a separate profile port. The worker binds
 `createSaveFileStore` to a request relay and handles SFS encoding and validation.
 The page selects Electron preload, loopback HTTP or hosted IndexedDB and checks the
 bound scope before forwarding an operation. Only encoded files cross the preload.
@@ -175,17 +177,20 @@ when a pad is lost in flight and nothing else owns the screen. Rumble is `comput
 (`HAPTIC_VERB_PULSES`, `HAPTIC_RELEASE_PULSES`, `HAPTIC_WEAPON_FAMILY_PULSES`), played through the
 pad's dual-rumble actuator; `settings.accessibility.haptics` is `off`, `low` or `full`.
 
-**Saves.** Browser and Electron write the same files through the loopback route
-`/__spaceface_player_store` (`playerSaveStore.cjs`, key shapes from `src/save/storageKeys.json`), so
-the two shells see one set of saves. Gamepad and touch settings live in the profile
-(`settings.controls.gamepad`, `settings.accessibility.haptics`), not in a save slot.
+**Saves.** The browser player launcher uses `/__spaceface_saves` and Electron uses its
+preload bridge. Both reach the same campaign folders on disk. Hosted web uses IndexedDB.
+Gamepad and touch settings live in the profile (`settings.controls.gamepad` and
+`settings.accessibility.haptics`).
 
-Swarm keeps its records separately. Adventure rejects Swarm runs at write and restore.
-Continue prefers a verified earlier copy when a slot is unusable. An old Round 1 label by
-itself can belong to Adventure. If its history conflicts and no earlier world verifies,
-Load offers the current flight with a warning. Delete clears the slot and its backups.
-Settings → Gameplay → Erase all Adventure saves requires a hold and keeps settings,
-achievements and Swarm progress.
+Each new Adventure gets its own `campaigns/<campaignId>/` folder, three rotating autosaves,
+a quicksave and manual slots. Title, Load and Game Over read the current SFS headers.
+Continue chooses the newest usable flight across campaigns. A damaged primary can show
+its verified earlier copy. Adventure rejects Swarm runs at write and restore. An old
+Round 1 label alone can belong to Adventure.
+
+Delete removes the selected file and its backup. Quitting still saves the active flight
+to its campaign. Hold Erase all Adventure saves under Settings → Data to remove every
+campaign while keeping the profile, achievements and Swarm progress.
 
 ## 3. Rules and numbers in force
 
@@ -246,8 +251,7 @@ never opens devtools.
 
 - Only one process can bind the 41788 port. A second Electron launch quits at once; a probe
   that needs its own game uses an isolated-evidence launch with its own userData and port.
-- Saves are shared by address. The browser dev build on 8123 has its own origin; only the player
-  build on 41788 shares saves with the desktop app.
+- A development server uses disposable files unless explicitly launched with player saves.
 - GPU switches must be appended before Electron is ready; `decideSafeGraphics` runs at module
   load for that reason. Moving it into a ready handler silently drops the switches.
 - A GPU fault makes the next launch safe for ten minutes (no zero-copy, no high-performance pin).

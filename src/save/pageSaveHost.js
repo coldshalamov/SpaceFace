@@ -1,6 +1,7 @@
 import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { createSaveClient } from './saveClient.js';
 import { createSaveFileTransport } from './store/saveFileStore.js';
+import { AUTO_SLOTS, notifyCampaignChange } from './saveSlots.js';
 import { MAX_SFS_BYTES, saveFolder, validSaveName } from './store/sfsCodec.js';
 
 // The page owns the writer, its control channel and all accepted requests.
@@ -24,6 +25,8 @@ export function createPageSaveHost({
     const receipt = { ...row.request, ok, reason };
     row.resolve(receipt);
     onReceipt?.(receipt);
+    if (ok && receipt.scope?.kind === 'campaigns' && ['write', 'delete', 'erase'].includes(receipt.op))
+      notifyCampaignChange();
   }
 
   function fail(source) {
@@ -41,15 +44,29 @@ export function createPageSaveHost({
   }
 
   async function relay(source, row, request) {
-    const { scope, serial, id, op, slot } = row.request;
+    const { scope, serial, id } = row.request;
     const reply = { kind: 'fileResult', serial, id };
     try {
       // Rebuild the transport call from the page's binding. Never forward
       // the inbound object, a path, an unencoded payload or a client scope.
-      if (!scope || request.kind !== scope.kind || request.campaignId !== scope.campaignId
-        || request.op !== op || request.slot !== slot || !['list', 'read', 'write', 'delete'].includes(op)
-        || (op !== 'list' && !validSaveName(slot))) throw new Error('Invalid save scope');
-      const call = { op, ...scope, slot };
+      const { op, slot, kind, campaignId } = request;
+      if (scope?.kind === 'campaigns') {
+        const job = row.request;
+        const discovery = job.op === 'list' || job.op === 'erase';
+        const allowed = discovery
+          ? (op === 'campaignIds' && campaignId === null) || op === 'list' || (job.op === 'erase' && op === 'delete')
+          : campaignId === job.campaignId && (job.op === 'write'
+            ? op === 'list' || (op === 'write' && (job.slot === slot
+              || (job.slot === 'auto' && AUTO_SLOTS.includes(slot))))
+            : slot === job.slot && (['read', 'preview', 'export'].includes(job.op)
+              ? ['read', 'readBackup'].includes(op) : ['delete', 'raw'].includes(job.op) && op === job.op));
+        if (kind !== 'campaign' || !allowed || (op !== 'campaignIds' && !validSaveName(campaignId)))
+          throw new Error('Invalid campaign scope');
+      } else if (!scope || kind !== scope.kind || campaignId !== scope.campaignId
+        || op !== row.request.op || slot !== row.request.slot || !['list', 'read', 'write', 'delete'].includes(op))
+        throw new Error('Invalid save scope');
+      if (!['list', 'campaignIds'].includes(op) && !validSaveName(slot)) throw new Error('Invalid save slot');
+      const call = { op, kind, campaignId, slot };
       if (op === 'write') {
         const { bytes, expectedGeneration } = request;
         if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_SFS_BYTES
@@ -80,8 +97,8 @@ export function createPageSaveHost({
     const client = clients.get(serial);
     if (!client) return;
     if (kind === 'accepted' && !client.detached && !client.pending.has(id)) {
-      const { type, op, slot } = message;
-      const request = Object.freeze({ serial, id, scope: client.scope, type, op, slot });
+      const { type, op, slot, campaignId } = message;
+      const request = Object.freeze({ serial, id, scope: client.scope, type, op, slot, ...(client.scope?.kind === 'campaigns' && { campaignId }) });
       let resolve;
       const promise = new Promise(done => { resolve = done; });
       client.pending.set(id, { promise, resolve, request });
@@ -90,7 +107,7 @@ export function createPageSaveHost({
       settle(client, id, message.ok === true, message.reason);
     } else if (kind === 'file') {
       const row = client.pending.get(id);
-      if (!row || row.relayed) return;
+      if (!row || (row.relayed && client.scope?.kind !== 'campaigns')) return;
       row.relayed = true;
       const work = relay(source, row, message.request);
       relays.add(work);
@@ -104,7 +121,7 @@ export function createPageSaveHost({
   function connect(binding, onFailure) {
     if (retiring || (!writer && relays.size)) throw new Error('Save writer is draining');
     const scope = binding && Object.freeze({ kind: binding.kind, campaignId: binding.campaignId ?? null });
-    if (scope) saveFolder(scope);
+    if (scope && scope.kind !== 'campaigns') saveFolder(scope);
     if (!writer) {
       const source = writer = createWriter();
       source.onmessage = ({ data }) => receive(source, data);

@@ -16857,13 +16857,10 @@ export const render = {
     // the live world; its entity histogram is the only prefetch source that names the saved
     // sector's exact authored set this early.
     onBus('save:envelopePrepared', (p) => this._prefetchSaveEnvelopeVisuals(p));
-    // The speculative Continue prepare resolves during menu dwell — warm the same runway
-    // early; decode-task dedupe makes the click-time envelopePrepared emit nearly free.
-    onBus('save:envelopeSpecPrepared', (p) => this._prefetchSaveEnvelopeVisuals(p));
     onBus('ui:titleContinueSave', (payload) => {
       if (this.state !== state || state.mode !== 'menu') return;
       if (payload && payload.hasSave === true) {
-        // The save's speculative envelope already enumerates and decodes its own sector;
+        // The prepared envelope supplies the saved sector at load time;
         // the fixed opening warm is the wrong working set for that click.
         this._discardMenuAdventureOpeningWarm();
         return;

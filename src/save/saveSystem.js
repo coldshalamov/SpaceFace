@@ -2,60 +2,33 @@ import { freeProjectileSlot } from '../core/projectileFlight.js';
 import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
 import { normalizeChampionBountyLedger } from '../missions/championBountyLedger.js';
 import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
-import {
-  saveStoreGeneration as _saveStoreGeneration,
-  installSaveStoreWriteTracking,
-  bumpSaveStoreGeneration,
-  beginSaveStoreApply,
-  endSaveStoreApply,
-  invalidateSaveStoreSignature,
-  setSaveStoreBumpCallback,
-  saveStoreSignature,
-  saveStoreSignatureAfterWrite,
-} from './saveStoreGeneration.js';
+import { AUTO_SLOTS, slotAddress, slotName } from './saveSlots.js';
+import { createCampaignQueue } from './store/saveIoWorker.js';
 import { cinderglassJobFlagsForSave } from '../features/cinderglassJob/physical.js';
 import { normalizeSurveyMemory } from '../data/surveyCartography.js';
 import {
   adventureSaveIssue,
-  campaignCards,
-  isUnavailableAdventure,
   buildSlotSummary,
   compareOccupiedSlotNewestFirst,
   isUnsafePlainKey,
   isSaveSlotId as isSaveSlotIdPure,
   normalizeSlotSummary,
   selectLatestOccupiedSlot as selectLatestOccupiedSlotPure,
-  slotMetaBeats,
-  slotMetaScore,
 } from './saveSlotIdentity.js';
 import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { configureRacingCorridorSession } from '../world/racingCorridor.js';
-// save system (ARCHITECTURE §4.5 + design/specs/11). Owns serialization: assembles a versioned
-// envelope from a fixed deps-first registry of systems, writes autosave + manual slots to
-// localStorage and to the shared loopback player store both shells use, plus an exportable
-// JSON file, runs ordered migrations on load, and
-// drives autosave. It does NOT own newGame() — main.js owns bootstrap (boot calls newGame only if
-// present, and adding it here would override the skeleton boot), so this module deliberately omits
-// it and implements serialize/save/load/autosave only.
-//
-// Robustness contract: a missing / corrupt / too-new / too-old save must NEVER crash boot or the
-// running game. Every localStorage touch and the whole load are wrapped in try/catch; load builds a
-// candidate and validates (fmt → version ≤ CURRENT → checksum → migrate) BEFORE any destructive
-// restore, so a bad save aborts with save:error and leaves live state untouched.
+// The simulation owns capture and restore. Adventure storage is exclusively SFS.
+// Replay and import still use the versioned JSON envelope inside that file.
 import { fnv1a } from './checksum.js';
 import { SETTINGS_VERSION } from './settingsMigrations.js';
-import { sha256Hex } from '../runtime/runtimeFingerprint.js';
 import { normalizeShipjack } from '../shipjack/model.js';
 import { DEFAULT_CONFIG as CHRONICLER_CONFIG, MAX_RETAINED_FACTS } from '../chronicler/schema.js';
 import {
   PROVENANCE_CHAIN_CAP, PROVENANCE_NODE_CAP, PROVENANCE_OPEN_INCIDENT_CAP,
 } from '../systems/provenanceLedger.js';
 import { FENCES } from '../data/fences.js';
-// Three already ships fflate (MIT). The existing gzip save wrapper lets the exit lane
-// compress synchronously when localStorage is full; unload cannot await a worker.
-import { gzipSaveEnvelopeSync, decodeSaveEnvelopeForWriter } from './saveSyncGzip.js';
 import { MIGRATIONS, CURRENT_VERSION, migrateCinderglassJob, migrateDrillSection } from './migrations.js';
 import { createScreenMemory } from '../ui/screenMemory.js';
 import { normalizeWatchlist } from './watchlist.js';
@@ -76,7 +49,7 @@ import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary
 import { deserializeShipLedgerBoard, revalidateShipLedgerBoard } from '../systems/shipLedger.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { createTimeEffects } from '../core/timeEffects.js';
-import { laneCommandSink, laneBusEmit } from '../core/simLaneCommands.js';
+import { laneCommandSink } from '../core/simLaneCommands.js';
 import { beginFocusLossSaveWrite, endFocusLossSaveWrite } from '../core/focusLossHold.js';
 import { stampIronmanLatch } from './ironmanChoice.js';
 import { defaultPlayer } from '../core/gameState.js';
@@ -88,7 +61,7 @@ import {
   normalizeSteeringViewSetting,
   profileGameplaySnapshot,
 } from './profileSettings.js';
-import { stampSlotCard, boundSlotThumbnail } from './slotStill.js';
+import { boundSlotThumbnail } from './slotStill.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
@@ -133,36 +106,15 @@ import {
 } from '../core/graphicsProfileBootstrap.js';
 import { POWER_VERBS, savedCodesForPower } from '../data/powerVerbBindings.js';
 import {
-  encodeSavePayload,
   decodeSaveEnvelopeText,
   readSaveVersion,
-  stringifySaveEnvelope,
   preflightSaveImport,
   importLimitFailure,
   SAVE_IMPORT_MAX_BYTES,
   SAVE_IMPORT_MAX_PERSISTENT_ENTITIES,
   saveImportByteLength,
   isGzippedSaveText,
-  saveGzipAvailable,
-  SAVE_GZIP_FORMAT,
-  SAVE_WRITE_MAX_BYTES,
-  cardDataFromEnvelope,
 } from './saveWorker.js';
-import {
-  SAVE_STORE_GEN_KEY,
-  SAVE_POINTER_PREFIX,
-  parsePointer,
-  autosavePointers,
-  makePointer,
-  publishAutosavePointer,
-  classifySaveBlobKey,
-  legacyGenForKey,
-  parseSaveStoreGenMap,
-  receiptIsCurrent,
-  stampSaveBlobWrite,
-  storedBufferToText,
-  textToStoredBuffer,
-} from './saveBlobStore.js';
 import {
   ACHIEVEMENTS_STORAGE_KEY,
   parseAchievementBag,
@@ -176,17 +128,13 @@ import {
   saveCrucibleMeta,
 } from '../systems/survivalRecords.js';
 import {
-  applySharedStoreKeysChunked,
-  collectLocalSharedStoreKeys,
-  collectLocalSharedStoreKeysChunked,
+  applySharedStoreKeys,
   fetchSharedPlayerStore,
   mergeSharedStoreKeys,
   pushSharedPlayerStore,
   SHARED_STORE_BOOT_FETCH_MS,
-  SHARED_STORE_TIMEOUT_MS,
   sharedPlayerStoreAvailable,
   sharedPlayerStoreCapability,
-  isSharedPlayerStoreKey,
 } from './sharedPlayerStore.js';
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 import { saveSectionTable, nestedSaveSections } from './registry.js';
@@ -197,29 +145,8 @@ import { restoreRigWorkshopSaveSlot } from '../features/rigWorkshop/integration.
 import { wallNowMs as nowMs } from '../core/wallNow.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
-const INDEX_KEY = STORAGE_KEYS.indexKey;
-
-// The sf.* keyspace snapshot staged onto worker-side storage for a forwarded
-// save/load — the sim realm resolves slots and recovery against real bytes.
-function _collectSharedStoreFallback(owner = null) {
-  const out = {};
-  const fallback = owner && owner._sharedStoreUnavailableKeys;
-  if (fallback && typeof fallback.entries === 'function') {
-    for (const [key, value] of fallback) {
-      if (isSharedPlayerStoreKey(key) && typeof value === 'string') out[key] = value;
-    }
-  }
-  return out;
-}
-
-// Previous-generation saves live outside LS_PREFIX so legacy/index recovery scans never mistake
-// them for player-visible slots. A valid primary is copied here before it is overwritten.
-const RECOVERY_PREFIX = STORAGE_KEYS.recoveryPrefix;
 const FMT = 'spaceface-save';
 const AUTOSAVE_SLOT = 'auto';
-const AUTOSAVE_RECOVERY_KEY = RECOVERY_PREFIX + AUTOSAVE_SLOT;
-// A reserved slot suffix keeps older builds from treating this generation as a separate slot.
-const OLDER_AUTOSAVE_KEY = STORAGE_KEYS.olderAutosaveKey;
 // Import limits are deliberately generous relative to current saves (which are normally well
 // below 1 MiB) while bounding parser, migration, and restore work before any recursive operation.
 // The byte ceiling matches the loopback store's request ceiling, and the entity ceiling leaves
@@ -245,11 +172,6 @@ export const SAVE_MEMORY_SOAK_MAX_BYTES = 1024 * 1024
 // Restore-route persistent respawn batch: spawn order is unchanged; the window only bounds
 // how much spawn work runs between presentation yields inside the chunked restore.
 const RESTORE_PERSISTENT_SPAWN_BATCH = 16;
-// A screen pick re-arms the speculative envelope prepare per row crossed (filmstrip
-// pointermove, focus walk). The worker dispatch is a synchronous O(blob) structured clone,
-// so the arm parks it briefly — a scrub collapses into one dispatch for the settle row,
-// and a real consume flushes it immediately.
-const SPEC_ARM_DEBOUNCE_MS = 200;
 // Entities cleared per restore yield — a dispose-mesh fan-out sits behind each destroy emit.
 const RESTORE_ENTITY_CLEAR_BATCH = 16;
 const AUTOSAVE_DEBOUNCE_MS = 10000; // ≤1 autosave write per 10s (§4.5)
@@ -271,14 +193,6 @@ const AUTOSAVE_HARD_SLICE_MS = 12;
 // loose-module pickups are all durable possessions. Autosave therefore captures and transfers the
 // two growing arrays in bounded batches instead of making one clone/postMessage unit grow forever.
 const PLAYER_CAPTURE_MAX_ITEMS_PER_SLICE = 256;
-const PLAYER_OWNED_SHIPS_ENCODE_CHUNK = 64;
-const PLAYER_MODULE_INVENTORY_ENCODE_CHUNK = 512;
-// Generic chunked-bag lane: any top-level collection this big gets begin+parts posts instead
-// of one unbounded structured clone (a multi-MB subtree is a single >12ms task the slice
-// machinery cannot cut inside). The worker assembles session.data[key] to the identical
-// graph a single encode_part post would set — save bytes are unchanged.
-const AUTOSAVE_BAG_CHUNK_MIN = 64;
-const AUTOSAVE_BAG_CHUNK_ITEMS = 64;
 const PLAYER_INCREMENTAL_CAPTURE_THRESHOLD = 256;
 
 // Resume the next restore slice in a separate task after the arming one — a
@@ -315,7 +229,6 @@ function postRestoreTask(callback) {
   }
 }
 const PLAYER_CAPTURE_MAX_RESTARTS = 3;
-const SAVE_VALIDATION_CHUNK_CHARS = 8_192;
 const SAVE_WORKER_TIMEOUT_MS = 4000;
 const DEFAULT_FLIGHT_MODE = 'assisted';
 const DEFAULT_PHYSICS_BACKEND = 'rapier-dynamic';
@@ -425,7 +338,6 @@ export const save = {
     this._runEpoch = 0;                // invalidates every stage when a new run starts
     this._activeAutosaveJob = null;    // terminal receipt owner before the transaction starts
     this._activePacedSave = null;      // in-flight saveAsync job; a new paced write supersedes it
-    this._activeAutosaveTransaction = null; // cleanup owner; survives run/generation invalidation
     this._saveClient = ctx.helpers?.saveClient ?? null;
     this._activeSaveRequests = new Set();
     this._saveWorkerRequestId = 0;
@@ -439,24 +351,14 @@ export const save = {
     this._sharedStoreMirrorHealthy = true;
     this._publishSharedStoreStatus();
     this._sharedStorePatch = null;
-    this._sharedStoreExpectedPrimary = null;
     this._sharedStoreFlushTimer = null;
     this._sharedStoreMirrorWaiters = [];
     this._sharedStoreMirrorPending = new Set();
     this._sharedStoreMirrorMetadata = new WeakMap();
     this._sharedStoreMirrorGeneration = (this._sharedStoreMirrorGeneration || 0) + 1;
-    this._sharedStoreCollectQueued = false;
-    this._sharedStoreCollectPromise = null;
-    // IndexedDB blob store state (see _setBlobKey): the raw-text cache reads accept
-    // only under a current receipt stamp, mirrors are tracked so nothing dangles,
-    // and the boot prime runs once per realm.
-    this._blobRawCache = new Map();
-    this._blobMirrorPending = new Set();
-    this._blobPrimePromise = null;
-    this._pointerBodies = new Map();
+    this._campaignId = null;
     this._slotEpochs = new Map();
-    this._storeGenRaw = undefined;
-    this._storeGenMap = null;
+    this._directCampaignIo = this._saveClient ? null : createCampaignQueue();
     this._profileMirrorDirty = null;
     this._dirtyJournal = createSaveDirtyJournal();
     this._openingAutosaveRequested = false;
@@ -495,82 +397,11 @@ export const save = {
       // A request is not a departure. Missing/corrupt saves and refused rollback captures
       // leave the active run playable. The validated restore boundary below owns its one
       // run:endRequested receipt, immediately before save:restoring clears the run.
-      // Worker lane: the forwarded game:load drives the sim realm's own load
-      // (staged sf.* bytes). Restoring here would parse the envelope on main —
-      // exactly the stall the lane exists to remove — into a dead mirror.
       if (laneCommandSink && laneCommandSink()) return false;
-      const load = (preferAsync) => p?.restoreBackup === true
-        ? this.restoreBackup(p.slot || 'quick')
-        : this.load(p?.slot || 'latest', { preferAsync, earlierAutosave: p?.earlierAutosave });
+      const load = () => this.load(p?.slot || 'latest', { backup: p?.restoreBackup === true, savedAt: p?.savedAt });
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
-      // The painted defer path swallows a promise (nextPaint().then(restore).catch), so the
-      // worker-pool restore lane can take it; the immediate fallback keeps the sync contract.
-      if (typeof defer === 'function' && defer(() => load(true), p) === true) return;
-      load(false);
-    });
-    // A screen that knows which slot the player is about to load names it here so the
-    // envelope can start decoding during dwell — pause arms 'quick' (the F9 target), the
-    // save/load page arms the row under the cursor.
-    bus.on('save:loadSpeculationTarget', (p) => {
-      try { this.speculateLoadPrepare(p && p.slot, p); } catch (err) { /* best-effort */ }
-    });
-    // An autosave landing mid-dwell (e.g. behind the after-action sheet) invalidates the
-    // armed spec's generation sig — re-arm for the same slot so the click still consumes
-    // a warm envelope. The slot's raw is re-read, so a same-slot write re-warms rather
-    // than staling; the frozen/menu gate inside speculateLoadPrepare keeps this inert
-    // in-flight.
-    setSaveStoreBumpCallback((bumpKey, bumpValue) => {
-      try {
-        const unavailable = this._sharedStoreUnavailableKeys;
-        if (unavailable instanceof Map) {
-          if (bumpKey == null) unavailable.clear();
-          else if (isSharedPlayerStoreKey(String(bumpKey))) unavailable.delete(String(bumpKey));
-        }
-        const spec = this._speculativeContinuePrepare;
-        if (!spec || spec.sig === 'gen:' + _saveStoreGeneration) return;
-        if (bumpKey === LS_PREFIX + spec.slot && typeof bumpValue === 'string' && bumpValue) {
-          // The write to the armed slot's own key already holds the new bytes — keep them
-          // as the re-arm's raw so the settle pays no getItem. A same-slot burst (import+save,
-          // autosave+promote) coalesces into ONE deferred re-arm: each bump only refreshes
-          // the pending bytes; the settle dispatches a single clone+parse carrying the
-          // freshest write. The pending gen proves the raw still current at settle —
-          // speculateLoadPrepare only accepts it while its own sig matches.
-          const pending = this._pendingSlotRearm || (this._pendingSlotRearm = { slot: null, raw: null, gen: 0, timer: null });
-          pending.slot = spec.slot;
-          pending.raw = bumpValue;
-          pending.gen = _saveStoreGeneration;
-          if (pending.timer == null) {
-            pending.timer = setTimeout(() => {
-              pending.timer = null;
-              const live = this._speculativeContinuePrepare;
-              // Re-arm only while a live STALE arm still owns this slot: a cross-slot
-              // pick or mount restore minted a fresh arm the pending fire would steal
-              // (killing the row the player is selecting); a disarm clears the arm and
-              // the pending timer must not resurrect it after hide/dispose; and an arm
-              // already current needs no re-warm at all.
-              if (!live || live.slot !== pending.slot || live.sig === 'gen:' + _saveStoreGeneration) {
-                pending.raw = null;
-                return;
-              }
-              const raw = pending.raw;
-              // Drop the blob reference the moment it's dispatched — the last bump's
-              // multi-MB raw must not stay pinned on this singleton until the next bump.
-              pending.raw = null;
-              try { this.speculateLoadPrepare(pending.slot, { sig: 'gen:' + pending.gen, raw }); }
-              catch (err) { /* speculation is best-effort */ }
-            }, 0);
-          }
-          return;
-        }
-        // Any other write leaves the armed blob's bytes unknown to this handler — defer
-        // the re-read + clone past the writer's task so a mid-dwell autosave doesn't fuse
-        // a multi-MB getItem into it. A real task hop, not a microtask: microtasks drain
-        // before the next paint, so the getItem would still land inside the writer's frame.
-        const staleSlot = spec.slot;
-        setTimeout(() => {
-          try { this.speculateLoadPrepare(staleSlot); } catch (err) { /* best-effort */ }
-        }, 0);
-      } catch (err) { /* speculation is best-effort */ }
+      if (typeof defer === 'function' && defer(load, p) === true) return;
+      return load();
     });
     bus.on('settings:changed', (payload) => {
       if (!payload || payload.persist !== false) this._writeProfileSettings();
@@ -626,6 +457,8 @@ export const save = {
         && this.state.world !== held.world) this._temporaryCampaignState = null;
       this._ephemeralRacing = opts?.racingSession === true || opts?.physicsVenueSession === true;
       this._retainTemporaryCampaignState(opts?.crucibleLaunch === true);
+      this._currentFile = null;
+      this._campaignId = this._campaignSaveSuppressed() ? null : crypto.randomUUID();
       // Public New Game already opened the epoch on `game:new`. The live route now also emits
       // the legacy `game:newGame` alias so VFX/title listeners reset; a second bump would
       // orphan the autosave generation started by `game:new`.
@@ -698,87 +531,8 @@ export const save = {
       });
     });
     bus.on('player:respawn', () => this.requestAutosave('respawn', { force: true }));
-    // PRO-06: leaving to the main menu is the one route that used to save NOTHING. Every other
-    // progression milestone autosaves, so a player who undocked, flew a minute, and quit lost
-    // that minute — and the pause menu's own 'back to main menu' button is the most natural way
-    // to stop playing. This listener runs BEFORE main.js flips state.mode to 'menu' (systems
-    // register during init, main's handler is installed after), and it writes synchronously
-    // through save(), so the bytes are durable before the screen changes.
     bus.on('game:exitToMenu', () => this.requestExitAutosave({ paced: true }));
-    // PRO-06, second route: closing the tab or quitting the window is the same data loss by a
-    // different door. main.js's beforeunload tears the runtime down and writes nothing, so a player
-    // who alt-tabs out and closes the window loses the session exactly as quitting to the menu
-    // used to. Same gates, same synchronous verified write — and the save is idempotent, so a
-    // player who quit to the menu and THEN closed the tab does not pay for two.
-    // Installed through a typeof guard: init() is also driven against partial host objects in
-    // focused tests, and a convenience listener must never be what stops a save system booting.
-    if (typeof this._installUnloadExitSave === 'function') this._installUnloadExitSave();
-    // The worker's title facade reads the persisted index, so it never primes the owner
-    // by calling listSlotsIndexCards. Validate the initial store once, after staging and
-    // reconcile, so its first ordinary autosave also has a cache to patch.
-    const indexOwner = this._sharedStoreMirrorGeneration;
-    this._saveBootPrime = Promise.resolve(this._syncSharedPlayerStore()).then(async () => {
-      // Boot copy-forward: prime the IndexedDB blob cache under receipt stamps —
-      // current IndexedDB copies are read first from here on, stale/absent ones are
-      // copied forward from legacy exactly once (receipt written last in the worker).
-      if (typeof this._primeSaveBlobStore === 'function') await this._primeSaveBlobStore();
-      if (typeof this._primePointerBodies === 'function') await this._primePointerBodies();
-      if (this._sharedStoreMirrorGeneration === indexOwner
-        && typeof this._scheduleSlotIndexValidation === 'function') {
-        this._scheduleSlotIndexValidation(saveStoreSignature());
-      }
-    });
-  }, 
-
-  // Chunked variant of collectLocalSharedStoreKeys: the getItem materialization yields the task
-  // queue between batches, so a write can interleave mid-collect. Generation-bracket the pass and
-  // redo it on a tear; a write that lands on every pass falls back to the atomic sync collect.
-  async _collectSharedStoreKeysChunked() {
-    const yieldQueue = () => this._restoreFrameYield();
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const genBefore = _saveStoreGeneration;
-      const keys = await collectLocalSharedStoreKeysChunked(
-        globalThis.localStorage, { yieldQueue },
-      );
-      if (_saveStoreGeneration === genBefore) return keys;
-    }
-    return collectLocalSharedStoreKeys();
-  },
-
-  // ── IndexedDB blob store (fh2-perf-save-write-off-main-store) ────────────────────────
-  // ONE synchronous writer for every save-blob key (primaries, recovery copies, the
-  // older-autosave generation): _setBlobKey stamps before writing; _removeBlobKey frees
-  // the bytes before a best-effort stamp. Both mirror asynchronously to the save worker's
-  // IndexedDB store. The stamp is what reads arbitrate with — an IndexedDB copy is
-  // accepted only when its receipt stamp is not older than the legacy bytes' stamp, so
-  // a crashed mirror can never resurrect superseded bytes and a deleted slot (stamp
-  // bumped, both copies removed) stays deleted. Legacy bytes remain authoritative in
-  // this piece; the mirror is fire-and-forget and its failure changes nothing. Keys
-  // that are not save blobs (index, settings, side bags) pass through unstamped.
-
-  _blobStoreRealmOk() {
-    try {
-      // The sim realm's save writes relay to the main realm, which owns the worker
-      // store — mirroring from inside a dedicated worker would double-write it.
-      if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined'
-        && self instanceof WorkerGlobalScope) return false;
-    } catch (_) { /* fall through to the client check */ }
-    return !!this.helpers?.saveClient;
-  },
-
-  _storeGenSnapshot() {
-    let raw = null;
-    try { raw = typeof localStorage !== 'undefined' ? localStorage.getItem(SAVE_STORE_GEN_KEY) : null; }
-    catch (_) { /* an unreadable stamp map reads as generation zero */ }
-    if (raw !== this._storeGenRaw) {
-      this._storeGenRaw = raw;
-      this._storeGenMap = parseSaveStoreGenMap(raw);
-    }
-    return this._storeGenMap || (this._storeGenMap = {});
-  },
-
-  _legacyStoreGen(key) {
-    return legacyGenForKey(this._storeGenSnapshot(), key);
+    this._saveBootPrime = this._syncSharedPlayerStore();
   },
 
   slotEpoch(slot) {
@@ -802,276 +556,6 @@ export const save = {
     const next = this.slotEpoch(slot) + 1;
     this._slotEpochs.set(slot, next);
     return next;
-  },
-
-  _bumpBlobSlotEpoch(key) {
-    const family = classifySaveBlobKey(key);
-    if (family === 'older') this.bumpSlotEpoch(AUTOSAVE_SLOT);
-    else if (family === 'primary') this.bumpSlotEpoch(key.slice(LS_PREFIX.length));
-    else if (family === 'recovery') this.bumpSlotEpoch(key.slice(RECOVERY_PREFIX.length));
-  },
-
-  _setBlobKey(key, raw) {
-    if (classifySaveBlobKey(key) === null) {
-      localStorage.setItem(key, raw);
-      return 0;
-    }
-    const previousStamp = localStorage.getItem(SAVE_STORE_GEN_KEY);
-    const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
-    this._storeGenRaw = stamped.raw;
-    this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
-    try { localStorage.setItem(key, raw); }
-    catch (error) {
-      try {
-        if (previousStamp === null) localStorage.removeItem(SAVE_STORE_GEN_KEY);
-        else localStorage.setItem(SAVE_STORE_GEN_KEY, previousStamp);
-        this._storeGenRaw = previousStamp;
-        this._storeGenMap = parseSaveStoreGenMap(previousStamp);
-      } catch (restoreError) { console.error('[save] failed to restore generation stamp', restoreError); }
-      throw error;
-    }
-    this._bumpBlobSlotEpoch(key);
-    this._scheduleBlobMirror(key, raw, stamped.gen);
-    return stamped.gen;
-  },
-
-  _removeBlobKey(key, batch = null) {
-    if (classifySaveBlobKey(key) === null) {
-      localStorage.removeItem(key);
-      return 0;
-    }
-    localStorage.removeItem(key);
-    this._bumpBlobSlotEpoch(key);
-    let stamped = null;
-    try { stamped = stampSaveBlobWrite(globalThis.localStorage, key); }
-    catch (_) { /* deletion must still free space when the stamp cannot grow */ }
-    if (stamped) {
-      this._storeGenRaw = stamped.raw;
-      this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
-    }
-    this._dropBlobCache(key);
-    if (batch) batch.push(key);
-    else this._scheduleBlobDelete(key);
-    return stamped?.gen ?? 0;
-  },
-
-  _dropBlobCache(key) {
-    try { if (this._blobRawCache) this._blobRawCache.delete(key); } catch (_) { /* cache is best-effort */ }
-  },
-
-  _trackBlobMirror(promise) {
-    const pending = this._blobMirrorPending || (this._blobMirrorPending = new Set());
-    pending.add(promise);
-    const cleanup = () => pending.delete(promise);
-    promise.then(cleanup, cleanup);
-    return promise;
-  },
-
-  _scheduleBlobMirror(key, raw, gen) {
-    if (!this._blobStoreRealmOk() || typeof raw !== 'string') return null;
-    const epoch = this._runEpoch, restore = this._restoreSequence;
-    // Primary and backup advance the same slot epoch. Compare the individual
-    // blob stamp so our own primary cannot invalidate its preceding backup.
-    const current = () => epoch === this._runEpoch && restore === this._restoreSequence
-      && this._legacyStoreGen(key) === gen;
-    const pending = (async () => {
-      try {
-        const { buffer, gz } = await textToStoredBuffer(raw);
-        if (!current()) return;
-        const msg = await this._blobStoreRequest('store_put', { key, gen, buffer, gz }, { transfer: [buffer] });
-        if (current() && msg?.type === 'stored' && msg.receipt?.key === key && msg.receipt.gen === gen) {
-          const cache = this._blobRawCache || (this._blobRawCache = new Map());
-          cache.set(key, { raw, gen: msg.receipt.gen });
-        }
-      } catch (_) { /* legacy bytes stay authoritative; the next boot copy-forward retries */ }
-    })();
-    return this._trackBlobMirror(pending);
-  },
-
-  _scheduleBlobDelete(key) {
-    if (!this._blobStoreRealmOk()) return null;
-    const pending = (async () => {
-      try { await this._blobStoreRequest('store_delete', { key }); } catch (_) { /* stale copies lose the stamp check */ }
-    })();
-    return this._trackBlobMirror(pending);
-  },
-
-  _blobStoreRequest(type, payload, options = {}) {
-    return new Promise((resolve) => {
-      let started = false;
-      try {
-        started = this._requestSaveWorker(type, payload,
-          (message) => resolve(message),
-          () => resolve(null),
-          { timeoutMs: 15000, transfer: options.transfer });
-      } catch (_) {
-        resolve(null);
-        return;
-      }
-      if (!started) resolve(null);
-    });
-  },
-
-  // Boot read path: ask the worker store for its receipts once, then per blob key
-  // accept the IndexedDB copy only when its stamp is not older than the legacy
-  // bytes' stamp; otherwise fall back to legacy and copy forward (the worker
-  // writes the receipt last, after verify-after-write). Verified store-only
-  // bodies stay in memory. A newer deletion stamp always wins.
-  _primeSaveBlobStore() {
-    if (this._blobPrimePromise) return this._blobPrimePromise;
-    const run = (async () => {
-      try { await this._primeSaveBlobStoreOnce(); }
-      catch (_) { /* boot never waits on the blob store */ }
-    })();
-    this._blobPrimePromise = run;
-    return run;
-  },
-
-  async _primeSaveBlobStoreOnce() {
-    if (!this._blobStoreRealmOk() || typeof localStorage === 'undefined') return;
-    const epoch = this._runEpoch, restore = this._restoreSequence;
-    const current = () => this._runEpoch === epoch && this._restoreSequence === restore;
-    const listMsg = await this._blobStoreRequest('store_list', {});
-    if (!current() || !listMsg || listMsg.type !== 'blob_list' || !Array.isArray(listMsg.receipts)) return;
-    const receipts = new Map();
-    for (const receipt of listMsg.receipts) {
-      if (receipt && classifySaveBlobKey(receipt.key) !== null && Number.isSafeInteger(receipt.gen)) {
-        receipts.set(receipt.key, receipt);
-      }
-    }
-    const legacyKeys = [];
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && classifySaveBlobKey(key) !== null) legacyKeys.push(key);
-      }
-    } catch (_) { /* enumeration unavailable — receipts alone still prime */ }
-    const cache = this._blobRawCache || (this._blobRawCache = new Map());
-    const keys = new Set([...legacyKeys, ...receipts.keys()]);
-    for (const key of keys) {
-      if (!current()) return;
-      const legacyGen = this._legacyStoreGen(key);
-      const receipt = receipts.get(key) || null;
-      let legacyRaw = null;
-      try { legacyRaw = localStorage.getItem(key); } catch (_) { /* treated as absent */ }
-      if (receipt && receiptIsCurrent(receipt, legacyGen)) {
-        const got = await this._blobStoreRequest('store_get', { key });
-        let raw = null;
-        if (got && got.ok && got.buffer && receiptIsCurrent(got.receipt, legacyGen)) {
-          try { raw = await storedBufferToText(got.buffer, got.gz); } catch (_) { /* fall through to legacy */ }
-        }
-        if (!current() || this._legacyStoreGen(key) !== legacyGen || localStorage.getItem(key) !== legacyRaw) continue;
-        if (typeof raw === 'string') {
-          if (legacyRaw == null) {
-            // A verified store-only body is readable without rewriting it to
-            // synchronous storage. Its generation still loses to a tombstone.
-            cache.set(key, { raw, gen: receipt.gen });
-            continue;
-          }
-          if (raw === legacyRaw) {
-            cache.set(key, { raw, gen: receipt.gen });
-            continue;
-          }
-          // Same stamp, diverged bytes (a writer that bypassed the stamp):
-          // legacy wins; the copy-forward below repairs the store copy.
-        }
-      } else if (receipt && legacyRaw == null) {
-        // The legacy tombstone generation is newer than the stored copy — a
-        // delete whose store cleanup never landed. Never resurrect it.
-        this._scheduleBlobDelete(key);
-        continue;
-      }
-      if (typeof legacyRaw !== 'string') continue;
-      // Legacy fallback, once at boot: copy forward under the legacy stamp. The
-      // worker verifies the stored bytes and writes the receipt last.
-      let prepared = null;
-      try { prepared = await textToStoredBuffer(legacyRaw); } catch (_) { /* prime is best-effort */ }
-      if (!prepared || !current() || this._legacyStoreGen(key) !== legacyGen) continue;
-      const msg = await this._blobStoreRequest('store_put',
-        { key, gen: legacyGen, buffer: prepared.buffer, gz: prepared.gz }, { transfer: [prepared.buffer] });
-      if (current() && this._legacyStoreGen(key) === legacyGen && msg?.type === 'stored'
-        && msg.receipt?.key === key && msg.receipt.gen === legacyGen) {
-        cache.set(key, { raw: legacyRaw, gen: msg.receipt.gen });
-      }
-    }
-  },
-
-  // Pointer records name the only committed generation. Resolve them before slot
-  // selection, and keep the body in memory rather than copying it to localStorage.
-  async _primePointerBodies() {
-    if (typeof localStorage === 'undefined') return;
-    const epoch = this._runEpoch, restore = this._restoreSequence;
-    const current = () => this._runEpoch === epoch && this._restoreSequence === restore;
-    const bodies = new Map();
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key || !key.startsWith(SAVE_POINTER_PREFIX)) continue;
-        try {
-          const record = localStorage.getItem(key);
-          const pointer = parsePointer(record);
-          if (!pointer || key !== SAVE_POINTER_PREFIX + pointer.slot) continue;
-          const owner = this._writeOwner(pointer.slot);
-          const history = pointer.slot === AUTOSAVE_SLOT ? autosavePointers(record) : [pointer];
-          const keys = [LS_PREFIX + pointer.slot, RECOVERY_PREFIX + pointer.slot, OLDER_AUTOSAVE_KEY];
-          for (let n = 0; n < history.length; n++) {
-            const entry = history[n];
-            const existing = this._pointerBodies?.get(keys[n]);
-            if (existing?.record === record) { bodies.set(keys[n], existing); continue; }
-            const result = await this._blobStoreRequest('loadByPointer', entry);
-            if (!current()) return;
-            if (localStorage.getItem(key) !== record || !this._writeOwnerCurrent(owner)) break;
-            if (!result?.ok || !(result.buffer instanceof ArrayBuffer)
-              || result.buffer.byteLength !== entry.bytes) continue;
-            const bytes = new Uint8Array(result.buffer);
-            const raw = await storedBufferToText(result.buffer, bytes[0] === 0x1f && bytes[1] === 0x8b);
-            if (localStorage.getItem(key) === record && this._writeOwnerCurrent(owner)) {
-              bodies.set(keys[n], { record, raw, pointerKey: key });
-            }
-          }
-        } catch (_) { /* a bad body must not hide other slots */ }
-      }
-    } catch (_) { /* missing or invalid bodies fall back to legacy */ }
-    if (!current()) return;
-    this._pointerBodies = bodies;
-    this._slotIndexCache = null;
-    this._sharedStoreCollectCache = null;
-    this._slotIndexValidationSig = null;
-  },
-
-  // The read every boot/load/card lane shares: the IndexedDB-primed copy when its
-  // stamp is still current, else the legacy bytes. Writer-internal compares and
-  // read-backs keep their direct localStorage reads — they verify the exact bytes
-  // a transaction just landed, stamp or no stamp.
-  _rawForBlobKey(key) {
-    if (typeof localStorage === 'undefined') return null;
-    if (classifySaveBlobKey(key) === null) return localStorage.getItem(key);
-    const pointerBody = this._pointerBodies?.get(key);
-    if (pointerBody && localStorage.getItem(pointerBody.pointerKey || SAVE_POINTER_PREFIX + key.slice(LS_PREFIX.length)) === pointerBody.record) return pointerBody.raw;
-    const cached = this._blobRawCache ? this._blobRawCache.get(key) : null;
-    if (cached && cached.gen >= this._legacyStoreGen(key)) return cached.raw;
-    return localStorage.getItem(key);
-  },
-
-  // Lane snapshot restores write storage outside the one writer; re-stamp every
-  // blob key they touched from the bytes actually on disk afterwards, so the
-  // store arbitration stays honest about what legacy now holds.
-  _restampBlobKeysAfterExternalRestore(snapshot) {
-    try {
-      if (!snapshot || typeof snapshot !== 'object' || typeof localStorage === 'undefined') return;
-      for (const key of Object.keys(snapshot)) {
-        if (classifySaveBlobKey(key) === null) continue;
-        this._dropBlobCache(key);
-        this._bumpBlobSlotEpoch(key);
-        let raw = null;
-        try { raw = localStorage.getItem(key); } catch (_) { /* treated as absent */ }
-        const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
-        this._storeGenRaw = stamped.raw;
-        this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
-        if (typeof raw === 'string') this._scheduleBlobMirror(key, raw, stamped.gen);
-        else this._scheduleBlobDelete(key);
-      }
-    } catch (_) { /* lane rollback bookkeeping is best-effort */ }
   },
 
   isSharedStoreSyncPending() {
@@ -1103,275 +587,32 @@ export const save = {
       error ? { error } : null));
   },
 
-  async _reconcileWithRemote(remote, { localPromise = null, afterApply = null, skipPush = false } = {}) {
-    const unavailable = this._sharedStoreUnavailableKeys instanceof Map
-      ? this._sharedStoreUnavailableKeys
-      : (this._sharedStoreUnavailableKeys = new Map());
-    const localPack = localPromise
-      ? await localPromise
-      : { keys: await this._collectSharedStoreKeysChunked(), gen: _saveStoreGeneration };
-    const local = localPack.keys;
-    const genAtCollect = localPack.gen;
-    // A local write landing inside the fetch/collect await is invisible to `local` — re-collect
-    // or the apply clobbers it and the delta push ships the stale value.
-    const localNow = genAtCollect === _saveStoreGeneration
-      ? local : await this._collectSharedStoreKeysChunked();
-    const fallbackValues = {};
-    const fallbackDeletes = [];
-    for (const [key, value] of unavailable) {
-      if (!isSharedPlayerStoreKey(key)) continue;
-      if (value === null) fallbackDeletes.push(key);
-      else if (typeof value === 'string') fallbackValues[key] = value;
-    }
-    const localWithFallback = mergeSharedStoreKeys(localNow, fallbackValues);
-    for (const key of fallbackDeletes) delete localWithFallback[key];
-    let merged = mergeSharedStoreKeys(localWithFallback, remote || {});
-    const genAtApply = _saveStoreGeneration;
-    let appliedWrites = false;
-    // The apply's own setItem/removeItem calls ride the wrapped store and would bump the
-    // generation — silence them behind this facade so a bump inside the window can only
-    // come from a foreign write, which then voids the cache stamp below instead of being
-    // claimed by it.
-    const silencedStore = {
-      get length() { return globalThis.localStorage.length; },
-      key: (index) => globalThis.localStorage.key(index),
-      getItem: (key) => globalThis.localStorage.getItem(key),
-      setItem: (key, value) => {
-        beginSaveStoreApply();
-        try {
-          this._setBlobKey(key, value);
-          appliedWrites = true;
-          this._slotIndexCache = null;
-          if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
-        } catch (err) {
-          if (isSharedPlayerStoreKey(key)) unavailable.set(key, value);
-          throw err;
-        } finally { endSaveStoreApply(); }
-      },
-      removeItem: (key) => {
-        beginSaveStoreApply();
-        try {
-          this._removeBlobKey(key);
-          appliedWrites = true;
-          this._slotIndexCache = null;
-          if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
-        } catch (err) {
-          if (isSharedPlayerStoreKey(key)) unavailable.set(key, null);
-          throw err;
-        } finally { endSaveStoreApply(); }
-      },
-    };
-    let foreignWriteDuringApply;
-    try {
-      await applySharedStoreKeysChunked(merged, silencedStore, {
-        yieldQueue: () => this._restoreFrameYield(),
-        baseKeys: localNow,
-      });
-    } finally {
-      foreignWriteDuringApply = _saveStoreGeneration !== genAtApply;
-      if (appliedWrites) invalidateSaveStoreSignature();
-    }
-    // A remote save is durable even when this browser's localStorage quota cannot hold its
-    // large primary. Keep only validated shared-store values that failed local application.
-    for (const [key, value] of unavailable) {
-      if (!isSharedPlayerStoreKey(key)) { unavailable.delete(key); continue; }
-      if (Object.hasOwn(merged, key) && typeof merged[key] === 'string') {
-        unavailable.set(key, merged[key]);
-        try {
-          if (globalThis.localStorage.getItem(key) === merged[key]) unavailable.delete(key);
-        } catch (_) { /* retain the merged durable value for the worker reader */ }
-      } else {
-        try {
-          if (globalThis.localStorage.getItem(key) != null) unavailable.set(key, null);
-          else unavailable.delete(key);
-        } catch (_) { unavailable.set(key, null); }
-      }
-    }
-    // Hand the materialized merged map to the slot signature so the first menu scan doesn't
-    // getItem the same megabytes a second time. Only stamp when no foreign write landed inside
-    // the apply's yield windows, since merged predates such a write.
-    if (!foreignWriteDuringApply) {
-      this._sharedStoreCollectCache = {
-        gen: _saveStoreGeneration,
-        raws: new Map(Object.entries(merged)),
-      };
-    }
-    if (afterApply) await afterApply({ merged, local: localNow });
-    let pushed = true;
-    if (!skipPush && (remote != null || Object.keys(local).length > 0)) {
-      if (_saveStoreGeneration !== genAtApply) {
-        merged = mergeSharedStoreKeys(await this._collectSharedStoreKeysChunked(), remote || {});
-      }
-      // Only ship what the merge actually changed — an already-mirrored store keeps the
-      // large envelope PUT off the boot path entirely.
-      let delta = null;
-      for (const [key, value] of Object.entries(merged)) {
-        if ((remote || {})[key] !== value) (delta || (delta = {}))[key] = value;
-      }
-      // Yield before the push — its JSON.stringify is an unsliced O(store-bytes) leg.
-      if (delta != null) {
-        const genBeforePush = _saveStoreGeneration;
-        await this._restoreFrameYield();
-        if (_saveStoreGeneration !== genBeforePush) {
-          merged = mergeSharedStoreKeys(await this._collectSharedStoreKeysChunked(), remote || {});
-          delta = null;
-          for (const [key, value] of Object.entries(merged)) {
-            if ((remote || {})[key] !== value) (delta || (delta = {}))[key] = value;
-          }
-        }
-      }
-      pushed = delta == null ? true : await pushSharedPlayerStore(delta, {
-        timeoutMs: SHARED_STORE_TIMEOUT_MS,
-      });
-    }
-    return { pushed, merged, local: localNow };
-  },
-
-  _runSharedStoreLateRetry() {
-    if (this._sharedStoreLateRetry) return this._sharedStoreLateRetryPromise || null;
-    this._sharedStoreLateRetry = true;
-    if (!sharedPlayerStoreAvailable()) return null;
-    this._sharedStoreLateRetryPromise = (async () => {
-      try {
-        const result = await fetchSharedPlayerStore({ timeoutMs: SHARED_STORE_TIMEOUT_MS });
-        if (result.status !== 'ok') {
-          this._sharedStoreMirrorHealthy = false;
-          this._publishSharedStoreStatus();
-          return false;
-        }
-        const reconciled = await this._reconcileWithRemote(result.keys, {
-          afterApply: async () => {
-            this._sharedStoreMirrorHealthy = true;
-            this._publishSharedStoreStatus();
-            this._emitSharedStoreSynced({ ok: true, mirrorConfigured: true });
-            // The apply above invalidated the index cache under a fresh store
-            // generation; validate that generation so the title's cards are
-            // republished for the saves this retry just brought in (the boot
-            // validation ran against the pre-retry, possibly empty store).
-            if (typeof this._scheduleSlotIndexValidation === 'function') {
-              this._scheduleSlotIndexValidation(saveStoreSignature());
-            }
-          },
-        });
-        if (!reconciled.pushed) {
-          this._sharedStoreMirrorHealthy = false;
-          this._publishSharedStoreStatus();
-          this._emitSharedStoreSynced({ ok: false, mirrorConfigured: true, error: 'mirror_unreachable' });
-          return false;
-        }
-        return true;
-      } catch {
-        this._sharedStoreMirrorHealthy = false;
-        this._publishSharedStoreStatus();
-        return false;
-      }
-    })();
-    return this._sharedStoreLateRetryPromise;
-  },
-
+  // The legacy mirror still carries settings and side records until their
+  // profile migration. It has no authority over a flight or its slot list.
   async _syncSharedPlayerStore() {
     if (this._sharedStoreReady) return;
-    installSaveStoreWriteTracking();
-    const mirrorConfigured = sharedPlayerStoreAvailable();
-    const remotePromise = mirrorConfigured
-      ? fetchSharedPlayerStore({ timeoutMs: SHARED_STORE_BOOT_FETCH_MS })
-      : Promise.resolve({ keys: null, status: 'absent' });
-    // The local collect+string materialization is synchronous main-thread work; overlapping
-    // it with the fetch wait removes it from the pin duration Continue observes.
-    await this._restoreFrameYield();
-    const localPromise = (async () => {
-      const keys = await this._collectSharedStoreKeysChunked();
-      return { keys, gen: _saveStoreGeneration };
-    })();
-    let earlyEmitted = false;
     try {
-      const remoteResult = await remotePromise;
-      const remote = remoteResult && remoteResult.status === 'ok' ? remoteResult.keys : null;
-      const reconciled = await this._reconcileWithRemote(remote, {
-        localPromise,
-        skipPush: !mirrorConfigured || remoteResult.status === 'timeout',
-        afterApply: async () => {
-          this._sharedStoreReady = true;
-          this._sharedStoreMirrorHealthy = !mirrorConfigured
-            || (remoteResult.status !== 'timeout' && remoteResult.status !== 'error');
-          this._publishSharedStoreStatus();
-          const error = remoteResult.status === 'timeout' ? 'mirror_slow'
-            : remoteResult.status === 'error' ? 'mirror_unreachable' : null;
-          this._emitSharedStoreSynced({
-            ok: remoteResult.status !== 'error',
-            mirrorConfigured,
-            error,
-          });
-          earlyEmitted = true;
-          if (remoteResult.status === 'timeout') this._runSharedStoreLateRetry();
-        },
-      });
-      if (!reconciled.pushed) {
-        this._sharedStoreMirrorHealthy = false;
-        this._publishSharedStoreStatus();
-        this._emitSharedStoreSynced({ ok: false, mirrorConfigured, error: 'mirror_unreachable' });
-      } else if (mirrorConfigured && remoteResult.status === 'ok') {
-        this._sharedStoreMirrorHealthy = true;
-        this._publishSharedStoreStatus();
-      }
-    } catch (err) {
-      this._sharedStoreMirrorHealthy = false;
-      if (!earlyEmitted) {
-        this._sharedStoreReady = true;
-        this._publishSharedStoreStatus();
-        this._emitSharedStoreSynced({
-          ok: false,
-          mirrorConfigured,
-          error: (err && err.message) || 'sync_failed',
-        });
-      } else {
-        this._publishSharedStoreStatus();
-        this._emitSharedStoreSynced({ ok: false, mirrorConfigured, error: 'mirror_unreachable' });
-      }
-    } finally {
-      // Ready is normally flipped immediately after the local apply above. This is only the
-      // exception-path guarantee; it must never wait for the mirror PUT.
-      if (this._sharedStoreReady !== true) {
-        this._sharedStoreReady = true;
-        this._sharedStoreMirrorHealthy = !mirrorConfigured;
-        this._publishSharedStoreStatus();
-        if (!earlyEmitted) this._emitSharedStoreSynced({ ok: true, mirrorConfigured });
-      }
-    }
+      const remote = await fetchSharedPlayerStore({ timeoutMs: SHARED_STORE_BOOT_FETCH_MS });
+      if (remote.status === 'ok') {
+        const local = {}, incoming = {};
+        for (const key of [PROFILE_SETTINGS_KEY, ACHIEVEMENTS_STORAGE_KEY,
+          CRUCIBLE_META_STORAGE_KEY, STORAGE_KEYS.crucibleResumeKey]) {
+          local[key] = globalThis.localStorage?.getItem(key);
+          incoming[key] = remote.keys?.[key];
+        }
+        const merged = mergeSharedStoreKeys(local, incoming);
+        applySharedStoreKeys(merged);
+        if (merged[PROFILE_SETTINGS_KEY] !== local[PROFILE_SETTINGS_KEY]) this._loadProfileSettings();
+        if (Object.keys(merged).some(key => merged[key] !== incoming[key])) this._queueSharedStoreMirror(merged);
+      } else this._sharedStoreMirrorHealthy = remote.status === 'absent';
+    } catch { this._sharedStoreMirrorHealthy = false; }
+    this._sharedStoreReady = true;
+    this._publishSharedStoreStatus();
+    this._emitSharedStoreSynced({ ok: this._sharedStoreMirrorHealthy, mirrorConfigured: true });
   },
 
-  _queueSharedStoreMirror(patch = null, expectedPrimary = null) {
+  _queueSharedStoreMirror(patch) {
     if (!sharedPlayerStoreAvailable() || sharedPlayerStoreCapability().status === 'absent') return Promise.resolve(true);
-    if (!patch || typeof patch !== 'object') {
-      // No delta supplied: the whole-corpus collect is megabyte-scale sync work, so it runs
-      // through the chunked generation-bracketed walk off this call and re-queues the
-      // materialized map when it resolves — identical end state, none of it in this task.
-      // Every in-tree writer (save/delete/evict) carries its own delta; this arm only fires
-      // for a writer the patch contract does not cover yet.
-      if (!this._sharedStoreCollectQueued) {
-        this._sharedStoreCollectQueued = true;
-        const generation = this._sharedStoreMirrorGeneration;
-        this._sharedStoreCollectPromise = Promise.resolve()
-          .then(() => this._collectSharedStoreKeysChunked())
-          .then((keys) => {
-            if (generation !== this._sharedStoreMirrorGeneration) return false;
-            this._sharedStoreCollectQueued = false;
-            if (!keys) return false;
-            // A writer delta that landed between the collect's generation check and
-            // this merge is fresher than the collect's row for that key — keep it
-            // dominant; the collect only fills keys the delta doesn't cover.
-            const pending = this._sharedStorePatch;
-            return this._queueSharedStoreMirror(pending
-              ? Object.fromEntries(Object.entries(keys).filter(([k]) => !Object.hasOwn(pending, k)))
-              : keys);
-          })
-          .catch(() => {
-            if (generation === this._sharedStoreMirrorGeneration) this._sharedStoreCollectQueued = false;
-            return false;
-          });
-      }
-      return this._sharedStoreCollectPromise;
-    }
     const metadata = { profileOnly: false };
     const completion = new Promise((resolve) => {
       (this._sharedStoreMirrorWaiters ||= []).push({ resolve, metadata });
@@ -1380,18 +621,12 @@ export const save = {
     (this._sharedStoreMirrorPending ||= new Set()).add(completion);
     completion.then(() => this._sharedStoreMirrorPending.delete(completion));
     this._sharedStorePatch = this._sharedStorePatch || {};
-    if (this._sharedStoreExpectedPrimary) {
-      for (const key of Object.keys(patch)) delete this._sharedStoreExpectedPrimary[key];
-    }
-    if (expectedPrimary) Object.assign(this._sharedStoreExpectedPrimary ||= {}, expectedPrimary);
     Object.assign(this._sharedStorePatch, patch);
     if (this._sharedStoreFlushTimer != null) return completion;
     const flush = () => {
       this._sharedStoreFlushTimer = null;
       const keys = this._sharedStorePatch;
       this._sharedStorePatch = null;
-      const expectedPrimary = this._sharedStoreExpectedPrimary;
-      this._sharedStoreExpectedPrimary = null;
       const waiters = this._sharedStoreMirrorWaiters || [];
       this._sharedStoreMirrorWaiters = [];
       if (!keys) { for (const waiter of waiters) waiter.resolve(false); return; }
@@ -1410,12 +645,7 @@ export const save = {
       // Profile generations must remain ordered while retaining page-outliving
       // keepalive when the payload fits the browser's limit.
       const profileRaw = typeof keys[PROFILE_SETTINGS_KEY] === 'string' ? keys[PROFILE_SETTINGS_KEY] : null;
-      // A third envelope must not make an otherwise valid primary-and-rollback PUT exceed
-      // the store's request limit or keep the primary waiting for an optional history write.
-      const historyPatch = typeof keys[OLDER_AUTOSAVE_KEY] === 'string' ? { [OLDER_AUTOSAVE_KEY]: keys[OLDER_AUTOSAVE_KEY] } : null;
-      if (historyPatch) delete keys[OLDER_AUTOSAVE_KEY];
-      const storeWrite = pushSharedPlayerStore(keys, { keepalive: true, serialize: profileRaw !== null, expectedPrimary });
-      if (historyPatch) pushSharedPlayerStore(historyPatch, { serialize: true }).catch(() => {});
+      const storeWrite = pushSharedPlayerStore(keys, { keepalive: true, serialize: true });
       const work = storeWrite.then((landed) => {
         if (!ownerCurrent()) return landed || sharedPlayerStoreCapability().status === 'absent';
         if (!landed && sharedPlayerStoreCapability().status === 'absent'
@@ -1458,7 +688,6 @@ export const save = {
     const current = () => this.state === state && this._runEpoch === epoch
       && this._restoreSequence === restore && this._sharedStoreMirrorGeneration === generation;
     const pending = [...(this._sharedStoreMirrorPending || [])];
-    if (this._sharedStoreCollectQueued && this._sharedStoreCollectPromise) pending.push(this._sharedStoreCollectPromise);
     const results = await Promise.all(pending);
     if (!current()) return { ok: false, reason: 'superseded', pending: pending.length };
     const localOnly = !sharedPlayerStoreAvailable() || sharedPlayerStoreCapability().status === 'absent';
@@ -1527,10 +756,7 @@ export const save = {
   /**
    * Unload-home push (fh2 …37): a calm-flight snapshot through the ordinary autosave writer
    * every UNLOAD_HOME_PUSH_PLAYTIME_S of playtime since the last successful autosave write of
-   * any kind. The paced capture writes the same autosave slot with the same recovery rotation,
-   * read-back verify and index update as every other autosave, and in the worker lane its
-   * storage ops ride the next reply onto main's localStorage — so the bytes are already durable
-   * when `pagehide` arrives, which is the only write that can complete while a page unloads.
+   * any kind. The writer commits it early because a page unload may interrupt an exit save.
    * The calm gate is checked here before queueing and again in `_flushAutosave`, so a push
    * never starts mid-fight. Returns true when a job was accepted.
    */
@@ -2177,277 +1403,27 @@ export const save = {
       && typeof state.entities.get === 'function' && state.entities.get(state.playerId));
   },
 
-  // Evict only copies backed by another verified generation. Restore every removed byte
-  // if the incoming write still cannot fit, and mirror tombstones only after it succeeds.
-  _evictForQuotaPressure({ includeAutosaveSlot = false, keepRecoverySlot = null, beforeRestore = null } = {}, write) {
-    const removed = [];
-    const verified = (key) => {
-      const raw = localStorage.getItem(key);
-      return !!raw && !!(this._cachedPreparedEnvelope(raw) || this._prepareEnvelopeForWriter(raw))?.ok;
-    };
-    try {
-      const recoveries = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith(RECOVERY_PREFIX)) recoveries.push(key);
-      }
-      for (const key of recoveries) {
-        if (key === RECOVERY_PREFIX + keepRecoverySlot) continue;
-        const slot = key === OLDER_AUTOSAVE_KEY ? AUTOSAVE_SLOT : key.slice(RECOVERY_PREFIX.length);
-        // An autosave may have two recovery generations. A verified primary is the
-        // authority for dropping either; absent that, retain both rather than risk the last.
-        if (!verified(LS_PREFIX + slot)) continue;
-        const raw = localStorage.getItem(key);
-        localStorage.removeItem(key);
-        this._bumpBlobSlotEpoch(key);
-        removed.push([key, raw]);
-      }
-      const autoKey = LS_PREFIX + AUTOSAVE_SLOT;
-      if (includeAutosaveSlot && (verified(AUTOSAVE_RECOVERY_KEY) || verified(OLDER_AUTOSAVE_KEY))) {
-        const raw = localStorage.getItem(autoKey);
-        if (raw != null) { localStorage.removeItem(autoKey); this._bumpBlobSlotEpoch(autoKey); removed.push([autoKey, raw]); }
-      }
-      if (!removed.length) return false;
-      const stamp = localStorage.getItem(SAVE_STORE_GEN_KEY);
-      try { write(); }
-      catch (error) {
-        if (beforeRestore) beforeRestore();
-        this._restoreQuotaEvictions(removed, stamp, !beforeRestore);
-        return false;
-      }
-      return { removed, stamp };
-    } catch (error) {
-      this._restoreQuotaEvictions(removed, null, false);
-      console.error('[save] quota eviction failed', error);
-      return false;
-    }
+  // Synchronous callers ask whether the request was accepted. Only the worker
+  // receipt resolves durability and publishes save:completed.
+  save(slot = 'quick', options = {}) {
+    if (this._campaignSaveSuppressed() || !this._hasPlayerEntity() || this._restoring || this._saveJumpInProgress()) return false;
+    this._lastSaveDurability = this.saveAsync(slot, options);
+    return true;
   },
 
-  _restoreQuotaEvictions(removed, stamp, restoreStamp = true) {
-    try {
-      if (restoreStamp) {
-        if (stamp === null) localStorage.removeItem(SAVE_STORE_GEN_KEY);
-        else localStorage.setItem(SAVE_STORE_GEN_KEY, stamp);
-        this._storeGenRaw = stamp;
-        this._storeGenMap = parseSaveStoreGenMap(stamp);
-      }
-      for (const [key, raw] of removed) { localStorage.setItem(key, raw); this._bumpBlobSlotEpoch(key); }
-      return true;
-    } catch (error) {
-      console.error('[save] quota eviction restore failed', error);
-      return false;
-    }
-  },
-
-  _commitQuotaEvictions(eviction) {
-    if (!eviction) return;
-    const patch = {};
-    for (const [key] of eviction.removed) { this._removeBlobKey(key); patch[key] = null; }
-    this._queueSharedStoreMirror(patch);
-  },
-
-  _readOlderAutosave(raws = null) {
-    try { return raws ? (raws.get(OLDER_AUTOSAVE_KEY) ?? null) : this._rawForBlobKey(OLDER_AUTOSAVE_KEY); }
-    catch { return null; }
-  },
-
-  _olderAutosaveCard(raw, envelope) {
-    if (envelope) return slotCardFromEnvelopeData(AUTOSAVE_SLOT, envelope, null);
-    const peek = this._peekSaveEnvelope(raw);
-    return peek?.ok ? slotMetaFromGzipEnvelope(AUTOSAVE_SLOT, peek.env) : null;
-  },
-
-  async _olderAutosaveCardAsync(raw) {
-    if (!raw) return null;
-    const verdict = await this._prepareEnvelopeMetaAsync(raw);
-    if (verdict?.ok) return slotCardFromEnvelopeData(AUTOSAVE_SLOT, verdict.cardEnv || this._prepareEnvelopeMeta(raw), null);
-    if (isUnavailableAdventure(verdict) || !isGzippedSaveText(raw)) return null;
-    const prepared = await this._prepareEnvelopeStringAsync(raw);
-    return prepared.ok ? slotCardFromEnvelopeData(AUTOSAVE_SLOT, prepared.env, null) : null;
-  },
-
-  _autosaveHistoryCandidate(previousRaw) {
-    try {
-      const raw = localStorage.getItem(AUTOSAVE_RECOVERY_KEY);
-      return raw && raw !== previousRaw ? raw : null;
-    } catch { return null; }
-  },
-
-  async _validatedAutosaveHistory(raw) {
-    const prepared = this._cachedPreparedEnvelope(raw)
-      || await this._prepareEnvelopeStringAsync(raw).catch(() => null);
-    return prepared?.ok ? raw : null;
-  },
-
-  _writeOlderAutosave(raw) {
-    // Compare the candidate at the write boundary after any paced validation. When a write
-    // already rolled back, the first recovery can duplicate the primary: keep the older copy.
-    if (!raw) return null;
-    try {
-      if (localStorage.getItem(AUTOSAVE_RECOVERY_KEY) !== raw || this._readOlderAutosave() === raw) return null;
-      this._setBlobKey(OLDER_AUTOSAVE_KEY, raw);
-      return raw;
-    } catch { return null; } // An optional generation cannot block an autosave under quota.
-  },
-
-  // ── save (write a slot) ─────────────────────────────────────────────────────────────────────
-
-  // Last-chance synchronous compaction. Keep every primary and its exact decoded envelope;
-  // replacing one validated plaintext slot usually frees enough room for the incoming gzip.
-  _compactPrimariesForQuotaPressure(primaryKey, incoming, compacted) {
-    if (!saveGzipAvailable()) return false;
-    const candidates = [];
-    try {
-      for (let i = 0; i < Math.min(localStorage.length, 512); i++) {
-        const key = localStorage.key(i);
-        if (!key || key === primaryKey || key === INDEX_KEY || !key.startsWith(LS_PREFIX)) continue;
-        const raw = localStorage.getItem(key);
-        if (typeof raw === 'string' && raw.length >= 4096 && raw.length <= SAVE_IMPORT_MAX_BYTES
-            && !isGzippedSaveText(raw)) candidates.push({ key, raw });
-      }
-    } catch (_) { return false; }
-    candidates.sort((a, b) => b.raw.length - a.raw.length);
-    let remaining = SAVE_IMPORT_MAX_BYTES;
-    for (const { key, raw } of candidates.slice(0, 16)) {
-      const bytes = saveImportByteLength(raw);
-      if (bytes > remaining) continue;
-      remaining -= bytes;
-      const prepared = this._prepareEnvelopeString(raw);
-      if (!prepared.ok) continue;
-      let replaced = false, verified = false;
-      try {
-        const packed = gzipSaveEnvelopeSync(raw, prepared.env);
-        if (packed.length >= raw.length) continue;
-        // Recheck immediately before replacing: a foreign writer must retain its generation.
-        if (localStorage.getItem(key) !== raw) continue;
-        this._setBlobKey(key, packed);
-        replaced = true;
-        let stored = null;
-        try { stored = localStorage.getItem(key); } catch (_) { /* retry the read below */ }
-        if (stored !== packed) { try { stored = localStorage.getItem(key); } catch (_) {} }
-        if (stored !== packed) {
-          this._setBlobKey(key, raw);
-          continue;
-        }
-        verified = true;
-        compacted.push({ key, raw, packed, env: prepared.env });
-      } catch (_) {
-        if (replaced && !verified) { try { this._setBlobKey(key, raw); } catch (_) {} }
-        continue;
-      }
-      try { this._setBlobKey(primaryKey, incoming); return true; }
-      catch (error) { if (error?.name !== 'QuotaExceededError') return false; }
-    }
-    return false;
-  },
-
-  /** Serialize the current state and persist it to localStorage under `slot`. */
-  save(slot, options = {}) {
-    // The public function must obey the same guard as keyboard, interval and exit routes.
-    if (this._campaignSaveSuppressed()) return false;
-    slot = slot || 'quick';
-    // Worker lane (main side): the sim realm's own save system writes real
-    // bytes; they relay back and persist to localStorage. The mirror facade
-    // cannot produce a trustworthy envelope, so calls forward instead of run.
-    if (laneCommandSink && laneCommandSink()) {
-      laneBusEmit('game:save', { slot, __laneStorageFallback: _collectSharedStoreFallback(this) });
-      return true;
-    }
-    const reason = options.reason || (slot === AUTOSAVE_SLOT ? 'autosave' : 'manual');
-    const autosave = !!options.autosave || slot === AUTOSAVE_SLOT;
-    const started = nowMs();
-    // SFQ-B223: a write inside the restore window would serialize half-restored live state over
-    // the very slot being loaded. requestAutosave already refuses while _restoring; the direct
-    // path must refuse too, before it can supersede a queued autosave or touch a journal.
-    if (this._refuseSaveBoundary({ slot, reason, autosave, started })) return false;
-    // An explicit manual save supersedes a queued autosave. Its already-scheduled callback carries
-    // the old token and becomes a no-op, so the player never pays two back-to-back full writes.
-    if (!autosave && this._autosavePending) this._autosavePending = null;
-    if (!this._hasPlayerEntity()) {
-      const timing = this._saveTiming({ slot, reason, autosave, started, ok: false, failure: 'no_player' });
-      this._recordSaveTiming(timing);
-      this._emitSaveTimingError(timing);
-      return false;
-    }
-    const owner = this._writeOwner(slot);
-    this.bus.emit('save:started', { slot, reason, autosave });
-    if (!this._writeOwnerCurrent(owner)) return false;
-    this._noteWritePending(slot, reason, autosave);
-    // Establish the save boundary before any serializer reads live state. Manual saves are
-    // synchronous; autosaves use the same boundary in their chunked capture below. The journal
-    // remains pending until the write succeeds, so a failed save can retry the same facts.
-    beginFocusLossSaveWrite(this.state);
-    try {
-    const snapshotBoundary = this._captureSaveSnapshotBoundary();
-    let envelope;
-    let serializeMs = 0;
-    const encoding = {};
-    try {
-      // save:started is synchronous. Recheck in case a listener began a jump before capture.
-      if (this._refuseSaveBoundary({ slot, reason, autosave, started }, { pending: true })) return false;
-      const t = nowMs();
-      envelope = this.serialize(slot, encoding);
-      serializeMs = nowMs() - t;
-      const prior = this._readIndex()[slot] || {};
-      stampSlotCard(envelope, options, prior);
-    } catch (err) {
-      this._reportCaptureFailure(err, slot);
-      console.error('[save] serialize failed', err);
-      const timing = this._saveTiming({ slot, reason, autosave, started, serializeMs, ok: false, failure: 'serialize_failed' });
-      this._recordSaveTiming(timing);
-      this._emitSaveTimingError(timing);
-      return false;
-    }
-    const t = nowMs();
-    if (!this._writeOwnerCurrent(owner)) return false;
-    const write = this._writeSlot(slot, envelope, encoding);
-    const writeMs = nowMs() - t;
-    // A later synchronous write already owns this slot. A waiting paced save must not
-    // read that new generation as its predecessor and replace it with an older capture.
-    const pacedSave = this._activePacedSave;
-    if (write.ok && pacedSave?.slot === slot) pacedSave.superseded = true;
-    const timing = this._saveTiming({
-      slot,
-      reason,
-      autosave,
-      started,
-      serializeMs,
-      writeMs,
-      stringifyMs: write.stringifyMs,
-      storageMs: write.storageMs,
-      indexMs: write.indexMs,
-      bytes: write.bytes,
-      ok: !!write.ok,
-      // write_verify_* collapses many prepare sub-reasons — keep the sub-reason (and the bound it
-      // tripped) in the emitted failure so a soak/test report names the limit instead of a shrug.
-      failure: write.reason && write.verifyReason
-        ? `${write.reason}:${write.verifyReason}${Number.isFinite(write.verifyActual) ? `(${write.verifyActual}>${write.verifyLimit})` : ''}`
-        : write.reason || null,
-    });
-    const ok = this._publishSaveResult(slot, envelope, write, timing);
-    if (ok) this._acknowledgeSaveSnapshotBoundary(snapshotBoundary);
-    return ok;
-    } finally {
-      endFocusLossSaveWrite(this.state);
-    }
-  },
-
-  /**
-   * Paced twin of save() for the emit-driven writes (game:save, exit-to-menu): the same
-   * guards, receipts, boundary markers and durable write, but the chain runs across
-   * _scheduleAutosaveWork hops instead of as one multi-hundred-ms task inside the emit.
-   *
-   * A frozen boundary can slice capture coherently; an unfreeze retakes atomically.
-   * The live Quick route captures detached data in one task before pacing encoding and
-   * storage. Other live writes use the synchronous owner.
-   *
-   * Overlapping paced writes supersede: a new job marks the in-flight one, which aborts
-   * at its next hop with a 'superseded' receipt (a cancellation — the slot keeps its
-   * previous generation and the newer snapshot still lands).
-   */
   saveAsync(slot, options = {}) {
     if (this._campaignSaveSuppressed()) return Promise.resolve(false);
-    slot = slot || 'quick';
+    slot ||= 'quick';
+    this._campaignId ??= crypto.randomUUID();
+    try {
+      const target = slotAddress(slot, this._campaignId);
+      if (target.campaignId !== this._campaignId || (AUTO_SLOTS.includes(target.slot) && target.slot !== 'auto'))
+        throw new Error('Wrong campaign');
+      slot = target.slot;
+    } catch {
+      this.bus.emit('save:error', { slot, reason: 'invalid_slot' });
+      return Promise.resolve(false);
+    }
     const reason = options.reason || (slot === AUTOSAVE_SLOT ? 'autosave' : 'manual');
     const autosave = !!options.autosave || slot === AUTOSAVE_SLOT;
     const started = nowMs();
@@ -2460,28 +1436,13 @@ export const save = {
       return Promise.resolve(false);
     }
     const frozen = this._frozenTickBoundary();
-    const liveQuick = !frozen && this.state.mode === 'flight' && slot === 'quick'
-      && reason === 'manual' && !autosave && this.serialize === CANONICAL_SAVE_SERIALIZE;
-    if (!frozen && !liveQuick) {
-      const accepted = this.save(slot, options);
-      return accepted ? this._lastSaveDurability : Promise.resolve(false);
-    }
+    const liveQuick = !frozen;
 
     const state = this.state;
     const job = { ...this._writeOwner(slot), reason, autosave, started, superseded: false, liveQuick };
     if (this._activePacedSave) this._activePacedSave.superseded = true;
     this._activePacedSave = job;
-    // An explicit paced write to the autosave slot (exit-to-menu, or a UI save that names
-    // 'auto') is newer than any autosave still working through its capture/validate hops —
-    // the same "queued autosave is strictly older" rule requestAutosave's pending drop already
-    // applies. Without the cancel both writers race the same key: whichever lands second
-    // would otherwise concede on _writeSlot's drift check, which could leave the older
-    // autosave as the final generation over an exit save. The cancel gives the in-flight
-    // transaction its terminal 'superseded' receipt instead of an abandoned pendingWrite.
-    if (slot === AUTOSAVE_SLOT) {
-      this._cancelActiveAutosave('superseded', { immediate: true });
-      job.slotEpoch = this.slotEpoch(slot); // rollback may have reinstated the last good bytes
-    }
+    if (autosave) this._cancelActiveAutosave('superseded');
     this.bus.emit('save:started', { slot, reason, autosave });
     if (this._activePacedSave !== job || this.state !== state || job.runEpoch !== this._runEpoch
         || job.restoreSequence !== this._restoreSequence) {
@@ -2584,8 +1545,6 @@ export const save = {
       samples.push({ phase: 'serialize', ms: nowMs() - t });
       const serializeMs = nowMs() - t;
 
-      // Envelope head — the card stamp rides the descriptor so the encoded blob is
-      // byte-complete on either lane; the index read is O(index), not O(save).
       t = nowMs();
       const descriptor = {
         fmt: FMT,
@@ -2595,449 +1554,53 @@ export const save = {
         slot,
         summary: buildSlotSummary({ data, state, playtimeS: state.meta.playtimeS }),
       };
-      try {
-        const prior = this._readIndex()[slot] || {};
-        stampSlotCard(descriptor, options, prior);
-      } catch (err) {
-        const rr = abortReason();
-        if (rr) return fail(rr);
-        console.error('[save] serialize failed', err);
-        return fail('serialize_failed');
-      }
       samples.push({ phase: 'envelope', ms: nowMs() - t });
       if (liveQuick) {
         endFocusLossSaveWrite(state);
         holdsFocusLoss = false;
       }
-
-      await hop();
       r = abortReason();
       if (r) return fail(r);
-
-      // Let the worker hash, bound and compress the capture. Only a transport
-      // failure retries locally; a rejected envelope stays rejected.
-      t = nowMs();
-      let envelope = null;
-      let json = null;
-      let workerRoundtripMs = 0;
-      let workerCpuMs = 0;
-      const encoded = await this._encodeEnvelopeViaWorker(descriptor, data);
-      workerRoundtripMs = nowMs() - t;
+      const write = await this._writeSnapshot(descriptor, data, options);
       r = abortReason();
       if (r) return fail(r);
-      if (encoded && encoded.ok) {
-        json = encoded.json;
-        workerCpuMs = encoded.workerCpuMs || 0;
-        envelope = { ...descriptor, checksum: encoded.checksum, data };
-        if (json.length > SAVE_WRITE_MAX_BYTES) {
-          return fail('save_size_limit', { ok: false, reason: 'save_size_limit', limit: SAVE_WRITE_MAX_BYTES, actual: json.length, bytes: 0 });
-        }
-      } else if (encoded && encoded.reason === 'superseded') {
-        return fail(abortReason() || 'superseded');
-      } else if (encoded && encoded.reason
-        && encoded.reason !== 'no_worker' && encoded.reason !== 'save_worker_failed'
-        && encoded.reason !== 'save_worker_timeout' && encoded.reason !== 'post_failed') {
-        return fail(encoded.reason, { ok: false, reason: encoded.reason, bytes: 0 });
-      }
-
-      if (!envelope) {
-        // Reuse the exact bytes we hash when the worker is unavailable.
-        let dataJson;
-        t = nowMs();
-        try {
-          dataJson = safeStringify(data);
-          envelope = { ...descriptor, checksum: fnv1a(dataJson), data };
-        } catch (err) {
-          const rr = abortReason();
-          if (rr) return fail(rr);
-          console.error('[save] serialize failed', err);
-          return fail('serialize_failed');
-        }
-        samples.push({ phase: 'checksum', ms: nowMs() - t });
-
-        await hop();
-        r = abortReason();
-        if (r) return fail(r);
-
-        // Keep the bound walk on its own task.
-        t = nowMs();
-        const bound = preflightSaveImport(envelope);
-        if (!bound.ok) {
-          return fail(bound.reason, { ok: false, reason: bound.reason, limit: bound.limit, actual: bound.actual, bytes: 0 });
-        }
-        try { json = stringifySaveEnvelope(envelope, dataJson); }
-        catch (err) { return fail('stringify_failed', { ok: false, reason: 'stringify_failed', bytes: 0 }); }
-        const bytes = saveImportByteLength(json);
-        if (bytes > SAVE_WRITE_MAX_BYTES) {
-          return fail('save_size_limit', { ok: false, reason: 'save_size_limit', limit: SAVE_WRITE_MAX_BYTES, actual: bytes, bytes: 0 });
-        }
-        samples.push({ phase: 'stringify', ms: nowMs() - t });
-      }
-      const stringifyMs = workerCpuMs || nowMs() - t;
-
-      await hop();
-      r = abortReason();
-      if (r) return fail(r);
-
-      // Previous generation — read + paced prepare, so _writeSlot's rotation consults
-      // caller-supplied verdicts and pays no whole-ledger sync prepare.
-      t = nowMs();
-      let previousRaw = null;
-      let previousPrepared = null;
-      try { previousRaw = localStorage.getItem(LS_PREFIX + slot); }
-      catch (err) { return fail('read_failed', { ok: false, reason: 'read_failed', bytes: json.length }); }
-      if (previousRaw) {
-        previousPrepared = this._cachedPreparedEnvelope(previousRaw)
-          || await this._prepareEnvelopeStringAsync(previousRaw).catch(() => null);
-        // The async prepare only yields for plain envelopes — a gzip-compacted previous
-        // generation (_compactPrimariesForQuotaPressure) still deserves its rollback, so the
-        // paced lane pays the bounded sync decode rather than judge it unverifiable.
-        if (previousPrepared && previousPrepared.reason === 'compressed_envelope') {
-          previousPrepared = this._prepareEnvelopeForWriter(previousRaw);
-        }
-        if (previousPrepared) this._rememberPreparedEnvelope(previousRaw, previousPrepared);
-      }
-      const historyCandidate = slot === AUTOSAVE_SLOT && previousPrepared?.ok
-        ? this._autosaveHistoryCandidate(previousRaw) : null;
-      const historyRaw = historyCandidate ? await this._validatedAutosaveHistory(historyCandidate) : null;
-      r = abortReason();
-      if (r) return fail(r);
-      samples.push({ phase: 'verify-previous', ms: nowMs() - t });
-
-      await hop();
-      r = abortReason();
-      if (r) return fail(r);
-
-      // Storage leg — atomic platform I/O: rotate, setItem ladder, read-back verify, index.
-      t = nowMs();
-      const write = this._writeSlot(slot, envelope, { json, previousRaw, previousPrepared, historyRaw });
-      const writeMs = nowMs() - t;
-      samples.push({ phase: 'write', ms: writeMs });
-
-      const timing = this._saveTiming({
-        slot,
-        reason,
-        autosave,
-        started,
-        serializeMs,
-        writeMs,
-        stringifyMs: write.stringifyMs || stringifyMs,
-        storageMs: write.storageMs,
-        indexMs: write.indexMs,
-        workerRoundtripMs,
-        bytes: write.bytes,
-        ok: !!write.ok,
-        failure: write.reason && write.verifyReason
-          ? `${write.reason}:${write.verifyReason}${Number.isFinite(write.verifyActual) ? `(${write.verifyActual}>${write.verifyLimit})` : ''}`
-          : write.reason || null,
-        blockingSamples: samples,
-        serializerTimings,
-      });
-      const ok = this._publishSaveResult(slot, envelope, write, timing);
-      if (ok) this._acknowledgeSaveSnapshotBoundary(snapshotBoundary);
-      return ok ? this._lastSaveDurability : false;
+      const timing = this._saveTiming({ slot, reason, autosave, started, serializeMs,
+        writeMs: nowMs() - t, workerRoundtripMs: nowMs() - t, bytes: write.bytes,
+        ok: write.ok, failure: write.reason, blockingSamples: samples, serializerTimings });
+      if (!this._publishSaveResult(slot, descriptor, write, timing)) return false;
+      this._acknowledgeSaveSnapshotBoundary(snapshotBoundary);
+      return true;
     } finally {
       if (holdsFocusLoss) endFocusLossSaveWrite(state);
       if (this._activePacedSave === job) this._activePacedSave = null;
     }
   },
 
-  _writeSlot(slot, envelope, options = {}) {
-    if (this._campaignSaveSuppressed() || adventureSaveIssue(envelope)) {
-      return { ok: false, reason: 'temporary_session', bytes: 0, stringifyMs: 0, storageMs: 0, indexMs: 0 };
+  async _campaignRequest(payload) {
+    if (!this._saveClient) {
+      const store = this.helpers?.saveFileStore;
+      if (!store) throw new Error('Campaign storage unavailable');
+      return this._directCampaignIo(store, payload);
     }
-    if (typeof localStorage === 'undefined') {
-      return { ok: false, reason: 'no_storage', bytes: 0, stringifyMs: 0, storageMs: 0, indexMs: 0 };
-    }
-    installSaveStoreWriteTracking();
-    const generationBefore = _saveStoreGeneration;
-    const indexCache = this._slotIndexCache;
-    let json = typeof options.json === 'string' ? options.json : null;
-    let stringifyMs = Number(options.stringifyMs) || 0;
-    let storageMs = 0;
-    let indexMs = 0;
-    if (json == null) {
-      // FB-093 — the manual stringify lane carries no worker bound, so the import limit
-      // object asserts here: an oversized envelope fails with a named reason rather than
-      // landing truncated under the quota. Worker encodes bound on their own side.
-      const bound = preflightSaveImport(envelope);
-      if (!bound.ok) {
-        return { ok: false, reason: bound.reason, limit: bound.limit, actual: bound.actual, bytes: 0, stringifyMs, storageMs, indexMs };
-      }
-      try {
-        const t = nowMs();
-        json = stringifySaveEnvelope(envelope, options.dataJson);
-        stringifyMs = nowMs() - t;
-      }
-      catch (err) { return { ok: false, reason: 'stringify_failed', bytes: 0, stringifyMs, storageMs, indexMs }; }
-      const bytes = saveImportByteLength(json);
-      if (bytes > SAVE_WRITE_MAX_BYTES) {
-        return { ok: false, reason: 'save_size_limit', limit: SAVE_WRITE_MAX_BYTES, actual: bytes, bytes: 0, stringifyMs, storageMs, indexMs };
-      }
-    }
-    const primaryKey = LS_PREFIX + slot;
-    const recoveryKey = RECOVERY_PREFIX + slot;
-    let previousRaw = null;
-    let previousPrepared = null;
-    if (options.previousRaw !== undefined) {
-      // Caller already read (and optionally verified) the previous generation on a paced lane —
-      // but the chain yields between that read and this leg, and the slot can have moved under
-      // it (a synchronous save, a delete, an autosave transaction, or a shared-store apply all
-      // write the same key). Re-read immediately before rotating: if the stored bytes are no
-      // longer the ones the caller proved, this write is the stale generation — rotating its
-      // old previousRaw would drop the interleaved save from both primary and recovery. The
-      // writer that already landed owns the slot; concede rather than clobber. This is the
-      // write-side twin of the load path's stable-pair re-read (754b7e3a2f0) and the same
-      // rule _compactPrimariesForQuotaPressure applies to its own replacements.
-      let currentRaw = null;
-      try { currentRaw = localStorage.getItem(primaryKey); }
-      catch (err) { return { ok: false, reason: 'read_failed', bytes: json.length, stringifyMs, storageMs, indexMs }; }
-      if (currentRaw !== options.previousRaw) {
-        return { ok: false, reason: 'superseded', bytes: json.length, stringifyMs, storageMs, indexMs };
-      }
-      previousRaw = options.previousRaw;
-      previousPrepared = options.previousPrepared || null;
-    } else {
-      try { previousRaw = localStorage.getItem(primaryKey); }
-      catch (err) { return { ok: false, reason: 'read_failed', bytes: json.length, stringifyMs, storageMs, indexMs }; }
-    }
+    return new Promise((resolve, reject) => {
+      if (!this._requestSaveWorker('file', payload, response => resolve(response.result), reject,
+        { timeoutMs: 30000 })) reject(new Error('save_worker_failed'));
+    });
+  },
 
-    if (newerSaveCard(slot, previousRaw)) {
-      return { ok: false, reason: 'newer_version', bytes: json.length, stringifyMs, storageMs, indexMs };
-    }
-
-    // Refuse to destroy the last known-good generation when storage cannot preserve it. A corrupt
-    // primary is never rotated over an existing good recovery copy. The verify consults the
-    // caller-supplied verdict and the proven-envelope cache before paying a whole-ledger sync
-    // prepare — generations this process already verified (its own writes, paced validates,
-    // async prepares) answer O(1) instead. The fallback is the writer variant: it decodes the
-    // gzip lane _compactPrimariesForQuotaPressure can leave on disk, where plain _prepareEnvelopeString
-    // would report the previous generation unverifiable and sacrifice its rotation.
-    if (previousRaw && !previousPrepared) {
-      previousPrepared = this._cachedPreparedEnvelope(previousRaw) || this._prepareEnvelopeForWriter(previousRaw);
-      this._rememberPreparedEnvelope(previousRaw, previousPrepared);
-    }
-    let stampBeforeWrite, recoveryBeforeWrite, historyBeforeWrite, beforeRelay;
+  async _writeSnapshot(descriptor, data, options = {}) {
+    if (this._campaignSaveSuppressed()) return { ok: false, reason: 'temporary_session' };
+    this._campaignId ??= crypto.randomUUID();
     try {
-      stampBeforeWrite = localStorage.getItem(SAVE_STORE_GEN_KEY);
-      recoveryBeforeWrite = localStorage.getItem(recoveryKey);
-      historyBeforeWrite = slot === AUTOSAVE_SLOT ? localStorage.getItem(OLDER_AUTOSAVE_KEY) : null;
-      // The worker store is optimistic until the main realm acknowledges its
-      // transaction. Keep references to the last bytes (no re-encode or clone)
-      // in case the relay cannot return a read-back snapshot at all.
-      if (typeof localStorage.checkSaveCommit === 'function') {
-        beforeRelay = { [primaryKey]: previousRaw, [recoveryKey]: recoveryBeforeWrite,
-          [INDEX_KEY]: localStorage.getItem(INDEX_KEY) };
-        if (slot === AUTOSAVE_SLOT) beforeRelay[OLDER_AUTOSAVE_KEY] = historyBeforeWrite;
-      }
-    } catch (err) { return { ok: false, reason: 'read_failed', bytes: json.length, stringifyMs, storageMs, indexMs }; }
-    let oldestWritten = null;
-    if (slot === AUTOSAVE_SLOT && previousPrepared?.ok) {
-      let historyRaw = options.historyRaw;
-      if (historyRaw === undefined) {
-        const candidate = this._autosaveHistoryCandidate(previousRaw);
-        const prepared = candidate && (this._cachedPreparedEnvelope(candidate) || this._prepareEnvelopeForWriter(candidate));
-        historyRaw = prepared?.ok ? candidate : null;
-      }
-      oldestWritten = this._writeOlderAutosave(historyRaw);
+      const card = slotCardFromEnvelopeData(descriptor.slot, { ...descriptor, data });
+      const { label, thumbnail, thumbnailSource } = options;
+      return await this._campaignRequest({ op: 'write', campaignId: this._campaignId,
+        slot: descriptor.slot, descriptor, data, card, options: { label, thumbnail, thumbnailSource } });
+    } catch (error) {
+      const reason = error.message === 'Newer save schema' ? 'newer_version'
+        : /quota/i.test(error.message) ? 'quota' : error.message === 'superseded' ? 'superseded' : 'write_failed';
+      return { ok: false, reason };
     }
-    let backupCreated = false;
-    // Tracks the recovery key's final disposition for the shared-store mirror patch: a rotated
-    // copy ships its bytes, a sacrificed one ships a tombstone, and an untouched key stays out
-    // of the patch entirely (its stale mirror entry remains consistent by construction).
-    let recoveryGone = false;
-    if (previousPrepared && previousPrepared.ok) {
-      try {
-        if (recoveryBeforeWrite !== previousRaw) this._setBlobKey(recoveryKey, previousRaw);
-        if (localStorage.getItem(recoveryKey) !== previousRaw) throw new Error('recovery verification failed');
-        backupCreated = true;
-        recoveryGone = false;
-      }
-      catch (err) {
-        return { ok: false, reason: 'backup_write_failed', bytes: json.length, stringifyMs, storageMs, indexMs };
-      }
-    }
-
-    let quotaEviction = null;
-    const compacted = [];
-    const restoreBeforeWrite = () => {
-      try {
-        if (recoveryBeforeWrite === null) localStorage.removeItem(recoveryKey);
-        else localStorage.setItem(recoveryKey, recoveryBeforeWrite);
-        this._bumpBlobSlotEpoch(recoveryKey);
-        if (slot === AUTOSAVE_SLOT) {
-          if (historyBeforeWrite === null) localStorage.removeItem(OLDER_AUTOSAVE_KEY);
-          else localStorage.setItem(OLDER_AUTOSAVE_KEY, historyBeforeWrite);
-          this._bumpBlobSlotEpoch(OLDER_AUTOSAVE_KEY);
-        }
-        if (stampBeforeWrite === null) localStorage.removeItem(SAVE_STORE_GEN_KEY);
-        else localStorage.setItem(SAVE_STORE_GEN_KEY, stampBeforeWrite);
-        this._storeGenRaw = stampBeforeWrite;
-        this._storeGenMap = parseSaveStoreGenMap(stampBeforeWrite);
-        for (const item of compacted) { localStorage.setItem(item.key, item.raw); this._bumpBlobSlotEpoch(item.key); }
-      } catch (restoreError) { console.error('[save] quota rollback failed', restoreError); }
-    };
-    try {
-      const t = nowMs();
-      this._setBlobKey(primaryKey, json);
-      storageMs = nowMs() - t;
-    } catch (err) {
-      if (err && err.name === 'QuotaExceededError') {
-        // Escalate through expendable copies before conceding the write — a lost backup beats a
-        // lost save (release soak hit this at 5MB localStorage quota). The same-slot recovery
-        // rotation above can double one slot's footprint; when there is no previous save the
-        // pressure is from other slots' backups, so the ladder runs either way:
-        // First compact valid primaries losslessly, then spend expendable recovery copies.
-        // No primary is deleted to make another slot fit.
-        let fitted = false;
-        // D181: two plain campaign snapshots can exceed the entire browser allowance.
-        // Shrink the incoming generation before evicting anything. Use the normal gzip
-        // wrapper/Continue decoder, and only compress an envelope we have validated.
-        if (saveGzipAvailable() && !isGzippedSaveText(json) && this._prepareEnvelopeString(json).ok) {
-          try {
-            const t = nowMs();
-            const packed = gzipSaveEnvelopeSync(json, envelope);
-            stringifyMs += nowMs() - t;
-            if (packed.length < json.length) json = packed;
-            const writtenAt = nowMs();
-            this._setBlobKey(primaryKey, json);
-            storageMs = nowMs() - writtenAt;
-            fitted = true;
-          } catch (_) { /* the same bounded eviction ladder may still make room */ }
-        }
-        if (!fitted) {
-          const t = nowMs();
-          fitted = this._compactPrimariesForQuotaPressure(primaryKey, json, compacted);
-          storageMs += nowMs() - t;
-        }
-        if (!fitted) {
-          // A damaged primary has no authority to spend its surviving recovery generation.
-          // Keep the recovery generation until the new primary is verified.
-          try {
-            const t = nowMs();
-            this._setBlobKey(primaryKey, json);
-            storageMs = nowMs() - t;
-            fitted = true;
-          } catch (retryErr) {
-            if (!(retryErr && retryErr.name === 'QuotaExceededError')) {
-              if (previousPrepared?.ok) { try { this._setBlobKey(recoveryKey, previousRaw); recoveryGone = false; } catch (_) { /* recovery already spent */ } }
-              console.error('[save] write failed', retryErr);
-              return { ok: false, reason: 'write_failed', bytes: json ? json.length : 0, stringifyMs, storageMs, indexMs };
-            }
-          }
-        }
-        if (!fitted) {
-          const t = nowMs();
-          quotaEviction = this._evictForQuotaPressure({ keepRecoverySlot: previousPrepared?.ok ? null : slot, beforeRestore: restoreBeforeWrite }, () => this._setBlobKey(primaryKey, json));
-          fitted = !!quotaEviction;
-          if (quotaEviction?.removed?.some(([key]) => key === recoveryKey)) {
-            recoveryGone = true;
-            backupCreated = false;
-          }
-          storageMs += nowMs() - t;
-        }
-        if (!fitted) {
-          restoreBeforeWrite();
-          console.error('[save] write failed: storage quota exceeded');
-          return { ok: false, reason: 'quota', bytes: json ? json.length : 0, stringifyMs, storageMs, indexMs };
-        }
-      } else {
-        // Storage disabled or a non-quota failure — suggest export-to-file fallback.
-        console.error('[save] write failed', err);
-        return { ok: false, reason: 'write_failed', bytes: json ? json.length : 0, stringifyMs, storageMs, indexMs };
-      }
-    }
-
-    // localStorage.setItem is normally atomic, but read-back validation catches storage shims,
-    // truncated values, and checksum drift. Roll back to the previous bytes before reporting red.
-    let storedRaw = null;
-    try { storedRaw = localStorage.getItem(primaryKey); } catch (err) {}
-    if (storedRaw !== json) {
-      // One re-read before condemning the write: a transient storage fault (getItem throw or a
-      // stale null) must not masquerade as corruption — a real byte mismatch reads identically.
-      try { storedRaw = localStorage.getItem(primaryKey); } catch (err) {}
-    }
-    // A byte-exact re-read of the string this write just produced needs no re-verify on ANY
-    // lane: every lane reaching here bounded the envelope before encoding it (preflightSaveImport
-    // at autosave/worker encode, and inside _writeSlot above for the manual lane) — the same
-    // proven-bytes escape the gzip lane documented, extended to plain envelopes. The mismatch
-    // path is a cold failure receipt, where the sync prepare stays so the report can name the
-    // corruption it found.
-    const storedPrepared = storedRaw === json
-      ? { ok: true }
-      : this._prepareEnvelopeString(storedRaw);
-    if (storedRaw !== json || !storedPrepared.ok) {
-      try {
-        if (quotaEviction) {
-          if (previousRaw == null) localStorage.removeItem(primaryKey);
-          else localStorage.setItem(primaryKey, previousRaw);
-          this._bumpBlobSlotEpoch(primaryKey);
-        } else if (previousRaw == null) this._removeBlobKey(primaryKey);
-        else this._setBlobKey(primaryKey, previousRaw);
-      } catch (err) { console.error('[save] primary restore failed', err); }
-      if (quotaEviction || compacted.length) restoreBeforeWrite();
-      if (quotaEviction && !this._restoreQuotaEvictions(quotaEviction.removed, null, false)) {
-        return { ok: false, reason: 'quota', bytes: json.length, stringifyMs, storageMs, indexMs };
-      }
-      return {
-        ok: false,
-        reason: storedPrepared.reason === 'parse_failed' ? 'write_verify_parse' : 'write_verify_failed',
-        // The write/verify path is synchronous — a mismatch can only be a read-back anomaly, so
-        // carry the envelope-prepare sub-reason and sizes or the next failure stays unactionable
-        // (release soak cycle 225 surfaced a bare write_verify_failed).
-        verifyReason: storedPrepared.reason || null,
-        verifyLimit: Number.isFinite(storedPrepared.limit) ? storedPrepared.limit : null,
-        verifyActual: Number.isFinite(storedPrepared.actual) ? storedPrepared.actual : null,
-        storedBytes: typeof storedRaw === 'string' ? storedRaw.length : null,
-        bytes: json.length,
-        stringifyMs,
-        storageMs,
-        indexMs,
-      };
-    }
-    const t = nowMs();
-    for (const item of compacted) {
-      this._updateIndex(item.key.slice(LS_PREFIX.length), item.env, item.packed);
-      this._queueSharedStoreMirror({ [item.key]: item.packed });
-    }
-    this._commitQuotaEvictions(quotaEviction);
-    const index = this._updateIndex(slot, envelope, json,
-      backupCreated && previousPrepared && previousPrepared.env
-        ? { raw: previousRaw, env: previousPrepared.env, blobHash: previousPrepared.blobHash } : null);
-    indexMs = nowMs() - t;
-    // The bytes just stored are proven — a later write whose previousRaw is this string answers
-    // its rotate-over-good check O(1) instead of re-preparing a generation we already verified.
-    if (envelope && typeof envelope === 'object') {
-      this._rememberPreparedEnvelope(json, {
-        ok: true,
-        env: envelope,
-        data: envelope.data,
-        version: readSaveVersion(envelope.version).version,
-        blobHash: index?.blobHash,
-      });
-    }
-    // The shared-store mirror ships the delta this write just landed — the primary bytes, the
-    // recovery copy or its tombstone, and the index row — instead of re-collecting and
-    // re-uploading the whole save corpus at every save boundary.
-    const mirrorPatch = { [primaryKey]: json };
-    if (backupCreated && !recoveryGone) mirrorPatch[recoveryKey] = previousRaw;
-    else if (recoveryGone) mirrorPatch[recoveryKey] = null;
-    if (oldestWritten && this._readOlderAutosave() === oldestWritten) mirrorPatch[OLDER_AUTOSAVE_KEY] = oldestWritten;
-    if (index?.json != null) mirrorPatch[INDEX_KEY] = index.json;
-    return {
-      ok: true,
-      bytes: json.length,
-      stringifyMs,
-      storageMs,
-      indexMs,
-      backupCreated,
-      backupSavedAt: backupCreated && previousPrepared.ok ? previousPrepared.env.savedAt || null : null,
-      generationBefore,
-      indexCache,
-      indexCard: index?.card,
-      beforeRelay,
-      mirrorPatch,
-    };
   },
 
   _saveTiming({ slot, reason, autosave, started, serializeMs = 0, writeMs = 0, stringifyMs = 0, storageMs = 0, indexMs = 0, backupMs = 0, readbackMs = 0, verifyMs = 0, workerSetupMs = 0, workerDispatchMs = 0, workerRoundtripMs = 0, captureStartedAtMs = null, captureEndedAtMs = null, bytes = 0, ok = true, failure = null, blockingSlicesMs = null, blockingSamples = null, serializerTimings = null, slowSerializer = null }) {
@@ -3118,140 +1681,22 @@ export const save = {
 
   _publishSaveResult(slot, envelope, write, timing) {
     this._recordSaveTiming(timing);
-    if (write && write.ok) {
-      this._erasedPlayer = null;
-      // The verified primary supersedes a prior IDB pointer. Retiring it earlier
-      // would strand a good generation on quota or read-back failure.
-      const pointerKey = SAVE_POINTER_PREFIX + slot;
-      const deferRetire = write.beforeRelay || typeof localStorage.checkSaveCommit === 'function';
-      const priorPointer = deferRetire && !write.pointerRecord ? localStorage.getItem(pointerKey) : null;
-      const previousSlot = this.state.save.currentSlot;
-      if (!deferRetire && !write.pointerRecord) this._retireSlotPointer(slot);
-      this._patchSlotIndexAfterWrite(slot, envelope, write);
-      this.state.save.currentSlot = slot;
-      if (write.backupCreated) {
-        this.bus.emit('save:backup', {
-          slot,
-          source: 'previous_generation',
-          savedAt: write.backupSavedAt,
-        });
-      }
-      const pendingWrite = this.state.save?.pendingWrite;
-      const savedState = this.state;
-      const savedBus = this.bus;
-      const savedRunEpoch = this._runEpoch;
-      const savedRestoreSequence = this._restoreSequence;
-      const savedMirrorGeneration = this._sharedStoreMirrorGeneration;
-      const profile = this._currentDirtyProfile();
-      const mirrorPatch = profile == null ? write.mirrorPatch
-        : { ...write.mirrorPatch, [PROFILE_SETTINGS_KEY]: profile };
-      const localSerial = this._laneSaveCommitSerial = (this._laneSaveCommitSerial || 0) + 1;
-      const checkLocal = typeof globalThis.localStorage?.checkSaveCommit === 'function'
-        ? (patch) => globalThis.localStorage.checkSaveCommit(patch)
-        : null;
-      const ownerCurrent = () => this.state === savedState && this.bus === savedBus
-        && this._runEpoch === savedRunEpoch && this._restoreSequence === savedRestoreSequence
-        && this._sharedStoreMirrorGeneration === savedMirrorGeneration;
-      const checkLocalSave = async (patch) => {
-        let result;
-        try { result = await checkLocal(patch); }
-        catch { return { ok: false, reason: 'storage-relay-unavailable' }; }
-        const actual = result?.snapshot;
-        if (result?.ok !== false || !actual || !Object.hasOwn(patch, OLDER_AUTOSAVE_KEY)
-          || !Object.hasOwn(actual, OLDER_AUTOSAVE_KEY) || actual[OLDER_AUTOSAVE_KEY] === patch[OLDER_AUTOSAVE_KEY]
-          || Object.entries(patch).some(([key, value]) => key !== OLDER_AUTOSAVE_KEY && actual[key] !== value)) return result;
-        // The relay can run out of space for history even though localStorage's worker shim
-        // accepted it. The primary and first rollback still count as a committed save.
-        const expectedHistory = patch[OLDER_AUTOSAVE_KEY];
-        localStorage.retireFailedSavePatches?.([{ [OLDER_AUTOSAVE_KEY]: expectedHistory }]);
-        if (this._laneSaveCommitSerial === localSerial && ownerCurrent() && this._readOlderAutosave() === expectedHistory
-          && typeof localStorage.restoreSaveSnapshot === 'function') {
-          localStorage.restoreSaveSnapshot({ [OLDER_AUTOSAVE_KEY]: actual[OLDER_AUTOSAVE_KEY] }, null);
-          bumpSaveStoreGeneration(null);
-          this._restampBlobKeysAfterExternalRestore({ [OLDER_AUTOSAVE_KEY]: actual[OLDER_AUTOSAVE_KEY] });
-        }
-        return { ...result, ok: true };
-      };
-      const localCommit = checkLocal && write.mirrorPatch && !write.pointerRecord
-        ? checkLocalSave(write.mirrorPatch) : Promise.resolve({ ok: true });
-      this._lastSaveDurability = Promise.all([
-        Promise.resolve(this._queueSharedStoreMirror(mirrorPatch)), localCommit,
-      ]).then(async ([mirrored, local]) => {
-        let landed = mirrored === true;
-        const localOnly = !sharedPlayerStoreAvailable() || sharedPlayerStoreCapability().status === 'absent';
-        if (localOnly && checkLocal && local?.ok !== true) {
-          const primary = LS_PREFIX + slot;
-          const expected = write.mirrorPatch?.[primary];
-          const attemptedPatches = [write.mirrorPatch];
-          const quotaSeen = local?.quota === true;
-          let lastSnapshot = local?.snapshot || write.beforeRelay;
-          let lastExpected = expected;
-          const canRetry = local?.quotaKeys?.includes(primary) === true && typeof expected === 'string'
-            && local.snapshot && local.snapshot[primary] !== expected
-            && this._laneSaveCommitSerial === localSerial && ownerCurrent()
-            && localStorage.getItem(primary) === expected
-            && typeof localStorage.restoreSaveSnapshot === 'function';
-          if (canRetry) {
-            localStorage.restoreSaveSnapshot(local.snapshot, primary);
-            bumpSaveStoreGeneration(null);
-            this._restampBlobKeysAfterExternalRestore(local.snapshot);
-            const retry = this._writeSlot(slot, envelope, { json: expected });
-            if (retry?.ok && retry.mirrorPatch) {
-              attemptedPatches.push(retry.mirrorPatch);
-              lastExpected = retry.mirrorPatch[primary];
-              local = await checkLocalSave(retry.mirrorPatch);
-              lastSnapshot = local?.snapshot || lastSnapshot;
-            }
-            else local = { ok: false, quota: local?.quota || retry?.reason === 'quota' };
-          }
-          if (local?.ok !== true && quotaSeen) local = { ...local, quota: true };
-          landed = local?.ok === true;
-          if (!landed && this._laneSaveCommitSerial === localSerial && ownerCurrent()
-              && localStorage.getItem(primary) === lastExpected && lastSnapshot
-              && typeof localStorage.restoreSaveSnapshot === 'function') {
-            // A failed primary can still have published its *new* index card.
-            // A preview, Continue and a named Load must resolve the same generation.
-            if (write.beforeRelay && lastSnapshot[primary] === write.beforeRelay[primary]) {
-              lastSnapshot = { ...lastSnapshot, [INDEX_KEY]: write.beforeRelay[INDEX_KEY] };
-            }
-            localStorage.restoreSaveSnapshot(lastSnapshot, null);
-            this.state.save.currentSlot = previousSlot;
-            this._slotIndexCache = null;
-            bumpSaveStoreGeneration(null);
-            this._restampBlobKeysAfterExternalRestore(lastSnapshot);
-            localStorage.retireFailedSavePatches?.(attemptedPatches);
-          }
-        }
-        const current = this.state === savedState && this.bus === savedBus
-          && this._runEpoch === savedRunEpoch && this._restoreSequence === savedRestoreSequence
-          && this._sharedStoreMirrorGeneration === savedMirrorGeneration;
-        // The original caller still receives the actual durability result, but a later run
-        // must not inherit its old completion, error, or saved timestamp.
-        if (!current) return landed === true;
-        if (landed) {
-          // Do not retire the only good IDB pointer on encode, or remove a newer
-          // host pointer published while this relay was in flight.
-          if (priorPointer != null && this._laneSaveCommitSerial === localSerial
-            && localStorage.getItem(pointerKey) === priorPointer) this._retireSlotPointer(slot);
-          if (!pendingWrite || this.state.save?.pendingWrite === pendingWrite) {
-            this.state.meta.lastSavedAt = envelope.savedAt;
-            this._noteWriteOutcome(slot, timing);
-          }
-          // Carry the envelope stamp on the completion so consumers can tell a late
-          // receipt for an older capture from genuinely newer progress.
-          this.bus.emit('save:completed', envelope?.savedAt ? { ...timing, savedAt: envelope.savedAt } : timing);
-          return true;
-        } else {
-          const failure = localOnly && local?.ok !== true ? (local?.quota ? 'quota' : 'local_storage_write_failed') : 'shared_store_write_failed';
-          this._emitSaveTimingError({ ...timing, ok: false, failure,
-            reason: failure, localSaved: local?.ok === true });
-          return false;
-        }
-      });
-      return true;
+    if (!write?.ok) {
+      timing.hadPrevious = !!write?.hadPrevious;
+      this._emitSaveTimingError(timing);
+      return false;
     }
-    this._emitSaveTimingError(timing);
-    return false;
+    this._erasedPlayer = null;
+    this._currentFile = write.slot;
+    this.state.save.currentSlot = slot;
+    this.state.meta.lastSavedAt = envelope.savedAt;
+    this._noteWriteOutcome(slot, timing);
+    if (write.backupSavedAt) this.bus.emit('save:backup', {
+      slot, source: 'previous_generation', savedAt: write.backupSavedAt,
+    });
+    this.bus.emit('save:completed', { ...timing, savedAt: envelope.savedAt,
+      campaignId: this._campaignId, fileSlot: write.slot });
+    return true;
   },
 
   _recordSaveTiming(timing) {
@@ -3335,919 +1780,66 @@ export const save = {
       if (this._newerWriteNotices.has(timing.slot)) return;
       this._newerWriteNotices.add(timing.slot);
     }
-    // SHIFT-53: stamp whether a previous generation survives for this slot, so the
-    // feedback can promise "previous save kept" only when one actually exists.
-    if (timing && typeof timing === 'object' && !timing.ok && !('hadPrevious' in timing)) {
-      try {
-        const slot = timing.slot || 'quick';
-        timing.hadPrevious = !!(this._rawForBlobKey(LS_PREFIX + slot)
-          || this._rawForBlobKey(RECOVERY_PREFIX + slot));
-      } catch (_) { timing.hadPrevious = false; }
-    }
     if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('save:error', timing);
   },
 
-  // Lightweight slot index (§ design/specs/11) so the menu lists slots without parsing big blobs.
-  _updateIndex(slot, envelope, raw = null, recoveryMeta = null) {
-    try {
-      // The fallback scanner is for Continue/list repair, not the write hot path. Re-validating every
-      // primary and recovery envelope here made one autosave pay an O(all save bytes) index tax.
-      // A corrupt/missing index safely rebuilds when listSlots/_latestSlot next requests fallback.
-      // The card itself is the envelope just written. Live credits, sector, and objectives can move
-      // during the chunked encode, and the slot list prefers this card when the timestamps tie.
-      const idx = normalizeSlotIndex(this._readIndex());
-      const sectorNameOf = (sectorId) => {
-        const known = sectorId && this.state && this.state.world && this.state.world.sectors
-          && this.state.world.sectors[sectorId];
-        return known && (known.name || known.id) || '';
-      };
-      const fromFile = envelope && envelope.data
-        ? slotCardFromEnvelopeData(slot, envelope, sectorNameOf)
-        : null;
-      const card = fromFile || liveSlotSummary(slot, envelope, this.state);
-      // Fingerprint the exact bytes just verified by the write path. The fallback scan can then
-      // trust this card after one cheap blob hash — any post-write byte change (corruption,
-      // foreign writer) fails the hash and falls back to the full validate walk, so the
-      // corruption-hiding contract is unchanged for every blob the hash does not cover.
-      const persisted = { ...card };
-      if (typeof raw === 'string') persisted._blobHash = fnv1a(raw);
-      // Same fingerprint for the recovery copy this write just rotated in: its bytes are already
-      // prepared here, so the scan can advertise the backup after one hash instead of a re-parse.
-      if (typeof recoveryMeta?.raw === 'string') {
-        const hash = recoveryMeta.blobHash ?? fnv1a(recoveryMeta.raw);
-        const recoveryCard = slotCardFromEnvelopeData(slot, recoveryMeta.env, sectorNameOf);
-        if (recoveryCard) persisted._recoveryCard = recoveryCard;
-        else if (idx[slot]?._blobHash === hash) {
-          const { _blobHash, _recoveryBlobHash, _recoveryCard, ...previousCard } = idx[slot];
-          persisted._recoveryCard = previousCard;
-        }
-        if (persisted._recoveryCard) persisted._recoveryBlobHash = hash;
-      }
-      idx[slot] = persisted;
-      const json = JSON.stringify(idx);
-      if (slot === AUTOSAVE_SLOT && persisted._recoveryCard) {
-        card.earlierAutosave = earlierAutosaveCard(card, persisted._recoveryCard);
-      }
-      try { localStorage.setItem(INDEX_KEY, json); }
-      catch (err) { return { card, json: null, blobHash: persisted._blobHash }; } // The persisted index is best-effort.
-      return { card, json, blobHash: persisted._blobHash };
-    } catch (err) { /* index is best-effort; never fail a save over it */ }
-    return null;
+  async listSlots() {
+    const cards = await this._campaignRequest({ op: 'list', campaignId: this._campaignId });
+    const current = this._campaignId + ':' + this._currentFile;
+    if (cards[current]) cards[current].current = true;
+    return cards;
   },
 
-  _patchSlotIndexAfterWrite(slot, envelope, { generationBefore, indexCache: cache, indexCard, mirrorPatch }) {
-    if (!indexCard || !isSaveSlotId(slot) || cache?.sig !== 'gen:' + generationBefore) return;
-    const sig = saveStoreSignatureAfterWrite(generationBefore, mirrorPatch);
-    if (sig == null) return;
-    // The recovery and older autosave keys are copies of this same slot. Their writes
-    // are included in the generation check, and the primary supplies the visible card.
-    this._slotIndexCache = {
-      ...cache,
-      sig,
-      merged: { ...cache.merged, [slot]: indexCard },
-      cardDatas: { ...cache.cardDatas, [slot]: cardDataFromEnvelope(envelope) },
-    };
+  async _readCampaign(id, { backup = false, savedAt, op = 'read' } = {}) {
+    const address = slotAddress(id, this._campaignId);
+    const result = await this._campaignRequest({ op, ...address, backup, savedAt });
+    if (op !== 'read' || !result?.ok) return result;
+    return this._prepareValidatedEnvelope(result);
   },
 
-  _readIndex() {
-    if (typeof localStorage === 'undefined') return {};
-    try {
-      const raw = localStorage.getItem(INDEX_KEY);
-      const idx = raw ? JSON.parse(raw) : {};
-      return (idx && typeof idx === 'object') ? idx : {};
-    } catch (err) { return {}; }
-  },
-
-  // The merged index is rebuilt only when the store actually changes: one Continue touches it
-  // through listSlots/_latestSlot/_newerUnplayableSkip several times in a row, and each rebuild
-  // used to deep-validate every stored blob (decrypt+migrate+parse) — several megabyte-scale
-  // envelopes parsed three or four times per menu visit. The signature is the write
-  // generation: an unchanged counter proves the blobs identical for every API-mediated write
-  // (see installSaveStoreWriteTracking above — the only uncovered writer is a devtools-style
-  // property assignment, which can stale a card but never a restore). A moved generation pays
-  // one enumerate+getItem walk that feeds `raws` to the scanners so they never re-read.
-  _slotStoreSignature() {
-    if (typeof localStorage === 'undefined') return { sig: 'none', raws: null };
-    installSaveStoreWriteTracking();
-    const sig = 'gen:' + _saveStoreGeneration;
-    const cache = this._slotIndexCache;
-    if (cache && cache.sig === sig) return { sig, raws: null };
-    // The boot shared-store sync already walked every save+recovery blob under this generation —
-    // reuse that materialization instead of getItem-ing the same envelopes a second time.
-    const collected = this._sharedStoreCollectCache;
-    if (collected && collected.gen === _saveStoreGeneration) {
-      this._sharedStoreCollectCache = null;
-      return { sig, raws: collected.raws };
-    }
-    const raws = new Map();
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key || (!key.startsWith(LS_PREFIX) && !key.startsWith(RECOVERY_PREFIX))) continue;
-        raws.set(key, this._rawForBlobKey(key));
-      }
-    } catch (err) {
-      // A signature built from a partial walk could collide with a previously cached one and
-      // keep stale slot cards served while storage is actually failing. A thrown-read sig must
-      // never match — each call re-attempts the walk until the store is readable again.
-      return { sig: 'sig-error:' + (this._slotSigErrorSeq = (this._slotSigErrorSeq || 0) + 1), raws };
-    }
-    for (const [key] of this._pointerBodies || []) raws.set(key, this._rawForBlobKey(key));
-    return { sig, raws };
-  },
-
-  // Async twin of _slotStoreSignature for the Continue lane: same short-circuits and the same
-  // enumerate+getItem materialization, but the walk yields every 16 keys and is
-  // generation-bracketed — a write interleaved mid-walk redoes the pass (bounded attempts,
-  // then the atomic sync walk so a storming writer can't starve the consult). The sync twin
-  // stays authoritative for every sync caller.
-  async _slotStoreSignatureAsync() {
-    if (typeof localStorage === 'undefined') return { sig: 'none', raws: null };
-    installSaveStoreWriteTracking();
-    const sig = 'gen:' + _saveStoreGeneration;
-    const cache = this._slotIndexCache;
-    if (cache && cache.sig === sig) return { sig, raws: null };
-    const collected = this._sharedStoreCollectCache;
-    if (collected && collected.gen === _saveStoreGeneration) {
-      this._sharedStoreCollectCache = null;
-      return { sig, raws: collected.raws };
-    }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const genBefore = _saveStoreGeneration;
-      const raws = new Map();
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          if (i > 0 && i % 16 === 0) await this._restoreFrameYield();
-          const key = localStorage.key(i);
-          if (!key || (!key.startsWith(LS_PREFIX) && !key.startsWith(RECOVERY_PREFIX))) continue;
-          raws.set(key, this._rawForBlobKey(key));
-        }
-        for (const [key] of this._pointerBodies || []) raws.set(key, this._rawForBlobKey(key));
-        if (_saveStoreGeneration === genBefore) return { sig: 'gen:' + genBefore, raws };
-      } catch (err) {
-        return { sig: 'sig-error:' + (this._slotSigErrorSeq = (this._slotSigErrorSeq || 0) + 1), raws };
-      }
-    }
-    return this._slotStoreSignature();
-  },
-
-  // `burst` shares one signature walk across a single call chain (a Continue click resolves
-  // through _newerUnplayableSkip → _latestSlot → the index scan). Callers own the object and
-  // never let it outlive the chain — nothing stale can be served, because a burst is only
-  // ever fed by reads that happened inside the same synchronous descent.
-  _slotIndexWithFallback(burst = null) {
-    const { sig, raws } = burst && burst.sig != null ? burst
-      : (burst ? Object.assign(burst, this._slotStoreSignature()) : this._slotStoreSignature());
-    const cache = this._slotIndexCache;
-    if (cache && cache.sig === sig) return { ...cache.merged };
-    const indexed = normalizeSlotIndex(this._readIndex());
-    // The signature walk already enumerated every save key and read every blob this tick —
-    // hand the raws forward so the two scans never touch localStorage again.
-    const scanned = this._scanStoredSlots(indexed, raws);
-    const recovered = this._scanRecoverySlots(indexed, scanned, raws);
-    const merged = mergeSlotIndexes(indexed, scanned);
-    for (const slot in recovered) {
-      merged[slot] = withRecovery(slot, scanned[slot] && merged[slot], recovered[slot]);
-    }
-    // Stale index entries must not make Continue advertise a dead slot.
-    for (const slot in merged) {
-      if (!scanned[slot] && !recovered[slot]) delete merged[slot];
-    }
-    // _blobHash/_recovery* are scan-internal bookkeeping — never publish them on slot cards.
-    for (const slot in merged) {
-      const m = merged[slot];
-      if (m && (m._blobHash !== undefined || m._recoveryBlobHash !== undefined || m._recoveryCard !== undefined)) {
-        merged[slot] = Object.assign({}, m);
-        delete merged[slot]._blobHash;
-        delete merged[slot]._recoveryBlobHash;
-        delete merged[slot]._recoveryCard;
-      }
-    }
-    this._slotIndexCache = { sig, merged, authoritative: true };
-    this._maybeSpeculateContinuePrepare(sig, merged, raws);
-    return { ...merged };
-  },
-
-  // Async twin for the Continue lane: identical verdict + merge + publish contract, but a
-  // generation miss no longer pays the whole enumerate→scan→merge as one brick on the
-  // click task. An in-flight _scheduleSlotIndexValidation pass already walking this
-  // generation is ridden to its publish; otherwise the scans run with the same
-  // 16-entry yields the validation walk uses, and untrusted blobs ride
-  // _prepareEnvelopeMetaAsync's worker verdict before a card rebuild. The sync twin stays
-  // authoritative for every sync caller (title list, sync load, deleteSlot).
-  async _slotIndexWithFallbackAsync(burst = null) {
-    const { sig, raws } = burst && burst.sig != null ? burst
-      : (burst ? Object.assign(burst, await this._slotStoreSignatureAsync()) : await this._slotStoreSignatureAsync());
-    const cache = this._slotIndexCache;
-    if (cache && cache.sig === sig) return { ...cache.merged };
-    const inFlight = this._slotIndexValidationInFlight;
-    if (inFlight && inFlight.sig === sig && inFlight.promise) {
-      try { await inFlight.promise; } catch (err) { /* publish stays best-effort */ }
-      const settled = this._slotIndexCache;
-      if (settled && settled.sig === sig) return { ...settled.merged };
-      // No publish means the generation moved mid-ride — re-sign so the walk below
-      // reads current bytes instead of the stale collect.
-      const fresh = await this._slotStoreSignatureAsync();
-      if (fresh.sig !== sig) {
-        // Stamp the fresh collect into the burst before recursing — the re-entry consults
-        // burst.sig, so discarding `fresh` here used to make a mid-ride slot write invisible
-        // to this consult until the next generation bump.
-        if (burst) Object.assign(burst, fresh);
-        return this._slotIndexWithFallbackAsync(burst || null);
-      }
-    }
-    // The signature collect above already paid its getItem walk on this task — break
-    // before the scans so the miss can't fuse the whole store read into one frame.
+  async _prepareValidatedEnvelope(prepared) {
+    const { env, version } = prepared;
+    const data = env.data;
     await this._restoreFrameYield();
-    const indexed = normalizeSlotIndex(this._readIndex());
-    const scanned = await this._scanStoredSlotsAsync(indexed, raws);
-    const recovered = await this._scanRecoverySlotsAsync(indexed, scanned, raws);
-    // A save can patch the cache while this older scan is yielded. Keep its newer
-    // cards (and ensure the caller doesn't reuse the old scan's blob materialization).
-    const liveSig = saveStoreSignature();
-    const current = this._slotIndexCache;
-    if (current?.sig === liveSig) {
-      if (burst && sig !== liveSig) Object.assign(burst, { sig: liveSig, raws: null });
-      return { ...current.merged };
-    }
-    const merged = mergeSlotIndexes(indexed, scanned);
-    for (const slot in recovered) {
-      merged[slot] = withRecovery(slot, scanned[slot] && merged[slot], recovered[slot]);
-    }
-    for (const slot in merged) {
-      if (!scanned[slot] && !recovered[slot]) delete merged[slot];
-    }
-    for (const slot in merged) {
-      const m = merged[slot];
-      if (m && (m._blobHash !== undefined || m._recoveryBlobHash !== undefined || m._recoveryCard !== undefined)) {
-        merged[slot] = Object.assign({}, m);
-        delete merged[slot]._blobHash;
-        delete merged[slot]._recoveryBlobHash;
-        delete merged[slot]._recoveryCard;
-      }
-    }
-    this._slotIndexCache = { sig, merged, authoritative: true };
-    this._maybeSpeculateContinuePrepare(sig, merged, raws);
-    return { ...merged };
+    if (!runMigrations(data, version)) return { ok: false, reason: 'migration_failed' };
+    await this._restoreFrameYield();
+    const normalized = normalizeRestorableData(data);
+    if (!normalized.ok) return { ok: false, reason: normalized.reason };
+    return { ...prepared, data };
   },
 
-  // Menu-visible slot cards without blob validation: index entries whose primary key still
-  // exists, plus recovery-only slots via the rotation-stamped recovery card. O(key names), no
-  // getItem — the authoritative scan still gates Continue/Save&Load, so a stale card only ever
-  // costs the same click-time fallthrough the 'Checking saves' window already accepts. First
-  // call per write generation kicks an async validation pass that demotes unverifiable cards.
-  listSlotsIndexCards() {
-    if (typeof localStorage === 'undefined') return {};
-    installSaveStoreWriteTracking();
-    const sig = 'gen:' + _saveStoreGeneration;
-    const cache = this._slotIndexCache;
-    if (cache && cache.sig === sig) return { ...cache.merged };
-    const indexed = normalizeSlotIndex(this._readIndex());
-    const out = {};
+  async slotCardData(id, backup = false) {
+    const result = await this._readCampaign(id, { op: 'preview', backup });
+    return result.ok ? result.data : null;
+  },
+
+  async deleteSlot(id) {
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key || key === INDEX_KEY) continue;
-        if (key.startsWith(LS_PREFIX)) {
-          const slot = key.slice(LS_PREFIX.length);
-          const card = indexed[slot];
-          if (card) out[slot] = card;
-        } else if (key.startsWith(RECOVERY_PREFIX)) {
-          const slot = key.slice(RECOVERY_PREFIX.length);
-          const card = indexed[slot];
-          if (card && card._recoveryCard && !out[slot]) {
-            out[slot] = Object.assign({}, card._recoveryCard, {
-              slot, recoveryAvailable: true, integrity: 'recovery',
-            });
-          }
-        }
-      }
-    } catch (err) { /* enumeration is best-effort */ }
-    for (const slot in out) {
-      const m = out[slot];
-      out[slot] = Object.assign({}, m);
-      delete out[slot]._blobHash;
-      delete out[slot]._recoveryBlobHash;
-      delete out[slot]._recoveryCard;
-    }
-    this._scheduleSlotIndexValidation(sig);
-    return campaignCards(out);
+      const address = slotAddress(id, this._campaignId);
+      if (address.campaignId === this._campaignId) this.bumpSlotEpoch(address.slot);
+      await this._campaignRequest({ op: 'delete', ...address });
+      this.bus.emit('save:deleted', { slot: address.campaignId + ':' + address.slot });
+      return true;
+    } catch { return false; }
   },
 
-  // Once per write generation: verify every stored blob off the menu's critical path. Hash-
-  // trusted cards skip the worker entirely; untrusted bytes get a verdict-only worker meta.
-  // Survivors keep their index card; failures are demoted from the published cache.
-  _scheduleSlotIndexValidation(sig) {
-    if (this._slotIndexValidationSig === sig) return;
-    this._slotIndexValidationSig = sig;
-    const promise = (async () => {
-      try {
-        if (typeof localStorage === 'undefined') return;
-        // An authoritative same-generation scan already hash-verified every blob — the walk
-        // below would re-materialize and re-hash the whole store only to discard its own
-        // result at the publish check.
-        const settled = this._slotIndexCache;
-        if (settled && settled.sig === sig && settled.authoritative) return;
-        // The materialize+hash walk below must not run on the frame that invoked
-        // listSlotsIndexCards — a mature store is a multi-MB brick inside the title
-        // paint. Yield first; on a generation match the shared-store collect's raws
-        // already hold the same bytes.
-        await this._restoreFrameYield();
-        if (saveStoreSignature() !== sig) return;
-        const indexed = normalizeSlotIndex(this._readIndex());
-        const verdicts = {};
-        const cardEnvs = {};
-        const recoveryEnvs = {};
-        const cardDatas = {};
-        const primaryRaws = new Map();
-        const collected = this._sharedStoreCollectCache;
-        const collectedRaws = collected && collected.gen === _saveStoreGeneration
-          ? collected.raws : null;
-        const jobs = [];
-        const validationKeys = new Set();
-        for (let i = 0; i < localStorage.length; i++) validationKeys.add(localStorage.key(i));
-        for (const [key] of this._pointerBodies || []) validationKeys.add(key);
-        const validationList = [...validationKeys];
-        for (let i = 0; i < validationList.length; i++) {
-          // The getItem + fnv1a walk is one synchronous task per write generation — slice it
-          // like the shared-store collect so a multi-MB store can't hitch a menu paint.
-          if (i > 0 && i % 16 === 0) {
-            await this._restoreFrameYield();
-            if (saveStoreSignature() !== sig) return;
-          }
-          const key = validationList[i];
-          if (!key || key === INDEX_KEY) continue;
-          const isRecovery = key.startsWith(RECOVERY_PREFIX);
-          if (!isRecovery && !key.startsWith(LS_PREFIX)) continue;
-          const slot = key.slice((isRecovery ? RECOVERY_PREFIX : LS_PREFIX).length);
-          if (!isSaveSlotId(slot)) continue;
-          const raw = (collectedRaws && collectedRaws.has(key))
-            ? collectedRaws.get(key)
-            : this._rawForBlobKey(key);
-          if (typeof raw !== 'string' || !raw) continue;
-          const card = indexed[slot];
-          const kind = isRecovery ? 'recovery' : 'primary';
-          const trustHash = isRecovery
-            ? (card && card._recoveryBlobHash)
-            : (card && card._blobHash);
-          // Retain every primary blob keyed by storage key — the speculation lane below
-          // resolves through LS_PREFIX+slot and needs trusted and untrusted alike.
-          if (!isRecovery) primaryRaws.set(key, raw);
-          if (trustedCampaignCard(isRecovery ? card?._recoveryCard : card)
-              && typeof trustHash === 'string' && fnv1a(raw) === trustHash) {
-            verdicts[slot] = Object.assign(verdicts[slot] || {}, { [kind]: true });
-            continue;
-          }
-          jobs.push(Promise.resolve(this._prepareEnvelopeMetaAsync(raw)).then((v) => {
-            verdicts[slot] = Object.assign(verdicts[slot] || {}, { [kind]: !!(v && v.ok) });
-            if (!isRecovery && isUnavailableAdventure(v)) verdicts[slot].reason = v.reason;
-            if (v && v.cardEnv) {
-              if (isRecovery) {
-                recoveryEnvs[slot] = v.cardEnv;
-                return;
-              }
-              cardEnvs[slot] = v.cardEnv;
-              // Retain the small card projection alongside the verdicts — the slot fill's
-              // lazy tail consults it instead of re-posting the same multi-MB blob to the
-              // worker for an identical parse (W139-G2).
-              const cardData = cardDataFromEnvelope(v.cardEnv);
-              if (cardData) cardDatas[slot] = cardData;
-            }
-          }).catch(() => {
-            verdicts[slot] = Object.assign(verdicts[slot] || {}, { [kind]: false });
-          }));
-        }
-        // Overlap four requests at a time to bound the live cloned payloads.
-        for (let i = 0; i < jobs.length; i += 4) {
-          await Promise.all(jobs.slice(i, i + 4));
-          if (i + 4 < jobs.length) await this._restoreFrameYield();
-        }
-        // A newer write generation may have landed while the worker walked — republish under
-        // the current signature only if it is still the one this pass validated.
-        installSaveStoreWriteTracking();
-        if (('gen:' + _saveStoreGeneration) !== sig) return;
-        const curIndexed = normalizeSlotIndex(this._readIndex());
-        const merged = {};
-        for (const slot in verdicts) {
-          const v = verdicts[slot];
-          const card = curIndexed[slot];
-          const newer = newerSaveCard(slot, primaryRaws.get(LS_PREFIX + slot));
-          if (newer) {
-            merged[slot] = newer;
-          } else if (v.primary && card && trustedCampaignCard(card)) {
-            const clean = Object.assign({}, card);
-            delete clean._blobHash;
-            delete clean._recoveryBlobHash;
-            delete clean._recoveryCard;
-            merged[slot] = clean;
-          } else if (v.primary) {
-            // Verified blob with no index card (foreign write): the meta verdict already
-            // proved it restorable and carries the worker's card-env projection — the sync
-            // re-parse below only runs when the verdict could not produce one.
-            const env = cardEnvs[slot] || this._prepareEnvelopeMeta(primaryRaws.get(LS_PREFIX + slot));
-            const meta = env && slotCardFromEnvelopeData(slot, env, null);
-            if (meta) merged[slot] = meta;
-          } else if (v.reason) {
-            merged[slot] = unavailableSlot(slot, card, v.reason);
-          }
-          if (v.recovery && !newer && (!v.primary || slot === AUTOSAVE_SLOT)) {
-            const env = recoveryEnvs[slot];
-            const recoveryCard = slotCardFromEnvelopeData(slot, env, null) || card?._recoveryCard;
-            if (recoveryCard) merged[slot] = withRecovery(slot, merged[slot], recoveryCard);
-            if (!v.primary && env) cardDatas[slot] = cardDataFromEnvelope(env);
-          }
-        }
-        if (!verdicts[AUTOSAVE_SLOT]?.recovery) {
-          const older = await this._olderAutosaveCardAsync(this._readOlderAutosave(collectedRaws));
-          if (('gen:' + _saveStoreGeneration) !== sig) return;
-          if (older) merged[AUTOSAVE_SLOT] = withRecovery(AUTOSAVE_SLOT, merged[AUTOSAVE_SLOT], older);
-        }
-        const cache = this._slotIndexCache;
-        if (cache && cache.sig === sig && cache.authoritative) return;
-        this._slotIndexCache = { sig, merged, authoritative: false, cardDatas };
-        this._maybeSpeculateContinuePrepare(sig, merged, primaryRaws);
-        if (this.bus && typeof this.bus.emit === 'function') {
-          const cards = typeof this.validatedSlotCards === 'function' ? this.validatedSlotCards() : null;
-          this.bus.emit('save:slotsValidated', { slots: cards || {} });
-        }
-      } catch (err) { /* validation is best-effort */ } finally {
-        if (this._slotIndexValidationInFlight && this._slotIndexValidationInFlight.sig === sig) {
-          this._slotIndexValidationInFlight = null;
-        }
-      }
-    })();
-    // Continue's async fallback consult rides this pass's publish instead of paying a
-    // parallel enumerate+meta walk when a click lands mid-validation.
-    this._slotIndexValidationInFlight = { sig, promise };
-  },
-
-  // The newest occupied slot is almost certainly what Continue resolves on the next click —
-  // start its worker prepare during the menu beat so the click doesn't pay the parse+checksum
-  // roundtrip cold. Once per index signature; loadAsync consumes only a slot+bytes match.
-  _maybeSpeculateContinuePrepare(sig, merged, raws) {
+  async eraseAdventureSaves() {
+    this._cancelActiveAutosave('superseded');
+    if (this._activePacedSave) this._activePacedSave.superseded = true;
     try {
-      if (!raws || !this._saveClient) return;
-      const slot = selectLatestOccupiedSlot(merged);
-      if (!slot) return;
-      const raw = raws ? raws.get(LS_PREFIX + slot)
-        : this._rawForBlobKey(LS_PREFIX + slot);
-      if (typeof raw !== 'string' || !raw) return;
-      const prior = this._speculativeContinuePrepare;
-      if (prior && prior.sig === sig) return;
-      // The index-publish arm has no pick burst to collapse — dispatch now so the warm
-      // runway starts with the menu beat instead of 200ms later.
-      this._armSpeculativePrepare(slot, raw, sig, { immediate: true });
-    } catch (err) { /* speculation is best-effort — a miss just prepares on the click */ }
+      await this._campaignRequest({ op: 'erase' });
+      this._erasedPlayer = this.state.player;
+      this._campaignId = null;
+      this.bus.emit('save:deleted', { allAdventure: true });
+      return true;
+    } catch { return false; }
   },
 
-  _armSpeculativePrepare(slot, rawOrRead, sig, { immediate = false } = {}) {
-    // A scrub's previous pick still has its dispatch parked — cancel it so only the
-    // settle row ever pays the postMessage clone + worker parse.
-    const priorArm = this._speculativeContinuePrepare;
-    if (priorArm && priorArm._timer != null) { clearTimeout(priorArm._timer); priorArm._timer = null; }
-    // `rawOrRead` is either the blob string a caller already materialized, or a
-    // thunk reading it on demand — the deferred dispatch/consume paths pay the
-    // multi-MB getItem so the arming task (a pick or a writer) never does.
-    const spec = this._speculativeContinuePrepare = {
-      sig,
-      slot,
-      // Byte-identity is the staleness test — strictly stronger than the blobHash compare
-      // it replaces, and the click path resolves it via native string equality instead of
-      // rehashing a multi-MB blob on the main thread.
-      raw: typeof rawOrRead === 'string' ? rawOrRead : null,
-      promise: null,
-      prepared: null,
-      dispatch: null,
-      _timer: null,
-    };
-    const thunk = typeof rawOrRead === 'function' ? rawOrRead : () => rawOrRead;
-    spec.readRaw = () => {
-      if (spec.raw == null) {
-        try { const v = thunk(); spec.raw = typeof v === 'string' ? v : null; }
-        catch (err) { spec.raw = null; }
-      }
-      return spec.raw;
-    };
-    // The worker dispatch is a synchronous O(blob) structured clone on the arming task —
-    // a filmstrip scrub re-picks rows inside pointermove tasks, so park it ~200ms and only
-    // the row the scrub settles on pays the clone + parse. A consume flushes immediately
-    // (spec.dispatch()); the debounce shifts warm start, never correctness.
-    spec.dispatch = () => {
-      if (spec.promise) return spec.promise;
-      if (spec._timer != null) { clearTimeout(spec._timer); spec._timer = null; }
-      const blob = spec.readRaw();
-      if (typeof blob !== 'string' || !blob) {
-        spec.promise = Promise.resolve(null);
-        return spec.promise;
-      }
-      spec.promise = Promise.resolve(this._prepareEnvelopeStringAsync(blob))
-        // Stash the verdict for the synchronous consume lanes — a click that
-        // lands after the worker finished can reuse the validated envelope
-        // instead of re-paying the whole sync prepare chain on the click task.
-        .then((prepared) => { spec.prepared = prepared; return prepared; })
-        .catch(() => null);
-      // A prepare that resolves while the menu is still up names the hull/place set the saved
-      // sector will rematerialize — the decode runway can start overlapping dwell time instead
-      // of the restore window. Restricted emit: only the visuals prefetch subscribes; physics
-      // still kicks on the real save:envelopePrepared at click, and the click emit's decode
-      // dedupe makes the second pass nearly free.
-      spec.promise.then((prepared) => {
-        try {
-          if (this._speculativeContinuePrepare !== spec) return;
-          if (!prepared || prepared.ok !== true) return;
-          installSaveStoreWriteTracking();
-          if (spec.sig !== 'gen:' + _saveStoreGeneration) return;
-          // The arm was mode-gated at mint — a prepare that resolves after exit must not
-          // still fan the saved-sector visual warm into the next mode's window.
-          const state = this.state;
-          if (!(state && (state.mode === 'menu' || this._frozenTickBoundary()))) return;
-          if (this.bus && this.bus.emit) this.bus.emit('save:envelopeSpecPrepared', { slot, data: prepared.data });
-        } catch (err) { /* speculative warm is best-effort */ }
-      });
-      return spec.promise;
-    };
-    spec._timer = !immediate && (typeof setTimeout === 'function')
-      ? setTimeout(() => {
-        try {
-          if (this._speculativeContinuePrepare !== spec) return;
-          const state = this.state;
-          if (!(state && (state.mode === 'menu' || this._frozenTickBoundary()))) {
-            // The arm outlived its screen — drop it rather than mint a clone + worker
-            // parse nobody will consume inside the next mode's window.
-            this._speculativeContinuePrepare = null;
-            spec._timer = null;
-            return;
-          }
-          spec.dispatch();
-        } catch (err) { /* best-effort */ }
-      }, SPEC_ARM_DEBOUNCE_MS)
-      : null;
-    if (spec._timer == null) spec.dispatch();
-  },
-
-  // The same generation signature the speculation lane arms on: 'gen:' equality implies
-  // byte-identical slot bytes for every tracked writer (installSaveStoreWriteTracking).
-  saveStoreSignature() {
-    return saveStoreSignature();
-  },
-
-  /**
-   * Arms the same speculative prepare as the menu Continue scan, but for a slot a screen
-   * names ahead of the click — pause arms 'quick' (the F9 target), save/load arms the row
-   * under the cursor. Gated to frozen or menu state: in-flight the speculation could race
-   * live ticks (still correct — the generation sig rejects drift — but wasted disk/worker
-   * work), so it stays off there.
-   */
-  speculateLoadPrepare(slot, provided) {
-    try {
-      if (!this._saveClient || typeof slot !== 'string' || !slot) return;
-      const state = this.state;
-      if (!(state && (state.mode === 'menu' || this._frozenTickBoundary()))) return;
-      installSaveStoreWriteTracking();
-      const sig = 'gen:' + _saveStoreGeneration;
-      const prior = this._speculativeContinuePrepare;
-      if (prior && prior.sig === sig && prior.slot === slot) return;
-      // A caller that already materialized this slot's bytes under this generation (the
-      // save/load row pick) hands them over — the arm then skips its own getItem. Without
-      // one, the blob read defers into the parked dispatch: a pick-emit or a writer re-arm
-      // task must not pay a synchronous multi-MB localStorage read.
-      const raw = provided && provided.sig === sig && typeof provided.raw === 'string' && provided.raw
-        ? provided.raw
-        : () => {
-          try {
-            return this._rawForBlobKey(LS_PREFIX + slot);
-          } catch (err) { return null; }
-        };
-      this._armSpeculativePrepare(slot, raw, sig, { immediate: !!(provided && provided.immediate) });
-    } catch (err) { /* speculation is best-effort — a miss just prepares on the click */ }
-  },
-
-  // The armed spec when it covers this slot under the live generation — the data
-  // fill's consult rides the covering arm's worker parse instead of duplicating
-  // the multi-MB JSON.parse on the settle task.
-  coveringSpeculativePrepare(slot) {
-    const spec = this._speculativeContinuePrepare;
-    if (!spec || spec.slot !== slot) return null;
-    installSaveStoreWriteTracking();
-    return spec.sig === 'gen:' + _saveStoreGeneration ? spec : null;
-  },
-
-  // A screen going away takes its pick-armed speculation with it — the parked dispatch
-  // would otherwise mint a multi-MB clone + worker parse (and emit the visual warm)
-  // inside the next mode's window.
-  disarmSpeculativePrepare() {
-    // A coalesced same-slot re-arm parked on the pending lane must die with the arm —
-    // its timer would otherwise re-mint an arm after the screen is gone.
-    const pending = this._pendingSlotRearm;
-    if (pending) {
-      if (pending.timer != null) { clearTimeout(pending.timer); pending.timer = null; }
-      pending.raw = null;
-    }
-    const spec = this._speculativeContinuePrepare;
-    if (!spec) return;
-    if (spec._timer != null) { clearTimeout(spec._timer); spec._timer = null; }
-    this._speculativeContinuePrepare = null;
-  },
-
-  // Metadata-read path for index scans: the full _prepareEnvelope validation chain (parse →
-  // format → version → bounds → checksum → migrate → normalize — the hiding contract, so a
-  // checksum-valid but non-restorable blob is still never advertised) minus the one step whose
-  // output a slot card never reads: clonePlain. The scanned env is a scratch parse owned by the
-  // caller, so migrations mutate it in place; a real load still re-validates everything through
-  // _prepareEnvelopeString before a single byte is restored.
-  _prepareEnvelopeMeta(raw, verdict = null) {
-    if (!raw || typeof raw !== 'string') return null;
-    try {
-      if (saveImportByteLength(raw) > SAVE_IMPORT_MAX_BYTES) return null;
-      const env = JSON.parse(raw);
-      if (!env || env.fmt !== FMT) return null;
-      const versionRead = readSaveVersion(env.version);
-      if (!versionRead.ok) return null;
-      if (!env.data || typeof env.data !== 'object') return null;
-      if (!preflightSaveImport(env).ok) return null;
-      if (env.checksum && fnv1a(safeStringify(env.data)) !== env.checksum) return null;
-      const reason = adventureSaveIssue(env);
-      if (reason) {
-        if (verdict) verdict.reason = reason;
-        return null;
-      }
-      if (!runMigrations(env.data, versionRead.version)) return null;
-      if (!normalizeRestorableData(env.data).ok) return null;
-      return env;
-    } catch (err) {
-      return null;
-    }
-  },
-
-  _scanStoredSlots(indexed = {}, raws = null) {
-    const out = {};
-    const self = this;
-    if (raws == null && typeof localStorage === 'undefined') return out;
-    try {
-      const entries = raws != null ? raws.entries() : (function* () {
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          yield [key, self._rawForBlobKey(key)];
-        }
-      })();
-      for (const [key, raw] of entries) {
-        if (!key || !key.startsWith(LS_PREFIX) || key === INDEX_KEY) continue;
-        const slot = key.slice(LS_PREFIX.length);
-        if (!isSaveSlotId(slot)) continue;
-        // The write path's index card is already envelope-accurate for this slot — trust it and
-        // Index cards written by _updateIndex carry the fingerprint of the bytes they were
-        // verified against. One fnv1a over the blob replaces the parse+preflight+migrate+
-        // stringify walk when the bytes are unchanged; anything else (missing fingerprint,
-        // foreign write, flipped byte) still pays the full validation so an unplayable slot
-        // is never advertised — the Continue resolver depends on that hiding contract.
-        const newer = newerSaveCard(slot, raw);
-        if (newer) { out[slot] = newer; continue; }
-        const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (trustedCampaignCard(indexCard) && typeof indexCard._blobHash === 'string' && typeof raw === 'string') {
-          if (fnv1a(raw) === indexCard._blobHash) {
-            const trusted = Object.assign({}, indexCard);
-            delete trusted._blobHash;
-            out[slot] = trusted;
-            continue;
-          }
-        }
-        const verdict = {};
-        const env = this._prepareEnvelopeMeta(raw, verdict);
-        if (verdict.reason) {
-          out[slot] = unavailableSlot(slot, indexCard, verdict.reason);
-          continue;
-        }
-        if (env) {
-          // Card straight off the envelope: _prepareEnvelopeMeta already ran the checksum before
-          // migrating in place, so slotMetaFromEnvelope's duplicate re-verify would read the
-          // post-migration bytes and always fail.
-          const meta = slotCardFromEnvelopeData(slot, env, null);
-          if (meta) out[slot] = meta;
-          continue;
-        }
-        // A compressed envelope still proves a generation lives here — the index-scan
-        // card keeps the slot discoverable for 'latest' and the title list.
-        const peek = this._peekSaveEnvelope(raw);
-        const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
-        if (meta) out[slot] = meta;
-      }
-    } catch (err) {
-      // localStorage scans are a recovery path; never break title/load screens.
-    }
-    return out;
-  },
-
-  // Async twin of _scanStoredSlots for the Continue lane: identical verdict contract
-  // (hash-trusted index card, else full meta verdict, else the gzip peek keeps the slot
-  // discoverable), but the walk yields every 16 keys and each untrusted blob pays its
-  // parse+checksum on the save worker via _prepareEnvelopeMetaAsync instead of bricking
-  // the click frame. A verified-ok blob still rebuilds its card through the sync meta —
-  // same shape _scheduleSlotIndexValidation's publish leg uses — one bounded prepare per
-  // foreign write, yields in between.
-  async _scanStoredSlotsAsync(indexed = {}, raws = null) {
-    const out = {};
-    if (raws == null && typeof localStorage === 'undefined') return out;
-    try {
-      const entries = raws != null ? [...raws.entries()] : (() => {
-        const list = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          list.push([key, this._rawForBlobKey(key)]);
-        }
-        return list;
-      })();
-      let n = 0;
-      const pendingVerdicts = [];
-      for (const [key, raw] of entries) {
-        if (!key || !key.startsWith(LS_PREFIX) || key === INDEX_KEY) continue;
-        const slot = key.slice(LS_PREFIX.length);
-        if (!isSaveSlotId(slot)) continue;
-        const newer = newerSaveCard(slot, raw);
-        if (newer) { out[slot] = newer; continue; }
-        const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (trustedCampaignCard(indexCard) && typeof indexCard._blobHash === 'string' && typeof raw === 'string'
-            && fnv1a(raw) === indexCard._blobHash) {
-          const trusted = Object.assign({}, indexCard);
-          delete trusted._blobHash;
-          out[slot] = trusted;
-        } else {
-          pendingVerdicts.push({ slot, raw });
-        }
-        if (++n % 16 === 0) await this._restoreFrameYield();
-      }
-      // The walk above used to await each untrusted blob's worker verdict serially — K
-      // untrusted entries paid K sequential roundtrips on the click consult while the
-      // identical verdicts fan out in _scheduleSlotIndexValidation one function away.
-      // Dispatch in bounded slices so the roundtrips overlap; every slot writes only its
-      // own card key, so fan-out preserves results.
-      for (let i = 0; i < pendingVerdicts.length; i += 4) {
-        await Promise.all(pendingVerdicts.slice(i, i + 4).map(({ slot, raw }) =>
-          Promise.resolve(this._prepareEnvelopeMetaAsync(raw)).then((verdict) => {
-            const env = verdict && verdict.ok
-              ? (verdict.cardEnv || this._prepareEnvelopeMeta(raw)) : null;
-            if (isUnavailableAdventure(verdict)) {
-              out[slot] = unavailableSlot(slot, indexed[slot], verdict.reason);
-            } else if (env) {
-              // Card straight off the envelope, same as the sync twin — the checksum already
-              // ran inside the meta, so the post-migration re-verify can never misfire. The
-              // worker's cardEnv projection carries the card fields without a second parse.
-              const meta = slotCardFromEnvelopeData(slot, env, null);
-              if (meta) out[slot] = meta;
-            } else if (!isUnavailableAdventure(verdict)) {
-              const peek = this._peekSaveEnvelope(raw);
-              const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
-              if (meta) out[slot] = meta;
-            }
-          })));
-        if (i + 4 < pendingVerdicts.length) await this._restoreFrameYield();
-      }
-    } catch (err) {
-      // localStorage scans are a recovery path; never break title/load screens.
-    }
-    return out;
-  },
-
-  _scanRecoverySlots(indexed = {}, primarySlots = {}, raws = null) {
-    const out = {};
-    const self = this;
-    if (raws == null && typeof localStorage === 'undefined') return out;
-    try {
-      const entries = raws != null ? raws.entries() : (function* () {
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          yield [key, self._rawForBlobKey(key)];
-        }
-      })();
-      for (const [key, raw] of entries) {
-        if (!key || !key.startsWith(RECOVERY_PREFIX)) continue;
-        const slot = key.slice(RECOVERY_PREFIX.length);
-        if (!isSaveSlotId(slot) || (slot !== AUTOSAVE_SLOT && primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
-        // The rotation stamps the recovery copy's fingerprint on the slot's index card, so a
-        // fresh-generation scan hash-compares instead of re-parsing a multi-MB backup.
-        const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (trustedCampaignCard(indexCard?._recoveryCard) && typeof indexCard._recoveryBlobHash === 'string' && typeof raw === 'string'
-            && fnv1a(raw) === indexCard._recoveryBlobHash && indexCard._recoveryCard) {
-          out[slot] = clonePlain(indexCard._recoveryCard);
-          continue;
-        }
-        const env = this._prepareEnvelopeMeta(raw);
-        if (env) {
-          const meta = slotCardFromEnvelopeData(slot, env, null);
-          if (meta) out[slot] = meta;
-          continue;
-        }
-        if (primarySlots[slot]) continue;
-        const peek = this._peekSaveEnvelope(raw);
-        const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
-        if (meta) out[slot] = meta;
-      }
-      if (!out[AUTOSAVE_SLOT]) {
-        const oldest = this._readOlderAutosave(raws);
-        if (oldest) {
-          const env = this._prepareEnvelopeMeta(oldest);
-          const card = !env && primarySlots[AUTOSAVE_SLOT]
-            ? null : this._olderAutosaveCard(oldest, env);
-          if (card) out[AUTOSAVE_SLOT] = card;
-        }
-      }
-    } catch (err) {
-      // Backup discovery is best-effort; explicit load still attempts the named recovery key.
-    }
-    return out;
-  },
-
-  // Async twin of _scanRecoverySlots — same fingerprint-trust / verdict / peek contract
-  // with the same yields and worker verdicts as _scanStoredSlotsAsync.
-  async _scanRecoverySlotsAsync(indexed = {}, primarySlots = {}, raws = null) {
-    const out = {};
-    if (raws == null && typeof localStorage === 'undefined') return out;
-    try {
-      const entries = raws != null ? [...raws.entries()] : (() => {
-        const list = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          list.push([key, this._rawForBlobKey(key)]);
-        }
-        return list;
-      })();
-      let n = 0;
-      const pendingVerdicts = [];
-      for (const [key, raw] of entries) {
-        if (!key || !key.startsWith(RECOVERY_PREFIX)) continue;
-        const slot = key.slice(RECOVERY_PREFIX.length);
-        if (!isSaveSlotId(slot) || (slot !== AUTOSAVE_SLOT && primarySlots[slot] && !isUnavailableAdventure(primarySlots[slot]))) continue;
-        const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
-        if (trustedCampaignCard(indexCard?._recoveryCard) && typeof indexCard._recoveryBlobHash === 'string' && typeof raw === 'string'
-            && fnv1a(raw) === indexCard._recoveryBlobHash && indexCard._recoveryCard) {
-          out[slot] = clonePlain(indexCard._recoveryCard);
-        } else {
-          pendingVerdicts.push({ slot, raw });
-        }
-        if (++n % 16 === 0) await this._restoreFrameYield();
-      }
-      // Same bounded fan-out as _scanStoredSlotsAsync — untrusted recovery blobs verdict
-      // in overlapping slices instead of serial roundtrips on the consult.
-      for (let i = 0; i < pendingVerdicts.length; i += 4) {
-        await Promise.all(pendingVerdicts.slice(i, i + 4).map(({ slot, raw }) =>
-          Promise.resolve(this._prepareEnvelopeMetaAsync(raw)).then((verdict) => {
-            const env = verdict && verdict.ok
-              ? (verdict.cardEnv || this._prepareEnvelopeMeta(raw)) : null;
-            if (env) {
-              const meta = slotCardFromEnvelopeData(slot, env, null);
-              if (meta) out[slot] = meta;
-            } else if (!primarySlots[slot] && !isUnavailableAdventure(verdict)) {
-              const peek = this._peekSaveEnvelope(raw);
-              const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
-              if (meta) out[slot] = meta;
-            }
-          })));
-        if (i + 4 < pendingVerdicts.length) await this._restoreFrameYield();
-      }
-      if (!out[AUTOSAVE_SLOT]) {
-        const card = await this._olderAutosaveCardAsync(this._readOlderAutosave(raws));
-        if (card) out[AUTOSAVE_SLOT] = card;
-      }
-    } catch (err) {
-      // Backup discovery is best-effort; explicit load still attempts the named recovery key.
-    }
-    return out;
-  },
-
-  /** Public API for title + Save/Load (§ saveLoad.js readSlots). Returns {slot: meta}. */
-  listSlots() { return this._slotIndexWithFallback(); },
-
-  /** Read-only New Run+ summary for the setup screen. Full save data never leaves save ownership. */
-  getNewGamePlusCandidate(slot = 'latest') {
-    const requested = slot && slot !== 'latest' ? String(slot) : null;
-    const candidates = requested
-      ? [{ slot: requested }]
-      : Object.values(this._slotIndexWithFallback())
-        .filter((meta) => completedEndingChoiceFromStory({
-          endgameChoice: meta && meta.endingChoice,
-          endgameResolved: true,
-        }))
-        .sort(compareOccupiedSlotNewestFirst);
-    for (const meta of candidates) {
-      const prepared = this._prepareNewGamePlusSlot(meta && meta.slot);
-      if (!prepared) continue;
-      const candidate = buildNewGamePlusCandidate(prepared.data, {
-        slot: prepared.slot,
-        savedAt: prepared.env && prepared.env.savedAt,
-      });
-      if (candidate) return candidate;
-    }
-    return null;
-  },
-
-  // Async twin of getNewGamePlusCandidate for menu mount paths: the candidate list resolves
-  // synchronously (index metadata only), then each eligible slot's envelope prepares through
-  // the save worker — the multi-MB parse + checksum walks leave the screen's first-paint path.
-  // Same candidate semantics and same failure vocabulary as the sync read.
   async getNewGamePlusCandidateAsync(slot = 'latest') {
     const requested = slot && slot !== 'latest' ? String(slot) : null;
     const candidates = requested
       ? [{ slot: requested }]
-      : Object.values(this._slotIndexWithFallback())
+      : Object.values(await this.listSlots())
         .filter((meta) => completedEndingChoiceFromStory({
           endgameChoice: meta && meta.endingChoice,
           endgameResolved: true,
@@ -4266,37 +1858,13 @@ export const save = {
   },
 
   async _prepareNewGamePlusSlotAsync(slot) {
-    if (!slot || isUnsafePlainKey(slot) || typeof localStorage === 'undefined') return null;
-    let primaryRaw = null;
-    let recoveryRaw = null;
     try {
-      primaryRaw = this._rawForBlobKey(LS_PREFIX + slot);
-      recoveryRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot);
-    } catch (err) {
-      return null;
-    }
-    const primary = await this._prepareEnvelopeStringAsync(primaryRaw);
-    if (primary.ok) return { ...primary, slot };
-    let recovery = await this._prepareEnvelopeStringAsync(recoveryRaw);
-    if (!recovery.ok && slot === AUTOSAVE_SLOT) {
-      recovery = await this._prepareEnvelopeStringAsync(this._readOlderAutosave());
-    }
-    return recovery.ok ? { ...recovery, slot } : null;
+      const card = (await this.listSlots())[slot];
+      const prepared = await this._readCampaign(slot, { backup: card?.integrity === 'recovery' });
+      return prepared.ok ? { ...prepared, slot } : null;
+    } catch { return null; }
   },
 
-  /** Revalidate the selected source at launch and return only the bounded carry-over projection. */
-  prepareNewGamePlus(selection = {}) {
-    const slot = selection && selection.slot ? String(selection.slot) : null;
-    if (!slot) return null;
-    const prepared = this._prepareNewGamePlusSlot(slot);
-    if (!prepared) return null;
-    return buildNewGamePlusOverlay(prepared.data, selection, {
-      slot: prepared.slot,
-      savedAt: prepared.env && prepared.env.savedAt,
-    });
-  },
-
-  /** Yielded twin of prepareNewGamePlus — same projection, prepared on the sliced async lane. */
   async prepareNewGamePlusAsync(selection = {}) {
     const slot = selection && selection.slot ? String(selection.slot) : null;
     if (!slot) return null;
@@ -4306,205 +1874,6 @@ export const save = {
       slot: prepared.slot,
       savedAt: prepared.env && prepared.env.savedAt,
     });
-  },
-
-  _prepareNewGamePlusSlot(slot) {
-    if (!slot || isUnsafePlainKey(slot) || typeof localStorage === 'undefined') return null;
-    let primaryRaw = null;
-    let recoveryRaw = null;
-    try {
-      primaryRaw = this._rawForBlobKey(LS_PREFIX + slot);
-      recoveryRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot);
-    } catch (err) {
-      return null;
-    }
-    const primary = this._prepareEnvelopeString(primaryRaw);
-    if (primary.ok) return { ...primary, slot };
-    let recovery = this._prepareEnvelopeString(recoveryRaw);
-    if (!recovery.ok && slot === AUTOSAVE_SLOT) recovery = this._prepareEnvelopeString(this._readOlderAutosave());
-    return recovery.ok ? { ...recovery, slot } : null;
-  },
-
-  /** Resolve a 'latest' request to the newest slot in the index (used by Continue / mainMenu). */
-  _latestSlot(burst = null) {
-    const idx = this._slotIndexWithFallback(burst);
-    return selectLatestOccupiedSlot(idx);
-  },
-
-  // Async twin for the Continue lane — identical verdict, but the index fallback rides
-  // the sliced async walk instead of paying the atomic scan on the click task.
-  async _latestSlotAsync(burst = null) {
-    const idx = await this._slotIndexWithFallbackAsync(burst);
-    return selectLatestOccupiedSlot(idx);
-  },
-
-  // INF-091: when Continue resolves past a NEWER raw-indexed slot, say so explicitly instead of
-  // silently downgrading. Returns { slot, reason, recoveryReason } when the newest raw-indexed
-  // slot has no playable generation in either copy, else null. Both generations are re-validated
-  // here (never trusted from meta), transient storage failures yield null rather than a verdict,
-  // and no bytes are touched — the dead copies stay on disk for forensics/manual export.
-  _newerUnplayableSkip(burst = null) {
-    let raw = null;
-    try {
-      if (typeof localStorage === 'undefined') return null;
-      raw = normalizeSlotIndex(this._readIndex());
-    } catch (err) { return null; }
-    const best = selectLatestOccupiedSlot(raw);
-    if (!best) return null;
-    if (this._latestSlot(burst) === best) return null; // newest is playable — no skip
-    let primaryRaw = null, backupRaw = null;
-    try {
-      primaryRaw = this._rawForBlobKey(LS_PREFIX + best);
-      backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + best);
-    } catch (err) { return null; }
-    const primary = this._prepareEnvelopeString(primaryRaw);
-    if (primary.ok) return null;
-    // A compressed generation cannot be judged on this sync lane — never skip past it.
-    if (primary.reason === 'compressed_envelope') return null;
-    const backup = this._prepareEnvelopeString(backupRaw);
-    if (backup.ok) return null;
-    if (backup.reason === 'compressed_envelope') return null;
-    if (best === AUTOSAVE_SLOT) {
-      const oldest = this._prepareEnvelopeString(this._readOlderAutosave());
-      if (oldest.ok || oldest.reason === 'compressed_envelope') return null;
-    }
-    return { slot: best, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' };
-  },
-
-  // Worker-backed twin for loadAsync: the verdict reads identically, but the two generation
-  // prepares ride the save worker instead of parsing+checksumming mature blobs on the click
-  // frame — the lane that exists to avoid exactly that.
-  async _newerUnplayableSkipAsync(burst = null) {
-    let raw = null;
-    try {
-      if (typeof localStorage === 'undefined') return null;
-      raw = normalizeSlotIndex(this._readIndex());
-    } catch (err) { return null; }
-    const best = selectLatestOccupiedSlot(raw);
-    if (!best) return null;
-    if (await this._latestSlotAsync(burst) === best) return null; // newest is playable — no skip
-    let primaryRaw = null, backupRaw = null;
-    try {
-      // The signature walk the consult above just rode already materialized both blobs
-      // under this generation — a still-matching gen proves the Map's copies identical
-      // to what getItem would return, so the multi-MB re-read stays off the click chain.
-      installSaveStoreWriteTracking();
-      const burstRaws = burst && burst.sig === 'gen:' + _saveStoreGeneration
-        && burst.raws && typeof burst.raws.get === 'function' ? burst.raws : null;
-      if (burstRaws) {
-        primaryRaw = burstRaws.has(LS_PREFIX + best) ? burstRaws.get(LS_PREFIX + best) : null;
-        backupRaw = burstRaws.has(RECOVERY_PREFIX + best) ? burstRaws.get(RECOVERY_PREFIX + best) : null;
-      } else {
-        primaryRaw = this._rawForBlobKey(LS_PREFIX + best);
-        backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + best);
-      }
-    } catch (err) { return null; }
-    const [primary, backup] = await Promise.all([
-      this._prepareEnvelopeMetaAsync(primaryRaw),
-      this._prepareEnvelopeMetaAsync(backupRaw),
-    ]);
-    if (primary.ok || backup.ok) return null;
-    if (best === AUTOSAVE_SLOT && await this._olderAutosaveCardAsync(this._readOlderAutosave())) return null;
-    return { slot: best, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' };
-  },
-
-  _retireSlotPointer(slot) {
-    if (typeof localStorage === 'undefined') return;
-    const key = SAVE_POINTER_PREFIX + slot;
-    const record = localStorage.getItem(key);
-    if (record == null) return;
-    localStorage.removeItem(key);
-    this._pointerBodies?.delete(LS_PREFIX + slot);
-    this._pointerBodies?.delete(RECOVERY_PREFIX + slot);
-    if (slot === AUTOSAVE_SLOT) this._pointerBodies?.delete(OLDER_AUTOSAVE_KEY);
-    const pointer = parsePointer(record);
-    if (pointer?.slot === slot) this._trackBlobMirror(this._blobStoreRequest('deleteGenerations', pointer));
-  },
-
-  deleteSlot(slot) {
-    if (!isSaveSlotId(slot)) return false;
-    return this._deleteAdventureSlots(new Set([slot]));
-  },
-
-  eraseAdventureSaves() {
-    // Include recovery-only, pointer-only and unindexed older worlds. Never
-    // sweep sf.save.* indiscriminately: it also stores records and achievements.
-    try {
-      if (this.isSharedStoreSyncPending()) return false;
-      const slots = new Set(Object.keys(normalizeSlotIndex(this._readIndex())));
-      const collect = key => {
-        const family = classifySaveBlobKey(key);
-        if (family === 'older') slots.add(AUTOSAVE_SLOT);
-        else if (family) slots.add(key.slice((family === 'primary' ? LS_PREFIX : RECOVERY_PREFIX).length));
-        else if (key?.startsWith(SAVE_POINTER_PREFIX)) {
-          const slot = key.slice(SAVE_POINTER_PREFIX.length);
-          if (isSaveSlotId(slot)) slots.add(slot);
-        }
-      };
-      for (let i = 0; i < localStorage.length; i++) collect(localStorage.key(i));
-      for (const key of this._blobRawCache?.keys() || []) collect(key);
-      if (this._activePacedSave) this._activePacedSave.superseded = true;
-      slots.add(AUTOSAVE_SLOT);
-      return this._deleteAdventureSlots(slots, true);
-    } catch { return false; }
-  },
-
-  _deleteAdventureSlots(slots, allAdventure = false) {
-    try {
-      if (typeof localStorage === 'undefined') return false;
-      if (slots.has(AUTOSAVE_SLOT)) this._cancelActiveAutosave('superseded', { immediate: true });
-      // Pause can delete another flight's Auto. Only suppress the exit save
-      // when it would bring back the flight the player just erased.
-      if (allAdventure || slots.has(this.state?.save?.currentSlot)) {
-        this._erasedPlayer = this.state?.player;
-      }
-      if (slots.has(this._activePacedSave?.slot)) this._activePacedSave.superseded = true;
-      installSaveStoreWriteTracking();
-      const generationBefore = _saveStoreGeneration;
-      const idx = normalizeSlotIndex(this._readIndex());
-      const patch = {};
-      const blobKeys = [];
-      for (const slot of slots) {
-        this._retireSlotPointer(slot);
-        const keys = [LS_PREFIX + slot, RECOVERY_PREFIX + slot];
-        if (slot === AUTOSAVE_SLOT) keys.push(OLDER_AUTOSAVE_KEY);
-        for (const key of keys) {
-          this._removeBlobKey(key, blobKeys);
-          patch[key] = null;
-        }
-        delete idx[slot];
-        if (this.state?.save?.currentSlot === slot) this.state.save.currentSlot = null;
-      }
-      // The sim worker relays localStorage removals, but the page has no
-      // matching blob delete. Retire all legacy bodies in one transaction.
-      if (this._saveClient) {
-        this._trackBlobMirror(this._blobStoreRequest('store_delete', { keys: blobKeys, allAdventure }));
-      }
-      // A delete is a self-describing mutation — it needs no blob verification. The
-      // removeItems already bumped the generation, so consulting _slotIndexWithFallback
-      // here would pay the whole sync signature walk + scans + a fresh spec arm on the
-      // click task just to land one key removal. Write the index row directly and splice
-      // the merged cache under the new generation instead — same shape the screen's own
-      // bare-storage fallback produces.
-      patch[INDEX_KEY] = JSON.stringify(idx);
-      localStorage.setItem(INDEX_KEY, patch[INDEX_KEY]);
-      const cache = this._slotIndexCache;
-      const sig = saveStoreSignatureAfterWrite(generationBefore, patch);
-      if (sig && cache?.sig === 'gen:' + generationBefore) {
-        const merged = { ...cache.merged };
-        const cardDatas = { ...cache.cardDatas };
-        for (const slot of slots) {
-          delete merged[slot];
-          delete cardDatas[slot];
-        }
-        this._slotIndexCache = { ...cache, sig, merged, cardDatas };
-      }
-      this._queueSharedStoreMirror(patch);
-      // The main-thread unload-home holder must learn a deleted autosave is gone, or its
-      // unload flush would resurrect the deleted save from held bytes.
-      for (const slot of slots) this.bus?.emit?.('save:deleted', { slot });
-      return true;
-    } catch (err) { return false; }
   },
 
   // ── autosave ───────────────────────────────────────────────────────────────────────────────
@@ -4546,84 +1915,6 @@ export const save = {
     return (!!this._erasedPlayer && this._erasedPlayer === this.state?.player) || this._campaignSaveSuppressed();
   },
 
-  /**
-   * PRO-06 — cover the other way a session ends: the tab is closed or the window quit.
-   *
-   * There is no session-end gameplay event (EVENT_TAXONOMY records that gap), so this leans on the
-   * browser lifecycle, the same way telemetry's privacy-safe flush already does. `pagehide` is the
-   * reliable one (it fires on bfcache navigation and tab close); `beforeunload` is kept as the
-   * desktop/Electron path. `visibilitychange` is deliberately NOT used: a backgrounded tab is not a
-   * finished session, and the interval autosave already owns that cadence.
-   *
-   * The two unload events share a snapshot latch. A resumed simulation or pageshow re-arms it;
-   * mode alone cannot deduplicate them because browser unload never enters the game menu.
-   */
-  _installUnloadExitSave() {
-    this._removeUnloadExitSave();
-    const hasWindow = typeof window !== 'undefined';
-    if (!hasWindow || typeof window.addEventListener !== 'function') return false;
-    let flushed = null;
-    const rearm = () => { flushed = null; };
-    const flush = () => {
-      if (this._suppressUnloadExitSave === true) return;
-      const state = this.state;
-      const stamp = `${this._runEpoch || 0}:${state?.tick}:${state?.simTime}:${state?.mode}`;
-      if (flushed === stamp) return;
-      flushed = stamp;
-      try { this.requestExitAutosave(); } catch (err) {
-        // An unload handler that throws can cancel the unload or surface as an unhandled error in
-        // the console the player will never read. A failed final save must not block the exit.
-        console.error('[save] unload exit save failed', err);
-      }
-    };
-    try {
-      window.addEventListener('pagehide', flush);
-      window.addEventListener('beforeunload', flush);
-      window.addEventListener('pageshow', rearm);
-    } catch (err) {
-      console.error('[save] could not install unload exit save', err);
-      return false;
-    }
-    this._unloadExitFlush = flush;
-    this._unloadExitRearm = rearm;
-    this._unloadExitWindow = window;
-    return true;
-  },
-
-  _removeUnloadExitSave() {
-    const host = this._unloadExitWindow;
-    if (host && typeof host.removeEventListener === 'function') {
-      host.removeEventListener('pagehide', this._unloadExitFlush);
-      host.removeEventListener('beforeunload', this._unloadExitFlush);
-      host.removeEventListener('pageshow', this._unloadExitRearm);
-    }
-    this._unloadExitWindow = null;
-    this._unloadExitFlush = null;
-    this._unloadExitRearm = null;
-  },
-
-  /**
-   * PRO-06 — the last save before the game stops being the thing on screen.
-   *
-   * Deliberately NOT requestAutosave(). That path is debounced, waits for a calm second (no hostile within 1,000 WU),
-   * and — decisively — bails when `state.mode !== 'flight'`, which is exactly the state the player
-   * is in when they pick "back to main menu" from the pause screen (mode 'paused'). Routing the
-   * exit through it would have reproduced the bug it is meant to fix.
-   *
-   * So this writes via the same verified path the manual-save button uses: serialize →
-   * stringify → write → read-back verify, with the previous generation kept as the
-   * recovery copy. The in-app exit emit passes `paced: true` — the frozen pause boundary
-   * lets saveAsync slice the chain across scheduled hops so the menu transition paints
-   * between legs; the unload flush (`pagehide`/`beforeunload`) deliberately stays
-   * synchronous because a paced chain may never run its hops before the process dies.
-   * The player's last minute is durable before the menu paints either way.
-   *
-   * Gates, each of which is a real state this can be called from:
-   *  - an arena run is ephemeral by contract (PQ-133 ruling 2) and must never reach a campaign slot;
-   *  - a destructive restore in flight owns the route and is writing its own state;
-   *  - dead or mid-jump the live world is not a truthful snapshot of a moment worth keeping —
-   *    requestAutosave already refuses both, and this must not be the loophole that doesn't.
-   */
   requestExitAutosave(options = {}) {
     if (this._campaignAutosaveSuppressed()) return false;
     if (this._restoring) return false;
@@ -4788,12 +2079,6 @@ export const save = {
       return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false }, timing);
     }
 
-    // Test/tool callers may replace serialize() with a fully-authored envelope. Preserve that public
-    // seam and the synchronous safe fallback; normal play uses keyed incremental capture below.
-    if (this.serialize !== CANONICAL_SAVE_SERIALIZE) {
-      const snapshotBoundary = this._captureSaveSnapshotBoundary();
-      return this._captureLegacyAutosave(job, snapshotBoundary);
-    }
 
     let plan;
     try { plan = this._saveCapturePlan(); }
@@ -5027,142 +2312,28 @@ export const save = {
     return 'complete';
   },
 
-  _startAutosaveEncoding(job, capture) {
-    const setupStarted = workNowMs();
-    const worker = this._openSaveRequest();
-    const setupMs = workNowMs() - setupStarted;
-    capture.workerSetupMs += setupMs;
-    this._pushAutosaveSlice(capture, 'encode_worker_setup', setupMs);
-    // Timing is evidence, not a transaction precondition. A wall observation can include OS
-    // preemption, and aborting after the block already happened only destroys save reliability.
-    // The receipt carries the unchanged 8/12 ms targets and an explicit observed budget result.
-    if (!worker) {
-      this._scheduleAutosaveWork(() => this._encodeAutosaveFallback(job, capture));
-      return true;
-    }
-    capture.workerAttempts++;
-    const encoder = {
-      worker,
-      id: this._saveWorkerRequestId,
-      entries: this._autosaveEncoderEntries(capture.data),
-      index: 0,
-      settled: false,
-      timeout: null,
-      runEpoch: job.runEpoch,
-      roundtripStartedAtMs: nowMs(),
-    };
-    const fail = (failure = 'save_worker_failed', fallback = true) => {
-      if (encoder.settled) return;
-      encoder.settled = true;
-      capture.workerRoundtripMs += Math.max(0, nowMs() - encoder.roundtripStartedAtMs);
-      clearTimeout(encoder.timeout);
-      this._releaseSaveRequest(worker);
-      if (this._autosaveJobCurrent(job)) {
-        if (fallback && capture.workerAttempts < 2) {
-          this._scheduleAutosaveWork(() => this._startAutosaveEncoding(job, capture));
-        } else if (fallback) {
-          this._scheduleAutosaveWork(() => this._encodeAutosaveFallback(job, capture));
-        }
-        else this._failAutosave(job, failure, capture);
-      }
-    };
-    worker.onmessage = (event) => {
-      const message = event && event.data;
-      // A bounded encode that refused its envelope carries a named reason — fall back to the
-      // sync lane with the same data so the reason (not a phantom worker error) is the receipt,
-      // unless the sync lane would write it anyway, in which case the bound IS the answer.
-      if (message && message.id === encoder.id && message.type === 'encoded' && message.ok === false) {
-        return fail(message.reason || 'save_size_limit', false);
-      }
-      if (!message || message.id !== encoder.id || message.type !== 'encoded'
-        || typeof message.json !== 'string') return fail('save_worker_failed');
-      encoder.settled = true;
-      capture.workerRoundtripMs += Math.max(0, nowMs() - encoder.roundtripStartedAtMs);
-      clearTimeout(encoder.timeout);
-      this._releaseSaveRequest(worker);
-      if (!this._autosaveJobCurrent(job)) return;
-      const envelope = { ...capture.descriptor, checksum: message.checksum, data: capture.data };
-      this._beginAutosaveTransaction(job, {
-        envelope,
-        json: message.json,
-        serializeMs: capture.serializeMs,
-        stringifyMs: Number(message.workerCpuMs) || 0,
-        blockingSlices: capture.blockingSlices,
-        blockingSamples: capture.blockingSamples,
-        serializerTimings: capture.serializerTimings,
-        slowSerializer: capture.slowSerializer || null,
-        workerSetupMs: capture.workerSetupMs,
-        workerDispatchMs: capture.workerDispatchMs,
-        workerRoundtripMs: capture.workerRoundtripMs,
-        captureStartedAtMs: capture.captureStartedAtMs,
-        captureEndedAtMs: capture.captureEndedAtMs,
-        snapshotBoundary: capture.snapshotBoundary,
-      });
-    };
-    worker.onerror = () => fail('save_worker_failed');
-    worker.supersede = () => fail('superseded', false);
-    encoder.timeout = setTimeout(() => fail('save_worker_timeout'), SAVE_WORKER_TIMEOUT_MS);
-    const started = workNowMs();
-    // The header summary rides the descriptor (the autosave descriptor predates the
-    // captured data); stamp it now that the capture is complete, before the worker
-    // encodes the blob from this descriptor.
-    capture.descriptor.summary = buildSlotSummary({
-      data: capture.data, state: this.state, playtimeS: capture.descriptor.playtimeS,
-    });
-    try { worker.postMessage({ id: encoder.id, type: 'encode_begin', payload: { descriptor: capture.descriptor } }); }
-    catch (error) { fail(); return true; }
-    const beginDispatchMs = workNowMs() - started;
-    capture.workerDispatchMs += beginDispatchMs;
-    this._pushAutosaveSlice(capture, 'encode_begin_dispatch', beginDispatchMs);
-    this._scheduleAutosaveWork(() => this._postAutosaveEncodeParts(job, capture, encoder, fail));
+  async _startAutosaveEncoding(job, capture) {
+    if (!this._autosaveJobCurrent(job)) return false;
+    const { descriptor, data } = capture;
+    descriptor.summary = buildSlotSummary({ data, playtimeS: descriptor.playtimeS });
+    const started = nowMs();
+    const pending = this._writeSnapshot(descriptor, data);
+    capture.workerDispatchMs = nowMs() - started;
+    this._pushAutosaveSlice(capture, 'snapshot_dispatch', capture.workerDispatchMs);
+    const write = await pending;
+    if (!this._autosaveJobCurrent(job)) return false;
+    const elapsed = nowMs() - started;
+    const timing = this._saveTiming({ ...capture, slot: AUTOSAVE_SLOT, reason: job.reason,
+      autosave: true, started: job.requestedAt, writeMs: elapsed, workerRoundtripMs: elapsed,
+      bytes: write.bytes, ok: write.ok, failure: write.reason });
+    this._autosaveInFlight = false;
+    this._activeAutosaveJob = null;
+    job.capture = null;
+    if (!this._publishSaveResult(AUTOSAVE_SLOT, descriptor, write, timing)) return false;
+    this._acknowledgeSaveSnapshotBoundary(capture.snapshotBoundary);
+    this.state.save.lastAutosaveAt = this._lastAutosaveAt = nowMs();
+    this._lastAutosavePlaytime = descriptor.playtimeS;
     return true;
-  },
-
-  _autosaveEncoderEntries(data) {
-    const entries = [];
-    for (const [key, value] of Object.entries(data || {})) {
-      if (key !== 'player' || !this._shouldCapturePlayerIncrementally(value)) {
-        const bag = autosaveBagEntriesFor(key, value);
-        if (bag) entries.push(...bag);
-        else entries.push([key, value]);
-        continue;
-      }
-      const base = {};
-      // The serialized record's own key order, collections included: serializePlayerRecord
-      // keeps ownedShips/moduleInventory at their in-place positions, so the worker rebuilds
-      // against this order or the two encode lanes serialize identical state to different
-      // bytes (Object.assign onto a single base would move both collections to end-of-record).
-      const order = [];
-      for (const playerKey in value) {
-        order.push(playerKey);
-        if (playerKey === 'ownedShips' || playerKey === 'moduleInventory') continue;
-        base[playerKey] = value[playerKey];
-      }
-      const ownedShips = Array.isArray(value.ownedShips) ? value.ownedShips : [];
-      const moduleInventory = Array.isArray(value.moduleInventory) ? value.moduleInventory : [];
-      entries.push({
-        type: 'encode_player_begin',
-        payload: {
-          base,
-          order,
-          ownedShipsLength: ownedShips.length,
-          moduleInventoryLength: moduleInventory.length,
-        },
-      });
-      for (let start = 0; start < ownedShips.length; start += PLAYER_OWNED_SHIPS_ENCODE_CHUNK) {
-        entries.push({
-          type: 'encode_player_part', collection: 'ownedShips', source: ownedShips,
-          start, end: Math.min(ownedShips.length, start + PLAYER_OWNED_SHIPS_ENCODE_CHUNK),
-        });
-      }
-      for (let start = 0; start < moduleInventory.length; start += PLAYER_MODULE_INVENTORY_ENCODE_CHUNK) {
-        entries.push({
-          type: 'encode_player_part', collection: 'moduleInventory', source: moduleInventory,
-          start, end: Math.min(moduleInventory.length, start + PLAYER_MODULE_INVENTORY_ENCODE_CHUNK),
-        });
-      }
-    }
-    return entries;
   },
 
   _beginRunEpoch(_reason = 'run') {
@@ -5198,29 +2369,10 @@ export const save = {
     return this._restoreSequence;
   },
 
-  _cancelActiveAutosave(reason = 'superseded', options = {}) {
-    const active = this._activeAutosaveTransaction;
-    const job = active && active.job || this._activeAutosaveJob || this._autosavePending;
+  _cancelActiveAutosave(reason = 'superseded') {
+    const job = this._activeAutosaveJob || this._autosavePending;
     this._autosavePending = null;
     if (!job) return false;
-    if (active && !active.tx.finished) {
-      active.tx.cancelReason = reason;
-      if (active.tx.primaryWritten && !active.tx.rollbackDone) {
-        // An explicit write supersedes synchronously: restoring on a later hop would let the
-        // superseding paced chain read the dead transaction's bytes as its previous
-        // generation — and then either concede against the mid-flight restore or rotate a
-        // stale pair. Run the single bounded restore now so the slot is final before the
-        // new writer looks at it.
-        if (options.immediate === true) {
-          return this._runAutosaveRollback(active.job, active.snapshot, active.tx, reason);
-        }
-        return this._scheduleAutosaveRollback(active.job, active.snapshot, active.tx, reason);
-      }
-      return this._finishAutosaveTransaction(active.job, active.snapshot, active.tx, {
-        ok: false,
-        reason,
-      });
-    }
     if (this._autosaveInFlight || this._activeAutosaveJob === job) {
       return this._failAutosave(job, reason, job.capture || null);
     }
@@ -5236,380 +2388,6 @@ export const save = {
     this._recordSaveTiming(timing);
     this._emitSaveTimingError(timing);
     return false;
-  },
-
-  // One encode-part post: [key, value] tuples ride 'encode_part'; the sectioned bags and the
-  // chunked player payload ride their own types. Shared by the autosave posting loop and the
-  // paced-save encode rpc so both speak exactly one wire protocol.
-  _postSaveEncodeEntry(worker, id, entry) {
-    if (Array.isArray(entry)) {
-      const [key, value] = entry;
-      worker.postMessage({ id, type: 'encode_part', payload: { key, value } });
-      return;
-    }
-    if (entry.type === 'encode_player_begin') {
-      worker.postMessage({ id, type: entry.type, payload: entry.payload });
-      return;
-    }
-    if (entry.type === 'encode_bag_begin') {
-      worker.postMessage({
-        id,
-        type: 'encode_bag_begin',
-        payload: { key: entry.key, kind: entry.kind, length: entry.length },
-      });
-      return;
-    }
-    if (entry.type === 'encode_bag_part') {
-      worker.postMessage({
-        id,
-        type: 'encode_bag_part',
-        payload: { key: entry.key, start: entry.start, items: entry.source.slice(entry.start, entry.end) },
-      });
-      return;
-    }
-    worker.postMessage({
-      id,
-      type: 'encode_player_part',
-      payload: {
-        collection: entry.collection,
-        start: entry.start,
-        items: entry.source.slice(entry.start, entry.end),
-      },
-    });
-  },
-
-  // Paced manual saves share the autosave worker's single-pass encoder and
-  // encode_begin/part/finish
-  // protocol the autosave lane posts. Resolves {ok:true, json, checksum, gz, workerCpuMs};
-  // {ok:false, reason} carries either a named bound verdict the caller must honor verbatim
-  // (save_size_limit etc.) or an infra failure it falls back from ('no_worker',
-  // 'save_worker_*', 'post_failed', 'superseded').
-  _encodeEnvelopeViaWorker(descriptor, data) {
-    const worker = this._openSaveRequest();
-    if (!worker) return Promise.resolve({ ok: false, reason: 'no_worker' });
-    const runEpoch = this._runEpoch;
-    const encoder = {
-      id: this._saveWorkerRequestId,
-      entries: this._autosaveEncoderEntries(data),
-      index: 0,
-      settled: false,
-      timeout: null,
-      finishPosted: false,
-    };
-    return new Promise((resolve) => {
-      const settle = (result) => {
-        if (encoder.settled) return;
-        encoder.settled = true;
-        clearTimeout(encoder.timeout);
-        this._releaseSaveRequest(worker);
-        resolve(result);
-      };
-      const drive = () => {
-        if (encoder.settled) return;
-        if (runEpoch !== this._runEpoch) return settle({ ok: false, reason: 'superseded' });
-        const started = workNowMs();
-        let posted = 0;
-        let lastPostMs = 0;
-        try {
-          while (encoder.index < encoder.entries.length) {
-            const elapsed = workNowMs() - started;
-            if (posted > 0 && elapsed + lastPostMs >= AUTOSAVE_TARGET_SLICE_MS) break;
-            const entry = encoder.entries[encoder.index++];
-            const postStarted = workNowMs();
-            this._postSaveEncodeEntry(worker, encoder.id, entry);
-            lastPostMs = workNowMs() - postStarted;
-            posted++;
-          }
-          if (encoder.index >= encoder.entries.length && !encoder.finishPosted) {
-            const elapsed = workNowMs() - started;
-            if (posted > 0 && elapsed + lastPostMs >= AUTOSAVE_TARGET_SLICE_MS) {
-              this._scheduleAutosaveWork(drive);
-              return;
-            }
-            worker.postMessage({ id: encoder.id, type: 'encode_finish' });
-            encoder.finishPosted = true;
-          }
-        } catch (error) { return settle({ ok: false, reason: 'post_failed' }); }
-        if (encoder.index < encoder.entries.length) this._scheduleAutosaveWork(drive);
-      };
-      worker.onmessage = (event) => {
-        const message = event && event.data;
-        if (!message || message.id !== encoder.id || message.type !== 'encoded') {
-          return settle({ ok: false, reason: 'save_worker_failed' });
-        }
-        // A bounded encode that refused its envelope carries the named reason — that verdict
-        // IS the answer the caller reports, not a transport fault the sync lane re-derives.
-        // The worker's bounded failures carry limit/actual like the sync lane's — forward them
-        // so the receipt names the bound it tripped instead of a bare reason.
-        if (message.ok === false) return settle({
-          ok: false,
-          reason: message.reason || 'save_size_limit',
-          ...(message.limit != null ? { limit: message.limit } : {}),
-          ...(message.actual != null ? { actual: message.actual } : {}),
-        });
-        if (typeof message.json !== 'string') return settle({ ok: false, reason: 'save_worker_failed' });
-        settle({
-          ok: true,
-          json: message.json,
-          checksum: message.checksum,
-          gz: message.gz === true,
-          workerCpuMs: Number(message.workerCpuMs) || 0,
-        });
-      };
-      worker.onerror = () => settle({ ok: false, reason: 'save_worker_failed' });
-      worker.supersede = () => settle({ ok: false, reason: 'superseded' });
-      encoder.timeout = setTimeout(
-        () => settle({ ok: false, reason: 'save_worker_timeout' }), SAVE_WORKER_TIMEOUT_MS);
-      try {
-        worker.postMessage({ id: encoder.id, type: 'encode_begin', payload: { descriptor } });
-      } catch (error) { return settle({ ok: false, reason: 'post_failed' }); }
-      this._scheduleAutosaveWork(drive);
-    });
-  },
-
-  _postAutosaveEncodeParts(job, capture, encoder, fail) {
-    if (!this._autosaveJobCurrent(job) || encoder.runEpoch !== this._runEpoch) {
-      fail('superseded', false);
-      return false;
-    }
-    if (encoder.settled) return false;
-    // Batch multiple encode_part posts in one scheduled callback while the synchronous wall stays
-    // under AUTOSAVE_TARGET_SLICE_MS. Always post at least one key; defer encode_finish when the
-    // current task has already consumed the next post's observed headroom.
-    // Never relax AUTOSAVE_HARD_SLICE_MS — a single oversized clone still reports raw telemetry.
-    const started = workNowMs();
-    let posted = 0;
-    let lastPostMs = 0;
-    let postedPlayerPart = false;
-    try {
-      while (encoder.index < encoder.entries.length) {
-        const elapsed = workNowMs() - started;
-        // Reserve the last observed structured-clone cost before starting another post. Checking
-        // elapsed alone can admit two stable 6ms posts and turn an 8ms-target task into a >12ms one.
-        if (posted > 0 && elapsed + lastPostMs >= AUTOSAVE_TARGET_SLICE_MS) break;
-        const entry = encoder.entries[encoder.index++];
-        const postStarted = workNowMs();
-        if (!Array.isArray(entry)) postedPlayerPart = true;
-        this._postSaveEncodeEntry(encoder.worker, encoder.id, entry);
-        lastPostMs = workNowMs() - postStarted;
-        posted++;
-      }
-      if (encoder.index >= encoder.entries.length && !encoder.finishPosted) {
-        const elapsed = workNowMs() - started;
-        if (posted > 0 && elapsed + lastPostMs >= AUTOSAVE_TARGET_SLICE_MS) {
-          encoder.finishPending = true;
-        } else {
-          encoder.worker.postMessage({ id: encoder.id, type: 'encode_finish' });
-          encoder.finishPosted = true;
-          encoder.finishPending = false;
-        }
-      }
-    } catch (error) {
-      const errorSliceMs = workNowMs() - started;
-      capture.workerDispatchMs += errorSliceMs;
-      this._pushAutosaveSlice(capture, 'encode_part_dispatch_error', errorSliceMs);
-      fail();
-      return false;
-    }
-    const sliceMs = workNowMs() - started;
-    capture.workerDispatchMs += sliceMs;
-    this._pushAutosaveSlice(capture,
-      postedPlayerPart ? 'encode_player_dispatch'
-        : (posted > 0 ? 'encode_part_dispatch' : 'encode_finish_dispatch'), sliceMs);
-    if (encoder.index < encoder.entries.length || encoder.finishPending) {
-      this._scheduleAutosaveWork(() => this._postAutosaveEncodeParts(job, capture, encoder, fail));
-    }
-    return true;
-  },
-
-  _encodeAutosaveFallback(job, capture) {
-    if (!this._autosaveJobCurrent(job)) return false;
-    const started = workNowMs();
-    let encoded;
-    capture.descriptor.summary = buildSlotSummary({
-      data: capture.data, state: this.state, playtimeS: capture.descriptor.playtimeS,
-    });
-    try { encoded = encodeSavePayload({ descriptor: capture.descriptor, data: capture.data }); }
-    catch (error) { return this._failAutosave(job, 'stringify_failed', capture, workNowMs() - started); }
-    // FB-093 — the same write bound the worker lane enforces: an over-limit envelope fails
-    // with the preflight reason instead of landing truncated under the quota.
-    const bound = preflightSaveImport({ data: capture.data });
-    if (!bound.ok) {
-      return this._failAutosave(job, bound.reason, capture, workNowMs() - started);
-    }
-    if (saveImportByteLength(encoded.json) > SAVE_WRITE_MAX_BYTES) {
-      return this._failAutosave(job, 'save_size_limit', capture, workNowMs() - started);
-    }
-    const encodeMs = workNowMs() - started;
-    if (encodeMs > AUTOSAVE_HARD_SLICE_MS) {
-      capture.slowSerializer = 'sync_encode_fallback';
-    }
-    const snapshot = {
-      envelope: { ...capture.descriptor, checksum: encoded.checksum, data: capture.data },
-      json: encoded.json,
-      snapshotBoundary: capture.snapshotBoundary,
-      serializeMs: capture.serializeMs,
-      stringifyMs: encodeMs,
-      blockingSlices: [...capture.blockingSlices, encodeMs],
-      blockingSamples: [...capture.blockingSamples, { phase: 'sync_encode_fallback', ms: encodeMs }],
-      serializerTimings: capture.serializerTimings,
-      slowSerializer: capture.slowSerializer || null,
-      workerSetupMs: capture.workerSetupMs,
-      workerDispatchMs: capture.workerDispatchMs,
-      workerRoundtripMs: capture.workerRoundtripMs,
-      captureStartedAtMs: capture.captureStartedAtMs,
-      captureEndedAtMs: capture.captureEndedAtMs,
-    };
-    // No worker means validation cannot be moved safely. Keep the existing transactional sync path
-    // as a correctness fallback and isolate it in its own task.
-    this._scheduleAutosaveWork(() => this._commitAutosaveSnapshot(job, snapshot));
-    return true;
-  },
-
-  _captureLegacyAutosave(job, snapshotBoundary = null) {
-
-    const sliceStarted = workNowMs();
-    let envelope;
-    let json;
-    let serializeMs = 0;
-    let stringifyMs = 0;
-    try {
-      const serializeStarted = workNowMs();
-      const encoding = {};
-      envelope = this.serialize(AUTOSAVE_SLOT, encoding);
-      serializeMs = workNowMs() - serializeStarted;
-      // FB-093 — one write bound for every lane: over-limit fails, never truncates.
-      const bound = preflightSaveImport(envelope);
-      if (!bound.ok) {
-        return this._failAutosave(job, bound.reason, null, workNowMs() - sliceStarted);
-      }
-      const stringifyStarted = workNowMs();
-      json = stringifySaveEnvelope(envelope, encoding.dataJson);
-      stringifyMs = workNowMs() - stringifyStarted;
-      if (saveImportByteLength(json) > SAVE_WRITE_MAX_BYTES) {
-        return this._failAutosave(job, 'save_size_limit', null, workNowMs() - sliceStarted);
-      }
-    } catch (err) {
-      this._reportCaptureFailure(err, AUTOSAVE_SLOT);
-      console.error('[save] autosave snapshot failed', err);
-      const snapshotSliceMs = workNowMs() - sliceStarted;
-      const timing = this._saveTiming({
-        slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true, started: job.requestedAt,
-        serializeMs, stringifyMs, ok: false, failure: 'serialize_failed',
-        blockingSlicesMs: [snapshotSliceMs],
-      });
-      this._autosaveInFlight = false;
-      if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-      return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false }, timing);
-    }
-    const snapshot = {
-      envelope,
-      json,
-      snapshotBoundary,
-      serializeMs,
-      stringifyMs,
-      blockingSliceMs: workNowMs() - sliceStarted,
-      blockingSlices: [workNowMs() - sliceStarted],
-    };
-    try {
-      this._scheduleAutosaveWork(() => this._commitAutosaveSnapshot(job, snapshot));
-      return true;
-    } catch (err) {
-      const timing = this._saveTiming({
-        slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true, started: job.requestedAt,
-        serializeMs, stringifyMs, ok: false, failure: 'schedule_failed',
-        blockingSlicesMs: [snapshot.blockingSliceMs],
-      });
-      this._autosaveInFlight = false;
-      if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-      return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false }, timing);
-    }
-  },
-
-  async _commitAutosaveSnapshot(job, snapshot) {
-    if (!job || !snapshot || !this._autosaveInFlight || this._activeAutosaveJob !== job) return false;
-    if (this._restoring || !this._writeOwnerCurrent(job)) {
-      const timing = this._saveTiming({
-        slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true, started: job.requestedAt,
-        serializeMs: snapshot.serializeMs, stringifyMs: snapshot.stringifyMs,
-        ok: false, failure: 'superseded', blockingSlicesMs: snapshot.blockingSlices || [snapshot.blockingSliceMs, 0],
-      });
-      this._autosaveInFlight = false;
-      if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-      return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false }, timing);
-    }
-
-    // The previous-generation verify is a whole-ledger prepare — run it on the paced lane
-    // (yielded twin when this no-worker commit exists precisely because the worker refused)
-    // instead of inside _writeSlot's scheduled task. A read failure defers to _writeSlot's
-    // own read, which returns read_failed identically.
-    let previousRaw;
-    try { previousRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); }
-    catch (error) { previousRaw = undefined; }
-    let previousPrepared = previousRaw
-      ? this._cachedPreparedEnvelope(previousRaw)
-        || await this._prepareEnvelopeStringAsync(previousRaw).catch(() => null)
-      : null;
-    // The async prepare only yields for plain envelopes — a gzip-compacted previous generation
-    // (the normal stored form wherever CompressionStream exists) still deserves its recovery
-    // rotation, so this lane pays the same bounded sync decode the paced chain does at
-    // _runPacedSaveChain rather than hand _writeSlot a truthy-but-failed verdict that skips
-    // both its own re-prepare and the rotation.
-    if (previousPrepared && previousPrepared.reason === 'compressed_envelope') {
-      previousPrepared = this._prepareEnvelopeForWriter(previousRaw);
-    }
-    if (previousPrepared) this._rememberPreparedEnvelope(previousRaw, previousPrepared);
-    const historyCandidate = previousPrepared?.ok ? this._autosaveHistoryCandidate(previousRaw) : null;
-    const historyRaw = historyCandidate ? await this._validatedAutosaveHistory(historyCandidate) : null;
-    // Liveness re-check after the paced prepare: a restore/run boundary crossed during
-    // the await already cancelled this job and published its own terminal receipt —
-    // finish quietly instead of writing over the newer generation.
-    if (!this._autosaveInFlight || this._activeAutosaveJob !== job) return false;
-    if (this._restoring || !this._writeOwnerCurrent(job)) {
-      const timing = this._saveTiming({
-        slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true, started: job.requestedAt,
-        serializeMs: snapshot.serializeMs, stringifyMs: snapshot.stringifyMs,
-        ok: false, failure: 'superseded', blockingSlicesMs: snapshot.blockingSlices || [snapshot.blockingSliceMs, 0],
-      });
-      this._autosaveInFlight = false;
-      if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-      return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false }, timing);
-    }
-
-    const writeStarted = workNowMs();
-    const write = this._writeSlot(AUTOSAVE_SLOT, snapshot.envelope, {
-      json: snapshot.json,
-      stringifyMs: snapshot.stringifyMs,
-      historyRaw,
-      ...(previousRaw !== undefined ? { previousRaw, previousPrepared } : {}),
-    });
-    const writeSliceMs = workNowMs() - writeStarted;
-    const timing = this._saveTiming({
-      slot: AUTOSAVE_SLOT,
-      reason: job.reason,
-      autosave: true,
-      started: job.requestedAt,
-      serializeMs: snapshot.serializeMs,
-      writeMs: writeSliceMs,
-      stringifyMs: snapshot.stringifyMs,
-      storageMs: write.storageMs,
-      indexMs: write.indexMs,
-      bytes: write.bytes,
-      ok: !!write.ok,
-      failure: write.reason || null,
-      blockingSlicesMs: [...(snapshot.blockingSlices || [snapshot.blockingSliceMs]), writeSliceMs],
-    });
-    const ok = this._publishSaveResult(AUTOSAVE_SLOT, snapshot.envelope, write, timing);
-    if (ok) {
-      this._acknowledgeSaveSnapshotBoundary(snapshot.snapshotBoundary);
-      const completedAt = nowMs();
-      this._lastAutosaveAt = completedAt;
-      this._lastAutosavePlaytime = this.state.meta.playtimeS;
-      this.state.save.lastAutosaveAt = completedAt;
-    }
-    this._autosaveInFlight = false;
-    if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-    return ok;
   },
 
   _autosaveJobCurrent(job) {
@@ -5662,646 +2440,9 @@ export const save = {
       finish(onResult, message);
     };
     worker.onerror = () => finish(onFailure, new Error('save_worker_failed'));
-    const recordSlice = (phase, started) => {
-      if (typeof options.onSlice !== 'function') return;
-      try { options.onSlice(phase, workNowMs() - started); } catch (error) {}
-    };
-    if (type === 'validate' && payload && typeof payload.raw === 'string'
-      && payload.raw.length > SAVE_VALIDATION_CHUNK_CHARS) {
-      try {
-        worker.postMessage({
-          id,
-          type: 'validate_begin',
-          payload: { currentVersion: payload.currentVersion },
-        });
-      } catch (error) {
-        finish(onFailure, error);
-        return true;
-      }
-      let offset = 0;
-      const postNextChunk = () => {
-        if (settled) return;
-        // Bounded multi-chunk batch: keep posting validate_part while under the 8ms target so a
-        // large previous/readback envelope does not spend one hop per 8KB under main-thread load.
-        const started = workNowMs();
-        try {
-          let postedParts = 0;
-          let lastPartMs = 0;
-          while (offset < payload.raw.length) {
-            const elapsed = workNowMs() - started;
-            if (postedParts > 0 && elapsed + lastPartMs >= AUTOSAVE_TARGET_SLICE_MS) break;
-            const end = Math.min(payload.raw.length, offset + SAVE_VALIDATION_CHUNK_CHARS);
-            const partStarted = workNowMs();
-            worker.postMessage({
-              id,
-              type: 'validate_part',
-              payload: { chunk: payload.raw.slice(offset, end) },
-            });
-            lastPartMs = workNowMs() - partStarted;
-            offset = end;
-            postedParts++;
-          }
-          if (offset < payload.raw.length) {
-            recordSlice('validate_chunk_dispatch', started);
-            this._scheduleAutosaveWork(postNextChunk);
-            return;
-          }
-          const elapsed = workNowMs() - started;
-          if (postedParts > 0
-            && elapsed + lastPartMs >= AUTOSAVE_TARGET_SLICE_MS) {
-            recordSlice('validate_chunk_dispatch', started);
-            this._scheduleAutosaveWork(() => {
-              if (settled) return;
-              const finishStarted = workNowMs();
-              try {
-                worker.postMessage({ id, type: 'validate_finish' });
-                recordSlice('validate_finish_dispatch', finishStarted);
-              } catch (error) {
-                recordSlice('validate_dispatch_error', finishStarted);
-                finish(onFailure, error);
-              }
-            });
-            return;
-          }
-          worker.postMessage({ id, type: 'validate_finish' });
-          recordSlice(postedParts > 0 ? 'validate_chunk_dispatch' : 'validate_finish_dispatch', started);
-        } catch (error) {
-          recordSlice('validate_dispatch_error', started);
-          finish(onFailure, error);
-        }
-      };
-      this._scheduleAutosaveWork(postNextChunk);
-    } else {
-      try {
-        if (options.transfer) worker.postMessage({ id, type, payload }, options.transfer);
-        else worker.postMessage({ id, type, payload });
-      }
-      catch (error) { finish(onFailure, error); }
-    }
+    try { worker.postMessage({ id, type, payload }); }
+    catch (error) { finish(onFailure, error); }
     return true;
-  },
-
-  _beginAutosaveTransaction(job, snapshot) {
-    if (!this._autosaveJobCurrent(job)) return false;
-    installSaveStoreWriteTracking();
-    const tx = {
-      generationBefore: _saveStoreGeneration,
-      indexCache: this._slotIndexCache,
-      runEpoch: job.runEpoch,
-      slices: [...(snapshot.blockingSlices || [])],
-      blockingSamples: [...(snapshot.blockingSamples || [])],
-      previousRaw: null,
-      previousValid: false,
-      previousSavedAt: null,
-      backupMs: 0,
-      storageMs: 0,
-      readbackMs: 0,
-      verifyMs: 0,
-      indexMs: 0,
-      workerRoundtripMs: Number(snapshot.workerRoundtripMs) || 0,
-      primaryWritten: false,
-      // Final disposition of the recovery key for the mirror patch _finishAutosaveTransaction
-      // assembles — the same bookkeeping _writeSlot keeps as backupCreated/recoveryGone.
-      recoveryWritten: false,
-      recoveryGone: false,
-      oldestWritten: null,
-      rollbackScheduled: false,
-      rollbackDone: false,
-      cancelReason: null,
-      finished: false,
-    };
-    this._activeAutosaveTransaction = { job, snapshot, tx };
-    this._scheduleAutosaveWork(() => this._tryWorkerAutosave(job, snapshot, tx));
-    return true;
-  },
-
-  async _tryWorkerAutosave(job, snapshot, tx) {
-    const primaryKey = LS_PREFIX + AUTOSAVE_SLOT;
-    const pointerKey = SAVE_POINTER_PREFIX + AUTOSAVE_SLOT;
-    const fail = reason => this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason });
-    const fallback = () => this._autosaveReadPrevious(job, snapshot, tx);
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    if (!this._writeOwnerCurrent(job)) return fail('superseded');
-    // Unsupported storage retains the legacy writer and its quota recovery.
-    try { if (!this._saveClient || !globalThis.indexedDB) return fallback(); }
-    catch { return fallback(); }
-
-    let previous, legacy;
-    try {
-      previous = localStorage.getItem(pointerKey);
-      legacy = previous == null ? localStorage.getItem(primaryKey) : null;
-    } catch { return fail('read_failed'); }
-    const history = autosavePointers(previous);
-    const pinned = history[0];
-    if (previous && !pinned) return fallback();
-    if (previous && this._pointerBodies?.get(primaryKey)?.record !== previous) {
-      await this._primePointerBodies();
-      if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-      if (!this._writeOwnerCurrent(job)) return fail('superseded');
-    }
-    const previousRaw = this._pointerBodies?.get(primaryKey)?.raw ?? legacy;
-    if (newerSaveCard(AUTOSAVE_SLOT, previousRaw)) return fail('newer_version');
-
-    const start = workNowMs();
-    const result = await this._blobStoreRequest('rotate', {
-      slot: AUTOSAVE_SLOT, raw: snapshot.json, prevGeneration: pinned?.generation ?? 0,
-    });
-    tx.workerRoundtripMs += workNowMs() - start;
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    if (!this._writeOwnerCurrent(job)) return fail('superseded');
-    const receipt = makePointer(result);
-    if (!receipt || receipt.slot !== AUTOSAVE_SLOT) return fallback();
-    const prior = result.unchanged ? history.slice(1) : history;
-    const record = JSON.stringify({ ...receipt, recovery: prior[0], older: prior[1] });
-    const candidate = { record, previous, legacy };
-    let publication;
-    try {
-      publication = localStorage.publishAutosavePointer
-        ? await localStorage.publishAutosavePointer(candidate)
-        : publishAutosavePointer(localStorage, candidate);
-    } catch { return fail('write_failed'); }
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    if (!this._writeOwnerCurrent(job)) return fail('superseded');
-    if (!publication?.ok) return fail(publication?.reason || 'write_failed');
-    if (localStorage.getItem(pointerKey) !== record) return fail('superseded');
-
-    // The durable pointer is now the sole authority. Keep its three immutable
-    // strings by reference for cards, export, recovery and ordinary Continue.
-    const cache = this._pointerBodies || (this._pointerBodies = new Map());
-    const recoveryKey = RECOVERY_PREFIX + AUTOSAVE_SLOT;
-    const put = (key, raw) => {
-      if (raw) cache.set(key, { record, raw, pointerKey });
-      else cache.delete(key);
-    };
-    const recovery = cache.get(recoveryKey)?.raw;
-    const old = cache.get(OLDER_AUTOSAVE_KEY)?.raw;
-    tx.pointerRecord = record;
-    tx.previousRaw = prior[0] ? (result.unchanged ? recovery : previousRaw) : null;
-    tx.previousValid = tx.recoveryWritten = !!tx.previousRaw;
-    tx.previousSavedAt = this._cachedPreparedEnvelope(tx.previousRaw)?.env?.savedAt ?? null;
-    tx.oldestWritten = prior[1] ? (result.unchanged ? old : recovery) : null;
-    put(primaryKey, snapshot.json);
-    put(recoveryKey, tx.previousRaw);
-    put(OLDER_AUTOSAVE_KEY, tx.oldestWritten);
-    this.bumpSlotEpoch(AUTOSAVE_SLOT);
-    return this._autosaveWriteIndex(job, snapshot, tx);
-  },
-
-  _autosaveReadPrevious(job, snapshot, tx) {
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    if (!this._writeOwnerCurrent(job)) {
-      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
-    }
-    const started = workNowMs();
-    try { tx.previousRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); }
-    catch (error) { return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'read_failed' }); }
-    if (newerSaveCard(AUTOSAVE_SLOT, tx.previousRaw)) {
-      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'newer_version' });
-    }
-    const readMs = workNowMs() - started;
-    tx.readbackMs += readMs;
-    this._pushAutosaveSlice(tx, 'storage_read_previous', readMs);
-    if (!tx.previousRaw) {
-      this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
-      return true;
-    }
-    return this._autosaveValidatePrevious(job, snapshot, tx);
-  },
-
-  _autosaveValidatePrevious(job, snapshot, tx) {
-    // The previous local write already proved these exact bytes. Match the worker's
-    // current-version player check before reusing that verdict; other bytes still validate.
-    const cached = this._cachedPreparedEnvelope(tx.previousRaw);
-    const envelope = cached?.env;
-    const player = envelope?.data?.entities?.player;
-    if (cached?.version === CURRENT_VERSION && envelope?.fmt === FMT
-        && player && typeof player === 'object' && (!player.type || player.type === 'ship')) {
-      tx.previousValid = true;
-      tx.previousSavedAt = envelope.savedAt || null;
-      this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
-      return true;
-    }
-    const started = workNowMs();
-    const posted = this._requestSaveWorker('validate', {
-      raw: tx.previousRaw,
-      currentVersion: CURRENT_VERSION,
-    }, (message) => {
-      if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return;
-      const result = message && message.result;
-      if (result && result.ok && result.version === CURRENT_VERSION) {
-        tx.previousValid = true;
-        tx.previousSavedAt = result.savedAt || null;
-        this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
-        return;
-      }
-      if (result && result.ok && result.version < CURRENT_VERSION) {
-        this._scheduleAutosaveWork(async () => {
-          const verifyStarted = workNowMs();
-          const peek = this._peekSaveEnvelope(tx.previousRaw);
-          const prepared = peek || await this._prepareEnvelopeStringAsync(tx.previousRaw).catch(() => null) || { ok: false, reason: 'load_failed' };
-          if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return;
-          const verifyMs = workNowMs() - verifyStarted;
-          tx.verifyMs += verifyMs;
-          this._pushAutosaveSlice(tx, 'validate_previous_migration', verifyMs);
-          tx.previousValid = !!prepared.ok;
-          tx.previousSavedAt = prepared.ok && prepared.env.savedAt || null;
-          this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
-        });
-        return;
-      }
-      this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
-    }, (error) => {
-      if (error && error.message === 'superseded') {
-        this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
-        return;
-      }
-      this._scheduleAutosaveWork(() => this._autosaveValidatePreviousSync(job, snapshot, tx));
-    }, {
-      onSlice: (phase, ms) => {
-        tx.verifyMs += ms;
-        this._pushAutosaveSlice(tx, `previous_${phase}`, ms);
-      },
-      onRoundtrip: (ms) => { tx.workerRoundtripMs += ms; },
-    });
-    const dispatchMs = workNowMs() - started;
-    tx.verifyMs += dispatchMs;
-    this._pushAutosaveSlice(tx, 'validate_previous_setup', dispatchMs);
-    if (!posted) this._scheduleAutosaveWork(() => this._autosaveValidatePreviousSync(job, snapshot, tx));
-    return true;
-  },
-
-  async _autosaveValidatePreviousSync(job, snapshot, tx) {
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    const started = workNowMs();
-    // A prior compressed generation is a valid previous write: its wrapper meta proves it
-    // without a sync decode the platform cannot run. The remaining whole-ledger prepare rides
-    // the worker-first async lane (yielded twin when this fallback exists precisely because
-    // the worker refused) so the verify no longer bricks its scheduled task.
-    const peek = this._peekSaveEnvelope(tx.previousRaw);
-    const prepared = peek || await this._prepareEnvelopeStringAsync(tx.previousRaw).catch(() => null) || { ok: false, reason: 'load_failed' };
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    const verifyMs = workNowMs() - started;
-    tx.verifyMs += verifyMs;
-    this._pushAutosaveSlice(tx, 'validate_previous_sync', verifyMs);
-    tx.previousValid = !!prepared.ok;
-    tx.previousSavedAt = prepared.ok && prepared.env.savedAt || null;
-    this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
-    return true;
-  },
-
-  async _autosavePreserveOlderBackup(job, snapshot, tx) {
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    const candidate = tx.previousValid ? this._autosaveHistoryCandidate(tx.previousRaw) : null;
-    const raw = candidate ? await this._validatedAutosaveHistory(candidate) : null;
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    if (raw) {
-      const started = workNowMs();
-      try {
-        if (localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT) === tx.previousRaw) {
-          tx.oldestWritten = this._writeOlderAutosave(raw);
-        }
-      } catch { /* the first backup's generation guard reports read failures */ }
-      const sliceMs = workNowMs() - started;
-      tx.backupMs += sliceMs;
-      this._pushAutosaveSlice(tx, 'storage_write_older_backup', sliceMs);
-      // Two multi-MB storage writes must not share a paced task.
-      this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
-      return true;
-    }
-    return this._autosaveWriteBackup(job, snapshot, tx);
-  },
-
-  _autosaveWriteBackup(job, snapshot, tx) {
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    const started = workNowMs();
-    // The previous generation was read and validated across paced hops — a foreign write
-    // (a synchronous save, a paced exit save, a delete, or a shared-store apply) that landed
-    // since owns the slot now. Re-read before the first storage mutation: on drift this
-    // transaction is the stale writer, and rotating its old previousRaw over the interleaved
-    // save would erase that generation from both primary and recovery. Concede instead; the
-    // next autosave trigger retries against whatever the newer writer left.
-    let currentRaw = null;
-    try { currentRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); }
-    catch (error) { return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'read_failed' }); }
-    if (currentRaw !== tx.previousRaw) {
-      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
-    }
-    if (tx.previousRaw && tx.previousValid) {
-      const recoveryKey = AUTOSAVE_RECOVERY_KEY;
-      try {
-        this._setBlobKey(recoveryKey, tx.previousRaw);
-        if (localStorage.getItem(recoveryKey) !== tx.previousRaw) throw new Error('recovery verification failed');
-        tx.recoveryWritten = true;
-      } catch (error) {
-        const failureMs = workNowMs() - started;
-        tx.backupMs += failureMs;
-        this._pushAutosaveSlice(tx, 'storage_write_backup_error', failureMs);
-        return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'backup_write_failed' });
-      }
-    }
-    const sliceMs = workNowMs() - started;
-    tx.backupMs += sliceMs;
-    this._pushAutosaveSlice(tx, 'storage_write_backup', sliceMs);
-    this._scheduleAutosaveWork(() => this._autosaveWritePrimary(job, snapshot, tx));
-    return true;
-  },
-
-  _autosaveWritePrimary(job, snapshot, tx) {
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    const started = workNowMs();
-    // Same stable-generation guard as the backup leg, covering the single hop between them:
-    // a foreign write or delete that landed in between owns the slot, and this transaction
-    // must not overwrite it.
-    let currentRaw = null;
-    try { currentRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); }
-    catch (error) { return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'read_failed' }); }
-    if (currentRaw !== tx.previousRaw) {
-      // The interleaver emptied the slot (a delete or a tombstone sweep): the recovery copy
-      // this transaction just rotated in must go too — a delete must not resurrect the slot
-      // as a recovery-only card in the next scan. Only remove bytes that are still this
-      // transaction's own rotation; a foreign recovery write keeps what it put there.
-      if (currentRaw == null && tx.previousRaw && tx.previousValid) {
-        const recoveryKey = RECOVERY_PREFIX + AUTOSAVE_SLOT;
-        let recoveryRaw = null;
-        try { recoveryRaw = localStorage.getItem(recoveryKey); } catch (_) { /* best effort */ }
-        if (recoveryRaw === tx.previousRaw) {
-          try { this._removeBlobKey(recoveryKey); } catch (_) { /* best effort */ }
-        }
-        if (tx.oldestWritten && this._readOlderAutosave() === tx.oldestWritten) {
-          try { this._removeBlobKey(OLDER_AUTOSAVE_KEY); } catch (_) { /* best effort */ }
-        }
-      }
-      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
-    }
-    try { this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json); }
-    catch (error) {
-      // Under quota, recovery backups are the cheapest thing to free — but an autosave is itself
-      // insurance, so it may never escalate to evicting another slot's primary the way a manual
-      // save can. If the recovery sweep is not enough, this cycle's autosave simply fails; the
-      // next trigger retries against whatever the manual save left behind.
-      if (error && error.name === 'QuotaExceededError'
-          && (tx.quotaEviction = this._evictForQuotaPressure({ keepRecoverySlot: AUTOSAVE_SLOT },
-            () => this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json)))) {
-        const sliceMs = workNowMs() - started;
-        tx.primaryWritten = true;
-        tx.storageMs += sliceMs;
-        this._pushAutosaveSlice(tx, 'storage_write_primary', sliceMs);
-        this._scheduleAutosaveWork(() => this._autosaveReadback(job, snapshot, tx));
-        return true;
-      }
-      const failureMs = workNowMs() - started;
-      tx.storageMs += failureMs;
-      this._pushAutosaveSlice(tx, 'storage_write_primary_error', failureMs);
-      const reason = error && error.name === 'QuotaExceededError' ? 'quota' : 'write_failed';
-      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason });
-    }
-    const sliceMs = workNowMs() - started;
-    tx.primaryWritten = true;
-    tx.storageMs += sliceMs;
-    this._pushAutosaveSlice(tx, 'storage_write_primary', sliceMs);
-    this._scheduleAutosaveWork(() => this._autosaveReadback(job, snapshot, tx));
-    return true;
-  },
-
-  _autosaveReadback(job, snapshot, tx) {
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    const started = workNowMs();
-    let storedRaw = null;
-    try { storedRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); }
-    catch (error) {}
-    const matches = storedRaw === snapshot.json;
-    const sliceMs = workNowMs() - started;
-    tx.readbackMs += sliceMs;
-    this._pushAutosaveSlice(tx, 'storage_readback', sliceMs);
-    if (!matches) return this._scheduleAutosaveRollback(job, snapshot, tx, 'write_verify_failed');
-
-    // A byte-exact re-read of the string this transaction produced needs no re-verify on ANY
-    // lane — the envelope was bounded at encode (preflightSaveImport at autosave/worker
-    // encode), the same proven-bytes contract _writeSlot's read-back documents. The worker
-    // validate this leg used to post was one structured-clone + parse + checksum per autosave
-    // that its own sync fallback already refused to pay.
-    this._commitQuotaEvictions(tx.quotaEviction);
-    tx.quotaEviction = null;
-    this._scheduleAutosaveWork(() => this._autosaveWriteIndex(job, snapshot, tx));
-    return true;
-  },
-
-  _scheduleAutosaveRollback(job, snapshot, tx, reason) {
-    if (!tx || tx.finished) return false;
-    if (tx.rollbackDone) {
-      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason });
-    }
-    if (tx.rollbackScheduled) return true;
-    tx.rollbackScheduled = true;
-    this._scheduleAutosaveWork(() => {
-      tx.rollbackScheduled = false;
-      if (tx.finished) return;
-      this._runAutosaveRollback(job, snapshot, tx, reason);
-    });
-    return true;
-  },
-
-  // One rollback attempt against live storage. Scheduled by _scheduleAutosaveRollback and run
-  // immediately by _cancelActiveAutosave when an explicit write supersedes a transaction that
-  // already landed its primary — in that case the restore cannot wait a hop: the superseding
-  // paced chain re-reads the slot next, and a still-pending restore would hand it a stale
-  // previous generation to concede against.
-  _runAutosaveRollback(job, snapshot, tx, reason) {
-    const started = workNowMs();
-    // Re-read before undoing: this runs after the failure that scheduled it, and a generation
-    // that landed in between (a synchronous save, a paced write, a shared-store apply — or a
-    // delete that emptied the slot) owns the slot now. Restoring previousRaw over valid
-    // foreign bytes would destroy another writer's save, and restoring over an emptied slot
-    // would resurrect a delete. Concede in both cases; roll back only when the slot still
-    // holds this transaction's own write, the still-present previous generation, or corrupt
-    // bytes the verify actually condemned.
-    let currentRaw = null;
-    try { currentRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); } catch (error) { /* treated as corrupt */ }
-    if (currentRaw == null) {
-      if (tx.quotaEviction) {
-        this._restoreQuotaEvictions(tx.quotaEviction.removed, tx.quotaEviction.stamp);
-        tx.quotaEviction = null;
-      }
-      tx.rollbackDone = true;
-      this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
-      return true;
-    }
-    if (currentRaw !== snapshot.json && currentRaw !== tx.previousRaw) {
-      const foreign = this._prepareEnvelopeForWriter(currentRaw);
-      if (foreign && foreign.ok) {
-        if (tx.quotaEviction) {
-          this._restoreQuotaEvictions(tx.quotaEviction.removed, null, false);
-          tx.quotaEviction = null;
-        }
-        tx.rollbackDone = true;
-        const concededMs = workNowMs() - started;
-        tx.storageMs += concededMs;
-        this._pushAutosaveSlice(tx, 'storage_rollback_conceded', concededMs);
-        this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
-        return true;
-      }
-    }
-    let rollbackOk = true;
-    try {
-      if (tx.quotaEviction) {
-        if (tx.previousRaw == null) localStorage.removeItem(LS_PREFIX + AUTOSAVE_SLOT);
-        else localStorage.setItem(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
-        this._bumpBlobSlotEpoch(LS_PREFIX + AUTOSAVE_SLOT);
-      } else if (tx.previousRaw == null) this._removeBlobKey(LS_PREFIX + AUTOSAVE_SLOT);
-      else this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
-    } catch (error) { rollbackOk = false; }
-    if (tx.quotaEviction) {
-      if (!this._restoreQuotaEvictions(tx.quotaEviction.removed, tx.quotaEviction.stamp)) reason = 'quota';
-      tx.quotaEviction = null;
-    }
-    const rollbackMs = workNowMs() - started;
-    tx.storageMs += rollbackMs;
-    this._pushAutosaveSlice(tx, 'storage_rollback', rollbackMs);
-    // The cleanup owner gets one authoritative rollback attempt and one terminal receipt. A
-    // storage exception is reported as rollback_failed; it must not enqueue an infinite retry.
-    tx.rollbackDone = true;
-    this._finishAutosaveTransaction(job, snapshot, tx, {
-      ok: false,
-      reason: rollbackOk ? reason : 'rollback_failed',
-    });
-    return true;
-  },
-
-  _autosaveWriteIndex(job, snapshot, tx) {
-    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
-    const started = workNowMs();
-    // Final stable-generation check before stamping the index card and the success receipt:
-    // a foreign write or delete that landed between the readback verify and this leg owns the
-    // slot — publishing completion here would stamp this transaction's card over their bytes
-    // and report a save that is not the one on disk. Nothing of ours needs undoing, so mark
-    // the rollback done and concede.
-    let currentRaw = null;
-    try {
-      const key = LS_PREFIX + AUTOSAVE_SLOT;
-      currentRaw = tx.pointerRecord ? this._rawForBlobKey(key) : localStorage.getItem(key);
-    } catch { currentRaw = null; }
-    if (currentRaw !== snapshot.json) {
-      tx.rollbackDone = true;
-      const concedeMs = workNowMs() - started;
-      tx.storageMs += concedeMs;
-      this._pushAutosaveSlice(tx, 'storage_write_index_conceded', concedeMs);
-      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
-    }
-    const recoveryMeta = tx.recoveryWritten && !tx.recoveryGone
-      ? { ...this._cachedPreparedEnvelope(tx.previousRaw), raw: tx.previousRaw } : null;
-    const index = this._updateIndex(AUTOSAVE_SLOT, snapshot.envelope, snapshot.json, recoveryMeta);
-    // The bytes just stored are proven — leave the same verdict _writeSlot caches so the next
-    // writer's rotate-over-good check answers O(1) instead of re-preparing this generation.
-    if (snapshot.envelope && typeof snapshot.envelope === 'object') {
-      this._rememberPreparedEnvelope(snapshot.json, {
-        ok: true,
-        env: snapshot.envelope,
-        data: snapshot.envelope.data,
-        version: readSaveVersion(snapshot.envelope.version).version,
-        blobHash: index?.blobHash,
-      });
-    }
-    const sliceMs = workNowMs() - started;
-    tx.indexMs += sliceMs;
-    this._pushAutosaveSlice(tx, 'storage_write_index', sliceMs);
-    return this._finishAutosaveTransaction(job, snapshot, tx, {
-      ok: true,
-      index,
-      backupCreated: !!(tx.previousRaw && tx.previousValid),
-      backupSavedAt: tx.previousSavedAt,
-    });
-  },
-
-  _autosaveTransactionCurrent(job, snapshot, tx) {
-    if (!tx || tx.finished || this._activeAutosaveTransaction?.tx !== tx) return false;
-    if (tx.cancelReason || tx.runEpoch !== this._runEpoch || this._restoring
-      || job.restoreSequence !== this._restoreSequence || this._campaignSaveSuppressed()) {
-      const reason = tx.cancelReason || 'superseded';
-      tx.cancelReason = reason;
-      if (tx.primaryWritten && !tx.rollbackDone) {
-        this._scheduleAutosaveRollback(job, snapshot, tx, reason);
-      } else {
-        this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason });
-      }
-      return false;
-    }
-    return true;
-  },
-
-  _finishAutosaveTransaction(job, snapshot, tx, result) {
-    if (!tx || tx.finished) return false;
-    if (!result.ok && tx.primaryWritten && !tx.rollbackDone) {
-      return this._scheduleAutosaveRollback(job, snapshot, tx, result.reason || 'save_failed');
-    }
-    tx.finished = true;
-    const writeMs = tx.backupMs + tx.storageMs + tx.readbackMs + tx.verifyMs + tx.indexMs;
-    const write = {
-      ...result,
-      pointerRecord: tx.pointerRecord,
-      bytes: snapshot.json.length,
-      stringifyMs: snapshot.stringifyMs,
-      storageMs: tx.storageMs,
-      indexMs: tx.indexMs,
-      backupCreated: !!result.backupCreated,
-      backupSavedAt: result.backupSavedAt || null,
-    };
-    // The shared-store mirror ships the delta this write just landed — the primary bytes, the
-    // recovery copy or its tombstone, and the index row — the same contract _writeSlot
-    // publishes. Without it every autosave fell into _queueSharedStoreMirror's whole-corpus
-    // collect + push, megabytes of getItem/stringify per save that the delta exists to avoid.
-    if (result.ok) {
-      const mirrorPatch = { [LS_PREFIX + AUTOSAVE_SLOT]: snapshot.json };
-      if (tx.recoveryWritten && !tx.recoveryGone) {
-        mirrorPatch[RECOVERY_PREFIX + AUTOSAVE_SLOT] = tx.previousRaw;
-      } else if (tx.recoveryGone) {
-        mirrorPatch[RECOVERY_PREFIX + AUTOSAVE_SLOT] = null;
-      }
-      if (tx.oldestWritten && this._readOlderAutosave() === tx.oldestWritten) mirrorPatch[OLDER_AUTOSAVE_KEY] = tx.oldestWritten;
-      if (result.index?.json != null) mirrorPatch[INDEX_KEY] = result.index.json;
-      write.generationBefore = tx.generationBefore;
-      write.indexCache = tx.indexCache;
-      write.indexCard = result.index?.card;
-      write.mirrorPatch = mirrorPatch;
-    }
-    const timing = this._saveTiming({
-      slot: AUTOSAVE_SLOT,
-      reason: job.reason,
-      autosave: true,
-      started: job.requestedAt,
-      serializeMs: snapshot.serializeMs,
-      writeMs,
-      stringifyMs: snapshot.stringifyMs,
-      storageMs: tx.storageMs,
-      indexMs: tx.indexMs,
-      bytes: snapshot.json.length,
-      ok: !!result.ok,
-      failure: result.reason || null,
-      blockingSlicesMs: tx.slices,
-      blockingSamples: tx.blockingSamples,
-      backupMs: tx.backupMs,
-      readbackMs: tx.readbackMs,
-      verifyMs: tx.verifyMs,
-      serializerTimings: snapshot.serializerTimings,
-      slowSerializer: snapshot.slowSerializer,
-      workerSetupMs: snapshot.workerSetupMs,
-      workerDispatchMs: snapshot.workerDispatchMs,
-      workerRoundtripMs: tx.workerRoundtripMs,
-      captureStartedAtMs: snapshot.captureStartedAtMs,
-      captureEndedAtMs: snapshot.captureEndedAtMs,
-    });
-    const ok = this._publishSaveResult(AUTOSAVE_SLOT, snapshot.envelope, write, timing);
-    if (ok) {
-      this._acknowledgeSaveSnapshotBoundary(snapshot.snapshotBoundary);
-      const completedAt = nowMs();
-      this._lastAutosaveAt = completedAt;
-      this._lastAutosavePlaytime = this.state.meta.playtimeS;
-      this.state.save.lastAutosaveAt = completedAt;
-    }
-    this._autosaveInFlight = false;
-    if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-    if (this._activeAutosaveTransaction?.tx === tx) this._activeAutosaveTransaction = null;
-    job.capture = null;
-    return ok;
   },
 
   _failAutosave(job, failure, capture, finalSliceMs = 0) {
@@ -6328,7 +2469,6 @@ export const save = {
     });
     this._autosaveInFlight = false;
     if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-    if (this._activeAutosaveTransaction?.job === job) this._activeAutosaveTransaction = null;
     if (job) job.capture = null;
     return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false, reason: failure }, timing);
   },
@@ -6342,640 +2482,51 @@ export const save = {
     this.bus.emit('save:recovered', receipt);
   },
 
-  /**
-   * Self-heal: write the recovery copy a restore just accepted back over the slot's damaged
-   * primary. Continue's restore is a long await window (worker prepare, chunked frames), and
-   * another tab or the shared-store reconcile can land newer bytes in either key during it.
-   * Promote only while the stored bytes still match the decision. The third generation also
-   * requires the nearer copy to stay unchanged. A failed write leaves the recovered session playable.
-   */
-  _promoteRecoveryCopy(slot, backup, backupRaw, primaryRaw, recoveryKey = RECOVERY_PREFIX + slot, nearerRaw = null) {
-    let promoted = false;
-    try {
-      if (typeof localStorage === 'undefined') return false;
-      if (localStorage.getItem(LS_PREFIX + slot) !== primaryRaw) return false;
-      if (localStorage.getItem(recoveryKey) !== backupRaw) return false;
-      if (recoveryKey === OLDER_AUTOSAVE_KEY && localStorage.getItem(AUTOSAVE_RECOVERY_KEY) !== nearerRaw) return false;
-      this._setBlobKey(LS_PREFIX + slot, backupRaw);
-      promoted = localStorage.getItem(LS_PREFIX + slot) === backupRaw;
-      if (promoted) {
-        const index = this._updateIndex(slot, backup.env, backupRaw);
-        const key = LS_PREFIX + slot;
-        this._queueSharedStoreMirror(index?.json != null
-          ? { [key]: backupRaw, [INDEX_KEY]: index.json }
-          : { [key]: backupRaw }, { [key]: primaryRaw == null ? null : sha256Hex(primaryRaw) });
-      }
-    } catch (err) { /* recovery remains playable even if self-heal cannot persist */ }
-    return promoted;
-  },
+  load(slot, options) { return this.loadAsync(slot, options); },
 
-  /** Load a slot (or 'latest'). Validates fully before any destructive restore; a live run is
-   *  snapshotted for one rollback attempt if restore fails. Returns true only for an accepted load. */
-  load(slot, options = null) {
-    // Worker lane (main side): restore authority sits in the sim realm — the
-    // forwarded event stages this realm's sf.* bytes for its slot resolution.
-    if (laneCommandSink && laneCommandSink()) {
-      laneBusEmit('game:load', { slot: slot || 'latest', __laneStorageFallback: _collectSharedStoreFallback(this) });
-      return true;
-    }
-    // preferAsync: the painted Continue lane asks for the worker-backed restore; callers that
-    // stub `load` as the restore primitive (tests, overrides) keep the seam — options are just
-    // a second argument to them.
-    let hasPointer = false;
+  restoreBackup(slot) { return this.loadAsync(slot, { backup: true }); },
+
+  async loadAsync(slot = 'quick', options = {}) {
+    const request = { acceptSeq: this._restoreSequence, acceptEpoch: this._runEpoch };
+    const stale = () => this._restoreRequestStale(request);
+    let reason = 'load_failed';
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        if (localStorage.key(i)?.startsWith(SAVE_POINTER_PREFIX)) { hasPointer = true; break; }
-      }
-    } catch (_) { /* inaccessible storage follows the normal error path */ }
-    if ((hasPointer || options?.preferAsync === true || options?.earlierAutosave) && typeof this.loadAsync === 'function') {
-      return this.loadAsync(slot, options);
-    }
-    slot = slot || 'quick';
-    // INF-091: the Continue route resolves 'latest' past a dead newest slot. Compute the skip
-    // BEFORE resolving so both the loaded receipt and the failure below can name it explicitly.
-    let skippedNewer = null;
-    if (slot === 'latest') {
-      const slotBurst = {};
-      try { skippedNewer = this._newerUnplayableSkip(slotBurst); } catch (err) { skippedNewer = null; }
-      const resolved = this._latestSlot(slotBurst);
-      if (!resolved) {
-        this.bus.emit('save:error', Object.assign({ slot, reason: 'no_save' },
-          skippedNewer ? { skippedNewer } : null));
+      const latest = slot === 'latest';
+      const cards = await this.listSlots();
+      if (stale()) return true;
+      if (latest) slot = selectLatestOccupiedSlot(cards);
+      if (!slot) {
+        this.bus.emit('save:error', { slot: 'latest', reason: 'no_save' });
         return false;
       }
-      slot = resolved;
-    }
-    // Consume a screen-armed speculative prepare the same way loadAsync does: a
-    // same-generation spec already proves the disk bytes, so the multi-MB materialize
-    // stays off the click path. A dispatch that already resolved carries its validated
-    // envelope in spec.prepared — consumed below for free; a still-pending worker
-    // prepare can't be awaited on this lane, so the raw bytes + sync chain run instead.
-    const spec = this._speculativeContinuePrepare;
-    this._speculativeContinuePrepare = null;
-    // Drop any parked dispatch — a pending worker parse is unconsumable here.
-    if (spec && spec._timer != null) { clearTimeout(spec._timer); spec._timer = null; }
-    installSaveStoreWriteTracking();
-    const specHit = spec && spec.slot === slot
-      && spec.sig === 'gen:' + _saveStoreGeneration;
-    let raw = null;
-    if (!specHit) {
-      try { raw = this._rawForBlobKey(LS_PREFIX + slot); }
-      catch (err) { this.bus.emit('save:error', { slot, reason: 'read_failed' }); return false; }
-    }
-    // The gen: sig proves the armed bytes are the disk bytes, and the worker's
-    // resolved verdict carries the same {ok,env,data,version} shape the sync
-    // chain returns — a resolved prepare skips the multi-MB parse + checksum +
-    // migrate + normalize walks entirely. Anything less (unresolved, non-ok)
-    // falls through to the full sync chain, preserving every failure reason.
-    // primaryRawSeen names the exact bytes a failed verdict was reached on, so promotion can
-    // prove the slot still holds them.
-    let primaryRawSeen = raw;
-    const primary = (specHit && spec.prepared && spec.prepared.ok === true)
-      ? spec.prepared
-      : this._prepareEnvelopeString(primaryRawSeen = specHit
-        ? (spec.readRaw ? spec.readRaw() : spec.raw) : raw);
-    if (primary.ok) {
-      return this._restorePreparedEnvelope(primary, slot,
-        skippedNewer ? { skippedNewer } : undefined);
-    }
-    // A compressed envelope cannot decode on this synchronous lane — the worker restore
-    // lane owns it. Keep the caller's bool contract via the async load entry.
-    if (primary.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
-      return this.loadAsync(slot, options);
-    }
-
-    if (primary.reason === 'newer_version') {
-      this.bus.emit('save:error', { slot, reason: 'newer_version' });
-      return false;
-    }
-
-    // A named load and title Continue both recover from the previous valid generation. Validation
-    // happens before any destructive restore, and the corrupt bytes are never rotated over backup.
-    let backupRaw = null;
-    try { backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot); }
-    catch (err) { /* primary failure below remains the player-facing reason */ }
-    let backup = this._prepareEnvelopeString(backupRaw);
-    let recoveryKey = RECOVERY_PREFIX + slot;
-    const nearerRaw = backupRaw;
-    if (slot === AUTOSAVE_SLOT && !backup.ok && backup.reason !== 'compressed_envelope') {
-      const oldest = this._readOlderAutosave();
-      if (oldest) {
-        recoveryKey = OLDER_AUTOSAVE_KEY;
-        backupRaw = oldest;
-        backup = this._prepareEnvelopeString(backupRaw);
-      }
-    }
-    if (!backup.ok && backup.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
-      return this.loadAsync(slot);
-    }
-    if (backup.ok) {
-      const restored = this._restorePreparedEnvelope(backup, slot, Object.assign(
-        { emitError: false, recovered: true }, skippedNewer ? { skippedNewer } : null));
-      if (restored) {
-        const promoted = !isUnavailableAdventure(primary)
-          && this._promoteRecoveryCopy(slot, backup, backupRaw, primaryRawSeen, recoveryKey, nearerRaw);
-        this._publishRecovery({
-          slot,
-          source: 'previous_generation',
-          failedReason: primary.reason,
-          recoveredSavedAt: backup.env.savedAt || null,
-          recoveredVersion: backup.env.version | 0,
-          promoted,
+      const address = slotAddress(slot, this._campaignId);
+      const card = cards[address.campaignId + ':' + address.slot];
+      const backup = options?.backup || card?.integrity === 'recovery';
+      const prepared = await this._readCampaign(slot, { backup, savedAt: options?.savedAt });
+      if (stale()) return true;
+      if (prepared.ok) {
+        const skipped = latest && Object.values(cards).filter(row => row.reason
+          && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0];
+        this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });
+        const ok = await this._restorePreparedEnvelopeAsync(prepared, slot, {
+          ...request, campaignId: address.campaignId, recovered: prepared.recovery,
+          ...(skipped && { skippedNewer: { slot: skipped.slot, reason: skipped.reason } }),
         });
-        return true;
+        if (ok && prepared.recovery && request.acceptEpoch === this._runEpoch
+          && this._restoreSequence === request.acceptSeq + 1) {
+          this._publishRecovery({ slot, source: 'previous_generation', promoted: false,
+            recoveredSavedAt: prepared.env.savedAt, recoveredVersion: prepared.env.version });
+        }
+        return ok;
       }
+      reason = prepared.reason;
+    } catch (error) {
+      if (stale()) return true;
+      if (error.message === 'Damaged save') reason = 'checksum';
+      else if (!this._campaignId && slot === 'quick') reason = 'no_save';
     }
-    this.bus.emit('save:error', Object.assign(
-      { slot, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' },
-      skippedNewer ? { skippedNewer } : null));
+    this.bus.emit('save:error', { slot, reason });
     return false;
-  },
-
-  /**
-   * Restore the previous good generation explicitly (the load-failure plate's
-   * Restore backup). A named load already auto-recovers a corrupt primary, so
-   * this reaches the copies that path refuses: a primary from a newer build
-   * (never overwritten, never rotated over) and a restore that failed on the
-   * first attempt. Validation runs before any destructive restore, exactly as
-   * load()'s recovery branch; the accepted backup then self-heals the primary.
-   */
-  restoreBackup(slot) {
-    if (laneCommandSink && laneCommandSink()) {
-      laneBusEmit('game:load', {
-        slot: slot || 'quick', restoreBackup: true,
-        __laneStorageFallback: _collectSharedStoreFallback(this),
-      });
-      return true;
-    }
-    slot = slot || 'quick';
-    let backupRaw = null;
-    let recoveryKey = RECOVERY_PREFIX + slot;
-    try { backupRaw = this._rawForBlobKey(recoveryKey); }
-    catch (err) {
-      this.bus.emit('save:error', { slot, reason: 'read_failed', recoveryReason: 'read_failed' });
-      return false;
-    }
-    let backup = this._prepareEnvelopeString(backupRaw);
-    const nearerRaw = backupRaw;
-    if (slot === AUTOSAVE_SLOT && !backup.ok && backup.reason !== 'compressed_envelope') {
-      const oldest = this._readOlderAutosave();
-      if (oldest) {
-        recoveryKey = OLDER_AUTOSAVE_KEY;
-        backupRaw = oldest;
-        backup = this._prepareEnvelopeString(backupRaw);
-      }
-    }
-    if (!backup.ok && backup.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
-      return this.loadAsync(slot);
-    }
-    if (!backup.ok) {
-      this.bus.emit('save:error', {
-        slot, reason: backup.reason || 'no_backup', recoveryReason: backup.reason || 'no_backup',
-      });
-      return false;
-    }
-    let primaryRawSeen = null;
-    try { primaryRawSeen = this._rawForBlobKey(LS_PREFIX + slot); }
-    catch (err) { /* promotion below re-checks the stored bytes before writing */ }
-    const restored = this._restorePreparedEnvelope(backup, slot, { emitError: false, recovered: true });
-    if (!restored) {
-      this.bus.emit('save:error', { slot, reason: 'load_failed', recoveryReason: 'no_backup' });
-      return false;
-    }
-    const promoted = this._promoteRecoveryCopy(slot, backup, backupRaw, primaryRawSeen, recoveryKey, nearerRaw);
-    this._publishRecovery({
-      slot,
-      source: 'previous_generation',
-      failedReason: 'manual_restore',
-      recoveredSavedAt: backup.env.savedAt || null,
-      recoveredVersion: backup.env.version | 0,
-      promoted,
-    });
-    return true;
-  },
-
-  /** The primary bytes exactly as stored — even (especially) when they do not parse. */
-  exportBrokenSlot(slot) {
-    try {
-      const raw = this._rawForBlobKey(LS_PREFIX + (slot || 'quick'));
-      return typeof raw === 'string' && raw ? raw : null;
-    } catch (err) { return null; }
-  },
-
-  /**
-   * The Continue-route load: identical slot resolution, recovery, and restore order as load(),
-   * but the parse+checksum+player checks run in the save worker so the loading screen paints
-   * instead of freezing behind a multi-MB synchronous JSON.parse. Migrations, normalization,
-   * and the restore itself still run on main in the same order; a missing/failed worker falls
-   * back to the synchronous prepare, so this cannot regress correctness — only cost.
-   */
-  async loadAsync(slot, options = null) {
-    slot = slot || 'quick';
-    // Stamp before the latest-slot scan and every await. A newer restore can commit while the
-    // scan/prepare is suspended; all loser outcomes below must resolve handled without publishing
-    // the stale request's error receipt.
-    const acceptSeq = this._restoreSequence;
-    const acceptEpoch = this._runEpoch;
-    const request = { acceptSeq, acceptEpoch };
-    if (this._saveBootPrime) await this._saveBootPrime;
-    if (this._restoreRequestStale(request)) return true;
-    await this._primeSaveBlobStore();
-    if (this._restoreRequestStale(request)) return true;
-    await this._primePointerBodies();
-    if (this._restoreRequestStale(request)) return true;
-    let skippedNewer = null;
-    let slotBurst = null;
-    if (slot === 'latest') {
-      slotBurst = {};
-      try { skippedNewer = await this._newerUnplayableSkipAsync(slotBurst); } catch (err) { skippedNewer = null; }
-      if (this._restoreRequestStale(request)) return true;
-      const resolved = await this._latestSlotAsync(slotBurst);
-      if (this._restoreRequestStale(request)) return true;
-      if (!resolved) {
-        this.bus.emit('save:error', Object.assign({ slot, reason: 'no_save' },
-          skippedNewer ? { skippedNewer } : null));
-        return false;
-      }
-      slot = resolved;
-    }
-    // Consume the menu-time speculative prepare only when it targeted this exact slot AND the
-    // bytes it read are still on disk — a stale speculation prepares fresh like a miss.
-    const spec = this._speculativeContinuePrepare;
-    this._speculativeContinuePrepare = null;
-    // A consumed arm never dispatches again — a still-parked debounce would otherwise fire
-    // inside the load window and mint a clone + worker parse nobody consumes.
-    if (spec && spec._timer != null) { clearTimeout(spec._timer); spec._timer = null; }
-    // A same-generation spec already proves the disk bytes: every tracked writer bumps the
-    // generation, so 'gen:' equality makes spec.raw identical to what getItem would return —
-    // the multi-MB materialize + byte compare stay off the click path.
-    installSaveStoreWriteTracking();
-    // Generation latched at consume time: for specHit this equals the arm's own sig
-    // (the movement predicate is identical either way), but for specByteHit it is the
-    // FIRST generation that could stale the bytes we just byte-proved — the arm's sig
-    // is stale by construction there, so comparing spec.sig to now would discard every
-    // verified byteHit and re-pay the parse the byte-equality exists to skip. Guard on
-    // movement since this latch, not since arm time.
-    const latchGen = _saveStoreGeneration;
-    const specHit = spec && spec.slot === slot
-      && spec.sig === 'gen:' + _saveStoreGeneration;
-    let raw = null;
-    if (!specHit) {
-      // Same freshness proof as specHit: the 'latest' consult's signature walk already
-      // materialized this blob under a still-live generation — the Map's copy is the
-      // bytes getItem would return, so the second multi-MB read stays off the click task.
-      const burstRaws = slotBurst && slotBurst.sig === 'gen:' + _saveStoreGeneration
-        && slotBurst.raws && typeof slotBurst.raws.get === 'function' ? slotBurst.raws : null;
-      if (burstRaws) {
-        raw = burstRaws.has(LS_PREFIX + slot) ? burstRaws.get(LS_PREFIX + slot) : null;
-      } else {
-        try { raw = this._rawForBlobKey(LS_PREFIX + slot); }
-        catch (err) {
-          if (this._restoreRequestStale(request)) return true;
-          this.bus.emit('save:error', { slot, reason: 'read_failed' });
-          return false;
-        }
-      }
-    }
-    // A spec minted under an older generation still consumes, but only after byte equality
-    // proves nothing drifted since it read. An unmaterialized thunk arm is tautologically
-    // byte-equal — its readRaw would re-read the identical key on this same task — so only
-    // an already-materialized spec.raw can differ and earn the compare.
-    const specByteHit = !specHit && spec && spec.slot === slot
-      && typeof raw === 'string'
-      && (spec.raw != null ? spec.raw : raw) === raw;
-    // NXI-234: capture the load generation before the worker roundtrip. A restore that
-    // commits first bumps _restoreSequence, so a late-completing prepare cannot pass the
-    // destructive-commit check in _restore/_restoreAsync and overwrite the newer run.
-    // A consumed spec flushes its parked dispatch now — the debounce exists for scrub
-    // cadence, and a click means the arm's row is the one being loaded.
-    const specPromise = ((specHit || specByteHit) && spec && typeof spec.dispatch === 'function')
-      ? spec.dispatch()
-      : ((specHit || specByteHit) && spec && spec.promise) || Promise.resolve(null);
-    const primaryPromise = specPromise
-      .then((prepared) => prepared || this._prepareEnvelopeStringAsync(specHit
-        ? (spec.readRaw ? spec.readRaw() : spec.raw) : raw));
-    // Snapshot the outgoing run while the worker decodes the incoming envelope — the capture
-    // is main-thread serialize work that used to serialize after the roundtrip. A failed
-    // primary falls through to the same snapshot: nothing destructive ran in between.
-    let rollbackSnapshot = null;
-    let rollbackSnapshotError = null;
-    if (this._hasPlayerEntity()) {
-      if (this._frozenTickBoundary()) {
-        try { rollbackSnapshot = await this._captureRollbackSnapshotAsync(); }
-        catch (err) { rollbackSnapshotError = err; }
-      } else {
-        // A live-sim capture can't slice coherently on this task — defer it into the
-        // restore session, where its scale-0 + _restoring gates hold the sim frozen and
-        // the same sliced walk pays the O(world) serialize across frames instead of
-        // bricking this click+1 continuation. _restoreAsync/_restore resolve the marker
-        // to a real snapshot before the first destructive chunk runs.
-        rollbackSnapshot = { deferred: true };
-      }
-    } else {
-      rollbackSnapshot = { notNeeded: true };
-    }
-    let primary = await primaryPromise;
-    if (this._restoreRequestStale(request)) return true;
-    let primaryGenerationStable = true;
-    // A spec-derived verdict was computed under the generation the arm was minted in — and a
-    // spec-miss `raw` was itself getItem'd before this window. A store write landing anywhere
-    // inside it (the sliced rollback capture + worker roundtrip) bumps the generation, so
-    // whatever bytes `primary` prepared may be pre-write. Re-verify unconditionally before
-    // trusting the result; on mismatch discard and re-prepare from the bytes now on disk.
-    if (_saveStoreGeneration !== latchGen) {
-      const recheckGen = _saveStoreGeneration;
-      let freshRaw = null;
-      try { freshRaw = this._rawForBlobKey(LS_PREFIX + slot); }
-      catch (err) { /* null — the prepare reports its own read reason */ }
-      primary = await this._prepareEnvelopeStringAsync(freshRaw);
-      if (this._restoreRequestStale(request)) return true;
-      primaryGenerationStable = _saveStoreGeneration === recheckGen;
-      // raw must keep naming the bytes primary was validated against: the recovery recheck
-      // below compares the stored bytes to raw and reuses primary's verdict when a candidate
-      // matches it. Leaving raw at the superseded first read would let a store that drifts
-      // BACK to those original bytes skip the recheck — and let an older recovery copy be
-      // promoted over a newer playable primary, the race this recheck exists to prevent.
-      raw = freshRaw;
-    }
-    const earlierAutosave = slot === AUTOSAVE_SLOT && options?.earlierAutosave;
-    if (!earlierAutosave && primary.ok && primaryGenerationStable) {
-      // The envelope tells us exactly which ships/stations/places the saved sector will
-      // rematerialize — start those authored decodes now so they overlap the chunked
-      // restore instead of starting cold at each spawn event inside it.
-      if (this.bus && this.bus.emit) {
-        this.bus.emit('save:envelopePrepared', { slot, data: primary.data });
-      }
-      return this._restorePreparedEnvelopeAsync(primary, slot, {
-        ...(skippedNewer ? { skippedNewer } : null),
-        acceptSeq,
-        acceptEpoch,
-        rollbackSnapshot,
-        rollbackSnapshotError,
-      });
-    }
-
-    let backupRaw = null;
-    try { backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot); }
-    catch (err) { /* primary failure below remains the player-facing reason */ }
-    let backup = await this._prepareEnvelopeStringAsync(backupRaw);
-    if (this._restoreRequestStale(request)) return true;
-    // If the primary changed again during revalidation, or needs recovery, check both stored
-    // copies. A save or shared-store reconcile can replace either copy while it decodes.
-    // Choose from a stable pair so an older world cannot displace a newer primary. The bounded
-    // retries keep a continuously changing shared store from holding Continue open indefinitely.
-    const readStoredSave = (key) => {
-      if (typeof localStorage === 'undefined') return { ok: true, raw: null };
-      try { return { ok: true, raw: this._rawForBlobKey(key) }; }
-      catch (err) { return { ok: false, raw: null }; }
-    };
-    let observedPrimary = readStoredSave(LS_PREFIX + slot);
-    let observedBackup = readStoredSave(RECOVERY_PREFIX + slot);
-    // The exact primary and recovery bytes the restore source is chosen on. Promotion
-    // re-reads both keys against these, so a write that lands during the restore wins.
-    let selectedPrimaryRaw = raw;
-    if (!observedPrimary.ok || !observedBackup.ok
-      || observedPrimary.raw !== raw || observedBackup.raw !== backupRaw) {
-      let stablePair = false;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (!observedPrimary.ok || !observedBackup.ok) break;
-        const candidatePrimaryRaw = observedPrimary.raw;
-        const candidateBackupRaw = observedBackup.raw;
-        const candidatePrimary = candidatePrimaryRaw === raw
-          ? primary : await this._prepareEnvelopeStringAsync(candidatePrimaryRaw);
-        const candidateBackup = candidateBackupRaw === backupRaw
-          ? backup : await this._prepareEnvelopeStringAsync(candidateBackupRaw);
-        if (this._restoreRequestStale(request)) return true;
-        const confirmedPrimary = readStoredSave(LS_PREFIX + slot);
-        const confirmedBackup = readStoredSave(RECOVERY_PREFIX + slot);
-        if (confirmedPrimary.ok && confirmedBackup.ok
-          && confirmedPrimary.raw === candidatePrimaryRaw
-          && confirmedBackup.raw === candidateBackupRaw) {
-          primary = candidatePrimary;
-          backup = candidateBackup;
-          backupRaw = candidateBackupRaw;
-          selectedPrimaryRaw = candidatePrimaryRaw;
-          stablePair = true;
-          break;
-        }
-        observedPrimary = confirmedPrimary;
-        observedBackup = confirmedBackup;
-      }
-      if (!stablePair) {
-        if (this._restoreRequestStale(request)) return true;
-        this.bus.emit('save:error', {
-          slot,
-          reason: 'load_failed',
-          error: 'The save changed while recovery was being checked. Try Continue again.',
-        });
-        return false;
-      }
-    }
-    if (!earlierAutosave && primary.ok) {
-      if (this.bus && this.bus.emit) {
-        this.bus.emit('save:envelopePrepared', { slot, data: primary.data });
-      }
-      return this._restorePreparedEnvelopeAsync(primary, slot, {
-        ...(skippedNewer ? { skippedNewer } : null),
-        acceptSeq,
-        acceptEpoch,
-        rollbackSnapshot,
-        rollbackSnapshotError,
-      });
-    }
-    if (primary.reason === 'newer_version') {
-      this.bus.emit('save:error', { slot, reason: 'newer_version' });
-      return false;
-    }
-    let recoveryKey = RECOVERY_PREFIX + slot;
-    const nearerRaw = backupRaw;
-    if (slot === AUTOSAVE_SLOT && !backup.ok) {
-      const oldest = readStoredSave(OLDER_AUTOSAVE_KEY);
-      if (oldest.ok && oldest.raw) {
-        const candidate = await this._prepareEnvelopeStringAsync(oldest.raw);
-        if (this._restoreRequestStale(request)) return true;
-        const generations = [
-          [LS_PREFIX + slot, selectedPrimaryRaw],
-          [AUTOSAVE_RECOVERY_KEY, nearerRaw],
-          [OLDER_AUTOSAVE_KEY, oldest.raw],
-        ];
-        if (generations.some(([key, raw]) => {
-          const current = readStoredSave(key);
-          return !current.ok || current.raw !== raw;
-        })) {
-          this.bus.emit('save:error', {
-            slot, reason: 'load_failed', error: 'The save changed while recovery was being checked. Try Continue again.',
-          });
-          return false;
-        }
-        recoveryKey = OLDER_AUTOSAVE_KEY;
-        backupRaw = oldest.raw;
-        backup = candidate;
-      }
-    }
-    // A chosen earlier flight is a read, never a repair of the current Auto.
-    // If the rotation moved while the confirmation was open, don't load a different flight.
-    if (earlierAutosave && (!backup.ok || backup.env.savedAt !== earlierAutosave)) {
-      this.bus.emit('save:error', { slot, reason: 'load_failed', error: 'The earlier autosave changed. Choose a save again.' });
-      return false;
-    }
-    if (backup.ok) {
-      if (this.bus && this.bus.emit) {
-        this.bus.emit('save:envelopePrepared', { slot, data: backup.data });
-      }
-      // A queued load reports whether the route was handled. Recovery copy promotion and its
-      // receipt instead wait for the winning candidate to finish its own restore.
-      const restoreSeqBefore = this._restoreSequence;
-      let deferredSuperseded = false;
-      const restored = await this._restorePreparedEnvelopeAsync(backup, slot, Object.assign(
-        { emitError: !!earlierAutosave, recovered: !earlierAutosave, requireCommit: true,
-          onDeferredSuperseded: () => { deferredSuperseded = true; } },
-        skippedNewer ? { skippedNewer } : null,
-        { acceptSeq, acceptEpoch, rollbackSnapshot, rollbackSnapshotError }));
-      if (earlierAutosave) return restored || deferredSuperseded;
-      if (restored) {
-        // A newer load took over this one: its world, not the recovered copy, is what the
-        // player is in, so there is nothing to promote and no repair to announce.
-        if (acceptEpoch !== this._runEpoch || acceptSeq !== restoreSeqBefore
-          || this._restoreSequence !== restoreSeqBefore + 1) return true;
-        const promoted = !isUnavailableAdventure(primary)
-          && this._promoteRecoveryCopy(slot, backup, backupRaw, selectedPrimaryRaw, recoveryKey, nearerRaw);
-        this._publishRecovery({
-          slot,
-          source: 'previous_generation',
-          failedReason: primary.reason,
-          recoveredSavedAt: backup.env.savedAt || null,
-          recoveredVersion: backup.env.version | 0,
-          promoted,
-        });
-        return true;
-      }
-      if (deferredSuperseded) return true;
-    }
-    if (this._restoreRequestStale(request)) return true;
-    this.bus.emit('save:error', Object.assign(
-      { slot, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' },
-      skippedNewer ? { skippedNewer } : null));
-    return false;
-  },
-
-  /**
-   * Worker-side envelope prepare for the Continue lane: the worker parses + checksums and the
-   * envelope crosses postMessage already-cloned, so main keeps only the bounded preflight plus
-   * migration/normalize — clonePlain is deliberately absent because nothing else shares the
-   * worker's copy. Falls back to the synchronous prepare when no worker exists or the round
-   * trip fails, preserving the exact failure vocabulary of the sync path.
-   */
-  // Verdict-only prepare for the newer-unplayable skip path: the worker runs the identical
-  // gate set (parse/format/version/bounds/checksum/preflight/player) but returns no envelope —
-  // the doomed slot's multi-MB clone never crosses postMessage, and the main thread never
-  // yields for migrations/normalize on a verdict it will not restore.
-  async _fallbackEnvelopeMeta(raw) {
-    if (isGzippedSaveText(raw)) {
-      const decoded = await decodeSaveEnvelopeText(raw);
-      if (!decoded.ok) return decoded;
-      raw = decoded.text;
-    }
-    const verdict = { ok: false, reason: 'load_failed' };
-    const meta = this._prepareEnvelopeMeta(raw, verdict);
-    return meta ? { ok: true, cardEnv: meta } : verdict;
-  },
-
-  _prepareEnvelopeMetaAsync(raw) {
-    if (!raw) return Promise.resolve({ ok: false, reason: 'no_save' });
-    if (typeof raw !== 'string') return Promise.resolve({ ok: false, reason: 'parse_failed' });
-    const bytes = saveImportByteLength(raw);
-    if (bytes > SAVE_IMPORT_MAX_BYTES) {
-      return Promise.resolve(importLimitFailure('import_too_large', SAVE_IMPORT_MAX_BYTES, bytes));
-    }
-    if (typeof this._requestSaveWorker !== 'function') {
-      return this._fallbackEnvelopeMeta(raw);
-    }
-    return new Promise((resolve) => {
-      let settled = false;
-      const settle = (value) => {
-        if (settled) return;
-        settled = true;
-        resolve(value);
-      };
-      const accepted = this._requestSaveWorker('restore_prepare_meta',
-        { raw, currentVersion: CURRENT_VERSION },
-        (message) => settle(message && message.result ? message.result : null),
-        () => settle(null),
-        { timeoutMs: 2500 });
-      if (!accepted) settle(null);
-    }).then((prepared) => {
-      if (!prepared) {
-        // Timeout/wedged-worker fallback: keep the env this parse already paid for — the
-        // card consult consumes cardEnv instead of re-parsing the same multi-MB blob.
-        return this._fallbackEnvelopeMeta(raw);
-      }
-      if (!prepared.ok) return { ok: false, reason: prepared.reason || 'load_failed' };
-      return { ok: true, cardEnv: prepared.cardEnv || null };
-    });
-  },
-
-  // The validated merged card map for the current write generation, detached and
-  // stripped of scan-internal bookkeeping. Null until a validation/authoritative
-  // scan has published this generation — callers (title, Load) keep painting the
-  // persisted index cards until then, and trust this map over them afterwards:
-  // it names every readable slot (even one the persisted index omits) and no
-  // slot whose bytes failed validation (even one the index calls newest).
-  validatedSlotCards() {
-    const cache = this._slotIndexCache;
-    if (!cache || cache.sig !== saveStoreSignature() || !cache.merged) return null;
-    const out = {};
-    for (const slot in cache.merged) {
-      const card = cache.merged[slot];
-      if (!card || typeof card !== 'object') continue;
-      const clean = { ...card };
-      delete clean._blobHash;
-      delete clean._recoveryBlobHash;
-      delete clean._recoveryCard;
-      out[slot] = clean;
-    }
-    return out;
-  },
-
-  // The card projection a validated scan already produced for this slot — lives and dies
-  // with the sig-keyed _slotIndexCache, so a same-generation write re-mints it instead of
-  // serving stale data. Null when no scan produced one; the caller falls back to the
-  // worker peek (W139-G2).
-  slotCardData(slot) {
-    const cache = this._slotIndexCache;
-    return cache?.sig === saveStoreSignature() ? cache.cardDatas?.[slot] || null : null;
-  },
-
-  // The slot fill's card payload — canonical gzip decode + small projection only (no
-  // migration/normalize: the portrait reads the stored shape verbatim). The parse normally
-  // runs on the save worker; an unavailable/failed worker uses the same decoder locally.
-  // World tables and thumbnail stay off postMessage; malformed data resolves null.
-  peekSaveCardData(raw) {
-    if (!raw || typeof raw !== 'string') return Promise.resolve(null);
-    const readWithoutWorker = async () => {
-      try {
-        const decoded = await decodeSaveEnvelopeText(raw);
-        return decoded.ok ? cardDataFromEnvelope(JSON.parse(decoded.text)) : null;
-      } catch (_) { return null; }
-    };
-    if (typeof this._requestSaveWorker !== 'function') {
-      return readWithoutWorker();
-    }
-    return new Promise((resolve) => {
-      let settled = false;
-      const settle = (value) => {
-        if (settled) return;
-        settled = true;
-        resolve(value);
-      };
-      const accepted = this._requestSaveWorker('peek_card_data',
-        { raw },
-        (message) => settle(message && message.result ? message.result : null),
-        () => settle(null),
-        { timeoutMs: 2500 });
-      if (!accepted) settle(null);
-    }).then((prepared) => (prepared && prepared.ok === true && prepared.cardData
-      ? prepared.cardData
-      : readWithoutWorker()));
   },
 
   _prepareEnvelopeStringAsync(raw) {
@@ -6994,10 +2545,6 @@ export const save = {
         if (decoded.profile != null && prepared.env && typeof prepared.env === 'object') {
           prepared.env.profile = decoded.profile;
         }
-        const cache = this._decodedSaveEnvelopes || (this._decodedSaveEnvelopes = new Map());
-        cache.set(raw, prepared);
-        while (cache.size > 8) cache.delete(cache.keys().next().value);
-        this._rememberPreparedEnvelope(raw, prepared);
       }
       return prepared;
     };
@@ -7023,47 +2570,8 @@ export const save = {
     }).then(async (prepared) => {
       if (!prepared) return prepareWithoutWorker();
       if (!prepared.ok) return { ok: false, reason: prepared.reason || 'load_failed' };
-      const env = prepared.env;
-      if (!env || typeof env !== 'object') return { ok: false, reason: 'bad_format' };
       try {
-        const versionRead = readSaveVersion(env.version);
-        if (!versionRead.ok) return versionRead;
-        const ver = versionRead.version;
-        // The worker's restore_prepare already ran the full-graph bound (preflighted flag);
-        // an absent marker keeps the main-thread walk as the fallback for any worker build
-        // that doesn't include it.
-        if (prepared.preflighted !== true) {
-          // Fallback lane only: preflight is a full-graph bound-walk on the envelope — yield
-          // before it too so the loading shell paints instead of freezing on a mature save.
-          await this._restoreFrameYield();
-          const preflight = preflightSaveImport(env);
-          if (!preflight.ok) return preflight;
-        }
-        // env.data is the worker's private structured clone: migrations may mutate it in place.
-        const data = env.data;
-        // The parse+checksum already ran in the worker; preflight/migrations/normalize stay on
-        // main with the live section owners, but yield a frame
-        // between the three object-graph walks so the loading shell paints between them.
-        await this._restoreFrameYield();
-        if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
-        await this._restoreFrameYield();
-        const normalized = normalizeRestorableData(data);
-        if (!normalized.ok) return { ok: false, reason: normalized.reason };
-        const preparedResult = { ok: true, env, data, version: ver };
-        // A compressed generation the worker just proved stays readable to every sync
-        // caller downstream (rollback verification, slot cards, NG+ prep). FIFO-capped
-        // like _preparedEnvelopeCache: each generation mints a distinct multi-MB raw key
-        // + full parsed envelope, so an uncapped map is the one unbounded save accretion
-        // (W138 heap-floor F1) — a miss just re-runs this async lane.
-        if (isGzippedSaveText(raw)) {
-          try {
-            const decoded = this._decodedSaveEnvelopes || (this._decodedSaveEnvelopes = new Map());
-            decoded.set(raw, preparedResult);
-            while (decoded.size > 8) decoded.delete(decoded.keys().next().value);
-          } catch (err) { /* a cache miss only forces the async lane again */ }
-        }
-        this._rememberPreparedEnvelope(raw, preparedResult);
-        return preparedResult;
+        return await this._prepareValidatedEnvelope(prepared);
       } catch (err) {
         return { ok: false, reason: 'load_failed', error: err };
       }
@@ -7116,7 +2624,7 @@ export const save = {
       return false;
     }
     return this._restorePreparedEnvelopeAsync(prepared, slot, {
-      ...request, importProfile: prepared.env?.profile, requireCommit: options.requireCommit === true,
+      ...request, campaignId: options.campaignId, importProfile: prepared.env?.profile, requireCommit: options.requireCommit === true,
     });
   },
 
@@ -7136,40 +2644,6 @@ export const save = {
     return this._restorePreparedEnvelope(prepared, slot, { importProfile: prepared.env?.profile });
   },
 
-  // Proven-envelope verdict cache: any lane that already verified a raw stored string
-  // (a completed write, a paced validate, an async prepare) leaves its verdict here so the
-  // next consumer — usually _writeSlot's previous-generation check — answers O(1) instead of
-  // re-running a whole-ledger prepare over bytes this process already proved. FIFO-capped; a
-  // miss costs nothing beyond the sync fallback the caller already had.
-  _cachedPreparedEnvelope(raw) {
-    const cache = this._preparedEnvelopeCache;
-    if (!cache || typeof raw !== 'string') return null;
-    return cache.get(raw) || null;
-  },
-
-  _rememberPreparedEnvelope(raw, prepared) {
-    if (typeof raw !== 'string' || !prepared || prepared.ok !== true) return;
-    const cache = this._preparedEnvelopeCache || (this._preparedEnvelopeCache = new Map());
-    if (cache.has(raw)) cache.delete(raw);
-    cache.set(raw, prepared);
-    while (cache.size > 8) cache.delete(cache.keys().next().value);
-  },
-
-  /** Bounded sync validation only for the writer's previous-generation recovery decision. */
-  _prepareEnvelopeForWriter(raw) {
-    const prepared = this._prepareEnvelopeString(raw);
-    if (prepared.reason !== 'compressed_envelope') return prepared;
-    // Only the synchronous writer needs an uncached gzip previous-generation verdict.
-    // Do not move this work onto title scans or the normal async Continue/load route.
-    const decoded = decodeSaveEnvelopeForWriter(raw, SAVE_IMPORT_MAX_BYTES, preflightSaveImport);
-    if (!decoded.ok) return decoded;
-    let env;
-    try { env = JSON.parse(decoded.text); }
-    catch (_) { return { ok: false, reason: 'parse_failed' }; }
-    if (decoded.profile != null && env && typeof env === 'object') env.profile = decoded.profile;
-    return this._prepareEnvelope(env);
-  },
-
   /** Pure validation/migration preparation shared by normal load, recovery, and write verification. */
   _prepareEnvelopeString(raw) {
     if (!raw) return { ok: false, reason: 'no_save' };
@@ -7179,8 +2653,6 @@ export const save = {
       return importLimitFailure('import_too_large', SAVE_IMPORT_MAX_BYTES, bytes);
     }
     if (isGzippedSaveText(raw)) {
-      const cached = this._decodedSaveEnvelopes && this._decodedSaveEnvelopes.get(raw);
-      if (cached) return cached;
       return { ok: false, reason: 'compressed_envelope' };
     }
     let env;
@@ -7203,8 +2675,6 @@ export const save = {
       return importLimitFailure('import_too_large', SAVE_IMPORT_MAX_BYTES, bytes);
     }
     if (isGzippedSaveText(raw)) {
-      const cached = this._decodedSaveEnvelopes && this._decodedSaveEnvelopes.get(raw);
-      if (cached) return cached;
       return { ok: false, reason: 'compressed_envelope' };
     }
     let env;
@@ -7241,28 +2711,6 @@ export const save = {
     } catch (err) {
       return { ok: false, reason: 'load_failed', error: err };
     }
-  },
-
-  // A gzip-compressed stored envelope. The wrapper carries fmt/version/savedAt/checksum at
-  // top level so card and quota reads never pay a decode; `data` lives in the payload and is
-  // normally decoded through the async worker lane; only writer recovery uses the bounded
-  // synchronous codec. The cheap metadata peek must never become an implicit decode.
-  // `_prepareEnvelopeStringAsync` caches each decoded envelope here keyed on its raw string so
-  // a generation the async lane proved stays readable to every sync caller downstream.
-  _peekSaveEnvelope(raw) {
-    if (typeof raw !== 'string' || !isGzippedSaveText(raw)) return null;
-    let env;
-    try { env = JSON.parse(raw); } catch (_) { return { ok: false, reason: 'parse_failed' }; }
-    if (!env || env.fmt !== SAVE_GZIP_FORMAT || typeof env.payload !== 'string') {
-      return { ok: false, reason: 'bad_format' };
-    }
-    const versionRead = readSaveVersion(env.version);
-    if (!versionRead.ok) return versionRead;
-    return {
-      ok: true,
-      gz: true,
-      env: { fmt: FMT, version: env.version, savedAt: env.savedAt || null, checksum: env.checksum || null },
-    };
   },
 
   _prepareEnvelope(env, { detached = false } = {}) {
@@ -7311,6 +2759,10 @@ export const save = {
     if (options.rollback === true || result?.restored !== true || result.superseded === true || result.queued
       || request.acceptEpoch !== this._runEpoch
       || this._restoreSequence > request.acceptSeq + 1) return false;
+    if (options.campaignId) {
+      this._campaignId = options.campaignId;
+      this._currentFile = slotAddress(slot, options.campaignId).slot;
+    }
     if (options.importProfile != null) this._importProfileSideBags({ profile: options.importProfile }, slot);
     return true;
   },
@@ -8599,7 +4051,7 @@ export const save = {
       if (!deferredStunts) restoreStunts();
       // 15. finalize.
       state.meta.version = CURRENT_VERSION;
-      state.save.currentSlot = slot;
+      state.save.currentSlot = options.campaignId ? slotName(slot) : slot;
       state.save.lastRecovery = null;
       const previousMode = state.mode;
       state.mode = flightAdmissionPending ? 'loading' : 'flight';
@@ -8746,6 +4198,7 @@ export const save = {
         // The later main-side mirror can include collisions or braking before event replay.
         this.bus.emit('save:restoreCommitted', {
           slot,
+          ...(options.campaignId && { campaignId: options.campaignId, fileSlot: slotName(slot) }),
           restoredMotion: Object.freeze({
             pos: Object.freeze({ x: restoredEntity.pos.x, z: restoredEntity.pos.z }),
             vel: Object.freeze({ x: restoredEntity.vel.x, z: restoredEntity.vel.z }),
@@ -9283,14 +4736,12 @@ export const save = {
     this._takePendingRunTransition();
     if (pendingSuperseded) pendingSuperseded();
     this._sharedStoreMirrorGeneration = (this._sharedStoreMirrorGeneration || 0) + 1;
-    this._sharedStoreCollectQueued = false;
     if (this._sharedStoreFlushTimer != null) clearTimeout(this._sharedStoreFlushTimer);
     this._sharedStoreFlushTimer = null;
     this._sharedStorePatch = null;
-    this._sharedStoreExpectedPrimary = null;
     for (const waiter of this._sharedStoreMirrorWaiters || []) waiter.resolve(false);
     this._sharedStoreMirrorWaiters = [];
-    this._removeUnloadExitSave();
+    this._cancelSaveRequests();
     this._cancelCeresAttachmentRestore();
     this._cancelCeresEntityReferenceRestore();
   },
@@ -9807,142 +5258,15 @@ export const save = {
 
   // ── file export / import ────────────────────────────────────────────────────────────────────
 
-  /** Export a slot (or the live state) to a downloaded JSON file. Returns the envelope string. */
-  exportSlot(slot) {
-    slot = slot || this.state.save.currentSlot || 'quick';
-    let json = null;
-    try { json = this._rawForBlobKey(LS_PREFIX + slot); } catch (e) {}
-    // Proven-envelope FIFO consult first: generations this process already wrote
-    // or verified answer O(1); a miss pays the whole-ledger prepare as before.
-    const primary = this._cachedPreparedEnvelope(json) || this._prepareEnvelopeString(json);
-    if (!primary.ok) {
-      let recovery = null;
-      try { recovery = this._rawForBlobKey(RECOVERY_PREFIX + slot); } catch (e) {}
-      let preparedRecovery = this._cachedPreparedEnvelope(recovery) || this._prepareEnvelopeString(recovery);
-      if (!preparedRecovery.ok && slot === AUTOSAVE_SLOT) {
-        recovery = this._readOlderAutosave();
-        preparedRecovery = this._cachedPreparedEnvelope(recovery) || this._prepareEnvelopeString(recovery);
-      }
-      if (preparedRecovery.ok) {
-        json = recovery;
-        this.bus.emit('save:exportRecovery', {
-          slot,
-          source: 'previous_generation',
-          failedReason: primary.reason,
-          recoveredSavedAt: preparedRecovery.env.savedAt || null,
-        });
-      } else {
-        json = null;
-      }
-    }
-    return this._finishExportJson(json, slot);
+  async exportBrokenSlot(slot) {
+    return this._campaignRequest({ op: 'raw', ...slotAddress(slot, this._campaignId) });
   },
 
-  /** Async twin of exportSlot for the UI path: memo consult first, paced prepare on miss. */
   async exportSlotAsync(slot) {
-    slot = slot || this.state.save.currentSlot || 'quick';
-    let json = null;
-    try { json = this._rawForBlobKey(LS_PREFIX + slot); } catch (e) {}
-    const primary = this._cachedPreparedEnvelope(json)
-      || await this._prepareEnvelopeStringAsync(json).catch(() => ({ ok: false, reason: 'load_failed' }));
-    if (!primary.ok) {
-      let recovery = null;
-      try { recovery = this._rawForBlobKey(RECOVERY_PREFIX + slot); } catch (e) {}
-      let preparedRecovery = this._cachedPreparedEnvelope(recovery)
-        || await this._prepareEnvelopeStringAsync(recovery).catch(() => null);
-      if (!preparedRecovery?.ok && slot === AUTOSAVE_SLOT) {
-        recovery = this._readOlderAutosave();
-        preparedRecovery = this._cachedPreparedEnvelope(recovery)
-          || await this._prepareEnvelopeStringAsync(recovery).catch(() => null);
-      }
-      if (preparedRecovery?.ok) {
-        json = recovery;
-        this.bus.emit('save:exportRecovery', {
-          slot,
-          source: 'previous_generation',
-          failedReason: primary && primary.reason,
-          recoveredSavedAt: preparedRecovery.env.savedAt || null,
-        });
-      } else {
-        json = null;
-      }
-    }
-    return this._finishExportJsonAsync(json, slot);
-  },
-
-  // Async twin of the _finishExportJson entry: the double-fail lane (primary and recovery
-  // both unreadable) serializes live state through the sliced serialize instead of one
-  // sync serialize + stringify — a mature world used to brick the export click in one task.
-  async _finishExportJsonAsync(json, slot) {
-    if (!json) {
-      if (this._campaignSaveSuppressed()) {
-        this.bus.emit('save:error', { slot, reason: 'temporary_session' });
-        this.bus.emit('toast', { text: 'Temporary flight cannot be exported as an Adventure save. Choose an existing campaign slot.', kind: 'info', ttl: 4 });
-        return null;
-      }
-      try {
-        const runEpoch = this._runEpoch;
-        const restoreSequence = this._restoreSequence;
-        const restoringAtStart = this._restoring === true;
-        const data = await this._serializeDataFrozenAsync();
-        // A paced capture yields to New Game/run transitions. Recheck before giving
-        // its bytes an Adventure envelope; the previous campaign no longer owns them.
-        if (this._campaignSaveSuppressed()) {
-          this.bus.emit('save:error', { slot, reason: 'temporary_session' });
-          this.bus.emit('toast', { text: 'Temporary flight cannot be exported as an Adventure save. Choose an existing campaign slot.', kind: 'info', ttl: 4 });
-          return null;
-        }
-        if (runEpoch !== this._runEpoch || restoreSequence !== this._restoreSequence
-          || restoringAtStart || this._restoring === true) {
-          this.bus.emit('save:error', { slot, reason: 'superseded' });
-          this.bus.emit('toast', { text: 'Flight changed during export. Export again from the campaign you want to keep.', kind: 'info', ttl: 4 });
-          return null;
-        }
-        const envelope = {
-          fmt: FMT,
-          version: CURRENT_VERSION,
-          savedAt: new Date().toISOString(),
-          playtimeS: Math.floor((this.state.meta && this.state.meta.playtimeS) || 0),
-          slot: slot || (this.state.save && this.state.save.currentSlot) || 'quick',
-        };
-        json = encodeSavePayload({ descriptor: envelope, data }).json;
-      } catch (e) { json = null; }
-    }
-    return this._finishExportJson(json, slot);
-  },
-
-  _finishExportJson(json, slot) {
-    if (!json && this._campaignSaveSuppressed()) {
-      this.bus.emit('save:error', { slot, reason: 'temporary_session' });
-      this.bus.emit('toast', { text: 'Temporary flight cannot be exported as an Adventure save. Choose an existing campaign slot.', kind: 'info', ttl: 4 });
-      return null;
-    }
-    if (!json) {
-      try {
-        const encoding = {};
-        json = stringifySaveEnvelope(this.serialize(slot, encoding), encoding.dataJson);
-      } catch { json = null; }
-    }
-    if (!json) { this.bus.emit('save:error', { slot, reason: 'export_failed' }); return null; }
-    // FB-104 — the file is the transport for a machine move, so the profile side bags ride
-    // along as a `profile` sibling of the envelope (never inside data: the checksum scope is
-    // unchanged and an older build simply ignores the field). With neither bag stored the
-    // export returns the envelope bytes untouched.
-    json = this._attachProfileToExport(json);
-    const date = new Date().toISOString().slice(0, 10);
-    const filename = `spaceface_${slot}_${date}.json`;
-    try {
-      if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
-        const blob = new Blob([json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = filename;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
-        this.bus.emit('toast', { text: 'Exported ' + filename, kind: 'success', ttl: 3 });
-      }
-    } catch (err) { this.bus.emit('save:error', { slot, reason: 'export_failed' }); }
-    return json;
+    const card = (await this.listSlots())[slot];
+    const result = await this._readCampaign(slot, { op: 'export', backup: card?.integrity === 'recovery' });
+    if (!result.ok) return null;
+    return this._attachProfileToExport(result.text);
   },
 
   // FB-104 — the two profile-level side bags (achievement ledger, crucible records) sit outside
@@ -10016,27 +5340,14 @@ export const save = {
     this.bus.emit('save:store-synced', { ok: true, durableStore: 'local', source: 'import' });
   },
 
-  // FB-104 — an import without an explicit destination lands in the first empty numbered slot.
-  // 'quick'/'auto' are system-owned and are never the silent answer; numbered slots beyond the
-  // save screen's four remain loadable through listSlots, so a genuinely empty destination
-  // always exists and nothing is ever silently overwritten.
-  _firstEmptyImportSlot() {
-    for (let n = 1; n <= 999; n += 1) {
-      const slot = String(n);
-      let occupied = false;
-      try {
-        occupied = typeof localStorage !== 'undefined'
-          && (this._rawForBlobKey(LS_PREFIX + slot) != null
-            || this._rawForBlobKey(RECOVERY_PREFIX + slot) != null);
-      } catch (err) { occupied = false; }
-      if (!occupied) return slot;
-    }
-    return 'quick';
-  },
-
-  /** Import a JSON envelope string: validate + migrate + load into `slot` or the first empty slot. */
-  importString(jsonStr, slot) {
-    return this.loadEnvelopeFromString(jsonStr, slot || this._firstEmptyImportSlot(), { requireCommit: true });
+  // Imported flights get their own folder, even if the export names an existing slot.
+  async importString(jsonStr, slot) {
+    const name = slot?.split(':').at(-1) || '1';
+    if (AUTO_SLOTS.includes(name)) return false;
+    const campaignId = crypto.randomUUID();
+    const ok = await this.loadEnvelopeFromString(jsonStr, name, { requireCommit: true, campaignId });
+    if (!ok || this._campaignId !== campaignId) return false;
+    return this.saveAsync(name);
   },
 
   /** Import from a File (FileReader → importString). Calls cb(ok) when done. */
@@ -10081,7 +5392,6 @@ export const save = {
   },
 };
 
-const CANONICAL_SAVE_SERIALIZE = save.serialize;
 const CANONICAL_SAVE_RESTORE = save._restore;
 const CANONICAL_SAVE_RESTORE_ASYNC = save._restoreAsync;
 
@@ -11097,88 +6407,6 @@ export function isSaveSlotId(slot) {
   });
 }
 
-function newerSaveCard(slot, raw) {
-  try {
-    const env = JSON.parse(raw);
-    if (!env || (env.fmt !== FMT && env.fmt !== SAVE_GZIP_FORMAT)
-      || !Number.isSafeInteger(env.version) || env.version <= CURRENT_VERSION) return null;
-    return { slot, savedAt: env.savedAt || '', version: env.version, reason: 'newer_version' };
-  } catch (_) { return null; }
-}
-
-function normalizeSlotIndex(idx) {
-  const out = {};
-  if (!idx || typeof idx !== 'object') return out;
-  if (Array.isArray(idx)) {
-    for (const item of idx) {
-      if (!item || item.slot == null) continue;
-      const slot = String(item.slot);
-      if (!isSaveSlotId(slot)) continue;
-      out[slot] = clonePlain(Object.assign({ slot }, item));
-    }
-    return out;
-  }
-  for (const slot in idx) {
-    if (!isSaveSlotId(slot)) continue;
-    const meta = idx[slot];
-    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) continue;
-    out[slot] = clonePlain(Object.assign({ slot }, meta));
-  }
-  return out;
-}
-
-function mergeSlotIndexes(indexed, scanned) {
-  const out = {};
-  for (const slot in (scanned || {})) out[slot] = scanned[slot];
-  for (const slot in (indexed || {})) out[slot] = mergeSlotMeta(indexed[slot], out[slot]);
-  return out;
-}
-
-// A legacy hash proves the bytes, not whether the old writer admitted an arena.
-function trustedCampaignCard(card) {
-  return !!card && card.round == null && card.summary?.round == null && !adventureSaveIssue(card);
-}
-
-function unavailableSlot(slot, card, reason) {
-  return { slot, savedAt: card?.savedAt || '', playtimeS: card?.playtimeS ?? 0, reason };
-}
-
-// A second Load row belongs to Auto. It never enters the slot index or competes for Continue.
-function earlierAutosaveCard(primary, backup) {
-  return backup.savedAt && slotMetaScore(backup) < slotMetaScore(primary)
-    ? { ...backup, slot: AUTOSAVE_SLOT, integrity: 'recovery' } : null;
-}
-
-function withRecovery(slot, primary, backup) {
-  if (primary && !isUnavailableAdventure(primary)) {
-    if (slot !== AUTOSAVE_SLOT || primary.reason) return primary;
-    const earlierAutosave = earlierAutosaveCard(primary, backup);
-    return earlierAutosave ? { ...primary, earlierAutosave } : primary;
-  }
-  return { ...backup, slot, recoveryAvailable: true, integrity: 'recovery' };
-}
-
-function mergeSlotMeta(indexed, scanned) {
-  if (isUnavailableAdventure(scanned) || scanned?.reason === 'newer_version') return scanned;
-  if (scanned && indexed && !trustedCampaignCard(indexed)) return scanned;
-  if (!indexed) return scanned || null;
-  if (!scanned) return indexed;
-  const indexedScore = slotMetaScore(indexed);
-  const scannedScore = slotMetaScore(scanned);
-  const scannedIsNewer = scannedScore > indexedScore;
-  const scannedIsTieWithContext = scannedScore === indexedScore && !hasSlotContext(indexed) && hasSlotContext(scanned);
-  return scannedIsNewer || scannedIsTieWithContext
-    ? Object.assign({}, indexed, scanned, { slot: scanned.slot || indexed.slot })
-    : Object.assign({}, scanned, indexed, { slot: indexed.slot || scanned.slot });
-}
-
-function hasSlotContext(meta) {
-  return !!(meta && (
-    meta.sectorName || meta.shipName || meta.objectiveSummary ||
-    meta.navObjectiveSummary || meta.missionSummary || meta.storySummary
-  ));
-}
-
 /**
  * Latest-slot authority for Continue, load('latest'), and New Run+.
  * Higher saved-at time wins. When those times match, higher playtime wins.
@@ -11188,36 +6416,6 @@ function hasSlotContext(meta) {
  */
 export function selectLatestOccupiedSlot(slots) {
   return selectLatestOccupiedSlotPure(slots, isSaveSlotId);
-}
-
-function liveSlotSummary(slot, envelope, state) {
-  const sectorId = state && state.world && state.world.currentSectorId;
-  const sector = sectorId && state.world.sectors && state.world.sectors[sectorId];
-  const shipDef = (state && state.player && state.player.ownedShips && state.player.ownedShips[state.player.activeShipIndex] || {}).defId || null;
-  const navSummary = navObjectiveSummary(state && state.nav);
-  const missionSummary = missionObjectiveSummary(state && state.missions, state && state.ui && state.ui.trackedMissionId);
-  const storySummary = storyObjectiveSummary(state && state.story);
-  const summary = normalizeSlotSummary(
-    envelope && envelope.summary,
-    buildSlotSummary({ state, playtimeS: envelope && envelope.playtimeS }));
-  return {
-    slot,
-    savedAt: envelope && envelope.savedAt,
-    playtimeS: envelope && envelope.playtimeS,
-    summary,
-    round: summary.round,
-    build: summary.build,
-    minutes: summary.minutes,
-    credits: state && state.player ? state.player.credits : undefined,
-    sectorName: (sector && sector.name) || sectorId || '',
-    shipName: shipDef || '',
-    navObjectiveSummary: navSummary,
-    missionSummary,
-    storySummary,
-    objectiveSummary: resumeObjectiveSummary({ navSummary, missionSummary, storySummary }),
-    endingChoice: completedEndingChoiceFromStory(state && state.story) || undefined,
-    version: envelope && envelope.version,
-  };
 }
 
 /**
@@ -11299,43 +6497,6 @@ export function slotCardFromEnvelopeData(slot, env, sectorNameOf = null) {
       ? { thumbnail: boundSlotThumbnail(env.thumbnail) }
       : {}),
   };
-}
-
-// The gzip wrapper's top-level fields are enough to keep a compressed slot discoverable in
-// index-scan fallbacks — the richer card written at save time still wins while the index lives.
-function slotMetaFromGzipEnvelope(slot, env) {
-  if (!env || typeof env !== 'object' || env.fmt !== FMT) return null;
-  const versionRead = readSaveVersion(env.version);
-  if (!versionRead.ok) return null;
-  return {
-    slot,
-    savedAt: env.savedAt || '',
-    playtimeS: 0,
-    sectorName: '',
-    shipName: '',
-    navObjectiveSummary: '',
-    missionSummary: null,
-    storySummary: null,
-    objectiveSummary: '',
-    version: versionRead.version,
-    gz: true,
-  };
-}
-
-function slotMetaFromEnvelope(slot, env) {
-  if (!env || typeof env !== 'object' || env.fmt !== FMT) return null;
-  const versionRead = readSaveVersion(env.version);
-  if (!versionRead.ok) return null;
-  const data = env.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-  if (env.checksum) {
-    try {
-      if (fnv1a(safeStringify(data)) !== env.checksum) return null;
-    } catch (err) {
-      return null;
-    }
-  }
-  return slotCardFromEnvelopeData(slot, env, null);
 }
 
 function readableMissionType(value) {

@@ -222,27 +222,31 @@ export function trackWorkerRecoverySlot(bus) {
     // Continue/Load Game always name the concrete slot.
     if (typeof slot === 'string' && slot && slot !== 'latest') pending = slot;
   });
+  const campaignSlot = receipt => receipt.campaignId && receipt.fileSlot
+    ? receipt.campaignId + ':' + receipt.fileSlot : receipt.slot;
   bus.on('save:restoreCommitted', (receipt) => {
     if (!receipt?.slot) return;
+    const slot = campaignSlot(receipt);
     pending = null;
-    if (receipt.slot !== choice) {
-      const stampMs = candidates.get(receipt.slot)?.stampMs ?? null;
+    if (slot !== choice) {
+      const stampMs = candidates.get(slot)?.stampMs ?? null;
       candidates.clear();
-      candidates.set(receipt.slot, { stampMs, seq: ++seq });
+      candidates.set(slot, { stampMs, seq: ++seq });
     } else {
-      remember(receipt.slot, candidates.get(receipt.slot)?.stampMs ?? null);
+      remember(slot, candidates.get(slot)?.stampMs ?? null);
     }
-    choice = receipt.slot;
+    choice = slot;
   });
   bus.on('save:completed', (receipt) => {
     if (!receipt?.slot) return;
+    const slot = campaignSlot(receipt);
     const stampMs = stampMsOf(receipt.savedAt);
     const choiceStamp = choice ? (candidates.get(choice)?.stampMs ?? null) : null;
-    remember(receipt.slot, stampMs);
+    remember(slot, stampMs);
     // A receipt that settles late for an older capture stays a surviving
     // candidate but never replaces the newer choice.
     if (stampMs !== null && choiceStamp !== null && stampMs < choiceStamp) return;
-    choice = receipt.slot;
+    choice = slot;
   });
   bus.on('save:error', (receipt) => {
     if (!pending) return;
@@ -251,6 +255,7 @@ export function trackWorkerRecoverySlot(bus) {
     if (receipt?.slot === pending || receipt?.slot === 'latest') pending = null;
   });
   bus.on('save:deleted', (receipt) => {
+    if (receipt?.allAdventure) return clear();
     if (!receipt?.slot) return;
     candidates.delete(receipt.slot);
     if (pending === receipt.slot) pending = null;

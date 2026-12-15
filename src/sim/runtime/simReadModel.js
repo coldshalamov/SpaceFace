@@ -1060,7 +1060,7 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // records; presentation-owned siblings remain local to the main realm.
   'sites.byId', 'sites.order', 'sites.worldById', 'sites.worldOrder', 'sites.anvilOrchard', 'automation.drones',
   'drill',
-  'save.slots', 'save.currentSlot',
+  'save.currentSlot',
   // Stage-E facade coverage: the claims facade's read view needs the whole root
   // (galaxyMap reads state.claims.stationGrowth directly, not just bodies), and
   // the industry screen reads state.crafting.queues.

@@ -1,13 +1,6 @@
 // ui-bench-saves.js — a filed career for the UI bench's load screen.
 //
-// The bench's GameState says a save exists (state.save.currentSlot = 'quick'), but the load screen
-// reads the SAVE SYSTEM, not the state, and the bench registers none: every slot drew empty and
-// the screen could never be judged with a life on file. A shot marked `saves: 'filed'` in
-// scripts/lib/uiBenchCatalog.mjs gets this stub instead: the index rows the save system's
-// _updateIndex writes (src/save/saveSystem.js), and the envelopes peekSlot returns, so the
-// portrait (scars, titles, rap sheet, the ace who fled) is built by the screen's own code from
-// real save-shaped data. Fresh per mount, so a Delete tried by --walk never leaks into the next.
-
+// Match the live header projection with two independent campaigns.
 import { CURRENT_VERSION } from '../src/save/migrations.js';
 
 function quickEnvelope() {
@@ -96,10 +89,17 @@ export function createBenchSaveSystem() {
       version: CURRENT_VERSION,
     },
   };
+  const cards = {}, bodies = {};
+  for (const name of Object.keys(index)) {
+    const campaignId = name === 'quick' ? 'first' : 'second';
+    const slot = campaignId + ':' + name;
+    cards[slot] = { ...index[name], campaignId, slot, active: name === 'quick' };
+    bodies[slot] = envelopes[name];
+  }
   return {
-    listSlots() { return JSON.parse(JSON.stringify(index)); },
-    peekSlot(slot) { return envelopes[slot] ? JSON.parse(JSON.stringify(envelopes[slot])) : null; },
-    deleteSlot(slot) { delete index[slot]; delete envelopes[slot]; },
-    exportSlot(slot) { return envelopes[slot] ? JSON.stringify(envelopes[slot]) : null; },
+    async listSlots() { return structuredClone(cards); },
+    async slotCardData(slot) { return structuredClone(bodies[slot]?.data); },
+    deleteSlot(slot) { delete cards[slot]; delete bodies[slot]; },
+    async exportSlotAsync(slot) { return JSON.stringify(bodies[slot]); },
   };
 }

@@ -2074,7 +2074,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.pendingEvents.push(event);
     // Paused saves and restores finish on later task turns, after the command's tick reply.
     // Their real bytes and terminal events need a transport wake even when no sim timer is running.
-    if (type === 'save:completed' || type === 'save:loaded' || type === 'save:restoreCommitted' || type === 'save:error' || type === 'save:durabilitySettled' || type === 'save:store-synced' || type === 'save:slotsValidated') onAsyncSaveReady?.();
+    if (type === 'save:completed' || type === 'save:loaded' || type === 'save:restoreCommitted' || type === 'save:error' || type === 'save:durabilitySettled' || type === 'save:store-synced' || type === 'save:deleted') onAsyncSaveReady?.();
   }
 
   function installBridgeCapture(bus, captureAll) {
@@ -2512,13 +2512,13 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         s.cancelPreparedQuit();
         return { ok: true };
       }],
-      ['savePeekCardData', async (args) => {
-        const s = registry.get('save');
-        if (!s || typeof s.peekSaveCardData !== 'function') {
-          return { ok: false, reason: 'save-system-unavailable' };
-        }
-        return { ok: true, cardData: await s.peekSaveCardData(args?.raw) };
+      ['saveList', async () => ({ ok: true, value: await registry.get('save').listSlots() })],
+      ['savePeekCardData', async args => ({ ok: true, value: await registry.get('save').slotCardData(args.slot, args.backup) })],
+      ['saveExport', async args => {
+        const save = registry.get('save');
+        return { ok: true, value: await (args.broken ? save.exportBrokenSlot(args.slot) : save.exportSlotAsync(args.slot)) };
       }],
+      ['saveNewGamePlus', async () => ({ ok: true, value: await registry.get('save').getNewGamePlusCandidateAsync() })],
       ['saveLoad', async (args) => {
         const s = registry.get('save');
         if (!s || typeof s.load !== 'function') return { ok: false, reason: 'save-system-unavailable' };
@@ -2530,11 +2530,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         const result = await s.load((args && args.slot) || undefined, { preferAsync: true });
         return { ok: result === true, result };
       }],
-      ['saveDelete', (args) => {
+      ['saveDelete', async (args) => {
         const s = registry.get('save');
         if (!s || typeof s.deleteSlot !== 'function') return { ok: false, reason: 'save-system-unavailable' };
-        if (args?.allAdventure === true) return { ok: true, result: s.eraseAdventureSaves() };
-        return { ok: true, result: s.deleteSlot((args && args.slot) || undefined) };
+        if (args?.allAdventure === true) return { ok: true, result: await s.eraseAdventureSaves() };
+        return { ok: true, result: await s.deleteSlot((args && args.slot) || undefined) };
       }],
       // cargo:jettison is a main-side UI emit whose handler used to call
       // registry.get('cargo').jettison synchronously — under the lane the cargo
@@ -3228,12 +3228,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
         if (type === 'game:load' && onRestorePicture && payload?.continueAdmission != null
             && payload.continueAdmission !== msg.admissionGeneration) return;
-        // Load/save carries the main storage snapshot. Pending worker writes
-        // must survive the restage because the snapshot predates them.
-        if ((type === 'game:load' || type === 'game:save') && payload && payload.__laneStorage) {
-          stageLaneStorage(payload.__laneStorage, pendingStorageOps);
-          host.lastStorageStage = { type, keys: Object.keys(payload.__laneStorage).length };
-        }
         if (type === 'game:load') {
           // A restore supersedes any still-staged new-game receipt — a pending
           // game:started must not fire into a restored world.

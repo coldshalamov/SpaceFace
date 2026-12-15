@@ -8,8 +8,6 @@
 //
 // Pure module: no argv reads, no self-execute, no side effects at import.
 
-import { bumpSaveStoreGeneration } from '../../save/saveStoreGeneration.js';
-import { SAVE_POINTER_PREFIX } from '../../save/saveBlobStore.js';
 
 // Node's monotonic clock in bigint nanoseconds; browsers (main or worker) fall back
 // to performance.now() scaled — same units, same call sites, never a Date source.
@@ -122,15 +120,6 @@ const laneStorageShim = {
   checkSaveCommit(patch) {
     return checkHostStorage('check', patch);
   },
-  async publishAutosavePointer(candidate) {
-    const result = await checkHostStorage('publishPointer', candidate);
-    const key = SAVE_POINTER_PREFIX + 'auto';
-    if (result?.ok && this.getItem(key) === candidate.previous) {
-      _laneStore.set(key, candidate.record);
-      bumpSaveStoreGeneration(key, candidate.record);
-    }
-    return result;
-  },
   restoreSaveSnapshot(snapshot, quotaKey) {
     for (const [key, value] of Object.entries(snapshot || {})) {
       if (value === null) _laneStore.delete(key);
@@ -160,22 +149,6 @@ export function installLaneStorage(globalObj, { onWrite } = {}) {
   }
 }
 
-function stagedSaveEntriesChanged(previous, staged) {
-  const isSaveKey = (key) => key.startsWith('sf.save.') || key.startsWith('sf.recovery.')
-    || key.startsWith(SAVE_POINTER_PREFIX);
-  for (const [key, value] of staged) {
-    if (isSaveKey(key) && previous.get(key) !== value) return true;
-  }
-  for (const key of previous.keys()) {
-    if (isSaveKey(key) && !staged.has(key)) return true;
-  }
-  return false;
-}
-
-/**
- * Replace the staged snapshot wholesale: entries the main realm no longer
- * holds disappear here too (slot deletes must be visible to recovery logic).
- */
 export function stageLaneStorage(entries, preserveOps = null) {
   if (!entries || typeof entries !== 'object') return;
   const staged = new Map();
@@ -195,8 +168,5 @@ export function stageLaneStorage(entries, preserveOps = null) {
       } catch (_) { /* staging replay is best-effort */ }
     }
   }
-  const saveChanged = stagedSaveEntriesChanged(_laneStore, staged);
   _laneStore = staged;
-  // Restaging bypasses the tracked shim methods so it cannot echo host bytes back to main.
-  if (saveChanged) bumpSaveStoreGeneration();
 }

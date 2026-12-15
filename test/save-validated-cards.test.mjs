@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { resetSharedPlayerStoreMemoForTests } from '../src/save/sharedPlayerStore.js';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { campaignHost } from './helpers/campaignStore.mjs';
+import { registerLaneRpcHandler } from '../src/core/simLaneCommands.js';
 
 import { save } from '../src/save/saveSystem.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
-import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
+import { latestContinueSave, mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import { saveLoadScreen } from '../src/ui/screens/saveLoad.js';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
@@ -19,96 +22,42 @@ const WHEN = '2026-10-15T10:00:00.000Z';
 function currentEnvelope() {
   const prepared = save._prepareEnvelopeString(LEGACY);
   assert.equal(prepared.ok, true, 'the existing v1 fixture is playable through real migrations');
-  return JSON.stringify({ fmt: 'spaceface-save', version: CURRENT_VERSION,
+  return { fmt: 'spaceface-save', version: CURRENT_VERSION,
     savedAt: WHEN, playtimeS: 3600, data: prepared.data,
-    checksum: fnv1a(JSON.stringify(prepared.data)) });
+    checksum: fnv1a(JSON.stringify(prepared.data)) };
 }
 
-function storageFor(t, entries = {}) {
-  const before = globalThis.localStorage;
-  const values = new Map(Object.entries(entries));
-  const storage = {
-    get length() { return values.size; },
-    key: i => [...values.keys()][i] ?? null,
-    getItem: key => values.get(String(key)) ?? null,
-    setItem: (key, value) => values.set(String(key), String(value)),
-    removeItem: key => values.delete(String(key)),
-  };
-  globalThis.localStorage = storage;
-  t.after(() => {
-    if (before === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = before;
-  });
-  return storage;
-}
-
-// The persisted index omits the readable slot '1' and names the corrupt newest
-// slot 'auto'. The worker's validation pass is the producer that knows better.
-function staleIndexStorage(t) {
-  return storageFor(t, {
-    'sf.save.1': currentEnvelope(),
-    'sf.save.auto': '{truncated',
-    'sf.save.index': JSON.stringify({
-      auto: { savedAt: '2026-10-16T10:00:00.000Z', playtimeS: 4000 },
-    }),
-  });
-}
-
-function saveOwner() {
-  const owner = Object.create(save);
-  owner._slotIndexCache = null;
-  owner._restoreFrameYield = async () => {};
-  owner.state = { ui: {}, mode: 'menu', save: {} };
-  owner.events = [];
-  owner.bus = { emit: (name, payload) => owner.events.push({ name, payload }) };
-  owner._hasPlayerEntity = () => false;
-  return owner;
-}
-
-async function validatedPayload(t) {
-  staleIndexStorage(t);
-  const owner = saveOwner();
-  owner.listSlotsIndexCards(); // first paint: persisted cards, validation kicked
-  await owner._slotIndexValidationInFlight?.promise;
-  const receipt = owner.events.find((e) => e.name === 'save:slotsValidated');
-  assert.ok(receipt, 'the validation pass emits its receipt');
-  return receipt.payload;
-}
-
-function facadeCtx() {
+async function campaignPage(t) {
+  const disk = await campaignHost(t, { boot: null });
+  const { h, seed, root } = disk;
+  const env = currentEnvelope();
+  await seed('trip', '1', env);
+  await seed('trip', 'auto', { ...env, savedAt: '2026-10-16T10:00:00.000Z' });
+  await writeFile(join(root, 'campaigns', 'trip', 'auto.sfs'), '{truncated');
   const ctx = { bus: createBus(),
     state: { mode: 'menu', save: { currentSlot: null }, player: { ownedShips: [] },
       settings: { accessibility: { motionReduce: true } } } };
   ctx.registry = { get: createLaneSystemFacade(ctx) };
-  return ctx;
+  for (const op of ['saveList', 'savePeekCardData', 'saveDelete']) {
+    t.after(registerLaneRpcHandler(op, h.host.rpcHandlers.get(op)));
+  }
+  t.after(h.bus.on('save:deleted', payload => ctx.bus.emit('save:deleted', payload)));
+  return { ...disk, ctx };
 }
 
-function publicContinue(ctx) {
+test('Continue chooses the newest verified SFS header, leaving damaged files for recovery', async t => {
+  const { ctx, calls } = await campaignPage(t);
+  const slots = await ctx.registry.get('save').listSlots();
+  assert.equal(slots['trip:auto'].reason, 'damaged');
+  assert.equal(slots['trip:1'].savedAt, WHEN);
+  assert.deepEqual(calls.map(call => call.op), ['campaignIds', 'list'], 'listing does not request a body');
   const events = [];
-  const screen = Object.create(mainMenuScreen);
-  screen._latestSave = undefined;
-  screen._showContinueFade = () => { events.push({ name: 'fade' }); };
-  screen._render = () => {};
-  screen._pick({ registry: ctx.registry,
-    bus: { emit: (name, payload) => events.push({ name, payload }) } }, 'continue');
-  return events;
-}
-
-test('validated receipt carries the readable slot the persisted index omitted, and Continue opens it', async (t) => {
-  const payload = await validatedPayload(t);
-  assert.deepEqual(Object.keys(payload.slots || {}), ['1'],
-    'the receipt names only the slot whose bytes validated');
-
-  const ctx = facadeCtx();
-  const facade = ctx.registry.get('save');
-  assert.equal(typeof facade.validatedSlotCards, 'function', 'the save facade exposes the validated cards');
-  assert.equal(facade.validatedSlotCards(), null, 'before validation the facade has no validated map (first paint stays persisted)');
-
-  ctx.bus.emit('save:slotsValidated', payload);
-  assert.deepEqual(Object.keys(ctx.registry.get('save').validatedSlotCards()), ['1']);
-  assert.deepEqual(publicContinue(ctx), [
-    { name: 'fade' }, { name: 'game:load', payload: { slot: '1' } },
-  ], 'Continue skips the unreadable newest slot for the newest readable one');
+  ctx.bus.on('game:load', payload => events.push(payload));
+  mainMenuScreen._pick.call({
+    _render() { this._latestSave = latestContinueSave(slots); },
+    _showContinueFade() { events.push('fade'); },
+  }, ctx, 'continue');
+  assert.deepEqual(events, ['fade', { slot: 'trip:1', savedAt: WHEN }]);
 });
 
 // Extend the fake DOM with the tree operations the Load screen mounts with.
@@ -140,6 +89,8 @@ function saveDom() {
       for (const child of node.children) child.parentNode = null;
       node.children = []; node.append(...children);
     };
+    // The non-animated list clears its old rows with innerHTML before repaint.
+    Object.defineProperty(node, 'innerHTML', { set(value) { if (!value) node.replaceChildren(); } });
     node.insertAdjacentElement = (_where, child) => node.parentNode?.appendChild(child);
     node.removeEventListener = () => {};
     node.style.removeProperty = name => { delete node.style[name]; };
@@ -155,59 +106,52 @@ function saveDom() {
   return doc;
 }
 
-test('mounted Load screen repaints from the validated cards after the receipt', async (t) => {
-  const payload = await validatedPayload(t);
+async function mountLoad(t) {
+  const { ctx, seed } = await campaignPage(t);
   const keys = ['document', 'matchMedia', 'Worker'];
   const previous = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
   const doc = saveDom();
   Object.assign(globalThis, { document: doc, Worker: undefined,
     matchMedia: () => ({ matches: true }) });
-  const ctx = facadeCtx();
   const root = doc.createElement('div');
   t.after(() => {
-    saveLoadScreen.dispose?.();
+    saveLoadScreen.onHide();
+    saveLoadScreen.dispose();
     keys.forEach((key, i) => {
       if (previous[i]) Object.defineProperty(globalThis, key, previous[i]);
       else delete globalThis[key];
     });
   });
+  const reads = t.mock.method(saveLoadScreen, '_readCampaigns');
   saveLoadScreen.mount(root, ctx);
+  saveLoadScreen.onShow(ctx);
   const rows = () => Object.fromEntries(
     findAll(root, node => node.dataset?.id && node.classList?.contains('sf-slot'))
       .map(node => [node.dataset.id, node]));
-  assert.equal(rows().auto?.classList.contains('empty'), false,
-    'first paint still trusts the persisted index card for auto');
-  assert.equal(rows()['1']?.classList.contains('empty'), true,
-    'first paint hides the readable slot the index omitted');
+  return { ctx, doc, root, seed, rows, settled: () => reads.mock.calls.at(-1).result };
+}
 
-  ctx.bus.emit('save:slotsValidated', payload);
-  assert.equal(rows()['1']?.classList.contains('empty'), false,
-    'after validation the readable slot is occupied on Load');
-  assert.match(rows()['1']?.textContent || '', /played/,
-    'the validated card fills the slot row');
+test('mounted Load reads fresh headers on open and after a deletion receipt', async t => {
+  const { ctx, root, rows, seed, settled } = await mountLoad(t);
+  assert.ok(!rows()['trip:1'], 'no provisional card before the asynchronous list resolves');
+  await settled();
+  assert.equal(rows()['trip:1'].classList.contains('empty'), false);
+  assert.match(rows()['trip:1'].textContent, /played/);
+  assert.match(rows()['trip:auto'].textContent, /Damaged save/);
   const sub = findAll(root, node => node.classList?.contains('k-t-emph'))[0];
-  assert.match(sub?.textContent || '', /Oct 15, 2026/,
-    'the count line now flies from the validated slot, not the corrupt newest index card');
+  assert.match(sub.textContent, /Oct 15, 2026/, 'last flown follows the readable slot');
+  await seed('second', '1', { ...currentEnvelope(), savedAt: '2026-10-17T10:00:00.000Z' });
+  assert.equal(await ctx.registry.get('save').deleteSlot('trip:auto'), true);
+  await settled();
+  assert.ok(!rows()['trip:auto']);
+  assert.match(rows()['second:1'].textContent, /played/);
+  assert.match(rows()['trip:1'].textContent, /played/, 'same slot name in two campaigns stays distinct');
+  assert.match(sub.textContent, /Oct 17, 2026/);
 });
 
-test('the Load screen keys match the words they print and reach the same verbs', async (t) => {
-  const payload = await validatedPayload(t);
-  const keys = ['document', 'matchMedia', 'Worker'];
-  const previous = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
-  const doc = saveDom();
-  Object.assign(globalThis, { document: doc, Worker: undefined,
-    matchMedia: () => ({ matches: true }) });
-  const ctx = facadeCtx();
-  const root = doc.createElement('div');
-  t.after(() => {
-    saveLoadScreen.dispose?.();
-    keys.forEach((key, i) => {
-      if (previous[i]) Object.defineProperty(globalThis, key, previous[i]);
-      else delete globalThis[key];
-    });
-  });
-  saveLoadScreen.mount(root, ctx);
-  ctx.bus.emit('save:slotsValidated', payload);
+test('the Load screen keys match the words they print and reach the same verbs', async t => {
+  const { ctx, root, doc, settled } = await mountLoad(t);
+  await settled();
   const footWord = (action) => findAll(root, node => node.dataset?.action === action)[0];
   const exportBtn = footWord('export');
   assert.equal(exportBtn?.getAttribute('aria-keyshortcuts'), 'E', 'Export prints its key');
@@ -222,133 +166,50 @@ test('the Load screen keys match the words they print and reach the same verbs',
   assert.equal(exports, 1, 'E runs the Export verb, not a second path');
 });
 
-test('a shared-store sync invalidates the facade validated-card map', async (t) => {
-  const payload = await validatedPayload(t);
-  const ctx = facadeCtx();
-  ctx.bus.emit('save:slotsValidated', payload);
-  assert.deepEqual(Object.keys(ctx.registry.get('save').validatedSlotCards()), ['1'],
-    'the validated map is cached for the menus to prefer');
-
-  // The late retry lands saves the boot fetch timed out on: its store sync
-  // must drop the stale (possibly empty) map until fresh validation lands.
-  ctx.bus.emit('save:store-synced', { ok: true, mirror: 'shared', durableStore: 'local' });
-  assert.equal(ctx.registry.get('save').validatedSlotCards(), null,
-    'after a store sync the facade no longer hands out the pre-sync map');
-
-  ctx.bus.emit('save:slotsValidated', payload);
-  assert.deepEqual(Object.keys(ctx.registry.get('save').validatedSlotCards()), ['1'],
-    'the next validation receipt repopulates the map');
+test('a late campaign write is visible on the next facade read without a sync event', async t => {
+  const { ctx, seed } = await campaignPage(t);
+  const facade = ctx.registry.get('save');
+  const before = await facade.listSlots();
+  assert.equal(latestContinueSave(before).slot, 'trip:1');
+  await seed('new', 'quick', { ...currentEnvelope(), savedAt: '2026-10-17T10:00:00.000Z' });
+  assert.equal(latestContinueSave(await facade.listSlots()).slot, 'new:quick');
+  assert.equal(before['new:quick'], undefined, 'previous reads are detached');
 });
 
-test('a late shared-store retry schedules validation for the generation it applied', async (t) => {
-  storageFor(t);
-  const envelope = currentEnvelope();
-  const owner = saveOwner();
-  owner._sharedStoreLateRetry = false;
-  owner._sharedStoreLateRetryPromise = null;
-  owner.listSlotsIndexCards(); // boot-timeout paint: empty store, validation kicked
-  await owner._slotIndexValidationInFlight?.promise;
-  const firstReceipt = owner.events.find((e) => e.name === 'save:slotsValidated');
-  assert.ok(firstReceipt, 'the empty-store validation publishes its receipt');
-  assert.deepEqual(firstReceipt.payload.slots, {}, 'the timed-out boot validated no slots');
-
-  const previousLocation = globalThis.location;
-  const previousFetch = globalThis.fetch;
-  resetSharedPlayerStoreMemoForTests();
-  globalThis.location = { protocol: 'http:', origin: 'http://store.test', host: 'store.test' };
-  globalThis.fetch = async (_url, opts = {}) => (opts.method || 'GET') === 'PUT'
-    ? { ok: true, status: 200 }
-    : { ok: true, status: 200, json: async () => ({ keys: { 'sf.save.1': envelope } }) };
-  t.after(() => {
-    if (previousLocation === undefined) delete globalThis.location;
-    else globalThis.location = previousLocation;
-    if (previousFetch === undefined) delete globalThis.fetch;
-    else globalThis.fetch = previousFetch;
-    resetSharedPlayerStoreMemoForTests();
-  });
-  owner.events.length = 0;
-
-  assert.equal(await owner._runSharedStoreLateRetry(), true, 'the late retry applies the remote store');
-  await owner._slotIndexValidationInFlight?.promise;
-  assert.equal(globalThis.localStorage.getItem('sf.save.1'), envelope,
-    'the retry brought the remote save into local storage');
-
-  const syncedAt = owner.events.findIndex((e) => e.name === 'save:store-synced');
-  const validated = owner.events.filter((e) => e.name === 'save:slotsValidated');
-  assert.ok(syncedAt >= 0, 'the retry emits its store sync');
-  assert.equal(validated.length, 1, 'the retry generation gets a fresh validation receipt');
-  assert.deepEqual(Object.keys(validated[0].payload.slots || {}), ['1'],
-    'the fresh validation names the save the retry brought in');
-  assert.ok(owner.events.indexOf(validated[0]) > syncedAt,
-    'validation publishes after the sync that invalidated the old map');
-});
-
-test('paused capture of store-synced/slotsValidated wakes the real worker save-reply queue', async (t) => {
-  const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
+test('paused SFS completion and delete wake the worker reply queue without advancing simulation', async t => {
   const source = readFileSync(new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url), 'utf8');
   const start = source.indexOf('function requestAsyncSaveReply()');
-  const end = source.indexOf('\nfunction scheduleLocalClock()', start);
-  assert.ok(start >= 0 && end > start, 'the real worker save-reply queue is in the worker source');
-
-  const previousStorage = globalThis.localStorage;
-  const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
+  const end = source.indexOf('let localClockWakeChannel', start);
+  assert.ok(start >= 0 && end > start);
   const ticks = [];
-  let lane;
+  let wake;
+  const { h, save, store } = await campaignHost(t, {
+    hostOptions: { onAsyncSaveReady: () => wake?.() },
+    initExtra: { bridgeAll: true },
+  });
+  await h.send(0, { kind: 'mode', mode: 'paused' });
+  const time = h.state.simTime;
   const scope = {
     chain: Promise.resolve(),
+    simulation: h.lane,
     localClock: { enabled: true, stopped: false, active: false, scale: 0,
       saveReplyQueued: false, lifecycleGeneration: 0 },
-    hasPendingDurable: () => lane.hasPendingDurable(),
-    // The zero-step tick stub: drain exactly what a real tick reply would carry.
-    runLocalClockTick: async () => {
-      ticks.push(lane.host.pendingEvents.map((event) => event.t));
-      lane.host.pendingEvents.length = 0;
-      lane.drainStorageOps?.();
+    runLocalClockTick: async force => {
+      assert.equal(force, true);
+      const reply = await h.send(0);
+      ticks.push(...reply.events.map(event => event.t));
     },
-    postErrorToMain: (message) => { throw new Error(message?.message || 'worker save reply failed'); },
+    postErrorToMain: message => { throw new Error(message.message); },
   };
-  runInNewContext(`${source.slice(start, end)}\nglobalThis.__saveReplyQueue = requestAsyncSaveReply;`, scope);
-  assert.equal(typeof scope.__saveReplyQueue, 'function', 'the extracted queue is callable');
-
-  lane = createSimHost({ onAsyncSaveReady: () => scope.__saveReplyQueue() });
-  t.after(() => {
-    try { lane.shutdown(); } catch (_) {}
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  });
-  // bridgeAll is the production lane's capture mode (simWorkerChannel): every
-  // worker emit is captured for the bridge, save receipts included.
-  await lane.init({ profile: 'production', seed: 4242, scenarioContract: contract, bridgeAll: true });
-
-  // Let boot-time async save receipts drain through the queue, then reset:
-  // from here the worker is paused and no command or tick is ever sent.
-  const settle = async () => {
-    for (let i = 0; i < 200; i++) {
-      await scope.chain;
-      const saveOwner = lane.host.registry?.get('save');
-      if (lane.host.pendingEvents.length === 0 && !saveOwner?._slotIndexValidationInFlight) return;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    assert.fail('boot-time save receipts did not settle');
-  };
-  await settle();
+  runInNewContext(source.slice(start, end), scope);
+  wake = scope.requestAsyncSaveReply;
+  assert.equal(await save.saveAsync('quick'), true);
+  await scope.chain;
+  assert.ok(ticks.includes('save:completed'));
   ticks.length = 0;
-  lane.host.pendingEvents.length = 0;
-  lane.drainStorageOps?.();
-  assert.equal(scope.localClock.saveReplyQueued, false, 'the queue is idle before the paused capture');
-
-  for (const [type, payload] of [
-    ['save:store-synced', { ok: true, durableStore: 'local', mirror: 'none' }],
-    ['save:slotsValidated', { slots: { 1: { slot: '1' } } }],
-  ]) {
-    const before = ticks.length;
-    lane.host.bus.emit(type, payload);
-    for (let i = 0; i < 200 && ticks.length === before; i++) {
-      await scope.chain;
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    assert.ok(ticks.length > before,
-      `${type} captured while paused is sent by a zero-step reply with no unrelated command`);
-    assert.ok(ticks.flat().includes(type), `the reply carried the captured ${type}`);
-  }
+  const [id] = await store.campaignIds();
+  assert.equal(await save.deleteSlot(id + ':quick'), true);
+  await scope.chain;
+  assert.ok(ticks.includes('save:deleted'));
+  assert.equal(h.state.simTime, time);
 });

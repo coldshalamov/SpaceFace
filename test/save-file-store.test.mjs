@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fork, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -28,6 +28,7 @@ const header = (generation, schema = 1) => ({
 });
 const bytes = n => new Uint8Array([0, n, 255]);
 const disk = (root, options) => createSaveFileStore(createSaveFileHost(root, options).request);
+const flight = (campaignId, generation) => ({ ...header(generation), kind: 'campaign', campaignId });
 
 function legacyStore(records = {}) {
   const map = new Map();
@@ -366,6 +367,46 @@ test('mode and campaign identity are checked by both handle and receiving host',
   assert.deepEqual(await readdir(path.join(root, 'campaigns', 'flight-a')), ['auto.sfs']);
 });
 
+test('campaign discovery reads folders and recovery status directly, even for broken saves', async t => {
+  const root = await sandbox(t);
+  const store = disk(root);
+  assert.deepEqual(await store.campaignIds(), []);
+  const campaign = store.campaign('beta');
+  await campaign.write('quick', flight('beta', 1), bytes(1), null);
+  await store.campaign('alpha').write('auto', flight('alpha', 1), bytes(2));
+  await mkdir(path.join(root, 'campaigns', 'bad id'));
+  await writeFile(path.join(root, 'campaigns', 'stray'), bytes(0));
+  assert.deepEqual(await store.campaignIds(), ['alpha', 'beta']);
+  assert.equal((await campaign.list())[0].hasBackup, false);
+  assert.equal(await campaign.readBackup('quick'), null);
+  await campaign.write('quick', flight('beta', 2), bytes(2), 1);
+  assert.deepEqual(await campaign.list(), [
+    { slot: 'quick', header: flight('beta', 2), recovery: false, hasBackup: true, backupHeader: flight('beta', 1) },
+  ]);
+  assert.deepEqual((await campaign.readBackup('quick')).payload, bytes(1));
+  const dir = path.join(root, 'campaigns', 'beta');
+  const backup = path.join(dir, 'quick.bak');
+  const primary = path.join(dir, 'quick.sfs');
+  await writeFile(primary, bytes(5));
+  assert.deepEqual(await campaign.raw('quick'), bytes(5));
+  assert.deepEqual(await campaign.list(), [
+    { slot: 'quick', header: flight('beta', 1), recovery: true, hasBackup: true },
+  ]);
+  await writeFile(backup, bytes(6));
+  assert.deepEqual(await campaign.list(), [{ slot: 'quick', damaged: true }]);
+  await assert.rejects(campaign.readBackup('quick'), /Damaged/);
+  await assert.rejects(campaign.read('quick'), /Damaged/);
+  await campaign.delete('quick');
+  assert.deepEqual(await readdir(dir), []);
+  assert.equal(await campaign.raw('quick'), null);
+  const foreign = await encodeSfs(flight('alpha', 3), bytes(3));
+  await writeFile(backup, foreign);
+  await writeFile(primary, foreign);
+  await assert.rejects(campaign.readBackup('quick'), /scope/);
+  await assert.rejects(campaign.raw('quick'), /scope/);
+  assert.deepEqual(await campaign.list(), []);
+});
+
 test('a newer incumbent is protected even when only the backup survives', async t => {
   const root = await sandbox(t);
   const profile = disk(root).profile();
@@ -407,6 +448,15 @@ test('dev server and desktop share one racing file, including worker writes, gho
     method: 'POST', headers: { Origin: 'https://other.example', 'Content-Type': 'application/octet-stream' },
   });
   assert.equal(foreign.status, 403);
+
+  const browser = createSaveFileStore();
+  const campaign = disk(root).campaign('loopback');
+  await campaign.write('manual', flight('loopback', 1), bytes(1));
+  await campaign.write('manual', flight('loopback', 2), bytes(2));
+  assert.deepEqual(await browser.campaignIds(), ['loopback']);
+  const shared = browser.campaign('loopback');
+  assert.deepEqual((await shared.readBackup('manual')).payload, bytes(1));
+  assert.deepEqual(await shared.raw('manual'), await campaign.raw('manual'));
 
   const source = legacyStore({ 'old-course': 54 });
   const page = openRacingProfile(createSaveFileStore().profile(), 'test', source);
@@ -479,8 +529,14 @@ test('hosted web commits the file and its backup atomically, with no loopback re
     if (previous) Object.defineProperty(navigator, 'locks', previous);
     else delete navigator.locks;
   });
-  const profile = createSaveFileStore().profile();
+  const hosted = createSaveFileStore();
+  const profile = hosted.profile();
+  await hosted.campaign('north').write('auto', flight('north', 1), bytes(1));
+  await hosted.campaign('north').write('quick', flight('north', 1), bytes(1));
+  await hosted.campaign('east').write('auto', flight('east', 1), bytes(1));
   await profile.write('race', header(1), bytes(1));
+  assert.deepEqual(await hosted.campaignIds(), ['east', 'north']);
+  await assert.rejects(hosted.campaign('north').write('auto', flight('north', 2), bytes(2), null), /generation/);
   await profile.write('race', header(2), bytes(2));
   abortWrite = true;
   await assert.rejects(profile.write('race', header(3), bytes(3)), /quota/);

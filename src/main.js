@@ -21,7 +21,6 @@ import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { createScreenAwake } from './core/screenAwake.js';
 import { createLeaveGuard } from './core/leaveGuard.js';
-import STORAGE_KEYS from './save/storageKeys.json' with { type: 'json' };
 import { createStorageHealth } from './save/storageHealth.js';
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCaptureRuntime.js';
@@ -131,47 +130,6 @@ function adoptTitleState(title, fresh) {
 // diagnostics report read it; null until then (a failure before the state exists still reports).
 let diagnosticsState = null;
 
-// Unload-home holder (fh2 …37): the newest autosave bytes, kept unparsed on the main thread.
-// Calm-flight pushes land through the save writer every 30 s of playtime (saveSystem), so these
-// bytes are normally already durable in localStorage; the holder is the last-resort copy the
-// unload edges flush when the stored autosave is missing or older — the one write that can
-// complete during pagehide. Flush fails closed: it never overwrites a newer stored save and
-// never throws into an unload handler. Pure over the injected storage so tests can drive it.
-function unloadHomeSavedAt(raw) {
-  if (typeof raw !== 'string') return null;
-  const match = raw.slice(0, 4096).match(/"savedAt"\s*:\s*"([^"]+)"/);
-  return match ? match[1] : null;
-}
-
-function createUnloadHomeHolder(storage, autosaveKey) {
-  let held = null;
-  return {
-    capture(raw) {
-      if (typeof raw === 'string' && raw) held = raw;
-    },
-    clear() { held = null; },
-    get has() { return held != null; },
-    flush() {
-      if (held == null) return false;
-      try {
-        const current = storage.getItem(autosaveKey);
-        if (current === held) return false;
-        if (current == null) {
-          storage.setItem(autosaveKey, held);
-          return true;
-        }
-        const heldAt = unloadHomeSavedAt(held);
-        const currentAt = unloadHomeSavedAt(current);
-        if (heldAt && currentAt && heldAt > currentAt) {
-          storage.setItem(autosaveKey, held);
-          return true;
-        }
-        return false;
-      } catch (_) { return false; }
-    },
-  };
-}
-// unload-home holder end
 
 export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
   const setup = startingSwarm?.survivalSetup;
@@ -447,22 +405,6 @@ async function bootBody(handoff = null) {
       },
     });
     bootMark('registry-init-done', `${bootInitMetrics?.initialized?.length ?? '?'} systems`);
-    // Unload-home holder: capture the newest autosave bytes as each autosave lands so the
-    // pagehide/beforeunload edges (and a dead-worker Electron quit) can put them back if the
-    // stored autosave was lost or superseded by an older generation. Capture is unparsed;
-    // flush compares envelope stamps and fails closed.
-    const autosaveStorageKey = STORAGE_KEYS.savePrefix + 'auto';
-    const unloadHome = createUnloadHomeHolder(globalThis.localStorage, autosaveStorageKey);
-    bus.on('save:completed', (payload) => {
-      if (!payload || payload.slot !== 'auto') return;
-      try { unloadHome.capture(globalThis.localStorage?.getItem(autosaveStorageKey)); } catch (_) { /* storage unavailable: holder stays empty */ }
-    });
-    // Held bytes belong to the run that wrote them. Loading another run or deleting the
-    // autosave retires them, so an unload flush can never resurrect a superseded save.
-    bus.on('save:loaded', () => { unloadHome.clear(); });
-    bus.on('save:deleted', (payload) => {
-      if (payload && payload.slot === 'auto') unloadHome.clear();
-    });
     // The shell's normal close waits for the existing exit-save owner and queued mirrors.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
       const noLane = simLaneQuitShortcut({
@@ -471,7 +413,6 @@ async function bootBody(handoff = null) {
         readyOk: simulation.readyOk,
       });
       if (noLane) {
-        unloadHome.flush();
         await pageSaveHost.drain();
         // A racing result that still could not be written keeps the shell open on "Save not finished".
         const racingResult = await racingProfile?.flush();
@@ -533,9 +474,6 @@ async function bootBody(handoff = null) {
         if (verdict !== true) settleClear();
       }, settleClear);
     };
-    // Speculative prepare fires during menu dwell — WASM bring-up reads no envelope data,
-    // so it can overlap the dwell instead of serializing inside the Continue gate.
-    bus.on('save:envelopeSpecPrepared', kickEarlyContinuePhysicsPrep);
     bus.on('save:envelopePrepared', kickEarlyContinuePhysicsPrep);
     helpers.deferLoadedGameRestore = (restore) => {
       bus.emit('game:loadingProgress', {
@@ -641,10 +579,6 @@ async function bootBody(handoff = null) {
       closeSimulation: () => loopController ? loopController.close() : simLaneRuntime.close(),
     });
     if (typeof window !== 'undefined') {
-      // pagehide is the reliable unload edge (tab close, navigation, bfcache): land the held
-      // autosave bytes synchronously — the one write that completes while the page unloads.
-      // A bfcache restore simply re-reads localStorage, which the flush leaves newer-or-equal.
-      window.addEventListener('pagehide', () => { unloadHome.flush(); });
       window.addEventListener('beforeunload', () => {
         // The leave guard is about to ask the browser "Leave this run?". Every
         // beforeunload handler runs before that prompt, so tearing the runtime
@@ -653,7 +587,6 @@ async function bootBody(handoff = null) {
         // the page dies anyway and the save/telemetry flush listeners (which
         // never consult the guard) still run.
         if (leaveGuard.willPromptOnUnload()) return;
-        unloadHome.flush();
         const receipt = closeRuntime();
         if (receipt.errorCount > 0) {
           console.error('[SpaceFace] runtime teardown completed with errors:', receipt.errors);
@@ -798,7 +731,6 @@ async function bootBody(handoff = null) {
       workerFailureHandled = true;
       const checkpoint = workerRestart.pending?.checkpoint ?? swarmLaunchCheckpoint ?? workerRecoveryCheckpoint(state, recoverySlot());
       failurePresenter.setReconnecting('worker', true);
-      unloadHome.flush();
       closeFailedRuntime();
       presentWorkerRestartFailure({ presenter: failurePresenter, session: workerRestart, failure, checkpoint });
     };

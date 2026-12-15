@@ -11,18 +11,27 @@ function checkSlot(slot) {
   return slot;
 }
 
+// Keep damaged bytes available for export, but never mistake a valid file
+// from a different campaign for a damaged slot of this one.
+async function readCopy(backend, folder, slot, recovery, optional = false) {
+  const bytes = await backend.read(folder, slot, recovery);
+  if (bytes == null) return null;
+  const header = await readSfsHeader(bytes).catch(() => null);
+  if (header && saveFolder(header) !== folder) {
+    if (optional) return null;
+    throw new Error('Save scope mismatch');
+  }
+  return { bytes, header, recovery };
+}
+
 // The host checks the envelope independently of the caller. A corrupt primary
 // must never displace an intact backup, even after a crash between renames.
 async function incumbent(backend, folder, slot) {
   let damaged = false;
   for (const recovery of [false, true]) {
-    const bytes = await backend.read(folder, slot, recovery);
-    if (bytes == null) continue;
-    let header;
-    try { header = await readSfsHeader(bytes); }
-    catch { damaged = true; continue; }
-    assertScope(folder, header);
-    return { bytes, header, recovery };
+    const entry = await readCopy(backend, folder, slot, recovery);
+    if (entry?.header) return entry;
+    if (entry) damaged = true;
   }
   if (damaged) throw new Error('Damaged save');
   return null;
@@ -31,6 +40,8 @@ async function incumbent(backend, folder, slot) {
 // Both hosts perform the compare inside their writer lock, after staging the new file.
 export function createSaveHandler(backend) {
   return async function handle({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
+    if (op === 'campaignIds' && kind === 'campaign' && campaignId === null)
+      return (await backend.campaignIds()).filter(validSaveName).sort();
     const folder = saveFolder({ kind, campaignId });
     if (op === 'list') {
       const cards = [];
@@ -38,14 +49,27 @@ export function createSaveHandler(backend) {
         if (!validSaveName(name)) continue;
         try {
           const entry = await incumbent(backend, folder, name);
-          if (entry) cards.push({ slot: name, header: entry.header, recovery: entry.recovery });
+          if (!entry) continue;
+          const card = { slot: name, header: entry.header, recovery: entry.recovery };
+          if (kind === 'campaign') {
+            const backup = !entry.recovery && await readCopy(backend, folder, name, true, true);
+            if (backup?.header) card.backupHeader = backup.header;
+            card.hasBackup = entry.recovery || !!backup?.header;
+          }
+          cards.push(card);
         } catch (error) {
+          if (kind === 'campaign' && error.message === 'Damaged save') cards.push({ slot: name, damaged: true });
           if (error.message !== 'Damaged save' && error.message !== 'Save scope mismatch') throw error;
         }
       }
       return cards;
     }
     checkSlot(slot);
+    if (kind === 'campaign' && (op === 'readBackup' || op === 'raw')) {
+      const entry = await readCopy(backend, folder, slot, op === 'readBackup');
+      if (entry && !entry.header && op === 'readBackup') throw new Error('Damaged save');
+      return entry && { bytes: entry.bytes, recovery: entry.recovery };
+    }
     if (op === 'read') {
       const entry = await incumbent(backend, folder, slot);
       return entry && { bytes: entry.bytes, recovery: entry.recovery };
@@ -78,7 +102,7 @@ function httpTransport(fetch) {
     // The same loopback origin can serve a disposable store or a player launch.
     send.temporary = response.headers.get('X-SFS-Temporary') === '1';
     if (response.status === 204) return null;
-    if (request.op === 'list') return response.json();
+    if (request.op === 'list' || request.op === 'campaignIds') return response.json();
     return { recovery: response.headers.get('X-SFS-Recovery') === '1', bytes: new Uint8Array(await response.arrayBuffer()) };
   }
   return send;
@@ -107,6 +131,15 @@ function hostedBackend(indexedDB, locks) {
   }
   const write = work => locks.request('spaceface-saves', work);
   return {
+    async campaignIds() {
+      const ids = new Set();
+      const keys = await transaction('readonly', store => store.getAllKeys());
+      for (const key of keys) {
+        const [folder, id, slot, extra] = key.split('/');
+        if (folder === 'campaigns' && validSaveName(slot) && extra === undefined) ids.add(id);
+      }
+      return [...ids];
+    },
     async slots(folder) {
       const prefix = folder + '/';
       const keys = await transaction('readonly', store => store.getAllKeys());
@@ -142,16 +175,24 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
   function handle(kind, campaignId = null) {
     const scope = { kind, campaignId };
     const folder = saveFolder(scope);
+    async function read(op, slot) {
+      const entry = await request({ op, ...scope, slot: checkSlot(slot) });
+      if (!entry) return null;
+      const decoded = await decodeSfs(entry.bytes);
+      assertScope(folder, decoded.header);
+      return { ...decoded, recovery: entry.recovery };
+    }
     return Object.freeze({
       get temporary() { return request.temporary === true; },
       list: () => request({ op: 'list', ...scope }),
-      async read(slot) {
-        const entry = await request({ op: 'read', ...scope, slot: checkSlot(slot) });
-        if (!entry) return null;
-        const decoded = await decodeSfs(entry.bytes);
-        assertScope(folder, decoded.header);
-        return { ...decoded, recovery: entry.recovery };
-      },
+      read: slot => read('read', slot),
+      ...(kind === 'campaign' && {
+        readBackup: slot => read('readBackup', slot),
+        async raw(slot) {
+          const entry = await request({ op: 'raw', ...scope, slot: checkSlot(slot) });
+          return entry && new Uint8Array(entry.bytes);
+        },
+      }),
       async write(slot, header, payload, expectedGeneration) {
         checkSlot(slot);
         assertScope(folder, header);
@@ -164,6 +205,7 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
   return Object.freeze({
     profile: () => handle('profile'),
     swarm: () => handle('swarm'),
+    campaignIds: () => request({ op: 'campaignIds', kind: 'campaign', campaignId: null }),
     campaign: id => handle('campaign', id),
   });
 }

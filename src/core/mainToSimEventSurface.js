@@ -154,7 +154,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'salvageTender:action',
   'salvageTender:inspect',
   'save:error',
-  'save:loadSpeculationTarget',
   'save:loaded',
   'save:restoring',
   'scenario:branchChoice',

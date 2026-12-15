@@ -74,6 +74,12 @@ function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
   }
 
   const request = createSaveHandler({
+    async campaignIds() {
+      const dir = await directory('campaigns');
+      if (!dir) return [];
+      const entries = await fs.readdir(dir, { withFileTypes: true });
+      return entries.filter(entry => entry.isDirectory()).map(entry => entry.name);
+    },
     async slots(folder) {
       const dir = await directory(folder);
       if (!dir) return [];
@@ -154,7 +160,7 @@ function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
         }
         if (message.op === 'write') message.bytes = Buffer.concat(chunks);
         const result = await request(message);
-        if (message.op === 'list') {
+        if (message.op === 'list' || message.op === 'campaignIds') {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(result));
         } else if (result?.bytes) {

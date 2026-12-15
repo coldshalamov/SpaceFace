@@ -5,8 +5,7 @@ import { fetchBootText } from './bootFetch.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
 import { createLaneSabJournalArena } from '../core/simLaneJournal.js';
-import { collectLocalSharedStoreKeys } from '../save/sharedPlayerStore.js';
-import { SAVE_POINTER_PREFIX } from '../save/saveBlobStore.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 // Pre-boot queue room for prepare + init + a shutdown that races boot.
 export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
@@ -61,17 +60,15 @@ export function collectSimInitStorageKeys({ storage } = {}) {
     try { storage = globalThis.localStorage; } catch { return { initialSharedStoreKeys: null }; }
   }
   let initialSharedStoreKeys = null;
-  try { initialSharedStoreKeys = collectLocalSharedStoreKeys(storage); }
-  catch (_) { initialSharedStoreKeys = null; }
   try {
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i);
-      if (key?.startsWith(SAVE_POINTER_PREFIX)) {
-        const value = storage.getItem(key);
-        if (typeof value === 'string') (initialSharedStoreKeys ||= {})[key] = value;
-      }
+    initialSharedStoreKeys = {};
+    for (const key of [STORAGE_KEYS.profileKey, STORAGE_KEYS.achievementsKey,
+      STORAGE_KEYS.crucibleMetaKey, STORAGE_KEYS.crucibleResumeKey]) {
+      const value = storage?.getItem(key);
+      if (typeof value === 'string') initialSharedStoreKeys[key] = value;
     }
-  } catch (_) { /* pointer snapshot is best-effort */ }
+  }
+  catch (_) { initialSharedStoreKeys = null; }
   return { initialSharedStoreKeys };
 }
 
@@ -217,7 +214,7 @@ class WorkerChannel {
       // A failed save worker must not prevent the simulation from starting.
       if (msg.kind === 'init' && this.saveHost && !this.closed) {
         try {
-          const link = this.saveHost.connect(null, () => {
+          const link = this.saveHost.connect({ kind: 'campaigns' }, () => {
             if (!this.closed) this.post({ kind: 'saveWriterFailed' });
           });
           this.cleanup.push(link.close);

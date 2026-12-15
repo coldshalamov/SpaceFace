@@ -1,4 +1,4 @@
-/** Pure identity and ordering rules for save-slot keys and index cards. */
+/** Pure identity and ordering rules for save-slot keys and SFS cards. */
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 export function isUnsafePlainKey(key) {
   return key === '__proto__' || key === 'constructor' || key === 'prototype';
@@ -44,7 +44,7 @@ export function isUnavailableAdventure(card) {
 export function earlierSaveLine(meta, shipName, includeLabel = true) {
   if (meta?.integrity !== 'recovery') return '';
   const minutes = meta.minutes ?? Math.floor(meta.playtimeS / 60);
-  return [includeLabel && (meta.slot === 'auto' ? 'Earlier autosave' : 'Earlier save'), meta.sectorName,
+  return [includeLabel && (meta.autoRank != null || meta.slot === 'auto' ? 'Earlier autosave' : 'Earlier save'), meta.sectorName,
     meta.shipName === 'ship_kestrel' ? 'Kestrel' : meta.shipName && shipName(meta.shipName),
     Number.isFinite(minutes) && minutes + ' min']
     .filter(Boolean).join(' · ');
@@ -86,7 +86,7 @@ export function selectLatestOccupiedSlot(slots, isSlotId = isSaveSlotId) {
   for (const key of Object.keys(slots)) {
     if (!isSlotId(key)) continue;
     const meta = slots[key];
-    if (!isOccupiedSlotMeta(meta) || isUnavailableAdventure(meta)) continue;
+    if (!isOccupiedSlotMeta(meta) || meta.reason) continue;
     const candidate = {
       slot: key,
       savedAt: meta.savedAt,
@@ -147,30 +147,6 @@ export function normalizeSlotSummary(raw, derived) {
     credits: Number.isFinite(raw.credits) ? Math.round(raw.credits) : base.credits,
     minutes: Number.isFinite(raw.minutes) && raw.minutes >= 0 ? Math.floor(raw.minutes) : base.minutes,
   };
-}
-
-// The title and Load can paint from a cached index without ever opening a
-// save envelope. These detached campaign cards predate the Swarm-only rule.
-export function campaignCards(cards) {
-  for (const card of Object.values(cards || {})) {
-    const issue = adventureSaveIssue(card);
-    if (issue) card.reason = issue;
-    if (card?.round != null) card.round = null;
-    if (card?.summary?.round != null) card.summary.round = null;
-  }
-  return cards;
-}
-
-/** One card reader before and after the worker takes over the title. */
-export function createCampaignSlotReader(readItem, save = null) {
-  // Delegate live slot getters and commands to the worker facade when present.
-  return Object.create(save, {
-    validatedSlotCards: { value: () => campaignCards(save?.validatedSlotCards() ?? null) },
-    index: { get() {
-      try { return campaignCards(JSON.parse(readItem(STORAGE_KEYS.indexKey))); }
-      catch { return null; }
-    } },
-  });
 }
 
 export function compareOccupiedSlotNewestFirst(a, b) {

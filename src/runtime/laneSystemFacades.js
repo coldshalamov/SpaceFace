@@ -1,5 +1,4 @@
 import { laneRpc, laneDomEvent } from '../core/simLaneCommands.js';
-import { saveStoreSignature } from '../save/saveStoreGeneration.js';
 import { economyReadView } from '../systems/economy.js';
 import { claimsReadView } from '../systems/claimsReadModel.js';
 import { drillReadView, CHARGE_PAYLOAD_ORDER } from '../systems/drill.js';
@@ -64,26 +63,10 @@ export function createLaneSystemFacade(ctx) {
     }
   }
 
-  // The worker's validated slot-card map crosses on the 'save:slotsValidated'
-  // receipt ({slots}); cache it here so the title and Load screens can prefer
-  // the validated map over the persisted index cards they repaint from. Null
-  // until the first receipt lands — and again after a completed write, a
-  // delete, or a shared-store sync moves the store past what was validated,
-  // until the next receipt.
-  let validatedCards = null;
-  const _saveBus = ctx && ctx.bus;
-  if (_saveBus && typeof _saveBus.on === 'function') {
-    _saveBus.on('save:slotsValidated', (payload) => {
-      const slots = payload && payload.slots;
-      validatedCards = (slots && typeof slots === 'object' && !Array.isArray(slots)) ? slots : null;
-    });
-    _saveBus.on('save:completed', () => { validatedCards = null; });
-    _saveBus.on('save:deleted', () => { validatedCards = null; });
-    // A shared-store sync (including the late retry that lands saves the boot
-    // fetch timed out on) moves the store past the validated map: drop it so
-    // the menus fall back to the index cards until the fresh validation
-    // receipt for the new generation lands.
-    _saveBus.on('save:store-synced', () => { validatedCards = null; });
+  async function readCampaign(op, args = {}) {
+    const ack = await laneRpc(op, args);
+    if (!ack?.ok || !ack.result?.ok) throw new Error('Could not read Adventure saves');
+    return ack.result.value;
   }
 
   function laneSystemFacade(name) {
@@ -141,13 +124,11 @@ export function createLaneSystemFacade(ctx) {
       case 'save':
         return {
           name: 'save',
-          saveStoreSignature,
-          validatedSlotCards: () => (validatedCards ? cloneReadValue(validatedCards) : null),
-          peekSaveCardData: (raw) => laneRpc('savePeekCardData', { raw }).then(
-            (ack) => ack?.ok === true && ack.result?.ok === true
-              ? ack.result.cardData || null : null,
-            () => null,
-          ),
+          listSlots: () => readCampaign('saveList'),
+          slotCardData: (slot, backup) => readCampaign('savePeekCardData', { slot, backup }),
+          exportSlotAsync: slot => readCampaign('saveExport', { slot }),
+          exportBrokenSlot: slot => readCampaign('saveExport', { slot, broken: true }),
+          getNewGamePlusCandidateAsync: () => readCampaign('saveNewGamePlus'),
           save: (slot) => durableSaveCommand('saveWrite', { slot: slot === undefined ? null : slot }),
           drainSharedStoreWrites: () => drainSaveCommand('saveDrain'),
           prepareForQuit: () => drainSaveCommand('savePrepareQuit'),
@@ -157,8 +138,6 @@ export function createLaneSystemFacade(ctx) {
             return ack?.ok === true && ack.result?.ok === true && ack.result.result === true;
           },
           delete: (slot) => laneRpc('saveDelete', { slot: slot === undefined ? null : slot }),
-          // saveLoad.js's delete path — the delete must reach the worker's save
-          // system (staged store + index), not just main's localStorage.
           deleteSlot: (slot) => laneRpc('saveDelete', { slot }).then(ack => ack?.result?.result === true),
           eraseAdventureSaves: () => laneRpc('saveDelete', { allAdventure: true }).then(ack => ack?.result?.result === true),
           // File import: the File lives main-side (DOM), the envelope load is
@@ -180,7 +159,6 @@ export function createLaneSystemFacade(ctx) {
             reader.onerror = () => finish(false);
             reader.readAsText(file);
           },
-          get slots() { return (st && st.save && st.save.slots) || []; },
           get currentSlot() { return st && st.save ? st.save.currentSlot : null; },
           isSharedStoreSyncPending: () => {
             const value = st && st.save && st.save.sharedStoreStatus

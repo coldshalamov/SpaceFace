@@ -5,8 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
-import { installRealmFs, stageLaneStorage } from '../src/sim/runtime/simRealm.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -18,26 +18,23 @@ import { installSimCommandSink, uninstallSimCommandSink, laneCommandSink } from 
 void globalThis.MessageEvent;
 installRealmFs({ readFileSync, resolve });
 
-async function boot() {
+async function boot(t) {
+  const { request } = await campaignStore(t);
+  const { host } = saveWriterHarness(t, { transport: request });
+  const link = host.connect({ kind: 'campaigns' });
+  t.after(() => link.close());
   const lane = createSimHost();
-  await lane.init({ profile: 'production', seed: 4242 });
+  await lane.init({ profile: 'production', seed: 4242, savePort: link.port });
   await lane.tick({ steps: 0, commands: [{ t: 'rpc', seq: 1, p: {
     id: 'boot', op: 'newGameBoot', payload: { opts: { seed: 4242 } },
   } }] });
   return lane;
 }
 
-function slotFixture(lane, slot = 'quick') {
-  const envelope = lane.host.registry.get('save').serialize(slot);
-  const raw = JSON.stringify({ fmt: 'spaceface-save-gz', gz: 1, version: envelope.version,
-    savedAt: envelope.savedAt, checksum: envelope.checksum,
-    payload: gzipSync(JSON.stringify(envelope)).toString('base64') });
-  // Owned staged worker storage, not a player's actual slot/profile. The index metadata and
-  // compressed bytes both describe the real production owner's serialized envelope.
-  stageLaneStorage({ [`sf.save.${slot}`]: raw, 'sf.save.index': JSON.stringify({ [slot]: {
-    savedAt: envelope.savedAt, lastSavedAt: envelope.savedAt, version: envelope.version,
-  } }) });
-  return envelope;
+async function slotFixture(lane, slot = 'quick') {
+  const owner = lane.host.registry.get('save');
+  assert.equal(await owner.saveAsync(slot), true);
+  return owner.serialize(slot);
 }
 
 function mainFacade(lane) {
@@ -64,10 +61,10 @@ function mainFacade(lane) {
     release() { uninstallSimCommandSink(); } };
 }
 
-test('compressed named Load settles before the real worker reply is structured-cloned', async () => {
-  const lane = await boot();
+test('compressed named Load settles before the real worker reply is structured-cloned', async t => {
+  const lane = await boot(t);
   try {
-    const envelope = slotFixture(lane);
+    const envelope = await slotFixture(lane);
     const oldPlayer = lane.host.state.entities.get(lane.host.state.playerId);
     const reply = await lane.tick({ steps: 0, commands: [structuredClone({ t: 'rpc', seq: 2, p: {
       id: 'load', op: 'saveLoad', payload: { slot: 'quick' },
@@ -84,8 +81,8 @@ test('compressed named Load settles before the real worker reply is structured-c
   } finally { lane.shutdown(); }
 });
 
-test('worker boot reports a refused native backend with its recovery stage', async () => {
-  const lane = await boot();
+test('worker boot reports a refused native backend with its recovery stage', async t => {
+  const lane = await boot(t);
   const physics = lane.host.registry.get('physics');
   const prepare = physics.prepareBackend;
   try {
@@ -104,8 +101,8 @@ test('worker boot reports a refused native backend with its recovery stage', asy
   }
 });
 
-test('main save facade returns the settled owner refusal, not a truthy transport envelope', async () => {
-  const lane = await boot();
+test('main save facade returns the settled owner refusal, not a truthy transport envelope', async t => {
+  const lane = await boot(t);
   const main = mainFacade(lane);
   try {
     assert.equal(await main.save.load('missing-rpc-slot'), false);
@@ -117,14 +114,13 @@ test('main save facade returns the settled owner refusal, not a truthy transport
   } finally { main.release(); lane.shutdown(); }
 });
 
-test('latest Continue finds newly staged gzip bytes after the worker cached an empty slot index', async () => {
-  const lane = await boot();
+test('latest Continue reads fresh campaign headers after an empty list', async t => {
+  const lane = await boot(t);
   const main = mainFacade(lane);
   try {
-    stageLaneStorage({});
-    assert.equal(await main.save.load('latest'), false, 'prime the worker index before staging the slot');
-    const envelope = slotFixture(lane);
-    assert.equal(await main.save.load('latest'), true, 'Continue finds the valid slot staged by main');
+    assert.equal(await main.save.load('latest'), false, 'no flight yet');
+    const envelope = await slotFixture(lane);
+    assert.equal(await main.save.load('latest'), true, 'Continue finds the slot just written by the owner');
     assert.equal(main.replies.at(-1).rpcAcks.at(-1).result.result, true);
     assert.equal(lane.host.state.world.currentSectorId, envelope.data.world.currentSectorId);
     assert.equal(lane.host.state.entities.get(lane.host.state.playerId)?.alive, true);

@@ -1403,11 +1403,6 @@ export const pauseScreen = {
         this.mount(pauseRootEl, ctx);
       }
     }
-    // The only load reachable from here is F9's 'quick' — start its envelope decode during
-    // the pause dwell instead of on the keypress.
-    if (ctx.bus && typeof ctx.bus.emit === 'function') {
-      ctx.bus.emit('save:loadSpeculationTarget', { slot: 'quick' });
-    }
     renderFlightBrief(ctx);
     syncPauseRunSeed(ctx);
     const resumeDest = paintPauseResumeVerb(ctx);

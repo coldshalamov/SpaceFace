@@ -3,19 +3,26 @@
 import { discardSaveAssembly, handleSaveWorkerRequestAsync } from './saveWorker.js';
 import { createSaveFileStore } from './store/saveFileStore.js';
 
+import { createCampaignQueue } from './store/saveIoWorker.js';
+
+const campaignRequest = createCampaignQueue();
 const clients = new Map();
 const files = new Map();
 const report = message => self.postMessage(message);
 
 // Only the page has the selected transport (in particular the Electron
 // preload). The handle encodes and checks the file here before asking for I/O.
-async function fileRequest(scope, serial, id, { op, slot, header, payload, expectedGeneration }) {
+async function fileRequest(scope, serial, id, message) {
+  const { op, slot, header, payload, expectedGeneration } = message;
   const key = serial + ':' + id;
   const store = createSaveFileStore(request => new Promise((resolve, reject) => {
     files.set(key, { resolve, reject });
     self.postMessage({ kind: 'file', serial, id, request }, request.bytes ? [request.bytes.buffer] : []);
   }));
   try {
+    if (scope.kind === 'campaigns') {
+      return { type: 'file_result', result: await campaignRequest(store, message) };
+    }
     const handle = scope.kind === 'campaign' ? store.campaign(scope.campaignId)
       : scope.kind === 'profile' ? store.profile() : store.swarm();
     let result;
@@ -53,12 +60,9 @@ export function serveSavePort(port, serial, scope, notify = report) {
     try {
       if (type === 'file') {
         if (!scope || assembling.has(id)) throw new Error('Invalid save scope');
-        notify({ kind: 'accepted', serial, id, type, op: payload.op, slot: payload.slot });
+        notify({ kind: 'accepted', serial, id, type, op: payload.op, slot: payload.slot, campaignId: payload.campaignId });
         response = await fileRequest(scope, serial, id, payload);
       } else {
-        // A scoped file handle cannot address the legacy global blob store.
-        if (scope && (type.startsWith('store_') || type === 'rotate'
-          || type === 'loadByPointer' || type === 'deleteGenerations')) throw new Error('Invalid save scope');
         const work = handleSaveWorkerRequestAsync({ id: key(id), type, payload });
         if (!work) return;
         discard(id);

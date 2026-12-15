@@ -1,6 +1,6 @@
 export function saveSlotLabel(slot) {
-  const id = slot || 'quick';
-  if (id === 'auto' || id === 'autosave') return 'Autosave';
+  const id = String(slot || 'quick').split(':').at(-1);
+  if (id === 'auto' || id === 'auto-2' || id === 'auto-3' || id === 'autosave') return 'Autosave';
   if (id === 'latest') return 'latest save';
   if (id === 'quick') return 'Quick';
   return 'Slot ' + id;
@@ -67,6 +67,8 @@ function saveErrorReasonText(payload = {}) {
   switch (reason) {
     case 'no_player': return writeAttempt ? 'Start or load a game before saving' : slot + ' has no playable ship';
     case 'no_save': return 'No save found for ' + slot;
+    case 'save_changed': return slot + ' has changed. Reopen Load to see the latest save.';
+    case 'damaged': return slot + ' is damaged. Export or delete it from Load.';
     case 'read_failed': return 'Could not read ' + slot;
     case 'parse_failed':
     case 'bad_format':
@@ -152,7 +154,7 @@ function saveErrorReasonText(payload = {}) {
 }
 
 const titleSaveReadFailureReasons = new Set([
-  'no_save', 'read_failed', 'parse_failed', 'bad_format', 'no_data', 'checksum',
+  'no_save', 'save_changed', 'damaged', 'read_failed', 'parse_failed', 'bad_format', 'no_data', 'checksum',
   'newer_version', 'older_version', 'swarm_run', 'migration_failed', 'invalid_player', 'no_player',
   'invalid_orchard_history', 'invalid_orchard_custody', 'import_too_large',
   'import_depth_limit', 'import_node_limit', 'import_collection_limit', 'import_cycle',

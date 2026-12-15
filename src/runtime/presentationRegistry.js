@@ -6,7 +6,6 @@ import {
 } from './authoritativeSystemManifest.js';
 import { bindRuntimeToState } from './bindRuntimeToState.js';
 import { createSystemLifecycle, TEARDOWN_DEPENDENCIES } from './registryLifecycle.js';
-import { createCampaignSlotReader } from '../save/saveSlotIdentity.js';
 import { createLaneSystemFacade } from './laneSystemFacades.js';
 import { createGamepad } from '../systems/gamepad.js';
 import { laneKeepalive } from '../core/simLaneCommands.js';
@@ -128,7 +127,7 @@ export function createPresentationRegistry(ctx) {
   bindRuntimeToState(ctx.state, resolved, resolved);
   const simOwned = new Set(resolved.authoritativeSystemIds.filter(isWorkerLaneSystemId));
   const facade = createLaneSystemFacade(ctx);
-  const save = createCampaignSlotReader(key => localStorage.getItem(key), facade('save'));
+  const save = facade('save');
   bindWorldNewsRestore(ctx);
   const hud = resolved.authoritativeUpdateOrderIds.filter(isMainLanePresentationSystemId)
     .map(id => lookup.get(id)).filter(system => typeof system.update === 'function');

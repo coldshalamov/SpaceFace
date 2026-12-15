@@ -85,7 +85,7 @@ const KEY_LITERAL = /sf(?:\\)?\.(?:save|recovery|settings)(?:\\)?\./;
 
 test('no code file hand-writes a save, recovery or settings key', () => {
   const files = [
-    'src/save/saveStoreGeneration.js',
+    'src/save/saveSlots.js',
     'src/save/sharedPlayerStore.js',
     'src/save/saveSystem.js',
     'src/save/saveSlotIdentity.js',
@@ -101,14 +101,12 @@ test('no code file hand-writes a save, recovery or settings key', () => {
   }
 });
 
-test('only the two screens another job deletes still hold key literals', () => {
-  const allowed = new Set(['src/ui/screens/mainMenu.js', 'src/ui/screens/saveLoad.js']);
+test('no screen holds save key literals', () => {
   const dirs = ['src/ui/screens'];
   for (const dir of dirs) {
     for (const name of fs.readdirSync(new URL(`../${dir}`, import.meta.url))) {
       if (!name.endsWith('.js')) continue;
       const rel = `${dir}/${name}`;
-      if (allowed.has(rel)) continue;
       const hit = stripComments(read(rel)).split('\n').find((line) => KEY_LITERAL.test(line));
       assert.equal(hit, undefined, `${rel} hand-writes a storage key: ${hit}`);
     }
