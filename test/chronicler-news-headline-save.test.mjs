@@ -34,11 +34,11 @@ test('a recorded news headline survives serialize/deserialize', () => {
   assert.equal(after[0].details.note, before[0].details.note);
 });
 
-test('the exact v17 fixture restores an empty archive through the incremental Chronicler owner', async () => {
-  const raw = await readFile(new URL('./fixtures/saves/continue-v17-tether.json', import.meta.url), 'utf8');
+test('the oldest supported tether fixture restores an empty archive through the incremental Chronicler owner', async () => {
+  const raw = await readFile(new URL('./fixtures/saves/continue-v26-tether.json', import.meta.url), 'utf8');
   const prepared = await restorePrepareSaveJsonAsync(raw, CURRENT_VERSION);
   assert.equal(prepared.ok, true);
-  assert.equal(prepared.version, 17);
+  assert.equal(prepared.version, 26);
   assert.deepEqual(prepared.env.data.chronicler, {});
   const t = boot();
   try {
