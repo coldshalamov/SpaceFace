@@ -1,6 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { createOpaqueStateSort, markWideReceiver, opaqueSortStats, resetOpaqueSortStats, __test } from '../src/render/opaqueStateSort.js';
+import { installDeepFieldPresentation } from '../src/render/deepFieldPresentation.js';
+import { SpaceBackground } from '../src/render/spaceBackground.js';
 
 // Fake renderer.properties: material -> { currentProgram: { id } }.
 function rendererWith(programs) {
@@ -70,6 +73,48 @@ test('a flagged material never crosses a barrier', () => {
   const after = [item('hull', hull), item('barrier', barrier), item('receiver', receiver)];
   sort(after);
   assert.deepEqual(after.map((i) => i.name), ['hull', 'barrier', 'receiver']);
+});
+
+test('the live clip-space sky follows only the adjacent depth writers, independent of group order', () => {
+  class Background extends SpaceBackground {}
+  installDeepFieldPresentation(Background);
+  const bg = Object.assign(Object.create(Background.prototype), {
+    camera: new THREE.PerspectiveCamera(), group: new THREE.Group(), H: 100, quadSize: 800,
+    l0Target: { texture: new THREE.Texture() }, l1Target: { texture: new THREE.Texture() },
+    l2Target: { texture: new THREE.Texture() },
+  });
+  bg._buildLayers();
+  const sky = { ...item('sky', bg.layerMaterial, 1, bg.layerMesh.renderOrder),
+    geometry: bg.layerGeometry, groupOrder: -100 };
+  const ship = mat(), grout = markWideReceiver(mat(), { underlay: true }), plate = markWideReceiver(mat());
+  const sort = createOpaqueStateSort(rendererWith(new Map([[ship, 7], [grout, 1], [plate, 9]])));
+  const first = { ...item('ship1', ship), groupOrder: 20 };
+  const second = { ...item('ship2', ship), groupOrder: 0 };
+  for (const barrier of [
+    mat({ colorWrite: false }), mat({ stencilWrite: true }), mat({ depthWrite: false }),
+    mat({ depthTest: false }), mat({ blending: THREE.AdditiveBlending }), mat({ transparent: true }),
+  ]) {
+    const list = [item('earlier', plate), sky, item('grout', grout), first, item('plate', plate),
+      second, item('barrier', barrier), item('late', ship)];
+    sort(list);
+    assert.deepEqual(list.map(i => i.name),
+      ['earlier', 'ship1', 'ship2', 'plate', 'grout', 'sky', 'barrier', 'late']);
+    const blocked = [sky, item('barrier', barrier), first];
+    sort(blocked);
+    assert.strictEqual(blocked[0], sky);
+  }
+  const single = [sky, first];
+  sort(single);
+  assert.deepEqual(single.map(i => i.name), ['ship1', 'sky']);
+  const clear = [sky];
+  sort(clear);
+  assert.strictEqual(clear[0], sky, 'transparent-only pixels still have a background');
+  bg.layerMaterial.stencilWrite = true;
+  const masked = [sky, first];
+  sort(masked);
+  assert.strictEqual(masked[0], sky);
+  bg.layerGeometry.dispose();
+  bg.layerMaterial.dispose();
 });
 
 test('renderOrder still outranks the wide-receiver key', () => {

@@ -44,16 +44,6 @@ import {
 
 export const RETRY_WORLD_DRAW = Symbol('retry-world-draw');
 
-// Three includes define insertion order in both its key and the compiled source.
-// Dust, TK aim and the photo filter can turn on in any order during a flight.
-const COMPOSITE_SWITCHES = ['SF_ATMOSPHERE', 'SF_SLOW_TIME_MASK', 'SF_PHOTO_GRADE'];
-function setCompositeMask(defines, mask) {
-  for (const name of COMPOSITE_SWITCHES) delete defines[name];
-  for (let i = 0; i < COMPOSITE_SWITCHES.length; i++) {
-    if (mask & (1 << i)) defines[COMPOSITE_SWITCHES[i]] = 1;
-  }
-}
-
 const POST_DEFAULTS = Object.freeze({
   bloom: true,
   bloomThreshold: 1.0,
@@ -239,26 +229,21 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform float uGrainFrame;
   uniform vec2 uPresentationScale; // presentation pixels per composite pixel (CAS input can be smaller)
 
-  #ifdef SF_PHOTO_GRADE
+  uniform float uPhotoGrade;
   uniform vec3 uFilterLift;
   uniform float uFilterGamma;
   uniform vec3 uFilterGain;
   uniform float uFilterSaturation;
-  #endif
   ${SPACE_POST_PRESENTATION_GLSL}
   ${POST_UNSHARP_GLSL}
-  #ifdef SF_ATMOSPHERE
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
-  #endif
   void main() {
     vec2 uv = vUv;
     if (uDistortion > 0.5) {
       vec3 distortion = texture2D(tDistortion, uv).rgb;
       uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
     }
-    #ifdef SF_SLOW_TIME_MASK
     slowTimeMaskUv = uv;
-    #endif
     vec3 scene = sampleSpaceIllustratedScene(tScene, uv);
     // The canonical chain has already tent-upsampled every level into tBloom0.
     vec3 bloom = vec3(0.0);
@@ -266,21 +251,19 @@ const COMPOSITE_FRAG = /* glsl */`
     // AO modulates surfaces. Participating-media radiance is composed afterwards, in linear HDR,
     // so the surface-only approximation cannot darken light scattered in front of those surfaces.
     if (uAoStrength > 0.0) scene *= mix(1.0, texture2D(tAo, uv).r, uAoStrength);
-    #ifdef SF_ATMOSPHERE
     scene = composeNocturneAtmosphere(scene, uv, uv);
-    #endif
     vec3 spill = bloom;
     vec3 color = composeSpacePostPresentation(
       scene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
       uGrade, uToe, uVignette, uGrain, uGrainFrame
     );
     color = sharpenSpacePostColor(color, scene, tScene, uv, vec2(1.0));
-    #ifdef SF_PHOTO_GRADE
-    color = max(color * uFilterGain + uFilterLift, vec3(0.0));
-    color = pow(color, vec3(1.0 / max(uFilterGamma, 0.01)));
-    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = mix(vec3(luma), color, uFilterSaturation);
-    #endif
+    if (uPhotoGrade > 0.5) {
+      color = max(color * uFilterGain + uFilterLift, vec3(0.0));
+      color = pow(color, vec3(1.0 / max(uFilterGamma, 0.01)));
+      float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      color = mix(vec3(luma), color, uFilterSaturation);
+    }
     gl_FragColor = vec4(color, 1.0);
   }
 `;
@@ -370,7 +353,7 @@ export class SpaceRenderGraph {
       uPresentationScale:new THREE.Vector2(1, 1),
       uSceneTexel: new THREE.Vector2(1, 1), uSharpen: 0,
       tSlowTimeMask: null, uSlowTimeMaskReady: 0,
-      uFilterLift: new THREE.Vector3(), uFilterGamma: 1,
+      uPhotoGrade: 0, uFilterLift: new THREE.Vector3(), uFilterGamma: 1,
       uFilterGain: new THREE.Vector3(1, 1, 1), uFilterSaturation: 1,
     });
     // The illustrated scene resolve already handles edge coverage. At native
@@ -621,8 +604,8 @@ export class SpaceRenderGraph {
     const nextLook = resolvePhotoFilterLook(look);
     this._photoFilters.enabled = nextEnabled;
     this._photoFilters.look = nextLook.id;
-    this._setCompositeDefine('SF_PHOTO_GRADE', nextEnabled);
     const u = this.compositeMaterial.uniforms;
+    u.uPhotoGrade.value = nextEnabled ? 1 : 0;
     u.uFilterLift.value.set(...nextLook.lift);
     u.uFilterGamma.value = nextLook.gamma;
     u.uFilterGain.value.set(...nextLook.gain);
@@ -631,18 +614,6 @@ export class SpaceRenderGraph {
 
   _photoFiltersActive() {
     return this._photoFilters.enabled === true;
-  }
-
-  _setCompositeDefine(name, enabled) {
-    const defines = this.compositeMaterial.defines;
-    if (enabled === (defines[name] === 1)) return;
-    let mask = 0;
-    for (let i = 0; i < COMPOSITE_SWITCHES.length; i++) {
-      const key = COMPOSITE_SWITCHES[i];
-      if (key === name ? enabled : defines[key] === 1) mask |= 1 << i;
-    }
-    setCompositeMask(defines, mask);
-    this.compositeMaterial.needsUpdate = true;
   }
 
   // Stable preallocated collection (weapon haze + well DistortionField pool). The graph never
@@ -747,27 +718,18 @@ export class SpaceRenderGraph {
     const onPreparationStep = options.onPreparationStep;
     let atmosphereTargets = 0;
     const screenPrograms = [];
-    if (renderer.compile && this.compositeMaterial.defines) {
-      const material = this.compositeMaterial;
-      const defines = material.defines;
-      // Bind on the live material so releases of temporary warm subjects cannot
-      // discard these links. Restore the quad and destination before each yield.
-      for (let mask = 0; mask < (1 << COMPOSITE_SWITCHES.length); mask++) {
+    if (renderer.compile) {
+      // The output format changes the program. Dust, TK selection and photo
+      // grading are per-draw inputs and never invalidate a linked material.
+      for (const target of [this.distortionTarget, null]) {
         assertActive();
         try {
-          material.defines = { ...defines };
-          setCompositeMask(material.defines, mask);
-          material.needsUpdate = true;
-          this.quad.mesh.material = material;
-          for (const target of [this.distortionTarget, null]) {
-            renderer.setRenderTarget(target);
-            renderer.compile(this.quad.scene, this.quad.camera);
-            const program = renderer.properties?.get(material)?.currentProgram;
-            if (program && !screenPrograms.includes(program)) screenPrograms.push(program);
-          }
+          this.quad.mesh.material = this.compositeMaterial;
+          renderer.setRenderTarget(target);
+          renderer.compile(this.quad.scene, this.quad.camera);
+          const program = renderer.properties?.get(this.compositeMaterial)?.currentProgram;
+          if (program && !screenPrograms.includes(program)) screenPrograms.push(program);
         } finally {
-          material.defines = defines;
-          material.needsUpdate = true;
           this.quad.mesh.material = previousMaterial;
           renderer.setRenderTarget(previousTarget);
         }
@@ -973,7 +935,6 @@ export class SpaceRenderGraph {
     const u = this.compositeMaterial.uniforms;
     u.tSlowTimeMask.value = maskTexture;
     u.uSlowTimeMaskReady.value = maskTexture ? 1 : 0;
-    this._setCompositeDefine('SF_SLOW_TIME_MASK', !!maskTexture);
     if (this.atmosphere) {
       this.atmosphere.bindComposite(u, this.sceneTarget.depthTexture, this._atmosphereCamera, this.blackBloomTexture);
     } else {
@@ -982,7 +943,6 @@ export class SpaceRenderGraph {
       u.tNocturneDepth.value = this.blackBloomTexture;
       u.tNocturneSceneDepth.value = this.blackBloomTexture;
     }
-    this._setCompositeDefine('SF_ATMOSPHERE', u.uNocturneAtmosphere.value > 0.5);
     u.tScene.value = this.sceneTarget.texture;
     u.tAo.value = this.options.ao ? this.aoTarget.texture : this.neutralAoTexture;
     const bloomActive = this._bloomActive();

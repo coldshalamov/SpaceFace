@@ -3,6 +3,7 @@ import {
 } from 'three';
 
 import { collection, effects, surfaces } from './flightPrograms.generated.js';
+import { specializeFlightLights } from './localLightShader.js';
 
 const surfaceBySource = new Map();
 for (const surface of surfaces) {
@@ -505,22 +506,8 @@ const physicalLighting = ShaderChunk.lights_physical_pars_fragment
 const physicalEnvironment = ShaderChunk.lights_fragment_maps
   .replace('clearcoatRadiance +=', 'if ( clearcoat > 0.0 ) clearcoatRadiance +=');
 
-// Illustrated surfaces already carry their own local-light gate. In the
-// unmodified Three loop, keep the fixed slots but skip an entirely dark
-// light before attenuation, shadows and material evaluation.
-function gateUnusedLight(chunk, name) {
-  const assignment = name + ' = ' + name + 's[ i ];';
-  const start = chunk.indexOf(assignment);
-  const end = chunk.indexOf('#pragma unroll_loop_end', start);
-  const close = chunk.lastIndexOf('}', end);
-  if (start < 0 || end < 0 || close <= start) return chunk;
-  const body = start + assignment.length;
-  return chunk.slice(0, body) + '\nif ( ' + name + '.color != vec3( 0.0 ) ) {'
-    + chunk.slice(body, close) + '}\n' + chunk.slice(close);
-}
-const physicalLights = gateUnusedLight(gateUnusedLight(ShaderChunk.lights_fragment_begin, 'pointLight'), 'spotLight');
-
 function expandFragment(p, block, physical, geology) {
+  p.fragmentShader = specializeFlightLights(p.fragmentShader);
   if (p.flightNormals) {
     p.fragmentShader = p.fragmentShader
       .replace('#include <normalmap_pars_fragment>',
@@ -535,16 +522,16 @@ function expandFragment(p, block, physical, geology) {
     }
   }
   if (physical) {
+    const bodyFinish = p.fragmentShader.includes('varying vec4 vBodyPaint;');
     p.fragmentShader = 'uniform vec2 sfMaterialFeatures;\n' + p.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', physicalLighting)
-      .replace('#include <lights_fragment_begin>', physicalLights)
       .replace('#include <lights_fragment_maps>', physicalEnvironment)
       .replace('#include <roughnessmap_fragment>', `
         vec4 sfOrm = vec4(1.0);
         if (sfFlightMaps.z > 0.5) sfOrm = texture2D(roughnessMap, vRoughnessMapUv);
-        float roughnessFactor = roughness * sfOrm.g;`)
+        float roughnessFactor = ${bodyFinish ? 'vBodyPaint.w' : 'roughness'} * sfOrm.g;`)
       .replace('#include <metalnessmap_fragment>', `
-        float metalnessFactor = metalness;
+        float metalnessFactor = ${bodyFinish ? 'vBodyLight.w' : 'metalness'};
         if (sfFlightMaps.w > 0.5) metalnessFactor *= sfMaterialFeatures.x > 0.5
           ? sfOrm.b : texture2D(metalnessMap, vMetalnessMapUv).b;`)
       .replace('#include <aomap_fragment>', 'if (sfFlightDetail.x > 0.5) {\n'
@@ -641,6 +628,9 @@ export function declaredPrograms() {
       p.vertexShader = family.vertexShader;
       p.fragmentShader = family.fragmentShader;
       if (entry.surface) expandSurface(p);
+    } else if (SURFACES.has(p.shaderID)) {
+      // Standalone recipes already contain the other folded material edits.
+      p.fragmentShader = specializeFlightLights(p.fragmentShader);
     }
     return p;
   });

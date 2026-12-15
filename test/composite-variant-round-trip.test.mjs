@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import '../scripts/test-kit/register.mjs';
 const THREE = await import('three');
 const { flightProgramFactory } = await import('../src/render/programTable.js');
+const { effects } = await import('../src/render/flightPrograms.generated.js');
+const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
 const { SpaceRenderGraph } = await import('../src/render/post/spaceRenderGraph.js');
 
 // A WebGL2 stand-in that records which shared-program branch (sfEffectMode) each draw runs with.
@@ -87,7 +89,7 @@ function compositeFixture() {
   renderer.spacefaceProgramFactory = flightProgramFactory;
   const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: true, renderScale: 1 });
   graph.setSize(64, 64);
-  // The graph's composite binds whatever the attached atmosphere reports and flips SF_ATMOSPHERE
+  // The graph's composite binds whatever the attached atmosphere reports and flips uNocturneAtmosphere
   // to match: an industrial dust field, then open vacuum.
   const atmosphere = { dusty: false };
   graph.attachAtmosphere({
@@ -113,9 +115,9 @@ function compositeFixture() {
 // Every composite variant the game switches into during flight: walking into dust, aiming
 // telekinesis (the bullet-time mask) and the photo filter. Each must hand the picture back.
 const ROUND_TRIPS = [
-  ['SF_ATMOSPHERE', 'the atmosphere leaves', (h, on) => { h.atmosphere.dusty = on; }],
-  ['SF_SLOW_TIME_MASK', 'telekinesis aim ends', (h, on) => { h.mask = on ? new THREE.Texture() : null; }],
-  ['SF_PHOTO_GRADE', 'the photo filter closes', (h, on) => { h.graph.setPhotoFilters({ enabled: on }); }],
+  ['uNocturneAtmosphere', 'the atmosphere leaves', (h, on) => { h.atmosphere.dusty = on; }],
+  ['uSlowTimeMaskReady', 'telekinesis aim ends', (h, on) => { h.mask = on ? new THREE.Texture() : null; }],
+  ['uPhotoGrade', 'the photo filter closes', (h, on) => { h.graph.setPhotoFilters({ enabled: on }); }],
 ];
 
 test('entering dust, TK aim and photo grade in either order uses links from the loading veil', async () => {
@@ -135,26 +137,35 @@ test('entering dust, TK aim and photo grade in either order uses links from the 
   h.dispose();
 });
 
-for (const [define, event, set] of ROUND_TRIPS) {
-  test(`the composite draws the world again after ${event} (${define} round trip)`, () => {
+for (const [uniform, event, set] of ROUND_TRIPS) {
+  test(`the composite draws the world again after ${event} (${uniform} round trip)`, () => {
     const h = compositeFixture();
     h.mask = null;
     const first = h.presentFrame();
-    assert.equal(first.bloomDraw.mode, 2, 'the bloom upsample runs its own branch');
+    // Branch numbers are sorted by source hash and can change after every bake.
+    const family = effects.find(entry => entry.name === 'composite');
+    const mode = m => family.keys.indexOf(effectKey(m.vertexShader, m.fragmentShader, m.defines));
+    const bloom = mode(h.graph.bloomUpsampleMaterial);
+    const composite = mode(h.graph.compositeMaterial);
+    assert.ok(bloom >= 0 && composite >= 0 && bloom !== composite);
+    assert.equal(first.bloomDraw.mode, bloom, 'the bloom upsample runs its own branch');
     assert.strictEqual(first.compositeDraw.program, first.bloomDraw.program,
       'the composite and bloom share one flight-table program');
-    assert.equal(first.compositeDraw.mode, 0, 'the composite runs the composite branch');
+    assert.equal(first.compositeDraw.mode, composite, 'the composite runs the composite branch');
 
+    const version = h.graph.compositeMaterial.version;
     set(h, true);
-    h.presentFrame(h.mask);
-    assert.equal(h.graph.compositeMaterial.defines[define], 1, `the ${define} variant was drawn`);
+    const active = h.presentFrame(h.mask);
+    assert.strictEqual(active.compositeDraw.program, first.compositeDraw.program);
+    assert.equal(h.graph.compositeMaterial.version, version, 'activating a look never replaces a program');
+    assert.equal(h.graph.compositeMaterial.uniforms[uniform].value, 1, `the ${uniform} variant was drawn`);
 
     set(h, false);
     const back = h.presentFrame(h.mask);
-    assert.equal(h.graph.compositeMaterial.defines[define], undefined);
+    assert.equal(h.graph.compositeMaterial.uniforms[uniform].value, 0);
     assert.strictEqual(back.compositeDraw.program, back.bloomDraw.program,
       'the composite is back on the shared program');
-    assert.equal(back.compositeDraw.mode, 0,
+    assert.equal(back.compositeDraw.mode, composite,
       `after ${event}, the composite must draw the world, not the bloom pass before it`);
     h.dispose();
   });

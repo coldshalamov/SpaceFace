@@ -9,6 +9,31 @@ import { createAsteroidInstancePool, registerAsteroidBaseLeaf, submitAsteroidPos
 import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
 import { hullHitFlashBook, syncHullHitFlash } from '../src/render/hullHitFlash.js';
 import { StatusMatterVfx } from '../src/render/vfx/statusMatterVfx.js';
+import { createSurfaceMaterial } from '../src/render/instanceLayer/instanceAppearance.js';
+import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+
+test('a shared environment texture keeps authored and scene reflection intensity programs distinct', t => {
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.Texture();
+  scene.environment.mapping = THREE.CubeUVReflectionMapping;
+  t.after(() => scene.environment.dispose());
+  const make = envMap => {
+    const source = new THREE.MeshStandardMaterial({ envMap, envMapIntensity: 0.4 });
+    installIllustratedSurface(source);
+    const material = createSurfaceMaterial(source);
+    t.after(() => { source.dispose(); material.dispose(); });
+    // Three resolves the same PMREM and chooses its program key before the hook runs.
+    assert.strictEqual(material.envMap || scene.environment, scene.environment);
+    const key = material.customProgramCacheKey();
+    const shader = { ...THREE.ShaderLib.physical, uniforms: {} };
+    material.onBeforeCompile(shader, {});
+    return { key, fragment: shader.fragmentShader };
+  };
+  const inherited = make(null), authored = make(scene.environment);
+  assert.match(inherited.fragment, /envMapIntensity \* vBodyFinish\.z \* sfLookSceneEnv/);
+  assert.match(authored.fragment, /envMapIntensity \* 1\.0 \* sfLookSceneEnv/);
+  assert.notEqual(authored.key, inherited.key, 'the first hull drawn cannot select the other intensity expression');
+});
 
 test('only moving members reproject, while flash, frost and shoves reach the drawn slot', t => {
   const { display, publish } = displayFixture();

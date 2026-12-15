@@ -1460,7 +1460,7 @@ function* createFoundrySetSteps(scene, {
     : own(cheapMat
       ? new THREE.MeshLambertMaterial({ color: 0xffffff })
       : new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 }));
-  const grout = markWideReceiver(own(new THREE.MeshLambertMaterial({ color: foundryGroutColor() })));
+  const grout = markWideReceiver(own(new THREE.MeshLambertMaterial({ color: foundryGroutColor() })), { underlay: true });
   // The deck plates are a wide receiver; when the cheap path shares the steel material for the
   // plates, the machinery must not be flagged with it — the stored-light deck material below is
   // flagged in its own right once the bake lands.
@@ -1926,7 +1926,7 @@ function* createFoundrySetSteps(scene, {
     const deck = markWideReceiver(own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 1, lambert: cheapMat })));
     const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
-    const joint = markWideReceiver(own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true })));
+    const joint = markWideReceiver(own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true })), { underlay: true });
     const stenciled = own(makeFoundryStoredLightMaterial(stencil, storedLight, { floor: true, floorLightResponse: 0.8, lambert: true }));
     stenciled.transparent = true;
     stenciled.opacity = stencil.opacity;

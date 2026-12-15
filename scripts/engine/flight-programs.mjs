@@ -4,6 +4,10 @@ import { CAS_FRAG } from '../../src/render/cas.js';
 import { spacefaceProgramSourceKey } from '../../vendor/three.module.js';
 
 function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
+  // A uniform block stays active across all branches of a linked program.
+  // Only its owner binds that storage (e.g. the trail's DriveHistory ring).
+  // Keep block-backed materials on their native program.
+  if (/\buniform\s+\w+\s*\{/.test(v) || /\buniform\s+\w+\s*\{/.test(f)) return null;
   const has = key => u.includes(key);
   if (v.includes('aStructuralPhase')) return 'radiance';
   // Bolt strips and cables both use position/UV plus independent custom
@@ -17,19 +21,24 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // Contact skids and force sheets use the same unlit projection and
   // output paths as trails and targets, with room in each vertex layout.
   if (has('uTrailScroll') || v.includes('attribute vec4 aSkid;')) return 'trail';
-  if (has('uWeights') || has('uPaintedSky') || has('uRidge')) return 'stars';
+  // Backdrops and their stellar layers share the sky projection. Only the
+  // stars add custom attributes, leaving the combined layout at six.
+  if (has('uWeights') || has('uPaintedSky') || has('uRidge')) return 'sky';
   if (has('uCellSize')) return 'dust';
   if (has('uHaze') || has('uLightDir') || has('uAtmColor')) return 'sky';
   if (has('uClock') || has('uQuiet') || has('uCol')) return 'radiance';
-  if (has('uCoreColor') || has('uColorA')) return 'jet';
-  if (has('uFootprints') || has('uFloorY')) return 'deck';
+  // Unlit engine glow uses one additional tube attribute.
+  if (has('uCoreColor') || has('uColorA')) return 'radiance';
+  // Projected light footprints share the radiance pass layout. Its combined
+  // streams and the instance matrix fit within the WebGL2 attribute limit.
+  if (has('uFootprints') || has('uFloorY')) return 'radiance';
   if (has('uUvScale') || has('tBloom0')) return 'composite';
   if (has('uKlass') || has('uDpr') || v.includes('attribute vec4 fA;')) return 'target';
   if (has('uGrazeGain') || has('uResolution')) return 'refraction';
   if (has('uTension') || has('uKind')) return 'cable';
   if (v.includes('iPivot')) return 'action';
-  if (v.includes('aEventSection')) return 'rupture';
-  if (v.includes('aSpritePosition')) return 'smoke';
+  // Smoke uses the same sprite streams already bound by rupture events.
+  if (v.includes('aEventSection') || v.includes('aSpritePosition')) return 'rupture';
   if (/\b(?:sA|aC0|mA)\b/.test(v)) return 'spark';
   return null;
 }
@@ -42,6 +51,9 @@ const withoutComments = code => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\
 // entry point writes the interpolator and its matching fragment reads it.
 function compose(modes, stage) {
   const declarations = new Map(), bodies = new Map(), calls = [];
+  // Ribbons upload a flat prefix of vec4s. lagCenter clamps both reads to
+  // uCenterCount, so one array can serve all authored spine lengths.
+  const spineCapacity = Math.max(...modes.map(m => Number(m.defines?.SF_SPINE_STATIONS || 0)));
   for (const mode of modes) {
     const code = withoutComments(mode[stage])
       .replace(/#define SF_FAMILIES (\d+)/, '').replace(/\bSF_FAMILIES\b/g,
@@ -65,6 +77,12 @@ function compose(modes, stage) {
             }
             names.set(id, name);
           }
+          // The declarations precede the per-mode #defines in the joined shader.
+          // Keep incompatible lengths distinct so the interface check rejects them.
+          if (id === 'uCenters' && size === '[SF_SPINE_STATIONS]' && spineCapacity > 0) {
+            size = '[' + spineCapacity + ']';
+          }
+          size = size.replace(/\b[A-Za-z_]\w*\b/g, key => mode.defines?.[key] ?? key);
           const decl = (qualifier || '') + storage + ' ' + type + ' ' + name + size + ';';
           if (declarations.has(name) && declarations.get(name) !== decl) throw Error('incompatible interface: ' + decl);
           declarations.set(name, decl);
@@ -165,12 +183,16 @@ function surfaceFamily(p) {
 
 function surfaceBody(p, stage) {
   let code = withoutComments(p[stage]);
-  if (code.includes('sfPackedOrmTexel')) {
-    code = code.replace(/float roughnessFactor = roughness;[\s\S]*?#ifdef USE_METALNESSMAP[^]*?#endif/,
+  // The instance hook expands Three's two map chunks to change the factors.
+  // Restore their common sampling site for both packed and separate textures.
+  // The shared fragment expansion supplies the factors from the matching layout.
+  if (code.includes('sfPackedOrmTexel') || code.includes('float roughnessFactor = vBodyPaint.w;')) {
+    code = code.replace(/float roughnessFactor = (?:roughness|vBodyPaint\.w);[\s\S]*?#ifdef USE_METALNESSMAP[^]*?#endif/,
       '#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>')
       .replace(/#ifdef USE_AOMAP\nfloat ambientOcclusion = \( sfPackedOrmTexel[^]*?\n#endif\n#endif/,
         '#include <aomap_fragment>');
   }
+  if (code.includes('sfPackedOrmTexel')) throw Error('Unresolved packed material samples in ' + stage);
   // The common normal lookup owns the geological gain, and the lamp hook
   // replaces the entire colour operation, including its conditional.
   return code.replace(/#ifdef USE_NORMALMAP_OBJECTSPACE[^]*?vSfGeologyPbr\.a;[^]*?\n#endif\n/,
@@ -226,7 +248,14 @@ function weave(modes, stage) {
 function buildSurfaces(recipes) {
   const groups = new Map();
   for (const p of recipes) {
-    const name = surfaceFamily(p);
+    const family = surfaceFamily(p);
+    // Instance paint, lighting and layout come from per-body varyings. A
+    // uniform-backed variant cannot share those declarations or assignments.
+    // In particular the environment lookup runs outside main(), before the
+    // per-surface mode branch. Keep that source contract separate as well.
+    const name = family && p.vertexShader.includes('attribute vec4 sfBodyFinish;')
+      ? family + (p.fragmentShader.includes('vBodyFinish.z *') ? '-instance-env' : '-instance')
+      : family;
     if (!name) continue;
     const key = spacefaceProgramSourceKey(p.vertexShader, p.fragmentShader, false);
     if (!groups.has(name)) groups.set(name, new Map());

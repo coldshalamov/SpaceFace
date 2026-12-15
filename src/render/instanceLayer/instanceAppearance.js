@@ -312,7 +312,7 @@ export function createSurfaceMaterial(source) {
       .replaceAll('sfFrost', 'vBodyFinish.y');
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
-  material.customProgramCacheKey = () => key + '|sf-body-surface-v1';
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v2|' + (material.envMap ? 'authored' : 'scene');
   material.needsUpdate = true;
   return material;
 }

@@ -352,22 +352,22 @@ vSl9View = -sl9Mv;`);
   });
   shockwaveMat.onBeforeCompile = (shader) => {
     shader.uniforms.uSl9Progress = shockwaveUniforms.progress;
-    shader.uniforms.uSl9Seed = shockwaveUniforms.seed;
+    shader.uniforms.uSl9ShockSeed = shockwaveUniforms.seed;
     shader.uniforms.uSl9Heading = shockwaveUniforms.heading;
     shader.uniforms.uSl9Flash = shockwaveUniforms.flash;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSl9Pos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSl9Pos = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSl9Pos;\nuniform float uSl9Progress;\nuniform float uSl9Seed;\nuniform float uSl9Heading;\nuniform float uSl9Flash;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSl9Pos;\nuniform float uSl9Progress;\nuniform float uSl9ShockSeed;\nuniform float uSl9Heading;\nuniform float uSl9Flash;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   // n spans the annulus built above: RingGeometry(1, 16) -> n = (r - 1) / 15 in [0, 1].
   float n = (length(vSl9Pos.xz) - 1.0) / 15.0;
   float th = atan(vSl9Pos.z, vSl9Pos.x);
   // Unequal reach: low-order lobes seeded from the onset heading, biased toward it.
-  float lobes = 1.0 + 0.16 * sin(2.0 * th + uSl9Seed) + 0.11 * sin(3.0 * th - uSl9Seed * 1.7)
-    + 0.06 * sin(5.0 * th + uSl9Seed * 2.3);
+  float lobes = 1.0 + 0.16 * sin(2.0 * th + uSl9ShockSeed) + 0.11 * sin(3.0 * th - uSl9ShockSeed * 1.7)
+    + 0.06 * sin(5.0 * th + uSl9ShockSeed * 2.3);
   float bias = 0.10 * (0.5 + 0.5 * cos(th - uSl9Heading));
   float frontN = clamp((0.34 + 0.60 * uSl9Progress) * lobes + bias, 0.05, 0.94);
   // Sharp filtered leading edge with a decaying wake behind — the band reaches ~zero well

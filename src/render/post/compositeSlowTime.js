@@ -16,26 +16,22 @@ export const SLOW_TIME_POST_UNIFORMS = Object.freeze({
 
 export const SLOW_TIME_POST_GLSL = /* glsl */`
   uniform float uSlowTime;
-  #ifdef SF_SLOW_TIME_MASK
-    uniform float uSlowTimeMaskReady;
-    uniform vec2 uSlowTimeMaskBlur;
-    uniform sampler2D tSlowTimeMask;
-    vec2 slowTimeMaskUv;
-  #endif
+  uniform float uSlowTimeMaskReady;
+  uniform vec2 uSlowTimeMaskBlur;
+  uniform sampler2D tSlowTimeMask;
+  vec2 slowTimeMaskUv;
 
   vec3 applySlowTimeColour(vec3 colour) {
     if (uSlowTime <= 0.001) return colour;
     float drain = uSlowTime;
-    #ifdef SF_SLOW_TIME_MASK
-      if (uSlowTimeMaskReady > 0.5) {
-        vec2 dx = vec2(uSlowTimeMaskBlur.x, 0.0);
-        vec2 dy = vec2(0.0, uSlowTimeMaskBlur.y);
-        float mask = 0.5 * texture2D(tSlowTimeMask, slowTimeMaskUv).r;
-        mask += 0.125 * (texture2D(tSlowTimeMask, slowTimeMaskUv - dx).r + texture2D(tSlowTimeMask, slowTimeMaskUv + dx).r
-          + texture2D(tSlowTimeMask, slowTimeMaskUv - dy).r + texture2D(tSlowTimeMask, slowTimeMaskUv + dy).r);
-        drain *= 1.0 - mask;
-      }
-    #endif
+    if (uSlowTimeMaskReady > 0.5) {
+      vec2 dx = vec2(uSlowTimeMaskBlur.x, 0.0);
+      vec2 dy = vec2(0.0, uSlowTimeMaskBlur.y);
+      float mask = 0.5 * texture2D(tSlowTimeMask, slowTimeMaskUv).r;
+      mask += 0.125 * (texture2D(tSlowTimeMask, slowTimeMaskUv - dx).r + texture2D(tSlowTimeMask, slowTimeMaskUv + dx).r
+        + texture2D(tSlowTimeMask, slowTimeMaskUv - dy).r + texture2D(tSlowTimeMask, slowTimeMaskUv + dy).r);
+      drain *= 1.0 - mask;
+    }
     return mix(colour, vec3(dot(colour, vec3(0.2126, 0.7152, 0.0722))), drain);
   }
 `;

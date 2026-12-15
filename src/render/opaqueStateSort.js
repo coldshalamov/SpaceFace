@@ -12,19 +12,32 @@
 // ordinary draws between two barriers are reordered among themselves. Barriers:
 //   - depth-only draws (colorWrite false): the station depth prepass is prepended before its
 //     sources and must still precede them;
-//   - draws that skip or do not write depth, use a non-default depth function, or use stencil.
+//   - draws that skip or do not write depth, use a non-default depth function, blend, or use stencil.
+// The clip-space sky also splits the list, but can follow its next ordinary segment (see below).
 // Within a segment: renderOrder (an author's "draw this big occluder first/last"), then wide
 // receivers last (see markWideReceiver), then program, then program variant and material, then
 // front-to-back distance (early depth rejection), with the original traversal
 // order as the final tie-break (stable).
-import { AdditiveBlending, LessEqualDepth, LessDepth } from 'three';
+import { AdditiveBlending, LessEqualDepth, LessDepth, NoBlending, NormalBlending } from 'three';
 
 function isBarrier(material) {
   return material.colorWrite === false
     || material.depthTest === false
     || material.depthWrite === false
     || material.stencilWrite === true
+    || material.transparent === true
+    || (material.blending != null && material.blending !== NormalBlending && material.blending !== NoBlending)
     || (material.depthFunc !== LessEqualDepth && material.depthFunc !== LessDepth);
+}
+
+// Only the deep-field triangle places every fragment at the clear depth (z = w).
+// It can fill the holes left by opaque geometry without writing any depth itself.
+// Keep the check on the actual render item, independent of scene group order.
+function isFarSky(item) {
+  if (!item.geometry?.userData?.deepFieldFullscreen) return false;
+  const m = item.material;
+  return m.depthTest === true && m.depthWrite === false && m.depthFunc === LessEqualDepth
+    && m.colorWrite === true && !m.stencilWrite && !m.transparent && m.blending === NoBlending;
 }
 
 function isCommutativeAdditive(material) {
@@ -40,10 +53,11 @@ function isCommutativeAdditive(material) {
  * `renderOrder = 1` hacks on deck foundations. Barriers still never move, so a flagged surface
  * never crosses one.
  */
-export function markWideReceiver(material) {
+export function markWideReceiver(material, { underlay = false } = {}) {
   if (material) {
     material.userData = material.userData || {};
     material.userData.sfWideReceiver = true;
+    material.userData.sfWideUnderlay = underlay;
   }
   return material;
 }
@@ -163,19 +177,33 @@ export function createOpaqueStateSort(renderer) {
   const scratch = [];
   function sortRange(list, start, end) {
     const n = end - start;
-    if (n < 2) return;
+    if (!n) return;
+    // A sky at the preceding boundary follows this segment only. This leaves
+    // all other barriers (including stencil and depth-only prepasses) in place
+    // and never moves an ordinary draw across a different ordinary draw group.
+    const sky = start && isFarSky(list[start - 1]) ? list[start - 1] : null;
+    if (n === 1) {
+      if (sky) {
+        list[start - 1] = list[start];
+        list[start] = sky;
+      }
+      return;
+    }
     scratch.length = n;
     for (let i = 0; i < n; i++) {
       const item = list[start + i];
       item.__sfOrder = i;
-      item.__sfWide = item.material?.userData?.sfWideReceiver ? 1 : 0;
+      const data = item.material.userData;
+      item.__sfWide = data?.sfWideReceiver ? (data.sfWideUnderlay ? 2 : 1) : 0;
       // One material can draw as several program variants (instanced bucket and direct leaf):
       // keep each variant's draws together so they do not ping-pong between programs.
       item.__sfMaterialKey = (item.materialVariant | 0) * 0x1000000 + (item.material.id & 0xffffff);
       scratch[i] = item;
     }
     scratch.sort(byState);
-    for (let i = 0; i < n; i++) list[start + i] = scratch[i];
+    const offset = sky ? start - 1 : start;
+    for (let i = 0; i < n; i++) list[offset + i] = scratch[i];
+    if (sky) list[end - 1] = sky;
     scratch.length = 0;
   }
   function opaqueStateSort(list) {

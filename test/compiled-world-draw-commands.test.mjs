@@ -697,6 +697,31 @@ test('an admitted rigid layout skips schema preparation for ordered groups and f
   assert.equal(commands.layoutFor(geometry, geometry.index), null);
 });
 
+test('prewarmed deck and hull programs reject out-of-range lights before attenuation', () => {
+  const recipes = flightProgramFactory.declaredPrograms();
+  for (const name of ['body', 'illustrated', 'triplanar', 'steel']) {
+    const recipe = recipes.find(row => row.surface === name);
+    assert.ok(recipe, name);
+    const source = recipe.fragmentShader;
+    for (const light of ['pointLight', 'spotLight']) {
+      const assign = source.indexOf(`${light} = ${light}s[ i ];`);
+      const end = source.indexOf('#pragma unroll_loop_end', assign);
+      assert.ok(assign >= 0 && end > assign, `${name} ${light}`);
+      const body = source.slice(assign, end);
+      const range = body.indexOf(`${light}.distance <= 0.0 || dot( sfToLight, sfToLight ) <= ${light}.distance * ${light}.distance`);
+      assert.ok(range > body.indexOf('vec3 sfToLight =') && range >= 0, `${name} ${light} keeps infinite lights`);
+      assert.ok(range < body.indexOf('LightInfo('), `${name} ${light} gates Three's own attenuation`);
+      assert.match(body, /if \( directLight.visible \) \{ RE_Direct/);
+      if (light === 'pointLight') {
+        assert.match(body, /UNROLLED_LOOP_INDEX >= NUM_POINT_LIGHT_SHADOWS/);
+      } else {
+        assert.match(body, /UNROLLED_LOOP_INDEX >= NUM_SPOT_LIGHT_SHADOWS \+ NUM_SPOT_LIGHT_MAPS - NUM_SPOT_LIGHT_SHADOWS_WITH_MAPS/);
+        assert.match(body, /texture2D\( spotLightMap/);
+      }
+    }
+  }
+});
+
 test('shared flight frame uploads once per changed camera or projection without refreshing materials', () => {
   const { canvas, context, draws } = createContext();
   const uniformWrites = [], shaders = [];
@@ -749,7 +774,10 @@ test('shared flight frame uploads once per changed camera or projection without 
   assert.ok(physical?.includes('if ( material.clearcoat > 0.0 ) clearcoatSpecularDirect += ccIrradiance'));
   assert.ok(physical.includes('if ( clearcoat > 0.0 ) clearcoatRadiance += getIBLRadiance'));
   assert.ok(physical.includes('if ( clearcoat > 0.0 ) clearcoatSpecularIndirect +='));
-  assert.ok(physical.includes('if ( pointLight.color != vec3( 0.0 ) ) {'), 'the expanded point slot checks its uniform color');
+  assert.ok(physical.includes('if ( pointLight.color != vec3(0.0) ) {'), 'the expanded point slot checks its uniform color');
+  assert.match(physical, /#if \( 0 >= 0 \)\s+vec3 sfToLight = pointLight.position - geometryPosition;/,
+    'Three resolves the ordinary first point slot to a range check before getPointLightInfo');
+  assert.ok(physical.indexOf('dot( sfToLight, sfToLight )') < physical.indexOf('getPointLightInfo( pointLight,'));
   assert.ok(/if \(sfFlightDetail\.y > 0\.5\) \{\s*#ifdef USE_NORMALMAP_OBJECTSPACE/.test(physical),
     'the normal lookup and tangent calculation share the draw-uniform gate');
 

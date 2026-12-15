@@ -123,8 +123,8 @@ test('the composite grades with authored uniforms and no extra pass or target', 
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.diagnostics().photoFilterLook, 'warm');
   graph.render(new THREE.Scene(), new THREE.PerspectiveCamera(), { time: 0 });
-  // Only the FXAA present target is created on the first frame.
-  assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 1);
+  // The graph already owns its presentation target before the first frame.
+  assert.equal(graph.diagnostics().renderTargetCount, baseTargets);
   assert.equal(graph.contextLossResources().length, graph.diagnostics().renderTargetCount,
     'the target census must match resources invalidated on context loss');
   const warm = resolvePhotoFilterLook('warm');
@@ -143,8 +143,8 @@ test('the composite grades with authored uniforms and no extra pass or target', 
   assert.equal(graph._photoFiltersActive(), false);
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.gradeTarget, undefined);
-  assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 1,
-    'turning grading off keeps the FXAA present target');
+  assert.equal(graph.diagnostics().renderTargetCount, baseTargets,
+    'turning grading off keeps the same presentation target');
   graph.dispose();
 });
 
@@ -198,11 +198,11 @@ test('RC-39 the camera sync drives the real graph grade without an extra pass', 
   syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}) } });
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.diagnostics().photoFilterLook, 'chrome');
-  assert.equal(graph.compositeMaterial.defines.SF_PHOTO_GRADE, 1);
-  // Filters on with an authored look: composite define and look through the camera seam.
+  assert.equal(graph.compositeMaterial.uniforms.uPhotoGrade.value, 1);
+  // Filters on with an authored look: composite weight and look through the camera seam.
   syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}, { filters: true, filterLook: 'warm' }) } });
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.diagnostics().photoFilterLook, 'warm');
-  assert.equal(graph.compositeMaterial.defines.SF_PHOTO_GRADE, 1);
+  assert.equal(graph.compositeMaterial.uniforms.uPhotoGrade.value, 1);
   graph.dispose();
 });

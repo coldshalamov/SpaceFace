@@ -4,6 +4,34 @@ import assert from 'node:assert/strict';
 // player's build even when running this file directly with node --test.
 import '../scripts/test-kit/register.mjs';
 const THREE = await import('three');
+
+test('only the engine trail program requires its history buffer', async () => {
+  const { createContrailMaterial } = await import('../src/render/thruster/ribbon/contrailTrail.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const trail = createContrailMaterial(THREE);
+  assert.match(trail.vertexShader, /uniform DriveHistory/);
+  const key = effectKey(trail.vertexShader, trail.fragmentShader, trail.defines);
+  for (const effect of effects) {
+    assert.ok(!effect.keys.includes(key), effect.name + ' cannot bind a trail history for every draw');
+    assert.doesNotMatch(effect.vertexShader, /uniform DriveHistory/);
+  }
+  trail.dispose();
+});
+
+test('plasma trails share a declared array sized for the longest authored spine', async () => {
+  const { createPlasmaRibbonMaterial, STATION_COUNT } = await import('../src/render/thruster/ribbon/plasmaRibbons.js');
+  const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
+  const materials = [40, STATION_COUNT].map(stations => createPlasmaRibbonMaterial(THREE, { stations }));
+  const recipes = materials.map(({ uniforms, vertexShader, fragmentShader, defines }) =>
+    ({ uniforms: Object.keys(uniforms), vertexShader, fragmentShader, defines }));
+  const [ribbon] = buildEffects(recipes);
+  assert.equal(ribbon.keys.length, 2);
+  assert.ok(ribbon.vertexShader.includes('uniform highp vec4 uCenters[' + STATION_COUNT + '];'));
+  assert.ok(!ribbon.vertexShader.includes('uCenters[SF_SPINE_STATIONS]'));
+  for (const material of materials) material.dispose();
+});
+
 const { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET, STOCK_PROGRAM_DEFINE } = await import('../src/render/programTable.js');
 const { fallBackFromFailedProgram, precompileFlightTable, prepareFlightPrograms } = await import('../src/render/pipelineReadiness.js');
 const { preloadRockSurfaceLibrary } = await import('../src/render/rockSurfaceLibrary.js');
@@ -12,6 +40,7 @@ const { opticCellBodyMaterial } = await import('../src/render/opticCellPresentat
 const { makeGpuQueuePacer } = await import('../src/render/gpuQueuePace.js');
 const { createFlightCook } = await import('../src/render/flightCook.js');
 const { mountWarmIslandShimmer } = await import('../src/render/arenaSets/spaceArenaKit.js');
+const { createFoundryStoredLight, makeFoundryStoredLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
 const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
 const { getLoadSession } = await import('../src/core/loadSession.js');
 
@@ -46,6 +75,32 @@ test('paint and material texture switches use one surface shader and independent
   assert.equal(oldBinding.value[0], 1, 'an arriving map reaches an existing binding');
   flightProgramFactory.bind(plain, plain.uniforms);
   assert.equal(oldBinding.value[0], 0);
+});
+
+test('live Foundry deck and steel hooks reuse the prewarmed sources with their own light uniforms', t => {
+  const lit = createFoundryStoredLight({
+    minX: -40, minZ: -40, maxX: 40, maxZ: 40, width: 2, height: 2, layers: new Uint8Array(16),
+  }, resource => { t.after(() => resource.dispose()); return resource; });
+  const painted = new THREE.MeshLambertMaterial({ map: new THREE.Texture() });
+  const wornSteel = new THREE.Texture();
+  t.after(() => { painted.map.dispose(); painted.dispose(); wornSteel.dispose(); });
+  const recipes = flightProgramFactory.declaredPrograms();
+  for (const options of [{ floor: true }, { wornSteel }, { wornSteel, instanceTint: true }]) {
+    const material = makeFoundryStoredLightMaterial(painted, lit, { lambert: true, ...options });
+    t.after(() => material.dispose());
+    const shader = THREE.ShaderLib.lambert;
+    const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms),
+      shaderID: 'lambert', instancing: true, instancingColor: true, map: true, mapUv: 'uv',
+      fog: true, useFog: true, opaque: true, customProgramCacheKey: material.customProgramCacheKey() };
+    flightProgramFactory.select(p);
+    material.onBeforeCompile(p);
+    flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+    if (!options.floor) assert.equal(p.flightSurface, 'steel', p.customProgramCacheKey);
+    assert.strictEqual(p.uniforms.foundryOccupancy, lit.uniforms.foundryOccupancy);
+    assert.match(p.fragmentShader, /vec3 sfToLight = pointLight.position - geometryPosition/);
+    assert.ok(recipes.some(entry => entry.vertexShader === p.vertexShader && entry.fragmentShader === p.fragmentShader),
+      `${p.customProgramCacheKey} matches a declared program before Three resolves device lighting`);
+  }
 });
 
 test('shared surface sources retain their layout, normals and per-material uniforms on reuse', () => {
@@ -409,7 +464,7 @@ test('the current picture is touched before pool leaves and never reads the prev
     programCompileSubjects: [{ programKey: 'basic', leafId: picture.id }],
     pooledResourceSubjects: [picture, reserve],
   });
-  const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().includes('sf-body-surface-v1'));
+  const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().split('|').includes('sf-body-surface-v2'));
   assert.ok(finishes.some(mesh => mesh.isBatchedMesh));
   assert.ok(finishes.some(mesh => mesh.isInstancedMesh));
   const wormhole = fixture.bindings.find(mesh => mesh.name === 'SF_Precompile_L5b_Wormhole');
