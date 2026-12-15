@@ -40,3 +40,43 @@ export function createSaveClient(port) {
   }
   return { openRequest, close };
 }
+
+// The simulation keeps one binding across campaign writer replacements.
+// Each underlying client still owns just its port and its own requests.
+export function createCampaignSaveClient() {
+  let client, reconnecting, finishReconnect;
+
+  function failSaveWriter() {
+    if (!client) return;
+    reconnecting = new Promise(resolve => { finishReconnect = resolve; });
+    client.close('save_worker_failed');
+    client = null;
+  }
+
+  function attachSaveWriter(port) {
+    client?.close('save_worker_failed');
+    if (port) {
+      // A native close can beat the page's notice. Mark recovery before
+      // createSaveClient's close listener rejects any in-flight request.
+      port.addEventListener('close', () => {
+        if (client === attached) failSaveWriter();
+      });
+      const attached = createSaveClient(port);
+      client = attached;
+    } else client = null;
+    finishReconnect?.();
+    reconnecting = finishReconnect = null;
+  }
+
+  return {
+    attachSaveWriter,
+    failSaveWriter,
+    openRequest: id => client?.openRequest(id),
+    get reconnecting() { return reconnecting; },
+    close() {
+      client?.close();
+      client = null;
+      finishReconnect?.();
+    },
+  };
+}
