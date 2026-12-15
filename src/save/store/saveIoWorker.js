@@ -39,7 +39,16 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
     savedAt: descriptor.savedAt, playtime: descriptor.playtimeS, generation: (prior?.generation ?? 0) + 1,
     card: { ...card, slot, label: envelope.label, thumbnail: envelope.thumbnail },
   };
-  await handle.write(slot, header, payload, prior?.generation ?? null);
+  try {
+    await handle.write(slot, header, payload, prior?.generation ?? null);
+  } catch (error) {
+    // The file host checks the staged bytes before replacing the incumbent.
+    // Only that refusal proves an earlier generation was left in place.
+    if (/(?:Invalid SFS (?:size|prefix)|SFS checksum mismatch|Truncated SFS payload)$/.test(error.message)) {
+      return { ok: false, reason: 'write_verify_failed', hadPrevious: !!prior };
+    }
+    throw error;
+  }
   return { ok: true, slot, bytes: payload.length, backupSavedAt: prior?.savedAt };
 }
 
