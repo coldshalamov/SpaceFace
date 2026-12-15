@@ -4,7 +4,7 @@ import { CREDITS } from '../../data/credits.js';
 import { CURRENT_VERSION } from '../../data/saveVersion.js';
 import { AUTO_SLOTS, listCampaignSlots, slotAddress } from '../saveSlots.js';
 import { adventureSaveIssue, compareOccupiedSlotNewestFirst } from '../saveSlotIdentity.js';
-import { stampSlotCard } from '../slotStill.js';
+import { stampSlotCard } from '../slotCardFields.js';
 import { cardDataFromEnvelope, encodeSavePayload, preflightSaveImport, readSaveVersion,
   restorePrepareSaveJson, SAVE_WRITE_MAX_BYTES } from '../saveWorker.js';
 

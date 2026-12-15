@@ -60,7 +60,7 @@ import {
   normalizeSteeringViewSetting,
   profileGameplaySnapshot,
 } from './profileSettings.js';
-import { boundSlotThumbnail } from './slotStill.js';
+import { isSafeSlotThumbnail } from './slotCardFields.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
@@ -323,7 +323,6 @@ export const save = {
         reason: 'manual',
         label: p && p.label,
         thumbnail: p && p.thumbnail,
-        thumbnailSource: p && p.thumbnailSource,
       });
     });
     bus.on('game:load', (p) => {
@@ -603,12 +602,12 @@ export const save = {
     freezeInventoryPage(data.player?.ownedShips);
     const descriptor = batch?.descriptor ? { ...batch.descriptor, slot } : this._saveDescriptor(slot, data);
     if (batch) Object.assign(batch, { snapshotBoundary, data, descriptor });
-    const { label, thumbnail, thumbnailSource } = options;
+    const { label, thumbnail } = options;
     Object.assign(capture, {
       snapshotBoundary, data, descriptor,
       options: {
         label: label === undefined ? undefined : String(label),
-        thumbnail: thumbnail === undefined ? undefined : boundSlotThumbnail(thumbnail, thumbnailSource) ?? null,
+        thumbnail: thumbnail === undefined || isSafeSlotThumbnail(thumbnail) ? thumbnail : null,
       },
     });
     job.capture = capture;

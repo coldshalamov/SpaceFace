@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { FMT, slotCardFromEnvelopeData } from '../src/save/slotCard.js';
 
 import { playerFacingContractTitle } from '../src/ui/sim/missionRecap.js';
 import { playerFacingObjectiveSummary } from '../src/ui/objectiveSummary.js';
@@ -45,13 +46,20 @@ test('Load rewrites a saved filing title to the job the player is flying', () =>
     'Mission: Bring back the 47-A sample');
 });
 
-test('save cards and Load share the live-mission reader, not a second 47-A rule', () => {
-  const save = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  assert.match(save, /import \{ playerFacingContractTitle \} from '\.\.\/ui\/sim\/missionRecap\.js'/);
-  assert.doesNotMatch(save, /function playerFacingSaveMissionTitle/);
-  assert.equal(playerFacingContractTitle({
-    title: 'Contract 47-A: Mass Variance Sample',
-    storyTag: 'campaign47a:b0:recovery',
-    params: { contractId: '47-A', sampleRecovered: true },
-  }), 'Bring back the 47-A sample');
+test('saved cards, Load and the live mission reader use the same job title', () => {
+  for (const [identity, expected] of [
+    [{ title: 'Contract 47-A: Mass Variance Sample' }, 'Bring back the 47-A sample'],
+    [{ storyTag: 'campaign47a:b0:recovery' }, 'Bring back the 47-A sample'],
+    [{ params: { contractId: '47-A', sampleRecovered: true } }, 'Bring back the 47-A sample'],
+    [{ title: 'Cut iron for the dock repairs' }, 'Cut iron for the dock repairs'],
+    [{ type: 'salvage_retrieval' }, 'Salvage Retrieval'],
+  ]) {
+    const mission = { ...identity, status: 'active' };
+    const card = slotCardFromEnvelopeData('2', {
+      fmt: FMT, version: CURRENT_VERSION, data: { missions: { active: [mission] } },
+    });
+    assert.equal(playerFacingContractTitle(mission), expected);
+    assert.equal(card.objectiveSummary, 'Mission: ' + expected);
+    assert.equal(slotObjectiveSummary(card), card.objectiveSummary);
+  }
 });

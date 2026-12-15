@@ -2,7 +2,7 @@ import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { adventureSaveIssue } from './saveSlotIdentity.js';
 import { OLDEST_SUPPORTED_SAVE_VERSION } from './saveVersionWindow.js';
-import { isSafeSlotThumbnail } from './slotStill.js';
+import { isSafeSlotThumbnail } from './slotCardFields.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 
 const encodeSessions = new Map();

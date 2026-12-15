@@ -4,7 +4,8 @@
 // missionLog.js re-exports objectiveText/continueRecap for its existing screen importers.
 
 import { SECTORS } from '../../data/sectors.js';
-import { INTERNAL_47A_TITLE } from '../objectiveSummary.js';
+import { CONTRACT_47A_B0_TAG, prettyType, titleCaseWords } from '../../data/contractTitle.js';
+export { playerFacingContractTitle, prettyType, titleCaseWords } from '../../data/contractTitle.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { starterRamSentence } from '../../data/starterJobs.js';
@@ -33,15 +34,6 @@ export function fmtTime(s) {
   if (h >= 1) return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
   if (m >= 1) return m + 'm ' + sec + 's';
   return sec + 's';
-}
-
-export function titleCaseWords(value) {
-  return String(value || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-export function prettyType(t) {
-  if (!t) return 'Contract';
-  return titleCaseWords(t);
 }
 
 export function cmdtyName(id) {
@@ -108,7 +100,6 @@ export function registryContactReadout(m) {
 // B0's first objective is phaseful salvage, not a generic delivery. Read only the
 // canonical installed contract identity and its owner-written sample flag; the mission
 // system remains the only writer of recovery, cargo, destination, payment, and progression.
-const CONTRACT_47A_B0_TAG = 'campaign47a:b0:recovery';
 export function contract47aReadout(m) {
   const p = (m && m.params) || {};
   if (!m || m.storyTag !== CONTRACT_47A_B0_TAG || m.type !== 'salvage_retrieval'
@@ -124,23 +115,6 @@ export function contract47aReadout(m) {
     ? `Bring the 47-A sample to ${destination}`
     : `Bring the 47-A sample to ${destination}.`;
   return { objective, where };
-}
-
-function isContract47AFiling(m) {
-  if (!m || typeof m !== 'object') return false;
-  if (m.storyTag === CONTRACT_47A_B0_TAG) return true;
-  if (m.params && m.params.contractId === CONTRACT_47A_B0_BODY.contractId) return true;
-  return INTERNAL_47A_TITLE.test(m.title || m.name || '');
-}
-
-/** The name Pause and Load show: the job, not the filing title. */
-export function playerFacingContractTitle(m) {
-  if (isContract47AFiling(m)) {
-    return m.params && m.params.sampleRecovered === true
-      ? 'Bring back the 47-A sample'
-      : 'Bring back the 47-A sample';
-  }
-  return (m && (m.title || m.name)) || prettyType(m && m.type) || 'Contract';
 }
 
 /** Build a human-readable objective description from the mission instance. */

@@ -2,10 +2,10 @@
 import { readSaveVersion } from './saveWorker.js';
 import { buildSlotSummary, normalizeSlotSummary } from './saveSlotIdentity.js';
 import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
-import { playerFacingContractTitle } from '../ui/sim/missionRecap.js';
+import { playerFacingContractTitle } from '../data/contractTitle.js';
 import { STORY_BEATS } from '../data/missions.js';
 import { completedEndingChoiceFromSaveData } from '../core/newGamePlus.js';
-import { boundSlotThumbnail } from './slotStill.js';
+import { isSafeSlotThumbnail, SLOT_LABEL_MAX } from './slotCardFields.js';
 
 export const FMT = 'spaceface-save';
 
@@ -132,10 +132,8 @@ export function slotCardFromEnvelopeData(slot, env, sectorNameOf = null) {
     endingChoice: completedEndingChoiceFromSaveData(data) || undefined,
     mode: resolveSlotModeWord(data),
     version: env.version,
-    ...(typeof env.label === 'string' && env.label.trim() ? { label: env.label.trim().slice(0, 48) } : {}),
-    ...(boundSlotThumbnail(env.thumbnail)
-      ? { thumbnail: boundSlotThumbnail(env.thumbnail) }
-      : {}),
+    ...(typeof env.label === 'string' && env.label.trim() ? { label: env.label.trim().slice(0, SLOT_LABEL_MAX) } : {}),
+    ...(isSafeSlotThumbnail(env.thumbnail) ? { thumbnail: env.thumbnail } : {}),
   };
 }
 
