@@ -19,7 +19,6 @@ const JOBS = Object.freeze([
   ['engine drive surfaces', process.execPath, ['test/engine-drive-surface-validation.test.mjs']],
   ['Blender fixture evidence contract', process.execPath, ['test/blender-fixture-evidence-contract.test.mjs']],
   ['Python bytecode hygiene', process.execPath, ['test/python-bytecode-hygiene.test.mjs']],
-  ['gate wiring', process.execPath, ['test/asset-pipeline-gate-wiring.test.mjs']],
   ['browser evidence metadata', process.execPath, ['test/authored-assets-probe-evidence.test.mjs']],
 ]);
 

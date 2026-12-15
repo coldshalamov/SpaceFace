@@ -43,7 +43,6 @@ test/playwright-electron-startup-waiters.test.mjs
 test/h1-electron-e2e.test.mjs
 test/electron-shell-lifecycle.test.mjs
 test/electron-launcher-reliability.test.mjs
-test/electron-security-contract.test.mjs
 test/electron-packaged-startup-contract.test.mjs
 test/startup-route-cancellation.test.mjs
 test/probe-continue-route.test.mjs

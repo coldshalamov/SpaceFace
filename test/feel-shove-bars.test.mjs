@@ -10,8 +10,8 @@ import { scenario } from '../scripts/lib/bench/scenarios/feel.shove_magnitude.mj
 const SEED = 4242;
 const LONG = { timeout: 180_000 };
 
-// One literal per sentence, verbatim from FEEL_CONTRACT §B — the coverage contract
-// (test/feel-bars-contract.test.mjs) source-scans these files for the exact quote.
+// One literal per sentence, verbatim from FEEL_CONTRACT §B, so a failed clause quotes the
+// bar's own sentence as its assertion message.
 const B4_SENTENCE = `The dedicated shove weapon changes a light hostile's velocity by ≥ 30 % of its cruise per hit. The starter gun changes it by ≥ 5 % per hit. A light hostile already at cruise gets faster when shoved along its motion.`;
 const B5_SENTENCE = `2 s after a shove-weapon hit, a light hostile is ≥ 1 screen depth off the line it was flying and has not fired.`;
 

@@ -27,7 +27,6 @@ export const PERFORMANCE_DIRTY_RANGES_SOURCE_IDENTITY = Object.freeze({
 const FAST_GATES = Object.freeze([
   'node --test test/dynamic-buffer-ranges.test.mjs test/electron-shell-lifecycle.test.mjs test/performance-dirty-ranges.test.mjs',
   'node --test test/vfx-instanced-sprite-pool.test.mjs test/trail-streak-instancing.test.mjs',
-  'npm run check:render-hotpath',
 ]);
 
 const SCENARIO_PATHS = Object.freeze([

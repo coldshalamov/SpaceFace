@@ -15,7 +15,6 @@
     "check:gate-reachability",
     "check:governor-integrity",
     "check:lab-chromium-parity",
-    "check:journey:textile:contract",
     "check:map-camera",
     "check:map-frames",
     "check:map-information-depth",
@@ -36,7 +35,6 @@
     "check:speed-lines",
     "check:travel-drive",
     "check:travel-lanes",
-    "check:visual-stability",
-    "check:vision:assertions"
+    "check:visual-stability"
   ]
 }

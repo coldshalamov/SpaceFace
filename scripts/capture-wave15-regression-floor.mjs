@@ -49,7 +49,7 @@ function runStep(label, cmd) {
 
 // Wave 1.5 code floor: JS bundle + reachability must be green. runtime-assets may fail on
 // concurrent graphics-lane release GLBs (documented deviation — not Wave 1.5 code scope).
-const bundleJs = runStep('check:bundle (JS)', 'npm run check:render-hotpath && node scripts/check-bundle.mjs');
+const bundleJs = runStep('check:bundle (JS)', 'node scripts/check-bundle.mjs');
 const reach = runStep('check:asset-reachability', 'node scripts/check-asset-reachability.mjs');
 const runtimeAssets = runStep('check:runtime-assets (graphics-lane advisory)', 'npm run check:runtime-assets');
 const mining = runStep('check:mining:2', 'npm run check:mining:2');

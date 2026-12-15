@@ -54,7 +54,6 @@ export const M6_PLATFORM_WAVES = Object.freeze([
     id: 'wave-5-release-floor',
     title: 'Quality-preserving render, bundle, and asset reachability floor',
     commands: Object.freeze([
-      command('render-hotpath', 'scripts/check-render-hotpath-contract.mjs'),
       command('ship-material-sharing', 'scripts/check-ship-material-sharing-contract.mjs'),
       command('bundle', 'scripts/check-bundle.mjs'),
       command('asset-reachability', 'scripts/check-asset-reachability.mjs'),

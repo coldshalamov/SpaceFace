@@ -83,7 +83,7 @@ function assertBar(m, seed, eventTrace) {
     `${VISION}: ordinary flight must not change the player's heading (seed ${seed})`);
   assert.equal(m.jitterEvents, 0,
     `${VISION}: ordinary flight must not produce visible jitter (seed ${seed})`);
-  // Verbatim from FEEL_CONTRACT §B — the coverage contract (test/feel-bars-contract.test.mjs)
+  // Verbatim from FEEL_CONTRACT §B, so a failed clause quotes the bar's own sentence
   // source-scans this file for the exact quote, so no escapes or concatenation inside the sentence.
   const B13_SENTENCE = `In ten minutes of ordinary flight (no rope, no fields, no deliberate ram), contact changes the player's velocity ≤ 2 times per minute and never by more than 10 % of cruise in one event, never changes the player's heading, and never produces visible jitter; a deliberate big event (a slam the player chose, a well the player flew into) may, and it must be legible.`;
   assert.equal(m.barMet, true,

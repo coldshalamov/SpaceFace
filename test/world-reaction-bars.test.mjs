@@ -9,8 +9,8 @@ import { scenario, clauseWreckDrift } from '../scripts/lib/bench/scenarios/world
 const SEED = 4242;
 const LONG = { timeout: 180_000 };
 
-// One literal, verbatim from FEEL_CONTRACT §B — the coverage contract
-// (test/feel-bars-contract.test.mjs) source-scans this file for the exact quote.
+// One literal, verbatim from FEEL_CONTRACT §B, so a failed clause quotes the bar's own sentence
+// as its assertion message.
 const B10_SENTENCE = `Within 10 s of a kill in a patrol's sight, the patrol makes a visible stay-with-wreck / chase choice. Spilled cargo attracts an NPC within 30 s. Civilians within 300 WU of gunfire change course within 3 s.`;
 
 test('world.reaction_trio exports the contracted scenario shape', () => {

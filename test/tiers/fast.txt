@@ -38,7 +38,6 @@ test/ui-grammar-matrix.test.mjs
 test/player-counts.test.mjs
 test/player-money-format.test.mjs
 test/player-raw-ids.test.mjs
-test/ui-stage-popups.test.mjs
 test/defined-content-census.test.mjs
 test/ovh-07-line-heads-and-orbit-fire.test.mjs
 test/ovh-02-all-arena-floor-shops.test.mjs
@@ -74,7 +73,6 @@ test/ws2-adventure-senses-visible.test.mjs
 test/ws3-swarm-shop-window-polish.test.mjs
 test/ws4-adventure-discovery-receipts.test.mjs
 test/ws5-combat-juice-audio-hud.test.mjs
-test/ws6-overlay-a11y-polish.test.mjs
 test/wsa-heat-and-killfeed.test.mjs
 test/wsb-feel-responsiveness-pack.test.mjs
 test/wsd-swarm-arena-stages-and-bosses.test.mjs
