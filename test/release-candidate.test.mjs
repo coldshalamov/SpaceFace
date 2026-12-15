@@ -6,12 +6,21 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
-import { readVerifiedCandidate } from '../scripts/deploy-web.mjs';
+import { readVerifiedCandidate, webReleaseVerificationSteps } from '../scripts/deploy-web.mjs';
 import { buildCommittedHead } from '../scripts/release-candidate.mjs';
 import { resolvePlayerLaunch } from '../scripts/launch.mjs';
 import { selectDesktopRelease } from '../scripts/release-rollback.mjs';
 import { HOST_FILES } from '../scripts/lib/desktopReleaseHost.mjs';
 import { acquireReleaseBuildLock, digestTree } from '../scripts/lib/releasePackaging.mjs';
+
+test('Windows desktop releases verify native graphics on the same player route', () => {
+  const smoke = options => webReleaseVerificationSteps(options).find(s => s.name === 'player smoke').argv;
+  const desktop = smoke({ hostCommit: '1234567890ab' });
+  assert.ok(desktop.includes('--host-commit=1234567890ab'));
+  assert.equal(desktop.includes('--chromium-hardware'), process.platform === 'win32');
+  assert.ok(!smoke({}).includes('--chromium-hardware'));
+  assert.ok(!desktop.includes('--route-only'));
+});
 
 const packagingUrl = new URL('../scripts/lib/releasePackaging.mjs', import.meta.url).href;
 

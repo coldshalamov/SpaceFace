@@ -204,7 +204,12 @@ export function webReleaseVerificationSteps({
     selectedBundle ? [`--root=${webRoot}`, `--config-root=${sourceRoot}`] : []));
   const playerArgs = selectedBundle ? [`--root=${webRoot}`] : [];
   if (label) playerArgs.push(`--label=${label}`);
-  if (hostCommit) playerArgs.push(`--host-commit=${hostCommit}`);
+  if (hostCommit) {
+    playerArgs.push('--host-commit=' + hostCommit);
+    // A Windows desktop candidate must exercise the native graphics path.
+    // The player check verifies the D3D11 adapter and rejects software fallback.
+    if (process.platform === 'win32') playerArgs.push('--chromium-hardware');
+  }
   checks.push(step('player smoke', projectRoot, 'probe-player-build.mjs', playerArgs));
   return checks;
 }
