@@ -230,6 +230,7 @@
     "scripts/lib/quietLaunch.mjs :: specifier": [],
     "scripts/lib/strategicChaosNative.mjs :: pathToFileURL(resolve(root, 'src/testing/lab/proofSixtySeconds.js')).href": ["src/testing/lab/proofSixtySeconds.js"],
     "scripts/lib/validationManifestRegistry.mjs :: pathToFileURL(realCandidate).href": [],
+    "scripts/one-world-clock-inventory.mjs :: pathToFileURL(join(dir, name)).href": [],
     "scripts/probe-flight-profile.mjs :: pathToFileURL(path.join(ROOT, 'scripts/lib/load-playwright.mjs')).href": ["scripts/lib/load-playwright.mjs"],
     "scripts/probe-frame-toggle.mjs :: pathToFileURL(path.join(ROOT, 'scripts/lib/load-playwright.mjs')).href": ["scripts/lib/load-playwright.mjs"],
     "scripts/probe-hull-burst-e2e.mjs :: pathToFileURL(ROOT + 'scripts/lib/load-playwright.mjs').href": ["scripts/lib/load-playwright.mjs"],
