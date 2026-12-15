@@ -246,6 +246,9 @@ test('a racing flush failure stops quit before achievements prepare', async t =>
   failures.write = 0;
   assert.deepEqual(await quit(), { ok: true });
   assert.equal(achievements.prepareForQuit.mock.callCount(), 1);
+  const reopened = openRacingProfile(disk(root).profile(), 'test', legacyStore());
+  await reopened.ready;
+  assert.equal(readRaceRecords(reopened).home, 41, 'the retry committed the pending result to disk');
 });
 
 test('a failed startup read blocks race writes until a successful reopen merges the finish', async t => {
