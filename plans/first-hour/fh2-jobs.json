@@ -27158,8 +27158,8 @@
   "phase": "prefetch",
   "design": "Move-only. Move these 13 render-object methods verbatim into src/render/load/warmPaths.js:\n- _kickWaveHullDecodeRunway, _prefetchSaveEnvelopeVisuals, _prefetchEmbarkVisuals;\n- _admitSurvivalRosterPrewarm, _beginCrucibleBoundedRosterWarm, _beginEarlyCrucibleRosterWarm, _beginMenuCrucibleRosterWarm, _beginMenuSwarmSceneWarm;\n- _beginMenuAdventureOpeningWarm, _releaseOrdinaryOpeningWarm, _settleAndParkUnclaimedOpeningWarm, _parkBoundedWarmRoots, _releaseSurvivalRosterPrewarm.\n\nPrivate helpers that only they use move with them. Export them as a method table spread into the render object literal, and re-import what they use. No behaviour change. This lets LOAD-32 and LOAD-33 delete them without serialising on renderer.js. The opening ladder closures are not moved.\n\nRemoval details\n- src/render/renderer.js:_kickWaveHullDecodeRunway … _releaseSurvivalRosterPrewarm (moved to src/render/load/warmPaths.js)",
   "deletes": [
-    "src/render/renderer.js:_kickWaveHullDecodeRunway",
-    "src/render/renderer.js:_releaseSurvivalRosterPrewarm"
+    "src/render/renderer.js:function warmPackagedEntityDecode",
+    "src/render/renderer.js:function nextPresentedFrame"
   ],
   "check": "node --check on both files. Through own-tree, node --test test/opening-loading-admission.test.mjs test/swarm-again-session-recook.test.mjs, plus any test that reads renderer source for a moved name (repointed to the new file). git grep shows each method defined exactly once.",
   "dependsOn": [
