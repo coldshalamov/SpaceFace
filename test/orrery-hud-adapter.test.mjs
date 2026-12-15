@@ -216,7 +216,8 @@ test('the Cluster writes each tip to a hoverable, focusable socket (the tier-2 s
   assert.match(src, /k\.setAttribute\('tabindex', '0'\)/, 'a verb key answers keyboard focus');
   assert.match(src, /k\.setAttribute\(node \? 'data-group' : 'data-slot', id\)/, 'a socket names its verb');
   assert.match(src, /if \(tip\) k\.setAttribute\('data-why', tip\)/, 'the bank phrase rides the socket');
-  assert.match(src, /if \(tip\) sk\.el\.setAttribute\('data-why', tip\)/, 'the live state line moves with the model');
+  assert.match(src, /if \(tip\) setAttr\(sk\.el, 'data-why', tip\);\s*else clearAttr\(sk\.el, 'data-why'\)/,
+    'the socket updates its live state line through the HUD binder and clears it when the tip goes away');
   assert.match(src, /nextEl\.setAttribute\('data-why-reserve', ''\)/, 'the next-decision warning reserves its lane from power tips');
   assert.match(src, /pointer-events:auto/, 'a verb key answers the cursor so the reveal can fire');
 });
@@ -296,10 +297,10 @@ test('D240: the live context strip is a measured obstacle again, for arrows and 
   const src = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   assert.match(src, /objectiveEdgeBoxes\.left = plateBox\(leftContext\)/,
     'the mission strip is an edge-arrow obstacle (the retired leftStack was not)');
-  assert.match(src, /ResizeObserver\(invalidateAndPlaceHudOverlays\)[^}]*observe\(leftContext\)/s,
-    'content-driven strip growth refreshes the box, not only window resizes');
-  assert.match(src, /function invalidateAndPlaceHudOverlays\(\)\s*\{\s*invalidateObjectiveEdgeBoxes\(\)/s,
-    'the observed invalidator still marks the edge boxes stale');
+  assert.match(src, /geometry\.rect\(leftContext\)/,
+    'the shared geometry observer tracks growth of the live context strip');
+  assert.match(src, /function applyMeasuredHudGeometry\(\)\s*\{\s*invalidateObjectiveEdgeBoxes\(\)/s,
+    'an observed change refreshes arrow and tell obstacles from the measured boxes');
   assert.match(src, /const measuredLeft = objectiveEdgeObstacles\(\)\.left;[\s\S]{0,400}?reserved\.push\(measuredLeft\)/,
     'doctrine tells yield to the same measured strip');
   // ...and the tells resolve their seat from that reserved pool (74e6020171 replaced the per-frame

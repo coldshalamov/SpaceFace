@@ -2117,12 +2117,16 @@ export function createHud(ctx, alerts) {
   // heights and the few computed-style words from its cache, which is filled where the browser has already
   // laid out (ResizeObserver callback, a task after paint). Nothing in a frame or a placement flush asks
   // the DOM where a plate is. A real change re-seats the lanes once through onChange.
-  const geometry = createHudGeometry({ avoidSelectors: AVOID_SELECTORS, onChange: () => {
-    invalidateAndPlaceHudOverlays();
+  const geometry = createHudGeometry({ avoidSelectors: AVOID_SELECTORS, onChange: applyMeasuredHudGeometry });
+  // Consume the boxes the observer just published. Requesting another survey here used to
+  // re-query every avoid selector and read every plate again after each caption or panel resize.
+  function applyMeasuredHudGeometry() {
+    invalidateObjectiveEdgeBoxes();
+    markReceiptPlacementStale();
     publishClusterReserve();
     publishLeftReserve();
     reseatGoalMarkerForLayout();
-  } });
+  }
   setHudGeometry(document, geometry);
   hudUnsubscribers.push(() => { setHudGeometry(document, null); geometry.destroy(); });
   // The goal caption's size follows CSS (text scale and wrapping), not a per-character guess. Read
@@ -2142,13 +2146,24 @@ export function createHud(ctx, alerts) {
   let receiptIdleSlowTicks = 0;
   let receiptGeometryReusable = false;
   let receiptGeometryKeep = false;
-  function invalidateReceiptLane(clearGeometry = true) {
+  function invalidateReceiptLane(clearGeometry = true, { layout = false, captionNode = null } = {}) {
+    // Content and layout edges can add or remove plates. A layout change can also move
+    // a plate without resizing it (e.g. switching the touch deck's handedness).
+    if (layout) geometry.refresh();
+    // Captions have their own placement list. A change of words (or wrapping inside a capped
+    // box) needs that node's new scroll height, not the entire world-label avoid set.
+    if (captionNode) {
+      geometry.touch(captionNode);
+      geometry.refreshTouched();
+    } else invalidateAvoidRects(document);
+    staleKeptQueries();
+    markReceiptPlacementStale(clearGeometry);
+  }
+  function markReceiptPlacementStale(clearGeometry = true) {
     receiptLanePlacementDirty = true;
     // The lane, its cards and the caption may move — even an unchanged obstacle member
     // set must re-measure on the next snapshot refresh.
     flightTextObstacleGeomStale = true;
-    invalidateAvoidRects(document);
-    staleKeptQueries();
     if (clearGeometry) {
       receiptGeometryReusable = false;
       receiptGeometryKeep = false;
@@ -2231,15 +2246,13 @@ export function createHud(ctx, alerts) {
   // Reserve the active Cluster's rendered height for the comms strip. A viewport scale
   // step can change that height, so both ResizeObserver and resize publish the same value.
   const publishClusterReserve = () => {
-    const occupant = root.querySelector('.orr-hud-cluster .orr-cluster');
+    const occupant = orreryClusterEl;
     if (!occupant) return;
     const rect = geometry.rect(occupant);
     if (!rect) return; // the geometry owner re-publishes once the cluster has been laid out
     const h = Math.max(0, (typeof window !== 'undefined' ? window.innerHeight : 0) - rect.top);
-    root.style.setProperty('--sf-cluster-h', `${Math.ceil(h)}px`);
+    setCssVar(root, '--sf-cluster-h', `${Math.ceil(h)}px`);
   };
-  let clusterSizeObserver = null;
-  let leftContextSizeObserver = null;
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishClusterReserve));
   }
@@ -2252,8 +2265,10 @@ export function createHud(ctx, alerts) {
     if (typeof document === 'undefined' || !document.documentElement) return;
     const rect = geometry.rect(leftContext);
     const style = document.documentElement.style;
-    if (!rect || !(rect.height > 1)) { style.removeProperty('--sf-leftcontext-bottom'); return; }
-    style.setProperty('--sf-leftcontext-bottom', `${Math.ceil(rect.bottom)}px`);
+    const value = rect?.height > 1 ? `${Math.ceil(rect.bottom)}px` : '';
+    if (style.getPropertyValue?.('--sf-leftcontext-bottom') === value) return;
+    if (value) style.setProperty('--sf-leftcontext-bottom', value);
+    else style.removeProperty('--sf-leftcontext-bottom');
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishLeftReserve));
@@ -2597,14 +2612,7 @@ export function createHud(ctx, alerts) {
   // The cluster's own element (the adapter appends it first into its host), read once at mount:
   // the lean power-rail gate asks it whether a socket is live.
   const orreryClusterEl = orreryCluster && orreryCluster.host ? orreryCluster.host.firstElementChild || null : null;
-  if (orreryCluster) {
-    const clusterEl = orreryCluster.host.querySelector('.orr-cluster');
-    if (clusterEl && typeof ResizeObserver === 'function') {
-      clusterSizeObserver = new ResizeObserver(publishClusterReserve);
-      clusterSizeObserver.observe(clusterEl);
-    }
-    publishClusterReserve();
-  }
+  if (orreryCluster) publishClusterReserve();
   // Seed the left margin's published bottom (the mission tracker mounts into the column, and its
   // ResizeObserver re-publishes through the geometry owner's onChange).
   publishLeftReserve();
@@ -2627,13 +2635,6 @@ export function createHud(ctx, alerts) {
     ? orreryCluster.host.querySelector('.orr-cluster')
     : null) || root;
   heavyStopSeat.appendChild(heavyStopEl);
-  // The context strip's box feeds the edge-arrow obstacle set (D240): its height follows content
-  // (a tracker appearing, the comms tape refilling), not only window resizes, so the box must
-  // re-measure whenever the strip itself does.
-  if (typeof ResizeObserver === 'function') {
-    leftContextSizeObserver = new ResizeObserver(invalidateAndPlaceHudOverlays);
-    leftContextSizeObserver.observe(leftContext);
-  }
   // Sector law is created with comms before the HUD. Moving the same live node avoids a second card
   // competing with toasts in the upper-right corner while preserving all presenter state/listeners.
   const existingSectorLaw = document.getElementById('sf-sector-law');
@@ -3515,7 +3516,7 @@ export function createHud(ctx, alerts) {
       caption.classList.remove('show');
       caption.hidden = true;
       flightTextObstaclesStale = true;
-      invalidateReceiptLane(false);
+      invalidateReceiptLane(false, { captionNode: caption });
       return;
     }
     caption.textContent = p.text;
@@ -3532,7 +3533,7 @@ export function createHud(ctx, alerts) {
     } else {
       caption.classList.add('show');
     }
-    invalidateReceiptLane(false);
+    invalidateReceiptLane(false, { captionNode: caption });
     // A voice body carries its real duration — the caption outlives a long slow-register bark
     // instead of dying mid-word (assertive/polite defaults stand for non-voice captions).
     // Reading time from the words (about 58 characters a line), not a scrollHeight read that
@@ -3548,7 +3549,7 @@ export function createHud(ctx, alerts) {
         caption.hidden = true;
           externalCaptionsStale = true;
           flightTextObstaclesStale = true;
-          invalidateReceiptLane(false);
+          invalidateReceiptLane(false, { captionNode: caption });
       }, 220); // let the fade-out finish before hiding
     }, ttl);
   });
@@ -6430,15 +6431,8 @@ export function createHud(ctx, alerts) {
     return box && box.width > 0 && box.height > 0 ? box : null;
   }
   function invalidateObjectiveEdgeBoxes() {
-    // Only the plates objectiveEdgeObstacles() reads may have moved: touch those and re-read just
-    // them after the next paint, instead of sweeping every registered plate on every invalidation
-    // (in a fight that loop ran a full geometry sweep a frame). Window resize still takes
-    // hudGeometry's own full refresh.
-    for (const el of [leftContext, rightDock, utilityRow, elOverview, minimap?.el,
-      objectiveEdgeBoxes.railEl, objectiveEdgeBoxes.orreryEl]) {
-      if (el) geometry.touch(el);
-    }
-    geometry.refreshTouched();
+    // Invalidate derived placements only. The geometry owner handles observer delivery and
+    // viewport resize. Explicit layout changes request a fresh measurement separately.
     objectiveEdgeBoxes.stale = true;
     externalCaptionsStale = true;
     flightTextObstaclesStale = true;
@@ -6462,8 +6456,6 @@ export function createHud(ctx, alerts) {
     if (typeof responsiveOverlayObstacles === 'function') {
       responsiveOverlayObstacles._cache = null;
     }
-    staleKeptQueries();
-    invalidateAvoidRects(document);
   }
   function invalidateTransientOverlayGeometry() {
     // A fixed callout appearing/moving cannot change the structural HUD plates. Keep their
@@ -6475,10 +6467,7 @@ export function createHud(ctx, alerts) {
   }
   function invalidateAndPlaceHudOverlays() {
     invalidateObjectiveEdgeBoxes();
-    invalidateReceiptLane();
-  }
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    hudUnsubscribers.push(ownListener(window, 'resize', invalidateObjectiveEdgeBoxes));
+    invalidateReceiptLane(true, { layout: true });
   }
   let lastRightDockLeft = '';
   function objectiveEdgeObstacles() {
@@ -6711,13 +6700,11 @@ export function createHud(ctx, alerts) {
         invalidateTransientOverlayGeometry();
       } else invalidateAndPlaceHudOverlays();
     });
-    const railEl = root.querySelector('.orr-hud-cluster .orr-cluster');
-    if (railEl) overlayLayoutObserver.observe(railEl);
-    if (rightDock) overlayLayoutObserver.observe(rightDock);
-    if (leftContext) overlayLayoutObserver.observe(leftContext);
-    if (utilityRow) overlayLayoutObserver.observe(utilityRow);
-    if (elOverview) overlayLayoutObserver.observe(elOverview);
-    if (minimap && minimap.el) overlayLayoutObserver.observe(minimap.el);
+    // The permanent plates belong to the same observer that measures them. The separate
+    // observer above only watches dynamic mounts with their own placement lifecycles.
+    for (const el of [leftContext, rightDock, utilityRow, elOverview, minimap?.el, orreryClusterEl]) {
+      if (el) geometry.rect(el);
+    }
     hudUnsubscribers.push(() => overlayLayoutObserver?.disconnect());
   }
   on('hud:layoutChanged', invalidateAndPlaceHudOverlays);
@@ -7522,14 +7509,14 @@ export function createHud(ctx, alerts) {
     externalCaptionOpacity.set(el, el.style?.opacity || '');
     externalCaptionsStale = true;
     flightTextObstaclesStale = true;
-    invalidateReceiptLane(false);
+    invalidateReceiptLane(false, { captionNode: el });
     return true;
   }
   function refreshExternalFlightCaption(el) {
     if (!el || !externalFlightCaptions.has(el)) return false;
     externalCaptionsStale = true;
     flightTextObstaclesStale = true;
-    invalidateReceiptLane(false);
+    invalidateReceiptLane(false, { captionNode: el });
     return true;
   }
   function releaseExternalFlightCaption(el) {
@@ -7540,7 +7527,7 @@ export function createHud(ctx, alerts) {
     clearExternalFlightCaptionPlacement(el);
     externalCaptionsStale = true;
     flightTextObstaclesStale = true;
-    invalidateReceiptLane(false);
+    invalidateReceiptLane(false, { captionNode: el });
     return true;
   }
   function placeOrdinaryCaptionInSafeBands(layout, w, h) {
@@ -7881,7 +7868,7 @@ export function createHud(ctx, alerts) {
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
     const repositionHudOverlays = () => {
-      alertLanePlacementStale = true;
+      invalidateObjectiveEdgeBoxes();
       invalidateReceiptLane();
     };
     hudUnsubscribers.push(ownListener(window, 'resize', repositionHudOverlays));
@@ -8183,8 +8170,6 @@ export function createHud(ctx, alerts) {
       threatHalo.destroy();
       killFeed.destroy();
       progressionReceipts.destroy();
-      if (clusterSizeObserver) clusterSizeObserver.disconnect();
-      if (leftContextSizeObserver) leftContextSizeObserver.disconnect();
     },
   };
 }

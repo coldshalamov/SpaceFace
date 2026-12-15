@@ -126,6 +126,7 @@ export function createHudGeometry({
   let destroyed = false;
   let refreshQueued = false;
   let refreshWantsFull = false;
+  let touched = false;
   let version = 0;
   let dataVersion = 0;
   const viewport = { width: 0, height: 0 };
@@ -180,6 +181,33 @@ export function createHudGeometry({
         || prev.style.visibility !== next.style.visibility || prev.style.opacity !== next.style.opacity));
   }
 
+  // A plate can move a nested readout without resizing it (e.g. the radar under a growing
+  // contact list). Finish that subtree in the same clean layout pass. Avoid a second global
+  // survey from the placement callback, including when the changed parent was a pushed sibling.
+  function readPlates(wants) {
+    let changed = false;
+    const moved = new Set();
+    const skipped = [];
+    for (const [el, entry] of entries) {
+      if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
+      if (wants && !wants(el, entry)) {
+        if (el.parentElement) skipped.push(el);
+        continue;
+      }
+      if (!read(el)) continue;
+      changed = true;
+      if (entry.rect) moved.add(el);
+    }
+    if (moved.size) {
+      for (const el of skipped) {
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+          if (moved.has(parent)) { read(el); break; }
+        }
+      }
+    }
+    return changed;
+  }
+
   const onEntries = (list) => {
     if (destroyed) return;
     // ResizeObserver reports SIZE changes only. Re-reading every tracked plate on any callback was
@@ -188,7 +216,6 @@ export function createHudGeometry({
     // plus same-parent siblings (the pushed-by-a-growing-neighbour case: lane columns stack siblings).
     // Position-only moves by a placer are its own writes: it touches (or notes) the plate it moved, and
     // refreshTouched() re-reads exactly those. A window resize still takes the full refresh() below.
-    let changed = false;
     const fired = new Set();
     const parents = new Set();
     for (const item of list) {
@@ -197,11 +224,7 @@ export function createHudGeometry({
       fired.add(item.target);
       if (item.target.parentElement) parents.add(item.target.parentElement);
     }
-    for (const el of Array.from(entries.keys())) {
-      if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
-      if (!fired.has(el) && !(el.parentElement && parents.has(el.parentElement))) continue;
-      if (read(el)) changed = true;
-    }
+    const changed = readPlates(el => fired.has(el) || parents.has(el.parentElement));
     if (changed) {
       version += 1;
       dataVersion += 1;
@@ -347,8 +370,8 @@ export function createHudGeometry({
       refreshQueued = false;
       const full = refreshWantsFull;
       refreshWantsFull = false;
+      touched = false;
       if (destroyed) return;
-      let changed = false;
       let resolvedChanged = false;
       let resolvedEdge = false;
       for (const set of selectorSets.values()) {
@@ -356,11 +379,7 @@ export function createHudGeometry({
         resolvedEdge = true;
         if (resolveSet(set)) resolvedChanged = true;
       }
-      for (const el of Array.from(entries.keys())) {
-        if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
-        if (!full && !entries.get(el)?.dirty) continue;
-        if (read(el)) changed = true;
-      }
+      const changed = readPlates(full ? null : (_el, entry) => entry.dirty);
       if (changed || resolvedChanged || resolvedEdge) {
         version += 1;
         dataVersion += 1;
@@ -412,9 +431,9 @@ export function createHudGeometry({
       if (!el) return;
       register(el);
       const e = entries.get(el);
-      if (e) e.dirty = true;
+      if (e) { e.dirty = true; touched = true; }
     },
-    refreshTouched() { refresh(true); },
+    refreshTouched() { if (touched) refresh(true); },
     has(el) { const e = entries.get(el); return !!(e && e.rect); },
     refresh,
     /** Resolve the selector-driven plate sets again and re-read them on the next clean-layout pass. */

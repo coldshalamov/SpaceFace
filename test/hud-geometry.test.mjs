@@ -298,7 +298,7 @@ test('selector-driven extra and custom sets share the geometry cache and documen
   assert.equal(reads, readCount, 'all readers read the same cache without DOM reads');
 });
 
-test('plate A grows, same-parent plate B pushed without resizing re-reads; an unrelated plate waits for touch+refreshTouched', async () => {
+test('a growing plate moves a sibling and its nested readout in one pass while unrelated plates wait for touch', async () => {
   const ro = fakeObserver();
   const queue = [];
   const g = createHudGeometry({ windowRef: null, makeObserver: (cb) => ro.make(cb), defer: (fn) => queue.push(fn), onChange: () => {} });
@@ -306,18 +306,26 @@ test('plate A grows, same-parent plate B pushed without resizing re-reads; an un
   const a = plate({ x: 0, y: 0, width: 300, height: 40 });
   const b = plate({ x: 0, y: 40, width: 300, height: 40 });
   const c = plate({ x: 500, y: 40, width: 300, height: 40 });
+  const nested = plate({ x: 4, y: 46, width: 125, height: 20 });
+  nested.el.parentElement = b.el;
   a.el.parentElement = lane; b.el.parentElement = lane; c.el.parentElement = {};
-  g.rect(a.el); g.rect(b.el); g.rect(c.el);
-  ro.fire([a.el, b.el, c.el]);
+  // Register the child first, so the answer can't depend on registration order.
+  g.rect(nested.el); g.rect(a.el); g.rect(b.el); g.rect(c.el);
+  ro.fire([nested.el, a.el, b.el, c.el]);
   assert.equal(g.rect(b.el).top, 40);
   const cReads = c.reads.rect;
   a.move({ x: 0, y: 0, width: 300, height: 100 }); // A grows; B is pushed down and keeps its size
   b.move({ x: 0, y: 100, width: 300, height: 40 });
+  nested.move({ x: 4, y: 106, width: 125, height: 20 });
   c.move({ x: 500, y: 100, width: 300, height: 40 }); // unrelated plate also moved, silently
   ro.fire([a.el]); // the observer only reports A
   assert.equal(g.rect(b.el).top, 100, 'the same-parent sibling pushed by A is re-read on the trigger');
+  assert.equal(g.rect(nested.el).top, 106, 'the readout follows its moved parent without a second observer delivery');
+  assert.equal(nested.reads.rect, 2);
   assert.equal(g.rect(c.el).top, 40, 'an unrelated plate is not re-read by someone else\'s trigger');
   assert.equal(c.reads.rect, cReads, 'no DOM read was spent on the unrelated plate');
+  g.refreshTouched();
+  assert.equal(queue.length, 0, 'a placement that made no changes schedules no measurement');
   g.touch(c.el);
   g.refreshTouched();
   assert.equal(queue.length, 1, 'one deferred touched sweep');

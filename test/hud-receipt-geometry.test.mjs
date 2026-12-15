@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { parse } from '@babel/parser';
 import { HUD_ELEMENT_QUERY_STAND_INS } from './helpers/hudElementQueryStandIns.mjs';
 import { createHudGeometry } from '../src/ui/hudGeometry.js';
+import { invalidateAvoidRects, setHudGeometry } from '../src/ui/hudAvoidRects.js';
 
 // Execute the production nested allocator/flush owners with a small DOM geometry boundary.
 // This checks ordering and placement; it does not simulate browser layout cost or pixels.
@@ -25,9 +26,15 @@ const extraNames = new Set(['placeExternalFlightCaptions', 'restoreYieldedFlight
   'staleKeptQueries', 'placeAlertLaneInSafeBands',
   'invalidateObjectiveEdgeBoxes', 'invalidateTransientOverlayGeometry', 'invalidateAndPlaceHudOverlays']);
 const extraOwners = new Map();
+const measurementNames = new Set(['applyMeasuredHudGeometry', 'markReceiptPlacementStale', 'invalidateReceiptLane']);
+const measurementOwners = [];
 let overlayResizeOwner;
 function visit(node) {
   if (!node || typeof node !== 'object') return;
+  if (node.type === 'FunctionDeclaration' && measurementNames.has(node.id?.name)) {
+    measurementOwners.push(source.slice(node.start, node.end));
+    return;
+  }
   if (node.type === 'AssignmentExpression' && node.left?.name === 'overlayLayoutObserver'
     && node.right?.type === 'NewExpression' && node.right.callee?.name === 'ResizeObserver') {
     const callback = node.right.arguments[0];
@@ -117,7 +124,7 @@ function fixture({ cards = 1, captionHeight = 56, captionSlot = true,
     caption, toastsLaneEl: laneRoot, alertsEl: null, lastReceiptObstacle: null, lastCaptionObstacleVisible: null,
     externalFlightCaptions: new Set(), yieldedFlightVisuals: new Map(),
     externalCaptionOpacity: new Map(), overlayLayoutObserver: null,
-    leftContext: null, rightDock: null,
+    leftContext: null, rightDock: null, utilityRow: null, decisionDeckElement: () => null,
     flightTextObstacleCache: { publish(entries) { published = entries; } },
     externalCaptionsStale: true, flightTextObstaclesStale: true, alertLanePlacementStale: true,
     receiptLanePlacementDirty: true,
@@ -480,6 +487,70 @@ test('responsive resize, moving obstacles and arriving/refreshed/released critic
   assert.deepEqual([...fx.reads], reads, 'no repeated read after cleanup settles');
 });
 
+test('the live HUD consumes each measured change once, including caption reflow, resize and teardown', async () => {
+  const queued = [];
+  let observe, placements = 0, queries = 0;
+  const plate = height => ({
+    height, reads: 0, isConnected: true, scrollHeight: height,
+    getBoundingClientRect() {
+      this.reads++;
+      return { top: 0, left: 0, width: 200, height: this.height, right: 200, bottom: this.height };
+    },
+  });
+  const strip = plate(20), caption = plate(40);
+  const doc = { querySelectorAll() { queries++; return [strip]; } };
+  const context = {
+    document: doc, invalidateAvoidRects, objectiveEdgeBoxes: { stale: false },
+    keptQueryScopes: new Map(), receiptGeometryRects: null,
+    publishClusterReserve() {}, publishLeftReserve() {}, reseatGoalMarkerForLayout() { placements++; },
+  };
+  const api = runInNewContext([...measurementOwners, extraOwners.get('invalidateObjectiveEdgeBoxes'),
+    extraOwners.get('staleKeptQueries'), extraOwners.get('invalidateAndPlaceHudOverlays')].join('\n') +
+    '; ({ applyMeasuredHudGeometry, invalidateAndPlaceHudOverlays, invalidateReceiptLane })', context);
+  const geometry = context.geometry = createHudGeometry({
+    doc, onChange: api.applyMeasuredHudGeometry, defer: fn => queued.push(fn),
+    makeObserver(cb) { observe = cb; return { observe() {}, unobserve() {}, disconnect() {} }; },
+  });
+  setHudGeometry(doc, geometry);
+  geometry.trackSelectors('.strip');
+  geometry.rect(caption);
+  observe([{ target: strip }, { target: caption }]);
+  await Promise.resolve();
+  assert.equal(placements, 1);
+  assert.equal(queued.length, 0, 'measuring a plate does not request another survey');
+  assert.equal(context.receiptLanePlacementDirty, true);
+  assert.equal(context.objectiveEdgeBoxes.stale, true);
+
+  // Text can wrap under the same max-height without triggering a size notification.
+  caption.scrollHeight = 104;
+  api.invalidateReceiptLane(false, { captionNode: caption });
+  api.invalidateReceiptLane(false, { captionNode: caption });
+  assert.equal(queued.length, 1);
+  queued.shift()();
+  await Promise.resolve();
+  assert.equal(geometry.scrollHeight(caption), 104);
+  assert.equal(placements, 2);
+  assert.equal(queued.length, 0);
+  assert.equal(strip.reads, 1, 'caption reflow leaves unrelated plates alone');
+  assert.equal(queries, 1);
+
+  strip.height = 68;
+  api.invalidateAndPlaceHudOverlays();
+  assert.equal(queued.length, 1, 'a real layout change requests a full pass');
+  queued.shift()();
+  await Promise.resolve();
+  assert.equal(geometry.rect(strip).height, 68);
+  assert.equal(queries, 2);
+  assert.equal(placements, 3);
+  assert.equal(queued.length, 0);
+  strip.height = 80;
+  observe([{ target: strip }]);
+  setHudGeometry(doc, null);
+  geometry.destroy();
+  await Promise.resolve();
+  assert.equal(placements, 3, 'a detached HUD cannot publish a pending placement');
+});
+
 test('transient invalidation preserves structural boxes; resize batches objective reads before one changed CSS write', () => {
   const events = [];
   const structural = (name, left) => ({ isConnected: true, getBoundingClientRect() {
@@ -491,6 +562,7 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
   const context = {
     lastRightDockLeft: '', geometry: { refresh() {}, rect: (el) => el.getBoundingClientRect(), style: () => null },
     objectiveEdgeBoxes: { stale: true }, leftContext: left, rightDock: right,
+    utilityRow: null, elOverview: null, minimap: null,
     orreryCluster: { host: { querySelector: () => rail } }, root: { querySelector: () => rail },
     readReceiptRect: el => el.getBoundingClientRect(),
     document: { documentElement: { style: {
@@ -526,6 +598,7 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
   events.length = 0;
   const notice = {};
   const resize = runInNewContext(`(${overlayResizeOwner})`, {
+    observedDecisionDeck: null,
     externalFlightCaptions: new Set([notice]),
     invalidateTransientOverlayGeometry: api.invalidateTransientOverlayGeometry,
     invalidateAndPlaceHudOverlays: api.invalidateAndPlaceHudOverlays,
