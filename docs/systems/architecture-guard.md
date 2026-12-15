@@ -62,7 +62,10 @@ Where `supersededBy` is set, the successor owns the remaining work.
 `scripts/engine/behaviour-lock.mjs` checks three replay promises alongside the recorded digests.
 
 - Adventure compares canonical snapshots immediately before and after each save, including
-  47-A in `scripts/sf-sim-cli.mjs`, rollback copies and individual autosave slices. A write
+  47-A in `scripts/sf-sim-cli.mjs`, rollback copies and individual autosave slices. The
+  comparison hashes the sim snapshot together with the world ledgers (records, resource
+  bodies, resident sectors), NPC jobs, the RNG continuation and live attachment rows, so a
+  save that writes any of them is caught. A write
   reports the replay, simulation tick and first changed path. A capture `todo` applies only
   to its named subtree at its specified tick. Other writes in that same save still fail.
   Swarm has no campaign capture.
@@ -71,7 +74,8 @@ Where `supersededBy` is set, the successor owns the remaining work.
   checks the death and restart sequence. A manifest `todo` names the job responsible for
   a known mismatch. The deletes stage rejects that job while the marker survives.
 - At each `swarm-r1` checkpoint, three or more nearby hostiles within 900 units require
-  a pace target of 0.88. Otherwise the target is 1. The replay reads `paceAssistTarget`
+  a pace target of 0.88. Otherwise the target is 1. Replays pin the crowd pace target;
+  the pace-assist unit tests pin its application. The replay reads `paceAssistTarget`
   without setting a time effect, and must reach a crowded checkpoint.
 
 The first count row is `testsReadingSource`. It counts calls in `test/**/*.{mjs,js,cjs}` that read

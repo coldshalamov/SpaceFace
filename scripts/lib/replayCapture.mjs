@@ -1,10 +1,26 @@
 import { createHash } from 'node:crypto';
-import { snapshotSimState } from '../../src/core/simSnapshot.js';
+import { canonicalStringify, snapshotSimState } from '../../src/core/simSnapshot.js';
 
 // snapshotSimState already sorts and sanitizes the live graph. Stringifying
 // through the live-state sanitizer a second time would omit its entities array.
+// A save can also corrupt ledgers the sim snapshot does not carry — the world
+// records, resource bodies and resident sectors, NPC jobs, the RNG
+// continuation and live attachment rows — so hash those together with the sim
+// snapshot. Each extra ledger is canonicalised on its own and merged at its
+// state.* path, so a reported change names the ledger the save touched.
 function snapshot(state) {
-  const text = JSON.stringify(snapshotSimState(state));
+  const sim = snapshotSimState(state);
+  const canonical = (value) => JSON.parse(canonicalStringify(value ?? null));
+  const text = JSON.stringify({
+    ...sim,
+    combat: {
+      ...sim.combat,
+      attachments: { byId: canonical(state.combat?.attachments?.byId) },
+    },
+    world: canonical(state.world),
+    npcJobs: canonical(state.npcJobs),
+    rng: canonical(typeof state.rng?.getState === 'function' ? state.rng.getState() : null),
+  });
   return { text, hash: createHash('sha256').update(text).digest('hex') };
 }
 

@@ -166,9 +166,13 @@ export function checkRestart(id, cold, again, rule) {
 // A constant 1 must fail even if the clock has stopped detecting crowds altogether.
 export function checkPaceFloor(state, rule, id, tick) {
   const player = state.entities.get(state.playerId);
-  const nearby = player?.alive && player.pos ? state.entityIndex.shipLike.filter(hull =>
-    hull !== player && hull.alive && hull.pos && isHostileToPlayer(hull, player.team, state)
-    && Math.hypot(hull.pos.x - player.pos.x, hull.pos.z - player.pos.z) <= rule.radius).length : 0;
+  const radiusSq = rule.radius * rule.radius;
+  const nearby = player?.alive && player.pos ? state.entityIndex.shipLike.filter(hull => {
+    if (hull === player || !hull.alive || !hull.pos || !isHostileToPlayer(hull, player.team, state)) return false;
+    const dx = hull.pos.x - player.pos.x;
+    const dz = hull.pos.z - player.pos.z;
+    return dx * dx + dz * dz <= radiusSq;
+  }).length : 0;
   const expected = nearby >= rule.hostiles ? rule.target : 1;
   const actual = paceAssistTarget(state);
   if (actual !== expected) throw new Error(`${id} tick ${tick}: ${nearby} nearby hostiles, pace target ${actual}, expected ${expected}`);
@@ -235,7 +239,6 @@ const OPS = {
     await rt.simHost.reboot({ kind: 'swarm',
       opts: { seed, crucibleLaunch: true, crucibleSetup: ctx.launch } });
     await rt.simHost.enterFlight({ steps: 0 });
-    rt.bus.emit('game:started', { headlessBot: true });
     ctx.bot = ctx.makeBot();
     ctx.bridge.releaseAll();
   },

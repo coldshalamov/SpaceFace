@@ -26,9 +26,46 @@ test('a clean Adventure save passes and a live write names the replay, tick and 
   assert.throws(() => guard.finish(), error);
 
   const scoped = watchReplayCaptures(host, 'adv-test');
-  const known = { todo: 'LIFE-29', tick: 3, path: 'state.player' };
+  const known = { todo: 'JOB-FIXTURE', tick: 3, path: 'state.player' };
   assert.throws(() => scoped.serialize('behaviour-lock', known), /changed state\.story\.ambientTimerS/);
   assert.throws(() => scoped.finish(), /changed state\.story\.ambientTimerS/);
+});
+
+test('a save write to a world record, NPC job, attachment row or the RNG stream fails the guard', async t => {
+  const host = await bootSimHost({ seed: 73311 });
+  t.after(() => host.dispose());
+  await host.enterFlight({ steps: 3 });
+  const save = host.registry.get('save');
+  const read = save.serializeData;
+  t.after(() => { save.serializeData = read; });
+  host.state.combat.attachments.byId['probe-attachment'] = { id: 'probe-attachment', state: 'active' };
+  const cases = [
+    ['world record', /capture changed state\.world\.records\.byId\.\S+\.probeWrite/, (state) => {
+      const id = Object.keys(state.world.records.byId)[0];
+      assert.ok(id, 'a booted Adventure world carries a record to write to');
+      state.world.records.byId[id].probeWrite = 1;
+    }],
+    ['NPC job', /capture changed state\.npcJobs\.byId\.\S+\.probeWrite/, (state) => {
+      const id = Object.keys(state.npcJobs.byId)[0];
+      assert.ok(id, 'a booted Adventure world carries a job to write to');
+      state.npcJobs.byId[id].probeWrite = 1;
+    }],
+    ['live attachment row', /capture changed state\.combat\.attachments\.byId\.probe-attachment\.probeWrite/, (state) => {
+      state.combat.attachments.byId['probe-attachment'].probeWrite = 1;
+    }],
+    ['RNG stream', /capture changed state\.rng\./, (state) => { state.rng(); }],
+  ];
+  for (const [name, pattern, mutate] of cases) {
+    const guard = watchReplayCaptures(host, 'adv-ledgers');
+    save.serializeData = function () {
+      const data = read.call(this);
+      mutate(host.state);
+      return data;
+    };
+    assert.throws(() => guard.serialize('behaviour-lock'), pattern, name);
+    assert.throws(() => guard.finish(), pattern, name);
+    save.serializeData = read;
+  }
 });
 
 test('a restore cannot hide a write made only while capturing its rollback copy', async t => {
@@ -86,7 +123,7 @@ test('Again rejects a stale timer and checks population and ordered events indep
   retry.story.ambientTimerS += 1;
   const stale = replayCheckpoint(retry, 700, 123, 4);
   assert.throws(() => compare(stale), /swarm-restart tick 700: Again differs from cold start after 300 ticks \(state\)/);
-  assert.match(compare(stale, { todo: 'LIFE-43' }), /^TODO LIFE-43:/);
+  assert.match(compare(stale, { todo: 'JOB-FIXTURE' }), /^TODO JOB-FIXTURE:/);
   retry.story.ambientTimerS = 0;
   assert.throws(() => compare(replayCheckpoint(retry, 700, 456, 4)), /\(events\)/);
   retry.entityList.push({ id: 1, type: 'ship', team: 1, alive: true });
