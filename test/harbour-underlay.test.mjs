@@ -8,11 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HARBOUR_SHOULDER_PLATE_URL, HARBOUR_SHOULDER_TINT, HARBOUR_UNDERLAY_BY_SECTOR, HARBOUR_UNDERLAY_PARTS,
-  authoredGeometryForPart, buildHarbourUnderlay, configureShoulderPlateTexture, fitHarbourSpan, harbourFadeAt,
+  applyHarbourUnderlayGeometries, authoredGeometryForPart, buildHarbourUnderlay, configureShoulderPlateTexture, fitHarbourSpan, harbourFadeAt,
   harbourShoulderPlateCell, harbourUnderlayRow, loadHarbourUnderlayTemplates, planHarbourUnderlay, syncHarbourUnderlay,
   updateHarbourUnderlay,
 } from '../src/render/harbourUnderlay.js';
 import { withSectorLandmark } from '../src/render/sectorLandmarkBackground.js';
+import { SpaceBackground } from '../src/render/spaceBackground.js';
 import { countScene } from './helpers/sceneCost.mjs';
 
 test('harbour underlay data row is Helios-only and its plan is a deterministic ring', () => {
@@ -117,6 +118,47 @@ test('mounted Helios scene pays four draws, moves its tugs and sweeps its gantri
   assert.equal(gone, null, 'no underlay mounts outside Helios');
   assert.equal(handle.disposed, true);
   assert.equal(scene.getObjectByName('HarbourUnderlay_sector_helios_prime'), undefined);
+});
+
+test('the flight view culls fixed docks, retains motion and recovers every row across authored part swaps', t => {
+  const scene = new THREE.Scene();
+  const handle = syncHarbourUnderlay(scene, 'sector_helios_prime');
+  t.after(() => handle.dispose());
+  const background = Object.create(SpaceBackground.prototype);
+  background._harbourUnderlay = handle;
+  const docks = handle.meshes.get('place_shuttle_dock');
+  const gantry = handle.meshes.get('place_maintenance_gantry');
+  const full = docks.instanceMatrix.array.slice();
+  const view = new THREE.OrthographicCamera(-30, 30, 30, -30, 1, 1000);
+  view.up.set(0, 0, -1);
+  const aim = (x, z) => {
+    view.position.set(x, 300, z);
+    view.lookAt(x, 0, z);
+    scene.updateMatrixWorld(true);
+    background.applyStaticSectorVisibility(view);
+  };
+  aim(10000, 10000);
+  assert.equal(countScene(scene).drawCalls, 2, 'only gantries and tugs remain submitted outside the harbour');
+  const before = gantry.instanceMatrix.array.slice();
+  updateHarbourUnderlay(handle, 0.25);
+  assert.notDeepEqual(gantry.instanceMatrix.array, before);
+  assert.equal(gantry.count, 8);
+  const target = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(full, 7 * 16));
+  const seeTarget = () => {
+    aim(handle.group.position.x + target.x, handle.group.position.z + target.z);
+    assert.ok(docks.count > 0 && docks.count < 8);
+    assert.deepEqual(docks.instanceMatrix.array.slice((docks.count - 1) * 16, docks.count * 16), full.slice(7 * 16));
+  };
+  seeTarget();
+  applyHarbourUnderlayGeometries(handle, { place_shuttle_dock: new THREE.BoxGeometry(12, 3, 4) });
+  seeTarget();
+  updateHarbourUnderlay(handle, 0, null, { x: -4096, z: 0 });
+  aim(10000, 10000);
+  assert.equal(docks.count, 0);
+  seeTarget();
+  background.applyStaticSectorVisibility(null);
+  assert.equal(docks.count, 8);
+  assert.deepEqual(docks.instanceMatrix.array, full);
 });
 
 test('harbour root lands at the station frame-local position after a rebase to x=-4096', t => {

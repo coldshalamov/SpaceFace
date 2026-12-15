@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
 import {
@@ -669,130 +670,6 @@ export function foundryProceduralMeshes() {
     name, instances,
     trianglesEach: (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
   }));
-}
-
-// The fixed batches are identity children of the hall. Their grid shares one frustum test
-// per cell, with bounds enclosing every transformed row, including long marks and raised
-// fixtures. Moving parts, sightline cuts and any shadow casters keep their own draw owners.
-function createStaticRowVisibility(root, meshes) {
-  const cellWidth = 512;
-  const cellLookup = new Map();
-  const cells = [];
-  const matrix = new THREE.Matrix4();
-  const bounds = new THREE.Box3();
-  const batches = meshes.map((mesh, slot) => {
-    const count = mesh.count;
-    const cellIds = new Uint16Array(count);
-    const residentRows = new Uint32Array(count);
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    mesh.computeBoundingSphere();
-    for (let i = 0; i < count; i++) {
-      mesh.getMatrixAt(i, matrix);
-      const x = Math.floor(matrix.elements[12] / cellWidth);
-      const z = Math.floor(matrix.elements[14] / cellWidth);
-      const key = x + ',' + z;
-      let cell = cellLookup.get(key);
-      if (cell === undefined) {
-        cell = { id: cells.length, batches: 0, visible: true, bounds: new THREE.Box3() };
-        cells.push(cell);
-        cellLookup.set(key, cell);
-      }
-      cell.bounds.union(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
-      cell.batches |= 1 << slot;
-      cellIds[i] = cell.id;
-      residentRows[i] = i;
-    }
-    const matrices = mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const colors = mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
-    return {
-      mesh, cellIds, residentRows, matrices, colors,
-      authoredMatrices: matrices.array.slice(), authoredColors: colors?.array.slice(),
-      matrixRange: { start: 0, count: 0 }, colorRange: { start: 0, count: 0 },
-    };
-  });
-  const frustum = new THREE.Frustum();
-  const clipFromHall = new THREE.Matrix4();
-  const previousClip = new THREE.Matrix4();
-  let hasClip = false, coordinateSystem, reversedDepth;
-
-  function updateRange(attribute, range, first, afterLast) {
-    let start = first * attribute.itemSize;
-    let end = afterLast * attribute.itemSize;
-    // Several cameras can publish before the next native upload clears the last range.
-    if (attribute.updateRanges.length) {
-      start = Math.min(start, range.start);
-      end = Math.max(end, range.start + range.count);
-    }
-    range.start = start;
-    range.count = end - start;
-    attribute.updateRanges[0] = range;
-    attribute.needsUpdate = true;
-  }
-
-  function copyRow(attribute, authored, to, from) {
-    const size = attribute.itemSize;
-    for (let j = 0; j < size; j++) attribute.array[to * size + j] = authored[from * size + j];
-  }
-
-  // The light bake installs a complete, authored-order deck palette. It can finish after
-  // a preview camera has already packed a subset. Keep both current and spare slots valid.
-  function refreshColors(mesh) {
-    const { colors, authoredColors, residentRows } = batches.find(batch => batch.mesh === mesh);
-    authoredColors.set(colors.array);
-    for (let i = 0; i < residentRows.length; i++) {
-      if (residentRows[i] !== i) copyRow(colors, authoredColors, i, residentRows[i]);
-    }
-    colors.clearUpdateRanges();
-    colors.needsUpdate = true;
-  }
-
-  function pack({ mesh, cellIds, residentRows, matrices, colors, authoredMatrices, authoredColors, matrixRange, colorRange }) {
-    let count = 0;
-    let dirtyStart = cellIds.length;
-    let dirtyEnd = 0;
-    // Preserve authored order so equal-depth paint retains its draw order.
-    for (let i = 0; i < cellIds.length; i++) {
-      if (!cells[cellIds[i]].visible) continue;
-      if (residentRows[count] !== i) {
-        copyRow(matrices, authoredMatrices, count, i);
-        if (colors) copyRow(colors, authoredColors, count, i);
-        residentRows[count] = i;
-        dirtyStart = Math.min(dirtyStart, count);
-        dirtyEnd = count + 1;
-      }
-      count++;
-    }
-    if (dirtyEnd > dirtyStart) {
-      updateRange(matrices, matrixRange, dirtyStart, dirtyEnd);
-      if (colors) updateRange(colors, colorRange, dirtyStart, dirtyEnd);
-    }
-    mesh.count = count;
-    mesh.visible = count > 0;
-  }
-
-  function publish(camera) {
-    if (camera) {
-      camera.updateWorldMatrix(true, false);
-      clipFromHall.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
-      if (hasClip && coordinateSystem === camera.coordinateSystem && reversedDepth === camera.reversedDepth
-          && previousClip.equals(clipFromHall)) return false;
-      previousClip.copy(clipFromHall);
-      coordinateSystem = camera.coordinateSystem;
-      reversedDepth = camera.reversedDepth;
-      frustum.setFromProjectionMatrix(clipFromHall, coordinateSystem, reversedDepth);
-    } else if (!hasClip) return false;
-    hasClip = !!camera;
-    let changed = 0;
-    for (const cell of cells) {
-      const visible = !camera || frustum.intersectsBox(cell.bounds);
-      if (visible === cell.visible) continue;
-      cell.visible = visible;
-      changed |= cell.batches;
-    }
-    for (let i = 0; i < batches.length; i++) if (changed & (1 << i)) pack(batches[i]);
-    return changed !== 0;
-  }
-  return { publish, refreshColors };
 }
 
 // Cut away the procedural wall/machine instances that cross the camera→player ray. Instanced
@@ -1586,7 +1463,7 @@ function* createFoundrySetSteps(scene, {
   const stencilReady = loadSetTexture
     ? loadSetTexture(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
     : Promise.resolve();
-  let staticRows = createStaticRowVisibility(root, [tiles, paintMesh, cores, lenses]);
+  let staticRows = createStaticWorldCells(root, [tiles, paintMesh, cores, lenses]);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const heatRows = [];
   const heatFixtures = [];

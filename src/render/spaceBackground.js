@@ -3586,6 +3586,12 @@ export class SpaceBackground {
     return suppressed;
   }
 
+  applyStaticSectorVisibility(camera) {
+    const harbour = this._harbourUnderlay;
+    if (!harbour || (camera && !harbour.group.visible)) return false;
+    return harbour.staticCells?.publish(camera) ?? false;
+  }
+
   // --------------------------------------------------------------------------
   // Per-frame update — uniform writes and closed-form offsets only; zero allocation.
   // --------------------------------------------------------------------------

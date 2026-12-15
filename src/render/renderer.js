@@ -25474,6 +25474,7 @@ export const render = {
         assertOwnerCurrent();
         this._foundrySet?.applyStaticSectorVisibility?.(null);
       }
+      this.spaceBg?.applyStaticSectorVisibility?.(null);
       // A replacement requested by the prior flight may already be between its post-paint yield and
       // activation when Continue enters loading. Let that finite job settle (it aborts when loading
       // owns the picture) before the exact opening census can capture a pool root. Bound the first
@@ -27245,16 +27246,18 @@ export const render = {
     // Finish moving roots and dirty placements once after the last pose write.
     // Colour, bloom and shadow depth share these world matrices.
     updatePresentedSceneMatrices(scene);
-    if (scene === this.scene && this._foundrySet) {
+    if (scene === this.scene) {
       const pickingLiveSectors = camera === this.cam?.obj && this.state?.mode === 'flight'
         && Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt)
         && getLoadSession(this.state)?.holds.graphPublicationFrozen !== true;
       let sightlineFocus = null;
-      if (pickingLiveSectors) {
+      if (pickingLiveSectors && this._foundrySet) {
         const focusMesh = this._meshes?.get(this.state.playerId);
         if (focusMesh) sightlineFocus = focusMesh.getWorldPosition(_foundrySightlineFocusWorld);
       }
-      this._foundrySet.applyStaticSectorVisibility?.(pickingLiveSectors ? camera : null, sightlineFocus);
+      const sectorCamera = pickingLiveSectors ? camera : null;
+      this._foundrySet?.applyStaticSectorVisibility?.(sectorCamera, sightlineFocus);
+      this.spaceBg?.applyStaticSectorVisibility?.(sectorCamera);
     }
     // Pending mounts and detached uploads keep the transition gate. Settled
     // packages submit through Three directly during the whole world pass.

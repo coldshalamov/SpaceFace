@@ -19,6 +19,7 @@ import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { freezeStaticTransformRoot } from './staticChildMatrices.js';
+import { createStaticWorldCells } from './staticWorldCells.js';
 
 /** Fade to the background colour linearly across this camera-distance band (WU). */
 export const HARBOUR_FADE_NEAR_WU = 1400;
@@ -609,6 +610,14 @@ function placeHarbourGroupInFrame(handle, frameOrigin) {
   return handle;
 }
 
+function fixedHarbourCells(group, meshes) {
+  const fixed = [];
+  for (const [partId, mesh] of meshes) {
+    if (partId !== 'place_maintenance_gantry') fixed.push(mesh);
+  }
+  return createStaticWorldCells(group, fixed);
+}
+
 /**
  * Build the underlay group for a sector (stand-in geometry unless
  * options.geometries supplies authored merged geometry per part — ownership
@@ -666,6 +675,7 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   group.add(tugLights);
   const handle = {
     sectorId, plan, group, meshes, material, fadeUniform,
+    staticCells: fixedHarbourCells(group, meshes),
     tugGeometry, tugMaterial, tugLights,
     elapsed: 0, disposed: false, authoredParts: new Set(),
     frameOrigin: { x: NaN, z: NaN }, _frameScratch: { x: 0, z: 0 },
@@ -716,15 +726,22 @@ export function updateHarbourUnderlay(handle, dtSeconds, backgroundColor = null,
 /** Swap authored merged geometry in per part; stand-ins are disposed. */
 export function applyHarbourUnderlayGeometries(handle, geometries) {
   if (!handle || handle.disposed || !geometries) return handle;
+  let refreshCells = false;
   for (const [partId, geometry] of Object.entries(geometries)) {
     const mesh = handle.meshes.get(partId);
     if (!mesh || !geometry || mesh.geometry === geometry) continue;
     const fitted = fitHarbourSpan(geometry, HARBOUR_TARGET_SPAN_WU[partId]);
+    if (!refreshCells && partId !== 'place_maintenance_gantry') {
+      // Recover the complete authored rows before indexing the new bounds.
+      handle.staticCells.publish(null);
+      refreshCells = true;
+    }
     const previous = mesh.geometry;
     mesh.geometry = fitted;
     if (previous) previous.dispose();
     handle.authoredParts.add(partId);
   }
+  if (refreshCells) handle.staticCells = fixedHarbourCells(handle.group, handle.meshes);
   return handle;
 }
 
@@ -775,8 +792,10 @@ export function syncHarbourUnderlay(scene, sectorId, options = {}) {
 export function disposeHarbourUnderlay(handle) {
   if (!handle || handle.disposed) return;
   handle.disposed = true;
+  handle.staticCells = null;
   handle.group.removeFromParent();
   for (const mesh of handle.meshes.values()) {
+    mesh.dispose();
     if (mesh.geometry) mesh.geometry.dispose();
   }
   handle.tugGeometry.dispose();
