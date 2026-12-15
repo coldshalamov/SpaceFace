@@ -181,4 +181,6 @@ and the third starter (Mule, not Pelican).
   `MASS_LOAD_LAW` and `HULL_DRIVE_SHAPE`.
 - Fit rules: `fits`, `mountRefusal`, `outfitBudgetBlocker`; starters: `NEW_GAME_STARTERS`; Swarm hulls:
   `src/data/swarmHangar.js`, `src/data/swarmCrossover.js`; sheet: `src/ui/ship/shipStats.js`; Shipworks:
-  `src/ui/station/screens/shipworks.js`; look: `visuals`, `src/render/visualFactory.js`.
+  `src/ui/station/screens/shipworks.js`; live fit preview: `src/ui/presenters/engineeringPreview.js`
+  (`presentModuleFitPreview`); capability band, condition and hull scars: `src/ui/ship/shipBandModels.js`;
+  fit rows and module sentences: `src/ui/ship/fitReadout.js`; look: `visuals`, `src/render/visualFactory.js`.
