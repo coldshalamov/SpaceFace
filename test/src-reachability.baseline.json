@@ -73,7 +73,8 @@
     "src/testing/playerTruth/reader.js": "tool",
     "src/testing/policies/masslinePolicies.js": "tool",
     "src/testing/simTestHost.js": "test",
-    "src/ui/kit/lab.js": "authoring"
+    "src/ui/kit/lab.js": "authoring",
+    "src/ui/panels/handlingProfile.js": "tool"
   },
   "pageEdges": [
     "src/ai/core/brain.js -> src/render/tabletopPolicy.js",
@@ -135,7 +136,6 @@
     "src/core/perfRuntime.js -> src/core/perfCounters.js",
     "src/core/physics.js -> src/core/perfRuntime.js",
     "src/core/rapierCompatRuntime.js -> src/core/perfRuntime.js",
-    "src/core/runtimeWorkerUrls.js -> src/core/runtimeAssetUrl.js",
     "src/core/sectorEnterDefer.js -> src/core/pacedSlice.js",
     "src/core/timeEffects.js -> src/core/perfRuntime.js",
     "src/core/warnDedup.js -> src/core/perfRuntime.js",
