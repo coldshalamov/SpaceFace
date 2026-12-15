@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { session } from './helpers/continueFlight.mjs';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { createSg02DynamicBodyOwner, normalizePhysicsSavePayload } from '../src/core/sg02DynamicBodyOwner.js';
 import { physics } from '../src/core/physics.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -234,11 +235,23 @@ test('worker refuses malformed physics with the same verdict as the host', async
   assert.equal(result.json, undefined);
 });
 
-test('a save taken while a tether is attached reloads with the tether attached (combat attachments restored)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-sg03-save-reload.mjs'], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 120000 });
-  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-  const text = fs.readFileSync(new URL('../scripts/check-sg03-save-reload.mjs', import.meta.url), 'utf8');
-  assert.match(text, /attachments, 1/, 'the script asserts the physical rope exists after the reload');
+test('Continue restores a saved tow in combat and on the physical bodies', async t => {
+  const flight = await session();
+  t.after(() => flight.dispose());
+  const { state, saver, owner } = flight;
+  saver.helpers.saveFileStore = (await campaignStore(t)).store;
+  const id = state.player.tether.attachmentId;
+  owner.update(DT, state);
+  assert.ok(owner._sg02.attachments.has(id));
+  assert.ok(await saver.saveAsync('quick'));
+  assert.ok(await saver.load('quick'));
+  const line = state.combat.attachments.byId[id];
+  assert.equal(line.state, 'active');
+  assert.equal(line.ownerId, state.playerId);
+  assert.equal(line.targetId, state.player.tether.targetId);
+  assert.equal(state.entities.get(line.targetId).data.name, 'Old rock');
+  assert.equal(owner._sg02.attachments.size, 1);
+  assert.ok(owner._sg02.attachments.has(id));
 });
 
 test('a rigid latch mount (rest length 0) keeps rest length 0 through a body-record reload', async () => {
