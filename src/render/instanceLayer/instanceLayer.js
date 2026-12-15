@@ -36,7 +36,7 @@ import { composePoseOffset } from './poseOffsets.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
-  createAttributePublisher,
+  createBufferPublisher,
   markDynamicBufferItems,
   registerDynamicBufferOwner,
   releaseDynamicBufferOwner,
@@ -95,7 +95,7 @@ function createSurfaceCarrier(geometries, finish, capacity) {
     });
     const mesh = new THREE.InstancedMesh(geometry, finish.material, capacity);
     registerPackageGeometryView(geometries[0], mesh);
-    mesh[surfaceStream] = { values, finish, publish: createAttributePublisher(buffer) };
+    mesh[surfaceStream] = { values, finish, publish: createBufferPublisher(buffer) };
     return mesh;
   }
   let vertices = 0, indices = 0;
@@ -117,40 +117,10 @@ function createSurfaceCarrier(geometries, finish, capacity) {
   mesh.sortObjects = false;
   mesh[surfaceStream] = {
     values, finish, count: 1,
-    publish: texturePublisher(palette, SURFACE_STRIDE),
-    publishPoses: texturePublisher(mesh._matricesTexture, MAT),
+    publish: createBufferPublisher(palette, SURFACE_STRIDE),
+    publishPoses: createBufferPublisher(mesh._matricesTexture, MAT),
   };
   return mesh;
-}
-
-// Batch textures can also be served as inline uniforms by the renderer.
-// Publish only on a change, with row-aligned subuploads for a sparse edit.
-// A moving formation uses one upload instead of a call per matrix.
-function texturePublisher(texture, itemSize) {
-  const { data, width } = texture.image;
-  const shadow = new Float32Array(data.length);
-  const stride = width * 4;
-  const row = { start: 0, count: stride };
-  let first = true, pending = false;
-  texture.onUpdate = () => { pending = false; };
-  return (startItem, count) => {
-    const end = (startItem + count) * itemSize;
-    let lo = startItem * itemSize, hi = end - 1;
-    if (!first) {
-      while (lo < end && data[lo] === shadow[lo]) lo++;
-      if (lo === end) return;
-      while (hi > lo && data[hi] === shadow[hi]) hi--;
-    }
-    for (let i = lo; i <= hi; i++) shadow[i] = data[i];
-    const start = lo - lo % stride;
-    if (!first && !pending && hi < start + stride && !texture.updateRanges.length) {
-      row.start = start;
-      texture.updateRanges.push(row);
-    } else texture.clearUpdateRanges();
-    first = false;
-    pending = true;
-    texture.needsUpdate = true;
-  };
 }
 
 function disposeCarrier(mesh) {
@@ -331,8 +301,8 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       range.pending = null;
       range.capacity = range.mesh.maxInstanceCount ?? range.mesh.instanceMatrix.count;
       range.publishMatrices = range.mesh[surfaceStream]?.publishPoses
-        || createAttributePublisher(range.mesh.instanceMatrix);
-      range.publishColors = range.pulse ? createAttributePublisher(range.mesh.instanceColor) : null;
+        || createBufferPublisher(range.mesh.instanceMatrix);
+      range.publishColors = range.pulse ? createBufferPublisher(range.mesh.instanceColor) : null;
     }
     return range.mesh?.parent === scene && poolBatchDrawReady(range.mesh)
       && (!range.cast || range.mesh.castShadow) ? range.capacity : 0;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createAttributePublisher } from '../dynamicBufferRanges.js';
+import { createBufferPublisher } from '../dynamicBufferRanges.js';
 import { createStructuredBurstGeometry } from './structuredBurstGeometry.js';
 import { spawnImpactStructuralBeats } from './causalStructuralBurst.js';
 import { resolveImpactPresentation } from '../../presentation/causalVfxGrammar.js';
@@ -151,9 +151,9 @@ class StructuralPool {
     this._spawnEnd = new THREE.Color();
     this._euler = new THREE.Euler();
     this._initializeDeadInstances();
-    this.publishPhase = this.phase && createAttributePublisher(this.phase);
-    this.publishMatrix = createAttributePublisher(this.mesh.instanceMatrix);
-    this.publishColor = createAttributePublisher(this.mesh.instanceColor);
+    this.publishPhase = this.phase && createBufferPublisher(this.phase);
+    this.publishMatrix = createBufferPublisher(this.mesh.instanceMatrix);
+    this.publishColor = createBufferPublisher(this.mesh.instanceColor);
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
 

@@ -12976,6 +12976,9 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 						if ( dataReady ) {
 
+							// A sparse update is relative to the previous GPU image. A restored
+							// context has no such image, even when the CPU rows are unchanged.
+							if ( allocateMemory ) texture.clearUpdateRanges();
 							updateTexture( texture, image, glFormat, glType );
 
 						}

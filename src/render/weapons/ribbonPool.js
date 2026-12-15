@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createAttributePublisher } from '../dynamicBufferRanges.js';
+import { createBufferPublisher } from '../dynamicBufferRanges.js';
 import { CHASE_CAMERA_FOV_DEG, CHASE_CAMERA_VIEWPORT_HEIGHT, tanHalfFov } from './pixelFloor.js';
 import { RIBBON_PROFILE, ribbonProfileForWidth } from './recipes.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
@@ -234,7 +234,7 @@ export class WeaponRibbonPool {
       geo.attributes.aRibNormal,
       geo.attributes.aShape,
     ];
-    this._publishers = this._dynamicAttributes.map(createAttributePublisher);
+    this._publishers = this._dynamicAttributes.map(attribute => createBufferPublisher(attribute));
     this.uploadedBytesLastFrame = 0;
     this._fovDeg = CHASE_CAMERA_FOV_DEG;
     this._viewportHeight = CHASE_CAMERA_VIEWPORT_HEIGHT;

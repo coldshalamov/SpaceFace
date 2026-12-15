@@ -1,7 +1,7 @@
 // Bounded world-space marks: hull scars, a wreck handoff streak, and a field edge.
 // Line segments in the play plane. Not camera-facing cards.
 import * as THREE from 'three';
-import { createAttributePublisher } from '../dynamicBufferRanges.js';
+import { createBufferPublisher } from '../dynamicBufferRanges.js';
 import {
   createHandoffBook,
   createScarBook,
@@ -46,8 +46,8 @@ export class CauseMarkLayer {
     this.colAttr = new THREE.BufferAttribute(this.colors, 3);
     this.posAttr.setUsage(THREE.DynamicDrawUsage);
     this.colAttr.setUsage(THREE.DynamicDrawUsage);
-    this.publishPosition = createAttributePublisher(this.posAttr);
-    this.publishColor = createAttributePublisher(this.colAttr);
+    this.publishPosition = createBufferPublisher(this.posAttr);
+    this.publishColor = createBufferPublisher(this.colAttr);
     geo.setAttribute('position', this.posAttr);
     geo.setAttribute('color', this.colAttr);
     geo.setDrawRange(0, 0);

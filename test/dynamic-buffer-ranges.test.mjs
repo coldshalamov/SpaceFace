@@ -219,7 +219,7 @@ test('ordinary dirty spans survive skipped draws and publish once on eligibility
   assert.equal(fixture.coordinator.getDiagnostics().updateRangeRecordReuses, 1);
 });
 
-test('normal replay reuses a dormant color receipt and publishes an owner that becomes drawable', () => {
+test('a dormant draw keeps its upload until an ordinary scene pass can consume it', () => {
   const { scene, coordinator, mesh, attribute, camera, owner } = makeOwnerFixture();
   const renderer = {};
   const initial = coordinator.arm();
@@ -229,24 +229,15 @@ test('normal replay reuses a dormant color receipt and publishes an owner that b
   const beforeVersion = attribute.version;
   const beforeSkips = owner.diagnostics.drawEligibilitySkips;
 
-  const replay = (betweenPasses) => {
-    const epoch = coordinator.arm();
-    const receipt = { complete: false };
-    scene.onBeforeRender(renderer, scene, camera, null, receipt);
-    betweenPasses?.();
-    receipt.complete = true;
-    scene.onBeforeRender(renderer, scene, camera, null, receipt);
-    return epoch;
-  };
-
-  let epoch = replay();
+  let epoch = coordinator.arm();
+  scene.onBeforeRender(renderer, scene, camera, null);
   assert.equal(owner.diagnostics.drawEligibilitySkips, beforeSkips + 1);
-  assert.equal(coordinator.getDiagnostics().reusedPublicationPasses, 1);
   assert.equal(attribute.version, beforeVersion);
   coordinator.disarm(epoch);
 
-  epoch = replay(() => { mesh.count = 1; });
-  assert.equal(coordinator.getDiagnostics().reusedPublicationPasses, 1);
+  mesh.count = 1;
+  epoch = coordinator.arm();
+  scene.onBeforeRender(renderer, scene, camera, null);
   assert.equal(attribute.version, beforeVersion + 1);
   assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }]);
   acknowledgeUpdate(attribute);

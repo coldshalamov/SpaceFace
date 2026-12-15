@@ -8,7 +8,7 @@
 // Drawn as ONE instanced draw of flat quads on the play plane, below the hulls (depth-tested, so a
 // hull always covers its own pool). Cost: one draw, one quad per ship.
 import * as THREE from 'three';
-import { createAttributePublisher } from '../../dynamicBufferRanges.js';
+import { createBufferPublisher } from '../../dynamicBufferRanges.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
 import { entityIndexLane } from '../../../core/entityIndexRead.js';
 
@@ -105,7 +105,7 @@ export class ShipMarkers {
     this.stream.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('mA', new THREE.InterleavedBufferAttribute(this.stream, 4, 0));
     this.geometry.setAttribute('mAlpha', new THREE.InterleavedBufferAttribute(this.stream, 1, 4));
-    this.publish = createAttributePublisher(this.stream);
+    this.publish = createBufferPublisher(this.stream);
     this.material = createMarkerMaterial();
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.name = 'SF_Kit_ShipMarkers';

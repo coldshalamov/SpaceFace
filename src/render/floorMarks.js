@@ -19,7 +19,7 @@
 //   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
 import * as THREE from 'three';
-import { createAttributePublisher } from './dynamicBufferRanges.js';
+import { createBufferPublisher } from './dynamicBufferRanges.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
@@ -2039,9 +2039,9 @@ export function createFloorMarksSystem(scene, options = {}) {
   rectAttr.setUsage(THREE.DynamicDrawUsage);
   paramsAttr.setUsage(THREE.DynamicDrawUsage);
   stateAttr.setUsage(THREE.DynamicDrawUsage);
-  const publishRect = createAttributePublisher(rectAttr);
-  const publishParams = createAttributePublisher(paramsAttr);
-  const publishState = createAttributePublisher(stateAttr);
+  const publishRect = createBufferPublisher(rectAttr);
+  const publishParams = createBufferPublisher(paramsAttr);
+  const publishState = createBufferPublisher(stateAttr);
   markGeo.setAttribute('aMarkRect', rectAttr);
   markGeo.setAttribute('aMarkParams', paramsAttr);
   markGeo.setAttribute('aMarkState', stateAttr);
@@ -2268,7 +2268,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     mesh.renderOrder = 3;
     mesh.visible = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    publishShadow = createAttributePublisher(mesh.instanceMatrix);
+    publishShadow = createBufferPublisher(mesh.instanceMatrix);
     mesh.userData.floorMarksSystem = true;
     root.add(mesh);
     stampFloorPool(mesh, 'laid-shadows', size);

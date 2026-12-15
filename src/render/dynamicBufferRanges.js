@@ -1,4 +1,4 @@
-import { BufferAttribute, InterleavedBuffer, Material, Object3D } from 'three';
+import { BufferAttribute, InterleavedBuffer } from 'three';
 
 const DEFAULT_UPLOAD_CALLBACK = BufferAttribute.prototype.onUploadCallback;
 const DEFAULT_INTERLEAVED_UPLOAD_CALLBACK = InterleavedBuffer.prototype.onUploadCallback;
@@ -268,7 +268,6 @@ function acknowledgeUpload(binding, callbackAttribute) {
 }
 
 function supersedeBinding(binding, reason) {
-  binding.owner.replayDormantSequence = 0;
   const snapshot = binding.snapshot;
   if (snapshot.active) {
     removeRangeByIdentity(binding.attribute, snapshot.record);
@@ -402,19 +401,11 @@ function ownerEligibility(owner, scene, camera) {
   return mesh.material && mesh.material.visible !== false && mesh.count > 0 ? 2 : 1;
 }
 
-function isDormantReplayMesh(mesh, scene) {
-  return mesh.count === 0 && mesh.parent === scene && mesh.frustumCulled === false
-    && !mesh.isLOD && !scene.isLOD && !Array.isArray(mesh.material)
-    && mesh.onBeforeRender === Object3D.prototype.onBeforeRender
-    && mesh.onAfterRender === Object3D.prototype.onAfterRender
-    && mesh.material?.onBeforeRender === Material.prototype.onBeforeRender;
-}
-
 function requiresFullPublication(binding) {
   return binding.forceFull && binding.forceReason !== 'interrupted-render';
 }
 
-function publishOwner(owner, scene, camera, epoch, captureSequence) {
+function publishOwner(owner, scene, camera, epoch) {
   if (owner.invalid || owner.publishedEpoch === epoch) return;
   try {
     const bindings = owner.workBindings;
@@ -423,19 +414,12 @@ function publishOwner(owner, scene, camera, epoch, captureSequence) {
     if (eligibility === 0) {
       owner.diagnostics.processingEligibilitySkips++;
       owner.coordinator.diagnostics.processingEligibilitySkips++;
-      if (captureSequence && isDormantReplayMesh(owner.mesh, scene)
-          && !bindings.some(requiresFullPublication)) {
-        owner.replayDormantSequence = captureSequence;
-      }
       return;
     }
     if (eligibility < 2) {
       if (!bindings.some(requiresFullPublication)) {
         owner.diagnostics.drawEligibilitySkips++;
         owner.coordinator.diagnostics.drawEligibilitySkips++;
-        if (captureSequence && isDormantReplayMesh(owner.mesh, scene)) {
-          owner.replayDormantSequence = captureSequence;
-        }
         return;
       }
     }
@@ -471,17 +455,8 @@ function publishOwner(owner, scene, camera, epoch, captureSequence) {
   }
 }
 
-function publishSceneOwners(coordinator, camera, captureSequence, replaySequence) {
+function publishSceneOwners(coordinator, camera) {
   const { scene, workOwners, passOwners } = coordinator;
-  // These owners had no mandatory upload and still cannot draw. A zero count
-  // cannot turn pending spans into eligible work through a visibility change.
-  // The live mesh guards and producer invalidation keep every other case on
-  // ordinary publication, including owners reached through a mutable ancestry.
-  if (replaySequence && workOwners.every(owner =>
-    owner.replayDormantSequence === replaySequence && isDormantReplayMesh(owner.mesh, scene))) {
-    coordinator.diagnostics.reusedPublicationPasses++;
-    return;
-  }
   // Producers append or remove owners without shifting peers. Order the existing pass snapshot
   // here, where successful publication can remove work without disturbing this pass.
   let ordered = true;
@@ -495,7 +470,7 @@ function publishSceneOwners(coordinator, camera, captureSequence, replaySequence
   if (!ordered) passOwners.sort(compareOwnerOrder);
   try {
     for (let index = 0; index < passOwners.length; index++) {
-      publishOwner(passOwners[index], scene, camera, coordinator.epoch, captureSequence);
+      publishOwner(passOwners[index], scene, camera, coordinator.epoch);
     }
   } finally {
     passOwners.length = 0;
@@ -510,46 +485,124 @@ function supersedeIncompleteEpoch(coordinator, epoch, reason) {
   }
 }
 
-// Direct draws (no scene coordinator) own a stable attribute and one outstanding
-// range. Compare only the candidate rows against what WebGL actually consumed.
-// A hidden draw cannot acknowledge a write, so keep its range until it does.
-export function createAttributePublisher(attribute) {
-  const array = attribute.array;
-  const stride = bufferItemSize(attribute);
-  const resident = new array.constructor(array.length);
-  const range = { start: 0, count: 0 };
+// Direct draws own one publisher per backing store. The shadow records the last
+// submitted values, including writes still owed by an offscreen or refused draw.
+// Three empties updateRanges on upload. Keep those records live until then.
+// Batch textures also travel through inline uniforms, so every changed publish
+// advances the version even when a texture upload is still outstanding.
+const MAX_UPLOAD_SPANS = 8;
+const MERGE_GAP = 64; // components: bridge small gaps instead of issuing another GL command
+
+export function createBufferPublisher(buffer, textureItemSize = 4) {
+  const texture = buffer.isDataTexture === true;
+  const itemSize = texture ? textureItemSize : bufferItemSize(buffer);
+  let data = texture ? buffer.image.data : buffer.array;
+  let width = texture ? buffer.image.width * 4 : Infinity;
+  let shadow = new data.constructor(data.length);
   let initialized = false;
-  attribute.onUpload(() => {
-    if (!initialized || attribute.updateRanges.length || !range.count) {
-      // Initial bufferData and context recovery upload the entire array.
-      resident.set(array);
+  let full = false;
+  const ranges = buffer.updateRanges;
+  const pool = [];
+  const previous = texture ? buffer.onUpdate : buffer.onUploadCallback;
+  function uploaded(source) {
+    // bufferData / fresh texture storage always takes the entire backing store.
+    // It can be the first contact, before a producer has changed a single row.
+    if (!initialized) {
+      shadow.set(data);
       initialized = true;
-      if (attribute.updateRanges[0] === range) attribute.clearUpdateRanges();
-    } else {
-      // Three clears the public list before acknowledging bufferSubData.
-      const end = range.start + range.count;
-      for (let i = range.start; i < end; ++i) resident[i] = array[i];
     }
-    range.count = 0;
-  });
-  return function publish(first, count) {
-    if (count <= 0) return 0;
-    let start = first * stride;
-    let end = start + count * stride;
-    if (initialized) {
-      while (start < end && array[start] === resident[start]) ++start;
-      while (start < end && array[end - 1] === resident[end - 1]) --end;
-      if (start === end) return 0;
+    ranges.length = 0;
+    full = false;
+    if (texture) previous?.call(buffer, source);
+    else previous?.call(buffer);
+  }
+  if (texture) buffer.onUpdate = uploaded;
+  else buffer.onUpload(uploaded);
+
+  function queue(start, end) {
+    if (full) return;
+    // DataTexture ranges live on one RGBA row. Attribute ranges are in
+    // components, so adjacent matrices and colours can share the same call.
+    const row = texture ? Math.floor(start / width) : 0;
+    if (texture) {
+      start -= start % 4;
+      end = Math.ceil(end / 4) * 4;
     }
-    if (attribute.updateRanges[0] === range) {
-      start = Math.min(start, range.start);
-      end = Math.max(end, range.start + range.count);
+    for (let i = ranges.length - 1; i >= 0; i--) {
+      const old = ranges[i];
+      if (texture && Math.floor(old.start / width) !== row) continue;
+      if (old.start > end + MERGE_GAP || old.start + old.count + MERGE_GAP < start) continue;
+      start = Math.min(start, old.start);
+      end = Math.max(end, old.start + old.count);
+      // Keep the free record outside the live prefix, without allocating.
+      const last = ranges.length - 1;
+      ranges[i] = ranges[last];
+      pool[i] = ranges[i];
+      pool[last] = old;
+      ranges.length = last;
     }
+    if (ranges.length === MAX_UPLOAD_SPANS) {
+      // WebGL texture subranges cannot cross a row. Attributes can collapse
+      // to the occupied interval without uploading unused tail capacity.
+      if (texture) {
+        ranges.length = 0;
+        full = true;
+        return;
+      }
+      for (const pending of ranges) {
+        start = Math.min(start, pending.start);
+        end = Math.max(end, pending.start + pending.count);
+      }
+      ranges.length = 0;
+    }
+    const range = pool[ranges.length] ??= { start: 0, count: 0 };
     range.start = start;
     range.count = end - start;
-    attribute.updateRanges[0] = range;
-    attribute.needsUpdate = true;
-    return range.count * array.BYTES_PER_ELEMENT;
+    ranges.push(range);
+  }
+
+  return function publish(first, count) {
+    if (count <= 0) return 0;
+    const array = texture ? buffer.image.data : buffer.array;
+    if (array !== data || (texture && buffer.image.width * 4 !== width)) {
+      data = array;
+      width = texture ? buffer.image.width * 4 : Infinity;
+      shadow = new data.constructor(data.length);
+      initialized = false;
+    }
+    if (!initialized) {
+      shadow.set(data);
+      initialized = true;
+      full = texture;
+      ranges.length = 0;
+      // Attribute storage may already be in use before the publisher is
+      // attached. Keep the producer's initial active interval in that case.
+      if (!texture) queue(first * itemSize, Math.min(data.length, (first + count) * itemSize));
+    } else {
+      let lo = first * itemSize;
+      let end = Math.min(data.length, lo + count * itemSize);
+      while (lo < end && data[lo] === shadow[lo]) ++lo;
+      if (lo >= end) return 0;
+      while (data[end - 1] === shadow[end - 1]) --end;
+      let start = lo, last = lo;
+      let boundary = texture ? (Math.floor(lo / width) + 1) * width : Infinity;
+      for (let i = lo; i < end; ++i) {
+        if (data[i] === shadow[i]) continue;
+        if (!full && (i >= boundary || i - last > MERGE_GAP + 1)) {
+          queue(start, last + 1);
+          start = i;
+          if (texture) boundary = (Math.floor(i / width) + 1) * width;
+        }
+        shadow[i] = data[i];
+        last = i;
+      }
+      queue(start, end);
+    }
+    buffer.needsUpdate = true;
+    if (full) return data.byteLength;
+    let components = 0;
+    for (let i = 0; i < ranges.length; ++i) components += ranges[i].count;
+    return components * data.BYTES_PER_ELEMENT;
   };
 }
 
@@ -585,7 +638,6 @@ export function createDynamicBufferCoordinator(scene) {
   const diagnostics = {
     epochs: 0,
     sceneInvocations: 0,
-    reusedPublicationPasses: 0,
     registeredOwners: 0,
     publishedOwners: 0,
     updateRangeAllocations: 0,
@@ -633,11 +685,9 @@ export function createDynamicBufferCoordinator(scene) {
     disposed: false,
     priorHook: null,
     priorHookHadOwnProperty: false,
-    colorPublication: null,
-    colorPublicationSequence: 0,
   };
 
-  const wrapper = function dynamicBufferSceneBeforeRender(renderer, renderedScene, camera, renderTarget, capturedPass) {
+  const wrapper = function dynamicBufferSceneBeforeRender(renderer, renderedScene, camera, renderTarget) {
     if (!coordinator.active || renderedScene !== scene) {
       diagnostics.hookViolations++;
       diagnostics.lastError = 'dynamic buffer scene hook invoked outside its renderer epoch';
@@ -650,8 +700,6 @@ export function createDynamicBufferCoordinator(scene) {
     }
     coordinator.inSceneHook = true;
     diagnostics.sceneInvocations++;
-    const colorPublication = coordinator.colorPublication;
-    coordinator.colorPublication = null;
     try {
       if (typeof coordinator.priorHook === 'function') {
         coordinator.priorHook.call(this, renderer, renderedScene, camera, renderTarget);
@@ -660,15 +708,7 @@ export function createDynamicBufferCoordinator(scene) {
         diagnostics.hookViolations++;
         diagnostics.lastError = 'scene onBeforeRender ownership changed during publication';
       }
-      const defaultSceneHook = coordinator.priorHook === Object3D.prototype.onBeforeRender
-        && scene.onBeforeRender === wrapper;
-      const captureSequence = defaultSceneHook && capturedPass?.complete === false
-        ? ++coordinator.colorPublicationSequence : 0;
-      const replaySequence = defaultSceneHook && capturedPass?.complete === true
-        && capturedPass === colorPublication && coordinator.publishedBindings.size === 0
-        ? coordinator.colorPublicationSequence : 0;
-      publishSceneOwners(coordinator, camera, captureSequence, replaySequence);
-      if (captureSequence) coordinator.colorPublication = capturedPass;
+      publishSceneOwners(coordinator, camera);
     } finally {
       coordinator.inSceneHook = false;
     }
@@ -724,7 +764,6 @@ export function createDynamicBufferCoordinator(scene) {
       }
     } finally {
       coordinator.active = false;
-      coordinator.colorPublication = null;
       coordinator.priorHook = null;
       coordinator.priorHookHadOwnProperty = false;
     }
@@ -783,7 +822,6 @@ export function registerDynamicBufferOwner(scene, spec) {
     capacity: Infinity,
     logicalGeneration: 0,
     publishedEpoch: 0,
-    replayDormantSequence: 0,
     touched: false,
     invalid: false,
     disposed: false,
@@ -1001,7 +1039,6 @@ export function markDynamicBufferItems(owner, bindingIndex, itemStart, itemCount
   if (integer(itemStart) < 0 || integer(itemCount) < 0 || itemStart + itemCount > binding.itemCapacity) {
     throw new RangeError(`${owner.id}:${binding.name} item range ${itemStart}+${itemCount} exceeds ${binding.itemCapacity}`);
   }
-  owner.replayDormantSequence = 0;
   markDynamicComponentRange(
     binding.pending,
     itemStart * binding.itemSize,
@@ -1026,7 +1063,6 @@ export function commitDynamicBufferOwner(owner, activeCount) {
   if (integer(activeCount) < 0 || activeCount > owner.capacity) {
     throw new RangeError(`${owner.id} active count ${activeCount} exceeds capacity ${owner.capacity}`);
   }
-  owner.replayDormantSequence = 0;
   owner.mesh.count = activeCount;
   owner.diagnostics.activeCount = activeCount;
   if (owner.touched) owner.logicalGeneration++;
