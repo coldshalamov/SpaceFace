@@ -7,7 +7,7 @@ import { marketBrowserHtml, marketRowHtml, marketTradeHtml, marketQuoteHtml, bui
 import { contractDossierView, commitWordHtml } from '../src/ui/views/contractPresentation.js';
 import { navigationFrameHtml } from '../src/ui/views/navigationFrame.js';
 import { targetFrameHtml } from '../src/ui/views/targetFrame.js';
-import { shipConditionMarkup, hudBarMarkup } from '../src/ui/views/flightInstruments.js';
+import { shipConditionMarkup } from '../src/ui/views/hullIntegrity.js';
 import { bindCommittedRange } from '../src/ui/views/settingsControls.js';
 import { describeTechNodeReadiness } from '../src/ui/screens/techTree.js';
 
@@ -95,10 +95,6 @@ test('ship condition follows canonical active hull, never the menu scout image',
   assert.notEqual(a,b);assert.equal(shipConditionMarkup('unknown','contract'),a);
   assert.doesNotMatch(a,/<img|\.png|fetch\(/);assert.match(a,/sf-integrity__lamina/);assert.match(a,/clipPathUnits="userSpaceOnUse"/);
 });
-test('gauge label escapes text and rejects arbitrary modifier classes', () => {
-  assert.match(hudBarMarkup('<fuel>','energy'),/&lt;fuel&gt;/);
-  assert.match(hudBarMarkup('x','unknown'),/sf-bar--energy/);
-});
 test('range input previews; change commits once; paint handles a nonzero minimum', () => {
   const input=new EventTarget(), paint=new Map(), calls=[];
   Object.assign(input,{min:'20',max:'80',value:'50',style:{setProperty:(k,v)=>paint.set(k,v)},attrs:{},setAttribute(k,v){this.attrs[k]=String(v);}});
@@ -121,7 +117,7 @@ test('runtime imports shared production views; fixture is never loaded by the ga
   const html=read('../index.html');assert.doesNotMatch(html,/styles\/orbital\.css/);assert.doesNotMatch(html,/commandDeckRefit\.js|command-deck-refit\.css|orbital-interface/);
 });
 test('presentation helpers cannot schedule frames, query a server, or mutate gameplay', () => {
-  for(const file of ['identity','marketPresentation','contractPresentation','flightInstruments','navigationFrame','targetFrame','saveFrame','stationFrames']) {
+  for(const file of ['identity','marketPresentation','contractPresentation','hullIntegrity','navigationFrame','targetFrame','saveFrame','stationFrames']) {
     const source=read('../src/ui/views/'+file+'.js');assert.doesNotMatch(source,/requestAnimationFrame\s*\(|fetch\s*\(|new MutationObserver|setInterval\s*\(/,file);
   }
 });

@@ -2,8 +2,28 @@
 // Presentation only: the caller owns time. No event subscriptions, rAF, timers, layout reads,
 // random numbers, network requests, or simulation writes. All SVG geometry is authored here.
 import { SHIP_SILHOUETTES } from '../../data/shipSilhouettes.js';
-import { SPEED_FIGURES } from './velocityRail.js';
 import { mountHullIntegrityStyles } from './hullIntegrityStyles.js';
+
+// Authored continuous display figures, drawn on a 40 x 64 grid (no font dependency).
+// Three DOM slots hold the hull-percent reading.
+export const SPEED_FIGURES = Object.freeze({
+  "0": "M13 0H27Q40 0 40 14V50Q40 64 27 64H13Q0 64 0 50V14Q0 0 13 0ZM14 11Q11 11 11 15V49Q11 53 14 53H26Q29 53 29 49V15Q29 11 26 11Z",
+  "1": "M7 13L20 0H30V64H18V17L7 28Z",
+  "2": "M0 14Q0 0 14 0H26Q40 0 40 14V23Q40 30 33 35L12 50V53H40V64H0V50Q0 44 7 39L26 25Q29 23 29 20V15Q29 11 25 11H15Q11 11 11 15V21H0Z",
+  "3": "M0 0H26Q40 0 40 14V24Q40 29 35 32Q40 35 40 41V50Q40 64 26 64H0V53H25Q29 53 29 49V42Q29 38 25 38H9V27H25Q29 27 29 23V15Q29 11 25 11H0Z",
+  "4": "M21 0H34V39H40V50H34V64H23V50H0V37ZM23 16L10 39H23Z",
+  "5": "M0 0H40V11H11V25H26Q40 25 40 39V50Q40 64 26 64H0V53H25Q29 53 29 49V40Q29 36 25 36H0Z",
+  "6": "M16 0H37V11H17Q11 11 11 17V25H26Q40 25 40 39V50Q40 64 26 64H14Q0 64 0 50V17Q0 0 16 0ZM15 36Q11 36 11 40V49Q11 53 15 53H25Q29 53 29 49V40Q29 36 25 36Z",
+  "7": "M0 0H40V11L18 64H5L27 11H0Z",
+  "8": "M14 0H26Q40 0 40 14V24Q40 29 35 32Q40 35 40 41V50Q40 64 26 64H14Q0 64 0 50V41Q0 35 5 32Q0 29 0 24V14Q0 0 14 0ZM15 11Q11 11 11 15V23Q11 27 15 27H25Q29 27 29 23V15Q29 11 25 11ZM15 38Q11 38 11 42V49Q11 53 15 53H25Q29 53 29 49V42Q29 38 25 38Z",
+  "9": "M14 0H26Q40 0 40 14V47Q40 64 24 64H3V53H23Q29 53 29 47V39H14Q0 39 0 25V14Q0 0 14 0ZM15 11Q11 11 11 15V24Q11 28 15 28H25Q29 28 29 24V15Q29 11 25 11Z",
+  ".": "M0 53H11V64H0Z",
+  "k": "M0 0H11V35L27 19H40L21 39L40 64H26L11 44V64H0Z",
+  "M": "M0 64V0H10L20 24L30 0H40V64H29V26L20 45L11 26V64Z",
+  "G": "M10 0H40V11H14L11 14V50L14 53H29V39H21V28H40V64H10L0 54V10Z",
+  "\u2014": "M0 27H40V38H0Z",
+  "+": "M14 12H26V26H40V38H26V52H14V38H0V26H14Z"
+});
 
 export const INTEGRITY_LAMINAE = 16;
 export const INTEGRITY_TRAIL_SECONDS = 0.78;
@@ -255,14 +275,14 @@ function barFill(el, fraction) {
   if (!el) return;
   const pct = Math.round(clamp(fraction) * 1000) / 10;
   const m = _attrs(el);
-  if (m.get(' bar') === pct) return;
-  m.set(' bar', pct);
+  if (m.get('\0bar') === pct) return;
+  m.set('\0bar', pct);
   el.style.transform = `translateX(${(pct - 100).toFixed(1)}%)`;
 }
 function cls(el, name, on) {
   const m = _attrs(el);
-  if (m.get(' ' + name) === on) return;
-  m.set(' ' + name, on);
+  if (m.get('\0' + name) === on) return;
+  m.set('\0' + name, on);
   el.classList.toggle(name, on);
 }
 function meter(el, label, fraction, maximum, raw, available, absent = false) {

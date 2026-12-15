@@ -3,7 +3,7 @@ import { contractDossierView, termRow } from '../../src/ui/views/contractPresent
 import { navigationFrameHtml } from '../../src/ui/views/navigationFrame.js';
 import { CSS as navigationCss } from '../../src/ui/views/navigationStyles.js';
 import { injectHudCss } from '../../src/ui/views/hudStyles.js';
-import { shipConditionMarkup, updateShipCondition, hudBarMarkup } from '../../src/ui/views/flightInstruments.js';
+import { shipConditionMarkup, updateShipCondition } from '../../src/ui/views/hullIntegrity.js';
 import { targetFrameHtml } from '../../src/ui/views/targetFrame.js';
 import { techTreeScreen } from '../../src/ui/screens/techTree.js';
 import { TACTICAL_MAP_PALETTE as palette, drawPlayerHull, drawStationGlyph, drawHostileGlyph, drawGateGlyph, drawObjectiveBracket, drawObjectiveCorridor } from '../../src/ui/map/tacticalMapGrammar.js';
@@ -121,6 +121,14 @@ function navigation() {
   window.ORBITAL_QA.scope='Native chart chrome and tactical glyph renderers; synthetic positions; no galaxyMap controller.';
 }
 
+function fixtureBarMarkup(label,mod){
+  const modifier=['energy','boost','heat','fuel'].includes(mod)?mod:'energy';
+  return `<span class="sf-barrow__label">${esc(label)}</span>`+
+    `<div class="sf-bar sf-bar--${modifier} sf-kit-bar sf-kit-bar--unlit" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">`+
+      `<div class="sf-bar__fill"></div>${'<span class="sf-kit-seg" aria-hidden="true"></span>'.repeat(10)}`+
+    `</div>`+
+    `<span class="sf-barrow__num mono">0</span>`;
+}
 function flight() {
   document.documentElement.dataset.kTemp='flight';injectHudCss();
   const hud=document.querySelector('#hud');hud.style.position='fixed';
@@ -129,7 +137,7 @@ function flight() {
   const bars=el('div','sf-bars sf-bars--lamina');
   const schematic=el('div','sf-schematic sf-integrity');schematic.innerHTML=shipConditionMarkup('ship_kestrel');bars.appendChild(schematic);
   updateShipCondition(schematic,{id:'fixture-player',data:{defId:'ship_kestrel'},hull:edge==='danger'?24:86,hullMax:100,shield:edge==='danger'?12:78,shieldMax:100},0,true,true);
-  [['energy','Energy',64],['boost','Drive',82],['heat','Heat',edge==='danger'?92:34],['fuel','Fuel',72]].forEach(([mod,label,value])=>{const row=el('div','sf-barrow');row.innerHTML=hudBarMarkup(label,mod);row.querySelector('.sf-bar__fill').style.transform='scaleX('+value/100+')';row.querySelector('.sf-barrow__num').textContent=value+'%';bars.appendChild(row);});
+  [['energy','Energy',64],['boost','Drive',82],['heat','Heat',edge==='danger'?92:34],['fuel','Fuel',72]].forEach(([mod,label,value])=>{const row=el('div','sf-barrow');row.innerHTML=fixtureBarMarkup(label,mod);row.querySelector('.sf-bar__fill').style.transform='scaleX('+value/100+')';row.querySelector('.sf-barrow__num').textContent=value+'%';bars.appendChild(row);});
   append(left,context,bars);hud.appendChild(left);
   const right=el('div','sf-rightdock');
   if(edge==='danger'){

@@ -69,9 +69,9 @@ export const BAND_FIELDWORK = 'FIELDS';
 // The rank. `action` names an entry in the input binding table; `null` is an authored empty socket
 // (a slot the design reserves but nothing fills yet) — deliberately visible, because a gap the
 // player can SEE reads as "this fills in later", while a hidden gap reads as "there is nothing".
-// Glyphs name the kit's produced filled family (`src/ui/views/fhGlyphs.js`, drawn from
-// `assets/ui/kit/icons/24/`). That family carries a mark for every verb here — seed, well, repel,
-// cone, skim and line exist nowhere else in the game — because it was drawn for these sockets. The
+// Glyphs name the kit's produced filled family (drawn from `assets/ui/kit/icons/24/`). That
+// family carries a mark for every verb here — seed, well, repel, cone, skim and line exist
+// nowhere else in the game — because it was drawn for these sockets. The
 // old values borrowed generic menu line-icons (`danger` twice, `target` for Seed, `boost` for
 // Repel); two slots wearing the same outline is precisely what made the rail unreadable at a glance.
 //

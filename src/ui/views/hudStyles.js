@@ -84,7 +84,7 @@ export const HUD_CSS = `
      keep full strength, and no readout is folded into the hull silhouette. The targets are the
      visor cluster's real readouts (hull/shield/heat meter fills, hull/shield values, the heat
      value, the Line Class numeral, ammo counts); the legacy .sf-bar rows are fixture-only markup
-     (views/flightInstruments.hudBarMarkup has no live caller) and are not dimmed. */
+     with no live caller and are not dimmed. */
   #hud .orr-hud-cluster :is(.orr-numeral, .orr-ratchet__numeral, .sf-integrity__hull-value, .sf-integrity__shield-value,
       .orr-visor__reading .orr-value, .orr-cluster__count) { transition:opacity 120ms ease; }
   #hud .orr-hud-cluster :is(.sf-integrity__label, .sf-integrity__shield-label,
@@ -1731,8 +1731,8 @@ export const HUD_CSS = `
 
      TRUTH FOR AUDITORS (was previously worded as if the kit socket art were live): the kit DID
      produce the hardware — assets/ui/kit/assets/sockets/ holds a machined recess in five states
-     plus a 240x72 9-slice band bracket, and the produced glyph family (seed, well, repel, cone,
-     skim, line in src/ui/views/fhGlyphs.js) is this rail's own verb set. But NO sprite is wired:
+     plus a 240x72 9-slice band bracket, and the produced filled glyph family is this rail's own
+     verb set. But NO sprite is wired:
      the rules below deliberately set background-image:none on every socket state and
      border-image-source:none on the slots and bars, so the rail draws nothing but the glyph, the
      key numeral and the word over clear ground. State is carried by colour/opacity of the glyph
@@ -2197,7 +2197,7 @@ export const HUD_CSS = `
   /* 2026-09-18: the deck no longer stacks four rows under the gauge — the readouts flow, and the
      weapon readout is a nameplate bolted to the gauge. The 385 px reserve left ~90 px of dead band
      at 1280x720 and pushed the column's top plate off the screen. The reserve is now the deck's
-     own parts: the gauge at its own clamp (velocityRailStyles --sv-scale, 116 px tall) plus the
+     own parts: the gauge at its own clamp (116 px tall) plus the
      nameplate + one flowed chip row + one tether row of slack, scaled by the kit factor. */
   @media (max-width:1759px) and (min-height:651px) {
     .sf-leftstack { bottom:min(calc(40px + 116px * clamp(.86, var(--k-s, 1), 1.15) + 70px * var(--k-s, 1)), 38vh); }
@@ -2548,9 +2548,9 @@ export const HUD_CSS = `
   html[data-k-temp="wanted"] #hud .sf-kit-seg.is-on { background:linear-gradient(var(--dp-danger) 0 0); box-shadow:0 0 7px var(--dp-danger-bloom); }
 
   /* --- speed instrument: a machined dp-gauge. The 2026-09-14 glass ring is retired with the
-         register it belonged to. velocityRailStyles.js owns the instrument's own skin and wins
-         by component scoping; these rules only keep the generic dial paint off it. The DOM
-         contract, the aria meter and the responsive factor are untouched. --- */
+         register it belonged to. The instrument's own skin wins by component scoping; these
+         rules only keep the generic dial paint off it. The DOM contract, the aria meter and the
+         responsive factor are untouched. --- */
   #hud .sf-kit-gauge {
     filter:none;
     color:var(--dp-lamp);

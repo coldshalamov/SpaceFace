@@ -4,9 +4,7 @@
   "ratchetRoots": [
     "src/"
   ],
-  "knownOrphans": {
-    "src/ui/views/fhGlyphs.js": "Unused HUD glyph implementation. Retire with STRUCT-13."
-  },
+  "knownOrphans": {},
   "offlineOnly": {
     "src/contracts/assetReleaseValidation.js": "tool",
     "src/contracts/assetValidation.js": "tool",
@@ -75,9 +73,7 @@
     "src/testing/playerTruth/reader.js": "tool",
     "src/testing/policies/masslinePolicies.js": "tool",
     "src/testing/simTestHost.js": "test",
-    "src/ui/kit/lab.js": "authoring",
-    "src/ui/station/moduleCardMetrics.js": "test",
-    "src/ui/views/flightInstruments.js": "test"
+    "src/ui/kit/lab.js": "authoring"
   },
   "pageEdges": [
     "src/ai/core/brain.js -> src/render/tabletopPolicy.js",

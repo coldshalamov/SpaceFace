@@ -147,7 +147,7 @@ const UNDER_14 = Object.freeze([
 const FLIGHT_FLOOR = 14;
 const FLIGHT_SKINS = Object.freeze([
   'src/ui/orrery/visorHudSkin.js', 'src/ui/views/hudStyles.js',
-  'src/ui/views/hullIntegrityStyles.js', 'src/ui/views/velocityRailStyles.js',
+  'src/ui/views/hullIntegrityStyles.js',
 ]);
 const floorFor = (file, ratchet = true) => {
   const norm = String(file).replaceAll(path.sep, '/');

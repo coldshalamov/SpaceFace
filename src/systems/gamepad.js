@@ -251,7 +251,7 @@ export const GAMEPAD_DUAL_LABELS = Object.freeze({
 // FB-117 glyph sets — the face-button vocabulary a prompt prints. 'xb' is the stock Xbox
 // spelling (GAMEPAD_BUTTON_LABELS); 'ds' is the DualShock symbol register; 'fh' is the
 // Field Hardware filled-letter register, the same filled-glyph language the Power Rail
-// speaks (src/ui/views/fhGlyphs.js). Only the four face buttons differ across sets —
+// speaks. Only the four face buttons differ across sets —
 // shoulders, sticks, the D-pad and the menu pair read the same on every pad, so they
 // fall through to the stock label. The set lives at settings.controls.gamepad.glyphSet;
 // readers pass it through the { glyphSet } option on gamepadButtonLabels.
