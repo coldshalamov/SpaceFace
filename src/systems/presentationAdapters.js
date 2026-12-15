@@ -814,11 +814,8 @@ export const presentationAdapters = {
   },
 };
 
-/** The player's own part, named in a full sentence. */
-function playerSubsystemLine(cue, state) {
-  if (!cue || (cue.id !== 'subsystem.disabled' && cue.id !== 'subsystem.restored')) return null;
-  if (!state || cue.targetId == null || cue.targetId !== state.playerId) return null;
-  const id = String(cue.subsystemId || '').toLowerCase();
+function subsystemName(subsystemId) {
+  const id = String(subsystemId || '').toLowerCase();
   let part = null;
   if (id.includes('clamp')) part = 'Clamp';
   else if (id.includes('tether') || id.includes('spool')) part = 'Line spool';
@@ -828,7 +825,15 @@ function playerSubsystemLine(cue, state) {
   else if (id.includes('shield')) part = 'Shields';
   else if (id.includes('life') || id.includes('support')) part = 'Life support';
   else if (id.includes('power') || id.includes('reactor')) part = 'Reactor';
-  if (!part) return null;
+  return part;
+}
+
+/** The player's own part, named in a full sentence. */
+function playerSubsystemLine(cue, state) {
+  if (!cue || (cue.id !== 'subsystem.disabled' && cue.id !== 'subsystem.restored')) return null;
+  if (!state || cue.targetId == null || cue.targetId !== state.playerId) return null;
+  const part = subsystemName(cue.subsystemId);
+  if (!part) return cue.id === 'subsystem.restored' ? 'Your subsystem is back online' : 'Your subsystem is disabled';
   if (cue.id === 'subsystem.restored') return `${part} back online`;
   if (part === 'Drive') return 'Drive out — the ship is not pushing';
   if (part === 'Line spool') return 'Line spool out — the rope will not hold';
@@ -840,21 +845,13 @@ function playerSubsystemLine(cue, state) {
   return 'Reactor out — the ship is starving';
 }
 
-/** Another hull's broken part, named. The player's own lines stay the long sentences above. */
+/** A hit needn't be on the locked ship. In Adventure the other hull can even be neutral. */
 export function enemySubsystemLine(cue, state) {
   if (!cue || cue.id !== 'subsystem.disabled') return null;
   if (!state || cue.targetId == null || cue.targetId === state.playerId) return null;
-  const id = String(cue.subsystemId || '').toLowerCase();
-  let part = null;
-  if (id.includes('clamp')) part = 'CLAMP';
-  else if (id.includes('tether') || id.includes('spool')) part = 'SPOOL';
-  else if (id.includes('drive') || id.includes('engine') || id.includes('thrust')) part = 'DRIVE';
-  else if (id.includes('weapon') || id.includes('hardpoint') || id.includes('turret') || id.includes('gun')) part = 'GUNS';
-  else if (id.includes('sensor') || id.includes('comms') || id.includes('scanner')) part = 'SENSORS';
-  else if (id.includes('shield')) part = 'SHIELDS';
-  else if (id.includes('life') || id.includes('support')) part = 'LIFE SUPPORT';
-  else if (id.includes('power') || id.includes('reactor')) part = 'REACTOR';
-  return part ? `${part} DISABLED` : null;
+  const part = subsystemName(cue.subsystemId)?.toLowerCase() || 'subsystem';
+  if (isSurvivalRunLive(state.run)) return `Enemy ${part} disabled`;
+  return `You disabled their ${part}`;
 }
 
 function uiCue(key, sev, text, ttl, audioOwnedByPresentation = false) {

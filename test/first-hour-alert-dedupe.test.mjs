@@ -26,6 +26,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
+import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 import {
   createAlerts,
   isVoiceOwnedAlertToast,
@@ -326,17 +329,26 @@ check('runtime: cargo:full + parallel toast → one floor live region, zero toas
   assert.equal(alertLiveRegion(dom, 'assertive').textContent, '');
 });
 
-check('runtime: shield-down → one assertive floor, no toast card / toast-live', () => {
+check('runtime: only player recovery retires the active and queued shield warnings', () => {
   const dom = installDom();
   const bus = createBus();
-  const state = { simTime: 0 };
+  const state = createGameState(4242);
+  state.playerId = 7;
   const helpers = {};
-  createAlerts({ bus });
+  createAlerts({ bus, state });
   createToasts({ bus });
   voiceArbiter.init({ bus, state, helpers });
   voiceArbiter.newGame();
 
-  bus.emit('combat:damage', { isPlayer: true, brokeShield: true, amount: 12 });
+  presentationOrchestrator.init({ state, bus });
+  presentationAdapters.init({ state, bus });
+  try {
+    bus.emit('combat:damage', { targetId: state.playerId, isPlayer: true, brokeShield: true, amount: 12 });
+    bus.flush();
+  } finally {
+    presentationOrchestrator.dispose();
+    presentationAdapters.dispose();
+  }
   // Parallel short mirror (would double-speak if not owned).
   bus.emit('toast', { text: 'Shield down — protect the hull', kind: 'danger', ttl: 3 });
   voiceArbiter.update(0, state);
@@ -349,6 +361,15 @@ check('runtime: shield-down → one assertive floor, no toast card / toast-live'
   assert.equal(floors[0].getAttribute('aria-live'), 'off');
   assert.match(alertLiveRegion(dom, 'assertive').textContent, /Shield down — protect the hull/);
   assert.equal(alertLiveRegion(dom, 'polite').textContent, '');
+
+  bus.emit('shieldRestored', { combatantId: 4 });
+  assert.equal(floors[0].style.visibility, 'visible');
+  assert.ok(voiceArbiter.queue.pending.some(line => line.id === 'alert:presentation:shield:collapse'));
+  bus.emit('shieldRestored', { combatantId: state.playerId });
+  voiceArbiter.update(0, state);
+  assert.equal(floors[0].style.visibility, 'hidden');
+  assert.equal(alertLiveRegion(dom, 'assertive').textContent, '');
+  assert.equal(voiceArbiter.queue.size, 0);
 });
 
 check('runtime: identical floor re-surface does not rewrite spoken text (no second AT fire)', () => {

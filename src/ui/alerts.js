@@ -814,6 +814,15 @@ export function createAlerts(ctx) {
     if (!p || !p.isPlayer) return;
     if (p.brokeShield) announce({ key: 'shield-down', sev: 'danger', text: 'Shield down — protect the hull', ttl: 3 });
   }, { presentation: true });
+  bus.on('shieldRestored', (p) => {
+    if (p?.combatantId == null || p.combatantId !== ctx.state?.playerId) return;
+    // Both the damage warning and the presentation cue can still be queued when shields return.
+    // Retract the visible line now, even if the worker pauses before acknowledging the cancel.
+    for (const id of ['alert:shield-down', 'alert:presentation:shield:collapse']) {
+      if (floorId === id) clearFloor({ id });
+      bus.emit('voice:cancel', { id });
+    }
+  }, { presentation: true });
   // Missile lock is a condition-bound STATUS light (raised on lock, cleared on unlock) — it must
   // stay visible while the lock holds, so it stays a pill, not a one-shot voice. The emitter
   // fires only on lock CHANGE, so the pill carries ttl:Infinity; clear('lock') on unlock is

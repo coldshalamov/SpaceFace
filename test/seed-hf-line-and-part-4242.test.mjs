@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { applyPendingSubsystemTransitions, damageSubsystem } from '../src/combat/subsystems.js';
 import { getPresentationRecipe, validatePresentationRecipes } from '../src/presentation/cueRecipes.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { presentationAdapters } from '../src/systems/presentationAdapters.js';
@@ -74,6 +75,35 @@ test('seed 4242: a hostile latch warns LINE ON YOU; the player\'s own latch stay
   }
 });
 
+test('seed 4242: Swarm damage identifies the disabled ship in the banner and caption, even without a lock', () => {
+  for (const [id, part, warning] of [
+    ['subsystem_weapon', 'guns', 'Guns out — the battery is dark'],
+    ['subsystem_sensor', 'sensors', 'Sensors out — the board is blind'],
+  ]) {
+    const h = boot();
+    try {
+      h.state.run = { kind: 'survival', phase: 'combat' };
+      const catalog = { subsystems: new Map([[id, {}]]) };
+      for (const [attacker, victim, expected] of [
+        [PLAYER_ID, ENEMY_ID, `Enemy ${part} disabled`],
+        [ENEMY_ID, PLAYER_ID, warning],
+      ]) {
+        const ctx = { state: h.state, bus: h.bus, catalog, currentAttackerId: attacker };
+        const entity = h.state.entities.get(victim);
+        const runtime = { subsystems: { [id]: { health: 5 } } };
+        damageSubsystem(ctx, entity, runtime, id, 5, { kinetic: 1 });
+        h.state.tick++;
+        applyPendingSubsystemTransitions(ctx, entity, runtime);
+        h.bus.flush();
+        assert.equal(h.ui.at(-1)?.text, expected);
+        assert.equal(h.captions.at(-1)?.text, expected);
+      }
+    } finally {
+      h.teardown();
+    }
+  }
+});
+
 test('seed 4242: breaking an enemy drive names the part; the player\'s own drive keeps the long sentence', () => {
   const h = boot();
   try {
@@ -85,9 +115,9 @@ test('seed 4242: breaking an enemy drive names the part; the player\'s own drive
     h.bus.flush();
     const enemy = h.ui.find((row) => row.cueId === 'subsystem.disabled');
     assert.ok(enemy, 'a player-caused disable still reaches the banner');
-    assert.equal(enemy.text, 'DRIVE DISABLED');
+    assert.equal(enemy.text, 'You disabled their drive');
     const enemyCaption = h.captions.find((row) => row.id === 'subsystem.disabled');
-    assert.equal(enemyCaption.text, 'DRIVE DISABLED');
+    assert.equal(enemyCaption.text, 'You disabled their drive');
 
     h.bus.emit('combat:subsystemDisabled', {
       attackerId: ENEMY_ID,
@@ -98,7 +128,6 @@ test('seed 4242: breaking an enemy drive names the part; the player\'s own drive
     const own = h.ui.filter((row) => row.cueId === 'subsystem.disabled');
     assert.equal(own.length, 2);
     assert.equal(own[1].text, 'Drive out — the ship is not pushing');
-    assert.notEqual(own[1].text, 'DRIVE DISABLED');
 
     h.bus.emit('combat:subsystemDisabled', {
       attackerId: PLAYER_ID,
@@ -107,7 +136,7 @@ test('seed 4242: breaking an enemy drive names the part; the player\'s own drive
     });
     h.bus.flush();
     const generic = h.ui.filter((row) => row.cueId === 'subsystem.disabled').at(-1);
-    assert.equal(generic.text, 'SUBSYSTEM DISABLED');
+    assert.equal(generic.text, 'You disabled their subsystem');
   } finally {
     h.teardown();
   }

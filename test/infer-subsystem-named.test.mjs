@@ -1,4 +1,4 @@
-// Losing the player's own drive, guns, or sensors has to say which part. Another hull stays generic.
+// A subsystem notice must tell the pilot whose part went down.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -43,9 +43,10 @@ test('the player hull names the part that died and the part that comes back', ()
   assert.deepEqual(captions(events), ['Drive out — the ship is not pushing']);
 });
 
-test('another hull names its broken part, and an unnamed part keeps the generic line', () => {
+test('a hit on another hull names the affected side even when the part is unknown', () => {
   const { sys, events } = host();
   sys._applyUi({ id: 'subsystem.disabled', targetId: 3, subsystemId: 'subsystem_weapon' });
+  sys._applyUi({ id: 'subsystem.disabled', targetId: 3, subsystemId: 'subsystem_cargo' });
   sys._applyUi({ id: 'subsystem.disabled', targetId: 7, subsystemId: 'subsystem_cargo' });
   sys._applyAccessibility({
     id: 'subsystem.disabled',
@@ -53,6 +54,6 @@ test('another hull names its broken part, and an unnamed part keeps the generic 
     subsystemId: 'subsystem_drive',
     accessibilityText: 'Owner line',
   });
-  assert.deepEqual(alerts(events), ['GUNS DISABLED', 'SUBSYSTEM DISABLED']);
+  assert.deepEqual(alerts(events), ['You disabled their guns', 'You disabled their subsystem', 'Your subsystem is disabled']);
   assert.deepEqual(captions(events), ['Owner line']);
 });
