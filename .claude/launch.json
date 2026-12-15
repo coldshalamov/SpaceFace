@@ -6,10 +6,10 @@
       "runtimeExecutable": "node",
       "runtimeArgs": [
         "server.js",
-        "8123"
+        "8160"
       ],
-      "port": 8123,
-      "autoPort": false
+      "port": 8160,
+      "autoPort": true
     },
     {
       "name": "sf-verify",

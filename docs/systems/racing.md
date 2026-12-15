@@ -107,15 +107,22 @@ leave the origin's legacy records and import marker alone. A nonempty
 `SPACEFACE_PLAYER_STORE_DIR` always puts the files under that directory's `saves/`.
 Hosted web stores the same file and backup in one IndexedDB transaction.
 
-Each browser or desktop origin merges its old `spaceface.raceRecords.v2` and
-`spaceface.racingGhosts.v1` into the shared file once. The faster time and faster ghost win.
-`racingProfile.js` sets `spaceface.racingImported.v1` in that origin after the write succeeds,
-or immediately if there is nothing to import. This keeps a deleted ghost from returning.
+On each open, `racingProfile.js` compares the origin's `spaceface.raceRecords.v2` and
+`spaceface.racingGhosts.v1` with `spaceface.racingImported.v1`. The pinned Play build can
+still set a best after an earlier import. The marker holds the origin's records and ghost
+durations by key, without samples. The faster time and faster ghost win. Clearing a ghost
+in Play removes a matching copy from the file and leaves any faster copy alone. The marker
+keeps the time to beat even after a clear, so only a faster tape can bring a deleted ghost back.
+
+A successful commit advances the marker to the results read at open. Unchanged results
+write nothing. An empty first import needs only a marker. The old `1` flag has no times to
+compare, so that origin merges once from an empty baseline.
 
 The page stages the two racing fields at worker init, race arm and save/load. It commits
 the record and tape from one worker reply together. After a failed startup read, it must
 reopen the file and merge pending finishes before writing. The desktop quit flush retries
-unsaved results once and reports a persistent failure once per changed result.
+unsaved results once and reports a persistent failure once per changed result. With a live
+worker, a failed racing flush cancels the prepared save before achievements prepare for quit.
 
 Each handle is scoped to profile, Swarm or a single campaign. The SFS1 prefix frames a JSON
 card and gzip payload. SHA-256 covers prefix, header and payload. Listing verifies the files

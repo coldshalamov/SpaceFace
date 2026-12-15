@@ -202,5 +202,5 @@ test('browser launcher refuses a live server that cannot share desktop saves', a
 test('browser server binds loopback so the save store is not on the LAN', async () => {
   const source = await readFile(path.join(ROOT, 'server.js'), 'utf8');
   assert.match(source, /server\.listen\(PORT, '127\.0\.0\.1'/);
-  assert.match(source, /resolveMountedPlayerStoreDir/);
+  assert.match(source, /browserSaveRoots\(process\.env, args\)/);
 });

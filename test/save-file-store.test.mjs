@@ -6,12 +6,14 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { createGameServer } from '../scripts/lib/gameServer.cjs';
 import { createSaveFileHost, browserSaveRoots } from '../scripts/lib/saveFileHost.cjs';
 import { createSaveFileStore, SAVE_ROUTE } from '../src/save/store/saveFileStore.js';
 import { encodeSfs } from '../src/save/store/sfsCodec.js';
 import { openRacingProfile } from '../src/save/store/racingProfile.js';
 import { applyLaneSaveStorageOps } from '../src/core/simLaneMain.js';
+import { simLaneQuitShortcut } from '../src/core/simLaneLaunchWait.js';
 import { rememberRaceRecord, readRaceRecords, raceRecordKey } from '../src/systems/racingSteer.js';
 import { observeRacingGhost, listRacingGhosts, clearRacingGhostByKey } from '../src/systems/racingGhosts.js';
 
@@ -110,7 +112,7 @@ test('plain server.js mounts a disposable save route without touching player dat
 
 const imported = 'spaceface.racingImported.v1';
 
-test('each origin merges legacy bests and ghosts once into an existing racing file', async t => {
+test('each origin merges its bests without bringing back an unchanged deleted ghost', async t => {
   const root = await sandbox(t);
   const file = disk(root).profile();
   const desktop = legacyStore({ home: 41, away: 60 });
@@ -129,6 +131,122 @@ test('each origin merges legacy bests and ghosts once into an existing racing fi
   await reload.ready;
   assert.deepEqual(listRacingGhosts(reload), []);
   assert.equal((await file.read('racing')).header.generation, 3);
+});
+
+test('pinned Play improvements after import commit once and only a faster tape replaces a deleted ghost', async t => {
+  const root = await sandbox(t);
+  const { profile, calls } = flakyProfile(root, {});
+  const legacy = legacyStore({ home: 41 });
+  const key = finishRace(legacy);
+  const page = openRacingProfile(profile, 'test', legacy);
+  await page.ready;
+  assert.deepEqual(JSON.parse(legacy.getItem(imported)), {
+    records: { home: 41, [key]: 0.1 }, ghosts: { [key]: 0.1 },
+  });
+  assert.ok(clearRacingGhostByKey(page, key).ok);
+  rememberRaceRecord(page, 'home', 35);
+  await page.flush();
+
+  rememberRaceRecord(legacy, 'away', 22);
+  const changed = openRacingProfile(profile, 'test', legacy);
+  await changed.ready;
+  assert.deepEqual(listRacingGhosts(changed), [], 'a new record must not replay an old tape');
+  clearRacingGhostByKey(legacy, key);
+  finishRace(legacy, 0.12);
+  const slower = openRacingProfile(profile, 'test', legacy);
+  await slower.ready;
+  assert.deepEqual(listRacingGhosts(slower), [], 'a slower replacement must not undo the deletion');
+
+  rememberRaceRecord(legacy, 'home', 39);
+  finishRace(legacy, 0.08);
+  calls.length = 0;
+  const improved = openRacingProfile(profile, 'test', legacy);
+  await improved.ready;
+  assert.deepEqual(calls, ['read', 'write']);
+  assert.deepEqual(readRaceRecords(improved), { home: 35, away: 22, [key]: 0.08 });
+  assert.equal(listRacingGhosts(improved)[0].elapsedS, 0.08);
+  const marker = JSON.parse(legacy.getItem(imported));
+  assert.deepEqual(marker, { records: { home: 39, away: 22, [key]: 0.08 }, ghosts: { [key]: 0.08 } });
+
+  const writes = t.mock.method(legacy, 'setItem');
+  const reload = openRacingProfile(profile, 'test', legacy);
+  await reload.ready;
+  assert.deepEqual(calls, ['read', 'write', 'read']);
+  assert.equal(writes.mock.callCount(), 0);
+  assert.equal(readRaceRecords(reload)[key], 0.08);
+  assert.equal(listRacingGhosts(reload)[0].elapsedS, 0.08);
+});
+
+test('clearing a Play ghost removes its matching file copy but keeps the time to beat', async t => {
+  const root = await sandbox(t);
+  const file = disk(root).profile();
+  const legacy = legacyStore();
+  const key = finishRace(legacy);
+  await openRacingProfile(file, 'test', legacy).ready;
+  legacy.setItem('spaceface.racingGhosts.v1', '{"version":1,"tapes":[{}]}');
+  const damaged = openRacingProfile(file, 'test', legacy);
+  await damaged.ready;
+  assert.equal(listRacingGhosts(damaged)[0].key, key, 'a rejected collection is not a deletion');
+  assert.ok(clearRacingGhostByKey(legacy, key).ok);
+  const cleared = openRacingProfile(file, 'test', legacy);
+  await cleared.ready;
+  assert.deepEqual(listRacingGhosts(cleared), []);
+  assert.equal(readRaceRecords(cleared)[key], 0.1);
+  finishRace(legacy, 0.12);
+  const slower = openRacingProfile(file, 'test', legacy);
+  await slower.ready;
+  assert.deepEqual(listRacingGhosts(slower), []);
+  finishRace(legacy, 0.09);
+  const faster = openRacingProfile(file, 'test', legacy);
+  await faster.ready;
+  assert.equal(listRacingGhosts(faster)[0].elapsedS, 0.09);
+});
+
+test('the old flag gets one merge and the marker advances only for committed Play results', async t => {
+  const root = await sandbox(t);
+  const failures = {};
+  const { profile, calls } = flakyProfile(root, failures);
+  const legacy = legacyStore({ home: 45 });
+  await openRacingProfile(profile, 'test', legacy).ready;
+  legacy.setItem(imported, '1');
+  const key = finishRace(legacy);
+  failures.write = 1;
+  const page = openRacingProfile(profile, 'test', legacy);
+  await page.ready;
+  assert.equal(legacy.getItem(imported), '1');
+  finishRace(legacy, 0.09);
+  assert.deepEqual(await page.flush(), { ok: true });
+  assert.equal(JSON.parse(legacy.getItem(imported)).ghosts[key], 0.1);
+  const reload = openRacingProfile(profile, 'test', legacy);
+  await reload.ready;
+  assert.equal(listRacingGhosts(reload)[0].elapsedS, 0.09);
+  assert.deepEqual(calls, ['read', 'write', 'read', 'write', 'write', 'read', 'write']);
+});
+
+test('a racing flush failure cancels the save owner before achievements prepare for quit', async t => {
+  const root = await sandbox(t);
+  const failures = { write: Infinity };
+  const { profile } = flakyProfile(root, failures);
+  const racingProfile = openRacingProfile(profile, 'test', legacyStore({ home: 41 }));
+  await racingProfile.ready;
+  const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const registration = source.match(/window\.spacefaceShell\?\.onPrepareQuit\?\.\(async[\s\S]*?\n    \}\);/);
+  assert.ok(registration);
+  const owner = { prepareForQuit: () => ({ ok: true }), cancelPreparedQuit: t.mock.fn() };
+  const achievements = { prepareForQuit: t.mock.fn(() => ({ ok: true })) };
+  let quit;
+  runInNewContext(registration[0], {
+    window: { spacefaceShell: { onPrepareQuit: fn => { quit = fn; } } },
+    simLaneQuitShortcut, simLaneRuntime: { runner: { isClosed: () => false } }, simLaneReadyOk: true,
+    ctx: { registry: new Map([['save', owner]]), achievements }, racingProfile,
+  });
+  assert.deepEqual(await quit(), { ok: false, reason: 'Save I/O failed' });
+  assert.equal(owner.cancelPreparedQuit.mock.callCount(), 1);
+  assert.equal(achievements.prepareForQuit.mock.callCount(), 0);
+  failures.write = 0;
+  assert.deepEqual(await quit(), { ok: true });
+  assert.equal(owner.cancelPreparedQuit.mock.callCount(), 1);
+  assert.equal(achievements.prepareForQuit.mock.callCount(), 1);
 });
 
 test('a failed startup read blocks race writes until a successful reopen merges the finish', async t => {

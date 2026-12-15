@@ -503,8 +503,11 @@ async function bootBody(handoff = null) {
       const achievements = ctx.achievements;
       let achievementResult;
       try {
+        if (racingProfile) {
+          const racingResult = await racingProfile.flush();
+          if (racingResult?.ok !== true) return racingResult;
+        }
         achievementResult = achievements?.prepareForQuit ? await achievements.prepareForQuit() : { ok: true };
-        if (achievementResult?.ok && racingProfile) achievementResult = await racingProfile.flush();
         return achievementResult;
       } finally {
         if (achievementResult?.ok !== true) await owner.cancelPreparedQuit?.();

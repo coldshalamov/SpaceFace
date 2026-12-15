@@ -14,22 +14,41 @@ function unpack(entry) {
   return racingSnapshot(view(JSON.parse(new TextDecoder().decode(entry.payload))));
 }
 
-// Another shell committed first. Replay only local changes through the same
-// best-time and tape limits used at the finish line. Unchanged old tapes must
-// never resurrect a deletion or replace a faster time from the other shell.
-function mergeChanges(base, rows, latest) {
+function results(rows) {
+  const source = view(rows);
+  return { records: readRaceRecords(source), tapes: readRacingGhostTapes(source) };
+}
+
+// A replay baseline needs the times, never a second copy of the samples.
+function summary({ records, tapes }) {
+  return { records, ghosts: Object.fromEntries(tapes.map(t => [t.meta.key, t.duration])) };
+}
+
+function readMarker(raw) {
+  // The original '1' flag cannot tell us which results Play has beaten since.
+  try {
+    const marker = JSON.parse(raw);
+    if (marker?.records && marker?.ghosts) return marker;
+  } catch { /* unreadable marker: merge once using the finish-line rules */ }
+  return { records: {}, ghosts: {} };
+}
+
+// Replay only changed results, whether from another shell or the pinned Play
+// build. Never replay an unchanged tape over a deletion in the shared file.
+function mergeChanges(before, current, latest, { legacy = false } = {}) {
   const target = view(latest);
-  const previous = readRaceRecords(view(base));
-  for (const [key, elapsed] of Object.entries(readRaceRecords(view(rows)))) {
-    if (previous[key] !== elapsed) rememberRaceRecord(target, key, elapsed);
+  for (const [key, elapsed] of Object.entries(current.records)) {
+    if (before.records[key] !== elapsed) rememberRaceRecord(target, key, elapsed);
   }
-  const tapes = source => new Map(readRacingGhostTapes(view(source)).map(t => [t.meta.key, t]));
-  const before = tapes(base), after = tapes(rows), remote = tapes(latest);
-  for (const [key, tape] of before) {
-    if (!after.has(key) && remote.get(key)?.duration === tape.duration) clearRacingGhostByKey(target, key);
+  const after = new Map(current.tapes.map(t => [t.meta.key, t]));
+  for (const { meta: { key }, duration } of readRacingGhostTapes(target)) {
+    if (before.ghosts[key] === duration && !after.has(key)) {
+      clearRacingGhostByKey(target, key);
+    }
   }
   for (const [key, tape] of after) {
-    if (before.get(key)?.duration !== tape.duration) rememberRacingGhost(target, tape);
+    if (legacy && tape.duration >= (before.cleared?.[key] ?? before.ghosts[key] ?? Infinity)) continue;
+    if (before.ghosts[key] !== tape.duration) rememberRacingGhost(target, tape);
   }
   return latest;
 }
@@ -38,34 +57,47 @@ function mergeChanges(base, rows, latest) {
 // see their latest finish immediately while its immutable snapshot is encoded.
 export function openRacingProfile(profile, gameVersion, legacy) {
   let rows = {}, base = {}, generation = null, pending, failure;
-  let opened = false, importing = false, dirty = false, reported = false;
+  let opened = false, pendingMarker, dirty = false, reported = false;
 
   function markImported() {
-    try { legacy.setItem(IMPORTED, '1'); } catch { /* localStorage may be read-only */ }
-    importing = false;
+    try { legacy.setItem(IMPORTED, pendingMarker); } catch { /* localStorage may be read-only */ }
+    pendingMarker = null;
   }
 
-  function importLegacy(target) {
+  function importLegacy(merged) {
     // A test server on the player's usual port must not consume that origin's import.
     if (!legacy || profile.temporary) return;
     // A storage access error must not retire a collection we couldn't read.
-    let source;
+    let raw, current;
     try {
-      if (legacy.getItem(IMPORTED) != null) return;
-      source = view({
+      raw = legacy.getItem(IMPORTED);
+      const ghosts = legacy.getItem(RACING_GHOST_STORAGE_KEY);
+      current = results({
         [RACING_RECORD_STORAGE_KEY]: legacy.getItem(RACING_RECORD_STORAGE_KEY),
-        [RACING_GHOST_STORAGE_KEY]: legacy.getItem(RACING_GHOST_STORAGE_KEY),
+        [RACING_GHOST_STORAGE_KEY]: ghosts,
       });
+      // The tape reader also returns [] for invalid data. Only an actual
+      // empty collection can represent a clear of every imported tape.
+      if (ghosts != null && !current.tapes.length) {
+        const empty = JSON.parse(ghosts);
+        if (empty?.version !== 1 || !Array.isArray(empty.tapes) || empty.tapes.length) return;
+      }
     } catch { return; }
-    const records = Object.entries(readRaceRecords(source));
-    const tapes = readRacingGhostTapes(source);
-    if (!records.length && !tapes.length) {
+    const before = readMarker(raw);
+    const next = summary(current);
+    // A cleared tape must disappear from the active set for mergeChanges to
+    // delete the matching file copy. Keep its time to reject slower returns.
+    for (const [key, duration] of Object.entries({ ...before.ghosts, ...before.cleared })) {
+      if (duration < (next.ghosts[key] ?? Infinity)) (next.cleared ??= {})[key] = duration;
+    }
+    const marker = JSON.stringify(next);
+    if (marker === raw) return;
+    pendingMarker = marker;
+    if (!Object.keys(next.records).length && !Object.keys(next.ghosts).length && !next.cleared) {
       markImported();
       return;
     }
-    for (const [key, elapsed] of records) rememberRaceRecord(target, key, elapsed);
-    for (const tape of tapes) rememberRacingGhost(target, tape);
-    importing = true;
+    mergeChanges(before, current, merged, { legacy: true });
     dirty = true;
     reported = false;
   }
@@ -75,9 +107,9 @@ export function openRacingProfile(profile, gameVersion, legacy) {
     const saved = entry ? unpack(entry) : {};
     const hasLocalChanges = dirty;
     const merged = { ...saved };
-    importLegacy(view(merged));
+    importLegacy(merged);
     // A finish may already be in memory if the startup read failed.
-    rows = hasLocalChanges ? mergeChanges(base, rows, merged) : merged;
+    rows = hasLocalChanges ? mergeChanges(summary(results(base)), results(rows), merged) : merged;
     base = saved;
     generation = entry?.header.generation ?? null;
     opened = true;
@@ -96,7 +128,7 @@ export function openRacingProfile(profile, gameVersion, legacy) {
         }, new TextEncoder().encode(JSON.stringify(snapshot)), generation);
         generation = next;
         base = snapshot;
-        if (importing) markImported();
+        if (pendingMarker) markImported();
         if (rows === snapshot) dirty = false;
         failure = null;
         retried = false;
@@ -106,7 +138,7 @@ export function openRacingProfile(profile, gameVersion, legacy) {
         const latest = await profile.read('racing');
         if (!latest) throw error;
         const saved = unpack(latest);
-        rows = mergeChanges(base, rows, { ...saved });
+        rows = mergeChanges(summary(results(base)), results(rows), { ...saved });
         base = saved;
         generation = latest.header.generation;
         retried = true;
