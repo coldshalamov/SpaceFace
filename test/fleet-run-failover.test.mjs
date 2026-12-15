@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { receiptBlocksFailover, receiptCommitHash, writeFallbackReceipt } from '../scripts/fleet/fallback-receipt.mjs';
@@ -47,7 +47,7 @@ test('PARTIAL receipt with a landed commit ends the job: no failover, no resume,
   });
   assert.equal(fb.written, false);
   assert.equal(fb.result, 'PARTIAL');
-  assert.equal(readFileSync(receiptPath, 'utf8'), partialWithHash);
+  assert.equal(fb.why, 'receipt-present');
 });
 
 test('PARTIAL with Commit: none or no protocol Result does not block failover', () => {
