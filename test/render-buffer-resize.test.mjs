@@ -4,10 +4,11 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   createPackageDetachManifest, dropPackageDetachManifest, isPackageGeometryDetached,
-  rehydrateDetachedGeometries,
+  presentedDetachRehydrateInFlight, rehydrateDetachedGeometries,
 } from '../src/render/packageCpuDetach.js';
 import { prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
-import { createInstanceLayer } from '../src/render/instanceLayer/instanceLayer.js';
+import { createCrowdRange } from '../src/render/instanceLayer/instanceLayer.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 
 // Run the game's upload, version and disposal paths. Only the GL driver is fake.
 const vendor = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -16,22 +17,44 @@ function webgl(name) {
   return new Function(`return ${vendor.slice(start, vendor.indexOf('\n}\n', start) + 2)}`)();
 }
 
-function fixture(t) {
+function context() {
   const gl = {
     ARRAY_BUFFER: 0x8892, FLOAT: 0x1406, STATIC_DRAW: THREE.StaticDrawUsage,
     createBuffer: () => ({}), deleteBuffer(buffer) { buffer.deleted = true; },
     bindBuffer() {}, bufferData() {}, bufferSubData() {},
   };
-  const info = { render: { frame: 0 }, memory: { geometries: 0 }, spacefaceSubmission() {} };
+  const info = { programs: [], render: { frame: 0 }, memory: { geometries: 0 }, spacefaceSubmission() {} };
   const listeners = { geometries: new Set(), instancedMeshes: new Set() };
-  const bindings = { reset() {}, releaseStatesOfGeometry() {}, releaseStatesOfObject() {} };
-  const attributes = webgl('WebGLAttributes')(gl, info);
+  const released = new Set();
+  const bindings = {
+    reset() {}, releaseStatesOfGeometry(g) { released.add(g); }, releaseStatesOfObject() {},
+  };
+  const renderer = {
+    info, __sfPresentedPass: true,
+    getRenderTarget() {}, setRenderTarget() {}, render() { assert.fail('expected direct upload'); },
+    renderBufferDirect() { return 'drawn'; },
+  };
+  const attributes = webgl('WebGLAttributes')(gl, info, renderer);
   const geometries = webgl('WebGLGeometries')(gl, attributes, info, bindings, listeners);
   const objects = webgl('WebGLObjects')(gl, geometries, attributes, bindings, info, listeners);
-  const renderer = {
-    initGeometryBuffers: objects.initBuffers,
-    getRenderTarget() {}, setRenderTarget() {}, render() { assert.fail('expected direct upload'); },
+  renderer.initGeometryBuffers = objects.initBuffers;
+  renderer.invalidateGeometryUpload = objects.invalidateGeometry;
+  createUnreadyDrawableGuard(renderer);
+  return {
+    renderer, released,
+    project(object) {
+      info.render.frame++;
+      objects.update(object);
+      return attributes.get(object.geometry.getAttribute('uv'));
+    },
+    present(object) {
+      return renderer.renderBufferDirect(null, object.parent, object.geometry, object.material, object, null);
+    },
   };
+}
+
+function fixture(t) {
+  const main = context();
   function decode() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0], 3));
@@ -45,17 +68,19 @@ function fixture(t) {
   const manifest = createPackageDetachManifest({ contentHash, resources: [geometry] },
     { redecode: decode, collectResources: donor => [donor] });
   t.after(() => dropPackageDetachManifest(contentHash, manifest));
-  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), 2);
+  const scene = new THREE.Scene();
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial(), 2);
+  scene.add(mesh);
+  const range = createCrowdRange(scene, geometry, mesh.material, 'hull', { surfaces: [geometry] });
+  range.reserve(1);
+  range.publish(1);
+  t.after(() => range.dispose());
   return {
-    mesh, geometry,
-    upload: (paceQueue = async () => {}) => prepareStartupGeometryResidency(renderer, mesh,
+    mesh, geometry, main, view: range.mesh,
+    upload: (paceQueue = async () => {}) => prepareStartupGeometryResidency(main.renderer, mesh,
       { yieldToMain: async () => {}, paceQueue }),
     refill: async () => assert.equal((await rehydrateDetachedGeometries([geometry])).geometries, 1),
-    draw(object = mesh) {
-      info.render.frame++;
-      objects.update(object);
-      return attributes.get(object.geometry.getAttribute('uv'));
-    },
+    draw: () => main.project(mesh),
   };
 }
 
@@ -77,21 +102,50 @@ test('a package refilled after an empty upload rebuilds the GPU buffer before fl
   assert.equal(geometry.attributes.uv.getY(2), 1);
 });
 
-test('a borrowed instance view releases an empty allocation even if the source never drew it', async t => {
-  const { geometry, upload, refill, draw } = fixture(t);
-  const layer = createInstanceLayer();
-  layer.registerArchetype('hull', [{ geometry, material: new THREE.MeshStandardMaterial() }]);
-  layer.freeze();
-  t.after(() => layer.dispose());
-  const view = layer.root.children[0];
+test('a cold preview upload cannot block flight on the same package', async t => {
+  const { main, mesh, view, upload } = fixture(t);
+  const preview = context();
   await upload();
-  geometry.dispose();
-  const empty = draw(view);
+  const initial = main.project(mesh);
+  assert.equal(initial.size, 60);
+  assert.equal(preview.project(view).size, 0);
+  assert.equal(main.present(mesh), 'drawn');
+  assert.equal(main.present(view), 'drawn');
+  assert.equal(presentedDetachRehydrateInFlight(), null);
+});
+
+test('recovery removes only the cold renderer allocation and bindings without disposing live geometry', async t => {
+  const { main, geometry, mesh, view, upload, refill } = fixture(t);
+  const preview = context();
+  await upload();
+  const initial = main.project(view);
+  const empty = preview.project(view);
   assert.equal(empty.size, 0);
+  const disposals = [];
+  for (const g of [geometry, view.geometry]) g.addEventListener('dispose', () => disposals.push(g.name));
   await refill();
-  assert.equal(draw(view).size, 60);
+  assert.deepEqual(disposals, []);
+  assert.equal(main.released.size, 0);
+  assert.equal(main.project(mesh).buffer, initial.buffer);
+  assert.deepEqual(preview.released, new Set([geometry, view.geometry]));
   assert.equal(empty.buffer.deleted, true);
-  assert.equal(draw(view).buffer, draw().buffer);
+  assert.equal(preview.project(view).size, 60);
+  assert.equal(preview.project(view).buffer, preview.project(mesh).buffer);
+});
+
+test('a surface carrier presented alone queues its own refill and draws with restored bytes', async t => {
+  const { view, upload } = fixture(t);
+  const preview = context();
+  await upload();
+  const empty = preview.project(view);
+  assert.equal(empty.size, 0);
+  assert.equal(preview.present(view), undefined);
+  const refill = presentedDetachRehydrateInFlight();
+  assert.ok(refill);
+  assert.equal((await refill).geometries, 1);
+  assert.equal(empty.buffer.deleted, true);
+  assert.equal(preview.project(view).size, 60);
+  assert.equal(preview.present(view), 'drawn');
 });
 
 test('an instance-only upload cannot retire a pending geometry refill', async t => {

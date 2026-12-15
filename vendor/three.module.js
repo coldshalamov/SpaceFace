@@ -68,7 +68,8 @@
  *  - WebGLAttributes resize failures carry __sfBufferResizeDiagnostic:
  *    src/render/bufferResizeDiagnostic.js. WebGLBindingStates walks the linked attribute order.
  *  - renderer.initGeometryBuffers uploads a captured batch without a dummy render.
- *    src/render/residencyManager.js also supports legacy invalidateGeometryUpload.
+ *    Zero-byte allocations report their renderer to src/render/packageCpuDetach.js.
+ *    invalidateGeometryUpload also drops an empty buffer and its geometry's VAOs on refill.
  *  - getEmptyShadowTexture: a shadow sampler with no map yet binds a comparison depth texture.
  *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
  *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
@@ -445,7 +446,7 @@ function WebGLAnimation() {
 
 }
 
-function WebGLAttributes( gl, info ) {
+function WebGLAttributes( gl, info, renderer ) {
 
 	const buffers = new WeakMap();
 
@@ -537,7 +538,9 @@ function WebGLAttributes( gl, info ) {
 
 		}
 
-		attribute.onUploadCallback();
+		// Only the allocating context can retire a detached package's empty buffer.
+		if ( size === 0 ) attribute.onUploadCallback( renderer );
+		else attribute.onUploadCallback();
 
 		let type;
 
@@ -5287,7 +5290,17 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		update: update,
 		initBuffers: initBuffers,
-		invalidateGeometry: geometry => updateMap.delete( geometry ),
+		invalidateGeometry( geometry, emptyRecord ) {
+
+			updateMap.delete( geometry );
+			if ( emptyRecord ) {
+
+				if ( attributes.get( emptyRecord )?.size === 0 ) attributes.remove( emptyRecord );
+				bindingStates.releaseStatesOfGeometry( geometry );
+
+			}
+
+		},
 		dispose: dispose
 
 	};
@@ -17561,7 +17574,7 @@ class WebGLRenderer {
 			};
 			const textures = new WebGLTextures( gl, extensions, state, properties, capabilities, utils, info, disposeListeners );
 			const environments = new WebGLEnvironments( _this );
-			const attributes = new WebGLAttributes( gl, info );
+			const attributes = new WebGLAttributes( gl, info, _this );
 			const bindingStates = new WebGLBindingStates( gl, attributes );
 			const geometries = new WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners );
 			const objects = new WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeListeners );
@@ -18959,11 +18972,11 @@ class WebGLRenderer {
 
 		};
 
-		this.invalidateGeometryUpload = function ( geometry ) {
+		this.invalidateGeometryUpload = function ( geometry, emptyRecord ) {
 
 			// A preceding shadow pass can already own the next projection's frame number.
 			// A residency draw after CPU rehydration must inspect the new attribute versions.
-			objects.invalidateGeometry( geometry );
+			objects.invalidateGeometry( geometry, emptyRecord );
 
 		};
 
