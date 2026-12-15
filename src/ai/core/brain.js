@@ -454,6 +454,7 @@ function takeHelm(row, tick, seed) {
     lastThinkTick: -1,
     req: null,
     reqKind: ManeuverKind.INTERCEPT,
+    neighborVersion: -1,
     // hazard cache: x, z, r per slot
     hz: row.hz ?? new Float32Array(HAZARD_SLOTS * 3), hzCount: 0, hzTick: -1000,
     hzBodies: row.hzBodies ?? new Array(HAZARD_SLOTS),
@@ -490,6 +491,7 @@ export class AICoreBrain {
     this.cap = 0;
     this._grow(64);
     this.shipGrid = createCsrGrid({ cellSize: GRID_CELL, capacity: 64 });
+    this.shipGridVersion = 0;
     this.flightKeys = new Map();
     this.flightCount = 0;
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
@@ -1023,6 +1025,8 @@ export class AICoreBrain {
     this.brokenScreens = new WeakMap();
     this.units.length = this.dodgers.length = 0;
     this.cast.reset();
+    this.shipGrid.build(this.px, this.pz, 0);
+    this.shipGridVersion++;
     this.doctrineRows.length = this.sensorIds.length = this.thinkSlot = 0;
     this.flightHeads.length = this.pilotSlot = 0;
     this.hazardSlot = 0;
@@ -1227,6 +1231,7 @@ export class AICoreBrain {
   _snapshot(ships, units, player) {
     const n = ships.length;
     if (n > this.cap) this._grow(n);
+    let rebuild = this.shipGrid.count !== n;
     const keys = this.flightKeys;
     keys.clear();
     let count = 0, row = 0;
@@ -1238,6 +1243,9 @@ export class AICoreBrain {
       const e = ships[i];
       const ok = e && e.alive !== false && e.pos;
       this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
+      // CSR orders numeric rows, not identities. A same-cell swap or a new
+      // occupant keeps that exact order. Test the rounded columns it sorts.
+      if (!rebuild && !this.shipGrid.containsRow(i, this.px[i], this.pz[i])) rebuild = true;
       this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
       this.rad[i] = ok ? finite(e.radius, 12) : 0;
       this.mate[i] = e?.data?.ai?.coreOwned === true ? 1 : 0;
@@ -1300,7 +1308,10 @@ export class AICoreBrain {
       s[f * 5] += this.px[i]; s[f * 5 + 1] += this.pz[i];
       s[f * 5 + 2] += this.vx[i]; s[f * 5 + 3] += this.vz[i]; s[f * 5 + 4] += 1;
     }
-    this.shipGrid.build(this.px, this.pz, n);
+    if (rebuild) {
+      this.shipGrid.build(this.px, this.pz, n);
+      this.shipGridVersion++;
+    }
     this.flightCount = count;
     const s = this.flightSum;
     for (let f = 0; f < count; f++) {
@@ -2184,9 +2195,20 @@ export class AICoreBrain {
   // One narrow phase over the packed pose columns. The old radius query
   // computed each distance twice and fetched live entities for every pair.
   _avoidShips(rec, ex, ez, evx, evz, radius, danger) {
-    const scratch = this.neighborScratch;
-    const n = this.shipGrid.queryBounds(ex - NEIGHBOR_WU, ez - NEIGHBOR_WU,
-      ex + NEIGHBOR_WU, ez + NEIGHBOR_WU, scratch);
+    // Reuse only the ordered row numbers. The observer's unrounded bounds can
+    // cross a cell edge while its centre stays put. All motion stays live below.
+    const x0 = ex - NEIGHBOR_WU, x1 = ex + NEIGHBOR_WU;
+    const z0 = ez - NEIGHBOR_WU, z1 = ez + NEIGHBOR_WU;
+    const left = Math.floor(x0 / GRID_CELL), right = Math.floor(x1 / GRID_CELL);
+    const top = Math.floor(z0 / GRID_CELL), bottom = Math.floor(z1 / GRID_CELL);
+    if (rec.neighborVersion !== this.shipGridVersion || rec.left !== left || rec.right !== right
+        || rec.top !== top || rec.bottom !== bottom) {
+      if (!rec.neighbors || rec.neighbors.length < this.shipGrid.count) rec.neighbors = new Int32Array(this.cap);
+      rec.neighborCount = this.shipGrid.queryBounds(x0, z0, x1, z1, rec.neighbors);
+      rec.neighborVersion = this.shipGridVersion;
+      rec.left = left; rec.right = right; rec.top = top; rec.bottom = bottom;
+    }
+    const scratch = rec.neighbors, n = rec.neighborCount;
     for (let i = 0; i < n; i++) {
       const j = scratch[i];
       if (j === rec.slotIndex) continue;
