@@ -23,7 +23,7 @@ function captureSaveErrors() {
   return { errors, restore() { save.bus = originalBus; } };
 }
 
-test('raw SaveSystem imports reject oversized text before JSON.parse', () => {
+test('raw SaveSystem imports reject oversized text before JSON.parse', async () => {
   const h = captureSaveErrors();
   const originalParse = JSON.parse;
   let parsed = false;
@@ -32,7 +32,7 @@ test('raw SaveSystem imports reject oversized text before JSON.parse', () => {
     return originalParse(...args);
   };
   try {
-    const ok = save.importString('x'.repeat(SAVE_IMPORT_MAX_BYTES + 1), 'import');
+    const ok = await save.importString('x'.repeat(SAVE_IMPORT_MAX_BYTES + 1), 'import');
     assert.equal(ok, false);
     assert.equal(parsed, false, 'oversized input must be rejected before raw parsing');
     assert.deepEqual(h.errors[0], {
@@ -68,7 +68,7 @@ test('File import rejects a known oversized file before constructing FileReader'
   }
 });
 
-test('File import checks reader text before JSON.parse when File.size is unavailable', () => {
+test('File import checks reader text before JSON.parse when File.size is unavailable', async () => {
   const h = captureSaveErrors();
   const originalReader = globalThis.FileReader;
   const originalParse = JSON.parse;
@@ -88,7 +88,7 @@ test('File import checks reader text before JSON.parse when File.size is unavail
     return originalParse(...args);
   };
   try {
-    save.importFile({}, (ok) => { callbackValue = ok; });
+    callbackValue = await new Promise(resolve => save.importFile({}, resolve));
     assert.equal(read, true);
     assert.equal(parsed, false, 'reader text must be bounded before import parsing');
     assert.equal(callbackValue, false);
