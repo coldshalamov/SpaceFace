@@ -33138,8 +33138,8 @@
   "phase": "session",
   "design": "Add an unsubscribeable event bus observer carrying source, sequence, tick and incarnation. Install it on the persistent page and each worker at the existing forwarding boundaries. Keep the event allow list, echo suppression, queued versus dispatched distinction and ordering. Cancel outstanding sliced callbacks and unsubscribe before releasing a channel.\n\nRemoval details\n- src/runtime/laneSimulationService.js:bus.emit =\n- src/runtime/laneSimulationService.js:bus.queue =\n- src/core/simLaneMain.js:b.emit =\n- src/core/simLaneMain.js:b.queue =",
   "deletes": [
-    "src/runtime/laneSimulationService.js:bus.emit",
-    "src/runtime/laneSimulationService.js:bus.queue"
+    "src/runtime/laneSimulationService.js:origEmit",
+    "src/runtime/laneSimulationService.js:origQueue"
   ],
   "check": "node --test --test-concurrency=1 test/event-bus-contract.test.mjs test/event-bus-cancel-slices.test.mjs test/main-to-sim-forward-covers-subscribers.test.mjs\nExercise nested and queued emits, replay, observer removal during dispatch and a late old subscriber. Count one delivery per directed event. Recompute the forward set if it changes.",
   "dependsOn": [
