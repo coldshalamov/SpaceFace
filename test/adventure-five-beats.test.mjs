@@ -158,6 +158,21 @@ test('a ticket taken on an early Helios visit takes over once the raider lesson 
   assert.equal(h.finished.length, 0);
   assert.equal(h.starterOffer(), undefined, 'refresh does not repost the active starter ticket');
   h.undock();
+  assert.equal(h.state.ui.trackedMissionId, job.id, 'the accepted job is tracked before the lesson');
+  assert.equal(h.state.nav.waypoint?.kind, 'mission');
+  assert.equal(h.state.nav.waypoint?.missionId, job.id, 'the mission guides on undock before the optional rock lesson');
+  assert.equal(h.beat(), 'rope');
+  assert.equal(h.ob.finished, false);
+  assert.equal(h.ob.deferredMissionId, job.id);
+
+  h.tick();
+  assert.equal(h.state.ui.trackedMissionId, job.id);
+  assert.equal(h.state.nav.waypoint?.kind, 'mission');
+  assert.equal(h.state.nav.waypoint?.missionId, job.id, 'ordinary update keeps the mission waypoint while tutorial active');
+  assert.equal(h.beat(), 'rope');
+  assert.equal(h.ob.active, true);
+  assert.equal(h.ob.finished, false);
+  assert.equal(h.ob.deferredMissionId, job.id);
 
   h.latch(h.reachRaider());
   h.tick();
@@ -165,6 +180,7 @@ test('a ticket taken on an early Helios visit takes over once the raider lesson 
   assert.equal(h.ob.finished, true);
   assert.equal(h.state.ui.trackedMissionId, job.id);
   assert.equal(h.state.nav.waypoint?.missionId, job.id);
+  assert.equal(job.status, 'active', 'the optional lesson does not finish the accepted job');
   assert.equal(h.finished.length, 1);
   assert.ok(!h.lines.includes('Take your ticket.'));
 });

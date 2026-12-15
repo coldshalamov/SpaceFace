@@ -23,6 +23,15 @@ export const RESCUE_SEED_SALT = 'rescue-opening';
 // radius is for a lesson already in motion, after a successful latch.
 export const PRACTICE_LINE_REACH = ATTACHMENT_DEFS.find(d => d.id === 'tether_standard').maxLength;
 
+// The Helios starter ticket can be taken before the optional rope lesson.
+// Both navigation writers must agree when the pilot is already flying that job.
+export function trackedOpeningTicket(state) {
+  const id = state?.ui?.trackedMissionId;
+  if (id == null || id !== state.onboarding?.deferredMissionId) return null;
+  return state.missions?.active?.find(job => job?.id === id && job.status === 'active'
+    && job.source === 'starterJob') || null;
+}
+
 /** Borrow ordinary loose masses only. Mission, claim and cargo owners keep their own bodies. */
 export function loosePracticeMass(e) {
   const d = e?.data;
@@ -357,7 +366,9 @@ export function rescueSlotRespawnTransform(slot, playerPos, standing, rng) {
       const dx = px - derelict.pos.x;
       const dz = pz - derelict.pos.z;
       const d = Math.hypot(dx, dz) || 1;
-      const range = Math.min(140, Math.max(90, d * 0.5));
+      // A pilot who has flown beyond the lesson still needs a reachable
+      // retry. Keep the bearing to the wreck, but start near the pilot.
+      const range = d > PRACTICE_LINE_REACH ? d - 90 : Math.min(140, Math.max(90, d * 0.5));
       return {
         pos: { x: derelict.pos.x + (dx / d) * range, z: derelict.pos.z + (dz / d) * range },
         vel: { x: 0, z: 0 },

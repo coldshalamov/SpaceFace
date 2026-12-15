@@ -15,6 +15,7 @@ import { ALLOY_SEAL } from '../story/campaign47a/embodiedMissions.js';
 // Row 413 extraction — methods moved verbatim out of missions.js;
 // spread back onto the missions object, so `this` still binds to the system at call time.
 import { CIVILIAN_MANIFEST_PAYLOAD_TYPE } from './lootShards.js';
+import { trackedOpeningTicket } from '../onboarding/rescueOpening.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { proxyOuterRadiusWu, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { makeEnemySpawnSpec } from './combat.js';
@@ -3319,9 +3320,10 @@ export const missionStoryOps = {
     // Once B4's authored delivery is accepted, that physical mission must own its route. The
     // tutorial remains active only to await completion and present B5; keeping the Helios marker
     // here would strand the player at the origin with a tracked job pointing nowhere.
-    // A job accepted at the first dock queues in deferredMissionId while the staged tableau runs.
+    // A starter ticket taken at an early berth guides immediately, even while
+    // the rope and raider lessons are still available.
     const legacyB4Delivery = !!(ob && ob.recommendedMissionId && ob.deferredMissionId == null);
-    return !!(ob && ob.active && !ob.finished && !legacyB4Delivery);
+    return !!(ob && ob.active && !ob.finished && !legacyB4Delivery && !trackedOpeningTicket(this.state));
   },
 
   serialize() {

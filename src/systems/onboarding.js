@@ -172,7 +172,7 @@ import {
   RESCUE_ESCAPE_WU,
   buildRescueFunnelEvent,
   buildRescueStartedEvent,
-  freshRescueState, PRACTICE_LINE_REACH, loosePracticeMass,
+  freshRescueState, PRACTICE_LINE_REACH, loosePracticeMass, trackedOpeningTicket,
   makeRescueCastSpecs,
   rescueBeatLine,
   rescuePlayerLatchedTo,
@@ -523,6 +523,12 @@ function practiceRock(owner, body) {
   return !!body && owner.state?.onboarding?.rescue?.ids?.rock === body.id;
 }
 
+function practiceRockOutOfReach(state, rock) {
+  const pilot = state.entities.get(state.playerId);
+  return !!(rock?.pos && pilot?.pos)
+    && Math.hypot(rock.pos.x - pilot.pos.x, rock.pos.z - pilot.pos.z) > PRACTICE_LINE_REACH;
+}
+
 function validTrainingDerelict(owner) {
   const wreck = owner._derelictId != null && owner.state?.entities?.get(owner._derelictId);
   return wreck && wreck === owner._derelictBody && wreck.alive !== false
@@ -720,6 +726,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('tether:reel', (p) => this._onRescueReel(p || {})));
     this._unsubs.push(bus.on('tether:released', (p) => this._onRescueReleased(p || {})));
     this._unsubs.push(bus.on('tether:cut', (p) => this._onRescueCut(p || {})));
+    this._unsubs.push(bus.on('tether:releaseRated', (p) => this._onPracticeRelease(p)));
     this._unsubs.push(bus.on('tether:broke', (p) => this._onRescueBroke(p || {})));
     this._unsubs.push(bus.on('tether:whipImpact', (p) => this._onRescueWhipImpact(p || {})));
     this._unsubs.push(bus.on('combat:shove', (p) => this._onRescueShoveEvent(p || {})));
@@ -1923,7 +1930,10 @@ export const onboarding = {
     this._buildPanel();
     const rescueCurrent = rescue && rescue.current && rescue.beats[rescue.current]
       && rescue.beats[rescue.current].state === 'current' ? rescue.current : null;
-    if (rescueCurrent) {
+    const ticket = trackedOpeningTicket(st);
+    if (ticket) {
+      this.registry?.get?.('missions')?.releaseOnboardingNavigation?.(ticket.id);
+    } else if (rescueCurrent) {
       const line = this._rescueInstruction(rescueCurrent);
       ob.beatAction = line;
       this._sayTutorial(line);
@@ -2163,8 +2173,9 @@ export const onboarding = {
     delete ob.firedFollowups['rope:tether:latched'];
     delete ob.firedFollowups['rope:tether:nearBreak'];
     delete ob.firedFollowups['rope:tether:reel'];
-    ob.beatAction = 'Close distance. Rope the wreck again.';
-    this._sayTutorial(ob.beatAction);
+    ob.beatAction = this._rescueCurrentKey() === 'swing'
+      ? this._rescueInstruction('swing', false) : 'Close distance. Rope the wreck again.';
+    if (!trackedOpeningTicket(this.state)) this._sayTutorial(ob.beatAction);
     this._setObjectiveWaypoint(true);
     this._refreshBeatPanel();
   },
@@ -2189,6 +2200,12 @@ export const onboarding = {
     ob.deferredMissionId = payload.missionId;
     if (beat?.key === 'ticket') {
       this._onBeatEvent('mission:accepted', payload);
+      return;
+    }
+    // Accept already plotted this ticket through missions.trackMission. Keep
+    // that route live while the earlier lessons remain available on the side.
+    if (trackedOpeningTicket(this.state)) {
+      this._refreshBeatPanel();
       return;
     }
     const wp = this.state.nav && this.state.nav.waypoint;
@@ -2314,8 +2331,21 @@ export const onboarding = {
     const beat = BEATS[ob.currentBeat];
     if (!beat) return;
     if (beat.key === 'rope' && eventName !== 'target:acquired') {
-      if (!payload || payload.targetId !== this._derelictId
-        || (payload.ownerId != null && payload.ownerId !== this.state.playerId)) return;
+      if (!payload || (payload.ownerId != null && payload.ownerId !== this.state.playerId)
+        || (payload.sourceId != null && payload.sourceId !== this.state.playerId)) return;
+      if (eventName === 'tether:latched' && payload.targetId !== this._derelictId) {
+        // A real player latch is stronger evidence than the original suggestion.
+        // The line has already admitted this mass, even a large mineable rock
+        // that would be too heavy for automatic throw practice.
+        const rescue = this._rescue();
+        const body = this.state.entities.get(payload.targetId);
+        if (!rescue || rescue.completed || payload.flail || !loosePracticeMass(body)
+          || !(body.type === 'asteroid' || isThrowableRock(body))
+          || !rescuePlayerLatchedTo(this.state, this.state.playerId, body.id)) return;
+        this._adoptPracticeRock(rescue, body);
+        if (rescue.current === 'swing') this._setRescueWaypoint(true);
+      }
+      if (payload.targetId !== this._derelictId) return;
       if (!this._liveTrainingDerelict()) return;
     }
     // Followup barks (fire once per beat). The loose-rock latch hands straight to the swing verb.
@@ -2718,14 +2748,14 @@ export const onboarding = {
     if (!ob || !ob.active || ob.finished) return;
     const beat = BEATS[ob.currentBeat];
     if (!beat || ob.beatDoneAt[beat.key] != null || beat.key !== 'rope') return;
+    if (trackedOpeningTicket(this.state)) return;
     if (!tetherLessonIsLocal(this.state, this) && ob.tetherSectorId !== this.state.world?.currentSectorId) return;
     const player = this.state.entities.get(this.state.playerId);
     if (!player || !player.pos) return;
     const current = validTrainingDerelict(this);
-    const drifted = practiceRock(this, current) && current.pos
-      && Math.hypot(current.pos.x - player.pos.x, current.pos.z - player.pos.z) > PRACTICE_LINE_REACH
-      && !rescuePlayerLatchedTo(this.state, player.id, current.id);
-    if (!current || drifted) {
+    // Flying away is a choice. Only replace a missing body, never chase the
+    // pilot through the sector by deleting and respawning an intact one.
+    if (!current) {
       const oldId = this._derelictId;
       if (this._rescue() && !this._borrowPracticeRock(player.pos, PRACTICE_LINE_REACH)) {
         this._respawnRescueSlot('swing');
@@ -3303,15 +3333,26 @@ export const onboarding = {
         return 'Let go of the current rope. Rope the marked rock.';
       }
       const latch = device === 'touch' ? 'TETHER' : taughtLatchKey(st, device);
+      if (practiceRockOutOfReach(st, this._rescueActor('rock'))) {
+        return `Fly closer or rope another loose rock${latch ? ' with ' + latch : ''}.`;
+      }
       return latch ? `Rope the loose rock with ${latch}.` : 'Rope the loose rock.';
     }
-    if (device === 'gamepad') return rescueBeatLine(key);
-    // Owner ruling 2026-12-13: no throw on the Rope. Swing it at the wreck and let go; the rock
-    // flies on the swing's own momentum.
-    if (device === 'touch') return 'Swing the rock at the wreck. Tap TETHER again to let go.';
+    // The starter wreck is a practice target, never a required hit. A pilot
+    // who chose a heavy rock or has left that pocket can learn the cut here.
+    const action = this._practiceWreck() ? 'Swing the rock at the wreck.' : 'Tow the rock.';
+    if (device === 'touch') return `${action} Tap TETHER again to let go.`;
     const lineKey = taughtLatchKey(st, device);
-    if (!lineKey) return rescueBeatLine(key);
-    return `Swing the rock at the wreck. ${lineKey} again lets go.`;
+    return `${action} ${lineKey || 'Rope'} again lets go.`;
+  },
+
+  _practiceWreck() {
+    const rock = this._rescueActor('rock');
+    const wreck = this._rescueActor('derelict');
+    const pilot = this.state.entities.get(this.state.playerId);
+    if (!wreck?.pos || !pilot?.pos || !isThrowableRock(rock)) return null;
+    return Math.hypot(wreck.pos.x - pilot.pos.x, wreck.pos.z - pilot.pos.z) <= PRACTICE_LINE_REACH
+      ? wreck : null;
   },
 
   // The marker identity stays beat-stable while onboarding owns nav; active player courses win.
@@ -3322,14 +3363,14 @@ export const onboarding = {
     if (!rescue || !rescue.current || !st.nav) return false;
     // Automatic lesson/recovery stamps yield to an explicit player course. The lesson actors and
     // beat state remain live; the player can point the same course owner back at an objective.
-    if (hasPlayerSelectedNavWaypoint(st)) return true;
+    if (hasPlayerSelectedNavWaypoint(st) || trackedOpeningTicket(st)) return true;
     const key = rescue.current;
     let rockLatched = false;
     let target = null;
     if (key === 'swing') {
       const rock = this._rescueActor('rock');
       rockLatched = !!rock && rescuePlayerLatchedTo(st, st.playerId, rock.id);
-      const wreck = rockLatched ? this._rescueActor('derelict') : null;
+      const wreck = rockLatched ? this._practiceWreck() : null;
       if (wreck) target = { pos: wreck.pos, label: 'Derelict' };
       else if (rock) target = { pos: rock.pos, label: 'Loose Rock' };
     } else if (key === 'shove') {
@@ -3372,7 +3413,8 @@ export const onboarding = {
   _onRescueLatched(payload) {
     const rescue = this._rescue();
     const key = this._rescueCurrentKey();
-    if (!rescue || !key || !payload) return;
+    if (!rescue || !key || !payload || (payload.sourceId != null && payload.sourceId !== this.state.playerId)
+      || (payload.ownerId != null && payload.ownerId !== this.state.playerId)) return;
     if (key === 'swing' && payload.targetId === rescue.ids.rock) rescue.rockLatched = true;
     if (key === 'grab' && payload.targetId === rescue.ids.pod) rescue.podLatched = true;
   },
@@ -3403,6 +3445,17 @@ export const onboarding = {
     this._onRescueReleased(payload);
   },
 
+  // The player cut emits this receipt after any physics-earned massline:throw.
+  // A gentle let-go still teaches the control, without a hit, scrap or throw.
+  _onPracticeRelease(receipt) {
+    const rescue = this._rescue();
+    if (rescue?.current !== 'swing' || !rescue.rockLatched || !receipt?.deliberate
+      || receipt.sourceId !== this.state.playerId || receipt.targetId !== rescue.ids.rock) return;
+    const body = this._rescueActor('rock');
+    if (!body || (receipt.targetGeneration != null && receipt.targetGeneration !== occupantGenerationOf(body))) return;
+    this._rescueDone('swing', { practiceOnly: true });
+  },
+
   _onRescueBroke(payload) {
     const rescue = this._rescue();
     const key = this._rescueCurrentKey();
@@ -3412,6 +3465,11 @@ export const onboarding = {
       rescue.rockLatched = false;
       rescue.rockReeled = false;
       rescue.rockReleasedAfterReel = false;
+      const rock = this._rescueActor('rock');
+      if (!trackedOpeningTicket(this.state) && practiceRockOutOfReach(this.state, rock)
+          && !rescuePlayerLatchedTo(this.state, this.state.playerId, rock.id)) {
+        this._swingRetargetRock('line broke out of reach');
+      }
     }
     if (key === 'grab' && payload.targetId === rescue.ids.pod) rescue.podLatched = false;
   },
@@ -3532,8 +3590,10 @@ export const onboarding = {
     if (key === 'swing') {
       const rock = this._rescueActor('rock');
       const derelict = this._rescueActor('derelict');
+      const held = rock && rescuePlayerLatchedTo(this.state, this.state.playerId, rock.id);
+      if (!held && trackedOpeningTicket(this.state)) return;
       if (!derelict) {
-        if (rock && rescuePlayerLatchedTo(this.state, this.state.playerId, rock.id)) {
+        if (held) {
           // Keep the held body's identity and velocity. Put only the missing wreck
           // back one authored tow pass beyond the rock.
           const turn = Math.atan2(rock.pos.z - player.pos.z, rock.pos.x - player.pos.x) / TAU;
@@ -3555,21 +3615,6 @@ export const onboarding = {
       // so the objective retargets the nearest loose throwable in reach rather than pointing
       // at a body that no longer exists. Only an empty pocket still fails and restages.
       if (!rock) { this._swingRetargetRock('rock lost'); return; }
-      // A rock punted clear of the pocket (a wild release, a chance collision) is gone for
-      // good at these speeds: restage it near the pilot — retry, never a wall.
-      const playerPos = this.state.entities.get(this.state.playerId);
-      if (playerPos && playerPos.pos
-        && Math.hypot(rock.pos.x - playerPos.pos.x, rock.pos.z - playerPos.pos.z) > 1800) {
-        // If the standing wreck is also beyond reach, a respawned rock lands on its line
-        // still out of reach and the fail/restage pair loops forever. Restage the whole
-        // tableau near the pilot — the same recovery a missing standing piece takes.
-        if (Math.hypot(derelict.pos.x - playerPos.pos.x, derelict.pos.z - playerPos.pos.z) > 1800) {
-          this._spawnRescueCast();
-        } else {
-          this._swingRetargetRock('rock drifted out of reach');
-        }
-        return;
-      }
       if (!rescue.rockReleasedAfterReel) return;
       if (rescueRockHitDerelict(rock, derelict, RESCUE_ROCK_HIT_MIN_SPEED_WU)) {
         this._dropRescueScrap(derelict);
@@ -3679,7 +3724,7 @@ export const onboarding = {
     this._rescueDone('swing');
   },
 
-  _rescueDone(key) {
+  _rescueDone(key, { practiceOnly = false } = {}) {
     const rescue = this._rescue();
     if (!rescue || rescue.beats[key].state === 'done') return;
     const atS = this.state.simTime || 0;
@@ -3691,7 +3736,7 @@ export const onboarding = {
     rescue.rockReleasedAfterReel = false;
     if (key !== 'grab') rescue.podLatched = false;
     this.bus.emit('rescue:beat', { ...buildRescueFunnelEvent(key, 'complete', atS), fails: rescue.beats[key].fails });
-    this._stampStoreClause(key);
+    if (!practiceOnly) this._stampStoreClause(key);
     // The drill's silence gate already keys off the tutorial voice clock, which the rescue
     // line moved — the next drill verb waits its ≥4 s without any extra timer.
     if (rescue.beats.swing.state === 'done' && !rescue.completed) {
@@ -3699,9 +3744,10 @@ export const onboarding = {
       rescue.completedAt = atS;
       const fails = RESCUE_ORDER.reduce((n, k) => n + (rescue.beats[k].fails || 0), 0);
       this.bus.emit('rescue:complete', buildRescueCompleteEvent(atS, fails));
-      this._postOpeningRescueRecognition(atS);
+      if (!practiceOnly) this._postOpeningRescueRecognition(atS);
     }
-    this._setRescueWaypoint(true);
+    if (rescue.completed) this._clearObjectiveWaypoint();
+    else this._setRescueWaypoint(true);
     this._refreshBeatPanel();
   },
 
@@ -3794,6 +3840,11 @@ export const onboarding = {
     }
     const spawned = this.helpers.spawnEntity(specs[slot]);
     rescue.ids[slot] = spawned && spawned.id != null ? spawned.id : null;
+    if (slot === 'rock' && spawned) {
+      this._derelictId = spawned.id;
+      this._derelictBody = spawned;
+      this._derelictGeneration = occupantGenerationOf(spawned);
+    }
   },
 
   // FIX-03 — the lesson rock is expendable: the player's first massline:throw of ANY body
@@ -3806,34 +3857,31 @@ export const onboarding = {
   _swingRetargetRock(reason) {
     const st = this.state;
     const player = st.entities && st.entities.get(st.playerId);
-    if (this._borrowPracticeRock(player?.pos, 1800)) {
+    if (this._borrowPracticeRock(player?.pos, PRACTICE_LINE_REACH)) {
       this._setRescueWaypoint(true);
       this._refreshBeatPanel();
     } else this._rescueFail('swing', reason);
   },
 
   _borrowPracticeRock(origin, reach) {
-    const st = this.state;
     const rescue = this._rescue();
     const substitute = rescue && this._nearestSwingThrowable(origin, reach, rescue.ids.rock);
-    if (rescue && substitute) {
-      // The abandoned tableau body leaves with the pointer — unless the pilot is still
-      // attached to it (that latch's own throw completes the beat), and a world body is
-      // never the rail's to delete.
-      const oldId = rescue.ids.rock;
-      const old = oldId != null && st.entities ? st.entities.get(oldId) : null;
-      if (old && old.data && old.data.rescue === true
-        && !rescuePlayerLatchedTo(st, st.playerId, oldId)
-        && this.helpers && typeof this.helpers.removeEntity === 'function') {
-        this.helpers.removeEntity(oldId);
-      }
-      rescue.ids.rock = substitute.id;
-      rescue.rockLatched = rescuePlayerLatchedTo(st, st.playerId, substitute.id);
-      rescue.rockReeled = false;
-      rescue.rockReleasedAfterReel = false;
-      return true;
-    }
-    return false;
+    if (!substitute) return false;
+    this._adoptPracticeRock(rescue, substitute);
+    return true;
+  },
+
+  _adoptPracticeRock(rescue, body) {
+    const st = this.state;
+    const old = st.entities.get(rescue.ids.rock);
+    if (old && old !== body && old.data?.rescueRole === 'rock' && old.data.rescue === true
+      && !rescuePlayerLatchedTo(st, st.playerId, old.id)) this.helpers?.removeEntity?.(old.id);
+    rescue.ids.rock = this._derelictId = body.id;
+    this._derelictBody = body;
+    this._derelictGeneration = occupantGenerationOf(body);
+    rescue.rockLatched = rescuePlayerLatchedTo(st, st.playerId, body.id);
+    rescue.rockReeled = rescue.rockReleasedAfterReel = false;
+    st.onboarding.tetherReeled = false;
   },
 
   _nearestSwingThrowable(origin, reach = 1800, skipId = null) {
@@ -4642,7 +4690,7 @@ export const onboarding = {
     if (!ob || !ob.active || ob.finished || !st.nav) return;
     // Entry/recovery stamps are automatic. Do not let them replace a player-selected local course
     // while its own autopilot/ribbon is still active; explicit map course actions can retarget it.
-    if (hasPlayerSelectedNavWaypoint(st)) {
+    if (hasPlayerSelectedNavWaypoint(st) || trackedOpeningTicket(st)) {
       const current = BEATS[ob.currentBeat];
       if (current?.key === 'rope') {
         const context = !tetherLessonIsLocal(st, this) ? 'away' : trackedActiveMission(st) ? 'tracked' : 'lesson';
@@ -4667,6 +4715,10 @@ export const onboarding = {
       if (firstKey && existing?.onboarding === true && existing.markerId === `onboarding:${ONBOARDING_MARKER_KEYS[firstKey] || firstKey}`) return;
     }
     if (beat?.key === 'rope') {
+      if (ob.rescue?.completed && ob.beatDoneAt.rope != null) {
+        this._clearObjectiveWaypoint();
+        return;
+      }
       const away = !tetherLessonIsLocal(st, this);
       const tracked = trackedActiveMission(st);
       // Cold Start is tracked automatically. Give the local learner rock the single
@@ -4776,7 +4828,9 @@ export const onboarding = {
     // plainly; the 47-A contract stays tracked underneath and takes the slot back after the latch.
     st.nav.waypoint = buildOnboardingObjectiveWaypoint({
       ...beat,
-      line: ob.beatAction || beat.line,
+      line: beat.key === 'rope' && practiceRock(this, this._liveTrainingDerelict())
+        && practiceRockOutOfReach(st, this._derelictBody)
+        ? this._rescueInstruction('swing', false) : ob.beatAction || beat.line,
     }, target);
   },
 
@@ -4913,8 +4967,10 @@ export const onboarding = {
   _beatPanelYields() {
     const beat = BEATS[this.state.onboarding?.currentBeat];
     const waypoint = this.state.nav?.waypoint;
-    return (beat?.key === 'rope' && !tetherLessonIsLocal(this.state, this))
-      || !!waypoint?.onboarding || hasPlayerSelectedNavWaypoint(this.state);
+    return (beat?.key === 'rope' && (!tetherLessonIsLocal(this.state, this)
+        || this.state.onboarding?.rescue?.completed === true))
+      || !!waypoint?.onboarding || hasPlayerSelectedNavWaypoint(this.state)
+      || !!trackedOpeningTicket(this.state);
   },
 
   // Render the current beat into the objective panel.

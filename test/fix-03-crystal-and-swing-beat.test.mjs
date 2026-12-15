@@ -21,6 +21,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeEntity } from '../src/core/entity.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
@@ -296,6 +300,96 @@ test('FIX-03: Adventure keeps its crystal — the hold-out is Swarm-only', () =>
 });
 
 // ══ Part 2 — beat 4 cannot stick ═════════════════════════════════════════════════════
+
+test('the player can practice on a mineable field rock and let go without receiving throw rewards', () => {
+  const h = bootRail();
+  const { state, bus, helpers } = h;
+  state.combat = null;
+  ensureCombatState(state);
+  const catalog = createCombatCatalog();
+  helpers.combatPhysics = {
+    createAttachment: input => ({ id: input.attachmentId }),
+    cutAttachment: () => true,
+    setAttachmentReel: () => true,
+    getAttachmentTelemetry: () => null,
+  };
+  const attachments = createAttachmentService({ state, catalog, helpers, bus });
+  const kernel = { attachments, catalog };
+  const registry = { get: name => name === 'actions' || name === 'combat' ? { kernel } : null };
+  const line = Object.create(tetherGameplay);
+  line.init({ state, bus, helpers, registry });
+  const throws = Object.create(masslineThrow);
+  throws.init({ state, bus, helpers, registry });
+  bus.emit('game:started', {});
+  tickRail(h);
+  const rock = looseRock(h, 45, 0, { fieldId: 'silicate', substance: 'silicate', oreHP: 30 });
+  const wreck = rescueActor(h, 'derelict');
+  const before = scrapPickups(h).length;
+  const receipts = [];
+  for (const event of ['recovery:completed', 'massline:throw']) bus.on(event, () => receipts.push(event));
+  const stepLine = actions => {
+    state.tick++;
+    state.simTime += 1 / 60;
+    state.input.actions = actions;
+    line.update(1 / 60, state);
+  };
+  state.input.aimWorld = { x: rock.pos.x, z: rock.pos.z };
+  state.input.aimAngle = 0;
+  state.player.targetId = rock.id;
+  let latch, denial;
+  bus.on('tether:latched', event => { latch = event; });
+  bus.on('tether:latchDenied', event => { denial = event.reason; });
+  stepLine({ tetherFire: true });
+  assert.equal(latch?.targetId, rock.id, denial);
+  assert.equal(state.onboarding.rescue.ids.rock, rock.id);
+  assert.equal(state.onboarding.rescue.current, 'swing');
+  assert.deepEqual(state.nav.waypoint.pos, { x: wreck.pos.x, z: wreck.pos.z });
+  // The latch event precedes the HUD mirror, written by the next active-line update.
+  stepLine({});
+  assert.equal(state.player.tether.targetId, rock.id);
+  stepLine({ tetherFire: true });
+  stepLine({});
+  assert.equal(state.onboarding.rescue.beats.swing.state, 'done');
+  assert.equal(state.player.tether.active, false);
+  assert.notEqual(state.nav.waypoint?.markerId, 'rescue:swing');
+  assert.equal(scrapPickups(h).length, before);
+  assert.deepEqual(receipts, []);
+  tickRail(h, 5);
+  assert.equal(BEATS[state.onboarding.currentBeat].key, 'raider');
+  h.sys._finish();
+  assert.equal(rock.alive, true, 'the borrowed world body survives the lesson');
+});
+
+test('flying past the practice site leaves the lesson rock where it was', () => {
+  const h = bootRail();
+  h.bus.emit('game:started', {});
+  tickRail(h);
+  const pilot = h.state.entities.get(h.state.playerId);
+  const rock = rescueActor(h, 'rock');
+  const initial = { x: rock.pos.x, z: rock.pos.z };
+  for (const x of [460, 950, 1900]) {
+    pilot.pos.x = x;
+    tickRail(h);
+    assert.equal(rescueActor(h, 'rock'), rock);
+    assert.deepEqual({ x: rock.pos.x, z: rock.pos.z }, initial);
+    assert.match(h.state.nav.waypoint.reason, /another loose rock/i);
+  }
+});
+
+test('a remote retry after a break places a reachable rock on the wreck bearing', () => {
+  const h = bootRail();
+  driveToSwing(h);
+  const player = h.state.entities.get(h.state.playerId);
+  const original = rescueActor(h, 'rock');
+  player.pos.x += 900;
+  h.bus.emit('tether:broke', { targetId: original.id });
+  tickRail(h);
+  const retry = rescueActor(h, 'rock');
+  assert.notEqual(retry.id, original.id);
+  assert.ok(Math.hypot(retry.pos.x - player.pos.x, retry.pos.z - player.pos.z) < 100);
+  tickRail(h);
+  assert.equal(rescueActor(h, 'rock'), retry, 'the replacement is reachable on the next tick');
+});
 
 test('the swing objective follows a live latch and returns to the rock after a break', (t) => {
   const h = bootRail();
