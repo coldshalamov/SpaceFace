@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { getDerivedStats } from '../src/systems/ships.js';
-import { handlingProfileForShip } from '../src/ui/panels/handlingProfile.js';
 import {
   estimateAtCargoBasis,
+  governedFightSpeedFor,
   governedYawRateFor,
   shipCapabilityVerbs,
   turnRecordText,
@@ -48,10 +48,12 @@ test('NXI-117: an empty hold is not labeled as a loaded turn', () => {
   assert.equal(empty.turnRate, governedYawRateFor(emptyDerived));
   assert.equal(loaded.turnRate, governedYawRateFor(loadedDerived));
 
-  const emptyProfile = handlingProfileForShip(HULL, { player: hold(0), fittings: [] });
-  const loadedProfile = handlingProfileForShip(HULL, { player: hold(40), fittings: [] });
-  assert.ok(Math.abs(empty.turnRadiusWu - emptyProfile.predictions.turnRadiusWu) < 0.001);
-  assert.ok(Math.abs(loaded.turnRadiusWu - loadedProfile.predictions.turnRadiusWu) < 0.001);
+  // GATE-3D: the turn radius is fight speed divided by the governed yaw ceiling, read
+  // straight off the live derived profile (the deleted offline handlingProfile predicted
+  // the same quotient; the estimate must not drift from it).
+  const radiusFor = (derived) => governedFightSpeedFor(derived) / governedYawRateFor(derived);
+  assert.ok(Math.abs(empty.turnRadiusWu - radiusFor(emptyDerived)) < 0.001);
+  assert.ok(Math.abs(loaded.turnRadiusWu - radiusFor(loadedDerived)) < 0.001);
 
   const emptyRecord = turnRecordText(emptyDerived);
   const loadedRecord = turnRecordText(loadedDerived);

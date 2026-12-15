@@ -40,7 +40,7 @@ function readRecord(path) {
   return record;
 }
 
-function validateResult(record, commit, depth = record?.depth, beforeProducts = false) {
+export function validateResult(record, commit, depth = record?.depth, beforeProducts = false) {
   const required = checksFor(depth).map(([name]) => name).filter(name => !beforeProducts || name !== 'products');
   const retail = record?.steps?.find(step => step.name === 'retail');
   if (record?.commit !== commit || record.depth !== depth || !HASH.test(record.lockDigest)
@@ -266,9 +266,18 @@ const stages = {
   finalize:        { depth: 'landing', ms: 30_000 },
 };
 
-function checksFor(depth) {
+export function checksFor(depth) {
   if (depth !== 'landing' && depth !== 'release') throw new Error(`Invalid gate depth: ${depth}`);
   return Object.entries(stages).filter(([, stage]) => stage.check && (depth === 'release' || stage.depth === depth));
+}
+
+// One definition per candidate (GATE-3D): runGate is only the launcher. The required-stage
+// list, validateResult and stage limits that judge a candidate come from the exported gate
+// module of that candidate's own commit — never from this working-tree file, which another
+// agent may have mid-edit (adding a stage here once made a passed gate fail finalize with
+// "Incomplete gate result" for a candidate that had no such stage).
+export function stageLimitMs(name) {
+  return stages[name]?.ms;
 }
 
 export async function checkCandidate(context) {
@@ -352,6 +361,7 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = 
     const { buildCommittedHead } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
     const destination = join(records, commit + '.json');
     let record;
+    let exportedGate = null;
     await buildCommittedHead({
       projectRoot: root, revision: commit, depth, buildTimeoutMs: deadline - Date.now(),
       async checks(exported) {
@@ -359,18 +369,23 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = 
         // Under the build lock, retire any earlier pass before attempting a rerun.
         if (existsSync(destination)) renameSync(destination, join(dirname(exported.cleanRoot), 'previous.json'));
         const gate = await exported.fromExport('fleet/gate.mjs');
+        exportedGate = gate;
         progress.checkTime();
         progress.last = 'export';
         progress.emit(`PASS export ${((Date.now() - start) / 1000).toFixed(1)}s ${exported.commit}`);
         record = await gate.checkCandidate({ ...exported, out, green, progress });
-        progress.begin('cleanup');
+        progress.begin('cleanup', gate.stageLimitMs?.('cleanup'));
       },
     });
     progress.checkTime();
     progress.emit(`PASS cleanup ${((Date.now() - progress.start) / 1000).toFixed(1)}s`);
     progress.last = 'cleanup';
-    progress.begin('finalize');
-    validateResult(record, commit, depth);
+    progress.begin('finalize', exportedGate?.stageLimitMs?.('finalize'));
+    // Judge the record by the candidate's own gate definition (GATE-3D): the exported
+    // module that ran the stages also supplies validateResult, so a working-tree
+    // gate.mjs mid-edit can neither add a required stage nor drop one.
+    if (!exportedGate?.validateResult) throw new Error('Exported gate module unavailable for finalize');
+    exportedGate.validateResult(record, commit, depth);
     progress.checkTime();
     const ms = Date.now() - start;
     writeRecord(destination, { ...record, verdict: 'PASS', ms });

@@ -16,20 +16,14 @@ import {
   towClassMassFor,
   withArticle,
 } from '../src/systems/shipCapabilities.js';
-import { handlingProfileForShip } from '../src/ui/panels/handlingProfile.js';
 import { capabilityBandModel } from '../src/ui/ship/shipBandModels.js';
 import { SHIPS } from '../src/data/ships.js';
 
 const heaviestRosterHull = SHIPS.reduce((best, ship) => (ship.mass > best.mass ? ship : best));
 
-test('predictions carry tow class off the live tow rating', () => {
-  const profile = handlingProfileForShip('ship_kestrel', { fittings: [] });
-  const derived = getDerivedStats('ship_kestrel', [], null);
-  const expected = towClassMassFor(derived);
-  assert.ok(Number.isFinite(profile.predictions.towClassMassT), 'towClassMassT is a number');
-  assert.equal(profile.predictions.towClassMassT, Math.round(expected * 1000) / 1000);
-});
-
+// GATE-3D: the offline handlingProfile predictions that used to pin this rating here are
+// deleted with that module; the live readers below (capability verbs + band, both off
+// towClassMassFor) and the Ship Sheet's towClass detail (test/ship-stats.test.mjs) pin it now.
 test('every hull names the heaviest roster hull its printed rating covers', () => {
   let vowelCrest = false;
   for (const ship of SHIPS) {

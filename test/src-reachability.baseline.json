@@ -73,8 +73,7 @@
     "src/testing/playerTruth/reader.js": "tool",
     "src/testing/policies/masslinePolicies.js": "tool",
     "src/testing/simTestHost.js": "test",
-    "src/ui/kit/lab.js": "authoring",
-    "src/ui/panels/handlingProfile.js": "tool"
+    "src/ui/kit/lab.js": "authoring"
   },
   "pageEdges": [
     "src/ai/core/brain.js -> src/render/tabletopPolicy.js",

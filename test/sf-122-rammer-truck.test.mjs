@@ -16,7 +16,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { getDerivedStats } from '../src/systems/ships.js';
-import { handlingProfileForShip } from '../src/ui/panels/handlingProfile.js';
+import { shipStatSheet } from '../src/ui/ship/shipStats.js';
 import { playerRamPlateImpact } from '../src/systems/collisionConsequences.js';
 import {
   resolveCollisionConsequence,
@@ -96,19 +96,21 @@ test('the fit screen says the same thing in words: loaded hold, slower response'
   assert.match(turnRecordText(loaded), /cargo aboard/);
   // NXB-030: the printed rate is the kernel's governed yaw ceiling — the live law does not
   // move it with the hold, so the row must not pretend loading drops it. What the hold really
-  // costs is on the response channel: the thruster bay's yaw accel (the screen's own Agility
-  // bar reads it) and the main drive both drop under 400 t of cargo.
+  // costs is on the response channel: the thruster bay's yaw accel and the main drive both
+  // drop under 400 t of cargo.
   const emptyRate = Number(turnRecordText(empty).split(' ')[0]);
   const loadedRate = Number(turnRecordText(loaded).split(' ')[0]);
   assert.equal(loadedRate, emptyRate,
     `the printed yaw cap is the governed number — the hold does not move it (${emptyRate})`);
   assert.ok(loaded.propulsion.yawAccel < empty.propulsion.yawAccel,
     'the loaded turn response really is slower — that is the channel the hold taxes');
-  const agilityAxis = (profile) => profile.axes.find((axis) => axis.id === 'agility');
-  const emptyBand = handlingProfileForShip(MULE, { fittings: RAMMER_FIT, player: playerWithCargoMass(0) });
-  const loadedBand = handlingProfileForShip(MULE, { fittings: RAMMER_FIT, player: playerWithCargoMass(400) });
-  assert.ok(agilityAxis(loadedBand).raw < agilityAxis(emptyBand).raw,
-    'the visible Agility bar carries the load cost the yaw cap cannot show');
+  // GATE-3D: the live Ship Sheet Handling reading (shipStats) carries the load cost the yaw
+  // cap cannot show — the deleted offline handlingProfile Agility axis pinned this before.
+  const handlingRaw = (sheet) => sheet.stats.find((row) => row.id === 'handling').raw;
+  const emptySheet = shipStatSheet({ shipId: MULE, fittings: RAMMER_FIT, player: playerWithCargoMass(0) });
+  const loadedSheet = shipStatSheet({ shipId: MULE, fittings: RAMMER_FIT, player: playerWithCargoMass(400) });
+  assert.ok(handlingRaw(loadedSheet) < handlingRaw(emptySheet),
+    `the visible Handling bar carries the load cost (${handlingRaw(emptySheet)} -> ${handlingRaw(loadedSheet)})`);
   const estimate = estimateAtCargoBasis({ derived: loaded, basis: 'current', fittings: RAMMER_FIT });
   assert.equal(estimate.basis, 'current');
   assert.match(estimate.sentence, /With the cargo aboard, the turn radius at fight speed is \d+ m/);

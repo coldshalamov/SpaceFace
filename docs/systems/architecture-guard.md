@@ -16,6 +16,15 @@ Both bundle modes check the table before bundling. The landing gate checks it in
 committed export, then runs the architecture and source reachability guards against
 the same revision. A stale product fails the build and names the command to repair it.
 
+Builders catch those refusals before reporting done with `node scripts/fleet/precheck.mjs
+--commit=<sha>`: it runs the architecture ratchet (`--export-commit`) and the generated-products
+check (`generated.mjs --check --commit=<sha>`, products whose generator cannot yet read a commit
+are listed as skipped) against that commit's Git blobs, never the shared working tree, prints
+each failure with its fix command, and exits non-zero. The gate itself judges a candidate by
+that candidate's own exported `gate.mjs` — its stage list, validator and stage limits — so a
+working-tree `gate.mjs` mid-edit can never change what a commit must pass; the working-tree
+file is only the launcher.
+
 ## 1. What the player meets
 
 Nothing on screen directly. The guard keeps the shipped game stable: the simulation never imports

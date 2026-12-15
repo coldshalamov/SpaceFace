@@ -313,8 +313,9 @@ export function handlingRawFor(derived) {
 }
 
 /**
- * Brake acceleration, read through the same family key chain `handlingProfile.js` uses so the
- * sheet and the old bars can never disagree about which field is live.
+ * Brake acceleration, read through the propulsion family's own key chain (reverseAccel /
+ * maxBrakeAccel / brakeAccel / rcsReverseAccel, first live hit wins) so the sheet names the
+ * field the profile actually flies.
  */
 function brakeFor(derived) {
   const propulsion = derived && derived.propulsion;

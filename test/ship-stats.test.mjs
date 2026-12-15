@@ -355,6 +355,38 @@ test('adding mass to the same fit never raises Handling', () => {
     'a loaded hold never improves how the hull turns');
 });
 
+test('the live sheet carries the rules the deleted handlingProfile bars pinned (GATE-3D)', () => {
+  // Cargo aboard costs agility on the live reading and lands on operational mass: the old
+  // offline profile's inertia/agility axes asserted exactly this move, and the live
+  // Handling raw must show it (a tenths-only check above could hide a dead channel).
+  const empty = shipStatSheet({ shipId: 'ship_kestrel', player: null });
+  const loaded = shipStatSheet({ shipId: 'ship_kestrel', player: { cargo: { usedMass: 200 } } });
+  assert.ok(stat(loaded, 'handling').raw < stat(empty, 'handling').raw,
+    `200 t aboard lowers Handling (${stat(empty, 'handling').raw} -> ${stat(loaded, 'handling').raw})`);
+  assert.ok(loaded.detail.mass > empty.detail.mass, 'the cargo lands on the sheet mass');
+
+  // Today's live handling order across three authored hulls (the profile check pinned the
+  // same order on its agility axis): if the drive catalog retunes it, update these numbers
+  // with the new readings rather than hiding the move.
+  const handlingOf = (id) => stat(shipStatSheet({ shipId: id }), 'handling').raw;
+  assert.ok(handlingOf('ship_hornet') > handlingOf('ship_kestrel'),
+    `Hornet handling ${handlingOf('ship_hornet')} over Kestrel ${handlingOf('ship_kestrel')}`);
+  assert.ok(handlingOf('ship_kestrel') > handlingOf('ship_ironback'),
+    `Kestrel handling ${handlingOf('ship_kestrel')} over Ironback ${handlingOf('ship_ironback')}`);
+
+  // The tow prediction the old profile printed now lives on the sheet detail, off the same
+  // towClassMassFor law the capability verbs read — one rating, no second reader.
+  for (const shipDef of SHIPS) {
+    const sheet = shipStatSheet({ shipId: shipDef.id });
+    const derived = getDerivedStats(shipDef.id, [], null);
+    assert.equal(sheet.detail.towClass, Math.round(Math.max(0, towClassMassFor(derived)) * 10) / 10,
+      `${shipDef.id} towClass detail reads the live tow rating`);
+    assert.ok(stat(sheet, 'handling').raw > 0, `${shipDef.id} handling reads a live response`);
+    assert.ok(sheet.detail.fightSpeed > 0 && stat(sheet, 'speed').raw >= sheet.detail.fightSpeed - 1,
+      `${shipDef.id} speed raw is the governed fight speed plus any burner gain (detail rounds to whole wu)`);
+  }
+});
+
 test('every starter hull lands on a distinct, peaking shape and a unique rail label', () => {
   const cards = NEW_GAME_STARTERS.map((starter) => starterAirCard(starter));
   const sheets = cards.map((card) => card.sheet);
