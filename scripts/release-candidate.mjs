@@ -24,6 +24,7 @@ const gatePaths = {
   // The cooks need package metadata, never the large GLBs. Wave sizing needs the vendored modules.
   landing: [...headless, ...common, 'vendor', 'assets/wreck-court/variants.json', 'assets/cooked',
     'assets/ships/render-packages/pilots.json', 'assets/ships/render-packages/flight-static-v3.json',
+    'assets/ships/release/release_manifest.json',
     'assets/ships/release/render-packages/*/render-package.json'],
   release: [...headless, ...BUNDLE_INPUTS, 'server.js', 'vercel.json'],
 };

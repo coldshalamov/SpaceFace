@@ -8,7 +8,7 @@
 //   node scripts/gen-world-site-bindings.mjs --check  fail when the block is stale
 
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -77,7 +77,7 @@ function sameTransform(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export async function measureWorldSiteAssetPins(root = ROOT) {
+export async function measureWorldSiteAssetPins(root = ROOT, { allowMetadataOnly = false } = {}) {
   const bindingsModule = await import(pathToFileURL(join(root, TARGET)).href);
   const worldSiteBindings = bindingsModule.WORLD_SITE_ASSET_BINDINGS;
   const releaseManifest = JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), 'utf8'));
@@ -90,6 +90,40 @@ export async function measureWorldSiteAssetPins(root = ROOT) {
     if (!row) throw new Error(`${placeId}: no '${partId}' row in ${RELEASE_MANIFEST}`);
     if (row.source !== binding.source.path || row.release !== binding.release.path) {
       throw new Error(`${placeId}: release manifest paths ${row.source} / ${row.release} do not match the canonical binding paths`);
+    }
+    const hasSource = existsSync(join(root, row.source));
+    const hasRelease = existsSync(join(root, row.release));
+    if (!hasSource || !hasRelease) {
+      // The landing gate exports package metadata, never the large GLBs. Its products stage
+      // still checks the generated pins against the release manifest; a rebuilt GLB changes the
+      // manifest hashes/bytes, so stale pins fail there before landing.
+      if (!allowMetadataOnly || hasSource !== hasRelease) {
+        throw new Error(`${placeId}: missing ${!hasSource ? row.source : row.release}`);
+      }
+      const sourceSha256 = String(row.sourceSha256 || '').toLowerCase();
+      const releaseSha256 = String(row.releaseSha256 || '').toLowerCase();
+      if (!sourceSha256 || !releaseSha256 || !Number.isFinite(row.sourceBytes) || !Number.isFinite(row.releaseBytes)) {
+        throw new Error(`${placeId}: release manifest row is missing source/release hashes or byte counts`);
+      }
+      const sockets = {};
+      for (const [socketName, authored] of Object.entries(binding.sockets)) {
+        if (!authored.transform) {
+          throw new Error(`${placeId}/${socketName}: no generated socket transform and the bound GLBs are not in this tree`);
+        }
+        sockets[socketName] = {
+          translation: [...authored.transform.translation],
+          rotation: [...authored.transform.rotation],
+          scale: [...authored.transform.scale],
+        };
+      }
+      pins[placeId] = {
+        sourceSha256,
+        releaseSha256,
+        sourceBytes: row.sourceBytes,
+        releaseBytes: row.releaseBytes,
+        sockets,
+      };
+      continue;
     }
     const source = parseGlb(root, row.source);
     const release = parseGlb(root, row.release);
@@ -172,7 +206,7 @@ export async function generateWorldSiteBindings({ check = false, root = ROOT } =
   const stop = source.indexOf(END);
   if (start < 0 || stop < start) throw new Error(`Missing generated markers in ${TARGET}`);
   const newline = source.includes('\r\n') ? '\r\n' : '\n';
-  const pins = await measureWorldSiteAssetPins(root);
+  const pins = await measureWorldSiteAssetPins(root, { allowMetadataOnly: true });
   const block = [BEGIN, renderWorldSiteAssetPins(pins), END].join('\n').replaceAll('\n', newline);
   const next = source.slice(0, start) + block + source.slice(stop + END.length);
   if (next === source) return { changed: false };
