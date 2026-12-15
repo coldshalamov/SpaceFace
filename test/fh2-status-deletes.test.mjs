@@ -1,0 +1,241 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  createLandingChecker, deleteSyntaxProblem, jobTagLanded, landedTagsFromSubjects, parseDelete,
+} from '../scripts/lib/landingDeletes.mjs';
+import { lintJobs } from '../plans/first-hour/fh2-status.mjs';
+import { deletesStage } from '../scripts/fleet/gate.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+function tempRepo(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'fnd-gate-10-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', [
+    '-c', 'user.name=Gate Test', '-c', 'user.email=gate@example.invalid',
+    '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args,
+  ], { cwd: dir, encoding: 'utf8', windowsHide: true }).trim();
+  git('init', '--quiet', '--template=');
+  git('config', 'core.autocrlf', 'false');
+  const write = (path, content) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  };
+  const commit = (message, paths) => {
+    git('add', '--', ...paths);
+    git('commit', '--quiet', '-m', message, '--', ...paths);
+    return git('rev-parse', 'HEAD');
+  };
+  return { dir, git, write, commit };
+}
+
+test('a tagged job whose deleted file or symbol survives reads claimed, not landed', (t) => {
+  const f = tempRepo(t);
+  f.write('src/dead.js', 'export const dead = 1;\n');
+  f.write('src/keep.js', 'export function oldGuard() {}\nexport function keepMe() {}\n');
+  const first = f.commit('Land the widget [fh2:fh2-test-delete]', ['src/dead.js', 'src/keep.js']);
+  const job = { id: 'fh2-test-delete', deletes: ['src/dead.js', 'src/keep.js:function oldGuard'] };
+
+  const surviving = createLandingChecker({
+    root: f.dir, ref: first, landedTags: landedTagsFromSubjects(['Land the widget [fh2:fh2-test-delete]']),
+  });
+  const open = surviving.status(job);
+  assert.equal(open.claimed, true);
+  assert.equal(open.landed, false);
+  assert.equal(open.state, 'claimed-not-landed');
+  assert.match(open.text, /^claimed, not landed:/);
+  assert.deepEqual(open.survivingDeletes, ['src/dead.js', 'src/keep.js:function oldGuard']);
+
+  rmSync(join(f.dir, 'src/dead.js'));
+  f.write('src/keep.js', 'export function keepMe() {}\n');
+  const second = f.commit('Delete the old path and guard [fh2:fh2-test-delete]', ['src/dead.js', 'src/keep.js']);
+  const gone = createLandingChecker({
+    root: f.dir, ref: second,
+    landedTags: landedTagsFromSubjects(['Delete the old path and guard [fh2:fh2-test-delete]', 'Land the widget [fh2:fh2-test-delete]']),
+  });
+  const landed = gone.status(job);
+  assert.equal(landed.landed, true);
+  assert.equal(landed.state, 'landed');
+  assert.deepEqual(landed.survivingDeletes, []);
+  assert.equal(f.git('rev-parse', '--verify', `${second}^{commit}`), second);
+});
+
+test('a deleted symbol is survived while the file still contains it and absent after removal', (t) => {
+  const f = tempRepo(t);
+  f.write('src/guard.js', 'export function installUnreadyDrawGuard(renderer) {}\n');
+  const first = f.commit('Keep guard [FND:GATE-10]', ['src/guard.js']);
+  const tags = landedTagsFromSubjects(['Keep guard [FND:GATE-10]']);
+  assert.equal(jobTagLanded({ id: 'GATE-10' }, tags), true);
+  const job = { id: 'GATE-10', deletes: ['src/guard.js:function installUnreadyDrawGuard'] };
+  assert.deepEqual(parseDelete(job.deletes[0]), {
+    raw: 'src/guard.js:function installUnreadyDrawGuard',
+    path: 'src/guard.js', symbol: 'function installUnreadyDrawGuard',
+  });
+  const live = createLandingChecker({ root: f.dir, ref: first, landedTags: tags }).status(job);
+  assert.equal(live.landed, false);
+  assert.deepEqual(live.survivingDeletes, ['src/guard.js:function installUnreadyDrawGuard']);
+
+  f.write('src/guard.js', 'export function drawDirect() {}\n');
+  const second = f.commit('Remove the guard [FND:GATE-10]', ['src/guard.js']);
+  const clean = createLandingChecker({
+    root: f.dir, ref: second, landedTags: landedTagsFromSubjects(['Remove the guard [FND:GATE-10]', 'Keep guard [FND:GATE-10]']),
+  }).status(job);
+  assert.equal(clean.landed, true);
+});
+
+test('a reverted tag reads open until a later re-landing', () => {
+  const reverted = landedTagsFromSubjects([
+    'Revert "Land the widget [fh2:fh2-test-delete]"',
+    'Land the widget [fh2:fh2-test-delete]',
+  ]);
+  assert.equal(jobTagLanded({ id: 'fh2-test-delete' }, reverted), false);
+  const relanded = landedTagsFromSubjects([
+    'Land the widget again [fh2:fh2-test-delete]',
+    'Revert "Land the widget [fh2:fh2-test-delete]"',
+    'Land the widget [fh2:fh2-test-delete]',
+  ]);
+  assert.equal(jobTagLanded({ id: 'fh2-test-delete' }, relanded), true);
+});
+
+test('a line-range or prose delete is a lint error', () => {
+  const briefs = { 'briefs/clean.md': '- **Files:** src/a.js. **Lane:** render\n' };
+  const base = {
+    id: 'fh2-bad-delete', title: 'bad delete', brief: 'briefs/clean.md', files: ['src/a.js'],
+    lane: 'render', kind: 'delete',
+  };
+  const jobs = [
+    { ...base, id: 'fh2-line-range', deletes: ['src/a.js:12-30'] },
+    { ...base, id: 'fh2-single-line', deletes: ['src/a.js:12'] },
+    { ...base, id: 'fh2-prose', deletes: ['src/a.js:remove the old guard and its callers'] },
+    { ...base, id: 'fh2-good', deletes: ['src/a.js:function oldGuard', 'src/dead.js'] },
+    { ...base, id: 'fh2-bad-ratchet', ratchets: [''] },
+  ];
+  const findings = lintJobs(jobs, (p) => briefs[p] ?? null);
+  const rules = (id) => findings.filter((f) => f.job === id).map((f) => f.rule);
+  assert.deepEqual(rules('fh2-line-range'), ['delete-line-range']);
+  assert.deepEqual(rules('fh2-single-line'), ['delete-line-range']);
+  assert.deepEqual(rules('fh2-prose'), ['delete-prose']);
+  assert.deepEqual(rules('fh2-good'), []);
+  assert.deepEqual(rules('fh2-bad-ratchet'), ['ratchet-invalid']);
+  assert.equal(deleteSyntaxProblem('src/a.js:12-30').rule, 'delete-line-range');
+
+  const dir = mkdtempSync(join(tmpdir(), 'fh2-delete-lint-'));
+  try {
+    mkdirSync(join(dir, 'briefs'));
+    writeFileSync(join(dir, 'briefs', 'clean.md'), briefs['briefs/clean.md']);
+    const jobsPath = join(dir, 'fh2-jobs.json');
+    writeFileSync(jobsPath, JSON.stringify(jobs.slice(0, 3), null, 2));
+    const script = join(ROOT, 'plans', 'first-hour', 'fh2-status.mjs');
+    const run = spawnSync(process.execPath, [script, '--lint', `--jobs=${jobsPath}`], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stdout, /delete-line-range/);
+    assert.match(run.stdout, /delete-prose/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a todo naming a tagged job fails the gate deletes stage', async (t) => {
+  const withTestTodo = tempRepo(t);
+  withTestTodo.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
+    assignments: [], briefs: [{ id: 'fh2-todo-job', title: 'todo job', deletes: ['src/gone.js'] }],
+  }, null, 2));
+  withTestTodo.write('test/example.test.mjs', [
+    "import test from 'node:test';",
+    "test('the old path returns', { todo: 'fh2-todo-job: old guard still wired' }, () => {});",
+    '',
+  ].join('\n'));
+  const todoCommit = withTestTodo.commit(
+    'Land the widget [fh2:fh2-todo-job]', ['plans/first-hour/fh2-jobs.json', 'test/example.test.mjs'],
+  );
+  await assert.rejects(
+    () => deletesStage({ root: withTestTodo.dir, commit: todoCommit, base: null, deadline: Date.now() + 30000 }),
+    (error) => /todo/i.test(error.message) && /fh2-todo-job/.test(error.message),
+  );
+
+  const withManifestTodo = tempRepo(t);
+  withManifestTodo.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
+    assignments: [], briefs: [{ id: 'GATE-10', title: 'todo job', deletes: ['src/gone.js'] }],
+  }, null, 2));
+  withManifestTodo.write('design/program/engine/replays/manifest.json', JSON.stringify({
+    schema: 'spaceface.replayManifest.v1',
+    replays: [{ id: 'adv-47a', todo: 'GATE-10 waits for the settled reload' }],
+  }, null, 2));
+  const manifestCommit = withManifestTodo.commit(
+    'Land GATE-10 [FND:GATE-10]', ['plans/first-hour/fh2-jobs.json', 'design/program/engine/replays/manifest.json'],
+  );
+  await assert.rejects(
+    () => deletesStage({ root: withManifestTodo.dir, commit: manifestCommit, base: null, deadline: Date.now() + 30000 }),
+    (error) => /manifest todo/i.test(error.message) && /GATE-10/.test(error.message),
+  );
+
+  const clean = tempRepo(t);
+  clean.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
+    assignments: [], briefs: [{ id: 'fh2-clean-job', title: 'clean job', deletes: ['src/gone.js'] }],
+  }, null, 2));
+  clean.write('src/kept.js', 'export const kept = 1;\n');
+  const cleanCommit = clean.commit('Land the clean job [fh2:fh2-clean-job]', ['plans/first-hour/fh2-jobs.json', 'src/kept.js']);
+  const result = await deletesStage({ root: clean.dir, commit: cleanCommit, base: null, deadline: Date.now() + 30000 });
+  assert.equal(result.verified.length, 1);
+  assert.equal(result.verified[0].id, 'fh2-clean-job');
+  assert.equal(result.verified[0].landed, true);
+  assert.equal(result.todos, 0);
+
+  const surviving = tempRepo(t);
+  surviving.write('plans/first-hour/fh2-jobs.json', JSON.stringify({
+    assignments: [], briefs: [{ id: 'fh2-clean-job', title: 'clean job', deletes: ['src/still-here.js'] }],
+  }, null, 2));
+  surviving.write('src/still-here.js', 'export const still = 1;\n');
+  const survivingCommit = surviving.commit(
+    'Land the widget [fh2:fh2-clean-job]', ['plans/first-hour/fh2-jobs.json', 'src/still-here.js'],
+  );
+  await assert.rejects(
+    () => deletesStage({ root: surviving.dir, commit: survivingCommit, base: null, deadline: Date.now() + 30000 }),
+    /deletions survive: src\/still-here\.js/,
+  );
+});
+
+test('the five backfilled rows read open at HEAD and the open work list is lint-clean', () => {
+  const plan = JSON.parse(readFileSync(join(ROOT, 'plans', 'first-hour', 'fh2-jobs.json'), 'utf8'));
+  const subjects = execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'], {
+    cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20,
+  });
+  const checker = createLandingChecker({
+    root: ROOT, ref: 'HEAD', landedTags: landedTagsFromSubjects(subjects.split(/\r?\n/)), jobs: plan.briefs,
+  });
+  const expected = {
+    'fh2-engine-render-draw-guards-delete': [
+      'src/render/pipelineReadiness.js:function installUnreadyDrawGuard', 'src/render/leanDrawProof.js',
+    ],
+    'fh2-engine-render-worker-single-publish': [
+      'src/runtime/combatDrawPacket.js', 'src/runtime/committedCombatFrame.js', 'src/runtime/combatPicturePublisher.js',
+    ],
+    'fh2-engine-render-facade-copy-delete': ['src/render/presentationWorld.js'],
+    'fh2-engine-render-fence-delete': [
+      'src/render/snapshotFence.js', 'src/render/presentationBindMemo.js', 'src/render/presentationPublisher.js',
+    ],
+    'fh2-engine-render-residency-fold': ['src/core/sectorEnterDefer.js'],
+  };
+  for (const [id, mustSurvive] of Object.entries(expected)) {
+    const job = plan.briefs.find((row) => row.id === id);
+    assert.ok(job, `${id} is missing from fh2-jobs.json`);
+    assert.ok(Array.isArray(job.deletes) && job.deletes.length > 0, `${id} has no deletes backfilled`);
+    const state = checker.status(job);
+    assert.equal(state.state, 'claimed-not-landed', `${id} should read claimed, not landed: ${state.text}`);
+    assert.equal(state.landed, false);
+    for (const entry of mustSurvive) assert.ok(state.survivingDeletes.includes(entry), `${id} did not report ${entry} surviving`);
+  }
+  const script = join(ROOT, 'plans', 'first-hour', 'fh2-status.mjs');
+  const parts = spawnSync(process.execPath, [script, '--parts', '--json'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
+  assert.equal(parts.status, 0, parts.stderr);
+  const view = JSON.parse(parts.stdout);
+  for (const id of Object.keys(expected)) assert.ok(view.open.includes(id), `${id} reads landed in --parts --json`);
+  const openLint = spawnSync(process.execPath, [script, '--lint', '--open'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+  assert.equal(openLint.status, 0, openLint.stdout + openLint.stderr);
+  assert.match(openLint.stdout, /0 findings/);
+});

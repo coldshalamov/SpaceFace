@@ -8,6 +8,7 @@ import { hostname, release } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // One retail boot of Swarm, Play Again and Adventure takes 3-5 min on the owner laptop on top of ~5 min of
@@ -104,6 +105,20 @@ function verifyQuick(output, envelope) {
   return { sha256: result.sha256 };
 }
 
+export async function deletesStage({ root, commit, base = null, deadline, manifests }) {
+  const result = verifyCandidateDeletes({ root, commit, base, deadline, ...(manifests ? { manifests } : {}) });
+  if (!result.ok) throw new Error(result.failures.join('; '));
+  return {
+    range: result.range,
+    tags: result.tags,
+    verified: result.verified.map(job => ({
+      id: job.id, tags: job.tags, deletes: job.deletes, ratchets: job.ratchets, landed: job.landed,
+    })),
+    unmatchedTags: result.unmatchedTags,
+    todos: result.todos.length,
+  };
+}
+
 async function contracts({ run }) {
   const output = await run({ args: ['--test', '--test-concurrency=1', '--test-reporter=tap', ...CONTRACTS] });
   const count = key => Number(output.match(new RegExp('^# ' + key + ' (\\d+)\\r?$', 'm'))?.[1]);
@@ -194,6 +209,7 @@ const stages = [
   ['resolve', resolveInputs], ...slots.products,
   ['contracts', contracts], ...slots.cases,
   ['sim-47a', replay], ...slots.lockset,
+  ['deletes', deletesStage],
   ['retail', retail], ...slots.smoke,
   ['bundle-digest', context => context.bundle.verify().then(() => ({}))],
 ];

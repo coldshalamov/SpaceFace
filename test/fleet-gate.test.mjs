@@ -675,7 +675,7 @@ function landingFixture(t) {
   ], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   git('init', '--quiet', '--template=');
   for (const dir of ['test', 'build', 'electron']) mkdirSync(join(root, dir));
-  for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs']) {
+  for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs']) {
     copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
   }
   // Exercise the real byte verifier and release lock without copying their asset graph.

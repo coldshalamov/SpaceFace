@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assignmentsFor, availableAssignments, sharedChecks, isLanded, landedTagsFromSubjects, lintJobs, parallelBatches, parseBriefFiles } from '../plans/first-hour/fh2-status.mjs';
+import { assignmentsFor, availableAssignments, sharedChecks, lintJobs, parallelBatches, parseBriefFiles } from '../plans/first-hour/fh2-status.mjs';
+import { jobTagLanded, landedTagsFromSubjects } from '../scripts/lib/landingDeletes.mjs';
 
 test('a group shares one check, orders producers and releases completed files without losing revert history', () => {
   const part = (id, dependsOn = []) => ({ id, dependsOn, files: ['src/' + id + '.js', 'test/live.test.mjs'] });
@@ -131,16 +132,16 @@ test('a revert subject subtracts the landing until a re-landing', () => {
     'Other work [fh2:fh2-y]',
     'Untagged subject',
   ]);
-  assert.equal(isLanded({ id: 'fh2-x' }, landed), false);
-  assert.equal(isLanded({ id: 'fh2-y' }, landed), true);
-  assert.equal(isLanded({ id: 'fh2-y' }, landedTagsFromSubjects(['Other [fh2:y]'])), true);
+  assert.equal(jobTagLanded({ id: 'fh2-x' }, landed), false);
+  assert.equal(jobTagLanded({ id: 'fh2-y' }, landed), true);
+  assert.equal(jobTagLanded({ id: 'fh2-y' }, landedTagsFromSubjects(['Other [fh2:y]'])), true);
 
   const relanded = landedTagsFromSubjects([
     'Widge lands again [fh2:fh2-x]',
     'Revert "Widge lands [fh2:fh2-x]"',
     'Widge lands [fh2:fh2-x]',
   ]);
-  assert.equal(isLanded({ id: 'fh2-x' }, relanded), true);
+  assert.equal(jobTagLanded({ id: 'fh2-x' }, relanded), true);
 });
 
 test('the CLI lints a fixture jobs file and exits 1, then 0 when clean', () => {

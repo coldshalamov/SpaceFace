@@ -20,37 +20,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  createLandingChecker, deleteSyntaxProblem, jobTagLanded, landedTagsFromSubjects,
+} from '../../scripts/lib/landingDeletes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
 const DEFAULT_JOBS = join(HERE, 'fh2-jobs.json');
-const FH2_TAG = /\[fh2:([^\]]+)\]/g;
-
-export function tagsInSubject(subject) {
-  return [...subject.matchAll(FH2_TAG)].map((m) => m[1]);
-}
-
-export function isRevertSubject(subject) {
-  return /^Revert\b/.test(subject);
-}
-
-// Subjects arrive newest first, so the first sighting of a tag decides: a tag whose newest
-// commit is a Revert is not landed (the Revert subtracts the original landing); a later
-// re-landing commit (newer than the Revert) makes it landed again.
-export function landedTagsFromSubjects(subjects) {
-  const decided = new Map();
-  for (const subject of subjects) {
-    const revert = isRevertSubject(subject);
-    for (const tag of tagsInSubject(subject)) {
-      if (!decided.has(tag)) decided.set(tag, !revert);
-    }
-  }
-  return new Set([...decided].filter(([, landed]) => landed).map(([tag]) => tag));
-}
-
-export function isLanded(job, landedTags) {
-  return landedTags.has(job.id) || landedTags.has(job.id.replace(/^fh2-/, ''));
-}
 
 // Risk tier by the AGENTS.md table ("How much checking a job gets"); a brief may override with its own tier.
 export function tier(j) {
@@ -115,6 +91,10 @@ function pathCovered(p, files) {
 //   brief-files-line-missing the brief has no **Files:** line to check against
 //   duplicate-pr             two jobs land from the same PR with no dependsOn order between them
 //                            (an ordered split pair, where one piece depends on the other, is one landing, not a duplicate)
+//   delete-line-range        a deletes entry names a line or line range instead of a path or path:symbol
+//   delete-prose             a deletes entry is prose instead of a path or path:symbol
+//   delete-invalid           a deletes entry is not a repo path or path:symbol
+//   ratchet-invalid          ratchets is not an array of check-arch row ids
 export function lintJobs(jobs, readBrief) {
   const findings = [];
   const ids = new Set(jobs.map((j) => j.id));
@@ -135,6 +115,20 @@ export function lintJobs(jobs, readBrief) {
   };
 
   for (const j of jobs) {
+    if (j.deletes !== undefined) {
+      if (!Array.isArray(j.deletes)) {
+        push('delete-invalid', j, 'deletes must be an array of path or path:symbol strings');
+      } else {
+        for (const spec of j.deletes) {
+          const problem = deleteSyntaxProblem(spec);
+          if (problem) push(problem.rule, j, problem.detail);
+        }
+      }
+    }
+    if (j.ratchets !== undefined
+        && (!Array.isArray(j.ratchets) || j.ratchets.some((id) => typeof id !== 'string' || !id.trim()))) {
+      push('ratchet-invalid', j, 'ratchets must be an array of check-arch row ids');
+    }
     if (j.perfStage != null && (j.lane === 'sim' || j.lane === 'render') && (j.kind === 'rebuild' || j.kind === 'fix')) {
       const b = j.bench || {};
       const missing = ['cmd', 'row', 'target'].filter((k) => !b[k] || !String(b[k]).trim());
@@ -248,6 +242,7 @@ export function assignmentsFor(plan, tags = new Set()) {
   const byId = new Map(parts.map(p => [p.id, p]));
   const owners = new Map(), ids = new Set(), work = [];
   const unique = values => [...new Set(values)];
+  const landed = typeof tags === 'function' ? tags : (p => jobTagLanded(p, tags));
   if (byId.size !== parts.length) throw Error('Duplicate brief id');
   const add = (id, scope, direction, members) => {
     if (!id || !members.length || ids.has(id)) throw Error('Empty or duplicate assignment ' + id);
@@ -257,7 +252,7 @@ export function assignmentsFor(plan, tags = new Set()) {
       if (owners.has(p)) throw Error(p + ' belongs to ' + owners.get(p) + ' and ' + id);
       owners.set(p, id);
     }
-    const pending = members.map(key => byId.get(key)).filter(p => !isLanded(p, tags));
+    const pending = members.map(key => byId.get(key)).filter(p => !landed(p));
     const rows = pending.length ? pending : members.map(key => byId.get(key));
     const primary = rows[0];
     work.push({
@@ -287,7 +282,7 @@ export function assignmentsFor(plan, tags = new Set()) {
     }
     g.pending = ordered;
     g.dependsOn = unique(ordered.flatMap(p => p.dependsOn || [])
-      .filter(id => byId.has(id) && !isLanded(byId.get(id), tags))
+      .filter(id => byId.has(id) && !landed(byId.get(id)))
       .map(id => owners.get(id)).filter(id => id !== g.id));
   }
   const late = new Set(work.filter(g => g.scope === 'later').map(g => g.id));
@@ -370,14 +365,15 @@ function main() {
 
   // One bounded log read (the clone is partial and huge: never walk all history or use -S).
   const subjects = Array.isArray(plan) && argv.has('--lint') && !argv.has('--open') ? '' : execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 << 20 });
-  const landedTags = landedTagsFromSubjects(subjects.split('\n'));
-  const landed = (j) => isLanded(j, landedTags);
+  const landedTags = landedTagsFromSubjects(subjects.split(/\r?\n/));
+  const checker = createLandingChecker({ root: REPO, ref: 'HEAD', landedTags, jobs });
+  const landed = (j) => checker.isLanded(j);
 
   const outstanding = jobs.filter((j) => !landed(j));
   if (argv.has('--lint')) {
     // Check dependencies against the entire graph even for the open view.
     const active = argv.has('--open') ? new Set(outstanding.map(j => j.id)) : null;
-    if (!Array.isArray(plan)) assignmentsFor(plan, landedTags);
+    if (!Array.isArray(plan)) assignmentsFor(plan, landed);
     const findings = lintJobs(jobs, briefReaderFor(jobsPath)).filter(f => !active || active.has(f.job));
     if (argv.has('--json')) {
       console.log(JSON.stringify({ findings }, null, 2));
@@ -391,7 +387,7 @@ function main() {
     process.exit(findings.length ? 1 : 0);
   }
 
-  const groups = assignmentsFor(plan, landedTags);
+  const groups = assignmentsFor(plan, landed);
   const partsView = argv.has('--parts') || Array.isArray(plan);
   const pendingGroups = groups.filter(g => g.pending.length);
   const open = partsView ? outstanding : pendingGroups.filter(g => argv.has('--all') || g.scope !== 'later');
@@ -443,7 +439,9 @@ function main() {
     if (group.dependsOn.length) console.log('Open dependencies:', group.dependsOn.join(', '));
     const detail = jobs.find(p => p.id === id || p.id === 'fh2-' + id);
     if (detail && !argv.has('--available')) {
-      console.log(detail.id, landed(detail) ? 'landed' : 'open', detail.brief);
+      const state = checker.status(detail);
+      console.log(detail.id, state.text, detail.brief);
+      for (const entry of state.surviving || []) console.log(' surviving:', entry);
       console.log(briefReaderFor(jobsPath)(detail.brief)?.trim() || 'Missing brief');
     } else {
       for (const p of group.pending) console.log(' -', p.id, p.title, '·', p.brief);
@@ -462,11 +460,16 @@ function main() {
     console.log(matches.length + ' open matches. Showing up to 12. Use --job=<id> to read one.');
     return;
   }
+  const claimedNotLanded = (rows) => rows
+    .map(p => ({ id: p.id, state: checker.status(p) }))
+    .filter(({ state }) => state.state === 'claimed-not-landed')
+    .map(({ id: partId, state }) => ({ id: partId, surviving: state.surviving }));
   if (!partsView) {
     const deferred = pendingGroups.filter(g => g.scope === 'later').length;
     if (argv.has('--json')) {
       console.log(JSON.stringify({ open: open.map(g => g.id), later: deferred,
         landed: groups.filter(g => g.scope !== 'repair' && !g.pending.length).map(g => g.id),
+        claimedNotLanded: claimedNotLanded(open.flatMap(g => g.pending)),
         assignments: open.map(g => ({ id: g.id, scope: g.scope, dependsOn: g.dependsOn,
           parts: g.pending.map(p => p.id), risk: g.risk })) }));
       return;
@@ -477,11 +480,19 @@ function main() {
     return;
   }
   if (argv.has('--json')) {
-    console.log(JSON.stringify({ landed: jobs.filter(landed).map(j => j.id), open: open.map(j => j.id) }));
+    console.log(JSON.stringify({
+      landed: jobs.filter(landed).map(j => j.id),
+      open: open.map(j => j.id),
+      claimedNotLanded: claimedNotLanded(open),
+    }));
     return;
   }
   if (!argv.has('--open')) console.log(jobs.length - open.length, 'landed /', open.length, 'open parts');
-  for (const p of open) console.log([p.id, p.lane, p.seat, 'risk' + (p.risk || tier(p)), 'w' + p.wave].join('\t'));
+  for (const p of open) {
+    const state = checker.status(p);
+    const line = [p.id, p.lane, p.seat, 'risk' + (p.risk || tier(p)), 'w' + p.wave].join('\t');
+    console.log(state.state === 'claimed-not-landed' ? `${line}\t${state.text}` : line);
+  }
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

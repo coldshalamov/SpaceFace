@@ -6708,6 +6708,10 @@
       "test/lean-passes-proof.test.mjs",
       "test/lean-passes-residency.test.mjs"
     ],
+    "deletes": [
+      "src/render/pipelineReadiness.js:function installUnreadyDrawGuard",
+      "src/render/leanDrawProof.js"
+    ],
     "dependsOn": [
       "fh2-engine-render-in-flight-build-queue-delete",
       "fh2-engine-boot-save-input-09-programs-one-compile-gate",
@@ -6741,6 +6745,9 @@
       "src/core/simLaneMain.js",
       "src/render/renderer.js",
       "src/render/presentationQueries.js"
+    ],
+    "deletes": [
+      "src/render/presentationWorld.js"
     ],
     "dependsOn": [
       "fh2-engine-render-fence-delete",
@@ -6795,6 +6802,12 @@
       "src/render/frameView.js",
       "src/core/presentationRunner.js",
       "src/render/renderer.js"
+    ],
+    "deletes": [
+      "src/render/snapshotFence.js",
+      "src/render/presentationBindMemo.js",
+      "src/render/presentationPublisher.js",
+      "test/snapshot-fence-span-alpha.test.mjs"
     ],
     "dependsOn": [
       "fh2-engine-render-worker-single-publish",
@@ -7621,6 +7634,16 @@
       "src/render/textureReadiness.js",
       "test/residency-one-owner.test.mjs"
     ],
+    "deletes": [
+      "src/render/assetResidency.js",
+      "src/render/startupGpuResidency.js",
+      "src/render/openingGpuAdmission.js",
+      "src/render/shadowDepthAdmission.js",
+      "src/render/liveGeometryAdmission.js",
+      "src/render/latePipelineAdmission.js",
+      "src/render/textureReadiness.js",
+      "src/core/sectorEnterDefer.js"
+    ],
     "dependsOn": [
       "fh2-engine-boot-save-input-09-programs-one-compile-gate",
       "fh2-perf-frame-bench"
@@ -7629,7 +7652,12 @@
     "wave": 2,
     "playerValue": 3,
     "risk": 3,
-    "perfStage": 4
+    "perfStage": 4,
+    "bench": {
+      "cmd": "node scripts/engine/world-stills.mjs time --only=foundry-r12-t700",
+      "row": "prepareFrame p50 and p99",
+      "target": "No regression; wallets and lane gone"
+    }
   },
   {
     "id": "fh2-engine-render-resident-actor-templates",
@@ -7798,6 +7826,11 @@
     "files": [
       "src/core/wholeSimBrowserWorker.js",
       "src/core/simPoseTable.js",
+      "src/runtime/combatDrawPacket.js",
+      "src/runtime/committedCombatFrame.js",
+      "src/runtime/combatPicturePublisher.js"
+    ],
+    "deletes": [
       "src/runtime/combatDrawPacket.js",
       "src/runtime/committedCombatFrame.js",
       "src/runtime/combatPicturePublisher.js"
