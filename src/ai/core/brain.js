@@ -152,16 +152,23 @@ export function isCorePackCandidate(entity, state) {
   if (d.runCohort === 'survival') return packAvailable(state, entity) && !playerGripsFighter(state, entity);
   const link = pilotGrip(state);
   return state.run?.kind === 'adventure' && packArchetypeFor(kind)?.adventure === true
-    && pursuitLive(state, entity, d, d.ai, state.entities.get(state.playerId), pursuitOrder(d.ai, state.playerId))
+    && pursuitLive(state, entity, d, d.ai, state.entities.get(state.playerId), pursuitOrder(d.ai, state.playerId, kind))
     && !(link?.targetId === entity.id && (link.targetGeneration == null || link.targetGeneration === entity.occupantGeneration));
 }
 
 // Only move a live, committed player pursuit onto the crossing motor. The
 // encounter controller still owns a hail, a cargo interception, a return to
 // post or an authored formation. Re-evaluate the order before every handoff.
-function pursuitOrder(ai, playerId) {
+function pursuitOrder(ai, playerId, kind) {
   const order = ai.activity;
-  if (ai.combatDoctrineId !== 'interceptor_flyby' || order?.kind !== 'attack_run'
+  // A far-spawned hull spends its first ticks on the squad stack, where the tactical
+  // identity stamp rewrites its stock doctrine to its pack row's doctrine (a Wasp's
+  // interceptor_flyby becomes swarm_pack) before it ever sees the pilot. Accepting only
+  // the stock flyby would lock such a hull out of the pack for good, so the archetype's
+  // own doctrine counts alongside it. Rows that fly a doctrine (useDoctrine) are still
+  // gated to their stock id by eligibleRole.
+  if ((ai.combatDoctrineId !== 'interceptor_flyby'
+    && ai.combatDoctrineId !== packArchetypeFor(kind)?.doctrineId) || order?.kind !== 'attack_run'
     || (order.targetId != null && order.targetId !== playerId)
     || normalizeRoe(ai.roe) !== RulesOfEngagement.WEAPONS_FREE) return null;
   return order.targetId === playerId && typeof order.reason === 'string'
@@ -293,7 +300,7 @@ export class FighterCast {
         || (row.adventure && (row.roe !== ai?.roe || !sameOrder(row, ai?.activity)))) {
         row.dirty = true;
         row.adventure = !!(pilot && ai && packArchetypeFor(kind)?.adventure);
-        row.pursuit = row.adventure ? pursuitOrder(ai, pilot.id) : null;
+        row.pursuit = row.adventure ? pursuitOrder(ai, pilot.id, kind) : null;
       }
       const sector = row.pursuit !== null && pursuitLive(state, e, d, ai, pilot, row.pursuit);
       if (!row.dirty && row.type === e.type

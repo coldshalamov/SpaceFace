@@ -49,7 +49,7 @@ export const PACK_ARCHETYPES = Object.freeze({
     danger: { hazard: 1, body: 1 },
   }),
   wasp_swarmer: row({
-    doctrineId: 'swarm_pack', windupPhase: 'engine_flare', windupKind: 'engine_flare', strikePhase: 'strike',
+    doctrineId: 'swarm_pack', adventure: true, windupPhase: 'engine_flare', windupKind: 'engine_flare', strikePhase: 'strike',
     attack: 'gun_pass', speed: 120, strikeSpeedMult: 1.2, ringWU: 210, ingressWU: 330,
     // Five abreast leaves a hull-sized lane between adjacent Wasps.
     combSpacing: 66, combWidth: 5, rankDelayTicks: 24,
