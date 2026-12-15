@@ -27,6 +27,8 @@ function callersOf(del) {
   const cleaned = symRaw.replace(/^\s*(export\s+)?(default\s+)?(async\s+)?(function\*?|const|let|var|class)?\s*/, '');
   const sym = (cleaned.match(/^([A-Za-z_$][\w$]*)/) || [])[1];
   if (!sym) return { del, files: [], note: 'symbol unreadable: ' + symRaw.slice(0, 60) };
+  // Only a bare exported name has callers; a described in-file edit ("registry.get(...) fallback") names no symbol.
+  if (!/^[A-Za-z_$][\w$]*\s*(\(\))?\s*$/.test(cleaned)) return { del, files: [], note: 'in-file edit; no callers outside the file' };
   // A caller imports the module AND names the symbol (a local helper with the same name elsewhere is not a caller).
   const base = file.split('/').pop().replace(/\.(m?js|cjs)$/, '');
   const importers = new Set(gitGrep(['-F', '-e', `/${base}.js`, '-e', `/${base}.mjs`, '-e', `/${base}.cjs`, '-e', `/${base}'`, '-e', `/${base}"`]));
@@ -41,7 +43,8 @@ for (const id of ids) {
   const own = new Set(j.owns || []);
   const callers = (j.deletes || []).map(callersOf);
   const extra = [...new Set(callers.flatMap((c) => c.files))].filter((f) => !own.has(f));
-  if (extra.length > 60) console.error(`  ${pid}: ${extra.length} callers — check the symbol`);
+  // A caller list this long means the symbol is too generic to trace: name it in the notes and leave Changes to the owned files.
+  if (extra.length > 60) { console.error(`  ${pid}: ${extra.length} callers — symbol too generic, not added to Changes`); extra.length = 0; }
   const vision = j.firmness === 'vision';
   const v = j.verify || {};
   const repair = v.ok === false ? `## Repairs from the plan check (apply these before building; the plan was checked against HEAD on 12-14)
