@@ -35,7 +35,7 @@ import { createScreenMemory } from '../ui/screenMemory.js';
 import { normalizeWatchlist } from './watchlist.js';
 import { playerFacingContractTitle } from '../ui/sim/missionRecap.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
-import { captureEntropy, restoreEntropy } from './sectionRegistry.js';
+import { mulberry32, mulberry32FromContinuation } from '../core/rng.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { starterBuoySavedMass } from '../missions/starterWorkday.js';
 import { STORY_BEATS } from '../data/missions.js';
@@ -47,6 +47,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { pendingStuntBodyIds } from '../combat/stuntEvidence.js';
 import { pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
 import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary.js';
+import { deserializeShipLedgerBoard, revalidateShipLedgerBoard } from '../systems/shipLedger.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
@@ -137,9 +138,11 @@ import {
   sharedPlayerStoreCapability,
 } from './sharedPlayerStore.js';
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
-import { saveSectionTable, nestedSaveSections, prepareSaveSections, bindSectionRestore } from './registry.js';
+import { saveSectionTable, nestedSaveSections } from './registry.js';
 import { registerBaseSaveSections } from './sectionTable.js';
-import { afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
+import { restoreShipbreakingYardSteps, afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
+import { restoreIndustrialDisasters } from '../features/industrialDisasters/saveAdapter.js';
+import { restoreRigWorkshopSaveSlot } from '../features/rigWorkshop/integration.js';
 import { wallNowMs as nowMs } from '../core/wallNow.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
@@ -298,6 +301,13 @@ const TRANSIENT_ENTITY_SAVE_KEYS = new Set([
 // stay transient (presentation latch / re-derived at dock arbitration).
 const TRANSIENT_ENTITY_FLAGS = new Set(['noInterp', 'docked']);
 const TRANSIENT_PLAYER_FLAGS = new Set(['invuln']);
+
+// Save-key → serialize/deserialize plan (§4.5 map). Order is the load/restore order (deps first).
+// `get(state, system)` reads the key's payload; `set(state, system, data)` restores it. Systems that
+// expose serialize()/deserialize() are used directly; the rest read/write documented state.
+//
+// `entities` and `world`-reentry are handled specially in load() (entities depend on the player &
+// the regenerated sector), so the table only carries the straightforward subtrees.
 
 export const save = {
   name: 'save',
@@ -943,8 +953,46 @@ export const save = {
     return r.value;
   },
 
+  /**
+   * Serialize lab-covered + core RNG continuation streams.
+   * Uncovered system streams remain omitted (honest: full multi-stream identity is not claimed).
+   */
   _serializeEntropy() {
-    return captureEntropy(this);
+    const state = this.state;
+    let core = null;
+    if (state && state.rng && typeof state.rng.getState === 'function') {
+      core = state.rng.getState();
+    } else if (state && state.meta) {
+      core = {
+        seed0: (state.meta.seed >>> 0) || 1,
+        state: null,
+        draws: state.meta.rngDraws | 0,
+      };
+    }
+    const weapons = state && state.weaponsEntropy
+      ? {
+        seed0: state.weaponsEntropy.seed0 >>> 0,
+        draws: state.weaponsEntropy.draws | 0,
+        stream: 'weapons',
+      }
+      : null;
+    const trafficRngSeed = state && state.traffic && Number.isFinite(state.traffic.rngSeed)
+      ? (state.traffic.rngSeed >>> 0)
+      : null;
+    return {
+      schema: 'spaceface.entropyContinuation.v1',
+      covered: ['core.seed+state+draws', 'weapons.seed0+draws', 'traffic.rngSeed'],
+      uncovered: [
+        'automation.meta.rngSeed',
+        'claims.meta.rngSeed',
+        'sectorSim.meta.rngSeed',
+        'interventionMeta.rngSeed',
+        'other-system-private-streams',
+      ],
+      core,
+      weapons,
+      trafficRngSeed,
+    };
   },
 
   /** Assemble the full versioned envelope around a serialized data payload. */
@@ -979,8 +1027,47 @@ export const save = {
     };
   },
 
+  /**
+   * H9: restore RNG continuation from envelope entropy block.
+   * Covered streams: core mulberry state, weapons seed0+draws, traffic.rngSeed.
+   * Uncovered streams are intentionally not restored (documented in entropy.uncovered).
+   */
   _restoreEntropy(entropy) {
-    restoreEntropy(this, entropy);
+    const state = this.state;
+    if (!state) return;
+    const seed0 = (state.meta && state.meta.seed >>> 0) || 1;
+    if (entropy && entropy.core) {
+      state.rng = mulberry32FromContinuation({
+        seed0: Number.isFinite(entropy.core.seed0) ? entropy.core.seed0 : seed0,
+        state: entropy.core.state,
+        draws: entropy.core.draws,
+      });
+      if (state.meta) {
+        const st = typeof state.rng.getState === 'function' ? state.rng.getState() : null;
+        state.meta.rngDraws = st ? (st.draws | 0) : (entropy.core.draws | 0);
+      }
+    } else {
+      // Pre-H9 saves: reseed from initial seed only (continuation not guaranteed).
+      state.rng = mulberry32(seed0);
+      if (state.meta) state.meta.rngDraws = 0;
+    }
+
+    if (entropy && entropy.weapons) {
+      state.weaponsEntropy = {
+        seed0: entropy.weapons.seed0 >>> 0,
+        draws: entropy.weapons.draws | 0,
+        stream: 'weapons',
+      };
+    }
+    if (entropy && Number.isFinite(entropy.trafficRngSeed) && state.traffic) {
+      state.traffic.rngSeed = entropy.trafficRngSeed >>> 0;
+    }
+
+    // Rebind weapons system private stream from restored entropy (init ran before load).
+    const weaponsSys = this.registry && this.registry.get && this.registry.get('weapons');
+    if (weaponsSys && typeof weaponsSys.restoreEntropyFromState === 'function') {
+      weaponsSys.restoreEntropyFromState();
+    }
   },
 
   // player meta record (core/ships/economy fields) — credits/cargo/combat config live here (§3.5).
@@ -1719,7 +1806,7 @@ export const save = {
     const contentIssue = savedContentIssue(data);
     if (contentIssue) return { ok: false, reason: contentIssue };
     await this._restoreFrameYield();
-    const normalized = normalizeRestorableData(this, data);
+    const normalized = normalizeRestorableData(data);
     if (!normalized.ok) return { ok: false, reason: normalized.reason };
     return { ...prepared, data };
   },
@@ -2623,7 +2710,7 @@ export const save = {
       const contentIssue = savedContentIssue(data);
       if (contentIssue) return { ok: false, reason: contentIssue };
       await this._restoreFrameYield();
-      const normalized = normalizeRestorableData(this, data);
+      const normalized = normalizeRestorableData(data);
       if (!normalized.ok) return { ok: false, reason: normalized.reason };
       return { ok: true, env, data, version: ver };
     } catch (err) {
@@ -2658,7 +2745,7 @@ export const save = {
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
       const contentIssue = savedContentIssue(data);
       if (contentIssue) return { ok: false, reason: contentIssue };
-      const normalized = normalizeRestorableData(this, data, { rollback: detached });
+      const normalized = normalizeRestorableData(data, { rollback: detached });
       if (!normalized.ok) return { ok: false, reason: normalized.reason };
       return { ok: true, env, data, version: ver };
     } catch (err) {
@@ -3072,7 +3159,7 @@ export const save = {
       const migrated = env.data;
       if (!runMigrations(migrated, ver)) throw new Error('rollback_snapshot_invalid:migration_failed');
       await this._restoreFrameYield();
-      const normalized = normalizeRestorableData(this, migrated, { rollback: true });
+      const normalized = normalizeRestorableData(migrated, { rollback: true });
       if (!normalized.ok) throw new Error('rollback_snapshot_invalid:' + normalized.reason);
       return { data: migrated, slot };
     } catch (err) {
@@ -3423,16 +3510,12 @@ export const save = {
       entityIdRemap, finalizeLoadedGame, transitionToken,
       flightAdmissionPending,
     } = s;
-    const { restore, extensions } = bindSectionRestore(this, s);
     try {
-      yield* extensions('start');
       // 1. meta (seed/version/playtime) first — enterSector & rng depend on meta.seed.
-      restore('meta');
+      this._restoreMeta(data.meta);
       // Clock must land before spawn/enterSector. Leaving the outgoing run's simTime in place
       // expires freshly rematerialized TTL entities, and a late overwrite cannot un-do that.
       this._restoreSimClock(data);
-      // Construction must not use the outgoing run's RNG positions.
-      restore('entropy');
 
       // 2. Drop live-run mission runtime before restore events fire. entity:destroyed/sector:enter
       // listeners must not fail or spawn targets for missions from the pre-load game.
@@ -3444,130 +3527,130 @@ export const save = {
       yield 'cleared';
 
       // Spawn enrichment must read the incoming run, never the outgoing sector's losses.
-      yield* restore('lossLedger');
+      yield* this._callDeserializeChunked('lossLedger', data.lossLedger);
       yield 'loss-ledger-restored';
 
       // 4. restore non-spatial subtrees (deps first).
-      restore('player');
+      this._restorePlayer(data.player);
       yield 'player-restored';
-      restore('cargo');
+      this._restoreCargo(data.cargo);
       yield 'cargo-restored';
       // A run of back-to-back subsystem restores is still one async-lane slice point per
       // call — the driver skips the real frame yield inside RESTORE_YIELD_SLICE_MS, so
       // cheap sections stay in-frame while a heavy one (solstice/factions) can't freeze
       // the loading paint in a single ~8-call brick.
-      restore('morrow');
+      this._callDeserialize('morrow', data.morrow);
       yield 'morrow-restored';
-      restore('vesper');
+      this._callDeserialize('vesper', data.vesper);
       yield 'vesper-restored';
-      restore('bracket');
+      this._callDeserialize('bracket', data.bracket);
       yield 'bracket-restored';
-      restore('ravel');
+      this._callDeserialize('ravel', data.ravel);
       yield 'ravel-restored';
-      restore('solstice');
+      this._callDeserialize('solstice', data.solstice);
       yield 'solstice-restored';
-      restore('rubric');
+      this._callDeserialize('rubric', data.rubric);
       yield 'rubric-restored';
-      restore('ruckus');
+      this._callDeserialize('ruckus', data.ruckus);
       yield 'ruckus-restored';
-      restore('ruud');
+      this._callDeserialize('ruud', data.ruud);
       yield 'ruud-restored';
-      restore('docket');
+      this._callDeserialize('docket', data.docket);
       yield 'docket-restored';
-      restore('salvage');
+      this._callDeserialize('salvage', data.salvage);
       yield 'salvage-restored';
       // Pro-experience outfit table: normalize records only here — post-restore outfit job
       // rebinding waits for the feature's own save:loaded subscription (INTEGRATION.md §3).
-      restore('salvageOutfits');
+      this._callDeserialize('salvageOutfits', data.salvageOutfits);
       yield 'salvage-outfits-restored';
       // Before enterSector: the sector replan re-derives points/entities and the promotion
       // listener must already see durable pod records (stripped stays stripped, oxygen keeps
       // its clock). Absent key (pre-pod saves) → deserialize seeds an empty table.
-      restore('survivorPod');
+      this._callDeserialize('survivorPod', data.survivorPod);
       yield 'survivor-pods-restored';
       // PORT-PRO-FIVE BLACKBOX RUNS: the wreck ledger/custody must restore before
       // enterSector replans the site and before _spawnPersistentEntities reconstructs
       // its saved bodies — a later call would let outgoing cleanup delete restored cargo.
       // Absent slice (pre-feature saves) seeds an empty ledger via deserialize(undefined).
-      restore('derelictExpedition');
+      this._callDeserialize('derelictExpedition', data.derelictExpedition);
       yield 'derelict-expedition-restored';
       // PORT-PRO-FIVE GLASSWAKE: stage the storm ledger early; its own save:loaded
       // listener consumes the envelope after persistent actors respawn, using
       // sessionEntityIdRemap for generation-aware custody. Absent slice (old saves)
       // stages an empty expedition.
-      restore('stormChase');
+      this._callDeserialize('stormChase', data.stormChase);
       yield 'storm-chase-restored';
-      yield* restore('economy');
-      restore('economyContracts');
+      yield* this._callDeserializeChunked('economy', data.economy);
+      this._callDeserialize('economyContracts', data.economyContracts);
       yield 'economy-contracts-restored';
-      restore('factions');
+      this._callDeserialize('factions', data.factions);
       // Absent on older saves — the verge deserialize heals a missing bag to fresh state.
-      restore('vergeCourt');
+      this._callDeserialize('vergeCourt', data.vergeCourt);
       // Absent on older saves — the frontier deserialize heals a missing bag to fresh state.
-      restore('frontier');
+      this._callDeserialize('frontierHomesteads', data.frontier);
       // Absent on older saves — the helix deserialize heals a missing bag to a fresh docket.
-      restore('helix');
+      this._callDeserialize('faction_helix', data.helix);
       // Absent on older saves — the vael deserialize heals a missing bag to a fresh ledger.
-      restore('vael');
+      this._callDeserialize('vaelLiens', data.vael);
       // Absent on older saves — each deserialize heals a missing bag to a fresh book.
-      restore('meridian');
-      restore('archive');
-      restore('tallyho');
+      this._callDeserialize('faction_meridian', data.meridian);
+      this._callDeserialize('archiveRedaction', data.archive);
+      this._callDeserialize('tallyho', data.tallyho);
       // Absent on older saves — each deserialize heals a missing bag to a fresh ledger.
-      restore('choir');
-      restore('concord');
-      restore('fulfillment');
+      this._callDeserialize('choirResonance', data.choir);
+      this._callDeserialize('faction_concord', data.concord);
+      this._callDeserialize('fulfillmentRoutes', data.fulfillment);
       yield 'deserialized-factions';
       // World resource compaction precedes npcJobs deserialization. Give it the incoming
       // saved jobs so it does not protect the outgoing run's sources during sector rebuild.
-      yield* restore('world');
+      yield* this._callDeserializeChunked('world', data.world, { npcJobs: data.npcJobs });
       yield 'deserialized-world';
-      restore('reactiveMatter');
-      restore('spectrum');
-      restore('orbitalGalleryLedger');
-      restore('kineticLeague');
-      restore('mercyService');
-      restore('wreckCourt');
+      this._callDeserialize('reactiveMatter', data.reactiveMatter);
+      this._callDeserialize('spectrum', data.spectrum);
+      this._callDeserialize('orbitalGallery', data.orbitalGalleryLedger);
+      this._callDeserialize('kineticLeague', data.kineticLeague);
+      this._callDeserialize('mercyService', data.mercyService);
+      this._callDeserialize('wreckCourt', data.wreckCourt);
       yield 'deserialized-physical-play';
       // Stash the SG-02 world snapshot: a fresh backend owner adopts it (boot-load, harness
       // reset); a live owner keeps its own world and the stash is dropped.
-      restore('physics');
+      this.registry?.get?.('physics')?.deserialize?.(data.physics, { deferNative: true });
       // Regional/POI aftermath must restore before enterSector publishes its gameplay inputs.
-      restore('regionalEcology');
+      this._callDeserialize('regionalEcology', data.regionalEcology);
       yield 'deserialized-regional-ecology';
-      restore('livingPoiBehaviors');
+      this._callDeserialize('livingPoiBehaviors', data.livingPoiBehaviors);
       yield 'deserialized-living-poi';
-      restore('signalInvestigation');
+      this._restoreSignalInvestigation(data.signalInvestigation);
       yield 'deserialized-scanner';
       // The long incident/encounter tail is the restore's biggest contiguous un-sliced
       // block — each call below is its own slice point under the same driver cadence.
-      yield* restore('recoveryEncounters');
+      yield* this._callDeserializeChunked('recoveryEncounter', data.recoveryEncounters);
       yield 'recovery-encounters-restored';
-      restore('latchNine');
+      this._callDeserialize('latchNine', data.latchNine);
       yield 'latch-nine-restored';
-      restore('scissorwake');
+      this._callDeserialize('scissorwake', data.scissorwake);
       yield 'scissorwake-restored';
-      restore('lastShift');
+      this._callDeserialize('lastShift', data.lastShift);
       yield 'last-shift-restored';
-      restore('redKite');
+      this._callDeserialize('redKite', data.redKite);
       yield 'red-kite-restored';
-      restore('sableVenn');
+      this._callDeserialize('sableVenn', data.sableVenn);
       yield 'sable-venn-restored';
-      restore('ilexArk');
+      this._callDeserialize('ilexArk', data.ilexArk);
       yield 'ilex-ark-restored';
-      restore('kilnback');
+      this._callDeserialize('kilnback', data.kilnback);
       yield 'kilnback-restored';
-      restore('mothlight');
+      this._callDeserialize('mothlight', data.mothlight);
       yield 'mothlight-restored';
-      restore('palletJack');
+      this._callDeserialize('palletJack', data.palletJack);
       yield 'pallet-jack-restored';
-      restore('secondRinse');
+      this._callDeserialize('secondRinse', data.secondRinse);
       yield 'second-rinse-restored';
-      restore('towlineTable');
+      this._callDeserialize('towlineTable', data.towlineTable);
       yield 'towline-table-restored';
-      restore('borrowedSun');
+      this._callDeserialize('borrowedSun', data.borrowedSun);
       yield 'borrowed-sun-restored';
-      restore('borrowedVoice');
+      this._callDeserialize('borrowedVoice', data.borrowedVoice);
       this._reportRestoreProgress(0.12, 'Restoring pilot, cargo and economy');
       yield 'deserialized-core';
 
@@ -3577,12 +3660,12 @@ export const save = {
       // K1 presence is semantic run state. Restore it after the current player has a fresh id but
       // before world re-entry emits sector:enter and rematerializes route/presence actors.
       // Restore the singleton terminal garden before sector entry; saved live bodies adopt on save:loaded.
-      restore('understoryGardens');
-      restore('factionPresence');
+      this._callDeserialize('understoryGardens', data.understoryGardens);
+      this._callDeserialize('factionPresence', data.factionPresence);
       yield 'deserialized-faction-presence';
-      restore('bandRadio');
+      this._callDeserialize('bandRadio', data.bandRadio);
       yield 'deserialized-band-radio';
-      restore('v2Flavor');
+      this._callDeserialize('v2Flavor', data.v2Flavor);
       yield 'deserialized-v2-flavor';
 
       // 6. Rebuild cargo caches before deriving ship stats. usedMass is not persisted and
@@ -3604,7 +3687,11 @@ export const save = {
       // Industrial-disaster crisis restores after player/economy, before enterSector —
       // live bodies wait for save:loaded (feature saveAdapter contract). An invalid
       // section refuses the whole restore through the existing verdict path.
-      restore('industrialDisasters');
+      const industrialDisastersVerdict = restoreIndustrialDisasters(
+        data.industrialDisasters, { state, registry: this.registry });
+      if (!industrialDisastersVerdict.ok) {
+        throw new Error(`industrialDisasters restore refused: ${industrialDisastersVerdict.reason || 'invalid save section'}`);
+      }
       yield 'industrial-disasters-restored';
 
       // Recovery sites are transient. Clear both lists before sector:enter can
@@ -3674,20 +3761,51 @@ export const save = {
 
       // Shipbreaking-yard records restore before saved entities/combat are rebuilt —
       // hydration stays suspended until exact originals exist again (feature save contract).
-      yield* restore('shipbreakingYard');
+      yield* restoreShipbreakingYardSteps(this, data);
 
-      yield* restore('entities');
+      // 10. restore persistent saved actors after sector regeneration, which despawns non-player
+      // entities from the previous live sector. Spawn order (and therefore ids/entityList order)
+      // is identical to the monolithic call — the batch window only inserts presentation
+      // yields so a mature save's respawn does not freeze the loading bar in one chunk.
+      const rawPersistent = data.entities && data.entities.persistent;
+      const transientCeresOwners=ceresWorkfleetIncomingSavedOwnerIds(data.combat);
+      // Older stunt saves carried finite owner bodies in the generic list. Treat those exact
+      // rows as references too; the incoming site/world records still own their body state.
+      const legacyFinite = Array.isArray(rawPersistent) ? rawPersistent.filter(e => ceresWorkfleetEntityRef(e)) : [];
+      const savedPersistent = Array.isArray(rawPersistent)
+        ? rawPersistent.filter(e => !ceresWorkfleetEntityRef(e)) : rawPersistent;
+      if (Array.isArray(savedPersistent)) {
+        let nextSpawnIndex = 0;
+        do {
+          nextSpawnIndex = this._spawnPersistentEntities(savedPersistent, entityIdRemap, {
+            startIndex: nextSpawnIndex,
+            limit: RESTORE_PERSISTENT_SPAWN_BATCH,
+            clearStale: nextSpawnIndex === 0,
+            transientCeresOwners,
+          });
+          this._reportRestoreProgress(0.20, 'Restoring traffic and contacts');
+          yield 'persistent-spawned';
+        } while (nextSpawnIndex < savedPersistent.length);
+      } else {
+        this._spawnPersistentEntities(savedPersistent, entityIdRemap);
+        this._reportRestoreProgress(0.20, 'Restoring traffic and contacts');
+        yield 'persistent-spawned';
+      }
+      this._restoreEntityIdAllocator(data.entities);
+
+      this._restoreCeresEntityReferences(data.entities?.ceresWorkfleetRefs, legacyFinite, entityIdRemap);
+      yield 'entity-refs-restored';
 
       // 11. clear stale entity-id references (the saved targets belong to entities that no longer exist).
       this._clearStaleTargets();
 
       // 12. restore semantic SG-03 combat state after all save-restored actor ids are remapped.
-      yield* restore('combat');
+      yield* this._restoreCombatSteps(data.combat, entityIdRemap, data.npcJobs);
       yield 'combat-ledger-restored';
       // Rig Workshop: after persistent entity ids and the combat ledger are remapped,
       // before deferred native reconciliation / save:loaded. Corrupt or conflicting
       // machine identity throws into the session rollback path (feature integration).
-      restore('rigWorkshop');
+      restoreRigWorkshopSaveSlot(data, this.registry, entityIdRemap);
       yield 'rig-workshop-restored';
       // Each afterContinue re-derives session state from the restored world —
       // splitting the run lets a dense save's per-system reconciles paint between.
@@ -3716,7 +3834,7 @@ export const save = {
       // PQ-205.03: the bomb rack bag (fitted cells, sockets, hangar stock, cooldowns,
       // selection). No entity ids inside — live bomb actors are transient and never persist.
       // Missing key (pre-rack save) leaves the owner to apply its starter-kit default.
-      restore('bombs');
+      this._callDeserialize('bombs', data.bombs);
       // FB-015: deployables re-stage after entities + combat attachments — charge plates
       // respawn with remapped owner/host refs, primed chains rebind to persistent hulls, the
       // web timer ledger claims its restored attachment ids, and a saved snare holds its
@@ -3725,19 +3843,19 @@ export const save = {
       // The save rows are named data.charges/data.snares; the OWNERS register as
       // impulseCharges/masslineSnares. Deserialize resolves registry names — passing the
       // data key looked up nothing and silently dropped every deployed network on load.
-      restore('charges');
+      this._callDeserialize('impulseCharges', data.charges);
       yield 'impulse-charges-restored';
-      restore('snares');
+      this._callDeserialize('masslineSnares', data.snares);
       this._reportRestoreProgress(0.21, 'Restoring combat memory');
       yield 'combat-restored';
 
       // 13. restore missions/automation/settings.
-      yield* restore('missions');
+      yield* this._restoreMissionsChunked(data.missions);
       yield 'missions-scalars-restored';
-      restore('careerOrigins');
+      this._callDeserialize('careerOrigins', data.careerOrigins);
       yield 'career-origins-restored';
-      restore('careerLadders');
-      restore('scenario');
+      this._callDeserialize('careerLadders', data.careerLadders);
+      this._restoreScenario(data.scenario);
       yield 'missions-restored';
       const missionsSys = this.registry && this.registry.get && this.registry.get('missions');
       if (missionsSys && sectorId && typeof missionsSys.spawnTargetsForSectorChunked === 'function') {
@@ -3746,112 +3864,128 @@ export const save = {
         missionsSys.spawnTargetsForSector(sectorId);
       }
       yield 'mission-targets-spawned';
-      restore('automation');
+      this._restoreAutomation(data.automation);
       yield 'automation-restored';
-      restore('crafting');
+      this._restoreCrafting(data.crafting);
       this._reportRestoreProgress(0.215, 'Restoring automation');
       yield 'crafting-restored';
       // Offscreen sim state restores last (after world/factions/economy) so its drift overlay can
       // read the restored sector owners + faction power. runOfflineCatchup fires on save:loaded below.
-      yield* restore('sectorSim');
+      yield* this._callDeserializeChunked('sectorSim', data.sectorSim);
       yield 'sector-sim-restored';
       // §34 world-pressure bag (v19): absent key (older saves) restores the fresh
       // bag — tide flat at the sea floor, no audits filed, Slow Gray at the start index.
-      yield* restore('worldPressure');
-      yield* restore('lineProgression');
+      yield* this._callDeserializeChunked('worldPressure', data.worldPressure);
+      yield* this._callDeserializeChunked('lineProgression', data.lineProgression);
       yield 'world-pressure-restored';
       // PQ-014 live NPC jobs. All hulls were cleared above, so every restored job comes back VIRTUAL
       // and re-links to its rematerialized hull by worldRecordId on the next sector enter. Absent in
       // pre-v12 saves → migration seeds an empty bag → the runtime starts with no jobs.
-      yield* restore('npcJobs');
+      yield* this._callDeserializeChunked('npcJobsRuntime', data.npcJobs);
       this.registry?.get?.('world')?.finishResourceBodyRestore?.();
       yield 'jobs-restored';
       // Replace outgoing-run traffic causality after world/job restore; absent or malformed input
       // clears the compact record instead of retaining a same-process handoff.
-      yield* restore('traffic');
+      yield* this._callDeserializeChunked('traffic', data.traffic);
       // Claimed bases (after world so sectorId/poiId resolve to real sectors/POIs).
-      yield* restore('claims');
+      yield* this._callDeserializeChunked('claims', data.claims);
       yield 'claims-restored';
       // Long Berth before crew: the yard's dock:docked homecoming listener on crew
       // only matters in play, but ordering keeps the home slice ahead of the roster
       // either way (v20).
-      yield* restore('longBerth');
+      yield* this._callDeserializeChunked('longBerth', data.longBerth);
       yield 'long-berth-restored';
-      yield* restore('crew');
+      yield* this._callDeserializeChunked('crew', data.crew);
       yield 'crew-restored';
-      yield* restore('sites');
+      yield* this._callDeserializeChunked('asteroidSites', data.sites);
       this._resumeCeresEntityReferences();
       this._resumeCeresAttachmentRestore();
-      yield* restore('formations');
+      yield* this._callDeserializeChunked('asteroidFormations', data.formations);
       this._reportRestoreProgress(0.22, 'Restoring world memory');
       yield 'deserialized-tail';
-      yield* restore('aceMemory');
+      yield* this._callDeserializeChunked('aceMemory', data.aceMemory);
       yield 'ace-memory-restored';
-      yield* restore('provenance');
-      yield* restore('aftermathWrecks');
+      yield* this._callDeserializeChunked('provenanceLedger', data.provenance);
+      yield* this._callDeserializeChunked('aftermathWrecks', data.aftermathWrecks);
       // Pending kill cases + priced incidents must land before any post-load wreck resolution;
       // absent key (pre-docket saves) clears both ledgers — an honest empty case file.
-      yield* restore('lawSecurity');
+      yield* this._callDeserializeChunked('lawSecurity', data.lawSecurity);
       yield 'law-security-restored';
-      yield* restore('fieldDepletion');
+      yield* this._callDeserializeChunked('fieldDepletion', data.fieldDepletion);
       // Interleave frame releases between independent deserializes: each group above owns a
       // disjoint ledger, so a yield here can't reorder anything the sim observes — it only keeps
       // the restore progress ring painting instead of freezing inside a long await window.
       yield 'deserialized-ledgers';
       // Genie 01: world memory. deserialize() validates a detached candidate and re-derives its
       // graph BEFORE adopting; null/absent starts an empty archive (old saves migrate cleanly).
-      yield* restore('chronicler');
+      yield* this._callDeserializeChunked('chronicler', data.chronicler);
       yield 'chronicler-restored';
       // The chart's own memory (witnessed wreck marks, courier pins, world-beat dedupe keys).
       // A save without this section starts with an empty bag.
-      restore('worldNews');
+      this._restoreWorldNews(data.worldNews);
       yield 'world-news-restored';
       // FB-114: the first-hour rail restores BEFORE save:loaded so onboarding's handler
       // can resume the saved beat (restage cast, re-present the line) instead of running
       // the returning-pilot path. Absent key (pre-rail saves) resets to the pre-begin
       // baseline — a live session's rail must not bleed into the loaded game.
-      restore('onboarding');
+      this._callDeserialize('onboarding', data.onboarding);
       // Station-yard service jobs (repair/refuel booked before the save). Restores the parked
       // player block only — NPC client traffic is re-derived from the seeded schedule, and the
       // job stays parked until the player re-docks at that yard (ui.docked clears on load).
-      restore('stationServices');
+      this._callDeserialize('stationServices', data.stationServices);
       yield 'station-services-restored';
       // PULSE-MAIL / PULSE-TIME history. After the sector re-entry above, so the trigger events
       // enterSector fires land in the outgoing log instead of the restored one. An absent key
       // (older saves) hands undefined to the owners, which reset to a fresh log: the previous
       // run's delivered letters and spoken announcements must not bleed into the loaded game.
-      restore('mail');
-      restore('calendar');
+      this._callDeserialize('mail', data.mail);
+      this._callDeserialize('worldClock', data.calendar);
       yield 'mail-calendar-restored';
       // Campaign-director durable state. Staged here so the director's save:loaded handler can
       // durable-merge it (named captains persist; transients rebuild). Absent in old saves → null
       // → the director starts fresh (migration-safe absence handling).
-      restore('encounterDirector');
-      restore('tensionDirector');
+      this.state.encounterDirector = (data.encounterDirector && typeof data.encounterDirector === 'object')
+        ? data.encounterDirector
+        : null;
+      // Genie 02: session-drama arc state rides the save:loaded payload — the owner's handler
+      // schema-checks it against the restored sim clock and honestly resets when incompatible.
+      this.state.tensionDirector = (data.tensionDirector && typeof data.tensionDirector === 'object')
+        ? data.tensionDirector
+        : null;
       // Nemesis packet: restore both slices through their owners BEFORE the save:loaded emission
       // so the owners' reconcile handlers run against the restored entity/world state. Unknown
       // future schema versions throw inside normalize (fail loudly, never erase a campaign);
       // absent slices (old saves) initialize an empty arc / empty deployment ledger.
       this._reportRestoreProgress(0.23, 'Restoring the campaign directors');
       yield 'deserialized-campaign';
-      restore('nemesis');
+      this._callDeserialize('nemesis', data.nemesis);
       yield 'nemesis-restored';
-      restore('nemesisDeployment');
+      this._callDeserialize('nemesisEncounter', data.nemesisDeployment);
       yield 'deserialized-nemesis';
-      restore('enemyMind');
+      // Enemy Mind cognition namespace (version 1). Absent in older saves → cleared, so cognition
+      // starts fresh at the resumed clock (the port lazily re-creates it). A future unknown
+      // version throws rather than corrupting the runtime mid-sim.
+      if (data.enemyMind == null) {
+        this.state.enemyMind = null;
+      } else {
+        if (typeof data.enemyMind !== 'object' || data.enemyMind.version !== 1) {
+          throw new Error(`Unsupported enemyMind save version: ${String(data.enemyMind && data.enemyMind.version)}`);
+        }
+        this.state.enemyMind = data.enemyMind;
+      }
       // Packet 09: capital boss fights restore AFTER world + persistent entities + combat + the
       // mission owner (ledgers/target ids reconciled above), never before. Restore puts the saved
       // score records back at the same saved tick; rematerialized runtime ids are then resolved
       // per fight through the durable role keys and the overlay rebinds (new runtime ids cancel
       // stale world-space geometry and grant the resume warmup). Absent slice (old saves) is a
       // no-op; a present slice without its owner is a hard error rather than silent loss.
-      yield* restore('capitalBoss');
+      yield* this._restoreCapitalBossFightsChunked(data.capitalBoss);
       // PORT-PRO-FIVE SWITCHBACK: rebinding waits for save:loaded; absent slice (old saves)
       // stages an empty raid ledger.
-      restore('convoyRaid');
+      this._callDeserialize('convoyRaid', data.convoyRaid);
       // PORT-PRO-FIVE TOWJAW: the adapter rebinding waits for the first fixed tick
       // after native entity owners have restored their bodies; absent slice no-ops.
-      restore('towjaw');
+      this._callDeserialize('towjaw', data.towjaw);
       // Close the transient drill session and discard pending SG-06 commands.
       // The live director reconstructs encounter state.
       this.state.drill = null;
@@ -3864,28 +3998,58 @@ export const save = {
       yield 'deserialized-transients';
       this._reportRestoreProgress(0.235, 'Restoring flight deck state');
       yield 'deserialized-flight';
-      restore('flight');
+      this._restoreFlight(data.flight);
       yield 'flight-restored';
-      restore('nav');
+      this._restoreNav(data.nav);
       // The mission restore already refreshed navigation while nothing was tracked, which picks the
       // first active job. The saved mission course names the job the player actually tracked: put
       // that selection back before save:loaded so Continue keeps it.
       this._restoreTrackedMissionFromNav();
       yield 'nav-restored';
-      restore('settings');
-      restore('uiScreenMemory');
-      restore('uiWatchlist');
+      this._restoreSettings(data.settings);
+      this._restoreScreenMemory(data.uiScreenMemory);
+      this._restoreWatchlist(data.uiWatchlist);
       yield 'settings-restored';
       this._reconcileFlightReadyAfterLoad();
       yield 'deserialized-flight-inputs';
 
-      yield* restore('fields');
+      // 14. rebuild master RNG from serialized CONTINUATION (H9), not seed alone.
+      // simTime/tick were restored before spawn so sector rebuild sees the saved clock.
+      this._restoreEntropy(data.entropy);
+      yield 'entropy-restored';
+      {
+        const fieldsSys = this.registry?.get?.('fields');
+        try {
+          if (fieldsSys && typeof fieldsSys.deserializeChunked === 'function') {
+            yield* fieldsSys.deserializeChunked(data.fields, entityIdRemap);
+          } else {
+            fieldsSys?.deserialize?.(data.fields, entityIdRemap);
+          }
+        } catch (err) {
+          throw this._annotateRegion(err, 'fields');
+        }
+      }
       yield 'fields-restored';
-      restore('kineticCatalysts');
-      restore('environmentMaterials');
+      try {
+        this.registry?.get?.('kineticCatalysts')?.deserialize?.(data.kineticCatalysts, entityIdRemap);
+      } catch (err) {
+        throw this._annotateRegion(err, 'kineticCatalysts');
+      }
+      try {
+        this.registry?.get?.('environmentMaterials')?.deserialize?.(data.environmentMaterials, entityIdRemap);
+      } catch (err) {
+        throw this._annotateRegion(err, 'environmentMaterials');
+      }
       yield 'environment-materials-restored';
+      const stuntOwner = this.registry?.get?.('stuntGrammar');
       const restoreStunts = () => {
-        restore('stunts');
+        try {
+          stuntOwner?.deserialize?.(data.stunts, entityIdRemap, {
+            pendingBodyRefs: [...(this._ceresEntityReferenceRestore?.pending?.values() || [])].map(entry => entry.alias),
+          });
+        } catch (err) {
+          throw this._annotateRegion(err, 'stuntGrammar');
+        }
         if (this._ceresEntityReferenceRestore) this._ceresEntityReferenceRestore.observersReady = true;
       };
       // The site's normal save:loaded handler creates its semantic bodies. Wait for that
@@ -3905,10 +4069,10 @@ export const save = {
       // GOLD-LEDGER (row 444): the evidence board restores AFTER its evidence sources (story in
       // the missions bag, scanner clues, site records) so the re-validation reads what the
       // restored state actually earned — an unfound page drops, and its links go with it.
-      restore('shipLedger');
+      deserializeShipLedgerBoard(data.shipLedger, state);
+      revalidateShipLedgerBoard(state);
       yield 'ship-ledger-restored';
       this._reportRestoreProgress(0.24, 'Priming the flight deck');
-      yield* extensions('pre-loaded');
       yield 'pre-loaded';
       // A mature save's save:loaded reconcile (economy reseed, traffic relink, navigation
       // restore, UI closeAll) used to land as one monolithic task ahead of the visual gates.
@@ -3942,7 +4106,7 @@ export const save = {
         // Genie 02: arc snapshot for the tension director's save:loaded handler (schema-checked,
         // clock-guarded; non-exact resets are emitted as tension:reset, never silently dropped).
         tensionDirector: data.tensionDirector || null,
-        tacticalAI: restore('tacticalAI'),
+        tacticalAI: data.tacticalAI || null,
         // Fresh canonical spawns receive fresh life tokens. Receipt the exact save-id bridge;
         // tactical memory must never infer that an arbitrary same-id occupant is the saved actor.
         tacticalAIEntityBindings: (() => {
@@ -4035,11 +4199,7 @@ export const save = {
         && Number.isFinite(restoredEntity.vel?.x) && Number.isFinite(restoredEntity.vel?.z);
       if (!validMotion && flightAdmissionPending) throw new Error('Save has no flyable pilot after physics restore');
       // The board has closed and save:loaded has finished rebuilding claimed rocks.
-      if (data.drill) restore('drill');
-      // Sector entry and save:loaded listeners draw while rebuilding the world.
-      // Only gameplay after adoption may consume the saved next draws.
-      restore('entropy');
-      yield 'entropy-restored';
+      if (data.drill) this._callDeserialize('drill', data.drill, { entityIdRemap });
       if (validMotion && options?.rollback !== true) {
         // Native adoption and restore listeners have finished, but gameplay is still frozen.
         // The later main-side mirror can include collisions or braking before event replay.
@@ -4188,41 +4348,6 @@ export const save = {
     state.tick = Number.isFinite(tick) && tick >= 0 ? Math.floor(tick) : 0;
     state.accumulator = 0;
     state.days = Math.max(0, Math.floor(state.simTime / 600));
-  },
-
-  *_restoreEntitySteps(entities, { data, entityIdRemap }) {
-    // 10. restore persistent saved actors after sector regeneration, which despawns non-player
-    // entities from the previous live sector. Spawn order (and therefore ids/entityList order)
-    // is identical to the monolithic call — the batch window only inserts presentation
-    // yields so a mature save's respawn does not freeze the loading bar in one chunk.
-    const rawPersistent = entities && entities.persistent;
-    const transientCeresOwners=ceresWorkfleetIncomingSavedOwnerIds(data.combat);
-    // Older stunt saves carried finite owner bodies in the generic list. Treat those exact
-    // rows as references too; the incoming site/world records still own their body state.
-    const legacyFinite = Array.isArray(rawPersistent) ? rawPersistent.filter(e => ceresWorkfleetEntityRef(e)) : [];
-    const savedPersistent = Array.isArray(rawPersistent)
-      ? rawPersistent.filter(e => !ceresWorkfleetEntityRef(e)) : rawPersistent;
-    if (Array.isArray(savedPersistent)) {
-      let nextSpawnIndex = 0;
-      do {
-        nextSpawnIndex = this._spawnPersistentEntities(savedPersistent, entityIdRemap, {
-          startIndex: nextSpawnIndex,
-          limit: RESTORE_PERSISTENT_SPAWN_BATCH,
-          clearStale: nextSpawnIndex === 0,
-          transientCeresOwners,
-        });
-        this._reportRestoreProgress(0.20, 'Restoring traffic and contacts');
-        yield 'persistent-spawned';
-      } while (nextSpawnIndex < savedPersistent.length);
-    } else {
-      this._spawnPersistentEntities(savedPersistent, entityIdRemap);
-      this._reportRestoreProgress(0.20, 'Restoring traffic and contacts');
-      yield 'persistent-spawned';
-    }
-    this._restoreEntityIdAllocator(entities);
-
-    this._restoreCeresEntityReferences(entities?.ceresWorkfleetRefs, legacyFinite, entityIdRemap);
-    yield 'entity-refs-restored';
   },
 
   /**
@@ -5333,7 +5458,7 @@ function hasRestorablePlayer(data) {
   return !!(player && typeof player === 'object');
 }
 
-function normalizeRestorableData(save, data, { rollback = false } = {}) {
+function normalizeRestorableData(data, { rollback = false } = {}) {
   if (!data || typeof data !== 'object') return { ok: false, reason: 'no_data' };
   if (!hasRestorablePlayer(data)) return { ok: false, reason: 'no_player' };
   migrateDrillSection(data);
@@ -5360,7 +5485,7 @@ function normalizeRestorableData(save, data, { rollback = false } = {}) {
     : {};
   data.world = normalizeWorldSaveRecord(data.world);
   data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player);
-  return prepareSaveSections(save, data);
+  return { ok: true };
 }
 
 function normalizePlayerSaveRecord(player, savedEntity) {
@@ -5946,11 +6071,7 @@ function worldCaptureLinks() {
 }
 
 function captureSaveSection(section, save, state, links) {
-  try {
-    const value = section.capture(save, state, links);
-    if (!section.validate(value, save)) throw new Error('Invalid capture: ' + section.key);
-    return value;
-  }
+  try { return section.capture(save, state, links); }
   catch (cause) {
     if (cause?.failedSections?.length) throw cause;
     const error = new Error('Save section capture failed', { cause });
