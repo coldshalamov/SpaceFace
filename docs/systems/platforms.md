@@ -97,6 +97,17 @@ selected launch or load once. Later failures retain checkpoint recovery. A norma
 the current worker's final storage writes until its matching `bye` or a 400 ms deadline.
 Failure or replacement ends that window immediately. Late replies cannot update the next lane.
 
+**Bus forwarding.** Each channel binds one `bus.observe` callback on the page and one in
+the worker. The record carries the local source (page or worker), bus sequence, current tick,
+channel incarnation, request kind, event type and payload. The command and event rings keep
+their own wire sequences. An `emit` crosses before its local listeners so nested intents follow
+their parent. A `queue` crosses at enqueue time and flushes locally without a second crossing.
+The worker captures `save:restoreCommitted` after synchronous listeners settle and keeps
+presentation-only impacts out of gameplay. The generated page allow list still gates forwarding.
+During replay, an echo of the same type stays local and another allowed intent can cross.
+Closing the channel unsubscribes and cancels pending listener slices, including deferred paint.
+Controls can retain bus methods across Retry.
+
 **Save worker.** The page creates one save writer through `src/save/pageSaveHost.js`. Each
 simulation receives a private MessagePort in its init message. The port carries snapshots,
 chunks and results directly between workers. The page assigns each connection a serial,

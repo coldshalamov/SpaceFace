@@ -49,7 +49,7 @@ import {
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
   worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
 const WORLD_HOLD_PLATE_MS = 200;
-import { flattenEventPayload, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
+import { flattenEventPayload, observeBridgeTraffic, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
   buildSimInitParts, buildSimInitPayload, collectSimInitStorageKeys, SimWorkerHost, simInitTransferList,
@@ -351,24 +351,6 @@ export function prepareSimLaneHost(environment, readOptions, saveHost) {
 export function createSimLaneRuntime(options) {
   const host = options.host ?? new SimWorkerHost();
   return host.adopt(options, buildLane);
-}
-
-// UI code can retain a bound emit/queue method. Keep only the page host
-// and original dispatch here so even those references follow replacement.
-// Forward first: nested emits must reach the worker after their parent.
-function bindLaneBus(bus, host) {
-  const bind = (original) => (type, payload) => {
-    host.current?.forward?.(type, payload);
-    return original.call(bus, type, payload);
-  };
-  for (const key of ['emit', 'queue']) {
-    const original = bus?.[key];
-    if (typeof original !== 'function') continue;
-    const dispatch = bus[key] = bind(original);
-    host.current.cleanup.push(() => {
-      if (bus[key] === dispatch) bus[key] = original;
-    });
-  }
 }
 
 function buildLane({
@@ -3183,23 +3165,19 @@ function buildLane({
   // stay uncounted.
   let unforwardedEmitCount = 0;
   const unforwardedEmitTypes = new Map();
-  // Shared forward gate for emit AND queue: eventBus.queue() defers through
-  // an internal deferred[] pool drained by flush()→emitAll — the wrapped
-  // bus.emit is never re-entered, so without this wrap a queued emission of a
-  // forwarded type silently never reached the worker (stage-9 finding).
-  // Queued emits forward at queue time: the worker applies the envelope on
-  // its next directive drain while the local deferred slot still delivers to
-  // main subscribers on this realm's flush cadence.
-  channel.forward = (type, payload) => {
-    if (laneClosed || typeof type !== 'string') return;
-    if ((suppressedForwardTypes.get(type) | 0) > 0) { suppressedEchoes++; return; }
+  // Observe before local dispatch so a nested intent follows its parent.
+  // Queue requests cross now and still deliver locally on the page's flush.
+  channel.detachBridge = observeBridgeTraffic(bus, {
+    source: 'page', state, incarnation: channel.incarnation,
+    suppressedTypes: suppressedForwardTypes, onEcho: () => { suppressedEchoes++; },
+  }, ({ type, payload }) => {
+    if (laneClosed) return;
     if (MAIN_TO_SIM_BUS_EVENTS.has(type)) {
       try {
-        const wirePayload = payload;
         // Same projection the worker→main bridge applies: live sim objects
         // flatten to { entityRef } tokens and unflattenable members reject
         // the whole emit (counted, never shipped malformed).
-        const flat = flattenEventPayload(wirePayload);
+        const flat = flattenEventPayload(payload);
         if (typeof flat === 'symbol') {
           droppedEnvelopes++;
         } else {
@@ -3212,8 +3190,7 @@ function buildLane({
         unforwardedEmitTypes.set(type, (unforwardedEmitTypes.get(type) || 0) + 1);
       }
     }
-  };
-  bindLaneBus(bus, host);
+  });
 
   // ---- runner -------------------------------------------------------------------------------
   const runner = {

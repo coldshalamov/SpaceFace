@@ -65,7 +65,7 @@ import {
   snapshotCombatImpactCue,
   snapshotDoctrineTell,
 } from './requiredCombatOutcomes.js';
-import { projectBridgeEvent, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
+import { observeBridgeTraffic, projectBridgeEvent, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { createAuthoritativeRuntime } from './createAuthoritativeRuntime.js';
 import { createLiveFlightStep } from './liveFlightStep.js';
 import { createReferenceInputTape } from './referenceInputTape.js';
@@ -1637,6 +1637,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // still bridges: main's presenters need it to unstack screens.
     suppressEventCapture: 0,
     suppressedEmitTypes: new Map(),
+    detachBridge: null,
     modalActive: false,       // uiFold modal latch (production)
     screenStackLen: 0,        // uiFold screen-stack depth (production)
     laneViewport: null,       // {width,height} — transported main-lane pixel size (production)
@@ -1985,7 +1986,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (type === 'save:completed' || type === 'save:loaded' || type === 'save:restoreCommitted' || type === 'save:error' || type === 'save:durabilitySettled' || type === 'save:store-synced' || type === 'save:deleted') onAsyncSaveReady?.();
   }
 
-  function installBridgeCapture(bus, captureAll) {
+  function installBridgeCapture(bus, captureAll, incarnation) {
+    host.detachBridge?.();
     host.missionBoardMirrorUnsubscribe?.();
     host.runShopMirrorUnsubscribe?.();
     // Shop and hand receipts are bounded owner events. A refit, draft, or pilot
@@ -2132,48 +2134,27 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       offModuleSold();
     };
     if (captureAll === true) {
-      const origEmit = bus.emit.bind(bus);
-      const origQueue = typeof bus.queue === 'function' ? bus.queue.bind(bus) : null;
-      const origPresentation = bus.emitPresentationOnly.bind(bus);
-      const capturable = (type) =>
-        host.suppressEventCapture <= 0 && (host.suppressedEmitTypes.get(type) | 0) <= 0 && typeof type === 'string';
-      bus.emitPresentationOnly = (type, payload) => {
-        // A fresh historical contact owes an observation but can never run gameplay on replay.
-        if (type === 'physics:impact' && capturable(type)) recordBridgeEvent(type, payload, true);
-        return origPresentation(type, payload);
-      };
-      bus.emit = (type, payload) => {
-        if (!capturable(type)) return origEmit(type, payload);
-        if (type === 'save:restoreCommitted') {
-          // Capture the held Continue picture after native presentation owners settle their restore state.
-          const result = origEmit(type, payload);
-          recordBridgeEvent(type, payload);
-          return result;
+      host.detachBridge = observeBridgeTraffic(bus, {
+        source: 'worker', state: host.state, incarnation, suppressedTypes: host.suppressedEmitTypes,
+      }, ({ type, payload, kind }) => {
+        if (host.suppressEventCapture <= 0) {
+          recordBridgeEvent(type, payload, kind === 'presentationOnly');
         }
-        recordBridgeEvent(type, payload);
-        return origEmit(type, payload);
-      };
-      // Same bypass class as the main→worker forwarder: bus.queue() defers to
-      // the internal deferred[] pool and flushes via emitAll, never re-entering
-      // the wrapped bus.emit — a queued worker-side emit (entity:destroyed is
-      // the known one) would never bridge. Capture at queue time; the deferred
-      // slot still delivers to worker-local subscribers at flush.
-      if (origQueue) {
-        bus.queue = (type, payload) => {
-          if (capturable(type)) recordBridgeEvent(type, payload);
-          return origQueue(type, payload);
-        };
-      }
+      });
       return;
     }
-    for (const type of BRIDGE_EVENTS) {
-      bus.on(type, (payload) => {
-        if (type === 'comms:log') {
-          if (payload?.kind !== 'chainKill') return;
-          recordBridgeEvent(type, {kind:'chainKill', speaker:String(payload.speaker || '').slice(0,64), text:String(payload.text || '').slice(0,256)});
-        } else recordBridgeEvent(type, payload);
-      });
-    }
+    // Selective headless receipts observe local dispatch, including deferred
+    // delivery, in registration order with simulation listeners.
+    const off = BRIDGE_EVENTS.map(type => bus.on(type, payload => {
+      if (type === 'comms:log') {
+        if (payload?.kind !== 'chainKill') return;
+        recordBridgeEvent(type, {kind:'chainKill', speaker:String(payload.speaker || '').slice(0,64), text:String(payload.text || '').slice(0,256)});
+      } else recordBridgeEvent(type, payload);
+    }));
+    host.detachBridge = () => {
+      for (const unsubscribe of off) unsubscribe();
+      bus.cancelSlicedEmits({ presentation: true });
+    };
   }
 
   // The rpc handler surface is lane-neutral — same ops, same ctx shape. The
@@ -3016,7 +2997,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     }
 
     installRpcHandlers(host.state, host.sim, registry);
-    installBridgeCapture(host.bus, msg.bridgeAll === true);
+    installBridgeCapture(host.bus, msg.bridgeAll === true, msg.incarnation);
 
     const initRebuild = rebuildJournalIfNeeded();
     if (initRebuild && !initRebuild.failed && initRebuild.end > initRebuild.start) {
@@ -3513,6 +3494,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   }
 
   function handleShutdown() {
+    host.detachBridge?.();
+    host.detachBridge = null;
     continueGate.abort();
     host.scheduledVitals?.dispose();
     host.scheduledVitals = null;

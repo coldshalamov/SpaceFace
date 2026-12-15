@@ -5,7 +5,7 @@ import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from '../src/cor
 
 test('page events with live worker listeners cross the lane except for reviewed receipts', t => {
   assert.ok(workerSubscriptions?.size, 'The production worker must initialize. Source fallback cannot prove coverage.');
-  const { excluded, censusTypes, legacy, dynamic } = computeForwardSet();
+  const { excluded, censusTypes, legacy, dynamic, all, knownUnforwarded } = computeForwardSet();
   // Join the emitter scan directly to the booted bus, independently of needsForward.
   const heard = rows.filter(r => r.mainEmitters.length && workerSubscriptions.has(r.type));
   const missing = [];
@@ -21,6 +21,8 @@ test('page events with live worker listeners cross the lane except for reviewed 
   t.diagnostic(`Page events heard by the worker (${heard.length}): ${heard.map(r => r.type).join(', ')}`);
   assert.deepEqual(missing, [], 'Missing page → worker intents. Run node scripts/lib/eventSurfaceCensus.mjs --forward-set');
   assert.deepEqual(echoes, [], 'Worker receipts must not be forwarded back');
+  assert.deepEqual(MAIN_TO_SIM_BUS_EVENTS, all, 'Forward exactly the current worker intent set');
+  assert.deepEqual(KNOWN_UNFORWARDED_BUS_EVENTS, knownUnforwarded, 'Keep reviewed local events out of the bridge');
 
   // These reach bus.on through local wrappers. A hand-added exception would
   // mask a regression in either emitter detection or subscription discovery.

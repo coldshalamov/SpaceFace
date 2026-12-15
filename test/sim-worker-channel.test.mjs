@@ -317,6 +317,90 @@ function laneOptions(bus = createBus()) {
   };
 }
 
+test('page and worker forward once per request, suppress replay echoes and retire old listeners', async t => {
+  const { createSimHost } = await import('../src/runtime/laneSimulationService.js');
+  const rig = fakeWorkerRig(t);
+  const bus = createBus();
+  const { emit, queue } = bus; // a control retained since the title
+  const options = { ...laneOptions(bus), host: rig.host };
+  const channel = rig.start();
+  const lane = createSimLaneRuntime(options);
+  assert.equal(createSimLaneRuntime(options), lane);
+  assert.equal(bus.emit, emit);
+  assert.equal(bus.queue, queue);
+  const page = [];
+  bus.on('settings:changed', change => {
+    page.push(change.source);
+    if (change.source === 'photo') queue('sim:pause', {});
+    if (change.source === 'save-load') {
+      queue('settings:changed', { section: 'video', key: 'exposure', source: 'photo-exit' });
+      emit('sim:pause', {});
+    }
+  });
+  emit('settings:changed', { section: 'video', key: 'exposure', source: 'photo' });
+  bus.flush();
+  const worker = channel.raw;
+  worker.emit({ kind: 'boot' });
+  const init = worker.delivered.find(m => m.kind === 'init');
+  assert.equal(init.incarnation, lane.incarnation);
+  const service = createSimHost();
+  t.after(() => service.shutdown());
+  await service.init({ ...init, scenarioContract: JSON.parse(read('src/data/scenarios/47a.scenario.json')) });
+  const sim = service.host.bus;
+  const publisher = createLeanWorkerHarness({ init, host: service.host });
+  worker.emit({ kind: 'ready', seq: init.seq, leanTransport: publisher.ready });
+  await lane.readyPromise;
+  const commands = () => worker.delivered.flatMap(m => m.commands ?? [])
+    .filter(c => c.t === 'bus').map(c => c.p.emit);
+  assert.deepEqual(commands(), ['settings:changed', 'sim:pause']);
+  const received = [];
+  sim.on('settings:changed', p => received.push(p.source));
+  sim.on('sim:pause', () => {
+    received.push('pause');
+    sim.emit('save:restoreCommitted', { slot: 'quick', restoredMotion: {
+      pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, tick: 0, simTime: 0,
+    } });
+  });
+  sim.on('save:restoreCommitted', () => {
+    sim.queue('settings:changed', { section: 'audio', key: null, persist: false, source: 'save-load' });
+  });
+  const command = worker.delivered.find(m => m.kind === 'clockCommand');
+  const reply = await service.tick({ ...command, tick: 1 });
+  assert.deepEqual(received, ['photo', 'pause']);
+  sim.flush();
+  assert.deepEqual(received, ['photo', 'pause', 'save-load']);
+  const relevant = new Set(['settings:changed', 'sim:pause', 'save:restoreCommitted']);
+  assert.deepEqual(reply.events.filter(e => relevant.has(e.t)).map(e => e.t),
+    ['settings:changed', 'save:restoreCommitted'], 'nested queue captured before the settled restore');
+  publisher.publish({ ...reply, commandSequence: command.commandSequence }, { deliver: m => worker.emit(m) });
+  bus.flush();
+  assert.deepEqual(page, ['photo', 'save-load', 'photo-exit']);
+  assert.deepEqual(commands(), ['settings:changed', 'sim:pause', 'sim:pause']);
+  assert.equal(lane.getDiagnostics().suppressedEchoes >= 2, true);
+
+  bus.setEmitSliceBudget('save:loaded', 1);
+  let late = 0;
+  for (let i = 0; i < 8; i++) bus.on('save:loaded', () => { late++; });
+  emit('save:loaded', { slot: 'quick' });
+  assert.ok(bus.pendingEmitSliceCount() > 0);
+  const beforeClose = late;
+  lane.close();
+  const next = rig.start();
+  createSimLaneRuntime(options);
+  bus.flushSlicedEmits();
+  assert.equal(late, beforeClose);
+  queue('sim:pause', {});
+  bus.flush();
+  next.raw.emit({ kind: 'boot' });
+  const replacement = next.raw.delivered.find(m => m.kind === 'init');
+  assert.notEqual(init.incarnation, replacement.incarnation);
+  next.raw.emit({ kind: 'ready', seq: replacement.seq,
+    leanTransport: createLeanWorkerHarness({ init: replacement, host: null }).ready });
+  await lane.readyPromise;
+  assert.deepEqual(next.raw.delivered.flatMap(m => m.commands ?? []).filter(c => c.t === 'bus')
+    .map(c => c.p.emit), ['sim:pause']);
+});
+
 test('main adopts the title worker, then Retry replaces a buffered failure behind the same facade', async t => {
   const rig = fakeWorkerRig(t);
   // Import the actual page entry with the title handoff set. No game boot.

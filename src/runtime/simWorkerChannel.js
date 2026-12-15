@@ -208,6 +208,10 @@ class WorkerChannel {
 
   post(msg, transfer = []) {
     if (this.terminated) throw new Error('sim worker channel is terminated');
+    // The channel owns the identity for title init, immediate init and Retry.
+    if (msg.kind === 'init' && msg.incarnation !== this.incarnation) {
+      msg = { ...msg, incarnation: this.incarnation };
+    }
     if (this.adapter) return this.adapter.post(msg, transfer);
     if (this.booted) {
       // Attach at the single handoff shared by speculative init and Retry.
@@ -303,7 +307,8 @@ class WorkerChannel {
   release(reason) {
     if (this.closed) return;
     this.closed = true;
-    this.forward = null;
+    this.detachBridge?.();
+    this.detachBridge = null;
     this.earlyMessage = this.earlyError = null;
     this.messages.clear();
     this.errors.clear();

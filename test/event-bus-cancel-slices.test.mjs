@@ -16,6 +16,25 @@ function finish(bus) {
   assert.equal(bus.pendingEmitSliceCount(), 0);
 }
 
+test('retiring the channel inside a forced drain cannot restart an old slice or paint tail', t => {
+  const bus = pacedBus(t);
+  const seen = [];
+  bus.claimPresentationDrain();
+  bus.on('save:loaded', () => seen.push('first'));
+  bus.on('save:loaded', () => bus.cancelSlicedEmits({ presentation: true }));
+  bus.on('save:loaded', () => seen.push('late'));
+  bus.on('save:loaded', () => seen.push('paint'), { presentation: true });
+  bus.on('sector:enter', () => seen.push('sector'));
+  bus.emit('save:loaded');
+  assert.equal(bus.pendingPresentationCount(), 1);
+  bus.emit('sector:enter');
+  bus.flushSlicedEmits();
+  bus.drainPresentationTail();
+  assert.deepEqual(seen, ['first']);
+  bus.emit('sector:enter');
+  assert.deepEqual(seen, ['first', 'sector']);
+});
+
 test('cancelSlicedEmits drops current and queued restore payloads but preserves subscribers and budgets', t => {
   const bus = pacedBus(t);
   const seen = [];

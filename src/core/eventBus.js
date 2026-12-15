@@ -230,6 +230,39 @@ const HOT_MODE_SCOPED_EVENTS = new Set([
 ]);
 
 export function createBus() {
+  // Observe requests, never their internal delivery (flush, step drains, batches or
+  // sliced callbacks). A retained emit/queue reference always uses the live bindings.
+  // Copy on subscription changes only. Retiring a channel invalidates even an
+  // in-flight snapshot, unlike the ordinary gameplay listener contract.
+  let observers = [];
+  let observationSequence = 0;
+  function observe(fn, { source = 'local', incarnation = 0, getTick, afterEmit } = {}) {
+    const entry = { fn, source, incarnation, getTick, afterEmit };
+    observers = [...observers, entry];
+    return () => {
+      if (!entry.fn) return;
+      entry.fn = null;
+      observers = observers.filter(other => other !== entry);
+    };
+  }
+
+  function notifyObservers(kind, type, payload) {
+    const snapshot = observers;
+    const sequence = ++observationSequence;
+    let pending = null;
+    for (let i = 0; i < snapshot.length; i++) {
+      const entry = snapshot[i];
+      if (!entry.fn) continue;
+      const record = { kind, type, payload, source: entry.source, sequence,
+        tick: entry.getTick?.() ?? 0, incarnation: entry.incarnation };
+      // A commit receipt can require settled local state. Preserve its request
+      // stamp but wait for the synchronous emit to return before projecting it.
+      if (kind === 'emit' && type === entry.afterEmit) (pending ??= []).push({ entry, record });
+      else entry.fn(record);
+    }
+    return pending;
+  }
+
   const listeners = new Map(); // event -> Set<fn>
   const listenerSnapshots = new Map(); // event -> { dirty, fns }
   const listenerModes = new Map(); // event -> Map<fn, Set<mode>> (hot events only)
@@ -314,6 +347,7 @@ export function createBus() {
   const deferredPool = [];
   const sliceBudgets = new Map();
   let emitSlice = null;
+  let sliceGeneration = 0;
   // Sliced emits that arrived while a predecessor tail still lived past its
   // wall-clock cap — started in order when that tail finishes.
   const pendingSlicedEmits = [];
@@ -583,6 +617,7 @@ export function createBus() {
 
   // The paint half of an emit, for a fact whose gameplay half already ran from an earlier lane.
   function emitPresentationOnly(event, payload) {
+    if (observers.length) notifyObservers('presentationOnly', event, payload);
     const committed = listenersForUncapturedPresentation(event, payload);
     dispatchPresentation(event, payload);
     if (committed) dispatchImpactRange(committed, payload, event, 'committed');
@@ -745,6 +780,7 @@ export function createBus() {
   }
 
   function startEmitSlice(event, payload, budget, maxMs) {
+    const started = sliceGeneration;
     // A second sliced emit while a predecessor still has a deferred tail used to discard that
     // tail outright — every listener past the cut never heard the first sector:enter. Drain the
     // remainder synchronously so no listener is ever skipped — but bound the flush to one
@@ -763,12 +799,14 @@ export function createBus() {
       ? Math.max(0.001, windowEnd - performance.now())
       : Infinity;
     if (emitSlice) drainEmitSlice(Number.MAX_SAFE_INTEGER, flushCap);
+    if (started !== sliceGeneration) return;
     if (emitSlice) {
       if (pendingSlicedEmits.length >= MAX_QUEUED_SLICED_EMITS) {
         // Backlog bounded: the oldest queued emit is delivered fully inline so a pathological
         // stack of enters can't grow the queue without bound (see MAX_QUEUED_SLICED_EMITS).
         const oldest = pendingSlicedEmits.shift();
         emitAll(oldest.event, oldest.payload);
+        if (started !== sliceGeneration) return;
       }
       pendingSlicedEmits.push({ event, payload, budget });
       return;
@@ -786,11 +824,18 @@ export function createBus() {
     }
     emitSlice = { event, payload, fns, index: 0 };
     drainEmitSlice(budget, remainingMs());
+    if (started !== sliceGeneration) return;
     dispatchPresentation(event, payload);
     if (committed) dispatchRange(committed, payload, event, 0, committed.length);
   }
 
   function emit(event, payload) {
+    const pending = observers.length && notifyObservers('emit', event, payload);
+    dispatchEmit(event, payload);
+    if (pending) for (const { entry, record } of pending) entry.fn?.(record);
+  }
+
+  function dispatchEmit(event, payload) {
     // Step-deferred presentation set: queue during the window, deliver once at the drain.
     // Player-named payloads and an over-cap backlog bypass the queue (never delayed/lost).
     if (stepDeferredActive && STEP_DEFERRED_EVENTS.has(event)
@@ -924,11 +969,16 @@ export function createBus() {
     return ran;
   }
 
-  // Abort an exclusive restore's unfinished simulation callbacks without removing
-  // subscriptions or touching ordinary/deferred/presentation event queues.
-  function cancelSlicedEmits() {
+  // Restore cancellation leaves presentation alone. Channel retirement also
+  // drops the old world's parked paint callbacks, keeping the page subscriptions.
+  function cancelSlicedEmits({ presentation = false } = {}) {
+    sliceGeneration++;
     emitSlice = null;
     pendingSlicedEmits.length = 0;
+    if (presentation) {
+      while (presentationQueue.length) recyclePresentationSlice(presentationQueue.pop());
+      while (presentationPriorityQueue.length) recyclePresentationSlice(presentationPriorityQueue.pop());
+    }
   }
 
   function pendingEmitSliceCount() {
@@ -994,6 +1044,7 @@ export function createBus() {
 
   /** Defer an event to the next flush() (end of sim step). */
   function queue(event, payload) {
+    if (observers.length) notifyObservers('queue', event, payload);
     const item = deferredPool.pop() || { event: null, payload: null };
     item.event = event;
     item.payload = payload;
@@ -1073,6 +1124,8 @@ export function createBus() {
   }
 
   function clear() {
+    for (const entry of observers) entry.fn = null;
+    observers = [];
     listeners.clear();
     listenerSnapshots.clear();
     listenerModes.clear();
@@ -1114,15 +1167,12 @@ export function createBus() {
     spawnBatchDepth = 0;
     payloadReleasers.clear();
     sliceBudgets.clear();
-    emitSlice = null;
-    // A stranded queue outlives the slice that fed it: pendingEmitSliceCount() would
-    // never converge while drainEmitSlice early-returns on emitSlice === null.
-    pendingSlicedEmits.length = 0;
+    cancelSlicedEmits();
     generation += 1;
   }
 
   return {
-    on, off, once, emit, emitProfiledImpact, queue, flush, clear,
+    on, off, once, observe, emit, emitProfiledImpact, queue, flush, clear,
     installCommittedPresentationCapture, emitCommittedPresentation, emitGameplayFact, emitPresentationOnly,
     setEmitSliceBudget, drainEmitSlice, pendingEmitSliceCount, cancelSlicedEmits,
     setEmitSliceSuspended, flushSlicedEmits,

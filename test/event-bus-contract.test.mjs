@@ -8,6 +8,57 @@ import assert from 'node:assert/strict';
 
 import { createBus, busFaultSummary, SECTOR_ENTER_LISTENER_BUDGET, SECTOR_ENTER_DRAIN_BUDGET } from '../src/core/eventBus.js';
 
+test('observers stamp each request once before nested dispatch, including queued and step-deferred work', () => {
+  const bus = createBus();
+  const { emit, queue } = bus;
+  const observations = [], delivered = [];
+  let tick = 12;
+  bus.on('parent', () => {
+    emit('child', 2);
+    queue('later', 3);
+  });
+  bus.on('later', p => delivered.push(p));
+  bus.on('audio:cue', p => delivered.push(p));
+  const stop = bus.observe(record => observations.push(record),
+    { source: 'worker', incarnation: 7, getTick: () => tick });
+  bus.beginStep();
+  emit('parent', 1);
+  emit('audio:cue', 4);
+  assert.deepEqual(delivered, []);
+  tick++;
+  bus.flush();
+  bus.endStep();
+  bus.emitPresentationOnly('physics:impact', 5);
+  stop();
+  emit('child', 6);
+  assert.deepEqual(delivered, [3, 4]);
+  assert.deepEqual(observations, [
+    ['emit', 'parent'], ['emit', 'child'], ['queue', 'later'], ['emit', 'audio:cue'],
+    ['presentationOnly', 'physics:impact'],
+  ].map(([kind, type], i) => ({ kind, type, payload: i + 1, source: 'worker',
+    sequence: i + 1, tick: i === 4 ? 13 : 12, incarnation: 7 })));
+});
+
+test('retirement during observation skips old callbacks and replacement sees only new requests', () => {
+  const bus = createBus();
+  const seen = [];
+  const stopFirst = bus.observe(({ type }) => {
+    seen.push(type);
+    stopFirst();
+    stopOld();
+    bus.observe(({ type }) => seen.push('new ' + type));
+    bus.emit('nested');
+  });
+  const stopOld = bus.observe(() => seen.push('old'));
+  bus.emit('outer');
+  stopOld();
+  bus.queue('next');
+  bus.flush();
+  bus.clear();
+  bus.emit('after clear');
+  assert.deepEqual(seen, ['outer', 'new nested', 'new next']);
+});
+
 test('profiled impact reports nested listener self time and restores ordinary dispatch after a fault', () => {
   const bus = createBus();
   let t = 0, reads = 0;

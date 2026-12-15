@@ -20,6 +20,31 @@ import { SWARM_FORTIFY_EVENT_BRIDGE_ADAPTERS } from '../../data/swarmFortifyView
 
 export const EVENT_BRIDGE_DEPTH = 4;
 
+// These stamps belong to the local forwarding boundary. The command and
+// event rings already own transport ordering, independently of bus activity.
+export function observeBridgeTraffic(bus, { source, state, incarnation, suppressedTypes, onEcho }, forward) {
+  const worker = source === 'worker';
+  const unsubscribe = bus.observe(record => {
+    const { type, kind } = record;
+    if (typeof type !== 'string') return;
+    // Historical contacts are paint only. A replay must never become a new intent.
+    if (kind === 'presentationOnly' && (!worker || type !== 'physics:impact')) return;
+    if (suppressedTypes.get(type) > 0) {
+      onEcho?.();
+      return;
+    }
+    forward(record);
+  }, {
+    source, incarnation, getTick: () => state.tick,
+    // Continue captures the picture only after local restore listeners settle.
+    afterEmit: worker ? 'save:restoreCommitted' : undefined,
+  });
+  return () => {
+    unsubscribe();
+    bus.cancelSlicedEmits({ presentation: true });
+  };
+}
+
 // Presentation-lane types: on the real architecture these drain through main's
 // presentationQueue rather than dispatching synchronously at tick receipt.
 export const PRESENTATION_LANE_TYPES = new Set([
