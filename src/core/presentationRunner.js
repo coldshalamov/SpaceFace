@@ -10,11 +10,7 @@ import { ensureHitchRecorder } from './hitchRecorder.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { opaqueSortStats } from '../render/opaqueStateSort.js';
 import { createRuntimeWitness, createInertRuntimeWitness, collectRuntimeWitnessSample } from './runtimeWitness.js';
-import {
-  HITCH_CATCHUP_STEPS,
-  LOOP_FIXED_DT,
-  frameSimStepCap,
-} from './simulationRunner.js';
+import { LOOP_FIXED_DT } from './simulationRunner.js';
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
 import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/presentationSources.js';
 import { normalizeFrameCap, resolveFrameCap } from './videoSettingsDefaults.js';
@@ -24,10 +20,7 @@ import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_E
 import { syncFocusLossHold } from './focusLossHold.js';
 import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
-import { createTimeEffects, readTimeEffectsRequests, easedPacingScale, nextTimeEffectDeadline } from './timeEffects.js';
-import { pacingScaleForFrame } from './flightPacing.js';
-import { takeInstantTickRequest, INSTANT_EDGE_PACING_BELOW } from './clock.js';
-import { getGamepadCaptureHandler } from '../ui/bindings.js';
+import { createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { loadOwnsFrame } from './loadSession.js';
 
@@ -37,7 +30,6 @@ import { loadOwnsFrame } from './loadSession.js';
 const PRESENTATION_STALL_FRAMES = 30;
 const GRAPHICS_RECOVERY_TIMEOUT_MS = 60_000;
 
-const _stepCapArgs = { frameDt: 0, fixedDt: LOOP_FIXED_DT, maxSteps: 0 };
 const _frameCapArgs = { cap: 0, vsync: true, displayHz: 60 };
 const _capStepArgs = { cap: 0, displayHz: 60, debt: 0, frameDt: 0 };
 const _capStepScratch = { present: true, debt: 0 };
@@ -198,7 +190,7 @@ export function createPresentationRuntimeCloser({
  */
 export function createPresentationRunner(state, registry, simulationRunner, deps = {}) {
   const pacePresentation = createPacePresentation(state);
-  if (!simulationRunner || typeof simulationRunner.advance !== 'function') {
+  if (!simulationRunner || typeof simulationRunner.prepareWithoutAdvance !== 'function') {
     throw new TypeError('PresentationRunner requires a SimulationRunner');
   }
   const requestFrame = deps.requestFrame
@@ -227,7 +219,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   const onPresentationFailure = typeof deps.onPresentationFailure === 'function'
     ? deps.onPresentationFailure
     : null;
-  const localFlightInput = registry.ctx?.simLane === 'main' ? registry.get?.('input') : null;
   const measureNow = deps.perfNow || perfNow;
   const scheduleCompatibility = deps.scheduleCompatibility || (callback => setTimeout(callback, 0));
   const presentationJournal = deps.presentationJournal
@@ -389,8 +380,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     // E1 gap harness (?simGap=): presented frames whose completed packs were withheld.
     simGapHeldFrames: 0,
     simGapApplications: 0,
-    // Callbacks that arrived as a hitch and resumed the world two ticks on instead of replaying it.
-    hitchCappedFrameCount: 0,
     // Presents that showed the same simulated moment as the present before them while time was
     // passing. The pilot reads each one as the ship losing its place; the count must stay zero.
     duplicateMomentPresents: 0,
@@ -565,7 +554,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   simulationRunner.setLifecycleGeneration?.(lifecycleGeneration);
-  const workerOwnsClock = simulationRunner.clockOwner === 'worker-local';
   // The flight reveal veil (loadingPresenter) holds the sim at its spawn state until the world is
   // on screen. On the worker lane the clock runs in the worker, so the hold must reach it the
   // moment the veil arms (not at the next rAF, which a slow first draw delays by seconds), and
@@ -575,9 +563,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let graphicsClockHeld = false;
   let workerClockWanted = false;
   function applyWorkerClock(reason) {
-    if (workerOwnsClock) {
-      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason);
-    }
+    simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason);
   }
   function syncFlightVeilClock() {
     const held = flightVeilHeld();
@@ -1499,10 +1485,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     return true;
   }
 
-  function advanceSimulation(frameDt, restoring, stepCap, perf) {
+  function advanceSimulation(frameDt, restoring, perf) {
     const simFrameStart = measureNow();
     // The worker schedules itself. Flush controls and sample the latest completed pair.
-    // The flight reveal veil (loadingPresenter) also holds the main-lane sim at its spawn state
+    // The flight reveal veil (loadingPresenter) also holds the worker clock at its spawn state
     // until the world is on screen.
     const veilHeld = flightVeilHeld();
     if (veilHeld && !veilWarm.sawHold) veilWarm.count = 0;
@@ -1510,12 +1496,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     bindFlightHoldHooks();
     syncFlightVeilClock();
     const warmEligible = !restoring && veilHeld && shouldTakeVeilWarmStep();
-    const warmStep = warmEligible && !workerOwnsClock;
-    // Worker lane: the veil pauses the worker clock (syncFlightVeilClock), so the same bounded warm
-    // is queued as one explicit worker step per presented frame; rAF still only flushes/presents.
-    const workerWarmStep = warmEligible && workerOwnsClock
+    // The veil pauses the worker clock (syncFlightVeilClock), so the bounded warm is queued as one
+    // explicit worker step per presented frame; rAF still only flushes/presents.
+    const workerWarmStep = warmEligible
       && typeof simulationRunner.stepOnce === 'function' && simulationRunner.stepOnce() !== false;
-    if (warmStep || workerWarmStep) {
+    if (workerWarmStep) {
       // Veil warm steps: one fixed step per presented frame behind the opaque veil (up to
       // VEIL_WARM_MAX_STEPS, ending with the hold) once the first playable frame is on screen, so
       // the cold first step and the first interval ticks of slower systems land behind the veil
@@ -1523,34 +1508,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       veilWarm.count++;
       diagnostics.veilWarmSteps = (diagnostics.veilWarmSteps || 0) + 1;
     }
-    const warmDt = Number.isFinite(simulationRunner.fixedDt) ? simulationRunner.fixedDt : LOOP_FIXED_DT;
-    // Instant telekinesis edge on the fallback clock: same pull as the worker clock, so the two
-    // cannot drift in behaviour. Only while pacing is still almost frozen.
-    if (takeInstantTickRequest() && !workerOwnsClock && !restoring && !veilHeld
-        && easedPacingScale(state) < INSTANT_EDGE_PACING_BELOW
-        && nextTimeEffectDeadline(state) === Infinity
-        && typeof simulationRunner.pullNextTick === 'function') simulationRunner.pullNextTick();
-    const stepResult = warmStep
-      ? simulationRunner.advance(warmDt, 1, 1)
-      : restoring || workerOwnsClock || veilHeld
-        ? (!restoring && !veilHeld && !simGapGate && canSelectCommittedPicture()
-            ? simulationRunner.prepareWithoutAdvance({ deferPoseProjection: true })
-            : simulationRunner.prepareWithoutAdvance())
-        : simulationRunner.advance(frameDt, pacingScaleForFrame(state), stepCap);
-    if (!restoring && !workerOwnsClock && stepCap === HITCH_CATCHUP_STEPS) {
-      diagnostics.hitchCappedFrameCount++;
-    }
+    const stepResult = !restoring && !veilHeld && !simGapGate && canSelectCommittedPicture()
+      ? simulationRunner.prepareWithoutAdvance({ deferPoseProjection: true })
+      : simulationRunner.prepareWithoutAdvance();
 
     if (!restoring && postRestoreFramePending) {
       diagnostics.postRestoreFrameCount++;
       diagnostics.lastPostRestoreFrameDt = frameDt;
-      if (!workerOwnsClock) {
-        diagnostics.postRestoreMaxStepsObserved = Math.max(
-          diagnostics.postRestoreMaxStepsObserved,
-          stepResult.steps,
-        );
-        if (stepResult.shedBacklog) diagnostics.postRestoreShedBacklogCount++;
-      }
       postRestoreFramePending = false;
     }
 
@@ -1568,7 +1532,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
     diagnostics.executedFrames++;
     // The worker lane applies replies from the frame while these callbacks keep arriving.
-    try { simulationRunner.noteAnimationFrame?.(); } catch (_) { /* optional */ }
+    try { simulationRunner.noteAnimationFrame?.(now); } catch (_) { /* optional */ }
     const restoring = lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING;
     const callbackStart = measureNow();
     let perf = null;
@@ -1623,8 +1587,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         frameBudgetMs,
       );
 
-      // A press and release can straddle rAF callbacks without a fixed step or a draw.
-      if (!restoring) localFlightInput?.sampleLocalGamepadFrame?.(!!getGamepadCaptureHandler());
       if (shouldSkipFullTickSystems(state) && !(Number(state.timeScale) > 0)
         && typeof registry.keepalive === 'function') {
         registry.keepalive(0, frameDt);
@@ -1647,14 +1609,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // Only a restore frame presents without advancing: its picture must go out before the
       // clock restarts. A draw throw must not undo the sim that already ran this callback.
       let presentationError = null;
-      _stepCapArgs.frameDt = frameDt;
-      _stepCapArgs.fixedDt = fixedDt;
-      _stepCapArgs.maxSteps = simulationRunner.maxSteps;
-      const stepCap = restoring
-        ? undefined
-        : frameSimStepCap(_stepCapArgs);
       if (!restoring && !destroyed && !suspended) {
-        advanceSimulation(frameDt, false, stepCap, perf);
+        advanceSimulation(frameDt, false, perf);
       }
       // Observe progress independently of the presentation cap.
       try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
@@ -1754,7 +1710,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       }
 
       // A restore frame's picture is out; settle its accumulator without advancing the clock.
-      if (restoring && !destroyed && !suspended) advanceSimulation(frameDt, true, undefined, perf);
+      if (restoring && !destroyed && !suspended) advanceSimulation(frameDt, true, perf);
       // Shader submission belongs to renderer setup, outside presentation.
       const remainMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
       diagnostics.lastLeftoverMs = remainMs;
@@ -1781,9 +1737,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           sliceBus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, tailBudgetMs);
         }
       }
-      _stepCapArgs.frameDt = 0;
-      _stepCapArgs.fixedDt = LOOP_FIXED_DT;
-      diagnostics.lastLeftoverStepCap = stepCap ?? frameSimStepCap(_stepCapArgs);
       if (presentationError) throw presentationError;
     } catch (err) {
       if (hasPendingJournal) diagnostics.journalRetainedFrameCount++;
@@ -1979,9 +1932,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             sample.simGapHeldFrames = diagnostics.simGapHeldFrames;
             sample.playerRow = presentedPoseRow;
             sample.popIn = state.render?.drawMisses?.popIn ?? 0;
-            sample.lane = workerOwnsClock ? 'worker' : 'main';
-            sample.transport = typeof simulationRunner.clockOwner === 'string'
-              ? simulationRunner.clockOwner : 'main';
+            sample.lane = 'worker';
+            sample.transport = simulationRunner.clockOwner;
             sample.mode = state.mode;
             sample.sector = state.world && state.world.currentSectorId != null
               ? String(state.world.currentSectorId) : null;

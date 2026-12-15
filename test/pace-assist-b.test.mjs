@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pacingScaleForFrame } from '../src/core/flightPacing.js';
+import { effectiveFlightScale } from '../src/core/flightPacing.js';
 import { createPacePresentation } from '../src/render/pacePresentation.js';
 import { updatePaceAudio } from '../src/audio/audioSystem.js';
 
@@ -13,7 +13,7 @@ test('the live crowd request pulses and sounds once on entry and exit', () => {
   const presentation = createPacePresentation(state, doc);
   const runtime = {};
   const tones = [];
-  const frame = (time, dt) => { pacingScaleForFrame(state, time); presentation.frame(dt); const transition = updatePaceAudio(state, runtime); if (transition) tones.push(transition); };
+  const frame = (time, dt) => { effectiveFlightScale(state); presentation.frame(dt); const transition = updatePaceAudio(state, runtime); if (transition) tones.push(transition); };
   frame(0, 0.1);
   assert.ok(Number(elements[0].style.opacity) > 0);
   frame(1000, 1);

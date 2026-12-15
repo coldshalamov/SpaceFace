@@ -1,6 +1,6 @@
 // Only an authoritative flight clock evaluates the crowd. Title, pause and
 // diagnostics can read the current scale without running scanner logic.
-import { createTimeEffects, samplePacingRamp, readTimeEffectScale } from './timeEffects.js';
+import { createTimeEffects, readTimeEffectScale } from './timeEffects.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 
 // The encounter, not machine speed, decides whether the world gets a slower beat.
@@ -34,11 +34,6 @@ function updatePaceAssist(state) {
     effects.clear(PACE_ASSIST_SOURCE);
   }
   return effects;
-}
-
-export function pacingScaleForFrame(state, nowMs) {
-  updatePaceAssist(state);
-  return samplePacingRamp(state, nowMs);
 }
 
 export function effectiveFlightScale(state) {

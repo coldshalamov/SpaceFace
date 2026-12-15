@@ -598,7 +598,7 @@ test('Lab Step is disabled unless the screen-manager aggregate holds the sim', (
 
 function stubSimulationRunner(stepOnce) {
   const runner = {
-    advance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    clockOwner: 'worker-local',
     prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
     consumeLatestCompletedTick() { return 0; },
     interpolationAlpha() { return 0; },

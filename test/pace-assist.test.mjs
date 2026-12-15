@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTimeEffects, easedPacingScale } from '../src/core/timeEffects.js';
-import { pacingScaleForFrame, effectiveFlightScale } from '../src/core/flightPacing.js';
+import { effectiveFlightScale } from '../src/core/flightPacing.js';
 
 function fight() {
   const player = { id: 1, alive: true, type: 'ship', team: 0, pos: { x: 0, z: 0 } };
@@ -10,21 +10,27 @@ function fight() {
   return { state: { mode: 'flight', playerId: 1, entities: new Map([[1, player]]), entityIndex: { shipLike: [player, ...enemies] } }, enemies };
 }
 
-test('fallback clock eases in at three nearby hostile hulls and eases out again', () => {
+test('pace assist eases in at three nearby hostile hulls and eases out again', () => {
   const { state, enemies } = fight();
-  assert.equal(pacingScaleForFrame(state, 0), 1);
+  const sample = (time) => {
+    const scale = effectiveFlightScale(state);
+    easedPacingScale(state, time);
+    return scale;
+  };
+  assert.equal(sample(0), 1);
   enemies[2].pos.x = 500;
   enemies[2].pos.z = 800;
-  pacingScaleForFrame(state, 50);
+  sample(50);
   assert.equal(state.paceAssist, 0, 'lateral separation counts on the flight plane');
   enemies[2].pos.z = 0;
-  pacingScaleForFrame(state, 100);
+  assert.equal(sample(100), 0.88);
   assert.equal(state.paceAssist, 1);
   assert.equal(state.timeScale, 0.88);
   assert.equal(easedPacingScale(state, 350), 0.94);
   assert.equal(easedPacingScale(state, 600), 0.88);
   enemies[1].alive = false;
-  pacingScaleForFrame(state, 600);
+  assert.equal(effectiveFlightScale(state), 1);
+  easedPacingScale(state, 600);
   assert.equal(state.paceAssist, 0);
   assert.equal(easedPacingScale(state, 850), 0.94);
   assert.equal(easedPacingScale(state, 1100), 1);

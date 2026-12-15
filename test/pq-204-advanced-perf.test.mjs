@@ -332,11 +332,11 @@ test('presentation does no compile work and sleeping islands skip extra WASM', a
     settings: { video: { frameCap: 30, vsync: true } },
   };
   const simulation = {
-    advance() {
+    clockOwner: 'worker-local',
+    prepareWithoutAdvance() {
       order.push('sim');
       return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
     },
-    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
     consumeLatestCompletedTick() { return 0; },
     interpolationAlpha() { return 0; },
     setLifecycleGeneration() {},

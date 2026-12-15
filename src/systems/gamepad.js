@@ -1512,13 +1512,6 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       this._laneMasslineTransition = null;
       if (!this._laneFrame) {
         this._tickSample(dt, tickState, inputHost);
-        const line = this.actions.massline;
-        // The in-process game polls the hardware here. Synthetic and headless
-        // reducers without a live sample keep the simulation-clock contract.
-        if ((line?.pressed || line?.released) && ctx?.simLane === 'main'
-            && typeof globalThis.navigator?.getGamepads === 'function') {
-          this._laneMasslineTransition = { pressed: line.pressed, sampledAtMs: gamepadSampleWallMs() };
-        }
         return;
       }
       this._laneTransitionGroup = null;

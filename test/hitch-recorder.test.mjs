@@ -310,10 +310,11 @@ test('600 presented frames feed the player proof and the comparison CLI', async 
       state.perfRuntime.recordPhase('ui', 1.5);
     },
   }, {
-    advance() {
-      if (state.timeScale === 0) return { steps: 0, accumulator: 0 };
+    clockOwner: 'worker-local',
+    prepareWithoutAdvance() {
+      if (state.timeScale === 0) return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
       step.advance(1 / 60);
-      return { steps: 1, accumulator: 0 };
+      return { steps: 1, shedBacklog: false, shedSteps: 0, accumulator: 0 };
     },
     interpolationAlpha: () => 0,
     consumeLatestCompletedTick(out) {

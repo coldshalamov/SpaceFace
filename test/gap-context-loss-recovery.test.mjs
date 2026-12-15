@@ -46,7 +46,13 @@ test('a context-loss event holds the ship under the reconnecting plate through t
   state.render.contextRecovery = recovery;
   const owner = { state, _contextRecovery: recovery, renderer: {} };
   const presenter = createRuntimeFailurePresenter({ document });
-  const runner = createPresentationRunner(state, { renderUpdate() {} }, { advance() {} }, {
+  const simulation = {
+    clockOwner: 'worker-local',
+    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+  };
+  const runner = createPresentationRunner(state, { renderUpdate() {} }, simulation, {
     requestFrame: () => 1, cancelFrame() {}, visibilityTarget: null, lifecyclePort: null,
     onGraphicsRecoveryChanged: (held) => presenter.setReconnecting('graphics', held),
   });

@@ -125,9 +125,10 @@ test('every window draw flushes pending projectiles before the renderer runs', (
       return true;
     },
   }, {
-    advance() {
+    clockOwner: 'worker-local',
+    prepareWithoutAdvance() {
       pending = true;
-      return { steps: 0 };
+      return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
     },
     interpolationAlpha: () => 0,
     consumeLatestCompletedTick: () => 0,
@@ -260,7 +261,8 @@ test('ordinary flight reads packets only at presents and issues receipts before 
   };
   const simulation = {
     fixedDt: 1 / 60,
-    advance() { return { steps: 0 }; },
+    clockOwner: 'worker-local',
+    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
     consumeLatestCompletedTick() {
       calls.push('compat');
       state.masslineAcquisition = unshownAcquisition;

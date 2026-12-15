@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
-import { advanceFixedTimestep, createPresentationRunner } from '../src/core/loop.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { sampleLaneCameraFrame } from '../src/core/simLaneMain.js';
 import { applyLaneCameraFrame } from '../src/core/simLaneCommands.js';
@@ -423,17 +422,6 @@ test('Adventure camera residency receives one origin-scoped frame for the same p
   }
 });
 
-
-
-// Restored from the parent of 556c85f22a3 through the loop facade (the
-// sibling cases' import route): the presentation runner samples the local
-// gamepad on every rAF callback (presentationRunner.js sampleLocalGamepadFrame,
-// gated on a local input host) before the frame-cap present decision, so a
-// tap that starts and ends between due fixed steps is queued by the real
-// input reducer and cuts on the following step. On the worker lane the same
-// every-frame sample is simLaneMain's appendGamepadFrame feeding
-// gamepadFrame descriptors into this same reducer (see the sibling worker
-// cases above); this case pins the sampling-then-cap-skip half at the facade.
 
 
 test('an F tap still cuts a live remote Line', () => {

@@ -34,7 +34,6 @@ import {
   selectedWorldSiteTarget,
   viewportSize,
 } from '../core/inputCapture.js';
-import { requestInstantTick } from '../core/clock.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
 // state.input each tick. TWO control schemes, picked by settings.gameplay.controlScheme
 // ('pilot' default | 'classic'):
@@ -77,7 +76,6 @@ import {
   createGamepad,
   normalizePadCurve,
   normalizePadSensitivity,
-  sampleGamepadFrame,
   shapePadAxis,
   shapePadVector,
 } from './gamepad.js';
@@ -873,7 +871,6 @@ function stickWorldDirection(host, state, player, axes) {
 // at the top of this file and re-exported for the input system's existing readers.
 
 export function domKeyEvent(host, d = {}) {
-  if (d.repeat !== true) requestInstantTick(); // a key edge is read on the next frame while time is almost frozen
   applyFlightKeyEvent(host, {
     code: d.code,
     pressed: d.pressed === true,
@@ -1001,7 +998,6 @@ function pushTelekinesisEdge(host, kind, pressed) {
   if (pending.length >= TELEKINESIS_EDGE_CAP) return;
   const at = kind === 'cancel' ? { x: 0, z: 0 } : telekinesisCursor(host);
   pending.push({ kind, pressed, x: at.x, z: at.z });
-  if (kind === 'cancel') requestInstantTick();
 }
 
 /** Publish this tick's edges (called first thing in update): the array is reset, then refilled. */
@@ -1120,7 +1116,6 @@ export function domMouseDownEvent(host, d = {}) {
   if (!host) return;
   seatCursorWorld(host, d);
   domPointerMoveEvent(host, d);
-  requestInstantTick(); // a press is a verb edge: read on the next frame while time is almost frozen
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
     host._m0 = false; host._m1 = false; host._lineMouseDown = null;
     host._tkRightHeld = false; host._tkLeftDown = false;
@@ -1193,7 +1188,6 @@ function cancelMouseGesture(host) {
 export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
   seatCursorWorld(host, d);
-  requestInstantTick();
   if (d.button === 0) {
     if (host._tkLeftDown) {
       host._tkLeftDown = false;
@@ -1288,23 +1282,6 @@ export const input = {
     }
     this._domAdapterAttached = true;
     this._attachDomInputAdapter(keys);
-  },
-
-  sampleLocalGamepadFrame(captureMode) {
-    const gp = this.gamepad;
-    if (!gp || typeof globalThis.navigator?.getGamepads !== 'function') return;
-    const state = this.state;
-    if (captureMode || !(state.timeScale > 0) || state.ui?.cargoPanelOpen || state.ui?.docked
-        || state.render?.loadSession?.veil?.holdsSim || shouldNeutralizeFlightInput(state, modalInputActive())) {
-      // Menus still poll their native pad for navigation and remapping while flight is fenced.
-      gp.clearLaneFrame();
-      gp.captureMode = captureMode;
-      return;
-    }
-    const frame = sampleGamepadFrame(false, { nativeHaptics: true });
-    if (gp.applyLaneFrame(frame, () => captureDisplayedLineIdentity(state)) === false) {
-      faultFlightActions(this, 'Gamepad input sample capacity exceeded');
-    }
   },
 
   /**

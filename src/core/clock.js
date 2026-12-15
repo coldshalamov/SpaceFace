@@ -143,9 +143,8 @@ export class FixedStepClock {
 // A change to or from 0 (pause, loading, a modal) and any lab speed above 1 are snaps: pacing must
 // stop and start exactly when the owner says so.
 //
-// One instance per clock host. The worker's local clock drives `localClock.scale` through one and
-// the presentation realm keeps another advanced by presentation time, which is both the main-lane
-// fallback pacing value and what render reads (easedPacingScale) for the grey-out.
+// One instance per clock host. The worker's local clock drives `localClock.scale` through one;
+// the presentation realm keeps another in timeEffects (easedPacingScale) for the grey-out.
 // ---------------------------------------------------------------------------
 
 export const PACING_RAMP_MIN_MS = 1;
@@ -218,17 +217,6 @@ export class PacingRamp {
 
 // Below this eased pacing scale a telekinesis fire or cancel edge pulls the next tick forward.
 export const INSTANT_EDGE_PACING_BELOW = 0.2;
-
-// The main-thread fallback has no worker clock to pull. Its input system raises this request on an
-// instant edge (a fire, a tap that leaves aim, a cancel) and the presentation runner takes it once
-// per frame, pulling the runner's next tick forward if pacing is still almost frozen.
-let instantTickRequested = false;
-export function requestInstantTick() { instantTickRequested = true; }
-export function takeInstantTickRequest() {
-  const was = instantTickRequested;
-  instantTickRequested = false;
-  return was;
-}
 
 // Is this raw input descriptor one that must be read by the sim at once while time is almost
 // frozen? A left-mouse release (fire), a right-mouse tap (leaves aim), a Backspace press (cancel) or a Tab (the lock lands now). Right-mouse box drags are

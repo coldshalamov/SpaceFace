@@ -43,7 +43,11 @@ function runFrames({ playerBuild }) {
       get: () => null,
       renderUpdate() { state.perfRuntime.recordPhase('renderDraw', 4); },
     }, {
-      advance() { state.simTime = ++state.tick / 60; return { steps: 1, accumulator: 0 }; },
+      clockOwner: 'worker-local',
+      prepareWithoutAdvance() {
+        state.simTime = ++state.tick / 60;
+        return { steps: 1, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+      },
       interpolationAlpha: () => 0,
       consumeLatestCompletedTick(out) {
         out.tick = state.tick; out.inputCommandSeq = state.tick; out.inputWallMs = now - 22;

@@ -101,9 +101,8 @@ function flyPattern(intervalsMs, { presentCostMs = () => 4, frames = 600 } = {})
     worstSnapMs,
     gameSpeed: worldMs / wallMs,
     duplicateMomentPresents: diagnostics.duplicateMomentPresents,
-    hitchCappedFrameCount: diagnostics.hitchCappedFrameCount,
     presentedGapsOver100: diagnostics.presentedGapsOver100,
-    maxStepsObserved: diagnostics.maxStepsObserved,
+    skippedPresentationTicks: diagnostics.skippedPresentationTicks,
   };
 }
 
@@ -126,7 +125,6 @@ for (const [label, intervals] of STEADY_RATES) {
       `the drawn world must advance by exactly the time that passed (worst snap ${flown.worstSnapMs.toFixed(2)} ms)`);
     assert.ok(Math.abs(flown.gameSpeed - 1) < 0.001,
       `a slow frame rate must not become slow motion (game speed ${(flown.gameSpeed * 100).toFixed(1)} %)`);
-    assert.equal(flown.hitchCappedFrameCount, 0, 'a steady frame rate is never treated as a hitch');
   });
 }
 
@@ -146,7 +144,6 @@ test('soft-GPU sustained ~12 fps is a slow frame rate, not a hitch cascade', () 
   const flown = flyPattern([1000 / 12]);
   assert.equal(flown.frozenPresents, 0);
   assert.equal(flown.duplicateMomentPresents, 0);
-  assert.equal(flown.hitchCappedFrameCount, 0, 'sustained ~12 fps must not hitch-cap every frame');
   assert.ok(flown.gameSpeed > 0.75,
     `soft-GPU ~12 fps should keep most realtime after one shed tick (game speed ${(flown.gameSpeed * 100).toFixed(1)} %)`);
   // One shed tick (~16.7 ms) plus pose-span blend can read ~two ticks of travel error; that is
@@ -159,7 +156,7 @@ test('a real hitch pauses the world instead of teleporting the ship, and never f
   const flown = flyPattern(Array.from({ length: 60 }, (_, i) => (i === 59 ? 120 : 16.667)));
   assert.equal(flown.frozenPresents, 0);
   assert.equal(flown.presentedGapsOver100, 10, 'each 120 ms gap is recorded at presentation');
-  assert.equal(flown.maxStepsObserved, 4, 'the fixed clock bounds catch-up without a second two-step cap');
+  assert.ok(flown.skippedPresentationTicks >= 30, 'each 120 ms hitch runs at least the four-tick catch-up cap');
   assert.ok(flown.gameSpeed < 1 && flown.gameSpeed > 0.9,
     'only the frozen time is shed; ordinary frames between hitches keep real time');
 });

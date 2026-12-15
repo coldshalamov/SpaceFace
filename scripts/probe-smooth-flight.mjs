@@ -1437,7 +1437,6 @@ try {
     })()}`,
     `  player forward jumps        ${result.playerContinuity ? result.playerContinuity.forwardJumps : 'n/a'} frames drew a forward step >2.5x the median step${result.playerContinuity && result.playerContinuity.topSteps && result.playerContinuity.topSteps.length ? ` (top ${result.playerContinuity.topSteps.join(', ')})` : ''}`,
     ...(result.playerContinuity && result.playerContinuity.backTrace ? [`  worst back-step trace       ${result.playerContinuity.backTrace.join('  ')}`] : []),
-    `  hitch callbacks             ${(a.hitchCappedFrameCount || 0) - (before.hitchCappedFrameCount || 0)} of ${executed} (world resumed two ticks on)`,
     `  frames that shed sim time   ${(a.shedBacklogFrames || 0) - (before.shedBacklogFrames || 0)}`,
     `  game speed vs real time     ${(100 * (result.simTime - clockBefore.sim) / Math.max(0.001, (result.wallNow - clockBefore.wall) / 1000)).toFixed(1)} % (hit-stop and hitches are the only things allowed to lower it)`,
     `  OS says reduce motion       ${result.osReducedMotion}`,

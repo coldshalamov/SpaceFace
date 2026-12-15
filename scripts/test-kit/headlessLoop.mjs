@@ -60,5 +60,33 @@ export function createHeadlessRunner(state, registry, deps = {}) {
 }
 
 export function startHeadlessLoop(state, registry, deps) {
-  return startLoop(state, registry, { ...deps, simulationRunner: createHeadlessRunner(state, registry, deps) });
+  const inner = createHeadlessRunner(state, registry, deps);
+  let active = true;
+  let frameNow = null;
+  let lastNow = Number.isFinite(deps.nowMs?.()) ? deps.nowMs() : 0;
+  const simulationRunner = {
+    ...inner,
+    clockOwner: 'worker-local',
+    setClockActive(next) {
+      const was = active;
+      active = next === true;
+      if (!active) { lastNow = null; return; }
+      if (!was || lastNow === null) {
+        const now = deps.nowMs?.();
+        lastNow = Number.isFinite(now) ? now : (frameNow ?? 0);
+      }
+    },
+    noteAnimationFrame(now) {
+      if (Number.isFinite(now)) frameNow = now;
+      if (!active) return;
+      const at = Number.isFinite(now) ? now : frameNow;
+      if (!Number.isFinite(at)) return;
+      if (!Number.isFinite(lastNow)) { lastNow = at; return; }
+      const dtMs = Math.max(0, at - lastNow);
+      lastNow = at;
+      if (dtMs > 0) inner.advance(dtMs / 1000, state.timeScale);
+    },
+    prepareWithoutAdvance: () => inner.prepareWithoutAdvance(),
+  };
+  return startLoop(state, registry, { ...deps, simulationRunner });
 }

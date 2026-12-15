@@ -88,10 +88,8 @@ import {
 } from './simLaneCommands.js';
 import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor, flightPointerDescriptor, isTouchPointer } from './inputCapture.js';
 import {
-  advanceFixedTimestep,
   LOOP_FIXED_DT,
   MAX_CATCHUP_STEPS,
-  frameSimStepCap,
 } from './simulationRunner.js';
 import { wallNowMs as nowMs } from './wallNow.js';
 
@@ -2776,13 +2774,6 @@ export function createSimLaneRuntime({
   let workerClockLastCommandScale = null;
   let workerClockLastDiagnostics = null;
 
-  function capPendingSteps(stepCap) {
-    const shed = Math.max(0, pendingSteps - stepCap);
-    pendingSteps -= shed;
-    queuedShedSteps += shed;
-    return shed;
-  }
-
 
   
   function appendGamepadFrame() {
@@ -3335,43 +3326,6 @@ export function createSimLaneRuntime({
     fixedDt: LOOP_FIXED_DT,
     maxSteps: MAX_CATCHUP_STEPS,
     clockOwner: 'worker-local',
-    advance(frameDt, timeScale = state.timeScale, perCallStepCap = MAX_CATCHUP_STEPS) {
-      assertLaneOpen();
-      const requestedStepCap = Number.isFinite(perCallStepCap)
-        ? Math.floor(perCallStepCap)
-        : MAX_CATCHUP_STEPS;
-      const effectiveStepCap = Math.max(1, Math.min(MAX_CATCHUP_STEPS, requestedStepCap));
-      state.simCatchupIndex = 0;
-      // Explicit steps are sent in order with the other lane commands.
-      advanceFixedTimestep(
-        state.accumulator,
-        frameDt,
-        timeScale,
-        () => { pendingSteps++; state.simCatchupIndex = (state.simCatchupIndex | 0) + 1; },
-        advanceResult,
-        LOOP_FIXED_DT,
-        effectiveStepCap,
-      );
-      // While a directive is in flight, multiple presentation frames can owe the next
-      // batch. Apply the same catch-up ceiling to that combined debt: replaying all of
-      // it makes each reply slower and the next batch larger. Only whole overdue ticks
-      // are shed; command order and the accumulator's fractional phase remain intact.
-      const queuedOverflow = capPendingSteps(effectiveStepCap);
-      if (queuedOverflow > 0) {
-        advanceResult.shedBacklog = true;
-        advanceResult.shedSteps += queuedOverflow;
-        advanceResult.steps = Math.max(0, advanceResult.steps - queuedOverflow);
-      }
-      advanceResult.stepCap = effectiveStepCap;
-      advanceResult.catchupPresentationSkips = Math.max(0, (advanceResult.steps | 0) - 1);
-      state.accumulator = advanceResult.accumulator;
-      serviceFrameBoundary();
-      drainLeanTransport(true);
-      sampleLaneUiFold();
-      flushDirectives({ projectCursor: true, frame: true });
-      readPoseFeed();
-      return advanceResult;
-    },
     /** presentationRunner: one call per animation-frame callback, presented or not. */
     noteAnimationFrame() { animationFrameAtMs = nowMs(); },
     heartbeat() {

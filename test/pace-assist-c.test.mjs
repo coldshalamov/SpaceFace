@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FixedStepClock } from '../src/core/clock.js';
-import { frameSimStepCap } from '../src/core/simulationRunner.js';
 import { createHeadlessRunner } from '../scripts/test-kit/headlessLoop.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createPacePresentation } from '../src/render/pacePresentation.js';
@@ -32,7 +31,7 @@ test('the headless clock produces a shed episode that pulses the live pace cue o
   const doc = { body: { appendChild: el => elements.push(el) }, createElement: () => ({ style: {}, setAttribute() {} }) };
   const cue = createPacePresentation(state, doc);
   try {
-    assert.equal(frameSimStepCap({ frameDt: 0.5 }), 4);
+    assert.equal(runner.maxSteps, 4);
     const result = runner.advance(0.5, 1, 4);
     assert.equal(result.steps, 4);
     assert.ok(result.shedSteps > 0);

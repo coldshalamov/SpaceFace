@@ -47,9 +47,8 @@ export function readTimeEaseMs(state) {
 
 // The presentation realm's eased pacing scale. state.timeScale is the TARGET the time effects ask
 // for; this is the live wall-time rate easing toward it (telekinesis: 200 ms in, 120 ms out).
-// Render reads easedPacingScale() for the grey-out; the main-lane fallback clock feeds
-// pacingScaleForFrame() (the exact mean over the frame) to the fixed-step runner. Presentation
-// only: nothing in the simulation reads either.
+// Render reads easedPacingScale() for the grey-out and the pace cue. Presentation only:
+// nothing in the simulation reads it.
 const PACING_BY_STATE = new WeakMap();
 function pacingEntry(state, nowMs) {
   let entry = PACING_BY_STATE.get(state);
