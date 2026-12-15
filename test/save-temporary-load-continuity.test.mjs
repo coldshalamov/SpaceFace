@@ -1,3 +1,6 @@
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -53,10 +56,19 @@ function gate() {
   return { promise, resolve };
 }
 
-test('a missing or corrupt public load leaves the live run and its record unsettled', t => {
-  const h = harness(t, { stored: { 'sf.save.broken': '{not-json' } });
+test('a missing or corrupt public load leaves the live run and its record unsettled', async t => {
+  const { save, store, root } = await campaignFlight(t);
+  assert.ok(await save.saveAsync('broken'));
+  const [id] = await store.campaignIds();
+  await writeFile(join(root, 'campaigns', id, 'broken.sfs'), 'not an SFS file');
+  const h = harness(t);
+  h.owner.helpers.saveFileStore = store;
   const originalRun = h.state.run;
-  for (const slot of ['missing', 'broken']) h.bus.emit('game:load', { slot });
+  for (const slot of ['missing', 'broken']) {
+    const failed = new Promise(resolve => h.bus.on('save:error', resolve));
+    h.bus.emit('game:load', { slot: id + ':' + slot });
+    await failed;
+  }
   assert.equal(h.state.run, originalRun);
   assert.equal(h.state.run.phase, 'active');
   assert.equal(h.events('run:ended').length, 0);
@@ -65,13 +77,18 @@ test('a missing or corrupt public load leaves the live run and its record unsett
   assert.equal(h.owner._campaignSaveSuppressed(), true);
 });
 
-test('a rollback-capture refusal does not retire a run before destructive restore', t => {
-  const h = harness(t, { stored: { 'sf.save.target': 'valid-fixture' } });
-  h.owner._prepareEnvelopeString = () => ({ ok: true, data: {}, env: {} });
+test('a rollback-capture refusal does not retire a run before destructive restore', async t => {
+  const { save, store } = await campaignFlight(t);
+  assert.ok(await save.saveAsync('target'));
+  const [slot] = Object.keys(await save.listSlots());
+  const h = harness(t);
+  h.owner.helpers.saveFileStore = store;
   h.owner._hasPlayerEntity = () => true;
   h.owner._captureRollbackSnapshot = () => { throw new Error('cannot capture current world'); };
   const originalRun = h.state.run;
-  h.bus.emit('game:load', { slot: 'target' });
+  const failed = new Promise(resolve => h.bus.on('save:error', resolve));
+  h.bus.emit('game:load', { slot });
+  await failed;
   assert.equal(h.state.run, originalRun);
   assert.equal(h.events('run:ended').length, 0);
   assert.equal(h.events('save:restoring').length, 0);
