@@ -127,7 +127,7 @@ async function bootConfig({ solverIterations = null, dropEventQueue = false, abl
   wrap(owner.world, 'step', 'worldStep');
   wrap(owner, 'step', 'ownerStep');
   wrap(owner, 'syncFromEntityLayers', 'syncLayers');
-  wrap(owner, '_captureContactImpacts', 'captureImpacts');
+  wrap(owner.contactResponse, 'captureContactImpacts', 'captureImpacts');
   wrap(physics, 'update', 'physicsUpdate');
   // physics.update minus ownerStep splits into the entity-layer sync seam (which itself
   // contains machinery/latch reconcile + activity classification + the dressing fold)
@@ -145,11 +145,20 @@ async function bootConfig({ solverIterations = null, dropEventQueue = false, abl
   }
   // JS-side decomposition of ownerStep: wrap the per-substep owner passes so the
   // ~ownerStep-worldStep gap is attributed instead of guessed.
-  for (const key of ['_refreshSleepPolicy', '_stepAnchoredRecoil', '_applyAttachmentSprings',
-    '_captureExpectedKinematics', '_readPostStepKinematics', '_applyStructuralGive',
-    '_enforcePlane', '_clampSpeed', '_syncEntityFromKinematics', '_publishTelemetry',
-    '_applyCommand', '_applyBodyResponse', '_stepContactReceipts']) {
-    if (typeof owner[key] === 'function' && acc[key] == null) { acc[key] = []; wrap(owner, key, key); }
+  for (const [receiver, methods] of [
+    [owner, ['_refreshSleepPolicy', '_stepAnchoredRecoil', '_applyAttachmentSprings',
+      '_captureExpectedKinematics', '_readPostStepKinematics', '_syncEntityFromKinematics',
+      '_publishTelemetry', '_applyCommand', '_stepContactReceipts']],
+    [owner.contactResponse, ['applyStructuralGive', 'clampSpeed', 'applyBodyResponse']],
+    [owner.floorPhysics, ['enforcePlane']],
+  ]) {
+    for (const key of methods) {
+      const bucket = receiver === owner ? key : '_' + key;
+      if (typeof receiver[key] === 'function' && acc[bucket] == null) {
+        acc[bucket] = [];
+        wrap(receiver, key, bucket);
+      }
+    }
   }
 
   for (let i = 0; i < WARMUP; i += 1) {

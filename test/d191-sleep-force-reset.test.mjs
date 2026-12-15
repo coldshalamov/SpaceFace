@@ -150,22 +150,22 @@ test('final island state reflects contact wakes and corrective writes before sav
     sleeping.body.sleep();
     const lastPose = owner.quantizedSnapshot().find(row => row.id === dormant.id);
 
-    const capture = owner._captureContactImpacts;
-    owner._captureContactImpacts = function () {
+    const capture = owner.contactResponse.captureContactImpacts;
+    owner.contactResponse.captureContactImpacts = function () {
       const impacts = capture.call(this);
       assert.ok(impacts.some(p => p.aId === striker.id && p.bId === struck.id));
       // Exercise an actual receipt whose endpoint has reached sleep at the first read.
       contactWake.body.sleep();
       return impacts;
     };
-    const plane = owner._planeRow;
-    owner._planeRow = function (rec, row) {
+    const plane = owner.floorPhysics.planeRow;
+    owner.floorPhysics.planeRow = function (rec, row) {
       if (rec === correctionWake) {
         // Stage a native pose after the first read. The actual plane write must wake it.
         rec.body.sleep();
         rec.body.setTranslation({ x: corrected.pos.x, y: 2, z: corrected.pos.z }, false);
         assert.equal(rec.body.isSleeping(), true);
-        this._markPostDirty(rec, POST_P_DIRTY);
+        owner._markPostDirty(rec, POST_P_DIRTY);
       }
       return plane.call(this, rec, row);
     };

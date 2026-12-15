@@ -111,3 +111,166 @@ export function clamp(value, lo, hi) {
 export function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value + 0 : fallback;
 }
+
+export const SANE_MAX_YAW_RATE = 6.0;   // absolute yaw-rate ceiling, above every legit tether clamp
+
+export const _vecWriteScratch = { x: 0, y: 0, z: 0 };
+export const _quatWriteScratch = { x: 0, y: 0, z: 0, w: 1 };
+export const _quatReadScratch = { x: 0, y: 0, z: 0, w: 1 };
+
+export function quatFromYawInto(yaw, out) {
+  out.x = 0;
+  out.y = -Math.sin(yaw / 2);
+  out.z = 0;
+  out.w = Math.cos(yaw / 2);
+  return out;
+}
+
+export function cachePreStepAngular(rec, x, y, z) {
+  if (!rec || rec._preStepAngularCaptureOpen !== true) return;
+  // setAngvel crosses Rapier's f32 boundary. Keep the retained scalar at the same precision as
+  // the subsequent native getter; otherwise a second fractional impulse can predict from a JS
+  // double that the body never actually held. Preserve non-finite sentinels for the safety clamp.
+  rec._preStepAngvelX = Number.isFinite(x) ? Math.fround(x) : x;
+  rec._preStepAngvelY = Number.isFinite(y) ? Math.fround(y) : y;
+  rec._preStepAngvelZ = Number.isFinite(z) ? Math.fround(z) : z;
+  rec._preStepAngularValid = true;
+}
+
+export function closePreStepAngular(rec) {
+  if (!rec) return;
+  rec._preStepAngularCaptureOpen = false;
+  rec._preStepAngularValid = false;
+}
+
+export function openPreStepYaw(rec, publishedYaw) {
+  if (!rec) return;
+  rec._preStepYawCaptureOpen = true;
+  rec._preStepYawValid = false;
+  // A sleeping body can be written by a native caller between owner turns. Its mirrored yaw is
+  // therefore never a safe source when the previous turn skipped kinematics or the record was
+  // explicitly marked dirty by an owner-side setRotation/rebind.
+  if (rec._preStepYawDirty === true
+      || rec._preStepYawTrusted !== true
+      || rec._postStepSleepSkip === true
+      || rec._skippedSleepKinematics === true
+      || rec.entity?.physicsSleeping === true) return;
+  const yaw = publishedYaw;
+  if (Number.isFinite(yaw)) {
+    rec._preStepYaw = yaw;
+    rec._preStepYawValid = true;
+  } else {
+    rec._preStepYawDirty = true;
+  }
+}
+
+export function cachePreStepYaw(rec, yaw) {
+  if (!rec || rec._preStepYawCaptureOpen !== true || !Number.isFinite(yaw)) return;
+  // yawFromQuat() has already crossed Rapier's f32 quaternion boundary. Keep its JS value as-is;
+  // Math.fround here would introduce a second quantization and could move fractional headings.
+  rec._preStepYaw = yaw;
+  rec._preStepYawValid = true;
+  rec._preStepYawDirty = false;
+}
+
+export function closePreStepYaw(rec) {
+  if (!rec) return;
+  rec._preStepYawCaptureOpen = false;
+  rec._preStepYawValid = false;
+}
+
+export function invalidatePreStepYaw(rec) {
+  if (!rec) return;
+  rec._preStepYawValid = false;
+  rec._preStepYawTrusted = false;
+  rec._preStepYawDirty = true;
+}
+
+export function markPreStepYawAuthoritative(rec, yaw) {
+  if (!rec || !Number.isFinite(yaw)) return;
+  rec._preStepYaw = yaw;
+  rec._preStepYawTrusted = true;
+  rec._preStepYawDirty = false;
+  rec._preStepYawValid = false;
+}
+
+export function vector3(source) {
+  return {
+    x: finite(source && source.x),
+    y: finite(source && source.y),
+    z: finite(source && source.z),
+  };
+}
+
+export function quatFromYaw(yaw) {
+  return { x: 0, y: -Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+}
+
+export function compareIds(a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a).localeCompare(String(b));
+}
+
+export function wrapAngle(value) {
+  let out = finite(value);
+  if (Math.abs(out) > Math.PI * 3) out %= Math.PI * 2;
+  while (out <= -Math.PI) out += Math.PI * 2;
+  while (out > Math.PI) out -= Math.PI * 2;
+  return out;
+}
+
+export function coincidentSpineForCollider(collider) {
+  const off = collider && typeof collider.translationWrtParent === 'function'
+    ? collider.translationWrtParent()
+    : { x: 0, y: 0, z: 0 };
+  const q = collider && typeof collider.rotationWrtParent === 'function'
+    ? collider.rotationWrtParent()
+    : { x: 0, y: 0, z: 0, w: 1 };
+  // Collider-local +Y (the capsule axis) rotated by the collider's own local rotation, then
+  // projected onto the plane. For a yaw-only world this composes exactly with the body yaw.
+  return spineFromShape(collider?.shape, off, q);
+}
+
+export function spineFromShape(shape, off, q) {
+  const halfLen = shape && Number.isFinite(shape.halfHeight) ? Math.max(0, shape.halfHeight) : 0;
+  const ux = 2 * (finite(q.x) * finite(q.y) - finite(q.w) * finite(q.z));
+  const uz = 2 * (finite(q.w) * finite(q.x) + finite(q.y) * finite(q.z));
+  const len = Math.hypot(ux, uz);
+  return {
+    ox: finite(off && off.x),
+    oz: finite(off && off.z),
+    ux: len > 1e-9 ? ux / len : 1,
+    uz: len > 1e-9 ? uz / len : 0,
+    halfLen,
+  };
+}
+
+// Rounded-box extents as a fraction of the body radius. A box settles flat on its face (a ball
+// rolls forever on a plane); rocks are near-cubic, hull wreckage and debris flat plates.
+const FLOOR_BOX_ROCK = Object.freeze({ hx: 0.78, hy: 0.8, hz: 0.86, border: 0.12 });
+const FLOOR_BOX_PLATE = Object.freeze({ hx: 0.82, hy: 0.34, hz: 0.56, border: 0.08 });
+
+function floorBoxFor(entity) {
+  // Sheared machine ends are deep blocks. Thin hull plates still use the flat box.
+  if (entity?.data?.shearedSteel) return FLOOR_BOX_ROCK;
+  const type = entity && entity.type;
+  return type === 'wreck' || type === 'debris' ? FLOOR_BOX_PLATE : FLOOR_BOX_ROCK;
+}
+
+export function floorBodyHalfExtents(entity, spec) {
+  const r = positive(spec && spec.radius, 1);
+  const box = floorBoxFor(entity);
+  return { hx: box.hx * r, hy: box.hy * r, hz: box.hz * r, border: box.border * r };
+}
+
+/** Principal inertia of the body's box, keeping the authored yaw inertia (gameplay-tuned spin). */
+export function floorBodyInertia(entity, spec, inertiaScale = 1) {
+  const e = floorBodyHalfExtents(entity, spec);
+  const iy = positive(spec && spec.inertiaY, 1) * positive(inertiaScale, 1);
+  const boxY = e.hx * e.hx + e.hz * e.hz;
+  return {
+    x: iy * (e.hy * e.hy + e.hz * e.hz) / boxY,
+    y: iy,
+    z: iy * (e.hx * e.hx + e.hy * e.hy) / boxY,
+  };
+}

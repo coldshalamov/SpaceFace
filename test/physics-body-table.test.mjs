@@ -245,10 +245,10 @@ test('owner: a gameplay move resyncs from the pose columns; column-backed transf
 
     // The CCD gate reads the velocity columns: a fast craft turns CCD on.
     ship.vel.set(400, 0, 0);
-    owner._applyCcdGate(rec, ship, 'ship');
+    owner.contactResponse.applyCcdGate(rec, ship, 'ship');
     assert.equal(rec.ccdEnabled, true);
     ship.vel.set(0, 0, 0);
-    owner._applyCcdGate(rec, ship, 'ship');
+    owner.contactResponse.applyCcdGate(rec, ship, 'ship');
     assert.equal(rec.ccdEnabled, false);
   } finally { owner.dispose(); }
 });

@@ -16,11 +16,11 @@ test.afterEach(() => { owner?.dispose(); owner = null; });
 function entity(){return {id:1,occupantGeneration:7,type:'ship',isPlayer:true,alive:true,pos:{x:0,z:0},prevPos:{x:0,z:0},vel:{x:0,z:0},rot:0,angVel:0,combatSpeed:100,data:{},physicsBody:{schemaVersion:1,dynamic:true,ccd:true,shape:'ball',radius:6,mass:24,inertiaY:48,material:'ship',revision:3}};}
 function give(owner, rec, tick) {
   owner._simTick = tick;
-  owner._playerHasNativeFixedContactBraking = () => false;
-  owner._playerContactClosingFraction = () => 0.1;
+  owner.contactResponse.playerHasNativeFixedContactBraking = () => false;
+  owner.contactResponse.playerContactClosingFraction = () => 0.1;
   rec.expected = { vx: 0, vz: 0, yaw: 0, wy: 0 };
   rec.body.setLinvel({ x: 2, y: 0, z: 0 }, true);
-  const applied = owner._applyPlayerStructuralGive(rec);
+  const applied = owner.contactResponse.applyPlayerStructuralGive(rec);
   assert.equal(rec._playerContactLastTick, tick, 'the new contact reached the budget gate');
   return applied;
 }

@@ -18,9 +18,8 @@ import {
 } from './physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
-  PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ,
-  PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
-  writeRow, rapierBatchIOFor,
+  PLANAR_VX, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
+  rapierBatchIOFor,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
   setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse, applyBodyTorqueImpulse, setBodyNextKinematicTranslation, setBodyType,
@@ -50,9 +49,6 @@ import {
   proxyScaleFor,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
-import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
-import { FLOOR_LAW_LOOSE_TYPES } from '../data/arenaFloorLaw.js';
-import { oneFeelContact } from '../data/swarmFeelProfile.js';
 import { isAnchoredPhysicalBody } from './physicalResponse.js';
 import { resolveCraftProportions } from './craftProportions.js';
 import { frameToGlobal, globalToFrame } from './coordinates.js';
@@ -67,14 +63,7 @@ import { observeAppliedImpulse, observeContact, journalFor } from '../combat/stu
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { SIM_TIER } from '../world/activityClassification.js';
-import { resolveGovernedCombatSpeed } from './flight/propulsionCatalog.js';
 import { dressingDirtyYawRowsForLayer } from '../world/solidDressing.js';
-import {
-  SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, SNAPSHOT_SCALARS,
-  STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED, STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY,
-  mayBeLatchBody, recordBelongsToPriorLife, resetBodyForces, effectiveMass, velocityAtPointInto,
-  writeEntityVelFromBody, recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
-} from './physics/bodyRecord.js';
 import {
   createAttachment, setAttachmentReel, cutAttachment, getAttachmentTelemetry, applyAttachmentSprings,
   parkRecordAttachments, resumeSuspendedAttachments, restoreAttachmentRecords, cloneSpringState,
@@ -84,18 +73,33 @@ import {
   mayRapierIslandSleep, checkRestingInputs, refreshSleepPolicy, refreshBodySleepPolicy, sleepingRecordSkipsCpu,
   wakeSleepingBody, publishRest, stampPublishedSleep, stampIslandSleep,
 } from './physics/sleepPolicy.js';
+import {
+  SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED,
+  STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, mayBeLatchBody,
+  recordBelongsToPriorLife, resetBodyForces, effectiveMass, velocityAtPointInto, writeEntityVelFromBody,
+  recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
+  SANE_MAX_YAW_RATE, _vecWriteScratch, _quatWriteScratch, quatFromYawInto, cachePreStepAngular,
+  closePreStepAngular, openPreStepYaw, cachePreStepYaw, closePreStepYaw, invalidatePreStepYaw, vector3,
+  quatFromYaw, compareIds, wrapAngle, coincidentSpineForCollider, spineFromShape, floorBodyInertia,
+} from './physics/bodyRecord.js';
+import {
+  HELM_LOCKED_TYPES, TUMBLE_RICOCHET_MIN_CLOSING, contactMaterialFor, contactAngularDamping, applyColliderContactMaterial,
+  computeCollisionGroups, configureContactEvents, normalizePlanarDirection, ContactResponse,
+} from './physics/contactResponse.js';
+import {
+  FloorLaw, floorLawLooseEligible, floorSpawnY, floorSpawnQuat, buildFloorBodyColliderDesc,
+  buildKeelColliderDesc, launchFloorThrow, endFloorThrow, boundFloorBodyMotion, applyFloorLift,
+} from './physics/floorLaw.js';
 
+export {
+  SG02_CONTACT_FORCE_EVENT_THRESHOLD_N, PLAYER_CONTACT_RESPONSE_FRACTION, PLAYER_CONTACT_MAX_CRUISE_FRACTION,
+  PLAYER_CONTACT_EVENT_BRIDGE_TICKS, PLAYER_CONTACT_ACTIVITY_EPSILON, directContactCausalActorId, preSolveRadialClosingSpeed,
+} from './physics/contactResponse.js';
 export { SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT };
 export { mayRapierIslandSleep, shouldSkipSleepingKinematics } from './physics/sleepPolicy.js';
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
 export const SG02_DYNAMIC_BODY_OWNER_QUANTUM = 1e-4;
-// Contact-force receipts are gameplay signals, not solver inputs. A zero threshold makes every
-// resting hull pressure and compound-proxy scrape cross the WASM event queue even though the
-// smallest routed gameplay impact is 50 impulse. At the production 60 Hz step this floor is only
-// 1 impulse, so meaningful damage/mission/audio/VFX contacts remain far above it while contact
-// response itself stays bit-for-bit inside Rapier.
-export const SG02_CONTACT_FORCE_EVENT_THRESHOLD_N = 60;
 const POSE_RESYNC_EPS2 = 1e-4;
 // Post-solve readback masks (rapierBodyIO.js): every awake body, and the player with its rotation.
 const POST_READ_BODY = BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL;
@@ -121,68 +125,7 @@ function ceresSlideRoleFor(entity) {
 }
 
 const REELED_ATTACHMENT_REPLAY_QUANTUM = 1e-7;
-// Contact-response materials, keyed by physicsBody.material (physicsAuthority.defaultMaterial).
-// friction is 0 EVERYWHERE: hulls in vacuum have no grip, and — mechanically — contact friction
-// on ball colliders is what converted every bump into huge yaw spin (tangential impulse × body
-// radius over the yaw inertia) and then converted that spin back into linear velocity. Zero
-// friction removes both failure modes at the source; hulls scrape and slide instead.
-// Craft restitution is 0 with a Min combine rule so a ship glancing a rock scrapes instead of
-// bouncing onto a new heading. Offset capsule contacts still try to yaw the hull; structural
-// give strips leftover contact yaw so the nose stays where the pilot/AI pointed it. Weapon and
-// Massline torque still land because they are queued before the contact baseline is captured.
-// Rock keeps a harder edge for debris-on-debris. angularDamping models RCS on leftover spin
-// from authored combat impulses; debris and wrecks keep tumbling.
-// `ghost` colliders join no contact pairs at all: projectiles do their damage through the
-// swept-segment tests in physics.js — a solver contact on top of that double-hit every target
-// with real momentum (~20 wu/s per bullet), which is why combat shoved ships around at random.
-// massline_sensor keeps a dynamic body available to the attachment authority while excluding
-// the authored sensor payload from every solver/contact pair; world-site payloads spawn inside
-// assemblies.
-const CONTACT_MATERIALS = PHYSICS_MATERIALS;
-
-// Structural give: contacts may not change a body's velocity by more than this per fixed tick
-// beyond what its own commanded forces/impulses produced. Real plating flexes and crumples; a
-// deep-penetration solver spike therefore lands as a firm shove, never a cannon launch. The
-// commanded contribution is predicted exactly (impulses mutate linvel immediately; only
-// continuous forces integrate inside world.step), so player/tether/AI physics pass through
-// untouched — the clamp bites solver contact response alone.
-const MAX_CONTACT_DV = 40;       // wu/s of contact-sourced linear delta-v per tick
-// Both linear give bounds are at least MAX_CONTACT_DV. Stay a full unit below it so
-// rounding cannot skip the exact norm and contact rules near the threshold.
-const CONTACT_DV_NO_CORRECTION = MAX_CONTACT_DV - 1;
-const MAX_CONTACT_DW = 2.0;      // rad/s of contact-sourced yaw-rate delta per tick (debris/rocks)
-// Post-step pose sanity: every authorized motion source (commands, queued impulses, attachment
-// springs) mutates the body BEFORE _captureExpectedKinematics, so expected.x/z is the complete
-// no-contact prediction. A concentric-contact narrow-phase detonation resolves ~10^6 units of
-// phantom penetration in one step — orders past any legitimate separation (deep overlap resolves
-// single-digit-to-tens of WU) — while producing no contact receipt for the dv-budget repair to
-// trip on (measured: a customs hull flung to -1.27 MWU at seed 8008, and the starter cutter to
-// -0.45 MWU mid-approach). The dv clamps bound the fling velocity; this bound restores the pose.
-const SANE_MAX_SOLVER_POSE_JUMP = 128; // WU — a solver may never move a body this far in one step
-const CRAFT_CONTACT_YAW_EPS = 0.05;     // leftover contact spin; above damping/solver noise
-const SANE_MAX_YAW_RATE = 6.0;   // absolute yaw-rate ceiling, above every legit tether clamp
 const MAX_OWNER_SUBSTEPS = 64;
-// Hull-burst overhaul slice A, "pinging off of objects" (owner, 2026-09-29): a hull that has lost
-// its helm (control mode 'tumbling') is a projectile, not a piloted craft.
-// It gets a bouncy contact material (Max combine rule, so it beats the ship material's Min and any
-// rock/hull it meets), contact may spin it (the helm-locked yaw strip is off), and the per-tick
-// contact-sourced velocity bound is raised so a real rebound is not truncated to a 40 WU/s nudge.
-// Controlled hulls and the player keep the scraping material above. Placeholders; nothing has
-// tuned them (design doc §11.6).
-const TUMBLE_RESTITUTION = 0.6;
-const TUMBLE_MAX_CONTACT_DV = 160;
-// The ship contact material's angularDamping (0.4/s) is documented as an RCS model of the hull's own
-// attitude control. A hull that has lost its helm is not acted on by its own propulsion, so it
-// carries only a token drag (a debris-like 0.05/s): a 6 rad/s entry spin keeps ~85% of itself over
-// a 3 s stun instead of ~30%.
-const TUMBLE_ANGULAR_DAMPING = 0.05;
-// The solver alone does not ping a SPINNING hull off a rock: an off-centre capsule contact point
-// moves faster than the approach (4 rad/s x the hull's length beats a 28 WU/s hit), so the impact
-// turns into spin and the hull stops dead against the face (measured: a real Wasp at 28 WU/s
-// rebounds 16.8 WU/s with no spin and ~0 with 4.3 rad/s). So the post-step contact pass also
-// enforces the ricochet for a tumbling hull that meets a fixed body: the velocity leaving the
-// surface is at least TUMBLE_RESTITUTION x the closing speed (bounded by TUMBLE_MAX_CONTACT_DV).
-const TUMBLE_RICOCHET_MIN_CLOSING = 6; // WU/s: a graze is not a ping
 // Coincident-center guard: a Rapier narrow phase on nearly-concentric collider centers
 // degenerates to a ~10^6-unit penetration and the step teleports both bodies — co-created
 // spawns land on it deterministically (the aftermath wreck and the manifest payload both spawn
@@ -197,7 +140,6 @@ const COINCIDENT_SPAWN_BAND = 2.0;           // radial coincidence window, WU
 const COINCIDENT_SPAWN_AXIAL_EPS = 2.0;      // extra WU past each spine end (cap-centre window)
 const COINCIDENT_SPAWN_NUDGE = 2.5;          // WU per ladder step
 const COINCIDENT_SPAWN_MAX_NUDGES = 64;      // 160 WU of pile; a fuller pile keeps the walked slot
-const HELM_LOCKED_TYPES = new Set(['ship', 'drone']);
 // Kill-wave smoothing (burst-scaled WASM mint/remove cost): a destroyed hull mints
 // 2-5 WASM objects (body + colliders) synchronously inside syncFromEntityLayers, and the
 // mirrored removals run in the same pass. These budgets cap the EXPENSIVE op — a real
@@ -266,80 +208,6 @@ function nativeBodyFailureContract(entity) {
   try { revision = body?.revision; }
   catch { revision = undefined; }
   return { body, proxy, revision };
-}
-
-export const PLAYER_CONTACT_RESPONSE_FRACTION = 0.1;
-export const PLAYER_CONTACT_MAX_CRUISE_FRACTION = 0.10;
-// PQ-137.11 A. ONE contact episode gets ONE budget. The 10 % ceiling bounds how much a contact
-// EVENT may take; this number is what makes an event an event. At 6 ticks a hull ground along a
-// rock, or reeled past traffic on a live line, flickered contact on and off and opened a FRESH
-// budget every few ticks — not one big shove but a stream of small legal ones (measured 2026-09-05:
-// 10.0 ambient knocks/min in the Helios rope cell, against a budget of 2).
-//
-// The number is the measured flicker, not a number chosen to pass. Over the three worst Crucible
-// cells at seed 4242, 204 re-contacts with the SAME other body: p50 14 ticks, p75 27, p90 55,
-// p95 88 — and then a long tail (p99 582) that is plainly a separate encounter. 90 ticks (1.5 s)
-// is the p95 of one contact's own flicker: a re-contact inside it continues the same event and
-// draws on its REMAINING budget; past it, a new encounter has begun and gets a fresh one.
-// Both benches import this constant so the rule and the instrument can never drift apart.
-export const PLAYER_CONTACT_EVENT_BRIDGE_TICKS = 90;
-export const PLAYER_CONTACT_ACTIVITY_EPSILON = 1e-3; // WU/s
-
-// Rank-1 CCD gate (physics-spike diagnosis): CCD on every craft × dense static fields makes
-// Rapier TOI work bursty/super-linear. Reserve CCD for genuine fast movers — projectiles
-// always (mirrors legacy rapierCollisionWorld wantsCcd), boosting craft, and craft above the
-// enable speed; hysteresis keeps the gate from flapping around the band. Idle-craft contacts
-// are unchanged: below the gate a body moves < 2.5 wu/tick against ≥10 wu collider radii, so
-// discrete collision sees the same contacts CCD would have caught.
-const CCD_GATE_ENABLE_SPEED = 150;   // wu/s, above every authored cruise max (~147)
-const CCD_GATE_DISABLE_SPEED = 120;  // hysteresis floor while enabled
-const DIRECT_CONTACT_CAUSAL_EPSILON = 1e-6;
-
-// Identify a direct-contact initiator from each body's pre-contact contribution toward the other.
-// The contact normal must point from A to B. World-space tangential speed is irrelevant, and a
-// degenerate/non-closing contact or numerical tie deliberately carries no actor. Positional scalar
-// arguments keep this shared custom/Rapier seam allocation-free inside the physics hot loop.
-export function directContactCausalActorId(aId, bId, aVx, aVz, bVx, bVz, nx, nz) {
-  const normalLength = Math.hypot(finite(nx), finite(nz));
-  if (!(normalLength > DIRECT_CONTACT_CAUSAL_EPSILON)) return null;
-  const normalX = finite(nx) / normalLength;
-  const normalZ = finite(nz) / normalLength;
-  const aNormalSpeed = finite(aVx) * normalX + finite(aVz) * normalZ;
-  const bNormalSpeed = finite(bVx) * normalX + finite(bVz) * normalZ;
-  const closureScale = Math.max(1, Math.abs(aNormalSpeed), Math.abs(bNormalSpeed));
-  if (aNormalSpeed - bNormalSpeed <= DIRECT_CONTACT_CAUSAL_EPSILON * closureScale) return null;
-  const aContribution = Math.max(0, aNormalSpeed);
-  const bContribution = Math.max(0, -bNormalSpeed);
-  const scale = Math.max(1, aContribution, bContribution);
-  if (Math.abs(aContribution - bContribution) <= DIRECT_CONTACT_CAUSAL_EPSILON * scale) return null;
-  return aContribution > bContribution ? aId : bId;
-}
-
-// Pre-solve closing speed along an A-to-B separation or contact-normal axis. Static bodies pass 0 velocity.
-// Separating and tangential pairs are 0; this is not total relative speed and never abs().
-export function preSolveRadialClosingSpeed(aVx, aVz, bVx, bVz, nABx, nABz) {
-  const normalLength = Math.hypot(finite(nABx), finite(nABz));
-  if (!(normalLength > DIRECT_CONTACT_CAUSAL_EPSILON)) return 0;
-  const normalX = finite(nABx) / normalLength;
-  const normalZ = finite(nABz) / normalLength;
-  const closing = (finite(aVx) - finite(bVx)) * normalX + (finite(aVz) - finite(bVz)) * normalZ;
-  return closing > 0 ? closing : 0;
-}
-
-
-// S1 Swarm feel, widened by EC-G18 (one feel): every non-player ship, and every body stamped at
-// Swarm wave materialization, resolves the profile's contact block — the bowling-pin rule holds
-// in both doors. Rocks, pods and the player keep the shared constants below.
-function swarmFeelContact(entity) {
-  return oneFeelContact(entity);
-}
-function tumbleRestitutionFor(rec) {
-  const contact = swarmFeelContact(rec && rec.entity);
-  return contact ? contact.tumbleRestitution : TUMBLE_RESTITUTION;
-}
-function tumbleAngularDampingFor(rec) {
-  const contact = swarmFeelContact(rec && rec.entity);
-  return contact ? contact.tumbleAngularDamping : TUMBLE_ANGULAR_DAMPING;
 }
 
 export async function createSg02DynamicBodyOwner(options = {}) {
@@ -450,6 +318,8 @@ export class Sg02DynamicBodyOwner {
     this._floorLawKey = null;
     this._floorStatic = null;
     this._floorConversions = null;
+    this.contactResponse = new ContactResponse(this);
+    this.floorPhysics = new FloorLaw(this);
     this._staticLayerVersion = null;
     this._frameOrigin = {
       x: finite(options.frameOrigin && options.frameOrigin.x),
@@ -554,7 +424,7 @@ export class Sg02DynamicBodyOwner {
     this._frameOriginSeq = nseq;
     this._diagnostics.frameOriginSeq = nseq;
     this._reprojectAllBodiesToFrame();
-    if (this._floorStatic) this._placeFloorStatic();
+    if (this._floorStatic) this.floorPhysics.placeFloorStatic();
     return true;
   }
 
@@ -614,7 +484,7 @@ export class Sg02DynamicBodyOwner {
       ORCHARD_RECOVERY_FACTORIES.set(view,ticket);
       try {const next=Sg02DynamicBodyOwner.prototype._createRecord.call(view,staged,bodySpec,replacing);
         if(!ticket.current())throw Error('orchard_handoff_superseded');
-        Sg02DynamicBodyOwner.prototype._applyCcdGate.call(view,next,staged);
+        new ContactResponse(view).applyCcdGate(next, staged);
         if(!ticket.current())throw Error('orchard_handoff_superseded');return next;}
       finally {ORCHARD_RECOVERY_FACTORIES.delete(view);}
     });
@@ -1011,9 +881,9 @@ export class Sg02DynamicBodyOwner {
       // Everything below describes the body AS SAVED; an entity that moved since is a different body.
       if (!sameBodyPose(entity, saved)) continue;
       if (saved.massScale !== 1 || saved.inertiaScale !== 1) {
-        this._applyBodyResponse(rec, { massScale: saved.massScale, inertiaScale: saved.inertiaScale });
+        this.contactResponse.applyBodyResponse(rec, { massScale: saved.massScale, inertiaScale: saved.inertiaScale });
       }
-      if (saved.tumble === true) this._syncTumbleMaterial(rec, true);
+      if (saved.tumble === true) this.contactResponse.syncTumbleMaterial(rec, true);
       const f = saved.floor;
       if (f && rec.floorBody === true) {
         const t = bodyTranslation(rec.body), v = bodyLinvel(rec.body);
@@ -1102,6 +972,9 @@ export class Sg02DynamicBodyOwner {
       throw error;
     }
     const descriptors = Object.getOwnPropertyDescriptors(candidate);
+    // Keep the passes bound to the live owner when adopting the staged world and its rows.
+    descriptors.contactResponse.value = this.contactResponse;
+    descriptors.floorPhysics.value = this.floorPhysics;
     descriptors._contactManifoldCb.value = contactCallback;
     for (const key of Object.keys(this)) if (!(key in descriptors)) delete this[key];
     Object.defineProperties(this, descriptors);
@@ -1335,7 +1208,7 @@ export class Sg02DynamicBodyOwner {
       || !table.poseKnown(row) || !this._rosterPoseSettled(table, row, entity.pos)) return false;
     const ccdEnabled = (rowFlags & ROSTER_CCD) !== 0;
     if (spec.ccd && entity.physicsSleeping !== true
-      && this._ccdWanted(entity, type, flags, ccdEnabled, (rowFlags & ROSTER_FLOOR) !== 0) !== ccdEnabled) return false;
+      && this.contactResponse.ccdWanted(entity, type, flags, ccdEnabled, (rowFlags & ROSTER_FLOOR) !== 0) !== ccdEnabled) return false;
     return true;
   }
 
@@ -1408,7 +1281,7 @@ export class Sg02DynamicBodyOwner {
       }
     }
     // CCD gate from the velocity columns (the binding proved the spec dynamic).
-    if (spec.ccd && !sleeping) this._ccdGateDecide(rec, entity, type, flags);
+    if (spec.ccd && !sleeping) this.contactResponse.ccdGateDecide(rec, entity, type, flags);
     return true;
   }
 
@@ -1894,7 +1767,7 @@ export class Sg02DynamicBodyOwner {
         if (!asleep) {
           if (rec._forcesDirty === true) resetBodyForces(rec.body);
           rec._forcesDirty = false;
-          this._applyBodyResponse(rec, command && command.bodyResponse);
+          this.contactResponse.applyBodyResponse(rec, command && command.bodyResponse);
           if (command) {
             const ownedReceipt = takeConsumedPhysicsControlReceipt(rec.entity, command);
             this._applyCommand(rec, command);
@@ -1922,7 +1795,7 @@ export class Sg02DynamicBodyOwner {
           || (materialTumble && bounce !== (rec._carryBounceMaterial === true));
         rec._carryBounceMaterial = bounce;
         if (swap) {
-          this._syncTumbleMaterial(rec, materialTumble);
+          this.contactResponse.syncTumbleMaterial(rec, materialTumble);
         }
         if (player || held) {
           deferred[deferredCount++] = row;
@@ -1996,7 +1869,7 @@ export class Sg02DynamicBodyOwner {
     if (this._eventQueue) {
       this.world.step(this._eventQueue, this._contactHooks);
       if (sphOn) { sph.record('sg02.worldStep', nowNs() - sphT); sphT = nowNs(); }
-      stepReceipts = this._captureContactImpacts() || [];
+      stepReceipts = this.contactResponse.captureContactImpacts() || [];
       if (sphOn) { sph.record('sg02.contacts', nowNs() - sphT); sphT = nowNs(); }
     } else {
       this.world.step(undefined, this._contactHooks);
@@ -2159,7 +2032,7 @@ export class Sg02DynamicBodyOwner {
       }
       this._diagnostics.awakeBodies++;
       this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
-      const give = this._needsStructuralGive(table, row, stepReceipts.length > 0);
+      const give = this.contactResponse.needsStructuralGive(table, row, stepReceipts.length > 0);
       if (give) giveRows[giveCount++] = row;
       // Contact evidence reads the corrected solver pose before plane enforcement. Floor and
       // reeled bodies have their own ordered native writes. Ordinary rows need neither barrier.
@@ -2168,7 +2041,7 @@ export class Sg02DynamicBodyOwner {
         continue;
       }
       rec._skippedSleepKinematics = false;
-      const mask = this._planeRow(rec, row) | this._clampSpeed(rec, row);
+      const mask = this.floorPhysics.planeRow(rec, row) | this.contactResponse.clampSpeed(rec, row);
       if (mask === 0) {
         publishedSleeping += this._publishBodyRow(rec, row);
       } else {
@@ -2180,7 +2053,7 @@ export class Sg02DynamicBodyOwner {
     // Walk only the candidates, in solver order, after the immutable solver readback.
     for (let i = 0; i < giveCount; i++) {
       const row = giveRows[i];
-      this._applyStructuralGive(records[row], row);
+      this.contactResponse.applyStructuralGive(records[row], row);
     }
     this._stepContactReceipts = null;
     if (profiler) { profiler.record('sg02.readback', nowNs() - profileStart); profileStart = nowNs(); }
@@ -2200,7 +2073,7 @@ export class Sg02DynamicBodyOwner {
     }
 
     if (stepReceipts.length > 0) {
-      for (const rec of playerContacts) this._distributeAppliedPlayerDeltaV(stepReceipts, rec);
+      for (const rec of playerContacts) this.contactResponse.distributeAppliedPlayerDeltaV(stepReceipts, rec);
       for (let i = 0; i < stepReceipts.length; i++) {
         const receipt = stepReceipts[i];
         this._contactImpacts.push(receipt);
@@ -2227,8 +2100,8 @@ export class Sg02DynamicBodyOwner {
         if (rec._postStepReadTick !== this.tick) {
           this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
         }
-        if (stepFlags[row] & STEP_FLOOR) this._floorKinematics(rec);
-        else mask = this._planeRow(rec, row) | this._clampSpeed(rec, row);
+        if (stepFlags[row] & STEP_FLOOR) this.floorPhysics.floorKinematics(rec);
+        else mask = this.floorPhysics.planeRow(rec, row) | this.contactResponse.clampSpeed(rec, row);
       }
       if (mask) {
         giveRows[dirtyCount] = row;
@@ -2244,7 +2117,7 @@ export class Sg02DynamicBodyOwner {
       if (!(stepFlags[row] & STEP_FLOOR) && this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, row);
       publishedSleeping += this._publishBodyRow(rec, row);
     }
-    for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this._floorKinematics(rec) : this._enforcePlane(rec));
+    for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this.floorPhysics.floorKinematics(rec) : this.floorPhysics.enforcePlane(rec));
     if (profiler) profiler.record('sg02.publish', nowNs() - profileStart);
     return publishedSleeping;
   }
@@ -2366,7 +2239,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _captureExpectedKinematics(rec, row = this._ensureRow(rec)) {
-    if (rec.floorBody === true) return this._captureFloorExpected(rec, row);
+    if (rec.floorBody === true) return this.floorPhysics.captureFloorExpected(rec, row);
     // A controlled body was sampled while its command torque was clamped, and queued yaw
     // impulses update that retained sample. Reusing it removes a second Rapier vector wrapper in
     // the same pre-step interval. Bodies without a pre-step angular sample still take the native
@@ -2404,7 +2277,7 @@ export class Sg02DynamicBodyOwner {
       + rec.controlTorque.y / positive(rec.effectiveInertiaY, rec.spec.inertiaY) * dt;
     const damping = contactAngularDamping(rec);
     let wyPredicted = damping > 0 ? wyUndamped / (1 + damping * dt) : wyUndamped;
-    // PQ-137.11 C, the safety net. The player branch of _applyStructuralGive restores this
+    // PQ-137.11 C, the safety net. The player branch of contactResponse.applyStructuralGive restores this
     // prediction wholesale and returns, so the player used to be the one hull in the game with no
     // absolute yaw ceiling — measured at 13.51 rad/s in the Helios rope cell, and earlier at
     // 160 rad/s off a starter pulse. Every other body passes SANE_MAX_YAW_RATE; so does the player
@@ -2438,7 +2311,7 @@ export class Sg02DynamicBodyOwner {
       table.setPose(row, px, pz);
     }
     table.setPrediction(row, px + vx * dt, pz + vz * dt, vx, vz, yaw, wyPredicted);
-    if (rec._skippedSleepKinematics && rec.spec.ccd) this._gateWakeCcd(rec, vx, 0, vz);
+    if (rec._skippedSleepKinematics && rec.spec.ccd) this.contactResponse.gateWakeCcd(rec, vx, 0, vz);
     // No later pre-step owner path consumes this cache. Closing it also prevents a public
     // applyTorqueImpulse call after prediction from being mistaken for a command-pass sample.
     closePreStepAngular(rec);
@@ -2457,717 +2330,6 @@ export class Sg02DynamicBodyOwner {
     this._readBodyRow(row, player ? POST_READ_PLAYER : POST_READ_BODY);
     this._bodyTable.postFlags[row] = player ? POST_HAS | POST_Q_READ : POST_HAS;
     return row;
-  }
-
-  _needsStructuralGive(table, row, hasReceipts) {
-    const flags = table.stepFlags[row];
-    // A contact can wake a body that had no prediction before the solver ran.
-    if ((flags & (STEP_FLOOR | STEP_PREDICTED)) !== STEP_PREDICTED) return false;
-    if ((flags & STEP_PLAYER) || (hasReceipts && (flags & STEP_TUMBLING))) return true;
-
-    const o = row * POST_STRIDE;
-    const { post, pred } = table;
-    const x = post[o + PLANAR_TX];
-    const z = post[o + PLANAR_TZ];
-    const dx = x - pred[o + PLANAR_TX];
-    const dz = z - pred[o + PLANAR_TZ];
-    const dvx = post[o + PLANAR_VX] - pred[o + PLANAR_VX];
-    const dvz = post[o + PLANAR_VZ] - pred[o + PLANAR_VZ];
-    const wy = -finite(post[o + PLANAR_WY]);
-    const dw = wy - pred[o + PLANAR_WY];
-    const yawLimit = flags & STEP_TUMBLING ? SANE_MAX_YAW_RATE
-      : flags & STEP_HELM_LOCKED ? CRAFT_CONTACT_YAW_EPS : MAX_CONTACT_DW;
-    return !Number.isFinite(x) || !Number.isFinite(z)
-      || dx * dx + dz * dz > SANE_MAX_SOLVER_POSE_JUMP * SANE_MAX_SOLVER_POSE_JUMP
-      || !(Math.abs(dvx) + Math.abs(dvz) <= CONTACT_DV_NO_CORRECTION)
-      || Math.abs(dw) > yawLimit || Math.abs(wy) > SANE_MAX_YAW_RATE;
-  }
-
-  // S1/P2 — does a contact partner qualify as a projectile under the profile? Tumbling, or
-  // carrying impulse provenance inside the thrown window (a queued impulse moved it recently).
-  _swarmProjectilePartner(other, contact, tick = this.tick) {
-    if (!other || !contact) return false;
-    if (other._tumbling === true) return true;
-    const stamp = other._impulseStampTick;
-    return Number.isSafeInteger(stamp) && stamp <= tick
-      && (tick - stamp) < Math.max(1, Math.round(contact.thrownProvenanceS * 60));
-  }
-
-
-  // S1/P2 — the dv bound one body's own-contact response may carry. Adventure keeps the
-  // tumble-or-40 law exactly. A stamped Swarm body keeps the full transfer bound when it is
-  // tumbling itself, or when a contact partner this tick is a projectile AND the pair's
-  // pre-solve closing is a real impact — the bowling-pin rule. Every other stamped contact
-  // keeps the 40 cap, so deep-overlap spawn separation stays a shove, not a cannon.
-  _victimDvBound(rec) {
-    const contact = swarmFeelContact(rec && rec.entity);
-    if (!contact) return rec && rec._tumbling === true ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV;
-    if (rec._tumbling === true) return contact.impactTransferDv;
-    const receipts = this._stepContactReceipts;
-    if (receipts && receipts.length) {
-      const own = rec.entity && rec.entity.id;
-      for (let i = 0; i < receipts.length; i++) {
-        const receipt = receipts[i];
-        const otherId = receipt && (receipt.aId === own ? receipt.bId : (receipt.bId === own ? receipt.aId : null));
-        if (otherId == null) continue;
-        const other = this.records.get(otherId);
-        if (!this._swarmProjectilePartner(other, contact)) continue;
-        if (!(finite(receipt.preSolveClosingSpeed, 0) >= contact.impactMinClosing)) continue;
-        return contact.impactTransferDv;
-      }
-    }
-    return MAX_CONTACT_DV;
-  }
-
-  _contactResponseDvBudget(rec) {
-    const receipts = this._stepContactReceipts;
-    if (!receipts || receipts.length === 0) return Infinity;
-    const own = rec.entity && rec.entity.id;
-    const e = rec.expected;
-    const seen = this._contactBudgetIds || (this._contactBudgetIds = new Set());
-    seen.clear();
-    let slack = 0;
-    let involved = false;
-    for (let i = 0; i < receipts.length; i++) {
-      const receipt = receipts[i];
-      const otherId = receipt.aId === own ? receipt.bId : (receipt.bId === own ? receipt.aId : null);
-      if (otherId == null || seen.has(otherId)) continue;
-      seen.add(otherId);
-      involved = true;
-      const other = this.records.get(otherId);
-      const oe = other && other.expected;
-      const ovx = oe ? finite(oe.vx) : 0;
-      const ovz = oe ? finite(oe.vz) : 0;
-      slack += 2 * Math.hypot(finite(e && e.vx) - ovx, finite(e && e.vz) - ovz);
-    }
-    if (!involved) return Infinity;
-    return this._victimDvBound(rec) + slack;
-  }
-
-  _playerContactClosingFraction(rec) {
-    const receipts = this._stepContactReceipts;
-    if (!receipts || !receipts.length) return null;
-    const own = rec.entity && rec.entity.id;
-    let maxClosing = 0;
-    let involved = false;
-    for (let i = 0; i < receipts.length; i++) {
-      const r = receipts[i];
-      if (r.aId === own || r.bId === own) {
-        involved = true;
-        let closing = r.preSolveClosingSpeed;
-        if (!Number.isFinite(closing)) {
-          const other = this.records.get(r.aId === own ? r.bId : r.aId);
-          const e = rec.expected;
-          const oe = other && other.expected;
-          // Older/custom receipts can omit the measurement; use the same pre-solve
-          // relative motion and body positions as the native contact recorder.
-          closing = other ? preSolveRadialClosingSpeed(
-            finite(e && e.vx), finite(e && e.vz),
-            finite(oe && oe.vx), finite(oe && oe.vz),
-            finite(this._kinOf(other, 'kinX')) - finite(this._kinOf(rec, 'kinX')),
-            finite(this._kinOf(other, 'kinZ')) - finite(this._kinOf(rec, 'kinZ')),
-          ) : 0;
-        }
-        if (closing > maxClosing) maxClosing = closing;
-      }
-    }
-    if (!involved) return null;
-    const incomingSpeed = Math.hypot(finite(rec.expected && rec.expected.vx), finite(rec.expected && rec.expected.vz));
-    return incomingSpeed > 1e-3 ? maxClosing / incomingSpeed : 0;
-  }
-
-  // A compound fixed body can stop a hull on a surface whose normal is almost tangent to the
-  // pair's centre-to-centre axis. The receipt's closing fraction is therefore a weak measure of
-  // braking: it may stay below the ordinary-contact threshold even while Rapier has removed the
-  // player's incoming normal velocity. Record only that normal stopping component; a simultaneous
-  // dynamic shove remains subject to the ordinary give budget.
-  _playerHasNativeFixedContactBraking(rec) {
-    const allowance = this._playerFixedBrakingScratch;
-    allowance.x = 0;
-    allowance.z = 0;
-    const receipts = this._stepContactReceipts;
-    if (!receipts || !receipts.length) return false;
-    const own = rec.entity && rec.entity.id;
-    const e = rec.expected;
-    const row = this._ensureRow(rec);
-    const ov = this._postLinvel(row);
-    const postVx = finite(this._bodyTable.post[ov + PLANAR_VX]);
-    const postVz = finite(this._bodyTable.post[ov + PLANAR_VZ]);
-    for (let i = 0; i < receipts.length; i++) {
-      const r = receipts[i];
-      if (r.aId !== own && r.bId !== own) continue;
-      const otherId = r.aId === own ? r.bId : r.aId;
-      const other = this.records.get(otherId);
-      if (!other || !other.spec || other.spec.dynamic !== false) continue;
-      if (typeof other.body.isFixed === 'function' && other.body.isFixed() !== true) continue;
-      const preSolveNormal = r.preSolveClosingNormal || r.normal;
-      let nx = finite(preSolveNormal && preSolveNormal.x);
-      let nz = finite(preSolveNormal && preSolveNormal.z);
-      const normalLength = Math.hypot(nx, nz);
-      if (!(normalLength > DIRECT_CONTACT_CAUSAL_EPSILON)) continue;
-      nx /= normalLength;
-      nz /= normalLength;
-      // Receipts are oriented aId -> bId. Convert that axis to the fixed body's outward normal
-      // at the player: for player A, negate a->b; for player B, a->b already points outward.
-      if (r.aId === own) {
-        nx = -nx;
-        nz = -nz;
-      }
-      const expectedNormal = finite(e && e.vx) * nx + finite(e && e.vz) * nz;
-      const incoming = -expectedNormal;
-      if (!(incoming > PLAYER_CONTACT_ACTIVITY_EPSILON)) continue;
-      const postNormal = postVx * nx + postVz * nz;
-      // A partial normal deflection is still a graze, not a wall stop. Exempt only
-      // a stopped/rebounding normal component; otherwise its shove spends the give budget.
-      if (postNormal < -PLAYER_CONTACT_ACTIVITY_EPSILON) continue;
-      const nativeBraking = postNormal - expectedNormal;
-      const cancellation = Math.min(Math.max(nativeBraking, 0), incoming);
-      if (!(cancellation > PLAYER_CONTACT_ACTIVITY_EPSILON)) continue;
-      allowance.x += cancellation * nx;
-      allowance.z += cancellation * nz;
-    }
-    // A compound pair may merge several solver events with the same entity pair. Keep the
-    // allowance inside the solver's actual per-axis delta so duplicate faces cannot manufacture
-    // extra unbudgeted motion, and so a tangential shove cannot be reclassified as wall braking.
-    const rawDvx = postVx - finite(e && e.vx);
-    const rawDvz = postVz - finite(e && e.vz);
-    if (Number.isFinite(rawDvx)) {
-      if (allowance.x * rawDvx <= 0) allowance.x = 0;
-      else allowance.x = Math.min(Math.abs(allowance.x), Math.abs(rawDvx)) * Math.sign(rawDvx);
-    } else {
-      allowance.x = 0;
-    }
-    if (Number.isFinite(rawDvz)) {
-      if (allowance.z * rawDvz <= 0) allowance.z = 0;
-      else allowance.z = Math.min(Math.abs(allowance.z), Math.abs(rawDvz)) * Math.sign(rawDvz);
-    } else {
-      allowance.z = 0;
-    }
-    return Math.hypot(allowance.x, allowance.z) > PLAYER_CONTACT_ACTIVITY_EPSILON;
-  }
-
-  // D234: outward normals of every live fixed-body contact manifold, straight from the narrow
-  // phase. A sustained press on a compound hull earns no force receipts (the grind never
-  // crosses the gameplay threshold) and the merged receipt normal under-represents splayed
-  // faces — but the give pass must still never restore a velocity component that points INTO
-  // a wall the pose is held against. Manifold normals are the ground truth of that geometry.
-  // Writes {x,z} into `out`, returns the count (capped). Bounded to player colliders x live
-  // pairs, and only consulted on the give rewrite path, so the no-contact tick costs nothing.
-  _liveFixedContactNormals(rec, out, cap = 8) {
-    let count = 0;
-    const colliders = rec && rec.colliders;
-    const world = this.world;
-    if (!Array.isArray(colliders) || colliders.length === 0 || !world
-        || typeof world.contactPairsWith !== 'function'
-        || typeof world.contactPair !== 'function') return 0;
-    for (let i = 0; i < colliders.length && count < cap; i++) {
-      const collider = colliders[i];
-      if (!collider || (typeof collider.isSensor === 'function' && collider.isSensor())) continue;
-      world.contactPairsWith(collider, (other) => {
-        if (count >= cap) return;
-        const otherRec = this._colliderOwners.get(other.handle)?.rec;
-        if (!otherRec || otherRec === rec) return;
-        if (!otherRec.spec || otherRec.spec.dynamic !== false) return;
-        if (typeof otherRec.body.isFixed === 'function' && otherRec.body.isFixed() !== true) return;
-        world.contactPair(collider, other, (manifold, flipped) => {
-          if (count >= cap) return;
-          const rawNormal = manifold.normal();
-          const sign = flipped ? -1 : 1;
-          // Manifold normal points player-collider -> fixed collider; negate to the fixed
-          // body's outward normal at the player (receipt path convention).
-          let nx = -sign * finite(rawNormal && rawNormal.x);
-          let nz = -sign * finite(rawNormal && rawNormal.z);
-          const len = Math.hypot(nx, nz);
-          if (!(len > DIRECT_CONTACT_CAUSAL_EPSILON)) return;
-          nx /= len;
-          nz /= len;
-          for (let j = 0; j < count; j++) {
-            if (out[j].x * nx + out[j].z * nz > 0.9995) return;
-          }
-          const slot = out[count] || (out[count] = { x: 0, z: 0 });
-          slot.x = nx;
-          slot.z = nz;
-          count++;
-        });
-      });
-    }
-    return count;
-  }
-
-  // Authoritative "is the player's hull actually touching anything" answer, straight from the
-  // narrow phase. Contact-force receipts are a gameplay signal gated by a per-pair force
-  // threshold; a light grind or a scrape distributed over compound colliders does contact
-  // work without ever earning one. Pairs between the record's own colliders (a compound
-  // hull's primitives pack tightly enough to neighbour each other) are self-contact, not
-  // contact work. Consulted on unexplained delta-V, either to admit a dynamic
-  // partner's solver response or classify receiptless contact work.
-  _playerInLiveContact(rec, dynamicOnly = false) {
-    // Force receipts retain contacts that separated during the solve; the live
-    // narrow phase below also covers light dynamic contact with no force receipt.
-    if (dynamicOnly) {
-      const own = rec.entity && rec.entity.id;
-      for (const receipt of this._stepContactReceipts || []) {
-        const otherId = receipt.aId === own ? receipt.bId : receipt.bId === own ? receipt.aId : null;
-        const other = otherId == null ? null : this.records.get(otherId);
-        if (other && other !== rec && other.spec.dynamic === true && other.body.isDynamic()) return true;
-      }
-    }
-    const colliders = rec && rec.colliders;
-    const world = this.world;
-    if (!Array.isArray(colliders) || colliders.length === 0
-        || !world || typeof world.contactPairsWith !== 'function') return false;
-    for (let i = 0; i < colliders.length; i++) {
-      let touching = false;
-      try {
-        world.contactPairsWith(colliders[i], (other) => {
-          if (touching) return;
-          const owned = this._colliderOwners.get(other.handle);
-          if (dynamicOnly && (!owned || owned.rec.spec.dynamic !== true
-            || !owned.rec.body.isDynamic() || other.isSensor())) return;
-          if (!owned || owned.rec !== rec) touching = true;
-        });
-      } catch (_) {
-        touching = false;
-      }
-      if (touching) return true;
-    }
-    return false;
-  }
-
-  // PQ-137.11: player contact structural give.
-  // The player is not ammunition: the solver's planar velocity response is REAL and passes
-  // through untouched, but contact may never spin or kick the hull — yaw pose and rate restore
-  // to the _captureExpectedKinematics() baseline, yaw-rate ceiling included.
-  _applyPlayerStructuralGive(rec) {
-    const e = rec.expected;
-    if (!e) return 0;
-    const table = this._bodyTable;
-    const post = table.post;
-    const row = this._ensureRow(rec);
-    const ov = this._postLinvel(row);
-    const vRawX = post[ov + PLANAR_VX];
-    const vRawZ = post[ov + PLANAR_VZ];
-    const vx = finite(vRawX);
-    const vz = finite(vRawZ);
-
-    // OWNER RECEIPTS (PQ-137.11 A). Before restoring anything, record what the SOLVER tried to do
-    // to the player's heading and course. The rule's own answer is published beside it, so a
-    // receipt can show both "what a rock tried to do to my nose" and "what I let through" instead
-    // of only the second. Measured here and nowhere else: after the yaw restore below the evidence
-    // is gone. Nothing on this path changes what the rule does.
-    const wRawY = post[this._postAngvel(row) + PLANAR_WY];
-    const oq = this._postRotation(row);
-    _quatReadScratch.x = post[oq + PLANAR_QX];
-    _quatReadScratch.y = post[oq + PLANAR_QY];
-    _quatReadScratch.z = post[oq + PLANAR_QZ];
-    _quatReadScratch.w = post[oq + PLANAR_QW];
-    const solverYaw = wrapAngle(yawFromQuat(_quatReadScratch));
-    const solverHeadingKickRad = Number.isFinite(e.yaw) ? wrapAngle(solverYaw - e.yaw) : 0;
-    const solverYawRateKick = -finite(wRawY) - finite(e.wy);
-    const expectedSpeedForCourse = Math.hypot(e.vx, e.vz);
-    const solverSpeed = Math.hypot(vx, vz);
-    // A course is only defined when there is motion to have a direction. Two hulls at rest touching
-    // have no course to change, and atan2(0, 0) would invent one.
-    const solverCourseKickRad = (expectedSpeedForCourse > PLAYER_CONTACT_ACTIVITY_EPSILON
-      && solverSpeed > PLAYER_CONTACT_ACTIVITY_EPSILON)
-      ? wrapAngle(Math.atan2(vz, vx) - Math.atan2(e.vz, e.vx))
-      : 0;
-
-    const rawDvx = Number(vRawX) - e.vx;
-    const rawDvz = Number(vRawZ) - e.vz;
-    const rawDv = Math.hypot(rawDvx, rawDvz);
-    const hasNativeFixedBraking = this._playerHasNativeFixedContactBraking(rec);
-    const nativeFixedBrakingX = hasNativeFixedBraking ? this._playerFixedBrakingScratch.x : 0;
-    const nativeFixedBrakingZ = hasNativeFixedBraking ? this._playerFixedBrakingScratch.z : 0;
-    const residualDvx = rawDvx - nativeFixedBrakingX;
-    const residualDvz = rawDvz - nativeFixedBrakingZ;
-    const residualDv = Math.hypot(residualDvx, residualDvz);
-
-    const closingFraction = this._playerContactClosingFraction(rec);
-    const unexplained = rawDv > PLAYER_CONTACT_ACTIVITY_EPSILON;
-    const hasDynamicContact = unexplained && this._playerInLiveContact(rec, true);
-    // A contact-force receipt only exists for collider pairs that crossed the gameplay
-    // threshold (SG02_CONTACT_FORCE_EVENT_THRESHOLD_N): a sustained light grind, or a
-    // scrape spread across the primitives of compound colliders, stays receiptless while
-    // still doing real contact work. Genuinely uncoupled delta-V — rope/joint constraint
-    // work, island noise — leaves no receipt AND no live contact pair; only that carries
-    // solver momentum the give pass must not rewrite.
-    const receiptlessContact = closingFraction == null && unexplained
-      && (hasDynamicContact || this._playerInLiveContact(rec));
-    const isActive = unexplained && (closingFraction != null || receiptlessContact);
-    const tickNow = Number.isFinite(this._simTick) ? this._simTick : this.tick;
-    if (isActive) {
-      const lastTick = rec._playerContactLastTick;
-      const gap = Number.isFinite(lastTick) ? tickNow - lastTick : Infinity;
-      if (gap > PLAYER_CONTACT_EVENT_BRIDGE_TICKS) {
-        rec._playerContactCumulativeDeltaV = 0;
-      }
-      rec._playerContactLastTick = tickNow;
-    }
-
-    const cumulative = rec._playerContactCumulativeDeltaV || 0;
-    const preservesSolverResponse = rec._tumbling === true
-      || this._sleepHeld.has(rec)
-      // A dynamic partner keeps the opposite solver impulse. Restoring just the
-      // player's graze velocity would create momentum/energy on every contact.
-      || hasDynamicContact
-      || closingFraction > 0.55
-      || (closingFraction == null && !receiptlessContact);
-    let eventBudget = 5;
-    let remainingBudget = 0;
-    if (!preservesSolverResponse || hasNativeFixedBraking) {
-      const fallback = (rec.entity && (rec.entity.combatSpeed || rec.entity.maxSpeed)) || 0;
-      const cruise = resolveGovernedCombatSpeed(rec.entity, null, fallback);
-      eventBudget = (Number.isFinite(cruise) && cruise > 0)
-        ? Math.min(5, PLAYER_CONTACT_MAX_CRUISE_FRACTION * cruise)
-        : 5;
-      remainingBudget = Math.max(0, eventBudget - cumulative);
-    }
-    // Native fixed-wall stopping is admitted componentwise below. Once the ordinary branch is
-    // otherwise active, only the unrelated residual solver delta draws on the give budget.
-    let clampedInwardX = 0;
-    let clampedInwardZ = 0;
-    const usesNativeFixedAllowance = hasNativeFixedBraking && !preservesSolverResponse;
-    const budgetDvx = usesNativeFixedAllowance ? residualDvx : rawDvx;
-    const budgetDvz = usesNativeFixedAllowance ? residualDvz : rawDvz;
-    const budgetDv = Math.hypot(budgetDvx, budgetDvz);
-    let contactDvBudget;
-    if (preservesSolverResponse) {
-      contactDvBudget = (!Number.isFinite(rawDv)
-          || rawDv > this._victimDvBound(rec))
-        ? this._contactResponseDvBudget(rec)
-        : Infinity;
-    } else {
-      contactDvBudget = (!Number.isFinite(budgetDv) || budgetDv > remainingBudget)
-        ? remainingBudget
-        : Infinity;
-    }
-    // A fixed-wall-only response may exceed MAX_CONTACT_DV while its unrelated remainder stays
-    // inside one ordinary event budget. Preserve the solver's de-penetration pose in that case;
-    // mixed contacts keep the budgeted post-solve pose path.
-    const fixedWallPoseRewrite = usesNativeFixedAllowance
-      && Number.isFinite(rawDv)
-      && rawDv > this._victimDvBound(rec)
-      && Number.isFinite(residualDv)
-      && residualDv <= eventBudget;
-    const preservesSolverPose = preservesSolverResponse || fixedWallPoseRewrite;
-    let acceptedVx = vx;
-    let acceptedVz = vz;
-    const needsRewrite = !Number.isFinite(budgetDv) || budgetDv > contactDvBudget || fixedWallPoseRewrite;
-    if (needsRewrite) {
-      if (Number.isFinite(budgetDv) && budgetDv > 0 && contactDvBudget > 0) {
-        // A fixed-wall pose rewrite can be requested even when the residual already fits the
-        // event budget, whose sentinel is Infinity. Never let that sentinel turn a finite
-        // residual into NaN/Infinity; a fitting residual passes through at scale one.
-        const scale = Number.isFinite(contactDvBudget)
-          ? Math.min(1, contactDvBudget / budgetDv) : 1;
-        if (usesNativeFixedAllowance) {
-          acceptedVx = e.vx + nativeFixedBrakingX + budgetDvx * scale;
-          acceptedVz = e.vz + nativeFixedBrakingZ + budgetDvz * scale;
-        } else {
-          acceptedVx = e.vx + rawDvx * scale;
-          acceptedVz = e.vz + rawDvz * scale;
-        }
-      } else {
-        acceptedVx = e.vx + (usesNativeFixedAllowance ? nativeFixedBrakingX : 0);
-        acceptedVz = e.vz + (usesNativeFixedAllowance ? nativeFixedBrakingZ : 0);
-      }
-      // D234: a wall the pose is held against also holds the velocity axis. A budget-capped
-      // rewrite may restore most of the expected velocity (the graze rule is about momentum,
-      // not tunneling), but it may never re-admit the inward component a live fixed contact
-      // is actively stopping — otherwise sustained thrust reads as ~30-45 WU/s of flight
-      // while the hull sits parked on the manifold. Tangential slide survives untouched.
-      const scratch = this._fixedContactNormalScratch || (this._fixedContactNormalScratch = []);
-      const normalCount = this._liveFixedContactNormals(rec, scratch);
-      for (let i = 0; i < normalCount; i++) {
-        const n = scratch[i];
-        const inward = acceptedVx * n.x + acceptedVz * n.z;
-        if (inward < 0) {
-          acceptedVx -= inward * n.x;
-          acceptedVz -= inward * n.z;
-          clampedInwardX -= inward * n.x;
-          clampedInwardZ -= inward * n.z;
-        }
-      }
-      _vecWriteScratch.x = acceptedVx;
-      _vecWriteScratch.y = 0;
-      _vecWriteScratch.z = acceptedVz;
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
-      if (preservesSolverPose) {
-        const predictedX = Number.isFinite(e.x)
-          ? e.x : finite(this._bodyPose(rec).x) + e.vx * this.fixedDt;
-        const predictedZ = Number.isFinite(e.z)
-          ? e.z : finite(this._bodyPose(rec).z) + e.vz * this.fixedDt;
-        _vecWriteScratch.x = predictedX + (acceptedVx - e.vx) * this.fixedDt;
-        _vecWriteScratch.y = 0;
-        _vecWriteScratch.z = predictedZ + (acceptedVz - e.vz) * this.fixedDt;
-        setBodyTranslation(rec.body, _vecWriteScratch, true);
-        this._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
-        table.markPostDirty(row, POST_P_DIRTY);
-      } else {
-        // The episode ceiling bounds the kick, never the wall: the budgeted branch keeps the
-        // solver's post-solve translation so contact de-penetration still carries the hull out
-        // of solids — rewriting it to predicted + accepted·dt made ordinary contact tunnel.
-        const op = this._postPose(rec, row);
-        this._setBodyPose(rec, finite(post[op + PLANAR_TX]), finite(post[op + PLANAR_TZ]));
-      }
-      table.markPostDirty(row, POST_V_DIRTY);
-    }
-
-    // Only contact work draws on the cruise budget: receipted ordinary contact, and
-    // receiptless pushes while a live pair proves the hull is touching. Uncoupled delta-V
-    // carries earned solver momentum, not contact work. A live rope deliberately transfers
-    // momentum through its constraint, including solid hull contact; keep that solver
-    // response subject to the same numerical safety bound as a direct slam. The existing
-    // attachment cache is refreshed before every solve, so no contact-time scan or
-    // serialized entity metadata decides whether the player is physically coupled.
-    const actualPlayerDeltaV = Math.hypot(acceptedVx - e.vx, acceptedVz - e.vz);
-    if (isActive && !preservesSolverResponse) {
-      // Inward components the live fixed-contact clamp removed are the wall's own braking —
-      // admitted contact work like nativeFixedBraking, not knock drawing on the episode budget.
-      const budgetedAppliedDeltaV = usesNativeFixedAllowance
-        ? Math.hypot(acceptedVx - e.vx - nativeFixedBrakingX - clampedInwardX,
-          acceptedVz - e.vz - nativeFixedBrakingZ - clampedInwardZ)
-        : Math.hypot(acceptedVx - e.vx - clampedInwardX,
-          acceptedVz - e.vz - clampedInwardZ);
-      rec._playerContactCumulativeDeltaV = cumulative + budgetedAppliedDeltaV;
-    }
-
-    const yaw = Number.isFinite(e.yaw) ? e.yaw : 0;
-    setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
-    invalidatePreStepYaw(rec);
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = -finite(e.wy);
-    _vecWriteScratch.z = 0;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
-    table.markPostDirty(row, POST_Q_DIRTY | POST_W_DIRTY);
-
-    rec._lastAppliedPlayerDeltaV = actualPlayerDeltaV;
-    // What the solver asked for, and what the rule answered. Heading applied is ZERO BY
-    // CONSTRUCTION — the pose is restored to the no-contact prediction — and it is published
-    // anyway, because a number that is always zero because the rule holds is evidence, and a
-    // number that is always zero because nobody measured it is not. Applied course is the
-    // solver's real course: the velocity answer passed through whole.
-    rec._lastSolverPlayerHeadingRad = solverHeadingKickRad;
-    rec._lastSolverPlayerYawRateKick = solverYawRateKick;
-    rec._lastSolverPlayerCourseRad = solverCourseKickRad;
-    rec._lastAppliedPlayerHeadingRad = 0;
-    const appliedSpeed = Math.hypot(acceptedVx, acceptedVz);
-    rec._lastAppliedPlayerCourseRad = (expectedSpeedForCourse > PLAYER_CONTACT_ACTIVITY_EPSILON
-      && appliedSpeed > PLAYER_CONTACT_ACTIVITY_EPSILON)
-      ? wrapAngle(Math.atan2(acceptedVz, acceptedVx) - Math.atan2(e.vz, e.vx))
-      : 0;
-    return actualPlayerDeltaV;
-  }
-
-  _distributeAppliedPlayerDeltaV(receipts, rec) {
-    // The contact traversal already identified the player. Only look at
-    // this solve's contacts, without copying rows or walking the body map.
-    const id = rec.entity.id;
-    const applied = rec._lastAppliedPlayerDeltaV || 0;
-    let total = 0, count = 0, last = -1;
-    for (let i = 0; i < receipts.length; i++) {
-      const r = receipts[i];
-      if (r.aId !== id && r.bId !== id) continue;
-      total += finite(r.impulse, 0);
-      count++;
-      last = i;
-    }
-    let assigned = 0;
-    for (let i = 0; i <= last; i++) {
-      const r = receipts[i];
-      if (r.aId !== id && r.bId !== id) continue;
-      // Angles describe the whole tick. Only the velocity change is shared.
-      r.solverPlayerHeadingRad = finite(rec._lastSolverPlayerHeadingRad, 0);
-      r.solverPlayerYawRateKick = finite(rec._lastSolverPlayerYawRateKick, 0);
-      r.solverPlayerCourseRad = finite(rec._lastSolverPlayerCourseRad, 0);
-      r.appliedPlayerHeadingRad = finite(rec._lastAppliedPlayerHeadingRad, 0);
-      r.appliedPlayerCourseRad = finite(rec._lastAppliedPlayerCourseRad, 0);
-      const share = i === last ? applied - assigned
-        : total > 0 ? (finite(r.impulse, 0) / total) * applied : applied / count;
-      r.appliedPlayerDeltaV = share;
-      assigned += share;
-    }
-  }
-
-  // Clamp the solver-contact contribution to this tick's velocity change (see MAX_CONTACT_DV).
-  // Angular damping also lands in the "excess" term but at ≤0.7% of the rate per tick it never
-  // approaches the clamp. The absolute yaw ceiling is the final sanity net: nothing in the game
-  // may leave a body spinning faster than SANE_MAX_YAW_RATE, contacts or otherwise.
-  // Powered craft keep their helm: contact may shove them off a rock, but leftover contact
-  // yaw is stripped so the nose stays on the pilot/AI heading. Combat/Massline torque is
-  // already inside expected.wy, so authored tumbles still spin.
-  // Restores the no-contact predicted pose when world.step left the body past the impossible
-  // bound (SANE_MAX_SOLVER_POSE_JUMP). Runs before both give branches: the receiptless
-  // detonation fails their dv-budget gate ("not involved" → Infinity), so without this a hull
-  // teleported by the degenerate narrow phase kept the fling pose while its velocity was
-  // clamped — stranding it megameters out on a slow drive home. The repair restores the pose
-  // only; the ordinary dv clamps below still bound whatever velocity the detonation left.
-  _repairSolverPoseJump(rec, e) {
-    if (!rec.body || typeof rec.body.translation !== 'function') return;
-    const row = this._ensureRow(rec);
-    const op = this._postPose(rec, row);
-    const px = Number(this._bodyTable.post[op + PLANAR_TX]);
-    const pz = Number(this._bodyTable.post[op + PLANAR_TZ]);
-    if (!Number.isFinite(e.x) || !Number.isFinite(e.z)) return;
-    const jx = Number.isFinite(px) ? px - e.x : SANE_MAX_SOLVER_POSE_JUMP * 2;
-    const jz = Number.isFinite(pz) ? pz - e.z : SANE_MAX_SOLVER_POSE_JUMP * 2;
-    if (jx * jx + jz * jz <= SANE_MAX_SOLVER_POSE_JUMP * SANE_MAX_SOLVER_POSE_JUMP) return;
-    _vecWriteScratch.x = e.x;
-    _vecWriteScratch.y = 0;
-    _vecWriteScratch.z = e.z;
-    setBodyTranslation(rec.body, _vecWriteScratch, true);
-    this._setBodyPose(rec, e.x, e.z);
-    this._bodyTable.markPostDirty(row, POST_P_DIRTY);
-  }
-
-  _applyStructuralGive(rec, row) {
-    const e = rec.expected;
-    this._repairSolverPoseJump(rec, e);
-    const table = this._bodyTable;
-    if (table.stepFlags[row] & STEP_PLAYER) {
-      this._applyPlayerStructuralGive(rec);
-      return;
-    }
-    const ov = this._postLinvel(row);
-    const vRawX = table.post[ov + PLANAR_VX];
-    const vRawZ = table.post[ov + PLANAR_VZ];
-    const wRawY = table.post[this._postAngvel(row) + PLANAR_WY];
-    let vx = finite(vRawX);
-    let vz = finite(vRawZ);
-    let wy = -finite(wRawY) || 0;
-    let touched = false;
-    const rawDvx = Number(vRawX) - e.vx;
-    const rawDvz = Number(vRawZ) - e.vz;
-    if (!(Math.abs(rawDvx) + Math.abs(rawDvz) <= CONTACT_DV_NO_CORRECTION)) {
-      const rawDv = Math.hypot(rawDvx, rawDvz);
-      const rawDvFinite = Number.isFinite(rawDv);
-      const contactDvBudget = (!rawDvFinite || rawDv > this._victimDvBound(rec))
-        ? this._contactResponseDvBudget(rec)
-        : Infinity;
-      if (!rawDvFinite || rawDv > contactDvBudget) {
-        let acceptedDvx = 0;
-        let acceptedDvz = 0;
-        if (rawDvFinite && rawDv > 0) {
-          const scale = contactDvBudget / rawDv;
-          acceptedDvx = rawDvx * scale;
-          acceptedDvz = rawDvz * scale;
-        }
-        const predictedX = Number.isFinite(e.x)
-          ? e.x : finite(this._bodyPose(rec).x) + e.vx * this.fixedDt;
-        const predictedZ = Number.isFinite(e.z)
-          ? e.z : finite(this._bodyPose(rec).z) + e.vz * this.fixedDt;
-        _vecWriteScratch.x = predictedX + acceptedDvx * this.fixedDt;
-        _vecWriteScratch.y = 0;
-        _vecWriteScratch.z = predictedZ + acceptedDvz * this.fixedDt;
-        setBodyTranslation(rec.body, _vecWriteScratch, true);
-        this._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
-        table.markPostDirty(row, POST_P_DIRTY);
-        if (!rawDvFinite) {
-          vx = e.vx;
-          vz = e.vz;
-          touched = true;
-        }
-      }
-    }
-    const dvx = vx - e.vx;
-    const dvz = vz - e.vz;
-    if (Math.abs(dvx) + Math.abs(dvz) > CONTACT_DV_NO_CORRECTION) {
-      const dv = Math.hypot(dvx, dvz);
-      const closingDv = Math.hypot(e.vx, e.vz);
-      const baseLimit = swarmFeelContact(rec && rec.entity)
-        ? this._victimDvBound(rec)
-        : (rec._tumbling === true || (this._looseContactIds && this._looseContactIds.has(rec.entity.id))
-          ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV);
-      const maxContactDv = Math.max(baseLimit, closingDv + baseLimit);
-      if (dv > maxContactDv) {
-        const scale = maxContactDv / dv;
-        vx = e.vx + dvx * scale;
-        vz = e.vz + dvz * scale;
-        touched = true;
-      }
-    }
-    const dw = wy - e.wy;
-    const helmLocked = craftKeepsHelmThroughContact(rec) && rec._tumbling !== true;
-    const contactYaw = helmLocked && Math.abs(dw) > CRAFT_CONTACT_YAW_EPS;
-    const yawCap = helmLocked ? 0 : (rec._tumbling === true ? SANE_MAX_YAW_RATE : MAX_CONTACT_DW);
-    if (Math.abs(dw) > (helmLocked ? CRAFT_CONTACT_YAW_EPS : yawCap)) {
-      wy = e.wy + Math.sign(dw) * yawCap;
-      touched = true;
-    }
-    if (contactYaw && Number.isFinite(e.yaw)) {
-      setBodyRotation(rec.body, quatFromYawInto(e.yaw, _quatWriteScratch), true);
-      invalidatePreStepYaw(rec);
-      table.markPostDirty(row, POST_Q_DIRTY);
-      touched = true;
-    }
-    if (Math.abs(wy) > SANE_MAX_YAW_RATE) {
-      wy = clamp(wy, -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
-      touched = true;
-    }
-    if ((rec._tumbling || rec._carryBounceMaterial) && this._stepContactReceipts?.length) {
-      const receipts = this._stepContactReceipts;
-      const own = rec.entity.id;
-      for (let i = 0; i < receipts.length; i++) {
-        const receipt = receipts[i];
-        const otherId = receipt.aId === own ? receipt.bId : (receipt.bId === own ? receipt.aId : null);
-        if (otherId == null) continue;
-        const other = this.records.get(otherId);
-        if (!other || other.spec.dynamic) continue; // hull-on-hull stays with the solver + raised bounds
-        // The solver already oriented this face a -> b. A rail's centre can be a
-        // long way down the tangent, so use the signed face itself for rebound.
-        const side = receipt.aId === own ? -1 : 1;
-        const nx = side * finite(receipt.normal && receipt.normal.x);
-        const nz = side * finite(receipt.normal && receipt.normal.z);
-        const closing = -(finite(e.vx) * nx + finite(e.vz) * nz);
-        if (!(closing > TUMBLE_RICOCHET_MIN_CLOSING)) continue;
-        // CCD can leave a fitted rock almost stationary against a fixed
-        // wall. Return its earned normal speed while preserving the tangent.
-        const bank = rec._carryBounceMaterial
-          && this._throwContacts.get(rec.entity.carry)?.hits.get(other.entity)?.struck === this.tick;
-        if (!bank && !rec._tumbling) continue;
-        const wanted = (bank ? TUMBLE_RESTITUTION : tumbleRestitutionFor(rec)) * closing;
-        const leaving = vx * nx + vz * nz;
-        if (leaving < wanted) {
-          const add = Math.min(wanted - leaving, bank ? TUMBLE_MAX_CONTACT_DV : this._victimDvBound(rec));
-          vx += add * nx;
-          vz += add * nz;
-          touched = true;
-        }
-      }
-    }
-    if (!touched) return;
-    _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = 0;
-    _vecWriteScratch.z = vz;
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = -wy;
-    _vecWriteScratch.z = 0;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
-    table.markPostDirty(row, POST_V_DIRTY | POST_W_DIRTY);
-  }
-
-  // A tumbling hull swaps to the projectile contact material and back. Rapier reads the collider's
-  // restitution and combine rule at each contact, so the change lands on the next world.step().
-  _syncTumbleMaterial(rec, tumbling) {
-    const R = this.RAPIER;
-    const rules = R && R.CoefficientCombineRule;
-    rec._tumbleMaterial = tumbling;
-    if (!rules || !Array.isArray(rec.colliders)) return;
-    const base = contactMaterialFor(rec.entity, rec.spec);
-    const restitution = tumbling ? (rec._carryBounceMaterial ? TUMBLE_RESTITUTION : tumbleRestitutionFor(rec)) : base.restitution;
-    const rule = tumbling ? rules.Max : (base.restitutionCombine === 'min' ? rules.Min
-      : base.restitutionCombine === 'max' ? rules.Max
-      : rules.Average);
-    if (rec.body && typeof rec.body.setAngularDamping === 'function') {
-      const damping = tumbling ? tumbleAngularDampingFor(rec) : base.angularDamping;
-      rec.body.setAngularDamping(rec.floorBody === true && this._floorLaw ? Math.max(damping, this._floorLaw.angularDamping) : damping);
-    }
-    for (const collider of rec.colliders) {
-      if (typeof collider.setRestitution === 'function') collider.setRestitution(restitution);
-      if (rule != null && typeof collider.setRestitutionCombineRule === 'function') collider.setRestitutionCombineRule(rule);
-    }
   }
 
   _createRecord(entity, spec, replacing = null, options = null) {
@@ -3838,7 +3000,7 @@ export class Sg02DynamicBodyOwner {
         this.records.set(id,next);
         if(next.spec.dynamic)this.dynamicRecords.add(next);
         else this._addStaticRecord(next);
-        this._applyCcdGate(next,entity);
+        this.contactResponse.applyCcdGate(next,entity);
         clearPhysicsBodyNativeFailure(entity,this,pending.failureReceipt);
         this._pendingNativeRebuilds.delete(id);
       } catch (error) {
@@ -3904,7 +3066,7 @@ export class Sg02DynamicBodyOwner {
   // and user force/torque accumulators persist across steps — all are normalized here at
   // retirement so reuse is a pose/velocity write plus at most a couple of shape setters.
   _normalizePooledRetirement(rec) {
-    if (rec._tumbleMaterial) this._syncTumbleMaterial(rec, false);
+    if (rec._tumbleMaterial) this.contactResponse.syncTumbleMaterial(rec, false);
     if (rec.spec && rec.ccdEnabled !== !!rec.spec.ccd && typeof rec.body.enableCcd === 'function') {
       rec.body.enableCcd(!!rec.spec.ccd);
     }
@@ -4014,7 +3176,7 @@ export class Sg02DynamicBodyOwner {
         this._syncCeresWorkfleetRecord(rec);
         if (preserveRebound) this._reboundEntityIds.delete(entity.id);
         else this._maybeResyncBodyPose(rec, entity);
-        this._applyCcdGate(rec, entity);
+        this.contactResponse.applyCcdGate(rec, entity);
         return rec;
       }
       this._reboundEntityIds.delete(entity.id);
@@ -4059,7 +3221,7 @@ export class Sg02DynamicBodyOwner {
               });
             }
           }
-          this._applyCcdGate(next, entity);
+          this.contactResponse.applyCcdGate(next, entity);
           this._captureRosterBinding(next, entity, authoredBody);
           return next;
         }
@@ -4088,7 +3250,7 @@ export class Sg02DynamicBodyOwner {
       this.records.set(entity.id, next);
       if (next.spec.dynamic) this.dynamicRecords.add(next);
       else this._addStaticRecord(next);
-      this._applyCcdGate(next, entity);
+      this.contactResponse.applyCcdGate(next, entity);
       retainOrchardResidentPod(this, next);
       this._captureRosterBinding(next, entity, authoredBody);
       return next;
@@ -4106,7 +3268,7 @@ export class Sg02DynamicBodyOwner {
     if (this._bodyTable.resting(rec._row)) checkRestingInputs(this._bodyTable, rec._row, entity);
     if (preserveRebound) this._reboundEntityIds.delete(id);
     else this._maybeResyncBodyPose(rec, entity);
-    this._applyCcdGate(rec, entity, type);
+    this.contactResponse.applyCcdGate(rec, entity, type);
   }
 
   _captureRosterBinding(rec, entity, body) {
@@ -4129,237 +3291,6 @@ export class Sg02DynamicBodyOwner {
     table.rosterFlags[row] = (rec.ccdEnabled ? ROSTER_CCD : 0)
       | (rec.floorBody === true ? ROSTER_FLOOR : 0)
       | (rec.ceresWorkfleetEntity ? ROSTER_WORKFLEET : 0);
-  }
-
-  // Rank-1 CCD gate: reevaluate CCD on every sync from live speed/boost state, body-level only.
-  // spec.ccd authoring stays intact (no record rebuilds); authored ccd:false is never overridden.
-  _applyCcdGate(rec, entity, knownType = undefined) {
-    if (!rec || !rec.spec.dynamic || !rec.spec.ccd) return;
-    if (entity && entity.physicsSleeping === true) return;
-    this._ccdGateDecide(rec, entity, knownType === undefined ? entity.type : knownType, entity && entity.flags);
-  }
-
-  // The gate's decision for an awake CCD-authored dynamic body; `flags` is entity.flags.
-  // Sync saw a stationary mirror. Apply the same speed gate to the wake
-  // impulse and tow response before the body can sweep through its target.
-  _gateWakeCcd(rec, vx, vy, vz) {
-    _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = vy;
-    _vecWriteScratch.z = vz;
-    const e = rec.entity;
-    this._ccdGateDecide(rec, e, e.type, e.flags, _vecWriteScratch);
-  }
-
-  _ccdGateDecide(rec, entity, type, flags, velocity) {
-    const desired = this._ccdWanted(entity, type, flags, rec.ccdEnabled, rec.floorBody === true, velocity);
-    if (desired === rec.ccdEnabled) return;
-    if (typeof rec.body.enableCcd === 'function') rec.body.enableCcd(desired);
-    rec.ccdEnabled = desired;
-    const row = this._rowOf(rec);
-    if (row >= 0) {
-      const flags = this._bodyTable.rosterFlags;
-      flags[row] = desired ? flags[row] | ROSTER_CCD : flags[row] & ~ROSTER_CCD;
-    }
-  }
-
-  _ccdWanted(entity, type, flags, enabled, floorBody, velocity) {
-    const vel = velocity || entity?.vel;
-    if (type === 'ship' || type === 'drone' || type === 'payload') {
-      if (flags && flags.boosting) return true;
-      let speed = 0;
-      if (vel) {
-        // A column-backed velocity is read straight from its transform columns (no getters).
-        const columns = ColumnVec3.tableOf(vel);
-        if (columns !== null) {
-          const slot = ColumnVec3.slotOf(vel);
-          speed = Math.hypot(finite(columns.vel.x[slot]), finite(columns.vel.z[slot]));
-        } else {
-          speed = Math.hypot(finite(vel.x), finite(vel.z));
-        }
-      }
-      return enabled ? speed >= CCD_GATE_DISABLE_SPEED : speed > CCD_GATE_ENABLE_SPEED;
-    }
-    // A loose body sweeps when it can travel half its radius in one step, with hysteresis
-    // at one third. Floor bodies also fall and bounce, so their speed includes y.
-    let speed = 0;
-    if (vel) {
-      const columns = ColumnVec3.tableOf(vel);
-      if (columns !== null) {
-        const slot = ColumnVec3.slotOf(vel);
-        speed = Math.hypot(finite(columns.vel.x[slot]), floorBody ? finite(columns.vel.y[slot]) : 0, finite(columns.vel.z[slot]));
-      } else {
-        speed = Math.hypot(finite(vel.x), floorBody ? finite(vel.y) : 0, finite(vel.z));
-      }
-    }
-    const radius = Math.max(0.5, finite(entity && entity.radius, 1));
-    const travel = speed * this.fixedDt;
-    return enabled ? travel >= radius / 3 : travel > radius / 2;
-  }
-
-  _captureContactImpacts() {
-    if (!this._eventQueue || typeof this._eventQueue.drainContactForceEvents !== 'function') return [];
-    // Retained nested-map merge keyed by raw entity ids. A compound pair can emit many
-    // collider events, but only its final accepted event contributes the receipt position.
-    // Keep that event's ordered colliders and read their manifold after the merge.
-    const merged = this._impactMergeRows;
-    for (const byB of merged.values()) {
-      byB.clear();
-      this._impactByBPool.push(byB);
-    }
-    merged.clear();
-    const receipts = this._impactReceipts;
-    receipts.length = 0;
-    this._eventQueue.drainContactForceEvents((event) => {
-      const ownedA = this._colliderOwners.get(event.collider1());
-      const ownedB = this._colliderOwners.get(event.collider2());
-      if (!ownedA || !ownedB || ownedA.rec === ownedB.rec) return;
-      const recA = ownedA.rec;
-      const recB = ownedB.rec;
-      const rawImpulse = Math.max(0, finite(event.totalForceMagnitude())) * this.fixedDt;
-      if (!(rawImpulse > 0)) return;
-      // Scalar running min; identical to Math.min(...dynamicCaps) including NaN propagation.
-      let cap = Infinity;
-      const direction = event.maxForceDirection();
-      const aFirst = compareIds(recA.entity.id, recB.entity.id) <= 0;
-      const a = aFirst ? recA : recB;
-      const b = aFirst ? recB : recA;
-      const aExpected = a.expected;
-      const bExpected = b.expected;
-      const aVx = a.spec.dynamic ? finite(aExpected && aExpected.vx) : 0;
-      const aVz = a.spec.dynamic ? finite(aExpected && aExpected.vz) : 0;
-      const bVx = b.spec.dynamic ? finite(bExpected && bExpected.vx) : 0;
-      const bVz = b.spec.dynamic ? finite(bExpected && bExpected.vz) : 0;
-      const nABx = finite(this._kinOf(b, 'kinX')) - finite(this._kinOf(a, 'kinX'));
-      const nABz = finite(this._kinOf(b, 'kinZ')) - finite(this._kinOf(a, 'kinZ'));
-      const rawNormal = normalizePlanarDirection(direction);
-      const normal = rawNormal.x * nABx + rawNormal.z * nABz < 0
-        ? { x: -rawNormal.x, z: -rawNormal.z }
-        : rawNormal;
-      // S1/P2: the pair's real impact speed — the same inputs the receipt reports below.
-      const pairClosing = preSolveRadialClosingSpeed(aVx, aVz, bVx, bVz, normal.x, normal.z);
-      // A contact with a hull that has lost its helm is a projectile hit: the raised bound applies to
-      // BOTH sides, or the struck hull's own 40 WU/s per-tick bound would truncate the knock.
-      // The player's own record keeps the ordinary bound: its per-contact delta-V feeds the fragile-cargo
-      // and camera-trauma receipts, and a fling must not raise what a hit on the player costs it.
-      const tumbleContact = recA._tumbling === true || recB._tumbling === true;
-      // S1/P2: unstamped bodies keep the legacy rule — any tumbling partner is a projectile
-      // hit. A stamped Swarm victim needs MORE: a projectile partner (tumbling or
-      // impulse-thrown) AND a real pre-solve impact, so a resting thrown body or a
-      // slow-drifting tumble cannot inflate the receipt. Same bar as _victimDvBound.
-      const contactA = swarmFeelContact(recA.entity);
-      const contactB = swarmFeelContact(recB.entity);
-      const raisedA = contactA
-        ? (recA._tumbling === true
-          || (this._swarmProjectilePartner(recB, contactA) && pairClosing >= contactA.impactMinClosing))
-        : tumbleContact;
-      const raisedB = contactB
-        ? (recB._tumbling === true
-          || (this._swarmProjectilePartner(recA, contactB) && pairClosing >= contactB.impactMinClosing))
-        : tumbleContact;
-      if (recA.spec.dynamic) {
-        cap = Math.min(cap, effectiveMass(recA)
-          * (raisedA && !(recA.entity && recA.entity.isPlayer === true)
-            ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV));
-      }
-      if (recB.spec.dynamic) {
-        cap = Math.min(cap, effectiveMass(recB)
-          * (raisedB && !(recB.entity && recB.entity.isPlayer === true)
-            ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV));
-      }
-      if (cap === Infinity) return;
-      const boundedImpulse = Math.min(rawImpulse, cap);
-      if (!(boundedImpulse > 0)) return;
-
-      let byB = merged.get(a.entity.id);
-      if (!byB) {
-        byB = this._impactByBPool.length ? this._impactByBPool.pop() : new Map();
-        merged.set(a.entity.id, byB);
-      }
-      const row = byB.get(b.entity.id);
-      const existing = row?.receipt;
-      const impulse = Math.min((existing && existing.impulse || 0) + boundedImpulse, cap);
-      // SFQ-B183 — the receipt normal is published oriented aId→bId, the same convention the
-      // custom backend's contactNormalInto already guarantees (and that hullScars.js and feel.js
-      // document: "the solver pushes body b along +normal"). Rapier's maxForceDirection follows
-      // the event's own collider order, which is unrelated to the sorted pair, so without this
-      // re-orientation the sign is a solver-internal artifact and no consumer may sign a throw
-      // against it. nAB (computed above from the pair kinematics) is the positional a→b axis;
-      // the flip keeps the solver's true normal direction and fixes only which half it names.
-      // A degenerate axis (co-located kinematics) stays unflipped — nothing honest to sign.
-      // A compound hull's center can lie far along a face from the contact point. Use the
-      // strongest closing contact's surface for both stopping response and causal attribution.
-      const keepClosingContact = existing && pairClosing <= existing.preSolveClosingSpeed;
-      const causalActorId = keepClosingContact ? existing.causalActorId : directContactCausalActorId(
-        a.entity.id, b.entity.id, aVx, aVz, bVx, bVz, normal.x, normal.z,
-      );
-      const isPlayerReceipt = (a.entity && a.entity.isPlayer === true) || (b.entity && b.entity.isPlayer === true);
-      const receipt = existing || {
-        schemaVersion: 1,
-        tick: this.tick + 1,
-        aId: a.entity.id,
-        bId: b.entity.id,
-        // Capture lives before any contact listener can recycle an endpoint id.
-        aGeneration: a.entity.occupantGeneration,
-        bGeneration: b.entity.occupantGeneration,
-        pos: null,
-      };
-      // The row stays private until this drain ends. Reuse its receipt for compound
-      // contacts, keeping the prior strongest normal independent of the latest normal.
-      receipt.impulse = impulse;
-      if (!keepClosingContact) receipt.normal = normal;
-      receipt.causalActorId = causalActorId;
-      if (!keepClosingContact) receipt.preSolveClosingSpeed = pairClosing;
-      if (isPlayerReceipt) {
-        // Compound pairs may report several force events in one step. Keep the normal beside
-        // the largest closing measurement for the player braking classifier as well.
-        if (!keepClosingContact) receipt.preSolveClosingNormal = normal;
-        receipt.appliedPlayerDeltaV = 0;
-        // Filled by _distributeAppliedPlayerDeltaV. Present from birth so a reader can tell
-        // "the rule reported nothing" from "the field does not exist on this build".
-        receipt.solverPlayerHeadingRad = 0;
-        receipt.solverPlayerYawRateKick = 0;
-        receipt.solverPlayerCourseRad = 0;
-        receipt.appliedPlayerHeadingRad = 0;
-        receipt.appliedPlayerCourseRad = 0;
-      }
-      if (row) {
-        if (!keepClosingContact) {
-          row.ownedA = ownedA;
-          row.ownedB = ownedB;
-        }
-      } else {
-        byB.set(b.entity.id, { receipt, ownedA, ownedB });
-      }
-    });
-    for (const byB of merged.values()) {
-      for (const row of byB.values()) {
-        row.receipt.pos = this._contactImpactPoint(row.ownedA, row.ownedB);
-        row.solved = this._contactPointScratch.solved;
-        receipts.push(row.receipt);
-      }
-    }
-    receipts.sort((a, b) => compareIds(a.aId, b.aId) || compareIds(a.bId, b.bId));
-    return receipts;
-  }
-
-  _contactImpactPoint(ownedA, ownedB) {
-    const point = this._contactPointScratch;
-    point.solved = false;
-    point.x = NaN;
-    point.z = NaN;
-    if (typeof this.world.contactPair === 'function') {
-      this.world.contactPair(ownedA.collider, ownedB.collider, this._contactManifoldCb);
-    }
-    // A solver point normally supplies both coordinates. For a missing coordinate only,
-    // fall back to the midpoint of the native body centers.
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) {
-      const a = ownedA.rec.mount || bodyTranslation(ownedA.rec.body);
-      const b = ownedB.rec.mount || bodyTranslation(ownedB.rec.body);
-      point.x = finite(point.x, (finite(a.x) + finite(b.x)) * 0.5);
-      point.z = finite(point.z, (finite(a.z) + finite(b.z)) * 0.5);
-    }
-    const global = frameToGlobal(point, this._frameOrigin, this._globalScratch);
-    return { x: finite(global.x), z: finite(global.z) };
   }
 
   // ---- body table access (physicsBodyTable.js) ----
@@ -4491,7 +3422,7 @@ export class Sg02DynamicBodyOwner {
     }
     const noInterp = !!(entity.flags && entity.flags.noInterp);
     // The body table's pose columns mirror the body's stored f32 translation (maintained at
-    // every setTranslation site and refreshed post-step by _enforcePlane), so this comparison
+    // every setTranslation site and refreshed post-step by floorPhysics.enforcePlane), so this comparison
     // usually avoids a WASM object allocation entirely. Falls back to a live read for a record
     // the table does not hold or whose mirror is not known.
     const table = this._bodyTable;
@@ -4765,540 +3696,11 @@ export class Sg02DynamicBodyOwner {
     return true;
   }
 
-  // ---- FLOOR-GRAVITY-1: the arena floor law -------------------------------------------------
-  // One law per arena (src/data/arenaFloorLaw.js). Null keeps the planar owner exactly as it was:
-  // world gravity 0, every body's Y locked, no floor. A law turns on world gravity (Y-locked
-  // bodies cannot feel it), lays a static floor slab under the hall, rebuilds loose bodies as free
-  // 3D bodies and gives every craft a bounded keel. Returns true when the law changed.
-  setFloorLaw(law) {
-    const next = law && Number.isFinite(law.gravity) && law.gravity > 0 && law.at
-      && Number.isFinite(law.at.x) && Number.isFinite(law.at.z) ? law : null;
-    const key = next ? [next.id, next.at.x, next.at.z, next.gravity].join('|') : null;
-    if (key === this._floorLawKey) {
-      if (next && (!this._floorStatic || this.world.getRigidBody(this._floorStatic.body.handle) !== this._floorStatic.body)) {
-        this._floorStatic = null;
-        this._buildFloorStatic();
-      }
-      if (this._floorConversions && this._floorConversions.size) this._convertFloorRecords();
-      return false;
-    }
-    this._floorLawKey = key;
-    this._floorLaw = next;
-    this.world.gravity = { x: 0, y: next ? -next.gravity : 0, z: 0 };
-    this._removeFloorStatic();
-    if (next) this._buildFloorStatic();
-    // Every record whose shape depends on the law converts: loose bodies are re-minted by the
-    // next sync (their mirrored pose and velocity carry over); craft gain or lose a keel in place.
-    const pending = this._floorConversions || (this._floorConversions = new Set());
-    for (const rec of this.records.values()) pending.add(rec);
-    this._convertFloorRecords();
-    return true;
-  }
-
-  floorLaw() { return this._floorLaw; }
-
-  // A floor body can tumble onto any corner. Reserve its enclosing sphere in the
-  // shared XZ broad phase, then cast only against the actual rounded box below.
-  floorBodyBound(entity) {
-    if (!this._floorLaw) return 0;
-    const rec = this.records.get(entity.id);
-    if (!rec?.floorBody || rec.entity !== entity) return 0;
-    const { hx, hy, hz, border } = floorBodyHalfExtents(entity, rec.spec);
-    return Math.hypot(hx - border, hy - border, hz - border) + border;
-  }
-
-  sweepFloorBody(out, entity, start, end, radius) {
-    const rec = this.records.get(entity.id);
-    if (!rec?.floorBody || rec.entity !== entity || !this._floorLaw) return false;
-    const cast = this._floorShot || (this._floorShot = {
-      ball: new this.RAPIER.Ball(radius), start: zero3(), delta: zero3(),
-      still: zero3(), identity: { x: 0, y: 0, z: 0, w: 1 },
-    });
-    cast.ball.radius = radius;
-    cast.start.x = start.x - this._frameOrigin.x;
-    cast.start.y = this._floorLaw.hoverY;
-    cast.start.z = start.z - this._frameOrigin.z;
-    const dx = cast.delta.x = end.x - start.x;
-    const dz = cast.delta.z = end.z - start.z;
-    const hit = rec.collider.castShape(cast.still, cast.ball, cast.start, cast.identity, cast.delta, 0, 1, true);
-    if (!hit) return false;
-    out.hit = true;
-    out.t = hit.time_of_impact;
-    out.x = start.x + dx * out.t;
-    out.z = start.z + dz * out.t;
-    // The second shape is unrotated. Its inward normal is the surface normal
-    // in world space. A vertical graze has no planar bank direction.
-    const n = hit.normal2;
-    const length = Math.hypot(n.x, n.z);
-    const travel = Math.hypot(dx, dz) || 1;
-    out.nx = length > 1e-6 ? -n.x / length : -dx / travel;
-    out.nz = length > 1e-6 ? -n.z / length : -dz / travel;
-    return true;
-  }
-
-  _convertFloorRecords() {
-    const law = this._floorLaw;
-    for (const rec of Array.from(this._floorConversions)) {
-      const entity = rec.entity;
-      if (!entity || this.records.get(entity.id) !== rec) { this._floorConversions.delete(rec); continue; }
-      const material = contactMaterialFor(entity, rec.spec);
-      const wantFloor = law !== null && floorLawLooseEligible(law, entity, rec.spec, material);
-      const wantKeel = law !== null && !wantFloor && rec.spec.dynamic === true && !material.ghost
-        && (entity.type === 'ship' || entity.type === 'drone');
-      if ((rec.floorBody === true) !== wantFloor) {
-        // Re-mint as the other kind. A tethered body waits for its line to go (retried each step).
-        if (!wantFloor) {
-          // Back in the plane: no height, no tilt left for the picture to draw.
-          if (entity.pos) entity.pos.y = 0;
-          if (entity.vel) entity.vel.y = 0;
-          if (entity.quat) delete entity.quat;
-        }
-        if (this._removeRecord(entity.id, rec)) this._floorConversions.delete(rec);
-        continue;
-      }
-      if ((rec.keel === true) !== wantKeel) this._setRecordKeel(rec, wantKeel, material);
-      this._floorConversions.delete(rec);
-    }
-  }
-
-  _setRecordKeel(rec, on, material) {
-    const R = this.RAPIER;
-    if (on) {
-      const collider = this.world.createCollider(
-        buildKeelColliderDesc(R, rec.entity, rec.spec, material, this._floorLaw, this.captureContactImpacts), rec.body);
-      rec.colliders = Array.isArray(rec.colliders) && rec.colliders.length ? rec.colliders.concat([collider]) : [rec.collider, collider];
-      rec.coincidentSpines = rec.colliders.map((owned) => coincidentSpineForCollider(owned));
-      this._colliderOwners.set(collider.handle, { rec, collider });
-      rec.keel = true;
-      return;
-    }
-    const kept = [];
-    for (const collider of rec.colliders || []) {
-      if (((collider.collisionGroups() >>> 16) & COLLISION_GROUP_KEEL) !== 0) {
-        this._colliderOwners.delete(collider.handle);
-        this.world.removeCollider(collider, true);
-      } else kept.push(collider);
-    }
-    rec.colliders = kept;
-    rec.collider = kept[0] || rec.collider;
-    rec.coincidentSpines = kept.map((owned) => coincidentSpineForCollider(owned));
-    rec.keel = false;
-  }
-
-  _buildFloorStatic() {
-    const law = this._floorLaw;
-    if (!law) return;
-    const R = this.RAPIER;
-    const body = this.world.createRigidBody(R.RigidBodyDesc.fixed());
-    // The deck reaches far past the hall's walls: every place a loose body can reach (the freight
-    // tunnels, the gatehouse, a body knocked through a door) has a floor under it.
-    const halfX = Math.max(positive(law.halfX, 2600) + 400, FLOOR_SLAB_MIN_HALF);
-    const halfZ = Math.max(positive(law.halfZ, 2000) + 400, FLOOR_SLAB_MIN_HALF);
-    const depth = 60;
-    const desc = R.ColliderDesc.cuboid(halfX, depth, halfZ)
-      .setTranslation(0, law.floorTopY - depth, 0)
-      .setFriction(law.floorFriction)
-      .setFrictionCombineRule(R.CoefficientCombineRule.Multiply)
-      .setRestitution(law.restitution)
-      .setCollisionGroups((COLLISION_GROUP_FLOOR << 16) | COLLISION_GROUP_FLOOR_BODY);
-    const collider = this.world.createCollider(desc, body);
-    this._floorStatic = { body, collider };
-    this._placeFloorStatic();
-  }
-
-  _placeFloorStatic() {
-    const law = this._floorLaw;
-    const floor = this._floorStatic;
-    if (!law || !floor) return;
-    const local = globalToFrame(law.at, this._frameOrigin, this._frameScratch);
-    setBodyTranslation(floor.body, { x: local.x, y: 0, z: local.z }, true);
-  }
-
-  _removeFloorStatic() {
-    const floor = this._floorStatic;
-    this._floorStatic = null;
-    if (!floor) return;
-    if (this.world.getRigidBody(floor.body.handle) === floor.body) this.world.removeRigidBody(floor.body);
-  }
-
-  /**
-   * A line takes a load off an overhead clamp (the crane's billet when the jaws open): the clearance
-   * belonged to the clamp, so the load drops to the line's height. It leaves at the speed the carry
-   * spring brakes to a stop exactly there (x e^-rt): most of the way down in a quarter second, never
-   * pressed onto whatever lies under it.
-   */
-  _dropOntoLine(rec) {
-    const law = this._floorLaw;
-    const drop = finite(bodyTranslation(rec.body).y) - floorCarryY(rec, law);
-    if (!(drop > 0)) return;
-    const v = bodyLinvel(rec.body);
-    _vecWriteScratch.x = finite(v.x);
-    _vecWriteScratch.y = -FLOOR_CARRY_RATE * drop;
-    _vecWriteScratch.z = finite(v.z);
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
-  }
-
-  _loftFloorBodyOnRelease(rec, aim = null) {
-    const law = this._floorLaw;
-    if (!rec || !rec.body) return;
-    const v = bodyLinvel(rec.body);
-    const planar = Math.hypot(finite(v.x), finite(v.z));
-    if (!(planar > THROW_LOFT_FROM)) return;
-    const g = positive(law.gravity, 150);
-    const p = bodyTranslation(rec.body);
-    let loft;
-    if (aim && Number.isFinite(aim.distance) && aim.distance > 0) {
-      // A throw aimed at a craft: arrive at the craft's own height at its near edge, so a medium
-      // throw lands ON the hull instead of meeting its keel column 35 WU above it (the measured
-      // phantom hit). A far target needs more loft than the cap allows and falls back to the carry
-      // arc; a close one gets a flat, fast throw.
-      const reach = Math.max(1, aim.distance - Math.max(0, Number(aim.radius) || 0));
-      const airtime = reach / planar;
-      const rise = finite(law.hoverY) - finite(p.y);
-      loft = Math.min(THROW_LOFT_MAX, Math.max(0, 0.5 * g * airtime + rise / airtime));
-    } else {
-      const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
-      const drop = Math.max(0, finite(p.y) - rest);
-      const airtime = THROW_CARRY_WU / planar;
-      // A directional throw has no target. Rise to the flight plane by the
-      // midpoint of its carry, or at the apex if it comes sooner.
-      const rise = Math.max(0, law.hoverY - finite(p.y));
-      const climbTime = Math.min(airtime * 0.5, Math.sqrt(2 * rise / g));
-      const climb = climbTime > 0 ? rise / climbTime + 0.5 * g * climbTime : 0;
-      const carry = Math.max(climb, g * airtime * 0.5 - drop / airtime);
-      const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
-      loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
-    }
-    if (finite(v.y) >= loft) return;
-    // A throw's loft is a gameplay rise: it keeps the full rise bound while it climbs.
-    rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), loft);
-    _vecWriteScratch.x = finite(v.x);
-    _vecWriteScratch.y = loft;
-    _vecWriteScratch.z = finite(v.z);
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
-  }
-
-  _captureFloorExpected(rec, row) {
-    if (rec._floorCarried === true && this._floorLaw) {
-      // Critically damped lift to the line's height (about half a second from the floor). The
-      // line holds its load up and brakes it onto that height, but never presses it down harder
-      // than its own weight: a load that comes to rest on another body is not pinned there, and
-      // slides off when the line pulls. A load taken from overhead drops on its own (dropOntoLine).
-      const p0 = bodyTranslation(rec.body);
-      const v0 = bodyLinvel(rec.body);
-      const dt = this.fixedDt;
-      const law = this._floorLaw;
-      const ay = Math.max(-positive(law.gravity, 0),
-        -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - floorCarryY(rec, law)) - FLOOR_CARRY_DAMPING * finite(v0.y));
-      _vecWriteScratch.x = finite(v0.x);
-      _vecWriteScratch.y = finite(v0.y) + ay * dt;
-      _vecWriteScratch.z = finite(v0.z);
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
-      // The line's lift is gameplay-owned: it may rise faster than a contact squeeze.
-      rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), finite(_vecWriteScratch.y));
-    }
-    const v = bodyLinvel(rec.body);
-    const w = bodyAngvel(rec.body);
-    const p = bodyTranslation(rec.body);
-    const dt = this.fixedDt;
-    if (rec._floorThrow) {
-      rec._floorThrow.x = p.x;
-      rec._floorThrow.z = p.z;
-    }
-    const mass = positive(rec.effectiveMass, rec.spec.mass);
-    const vx = finite(v.x) + rec.controlForce.x / mass * dt;
-    const vz = finite(v.z) + rec.controlForce.z / mass * dt;
-    const wy = -finite(w.y);
-    const yaw = wrapAngle(yawFromQuat(bodyRotation(rec.body)) + wy * dt);
-    this._bodyTable.setPrediction(row, finite(p.x) + vx * dt, finite(p.z) + vz * dt, vx, vz, yaw, wy);
-    if (rec._skippedSleepKinematics && rec.spec.ccd) this._gateWakeCcd(rec, vx, v.y, vz);
-    closePreStepAngular(rec);
-    closePreStepYaw(rec);
-  }
-
-  // The floor body's post-step publication: full 3D pose from the solver, no plane. The entity's
-  // rot stays its heading (gameplay reads x/z and heading); pos.y and quat carry the picture.
-  // Writes land at once; returns the row whose kin columns now hold the published motion.
-  _floorKinematics(rec) {
-    const law = this._floorLaw;
-    const table = this._bodyTable;
-    const post = table.post;
-    const row = this._ensureRow(rec);
-    const o = this._postPose(rec, row);
-    const pX = post[o + PLANAR_TX];
-    const pY = post[o + PLANAR_TY];
-    const pZ = post[o + PLANAR_TZ];
-    const flight = rec._floorThrow;
-    if (flight) {
-      flight.remaining -= Math.hypot(pX - flight.x, pZ - flight.z);
-      // The contact stamp includes piercing hits that bypass solver impulses.
-      if (rec._hadContactTick === this.tick || flight.remaining <= 0 || --flight.ticks <= 0) endFloorThrow(rec);
-    }
-    this._postLinvel(row);
-    this._postAngvel(row);
-    // The floor publication always takes the solver's live attitude.
-    this._readBodyRow(row, BODY_ROTATION);
-    const q = _quatReadScratch;
-    q.x = post[o + PLANAR_QX];
-    q.y = post[o + PLANAR_QY];
-    q.z = post[o + PLANAR_QZ];
-    q.w = post[o + PLANAR_QW];
-    const wX = post[o + PLANAR_WX];
-    const wY = post[o + PLANAR_WY];
-    const wZ = post[o + PLANAR_WZ];
-    let vx = finite(post[o + PLANAR_VX]);
-    let vy = finite(post[o + PLANAR_VY]);
-    let vz = finite(post[o + PLANAR_VZ]);
-    let py = finite(pY);
-    if (law && py < law.floorTopY - FLOOR_OUT_OF_WORLD_DEPTH) {
-      // A body below the deck has left the world (a solver fault or a place the floor does not
-      // reach). It never falls forever: it is put back on the deck where it is, at rest, and
-      // counted, so a rescue that ever fires shows in the physics diagnostics.
-      py = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + 0.01;
-      _vecWriteScratch.x = finite(pX); _vecWriteScratch.y = py; _vecWriteScratch.z = finite(pZ);
-      setBodyTranslation(rec.body, _vecWriteScratch, true);
-      _vecWriteScratch.x = 0; _vecWriteScratch.y = 0; _vecWriteScratch.z = 0;
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
-      setBodyAngvel(rec.body, _vecWriteScratch, true);
-      vx = 0; vy = 0; vz = 0;
-      rec._floorPrevVy = 0;
-      this._diagnostics.floorRescues = (this._diagnostics.floorRescues | 0) + 1;
-    }
-    const ceiling = law ? law.maxSpeed : Infinity;
-    const speed = Math.hypot(vx, vy, vz);
-    if (speed > ceiling) {
-      const k = ceiling / speed;
-      vx *= k; vy *= k; vz *= k;
-      _vecWriteScratch.x = vx; _vecWriteScratch.y = vy; _vecWriteScratch.z = vz;
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
-    }
-    const riseMax = Math.min(FLOOR_RISE_MAX,
-      Math.max(FLOOR_CONTACT_RISE_MAX, finite(rec._floorRiseAllow)));
-    if (law && (vy > riseMax || Math.hypot(finite(wX), finite(wY), finite(wZ)) > FLOOR_SPIN_MAX)) {
-      boundFloorBodyMotion(rec, riseMax);
-      if (vy > riseMax) vy = riseMax;
-    }
-    if (rec._floorRiseAllow > 0) {
-      rec._floorRiseAllow = Math.max(0, rec._floorRiseAllow - (law ? positive(law.gravity, 0) : 0) * this.fixedDt);
-    }
-    this._setBodyPose(rec, pX, pZ);
-    invalidatePreStepYaw(rec);
-    table.setKinematics(row, finite(pX), finite(pZ), vx, vz, wrapAngle(yawFromQuat(q)), -finite(wY) || 0);
-    const entity = rec.entity;
-    if (entity) {
-      const y = py;
-      if (entity.pos) entity.pos.y = y;
-      if (entity.vel) entity.vel.y = vy;
-      const quat = entity.quat || (entity.quat = { x: 0, y: 0, z: 0, w: 1 });
-      quat.x = q.x; quat.y = q.y; quat.z = q.z; quat.w = q.w;
-      // A landing: the body was falling hard and the floor stopped it this step.
-      const prevVy = finite(rec._floorPrevVy);
-      if (law && prevVy < -law.landingMinSpeed && vy > prevVy * 0.4) {
-        const list = this._floorLandings || (this._floorLandings = []);
-        if (list.length < 32) {
-          list.push({ entityId: entity.id, type: entity.type, x: finite(entity.pos && entity.pos.x), z: finite(entity.pos && entity.pos.z),
-            y, speed: -prevVy, mass: positive(rec.effectiveMass, rec.spec.mass), radius: positive(rec.spec.radius, 1) });
-        }
-      }
-      rec._floorPrevVy = vy;
-    }
-    return row;
-  }
-
-  /** Landings since the last drain (FLOOR-GRAVITY-1): the presentation's dust, sparks and clang. */
-  drainFloorLandings() {
-    const list = this._floorLandings;
-    if (!list || !list.length) return null;
-    this._floorLandings = [];
-    return list;
-  }
-
-  _applyBodyResponse(rec, response) {
-    if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body
-      || typeof rec.body.setAdditionalMassProperties !== 'function') return false;
-    const massScale = positive(response && response.massScale, 1);
-    const inertiaScale = positive(response && response.inertiaScale, massScale);
-    if (rec.bodyResponseMassScale === massScale && rec.bodyResponseInertiaScale === inertiaScale) {
-      return true;
-    }
-    const mass = rec.spec.mass * massScale;
-    const inertiaY = rec.spec.inertiaY * inertiaScale;
-    try {
-      rec.body.setAdditionalMassProperties(
-        mass,
-        vector3(rec.spec.centerOfMass),
-        rec.floorBody === true ? floorBodyInertia(rec.entity, rec.spec, inertiaScale) : { x: 1, y: inertiaY, z: 1 },
-        { x: 0, y: 0, z: 0, w: 1 },
-        true,
-      );
-      rec.body.recomputeMassPropertiesFromColliders();
-      rec.effectiveMass = mass;
-      rec.effectiveInertiaY = inertiaY;
-      rec.bodyResponseMassScale = massScale;
-      rec.bodyResponseInertiaScale = inertiaScale;
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  // The plane pass for one record, writes landing at once (recoil records, tests, hooks). The
-  // fixed step runs the same kernel over every published row and writes them in one batch.
-  // Returns the row whose kin columns hold the published motion.
-  _enforcePlane(rec) {
-    const row = this._ensureRow(rec);
-    const mask = this._planeRow(rec, row);
-    if (mask !== 0) writeRow(this.world, this._bodyTable, row, mask);
-    return row;
-  }
-
-  // Plane kernel: hold the body in y = 0 with yaw-only rotation, stage the writes that requires
-  // into table.staged and return their mask, and publish the row's kinematics. Inputs come from
-  // the row's readback where it is still the body's value: a give pass that rewrote a part marks
-  // it dirty and it is read live (Rapier stores f32 and normalizes rotations, so a written value
-  // is never mirrored).
-  _planeRow(rec, row) {
-    const table = this._bodyTable;
-    const post = table.post;
-    const staged = table.staged;
-    const o = this._postPose(rec, row);
-    const pX = post[o + PLANAR_TX];
-    const pY = post[o + PLANAR_TY];
-    const pZ = post[o + PLANAR_TZ];
-    this._postLinvel(row);
-    const vX = post[o + PLANAR_VX];
-    const vY = post[o + PLANAR_VY];
-    const vZ = post[o + PLANAR_VZ];
-    this._postAngvel(row);
-    const wX = post[o + PLANAR_WX];
-    const wY = post[o + PLANAR_WY];
-    const wZ = post[o + PLANAR_WZ];
-    // Non-craft planar bodies with a trusted yaw mirror, zero pre/post angular velocity, no torque
-    // and no contact this step did not rotate inside world.step(); skip the quaternion read.
-    const entity = rec.entity;
-    const entType = entity ? entity.type : null;
-    const skipQuatRead = rec._preStepYawTrusted === true
-      && rec._preStepYawDirty !== true
-      && rec._hadContactTick !== this.tick
-      && rec._postStepReadTick === this.tick
-      && (table.postFlags[row] & (POST_HAS | POST_Q_READ | POST_Q_DIRTY | POST_W_DIRTY)) === POST_HAS
-      && wX === 0 && wY === 0 && wZ === 0
-      && table.pred[o + PLANAR_WY] === 0
-      && rec.controlTorque.y === 0 && rec.appliedTorque.y === 0
-      && entType !== 'ship' && entType !== 'drone'
-      && table.kinKnown(row) && entity.rot === table.kinYaw[row]
-      && !this._sleepReeled.has(rec);
-    let qX = 0;
-    let qY = 0;
-    let qZ = 0;
-    let yaw;
-    if (skipQuatRead) {
-      yaw = rec._preStepYaw;
-    } else {
-      this._postRotation(row);
-      const q = _quatReadScratch;
-      qX = q.x = post[o + PLANAR_QX];
-      qY = q.y = post[o + PLANAR_QY];
-      qZ = q.z = post[o + PLANAR_QZ];
-      q.w = post[o + PLANAR_QW];
-      yaw = wrapAngle(yawFromQuat(q));
-    }
-    const qW = _quatReadScratch.w;
-    let mask = 0;
-    let rotationRewritten = false;
-    const x = finite(pX);
-    const z = finite(pZ);
-    const vx = finite(vX);
-    const vz = finite(vZ);
-    const wy = -finite(wY) || 0;
-    // The body table's pose columns mirror the body's stored f32 pose (write sites store the
-    // f32-rounded value) so _maybeResyncBodyPose can compare without a translation() read.
-    if (Math.abs(finite(pY)) > 1e-9 || x !== pX || z !== pZ) {
-      staged[o + PLANAR_TX] = x;
-      staged[o + PLANAR_TY] = 0;
-      staged[o + PLANAR_TZ] = z;
-      mask |= BODY_TRANSLATION;
-      table.setPose(row, x, z);
-      table.markPostDirty(row, POST_P_DIRTY);
-    } else {
-      table.setPose(row, pX, pZ);
-    }
-    if (Math.abs(finite(vY)) > 1e-9 || vx !== vX || vz !== vZ) {
-      staged[o + PLANAR_VX] = vx;
-      staged[o + PLANAR_VY] = 0;
-      staged[o + PLANAR_VZ] = vz;
-      mask |= BODY_LINVEL;
-    }
-    if (!skipQuatRead && (Math.abs(finite(qX)) > 1e-9 || Math.abs(finite(qZ)) > 1e-9 || !Number.isFinite(qY) || !Number.isFinite(qW))) {
-      const q = quatFromYawInto(yaw, _quatWriteScratch);
-      staged[o + PLANAR_QX] = q.x;
-      staged[o + PLANAR_QY] = q.y;
-      staged[o + PLANAR_QZ] = q.z;
-      staged[o + PLANAR_QW] = q.w;
-      mask |= BODY_ROTATION;
-      invalidatePreStepYaw(rec);
-      rotationRewritten = true;
-    }
-    if (Math.abs(finite(wX)) > 1e-9 || Math.abs(finite(wZ)) > 1e-9 || wY !== -wy) {
-      staged[o + PLANAR_WX] = 0;
-      staged[o + PLANAR_WY] = -wy;
-      staged[o + PLANAR_WZ] = 0;
-      mask |= BODY_ANGVEL;
-    }
-    table.setKinematics(row, x, z, vx, vz, yaw, wy);
-    if (!rotationRewritten) markPreStepYawAuthoritative(rec, yaw);
-    return mask;
-  }
-
-  // The command's maxSpeed bounds what the body's OWN drive may produce. It never truncates
-  // momentum the body was GIVEN — a shove, a rope throw, a well fling, a contact (design/VISION.md:
-  // "light ships are ammunition"; "he becomes a projectile"). Before this, an NPC at cruise that took
-  // a concussion hit had the whole hit deleted here one tick later. Split this tick's velocity into
-  // the part the body had before its continuous control thrust integrated and the part that thrust
-  // added; only the thrust-added part is subject to the cap. Impulses mutate linvel before the
-  // step, so they land in the "before" part by construction (same split _captureExpectedKinematics
-  // relies on).
-  // Column kernel over the row's published velocity: stages the clamped linvel into table.staged
-  // and returns BODY_LINVEL when it clamps, else 0. The caller writes the staged row.
-  _clampSpeed(rec, row) {
-    if (!Number.isFinite(rec.maxSpeed)) return 0;
-    const table = this._bodyTable;
-    const vx = table.kinVx[row];
-    const vz = table.kinVz[row];
-    const speed = Math.hypot(vx, vz);
-    if (speed <= rec.maxSpeed || speed <= 1e-12) return 0;
-    const mass = effectiveMass(rec);
-    const dt = this.fixedDt;
-    const cx = Number.isFinite(mass) && mass > 0 ? rec.controlForce.x / mass * dt : 0;
-    const cz = Number.isFinite(mass) && mass > 0 ? rec.controlForce.z / mass * dt : 0;
-    const bx = vx - cx;
-    const bz = vz - cz;
-    const base = Math.hypot(bx, bz);
-    let nextVx;
-    let nextVz;
-    if (base >= rec.maxSpeed && base > 1e-12) {
-      // Already past the cap on given momentum: thrust may steer or brake, but may not add speed
-      // along the velocity it already has.
-      const ux = bx / base;
-      const uz = bz / base;
-      const along = cx * ux + cz * uz;
-      if (!(along > 0)) return 0;
-      nextVx = vx - along * ux;
-      nextVz = vz - along * uz;
-    } else {
-      // Thrust carried the body over its cap this tick: it may reach the cap, not exceed it.
-      const scale = rec.maxSpeed / speed;
-      nextVx = vx * scale;
-      nextVz = vz * scale;
-    }
-    const o = row * POST_STRIDE;
-    table.staged[o + PLANAR_VX] = nextVx;
-    table.staged[o + PLANAR_VY] = 0;
-    table.staged[o + PLANAR_VZ] = nextVz;
-    table.kinVx[row] = nextVx;
-    table.kinVz[row] = nextVz;
-    return BODY_LINVEL;
-  }
+  setFloorLaw(law) { return this.floorPhysics.setFloorLaw(law); }
+  floorLaw() { return this.floorPhysics.floorLaw(); }
+  floorBodyBound(entity) { return this.floorPhysics.floorBodyBound(entity); }
+  sweepFloorBody(out, entity, start, end, radius) { return this.floorPhysics.sweepFloorBody(out, entity, start, end, radius); }
+  drainFloorLandings() { return this.floorPhysics.drainFloorLandings(); }
 
   // Publish the row's kin columns to the entity (through its transform slots when it has them)
   // and stamp the snapshot scalars.
@@ -5405,10 +3807,7 @@ function yawTorque(value) {
 // synchronously, so a shared literal is consumed before the next write touches it.
 const _planeForceScratch = { x: 0, y: 0, z: 0 };
 const _yawTorqueScratch = { x: 0, y: 0, z: 0 };
-const _vecWriteScratch = { x: 0, y: 0, z: 0 };
 const _bodyPoseScratch = { x: 0, z: 0 };
-const _quatWriteScratch = { x: 0, y: 0, z: 0, w: 1 };
-const _quatReadScratch = { x: 0, y: 0, z: 0, w: 1 };
 const _kinGlobalScratch = { x: 0, z: 0 };
 
 function planeForceInto(value, out) {
@@ -5422,14 +3821,6 @@ function yawTorqueInto(value, out) {
   out.x = 0;
   out.y = finite(value && value.y);
   out.z = 0;
-  return out;
-}
-
-function quatFromYawInto(yaw, out) {
-  out.x = 0;
-  out.y = -Math.sin(yaw / 2);
-  out.z = 0;
-  out.w = Math.cos(yaw / 2);
   return out;
 }
 
@@ -5473,82 +3864,6 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   return true;
 }
 
-function cachePreStepAngular(rec, x, y, z) {
-  if (!rec || rec._preStepAngularCaptureOpen !== true) return;
-  // setAngvel crosses Rapier's f32 boundary. Keep the retained scalar at the same precision as
-  // the subsequent native getter; otherwise a second fractional impulse can predict from a JS
-  // double that the body never actually held. Preserve non-finite sentinels for the safety clamp.
-  rec._preStepAngvelX = Number.isFinite(x) ? Math.fround(x) : x;
-  rec._preStepAngvelY = Number.isFinite(y) ? Math.fround(y) : y;
-  rec._preStepAngvelZ = Number.isFinite(z) ? Math.fround(z) : z;
-  rec._preStepAngularValid = true;
-}
-
-function closePreStepAngular(rec) {
-  if (!rec) return;
-  rec._preStepAngularCaptureOpen = false;
-  rec._preStepAngularValid = false;
-}
-
-function openPreStepYaw(rec, publishedYaw) {
-  if (!rec) return;
-  rec._preStepYawCaptureOpen = true;
-  rec._preStepYawValid = false;
-  // A sleeping body can be written by a native caller between owner turns. Its mirrored yaw is
-  // therefore never a safe source when the previous turn skipped kinematics or the record was
-  // explicitly marked dirty by an owner-side setRotation/rebind.
-  if (rec._preStepYawDirty === true
-      || rec._preStepYawTrusted !== true
-      || rec._postStepSleepSkip === true
-      || rec._skippedSleepKinematics === true
-      || rec.entity?.physicsSleeping === true) return;
-  const yaw = publishedYaw;
-  if (Number.isFinite(yaw)) {
-    rec._preStepYaw = yaw;
-    rec._preStepYawValid = true;
-  } else {
-    rec._preStepYawDirty = true;
-  }
-}
-
-function cachePreStepYaw(rec, yaw) {
-  if (!rec || rec._preStepYawCaptureOpen !== true || !Number.isFinite(yaw)) return;
-  // yawFromQuat() has already crossed Rapier's f32 quaternion boundary. Keep its JS value as-is;
-  // Math.fround here would introduce a second quantization and could move fractional headings.
-  rec._preStepYaw = yaw;
-  rec._preStepYawValid = true;
-  rec._preStepYawDirty = false;
-}
-
-function closePreStepYaw(rec) {
-  if (!rec) return;
-  rec._preStepYawCaptureOpen = false;
-  rec._preStepYawValid = false;
-}
-
-function invalidatePreStepYaw(rec) {
-  if (!rec) return;
-  rec._preStepYawValid = false;
-  rec._preStepYawTrusted = false;
-  rec._preStepYawDirty = true;
-}
-
-function markPreStepYawAuthoritative(rec, yaw) {
-  if (!rec || !Number.isFinite(yaw)) return;
-  rec._preStepYaw = yaw;
-  rec._preStepYawTrusted = true;
-  rec._preStepYawDirty = false;
-  rec._preStepYawValid = false;
-}
-
-function vector3(source) {
-  return {
-    x: finite(source && source.x),
-    y: finite(source && source.y),
-    z: finite(source && source.z),
-  };
-}
-
 function add3Into(a, b) {
   a.x += b.x;
   a.y += b.y;
@@ -5561,51 +3876,6 @@ function setZero3(value) {
   value.y = 0;
   value.z = 0;
   return value;
-}
-
-const RESOLVED_CONTACT_MATERIALS = new WeakMap();
-
-function contactMaterialFor(entity, spec) {
-  const base = CONTACT_MATERIALS[(spec && spec.material) || 'default'] || CONTACT_MATERIALS.default;
-  const overrides = spec && spec.contact;
-  if (!overrides) return base;
-  let merged = RESOLVED_CONTACT_MATERIALS.get(spec);
-  if (!merged) {
-    merged = Object.freeze({ ...base, ...overrides });
-    RESOLVED_CONTACT_MATERIALS.set(spec, merged);
-  }
-  return merged;
-}
-
-function craftKeepsHelmThroughContact(rec) {
-  const type = rec && rec.entity && rec.entity.type;
-  return HELM_LOCKED_TYPES.has(type);
-}
-
-function contactAngularDamping(rec) {
-  // The owner's own prediction of the spin the solver will damp; it must match the body's damping.
-  if (rec && rec._tumbling === true) return tumbleAngularDampingFor(rec);
-  const material = contactMaterialFor(rec && rec.entity, rec && rec.spec);
-  return Math.max(0, finite(material.angularDamping));
-}
-
-function applyColliderContactMaterial(R, colliderDesc, material) {
-  if (!colliderDesc || !material) return colliderDesc;
-  if (typeof colliderDesc.setFriction === 'function') colliderDesc.setFriction(material.friction);
-  if (typeof colliderDesc.setRestitution === 'function') colliderDesc.setRestitution(material.restitution);
-  if (material.restitutionCombine != null && typeof colliderDesc.setRestitutionCombineRule === 'function') {
-    const rules = R && R.CoefficientCombineRule;
-    const rule = rules && (material.restitutionCombine === 'min' ? rules.Min
-      : material.restitutionCombine === 'max' ? rules.Max
-      : material.restitutionCombine === 'average' ? rules.Average
-      : null);
-    if (rule != null) colliderDesc.setRestitutionCombineRule(rule);
-  }
-  return colliderDesc;
-}
-
-function quatFromYaw(yaw) {
-  return { x: 0, y: -Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
 }
 
 function quantize(value, quantum) {
@@ -5631,11 +3901,6 @@ function createBodySnapshot(quantum, id, x, z, yaw, vx, vz, wy, revision) {
   Object.defineProperty(snapshot, SNAPSHOT_SCALARS, { value: { quantum, x, z, yaw, vx, vz, wy } });
   snapshot.revision = revision;
   return snapshot;
-}
-
-function compareIds(a, b) {
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a).localeCompare(String(b));
 }
 
 function excludesImplicitRosterProxy(entity, body, type) {
@@ -5717,38 +3982,12 @@ export {
   CRAFT_COLLISION_PROPORTIONS, resolveCraftProportions,
 } from './craftProportions.js';
 
-const COLLISION_GROUP_SOLID   = 0x0001; // stations, rocks
-const COLLISION_GROUP_CRAFT   = 0x0002; // ships, drones, pods
-const COLLISION_GROUP_DEBRIS  = 0x0004; // wrecks, payloads
-const COLLISION_GROUP_PICKUP  = 0x0008; // pickups (cargo, ore)
-const COLLISION_GROUP_CHIP = 0x0080;
 export const SG02_PUBLISH_BODIES_PER_TICK = 64;
 
 function publishSlicedBody(rec) {
   const entity = rec.entity;
   if (entity?.data?.collisionTearOff === true) return true;
   return entity && !entity.isPlayer && !['ship', 'drone', 'station', 'rock', 'asteroid', 'wreck'].includes(entity.type);
-}
-
-function computeCollisionGroups(entity, spec, material) {
-  if (material && material.ghost) return 0;
-  if (entity?.data?.collisionTearOff === true) {
-    return (COLLISION_GROUP_CHIP << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT);
-  }
-  if (entity && entity.type === 'pickup') {
-    // Pickups collide with solids and debris, but pass through craft for JS collection
-    return (COLLISION_GROUP_PICKUP << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_DEBRIS);
-  }
-  if (entity && (entity.type === 'ship' || entity.type === 'drone')) {
-    // Craft collide with solids, other craft, and debris, but exclude pickups (avoiding solver knock)
-    return (COLLISION_GROUP_CRAFT << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_CHIP);
-  }
-  if (entity && (entity.type === 'wreck' || entity.type === 'payload')) {
-    // Debris/payloads collide with everything
-    return (COLLISION_GROUP_DEBRIS << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_PICKUP);
-  }
-  // Solids (stations, rocks, default) collide with everything
-  return (COLLISION_GROUP_SOLID << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_PICKUP | COLLISION_GROUP_CHIP);
 }
 
 // Lantern Ward's lamp seats in the cradle's open center well by construction. The cradle's
@@ -5787,32 +4026,6 @@ function mountOnRoom(desc, yaw, x, z) {
   const w = Math.cos(yaw / 2), y = -Math.sin(yaw / 2);
   desc.setRotation({ x: w * q.x + y * q.z, y: w * q.y + y * q.w,
     z: w * q.z - y * q.x, w: w * q.w - y * q.y });
-}
-
-function coincidentSpineForCollider(collider) {
-  const off = collider && typeof collider.translationWrtParent === 'function'
-    ? collider.translationWrtParent()
-    : { x: 0, y: 0, z: 0 };
-  const q = collider && typeof collider.rotationWrtParent === 'function'
-    ? collider.rotationWrtParent()
-    : { x: 0, y: 0, z: 0, w: 1 };
-  // Collider-local +Y (the capsule axis) rotated by the collider's own local rotation, then
-  // projected onto the plane. For a yaw-only world this composes exactly with the body yaw.
-  return spineFromShape(collider?.shape, off, q);
-}
-
-function spineFromShape(shape, off, q) {
-  const halfLen = shape && Number.isFinite(shape.halfHeight) ? Math.max(0, shape.halfHeight) : 0;
-  const ux = 2 * (finite(q.x) * finite(q.y) - finite(q.w) * finite(q.z));
-  const uz = 2 * (finite(q.w) * finite(q.x) + finite(q.y) * finite(q.z));
-  const len = Math.hypot(ux, uz);
-  return {
-    ox: finite(off && off.x),
-    oz: finite(off && off.z),
-    ux: len > 1e-9 ? ux / len : 1,
-    uz: len > 1e-9 ? uz / len : 0,
-    halfLen,
-  };
 }
 
 function canReachCoincidentWindow(spines, dx, dz) {
@@ -5907,227 +4120,6 @@ function buildBallColliderDesc(R, spec, material, captureContactImpacts = true, 
   }
   if (captureContactImpacts) configureContactEvents(R, colliderDesc, material);
   return colliderDesc;
-}
-
-// ---- FLOOR-GRAVITY-1 helpers ------------------------------------------------------------------
-// Collision groups the floor law adds. A loose body joins FLOOR_BODY and also meets the floor
-// slab and craft keels; a keel meets only floor bodies (craft-craft contact is unchanged); the
-// floor slab meets only floor bodies (craft fly in the plane above it).
-const COLLISION_GROUP_FLOOR_BODY = 0x0010;
-const COLLISION_GROUP_KEEL = 0x0020;
-const COLLISION_GROUP_FLOOR = 0x0040;
-// Rounded-box extents as a fraction of the body radius. A box settles flat on its face (a ball
-// rolls forever on a plane); rocks are near-cubic, hull wreckage and debris flat plates.
-const FLOOR_BOX_ROCK = Object.freeze({ hx: 0.78, hy: 0.8, hz: 0.86, border: 0.12 });
-const FLOOR_BOX_PLATE = Object.freeze({ hx: 0.82, hy: 0.34, hz: 0.56, border: 0.08 });
-// A hit lifts a floor body by this fraction of its horizontal kick, up to the ceiling (WU/s).
-const FLOOR_LIFT_FRACTION = 0.3;
-// A carried body's lift to the line's height: a critically damped spring at FLOOR_CARRY_RATE (s^-1).
-const FLOOR_CARRY_RATE = 8;
-const FLOOR_CARRY_STIFFNESS = FLOOR_CARRY_RATE * FLOOR_CARRY_RATE;
-const FLOOR_CARRY_DAMPING = 2 * FLOOR_CARRY_RATE;
-// A carried body's lowest ride: this far (WU) over its resting height, so its box never drags on the deck.
-const FLOOR_CARRY_DECK_GAP = 2;
-const FLOOR_LIFT_MAX = 100;
-// Loose bodies meet the craft between its belly and roof. The ordinary hull
-// proxy is a planar extrusion and has no reliable vertical extent.
-const KEEL_MIN_HALF_HEIGHT = 6;
-// The deck slab's least half extent (WU) and the depth below the deck at which a body has left
-// the world and is put back on it.
-const FLOOR_SLAB_MIN_HALF = 16000;
-const FLOOR_OUT_OF_WORLD_DEPTH = 120;
-
-function floorLawLooseEligible(law, entity, spec, material) {
-  if (!law || !entity || !spec || spec.dynamic !== true) return false;
-  if (!FLOOR_LAW_LOOSE_TYPES.has(entity.type)) return false;
-  if (material && material.ghost) return false;
-  if (spec.material === 'projectile' || spec.material === 'sensor') return false;
-  if (entity.isPlayer === true) return false;
-  if (claimsOrchardFrame(entity) || claimsOrchardPod(entity)) return false;
-  return true;
-}
-
-function floorBoxFor(entity) {
-  // Sheared machine ends are deep blocks. Thin hull plates still use the flat box.
-  if (entity?.data?.shearedSteel) return FLOOR_BOX_ROCK;
-  const type = entity && entity.type;
-  return type === 'wreck' || type === 'debris' ? FLOOR_BOX_PLATE : FLOOR_BOX_ROCK;
-}
-
-function floorBodyHalfExtents(entity, spec) {
-  const r = positive(spec && spec.radius, 1);
-  const box = floorBoxFor(entity);
-  return { hx: box.hx * r, hy: box.hy * r, hz: box.hz * r, border: box.border * r };
-}
-
-/**
- * The height a line carries a floor body at: the ships' plane, or for a body too tall to sit in it,
- * just clear of the deck (never ground into it).
- */
-function floorCarryY(rec, law) {
-  return Math.max(law.hoverY, law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + FLOOR_CARRY_DECK_GAP);
-}
-
-/** Principal inertia of the body's box, keeping the authored yaw inertia (gameplay-tuned spin). */
-function floorBodyInertia(entity, spec, inertiaScale = 1) {
-  const e = floorBodyHalfExtents(entity, spec);
-  const iy = positive(spec && spec.inertiaY, 1) * positive(inertiaScale, 1);
-  const boxY = e.hx * e.hx + e.hz * e.hz;
-  return {
-    x: iy * (e.hy * e.hy + e.hz * e.hz) / boxY,
-    y: iy,
-    z: iy * (e.hx * e.hx + e.hy * e.hy) / boxY,
-  };
-}
-
-/**
- * Spawn height. A body that knows its height keeps it. A new one with no height lies on the floor
- * (the arena's placed rocks, a round's cargo), except a wreck: a killed hull's wreck starts where
- * the hull flew, in the ships' plane, and crashes down.
- */
-function floorSpawnY(entity, law, spec = null) {
-  const y = entity && entity.pos && entity.pos.y;
-  if (Number.isFinite(y) && y !== 0 && y >= law.floorTopY && y <= law.hoverY + 400) return y;
-  const clearance = entity?.data?.craneClearance;
-  if (entity?.data?.craneHeld === true && Number.isFinite(clearance)) {
-    return law.floorTopY + floorBodyHalfExtents(entity, spec).hy + clearance;
-  }
-  if (entity && entity.type === 'wreck') return law.hoverY;
-  if (Number.isFinite(y) && y === 0 && entity && entity.quat) return y;
-  return law.floorTopY + floorBodyHalfExtents(entity, spec).hy + 0.01;
-}
-
-function floorSpawnQuat(entity) {
-  const q = entity && entity.quat;
-  if (q && [q.x, q.y, q.z, q.w].every(Number.isFinite)) {
-    const n = Math.hypot(q.x, q.y, q.z, q.w);
-    if (n > 0.5) return { x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n };
-  }
-  return quatFromYaw(finite(entity && entity.rot));
-}
-
-function floorLawCollisionGroups(entity, spec, material) {
-  const base = computeCollisionGroups(entity, spec, material);
-  const member = ((base >>> 16) & 0xffff) | COLLISION_GROUP_FLOOR_BODY;
-  // Only the keel has the hull's vertical extent.
-  const filter = ((base & 0xffff) & ~COLLISION_GROUP_CRAFT) | (entity?.data?.collisionTearOff === true ? 0 : COLLISION_GROUP_FLOOR_BODY) | COLLISION_GROUP_KEEL | COLLISION_GROUP_FLOOR;
-  return (member << 16) | filter;
-}
-
-function buildFloorBodyColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
-  const e = floorBodyHalfExtents(entity, spec);
-  const desc = R.ColliderDesc.roundCuboid(
-    Math.max(0.05, e.hx - e.border), Math.max(0.05, e.hy - e.border), Math.max(0.05, e.hz - e.border), e.border)
-    .setDensity(0);
-  applyColliderContactMaterial(R, desc, material);
-  // Body-body and body-floor contacts carry Coulomb friction (Multiply: body x body, body x floor);
-  // a craft's hull and keel are frictionless, so ship-on-rock contact is unchanged.
-  desc.setFriction(law.bodyFriction);
-  desc.setFrictionCombineRule(R.CoefficientCombineRule.Multiply);
-  desc.setCollisionGroups(floorLawCollisionGroups(entity, spec, material));
-  if (captureContactImpacts) configureContactEvents(R, desc, material);
-  return desc;
-}
-
-/** Loose-body contacts use the craft's footprint and height. Craft-craft contacts keep the hull. */
-function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
-  const proportions = resolveCraftProportions(entity, spec);
-  const R_ref = positive(spec && spec.radius, positive(entity && entity.radius, 14));
-  const hl = Math.max(0.1, positive(proportions && proportions.length, 1.35) * R_ref) * 0.5;
-  const hw = Math.max(0.1, positive(proportions && proportions.halfWidth, 0.42) * R_ref);
-  const com = (spec && spec.centerOfMass) || {};
-  const cx = finite(com.x, 0);
-  const cz = finite(com.z, 0);
-  const halfHeight = Math.max(KEEL_MIN_HALF_HEIGHT, positive(proportions && proportions.height, 0.35) * R_ref);
-  const desc = R.ColliderDesc.cuboid(hl, halfHeight, hw)
-    .setTranslation(cx, law.hoverY, cz)
-    .setDensity(0)
-    .setFriction(0)
-    .setFrictionCombineRule(R.CoefficientCombineRule.Min)
-    .setRestitution(finite(material && material.restitution, 0.2))
-    .setCollisionGroups((COLLISION_GROUP_KEEL << 16) | COLLISION_GROUP_FLOOR_BODY);
-  if (captureContactImpacts) configureContactEvents(R, desc, material);
-  return desc;
-}
-
-// The Massline's working throw range sets the rope lob and the minimum level carry.
-const THROW_CARRY_WU = 300;
-const FLOOR_THROW_MAX_S = 2;
-
-// The box and salvo already chose the planar velocity. Lift into the hull
-// band once, keeping oversized loads off the deck. Measure actual travel in
-// each solve's local frame so damping and frame shifts cannot change range.
-function launchFloorThrow(rec, law, aim, dt) {
-  const p = bodyTranslation(rec.body);
-  const v = bodyLinvel(rec.body);
-  const origin = rec.entity.pos;
-  // A short flick or stick release can point just past the cleared launch position.
-  const range = aim ? Math.hypot(aim.x - origin.x, aim.z - origin.z) : 0;
-  rec._floorThrow = { remaining: Math.max(THROW_CARRY_WU, finite(range)), ticks: Math.ceil(FLOOR_THROW_MAX_S / dt) };
-  rec._floorPrevVy = 0;
-  setBodyTranslation(rec.body, { x: p.x, y: floorCarryY(rec, law), z: p.z }, true);
-  setBodyLinvel(rec.body, { x: v.x, y: 0, z: v.z }, true);
-  rec.body.setGravityScale(0, true);
-}
-
-function endFloorThrow(rec) {
-  rec._floorThrow = null;
-  rec.body.setGravityScale(1, true);
-}
-
-const THROW_LOFT_MAX = 110;
-const THROW_LOFT_FROM = 60;   // below this a release is a set-down: no loft
-// FLOOR-GRAVITY-1 continue #3 (lead ruling): full loft from 90 WU/s, not 150. Live Line releases
-// are mostly slow (49-148 WU/s seen by the hook); at full loft a 90 WU/s release keeps its zero-g
-// reach (88 at 100 WU, 87 at 160 vs 90 zero-g), where the old ramp landed it short. The cost is a
-// higher arc for medium throws (apex ~40 WU), which the keel-column frame judged.
-const THROW_LOFT_FULL = 90;
-
-// A free body's motion has the same kind of sanity bound a planar body's has (its yaw-rate
-// ceiling and contact dv budget). Nothing in a hall throws a body up faster than a blast's lift or
-// a throw's loft, and nothing spins debris faster than a hard tumble: past these, the motion is a
-// solver fault (a tiny body's tilted inertia turning a far blast's yaw kick into a tumble, a deep
-// overlap resolving), and left alone it launches the body off the deck.
-const FLOOR_RISE_MAX = 120;   // WU/s upward (above FLOOR_LIFT_MAX 100 and THROW_LOFT_MAX 110)
-// Measured (bench --floor-stats rise trace, swarm1): a tiny flat wreck at rest on the deck, with
-// no hit, throw or line on it (its last contact receipt was 30 s old), took +216 to +326 WU/s of
-// pure upward speed from its floor contact in one step — a solver pop, not a gameplay lift. The
-// 120 cap caught it, but 24 WU above the plane still reads as a launch for debris the player did
-// not touch. A rise with no gameplay cause is bounded separately: a squeeze or a deep-overlap
-// resolve hops the body (80 WU/s ≈ 21 WU above the deck, under the plane), never throws it.
-const FLOOR_CONTACT_RISE_MAX = 80;
-const FLOOR_SPIN_MAX = 24;    // rad/s, about four turns a second
-
-function boundFloorBodyMotion(rec, riseMax = FLOOR_RISE_MAX) {
-  if (!rec || !rec.body) return;
-  const v = bodyLinvel(rec.body);
-  if (finite(v.y) > riseMax) {
-    _vecWriteScratch.x = finite(v.x); _vecWriteScratch.y = riseMax; _vecWriteScratch.z = finite(v.z);
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
-  }
-  const w = bodyAngvel(rec.body);
-  const spin = Math.hypot(finite(w.x), finite(w.y), finite(w.z));
-  if (spin > FLOOR_SPIN_MAX) {
-    const k = FLOOR_SPIN_MAX / spin;
-    _vecWriteScratch.x = finite(w.x) * k; _vecWriteScratch.y = finite(w.y) * k; _vecWriteScratch.z = finite(w.z) * k;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
-  }
-}
-
-function applyFloorLift(rec, impulse, law) {
-  const mass = positive(rec.effectiveMass, rec.spec && rec.spec.mass);
-  if (!(mass > 0)) return;
-  const kick = Math.hypot(finite(impulse && impulse.x), finite(impulse && impulse.z)) / mass;
-  if (!(kick > 1)) return;
-  const v = bodyLinvel(rec.body);
-  const lift = Math.min(FLOOR_LIFT_MAX, kick * FLOOR_LIFT_FRACTION);
-  if (finite(v.y) >= lift) return;
-  // A gameplay hit's lift is allowed past the contact bound; the allowance decays with gravity.
-  rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), lift);
-  _vecWriteScratch.x = 0;
-  _vecWriteScratch.y = (lift - Math.max(0, finite(v.y))) * mass;
-  _vecWriteScratch.z = 0;
-  applyBodyImpulse(rec.body, _vecWriteScratch, true);
 }
 
 function convexPrismDesc(R, verts, scale, parameters) {
@@ -6265,24 +4257,6 @@ function buildCompoundProxyColliderDescs(R, entity, manifest, material, spec, ca
   return descs;
 }
 
-function configureContactEvents(R, colliderDesc, material) {
-  if (!colliderDesc || material.ghost) return colliderDesc;
-  if (typeof colliderDesc.setActiveEvents === 'function' && R.ActiveEvents) {
-    colliderDesc.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS);
-  }
-  if (typeof colliderDesc.setContactForceEventThreshold === 'function') {
-    colliderDesc.setContactForceEventThreshold(SG02_CONTACT_FORCE_EVENT_THRESHOLD_N);
-  }
-  return colliderDesc;
-}
-
-function normalizePlanarDirection(value) {
-  const x = finite(value && value.x);
-  const z = finite(value && value.z);
-  const length = Math.hypot(x, z);
-  return length > 1e-9 ? { x: x / length, z: z / length } : { x: 1, z: 0 };
-}
-
 // Quaternion rotating the Rapier capsule's local +Y axis onto a planar direction (ux, uz): a 90°
 // rotation about the perpendicular axis (uz, 0, -ux).
 function capsulePlanarQuat(ux, uz) {
@@ -6342,14 +4316,6 @@ function fixedAuthoredYawMatches(body, quaternion, yaw) {
     && quaternion.y === Math.fround(expected.y)
     && quaternion.z === Math.fround(expected.z)
     && quaternion.w === Math.fround(expected.w);
-}
-
-function wrapAngle(value) {
-  let out = finite(value);
-  if (Math.abs(out) > Math.PI * 3) out %= Math.PI * 2;
-  while (out <= -Math.PI) out += Math.PI * 2;
-  while (out > Math.PI) out -= Math.PI * 2;
-  return out;
 }
 
 function boundedYawRate(value) {

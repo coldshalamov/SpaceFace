@@ -281,40 +281,40 @@ test('contact owner: the bowling-pin bound only rises for projectile partners at
   owner.records = new Map([['victim', victim], ['thrower', thrower]]);
 
   owner._stepContactReceipts = [{ aId: 'victim', bId: 'thrower', preSolveClosingSpeed: 60 }];
-  assert.equal(owner._victimDvBound(victim), contact.impactTransferDv,
+  assert.equal(owner.contactResponse.victimDvBound(victim), contact.impactTransferDv,
     'a thrown partner at a real impact raises the victim bound');
 
   owner._stepContactReceipts[0].preSolveClosingSpeed = contact.impactMinClosing - 1;
-  assert.equal(owner._victimDvBound(victim), 40, 'a soft brush keeps the recovery cap');
+  assert.equal(owner.contactResponse.victimDvBound(victim), 40, 'a soft brush keeps the recovery cap');
 
   thrower._impulseStampTick = 98 - Math.round(contact.thrownProvenanceS * 60) - 5;
   owner._stepContactReceipts[0].preSolveClosingSpeed = 60;
-  assert.equal(owner._victimDvBound(victim), 40, 'stale impulse provenance does not count');
+  assert.equal(owner.contactResponse.victimDvBound(victim), 40, 'stale impulse provenance does not count');
 
   thrower._impulseStampTick = 98;
   thrower._tumbling = true;
-  assert.equal(owner._victimDvBound(victim), contact.impactTransferDv, 'tumbling partners qualify');
+  assert.equal(owner.contactResponse.victimDvBound(victim), contact.impactTransferDv, 'tumbling partners qualify');
   thrower._tumbling = false;
 
   victim._tumbling = true;
   owner._stepContactReceipts = [];
-  assert.equal(owner._victimDvBound(victim), contact.impactTransferDv, 'the projectile itself keeps the bound');
+  assert.equal(owner.contactResponse.victimDvBound(victim), contact.impactTransferDv, 'the projectile itself keeps the bound');
   victim._tumbling = false;
 
   const adventure = { entity: { id: 'adventure', data: {} }, _tumbling: false, expected: { vx: 0, vz: 0 } };
   owner.records.set('adventure', adventure);
   owner._stepContactReceipts = [{ aId: 'adventure', bId: 'thrower', preSolveClosingSpeed: 60 }];
-  assert.equal(owner._victimDvBound(adventure), 40, 'unstamped non-ship bodies keep the plain cap');
+  assert.equal(owner.contactResponse.victimDvBound(adventure), 40, 'unstamped non-ship bodies keep the plain cap');
   // EC-G18 one feel: an Adventure ship (unstamped, type 'ship') takes the bowling-pin bound.
   const adventureShip = { entity: { id: 'adventure-ship', type: 'ship', data: {} }, _tumbling: false, expected: { vx: 0, vz: 0 } };
   owner.records.set('adventure-ship', adventureShip);
   owner._stepContactReceipts = [{ aId: 'adventure-ship', bId: 'thrower', preSolveClosingSpeed: 60 }];
-  assert.equal(owner._victimDvBound(adventureShip), SWARM_FEEL_PROFILE.contact.impactTransferDv,
+  assert.equal(owner.contactResponse.victimDvBound(adventureShip), SWARM_FEEL_PROFILE.contact.impactTransferDv,
     'an Adventure ship struck by a thrown body takes the full transfer bound');
   const pilot = { entity: { id: 'pilot', type: 'ship', isPlayer: true, data: {} }, _tumbling: false, expected: { vx: 0, vz: 0 } };
   owner.records.set('pilot', pilot);
   owner._stepContactReceipts = [{ aId: 'pilot', bId: 'thrower', preSolveClosingSpeed: 60 }];
-  assert.equal(owner._victimDvBound(pilot), 40, 'the player keeps the plain cap');
+  assert.equal(owner.contactResponse.victimDvBound(pilot), 40, 'the player keeps the plain cap');
 });
 
 test('every public starter kit kills fodder inside the profile budget', () => {
@@ -442,7 +442,7 @@ function capturePair(owner) {
     cb({ collider1: () => a.colliders[0].handle, collider2: () => b.colliders[0].handle,
       totalForceMagnitude: () => 6e6, maxForceDirection: () => ({ x: 1, y: 0, z: 0 }) });
   } };
-  try { return owner._captureContactImpacts()[0]; }
+  try { return owner.contactResponse.captureContactImpacts()[0]; }
   finally { owner._eventQueue = queue; }
 }
 
@@ -477,7 +477,7 @@ test('throw provenance ignores zero impulses and expires on the same tick in rec
   owner.drainContactImpacts();
   const a = owner.records.get(1), b = owner.records.get(2);
   const contact = SWARM_FEEL_PROFILE.contact;
-  assert.equal(owner._swarmProjectilePartner(b, contact), false, 'a no-op did not throw the body');
+  assert.equal(owner.contactResponse.swarmProjectilePartner(b, contact), false, 'a no-op did not throw the body');
   const stamp = owner.tick;
   a._impulseStampTick = b._impulseStampTick = stamp;
   b.expected.vx = -60;
@@ -487,9 +487,9 @@ test('throw provenance ignores zero impulses and expires on the same tick in rec
   assert.equal(capturePair(owner).impulse, 24 * 40, 'the next solve cannot use expired provenance');
   owner.tick += 1; // the post-solve recovery sees the completed tick
   owner._stepContactReceipts = [{ aId: 1, bId: 2, preSolveClosingSpeed: 60 }];
-  assert.equal(owner._victimDvBound(a), 40);
+  assert.equal(owner.contactResponse.victimDvBound(a), 40);
   b._impulseStampTick = owner.tick + 1;
-  assert.equal(owner._victimDvBound(a), 40, 'future provenance cannot qualify');
+  assert.equal(owner.contactResponse.victimDvBound(a), 40, 'future provenance cannot qualify');
 });
 
 test('recent throws survive the body-record save and rebuild without refreshing their age', async (t) => {
@@ -510,7 +510,7 @@ test('recent throws survive the body-record save and rebuild without refreshing 
     else owner.rebuildWorldFromEntities(entities, options);
     assert.equal(owner.tick - owner.records.get(2)._impulseStampTick, elapsed, 'fallback carries age into its new owner clock');
     owner._stepContactReceipts = [{ aId: 1, bId: 2, preSolveClosingSpeed: 60 }];
-    assert.equal(owner._victimDvBound(owner.records.get(1)), SWARM_FEEL_PROFILE.contact.impactTransferDv);
+    assert.equal(owner.contactResponse.victimDvBound(owner.records.get(1)), SWARM_FEEL_PROFILE.contact.impactTransferDv);
     owner._stepContactReceipts = null;
   }
 });

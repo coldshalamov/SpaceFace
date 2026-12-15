@@ -125,9 +125,9 @@ test('live collider consumes the merged material and tumble exit restores the ov
     assert.ok(near(collider.friction(), 0.5), 'authored friction reaches the live collider');
     assert.ok(near(collider.restitution(), 0.9), 'authored restitution reaches the live collider');
     assert.equal(collider.restitutionCombineRule(), rules.Max, 'authored combine rule reaches the live collider');
-    owner._syncTumbleMaterial(rec, true);
+    owner.contactResponse.syncTumbleMaterial(rec, true);
     assert.ok(near(collider.restitution(), 0.6), 'tumble swaps in the fling material');
-    owner._syncTumbleMaterial(rec, false);
+    owner.contactResponse.syncTumbleMaterial(rec, false);
     assert.ok(near(collider.restitution(), 0.9), 'exiting tumble restores the AUTHORED restitution');
     assert.equal(collider.restitutionCombineRule(), rules.Max,
       'exiting tumble restores the authored combine rule');

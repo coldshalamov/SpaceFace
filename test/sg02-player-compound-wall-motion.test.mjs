@@ -189,7 +189,7 @@ test('a fixed-wall stop keeps paired solver momentum and still caps a fixed-only
       owner._markPostDirty(rec, POST_V_DIRTY);
       owner._stepContactReceipts = receipts;
       rec._playerContactCumulativeDeltaV = 0;
-      const applied = owner._applyPlayerStructuralGive(rec);
+      const applied = owner.contactResponse.applyPlayerStructuralGive(rec);
       return { velocity: rec.body.linvel(), applied, spent: rec._playerContactCumulativeDeltaV };
     };
 
@@ -231,7 +231,7 @@ test('a glancing fixed-wall stop keeps a small finite rebound when the pose rewr
       preSolveClosingNormal: { x: 0, z: -1 }, preSolveClosingSpeed: 50,
     }];
     rec._playerContactCumulativeDeltaV = 0;
-    owner._applyPlayerStructuralGive(rec);
+    owner.contactResponse.applyPlayerStructuralGive(rec);
     const velocity = rec.body.linvel();
     const pose = rec.body.translation();
     assert.equal(velocity.x, 100);
@@ -267,7 +267,7 @@ test('a partial fixed-surface deflection stays inside the ordinary graze budget'
       preSolveClosingSpeed: rec.expected.vx * 0.2763726,
     }];
     rec._playerContactCumulativeDeltaV = 0;
-    const applied = owner._applyPlayerStructuralGive(rec);
+    const applied = owner.contactResponse.applyPlayerStructuralGive(rec);
     const velocity = rec.body.linvel();
     const measured = Math.hypot(velocity.x - rec.expected.vx, velocity.z - rec.expected.vz);
     assert.ok(applied <= 5 + 1e-5,

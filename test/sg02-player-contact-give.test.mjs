@@ -331,7 +331,7 @@ test('pose repair keeps a live spring attached while correcting an impossible so
 
     record.body.setTranslation({ x: 100000, y: 0, z: 5 }, true);
     owner._readPostStepKinematics(record);
-    owner._repairSolverPoseJump(record, expected);
+    owner.contactResponse.repairSolverPoseJump(record, expected);
     assert.equal(record.body.translation().x, expected.x);
     assert.equal(owner.attachments.get('line'), line);
   } finally {
@@ -356,7 +356,7 @@ test('ordinary knock budget does not rewrite a live rope contact response', asyn
     const response = () => {
       rec.body.setLinvel({ x: rec.expected.vx + 20, y: 0, z: rec.expected.vz }, true);
       owner._markPostDirty(rec, POST_V_DIRTY);
-      return owner._applyPlayerStructuralGive(rec);
+      return owner.contactResponse.applyPlayerStructuralGive(rec);
     };
     assert.equal(response(), 20, 'the rope keeps the solver response below the numerical safety bound');
     owner.cutAttachment({ attachmentId: 'live-rope' });
@@ -385,7 +385,7 @@ test('a receiptless grind on a touching hull is contact work; uncoupled delta-V 
     const response = () => {
       rec.body.setLinvel({ x: rec.expected.vx + 20, y: 0, z: rec.expected.vz }, true);
       owner._markPostDirty(rec, POST_V_DIRTY);
-      return owner._applyPlayerStructuralGive(rec);
+      return owner.contactResponse.applyPlayerStructuralGive(rec);
     };
     const nativeContactPairsWith = owner.world.contactPairsWith;
     try {
@@ -491,7 +491,7 @@ test('proportional receipts sum exactly to the applied delta-V, last takes the r
       { aId: 1, bId: 12, impulse: 1, appliedPlayerDeltaV: 0 },
     ];
     const unrelated = { aId: 51, bId: 10, impulse: 90 };
-    owner._distributeAppliedPlayerDeltaV([unrelated, ...receipts, unrelated], rec);
+    owner.contactResponse.distributeAppliedPlayerDeltaV([unrelated, ...receipts, unrelated], rec);
     assert.equal(unrelated.appliedPlayerDeltaV, undefined);
     const sum = receipts.reduce((n, r) => n + r.appliedPlayerDeltaV, 0);
     assert.equal(sum, 1, `${VISION}: allocated applied delta-V must sum exactly to the retained response`);

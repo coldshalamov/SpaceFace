@@ -110,7 +110,7 @@ export function refreshBodySleepPolicy(owner, rec, activeCarry) {
     if ((rec._craneHeld === true) !== clamped) {
       rec.body.lockTranslations(clamped, true);
       rec.body.lockRotations(clamped, true);
-      if (!clamped && held && owner._floorLaw) owner._dropOntoLine(rec);
+      if (!clamped && held && owner._floorLaw) owner.floorPhysics.dropOntoLine(rec);
       rec._craneHeld = clamped;
     }
     const carried = (held || rec.entity.data?.orbitHeld === true) && !clamped;

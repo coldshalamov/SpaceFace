@@ -104,7 +104,7 @@ const HEADING_CHANGE_EPS = 1e-9;
 //
 // This is INDEPENDENT of the give rule's own claim. It cancels the pilot exactly on the live path
 // because the player's pose and spin are published from the same tick's kinematics:
-// `_applyPlayerStructuralGive` sets rot_after = rot_before + e.wy*dt and angvel_after = e.wy, and
+// `contactResponse.applyPlayerStructuralGive` sets rot_after = rot_before + e.wy*dt and angvel_after = e.wy, and
 // `_syncEntityFromKinematics` writes both onto the entity. Anything the SOLVER left in the pose that
 // the spin does not account for shows up here and nowhere else. The threshold is the run's own
 // measured residual floor (p99.5 over receipt-free ticks), never a typed epsilon: rope cells
@@ -131,8 +131,8 @@ const PLAYER_INITIATED_CLOSING_FRACTION = 0.3;
 // Below this the direction of travel is noise, not a course: a hull at 0.4 WU/s has no heading to
 // change. The player enters the arena at rest, so this is not hypothetical.
 const COURSE_MEASURABLE_SPEED = 1.0; // WU/s
-// `SANE_MAX_YAW_RATE` in src/core/sg02DynamicBodyOwner.js — the absolute yaw ceiling every body
-// EXCEPT the player passes through (the player branch of `_applyStructuralGive` returns first).
+// `SANE_MAX_YAW_RATE` in src/core/physics/bodyRecord.js — the absolute yaw ceiling every body
+// EXCEPT the player passes through (the player branch of `contactResponse.applyStructuralGive` returns first).
 // Mirrored here only to report how often the player's own spin exceeds it; nothing is clamped.
 const SANE_MAX_YAW_RATE_REFERENCE = 6.0; // rad/s
 
@@ -570,7 +570,7 @@ export async function simulateCrucibleSwarm({
     if (!resultsBox.summary && resultsSys && typeof resultsSys.lastResult === 'function') {
       resultsBox.summary = resultsSys.lastResult();
     }
-    // The player's spin, on the record. The player branch of `_applyStructuralGive` returns before
+    // The player's spin, on the record. The player branch of `contactResponse.applyStructuralGive` returns before
     // the SANE_MAX_YAW_RATE net every other body passes through, so the player is the one hull with
     // no absolute yaw ceiling — worth a number rather than an assumption.
     const spin = summarizePlayerSpin(playerTickByTick, witnessFloors);
@@ -2483,7 +2483,7 @@ function playerEntity(state) {
 // ship and quietly decide B13 — exactly the class of flattering default this leaf exists to
 // remove. Null here propagates to `maxPlayerKnockFraction: null` and a recorded gap.
 /**
- * The cruise the CONTACT RULE uses (PQ-137.11 D). `_applyPlayerStructuralGive` budgets a contact
+ * The cruise the CONTACT RULE uses (PQ-137.11 D). `contactResponse.applyPlayerStructuralGive` budgets a contact
  * at 10 % of `resolveGovernedCombatSpeed(entity, null, fallback)`; a bench that divided by a
  * different number was grading the rule against a denominator the rule had never heard of. Called
  * with the same arguments as the rule, deliberately — `state` is not passed there either.

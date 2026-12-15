@@ -19,7 +19,7 @@ for (const native of [true, false]) {
       assert.equal((table.postFlags[rec._row] & POST_P_DIRTY) !== 0, true, 'the current upstream dirty guard survives Orchard integration');
       const actual = rec.body.translation();
       assert.notEqual(actual.x, previous.x);
-      const planeRow = h.owner._enforcePlane(rec);
+      const planeRow = h.owner.floorPhysics.enforcePlane(rec);
       assert.equal(table.kinX[planeRow], actual.x, 'do not republish the pre-resync cached native position');
       assert.equal(table.kinZ[planeRow], actual.z);
       h.owner._syncEntityFromKinematics(rec, planeRow);

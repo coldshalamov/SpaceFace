@@ -140,8 +140,8 @@ export function cutAttachment(bodyOwner, input = {}) {
   bodyOwner.attachments.delete(attachment.id);
   if (bodyOwner._floorLaw) {
     // A fling off the line keeps its ballistic arc.
-    if (attachment.target && attachment.target.floorBody === true) bodyOwner._loftFloorBodyOnRelease(attachment.target, input.loftAim || null);
-    if (attachment.owner && attachment.owner.floorBody === true) bodyOwner._loftFloorBodyOnRelease(attachment.owner, input.loftAim || null);
+    if (attachment.target && attachment.target.floorBody === true) bodyOwner.floorPhysics.loftFloorBodyOnRelease(attachment.target, input.loftAim || null);
+    if (attachment.owner && attachment.owner.floorBody === true) bodyOwner.floorPhysics.loftFloorBodyOnRelease(attachment.owner, input.loftAim || null);
   }
   return true;
 }

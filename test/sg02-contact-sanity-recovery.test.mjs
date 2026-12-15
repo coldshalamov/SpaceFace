@@ -79,9 +79,9 @@ function corruptNextWorldStep(owner, writes) {
 }
 
 function injectReceipts(owner, receipts) {
-  const original = owner._captureContactImpacts;
-  owner._captureContactImpacts = () => receipts;
-  return () => { owner._captureContactImpacts = original; };
+  const original = owner.contactResponse.captureContactImpacts;
+  owner.contactResponse.captureContactImpacts = () => receipts;
+  return () => { owner.contactResponse.captureContactImpacts = original; };
 }
 
 function writeBody(rec, { linvel, translation, angvel }) {

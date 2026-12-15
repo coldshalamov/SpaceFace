@@ -267,18 +267,18 @@ function createFloorCreepMeter(host, state) {
   });
   const patchRiseTrace = (o) => {
     if (riseTrace.patched) return;
-    const proto = Object.getPrototypeOf(o);
-    const orig = proto && proto._floorKinematics;
+    const proto = o.floorPhysics && Object.getPrototypeOf(o.floorPhysics);
+    const orig = proto && proto.floorKinematics;
     if (typeof orig !== 'function') return;
     riseTrace.patched = true;
-    proto._floorKinematics = function tracedFloorKinematics(rec) {
+    proto.floorKinematics = function tracedFloorKinematics(rec) {
       try {
-        if (rec && rec.floorBody === true && rec.body && this._floorLaw) {
+        if (rec && rec.floorBody === true && rec.body && this.owner && this.owner._floorLaw) {
           const v = rec.body.linvel();
           if (v.y > 121 && riseTrace.clamps.length < 24) {
-            riseTrace.clamps.push(traceRow(this, rec, v, rec.body.translation()));
+            riseTrace.clamps.push(traceRow(this.owner, rec, v, rec.body.translation()));
           } else if (v.y >= 105 && v.y <= 121 && riseTrace.near.length < 40) {
-            const row = traceRow(this, rec, v, rec.body.translation());
+            const row = traceRow(this.owner, rec, v, rec.body.translation());
             if (!riseTrace.near.some((q) => q.id === row.id)) riseTrace.near.push(row);
           }
         }

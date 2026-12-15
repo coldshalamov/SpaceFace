@@ -108,7 +108,7 @@ test('contact receipts read native body centers only for missing manifold coordi
       owner.world.contactPair = (_a, _b, receive) => {
         for (const point of points) receive({ numSolverContacts: () => 1, solverContactPoint: () => point });
       };
-      return { pos: owner._captureContactImpacts()[0].pos, reads };
+      return { pos: owner.contactResponse.captureContactImpacts()[0].pos, reads };
     };
 
     assert.deepEqual(capture([{ x: 110, z: 24 }, { x: 113, z: 26 }]), { pos: { x: 113, z: 26 }, reads: 0 });
@@ -150,7 +150,7 @@ test('a merged pair reads one manifold and keeps the point and normal of the str
       receive({ numSolverContacts: () => 1,
         solverContactPoint: () => ({ x: first === b ? 170 : 150, z: 3 }) });
     };
-    const [receipt] = owner._captureContactImpacts();
+    const [receipt] = owner.contactResponse.captureContactImpacts();
     assert.deepEqual(queries, [[a.handle, b.handle]]);
     assert.equal(receipt.aId, 1);
     assert.equal(receipt.bId, 2);
@@ -177,10 +177,10 @@ test('batched pose publication matches native rereads through control, teleports
     // Reference keeps the old unconditional translation read at publication. Both owners
     // solve the same native world; only reuse versus reread differs.
     const reference = owners[1];
-    const enforcePlane = reference._enforcePlane.bind(reference);
-    reference._enforcePlane = rec => {
+    const planeRow = reference.floorPhysics.planeRow.bind(reference.floorPhysics);
+    reference.floorPhysics.planeRow = (rec, row) => {
       reference._markPostDirty(rec, POST_P_DIRTY);
-      return enforcePlane(rec);
+      return planeRow(rec, row);
     };
     for (let side = 0; side < 2; side++) owners[side].syncFromEntities(actors[side]);
     for (let tick = 0; tick < 60; tick++) {

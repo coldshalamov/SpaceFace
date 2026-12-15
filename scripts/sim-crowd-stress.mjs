@@ -352,9 +352,9 @@ function instrumentPhysicsInternals(physicsSys, wrapInto) {
     const wrapped = wrapInto(owner, 'physics.ownerSync(rapier)', owner.syncFromEntities);
     if (wrapped) owner.syncFromEntities = wrapped;
   }
-  if (owner && typeof owner._captureContactImpacts === 'function') {
-    const wrapped = wrapInto(owner, 'physics.ownerCaptureImpacts', owner._captureContactImpacts);
-    if (wrapped) owner._captureContactImpacts = wrapped;
+  if (owner && owner.contactResponse && typeof owner.contactResponse.captureContactImpacts === 'function') {
+    const wrapped = wrapInto(owner.contactResponse, 'physics.ownerCaptureImpacts', owner.contactResponse.captureContactImpacts);
+    if (wrapped) owner.contactResponse.captureContactImpacts = wrapped;
   }
   if (owner && typeof owner.step === 'function') {
     const wrapped = wrapInto(owner, 'physics.ownerStep(rapier)', owner.step);

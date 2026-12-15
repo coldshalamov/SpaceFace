@@ -33,12 +33,12 @@ test('tumble material follows all commands in original order across sleep, wake,
   const events = [];
   const frames = [];
   const command = owner._applyCommand;
-  const material = owner._syncTumbleMaterial;
+  const material = owner.contactResponse.syncTumbleMaterial;
   owner._applyCommand = function (record, ...args) {
     events.push(['command', record.entity.id]);
     return command.call(this, record, ...args);
   };
-  owner._syncTumbleMaterial = function (record, tumbling) {
+  owner.contactResponse.syncTumbleMaterial = function (record, tumbling) {
     events.push(['material', record.entity.id, tumbling]);
     return material.call(this, record, tumbling);
   };

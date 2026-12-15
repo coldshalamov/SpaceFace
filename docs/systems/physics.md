@@ -44,6 +44,11 @@ and hit through `sweepProjectiles` (below).
 - `src/core/sg02DynamicBodyOwner.js`: the one owner of native bodies, colliders, joints and
   attachments. It builds a body from an entity's `physicsBody` spec, rebuilds failed bodies, and
   holds the failure ladder (`takeExhaustedNativeBodyRebuilds`).
+- `src/core/physics/contactResponse.js` chooses continuous collision detection on sync and wake,
+  applies mass and tumble changes, merges impact receipts and limits solver-induced motion.
+  `src/core/physics/floorLaw.js` builds the arena floor and keels, tracks loose bodies through
+  carries, throws and landings, and keeps planar bodies on the flight plane. Both operate on
+  the owner's current native world and body table, including after a save reload.
 - The owner calls `src/core/physics/attachmentSprings.js` to create, reel, solve, cut and
   restore lines. `src/core/physics/sleepPolicy.js` keeps held bodies awake and publishes rest
   after the solve. Both work on the owner's records using the flags, snapshot fields and
@@ -134,7 +139,7 @@ Other:
 - `PILOT_BOSS_STRUCTURAL_CHUNK` = 250: a pilot-collision kill on a boss takes at most this much hull in one hit.
 - Collider cost: fixed bodies never pair with each other (Rapier's default active collision types),
   so a lattice of stone cells costs sweep candidates, not solver pairs. Each non-ghost collider
-  arms `CONTACT_FORCE_EVENTS` (`sg02DynamicBodyOwner.js`). Measured: a 16-cell Swarm lattice is
+  arms `CONTACT_FORCE_EVENTS` (`physics/contactResponse.js`). Measured: a 16-cell Swarm lattice is
   below noise; a 42-cell Ceres set stamped on a live fight added about 0.6 ms mean physics time.
 
 ## 4. Decided, not yet built

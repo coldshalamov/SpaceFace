@@ -247,7 +247,7 @@ function classifyKnockActor(state, causalActorId, player) {
 /**
  * The commanded (thrust-only) velocity change for this tick, read off the authority's own
  * telemetry. Subtracting it from the measured change isolates what CONTACT did — the same
- * separation `sg02DynamicBodyOwner._applyStructuralGive` performs internally.
+ * separation `sg02DynamicBodyOwner.contactResponse.applyStructuralGive` performs internally.
  */
 function commandedDeltaV(telemetry, dt) {
   const mass = finite(telemetry && telemetry.mass, 0);
@@ -439,7 +439,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
     const derived = player.data && player.data.derived;
     const derivedCombatSpeed = derived && derived.propulsion && Number(derived.propulsion.combatSpeed);
     // PQ-137.11 D: cruise is resolved THE WAY THE CONTACT RULE RESOLVES IT.
-    // `_applyPlayerStructuralGive` budgets a contact at 10 % of
+    // `contactResponse.applyPlayerStructuralGive` budgets a contact at 10 % of
     // `resolveGovernedCombatSpeed(entity, null, fallback)`. A bench dividing by any other number is
     // grading the rule against a denominator the rule never used. Same call, same arguments — the
     // rule does not pass `state` either.
