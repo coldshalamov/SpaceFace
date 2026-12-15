@@ -348,6 +348,9 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   descriptors.contactResponse.value = owner.contactResponse;
   descriptors.floorPhysics.value = owner.floorPhysics;
   descriptors._contactManifoldCb.value = contactCallback;
+  // The filter callback closes over the owner that constructed the staged candidate;
+  // rebind it so thrown-contact receipts stamp the live owner's current tick after Continue.
+  descriptors._contactHooks.value = { filterContactPair: (a, b) => owner._filterThrownContact(a, b) };
   for (const key of Object.keys(owner)) if (!(key in descriptors)) delete owner[key];
   Object.defineProperties(owner, descriptors);
   transfer.commit();

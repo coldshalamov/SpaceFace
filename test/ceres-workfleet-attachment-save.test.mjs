@@ -607,16 +607,22 @@ test('temporary hostile inclusion rejects stale, claimed, ambiguous and foreign-
   try {
     const owner=source.hostile,row=source.foreign;
     assert.deepEqual([...ceresWorkfleetHostileAttachmentOwners(source.state)],[owner.id]);
-    for(const [mutate,restore] of [
+    for(const [mutate,restore,ordinaryActor] of [
       [()=>owner.alive=false,()=>owner.alive=true],[()=>owner.hull=0,()=>owner.hull=owner.hullMax],
       [()=>owner.data.playerOwned=true,()=>delete owner.data.playerOwned],
-      [()=>owner.data.worldRecordId='ordinary:owned-attacker',()=>delete owner.data.worldRecordId],
+      [()=>owner.data.worldRecordId='ordinary:owned-attacker',()=>delete owner.data.worldRecordId,true],
       [()=>owner.data.persistenceOwner='foreign',()=>delete owner.data.persistenceOwner],
       [()=>source.state.entityList.push({...owner}),()=>source.state.entityList.pop()],
       [()=>row.state='broken',()=>row.state='active'],[()=>row.sourceSocketId='bad',()=>row.sourceSocketId='socket_massline'],
       [()=>row.defId='tether_standard',()=>row.defId='attachment_massline']]) {
+      // Live rule (deac5aedbd4, Restore adventure persistent actors across reload): any
+      // durable world-record actor is saved by the ordinary Adventure delta rule, never
+      // because the refused temporary hostile coupling promoted it. Other refused cases
+      // must stay out of the persistent list entirely.
       mutate();assert.equal(ceresWorkfleetHostileAttachmentOwners(source.state).has(owner.id),false);
-      assert.equal(source.saver._serializeEntities().persistent.some(e=>e.id===owner.id),false);restore();
+      assert.equal(source.saver._serializeEntities().persistent.some(e=>e.id===owner.id),ordinaryActor===true,
+        'only the ordinary world-record delta rule persists a claimed actor (deac5aedbd4)');
+      restore();
     }
     owner.occupantGeneration++;assert.equal(ceresWorkfleetHostileAttachmentOwners(source.state).has(owner.id),false);
     assert.equal(serializeCombatState(source.state).attachments.byId[row.id],undefined,'same numeric source with a new life cannot inherit the incoming line');

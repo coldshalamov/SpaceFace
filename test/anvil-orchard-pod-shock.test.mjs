@@ -182,8 +182,16 @@ for(const boundary of ['ordinary','world-replaced','cancelled'])
 test(`manifest-relative sim.step shock boundary: ${boundary}`,async()=>{
 
   let onCompleted=null, completedEvents=0;
+  const impactTicks=new Set(), podImpactTicks=new Set();
   const boundaryObserver={name:'shockBoundaryObserver',init({bus}){
-    bus.on('physics:contactsCompleted',()=>{completedEvents++;onCompleted?.();});
+    // Live sectors also carry ambient Switchyard freight contacts; physics emits one
+    // contactsCompleted hook on every tick that emitted an impact. Scope this boundary
+    // test to pod-involved impact ticks and verify the hook never fires on a quiet tick.
+    bus.on('physics:contactsCompleted',payload=>{
+      assert.equal(impactTicks.has(payload.tick),true,'completed-contact hook fires only on an impact tick');
+      if(!podImpactTicks.has(payload.tick))return;
+      completedEvents++;onCompleted?.();
+    });
   }};
   const systems=[boundaryObserver,asteroidSites,physics,environmentalMachinery,combat,collisionConsequences];
   const byName=new Map(systems.map(s=>[s.name,s]));
@@ -215,7 +223,11 @@ test(`manifest-relative sim.step shock boundary: ${boundary}`,async()=>{
     const wall=sim.spawn({type:'station',pos:{x:pod.pos.x+dir.x*60,z:pod.pos.z+dir.z*60},radius:8,
       mass:1000000,hull:1e9,hullMax:1e9,physicsBody:{dynamic:false,mass:1000000,radius:8,shape:'sphere',material:'station'}});
     let contactTick=null,destroyed=0;
-    sim.bus.on('physics:impact',p=>{if([p.aId,p.bId].includes(pod.id)&&[p.aId,p.bId].includes(wall.id))contactTick=state.tick;});
+    sim.bus.on('physics:impact',p=>{
+      impactTicks.add(p.tick);
+      if([p.aId,p.bId].includes(pod.id))podImpactTicks.add(p.tick);
+      if([p.aId,p.bId].includes(pod.id)&&[p.aId,p.bId].includes(wall.id))contactTick=state.tick;
+    });
     sim.bus.on('entity:destroyed',p=>{if(p.entity===pod)destroyed++;});
     const world=owner.world;
     onCompleted=()=>{

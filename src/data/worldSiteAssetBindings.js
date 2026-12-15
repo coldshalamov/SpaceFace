@@ -93,11 +93,13 @@ const conveyorBargeSockets = Object.freeze({
 
 export const WORLD_SITE_ASSET_BINDINGS = Object.freeze({
   // P03: exact source/release socket snapshots. Source metres ×2; retain authoring origin.
+  // Re-pinned to the rebuilt Second Measure GLBs (d3da4017e93): the release manifest rows moved
+  // with the rebuild; these bindings were left stale. Socket bindings are unchanged.
   place_ceres_second_measure: binding({
     partId: 'place_ceres_second_measure', assetId: 'SF_PLACE_CERES_SECOND_MEASURE',
-    sourceSha256: 'b01f8132f1bea8aa58b984a5f3d373b282293aedd91ebadb196fb63e934657f8',
+    sourceSha256: 'd121fb264943c4ff271f66c423f1c06914758fcd7d8fd58e350c65fa24ac4c66',
     releaseSha256: '009c76381c60544613b95f0deb3276cb9a377eee86507e8e800b4c9e09cd31f9',
-    sourceBytes: 8031740, releaseBytes: 2894544,
+    sourceBytes: 8027504, releaseBytes: 2894544,
     rootName: 'SF_PLACE_CERES_SECOND_MEASURE_ROOT', visualCenterXZ: { x: 0, z: 0 },
     socketBindings: Object.freeze({
       SOCKET_Section_Crossbeam: socket('attachment', [40,0,0]),
@@ -111,9 +113,9 @@ export const WORLD_SITE_ASSET_BINDINGS = Object.freeze({
   }),
   place_ceres_second_measure_long_plate: binding({
     partId: 'place_ceres_second_measure_long_plate', assetId: 'SF_PLACE_CERES_SECOND_MEASURE_LONG_PLATE',
-    sourceSha256: '05aebdd9b8d70127a4476d0df32115ec859aa60949b5a7098faf29113529bf66',
+    sourceSha256: 'bd4fa5b24f23e60d125d6e6d2631b6e46dfa66726d496831e7e97d3d88183771',
     releaseSha256: '29625dac9588d3d9e44f8b88c46cd2fb679d0e3cb492ddafd4d3199562ebc61b',
-    sourceBytes: 1006192, releaseBytes: 366992,
+    sourceBytes: 1003608, releaseBytes: 366992,
     rootName: 'SF_PLACE_CERES_SECOND_MEASURE_LONG_PLATE_ROOT', visualCenterXZ: { x: 0, z: 0 },
     socketBindings: Object.freeze({
       SOCKET_Cut_A: socket('attachment', [0,0,-27.5]),
@@ -124,9 +126,9 @@ export const WORLD_SITE_ASSET_BINDINGS = Object.freeze({
   }),
   place_ceres_second_measure_crossbeam: binding({
     partId: 'place_ceres_second_measure_crossbeam', assetId: 'SF_PLACE_CERES_SECOND_MEASURE_CROSSBEAM',
-    sourceSha256: '7eab2b2e81cfdc023c3d60c3dd31309c88a0d0f1f36f6f1a4d6ff665c0e214c2',
+    sourceSha256: '1fd5fc140df471865ef713d6d34211d4473412caec60ca59271bb03820b9e16c',
     releaseSha256: '985bac61950a8ec8c1754ad444627e8aa7ffa8a083cee3dedb4cf0a5fbc24187',
-    sourceBytes: 887356, releaseBytes: 337436,
+    sourceBytes: 884780, releaseBytes: 337436,
     rootName: 'SF_PLACE_CERES_SECOND_MEASURE_CROSSBEAM_ROOT', visualCenterXZ: { x: 0, z: 0 },
     socketBindings: Object.freeze({
       SOCKET_Cut_A: socket('attachment', [0,0,-27.5]),
@@ -137,9 +139,9 @@ export const WORLD_SITE_ASSET_BINDINGS = Object.freeze({
   }),
   place_ceres_second_measure_keel: binding({
     partId: 'place_ceres_second_measure_keel', assetId: 'SF_PLACE_CERES_SECOND_MEASURE_KEEL',
-    sourceSha256: '027ca81e41c1f106fcc87fb723090ad968a0a2f12d8ed5d2ba8e9503712aeef2',
-    releaseSha256: 'b8b0cdd789cd4de83f5766554c7ec3f72c03ea31f26d641a2c625411161b2c33',
-    sourceBytes: 500848, releaseBytes: 229808,
+    sourceSha256: '9f6c01bfbccd1d3122f7e1b2ced65abf69d662849cfdb1f9bee9a9f948f0c06c',
+    releaseSha256: '3de8d7312943ee9294d89847637283fb3fab25e6cefd084f9ea75ac564d486b5',
+    sourceBytes: 498316, releaseBytes: 229808,
     rootName: 'SF_PLACE_CERES_SECOND_MEASURE_KEEL_ROOT', visualCenterXZ: { x: 0, z: 0 },
     socketBindings: Object.freeze({
       SOCKET_Cut_A: socket('attachment', [-17.5,0,0]),

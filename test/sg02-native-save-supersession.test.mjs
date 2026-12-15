@@ -22,7 +22,7 @@ async function fixture() {
 }
 
 for (const fails of [true, false]) {
-  test(`a ${fails ? 'failed' : 'successful'} older save session preserves the newer native restore`, async () => {
+  test(`a ${fails ? 'failed' : 'successful'} older save session preserves the newer body-records restore`, async () => {
     const { sim, system, saver, envelope } = await fixture();
     const registry = saver.registry;
     let calls = 0, newerWorld = null, queued = 0;
@@ -37,8 +37,11 @@ for (const fails of [true, false]) {
           assert.equal(saver.deferRunTransition(() => {
             queued++;
             assert.equal(saver.loadEnvelope(envelope, 'newer'), true);
+            // Live rule (FND-SIM-6, commit 0cb994f1d56): physics saves are schema-5 body
+            // records, so a newer Continue reports an exact body-records restore.
             assert.deepEqual(sim.state.physicsRuntime.nativeRestore,
-              { mode: 'native', exact: true, reason: null });
+              { mode: 'body-records', exact: true, reason: null },
+              'a newer body-records save reports an exact native restore (FND-SIM-6, 0cb994f1d56)');
             assert.equal(system._nativeRestorePending, false);
             newerWorld = system._sg02.world;
             return true;
@@ -54,10 +57,13 @@ for (const fails of [true, false]) {
       assert.equal(system._nativeRestorePending, false,
         'the older epilogue must not schedule scalar reconstruction over the new world');
       assert.equal(system._nativeRestoreDeferred, false);
-      assert.equal(system._finishNativeRestore(), false);
+      // No restore is pending (the newer load already committed), so the guard return is false.
+      assert.equal(system._finishNativeRestore(), false,
+        'a restore with nothing pending is refused, not rebuilt');
       assert.equal(system._sg02.world, newerWorld);
       assert.deepEqual(sim.state.physicsRuntime.nativeRestore,
-        { mode: 'native', exact: true, reason: null });
+        { mode: 'body-records', exact: true, reason: null },
+        'the older epilogue must preserve the newer body-records restore (FND-SIM-6, 0cb994f1d56)');
       assert.equal(system._sg02.records.get(sim.state.playerId).body.isValid(), true);
     } finally { sim.dispose(); }
   });
@@ -83,7 +89,10 @@ test('an unqueued failed restore still cancels its staged native snapshot and re
     assert.equal(system._nativeRestoreDeferred, false);
     assert.equal(system._pendingSg02Snapshot, null);
     assert.equal(system._nativeRestorePending, true);
-    assert.equal(system._finishNativeRestore(), false);
+    // Live rule (FND-SIM-6, commit 0cb994f1d56): a successful scalar rebuild from the cleared
+    // snapshot finishes the restore and returns true; the receipt records the scalar fallback.
+    assert.equal(system._finishNativeRestore(), true,
+      'a successful scalar rebuild finishes the restore and returns true (FND-SIM-6, 0cb994f1d56)');
     assert.equal(system._nativeRestorePending, false);
     assert.deepEqual(sim.state.physicsRuntime.nativeRestore,
       { mode: 'scalar', exact: false, reason: 'legacy_missing' });

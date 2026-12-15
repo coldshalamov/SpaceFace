@@ -11,6 +11,14 @@ import { createOrchardNativeLane, prepareOrchardNativeObservation, orchardPairCl
 import { planarProxyPrismHalfHeight } from './planarProxyGeometry.js';
 import { ColumnVec3 } from './transformTable.js';
 
+const COLUMN_AXIS_ACCESSORS = (() => {
+  const columns = { x: new Float64Array(1), y: new Float64Array(1), z: new Float64Array(1) };
+  const view = new ColumnVec3(null, columns, 0);
+  return ['x', 'y', 'z'].map(axis => {
+    const d = Object.getOwnPropertyDescriptor(view, axis);
+    return [d.get, d.set];
+  });
+})();
 const canonical = ensurePhysicsBodySpec({ type: 'wreck', radius: G.radius, data: {}, physicsBody: orchardFrameBodySpec() });
 const leases = new WeakMap(), preparations = new WeakSet(), recoveryViews = new WeakMap();
 export { registerOrchardPoseReader, isCurrentOrchardPoseReader, readOrchardNativePose } from './orchardPoseReader.js';
@@ -1210,8 +1218,14 @@ function recoveryTransientStorage(entity,data) {
     if(d.value==null)return true;
     const vector=d.value;
     if(vector instanceof ColumnVec3){
-      // Transform-table view: x/y/z are accessor-backed on the prototype; read them through the view.
-      return ['x','y','z'].every(axis=>Number.isFinite(vector[axis]));
+      // Transform-table view: x/y/z are shared own getter/setter accessors. Reject any
+      // installed replacement before reading, then copy the private columns without dispatch.
+      if(!['x','y','z'].every((axis,index)=>{
+        const d=Object.getOwnPropertyDescriptor(vector,axis);
+        return !!d && d.get===COLUMN_AXIS_ACCESSORS[index][0] && d.set===COLUMN_AXIS_ACCESSORS[index][1];
+      }))return false;
+      const v=[0,0,0];ColumnVec3.prototype.toArray.call(vector,v,0);
+      return v.every(Number.isFinite);
     }
     return typeof vector==='object' && Reflect.ownKeys(vector).every(axis=>'value' in Object.getOwnPropertyDescriptor(vector,axis))
       && ['x','y','z'].every(axis=>{
@@ -1332,7 +1346,9 @@ export function recoverOrchardFrame(owner,capability,createRecord,allocationClai
       for(const key of ['pos','prevPos','vel']) {
         const d=Object.getOwnPropertyDescriptor(p.entity,key);
         // A transform-table view would write through to the live entity; stage a plain copy.
-        if(d?.value instanceof ColumnVec3)Object.defineProperty(scratch,key,{...d,value:{x:d.value.x,y:d.value.y,z:d.value.z}});
+        // Read the private columns through the prototype method so an installed accessor on
+        // x/y/z is never dispatched during recovery preparation.
+        if(d?.value instanceof ColumnVec3){const v=[0,0,0];ColumnVec3.prototype.toArray.call(d.value,v,0);Object.defineProperty(scratch,key,{...d,value:{x:v[0],y:v[1],z:v[2]}});}
         else if(d?.value && typeof d.value==='object')Object.defineProperty(scratch,key,{...d,
           value:Object.create(Object.getPrototypeOf(d.value),Object.getOwnPropertyDescriptors(d.value))});
       }

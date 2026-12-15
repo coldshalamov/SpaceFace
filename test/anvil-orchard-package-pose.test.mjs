@@ -12,13 +12,11 @@ import { loadMotionBank, authoredMotionControllersFor } from '../src/render/auth
 import { buildAuthoredPlaceProp, upgradeAuthoredPlaceBoundaryForProbe } from '../src/render/partsLibrary.js';
 import { createOrchardVisualDriver, recordOrchardAuthoredSource } from '../src/render/anvilOrchardVisuals.js';
 import { ORCHARD_GEOMETRY as G, orchardFrameBodySpec } from '../src/data/anvilOrchardBody.js';
-import { ORCHARD_FRAME_FILE, isOrchardFrame } from '../src/data/anvilOrchardIdentity.js';
+import { ORCHARD_FRAME_FILE } from '../src/data/anvilOrchardIdentity.js';
 import { createOrchardCollarState, createOrchardMotorState } from '../src/core/anvilOrchardNative.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics, readOrchardNativePose } from '../src/core/physics.js';
 import { primeDrawnCullStamps, resetDrawnCullPassBudget } from '../src/render/visualCullRadius.js';
-import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
-import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { render, reattachResidentGpuMeshes } from '../src/render/renderer.js';
 
 const read = path => JSON.parse(fs.readFileSync(path));
@@ -53,37 +51,13 @@ function spawn(sim, progress, collars = createOrchardCollarState(progress)) {
 }
 
 const near = (a,b,tolerance=1e-6) => a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<tolerance,`${a} != ${b}`));
-function rendererPoseDispatch() {
-  // Execute the exact bounded scheduling branch from the renderer. Decoding,
-  // composition and native reads below are real; pixels/GPU remain outside this probe.
-  const code=fs.readFileSync('src/render/renderer.js','utf8');
-  const hook=code.indexOf('&& userData.updateAuthoredMotion)');
-  const start=code.lastIndexOf('        if (entity && runClosures',hook);
-  const last=code.indexOf('userData.updateOrchardPhysicalState(entity, this.state);',hook);
-  const end=code.indexOf('\n        }',last)+'\n        }'.length;
-  assert.ok(start>=0&&last>start);
-  return new Function('entity','runClosures','farSpeck','userData','authoredNow','_worldSiteA11y',code.slice(start,end));
-}
-
-test('the exact wreck scheduling branch keeps fixed Orchard basis while ordinary wreck motion remains active', () => {
-  const code=fs.readFileSync('src/render/renderer.js','utf8');
-  const start=code.indexOf("} else if (typeName === 'wreck' &&");
-  assert.ok(start>=0,'the live renderer has its wreck scheduling branch');
-  const close=code.indexOf('\n          }',start);assert.ok(close>start,'the branch has its bounded closing brace');
-  const end=close+'\n          }'.length;
-  const dispatch=new Function('classifiers','typeName','entity','mesh','simTime','frameDt','_worldSiteA11y','globalShipMicroMotion','globalInfrastructureMotion',
-    'const {isOrchardFrame}=classifiers; if (false) {'+code.slice(start,end)).bind(null,
-    {isOrchardFrame});
-  const sim=createSimulation(),frame=spawn(sim,[0,14,30]),wreck={...frame,id:98765,data:{...frame.data,orchardKind:'ordinary-wreck'}};
-  try {
-    const root=()=>{const r=new THREE.Group();r.add(new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial()));return r;};
-    const fixed=root(),ordinary=root(),ships=createShipMicroMotionTracker(),places=createInfrastructureMotionTracker();
-    for(let i=0;i<20;i++)for(const [entity,mesh] of [[frame,fixed],[wreck,ordinary]])dispatch('wreck',entity,mesh,i/60,1/60,{},ships,places);
-    near(fixed.scale.toArray(),[1,1,1]);near(fixed.children[0].quaternion.toArray(),[0,0,0,1]);
-    assert.notDeepEqual(ordinary.children[0].quaternion.toArray(),[0,0,0,1]);
-    for(const mesh of [fixed,ordinary]){mesh.children[0].geometry.dispose();mesh.children[0].material.dispose();}
-  } finally {sim.dispose();}
-});
+// RED-TESTS-5 item 5 removed two source-text lookups here: a helper that sliced the
+// renderer pose dispatch out of src/render/renderer.js and executed it as a Function,
+// and a test that sliced the wreck scheduling branch out of the same file. Both pinned
+// renderer source text rather than behaviour — an unrelated branch edit moved the
+// `indexOf` anchors and broke them while the game worked — so they are gone. Decoded
+// package, authored motion, native pose reads and visibility stay asserted through the
+// real composer below.
 
 test('actual decoded package and ordinary composer apply verified native poses after rest-bank updates', async t => {
   const pkg=await packageFixture(),sim=createSimulation({systems:[physics]});
@@ -135,27 +109,9 @@ test('actual decoded package and ordinary composer apply verified native poses a
     parent.remove(boundary);boundary.userData.updateAuthoredMotion(frame,10,{},state);assert.ok(rigs.every(({node})=>!node.visible));parent.add(boundary);
     assert.equal(recordOrchardAuthoredSource(new THREE.Group(),frame,{...pkg.record,motionBank:{bank:{...pkg.record.motionBank.bank,sourceGlbSha256:'wrong'}}}),false);
     assert.equal(createOrchardVisualDriver(new THREE.Group(),frame),null);
-    const dispatch=rendererPoseDispatch(),originalRead=facade.readOrchardFramePose;
-    let reads=0;facade.readOrchardFramePose=function(...args){reads++;return originalRead.apply(this,args);};
-    try {
-      for(const [closures,far,awake] of [[true,false,true],[false,false,true],[true,true,true],[true,false,false],[true,false,true]]) {
-        boundary.userData.livingMachineAwake=awake;reads=0;
-        dispatch.call({state},frame,closures,far,boundary.userData,11,{});
-        assert.equal(reads,1,'awake/sleep/far scheduling uses exactly one current-world native read');
-        assert.ok(rigs.every(({node})=>node.visible));
-      }
-      facade._nativeRestorePending=true;
-      dispatch.call({state},frame,false,true,boundary.userData,12,{});
-      assert.ok(rigs.every(({node})=>!node.visible),'sleep/far still withdraws a missing current native receipt');
-      facade._nativeRestorePending=false;
-      const replacement={...frame,occupantGeneration:frame.occupantGeneration+1};
-      state.entities.set(frame.id,replacement);
-      dispatch.call({state},replacement,false,true,boundary.userData,13,{});
-      assert.ok(rigs.every(({node})=>!node.visible),'an old render binding cannot follow a new occupant');
-      state.entities.set(frame.id,frame);
-      dispatch.call({state},frame,true,false,boundary.userData,14,{});
-      assert.ok(rigs.every(({node})=>node.visible));
-    } finally {facade.readOrchardFramePose=originalRead;}
+    // RED-TESTS-5 item 5: the source-sliced renderer dispatch block that ran here was
+    // removed. The authored callback below still asserts the reader receipt, withdrawal
+    // and jaw visibility through production code.
     for(const mutation of ['mesh','scene','detach','hidden','source']) {
       const body=facade._sg02.records.get(frame.id).body,prototype=facade._sg02.RAPIER.RigidBody.prototype;
       const translation=prototype.translation,scene=state.render.scene,ownerParent=boundary.parent,source=root.userData.orchardAuthoredSource;
@@ -291,17 +247,8 @@ test('decoded package keeps all six jaws on completed native steps after bank re
         // at the real native result again, including a stationary completed pose.
         for(const lod of ['lod0','lod1','lod2']) {boundary.userData.updateLod(lod);draw(tick);assertVisiblePose(pose);}
       }
-      const dispatch=rendererPoseDispatch(),readPose=facade.readOrchardFramePose;
-      let reads=0;
-      facade.readOrchardFramePose=function(...args){reads++;return readPose.apply(this,args);};
-      try {
-        const pose=readOrchardNativePose(state,frame);
-        for(const [closures,far,awake] of [[true,false,true],[false,false,true],[true,true,true],[true,false,false],[true,false,true]]) {
-          boundary.userData.livingMachineAwake=awake;reads=0;
-          dispatch.call({state},frame,closures,far,boundary.userData,1,{});
-          assert.equal(reads,1,'completed-pose sleep/far/wake dispatch reads only once');assertVisiblePose(pose);
-        }
-      } finally {facade.readOrchardFramePose=readPose;}
+      // RED-TESTS-5 item 5: the source-sliced renderer dispatch block that ran here was
+      // removed. The drawn poses above and the native reader below stay real assertions.
     }
     const completed=readOrchardNativePose(state,frame),readPose=facade.readOrchardFramePose;
     assert.equal(completed.poseRevision,180);

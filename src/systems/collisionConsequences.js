@@ -263,8 +263,12 @@ export const collisionConsequences = {
     // physics interns the identical sorted pair key on the pooled payload — reuse it instead
     // of allocating `${a}\0${b}` again per admitted contact.
     const internedKey = typeof payload.pairKey === 'string' ? payload.pairKey : null;
-    // Native physics has already admitted this contact or hard re-hit.
-    if (payload.contactAdmitted !== true && !this._admitPair(a.id, b.id, tick, internedKey)) return;
+    const orchardPod = (a.type === 'payload' && a.data?.orchardKind === 'pod')
+      || (b.type === 'payload' && b.data?.orchardKind === 'pod');
+    // Native physics has already admitted this contact or hard re-hit. Orchard pods keep
+    // their finite shock cooldown even on a repeated admitted receipt: the same impact
+    // inside the pair cooldown must not double-count.
+    if ((payload.contactAdmitted !== true || orchardPod) && !this._admitPair(a.id, b.id, tick, internedKey)) return;
     const exchangedMomentum = Math.max(0, finite(payload.impulse, payload.dp));
     if (!(exchangedMomentum > 0)) return;
 
@@ -294,8 +298,7 @@ export const collisionConsequences = {
     // environment-attributed kill merely because the impulse was recorded on the incoming hull.
     const causalProvenance = this._contactProvenance(a, b, tick, tick < currentTick)
       || explicitContactProvenance(payload, tick);
-    if ((a.type === 'payload' && a.data?.orchardKind === 'pod')
-      || (b.type === 'payload' && b.data?.orchardKind === 'pod')) {
+    if (orchardPod) {
       // Native Orchard observation is intentionally closed during contact publication.
       // Reuse this owner's end-of-step queue and revalidate lives/custody after the tail.
       const nativeOwner = this.registry?.get?.('physics')?._sg02;
