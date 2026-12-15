@@ -840,7 +840,11 @@ const MARKET_ROLE_FROM_CODE = Object.freeze(['none', 'produce', 'consume']);
  * dentsFlat is null when empty else a flat [t0, q0, t1, q1, ...] pair list.
  * Rows saved before the quote-stamp fields existed (length 6) re-stamp on load.
  */
-function captureMarketRows(market) {
+// A station is the unit of replacement. An outstanding writer keeps the old
+// rows by reference even when the next trade invalidates the live book.
+function captureMarketPage(market, pages) {
+  const current = pages.get(market);
+  if (current) return current;
   const rows = [];
   for (const cid in market) {
     const entry = market[cid];
@@ -856,15 +860,16 @@ function captureMarketRows(market) {
         flat[n++] = Number(dent?.t) || 0;
         flat[n++] = Number(dent?.q) || 0;
       }
-      flat.length = n;
+      Object.freeze(flat);
     } else row[4] = null;
     row[5] = Number.isFinite(entry.demandMult) ? entry.demandMult : 1;
     row[6] = entry.lastMid || 0;
     row[7] = entry.lastBuy || 0;
     row[8] = entry.lastSell || 0;
     row[9] = Number.isFinite(entry.stock) ? entry.stock : entry.equilibrium;
-    rows.push(row);
+    rows.push(Object.freeze(row));
   }
+  pages.set(market, Object.freeze(rows));
   return rows;
 }
 
@@ -1122,7 +1127,7 @@ function restoreMarketPlayState(state, raw) {
   return econ;
 }
 
-function ensureSalvageIntakeState(economyState) {
+function projectSalvageIntake(economyState) {
   if (!economyState || typeof economyState !== 'object') return { receipts: [], blockedIds: [] };
   const normalized = normalizeSalvageIntakeReceipts(economyState.appliedSalvageIntakeReceipts);
   const blockedIds = normalizeSalvageIntakeIds([
@@ -1137,6 +1142,12 @@ function ensureSalvageIntakeState(economyState) {
   const receipts = normalized.receipts.filter(
     (receipt) => !blockedIds.includes(receipt.intakeId),
   );
+  return { receipts, blockedIds };
+}
+
+function ensureSalvageIntakeState(economyState) {
+  const { receipts, blockedIds } = projectSalvageIntake(economyState);
+  if (!economyState || typeof economyState !== 'object') return { receipts, blockedIds };
   if (receipts.length) economyState.appliedSalvageIntakeReceipts = receipts;
   else delete economyState.appliedSalvageIntakeReceipts;
   if (blockedIds.length) economyState.blockedSalvageIntakeIds = blockedIds;
@@ -1653,6 +1664,7 @@ export const economy = {
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
     this._registry = ctx.registry || null;
+    this._marketSavePages = new WeakMap();
     // Fresh session: the per-listing demand-shift marks are derived read state, not save state.
     if (this._demandShiftMarks) this._demandShiftMarks.clear();
     this._lastDockedStation = null;
@@ -2006,7 +2018,7 @@ export const economy = {
       const entry = market[cid];
       if (!entry) continue;
       const eq = Math.max(1, Number(entry.equilibrium) || Number(entry.baseEq) || 1);
-      appendDent(entry, cid, ev.tStart, frac * eq);
+      this._appendMarketDent(ev.stationId, entry, cid, ev.tStart, frac * eq);
       const def = commodityDef(state, cid);
       if (def) this._stampEntryQuote(entry, def, ev.stationId, cid);
     }
@@ -2032,6 +2044,13 @@ export const economy = {
     return marketContextFor(state, stationId, commodityId, entry || null);
   },
 
+  // Pressure can defer quote refresh. Invalidate at the dent itself, before
+  // any credit or trade event could hand the book to another save.
+  _appendMarketDent(stationId, entry, commodityId, t, qty) {
+    this._marketSavePages?.delete(this.state.economy.markets[stationId]);
+    appendDent(entry, commodityId, t, qty);
+  },
+
   /**
    * Stamp lastMid/lastBuy/lastSell + the live shelf mirror from the closed form.
    * Replaces the old stock-mid×cycle cache: same fields, same integer rules.
@@ -2046,6 +2065,7 @@ export const economy = {
     const mid = marketMidAt(ctx, t);
     const frontier = info ? this.frontierPenalty(info) : 0;
     const spread = spreadOf(eventSpreadAt(ctx, t), frontier);
+    if (!entry.transient) this._marketSavePages?.delete(state.economy.markets[sid]);
     entry.lastMid = Math.max(1, round(mid));
     entry.lastBuy = Math.max(1, round(mid * (1 + spread / 2)));
     entry.lastSell = Math.max(1, Math.min(entry.lastBuy - 1, round(mid * (1 - spread / 2))));
@@ -2119,6 +2139,7 @@ export const economy = {
       : (Array.isArray(result.drivers) ? result.drivers : EMPTY_DRIVERS);
     const changed = Math.abs(prevMult - nextMult) > 1e-9
       || !demandDriversEqual(entry.demandDrivers, nextDrivers);
+    if (entry.demandMult !== nextMult) this._marketSavePages?.delete(this.state.economy.markets[stationId]);
     entry.demandMult = nextMult;
     entry.demandDrivers = nextDrivers;
     // A material move is worth a traceable receipt (depletion intensity crossing its gate is the
@@ -2246,6 +2267,7 @@ export const economy = {
     const market = econ.markets[stationId] || (econ.markets[stationId] = {});
     let entry = market[commodityId];
     if (!entry) {
+      this._marketSavePages?.delete(market);
       entry = market[commodityId] = ldef ? {
         equilibrium: ldef.eq, baseEq: ldef.baseEq, role: ldef.role,
         dents: [], stock: ldef.eq,
@@ -2362,6 +2384,7 @@ export const economy = {
     const now = state.simTime || 0;
     this.refreshListingDemand(entry, def, stationId);
     this._stampEntryQuote(entry, def, stationId, def.id, now);
+    this._marketSavePages?.delete(market);
     market[def.id] = entry;
     return entry;
   },
@@ -2894,7 +2917,7 @@ export const economy = {
         gross: quote.gross, credited: quote.credited, unitPrice: quote.unitPrice,
         simTime: this.state.simTime || 0 };
       if (commitOutput(receipt) !== true) return { ok: false, reason: 'custody_changed' };
-      appendDent(entry, quote.good, this.state.simTime || 0, quote.quantity);
+      this._appendMarketDent(stationId, entry, quote.good, this.state.simTime || 0, quote.quantity);
       this.recomputeLivePrices(entry, def, stationId, quote.good);
       this.grantCredits(quote.credited, 'automation:outpost');
       if (this.state.economy !== ownerState || this.state.player !== playerState
@@ -3012,7 +3035,7 @@ export const economy = {
       const realCost = realQty === qty ? cost : round(this.quote(stationId, commodityId, 'buy', realQty).total);
       // The trade's physical signature is a dent, not a stock write: the shelf heals
       // back to rest on the good's own half-life, and the price follows the closed form.
-      appendDent(entry, commodityId, state.simTime || 0, -realQty * traderDentScale(state));
+      this._appendMarketDent(stationId, entry, commodityId, state.simTime || 0, -realQty * traderDentScale(state));
       this.chargeCredits(realCost, 'trade:buy:' + commodityId);
       this.recomputeLivePrices(entry, def, stationId, commodityId);
       const unitAvg = realCost / realQty;
@@ -3039,7 +3062,7 @@ export const economy = {
       if (!(removed > 0)) return { ok: false, reason: 'no_cargo' };
       const realQty = removed;
       const realGross = realQty === qty ? gross : round(this.quote(stationId, commodityId, 'sell', realQty).total);
-      appendDent(entry, commodityId, state.simTime || 0, realQty * traderDentScale(state));
+      this._appendMarketDent(stationId, entry, commodityId, state.simTime || 0, realQty * traderDentScale(state));
       this.grantCredits(realGross, 'trade:sell:' + commodityId);
       this.recomputeLivePrices(entry, def, stationId, commodityId);
       const unitAvg = realGross / realQty;
@@ -3462,7 +3485,7 @@ export const economy = {
     const entry = this._liveEntryForWrite(stationId, commodityId, def);
     if (!entry) return;
     const atT = options && Number.isFinite(options.asOfSimTime) ? options.asOfSimTime : (state.simTime || 0);
-    appendDent(entry, commodityId, atT, side === 'buy' ? -qty : qty);
+    this._appendMarketDent(stationId, entry, commodityId, atT, side === 'buy' ? -qty : qty);
     if (options && options.deferDerivedRefresh === true) {
       if (options.touchedListings instanceof Map) {
         let stationListings = options.touchedListings.get(stationId);
@@ -5911,7 +5934,7 @@ export const economy = {
         ? frac * eq * Math.pow(2, -Math.max(0, now - ev.tStart) / halfS)
         : frac * eq;
       if (Math.abs(residual) < 0.01) continue;
-      appendDent(entry, cid, now, -residual);
+      this._appendMarketDent(stationId, entry, cid, now, -residual);
       const def = commodityDef(state, cid);
       if (def) this._stampEntryQuote(entry, def, stationId, cid);
     }
@@ -6085,10 +6108,11 @@ export const economy = {
     // A save must not advance the sim or emit economy events. Prices are derived —
     // only the anchors a dent or demand refresh physically wrote travel.
     const econ = this.state.economy;
-    const salvageIntakeState = ensureSalvageIntakeState(econ);
+    const salvageIntakeState = projectSalvageIntake(econ);
+    const pages = this._marketSavePages ??= new WeakMap();
     const markets = {};
     for (const sid in econ.markets) {
-      markets[sid] = captureMarketRows(econ.markets[sid]);
+      markets[sid] = captureMarketPage(econ.markets[sid], pages);
     }
     const data = {
       balanceVersion: BALANCE.version,
@@ -6114,14 +6138,10 @@ export const economy = {
       data.committedIntents = cloneSaveTree(committedIntents);
     }
     if (salvageIntakeState.receipts.length) {
-      data.appliedSalvageIntakeReceipts = salvageIntakeState.receipts.map((receipt) => ({
-        ...receipt,
-        lines: receipt.lines.map((line) => ({ ...line })),
-        ...(receipt.acceptedLines ? { acceptedLines: receipt.acceptedLines.map(line => ({ ...line })) } : {}),
-      }));
+      data.appliedSalvageIntakeReceipts = salvageIntakeState.receipts;
     }
     if (salvageIntakeState.blockedIds.length) {
-      data.blockedSalvageIntakeIds = salvageIntakeState.blockedIds.slice();
+      data.blockedSalvageIntakeIds = salvageIntakeState.blockedIds;
     }
     const cargoKillChains = Array.isArray(econ.cargoKillChains)
       ? econ.cargoKillChains.map((row) => normalizeCargoKillChain(row)).filter(Boolean)
@@ -6135,27 +6155,27 @@ export const economy = {
     if (split.conditions) data.stationConditions = split.conditions;
     // R480 market play: only live contracts, live cold chains, live auditor leads, and the chute
     // receipts a berth still remembers. An untouched run writes no key at all.
-    const play = ensureMarketPlayState(this.state);
+    const play = econ;
     const playData = {};
-    if (play.convoyShares.open.length || play.convoyShares.settled.length) {
+    if (play.convoyShares?.open?.length || play.convoyShares?.settled?.length) {
       playData.convoyShares = {
         seq: play.convoyShares.seq,
-        open: cloneSaveTree(play.convoyShares.open),
-        settled: cloneSaveTree(play.convoyShares.settled),
+        open: cloneSaveTree(play.convoyShares.open || []),
+        settled: cloneSaveTree(play.convoyShares.settled || []),
       };
     }
-    if (play.forwardSlips.open.length || play.forwardSlips.settled.length) {
+    if (play.forwardSlips?.open?.length || play.forwardSlips?.settled?.length) {
       playData.forwardSlips = {
         seq: play.forwardSlips.seq,
-        open: cloneSaveTree(play.forwardSlips.open),
-        settled: cloneSaveTree(play.forwardSlips.settled),
+        open: cloneSaveTree(play.forwardSlips.open || []),
+        settled: cloneSaveTree(play.forwardSlips.settled || []),
       };
     }
-    if (Object.keys(play.coldChain).length) playData.coldChain = cloneSaveTree(play.coldChain);
-    if (Object.keys(play.auditorPenn.byStation).length) {
+    if (play.coldChain && Object.keys(play.coldChain).length) playData.coldChain = cloneSaveTree(play.coldChain);
+    if (play.auditorPenn?.byStation && Object.keys(play.auditorPenn.byStation).length) {
       playData.auditorPenn = { byStation: cloneSaveTree(play.auditorPenn.byStation) };
     }
-    if (play.podIntakeReceipts.length) playData.podIntakeReceipts = cloneSaveTree(play.podIntakeReceipts);
+    if (play.podIntakeReceipts?.length) playData.podIntakeReceipts = cloneSaveTree(play.podIntakeReceipts);
     if (Object.keys(playData).length) data.marketPlay = playData;
     return data;
   },

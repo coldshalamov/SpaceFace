@@ -488,6 +488,7 @@ test('interrupted worker reports failure and keeps the previous generation playa
   save._saveClient.close('save_worker_failed');
   assert.ok(save.requestAutosave('worker_interrupt', { force: true }));
   await h.drain();
+  assert.equal(save._capturePins.size, 0, 'the worker refusal released the pinned snapshot');
   assert.equal(h.events.filter(event => event.name === 'save:error').length, 1);
   assert.equal(h.posts.length, 1);
   assert.equal(await h.raw(), previous);
@@ -503,7 +504,11 @@ test('restore supersedes capture before dispatch, with one terminal receipt and 
   assert.ok(save.requestAutosave('superseded', { force: true }));
   h.tasks.shift()();
   assert.equal(h.posts.length, 1);
+  const job = save._activeAutosaveJob;
+  assert.ok(save._capturePins.has(job));
   save._beginRestoreSequence();
+  assert.equal(save._capturePins.size, 0);
+  assert.equal(job.capture, null, 'the scheduled dispatch must no longer own the old pages');
   await h.drain();
   assert.deepEqual(h.events.filter(event => event.name === 'save:error').map(event => event.payload.failure), ['superseded']);
   assert.equal(await h.raw(), previous);
@@ -522,6 +527,7 @@ test('new game cancels the old receipt, and a previously accepted write drains o
     const { campaignId } = await started.promise;
     assert.equal(campaignId, save._campaignId);
     h.bus.emit('game:new');
+    assert.equal(save._capturePins.size, 0, 'old campaign pages are released before the disk write settles');
     assert.equal(save._activeSaveRequests.size, 0);
     const epoch = save._runEpoch;
     h.bus.emit('game:newGame');

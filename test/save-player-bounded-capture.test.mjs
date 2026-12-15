@@ -4,6 +4,8 @@ import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
+import { economy } from '../src/systems/economy.js';
+import { drill, CHARGE_COST_CR } from '../src/systems/drill.js';
 import {
   decodeSaveEnvelopeText,
 } from '../src/save/saveWorker.js';
@@ -104,13 +106,20 @@ test('one atomic player read reports the full cost of a slow inventory without l
   assert.equal(stored.data.player.ownedShips.length, 1);
 });
 
-test('a module grant after acceptance belongs only to the next save', async t => {
+test('a module pickup after acceptance belongs only to the next save', async t => {
   const { save, events, bus, step, drain, state } = await installHarness(t, 1000);
   assert.ok(save.requestAutosave('player_mutation_regression', { force: true }));
   await step();
-  const granted = { instanceId: 'module-after-capture-start', defId: 'module_targeting_computer' };
-  state.player.moduleInventory.push(granted);
-  bus.emit('module:granted', { defId: granted.defId, instanceId: granted.instanceId });
+  const first = save._activeAutosaveJob.capture.data.player.moduleInventory;
+  const pickup = { pickupId: 42, collectorId: state.playerId, kind: 'module', amount: 1,
+    commodityId: 'module_targeting_computer', pos: { x: 50, z: 10 } };
+  bus.emit('pickup:collected', pickup);
+  assert.equal(pickup.acceptedAmount, 1);
+  const granted = state.player.moduleInventory.at(-1);
+  const current = save._serializePlayer().moduleInventory;
+  assert.equal(current[0], first[0], 'an unchanged loose component keeps its immutable version');
+  assert.ok(Object.isFrozen(first[0]));
+  assert.equal(first.length, 1000);
   await drain();
   assert.equal(events.filter(entry => entry.name === 'save:completed').length, 1);
   const stored = JSON.parse(await save.exportSlotAsync('auto'));
@@ -118,6 +127,81 @@ test('a module grant after acceptance belongs only to the next save', async t =>
   assert.equal(await save.saveAsync('quick'), true);
   const next = JSON.parse(await save.exportSlotAsync('quick'));
   assert.deepEqual(next.data.player.moduleInventory.at(-1), granted);
+  assert.equal(save._capturePins.size, 0);
+});
+
+test('a paid drill blast, cargo pickup and station buy after capture first appear in the next slot', async t => {
+  const { sim, state, save, bus, cargo } = await campaignFlight(t, [economy, drill]);
+  const market = sim.registry.get('economy');
+  const rig = sim.registry.get('drill');
+  const station = 'station_helios', good = 'cmdty_ore_iron';
+  const book = market.ensureMarket(station);
+  market.ensureMarket('station_ceres');
+  const bought = market.execute(station, good, 'buy', 2, { intentId: 'first-lot' });
+  assert.ok(bought.ok, bought.reason);
+  const credits = state.player.credits - CHARGE_COST_CR;
+  const rock = sim.spawn({ type: 'asteroid', radius: 8, mass: 200, pos: { x: 90, z: 10 },
+    data: { yieldU: 20, chargeStock: 0 } });
+  const blasts = [];
+  bus.on('drill:chargeBlast', event => blasts.push(event));
+  state.ui.screenStack.push('drill');
+  assert.ok(rig.begin(rock.id, { requestId: 7, asteroidGeneration: rock.occupantGeneration }));
+  assert.ok(rig.armCharge());
+  assert.ok(rig.plantCharge());
+  const charge = structuredClone(state.drill.charge);
+  const prices = () => [book[good].lastMid, book[good].lastBuy, book[good].lastSell, book[good].stock];
+  const oldPrices = prices();
+  const tick = state.tick;
+  const tasks = [];
+  save._scheduleAutosaveWork = fn => tasks.push(fn);
+  save.beginSaveStep();
+  assert.ok(save.requestAutosave('interval', { force: true }));
+  save.finishSaveStep();
+  const pinned = save._activeAutosaveJob.capture.data;
+  const rows = pinned.economy.markets[station];
+  const listing = data => data.economy.markets[station].find(row => row[0] === good);
+  assert.equal(save._capturePins.size, 1);
+  assert.ok(Object.isFrozen(rows) && Object.isFrozen(listing(pinned)[4]));
+  assert.ok(Object.isFrozen(pinned.cargo.slots));
+  assert.equal(market.serialize().markets[station], rows);
+
+  state.tick++;
+  rig.end({ requestId: 7 });
+  assert.equal(blasts.length, 1);
+  assert.equal(cargo.addCargo('cmdty_ice_water', 1), 1);
+  const trade = market.execute(station, good, 'buy', 10, { intentId: 'second-lot' });
+  assert.ok(trade.ok, trade.reason);
+  const latest = market.serialize();
+  assert.notEqual(latest.markets[station], rows);
+  assert.equal(latest.markets.station_ceres, pinned.economy.markets.station_ceres);
+  assert.notDeepEqual(prices().slice(0, 3), oldPrices.slice(0, 3));
+  const count = state.player.cargo.items[good];
+  assert.ok(count > 2);
+  await tasks.shift()();
+  assert.equal(save._capturePins.size, 0);
+  const old = JSON.parse(await save.exportSlotAsync('auto')).data;
+  assert.equal(old.entities.tick, tick);
+  assert.deepEqual(listing(old).slice(6), oldPrices);
+  assert.equal(old.player.credits, credits);
+  assert.equal(old.cargo.items[good], 2);
+  assert.equal(old.cargo.items.cmdty_ice_water, undefined);
+  assert.equal(old.drill.charge.paid, true);
+  assert.equal(old.drill.charge.fuse, charge.fuse);
+  assert.deepEqual(old.drill.charge.pattern, charge.pattern);
+  assert.ok(old.economy.committedIntents['first-lot']);
+  assert.equal(old.economy.committedIntents['second-lot'], undefined);
+
+  assert.equal(await save.saveAsync('quick'), true);
+  const next = JSON.parse(await save.exportSlotAsync('quick')).data;
+  assert.equal(next.entities.tick, tick + 1);
+  assert.deepEqual(listing(next).slice(6), prices());
+  assert.deepEqual(next.cargo.items, state.player.cargo.items);
+  assert.equal(next.cargo.items[good], count);
+  assert.ok(next.cargo.items.cmdty_ice_water >= 1);
+  assert.equal(next.player.credits, credits - trade.total);
+  assert.equal(next.drill, null);
+  assert.ok(next.economy.committedIntents['second-lot']);
+  assert.equal(save._capturePins.size, 0);
 });
 
 test('production bundled worker source reconstructs chunked player arrays in the v14 shape', async () => {
@@ -210,6 +294,7 @@ test('quota rejection preserves the last good slot and emits an observable warni
     return request(op);
   });
   assert.equal(await save.saveAsync('quick', { reason: 'quota_regression' }), false);
+  assert.equal(save._capturePins.size, 0);
   assert.deepEqual(await save.exportBrokenSlot('quick'), previous);
   assert.ok(events.some(e => e.name === 'save:error' && e.payload.reason === 'quota'));
   assert.ok(!events.some(e => e.name === 'save:completed'));

@@ -295,6 +295,8 @@ export const save = {
     this._slotEpochs = new Map();
     this._directCampaignIo = this._saveClient ? null : createCampaignQueue();
     this._dirtyJournal = createSaveDirtyJournal();
+    this._modulePages = new WeakMap();
+    this._capturePins = new Set();
     this._openingAutosaveRequested = false;
     this._lastUnloadHomePlaytimeS = null;
     this._lastUnloadHomeAttemptPlaytimeS = null;
@@ -515,6 +517,7 @@ export const save = {
   quarantineAuthority() {
     this._saveStepOpen = false;
     this._cancelStepWrites();
+    this._abortCaptures();
     this._runEpoch++;
     this._autosavePending = null;
   },
@@ -576,20 +579,43 @@ export const save = {
     return !!(this._dirtyJournal && this._dirtyJournal.record(kind, payload));
   },
 
+  // One strong reference per outstanding write, including both writers of a
+  // shared step. A queued callback holds only its job, so abort can drop the
+  // snapshot immediately even if the writer has not reconnected.
+  _releaseCapture(job) {
+    this._capturePins?.delete(job);
+    job.capture = null;
+  },
+
+  _abortCaptures(slot = null) {
+    for (const job of this._capturePins || []) {
+      if (slot && job.slot !== slot) continue;
+      job.superseded = true;
+      this._releaseCapture(job);
+    }
+  },
+
   // Seal everything the writer needs in this turn. A retry reuses this exact payload.
-  _captureSnapshot(slot, options = {}, timings = null, batch = null) {
+  _captureSnapshot(job, options = {}, capture = {}, batch = null) {
+    const { slot } = job;
     const snapshotBoundary = batch?.snapshotBoundary ?? captureSaveSnapshotBoundary(this._dirtyJournal, this.state);
-    const data = batch?.data ?? this.serializeData(timings);
+    const data = batch?.data ?? this.serializeData(capture.serializerTimings);
+    // Only the ordered writer pins these bounded active copies. Rollback
+    // normalizes its private cargo record in place before restoring it.
+    freezeInventoryPage(data.cargo);
+    freezeInventoryPage(data.player?.ownedShips);
     const descriptor = batch?.descriptor ? { ...batch.descriptor, slot } : this._saveDescriptor(slot, data);
     if (batch) Object.assign(batch, { snapshotBoundary, data, descriptor });
     const { label, thumbnail, thumbnailSource } = options;
-    return {
+    Object.assign(capture, {
       snapshotBoundary, data, descriptor,
       options: {
         label: label === undefined ? undefined : String(label),
         thumbnail: thumbnail === undefined ? undefined : boundSlotThumbnail(thumbnail, thumbnailSource) ?? null,
       },
-    };
+    });
+    job.capture = capture;
+    (this._capturePins ??= new Set()).add(job);
   },
 
   _saveDescriptor(slot, data) {
@@ -735,7 +761,8 @@ export const save = {
   // player meta record (core/ships/economy fields) — credits/cargo/combat config live here (§3.5).
   // Cargo gets its own key (§4.5), so it is dropped from the player blob to avoid duplication.
   _serializePlayer() {
-    const player = serializePlayerRecord(this.state);
+    // Rollback transfers the detached inventory straight back to gameplay.
+    const player = serializePlayerRecord(this.state, this._rollbackCaptureActive ? null : this._modulePages);
     if (player.shipjack) this.registry?.get('shipjack')?.projectFleetVessels(player.shipjack);
     return player;
   },
@@ -1109,7 +1136,10 @@ export const save = {
       ? this._activePacedSave?.promise : null;
     if (batch) batch.lastSlot = slot;
     const job = { ...this._writeOwner(slot), reason, autosave, started, superseded: false, prior };
-    if (!prior && this._activePacedSave) this._activePacedSave.superseded = true;
+    if (!prior && this._activePacedSave) {
+      this._activePacedSave.superseded = true;
+      this._releaseCapture(this._activePacedSave);
+    }
     this._activePacedSave = job;
     if (autosave) this._cancelActiveAutosave('superseded');
     this.bus.emit('save:started', { slot, reason, autosave });
@@ -1172,10 +1202,9 @@ export const save = {
       if (initialFailure) return fail(initialFailure);
       if (this._saveJumpInProgress()) return fail('jump_in_progress');
       const captureStarted = workNowMs();
-      let snapshot;
       try {
         job.liveQuickCapture = { serializerTimings };
-        snapshot = this._captureSnapshot(slot, options, null, batch);
+        this._captureSnapshot(job, options, {}, batch);
       } catch (err) {
         const rr = abortReason();
         if (rr) return fail(rr);
@@ -1187,7 +1216,6 @@ export const save = {
         endFocusLossSaveWrite(state);
         holdsFocusLoss = false;
       }
-      const { descriptor, data, snapshotBoundary } = snapshot;
       const serializeMs = workNowMs() - captureStarted;
       const physicsMs = serializerTimings.reduce((total, sample) => total + sample.ms, 0);
       serializerTimings.push({ key: 'otherSaveReaders', ms: Math.max(0, serializeMs - physicsMs) });
@@ -1197,14 +1225,15 @@ export const save = {
       if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
       let r = abortReason();
       if (r) return fail(r);
-      let write = await this._writeSnapshot(descriptor, data, snapshot.options);
+      const { descriptor, data, snapshotBoundary, options: writeOptions } = job.capture;
+      let write = await this._writeSnapshot(descriptor, data, writeOptions);
       // Quit has no later autosave. Retry this exact snapshot once, only
       // after the page has settled the old writer's outstanding disk calls.
       if (reason === 'exit_to_menu' && write.reason === 'save_worker_failed') {
         if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
         r = abortReason();
         if (r) return fail(r);
-        write = await this._writeSnapshot(descriptor, data, snapshot.options);
+        write = await this._writeSnapshot(descriptor, data, writeOptions);
       }
       r = abortReason();
       if (r) return fail(r);
@@ -1215,6 +1244,7 @@ export const save = {
       acknowledgeSaveSnapshotBoundary(this._dirtyJournal, snapshotBoundary);
       return true;
     } finally {
+      this._releaseCapture(job);
       if (holdsFocusLoss) endFocusLossSaveWrite(state);
       if (this._activePacedSave === job) this._activePacedSave = null;
     }
@@ -1466,6 +1496,7 @@ export const save = {
       if (address.campaignId === this._campaignId) {
         this.bumpSlotEpoch(address.slot);
         if (address.slot === AUTOSAVE_SLOT) this._cancelActiveAutosave('superseded');
+        this._abortCaptures(address.slot);
       }
       await this._campaignRequest({ op: 'delete', ...address });
       this.bus.emit('save:deleted', { slot: address.campaignId + ':' + address.slot });
@@ -1476,6 +1507,7 @@ export const save = {
   async eraseAdventureSaves() {
     this._cancelStepWrites();
     this._cancelActiveAutosave('superseded');
+    this._abortCaptures();
     if (this._activePacedSave) this._activePacedSave.superseded = true;
     try {
       await this._campaignRequest({ op: 'erase' });
@@ -1727,11 +1759,11 @@ export const save = {
     }
 
 
-    const capture = job.capture = {
+    const capture = {
       blockingSamples: [], serializerTimings: [], captureStartedAtMs: workNowMs(),
     };
     try {
-      Object.assign(capture, this._captureSnapshot(AUTOSAVE_SLOT, {}, capture.serializerTimings));
+      this._captureSnapshot(job, {}, capture);
     } catch (error) {
       this._reportCaptureFailure(error, AUTOSAVE_SLOT);
       return this._failAutosave(job, error.code === 'invalid_capture_plan' ? error.code : 'serialize_failed',
@@ -1741,13 +1773,23 @@ export const save = {
     capture.serializeMs = capture.captureEndedAtMs - capture.captureStartedAtMs;
     this._pushAutosaveSlice(capture, 'capture', capture.serializeMs);
     // Only detached data crosses this hop, even when the writer is reconnecting.
-    this._scheduleAutosaveWork(() => this._startAutosaveEncoding(job, capture));
+    try {
+      this._scheduleAutosaveWork(() => this._startAutosaveEncoding(job));
+    } catch {
+      return this._failAutosave(job, 'schedule_failed', capture);
+    }
     return true;
   },
 
-  async _startAutosaveEncoding(job, capture) {
-    if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
+  async _startAutosaveEncoding(job) {
     if (!this._autosaveJobCurrent(job)) return false;
+    try {
+      if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
+    } catch {
+      return this._autosaveJobCurrent(job) && this._failAutosave(job, 'save_worker_failed', job.capture);
+    }
+    if (!this._autosaveJobCurrent(job)) return false;
+    const capture = job.capture;
     const { descriptor, data } = capture;
     const started = nowMs();
     const pending = this._writeSnapshot(descriptor, data);
@@ -1761,7 +1803,7 @@ export const save = {
       bytes: write.bytes, ok: write.ok, failure: write.reason });
     this._autosaveInFlight = false;
     this._activeAutosaveJob = null;
-    job.capture = null;
+    this._releaseCapture(job);
     if (!this._publishSaveResult(AUTOSAVE_SLOT, descriptor, write, timing)) return false;
     acknowledgeSaveSnapshotBoundary(this._dirtyJournal, capture.snapshotBoundary);
     this.state.save.lastAutosaveAt = this._lastAutosaveAt = nowMs();
@@ -1823,7 +1865,7 @@ export const save = {
   },
 
   _autosaveJobCurrent(job) {
-    return !!(job && this._autosaveInFlight
+    return !!(job && !job.superseded && this._autosaveInFlight
       && job.generation === this._autosaveGeneration
       && job.runEpoch === this._runEpoch);
   },
@@ -1841,6 +1883,7 @@ export const save = {
   },
 
   _cancelSaveRequests() {
+    this._abortCaptures();
     for (const request of [...this._activeSaveRequests || []]) request.supersede();
   },
 
@@ -1901,7 +1944,7 @@ export const save = {
     });
     this._autosaveInFlight = false;
     if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-    if (job) job.capture = null;
+    if (job) this._releaseCapture(job);
     return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false, reason: failure }, timing);
   },
 
@@ -5310,26 +5353,76 @@ function sanitizeBoostForSave(boost) {
   return out;
 }
 
-function serializePlayerRecord(state) {
-  const out = clonePlain(state?.player || {});
+function freezeInventoryPage(page) {
+  if (page && typeof page === 'object' && !Object.isFrozen(page)) {
+    for (const key in page) freezeInventoryPage(page[key]);
+    Object.freeze(page);
+  }
+  return page;
+}
+
+// The JSON cloner detaches provenance objects. Compare those bounded values
+// in checksum order so a fresh copy alone doesn't dirty the module.
+function sameInventoryValue(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b) || a.length !== b.length) return false;
+  const keys = Object.keys(a);
+  const prior = Object.keys(b);
+  return keys.length === prior.length && keys.every((key, i) =>
+    key === prior[i] && sameInventoryValue(a[key], b[key]));
+}
+
+// Loose modules move between the hold and fittings. Pin by instance, not by
+// slot, and read its fields once. A changed field starts a replacement before
+// writing it. Nested provenance and condition records still use the JSON cloner.
+function captureModulePage(item, pages) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return clonePlain(item);
+  const previous = pages.get(item);
+  const keys = previous && Object.keys(previous);
+  let page = previous ? null : {};
+  let n = 0;
+  function copyPrefix() {
+    page = {};
+    for (let i = 0; i < n; i++) page[keys[i]] = previous[keys[i]];
+  }
+  for (const key in item) {
+    if (isUnsafePlainKey(key)) continue;
+    const value = clonePlain(item[key]);
+    if (value === undefined) continue;
+    if (!page && (keys[n] !== key || !sameInventoryValue(previous[key], value))) copyPrefix();
+    if (page) page[key] = value;
+    n++;
+  }
+  if (!page && n === keys.length) return previous;
+  if (!page) copyPrefix();
+  pages.set(item, freezeInventoryPage(page));
+  return page;
+}
+
+function serializePlayerRecord(state, pages) {
+  const source = state?.player || {};
+  const out = {};
+  for (const key in source) {
+    // Cargo and salvage share their own section. Station news is projected
+    // below. Aim, charge and the scanner's hail mirror are transient.
+    if (key === 'cargo' || key === 'salvageBay' || key === 'stationLife'
+        || key === 'telekinesis' || key === 'aimLead' || key === 'hailTargetId'
+        || isUnsafePlainKey(key)) continue;
+    const value = source[key];
+    const copy = pages && key === 'moduleInventory' && Array.isArray(value)
+      ? Object.freeze(value.map(item => captureModulePage(item, pages)))
+      : clonePlain(value);
+    if (copy !== undefined) out[key] = copy;
+  }
   if (Object.prototype.hasOwnProperty.call(out, 'loadoutPresets') && !Array.isArray(out.loadoutPresets)) {
     out.loadoutPresets = [];
   } else if (!Object.prototype.hasOwnProperty.call(out, 'loadoutPresets')
     && state && state.meta && state.meta.createdAt === 'schema-fixture') {
     out.loadoutPresets = [];
   }
-  delete out.cargo;
-  // Telekinesis aim/charge is transient play state (src/systems/telekinesis.js): never saved.
-  delete out.telekinesis;
-  // The sim's published lead (combat/aimPoint.js publishAimLead) is rebuilt every tick, never saved.
-  delete out.aimLead;
-  // The scanner's hail mirror is rebuilt null on init/load (scanner.js _contactHail setter), never saved.
-  delete out.hailTargetId;
-  // The salvage bay is saved once, as an optional key of the cargo record (_serializeCargo), never twice.
-  delete out.salvageBay;
   // stationContacts owns these durable station stories; the player envelope carries their
   // bounded projection, consumed back into the native stationLife owner on Continue.
-  delete out.stationLife;
   const stationNews = stationLifeSaveProjection(state && state.stationLife, state && state.simTime);
   if (Object.keys(stationNews.rescueNotices).length || Object.keys(stationNews.deeds).length) {
     out.stationLife = stationNews;

@@ -5,6 +5,7 @@ import { checkpointFlight, takeCheckpointTow } from './helpers/checkpoint-flight
 import { assertSaveCaptureDetached } from '../src/save/saveSystem.js';
 import { encodeSavePayload } from '../src/save/saveWorker.js';
 import { registerSaveSection } from '../src/save/registry.js';
+import { ships } from '../src/systems/ships.js';
 
 test('a command-only F5 and quit share one projection and drain both slots before closing', async t => {
   const { h, save } = await campaignHost(t);
@@ -20,6 +21,7 @@ test('a command-only F5 and quit share one projection and drain both slots befor
   const quick = { kind: 'busEmit', emit: 'game:save', payload: { slot: 'quick' } };
   await h.send(0, quick, { kind: 'rpc', id: 'quit', op: 'savePrepareQuit', args: { token: 9 } });
   assert.equal((await quit.promise).ok, true);
+  assert.equal(save._capturePins.size, 0, 'both writes released the shared projection');
   assert.deepEqual(completed, ['quick', 'auto']);
   assert.equal(reads, 1);
   for (const slot of completed) {
@@ -42,6 +44,7 @@ test('deleting an autosave cancels an undispatched snapshot and preserves dirty 
   tasks.shift()();
   assert.equal(save._autosaveInFlight, true);
   assert.equal(await save.deleteSlot('auto'), true);
+  assert.equal(save._capturePins.size, 0);
   await tasks.shift()();
   assert.equal(save._autosaveInFlight, false);
   assert.equal(save._dirtyJournal.pending, 1);
@@ -65,6 +68,7 @@ test('Quick captures a moving ship and its tow before the first yield', async t 
     return dispatch.apply(this, args);
   };
   const writing = save.saveAsync('quick');
+  assert.equal(save._capturePins.size, 1);
   player.pos.x += 480;
   player.hull -= 20;
   tow.title = 'Changed after capture';
@@ -72,6 +76,7 @@ test('Quick captures a moving ship and its tow before the first yield', async t 
   assert.deepEqual(encodeSavePayload({ data }), original);
   gate.resolve();
   assert.equal(await writing, true);
+  assert.equal(save._capturePins.size, 0);
   assert.equal(flight.events.filter(e => e.name === 'save:completed').length, 1);
   assert.equal(await save.load('quick'), true);
   const restored = state.entities.get(state.playerId);
@@ -91,4 +96,22 @@ test('rollback owns its capture while public import still isolates the caller', 
   save.serializeData = () => (snapshot = capture());
   assert.equal(save._captureRollbackSnapshot().data, snapshot);
   assert.equal((await save._captureRollbackSnapshotAsync()).data, snapshot);
+});
+
+test('a recovered module shares unchanged provenance and stays usable after rollback', async t => {
+  const { save, sim, state } = await campaignFlight(t, [ships]);
+  const owner = sim.registry.get('ships');
+  const provenance = { source: 'salvage', label: 'Recovered at Ceres' };
+  assert.ok(owner.grantModule({ defId: 'mod_engine_ion_m', provenance }));
+  const first = save._serializePlayer().moduleInventory[0];
+  assert.equal(save._serializePlayer().moduleInventory[0], first);
+  assert.ok(Object.isFrozen(first.provenance));
+  provenance.label = 'Reappraised at Helios';
+  const changed = save._serializePlayer().moduleInventory[0];
+  assert.equal(first.provenance.label, 'Recovered at Ceres');
+  assert.equal(changed.provenance.label, provenance.label);
+  const rollback = save._captureRollbackSnapshot();
+  save._restorePlayer(rollback.data.player);
+  assert.equal(owner.takeInventoryModuleInstance(first.instanceId).defId, first.defId);
+  assert.equal(state.player.moduleInventory.length, 0);
 });
