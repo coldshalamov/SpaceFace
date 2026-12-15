@@ -11,7 +11,6 @@
 import { freeProjectileSlot } from './projectileFlight.js';
 import { clearEntityRuntime } from './entity.js';
 import { resetEntityTransforms } from './transformTable.js';
-import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
 import { createGameState } from './gameState.js';
 import { createTimeEffects } from './timeEffects.js';
 import { resetFreshRunSystems } from './runReset.js';
@@ -242,9 +241,6 @@ export async function runNewGameSimBoot({
       if (!isCurrent()) return { aborted: true };
     }
   }
-  // The lane's crowd core loads (once) before the transform reset, so the new run's entity
-  // transforms are core memory from its first spawn. Resolves null on failure: the JS table runs.
-  await preloadLaneTransforms();
   if (!isCurrent()) return { aborted: true };
   for (const entity of state.entityList) freeProjectileSlot(entity);
   state.entities.clear(); resetEntityTransforms(state); state.entityList.length = 0; state.freeIds.length = 0; state.nextEntityId = 1; state.playerId = 0;

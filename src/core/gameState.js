@@ -64,7 +64,7 @@ function defaultAutomation() {
   };
 }
 
-export function createGameState(seed) {
+export function createGameState(seed, transforms = createEntityTransforms()) {
   seed = (seed >>> 0) || 1;
   return {
     meta: { version: CURRENT_VERSION, seed, playtimeS: 0, createdAt: '', lastSavedAt: '' },
@@ -74,7 +74,7 @@ export function createGameState(seed) {
 
     // --- core sim runtime ---
     entities: new Map(),
-    transforms: createEntityTransforms(),
+    transforms,
     entityList: [],
     nextEntityId: 1,
     freeIds: [],

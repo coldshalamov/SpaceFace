@@ -215,9 +215,7 @@ function configureLeanTransport(msg, result = null) {
     } catch (error) {
       localClock.enabled = false;
       lean.initError = error?.message || String(error);
-      // A worker that cannot publish must say so: main fails the lane on this error instead of
-      // waiting on a table nobody writes.
-      postErrorToMain({ kind: 'error', message: `lean transport init failed: ${lean.initError}`, stack: error?.stack || null });
+      throw new Error(`lean transport init failed: ${lean.initError}`, { cause: error });
     }
   }
   return {
@@ -1564,10 +1562,15 @@ async function dispatchDirective(msg) {
   } catch (error) {
     // The transfer is already complete even if census or simulation init
     // failed before the worker installed its port handler.
-    if (msg?.kind === 'init') closePosePort(msg.posePort);
+    if (msg?.kind === 'init') {
+      closePosePort(msg.posePort);
+      simulation?.shutdown();
+    }
     postErrorToMain({
       kind: 'error',
       seq: msg && msg.seq,
+      nativeReceipt: msg?.kind === 'init'
+        ? { attemptId: msg.attemptId ?? msg.seq, incarnation: msg.incarnation } : undefined,
       message: error && error.message ? error.message : String(error),
       stack: error && error.stack ? String(error.stack) : null,
     });

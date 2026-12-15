@@ -1,8 +1,52 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
+import { createBrowserChannel } from '../src/runtime/simWorkerChannel.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { save } from '../src/save/saveSystem.js';
+
+test('a failed candidate leaves the active worker’s claims, contacts and next step intact', async t => {
+  function start(attemptId, fail = false) {
+    let init;
+    const channel = createBrowserChannel({ adapter: {
+      post(msg) { init = msg; },
+      onMessage() {},
+    } });
+    channel.post({ kind: 'init', seq: 'same-sequence', seed: 47, attemptId });
+    const worker = new Worker(new URL('./helpers/native-world-worker.mjs', import.meta.url),
+      { workerData: { init, fail } });
+    t.after(() => { channel.terminate(); return worker.terminate(); });
+    return { channel, worker, read: async () => (await once(worker, 'message'))[0] };
+  }
+  const active = start(41);
+  const first = await active.read();
+  const candidate = start(42, true);
+  const failed = await candidate.read();
+  assert.notEqual(first.threadId, failed.threadId);
+  assert.equal(failed.ack.ok, false);
+  assert.deepEqual(failed.ready, { attemptId: 42, incarnation: candidate.channel.incarnation });
+
+  // Reused init sequences and RPC ids alone cannot identify a native completion.
+  const received = [];
+  active.channel.onMessage(msg => received.push(msg));
+  const ready = nativeReceipt => ({ kind: 'ready', seq: 'same-sequence', nativeReceipt });
+  active.channel.receive(ready({ ...first.ready, attemptId: failed.ready.attemptId }));
+  active.channel.receive(ready({ ...first.ready, incarnation: failed.ready.incarnation }));
+  active.channel.receive({ kind: 'leanDurable', rpcAcks: [failed.ack] });
+  assert.deepEqual(received, []);
+  active.channel.receive(ready(first.ready));
+  active.channel.receive({ kind: 'leanDurable', rpcAcks: [first.ack] });
+  assert.equal(received.length, 2);
+
+  active.worker.postMessage('resume');
+  const resumed = await active.read();
+  const control = start(43);
+  await control.read();
+  control.worker.postMessage('resume');
+  assert.deepEqual(resumed.after, (await control.read()).after, 'matches an uninterrupted worker');
+});
 
 async function fixture() {
   const sim = createSimulation({ seed: 47, systems: [physics, save] });

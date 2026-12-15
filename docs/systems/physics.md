@@ -34,6 +34,15 @@ development yardstick, not a second ordinary body solver. Projectiles are the
 one exception to "everything is a Rapier body": they fly in `src/core/projectileFlight.js`
 and hit through `sweepProjectiles` (below).
 
+**Worker lifetime.** The simulation worker loads its private crowd instance before it
+creates game state. One transform table owns those columns until shutdown. Clearing a
+roster retires its vectors before reusing slots. The page mirror uses ordinary arrays.
+Rapier worlds, body records, query epochs and bolt columns stay in their worker, even
+when two workers use the same entity IDs. Only the attempt ID and channel incarnation
+identify a native completion on the wire. The channel drops stale receipts. Orderly
+shutdown retires pending initialization and frees the world and event queue once.
+Cancellation or a crash discards the worker.
+
 **Modules and owners**
 - `src/core/physics.js`: the `physics` system. It syncs entities to native bodies each tick, steps
   the world, sweeps projectiles (`sweepProjectiles`, a JS swept-segment test; projectiles fly in

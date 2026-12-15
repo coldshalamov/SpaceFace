@@ -213,11 +213,26 @@ export function createSg02CombatPhysicsPort(owner) {
   });
 }
 
+function freeNativeHandles(owner) {
+  const world = owner.world, queue = owner._eventQueue;
+  owner.world = owner._eventQueue = null;
+  try { world?.free?.(); }
+  finally { queue?.free?.(); }
+}
+
 export class Sg02DynamicBodyOwner {
   constructor(RAPIER, options = {}) {
     if (!RAPIER || !RAPIER.World) throw new Error('SG-02 dynamic body owner requires Rapier');
     this.RAPIER = RAPIER;
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    try { this._initializeWorld(RAPIER, options); }
+    catch (error) {
+      freeNativeHandles(this);
+      throw error;
+    }
+  }
+
+  _initializeWorld(RAPIER, options) {
     this._batchIO = rapierBatchIOFor(this.world);
     if (!this._batchIO) throw new Error('SG-02 requires the raw Rapier body boundary');
     this.fixedDt = positive(options.fixedDt, SG02_DYNAMIC_BODY_OWNER_DT);
@@ -985,6 +1000,12 @@ export class Sg02DynamicBodyOwner {
   }
 
   dispose() {
+    if (!this.world) return;
+    try { this._retireBodies(); }
+    finally { freeNativeHandles(this); }
+  }
+
+  _retireBodies() {
     this._bodyPlugins.custody.retire(this);
     this.attachments.clear();
     this._suspendedAttachments.clear();
@@ -1001,9 +1022,6 @@ export class Sg02DynamicBodyOwner {
     this._retiredBodyPoolSize = 0;
     this._retiredBodiesPendingDisposal.clear();
     this._deferredMintEntities.clear();
-    if (this.world && typeof this.world.free === 'function') this.world.free();
-    if (this._eventQueue && typeof this._eventQueue.free === 'function') this._eventQueue.free();
-    this._eventQueue = null;
     this._activeAnchoredRecoilRecords.clear();
     this._bodyPlugins.dispose(this);
     this._colliderOwners.clear();

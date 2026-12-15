@@ -73,6 +73,8 @@ import { getSimStepProfiler } from '../core/simStepProfiler.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { createBus } from '../core/eventBus.js';
 import { createGameState } from '../core/gameState.js';
+import { CoreTransformTable } from '../core/crowdCore/coreTransformTable.js';
+import { preloadLaneCore, releaseLaneCore } from '../core/crowdCore/loader.js';
 import {
   createTimeEffects, readTimeEffectsRequests, readLocalTimeEffectsSnapshot,
   applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration,
@@ -1547,6 +1549,10 @@ export function createContinueAdmissionGate() {
 }
 
 export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFlightCommit, onFlightSpawn, onFlightOutcome, onWavePlanned, onWorldPrepared, onRestorePicture, poseTableOwnsTransforms } = {}) {
+  let closed = false;
+  let nativeReceipt = null;
+  let crowd = null;
+  const isCurrent = () => !closed;
   const continueGate = createContinueAdmissionGate();
   // The save system's synchronous localStorage contract runs against a staged
   // snapshot in worker realms (browser worker, node worker_threads): main
@@ -2241,6 +2247,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         const onStage = rpcStages(id);
         onStage?.('physics-prepare');
         const result = await preparePhysicsBackend(registry, state, (args && args.backend) || 'rapier-dynamic', { onStage });
+        if (closed) throw new Error('Retired native world');
         onStage?.('physics-prepared');
         // A graphics Retry reuses the fitted room. Only that same pilot can carry it forward.
         if (Number.isSafeInteger(args?.launchGeneration)
@@ -2295,6 +2302,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           opts: (args && args.opts) || {},
           newGamePlus: (args && args.newGamePlus) || null,
           awaitPhysicsPrep: true,
+          isCurrent,
           onStage: rpcStages(id),
           beforeScenePrepared: sandboxSetup ? () => {
             applySandboxSetup({ state, helpers: sim.helpers, registry, bus: host.bus }, sandboxSetup);
@@ -2306,6 +2314,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
             return true;
           } : null,
         });
+        if (closed) throw new Error('Retired native world');
         if (result && result.ok === true) {
           // A completed boot must publish its seed before the loading acknowledgement,
           // even when meta's ordinary cold cadence has not reached its next slot.
@@ -2841,6 +2850,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const bus = createBus();
     const helpers = {
       saveClient: host.saveClient,
+      nativeReceipt,
+      nativeWorldCurrent: isCurrent,
       // The main presentation owner admits restored flight after its visual/physics gates.
       deferFlightAdmission: true,
       onOperationSlice,
@@ -2903,7 +2914,14 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // its own. Shipping the live state object is off the table: functions
     // (rng) and Maps do not survive a transport clone, and menu-time state has
     // no sim-authored data worth carrying anyway.
-    const state = createGameState(seed);
+    // The worker claims its own linear memory before any system can spawn.
+    // The init directive supplies identity and durable data only.
+    const core = await preloadLaneCore();
+    if (closed) throw new Error('Retired native world');
+    if (!core) throw new Error('Worker crowd core unavailable');
+    const transforms = new CoreTransformTable(core);
+    crowd = core;
+    const state = createGameState(seed, transforms);
     if (msg.timeEffectsSnapshot) {
       createTimeEffects(state);
       setTimeEffectsGeneration(state, msg.timeEffectsSnapshot.generation);
@@ -3015,6 +3033,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (!host.tableVitals) collectEntityVitals(host.state, host.vitalShadow, host.vitalSeen, true);
     host.ready = true;
     return {
+      nativeReceipt,
       lifecycleGeneration: host.lifecycleGeneration,
       journalSequence: host.committedJournalSequence,
       initRebuild,
@@ -3175,6 +3194,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       onOperationSlice({ rpcId: drain.rpcAcks[i]?.id });
     }
     for (const pending of drain.pendingRpcs) {
+      const native = pending.op === 'physicsPrep' || pending.op === 'newGameBoot' || pending.op === 'saveLoad';
       try {
         const result = await pending.promise;
         drain.rpcAcks.push({ id: pending.id, ok: true, result });
@@ -3187,6 +3207,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         });
         host.lastRpcAck = { op: pending.op, ok: false, reason: String((e && e.message) || e) };
       }
+      if (native) drain.rpcAcks.at(-1).nativeReceipt = nativeReceipt;
       // This rpc's own finally: clears only its entry in the publisher.
       onOperationSlice?.({ rpcId: pending.id });
     }
@@ -3494,6 +3515,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   }
 
   function handleShutdown() {
+    if (closed) return;
+    closed = true;
+    host.ready = false;
     host.detachBridge?.();
     host.detachBridge = null;
     continueGate.abort();
@@ -3522,7 +3546,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.saveClient?.close();
     try {
       if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
-    } catch (_) { /* spike teardown */ }
+    } finally {
+      releaseLaneCore(crowd);
+      crowd = null;
+    }
   }
 
   function applyPresentationTimeEffects(snapshot, generation) {
@@ -3537,7 +3564,15 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   // reply objects are IDENTICAL in both lanes.
   return {
     host,
-    async init(msg) { return handleInit(msg); },
+    async init(msg) {
+      if (nativeReceipt || closed) throw new Error('Simulation host already initialized or retired');
+      nativeReceipt = Object.freeze({ attemptId: msg.attemptId ?? msg.seq, incarnation: msg.incarnation });
+      try { return await handleInit(msg); }
+      catch (error) {
+        handleShutdown();
+        throw error;
+      }
+    },
     async tick(msg) { return handleTick(msg); },
     openSimulationTurn,
     advanceSimulationTurn,

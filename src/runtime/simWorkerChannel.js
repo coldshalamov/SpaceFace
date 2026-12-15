@@ -209,8 +209,11 @@ class WorkerChannel {
   post(msg, transfer = []) {
     if (this.terminated) throw new Error('sim worker channel is terminated');
     // The channel owns the identity for title init, immediate init and Retry.
-    if (msg.kind === 'init' && msg.incarnation !== this.incarnation) {
-      msg = { ...msg, incarnation: this.incarnation };
+    if (msg.kind === 'init') {
+      // The init request identifies this attempt even for the prewarmed title
+      // lane. Its sequence may be reused by a different incarnation.
+      this.attemptId = msg.attemptId ?? msg.seq;
+      msg = { ...msg, attemptId: this.attemptId, incarnation: this.incarnation };
     }
     if (this.adapter) return this.adapter.post(msg, transfer);
     if (this.booted) {
@@ -234,8 +237,18 @@ class WorkerChannel {
     this.preBoot.push({ msg, transfer });
   }
 
+  acceptsNative(receipt) {
+    return receipt.incarnation === this.incarnation && receipt.attemptId === this.attemptId;
+  }
+
   receive(msg) {
     if (this.terminated) return;
+    if (msg?.nativeReceipt && !this.acceptsNative(msg.nativeReceipt)) return;
+    if (msg?.rpcAcks?.length) {
+      for (const ack of msg.rpcAcks) {
+        if (ack.nativeReceipt && !this.acceptsNative(ack.nativeReceipt)) return;
+      }
+    }
     if (msg?.kind === 'boot' && !this.booted) {
       this.booted = true;
       try {

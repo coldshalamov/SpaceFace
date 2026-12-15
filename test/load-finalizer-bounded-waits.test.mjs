@@ -27,7 +27,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
-import { preloadLaneTransforms } from '../src/core/crowdCore/coreTransformTable.js';
+import { preloadLaneCore } from '../src/core/crowdCore/loader.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { laneSetMode } from '../src/core/simLaneCommands.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
@@ -56,7 +56,7 @@ function deferred() {
 // only then arms its deadline timer. Settle that once up front so the mocked ticks below land on
 // the armed timer instead of racing the preload.
 async function settleBackendPreload() {
-  await preloadLaneTransforms();
+  await preloadLaneCore();
   await settlePromises(32);
 }
 

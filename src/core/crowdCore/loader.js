@@ -70,6 +70,7 @@ export async function loadCrowdCore(config = {}, bytes = null) {
   const xfCap = x.cc_xf_capacity();
   const xfCol = (c) => x.cc_xf_col(c);
   const view = (c) => new Float64Array(buf, xfCol(c), xfCap);
+  let claimed = false;
   const core = {
     config: cfg,
     memory: x.memory,
@@ -91,6 +92,11 @@ export async function loadCrowdCore(config = {}, bytes = null) {
       byteOffset: xfCol(0),
       next: i32(6, 0, nx), prev: i32(6, 1, nx), live: u8(6, 2, nx),
       family: u8(6, 3, nx), row: u32(6, 4, nx), gen: u32(6, 5, nx),
+    },
+    claimTransformColumns() {
+      if (claimed) throw new Error('Crowd transform columns already claimed');
+      claimed = true;
+      return this.transformColumns();
     },
     /** Float64Array views of the universal transform columns (the memory the core writes). */
     transformColumns() {
@@ -153,3 +159,9 @@ export function preloadLaneCore() {
 
 /** The lane core if it has finished loading, else null. Synchronous: hot paths call this. */
 export function laneCore() { return laneInstance; }
+
+// Production retires the whole worker. Sequential in-process hosts also
+// discard their instance on shutdown, retaining only the compiled module.
+export function releaseLaneCore(core) {
+  if (core && laneInstance === core) laneInstance = lanePromise = null;
+}

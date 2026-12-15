@@ -65,7 +65,7 @@ import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles, projectileStore, projectileRadius, projectileDamage } from './projectileFlight.js';
-import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
+import { preloadLaneCore } from './crowdCore/loader.js';
 const _projectileFlightCtx = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
   consumeCommand: consumePhysicsCommand,
@@ -770,8 +770,14 @@ export const physics = {
   },
 
   async prepareBackend(state, options = {}) {
-    // The lane's crowd core (bullet flight columns, and the transform table the next reset adopts).
-    await preloadLaneTransforms();
+    // Synchronous headless simulations also use the native flight columns.
+    // Worker hosts have already claimed them before constructing this state.
+    const receipt = this.helpers.nativeReceipt;
+    const current = () => this.state === state && this.helpers.nativeReceipt === receipt
+      && this.helpers.nativeWorldCurrent?.() !== false;
+    if (!current()) return false;
+    if (!receipt) await preloadLaneCore();
+    if (!current()) return false;
     const reset = options.reset === true;
     if (options.sg02Snapshot && typeof options.sg02Snapshot === 'object') {
       // An explicit payload wins over a deserialized stash — the deterministic reload lane
@@ -824,6 +830,7 @@ export const physics = {
         const sg02TokenAtDefer = this._sg02Token;
         onStage?.('sg02-retry-delay', remainingMs + 1);
         await new Promise((resolve) => { setTimeout(resolve, remainingMs + 1); });
+        if (!current()) return false;
         onStage?.('sg02-retry-ready');
         if (sg02TokenAtDefer !== this._sg02Token) {
           // A concurrent prepare minted while this one waited out the window —
@@ -832,7 +839,8 @@ export const physics = {
           // backend bounce under overlapping Continue+reset clicks. Adopt the
           // winner's in-flight init on the same envelope instead.
           if (this._sg02Init) {
-            if (!await waitForInit(sg02InitJoinMs())) return false;
+            const joined = this._sg02Token;
+            if (!await waitForInit(sg02InitJoinMs()) || !current() || this._sg02Token !== joined || !this._sg02) return false;
             this._updateSg02DynamicAuthority(0, state, SG02_PREPARE_SYNC_OPTIONS);
             this._diag.tickMs = 0;
             this._publishRuntime(state);
@@ -847,7 +855,11 @@ export const physics = {
       // and mint a second concurrent wasm world-init (the loser ran to
       // completion before dispose). Await the pending init's settle on the same
       // envelope so N overlapping clicks can't fan out N inits.
-      if (this._sg02Init) await waitForInit(sg02InitJoinMs());
+      if (this._sg02Init) {
+        const joined = this._sg02Token;
+        await waitForInit(sg02InitJoinMs());
+        if (!current() || this._sg02Token !== joined) return false;
+      }
       this._disableSg02DynamicAuthority();
     }
     const initBeforePrepare = this._sg02Init;
@@ -863,7 +875,7 @@ export const physics = {
       // A retry/reset that landed during the wait owns the authority now: this stale
       // tail must not run an out-of-schedule step, drain the new owner's contact
       // receipts early, or stomp its runtime diagnostics.
-      if (sg02TokenAtPrepare !== this._sg02Token) return false;
+      if (!current() || sg02TokenAtPrepare !== this._sg02Token) return false;
       if (!settled) {
         dedupWarn('physics:sg02-init-timeout', '[physics] SG-02 dynamic authority init did not settle within'
           + ` ${Math.round(budgetMs)} ms; startup fails closed to a retryable state instead of`
@@ -873,6 +885,9 @@ export const physics = {
         this._publishRuntime(state);
         return false;
       }
+      // A rejected init belongs to this attempt. Do not start an unobserved
+      // second world while the caller is already handling failure.
+      if (!this._sg02) return false;
     }
     this._updateSg02DynamicAuthority(0, state, SG02_PREPARE_SYNC_OPTIONS);
     this._diag.tickMs = 0;
@@ -1007,6 +1022,9 @@ export const physics = {
     // re-paid WASM bootstrap, so host timing never picks which tick an attempt lands on.
     if (!this._sg02Init && !this._sg02) {
       const token = ++this._sg02Token;
+      const receipt = this.helpers.nativeReceipt;
+      const current = () => token === this._sg02Token && this.state === state
+        && receipt === this.helpers.nativeReceipt && this.helpers.nativeWorldCurrent?.() !== false;
       const init = (this._sg02OwnerFactory || createSg02DynamicBodyOwner)({
         orchardRestoreCapability:ORCHARD_RESTORE_CAPABILITIES.get(this),
         mode: 'rapier-dynamic',
@@ -1015,7 +1033,7 @@ export const physics = {
         frameOriginSeq: worldFrameOriginSeq(state),
       })
         .then((owner) => {
-          if (token !== this._sg02Token) {
+          if (!current()) {
             if (owner && typeof owner.dispose === 'function') owner.dispose();
             // A discarded init must release the slot: while _sg02 is null and _sg02Init
             // still holds this settled promise no update ever re-initializes the
@@ -1030,9 +1048,10 @@ export const physics = {
           return owner;
         })
         .catch((err) => {
-          if (token === this._sg02Token) {
+          if (current()) {
             dedupWarn('physics:sg02-authority-failed', '[physics] SG-02 dynamic authority failed; craft motion is fail-closed', err);
-            this._sg02 = null;
+            // Setup can fail after the world and its event queue were created.
+            if (this._sg02) this._disableSg02DynamicAuthority();
             // A settled rejection is what makes a missing authority a real stall (see _noteSg02Unavailable).
             this._sg02StallRejected = true;
           }
