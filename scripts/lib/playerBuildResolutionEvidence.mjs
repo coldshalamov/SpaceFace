@@ -13,7 +13,7 @@ export function readPngDimensions(bytes) {
 }
 
 // Serialized into the page by Playwright. Read only the game's existing renderer.
-export function readPlayerBuildResolution() {
+export function readPlayerBuildResolution(flightAdapter = false) {
   const size = (width, height) => Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
     ? { width, height } : null;
   const canvas = document.getElementById('gl-canvas');
@@ -23,8 +23,19 @@ export function readPlayerBuildResolution() {
   const render = state?.render;
   const video = state?.settings?.video;
   const renderer = render?.renderer;
-  const gl = renderer?.domElement === canvas ? renderer?.getContext?.() : null;
-  const gpu = render?.gpu;
+  let gl = renderer?.domElement === canvas ? renderer?.getContext?.() : null;
+  let gpu = render?.gpu;
+  // The release has no window.SF. Only ask the canvas after the game has
+  // drawn flight, never on the title where getContext could create it first.
+  if (flightAdapter === true && !gpu?.renderer) {
+    gl ??= canvas?.getContext?.('webgl2');
+    const debug = gl?.getExtension?.('WEBGL_debug_renderer_info');
+    const name = debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+    if (name) gpu = {
+      renderer: name,
+      software: /SwiftShader|llvmpipe|software|basic render driver|WARP\b/i.test(name),
+    };
+  }
   let raster = null;
   let post = null;
   let postError = null;

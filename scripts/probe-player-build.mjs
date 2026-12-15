@@ -135,6 +135,7 @@ if (chromiumHardware && (process.platform !== 'win32' || useElectron || chromium
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
+const verifyFlightAdapter = chromiumHardware && !sourceRoot && !routeOnly;
 const inputLatencyRate = values['input-latency-rate'] === undefined ? null : Number(values['input-latency-rate']);
 const inputLatencySamples = Number(values['input-latency-samples'] ?? 200);
 const coldLaunch = values['baseline-source'] !== undefined
@@ -334,7 +335,7 @@ async function capture(name, canvasOnly = false) {
   let observed;
   try {
     observed = await withPlaywrightDeadline(T(2000), () => new Error('Resolution observation did not respond'),
-      () => page.evaluate(readPlayerBuildResolution));
+      () => page.evaluate(readPlayerBuildResolution, verifyFlightAdapter && canvasOnly));
   } catch (error) {
     observed = { error: String(error?.message || error).slice(0, 160) };
   }
@@ -871,6 +872,13 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     return null;
   });
   const first = await flightPicture(beforeFrame);
+  if (verifyFlightAdapter) {
+    const gpu = resolutionEvidence.captures[beforeFrame]?.gpu;
+    if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
+      throw new Error(door + ' native D3D11 was not confirmed: ' + (gpu?.renderer ?? 'unavailable'));
+    }
+    record(door + '_CHROMIUM_HARDWARE', true, gpu.renderer);
+  }
   await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
   if (!sourceRoot) await page.evaluate(armControlWitness).catch(() => null);
   await page.keyboard.down('KeyW');
@@ -1627,7 +1635,7 @@ try {
   if (sourceRoot) {
     await page.waitForFunction(() => typeof window.SF === 'object', null, { timeout: T(60000) }).catch(() => {});
   }
-  if (chromiumHardware && !coldLaunch) {
+  if (chromiumHardware && !coldLaunch && !verifyFlightAdapter) {
     let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
     if (!observed?.gpu?.renderer) {
       await page.waitForFunction(() => Boolean(window.SF?.state?.render?.gpu?.renderer), null,

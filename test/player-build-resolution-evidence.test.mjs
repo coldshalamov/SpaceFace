@@ -5,6 +5,30 @@ import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution,
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 
+test('a player release reads the actual flight adapter without claiming the title canvas', t => {
+  let reads = 0;
+  let name = 'ANGLE (Intel, Intel Graphics Direct3D11)';
+  const canvas = {
+    getBoundingClientRect: () => ({}),
+    getContext(kind) {
+      reads++;
+      assert.equal(kind, 'webgl2');
+      return {
+        getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }),
+        getParameter: key => key === 1 ? name : null,
+      };
+    },
+  };
+  stubPage(t, canvas, undefined);
+  assert.equal(readPlayerBuildResolution().gpu, null);
+  assert.equal(reads, 0);
+  assert.deepEqual(readPlayerBuildResolution(true).gpu, { renderer: name, software: false, tier: null });
+  name = 'ANGLE (Microsoft Basic Render Driver Direct3D11)';
+  assert.equal(readPlayerBuildResolution(true).gpu.software, true);
+  name = null;
+  assert.equal(readPlayerBuildResolution(true).gpu, null);
+});
+
 function stubPage(t, canvas, source) {
   const previous = { window: globalThis.window, document: globalThis.document };
   const marks = [];
