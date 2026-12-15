@@ -33,6 +33,9 @@ let flatNormalTexture = null;
 
 function neutralTexture(data, type, colorSpace) {
   const texture = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat, type);
+  // Only these immutable stand-ins are mathematical identities. An authored
+  // 1x1 map can carry real paint or normals. Don't copy the flag to clones.
+  texture.isSpacefaceNeutralMap = true;
   texture.minFilter = THREE.NearestFilter;
   texture.magFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;

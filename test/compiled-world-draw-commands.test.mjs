@@ -710,6 +710,7 @@ test('shared flight frame uploads once per changed camera or projection without 
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xff0000, 2, 25);
+  scene.add(new THREE.PointLight(0xffffff, 1));
   const geometry = new THREE.PlaneGeometry();
   const materials = [
     new THREE.MeshStandardMaterial({ color: 0xff0000 }),
@@ -744,6 +745,13 @@ test('shared flight frame uploads once per changed camera or projection without 
     assert.match(shader, /layout\(std140\) uniform SfFlightFrame/);
     assert.doesNotMatch(shader, /uniform \w+ (?:projectionMatrix|viewMatrix|cameraPosition|isOrthographic|fogColor|fogDensity|fogNear|fogFar|toneMappingExposure);/);
   }
+  const physical = folded.find(source => source.includes('BRDF_GGX_Clearcoat'));
+  assert.ok(physical?.includes('if ( material.clearcoat > 0.0 ) clearcoatSpecularDirect += ccIrradiance'));
+  assert.ok(physical.includes('if ( clearcoat > 0.0 ) clearcoatRadiance += getIBLRadiance'));
+  assert.ok(physical.includes('if ( clearcoat > 0.0 ) clearcoatSpecularIndirect +='));
+  assert.ok(physical.includes('if ( pointLight.color != vec3( 0.0 ) ) {'), 'the expanded point slot checks its uniform color');
+  assert.ok(/if \(sfFlightDetail\.y > 0\.5\) \{\s*#ifdef USE_NORMALMAP_OBJECTSPACE/.test(physical),
+    'the normal lookup and tangent calculation share the draw-uniform gate');
 
   renderer.render(scene, perspective);
   assert.equal(frameWrites().length, 1, 'an unchanged camera has no further frame upload');

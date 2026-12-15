@@ -64,6 +64,8 @@ test('shared surface sources retain their layout, normals and per-material unifo
   const bump = resolve({ bumpMap: true });
   const painted = resolve({ map: true });
   assert.ok(plain.flightLayout && batch.flightLayout && !skin.flightLayout);
+  assert.ok(bump.fragmentShader.includes('#include <normal_fragment_maps>'), 'bump mapping stays on the native path');
+  assert.ok(!bump.fragmentShader.includes('if (sfFlightDetail.y > 0.5) {\n#include <normal_fragment_maps>'));
   assert.match(batch.vertexShader, /uniform bool sfBatchTint/);
   assert.doesNotMatch(plain.vertexShader, /sfBatchTint/);
   assert.notEqual(bump.fragmentShader, plain.fragmentShader);
@@ -448,4 +450,38 @@ test('serial loading flushes asynchronously and disables pacing at reveal', asyn
   assert.equal(makeGpuQueuePacer(renderer), null);
   await pace();
   assert.equal(flushes, 1);
+});
+
+test('writeMaterialBlock refreshes neutral placeholder map flags on the same binding without a version bump', async () => {
+  const { canonicalizeAuthoredProgramState } = await import('../src/render/programCanon.js');
+  const material = new THREE.MeshStandardMaterial();
+  canonicalizeAuthoredProgramState(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const slots = ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'normalMap'];
+  for (const slot of slots) {
+    assert.ok(material[slot], `${slot} has a canonical placeholder`);
+    assert.equal(material[slot].isSpacefaceNeutralMap, true, `${slot} is neutral`);
+  }
+  const shader = THREE.ShaderLib.physical;
+  const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms),
+    shaderID: 'physical', map: true, mapUv: 'uv', emissiveMap: true, emissiveMapUv: 'uv',
+    roughnessMap: true, roughnessMapUv: 'uv', metalnessMap: true, metalnessMapUv: 'uv',
+    aoMap: true, aoMapUv: 'uv', normalMap: true, normalMapUv: 'uv',
+    opaque: !material.transparent, fog: true, useFog: material.fog, premultipliedAlpha: material.premultipliedAlpha,
+    customProgramCacheKey: material.customProgramCacheKey() };
+  flightProgramFactory.select(p);
+  material.onBeforeCompile(p);
+  flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+  const data = new Float32Array(64);
+  const block = { data, ints: new Int32Array(data.buffer) };
+  flightProgramFactory.writeMaterialBlock(block, material, p.uniforms);
+  assert.deepEqual(Array.from(data.slice(4, 10)), [0, 0, 0, 0, 0, 0]);
+  const version = material.version;
+  material.map = new THREE.Texture();
+  material.normalMap = new THREE.Texture();
+  assert.equal(material.version, version);
+  flightProgramFactory.writeMaterialBlock(block, material, p.uniforms);
+  assert.deepEqual(Array.from(data.slice(4, 10)), [1, 0, 0, 0, 0, 1]);
+  const snapshot = Array.from(data);
+  assert.equal(flightProgramFactory.writeMaterialBlock(block, material, p.uniforms), false);
+  assert.deepEqual(Array.from(data), snapshot);
 });

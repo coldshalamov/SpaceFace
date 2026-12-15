@@ -344,8 +344,8 @@ function useMaterialBlock(shader) {
     (declaration, name) => blockFields.has(name) ? '' : declaration);
 }
 
-function sameRow(a, b, offset = 0) {
-  return a[offset] === b[0] && a[offset + 1] === b[1] && a[offset + 2] === b[2] && a[offset + 3] === b[3];
+function sameRow(a, b) {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
 }
 
 function writeVector(data, index, uniform) {
@@ -354,21 +354,35 @@ function writeVector(data, index, uniform) {
   else data[index] = data[index + 1] = data[index + 2] = 0;
 }
 
-// The pass token changes with any of the four switch rows. Compare rows
-// only on a new binding, since a target-only change leaves this block alone.
+// Keep the linked layout when an authored texture replaces a neutral slot.
+// The actual texture can change without a material version or program change.
 function writeMaterialBlock(block, material, u) {
   const data = block.data;
   const pass = u.sfFlightPass.value;
   const output = u.sfFlightOutput.value, maps = u.sfFlightMaps.value, detail = u.sfFlightDetail.value;
+  const map = material.map?.isSpacefaceNeutralMap ? 0 : maps[0];
+  const emission = material.emissiveMap?.isSpacefaceNeutralMap ? 0 : maps[1];
+  const roughness = material.roughnessMap?.isSpacefaceNeutralMap ? 0 : maps[2];
+  const metalness = material.metalnessMap?.isSpacefaceNeutralMap ? 0 : maps[3];
+  const ao = material.aoMap?.isSpacefaceNeutralMap ? 0 : detail[0];
+  const normal = material.normalMap?.isSpacefaceNeutralMap ? 0 : detail[1];
   const changed = block.version !== material.version || data[13] !== +!!material.toneMapped
+    || data[4] !== map || data[5] !== emission || data[6] !== roughness || data[7] !== metalness
+    || data[8] !== ao || data[9] !== normal
     || (block.token !== pass && (data[14] !== pass[2] || data[15] !== pass[3]
-      || !sameRow(data, output) || !sameRow(data, maps, 4) || !sameRow(data, detail, 8)));
+      || !sameRow(data, output) || data[10] !== detail[2] || data[11] !== detail[3]));
   block.token = pass;
   if (changed) {
     block.version = material.version;
     data.set(output, 0);
-    data.set(maps, 4);
-    data.set(detail, 8);
+    data[4] = map;
+    data[5] = emission;
+    data[6] = roughness;
+    data[7] = metalness;
+    data[8] = ao;
+    data[9] = normal;
+    data[10] = detail[2];
+    data[11] = detail[3];
     data[13] = +!!material.toneMapped;
     data[14] = pass[2];
     data[15] = pass[3];
@@ -482,19 +496,49 @@ function expandVertex(p, block) {
   return { layout, source: block ? useMaterialBlock(p.vertexShader) : p.vertexShader };
 }
 
+// The direct GGX lobe is pure arithmetic. Use the final mapped weight there.
+// Both indirect terms sample textures, so branch on the draw-uniform strength
+// from SfFlightMaterial, before the map, to keep derivatives valid across a quad.
+const physicalLighting = ShaderChunk.lights_physical_pars_fragment
+  .replace('clearcoatSpecularDirect += ccIrradiance', 'if ( material.clearcoat > 0.0 ) clearcoatSpecularDirect += ccIrradiance')
+  .replace('clearcoatSpecularIndirect +=', 'if ( clearcoat > 0.0 ) clearcoatSpecularIndirect +=');
+const physicalEnvironment = ShaderChunk.lights_fragment_maps
+  .replace('clearcoatRadiance +=', 'if ( clearcoat > 0.0 ) clearcoatRadiance +=');
+
+// Illustrated surfaces already carry their own local-light gate. In the
+// unmodified Three loop, keep the fixed slots but skip an entirely dark
+// light before attenuation, shadows and material evaluation.
+function gateUnusedLight(chunk, name) {
+  const assignment = name + ' = ' + name + 's[ i ];';
+  const start = chunk.indexOf(assignment);
+  const end = chunk.indexOf('#pragma unroll_loop_end', start);
+  const close = chunk.lastIndexOf('}', end);
+  if (start < 0 || end < 0 || close <= start) return chunk;
+  const body = start + assignment.length;
+  return chunk.slice(0, body) + '\nif ( ' + name + '.color != vec3( 0.0 ) ) {'
+    + chunk.slice(body, close) + '}\n' + chunk.slice(close);
+}
+const physicalLights = gateUnusedLight(gateUnusedLight(ShaderChunk.lights_fragment_begin, 'pointLight'), 'spotLight');
+
 function expandFragment(p, block, physical, geology) {
   if (p.flightNormals) {
     p.fragmentShader = p.fragmentShader
       .replace('#include <normalmap_pars_fragment>',
         ShaderChunk.normalmap_pars_fragment.replace('! defined ( USE_TANGENT ) && ', ''))
       .replace('#include <normal_fragment_begin>', normalBegin);
-    if (geology) {
-      p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps
-        .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);'));
+    if (physical) {
+      const maps = geology ? ShaderChunk.normal_fragment_maps
+        .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);')
+        : '#include <normal_fragment_maps>';
+      p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_maps>',
+        'if (sfFlightDetail.y > 0.5) {\n' + maps + '\n}\n');
     }
   }
   if (physical) {
     p.fragmentShader = 'uniform vec2 sfMaterialFeatures;\n' + p.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', physicalLighting)
+      .replace('#include <lights_fragment_begin>', physicalLights)
+      .replace('#include <lights_fragment_maps>', physicalEnvironment)
       .replace('#include <roughnessmap_fragment>', `
         vec4 sfOrm = vec4(1.0);
         if (sfFlightMaps.z > 0.5) sfOrm = texture2D(roughnessMap, vRoughnessMapUv);
