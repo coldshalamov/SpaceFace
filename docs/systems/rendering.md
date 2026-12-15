@@ -55,6 +55,15 @@ their matrices while the hull stays in view. Crossing the visibility boundary,
 changing detail, fitting new parts, taking damage and repairing the ship all
 refresh its submission. A held camera can still see a change of fittings.
 
+## Arena sets and shadows
+
+[The renderer](../../src/render/renderer.js) installs two groups of methods on
+the same `render` object. [Arena sets](../../src/render/rendererFoundrySet.js)
+reconcile the scene with the current run, advance the Foundry machines and
+update the other arena stages. [Shadow policy](../../src/render/rendererShadows.js)
+positions the shadow camera, selects casters and tracks lights and receivers.
+Both use [shared renderer helpers](../../src/render/rendererShared.js).
+
 ## World matrices
 
 [The presentation pass](../../src/render/presentedSceneMatrices.js) updates moving
