@@ -1357,24 +1357,7 @@ export class Sg02DynamicBodyOwner {
 
   _bodyOut(table, stepReceipts, recoilRecords, profiler, profileStart) {
     table.acceptSolverWakes(this.world.islands);
-    this._stepContactReceipts = stepReceipts;
-    const looseContactIds = this._looseContactIds || (this._looseContactIds = new Set());
-    looseContactIds.clear();
-    const playerContacts = this._playerContacts ||= new Set();
-    playerContacts.clear();
-    for (let i = 0; i < stepReceipts.length; i++) {
-      const receipt = stepReceipts[i];
-      const ra = this.records.get(receipt.aId);
-      const rb = this.records.get(receipt.bId);
-      if (ra) { ra._hadContactTick = this.tick; table.activate(ra._row); }
-      if (rb) { rb._hadContactTick = this.tick; table.activate(rb._row); }
-      if (ra?.entity.isPlayer === true) playerContacts.add(ra);
-      if (rb?.entity.isPlayer === true) playerContacts.add(rb);
-      if ((ra && ra._tumbling === true) || (rb && rb._tumbling === true)) {
-        looseContactIds.add(receipt.aId);
-        looseContactIds.add(receipt.bId);
-      }
-    }
+    this.contactResponse.indexStep(stepReceipts, table);
     const { records, giveRows, outPending, outMasks, stepFlags } = table;
     const rosterRows = table.stepRows();
     const count = table.stepCount;
@@ -1450,7 +1433,7 @@ export class Sg02DynamicBodyOwner {
       const row = giveRows[i];
       this.contactResponse.applyStructuralGive(records[row], row);
     }
-    this._stepContactReceipts = null;
+
     if (profiler) { profiler.record('sg02.readback', nowNs() - profileStart); profileStart = nowNs(); }
 
     if (journalFor()) for (const receipt of stepReceipts) {
@@ -1468,7 +1451,9 @@ export class Sg02DynamicBodyOwner {
     }
 
     if (stepReceipts.length > 0) {
-      for (const rec of playerContacts) this.contactResponse.distributeAppliedPlayerDeltaV(stepReceipts, rec);
+      for (const rec of this.contactResponse.touched) {
+        if (rec.entity.isPlayer === true) this.contactResponse.distributeAppliedPlayerDeltaV(rec.stepContacts, rec);
+      }
       for (let i = 0; i < stepReceipts.length; i++) {
         const receipt = stepReceipts[i];
         this._contactImpacts.push(receipt);
@@ -1476,6 +1461,8 @@ export class Sg02DynamicBodyOwner {
         wakeSleepingBody(this, this.records.get(receipt.bId));
       }
     }
+
+    this.contactResponse.clearStep();
 
     // Pending indices are in roster order. Compact both writes and publication
     // into the consumed prefix, without walking every clean body again.

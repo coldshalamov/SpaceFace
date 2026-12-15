@@ -187,7 +187,7 @@ test('a fixed-wall stop keeps paired solver momentum and still caps a fixed-only
     const applySolvedMotion = receipts => {
       rec.body.setLinvel({ x: 130, y: 0, z: 0 }, true);
       owner._markPostDirty(rec, POST_V_DIRTY);
-      owner._stepContactReceipts = receipts;
+      owner.contactResponse.indexStep(receipts);
       rec._playerContactCumulativeDeltaV = 0;
       const applied = owner.contactResponse.applyPlayerStructuralGive(rec);
       return { velocity: rec.body.linvel(), applied, spent: rec._playerContactCumulativeDeltaV };
@@ -207,7 +207,7 @@ test('a fixed-wall stop keeps paired solver momentum and still caps a fixed-only
     assert.equal(rec.expected.vx, 100, 'the trusted expected velocity remains untouched');
     assert.equal(rec.expected.vz, -1, 'the trusted expected normal motion remains untouched');
   } finally {
-    owner._stepContactReceipts = null;
+    owner.contactResponse.clearStep();
     owner.dispose();
   }
 });
@@ -226,10 +226,10 @@ test('a glancing fixed-wall stop keeps a small finite rebound when the pose rewr
     // event budget, so the fixed-wall pose rewrite runs with an infinite budget sentinel.
     rec.body.setLinvel({ x: 100, y: 0, z: 1 }, true);
     owner._markPostDirty(rec, POST_V_DIRTY);
-    owner._stepContactReceipts = [{
+    owner.contactResponse.indexStep([{
       aId: player.id, bId: wall.id, normal: { x: 0, z: -1 },
       preSolveClosingNormal: { x: 0, z: -1 }, preSolveClosingSpeed: 50,
-    }];
+    }]);
     rec._playerContactCumulativeDeltaV = 0;
     owner.contactResponse.applyPlayerStructuralGive(rec);
     const velocity = rec.body.linvel();
@@ -242,7 +242,7 @@ test('a glancing fixed-wall stop keeps a small finite rebound when the pose rewr
     assert.equal(rec._playerContactCumulativeDeltaV, 1,
       'only the 1 WU/s residual is charged to the contact episode');
   } finally {
-    owner._stepContactReceipts = null;
+    owner.contactResponse.clearStep();
     owner.dispose();
   }
 });
@@ -260,12 +260,12 @@ test('a partial fixed-surface deflection stays inside the ordinary graze budget'
     // velocity. It deflects the moving hull; it has not stopped it against a wall.
     rec.body.setLinvel({ x: rec.expected.vx - 8.6659, y: 0, z: 30.1344 }, true);
     owner._markPostDirty(rec, POST_V_DIRTY);
-    owner._stepContactReceipts = [{
+    owner.contactResponse.indexStep([{
       aId: player.id, bId: rock.id,
       normal: { x: 0.2763726, z: -0.9610506 },
       preSolveClosingNormal: { x: 0.2763726, z: -0.9610506 },
       preSolveClosingSpeed: rec.expected.vx * 0.2763726,
-    }];
+    }]);
     rec._playerContactCumulativeDeltaV = 0;
     const applied = owner.contactResponse.applyPlayerStructuralGive(rec);
     const velocity = rec.body.linvel();
@@ -277,7 +277,7 @@ test('a partial fixed-surface deflection stays inside the ordinary graze budget'
     assert.ok(Math.abs(rec._playerContactCumulativeDeltaV - 5) < 1e-5,
       'the whole grazing deflection draws on the episode budget');
   } finally {
-    owner._stepContactReceipts = null;
+    owner.contactResponse.clearStep();
     owner.dispose();
   }
 });

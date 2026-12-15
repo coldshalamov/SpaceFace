@@ -13,6 +13,28 @@ function makeOwner() {
   return owner;
 }
 test.afterEach(() => { owner?.dispose(); owner = null; });
+test('solver receipts stay ordered per endpoint and retire together after a crowded step', () => {
+  const world = makeOwner();
+  const rows = [1, 2, 3, 4].map(id => ({ entity: { id }, _row: id, _tumbling: id === 1 }));
+  const response = world.contactResponse;
+  const activated = [];
+  for (const rec of rows) world.records.set(rec.entity.id, rec);
+  try {
+    const hits = [{ aId: 1, bId: 2 }, { aId: 3, bId: 4 }, { aId: 2, bId: 1 }];
+    response.indexStep(hits, { activate: row => activated.push(row) });
+    assert.deepEqual(activated, [1, 2, 3, 4]);
+    assert.deepEqual(rows[1].stepContacts, [hits[0], hits[2]]);
+    assert.equal(rows[0].stepContacts[1], hits[2]);
+    assert.ok(rows[1].tumblingPartner);
+    response.indexStep([hits[1]]);
+    assert.equal(rows[1].stepContacts.length, 0);
+    assert.equal(rows[1].tumblingPartner, false);
+    assert.deepEqual(rows[2].stepContacts, [hits[1]]);
+  } finally {
+    response.clearStep();
+    world.records.clear();
+  }
+});
 function entity(){return {id:1,occupantGeneration:7,type:'ship',isPlayer:true,alive:true,pos:{x:0,z:0},prevPos:{x:0,z:0},vel:{x:0,z:0},rot:0,angVel:0,combatSpeed:100,data:{},physicsBody:{schemaVersion:1,dynamic:true,ccd:true,shape:'ball',radius:6,mass:24,inertiaY:48,material:'ship',revision:3}};}
 function give(owner, rec, tick) {
   owner._simTick = tick;

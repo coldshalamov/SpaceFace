@@ -352,7 +352,7 @@ test('ordinary knock budget does not rewrite a live rope contact response', asyn
     owner.step(DT);
     owner.drainContactImpacts();
     const rec = owner.records.get(player.id);
-    owner._stepContactReceipts = [{ aId: player.id, bId: anchor.id, preSolveClosingSpeed: 0 }];
+    owner.contactResponse.indexStep([{ aId: player.id, bId: anchor.id, preSolveClosingSpeed: 0 }]);
     const response = () => {
       rec.body.setLinvel({ x: rec.expected.vx + 20, y: 0, z: rec.expected.vz }, true);
       owner._markPostDirty(rec, POST_V_DIRTY);
@@ -381,7 +381,7 @@ test('a receiptless grind on a touching hull is contact work; uncoupled delta-V 
     // so a sustained light grind — or a scrape spread across the many primitives of a compound
     // collider — does real contact work without ever producing a receipt. "No receipt" is only
     // solver-preserved momentum when the hull is genuinely touching nothing.
-    owner._stepContactReceipts = [];
+    owner.contactResponse.indexStep([]);
     const response = () => {
       rec.body.setLinvel({ x: rec.expected.vx + 20, y: 0, z: rec.expected.vz }, true);
       owner._markPostDirty(rec, POST_V_DIRTY);
@@ -400,7 +400,7 @@ test('a receiptless grind on a touching hull is contact work; uncoupled delta-V 
     } finally {
       owner.world.contactPairsWith = nativeContactPairsWith;
     }
-    owner._stepContactReceipts = null;
+    owner.contactResponse.clearStep();
   } finally {
     owner.dispose();
   }

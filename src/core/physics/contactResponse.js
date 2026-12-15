@@ -249,6 +249,44 @@ export function normalizePlanarDirection(value) {
 export class ContactResponse {
   constructor(owner) {
     this.owner = owner;
+    this.touched = [];
+  }
+
+  // The solver gives us a stable ordered stream. Fan each reference out once.
+  // A response then reads only that body's contacts, including repeated manifolds
+  // in the original order. No scan of untouched bodies is needed on release.
+  indexStep(receipts, table) {
+    if (this.touched.length) this.clearStep();
+    const { records, tick } = this.owner;
+    for (let i = 0; i < receipts.length; ++i) {
+      const hit = receipts[i];
+      const a = records.get(hit.aId);
+      const b = records.get(hit.bId);
+      if (a) this.attach(a, b, hit, table, tick);
+      if (b && b !== a) this.attach(b, a, hit, table, tick);
+    }
+  }
+
+  attach(rec, partner, hit, table, tick) {
+    const contacts = rec.stepContacts ??= [];
+    if (!contacts.length) {
+      this.touched.push(rec);
+      if (table) {
+        rec._hadContactTick = tick;
+        table.activate(rec._row);
+      }
+    }
+    contacts.push(hit);
+    if (partner?._tumbling === true) rec.tumblingPartner = true;
+  }
+
+  clearStep() {
+    const touched = this.touched;
+    for (let i = 0; i < touched.length; ++i) {
+      touched[i].stepContacts.length = 0;
+      touched[i].tumblingPartner = false;
+    }
+    touched.length = 0;
   }
 
   needsStructuralGive(table, row, hasReceipts) {
@@ -295,7 +333,7 @@ export class ContactResponse {
     const contact = swarmFeelContact(rec && rec.entity);
     if (!contact) return rec && rec._tumbling === true ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV;
     if (rec._tumbling === true) return contact.impactTransferDv;
-    const receipts = this.owner._stepContactReceipts;
+    const receipts = rec.stepContacts;
     if (receipts && receipts.length) {
       const own = rec.entity && rec.entity.id;
       for (let i = 0; i < receipts.length; i++) {
@@ -312,7 +350,7 @@ export class ContactResponse {
   }
 
   contactResponseDvBudget(rec) {
-    const receipts = this.owner._stepContactReceipts;
+    const receipts = rec.stepContacts;
     if (!receipts || receipts.length === 0) return Infinity;
     const own = rec.entity && rec.entity.id;
     const e = rec.expected;
@@ -337,7 +375,7 @@ export class ContactResponse {
   }
 
   playerContactClosingFraction(rec) {
-    const receipts = this.owner._stepContactReceipts;
+    const receipts = rec.stepContacts;
     if (!receipts || !receipts.length) return null;
     const own = rec.entity && rec.entity.id;
     let maxClosing = 0;
@@ -377,7 +415,7 @@ export class ContactResponse {
     const allowance = this.owner._playerFixedBrakingScratch;
     allowance.x = 0;
     allowance.z = 0;
-    const receipts = this.owner._stepContactReceipts;
+    const receipts = rec.stepContacts;
     if (!receipts || !receipts.length) return false;
     const own = rec.entity && rec.entity.id;
     const e = rec.expected;
@@ -498,7 +536,7 @@ export class ContactResponse {
     // narrow phase below also covers light dynamic contact with no force receipt.
     if (dynamicOnly) {
       const own = rec.entity && rec.entity.id;
-      for (const receipt of this.owner._stepContactReceipts || []) {
+      for (const receipt of rec.stepContacts || []) {
         const otherId = receipt.aId === own ? receipt.bId : receipt.bId === own ? receipt.aId : null;
         const other = otherId == null ? null : this.owner.records.get(otherId);
         if (other && other !== rec && other.spec.dynamic === true && other.body.isDynamic()) return true;
@@ -869,7 +907,7 @@ export class ContactResponse {
       const closingDv = Math.hypot(e.vx, e.vz);
       const baseLimit = swarmFeelContact(rec && rec.entity)
         ? this.victimDvBound(rec)
-        : (rec._tumbling === true || (this.owner._looseContactIds && this.owner._looseContactIds.has(rec.entity.id))
+        : (rec._tumbling === true || rec.tumblingPartner
           ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV);
       const maxContactDv = Math.max(baseLimit, closingDv + baseLimit);
       if (dv > maxContactDv) {
@@ -897,8 +935,8 @@ export class ContactResponse {
       wy = clamp(wy, -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
       touched = true;
     }
-    if ((rec._tumbling || rec._carryBounceMaterial) && this.owner._stepContactReceipts?.length) {
-      const receipts = this.owner._stepContactReceipts;
+    if ((rec._tumbling || rec._carryBounceMaterial) && rec.stepContacts?.length) {
+      const receipts = rec.stepContacts;
       const own = rec.entity.id;
       for (let i = 0; i < receipts.length; i++) {
         const receipt = receipts[i];
