@@ -10,24 +10,10 @@ import { fnv1a } from '../src/save/checksum.js';
 import { installSalvageTenderSaveAdapter } from '../src/features/salvageTender/saveAdapter.js';
 import { addCargo } from '../src/systems/cargo.js';
 
-function storage() {
-  const previous = globalThis.localStorage;
-  const rows = new Map();
-  globalThis.localStorage = {
-    getItem: key => rows.get(key) ?? null,
-    setItem: (key, value) => rows.set(key, String(value)),
-    removeItem: key => rows.delete(key),
-    key: index => [...rows.keys()][index] ?? null,
-    get length() { return rows.size; },
-  };
-  return { rows, restore() {
-    if (previous === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previous;
-  } };
-}
+import { campaignStore } from './helpers/campaignStore.mjs';
 
-test('live Quick Save detaches the current flight before paced encoding and keeps the newest write', async () => {
-  const store = storage();
+test('live Quick Save detaches the current flight before paced encoding and keeps the newest write', async t => {
+  const { store } = await campaignStore(t);
   let run;
   let releaseAdapter;
   try {
@@ -36,6 +22,7 @@ test('live Quick Save detaches the current flight before paced encoding and keep
       hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, isPlayer: true }] });
     const { state, bus } = run;
     const owner = run.runtime.getSystem('save');
+    owner.helpers.saveFileStore = store;
     releaseAdapter = installSalvageTenderSaveAdapter(owner);
     state.world.currentSectorId = 'sector_helios_prime';
     writeRealPathInput(state, { moveX: 1 });
@@ -46,17 +33,19 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     const completed = [];
     bus.on('save:completed', receipt => completed.push(receipt));
 
+    // Hold only the acknowledgement. The writer now owns accepted bytes,
+    // even if another save or a restore retires the originating simulation.
     function holdQuick(label) {
-      const schedule = owner._scheduleAutosaveWork;
-      let release;
-      owner._scheduleAutosaveWork = callback => {
-        release = callback;
-        owner._scheduleAutosaveWork = schedule;
+      const write = owner._writeSnapshot;
+      const gate = Promise.withResolvers();
+      owner._writeSnapshot = async function (...args) {
+        const receipt = await write.apply(this, args);
+        await gate.promise;
+        return receipt;
       };
       bus.emit('game:save', { slot: 'quick', label });
-      owner._scheduleAutosaveWork = schedule;
-      assert.equal(typeof release, 'function', 'Quick encoding and storage start on later tasks');
-      return { release, promise: owner._activePacedSave.promise };
+      owner._writeSnapshot = write;
+      return { release: gate.resolve, promise: owner._activePacedSave.promise };
     }
 
     const xz = ({ x, z }) => ({ x, z });
@@ -64,7 +53,7 @@ test('live Quick Save detaches the current flight before paced encoding and keep
       pos: xz(run.player.pos), vel: xz(run.player.vel) };
     state.player.credits = 2302;
     assert.equal(addCargo(state, 'cmdty_ore_iron', 7), 7);
-    // Older World News rows are accepted as a JSON array and the serializer slices the outer array.
+    // Legacy bulletins can include nested, mutable details.
     const previousDockLine = { text: 'Original bulletin', detail: { severity: 1 } };
     state.worldNews = { dockLines: [previousDockLine] };
     const physics = run.runtime.getSystem('physics');
@@ -72,7 +61,7 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     const quick = holdQuick('Flying at capture');
     assert.equal(physics._sg02.world, liveWorld, 'F5 captures without replacing the active solver');
     assert.equal(focusLossPauseBlocked(state), false, 'a detached save can no longer block background pause');
-    assert.equal(store.rows.has('sf.save.quick'), false);
+    assert.ok(state.save.pendingWrite);
     assert.equal(completed.length, 0);
     state.player.credits = 3302;
     assert.equal(addCargo(state, 'cmdty_ore_iron', 1), 1);
@@ -87,12 +76,12 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     assert.equal(completed.length, 1);
     const { blockingSamples, serializerTimings } = completed[0];
     assert.deepEqual(serializerTimings.map(({ key }) => key), [
-      'physics.export', 'otherSaveReaders', 'detach.structuredClone',
+      'physics.export', 'otherSaveReaders',
     ]);
     assert.ok(serializerTimings.every(({ ms }) => Number.isFinite(ms) && ms >= 0));
     const capture = blockingSamples.find(({ phase }) => phase === 'serialize');
     assert.ok(capture && serializerTimings.reduce((sum, { ms }) => sum + ms, 0) <= capture.ms);
-    const selected = JSON.parse(store.rows.get('sf.save.quick'));
+    const selected = JSON.parse(await owner.exportSlotAsync('quick'));
     assert.equal(selected.label, 'Flying at capture');
     assert.equal(selected.playtimeS, bound.playtimeS);
     assert.equal(selected.checksum, fnv1a(JSON.stringify(selected.data)));
@@ -114,35 +103,35 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     delete previousDockLine.legacyRuntimeHint;
     legacy.release();
     assert.equal(await legacy.promise, true, 'clone-incompatible data the old writer could stringify still saves');
-    assert.equal(completed.at(-1).serializerTimings.at(-1).key, 'detach.cloneThenJsonFallback');
-    const legacyLine = JSON.parse(store.rows.get('sf.save.quick')).data.worldNews.dockLines[0];
+    const legacyLine = JSON.parse(await owner.exportSlotAsync('quick')).data.worldNews.dockLines[0];
     assert.deepEqual(legacyLine, { text: 'Original bulletin', detail: { severity: 2 } });
 
     const older = holdQuick('Older paced save');
     state.player.credits = 4302;
-    assert.equal(owner.save('quick', { label: 'Newer synchronous save' }), true);
+    assert.equal(owner.save('quick', { label: 'Newer Quick save' }), true);
     assert.equal(await owner._lastSaveDurability, true);
-    const latestRaw = store.rows.get('sf.save.quick');
+    const latestRaw = await owner.exportSlotAsync('quick');
     older.release();
     assert.equal(await older.promise, false);
-    assert.equal(store.rows.get('sf.save.quick'), latestRaw);
+    assert.equal(await owner.exportSlotAsync('quick'), latestRaw);
     assert.equal(JSON.parse(latestRaw).data.player.credits, 4302);
 
     const preRestore = holdQuick('Pre-restore save');
-    assert.equal(await owner.load('quick', { preferAsync: true }), true);
+    assert.equal(await owner.load('quick'), true);
+    const restoredRaw = await owner.exportSlotAsync('quick');
+    assert.equal(JSON.parse(restoredRaw).data.player.credits, 4302);
     preRestore.release();
     assert.equal(await preRestore.promise, false, 'another restore boundary retires a waiting Quick save');
-    assert.equal(store.rows.get('sf.save.quick'), latestRaw);
+    assert.equal(await owner.exportSlotAsync('quick'), restoredRaw);
     assert.equal(state.save.pendingWrite, null, 'the retired Quick clears only its own pending marker');
   } finally {
     releaseAdapter?.();
     run?.dispose();
-    store.restore();
   }
 });
 
-test('a paused save retakes the complete snapshot if flight advances and pauses again during capture', async () => {
-  const store = storage();
+test('a paused save retakes the complete snapshot if flight advances and pauses again during capture', async t => {
+  const { store } = await campaignStore(t);
   let run;
   try {
     run = await bootRealPath({ seed: 4242,
@@ -150,6 +139,7 @@ test('a paused save retakes the complete snapshot if flight advances and pauses 
       hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, isPlayer: true }] });
     const { state } = run;
     const owner = run.runtime.getSystem('save');
+    owner.helpers.saveFileStore = store;
     state.world.currentSectorId = 'sector_helios_prime';
     state.player.credits = 2302;
     state.mode = 'paused';
@@ -188,7 +178,7 @@ test('a paused save retakes the complete snapshot if flight advances and pauses 
     resume();
     assert.equal(await pending, true);
 
-    const { data } = JSON.parse(store.rows.get('sf.save.quick'));
+    const { data } = JSON.parse(await owner.exportSlotAsync('quick'));
     assert.equal(data.player.credits, 4302);
     assert.equal(data.entities.tick, tick);
     assert.equal(data.entities.simTime, simTime);
@@ -197,19 +187,19 @@ test('a paused save retakes the complete snapshot if flight advances and pauses 
     assert.deepEqual({ x: body.x, z: body.z }, data.entities.player.pos);
   } finally {
     run?.dispose();
-    store.restore();
   }
 });
 
 for (const deferred of [true, false]) {
-  test(`paused save restore ${deferred ? 'waits for main flight admission' : 'retains standalone flight completion'}`, async () => {
-    const store = storage();
+  test(`paused save restore ${deferred ? 'waits for main flight admission' : 'retains standalone flight completion'}`, async t => {
+    const { store } = await campaignStore(t);
     let run;
     try {
       run = await bootRealPath({ seed: 4242,
         systems: [Object.create(save), 'flightV3', 'actions', 'physics'],
         hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, isPlayer: true }] });
       const owner = run.runtime.getSystem('save');
+      owner.helpers.saveFileStore = store;
       run.runtime.getHelpers().deferFlightAdmission = deferred;
       run.state.world.currentSectorId = 'sector_helios_prime';
       run.step(2);
@@ -226,7 +216,7 @@ for (const deferred of [true, false]) {
       run.bus.emit('game:save', { slot: 'quick', label: 'Paused flight' });
       assert.equal(await owner._activePacedSave.promise, true);
       assert.equal(writes.length, 1);
-      const envelope = JSON.parse(store.rows.get('sf.save.quick'));
+      const envelope = JSON.parse(await owner.exportSlotAsync('quick'));
       assert.equal(envelope.data.ui, undefined, 'pause overlays are transient');
       assert.equal(envelope.data.timeScale, undefined, 'save bytes carry no freeze scalar');
       assert.equal(envelope.data.timeEffects, undefined, 'save bytes carry no runtime freeze requests');
@@ -238,7 +228,7 @@ for (const deferred of [true, false]) {
       run.bus.on('mode:changed', payload => modes.push(payload.mode));
       run.bus.on('save:loaded', payload => loaded.push(payload));
       run.bus.on('save:restoreCommitted', payload => committed.push(payload));
-      assert.equal(await owner.load('quick', { preferAsync: true }), true);
+      assert.equal(await owner.load('quick'), true);
       assert.equal(loaded.length, 1);
       assert.equal(loaded[0].visualGatePending, deferred);
       assert.equal(committed.length, 1);
@@ -294,7 +284,6 @@ for (const deferred of [true, false]) {
       assert.equal(run.proof().physicsBackend, 'rapier-dynamic');
     } finally {
       run?.dispose();
-      store.restore();
     }
   });
 }
