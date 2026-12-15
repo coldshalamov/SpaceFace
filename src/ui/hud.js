@@ -1544,13 +1544,9 @@ export function masslineTetherStatus(tether) {
 }
 
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-/** One threat-bearing arc on the ring around the ship: screen angle `a` (radians), ±`s` wide. */
-function threatArcPath(a, r = 48, s = 0.28) {
-  const x0 = (r * Math.cos(a - s)).toFixed(1);
-  const y0 = (r * Math.sin(a - s)).toFixed(1);
-  const x1 = (r * Math.cos(a + s)).toFixed(1);
-  const y1 = (r * Math.sin(a + s)).toFixed(1);
-  return `M${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}`;
+// Preserve the threat ring's tenth-pixel endpoint grid in its 120px instrument space.
+function threatArcEndpoint(angle) {
+  return Math.atan2(Math.round(480 * Math.sin(angle)), Math.round(480 * Math.cos(angle)));
 }
 // A tracker line that ends in a real key token: words (trailing full stop dropped) + the key.
 // Progress marks ('1/3') and prose asides ('Field Build') are not keys.
@@ -2374,19 +2370,11 @@ export function createHud(ctx, alerts) {
   leftContext.prepend(commsTape);
   // marketNews owns the feed and may have initialized before this HUD rebuilt its tape host.
   if (ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('news:render');
-  // The threat ring around the ship: bearing arcs to near hostiles (red is threat-only).
-  const threatRing = document.createElement('div');
-  threatRing.className = 'sf-threat-ring';
-  threatRing.setAttribute('aria-hidden', 'true');
-  threatRing.innerHTML = '<svg viewBox="-60 -60 120 120" focusable="false">'
-    + '<circle class="sf-threat-ring__halo" r="48"></circle>'
-    + '<path class="sf-threat-ring__ticks" d="M0 -51V-45M51 0H45M0 51V45M-51 0H-45"></path>'
-    + '<path class="sf-threat-ring__track" d="' + threatArcPath(Math.PI / 2, 48, 0.7) + '"></path>'
-    + '<path class="sf-threat-ring__tether" d="' + threatArcPath(Math.PI / 2, 48, 0.7) + '" stroke-dasharray="0 200"></path>'
-    + '<path class="sf-threat-ring__arc" d=""></path><path class="sf-threat-ring__arc" d=""></path>'
-    + '<path class="sf-threat-ring__arc" d=""></path></svg>';
-  const threatArcs = threatRing.querySelectorAll('.sf-threat-ring__arc');
-  const tetherArc = threatRing.querySelector('.sf-threat-ring__tether');
+  // Canvas markers retain numbers in CSS pixels. Only the ring uses instrument-space angles.
+  const threatRing = {
+    arcs: Array.from({ length: 3 }, () => ({ bearing: NaN, start: 0, end: 0 })),
+    count: 0, load: 0, threat: 'clear', tether: 'idle',
+  };
 
   // Weak-point reveals (BP-02): a scan pulse exposes a large hostile's soft spot. We keep this UI-side
   // (keyed by entity id, expiring) rather than on the sim entity — the target panel reads it to show
@@ -2545,15 +2533,17 @@ export function createHud(ctx, alerts) {
   function updateTetherFeedback(tether, latching, ml) {
     if (latching && tether) {
       const status = masslineTetherStatus(tether);
-      setAttr(root, 'data-tether', status.warn ? 'strain' : 'latched');
+      threatRing.tether = status.warn ? 'strain' : 'latched';
+      setAttr(root, 'data-tether', threatRing.tether);
       const working = ml && Number.isFinite(ml.load) ? ml.load : 0;
       const load = Math.max(0, Math.min(1, Math.max(working, masslineEnvelopeReading(tether))));
-      setAttr(tetherArc, 'stroke-dasharray', `${(load * 67).toFixed(1)} 200`);
+      threatRing.load = Math.round(load * 670) / 670;
       return;
     }
-    setAttr(tetherArc, 'stroke-dasharray', '0 200');
+    threatRing.load = 0;
     const selected = state.masslineAcquisition && state.masslineAcquisition.selected;
-    setAttr(root, 'data-tether', selected && selected.status === 'ready' ? 'ready' : 'idle');
+    threatRing.tether = selected && selected.status === 'ready' ? 'ready' : 'idle';
+    setAttr(root, 'data-tether', threatRing.tether);
   }
 
   // ---- bottom-right: target panel + flight minimap ----
@@ -2640,24 +2630,11 @@ export function createHud(ctx, alerts) {
   const existingSectorLaw = document.getElementById('sf-sector-law');
   if (existingSectorLaw && document.documentElement?.dataset?.sfMobile !== '1') rightDock.prepend(existingSectorLaw);
 
-  // Target Status Micro-Bars Overlay (no concentric circles around targets — owner 2026-11-23)
-  const targetArcs = document.createElement('div');
-  targetArcs.id = 'sf-target-arcs';
-  targetArcs.className = 'sf-target-arcs';
-  targetArcs.style.display = 'none';
-  targetArcs.style.width = '96px';
-  targetArcs.style.height = '24px';
-  targetArcs.innerHTML = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="96" height="24" viewBox="0 0 96 24" style="display:block; overflow:visible;">
-      <line class="sf-arc-shield" x1="0" y1="0" x2="1" y2="0" />
-      <line class="sf-arc-armor" x1="0" y1="0" x2="1" y2="0" />
-      <line class="sf-arc-hull" x1="0" y1="0" x2="1" y2="0" />
-    </svg>
-  `;
-  const targetArcsSvg = targetArcs.querySelector('svg');
-  const targetArcShield = targetArcs.querySelector('.sf-arc-shield');
-  const targetArcArmor = targetArcs.querySelector('.sf-arc-armor');
-  const targetArcHull = targetArcs.querySelector('.sf-arc-hull');
+  // Center of the middle row and the three filled lengths underneath the selected hull.
+  const targetBars = {
+    visible: false, _sfOkAt: -Infinity, x: 0, y: 0, width: 0,
+    shield: 0, armor: 0, hull: 0, signature: -1,
+  };
 
   // floating combat text (damage numbers, ore yield, credits, kills)
   const floatingText = createFloatingText(ctx);
@@ -2963,22 +2940,7 @@ export function createHud(ctx, alerts) {
   // the ship if thrust cuts now — projected through the authoritative worldToScreen, never a magic
   // screen anchor. It is a gauge (constant size, never animates) that fades out near rest. When it
   // and the centered sight diverge, you can read "facing vs travel" without instruments.
-  const proTick = document.createElement('div');
-  proTick.className = 'sf-protick';
-  // The wrapper keeps the 8x2 anchor box and its heading rotation (the placement contract is
-  // pinned and quantized); the box itself is no longer the mark — it centres the instrument.
-  proTick.style.cssText =
-    'position:absolute;left:0;top:0;width:8px;height:2px;margin-left:-4px;margin-top:-1px;' +
-    'opacity:0;pointer-events:none;will-change:transform,opacity;transform-origin:center;';
-  // The mark is the kit's twin-tick prograde bracket (assets/ui/kit/assets/svg/reticle/
-  // reticle-pro-tick.svg), ported in HUD voice: a bloom stroke under a core stroke, token
-  // colours (hudStyles). The ticks are laid along the wrapper's X so the gap between them
-  // opens along the velocity vector the wrapper rotates to — the prograde point rides the gap.
-  proTick.innerHTML =
-    '<svg class="sf-protick__svg" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-      '<path class="sf-protick__bloom" d="M3 12h6M15 12h6"/>' +
-      '<path class="sf-protick__tick" d="M3 12h6M15 12h6"/>' +
-    '</svg>';
+  const proTick = { x: 0, y: 0, rotateDeg: 0, opacity: 0 };
   let _proAlpha = 0;   // smooth-damped opacity so it eases in/out, never pops
   // The moving-flight path projects two points every visible frame. Keep both input and output
   // records per HUD instance so high-refresh play does not manufacture four short-lived objects
@@ -2987,7 +2949,6 @@ export function createHud(ctx, alerts) {
   const progradeWorldB = { x: 0, y: 0, z: 0 };
   const progradeScreenA = { x: 0, y: 0, onScreen: false };
   const progradeScreenB = { x: 0, y: 0, onScreen: false };
-  const progradeTransformOptions = { offset: 'translate(-4px,-1px)', rotate: 0 };
   const defaultFuel = { current: 100, max: 100 };
   const targetPanelUpdateOptions = { slow: false, weakPoint: null };
 
@@ -3019,20 +2980,27 @@ export function createHud(ctx, alerts) {
     '<path d="M14 8.5 19.5 14 14 19.5 8.5 14Z"/>' +
     '</g>' +
     '</svg></div>';
-  // A selected target is projected five times per visible frame: once for the lock diamond, once
-  // for the arc center, and once for each of the three arc radii. Keep one center pair and one edge
-  // pair per mounted HUD so the renderer can fill them in place without changing call order or
-  // aliasing the center result while the edge projections are sampled.
+  // Hold the selection center for the lock and bars within this frame only. Other markers
+  // can reuse the projection scratch between those reads, and legacy helpers lend their result.
+  const selectionCenter = { x: 0, y: 0, onScreen: false };
+  let selectionProjected = false;
   const targetProjectionWorld = { x: 0, y: 0, z: 0 };
   const targetProjectionScreen = { x: 0, y: 0, onScreen: false };
   const targetRadiusWorld = { x: 0, y: 0, z: 0 };
   const targetRadiusScreen = { x: 0, y: 0, onScreen: false };
 
   function projectTargetCenter(pos) {
+    if (pos === selectionAnchor && selectionProjected) return selectionCenter;
     targetProjectionWorld.x = pos.x;
     targetProjectionWorld.y = 0;
     targetProjectionWorld.z = pos.z;
-    return helpers.worldToScreen(targetProjectionWorld, targetProjectionScreen);
+    const projected = helpers.worldToScreen(targetProjectionWorld, targetProjectionScreen);
+    if (pos !== selectionAnchor || !projected) return projected;
+    selectionCenter.x = projected.x;
+    selectionCenter.y = projected.y;
+    selectionCenter.onScreen = projected.onScreen;
+    selectionProjected = true;
+    return selectionCenter;
   }
 
   // The nose's screen bearing in degrees (0 = screen right, 90 = screen down), published for play
@@ -3066,19 +3034,15 @@ export function createHud(ctx, alerts) {
     return presentedEntityAnchorPos(state, entity, presentedAnchorWorld);
   }
 
-  // Gravity Mark is a simulation state, not target selection. A fixed DOM pool follows every live
-  // player-authored mark (bounded to six) so retargeting cannot make the state disappear or jump.
-  const gravityMarkOverlays = [];
-  for (let i = 0; i < MAX_GRAVITY_MARK_OVERLAYS; i++) {
-    const marker = document.createElement('div');
-    marker.className = 'sf-gravity-mark';
-    marker.setAttribute('role', 'img');
-    marker.setAttribute('aria-label', 'Gravity-marked target');
-    marker.innerHTML = '<div class="sf-gravity-mark__ring" aria-hidden="true"></div>'
-      + '<div class="sf-gravity-mark__core" aria-hidden="true"></div>'
-      + '<div class="sf-gravity-mark__label mono">GRAVITY MARK</div>';
-    gravityMarkOverlays.push(marker);
-  }
+  // The two status pools share a 10 Hz collection pass. Every active seat still follows its
+  // presented hull every frame, including marks on hulls other than the selected target.
+  const gravityMarkOverlays = Array.from({ length: MAX_GRAVITY_MARK_OVERLAYS }, () => ({
+    x: 0, y: 0, visible: false, _sfOkAt: -Infinity,
+  }));
+  const momentumSinkOverlays = Array.from({ length: MAX_MOMENTUM_SINK_OVERLAYS }, () => ({
+    x: 0, y: 0, visible: false, _sfOkAt: -Infinity,
+    seconds: -1, hostile: false, sourceText: null, label: '',
+  }));
   const gravityMarkTargets = [];
   const momentumSinkTargets = [];
   let massCouplingScanTick = -Infinity;
@@ -3105,91 +3069,44 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  function updateGravityMarkOverlays(player) {
+  function projectCouplingMark(mark, entity) {
+    const anchor = entity && entity.alive !== false ? presentedEntityAnchor(entity) : null;
+    if (anchor && helpers.worldToScreen) {
+      overlayProjectionWorld.x = anchor.x;
+      overlayProjectionWorld.z = anchor.z;
+      const projected = helpers.worldToScreen(overlayProjectionWorld, overlayProjectionScreen);
+      if (projected.onScreen) {
+        mark.x = Math.round(projected.x * 10) / 10;
+        mark.y = Math.round(projected.y * 10) / 10;
+        stampMarkLive(mark);
+        mark.visible = true;
+        return true;
+      }
+    }
+    if (mark.visible && !markStillLive(mark)) mark.visible = false;
+    return false;
+  }
+
+  function updateMassCouplingOverlays(player) {
     scanMassCouplingOverlays(player);
     for (let i = 0; i < gravityMarkOverlays.length; i++) {
-      const marker = gravityMarkOverlays[i];
-      const entity = gravityMarkTargets[i];
-      const anchor = entity && entity.alive !== false ? presentedEntityAnchor(entity) : null;
-      if (!anchor || !helpers.worldToScreen) {
-        setClass(marker, 'visible', markStillLive(marker));
-        continue;
-      }
-      overlayProjectionWorld.x = anchor.x;
-      overlayProjectionWorld.z = anchor.z;
-      const projected = helpers.worldToScreen(overlayProjectionWorld, overlayProjectionScreen);
-      if (!projected.onScreen) {
-        setClass(marker, 'visible', markStillLive(marker));
-        continue;
-      }
-      stampMarkLive(marker);
-      setClass(marker, 'visible', true);
-      setHudScreenTransform(marker, projected.x, projected.y);
+      projectCouplingMark(gravityMarkOverlays[i], gravityMarkTargets[i]);
     }
-  }
-
-  // Momentum Sink advertises its explicit reference frame and remaining window. Its fixed pool
-  // shares Gravity Mark's retained 10 Hz collection pass, avoiding a second entity traversal.
-  const momentumSinkOverlays = [];
-  for (let i = 0; i < MAX_MOMENTUM_SINK_OVERLAYS; i++) {
-    const marker = document.createElement('div');
-    marker.className = 'sf-momentum-sink';
-    marker.setAttribute('role', 'img');
-    marker.innerHTML = '<div class="sf-momentum-sink__bracket" aria-hidden="true"></div>'
-      + '<div class="sf-momentum-sink__axis" aria-hidden="true"></div>'
-      + '<div class="sf-momentum-sink__label mono">MOMENTUM SINK · '
-      + '<span class="sf-momentum-sink__src">YOUR FRAME</span> · '
-      + '<span class="sf-momentum-sink__t">0s</span></div>';
-    momentumSinkOverlays.push({ marker, source: marker.querySelector('.sf-momentum-sink__src'),
-      remaining: marker.querySelector('.sf-momentum-sink__t'), seconds: -1,
-      sourceText: null, hostile: null, aria: null });
-  }
-
-  function updateMomentumSinkOverlays(player) {
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
-    scanMassCouplingOverlays(player);
     for (let i = 0; i < momentumSinkOverlays.length; i++) {
-      const overlay = momentumSinkOverlays[i];
+      const mark = momentumSinkOverlays[i];
       const entity = momentumSinkTargets[i];
-      const anchor = entity && entity.alive !== false ? presentedEntityAnchor(entity) : null;
-      if (!anchor || !helpers.worldToScreen) {
-        setClass(overlay.marker, 'visible', markStillLive(overlay.marker));
-        continue;
-      }
-      overlayProjectionWorld.x = anchor.x;
-      overlayProjectionWorld.z = anchor.z;
-      const projected = helpers.worldToScreen(overlayProjectionWorld, overlayProjectionScreen);
-      if (!projected.onScreen) {
-        setClass(overlay.marker, 'visible', markStillLive(overlay.marker));
-        continue;
-      }
-      const runtime = state.combat && state.combat.entities && state.combat.entities[String(entity.id)];
-      const active = runtime && runtime.statuses && runtime.statuses[MOMENTUM_SINK_STATUS_ID];
+      if (!projectCouplingMark(mark, entity)) continue;
+      const active = state.combat?.entities?.[String(entity.id)]?.statuses?.[MOMENTUM_SINK_STATUS_ID];
       const seconds = active ? Math.max(0, Math.ceil((active.expiresTick - tick) / 60)) : 0;
-      // A hostile hauler (the Kraken's wake trawl) writes its own id onto the pilot's frame —
-      // the marker names it and wears the hostile slot instead of claiming YOUR FRAME.
+      // A hostile hauler writes its own id onto the pilot's frame. Keep its name and IFF color.
       const attribution = momentumSinkAttribution(state, active, player.id);
-      if (overlay.sourceText !== attribution.label) {
-        overlay.sourceText = attribution.label;
-        setText(overlay.source, attribution.label);
+      mark.hostile = attribution.hostile;
+      if (mark.sourceText !== attribution.label || mark.seconds !== seconds) {
+        mark.sourceText = attribution.label;
+        mark.seconds = seconds;
+        mark.label = `MOMENTUM SINK · ${attribution.label || 'YOUR FRAME'} · ${seconds}s`;
       }
-      if (overlay.hostile !== attribution.hostile) {
-        overlay.hostile = attribution.hostile;
-        if (attribution.hostile) overlay.marker.dataset.relation = 'hostile';
-        else overlay.marker.removeAttribute('data-relation');
-      }
-      const aria = attribution.hostile
-        ? `Momentum Sink inbound${attribution.label === 'INBOUND' ? ' from a hostile frame' : ` from ${attribution.label}`}, ${seconds} seconds remaining`
-        : `Momentum Sink target, bound to your velocity frame, ${seconds} seconds remaining`;
-      if (overlay.seconds !== seconds || overlay.aria !== aria) {
-        overlay.seconds = seconds;
-        overlay.aria = aria;
-        setText(overlay.remaining, `${seconds}s`);
-        overlay.marker.setAttribute('aria-label', aria);
-      }
-      stampMarkLive(overlay.marker);
-      setClass(overlay.marker, 'visible', true);
-      setHudScreenTransform(overlay.marker, projected.x, projected.y);
     }
   }
 
@@ -3377,13 +3294,8 @@ export function createHud(ctx, alerts) {
   const threatHalo = createThreatHalo(root, ctx.bus);
   const flightMarkerSource = {
     root,
-    threatArcs,
-    tetherArc,
-    targetArcs,
-    targetArcsSvg,
-    targetArcShield,
-    targetArcArmor,
-    targetArcHull,
+    threatRing,
+    targetBars,
     // getWorldMarkerState exposes both mounted bearings. Only their SVGs paint them.
     arrow,
     arrowLabel,
@@ -4305,8 +4217,7 @@ export function createHud(ctx, alerts) {
       setClass(lockMassTag, 'visible', false);
       lockMassTag._sfOkAt = 0;
       hideContactMarks(0);
-      updateGravityMarkOverlays(null);
-      updateMomentumSinkOverlays(null);
+      updateMassCouplingOverlays(null);
       threatHalo.update(null, null, null);
       return;
     }
@@ -4480,8 +4391,7 @@ export function createHud(ctx, alerts) {
       setAttr(root, 'data-target-hull', '');
     }
 
-    updateGravityMarkOverlays(p);
-    updateMomentumSinkOverlays(p);
+    updateMassCouplingOverlays(p);
 
     // The hull the guns address (the effective target, or a selected hostile when assist is
     // off), not the selection when the line has claimed the guns. There is no DOM lead pip:
@@ -4640,18 +4550,6 @@ export function createHud(ctx, alerts) {
       '"': '&quot;',
       "'": '&#39;',
     })[ch]);
-  }
-
-  function setSvgAttr(el, name, value) {
-    setAttr(el, name, value);
-  }
-
-  function setTargetArcDash(el, radius, fraction, cx, cy) {
-    const c = 2 * Math.PI * radius;
-    const maxArc = c * (300 / 360);
-    const fill = fraction * maxArc;
-    setSvgAttr(el, 'stroke-dasharray', `${fill} ${c}`);
-    setSvgAttr(el, 'transform', `rotate(-150 ${cx} ${cy})`);
   }
 
   function getIffData(e, playerTeam) {
@@ -5077,20 +4975,24 @@ export function createHud(ctx, alerts) {
     }
     nearbyHostile = _threatNearLatch;
     const threatState = nearbyHostile ? 'near' : (hostileContacts ? 'contact' : 'clear');
+    threatRing.threat = threatState;
     setAttr(root, 'data-threat', threatState);
     // Threat bearings: a red arc on the ring around the ship points at each near hostile. The chase
     // view has a fixed orientation (tacticalMapGrammar projectRadarPoint: a world offset dx,dz
     // lies on screen toward -dx,-dz), so bearing needs no per-contact screen projection.
-    let threatArcIdx = 0;
+    threatRing.count = 0;
     if (nearbyHostile && player.pos) {
       for (const c of contacts) {
-        if (threatArcIdx >= threatArcs.length) break;
+        if (threatRing.count >= threatRing.arcs.length) break;
         if (!c.hostile || !(c.dist < OVERVIEW_HOSTILE_REVEAL_R) || !c.e || !c.e.pos) continue;
-        setAttr(threatArcs[threatArcIdx++], 'd',
-          threatArcPath(Math.atan2(-(c.e.pos.z - player.pos.z), -(c.e.pos.x - player.pos.x))));
+        const arc = threatRing.arcs[threatRing.count++];
+        const bearing = Math.atan2(-(c.e.pos.z - player.pos.z), -(c.e.pos.x - player.pos.x));
+        if (arc.bearing === bearing) continue;
+        arc.bearing = bearing;
+        arc.start = threatArcEndpoint(bearing - .28);
+        arc.end = threatArcEndpoint(bearing + .28);
       }
     }
-    for (let i = threatArcIdx; i < threatArcs.length; i++) setAttr(threatArcs[i], 'd', '');
     _overviewIdScratch = _knownContactIds;
     _knownContactIds = curIds;
 
@@ -5229,111 +5131,46 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  let _fadeOutTimer = null;
-
-  // Retire the ring set through its fade: remove `visible` and let the 260 ms timer sleep the
-  // element after the CSS opacity transition plays. Every hide reason routes here — the old
-  // off-screen / degenerate branches wrote display:none synchronously, which hard-cut a target
-  // straddling the frustum edge and then restarted the fade-in on the next on-screen frame.
-  function retireTargetArcs() {
-    setClass(targetArcs, 'visible', false);
-    if (!targetArcs.classList.contains('visible')) {
-      const cache = targetArcs._sfStyle || (targetArcs._sfStyle = Object.create(null));
-      if (cache.display !== 'none' && !_fadeOutTimer) {
-        _fadeOutTimer = setTimeout(() => {
-          if (!targetArcs.classList.contains('visible')) {
-            setDisplay(targetArcs, false);
-          }
-          _fadeOutTimer = null;
-        }, 260);
-      }
-    }
-  }
-
-  function updateTargetArcs() {
-    // Packet 02: health rings follow the identity- and sensor-true selection (no rings on a hull
-    // the player's sensors cannot see, none on a recycled number).
+  function updateTargetBars() {
+    // Only a sensor-visible selection with a presented hull owns bars. Losing the selection
+    // clears them immediately. A brief frustum crossing keeps the last good screen position.
     const tgt = frameContact.selection;
-    const tgtAnchor = selectionAnchor;
-
-    if (!tgt || !tgt.alive || !tgtAnchor) {
-      retireTargetArcs();
+    if (!tgt?.alive || !selectionAnchor || !state.entities.get(state.playerId) || !helpers.worldToScreen) {
+      targetBars.visible = false;
       return;
     }
-
-    if (_fadeOutTimer) {
-      clearTimeout(_fadeOutTimer);
-      _fadeOutTimer = null;
-    }
-
-    const p = state.entities.get(state.playerId);
-    if (!p || !helpers.worldToScreen) {
-      retireTargetArcs();
-      return;
-    }
-
-    const center = projectTargetCenter(tgtAnchor);
+    const center = projectTargetCenter(selectionAnchor);
     if (!center.onScreen) {
-      // One-frame edge flickers hold at the last placement (mark grace); a real exit fades.
-      if (markStillLive(targetArcs)) return;
-      retireTargetArcs();
+      if (!markStillLive(targetBars)) targetBars.visible = false;
+      return;
+    }
+    const rHull = Math.round(targetPixelRadius(selectionAnchor, tgt.radius + 6, center));
+    if (rHull <= 0) {
+      if (!markStillLive(targetBars)) targetBars.visible = false;
       return;
     }
 
-    // The ring set quantizes to whole px (all three projections still run every frame —
-    // they feed the shared lag record; the arcSig contract below counts on it): raw
-    // projected radii write float `r`/viewBox records (`25.80000000000001`) that no
-    // fixture can pin, for a sub-visible gain.
-    const rShield = Math.round(targetPixelRadius(tgtAnchor, tgt.radius + 12, center));
-    const rArmor = Math.round(targetPixelRadius(tgtAnchor, tgt.radius + 9, center));
-    const rHull = Math.round(targetPixelRadius(tgtAnchor, tgt.radius + 6, center));
-    
-    if (rShield <= 0) {
-      if (markStillLive(targetArcs)) return;   // degenerate-radius flicker at extreme range
-      retireTargetArcs();
-      return;
-    }
-
-    stampMarkLive(targetArcs);
-    setDisplay(targetArcs, true, 'block');
-    setClass(targetArcs, 'visible', true);
-    
-    // The three bars are horizontal, so the old target-sized square was only a coordinate system:
-    // centering it and then adding its own half-size cancelled out algebraically. A fixed 96×24
-    // instrument can therefore sit directly at the same screen position with no width/height or
-    // viewBox rewrite while the target approaches or recedes. Row centre is hull+12 here, which
-    // puts the three rows exactly where the old centred box put them (hull+8/+12/+16).
-    void rArmor;
-    setHudScreenTransform(targetArcs, center.x, center.y + rHull + 12);
-
-    if (!targetArcsSvg || !targetArcShield || !targetArcArmor || !targetArcHull) return;
-    setLagTranslate(targetArcsSvg, opticalGLag.x * 0.85, opticalGLag.y * 0.85);
+    stampMarkLive(targetBars);
+    targetBars.visible = true;
+    targetBars.x = Math.round(center.x * 10) / 10 + Math.round(opticalGLag.x * .85 * 100) / 100;
+    targetBars.y = Math.round((center.y + rHull + 12) * 10) / 10 + Math.round(opticalGLag.y * .85 * 100) / 100;
 
     const shieldFrac = tgt.shieldMax ? Math.max(0, Math.min(1, tgt.shield / tgt.shieldMax)) : 0;
     const armorFrac = tgt.armorMax ? Math.max(0, Math.min(1, tgt.armorHp / tgt.armorMax)) : 0;
     const hullFrac = tgt.hullMax ? Math.max(0, Math.min(1, tgt.hull / tgt.hullMax)) : 0;
 
     const barW = Math.max(24, Math.min(84, Math.round(rHull * 1.45)));
-    // Quantize to sub-visible steps (~0.15% arc fill) and skip the whole format pass when neither
-    // a fill nor the fixed-width instrument's bar length moved.
-    const arcSig = Math.round(shieldFrac * 640)
+    // Retain the same sub-visible fill steps while allowing position to move independently.
+    const signature = Math.round(shieldFrac * 640)
       + Math.round(armorFrac * 640) * 1024
       + Math.round(hullFrac * 640) * 1048576
       + barW * 1073741824;
-    if (arcSig === updateTargetArcs._sig) return;
-    updateTargetArcs._sig = arcSig;
-
-    // Three crisp horizontal micro-bars tucked under the target hull instead of three concentric
-    // circles around the ship/rock (owner 2026-11-23). Each is a unit line carried by one X-only
-    // transform, so the stroke weights remain exactly the screen weights the CSS pins.
-    const x0 = 48 - barW * 0.5;
-    const paintBar = (el, frac, rowY) => {
-      setSvgAttr(el, 'transform', `translate(${x0} ${rowY}) scale(${barW * frac} 1)`);
-      setStyle(el, 'display', frac > 0.001 ? '' : 'none');
-    };
-    paintBar(targetArcShield, shieldFrac, 8);
-    paintBar(targetArcArmor, armorFrac, 12);
-    paintBar(targetArcHull, hullFrac, 16);
+    if (signature === targetBars.signature) return;
+    targetBars.signature = signature;
+    targetBars.width = barW;
+    targetBars.shield = shieldFrac > .001 ? barW * shieldFrac : 0;
+    targetBars.armor = armorFrac > .001 ? barW * armorFrac : 0;
+    targetBars.hull = hullFrac > .001 ? barW * hullFrac : 0;
   }
 
   function paintTargetPanel(tgtId, target, targetSurrendered, slow) {
@@ -5883,6 +5720,7 @@ export function createHud(ctx, alerts) {
     projectHudContact(state, truth, frameContact);
     const { selection, subject: target, engaged } = frameContact;
     selectionAnchor = selection ? presentedEntityAnchorPos(state, selection, selectionWorld) : null;
+    selectionProjected = false;
     v.targetId = frameContact.subjectId;
     v.targetGunId = engaged ? truth.effectiveGunTargetId : null;
     v.targetDivergent = truth.divergent === true;
@@ -6058,7 +5896,7 @@ export function createHud(ctx, alerts) {
         const wantA = spd > 2 ? 0.9 : 0;
         _proAlpha += (wantA - _proAlpha) * (1 - Math.exp(-6 * frameDt));
         if (_proAlpha <= 0.02 || !helpers.worldToScreen || !p.pos) {
-          setOpacity(proTick, '0');
+          proTick.opacity = 0;
         } else {
           const k = (p.radius || 6) * 3;
           const inv = 1 / (spd || 1);
@@ -6077,11 +5915,12 @@ export function createHud(ctx, alerts) {
           if (A.onScreen && dl > 0.001) {
             dx /= dl; dy /= dl;
             const ang = Math.atan2(dy, dx) * 180 / Math.PI;
-            progradeTransformOptions.rotate = ang;
-            setHudScreenTransform(proTick, A.x + dx * 40, A.y + dy * 40, progradeTransformOptions);
-            setOpacity(proTick, _proAlpha.toFixed(3));
+            proTick.x = Math.round((A.x + dx * 40) * 10) / 10;
+            proTick.y = Math.round((A.y + dy * 40) * 10) / 10;
+            proTick.rotateDeg = Math.round(ang * 10) / 10;
+            proTick.opacity = Math.round(Math.round(_proAlpha * 1000) / 10) / 100;
           } else {
-            setOpacity(proTick, '0');
+            proTick.opacity = 0;
           }
         }
       }
@@ -6126,7 +5965,7 @@ export function createHud(ctx, alerts) {
     if (overlayTick && hudMeta && hudMeta.tick) hudMeta.tick(overlayPassDt || frameDt);
 
     // --- Target Arcs: update every frame for smooth 3D tracking ---
-    updateTargetArcs();
+    updateTargetBars();
     flightMarkerSource.reducedMotion = isMotionReduced || getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
     paintFlightMarkers(markerCanvas, flightMarkerSource);
 

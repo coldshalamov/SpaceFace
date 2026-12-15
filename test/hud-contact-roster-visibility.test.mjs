@@ -97,7 +97,15 @@ test('the live HUD mounts only its active ORRERY instruments and retains flight 
     hostile.pos.x = 2000;
     fixture.hud.frame(0.2);
     assert.equal(fixture.document.getElementById('hud').dataset.threat, 'near', 'approaching hostiles still raise the threat channel');
-    assert.ok(hudMarkerSource(fixture).threatArcs[0].getAttribute('d'), 'the visible threat ring still points at the hostile');
+    const ring = hudMarkerSource(fixture).threatRing;
+    assert.equal(ring.tether, 'latched');
+    assert.equal(ring.threat, 'near');
+    assert.ok(ring.count > 0);
+    assert.equal(ring.arcs[0].bearing, Math.atan2(-(hostile.pos.z - fixture.player.pos.z),
+      -(hostile.pos.x - fixture.player.pos.x)), 'the visible threat ring still points at the hostile');
+    hostile.pos.x = 3100;
+    fixture.hud.frame(.2);
+    assert.equal(ring.count, 0, 'departed bearings cannot remain in the retained arc seats');
     fixture.state.player.tether.active = false;
     // HUD-RATE-1: the tether block is one of the packet's 4-5 Hz readout families, not a 10 Hz
     // one, so a release shows on the next readout tick rather than the very next frame. Half a
@@ -289,20 +297,12 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
           output: { x: 1060, y: 796, onScreen: true },
         },
       ], `${fps} FPS republishes the moved/turned A and B scalar coordinates`);
-      const prograde = hudMarkerSource(fixture).proTick;
-      const presentation = {
-        transform: prograde.style.transform,
-        opacity: prograde.style.opacity,
-      };
-      assert.equal(presentation.transform,
-        'translate3d(1060.0px,800.0px,0) translate(-4px,-1px) rotate(90.0deg)',
-        `${fps} FPS preserves the exact moved/turned prograde placement and heading`);
+      const presentation = { ...hudMarkerSource(fixture).proTick };
+      assert.deepEqual(presentation, { x: 1060, y: 800, rotateDeg: 90, opacity: .9 },
+        `${fps} FPS preserves the exact moved/turned prograde placement, heading and opacity`);
       if (expectedPresentation == null) expectedPresentation = presentation;
       else assert.deepEqual(presentation, expectedPresentation,
         `${fps} FPS preserves the same final prograde placement and visibility`);
-      // The HUD write-skip helpers now live in kit/bind.js and quantise opacity to hundredths;
-      // 0.900 and 0.90 are the same CSS value — the canonical written string is '0.90'.
-      assert.equal(prograde.style.opacity, '0.90', `${fps} FPS leaves the moving prograde cue visible`);
       // Field Hardware: the heat reading is its bar (no percentage), so the bar's fill is what repaints.
       const heatFill = fixture.document.querySelector('[data-meter="heat"]')?.querySelector('.orr-visor__meter-fill');
       assert.ok(heatFill, 'the active visor mounts its weapon-heat bar');
@@ -354,7 +354,7 @@ test('selected-target projections retain exact per-HUD center and radius records
       }
 
       // The threat halo shares worldToScreen on a slower 30 Hz cadence; the selected-target
-      // contract is its own two records hit every frame (center x2, radius x3). Identify them by
+      // contract is one shared center and one hull edge per frame. Identify them by
       // the target coordinates they publish on the final frame.
       const lastCallByRecord = new Map();
       for (const c of calls) lastCallByRecord.set(c.src, c);
@@ -364,8 +364,8 @@ test('selected-target projections retain exact per-HUD center and radius records
       });
       assert.equal(targetRecords.length, 2, `${fps} FPS retains one center and one radius world record`);
       const targetCalls = calls.filter((c) => targetRecords.includes(c.src));
-      assert.equal(targetCalls.length, frames * 5,
-        `${fps} FPS preserves lock, center, and three radius projections per selected-target frame`);
+      assert.equal(targetCalls.length, frames * 2,
+        `${fps} FPS shares the lock center with the bars and projects only their hull radius`);
       const inputIdentities = new Set(targetCalls.map((c) => c.src));
       const outputIdentities = new Set(targetCalls.map((c) => c.dst));
       assert.equal(inputIdentities.size, 2, `${fps} FPS retains one center and one radius world record`);
@@ -375,37 +375,16 @@ test('selected-target projections retain exact per-HUD center and radius records
           `${fps} FPS target scratch belongs only to its mounted HUD instance`);
         identitiesFromPriorHud.add(identity);
       }
-      assert.deepEqual(targetCalls.slice(-5).map(({ input, output }) => ({ input, output })), [
+      assert.deepEqual(targetCalls.slice(-2).map(({ input, output }) => ({ input, output })), [
         { input: { x: 320, y: 0, z: 40 }, output: { x: 420, y: 240, onScreen: true } },
-        { input: { x: 320, y: 0, z: 40 }, output: { x: 420, y: 240, onScreen: true } },
-        { input: { x: 346, y: 0, z: 40 }, output: { x: 446, y: 240, onScreen: true } },
-        { input: { x: 343, y: 0, z: 40 }, output: { x: 443, y: 240, onScreen: true } },
         { input: { x: 340, y: 0, z: 40 }, output: { x: 440, y: 240, onScreen: true } },
-      ], `${fps} FPS republishes exact moved/resized center and radius coordinates in shipped order`);
+      ], `${fps} FPS publishes the moved center and resized hull edge`);
 
-      const lockDiamond = hudMarkerSource(fixture).lockDiamond;
-      const targetArcs = hudMarkerSource(fixture).targetArcs;
-      const svg = targetArcs.querySelector('svg');
+      const { lockDiamond, targetBars } = hudMarkerSource(fixture);
       assert.equal(lockDiamond.classList.contains('visible'), false,
-        'the DOM bracket is gone on screen: the world selection circle is the one marker');
-      assert.equal(targetArcs.style.transform,
-        'translate3d(420.0px,272.0px,0) translate(-50%,-50%)');
-      assert.equal(targetArcs.style.width, '96px');
-      assert.equal(targetArcs.style.height, '24px');
-      assert.equal(svg.getAttribute('viewBox'), '0 0 96 24');
-      // Three horizontal micro-bars under the target instead of concentric circles
-      // (no rings around things, owner 2026-11-23). The fixed 96×24 instrument's local rows
-      // land at the same absolute screen rows the old target-sized coordinate box produced.
-      assert.equal(targetArcs.querySelector('circle'), null, 'no rings around things, owner 2026-11-23');
-      assert.deepEqual(
-        ['.sf-arc-shield', '.sf-arc-armor', '.sf-arc-hull']
-          .map((selector) => targetArcs.querySelector(selector).getAttribute('transform')),
-        [
-          'translate(33.5 8) scale(0 1)',
-          'translate(33.5 12) scale(0 1)',
-          'translate(33.5 16) scale(0 1)',
-        ],
-      );
+        'the world selection circle remains the only on-screen bracket');
+      assert.deepEqual([targetBars.visible, targetBars.x, targetBars.y, targetBars.width,
+        targetBars.shield, targetBars.armor, targetBars.hull], [true, 420, 272, 29, 0, 0, 0]);
     } finally {
       fixture.restore();
     }
@@ -426,8 +405,46 @@ test('selected-target projections retain exact per-HUD center and radius records
     fixture.player.vel.x = 0;
     fixture.player.vel.z = 0;
     fixture.hud.frame(1 / 60);
-    assert.equal(calls, 5, 'legacy helpers that ignore the output record remain supported');
-    assert.match(hudMarkerSource(fixture).targetArcs.style.transform, /^translate3d\(/);
+    assert.equal(calls, 2, 'legacy helpers that ignore the output record remain supported');
+    assert.equal(hudMarkerSource(fixture).targetBars.visible, true);
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('the retained target bars track health, camera changes and a brief frustum crossing', () => {
+  let offset = 0;
+  let onScreen = true;
+  const fixture = mountHudFixture({
+    worldToScreen(point) {
+      return { x: 100 + point.x + offset, y: 200 + point.z, onScreen };
+    },
+  });
+  try {
+    const target = fixture.contacts[0];
+    fixture.player.vel.x = fixture.player.vel.z = 0;
+    Object.assign(target, { radius: 14, shieldMax: 80, shield: 40, armorMax: 40, armorHp: 10, hullMax: 100, hull: 100 });
+    fixture.hud.frame(.02);
+    const bars = hudMarkerSource(fixture).targetBars;
+    assert.deepEqual([bars.visible, bars.width, bars.shield, bars.armor, bars.hull], [true, 29, 14.5, 7.25, 29]);
+    const firstX = bars.x;
+    target.shield = 0;
+    offset = 10;
+    fixture.hud.frame(.02);
+    assert.equal(hudMarkerSource(fixture).targetBars, bars);
+    assert.equal(bars.x, firstX + 10, 'a stationary target is reprojected when the camera moves');
+    assert.equal(bars.shield, 0);
+    onScreen = false;
+    fixture.hud.frame(.04);
+    assert.equal(bars.visible, true, 'an edge flicker holds the previous placement');
+    fixture.hud.frame(.15);
+    assert.equal(bars.visible, false, 'a sustained exit retires the mark');
+    onScreen = true;
+    fixture.hud.frame(.02);
+    assert.equal(bars.visible, true);
+    fixture.state.player.targetId = null;
+    fixture.hud.frame(.02);
+    assert.equal(bars.visible, false, 'clearing selection has no frustum grace');
   } finally {
     fixture.restore();
   }

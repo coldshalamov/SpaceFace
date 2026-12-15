@@ -190,6 +190,45 @@ test('flight marker drawing reads plain mark records and paints the migrated fam
     'the canvas never duplicates its label');
 });
 
+test('the shared canvas paints retained bars, threat bearings, line load and status marks', () => {
+  const ctx = fakeContext();
+  const layer = fakeLayer(ctx);
+  const oldDocument = globalThis.document;
+  globalThis.document = { body: fakeElement({ classes: ['sf-flight-cursor'] }) };
+  try {
+    paintFlightMarkers(layer, {
+      reducedMotion: true,
+      threatRing: {
+        threat: 'near', tether: 'latched', load: .5,
+        arcs: [{ start: .5, end: 1.06 }, { start: 2.5, end: 3.06 }], count: 1,
+      },
+      targetBars: { visible: true, x: 420, y: 272, width: 29, shield: 14.5, armor: 7.25, hull: 29 },
+      proTick: { x: 1060, y: 800, rotateDeg: 90, opacity: .9 },
+      gravityMarkOverlays: [{ visible: true, x: 70, y: 80 }, { visible: false, x: 40, y: 90 }],
+      momentumSinkOverlays: [{ visible: true, x: 130, y: 140, hostile: true, label: 'MOMENTUM SINK · INBOUND · 3s' }],
+    });
+    const arcs = ctx.calls.filter(([op]) => op === 'arc');
+    assert.equal(arcs.length, 4, 'halo, tether track, load and one active threat bearing');
+    assert.equal(arcs[2][5], Math.PI / 2, 'half load reaches the track midpoint');
+    assert.deepEqual(arcs[3].slice(4), [.5, 1.06]);
+    const rows = ctx.calls.filter(([op, , y]) => (op === 'moveTo' || op === 'lineTo') && y >= 268 && y <= 276);
+    assert.deepEqual(rows, [
+      ['moveTo', 405.5, 268], ['lineTo', 420, 268],
+      ['moveTo', 405.5, 272], ['lineTo', 412.75, 272],
+      ['moveTo', 405.5, 276], ['lineTo', 434.5, 276],
+    ]);
+    assert.deepEqual(ctx.calls.filter(([op]) => op === 'fillText'), [
+      ['fillText', 'GRAVITY MARK', 70, 111],
+      ['fillText', 'MOMENTUM SINK · INBOUND · 3s', 130, 176],
+    ]);
+    const tick = ctx.calls.findIndex(([op, x, y]) => op === 'translate' && x === 1060 && y === 800);
+    assert.ok(tick >= 0);
+    assert.deepEqual(ctx.calls[tick + 1], ['rotate', Math.PI / 2]);
+  } finally {
+    globalThis.document = oldDocument;
+  }
+});
+
 test('the HUD has one canvas paint path and no mounted DOM copies of migrated markers', () => {
   const src = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   // The two off-screen edge cues (the objective arrow and the selected-target edge) are mounted
@@ -198,7 +237,7 @@ test('the HUD has one canvas paint path and no mounted DOM copies of migrated ma
   // still has no DOM path. (One marker system, 2026-12-07: the on-screen DOM bracket is gone, so the
   // HUD keeps only this off-screen arrow.)
   for (const name of [
-    'threatRing', 'targetArcs', 'lockRing', 'proTick', 'lockDiamond',
+    'threatRing', 'targetBars', 'lockRing', 'proTick', 'lockDiamond',
     'leadPip', 'lineTargetTag',
   ]) {
     assert.equal(src.includes(`root.appendChild(${name})`), false,
@@ -210,7 +249,8 @@ test('the HUD has one canvas paint path and no mounted DOM copies of migrated ma
   }
   assert.equal((src.match(/paintFlightMarkers\(markerCanvas, flightMarkerSource\)/g) || []).length, 1,
     'the HUD presents the migrated marker families through one canvas draw call');
-  assert.ok(src.indexOf('paintFlightMarkers(markerCanvas, flightMarkerSource)') > src.indexOf('updateTargetArcs();'),
+  const update = src.indexOf('updateTargetBars();');
+  assert.ok(update !== -1 && src.indexOf('paintFlightMarkers(markerCanvas, flightMarkerSource)') > update,
     'the canvas draws after the frame positions are current');
   assert.ok(src.includes('getWorldMarkerState'), 'tests and probes retain a deliberate state seam');
 

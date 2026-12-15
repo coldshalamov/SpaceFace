@@ -394,17 +394,6 @@ function parseScale(transform, fallback = 1) {
   return m ? Number(m[1]) : fallback;
 }
 
-function parseSvgArc(d) {
-  const m = /M\s*(-?[\d.]+)\s+(-?[\d.]+)\s*A\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/.exec(d || '');
-  if (!m) return null;
-  return {
-    x0: Number(m[1]), y0: Number(m[2]), r: Number(m[3]),
-    x1: Number(m[8]), y1: Number(m[9]),
-    a0: Math.atan2(Number(m[2]), Number(m[1])),
-    a1: Math.atan2(Number(m[9]), Number(m[8])),
-  };
-}
-
 function line(ctx, x0, y0, x1, y1, color, width = 1, alpha = 1) {
   ctx.save();
   ctx.globalAlpha *= alpha;
@@ -459,11 +448,9 @@ function drawTextPlate(ctx, layer, text, x, y, tint) {
   layer.inkText(ctx, text, x, y + .5, { fill: tint, size, align: 'center' });
 }
 
-function drawThreatRing(ctx, layer, source, w, h) {
-  const root = source.root;
-  if (!root || typeof document === 'undefined' || !document.body || !document.body.classList.contains('sf-flight-cursor')) return;
-  const threat = root.getAttribute('data-threat') || 'clear';
-  const tether = root.getAttribute('data-tether') || 'idle';
+function drawThreatRing(ctx, layer, ring, w, h) {
+  if (!ring || typeof document === 'undefined' || !document.body || !document.body.classList.contains('sf-flight-cursor')) return;
+  const { threat, tether, load } = ring;
   const tetherOn = tether === 'ready' || tether === 'latched' || tether === 'strain';
   if (threat !== 'near' && !tetherOn) return;
   const size = Math.max(220, Math.min(420, Math.min(w, h) * .30));
@@ -486,8 +473,6 @@ function drawThreatRing(ctx, layer, source, w, h) {
     ctx.strokeStyle = tether === 'ready' ? 'rgb(242 185 80 / .35)' : 'rgb(232 226 212 / .14)';
     ctx.lineWidth = 1.1 * scale;
     ctx.beginPath(); ctx.arc(0, 0, 48 * scale, a0, a1); ctx.stroke();
-    const dash = source.tetherArc && source.tetherArc.getAttribute('stroke-dasharray');
-    const load = dash ? Math.max(0, Math.min(1, Number.parseFloat(dash) / 67 || 0)) : 0;
     if (load > 0) {
       ctx.save();
       ctx.shadowColor = tether === 'strain' ? layer.colors.dangerBloom : layer.colors.lampBloom;
@@ -504,10 +489,9 @@ function drawThreatRing(ctx, layer, source, w, h) {
     ctx.shadowBlur = 4 * scale;
     ctx.strokeStyle = layer.colors.danger;
     ctx.lineWidth = 1.6 * scale;
-    for (const arcEl of source.threatArcs || []) {
-      const arc = parseSvgArc(arcEl && arcEl.getAttribute('d'));
-      if (!arc) continue;
-      ctx.beginPath(); ctx.arc(0, 0, arc.r * scale, arc.a0, arc.a1); ctx.stroke();
+    for (let i = 0; i < ring.count; i++) {
+      const arc = ring.arcs[i];
+      ctx.beginPath(); ctx.arc(0, 0, 48 * scale, arc.start, arc.end); ctx.stroke();
     }
     ctx.restore();
   }
@@ -554,32 +538,17 @@ export function paintContactMark(ctx, layer, x, y, relation = 'neutral', shape =
   ctx.restore();
 }
 
-function drawTargetArcs(ctx, layer, source) {
-  const el = source.targetArcs;
-  if (!displayVisible(el)) return;
-  const pos = hudPosition(el, source.targetArcsSvg);
-  if (!pos) return;
-  const rows = [
-    [source.targetArcShield, layer.colors.phos, 2.5, .95],
-    [source.targetArcArmor, layer.colors.bone38, 1.25, .85],
-    [source.targetArcHull, layer.colors.ink, 2, .9],
-  ];
-  for (const [bar, color, width, alpha] of rows) {
-    if (!bar || styleValue(bar, 'display') === 'none') continue;
-    const m = /translate\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)\s*scale\(\s*(-?[\d.]+)/.exec(bar.getAttribute('transform') || '');
-    if (!m) continue;
-    const x0 = pos.x - 48 + Number(m[1]);
-    const y = pos.y - 12 + Number(m[2]);
-    const len = Number(m[3]);
-    if (!(len > 0)) continue;
-    line(ctx, x0, y, x0 + len, y, color, width, alpha);
-  }
+function drawTargetBars(ctx, layer, bars) {
+  if (!bars?.visible) return;
+  const x = bars.x - bars.width * .5;
+  const y = bars.y;
+  if (bars.shield > 0) line(ctx, x, y - 4, x + bars.shield, y - 4, layer.colors.phos, 2.5, .95);
+  if (bars.armor > 0) line(ctx, x, y, x + bars.armor, y, layer.colors.bone38, 1.25, .85);
+  if (bars.hull > 0) line(ctx, x, y + 4, x + bars.hull, y + 4, layer.colors.ink, 2, .9);
 }
 
-function drawGravityMark(ctx, layer, el, now, reduced) {
-  if (!displayVisible(el)) return;
-  const pos = hudPosition(el);
-  if (!pos) return;
+function drawGravityMark(ctx, layer, pos, now, reduced) {
+  if (!pos.visible) return;
   const phase = reduced ? .72 : ((now / 900) % 1);
   const scale = reduced ? .95 : 1.18 - .40 * phase;
   const alpha = reduced ? .9 : .48 + .52 * phase;
@@ -602,13 +571,9 @@ function drawGravityMark(ctx, layer, el, now, reduced) {
 }
 
 function drawMomentumSink(ctx, layer, rec) {
-  const el = rec && rec.marker;
-  if (!displayVisible(el)) return;
-  const pos = hudPosition(el);
-  if (!pos) return;
-  const hostile = el.getAttribute('data-relation') === 'hostile';
-  const color = hostile ? layer.colors.hostile : layer.colors.amber;
-  const x = pos.x, y = pos.y;
+  if (!rec.visible) return;
+  const color = rec.hostile ? layer.colors.hostile : layer.colors.amber;
+  const { x, y } = rec;
   line(ctx, x - 24, y - 24, x - 24, y + 24, layer.colors.hair, 1);
   line(ctx, x + 24, y - 24, x + 24, y + 24, color, 3);
   line(ctx, x - 17, y - 17, x + 17, y - 17, color, 2);
@@ -618,8 +583,7 @@ function drawMomentumSink(ctx, layer, rec) {
   line(ctx, x - 13, y, x - 8, y + 5, color, 1);
   line(ctx, x + 13, y, x + 8, y - 5, color, 1);
   line(ctx, x + 13, y, x + 8, y + 5, color, 1);
-  const text = `MOMENTUM SINK · ${rec.sourceText || 'YOUR FRAME'} · ${Math.max(0, rec.seconds || 0)}s`;
-  layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || HUD_TEXT_FLOOR_PX, align: 'center', weight: 400, family: layer.colors.readFont });
+  layer.inkText(ctx, rec.label, x, y + 36, { fill: color, size: layer.colors.dataSize || HUD_TEXT_FLOOR_PX, align: 'center', weight: 400, family: layer.colors.readFont });
 }
 
 function drawAimTag(ctx, layer, el, textEl) {
@@ -700,15 +664,12 @@ function drawLockDiamond(ctx, layer, el, now, reduced) {
   ctx.restore();
 }
 
-function drawProTick(ctx, layer, el) {
-  const opacity = Number.parseFloat(styleValue(el, 'opacity') || '0');
-  if (!(opacity > 0.01)) return;
-  const pos = hudPosition(el);
-  if (!pos) return;
+function drawProTick(ctx, layer, pos) {
+  if (!(pos?.opacity > .01)) return;
   ctx.save();
   ctx.translate(pos.x, pos.y);
   ctx.rotate(pos.rotateDeg * Math.PI / 180);
-  ctx.globalAlpha *= opacity;
+  ctx.globalAlpha *= pos.opacity;
   for (const [width, alpha] of [[6, .24], [2, 1]]) {
     ctx.strokeStyle = layer.colors.phos;
     ctx.lineWidth = width;
@@ -1170,7 +1131,7 @@ export function paintFlightMarkers(layer, source = {}) {
   // layer under the markers (z6), the threat halo over them (z13).
   if (source.floorPads) drawFloorPadDots(ctx, layer, source.floorPads);
   if (source.massline && source.worldToScreen) drawMasslineMarks(ctx, layer, source.massline, source.worldToScreen, now);
-  drawThreatRing(ctx, layer, source, layer.width, layer.height);
+  drawThreatRing(ctx, layer, source.threatRing, layer.width, layer.height);
   if (source.contactMarkRecs) {
     const recs = source.contactMarkRecs;
     const n = Math.min(recs.length, source.contactMarkCount | 0);
@@ -1179,13 +1140,13 @@ export function paintFlightMarkers(layer, source = {}) {
       paintContactMark(ctx, layer, rec.x, rec.y, rec.relation, rec.shape, rec.variant);
     }
   }
-  for (const el of source.gravityMarkOverlays || []) drawGravityMark(ctx, layer, el, now, reduced);
+  for (const rec of source.gravityMarkOverlays || []) drawGravityMark(ctx, layer, rec, now, reduced);
   for (const rec of source.momentumSinkOverlays || []) drawMomentumSink(ctx, layer, rec);
   for (let i = 0; i < source.sensePipCount; i++) {
     const pip = source.sensePips[i];
     drawTextPlate(ctx, layer, pip.text, pip.x, pip.y, pip.tint);
   }
-  drawTargetArcs(ctx, layer, source);
+  drawTargetBars(ctx, layer, source.targetBars);
   drawAimTag(ctx, layer, source.lineTargetTag, source.lineTargetText);
   drawLockDiamond(ctx, layer, source.lockDiamond, now, reduced);
   drawProTick(ctx, layer, source.proTick);
