@@ -3286,6 +3286,15 @@
   #hud .sf-bar.sf-vital-gauge.sf-bar--overheated .orr-gauge__head,
   html[data-k-temp="wanted"] #hud .sf-bar.sf-vital-gauge .orr-gauge__head { fill:var(--dp-danger); }
 
+  /* --- Right column above the minimap is one seat (hudAttention.resolveVoiceSeat): a prompt-deck
+         decision card owns it, so the contacts roster yields with the HUD's existing fade and
+         returns when the card closes. Keyed on the one-voice yield list so it never flashes. --- */
+  body[data-sf-voice-yields~="roster"] #hud .sf-overview {
+    opacity:0 !important; visibility:hidden !important; pointer-events:none !important;
+    transition:opacity 140ms ease-out, visibility 0s linear 140ms !important;
+  }
+  html.sf-reduce-motion body[data-sf-voice-yields~="roster"] #hud .sf-overview { transition:none !important; }
+
   /* --- Flight HUD attention contract: ONE attribute (data-hud-attention="teach|fight|calm")
          owns secondary chrome visibility. In fight and teach, keep the flight screen quiet. --- */
   #hud .sf-lockdiamond, #hud .sf-aimtag { z-index:5; }

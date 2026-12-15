@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 
 import * as hud from '../src/ui/hud.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createPromptDeck } from '../src/ui/promptDeck.js';
+import { createRecoveryEncounterPrompt } from '../src/ui/recoveryEncounterPrompt.js';
 
 function hudMarkerSource(fixture) {
   return fixture.hud.getWorldMarkerState().source;
@@ -145,6 +147,72 @@ test('mounted HUD roster stays visible, capped, clickable, and rebuild-free at h
     } finally {
       fixture.restore();
     }
+  }
+});
+
+test('a live prompt-deck decision card makes the contacts roster yield the right column and give it back', () => {
+  const fixture = mountHudFixture();
+  let deck = null;
+  let prompt = null;
+  try {
+    for (let i = 0; i < 12; i += 1) {
+      fixture.state.simTime += 1 / 30;
+      fixture.state.tick += 1;
+      fixture.hud.frame(1 / 30);
+    }
+    const roster = fixture.document.querySelector('.sf-overview');
+    assert.ok(roster && roster.parentNode, 'a lock mounts the live contacts roster');
+    assert.equal(fixture.document.body.getAttribute('data-sf-voice-yields') || '', '',
+      'no decision card: the roster is not yielded');
+
+    // Instant close path so the live card leaves without waiting on its exit timer.
+    fixture.document.documentElement.classList.add('sf-reduce-motion');
+    deck = createPromptDeck({ document: fixture.document, state: fixture.state, bus: fixture.bus });
+    prompt = createRecoveryEncounterPrompt({ document: fixture.document, state: fixture.state, bus: fixture.bus });
+    // The live derelict-recovery producer emits this event; its adapter offers the deck card.
+    fixture.bus.emit('recovery:decisionReady', {
+      recoveryId: 'recovery:bench-wreck', phase: 'decision', sectorId: 'helios',
+      entityId: 2, pos: { x: 0, z: 0 }, classification: 'freighter', condition: 'no_life_signs',
+      conditionLabel: 'DISABLED FREIGHTER', ownership: 'unclaimed', legalStatus: 'salvage',
+      hasSurvivor: false, poweredSurprise: null, hazard: null, hazardRemaining_s: null,
+      stabilization: 1, stabilizationMode: 'station_keeping', stabilizeRequired_s: 6,
+      retryReason: null, committedChoice: null, towClear_wu: 260,
+    });
+    assert.equal(fixture.document.body.classList.contains('sf-flight-decision-open'), true,
+      'the live recovery offer opens the prompt deck');
+    assert.ok(fixture.document.querySelector('.sf-prompt'), 'the decision card is drawn');
+    for (let i = 0; i < 12; i += 1) {
+      fixture.state.simTime += 1 / 30;
+      fixture.state.tick += 1;
+      fixture.hud.frame(1 / 30);
+    }
+    const openYields = (fixture.document.body.getAttribute('data-sf-voice-yields') || '').split(/\s+/);
+    assert.ok(openYields.includes('roster'),
+      'the one-voice seat publishes the roster yield while the card holds the right column');
+    assert.equal(fixture.document.body.getAttribute('data-sf-voice-seat'), 'deck');
+    assert.ok(fixture.document.querySelector('.sf-overview'), 'the roster stays mounted so it can fade back');
+    const css = readFileSync(new URL('../styles/hud-flight.generated.css', import.meta.url), 'utf8');
+    assert.match(css, /body\[data-sf-voice-yields~="roster"\] #hud \.sf-overview\s*\{[^}]*opacity:0 !important;[^}]*visibility:hidden !important;[^}]*transition:opacity 140ms ease-out/,
+      'the yielded roster hides with the HUD\'s existing fade');
+
+    fixture.bus.emit('recovery:completed', {
+      recoveryId: 'recovery:bench-wreck', outcome: 'blackbox', credits: 0, repDelta: 0,
+    });
+    assert.equal(fixture.document.body.classList.contains('sf-flight-decision-open'), false,
+      'the recovered card closes the prompt deck');
+    for (let i = 0; i < 12; i += 1) {
+      fixture.state.simTime += 1 / 30;
+      fixture.state.tick += 1;
+      fixture.hud.frame(1 / 30);
+    }
+    const closedYields = fixture.document.body.getAttribute('data-sf-voice-yields') || '';
+    assert.equal(/\broster\b/.test(closedYields), false,
+      'closing the decision card returns the right column to the contacts roster');
+    assert.ok(fixture.document.querySelector('.sf-overview'), 'the roster is still the mounted live list');
+  } finally {
+    try { prompt?.destroy(); } catch (_) {}
+    try { deck?.destroy(); } catch (_) {}
+    fixture.restore();
   }
 });
 
@@ -722,6 +790,16 @@ class HudElement {
   }
   get className() { return this._className; }
   set className(value) { this._className = String(value || ''); this.classList.reset(this._className); }
+  get childElementCount() { return this.children.filter((child) => child.nodeType === 1).length; }
+  get firstElementChild() { return this.children.find((child) => child.nodeType === 1) || null; }
+  get nextElementSibling() {
+    if (!this.parentNode) return null;
+    const siblings = this.parentNode.children || [];
+    for (let i = siblings.indexOf(this) + 1; i < siblings.length; i += 1) {
+      if (siblings[i].nodeType === 1) return siblings[i];
+    }
+    return null;
+  }
   get innerHTML() { return this._innerHTML; }
   set innerHTML(value) {
     this._innerHTML = String(value || '');

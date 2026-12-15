@@ -5764,7 +5764,7 @@ export function createHud(ctx, alerts) {
   // live class collections (no selector scans, no layout reads), seat the highest, and publish
   // the losers on <body> so styles/hud.css steps them aside. A card that arrives between passes
   // is matched by the same selector at once, so it never flashes over the seated voice.
-  const voicePresent = { tell: false, danger: false, deck: false, speaker: false, floor: false, feed: false, dock: false, pill: false };
+  const voicePresent = { tell: false, danger: false, deck: false, speaker: false, floor: false, feed: false, dock: false, pill: false, roster: false };
   let voiceAlertCards = null;
   let voiceStageCards = null;
   let voiceToastCards = null;
@@ -5806,6 +5806,9 @@ export function createHud(ctx, alerts) {
     }
     const body = document.body;
     voicePresent.deck = !!body?.classList.contains('sf-flight-decision-open');
+    // The contacts roster sits in the right column above the minimap; the one-voice seat yields
+    // it while a prompt-deck decision card holds that column (its CSS fade is keyed on `roster`).
+    voicePresent.roster = !!(elOverview.parentNode && elOverview.style.display !== 'none');
     // On wide screens the prompt moves the row sideways without resizing it.
     if (voicePresent.deck !== deckWasOpen) {
       geometry.touch(utilityRow);
@@ -7874,6 +7877,10 @@ export function createHud(ctx, alerts) {
     externalCaptionsStale = true;
     flightTextObstaclesStale = true;
     invalidateReceiptLane(false);
+    // The prompt deck mirrors its open state on <body> for the one-voice seat: re-seat on the
+    // next frame instead of waiting for the 5 Hz context-row beat, so a decision card and the
+    // contacts roster never share the right column even for one frame.
+    contextRowTask.request();
   });
   if (typeof MutationObserver !== 'undefined') {
     const alertLaneOptions = {

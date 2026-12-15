@@ -36,6 +36,21 @@ test('an open centre dialog sends the world tells aside, and the seat passes on'
   assert.deepEqual([...r.yields], ['tell']);
 });
 
+test('the contacts roster yields the right column to a decision card and returns when it closes', () => {
+  assert.deepEqual(VOICE_SEAT_ORDER, ['deck', 'tell', 'danger', 'speaker', 'floor', 'feed'],
+    'the roster is a right-column surface, not a voice in the ladder');
+  const open = resolveVoiceSeat({ deck: true, roster: true });
+  assert.equal(open.seat, 'deck');
+  assert.deepEqual([...open.yields], ['roster'], 'a decision card owns the right column above the minimap');
+  const closed = resolveVoiceSeat({ roster: true });
+  assert.equal(closed.seat, null, 'the roster never takes the voice seat');
+  assert.deepEqual([...closed.yields], [], 'with no decision card the roster stays up');
+  assert.deepEqual(yields({ roster: true, tell: true }), [],
+    'a world tell does not move the contacts roster');
+  assert.deepEqual(yields({ deck: true, roster: true, tell: true, dock: true }).sort(),
+    ['dock', 'roster', 'tell']);
+});
+
 test('nothing present seats nothing', () => {
   const r = resolveVoiceSeat({});
   assert.equal(r.seat, null);

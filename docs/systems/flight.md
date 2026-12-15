@@ -153,6 +153,10 @@ Default keys (pilot): W/Up forward, S/Down reverse, A/D and Left/Right arrows tu
 X brake, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
 G mining beam, V cloak. Pad: LT is the Rope, RB boosts (tap plus direction dashes).
 
+Flight HUD right column above the minimap is one seat: a prompt-deck decision card owns it, and
+while one is shown the contacts roster yields (hides) and returns when the card closes. The
+minimap stays and keeps showing every contact.
+
 ## 4. Decided, not yet built
 
 - One speed model with an honest stop: boost about 2.1 times combat cruise, finite stop horizons

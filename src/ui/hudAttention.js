@@ -148,14 +148,19 @@ export function resolveHudTimeStop(state) {
 // beside the speaker, a banner line or a receipt, and step aside only for a tell, a danger line or
 // a decision. Sound captions are an accessibility channel and never step aside. Under an open centre dialog the
 // world tells step aside too (the dialog owns the screen).
+// The right column above the minimap is one seat: a prompt-deck decision card (`deck`) owns it,
+// and the contacts roster (`roster`) yields while that card is up, returning when it closes.
+// The minimap is not a voice and stays throughout.
 export const VOICE_SEAT_ORDER = Object.freeze(['deck', 'tell', 'danger', 'speaker', 'floor', 'feed']);
 const VOICE_SEAT_STANDING = Object.freeze(['dock', 'pill']);
 const VOICE_SEAT_STANDING_YIELDS = new Set(['deck', 'tell', 'danger']);
+const VOICE_SEAT_RIGHT_COLUMN = Object.freeze(['roster']);
 
 /**
- * Seat one voice. `present` maps each VOICE_SEAT_ORDER name (and the standing `dock` / `pill`) to
- * whether that surface is up right now. Returns `{ seat, yields }`: the name holding the seat (or
- * null) and the set of present surface names that must step aside this moment.
+ * Seat one voice. `present` maps each VOICE_SEAT_ORDER name (and the standing `dock` / `pill` and
+ * the right-column `roster`) to whether that surface is up right now. Returns `{ seat, yields }`:
+ * the name holding the seat (or null) and the set of present surface names that must step aside
+ * this moment.
  */
 export function resolveVoiceSeat(present = {}, { dialogOpen = false } = {}) {
   const yields = new Set();
@@ -168,6 +173,9 @@ export function resolveVoiceSeat(present = {}, { dialogOpen = false } = {}) {
   }
   if (seat !== null && VOICE_SEAT_STANDING_YIELDS.has(seat)) {
     for (const name of VOICE_SEAT_STANDING) if (present[name]) yields.add(name);
+  }
+  if (seat === 'deck') {
+    for (const name of VOICE_SEAT_RIGHT_COLUMN) if (present[name]) yields.add(name);
   }
   return { seat, yields };
 }
