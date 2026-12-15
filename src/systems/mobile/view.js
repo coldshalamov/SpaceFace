@@ -175,6 +175,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   const dockLabel = dockKey.querySelector('span');
   const aimArc = q('.mf-a-arc'), reel = q('.mf-reel'), reelBead = q('.mf-reel-bead'), ghost = q('.mf-ghost');
   const beam = q('.mf-beam'), beamBloom = q('.mf-beam-bloom'), beamCore = q('.mf-beam-core'), beamTip = q('.mf-beam-tip');
+  let beamShown = false;   // the markup ships the beam hidden
 
   const stickUI = createStick(doc);
   flight.insertBefore(stickUI.root, q('.mf-toast'));
@@ -630,7 +631,12 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     // The beam from the hull along the independent aim: where shots will go, drawn on the field.
     const at = frame?.shipScreen;
     const showBeam = aiming && !!frame?.aim && !!at;
-    if (beam.hidden === showBeam) beam.hidden = !showBeam;
+    // An <svg> has no `hidden` property (that is HTMLElement's): the attribute itself must move, or the
+    // beam stays hidden for good.
+    if (beamShown !== showBeam) {
+      beamShown = showBeam;
+      if (showBeam) beam.removeAttribute('hidden'); else beam.setAttribute('hidden', '');
+    }
     if (showBeam) {
       const { w, h } = size(), len = Math.min(w, h) * 0.46;
       const x2 = at.x + frame.aim.x * len, y2 = at.y + frame.aim.y * len;
