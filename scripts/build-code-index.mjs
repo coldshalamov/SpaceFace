@@ -117,6 +117,13 @@ function normalizeSlot(slot) {
 }
 
 // --- render (pure: no file writes, deterministic output) ---
+// One entry per file (in scan order), with a count when a file has several sites for the event.
+function siteFiles(sites) {
+  const counts = new Map();
+  for (const x of sites) counts.set(x.file, (counts.get(x.file) || 0) + 1);
+  return [...counts].map(([file, n]) => `\`${file}\`${n > 1 ? ` ×${n}` : ''}`).join(', ') || '—';
+}
+
 export function renderCodeIndex() {
   const files = walkJs(SRC).sort((a, b) => comparePaths(rel(a), rel(b)));
   const byEvent = new Map(); // event → { emitters: [{file,line}], subscribers: [{file,line,kind}] }
@@ -155,12 +162,13 @@ export function renderCodeIndex() {
   evLines.push('');
   evLines.push('## By event (alphabetical)');
   evLines.push('');
-  evLines.push('| Event | Emitters (file:line) | Subscribers (file:line) |');
+  // Files, not line numbers: the gate checks this product, and a line number moves with every unrelated edit.
+  evLines.push('| Event | Emitters (file) | Subscribers (file) |');
   evLines.push('|---|---|---|');
   for (const ev of events) {
     const { emitters, subscribers } = byEvent.get(ev);
-    const e = emitters.map((x) => `\`${x.file}:${x.line}\``).join(', ') || '—';
-    const s = subscribers.map((x) => `\`${x.file}:${x.line}\``).join(', ') || '—';
+    const e = siteFiles(emitters);
+    const s = siteFiles(subscribers);
     evLines.push(`| \`${ev}\` | ${e} | ${s} |`);
   }
   evLines.push('');
@@ -183,7 +191,7 @@ export function renderCodeIndex() {
   }
 
   // --- SYSTEM_REGISTRY.md ---
-  // For each system in update order: file, lines, emits, subs, owned state fields (heuristic).
+  // For each system in update order: file, emits, subs, top events.
   const sysLines = [];
   sysLines.push('# System Registry — auto-generated');
   sysLines.push('');
@@ -208,15 +216,14 @@ export function renderCodeIndex() {
   sysLines.push('');
   sysLines.push('## Per-system detail');
   sysLines.push('');
-  sysLines.push('| Slot | Likely file | Lines | Emits (count) | Subscribes (count) | Top events |');
-  sysLines.push('|---|---|---|---|---|---|');
+  sysLines.push('| Slot | Likely file | Emits (count) | Subscribes (count) | Top events |');
+  sysLines.push('|---|---|---|---|---|');
 
   for (const rawSlot of updateOrder) {
     const slot = normalizeSlot(rawSlot);
     const f = findFile(slot, namedSystems);
-    if (!f) { sysLines.push(`| \`${slot}\` | *(not found)* | — | — | — | — |`); continue; }
+    if (!f) { sysLines.push(`| \`${slot}\` | *(not found)* | — | — | — |`); continue; }
     const info = byFile.get(f);
-    const { lineCount } = info;
     const emitCount = info.emits.length;
     const subCount = info.subs.length;
     // top events = most-emitted
@@ -228,7 +235,7 @@ export function renderCodeIndex() {
       .map(([e, n]) => `\`${e}\`×${n}`)
       .join(', ');
     const fileLabel = slot === 'flight' || slot === 'ai' ? `\`${shortRel(f)}\` (+ legacy)` : `\`${shortRel(f)}\``;
-    sysLines.push(`| \`${slot}\` | ${fileLabel} | ${lineCount} | ${emitCount} | ${subCount} | ${top || '—'} |`);
+    sysLines.push(`| \`${slot}\` | ${fileLabel} | ${emitCount} | ${subCount} | ${top || '—'} |`);
   }
 
   sysLines.push('');
