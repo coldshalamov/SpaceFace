@@ -16597,8 +16597,9 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	}
 
-	// One block for the current view, shared across every folded surface.
-	// It belongs to this context, independent of every material's lifetime.
+	// All folded surfaces share this view. Rotate its tiny backing stores
+	// only on a changed view so the next camera update doesn't overwrite
+	// the block still in use by either of the preceding submissions.
 	function bindFlightFrame( factory, program, camera, fog, renderer, target, colorSpace, serial ) {
 
 		let block = flightFrame;
@@ -16606,13 +16607,19 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 			const data = new Float32Array( factory.frameFloats );
 			block = flightFrame = {
-				point: allocateBindingPointIndex(), buffer: gl.createBuffer(), color: new Color(),
+				point: allocateBindingPointIndex(), stores: [], current: - 1, color: new Color(),
 				data, ints: new Int32Array( data.buffer ), previous: new Int32Array( data.length ),
 				bound: false, serial: - 1
 			};
-			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
-			gl.bufferData( gl.UNIFORM_BUFFER, data.byteLength, gl.DYNAMIC_DRAW );
-			info.spacefaceSubmission?.( 'bufferUploads' );
+			for ( let i = 0; i < 3; i ++ ) {
+
+				const buffer = gl.createBuffer();
+				block.stores.push( buffer );
+				gl.bindBuffer( gl.UNIFORM_BUFFER, buffer );
+				gl.bufferData( gl.UNIFORM_BUFFER, data.byteLength, gl.DYNAMIC_DRAW );
+				info.spacefaceSubmission?.( 'bufferUploads' );
+
+			}
 
 		}
 
@@ -16620,13 +16627,6 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 			gl.uniformBlockBinding( program.program, program.sfFrameIndex, block.point );
 			program.sfFrameBound = true;
-
-		}
-
-		if ( ! block.bound ) {
-
-			gl.bindBufferBase( gl.UNIFORM_BUFFER, block.point, block.buffer );
-			block.bound = true;
 
 		}
 
@@ -16640,10 +16640,16 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		block.output = colorSpace;
 		block.tone = tone;
 		block.exposure = renderer.toneMappingExposure;
-		if ( factory.writeFrameBlock( block, camera, fog, block.exposure, colorSpace, tone ) ) {
+		const changed = factory.writeFrameBlock( block, camera, fog, block.exposure, colorSpace, tone ) || block.current < 0;
+		if ( changed ) block.current = ( block.current + 1 ) % block.stores.length;
+		if ( changed || ! block.bound ) {
 
-			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
-			gl.bufferSubData( gl.UNIFORM_BUFFER, 0, block.data );
+			// The indexed bind also sets the generic upload target. After a
+			// state reset, rebind the last view even if its data hasn't moved.
+			gl.bindBufferBase( gl.UNIFORM_BUFFER, block.point, block.stores[ block.current ] );
+			block.bound = true;
+
+			if ( changed ) gl.bufferSubData( gl.UNIFORM_BUFFER, 0, block.data );
 
 		}
 
@@ -17128,7 +17134,7 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		for ( const page of flightPages ) gl.deleteBuffer( page.buffer );
 		flightPages.clear();
 		availablePages.clear();
-		if ( flightFrame ) gl.deleteBuffer( flightFrame.buffer );
+		if ( flightFrame ) for ( const buffer of flightFrame.stores ) gl.deleteBuffer( buffer );
 		boundFlightBlock = flightPoint = flightFrame = undefined;
 		allocatedBindingPoints = [];
 		buffers = {};

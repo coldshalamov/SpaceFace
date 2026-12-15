@@ -725,10 +725,22 @@ test('prewarmed deck and hull programs reject out-of-range lights before attenua
 test('shared flight frame uploads once per changed camera or projection without refreshing materials', () => {
   const { canvas, context, draws } = createContext();
   const uniformWrites = [], shaders = [];
+  const frameStores = [], boundStores = [], released = new Set();
+  let uploadTarget;
+  context.bindBuffer = (target, buffer) => {
+    if (target === context.UNIFORM_BUFFER) uploadTarget = buffer;
+  };
+  context.bindBufferBase = (target, point, buffer) => {
+    if (target !== context.UNIFORM_BUFFER) return;
+    uploadTarget = buffer;
+    boundStores.push(buffer);
+  };
+  context.deleteBuffer = buffer => released.add(buffer);
   context.shaderSource = (_, source) => shaders.push(source);
   context.getUniformBlockIndex = (_program, name) => ({ SfFlightMaterial: 0, SfFlightFrame: 1 }[name] ?? 0);
   context.bufferSubData = (target, offset, data) => {
     if (target === context.UNIFORM_BUFFER) uniformWrites.push(data.slice());
+    if (target === context.UNIFORM_BUFFER && data.length === 48) frameStores.push(uploadTarget);
   };
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   renderer.spacefaceProgramFactory = flightProgramFactory;
@@ -813,7 +825,18 @@ test('shared flight frame uploads once per changed camera or projection without 
   assert.equal(frameWrites().length, 5);
   assert.deepEqual([...frameWrites()[4].slice(40, 46)], [2, 30, 0.5, 0, 0, 0]);
   assert.equal(materialWrites().length, cachedMaterials, 'output changes do not dirty each material');
+  assert.equal(new Set(frameStores).size, 3, 'camera motion cycles through three independent stores');
+  assert.strictEqual(frameStores[3], frameStores[0]);
+  assert.strictEqual(frameStores[4], frameStores[1]);
+  assert.equal(boundStores.length, frameStores.length);
+  frameStores.forEach((buffer, i) => assert.strictEqual(buffer, boundStores[i]));
+  renderer.resetState();
+  renderer.render(scene, orthographic);
+  assert.equal(frameWrites().length, 5, 'restoring GL bindings preserves the last camera data');
+  assert.equal(boundStores.length, 6);
+  assert.strictEqual(boundStores[5], frameStores[4]);
   geometry.dispose();
   for (const material of materials) material.dispose();
   renderer.dispose();
+  assert.ok(frameStores.every(buffer => released.has(buffer)));
 });
