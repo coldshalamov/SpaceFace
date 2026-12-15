@@ -249,7 +249,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `special500PortraitBuoys` | `systems/special500PortraitBuoys.js` | 4 | 1 | `special500:portraitCommission`×3, `comms:log`×1 |
 | `special500Sommelier` | `systems/special500Sommelier.js` | 7 | 2 | `comms:log`×3, `economy:chargeCredits`×2, `erisChoir:drinkReceipt`×1 |
 | `special500CollectiveHours` | `systems/special500CollectiveHours.js` | 1 | 1 | `comms:log`×1 |
-| `voiceArbiter` | `ui/voiceArbiter.js` | 5 | 7 | `voice:clear`×2, `voice:surface`×2, `barkDirector:voice`×1 |
+| `voiceArbiter` | `ui/voiceArbiter.js` | 6 | 7 | `voice:clear`×3, `voice:surface`×2, `barkDirector:voice`×1 |
 | `mail` | `systems/mail.js` | 2 | 0 | `comms:popup`×1, `mail:delivered`×1 |
 | `worldClock` | `systems/worldClock.js` | 8 | 0 | `audio:cue`×1, `calendar:festival`×1, `calendar:marketDay`×1 |
 | `worldPressure` | `systems/worldPressure.js` | 13 | 0 | `comms:log`×2, `sectorsim:impulse`×2, `news:publish`×1 |
