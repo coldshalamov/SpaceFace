@@ -1724,6 +1724,8 @@ export const mining = {
     for (const e of pickups) {
       if (!e.alive || (e.type !== 'pickup' && e.type !== 'payload')) continue;
       const pickupData = e.data || {};
+      // A Switchyard freight car is a heavy rail body: rope it or rob its spilled pods, never vacuum it whole.
+      if (pickupData.switchyardCarId) continue;
       if (pickupData.physicalCustodyOnly === true) continue;
       // Combat loot (the player's own kill burst) waits out its beat, then homes from ANY distance;
       // everything else keeps the ordinary magnet range.
@@ -2011,7 +2013,7 @@ export const mining = {
   _onShipDestroyed(p) {
     if (!p) return;
     const isShip = p.type === 'ship' || p.victimClass === 'ship';
-    if (!isShip || p.shattered) return;
+    if (!isShip || p.shattered || p.swarmBreak?.chunks.length) return;
     const pos = p.pos || { x: 0, z: 0 };
     const aftermathOwner = this.registry && typeof this.registry.get === 'function'
       ? this.registry.get('aftermathWrecks')
@@ -2041,11 +2043,14 @@ export const mining = {
       id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
     }, blow }));
 
-    if (note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
+    // A refused capital group falls back to one whole wreck. Do not spend
+    // the remaining slots on a second attempt via the generic seam or plates.
+    if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
       const salvagePool = aftermathPlan && aftermathPlan.spec && aftermathPlan.spec.data
         && aftermathPlan.spec.data.salvagePool
         || this._lootToPool();
       const fractured = spawnFracturePieces(this, note, {
+        carrySocket: !!line,
         markerId: aftermathPlan && aftermathPlan.markerId,
         // ANI-08: both spawned fragments render as the victim's own hull pieces — the seam
         // offcut resolves its fragment GLB off this stamp; the remainder also receives
@@ -2070,7 +2075,7 @@ export const mining = {
     const vx = Number(victim?.vel?.x ?? p?.vel?.x) || 0;
     const vz = Number(victim?.vel?.z ?? p?.vel?.z) || 0;
     const victimAngVel = Number(victim?.angVel ?? p?.angVel);
-    const angVel = Number.isFinite(victimAngVel) && (note || line || Math.abs(victimAngVel) > 0.05)
+    const angVel = Number.isFinite(victimAngVel) && (p.swarmBreak || note || line || Math.abs(victimAngVel) > 0.05)
       ? victimAngVel
       : (((p.id || 1) * 9301 + 49297) % 233280 / 233280 - 0.5) * 1.5;
     const rot = Number(victim?.rot ?? p?.rot) || 0;
@@ -2107,6 +2112,7 @@ export const mining = {
       },
     };
     const wreck = this.helpers.spawnEntity(spec);
+    if (wreck && p.swarmBreak) inheritFractureCredit(this.state, victim, [wreck]);
     line?.carryWreckSocket?.(victim, wreck);
     if (wreck && aftermathPlan && aftermathOwner && typeof aftermathOwner.bindImmediateWreck === 'function') {
       aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, wreck);
@@ -2116,7 +2122,7 @@ export const mining = {
     // beside the wreck — one for a small hull, two for a heavy — through hull fracture's
     // own spawner. A slam/overkill split above already shed its seam plate, so this runs
     // only on the anonymous-wreck path, and only for the pilot's own kills.
-    if (!note && !line && wreck && this.state && this.state.playerId != null && p.killerId === this.state.playerId) {
+    if (!p.swarmBreak && !note && !line && wreck && this.state && this.state.playerId != null && p.killerId === this.state.playerId) {
       spawnKillPlates(this, {
         victimId: p.id,
         pos: { x: pos.x, z: pos.z },
@@ -2774,6 +2780,7 @@ export const mining = {
     balanceFracture(ast, specs);
     const chunks = admission.commit(this.helpers, specs, pieces => {
       inheritFractureCredit(this.state, ast, pieces);
+      this.registry?.get?.('tetherGameplay')?.carryRadialSockets(ast, pieces);
       ast.alive = false;
     });
     if (!chunks) return false;
