@@ -6,9 +6,9 @@ import { AUTO_SLOTS, slotAddress, slotName } from './saveSlots.js';
 import { createCampaignQueue } from './store/saveIoWorker.js';
 import { cinderglassJobFlagsForSave } from '../features/cinderglassJob/physical.js';
 import { normalizeSurveyMemory } from '../data/surveyCartography.js';
+import { preMigrationSaveIssue, savedContentIssue } from './saveContentCheck.js';
 import {
   adventureSaveIssue,
-  savedContentIssue,
   buildSlotSummary,
   compareOccupiedSlotNewestFirst,
   isUnsafePlainKey,
@@ -2615,7 +2615,7 @@ export const save = {
         const computed = fnv1a(safeStringify(env.data));
         if (computed !== env.checksum) return { ok: false, reason: 'checksum' };
       }
-      const reason = adventureSaveIssue(env);
+      const reason = adventureSaveIssue(env) || preMigrationSaveIssue(env.data);
       if (reason) return { ok: false, reason };
       await this._restoreFrameYield();
       let data = clonePlain(env.data);
@@ -2652,7 +2652,7 @@ export const save = {
       }
 
       // Caller-owned imports still need isolation. Rollback already owns this snapshot.
-      const reason = !detached && adventureSaveIssue(env);
+      const reason = !detached && (adventureSaveIssue(env) || preMigrationSaveIssue(env.data));
       if (reason) return { ok: false, reason };
       const data = detached ? env.data : clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };

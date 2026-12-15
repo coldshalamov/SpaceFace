@@ -1,14 +1,8 @@
 /** Pure identity and ordering rules for save-slot keys and SFS cards. */
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 import { SHIPS } from '../data/ships.js';
-import { SECTOR_BY_ID } from '../data/sectors.js';
-import { PILOT_NODES, PILOT_EVOLUTIONS } from '../data/pilotTree.js';
 
 const LIVE_SHIP_IDS = new Set(SHIPS.map((ship) => ship.id));
-const LIVE_PILOT_NODE_IDS = new Set([
-  ...PILOT_NODES.map((node) => node.id),
-  ...PILOT_EVOLUTIONS.map((evolution) => evolution.id),
-]);
 
 function retiredHullIn(data) {
   if (!data || typeof data !== 'object') return false;
@@ -21,26 +15,6 @@ function retiredHullIn(data) {
   const entityHull = entity && ((entity.data && typeof entity.data === 'object' && entity.data.defId) || entity.defId);
   if (typeof entityHull === 'string' && entityHull && !LIVE_SHIP_IDS.has(entityHull)) return true;
   return false;
-}
-
-function retiredSectorIn(data) {
-  if (!data || typeof data !== 'object') return false;
-  const current = data.world && data.world.currentSectorId;
-  if (typeof current === 'string' && current && !SECTOR_BY_ID.has(current)) return true;
-  const missions = data.missions && Array.isArray(data.missions.active) ? data.missions.active : [];
-  for (const mission of missions) {
-    if (!mission || typeof mission !== 'object') continue;
-    for (const id of [mission.sectorId, mission.destSectorId]) {
-      if (typeof id === 'string' && id && !SECTOR_BY_ID.has(id)) return true;
-    }
-  }
-  return false;
-}
-
-function retiredPilotNodeIn(data) {
-  const pilot = data && data.player && data.player.pilot;
-  const nodes = pilot && Array.isArray(pilot.nodes) ? pilot.nodes : [];
-  return nodes.some((id) => typeof id === 'string' && id && !LIVE_PILOT_NODE_IDS.has(id));
 }
 
 export function isUnsafePlainKey(key) {
@@ -73,22 +47,15 @@ export function adventureSaveIssue(record) {
   if (liveRun || record?.mode === 'swarm' || record?.mode === 'crucible'
     || [record?.summary?.round, record?.round, run?.round].some(round => Number.isInteger(round) && round > 1)
     || (!legacyLedger && Number.isInteger(run?.wave) && run.wave > 0)) return 'swarm_run';
-  // Content that no longer exists (retired hulls or sectors) refuses the same way an
-  // out-of-window save does: the player gets the plain older-version message and Delete.
+  // Content that no longer exists (retired hulls) refuses the same way an out-of-window
+  // save does: the player gets the plain older-version message and Delete. Sectors and
+  // pilot nodes are checked by saveContentCheck.js in the save lanes.
   if (data) {
-    if (retiredHullIn(data) || retiredSectorIn(data)) return 'older_version';
+    if (retiredHullIn(data)) return 'older_version';
   } else {
     for (const id of [record?.shipName, record?.build]) {
       if (typeof id === 'string' && id.startsWith('ship_') && !LIVE_SHIP_IDS.has(id)) return 'older_version';
     }
-  }
-  return null;
-}
-
-/** Post-migration content check: retired pilot-tree nodes are refused, never silently kept. */
-export function savedContentIssue(data) {
-  if (data && typeof data === 'object' && (retiredHullIn(data) || retiredSectorIn(data) || retiredPilotNodeIn(data))) {
-    return 'older_version';
   }
   return null;
 }
