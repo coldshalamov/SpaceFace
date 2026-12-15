@@ -11,6 +11,7 @@
 // arena owns its own aggression and scripted actors keep their authored behavior.
 
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { recentlyDamagedBy } from '../combat/trace.js';
 
 export const SENSE_STATE = Object.freeze({
   UNAWARE: 'unaware',
@@ -287,8 +288,9 @@ export function updateAdventureSenses(state, bus = null) {
     } else if (entity.team != null && player.team != null && entity.team === player.team) continue;
     const rec = currentRecord(recs, entity);
     const prev = rec ? rec.sense : SENSE_STATE.UNAWARE;
-    const damaged = Number.isFinite(entity.data && entity.data.ai && entity.data.ai.lastDamagedS)
-      ? (nowS - entity.data.ai.lastDamagedS) < 4 : false;
+    // Your own gunfire gives you away: the combat trace still shows the player's last hit on this
+    // hull. A hit from anyone else is not the player's doing, so it gives nothing away here.
+    const damaged = recentlyDamagedBy(state, entity.id, state.playerId);
     const after = advanceSense(state, entity, player, recs, nowS, damaged, undefined, callers);
     if (after && after.sense !== prev) {
       if (after.sense === SENSE_STATE.ENGAGED) callers.push(entity);

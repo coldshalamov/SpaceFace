@@ -3,6 +3,11 @@
 // a full trace as "unchanged" forever — a cached `false` can never notice a new hit and a cached
 // `true` outlives the evicted event that proved it. The memo must key on the append watermark
 // (nextSeq) and treat trace.dropped as the retention floor for its proof.
+//
+// The receipts below are written the way the damage router writes them: the attacker is `actorId`
+// (combat/damage.js). A hand-written `attackerId` once let this file pass while the live gate
+// never opened; test/combat-trace-damage-readers.test.mjs proves the field names through the
+// real router.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -103,7 +108,7 @@ function scenario() {
 // splices one off the front and events.length is already pinned before the first query.
 function fillTrace(state) {
   for (let i = 0; i < CAPACITY; i += 1) {
-    appendCombatTrace(state.combat, state.tick, 'damage.routed', { targetId: 999, attackerId: 777 });
+    appendCombatTrace(state.combat, state.tick, 'damage.routed', { targetId: 999, actorId: 777 });
   }
   assert.equal(state.combat.trace.events.length, CAPACITY);
   assert.equal(state.combat.trace.nextSeq, CAPACITY + 1);
@@ -120,7 +125,7 @@ test('a full trace still notices a fresh hit: cached false cannot outlive a new 
   // One append: the history stayed at capacity, so only the append watermark moved.
   appendCombatTrace(state.combat, state.tick, 'damage.routed', {
     targetId: shooter.id,
-    attackerId: target.id,
+    actorId: target.id,
   });
   assert.equal(state.combat.trace.events.length, CAPACITY);
   assert.equal(state.combat.trace.dropped, 1);
@@ -142,7 +147,7 @@ test('a full trace still forgets an evicted hit: cached true cannot outlive its 
 
   appendCombatTrace(state.combat, state.tick, 'damage.routed', {
     targetId: shooter.id,
-    attackerId: target.id,
+    actorId: target.id,
   });
   applyAIFiringIntent(decision, state);
   assert.equal(shooter.data.intent.fire, true,
@@ -171,7 +176,7 @@ test('defensive pilots share one trace read but only the hit pilot retaliates, f
   state.entityList.push(mate);
   fillTrace(state);
   const trace = state.combat.trace;
-  appendCombatTrace(state.combat, state.tick, 'damage.routed', { targetId: mate.id, attackerId: target.id });
+  appendCombatTrace(state.combat, state.tick, 'damage.routed', { targetId: mate.id, actorId: target.id });
   let firstReads = 0;
   trace.events = new Proxy(trace.events, { get(events, key) {
     if (key === '0') firstReads++;

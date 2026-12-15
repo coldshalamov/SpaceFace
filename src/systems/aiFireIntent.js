@@ -24,17 +24,14 @@ import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryEntities } from '../core/coreQuery.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
+import { recentlyDamagedBy } from '../combat/trace.js';
 
-const RECENT_DEFENSIVE_DAMAGE_TICKS = 180;
 const FIRE_WINDOW_ADMISSION = new WeakMap();
 // A committed approach belongs to the target life it warned, even while a separate
 // arrival hold prevents the gun from entering its firing window.
 const RUN_CORRIDOR_TARGETS = new WeakMap();
 const PD_CONTACT_ID_SCRATCH = [];
 const PD_TABLE_RADIUS_PAD_WU = 80;
-// One cursor on the finite combat trace. Each new damage receipt is read once
-// for all pilots, including a hit appended between two decisions on one tick.
-const RECENT_DAMAGE_BY_TRACE = new WeakMap();
 
 export function applyAIFiringIntent(decision, state) {
   if (!decision || !state || !state.entities || typeof state.entities.get !== 'function') return;
@@ -628,38 +625,6 @@ function mutableIntent(data) {
     data.intent = current && typeof current === 'object' ? { ...current } : {};
   }
   return data.intent;
-}
-
-function recentlyDamagedBy(state, entityId, targetId) {
-  const trace = state.combat?.trace;
-  const events = trace?.events;
-  if (!events?.length) return false;
-  const tick = Number.isInteger(state.tick) ? state.tick : 0;
-  const next = trace.nextSeq;
-  // Minimal or restored traces may not yet have an append watermark. Never
-  // reuse a verdict for these, even if the number of events has not changed.
-  const ordered = Number.isInteger(next) && events[events.length - 1]?.seq === next - 1;
-  let index = ordered && RECENT_DAMAGE_BY_TRACE.get(events);
-  if (!index || next < index.next || next >= index.rotateAt) {
-    // Rebuild at most once per ring of appends. Limits retained keys (including
-    // retired pilots) to two rings without a cleanup walk on every shot.
-    index = { next: 0, rotateAt: next + (trace.capacity || events.length), hits: new Map() };
-    if (ordered) RECENT_DAMAGE_BY_TRACE.set(events, index);
-  }
-  if (!ordered || next !== index.next) {
-    const first = ordered ? Math.max(0, events.length - (next - index.next)) : 0;
-    for (let i = first; i < events.length; i++) {
-      const event = events[i];
-      if (event?.kind !== 'damage.routed') continue;
-      let attackers = index.hits.get(event.targetId);
-      if (!attackers) index.hits.set(event.targetId, attackers = new Map());
-      attackers.set(event.attackerId, event);
-    }
-    index.next = next;
-  }
-  const hit = index.hits.get(entityId)?.get(targetId);
-  if (!hit || (ordered && hit.seq <= (trace.dropped || 0))) return false;
-  return !Number.isInteger(hit.tick) || tick - hit.tick <= RECENT_DEFENSIVE_DAMAGE_TICKS;
 }
 
 function leadAngleFor(shooter, tgt, weapons) {

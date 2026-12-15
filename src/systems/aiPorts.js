@@ -1922,15 +1922,17 @@ function recentEventIndexFor(state, tick) {
     if (event.kind === 'damage.routed') {
       out.push({
         type: 'damage_received',
-        sourceId: event.attackerId == null ? null : event.attackerId,
+        // The trace names the attacker `actorId` and the applied total `applied` (damage.js).
+        sourceId: event.actorId == null ? null : event.actorId,
         targetId: event.targetId,
-        magnitude: finite(event.totalApplied, finite(event.hullDamage, 0)),
+        magnitude: finite(event.applied, 0),
         tags: ['combat'],
       });
     } else if (event.kind === 'subsystem.disabled') {
       out.push({
         type: 'subsystem_disabled',
-        sourceId: event.attackerId == null ? null : event.attackerId,
+        // A subsystem transition record names no attacker.
+        sourceId: null,
         targetId: event.targetId,
         magnitude: 1,
         tags: [String(event.subsystemId || 'unknown')],
