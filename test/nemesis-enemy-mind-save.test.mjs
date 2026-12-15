@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { fnv1a } from '../src/save/checksum.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
@@ -159,10 +160,10 @@ test('absent slices (old saves) restore to a fresh arc and cleared cognition', (
   assert.equal(state.enemyMind, null, 'cognition starts fresh at the resumed clock');
 });
 
-test('unknown future slice versions throw instead of erasing the previous state', () => {
+test('unknown future slice versions are refused without erasing the previous state', () => {
   const { save } = makeHarness();
   seedLiveSlices(save.state);
-  const data = save.serializeData();
+  const envelope = save.serialize('quick');
 
   for (const [key, mutation] of [
     ['enemyMind', (copy) => { copy.enemyMind = { ...copy.enemyMind, version: 2 }; }],
@@ -170,9 +171,12 @@ test('unknown future slice versions throw instead of erasing the previous state'
     ['nemesisDeployment', (copy) => { copy.nemesisDeployment = { ...copy.nemesisDeployment, version: 7 }; }],
   ]) {
     const fresh = makeHarness();
-    const copy = JSON.parse(JSON.stringify(data));
-    mutation(copy);
-    assert.throws(() => fresh.save._restore(JSON.parse(JSON.stringify(copy)), 'slot-a', {}),
-      undefined, `${key} future version must throw`);
+    seedLiveSlices(fresh.save.state);
+    const before = structuredClone(fresh.save.state[key]);
+    const copy = JSON.parse(JSON.stringify(envelope));
+    mutation(copy.data);
+    copy.checksum = fnv1a(JSON.stringify(copy.data));
+    assert.equal(fresh.save.loadEnvelope(copy, 'quick'), false, key + ' future version must be rejected');
+    assert.deepEqual(fresh.save.state[key], before);
   }
 });
