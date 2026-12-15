@@ -28,7 +28,8 @@ function fixture(t, extraSystems=[]) {
  assert.equal(d.requestAuthoredEncounter({shapeId:SHAPE,encounterId:ID,sectorId:SECTOR,anchor,force:true}).ok,true);
  const live=state.encounterDirector.live[ID],body=state.entities.get(live.vars.crucibleId);
  const events=[];for(const name of ['encounter:voice','encounter:resolved','economy:grantCredits','faction:repDelta','news:publish','save:loaded','save:error'])bus.on(name,payload=>events.push({name,payload}));
- return {sim,state,bus,d,live,body,events,saver:sim.registry.get('save')};
+ const saver=sim.registry.get('save');
+ return {sim,state,bus,d,live,body,events,saver,readKiln:()=>saver._serializeEncounterDirector().stats.openRunawayKiln};
 }
 test('actual Save/Continue retains the interrupted moving crucible and coordinator',async t=>{
  const {state,live,body,saver,events}=fixture(t);
@@ -53,7 +54,7 @@ const pose=e=>({pos:{x:e.pos.x,z:e.pos.z},vel:{x:e.vel.x+0,z:e.vel.z+0},rot:e.ro
 const hits=f=>damage=>getCombatKernel(f.sim.registry.ctx).routeDamage({attackerId:f.state.playerId,targetId:f.state.encounterDirector.live[ID].vars.crucibleId,packet:scalarHitToDamagePacket({damage,damageType:'kinetic'})});
 
 test('native-observed motion, damage, elapsed time and one-time counters survive repeated actual loads',async t=>{
- const f=fixture(t,[physics]),{state,live,body,saver,bus,events}=f;
+ const f=fixture(t,[physics]),{readKiln,state,live,body,saver,bus,events}=f;
  const native=await nativeFor(state);
  // Deliberate one-body native laboratory, using the registered owner; not ordinary towing.
  native.syncFromEntities([body]);
@@ -66,7 +67,7 @@ test('native-observed motion, damage, elapsed time and one-time counters survive
  const causality=structuredClone(live.causality);
  const startedAt=live.vars.startedAt,fired=state.encounterDirector.stats.fired;
  assert.equal(saver.save('quick'),true);
- const captured=state.encounterDirector.stats.openRunawayKiln;
+ const captured=readKiln();
  let atRestore;bus.on('save:loaded',()=>{const e=bodies(state)[0];if(e)atRestore=pose(e);});
  const expected=JSON.parse(JSON.stringify({pos:captured.pos,vel:captured.vel,rot:captured.rot,angVel:captured.angVel,hull:captured.hull}));
  const nativePosition=native.records.get(body.id).body.translation(),origin=native.getFrameOrigin();
@@ -97,7 +98,7 @@ test('native-observed motion, damage, elapsed time and one-time counters survive
  assert.equal(state.story.depthProgramEncounters.completed[SHAPE].outcome,'detonated');
  assert.equal(events.filter(e=>e.name==='news:publish').length,1);
  assert.equal(events.filter(e=>e.name==='economy:grantCredits').length,0);
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  assert.equal(saver.save('quick'),true);assert.equal(await saver.load('quick'),true);
  assert.equal(bodies(state).length,0);assert.equal(events.filter(e=>e.name==='news:publish').length,1);
 });
@@ -120,29 +121,29 @@ test('native impulse rescue pays once; terminal Save/Continue does not resurrect
 });
 
 test('elapsed timeout continues rather than restarting after Continue',async t=>{
- const {state,live,body,saver,d}=fixture(t,[physics]);
+ const {readKiln,state,live,body,saver,d}=fixture(t,[physics]);
  state.simTime=419;assert.equal(saver.save('quick'),true);assert.equal(await saver.load('quick'),true);
  const native=await nativeFor(state);
  native.step(1/60,state.tick);
  state.simTime=421;d._tickLive(state.encounterDirector,state,state.simTime);
  assert.equal(state.story.depthProgramEncounters.completed[SHAPE].outcome,'drifted');
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
 });
 
 test('duplicate load notifications retain only this exact owned life; New Game clears it',t=>{
- const {state,bus,d,body}=fixture(t);
- bus.emit('save:started',{});bus.emit('save:loaded',{});bus.emit('save:loaded',{});
+ const {readKiln,state,bus,d,body}=fixture(t);
+ bus.emit('save:loaded',{});bus.emit('save:loaded',{});
  assert.equal(bodies(state).length,1);
  assert.ok(state.encounterDirector.live[ID]);
  assert.equal(bodies(state)[0],body,'duplicate event preserves the existing physical authority');
  bus.emit('game:new',{});
  assert.equal(bodies(state).length,0);assert.deepEqual(state.encounterDirector.live,{});
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  bus.emit('save:loaded',{});assert.equal(bodies(state).length,0);
 });
 
 test('continuous membership retains the rescue; hard exit clears continuation',async t=>{
- const {state,bus,saver}=fixture(t);
+ const {readKiln,state,bus,saver}=fixture(t);
  bus.emit('sector:exit',{sectorId:SECTOR,continuous:true});
  state.world.currentSectorId='sector_helios_prime';
  bus.emit('sector:enter',{sectorId:'sector_helios_prime',continuous:true});
@@ -151,27 +152,27 @@ test('continuous membership retains the rescue; hard exit clears continuation',a
  assert.ok(state.encounterDirector.live[ID]);assert.equal(bodies(state).length,1);
  bus.emit('sector:exit',{sectorId:'sector_helios_prime'});
  assert.equal(state.encounterDirector.live[ID],undefined);
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  assert.equal(saver.save('quick'),true);assert.equal(await saver.load('quick'),true);
  assert.equal(bodies(state).length,0);
 });
 
 test('native failure cannot masquerade as zero-speed rescue or serialize invalid motion',t=>{
- const {state,live,body,d,bus,events}=fixture(t);
+ const {readKiln,state,live,body,d,bus,events}=fixture(t);
  const owner={},receipt=markPhysicsBodyNativeFailure(body,owner);
  body.vel.x=0;body.vel.z=0;
- kiln.tick(d,live,state,0);bus.emit('save:started',{});
+ kiln.tick(d,live,state,0);
  assert.equal(events.filter(e=>e.name==='economy:grantCredits').length,0);
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  clearPhysicsBodyNativeFailure(body,owner,receipt);
- body.vel.x=24;body.hull=37;bus.emit('save:started',{});
- assert.equal(state.encounterDirector.stats.openRunawayKiln.hull,37);
- body.pos.x=NaN;bus.emit('save:started',{});assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ body.vel.x=24;body.hull=37;
+ assert.equal(readKiln().hull,37);
+ body.pos.x=NaN;assert.equal(readKiln(),undefined);
 });
 
 test('malformed, stale, other-run, terminal and inherited records fail closed',t=>{
- const {state,bus}=fixture(t);bus.emit('save:started',{});
- const good=structuredClone(state.encounterDirector.stats.openRunawayKiln);
+ const {readKiln,state,bus}=fixture(t);
+ const good=readKiln();
  const invalid=[null,[],{...good,schemaVersion:2},{...good,seed:1},{...good,capturedAt:good.capturedAt+1},{...good,elapsed:-1},{...good,hull:0},{...good,hull:Infinity},{...good,pos:{x:NaN,z:0}},{...good,struck:2},{...good,encounterId:'__proto__'},{...good,currentSectorId:'elsewhere'},Object.create(good)];
  for(const row of invalid){delete state.encounterDirector.stats.openRunawayKiln;state.encounterDirector.stats.openRunawayKiln=row;bus.emit('save:loaded',{});assert.equal(bodies(state).length,0);assert.equal(state.encounterDirector.live[ID],undefined);assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);}
  state.story.depthProgramEncounters={schemaVersion:1,completed:{[SHAPE]:{encounterId:ID,outcome:'lost'}},history:[]};
@@ -179,13 +180,13 @@ test('malformed, stale, other-run, terminal and inherited records fail closed',t
 });
 
 test('recycled or foreign numeric IDs never capture, warn, retire or reward the new body',t=>{
- const {state,live,body,d,bus,sim,events}=fixture(t);
+ const {readKiln,state,live,body,d,bus,sim,events}=fixture(t);
  d.helpers.removeEntity(body.id,{immediate:true});
  const foreign=sim.spawn({type:'payload',pos:{x:1,z:2},hull:70,hullMax:70});
  assert.equal(foreign.id,body.id,'fixture genuinely recycles the ID');
  foreign.data={...body.data,worldRecordId:'foreign-owner'};
  kiln.event(d,live,state,'playerHitSquad',{targetId:foreign.id});
- bus.emit('save:started',{});assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  kiln.tick(d,live,state,0);
  assert.equal(state.story.depthProgramEncounters.completed[SHAPE].outcome,'lost');
  assert.equal(foreign.hull,70);assert.equal(foreign.alive,true);assert.equal(foreign.data.despawnAt,undefined);
@@ -194,13 +195,13 @@ test('recycled or foreign numeric IDs never capture, warn, retire or reward the 
 
 
 test('restored zero-speed projection cannot settle until native dynamic readiness',async t=>{
- const {state,bus,d,saver,events}=fixture(t,[physics]);
+ const {readKiln,state,bus,d,saver,events}=fixture(t,[physics]);
  assert.equal(saver.save('quick'),true);assert.equal(await saver.load('quick'),true);
  const live=state.encounterDirector.live[ID],body=state.entities.get(live.vars.crucibleId),velocity={...body.vel};
  body.vel.x=0;body.vel.z=0;
  kiln.tick(d,live,state,state.simTime);
  assert.ok(state.encounterDirector.live[ID]);assert.equal(events.filter(e=>e.name==='economy:grantCredits').length,0);
- bus.emit('save:started',{});assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  body.vel.x=velocity.x;body.vel.z=velocity.z;
  const native=await nativeFor(state);
  native.step(1/60,state.tick+1);
@@ -252,12 +253,13 @@ test('immediate Save after load before native admission retains finite motion on
  assert.equal(events.filter(e=>e.name==='economy:grantCredits').length,0);
 });
 
-test('snapshot reads are pure detached projections and stale getter cannot read a new run',t=>{
- const {state,bus,body}=fixture(t);const stats=state.encounterDirector.stats;
- const getter=Object.getOwnPropertyDescriptor(stats,'openRunawayKiln').get;
- const first=getter(),second=getter();assert.deepEqual(first,second);assert.notEqual(first,second);
+test('snapshot reads are detached projections and never install a live stats getter',t=>{
+ const {readKiln,state,bus,body}=fixture(t);const stats=state.encounterDirector.stats;
+ assert.equal(Object.hasOwn(stats,'openRunawayKiln'),false);
+ const first=readKiln(),second=readKiln();assert.deepEqual(first,second);assert.notEqual(first,second);
  first.pos.x=123;assert.notEqual(body.pos.x,123);assert.notEqual(second.pos.x,123);
- bus.emit('game:new',{});assert.equal(getter(),undefined);
+ assert.equal(Object.hasOwn(stats,'openRunawayKiln'),false);
+ bus.emit('game:new',{});assert.equal(readKiln(),undefined);
 });
 
 
@@ -313,7 +315,7 @@ test('the eligible authored Forge approach targets actual Depot Three, not the f
 
 
 test('post-admission forged projections cannot capture or settle different native motion',async t=>{
- const {state,sim,saver,d,events}=fixture(t,[physics]);
+ const {readKiln,state,sim,saver,d,events}=fixture(t,[physics]);
  assert.equal(saver.save('quick'),true);assert.equal(await saver.load('quick'),true);
  const live=state.encounterDirector.live[ID],body=bodies(state)[0];
  const owner=await nativeFor(state);
@@ -322,7 +324,7 @@ test('post-admission forged projections cannot capture or settle different nativ
  const rec=owner.records.get(body.id),p=rec.body.translation(),v=rec.body.linvel();
  const origin=owner.getFrameOrigin();assert.ok(Math.hypot(v.x,v.z)>23);
  body.pos.x+=777;body.pos.z-=123;body.vel.x=0;body.vel.z=0;body.rot=2;body.angVel=7;
- const row=state.encounterDirector.stats.openRunawayKiln;
+ const row=readKiln();
  assert.deepEqual(row.pos,{x:p.x+origin.x,z:p.z+origin.z});
  assert.deepEqual(row.vel,{x:v.x,z:v.z});assert.equal(row.rot||0,0);assert.equal(row.angVel,0);
  kiln.tick(d,live,state,state.simTime);
@@ -330,32 +332,32 @@ test('post-admission forged projections cannot capture or settle different nativ
  assert.equal(live.phase,'runaway');
  // Failed native construction closes both lanes even with old dynamic telemetry.
  const receipt=markPhysicsBodyNativeFailure(body,owner);
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  kiln.tick(d,live,state,state.simTime);assert.equal(live.phase,'runaway');
  clearPhysicsBodyNativeFailure(body,owner,receipt);
  // Body contract/revision mismatch cannot silently adopt the writable projection.
  body.physicsBody.revision++;
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  kiln.tick(d,live,state,state.simTime);assert.equal(live.phase,'runaway');
  body.physicsBody.revision--;
  // A new game tick without a completed owner step cannot settle, even if native is stopped.
  rec.body.setLinvel({x:0,y:0,z:0},true);state.tick++;
  kiln.tick(d,live,state,state.simTime);assert.equal(live.phase,'runaway');
  // Save still reads actual native state, not the stale telemetry or forged mirror.
- assert.equal(Math.hypot(state.encounterDirector.stats.openRunawayKiln.vel.x,state.encounterDirector.stats.openRunawayKiln.vel.z),0);
+ assert.equal(Math.hypot(readKiln().vel.x,readKiln().vel.z),0);
  // Retiring the owner leaves stale telemetry but no native authority.
  owner.dispose();
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  kiln.tick(d,live,state,state.simTime);assert.equal(live.phase,'runaway');
  assert.equal(events.filter(e=>e.name==='economy:grantCredits').length,0);
 });
 
 test('unregistered native telemetry never upgrades a no-physics unit fixture to settlement authority',async t=>{
- const {state,live,body,d,events}=fixture(t);
+ const {readKiln,state,live,body,d,events}=fixture(t);
  const owner=await createSg02DynamicBodyOwner({publishTelemetry:true});t.after(()=>owner.dispose());
  owner.syncFromEntities([body]);owner.step(1/60,1);state.tick=1;
  body.vel.x=0;body.vel.z=0;body.angVel=7;
- assert.equal(state.encounterDirector.stats.openRunawayKiln,undefined);
+ assert.equal(readKiln(),undefined);
  kiln.tick(d,live,state,state.simTime);
  assert.equal(events.filter(e=>e.name==='economy:grantCredits').length,0);
 });
@@ -372,9 +374,9 @@ test('eligible approach with registered physics does not immediately reward admi
 });
 
 test('native rotation and angular velocity survive scalar reconstruction without trusting mirrors',async t=>{
- const {state,body,bus,saver}=fixture(t,[physics]);body.rot=0.4;body.angVel=0.7;
+ const {readKiln,state,body,bus,saver}=fixture(t,[physics]);body.rot=0.4;body.angVel=0.7;
  const owner=await nativeFor(state);owner.syncFromEntities([body]);owner.step(1/60,1);state.tick=1;state.simTime=1/60;
- const expected=state.encounterDirector.stats.openRunawayKiln;
+ const expected=readKiln();
  assert.equal(expected.angVel,-owner.records.get(body.id).body.angvel().y);assert.ok(expected.angVel>0);assert.ok(expected.rot>0.4);
  body.rot=2;body.angVel=7;
  let restored;bus.on('save:loaded',()=>{restored=pose(bodies(state)[0]);});

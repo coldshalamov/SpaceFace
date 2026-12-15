@@ -47,6 +47,10 @@ Sectors are charted or fogged. Jumping to a sector or scanning it files a chart 
 
 ### Saves
 
+`save:started` tells the page that a write has begun. Gameplay owners commit changes on their own ticks and events. The Weir releases captured ships on custody transfer, and the Tool Ledger records the first tow when the line attaches.
+
+At capture, the encounter director projects the Nest visit and the Runaway Kiln's current motion into the save. A pending Nest kill stays pending until gameplay settles it. Shipjack refreshes assigned wing hulls only in the detached player record, including after a sliced inventory copy. World overlays current Bolus poses on the saved ecology flags. These reads leave the live encounter ledger, tow and rewards alone.
+
 `world.serialize()` writes `discovery`, `records` (`serializeRecordsBag`), `resourceBodies`, `farActors`, `embodiment` and `alienEcology`, among others. New game seeds discovery from authored `charted` flags (`_seedChartedDiscovery`). `world` sets `saveSnapshotOwned`. Zone, anchor, origin and composition tables are code, not save data.
 
 ## 3. Rules and numbers in force

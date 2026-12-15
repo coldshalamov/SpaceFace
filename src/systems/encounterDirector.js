@@ -359,8 +359,6 @@ export const encounterDirector = {
       this.bus.on('day:tick', () => this._planSector(this._currentSectorId()));
       this.bus.on('sector:exit', (p) => this._onSectorExit(p));
       // Durable-merge on load: keep named captains / receipts / cooldowns, rebuild transients.
-      // Settle an already-proven kill before any story/trophy snapshot is captured.
-      this.bus.on('save:started', () => { if (!this._saveRestoring) captureNestVisit(this); });
       this.bus.on('save:restoring', () => {
         this._saveRestoring = true;
         // Restore is a transport boundary, not a custody outcome. The already-serialized stats
@@ -368,7 +366,6 @@ export const encounterDirector = {
         // here would mint loss/news while saveSystem is merely clearing the outgoing entity set.
         clearAllPredationBindings(this.state, 'save_restoring');
       });
-      this.bus.on('save:started', () => this._persistentEncounterLifecycle('captureSave'));
       this.bus.on('save:loaded', () => { this._onSaveLoaded(); noteImpoundGrudgeSaveLoaded(this.state); });
       this.bus.on('save:error', () => { this._saveRestoring = false; });
       // Canonical fresh-run boundary. encounterDirector is intentionally not in the central reset
@@ -398,6 +395,8 @@ export const encounterDirector = {
         this._routeToSelfRegistered('scanPulse', p);
       });
       this.bus.on('tether:attached', (p) => this._routeToSelfRegistered('tetherAttached', p));
+      this.bus.on('ship:captured', (p) => this._routeToScript('weirAmbush', 'acquired', p?.targetId));
+      this.bus.on('ship:controlTransferred', (p) => this._routeToScript('weirAmbush', 'acquired', p?.toId));
       this.bus.on('tether:broken', (p) => this._routeToSelfRegistered('tetherBroken', p));
       // Only705 consumes native contacts; do not fan every collision into unrelated runtimes.
       this.bus.on('physics:impact', (p) => {
@@ -453,7 +452,7 @@ export const encounterDirector = {
   },
 
   newGame() {
-    this._persistentEncounterLifecycle('retire', 'new_game');
+    this._retirePersistentEncounters('new_game');
     this._saveRestoring = false;
     this._nestVisitNextTry = 0;
     this._nestClearanceCueAt = null;
@@ -772,7 +771,7 @@ export const encounterDirector = {
   },
 
   _onSaveLoaded() {
-    this._persistentEncounterLifecycle('retire', 'save_loaded');
+    this._retirePersistentEncounters('save_loaded');
     this._saveRestoring = false;
     const state = this.state;
     const prev = state.encounterDirector;
@@ -851,10 +850,16 @@ export const encounterDirector = {
   },
 
   // Opt-in only: other encounters retain their existing lifecycle and persistence owners.
-  _persistentEncounterLifecycle(method, reason) {
+  _retirePersistentEncounters(reason) {
     for (const live of Object.values(this.state.encounterDirector?.live || {})) {
-      const runtime = encounterScriptFor(live);
-      if (typeof runtime?.[method] === 'function') runtime[method](this, live, this.state, reason);
+      encounterScriptFor(live)?.retire?.(this, live, this.state, reason);
+    }
+  },
+
+  projectEncounterStats(stats) {
+    for (const live of Object.values(this.state.encounterDirector?.live || {})) {
+      const row = encounterScriptFor(live)?.projectStats?.(this, live, this.state);
+      if (row) Object.assign(stats, row);
     }
   },
 

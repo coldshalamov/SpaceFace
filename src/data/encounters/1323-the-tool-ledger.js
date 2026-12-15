@@ -151,8 +151,6 @@ export const runtime = Object.freeze({
     return live.phase === 'done' ? null : live;
   },
 
-  captureSave(d, live, state) { if (live.phase === 'watch' && !live.vars.returning) saveTask(live, state); },
-
   retire(d, live, state, reason) {
     if (reason === 'save_loaded' || live.vars.wrenchGeneration == null) return;
     const saved = visitOf(state);

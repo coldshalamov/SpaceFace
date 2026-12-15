@@ -439,8 +439,6 @@ export const weirAmbush = {
     return live;
   },
 
-  captureSave(d, live, state) { captureVisit(live, state); },
-
   retire(d, live, state, reason) {
     // save:loaded retires an outgoing coordinator after incoming bodies have been restored.
     // It must not touch the incoming timeline, even if numeric ids happen to coincide.
@@ -725,7 +723,12 @@ export const weirAmbush = {
     captureVisit(live, state);
   },
 
-  event(d, live, state, name) {
+  event(d, live, state, name, payload) {
+    if (name === 'acquired') {
+      const actor = entOf(state, payload);
+      if (actor && playerOwnsActor(state, actor)) releaseActor(live, state, actor);
+      return;
+    }
     if (name !== 'playerHitSquad') return;
     if (live.phase === 'offer') {
       // Opening fire during the offer is refusal by trigger — same collapse as a refusal,

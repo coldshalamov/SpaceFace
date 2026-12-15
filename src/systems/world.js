@@ -241,6 +241,7 @@ import {
   materializeBolus,
   tickBolus,
   captureBolusRib,
+  projectBolusRows,
 } from './theBolus.js';
 import {
   materializeMachineLayer,
@@ -2429,7 +2430,7 @@ export const world = {
    * Does not touch structural stations/gates/asteroids (authored rematerialize).
    */
   _captureSectorDurableRecords(sectorId, opts = {}) {
-    captureBolusRib(this, sectorId, opts);
+    if (!opts.snapshot) captureBolusRib(this, sectorId, opts);
     const state = this.state;
     const snapshot = opts.snapshot;
     if (sectorId === TETHYS_BLACK_MARKET_RUN.sectorId) this._captureTethysEntranceParcel(snapshot);
@@ -9310,6 +9311,8 @@ export const world = {
     const savedFuelCurrent = unfiledCommitted && state.jump.state === 'CHARGING'
       ? Math.max(0, state.fuel.current - (state.jump._fuelCost || 0))
       : state.fuel.current;
+    const alienEcology = serializeAlienEcologyState(state);
+    Object.assign(alienEcology.sectorFlags, projectBolusRows(this));
     return {
       currentSectorId: unfiledCommitted ? UNFILED_JUMP_RETURN : state.world.currentSectorId,
       discovery: cloneSaveTree(state.world.discovery || {}),
@@ -9344,7 +9347,7 @@ export const world = {
       ...(state.world.ambientCast && Object.keys(state.world.ambientCast).length
         ? { ambientCast: cloneSaveTree(state.world.ambientCast) } : {}),
       // Alien Ecology: revelation tier, site aftermath, taxonomy unlocks (doc 08 §persist).
-      alienEcology: serializeAlienEcologyState(state),
+      alienEcology,
       sectorOwners: this._ownerOverlay(),
       jump: savedJump,
       fuel: { current: savedFuelCurrent, max: state.fuel.max },

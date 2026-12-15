@@ -78,7 +78,6 @@ function ribOwner(world) {
     world.bus?.on?.('save:restoring', () => { runtime.binding = null; });
     world.bus?.on?.('game:newGame', () => { runtime.binding = null; });
     world.bus?.on?.('sector:exit', () => captureBolusRib(world, BOLUS_SECTOR_ID));
-    world.bus?.on?.('save:started', () => captureBolusRib(world, BOLUS_SECTOR_ID));
   }
   if (runtime.flags !== flags) { runtime.flags = flags; runtime.binding = null; }
   return runtime;
@@ -95,7 +94,8 @@ function ribPose(world, binding, isOriginal = originalRibBinding) {
       vx: e.vel?.x ?? 0, vz: e.vel?.z ?? 0, rot: e.rot ?? 0, spin: e.angVel ?? 0, hull: e.hull };
   }
   const physics = world.registry?.get('physics'), n = physics?._sg02;
-  const r = n?.records?.get(e.id), b = r?.body, spec = resolvePhysicsBodySpec(e);
+  // Resolving an unadmitted body here could normalize the live entity during save.
+  const r = n?.records?.get(e.id), b = r?.body, spec = e.physicsBody;
   if (!n?.world || physics._nativeRestorePending || physics._nativeRestoreDeferred
     || !physicsBodyNativeReady(e) || r?.entity !== e || !b || !spec
     || r.revision !== spec.revision || r.proxyId !== (e.physicsBody?.collisionProxyManifest?.id ?? null)
@@ -116,30 +116,32 @@ function ribPose(world, binding, isOriginal = originalRibBinding) {
   } catch { return null; }
 }
 
-// Called at world-owned capture boundaries, before residency removal or Save.
-// Only observes the original body's native state; never writes live native motion.
-export function captureBolusRib(world, sectorId = BOLUS_SECTOR_ID, opts = {}) {
-  if (!world?.state || sectorId !== BOLUS_SECTOR_ID) return false;
-  // This is the existing world-owned Save/residency seam for Bolus loose bodies.
-  captureBolusSpecimens(world, sectorId, opts);
-  const runtime = ribOwner(world), bound = runtime.binding;
+function projectRib(world, bound) {
   if (originalRibBinding(bound) && world.state.entities?.get(bound.id) === bound.entity
     && Number.isFinite(bound.entity.hull) && bound.entity.hull <= 0) {
-    runtime.flags[BOLUS_RIB_STATE] = { version: 1, key: 'bolus_rib', status: 'lost' };
-    return true;
+    return { version: 1, key: 'bolus_rib', status: 'lost' };
   }
   const pose = ribPose(world, bound);
-  // The world owner supplies this boundary before its synchronous residency sweep.
-  // Keep the binding until the exact old life is gone; a delayed corpse event must
-  // not erase a replacement that was legitimately constructed in the same tick.
-  if (originalRibBinding(bound) && world.state.entities?.get(bound.id) === bound.entity
-    && !world._isProtectedFromResidency?.(bound.entity)
-    && (opts.reason === 'evict' || opts.reason === 'strip_full' && opts.despawnIds?.has(bound.id))) bound.retiring = true;
-  if (!pose) return false;
+  if (!pose) return null;
   const row = { version: 1, key: 'bolus_rib', status: 'present', ...pose };
-  const valid = readBolusRibState({ [BOLUS_RIB_STATE]: row });
-  if (!valid) return false;
-  runtime.flags[BOLUS_RIB_STATE] = valid;
+  return readBolusRibState({ [BOLUS_RIB_STATE]: row });
+}
+
+// Only gameplay may mark a life for replacement during a residency sweep.
+function markRetiring(world, binding, opts) {
+  if ((opts.reason === 'evict' || opts.reason === 'strip_full' && opts.despawnIds?.has(binding.id))
+    && !world._isProtectedFromResidency?.(binding.entity)) binding.retiring = true;
+}
+
+export function captureBolusRib(world, sectorId = BOLUS_SECTOR_ID, opts = {}) {
+  if (!world?.state || sectorId !== BOLUS_SECTOR_ID) return false;
+  captureBolusSpecimens(world, sectorId, opts);
+  const runtime = ribOwner(world), bound = runtime.binding;
+  const row = projectRib(world, bound);
+  if (originalRibBinding(bound) && world.state.entities?.get(bound.id) === bound.entity
+    && row?.status !== 'lost') markRetiring(world, bound, opts);
+  if (!row) return false;
+  runtime.flags[BOLUS_RIB_STATE] = row;
   return true;
 }
 
@@ -176,43 +178,56 @@ function specimenOwner(world) {
   if (r.flags !== flags) r.flags = flags;
   return r;
 }
+function projectSpecimen(world, b, flags) {
+  const { key, entity: e } = b;
+  const saved = readBolusSpecimenState(flags, key);
+  const terminal = b.terminal || (saved?.status === 'lost' || saved?.status === 'unavailable' ? saved.status : null);
+  if (terminal) return { version: 1, key, status: terminal };
+  const exact = originalSpecimenBinding(b) && world.state.entities?.get(b.id) === e;
+  if (!exact || e.alive === false && !(Number.isFinite(e.hull) && e.hull <= 0)) {
+    // Never reload a missing/recycled life as another body or reward source.
+    return b.retiring ? null : { version: 1, key, status: 'unavailable' };
+  }
+  if (Number.isFinite(e.hull) && e.hull <= 0) return { version: 1, key, status: 'lost' };
+  const pose = ribPose(world, b, originalSpecimenBinding);
+  if (!pose) {
+    // Hull can change during native warm-up. Keep the last observed motion.
+    return saved?.status === 'present' && Number.isFinite(e.hull) && e.hull > 0 && e.hull <= 48
+      ? { ...saved, hull: e.hull } : null;
+  }
+  return readBolusSpecimenState({ [bolusSpecimenStateKey(key)]: { version: 1, key, status: 'present', ...pose } }, key);
+}
+
 export function captureBolusSpecimens(world, sectorId = BOLUS_SECTOR_ID, opts = {}) {
   if (!world?.state || sectorId !== BOLUS_SECTOR_ID) return false;
-  const r = specimenOwner(world); let captured = false;
+  const r = specimenOwner(world);
+  let captured = false;
   for (const [key, b] of r.bindings) {
-    const stateKey = bolusSpecimenStateKey(key), e = b.entity;
-    const saved = readBolusSpecimenState(r.flags, key);
-    if (!b.terminal && (saved?.status === 'lost' || saved?.status === 'unavailable')) b.terminal = saved.status;
-    if (b.terminal) { r.flags[stateKey] = { version: 1, key, status: b.terminal }; continue; }
-    const exact = originalSpecimenBinding(b) && world.state.entities?.get(b.id) === e;
-    if (!exact || e.alive === false && !(Number.isFinite(e.hull) && e.hull <= 0)) {
-      // An unexplained missing/recycled runtime is not an observed death and must
-      // not reload the previous pose as a second body (or a new reward source).
-      if (!b.retiring) {
-        b.terminal = 'unavailable';
-        r.flags[stateKey] = { version: 1, key, status: b.terminal };
-      }
-      continue;
+    const row = projectSpecimen(world, b, r.flags);
+    if (row && row.status !== 'present') b.terminal = row.status;
+    else if (!b.retiring) markRetiring(world, b, opts);
+    if (row) {
+      r.flags[bolusSpecimenStateKey(key)] = row;
+      captured = true;
     }
-    if (Number.isFinite(e.hull) && e.hull <= 0) {
-      b.terminal = 'lost';
-      r.flags[stateKey] = { version: 1, key, status: b.terminal }; captured = true; continue;
-    }
-    const pose = ribPose(world, b, originalSpecimenBinding);
-    if (!world._isProtectedFromResidency?.(e)
-      && (opts.reason === 'evict' || opts.reason === 'strip_full' && opts.despawnIds?.has(b.id))) b.retiring = true;
-    if (!pose) {
-      // Hull belongs to the logical damage owner. Keep its finite current value
-      // even during native warm-up, without changing the last observed pose.
-      if (saved?.status === 'present' && Number.isFinite(e.hull) && e.hull > 0 && e.hull <= 48) {
-        r.flags[stateKey] = { ...saved, hull: e.hull }; captured = true;
-      }
-      continue; // Native readiness cannot authorize stale scalar motion.
-    }
-    const row = readBolusSpecimenState({ [stateKey]: { version: 1, key, status: 'present', ...pose } }, key);
-    if (row) { r.flags[stateKey] = row; captured = true; }
   }
   return captured;
+}
+
+// Save observes the current bound lives once, even if the player has crossed a
+// sector seam. Never install listeners, switch flag bags or claim a terminal life.
+export function projectBolusRows(world) {
+  const flags = world.state.world?.alienEcology?.sectorFlags;
+  const rib = ribRuntime.get(world), specimens = specimenRuntime.get(world);
+  if (!flags || !rib && !specimens) return null;
+  const rows = {};
+  const row = rib?.flags === flags && projectRib(world, rib.binding);
+  if (row) rows[BOLUS_RIB_STATE] = row;
+  if (specimens) for (const [key, b] of specimens.bindings) {
+    const specimen = projectSpecimen(world, b, flags);
+    if (specimen) rows[bolusSpecimenStateKey(key)] = specimen;
+  }
+  return rows;
 }
 
 export function materializeBolus(world, sector, active) {

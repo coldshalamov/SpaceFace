@@ -511,7 +511,6 @@ test('save mid-offer restores cast and never double-mints an outcome', () => {
   const d = facade(state, emitted);
   const live = liveFor();
   driveToOffer(d, live, state);
-  weirAmbush.captureSave(d, live, state);
   const saved = state.story.depthProgramEncounters.weirAmbush;
   assert.equal(saved.status, 'active');
   assert.equal(saved.actorRefs.length, 10, '7 hulls + hulk + 2 ballast ride the save bag');
@@ -685,7 +684,6 @@ test('continuation carries the mine fence and progress marks across a cold resto
   assert.equal(live.data.minesSeeded.length, 3, 'the helper-placed fence ids were kept');
   assert.equal(live.data.readClearTold, true);
 
-  weirAmbush.captureSave(d, live, state);
   const saved = state.story.depthProgramEncounters.weirAmbush;
   assert.deepEqual(saved.data.minesSeeded, ['mine-1', 'mine-2', 'mine-3'],
     'the mine fence rides the continuation row');
@@ -709,11 +707,10 @@ test('captureVisit snapshots on change only — steady task ticks never rewrite 
   const before = state.story.depthProgramEncounters.weirAmbush;
   weirAmbush.tick(d, live, state, state.simTime + 4);
   weirAmbush.tick(d, live, state, state.simTime + 5);
-  weirAmbush.captureSave(d, live, state);
   assert.equal(state.story.depthProgramEncounters.weirAmbush, before,
     'an unchanged continuation row is not rewritten every tick');
   live.data.taskDeadlineAt += 30;
-  weirAmbush.captureSave(d, live, state);
+  weirAmbush.tick(d, live, state, state.simTime + 6);
   const after = state.story.depthProgramEncounters.weirAmbush;
   assert.notEqual(after, before, 'a real continuation change writes a fresh row');
   assert.equal(after.data.taskDeadlineAt, live.data.taskDeadlineAt);

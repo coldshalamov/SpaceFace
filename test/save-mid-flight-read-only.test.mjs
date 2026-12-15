@@ -6,6 +6,11 @@ import { addEnvironmentHeat } from '../src/systems/environmentMaterials.js';
 import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
 import { promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { findResourceBodyForEntity } from '../src/world/resourceBodyRecords.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { NEST_VISIT, nestPosition } from '../src/data/nestVisit.js';
+import { BOLUS_SECTOR_ID, BOLUS_RIB_STATE } from '../src/data/theBolus.js';
+import { zonesForSector } from '../src/data/sectorZones.js';
+import { admitVessel } from '../src/shipjack/model.js';
 
 test('saving mid-flight records hot rocks without changing any live entity or field row', async t => {
   const host = await bootSimHost({ seed: 73311 });
@@ -65,3 +70,157 @@ test('saving mid-flight records hot rocks without changing any live entity or fi
     e.data.fieldId === 'f_helios_starter' && e.data.asteroidSlotId === slot);
   assert.equal(shelf.data.materialCondition.heat, 7);
 });
+
+// The director and the wing ledger run less frequently than physics. Capture in
+// that gap, after a lane command, with the same flight run unsaved as the control.
+function flightState(state, body, rewards) {
+  const index = state.entityIndex, dir = state.encounterDirector;
+  const ids = rows => Array.from(rows, e => e.id);
+  return structuredClone({
+    tick: state.tick, rng: state.rng.getState(), credits: state.player.credits, rewards,
+    tow: state.player.tether, lines: state.combat.attachments.byId,
+    entityIds: [...state.entities.keys()], list: ids(state.entityList),
+    indexVersion: index.version, lanes: index.laneVersions,
+    byType: Array.from(index.byType, ([type, members]) => [type, ids(members)]),
+    physics: ids(index.physicsBodies), active: dir.activeMembership,
+    encounters: Object.values(dir.live).map(l => [l.id, l.phase, l.ids, l.vars]),
+    nest: dir.nestVisit, receipts: dir.receipts, stats: dir.stats,
+    vessel: state.player.shipjack?.vesselsById?.[body.data.vesselId],
+    flags: state.world.alienEcology.sectorFlags,
+    body: [body.id, body.alive, body.hull, body.pos.x, body.pos.z, body.vel.x, body.vel.z],
+  });
+}
+
+async function autosaveAfterCommand(host) {
+  const save = host.registry.get('save'), tasks = [], starts = [];
+  host.bus.on('save:started', e => starts.push(e));
+  save._scheduleAutosaveWork = callback => tasks.push(callback);
+  assert.equal(save.requestAutosave('interval'), true);
+  const job = save._autosavePending;
+  assert.equal(save._autosaveCalm().ok, true, save._autosaveCalm().why);
+  // Drive the production queue to the end of its final synchronous capture.
+  // Encoding and storage run on the other side of this boundary.
+  while (tasks.length && job.capture?.captureEndedAtMs == null) await tasks.shift()();
+  assert.ok(job.capture?.captureEndedAtMs != null);
+  assert.deepEqual(starts, [{ slot: 'auto', reason: 'interval', autosave: true }]);
+  return job.capture.data;
+}
+
+const flights = {
+  nest: {
+    sector: NEST_VISIT.sectorId,
+    prepare({ registry, state }) {
+      const result = registry.get('encounterDirector').requestAuthoredEncounter({
+        shapeId: 'the_nest', encounterId: NEST_VISIT.encounterId, sectorId: this.sector,
+        anchor: nestPosition(), data: { authoredNestVisit: true }, force: true,
+      });
+      assert.ok(result.ok, result.reason);
+      const live = state.encounterDirector.live[result.encounterId];
+      const carrier = state.entities.get(live.data.nest.carrierId);
+      // Between death and the director's next settlement the save owes a pending outcome.
+      registry.get('world').helpers.removeEntity(carrier.id);
+      return carrier;
+    },
+    check(data) {
+      assert.equal(data.encounterDirector.nestVisit.snapshot.pendingCarrierOutcome, 'carrier_down');
+    },
+  },
+  kiln: {
+    sector: 'sector_vesta_forge',
+    prepare({ registry, state }) {
+      const zone = zonesForSector(this.sector).find(z => z.id === 'zone_vesta_forge');
+      const result = registry.get('encounterDirector').requestAuthoredEncounter({
+        shapeId: 'the_runaway_kiln', encounterId: 'save:kiln', sectorId: this.sector,
+        anchor: registry.get('world')._toGlobal(zone.center, this.sector), force: true,
+      });
+      assert.ok(result.ok, result.reason);
+      const body = state.entities.get(state.encounterDirector.live[result.encounterId].vars.crucibleId);
+      registry.get('world').relocatePlayerInSector({ x: body.pos.x, z: body.pos.z + 150, heading: 0 });
+      registry.get('physics').update(1 / 60, state);
+      const line = registry.get('combat').kernel.attachments.create({
+        defId: 'tether_standard', ownerId: state.playerId, targetId: body.id,
+      });
+      assert.ok(line.ok, line.reason);
+      registry.get('tetherGameplay').update(1 / 60, state);
+      assert.equal(state.player.tether.targetId, body.id);
+      return body;
+    },
+    check(data, body, state) {
+      const row = data.encounterDirector.stats.openRunawayKiln;
+      assert.equal(row.capturedAt, state.simTime);
+      assert.equal(row.hull, body.hull);
+      assert.equal(state.player.tether.targetId, body.id);
+      assert.ok(Math.hypot(row.vel.x, row.vel.z) > 12);
+      assert.equal(Object.hasOwn(state.encounterDirector.stats, 'openRunawayKiln'), false);
+    },
+  },
+  shipjack: {
+    sector: 'sector_helios_prime',
+    prepare({ registry, state }) {
+      const slot = state.player.ownedShips.push({ defId: 'ship_wasp', fittings: [] }) - 1;
+      assert.ok(registry.get('automation').assignFleet(slot));
+      registry.get('wingmen')._spawnWingmen();
+      const wing = state.entities.get(state.automation.fleet[0]._liveId);
+      const vessel = admitVessel(state, wing, { playerOwned: true, origin: 'wing' });
+      assert.ok(vessel);
+      assert.ok(registry.get('ships').linkVesselToOwned({ index: slot, vesselId: vessel.vesselId }));
+      wing.hull -= 5;
+      return wing;
+    },
+    check(data, wing) {
+      assert.equal(data.player.shipjack.vesselsById[wing.data.vesselId].parkedBody.hull, wing.hull);
+    },
+  },
+  rib: {
+    sector: BOLUS_SECTOR_ID,
+    prepare({ registry, state }) {
+      const rib = state.entityList.find(e => e.data?.bolus?.key === 'bolus_rib');
+      queuePhysicsImpulse(rib, { x: 1400, y: 0, z: 600 });
+      registry.get('physics').update(1 / 60, state);
+      return rib;
+    },
+    check(data, rib, state) {
+      const row = data.world.alienEcology.sectorFlags[BOLUS_RIB_STATE];
+      assert.equal(row.source, 'native');
+      assert.equal(row.vx, rib.vel.x);
+      assert.notEqual(row.vx, state.world.alienEcology.sectorFlags[BOLUS_RIB_STATE]?.vx);
+    },
+  },
+};
+
+async function runFlight(flight, autosave) {
+  const host = await bootSimHost({ seed: 71 });
+  try {
+    const { state, registry, bus } = host;
+    await host.enterFlight({ steps: 1 });
+    const world = registry.get('world');
+    if (state.world.currentSectorId !== flight.sector) world.enterSector(flight.sector);
+    if (flight.sector === BOLUS_SECTOR_ID) {
+      world.relocatePlayerInSector({ ...world._toGlobal({ x: -20, z: -300 }, flight.sector), heading: 0 });
+    }
+    await host.step(2);
+    const rewards = [];
+    for (const name of ['economy:grantCredits', 'faction:repDelta', 'encounter:resolved']) {
+      bus.on(name, event => rewards.push([name, event]));
+    }
+    const body = await flight.prepare(host);
+    await host.send(0, { kind: 'busEmit', emit: 'ui:setCourse',
+      payload: { pos: { x: body.pos.x, z: body.pos.z }, label: 'Intercept' } });
+    if (autosave) flight.check(await autosaveAfterCommand(host), body, state);
+    const capture = flightState(state, body, rewards);
+    await host.step(1);
+    assert.equal(state.tick, capture.tick + 1);
+    return { capture, next: flightState(state, body, rewards) };
+  } finally {
+    host.dispose();
+  }
+}
+
+for (const [name, flight] of Object.entries(flights)) {
+  test(`post-command autosave leaves ${name} identical to an unsaved flight at capture and next tick`, async () => {
+    const control = await runFlight(flight, false);
+    const saved = await runFlight(flight, true);
+    assert.deepEqual(saved.capture, control.capture);
+    assert.deepEqual(saved.next, control.next);
+  });
+}

@@ -1851,8 +1851,10 @@ export const save = {
 
   // player meta record (core/ships/economy fields) — credits/cargo/combat config live here (§3.5).
   // Cargo gets its own key (§4.5), so it is dropped from the player blob to avoid duplication.
-  _serializePlayer() {
-    return serializePlayerRecord(this.state);
+  _serializePlayer(capturedCollections = null) {
+    const player = serializePlayerRecord(this.state, capturedCollections);
+    if (player.shipjack) this.registry?.get('shipjack')?.projectFleetVessels(player.shipjack);
+    return player;
   },
 
   _serializeCargo() {
@@ -2026,6 +2028,7 @@ export const save = {
       cooldowns: d.cooldowns || {},
       stats: d.stats || {},
     });
+    this.registry?.get('encounterDirector')?.projectEncounterStats(snapshot.stats);
     const fences = snapshot.stats.fences;
     if (fences?.byId && !this._rollbackCaptureActive) {
       const rows = Object.entries(fences.byId).sort((a, b) =>
@@ -5023,7 +5026,7 @@ export const save = {
 
     // Re-read every bounded scalar/nested player field in this final task. The collection revision
     // cannot change between this check and the remaining synchronous subsystem capture.
-    capture.preparedPlayer = serializePlayerRecord(this.state, {
+    capture.preparedPlayer = this._serializePlayer({
       ownedShips: playerCapture.ownedShips,
       moduleInventory: playerCapture.moduleInventory,
     });

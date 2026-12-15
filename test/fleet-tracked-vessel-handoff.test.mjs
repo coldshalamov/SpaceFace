@@ -97,14 +97,16 @@ test('a secured hull joins the wing, survives Continue, and returns to its recei
 
     // The actual save request emits save:started before serializing the player.
     wing.hull = 22;
+    const previousBody = structuredClone(vessel.parkedBody);
     const saver = registry.get('save');
     // Save's public request owns the snapshot boundary; retain the resulting envelope for restore below.
     const saved = await send('game:save', { slot: 'tracked-wing' });
     assert.ok(saved.events.some(e => e.t === 'save:started'));
-    assert.equal(state.player.shipjack.vesselsById[id].parkedBody.hull, 22);
+    assert.deepEqual(state.player.shipjack.vesselsById[id].parkedBody, previousBody);
     const stored = saved.storageOps?.find(op => op.key === 'sf.save.tracked-wing' && op.op === 'set');
     assert.ok(stored, JSON.stringify(saved.storageOps?.map(op => ({ op: op.op, key: op.key }))));
     const current = JSON.parse(stored.value);
+    assert.equal(current.data.player.shipjack.vesselsById[id].parkedBody.hull, 22);
     assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(current)), 'tracked-wing'), true);
     state.mode = 'flight';
     await tick([], 1);

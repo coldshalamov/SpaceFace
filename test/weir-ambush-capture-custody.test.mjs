@@ -17,7 +17,7 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 
 const SHAPE = 'cargo_weir_ambush', SECTOR = 'sector_tethys_junction';
 function boot(t) {
-  const sim = createSimulation({ seed: 3, systems: [ships, cargo, economy, factions,
+  const sim = createSimulation({ seed: 20, systems: [ships, cargo, economy, factions,
     combat, missions, lawSecurity, shipjack, encounterDirector, save], updateOrder: [shipjack] });
   t.after(() => sim.dispose());
   const { state, bus } = sim;
@@ -35,7 +35,7 @@ function boot(t) {
 function fire(h) {
   h.director._planSector(SECTOR);
   const dir = h.state.encounterDirector, row = dir.pending.find(x => x.shapeId === SHAPE);
-  assert.ok(row, 'registered Weir naturally scheduled for seed 3');
+  assert.ok(row, 'registered Weir naturally scheduled for seed 20');
   dir.pending = [row]; h.state.simTime = row.dueAt;
   h.director.player().pos = { ...row.zoneCenter };
   dir.pressure.combat = 100; dir.lastMeaningfulAt = dir.lastEndAt = -1e9; dir.window = [];
@@ -184,12 +184,9 @@ test('late salvor capture revokes only its scene deadline and survives hard depa
   assert.ok(salvor.data.despawnAt > h.state.simTime, 'scene departure already scheduled');
   assert.equal(salvor.data.despawnBy, live.id);
   const captured = capture(h, salvor);
-  // The public manual-save route emits this lifecycle before building the envelope.
-  // Keep file-store writes outside this focused fixture.
-  h.bus.emit('save:started', { slot: 'weir-capture-boundary', reason: 'manual', autosave: false });
-  const saved = envelope(h); // save:started releases the acquired scene claim before serialization
   assert.equal(salvor.flags.persistent, true);
-  assert.equal(salvor.data.despawnAt, undefined, 'only the scene-authored deadline is revoked');
+  assert.equal(salvor.data.despawnAt, undefined, 'taking custody immediately revokes the scene deadline');
+  const saved = envelope(h);
   const resumed = cold(t, saved), restored = active(resumed);
   const physical = body(resumed, captured.vesselId);
   assert.equal(restored.ids.includes(physical.id), false);

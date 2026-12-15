@@ -239,20 +239,16 @@ function snapshotKiln(d, live, state) {
 }
 
 export const RUNAWAY_KILN_RUNTIME = Object.freeze({
-  captureSave(d, live, state) {
-    // Save may restart a paced capture at a newer tick without another save:started.
-    // This enumerable slot projects plain bounded data at the serializer's actual read,
-    // not at the earlier announcement. No accessor or entity reference enters the save.
-    Object.defineProperty(state.encounterDirector.stats, SAVE_KEY, {
-      enumerable: true, configurable: true, get: () => snapshotKiln(d, live, state),
-    });
+  projectStats(d, live, state) {
+    const row = snapshotKiln(d, live, state);
+    return row && { [SAVE_KEY]: row };
   },
 
   restoreSaved(d, state) {
     const stats = state.encounterDirector.stats;
-    const row = stats[SAVE_KEY];
-    delete stats[SAVE_KEY];
     const prior = TRANSPORT.get(state);
+    const row = Object.hasOwn(stats, SAVE_KEY) ? stats[SAVE_KEY] : prior?.row;
+    delete stats[SAVE_KEY];
     TRANSPORT.delete(state);
     const reusable = prior && ownedCrucible(state, prior.live);
     if (!validSave(row, state)) {
@@ -286,20 +282,15 @@ export const RUNAWAY_KILN_RUNTIME = Object.freeze({
     live.startedAt = live.vars.startedAt;
     live.phase = 'runaway'; live.primarySaid = true;
     bindCrucible(live, entity, row, !!d.registry?.get?.('physics'));
-    this.captureSave(d, live, state);
     // No tether is recreated: a former numeric target ID is not a physical constraint.
   },
 
   retire(d, live, state, reason) {
     const entity = ownedCrucible(state, live);
-    const stats = state.encounterDirector.stats;
-    const row = reason === 'save_loaded' ? stats[SAVE_KEY] : null;
-    delete stats[SAVE_KEY];
-    if (row) stats[SAVE_KEY] = row;
     if (reason === 'save_loaded' && entity) {
       // Duplicate notifications have not torn down physics. Rebind this exact object
       // instead of minting another body or recycling its ID through queued destroy events.
-      TRANSPORT.set(state, { live });
+      TRANSPORT.set(state, { live, row: snapshotKiln(d, live, state) });
       live.phase = 'done';
       return;
     }
@@ -361,7 +352,6 @@ export const RUNAWAY_KILN_RUNTIME = Object.freeze({
     bindCrucible(live, crucible, null, !!d.registry?.get?.('physics'));
     live.phase = 'runaway';
     d.say(live, 'info', live.shape.primaryLine, null, { literal: true, primary: true });
-    this.captureSave(d, live, state);
   },
 
   tick(d, live, state, now) {

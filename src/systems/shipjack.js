@@ -34,7 +34,6 @@ export const shipjack = {
     on('sector:enter',()=>{this._pendingEntry=true;this._nextWork=0;});
     on('sector:exit',(p)=>{if(p&&(p.continuous||p.noTeleport))return;this.parkSector();});
     on('save:restoring',()=>{delete this.state.shipjack;this._pendingEntry=false;this._opportunitiesDeferred=false;});
-    on('save:started',()=>this.snapshotFleetVessels());
     on('save:loaded',()=>{
       const normalized=normalizeShipjack(this.state.player?.shipjack);
       if(normalized){
@@ -324,9 +323,11 @@ export const shipjack = {
     Object.assign(v.location,{entityId:e.id,sectorId:currentSector(this.state),pos:globalToSectorLocalForSector(e.pos,currentSector(this.state)),vel:vec(e.vel),rot:e.rot,angVel:finite(e.angVel),at:now(this.state)});
     v.parkedBody={hull:e.hull,armorHp:e.armorHp,armorMax:e.armorMax,shield:e.shield,cap:e.cap,fittings:[...(e.data.fittings || [])],subsystems:JSON.parse(JSON.stringify(this.state.combat?.entities?.[String(e.id)]?.subsystems || {}))};
   },
-  snapshotFleetVessels(){
+  // The half-second gameplay ledger may lag a moving wing. Refresh only the detached
+  // player record, using the same condition and trajectory writer as parking.
+  projectFleetVessels(saved){
     for(const row of this.state.automation?.fleet || []){
-      const e=this.state.entities?.get(row?._liveId),v=vesselForEntity(this.state,e);
+      const e=this.state.entities?.get(row?._liveId),v=saved.vesselsById?.[e?.data?.vesselId];
       if(e?.alive&&v&&isAssignedFleetBody(this.state,e)&&v.generation===e.data.shipjackGeneration)this.snapshot(v,e);
     }
   },
