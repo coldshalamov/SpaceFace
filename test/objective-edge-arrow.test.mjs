@@ -656,7 +656,9 @@ test('a top-edge caption clears the tracker even when the chevron alone would fi
     const view = edgePresentation(fx.arrow());
     assert.equal(view.edge, 'top');
     const x = Number(/translate3d\(([\d.]+)px/.exec(view.transform)[1]);
-    assert.ok(x + 8 - 180 > 336, 'the entire caption is clear of the objective panel');
+    const captionWidth = Math.min(440, Math.max(80, view.label.length * 8));
+    assert.ok(x - 5 > 336 && x + 8 - captionWidth / 2 > 336,
+      'the entire caption and glyph are clear of the objective panel');
   } finally {
     fx.restore();
   }

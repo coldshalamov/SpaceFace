@@ -689,6 +689,151 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
   return marker;
 }
 
+// Fixed HUD panels that sit on a screen edge reserve their live boxes for the off-screen markers.
+// The goal marker is a long horizontal strip (or a vertical block beside left/right edges), so it
+// is laid out against the edge minus those boxes: clamp to the nearest free span of its bearing's
+// edge, or walk round the corner to the adjacent edge when none is long enough. The arrow keeps its
+// true bearing angle and the label is never shrunk or hidden.
+const EDGE_MARKER_PANEL_GAP = 12;
+const EDGE_MARKER_LABEL_ONE_LINE_HEIGHT = 26;
+const EDGE_MARKER_LABEL_TWO_LINE_HEIGHT = 42;
+
+function edgeMarkerLabelBox(edge, x, y, width, height) {
+  const glyph = { left: x - 5, right: x + 21, top: y - 5, bottom: y + 21 };
+  let label;
+  if (edge === 'left') {
+    label = { left: x + 20, right: x + 20 + width, top: y + 8 - height / 2, bottom: y + 8 + height / 2 };
+  } else if (edge === 'right') {
+    label = { left: x - 4 - width, right: x - 4, top: y + 8 - height / 2, bottom: y + 8 + height / 2 };
+  } else if (edge === 'top') {
+    label = { left: x + 8 - width / 2, right: x + 8 + width / 2, top: y + 20, bottom: y + 20 + height };
+  } else {
+    label = { left: x + 8 - width / 2, right: x + 8 + width / 2, top: y - 4 - height, bottom: y - 4 };
+  }
+  return {
+    left: Math.min(glyph.left, label.left),
+    right: Math.max(glyph.right, label.right),
+    top: Math.min(glyph.top, label.top),
+    bottom: Math.max(glyph.bottom, label.bottom),
+  };
+}
+
+function edgeMarkerPhysicalEdge(marker, width, height, margin) {
+  const raw = [
+    ['top', Math.abs(marker.y - margin)],
+    ['bottom', Math.abs(marker.y - (height - margin))],
+    ['left', Math.abs(marker.x - margin)],
+    ['right', Math.abs(marker.x - (width - margin))],
+  ];
+  const min = Math.min(raw[0][1], raw[1][1], raw[2][1], raw[3][1]);
+  if (min > 1) return marker.edge || 'top';
+  const near = raw.filter(([, distance]) => distance <= min + 0.5);
+  return (near.find(([edge]) => edge === marker.edge) || near[0])[0];
+}
+
+function edgeMarkerEdgeOrder(edge, along, width, height) {
+  if (edge === 'top') return along < width / 2 ? ['top', 'left', 'bottom', 'right'] : ['top', 'right', 'bottom', 'left'];
+  if (edge === 'bottom') return along < width / 2 ? ['bottom', 'left', 'top', 'right'] : ['bottom', 'right', 'top', 'left'];
+  if (edge === 'left') return along < height / 2 ? ['left', 'top', 'right', 'bottom'] : ['left', 'bottom', 'right', 'top'];
+  return along < height / 2 ? ['right', 'top', 'left', 'bottom'] : ['right', 'bottom', 'left', 'top'];
+}
+
+// Nearest point to `desired` in [min, max] outside the open blocked intervals.
+function edgeMarkerFreePoint(desired, min, max, blocked) {
+  if (max < min) return null;
+  const intervals = blocked.filter(([a, b]) => b > a + 1e-6).sort((p, q) => p[0] - q[0]);
+  let cursor = min;
+  let tailBlocked = false;
+  let best = null;
+  let bestDist = Infinity;
+  const consider = (a, b) => {
+    if (b < a - 1e-9) return;
+    const t = Math.min(b, Math.max(a, desired));
+    const distance = Math.abs(t - desired);
+    if (distance < bestDist) { bestDist = distance; best = t; }
+  };
+  for (const [a, b] of intervals) {
+    if (b <= cursor) continue;
+    if (a >= max) break;
+    if (a > cursor) {
+      consider(cursor, Math.min(a, max));
+    } else if (a === cursor) {
+      consider(cursor, cursor);
+    }
+    cursor = Math.max(cursor, b);
+    if (cursor > max) { tailBlocked = true; break; }
+  }
+  if (!tailBlocked && cursor <= max) consider(cursor, max);
+  return best;
+}
+
+function placeGoalEdgeMarker(marker, text, width, height, panels) {
+  const w = Math.max(320, Number(width) || 1280);
+  const h = Math.max(240, Number(height) || 720);
+  const margin = 34;
+  const maxWidth = Math.min(GOAL_EDGE_LABEL_MAX_WIDTH, w - 80);
+  const wantedWidth = Math.max(80, String(text || '').length * 8);
+  const labelWidth = Math.min(maxWidth, wantedWidth);
+  const labelHeight = wantedWidth > maxWidth
+    ? EDGE_MARKER_LABEL_TWO_LINE_HEIGHT
+    : EDGE_MARKER_LABEL_ONE_LINE_HEIGHT;
+  const inset = Math.max(0, (w - h * 16 / 9) / 2);
+  const preferred = edgeMarkerPhysicalEdge(marker, w, h, margin);
+  const preferredLabelEdge = marker.edge || preferred;
+  const desiredAlong = preferred === 'top' || preferred === 'bottom' ? marker.x : marker.y;
+  const order = edgeMarkerEdgeOrder(preferred, desiredAlong, w, h);
+  let previousEdge = preferred;
+  for (let i = 0; i < order.length; i++) {
+    const edge = order[i];
+    const labelEdge = i === 0 ? preferredLabelEdge : edge;
+    let along;
+    if (i === 0) along = desiredAlong;
+    else if ((edge === 'left' || edge === 'right') && (previousEdge === 'top' || previousEdge === 'bottom')) {
+      along = previousEdge === 'top' ? margin : h - margin;
+    } else if ((edge === 'top' || edge === 'bottom') && (previousEdge === 'left' || previousEdge === 'right')) {
+      along = previousEdge === 'left' ? margin : w - margin;
+    } else {
+      along = desiredAlong;
+    }
+    const horizontalMotion = edge === 'top' || edge === 'bottom';
+    const fixedX = edge === 'left' ? margin : (edge === 'right' ? w - margin : 0);
+    const fixedY = edge === 'top' ? margin : (edge === 'bottom' ? h - margin : 0);
+    const base = horizontalMotion
+      ? edgeMarkerLabelBox(labelEdge, 0, fixedY, labelWidth, labelHeight)
+      : edgeMarkerLabelBox(labelEdge, fixedX, 0, labelWidth, labelHeight);
+    const minT = horizontalMotion ? inset + 8 - base.left : 8 - base.top;
+    const maxT = horizontalMotion ? w - inset - 8 - base.right : h - 8 - base.bottom;
+    const blocked = [];
+    for (let j = 0; j < panels.length; j++) {
+      const panel = panels[j];
+      if (horizontalMotion) {
+        if (panel.bottom > fixedY + base.top - EDGE_MARKER_PANEL_GAP
+          && panel.top < fixedY + base.bottom + EDGE_MARKER_PANEL_GAP) {
+          blocked.push([
+            panel.left - base.right - EDGE_MARKER_PANEL_GAP,
+            panel.right - base.left + EDGE_MARKER_PANEL_GAP,
+          ]);
+        }
+      } else if (panel.right > fixedX + base.left - EDGE_MARKER_PANEL_GAP
+        && panel.left < fixedX + base.right + EDGE_MARKER_PANEL_GAP) {
+        blocked.push([
+          panel.top - base.bottom - EDGE_MARKER_PANEL_GAP,
+          panel.bottom - base.top + EDGE_MARKER_PANEL_GAP,
+        ]);
+      }
+    }
+    const t = edgeMarkerFreePoint(along, minT, maxT, blocked);
+    if (t == null) { previousEdge = edge; continue; }
+    marker.edge = labelEdge;
+    if (edge === 'top') { marker.x = t; marker.y = margin; }
+    else if (edge === 'bottom') { marker.x = t; marker.y = h - margin; }
+    else if (edge === 'left') { marker.x = margin; marker.y = t; }
+    else { marker.x = w - margin; marker.y = t; }
+    return true;
+  }
+  return false;
+}
+
 /**
  * FB-065 — a physics contract condition says when it is pending, progressing or broken, in
  * flight. missions.js already emits the three states from the per-tick evaluator and the
@@ -2199,7 +2344,12 @@ export function createHud(ctx, alerts) {
   // heights and the few computed-style words from its cache, which is filled where the browser has already
   // laid out (ResizeObserver callback, a task after paint). Nothing in a frame or a placement flush asks
   // the DOM where a plate is. A real change re-seats the lanes once through onChange.
-  const geometry = createHudGeometry({ onChange: () => { invalidateAndPlaceHudOverlays(); publishClusterReserve(); publishLeftReserve(); } });
+  const geometry = createHudGeometry({ onChange: () => {
+    invalidateAndPlaceHudOverlays();
+    publishClusterReserve();
+    publishLeftReserve();
+    reseatGoalMarkerForLayout();
+  } });
   setAvoidRectReader((el) => geometry.rect(el));
   hudUnsubscribers.push(() => { setAvoidRectReader(null); geometry.destroy(); });
   // Presentation input record (src/ui/hudLeanInputs.js): one per HUD; each family paints only when
@@ -2885,6 +3035,7 @@ export function createHud(ctx, alerts) {
     etaText: 'ETA —',
   };
   const objectiveEdgeRecord = { x: 0, y: 0, edge: 'top', angleRad: 0 };
+  const objectiveEdgeBase = { x: 0, y: 0, edge: 'top', angleRad: 0 };
 
   // ---- combat HUD: lock-on ring and target lock diamond ----
 
@@ -6396,13 +6547,18 @@ export function createHud(ctx, alerts) {
       setDisplay(arrow, true);
       return;
     }
-    const edgePlacement = resolveSteeringView(state) === 'racing'
-      ? resolveFlightEdgePlacement(w, h, proj, 34, objectiveEdgeRecord)
-      : resolveObjectiveEdgePlacement(w, h, p, wp, 34, objectiveEdgeRecord);
-    if (!edgePlacement) {
+    const basePlacement = resolveSteeringView(state) === 'racing'
+      ? resolveFlightEdgePlacement(w, h, proj, 34, objectiveEdgeBase)
+      : resolveObjectiveEdgePlacement(w, h, p, wp, 34, objectiveEdgeBase);
+    if (!basePlacement) {
       setDisplay(arrow, false);
       return;
     }
+    objectiveEdgeRecord.x = basePlacement.x;
+    objectiveEdgeRecord.y = basePlacement.y;
+    objectiveEdgeRecord.edge = basePlacement.edge;
+    objectiveEdgeRecord.angleRad = basePlacement.angleRad;
+    const edgePlacement = objectiveEdgeRecord;
     setClass(arrow, 'sf-objarrow--edge', true);
     setClass(arrow, 'sf-objarrow--onscreen', false);
     // On screen the diamond marks a visible point. Off screen the bearing has to name it.
@@ -6414,12 +6570,40 @@ export function createHud(ctx, alerts) {
     setStyle(arrow, 'transform', `translate3d(${edgePlacement.x}px,${edgePlacement.y}px,0)`);
   }
 
+  // A settled layout change re-seats the edge strip without waiting for the next flight frame.
+  // The ui-bench stills mount the HUD and stop ticking once their own setup frames end, so the
+  // post-layout geometry callback is the one chance to paint the marker against the final panels.
+  function reseatGoalMarkerForLayout() {
+    if (!lastObjectiveMarkerText) return;
+    if (!arrow || arrow.style.display === 'none') return;
+    if (!arrow.classList.contains('sf-objarrow--edge')) return;
+    objectiveEdgeRecord.x = objectiveEdgeBase.x;
+    objectiveEdgeRecord.y = objectiveEdgeBase.y;
+    objectiveEdgeRecord.edge = objectiveEdgeBase.edge;
+    objectiveEdgeRecord.angleRad = objectiveEdgeBase.angleRad;
+    seatEdgeMarker(objectiveEdgeRecord, lastObjectiveMarkerText, false);
+    setDataEdge(arrow, objectiveEdgeRecord.edge);
+    setArrowAngle(arrow, objectiveEdgeRecord.angleRad);
+    setStyle(arrow, 'transform', `translate3d(${objectiveEdgeRecord.x}px,${objectiveEdgeRecord.y}px,0)`);
+  }
+
   // Both bearings keep the true angle while the glyph and caption clear the same live panels.
   function seatEdgeMarker(marker, text, selected) {
     const w = window.innerWidth, h = window.innerHeight;
     const boxes = objectiveEdgeObstacles();
     const { left, right } = boxes;
     const rail = boxes.orrery || boxes.rail;
+    if (!selected) {
+      // The goal strip is laid out against the screen edge minus every fixed HUD panel. Its own
+      // row (below) still yields to transient overlays such as a decision card or touch controls.
+      placeGoalEdgeMarker(marker, text, w, h, boxes.panels || []);
+      const transient = (getFlightTextObstacles() || []).filter((obstacle) =>
+        obstacle && (obstacle.owner === 'touch-control' || obstacle.owner === 'swarm-callout'
+          || obstacle.owner === 'decision'));
+      avoidSelectedTargetObstacles(marker, text, transient, h, null, null,
+        Math.min(GOAL_EDGE_LABEL_MAX_WIDTH, w - 80));
+      return;
+    }
     if (rail && marker.x < rail.right && marker.y > rail.top - 16) {
       if (marker.edge === 'bottom') marker.x = rail.right + 18;
       else marker.y = rail.top - 32;
@@ -6453,6 +6637,10 @@ export function createHud(ctx, alerts) {
     railEl: null,
     orrery: null,
     orreryEl: null,
+    utility: null,
+    roster: null,
+    minimap: null,
+    panels: [],
   };
   function plateBox(el) {
     if (!el || !el.isConnected || typeof el.getBoundingClientRect !== 'function') return null;
@@ -6464,7 +6652,8 @@ export function createHud(ctx, alerts) {
     // them after the next paint, instead of sweeping every registered plate on every invalidation
     // (in a fight that loop ran a full geometry sweep a frame). Window resize still takes
     // hudGeometry's own full refresh.
-    for (const el of [leftContext, rightDock, objectiveEdgeBoxes.railEl, objectiveEdgeBoxes.orreryEl]) {
+    for (const el of [leftContext, rightDock, utilityRow, elOverview, minimap?.el,
+      objectiveEdgeBoxes.railEl, objectiveEdgeBoxes.orreryEl]) {
       if (el) geometry.touch(el);
     }
     geometry.refreshTouched();
@@ -6527,6 +6716,31 @@ export function createHud(ctx, alerts) {
     objectiveEdgeBoxes.orreryEl = orreryEl;
     objectiveEdgeBoxes.orrery = orreryCluster ? plateBox(orreryEl) : null;
     objectiveEdgeBoxes.rail = railEl === orreryEl ? objectiveEdgeBoxes.orrery : plateBox(railEl);
+    // Fixed HUD panels on an edge reserve their live boxes for the edge-marker layout. The utility
+    // row only counts while it is actually painted; on small windows its chips sit on the comms
+    // tape, which is already part of the left context strip.
+    objectiveEdgeBoxes.utility = utilityRow && utilityRow.style.display !== 'none'
+      && visorUtilityRowShown(document, typeof window !== 'undefined' ? window : null)
+      ? plateBox(utilityRow) : null;
+    objectiveEdgeBoxes.roster = plateBox(elOverview);
+    objectiveEdgeBoxes.minimap = minimap ? plateBox(minimap.el) : null;
+    const panels = [];
+    const addPanel = (kind, box) => {
+      if (!box || !(box.width > 0) || !(box.height > 0)) return;
+      panels.push({ kind, left: box.left, top: box.top, right: box.right, bottom: box.bottom,
+        width: box.width, height: box.height });
+    };
+    addPanel('objective', objectiveEdgeBoxes.left);
+    addPanel('utility', objectiveEdgeBoxes.utility);
+    addPanel('roster', objectiveEdgeBoxes.roster);
+    addPanel('minimap', objectiveEdgeBoxes.minimap);
+    addPanel('dock', objectiveEdgeBoxes.right);
+    if (railEl === orreryEl) addPanel('cluster', objectiveEdgeBoxes.rail);
+    else {
+      addPanel('cluster', objectiveEdgeBoxes.orrery);
+      addPanel('cluster', objectiveEdgeBoxes.rail);
+    }
+    objectiveEdgeBoxes.panels = panels;
     // Finish the read batch before publishing a CSS variable that can dirty the HUD subtree.
     // The prompt deck anchors its right edge to this var (styles/prompt-deck.css): measured here so
     // decisions sit left of the dock column instead of growing over the target card. The dock's
@@ -6719,6 +6933,9 @@ export function createHud(ctx, alerts) {
     if (railEl) overlayLayoutObserver.observe(railEl);
     if (rightDock) overlayLayoutObserver.observe(rightDock);
     if (leftContext) overlayLayoutObserver.observe(leftContext);
+    if (utilityRow) overlayLayoutObserver.observe(utilityRow);
+    if (elOverview) overlayLayoutObserver.observe(elOverview);
+    if (minimap && minimap.el) overlayLayoutObserver.observe(minimap.el);
     hudUnsubscribers.push(() => overlayLayoutObserver?.disconnect());
   }
   on('hud:layoutChanged', invalidateAndPlaceHudOverlays);
