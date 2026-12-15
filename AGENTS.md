@@ -58,7 +58,7 @@ lands it.
 
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Not launched by the director: do what the owner asked you, by the rule above.
-- **Foundation first (owner, 12-14).** The current program is [the foundation plan](plans/first-hour/foundation/FOUNDATION.md): converge the engine, saves and repo before any new powers, levels or ships. Its jobs are `plans/first-hour/foundation/foundation.jobs.json` until STRUCT-1 folds them into `plans/first-hour/fh2-jobs.json`; saves follow [SAVE-STANDARD](plans/first-hour/foundation/SAVE-STANDARD.md). [First hour](plans/first-hour/README.md) and [Build map](build_map.md) describe the game's design.
+- **Foundation first (owner, 12-14).** The current program is [the foundation plan](plans/first-hour/foundation/FOUNDATION.md): converge the engine, saves and repo before any new powers, levels or ships. Its jobs are the foundation rows in `plans/first-hour/fh2-jobs.json` (pick with `node scripts/fleet/fnd-next.mjs`); saves follow [SAVE-STANDARD](plans/first-hour/foundation/SAVE-STANDARD.md). [First hour](plans/first-hour/README.md) and [Build map](build_map.md) describe the game's design.
 - Take an assignment with `node plans/first-hour/fh2-status.mjs --parallel=4` and `--job=departure-roster --available`. The assignment combines related briefs under one decision and one owner. The files under `briefs/` supply detail. Old per-brief checks and budgets do not stack. Use `--check=chart,log` to combine checks across assignments. [Task router](docs/TASK_ROUTER.md) lists the existing fast checks.
 - The owner's current request and [rulings](design/overhaul/00_RULINGS.md) determine direction. [The game](design/overhaul/01_THE_GAME.md) describes the vision. [Invariants](design/program/engine/INVARIANTS.md), [target](design/program/engine/TARGET.md) and [playable flight](design/overhaul/10_ENGINE.md) describe engineering constraints. Older plans, campaigns, logs and packets are references only. Retrieve history by commit.
 
@@ -78,7 +78,7 @@ These are properties of the code. They are not process.
 - One owner writes each piece of state. Other systems send it an event or an intent.
 - Saves must keep loading. A change to saved shape needs a migration.
 - Player input must stay reachable by keyboard, mouse, controller and touch; text stays legible.
-- A feature lands switched ON and wired into the ordinary route, or it does not land. `test/no-new-off-switches.test.mjs` fails on any new default-off feature switch; the built-but-off backlog (plans/first-hour/catalog/built-but-off.md) only shrinks.
+- A feature lands switched ON and wired into the ordinary route, or it does not land. `test/no-new-off-switches.test.mjs` fails on any new default-off feature switch; the remaining built-but-off rows (now foundation rows in `plans/first-hour/fh2-jobs.json`) only shrink.
 
 ## Shared checkout
 
