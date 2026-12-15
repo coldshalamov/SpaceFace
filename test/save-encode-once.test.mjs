@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fnv1a } from '../src/save/checksum.js';
 import { decodeSaveEnvelopeText, encodeSavePayload, encodeSavePayloadFinal,
   stringifySaveEnvelope } from '../src/save/saveWorker.js';
-import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 
 test('old Adventure bytes survive the single-pass encoder and late slot labels', () => {
   const root = new URL('./fixtures/saves/', import.meta.url);
@@ -21,7 +21,7 @@ test('old Adventure bytes survive the single-pass encoder and late slot labels',
 });
 
 test('both the worker and the manual writer serialize the payload once', async t => {
-  const { save } = checkpointFlight(t);
+  const { save } = await campaignFlight(t);
   const { data, checksum, ...descriptor } = save.serialize('quick');
   const original = JSON.stringify({ ...descriptor, checksum, data });
   const stringify = JSON.stringify;
@@ -42,8 +42,17 @@ test('both the worker and the manual writer serialize the payload once', async t
     assert.equal(encoded.ok, true, encoded.reason);
     assert.equal(visits, 1);
     assert.equal(reparses, 0);
-    save.serializeData = () => data;
-    assert.equal(save.save('quick', { label: 'Outbound' }), true);
+    const write = save._writeSnapshot.bind(save);
+    let captured;
+    save._writeSnapshot = (header, snapshot, options) => {
+      captured = snapshot;
+      return write(header, snapshot, options);
+    };
+    JSON.stringify = (value, ...args) => {
+      if (captured && (value === captured || value?.data === captured)) visits++;
+      return stringify(value, ...args);
+    };
+    assert.equal(await save.saveAsync('quick', { label: 'Outbound' }), true);
     assert.equal(visits, 2);
   } finally {
     JSON.stringify = stringify;
