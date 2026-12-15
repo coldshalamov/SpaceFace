@@ -9,6 +9,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
+import { observeBridgeTraffic, projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
+import { ASTEROIDS } from '../src/data/mining.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SECTORS } from '../src/data/sectors.js';
 import {
@@ -17,7 +19,9 @@ import {
 import { HITCH_CLAIM_STAGE } from '../src/data/claimableBodies.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { missions } from '../src/systems/missions.js';
-import { fittingsFromDefaultModules } from '../src/systems/ships.js';
+import { cargo, addCargo, removeCargo, unitsPerSlotFor } from '../src/systems/cargo.js';
+import { mining } from '../src/systems/mining.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { starterWorkSite } from '../src/missions/starterWorkday.js';
 
 const SEED = 4242;
@@ -30,20 +34,21 @@ function helios() {
   return null;
 }
 
-function boot() {
+function boot({ mine = false } = {}) {
   const starter = NEW_GAME_STARTERS.find((row) => row.id === 'starter_hitch');
-  const sim = createSimulation({ seed: SEED, systems: [missions], updateOrder: [] });
+  const sim = createSimulation({ seed: SEED, systems: mine ? [cargo, mining, missions] : [missions], updateOrder: [] });
   const { state } = sim;
   state.mode = 'flight';
   state.player.credits = 5000;
-  const player = sim.spawn({
+  const fittings = fittingsFromDefaultModules(starter.shipId, starter.fittedModules);
+  const player = sim.spawn(mine ? makeShipEntitySpec(starter.shipId, { fittings, isPlayer: true }) : {
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200, radius: 8,
   });
   state.playerId = player.id;
   state.player.activeShipIndex = 0;
   state.player.ownedShips = [{
     defId: starter.shipId,
-    fittings: fittingsFromDefaultModules(starter.shipId, starter.fittedModules),
+    fittings,
   }];
   const info = helios();
   state.world.currentSectorId = info.sectorId;
@@ -129,6 +134,49 @@ test('the claim stage: heavy boulder, hopper 400 WU from the claim centre toward
   assert.ok(toHopper.x * toStation.x + toHopper.z * toStation.z > 0, 'hopper lies toward Helios');
   const cross = toHopper.x * toStation.z - toHopper.z * toStation.x;
   assert.ok(Math.abs(cross) < 1e-6, 'hopper lies on the claim-to-Helios line');
+});
+
+test('Hitch and the worker receipt credit only the iron that actually entered the hold', () => {
+  const h = boot({ mine: true });
+  const { state, sim, player, missionsSys } = h;
+  const receipts = [], overflow = [];
+  sim.bus.on('loot:overflowConverted', p => overflow.push(p.units));
+  const detach = observeBridgeTraffic(sim.bus, {
+    source: 'worker', state, incarnation: 1, suppressedTypes: new Map(),
+  }, ({ type, payload }) => {
+    if (type === 'pickup:collected') receipts.push(projectBridgeEvent(type, payload).flat);
+  });
+  try {
+    const offer = starterOffer(missionsSys.ensureBoard(h.info.id).slots, 1);
+    assert.equal(missionsSys.acceptMission(offer.id), true);
+    const job = state.missions.active.find(m => m.id === state.ui.trackedMissionId);
+    assert.equal(job.params.starterJobId, 'starter_hitch');
+    const ore = job.params.cmdtyId;
+    state.player.cargo.slotCount = 1;
+    const previous = unitsPerSlotFor(state, ore) - 1;
+    assert.equal(addCargo(state, ore, previous), previous);
+    const cutter = sim.registry.get('mining');
+    // A tier-zero metallic face can roll only iron. Use the starter laser's real
+    // loose-chip path so its ticket is minted at extraction, before collection.
+    const def = ASTEROIDS.find(row => row.id === 'ast_metallic');
+    const rock = sim.spawn({ type: 'asteroid', pos: { x: 60, z: 0 }, radius: 8,
+      data: { typeId: def.id, tierCap: 0, oreHP: 320 } });
+    cutter._releaseOre(rock, def, 2, player);
+    const chip = state.entityList.find(e => e.type === 'pickup' && e.data?.cutTicket === job.id);
+    assert.equal(chip.data.amount, 2);
+    assert.equal(job.objectiveProgress, 0, 'loose ore and old stock do not count');
+    cutter._collectPickupViaEvent(chip, player);
+    assert.deepEqual(overflow, [1], 'the unaccepted unit paid scrap credits, not mission credit');
+    assert.equal(chip.alive, false);
+    assert.equal(job.objectiveProgress, 1);
+    assert.equal(removeCargo(state, ore, 1), 1);
+    cutter._releaseOre(rock, def, 1, player);
+    const next = state.entityList.find(e => e.alive && e.type === 'pickup' && e.data?.cutTicket === job.id);
+    cutter._collectPickupViaEvent(next, player);
+    assert.deepEqual(receipts.map(p => [p.amount, p.acceptedAmount, p.rejectedAmount]), [[2, 1, 1], [1, 1, 0]]);
+    assert.equal(stillActive(h, job), false);
+    assert.equal(h.payouts.filter(cr => cr === 420).length, 1);
+  } finally { detach(); sim.dispose(); }
 });
 
 test('live route: cut iron off the board, then reel the claim boulder into the hopper', () => {

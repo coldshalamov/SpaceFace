@@ -20,6 +20,13 @@ import { SWARM_FORTIFY_EVENT_BRIDGE_ADAPTERS } from '../../data/swarmFortifyView
 
 export const EVENT_BRIDGE_DEPTH = 4;
 
+// The worker's cargo listener settles these mutable pickup requests synchronously.
+// Projecting at request time loses the accepted amount and reports rejected ore as held.
+function needsSettledReceipt(type, payload) {
+  return type === 'save:restoreCommitted'
+    || (type === 'pickup:collected' && (payload?.kind === 'ore' || payload?.kind === 'cargo'));
+}
+
 // These stamps belong to the local forwarding boundary. The command and
 // event rings already own transport ordering, independently of bus activity.
 export function observeBridgeTraffic(bus, { source, state, incarnation, suppressedTypes, onEcho }, forward) {
@@ -36,8 +43,7 @@ export function observeBridgeTraffic(bus, { source, state, incarnation, suppress
     forward(record);
   }, {
     source, incarnation, getTick: () => state.tick,
-    // Continue captures the picture only after local restore listeners settle.
-    afterEmit: worker ? 'save:restoreCommitted' : undefined,
+    afterEmit: worker ? needsSettledReceipt : undefined,
   });
   return () => {
     unsubscribe();

@@ -257,7 +257,8 @@ export function createBus() {
         tick: entry.getTick?.() ?? 0, incarnation: entry.incarnation };
       // A commit receipt can require settled local state. Preserve its request
       // stamp but wait for the synchronous emit to return before projecting it.
-      if (kind === 'emit' && type === entry.afterEmit) (pending ??= []).push({ entry, record });
+      if (kind === 'emit' && (typeof entry.afterEmit === 'function'
+        ? entry.afterEmit(type, payload) : type === entry.afterEmit)) (pending ??= []).push({ entry, record });
       else entry.fn(record);
     }
     return pending;
