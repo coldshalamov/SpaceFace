@@ -11,15 +11,13 @@ export { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarPr
 // `rapier-dynamic` backend. Flight/combat write membrane commands; this owner consumes them,
 // steps real Rapier dynamic bodies, and mirrors the post-solve state back to entities.
 
-import { registerBodyPlugins } from './physics/bodyPlugins.js';
 import {
-  PhysicsBodyTable, RowKinematics, ROW_FLAG_POSE_KNOWN, POST_STRIDE, POST_HAS, POST_P_DIRTY,
+  RowKinematics, ROW_FLAG_POSE_KNOWN, POST_STRIDE, POST_HAS, POST_P_DIRTY,
   POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ, ROSTER_CCD, ROSTER_FLOOR, ROSTER_WORKFLEET,
 } from './physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
   PLANAR_VX, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
-  rapierBatchIOFor,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
   setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse, applyBodyTorqueImpulse, setBodyNextKinematicTranslation, setBodyType,
@@ -76,12 +74,15 @@ import {
 } from './physics/bodyRecord.js';
 import {
   HELM_LOCKED_TYPES, TUMBLE_RICOCHET_MIN_CLOSING, contactMaterialFor, contactAngularDamping, applyColliderContactMaterial,
-  computeCollisionGroups, configureContactEvents, normalizePlanarDirection, ContactResponse,
+  computeCollisionGroups, configureContactEvents, normalizePlanarDirection,
 } from './physics/contactResponse.js';
 import {
-  FloorLaw, floorLawLooseEligible, floorSpawnY, floorSpawnQuat, buildFloorBodyColliderDesc,
+  floorLawLooseEligible, floorSpawnY, floorSpawnQuat, buildFloorBodyColliderDesc,
   buildKeelColliderDesc, launchFloorThrow, endFloorThrow, boundFloorBodyMotion, applyFloorLift,
 } from './physics/floorLaw.js';
+import {
+  freeNativeHandles, initializeSg02NativeWorld, retireSg02Bodies, normalizeFrameOriginSeq,
+} from './sg02NativeWorldLifecycle.js';
 
 export {
   SG02_CONTACT_FORCE_EVENT_THRESHOLD_N, PLAYER_CONTACT_RESPONSE_FRACTION, PLAYER_CONTACT_MAX_CRUISE_FRACTION,
@@ -89,7 +90,7 @@ export {
 } from './physics/contactResponse.js';
 export { SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT };
 export { mayRapierIslandSleep, shouldSkipSleepingKinematics } from './physics/sleepPolicy.js';
-export const SG02_DYNAMIC_BODY_OWNER_QUANTUM = 1e-4;
+export { SG02_DYNAMIC_BODY_OWNER_QUANTUM } from './sg02NativeWorldLifecycle.js';
 const POSE_RESYNC_EPS2 = 1e-4;
 // Post-solve readback masks (rapierBodyIO.js): every awake body, and the player with its rotation.
 const POST_READ_BODY = BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL;
@@ -213,13 +214,6 @@ export function createSg02CombatPhysicsPort(owner) {
   });
 }
 
-function freeNativeHandles(owner) {
-  const world = owner.world, queue = owner._eventQueue;
-  owner.world = owner._eventQueue = null;
-  try { world?.free?.(); }
-  finally { queue?.free?.(); }
-}
-
 export class Sg02DynamicBodyOwner {
   constructor(RAPIER, options = {}) {
     if (!RAPIER || !RAPIER.World) throw new Error('SG-02 dynamic body owner requires Rapier');
@@ -233,141 +227,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _initializeWorld(RAPIER, options) {
-    this._batchIO = rapierBatchIOFor(this.world);
-    if (!this._batchIO) throw new Error('SG-02 requires the raw Rapier body boundary');
-    this.fixedDt = positive(options.fixedDt, SG02_DYNAMIC_BODY_OWNER_DT);
-    this.world.timestep = this.fixedDt;
-    if (this.world.integrationParameters) {
-      this.world.integrationParameters.maxCcdSubsteps = 4;
-      // Smooth Program (owner direction): 12 solver iterations ≈ doubled the cost of every
-      // Rapier step while a 2.5D game never stacks deep piles. 6 keeps tethers/contacts stable
-      // and is the largest single measured saving left in the step. A save written under a
-      // different count is refused by the native runtime contract and takes the designed
-      // scalar-rebuild path — that IS the migration; no envelope/schema bump required.
-      this.world.integrationParameters.numSolverIterations = 6;
-      this.world.integrationParameters.normalizedPredictionDistance = 3.5;
-      this.world.integrationParameters.contact_natural_frequency = 240;
-    }
-    this.quantum = positive(options.quantum, SG02_DYNAMIC_BODY_OWNER_QUANTUM);
-    this.records = new Map();
-    this.dynamicRecords = new Set();
-    this.staticRecords = new Set();
-    this._fixedRoom = null;
-    // One row per record: the pose Rapier last returned, the proxy selector cache, flags and the
-    // per-sync roster stamp live in columns (physicsBodyTable.js). Rows follow the record sets.
-    this._bodyTable = new PhysicsBodyTable();
-    this._activeAnchoredRecoilRecords = new Set();
-    this._anchoredRecoilRosterDirty = true;
-    this._anchoredImpulseRevision = -1;
-    this.attachments = new Map();
-    this._suspendedAttachments = new Map();
-    this._pendingNativeRebuilds = new Map();
-    this._exhaustedNativeBodyRebuilds = [];
-    this._syncSerial = 0;
-    this.captureContactImpacts = options.captureContactImpacts !== false;
-    this._colliderOwners = new Map();
-    this._pierceReceipts = [];
-    this._throwContacts = new WeakMap();
-    this._contactHooks = { filterContactPair: (a, b) => this._filterThrownContact(a, b) };
-    // Retired-body pool keyed by collider contract (shape + bucketed geometry + collision
-    // groups + material identity + canSleep/ccd). It began life as _ghostProjectilePool:
-    // projectile ghosts were the first class proved interchangeable (no contact pairs), and
-    // the same retire-via-setEnabled(false) machinery now covers single-collider dynamic
-    // debris (wreck/shard/fracture/pod/payload) — the kill-wave mint/remove burst. Entries
-    // are normalized at retirement so a reuse needs only pose/velocity writes plus an exact
-    // geometry re-assert when the bucket quantized it away.
-    this._retiredBodyPool = new Map();
-    this._retiredBodyPoolSize = 0;
-    this._retiredBodiesPendingDisposal = new Set();
-    this._poolMaterialIds = new WeakMap();
-    this._poolMaterialSerial = 0;
-    this._poolCanReshape = !!(RAPIER.Collider && RAPIER.Collider.prototype
-      && typeof RAPIER.Collider.prototype.setRadius === 'function');
-    // Per-sync WASM mint/remove budgets (see SG02_SYNC_NATIVE_* above). null = unbudgeted
-    // (syncFromEntities, adoption/restore, orchard handoffs and test seams keep immediate
-    // semantics); syncFromEntityLayers opens a budgeted pass.
-    this._mintBudget = null;
-    this._removeBudget = null;
-    this._syncWork = null;
-    this._syncWorkTick = -1;
-    this._deferredStaticLayer = false;
-    // id -> entity for live dynamics whose budgeted mint is still pending. applyImpulse uses
-    // it to park a hit on the entity's own command queue instead of dropping it: the first
-    // step after the body lands consumes the queue, so the delivery still happens exactly once.
-    this._deferredMintEntities = new Map();
-    this._contactImpacts = [];
-    this._eventQueue = this.captureContactImpacts && typeof RAPIER.EventQueue === 'function'
-      ? new RAPIER.EventQueue(true) : null;
-    this._liveEntityIds = new Set();
-    this._liveStaticEntityIds = new Set();
-    this._liveDynamicEntityIds = new Set();
-    // The normal player-route save/load replaces the simulation entity object while the
-    // authoritative Rapier body remains alive. These ids skip one forced scalar pose write after
-    // a verified rebind, preserving the body's private numerical continuity across that swap.
-    this._reboundEntityIds = new Set();
-    this._sleepHeld = new Set();
-    this._sleepReeled = new Set();
-    this._commandWakes = new Set();
-    // FLOOR-GRAVITY-1: the arena's floor law (null in open space: Y locked, gravity 0, exactly
-    // the planar owner). setFloorLaw owns these four fields.
-    this._floorLaw = null;
-    this._floorLawKey = null;
-    this._floorStatic = null;
-    this._floorConversions = null;
-    this.contactResponse = new ContactResponse(this);
-    this.floorPhysics = new FloorLaw(this);
-    this._staticLayerVersion = null;
-    this._frameOrigin = {
-      x: finite(options.frameOrigin && options.frameOrigin.x),
-      z: finite(options.frameOrigin && options.frameOrigin.z),
-    };
-    this._frameOriginSeq = normalizeFrameOriginSeq(options.frameOriginSeq);
-    this._frameScratch = { x: 0, z: 0 };
-    this._globalScratch = { x: 0, z: 0 };
-    // Contact-impact merge bookkeeping is retained across ticks: aId -> Map<bId, row>
-    // replaces per-event `a\0b` string keys, and the emitted receipt list is a reused scratch.
-    this._impactMergeRows = new Map();
-    // Inner bucket maps are pooled too: clearing returns them here instead of allocating a
-    // fresh Map per a-id bucket per tick.
-    this._impactByBPool = [];
-    this._impactReceipts = [];
-    this._impactStamp = 0;
-    this._contactPointScratch = { x: 0, z: 0 };
-    this._impactNormalScratch = { x: 1, z: 0 };
-    this._playerFixedBrakingScratch = { x: 0, z: 0 };
-    // Bound once so the per-event contactPair callback does not allocate a closure per event.
-    // Reads/writes _contactPointScratch; last manifold wins, same as the inline closure did.
-    this._contactManifoldCb = (manifold) => {
-      if (manifold.numSolverContacts() < 1) return;
-      const point = manifold.solverContactPoint(0);
-      const s = this._contactPointScratch;
-      s.solved = true;
-      s.x = finite(point && point.x, s.x);
-      s.z = finite(point && point.z, s.z);
-    };
-    this._diagnostics = {
-      schemaVersion: SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION,
-      tick: 0,
-      fixedDt: this.fixedDt,
-      bodies: 0,
-      colliders: 0,
-      attachments: 0,
-      dynamicBodies: 0,
-      ccdBodies: 0,
-      lockedPlaneBodies: 0,
-      syncMode: 'none',
-      syncFullEntities: 0,
-      syncStaticEntities: 0,
-      syncDynamicEntities: 0,
-      rosterObjectVisits: 0,
-      syncStaticVersion: -1,
-      frameOriginSeq: this._frameOriginSeq,
-    };
-    this.tick = 0;
-    this.accumulator = 0;
-    this.mode = String(options.mode || 'sg02-dynamic-lab');
-    this.publishTelemetry = options.publishTelemetry !== false;
-    this._bodyPlugins = registerBodyPlugins(this, options, Sg02DynamicBodyOwner.prototype._createRecord);
+    initializeSg02NativeWorld(this, RAPIER, options, Sg02DynamicBodyOwner.prototype._createRecord);
   }
 
   getFrameOrigin() { return this._frameOrigin; }
@@ -1006,28 +866,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _retireBodies() {
-    this._bodyPlugins.custody.retire(this);
-    this.attachments.clear();
-    this._suspendedAttachments.clear();
-    for (const pending of this._pendingNativeRebuilds.values()) clearPhysicsBodyNativeFailure(pending.entity,this,pending.failureReceipt);
-    this._pendingNativeRebuilds.clear();
-    for (const [id, rec] of this.records) this._removeRecord(id, rec);
-    for (const bucket of this._retiredBodyPool.values()) {
-      for (const entry of bucket) {
-        for (const collider of entry.colliders) this.world.removeCollider(collider, false);
-        this.world.removeRigidBody(entry.body);
-      }
-    }
-    this._retiredBodyPool.clear();
-    this._retiredBodyPoolSize = 0;
-    this._retiredBodiesPendingDisposal.clear();
-    this._deferredMintEntities.clear();
-    this._activeAnchoredRecoilRecords.clear();
-    this._bodyPlugins.dispose(this);
-    this._colliderOwners.clear();
-    this._contactImpacts.length = 0;
-    this._reboundEntityIds.clear();
-    this._bodyTable = new PhysicsBodyTable();
+    retireSg02Bodies(this);
   }
 
   applyImpulse(input = {}) {
@@ -3848,12 +3687,6 @@ function fixedAuthoredYawMatches(body, quaternion, yaw) {
     && quaternion.y === Math.fround(expected.y)
     && quaternion.z === Math.fround(expected.z)
     && quaternion.w === Math.fround(expected.w);
-}
-
-function normalizeFrameOriginSeq(seq) {
-  if (Number.isSafeInteger(seq) && seq >= 0) return seq;
-  const n = Math.trunc(finite(seq));
-  return n >= 0 ? n : 0;
 }
 
 // Collider-local manifold points include each compound primitive's local pose.
