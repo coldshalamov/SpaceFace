@@ -343,6 +343,15 @@ function withSwarmBossRites(system) {
       else if (typeof ctx.bus.off === 'function') unsubs.push(() => ctx.bus.off(event, fn));
     };
 
+    // A formation can shed throw-mass without a capital score record. Its
+    // wreckage continues the same throw, just like a scored boss's scatter.
+    listen('swarmBoss:chunks', ({ sourceId, ids }) => {
+      const { state } = context;
+      const source = state.entities.get(sourceId);
+      const chunks = ids.map(id => state.entities.get(id)).filter(e => e?.data?.swarmBossChunk);
+      inheritFractureCredit(state, source, chunks);
+    });
+
     listen('capitalBoss:actChanged', (change) => {
       if (!change || !Number.isInteger(change.index)) return;
       const state = context.state;

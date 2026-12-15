@@ -25,6 +25,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { capitalOrderKey } from '../src/ai/capitalBossOrders.js';
 import { combat } from '../src/systems/combat.js';
+import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { makeBudgetApi, spawnBudget } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -209,11 +210,13 @@ test('Corsair Wing: one squad, 60 WU slots, and every member leaves formation in
   }
 });
 
-test('Corsair Wing: a downed raider leaves heavy wreckage you can throw', () => {
+test('Corsair Wing: heavy wreckage keeps the original throw credit without restarting its clock', () => {
   const h = createBoot(10);
   startWave(h, 10);
   const wing = cohort(h).filter((entity) => entity.data.lootTableId === 'corsair_raider');
   const victim = wing[0];
+  stampPlayerThrow(h.state, victim);
+  step(h, 3);
   const before = h.spawned.length;
   victim.alive = false;
   h.bus.emit('entity:killed', { id: victim.id });
@@ -226,6 +229,10 @@ test('Corsair Wing: a downed raider leaves heavy wreckage you can throw', () => 
     assert.equal(chunk.data.masslineTetherable, true);
     assert.equal(chunk.data.physicalRole, 'throw_mass');
     assert.ok(chunk.mass >= 90 && chunk.mass <= 140, 'hand-sized throw mass');
+    assert.equal(chunk.data.lastThrowerId, h.player.id);
+    assert.equal(chunk.data.thrownByPlayerUntil, victim.data.thrownByPlayerUntil);
+    assert.equal(chunk.carry.expiresTick, victim.carry.expiresTick);
+    assert.notEqual(chunk.carry, victim.carry, 'each piece spends its own carry');
   }
   assert.equal(named(h, 'swarmBoss:chunks').length, 1);
 });
