@@ -53,6 +53,15 @@ A Swarm loss can still leave a desire. Name one combination the pilot actually p
 
 ## Choose one assignment
 
+Start with the [foundation program](foundation/FOUNDATION.md). Its domain assignments and the
+[built-but-off backlog](fh2-jobs.json) share the same rows. Search for `builtButOff` to see each
+catalogue number, the work still owned by that row and the commits for completed work.
+
+Use `node scripts/fleet/fnd-next.mjs 20` for the current FND file leases. Inspect a row with
+`node scripts/fleet/fnd-packet.mjs STRUCT-2 --dry-run`. Foundation briefs live directly on
+the rows. Tag a completed part with `[FND:STRUCT-2]` using its own id. A surviving delete keeps
+the original claim open. Follow `supersededBy` to the job that owns the remaining work.
+
 The first section of [the manifest](fh2-jobs.json) contains the assignments. Each describes one change the pilot can notice and how to test it. The detailed briefs below it preserve paths, individual requirements and original delivery tags. The assignment takes precedence over older implementation suggestions. Keep an existing better solution and remove duplicate work. INFERENCE has a separate owner.
 
 ```sh

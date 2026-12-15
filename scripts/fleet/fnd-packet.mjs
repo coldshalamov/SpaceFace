@@ -1,11 +1,14 @@
-// node scripts/fleet/fnd-packet.mjs <id> [<id> ...]  (run from the repo root)
-// Writes design/program/fleet/packets/FND-<id>.md from plans/first-hour/foundation/foundation.jobs.json and prints one
+// node scripts/fleet/fnd-packet.mjs <id> [<id> ...] [--dry-run]  (run from the repo root)
+// Writes design/program/fleet/packets/FND-<id>.md from plans/first-hour/fh2-jobs.json and prints one
 // queue line per job. At dispatch it computes, at HEAD, every importer/caller of each delete and lists them as owned,
 // and it carries the plan check's repair notes so the builder fixes a stale premise before building.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-const ids = process.argv.slice(2);
-const jobs = JSON.parse(readFileSync('plans/first-hour/foundation/foundation.jobs.json', 'utf8'));
+import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
+import { parseDelete } from '../lib/landingDeletes.mjs';
+const dryRun = process.argv.includes('--dry-run');
+const ids = process.argv.slice(2).filter(arg => arg !== '--dry-run');
+const jobs = readFoundationJobs();
 const byId = new Map(jobs.map((j) => [j.id, j]));
 const head = execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim();
 const BACKEND = { 'astra-high': ['astra', '--effort=high'], 'astra-high+subagents': ['astra', '--effort=high'], deepseek: ['deepseek', ''], ember: ['ember11', ''], specialist: ['astra', '--effort=high'] };
@@ -14,9 +17,7 @@ const gitGrep = (args) => {
   try { return execFileSync('git', ['grep', '-l', ...args, 'HEAD', '--', ...ROOTS], { maxBuffer: 64 << 20 }).toString().split('\n').filter(Boolean).map((l) => l.replace(/^HEAD:/, '')); } catch { return []; }
 };
 function callersOf(del) {
-  const m = /^([^:\s]+\.(?:m?js|cjs|json|css|md))(?::(.+))?$/.exec(String(del).trim());
-  if (!m) return { del, files: [], note: 'not a path or path:symbol; name the real target' };
-  const [, file, symRaw] = m;
+  const { path: file, symbol: symRaw } = parseDelete(del);
   let exists = true; try { execFileSync('git', ['cat-file', '-e', `HEAD:${file}`], { stdio: 'ignore' }); } catch { exists = false; }
   if (!exists) return { del, files: [], note: 'already absent at HEAD' };
   if (!symRaw) {
@@ -37,22 +38,29 @@ function callersOf(del) {
 }
 let emberFlip = 0; let dsFlip = 0;
 for (const id of ids) {
-  const j = byId.get(id); if (!j) { console.error('no job', id); continue; }
+  const j = byId.get(id);
+  if (!j || j.absorbedInto) {
+    console.error(j ? `${id} was absorbed into ${j.absorbedInto}` : 'no job ' + id);
+    process.exitCode = 1;
+    continue;
+  }
   const pid = `FND-${j.id}`;
   const deps = (j.dependsOn || []).map((d) => `FND-${d}`);
-  const own = new Set(j.owns || []);
+  const own = new Set(j.files);
   const callers = (j.deletes || []).map(callersOf);
   const extra = [...new Set(callers.flatMap((c) => c.files))].filter((f) => !own.has(f));
   // A caller list this long means the symbol is too generic to trace: name it in the notes and leave Changes to the owned files.
   if (extra.length > 60) { console.error(`  ${pid}: ${extra.length} callers — symbol too generic, not added to Changes`); extra.length = 0; }
   const vision = j.firmness === 'vision';
+  const remaining = (j.builtButOff || []).filter(item => item.remaining)
+    .map(item => `- #${item.number} ${item.title}. ${item.remaining}`);
   const v = j.verify || {};
   const repair = v.ok === false ? `## Repairs from the plan check (apply these before building; the plan was checked against HEAD on 12-14)
 Problems found: ${v.problems}
 ${v.fix ? `Repair: ${v.fix}` : 'Repair: none written; fix the premise against the code and say how in the receipt.'}
 If a premise is now false at HEAD, build the job's goal against the code as it is; never stop at analysis.
 ` : '';
-  const budget = Math.min(120, j.minutes || 90);
+  const budget = Math.min(120, j.budgetMin || 90);
   const body = `# ${pid} · BUILD: ${j.title}
 
 Budget: ${budget} minutes${budget > 90 ? ' (commit a working slice by minute 90)' : ''}
@@ -64,7 +72,7 @@ its lead decisions and principles, then the ${j.phase || ''} section). Commit by
 
 ## Design (${vision ? 'vision: the goal, boundary, deletion and check are fixed; you find the best implementation in the code' : 'decided'})
 ${j.design}
-${vision ? '\nIf the code shows a better structure for the same goal, build that and say why in the receipt. This job ends in a commit that changes the game\'s code, or a revert with two lines on why.\n' : ''}
+${remaining.length ? '\n## Built-but-off work in this packet\n' + remaining.join('\n') + '\n' : ''}${vision ? '\nIf the code shows a better structure for the same goal, build that and say why in the receipt. This job ends in a commit that changes the game\'s code, or a revert with two lines on why.\n' : ''}
 ${repair}${(j.leadNotes || []).length ? `## Lead notes\n${j.leadNotes.map((n) => `- ${n}`).join('\n')}\n` : ''}
 ## Delete in the same change
 ${(j.deletes || []).length ? j.deletes.map((d) => `- ${d}`).join('\n') : '- whatever this replaces; name it in the receipt'}
@@ -79,8 +87,12 @@ ${deps.length ? deps.map((d) => `- ${d}`).join('\n') : '- nothing required'}
 ## Replays
 ${j.movesReplays ? `This job may move simulation replays. Record and check in \`.devshots/lock/${pid}\` through own-tree and name every moved replay and why in the receipt; never copy goldens into design/program/engine/replays (the lead re-records).` : 'This job must not move any behaviour-lock replay or the check:sim:quick hash; a moved hash is a bug in the change.'}
 `;
+  if (dryRun) {
+    process.stdout.write(body);
+    continue;
+  }
   writeFileSync(`design/program/fleet/packets/${pid}.md`, body);
-  let [be, flag] = BACKEND[j.worker] || BACKEND['astra-high'];
+  let [be, flag] = BACKEND[j.seat] || BACKEND['astra-high'];
   if (be === 'ember11') be = emberFlip++ % 2 ? 'ember11b' : 'ember11';
   if (be === 'deepseek') be = dsFlip++ % 2 ? 'deepseek2' : 'deepseek';
   console.log(`${pid} ${be} ${Math.min(135, budget + 15)}${flag ? ' ' + flag : ''}`);

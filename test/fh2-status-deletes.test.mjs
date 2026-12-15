@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createLandingChecker, deleteSyntaxProblem, findTestTodos, jobTagLanded, landedTagsFromSubjects, parseDelete,
 } from '../scripts/lib/landingDeletes.mjs';
-import { lintJobs } from '../plans/first-hour/fh2-status.mjs';
+import { lintJobs, parallelBatches, readFoundationJobs } from '../plans/first-hour/fh2-status.mjs';
 import { deletesStage } from '../scripts/fleet/gate.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -100,6 +100,38 @@ test('a reverted tag reads open until a later re-landing', () => {
     'Land the widget [fh2:fh2-test-delete]',
   ]);
   assert.equal(jobTagLanded({ id: 'fh2-test-delete' }, relanded), true);
+});
+
+test('the gate resolves registered bare packet tags and checks each symbol only in its own file', async t => {
+  const f = tempRepo(t);
+  const job = { id: 'LOAD-5B', tagAliases: ['FND:LOAD-5B', 'LOAD-5B'],
+    deletes: ['src/keep.js:legacy', 'src/other.js:unrelated'] };
+  f.write('plans/first-hour/fh2-jobs.json', JSON.stringify({ briefs: [job] }));
+  f.write('src/keep.js', 'const unrelated = 1;\n');
+  f.write('src/other.js', 'const legacy = 2;\n');
+  const commit = f.commit('Record one timeout [LOAD-5B] [ignored]', [
+    'plans/first-hour/fh2-jobs.json', 'src/keep.js', 'src/other.js',
+  ]);
+  const result = await deletesStage({ root: f.dir, commit, base: null, deadline: Date.now() + 30000 });
+  assert.deepEqual(result.verified.map(row => row.id), [job.id]);
+  const tags = landedTagsFromSubjects(['Revert "Timeout [FND:LOAD-5B]"', 'Timeout [LOAD-5B]'], [job]);
+  assert.equal(jobTagLanded(job, tags), false);
+  f.write('src/keep.js', 'const legacy = 1;\n');
+  const bad = f.commit('Restore old path [LOAD-5B]', ['src/keep.js']);
+  await assert.rejects(() => deletesStage({ root: f.dir, commit: bad, base: commit, deadline: Date.now() + 30000 }),
+    /src\/keep.js:legacy/);
+});
+
+test('the shared work list provides lintable inline packets and serializes replay writers', () => {
+  const jobs = readFoundationJobs();
+  assert.deepEqual(lintJobs(jobs, () => null), []);
+  const tags = landedTagsFromSubjects(['Base [FND:FND-W1-gate-base]', 'Floors [FND:W1-replay-floors]'], jobs);
+  assert.deepEqual([...tags], ['GATE-1', 'GATE-2']);
+  const writers = jobs.filter(j => j.movesReplays && !j.absorbedInto);
+  assert.ok(writers.length > 1);
+  assert.ok(writers.every(j => j.serialOn.includes('replays')));
+  const rows = writers.slice(0, 2).map(j => ({ ...j, files: [j.id + '.js'], dependsOn: [] }));
+  assert.equal(parallelBatches(rows, []).batches.length, 2);
 });
 
 test('a line-range or prose delete is a lint error', () => {
@@ -276,6 +308,9 @@ test('the five backfilled rows read open at HEAD and the open work list is lint-
   assert.equal(parts.status, 0, parts.stderr);
   const view = JSON.parse(parts.stdout);
   for (const id of Object.keys(expected)) assert.ok(view.open.includes(id), `${id} reads landed in --parts --json`);
+  for (const row of view.claimedNotLanded.filter(r => expected[r.id] && !r.id.endsWith('-fence-delete'))) {
+    assert.ok(plan.briefs.some(p => p.domain && p.id === row.supersededBy), `Missing successor for ${row.id}`);
+  }
   const openLint = spawnSync(process.execPath, [script, '--lint', '--open'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
   assert.equal(openLint.status, 0, openLint.stdout + openLint.stderr);
   assert.match(openLint.stdout, /0 findings/);

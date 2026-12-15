@@ -1,7 +1,7 @@
 # SpaceFace foundation program: the plan of record
 
 Owner, 12-14: converge the repo into a professional foundation before any new powers, levels or ships. This folder is
-the one plan: this page, `foundation.jobs.json` (the job list; STRUCT-1 folds it into `plans/first-hour/fh2-jobs.json`),
+the program guide. It includes this page, [the shared job list](../fh2-jobs.json),
 `SAVE-STANDARD.md` (the save track) and `BUILD-RULES.md` (what every builder follows). Older plans are references only.
 
 ## Lead decisions after the plan check (12-14 evening)
@@ -54,9 +54,9 @@ The completeness critique that drove these calls is `verify/completeness.md`.
 
 14 December 2026 · lead engine architect · one program merged from the eight domain plans (GATE, LOAD, TIME, LIFE, DRAW, FX, SIM, STRUCT), 272 domain jobs in, 265 out.
 
-- **Work list:** FOUNDATION.jobs.json (265 jobs: 263 open, 2 landed) until STRUCT-1 writes it into plans/first-hour/fh2-jobs.json.
+- **Work list.** [fh2-jobs.json](../fh2-jobs.json) holds the current assignments and delivery rows. The wave and size estimates below describe the original merge.
 - **Size:** 20 waves, 23,910 builder-minutes in all, 23,700 still open. With 4 seats the plan finishes in about 6,000 minutes of continuous running (about 100 hours). The longest dependency chain is 5,200 minutes over 52 jobs.
-- **Tools, all in this folder:** build-foundation.mjs builds the list, check-foundation.mjs checks it, make-doc.mjs writes this page. Wave lists and deletes below are generated; goals and exits are written by the lead.
+- **Tools.** Run `node plans/first-hour/fh2-status.mjs --json` for current status and `--lint --open` to check outstanding work.
 
 ## (a) Verdict
 
@@ -147,7 +147,7 @@ If a wave ends without moving its number, the lead makes the next design call. N
 8. **Cost per draw, not draw count.** Judge a render change by material and program switches and upload bytes (DRAW-2's counter). A lower draw count never excuses a worse frame.
 9. **Required work never waits for a drawn frame.** Loading is a promise on the task queue; the veil reveals when the promise resolves.
 10. **Move before you change.** Carves and moves are byte-identical commits; behaviour changes come in a separate commit.
-11. **Your files only.** Edit only the job's `owns`. If you need another file, say so in the receipt. In a shared file, use `own-commit --as=<id>`.
+11. **Your files only.** Edit only the job's `files`. If you need another file, say so in the receipt. In a shared file, use `own-commit --as=<id>`.
 12. **Surprises go to the lead, not into scope.** If the design is wrong for the code you find, finish what is right, stop at the budget and write two lines. The lead makes the next call. Never widen a job, never tune.
 13. **The player's features stay.** Never remove a player-facing feature, never add runtime adaptive quality, and keep the heavy-fight slow-down. F attaches and detaches the rope; the pointer aims and never flies the hull.
 
@@ -351,8 +351,9 @@ A wave is a landing group, not a stop: a job starts as soon as its dependencies 
 - **Never landed:** a red gate, a deletion still in HEAD, or a job without its receipt. One fix round, then commit what is right or revert.
 
 **The one work list.**
-- Until wave 6 the list is FOUNDATION.jobs.json. Every change goes through `node build-foundation.mjs` then `node check-foundation.mjs` (all checks must pass), then `node make-doc.mjs`.
-- STRUCT-1 writes the rows into plans/first-hour/fh2-jobs.json. From then on that file is the only list, and `node plans/first-hour/fh2-status.mjs --parallel=4` hands out work.
+- Each foundation domain has one assignment in [fh2-jobs.json](../fh2-jobs.json). Each part carries its design, files, check, verifier repairs, budget and seat. The gate checks its `deletes` against the committed tree. The `builtButOff` entries preserve the catalogue numbers and completed commits.
+- `node plans/first-hour/fh2-status.mjs --parallel=4` forecasts independent parts across domains. `node scripts/fleet/fnd-next.mjs 20` accounts for live FND runs and queue leases. Both respect `serialOn` for replay writers and shared paths.
+- `node scripts/fleet/fnd-packet.mjs STRUCT-2 --dry-run` prints a packet with current callers. Omit `--dry-run` to write the packet and print the queue line.
 - New findings become rows, never documents.
 
 ## (f) Documents
@@ -365,7 +366,7 @@ docs/VALIDATION_WORKFLOW.md; scripts/SCRIPT_TIERS.md; test/tiers/fast.txt; test/
 
 design/program/engine/INVARIANTS.md I18 sentence 'A family is ready only after a fenced touch draw' (rewritten to the link-gate plus clean-hidden-frame rule; the docs domain applies it); plans/first-hour/fh2-jobs.json display-time assignment (superseded by TIME; TIME-2 marks it); design/program/engine/INVARIANTS.md §9 row I2 display-slaved target tick text (rewritten in TIME-2); design/program/engine/TARGET.md step 3 'The display supplies the target tick' (rewritten in TIME-2); src/features/derelictExpedition/INTEGRATION.md (FRESH_RUN_SYSTEMS and resetRunState instructions, rewritten in LIFE-62); src/features/salvageOutfits/INTEGRATION.md (same); src/features/salvageTender/INTEGRATION.md (same); src/features/shipbreakingYard/INTEGRATION.md (same); src/features/stormChase/INTEGRATION.md (game:new and game:newGame listener instructions, rewritten in LIFE-62); src/features/rigWorkshop/README.md (fresh-run reset section); src/runtime/AGENTS.md (runtime lifecycle description, updated to sessions in LIFE-62); src/save/AGENTS.md (file map, updated for the four carved modules in LIFE-2); INVARIANTS I16 BatchedMesh ban (corrected rather than retired: BatchedMesh is the crowd carrier; the docs domain applies the change).
 
-**Also superseded by this program:** .devshots/foundation/FND-ASTRA-1-runtime-foundation.md, FND-ASTRA-2-code-foundation.md, CLAUDE-draft.md and FND-BUILD-RULES.md. Their jobs and rules live here and in FOUNDATION.jobs.json.
+**Also superseded by this program:** .devshots/foundation/FND-ASTRA-1-runtime-foundation.md, FND-ASTRA-2-code-foundation.md, CLAUDE-draft.md and FND-BUILD-RULES.md. Their jobs and rules live here and in [fh2-jobs.json](../fh2-jobs.json).
 
 **Stay:**
 - Agent rules: AGENTS.md and CLAUDE.md.

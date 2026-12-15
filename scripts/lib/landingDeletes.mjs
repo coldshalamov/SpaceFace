@@ -182,8 +182,33 @@ function batchPathExists(root, ref, paths, { deadline } = {}) {
   return result;
 }
 
+// Search a bounded group of literal symbols in one Git process. A hit only
+// counts in its declared file, even when two names occur on the same line.
+function prefetchSymbols(entries, { root, ref, deadline, pathCache, symbolCache }) {
+  const present = entries.filter(e => pathCache.get(e.path) && !symbolCache.has(e.raw));
+  for (let start = 0; start < present.length; start += 64) {
+    const batch = present.slice(start, start + 64);
+    const symbols = [...new Set(batch.map(e => e.symbol))];
+    const paths = [...new Set(batch.map(e => e.path))];
+    const result = git(root, ['grep', '--no-color', '--no-line-number', '-z', '-a', '-F',
+      ...symbols.flatMap(s => ['-e', s]), ref, '--', ...paths], { deadline });
+    if (result.status !== 0 && result.status !== 1) throw Error('git grep failed: ' + result.stderr);
+    const lines = new Map(paths.map(path => [ref + ':' + path, []]));
+    for (const line of result.stdout.split('\n')) {
+      if (!line) continue;
+      const end = line.indexOf('\0');
+      const hits = lines.get(line.slice(0, end));
+      if (!hits) throw Error('Unexpected git grep path: ' + line.slice(0, end));
+      hits.push(line.slice(end + 1));
+    }
+    for (const e of batch) {
+      symbolCache.set(e.raw, lines.get(ref + ':' + e.path).some(line => line.includes(e.symbol)));
+    }
+  }
+}
+
 // Returns true when the path/symbol survives at ref; false when it is absent.
-export function deleteSurvives(spec, { root = process.cwd(), ref = 'HEAD', deadline, pathCache } = {}) {
+export function deleteSurvives(spec, { root = process.cwd(), ref = 'HEAD', deadline, pathCache, symbolCache } = {}) {
   const problem = deleteSyntaxProblem(spec);
   if (problem) return { survives: true, state: 'invalid', detail: problem.detail };
   const parsed = parseDelete(spec);
@@ -201,6 +226,10 @@ export function deleteSurvives(spec, { root = process.cwd(), ref = 'HEAD', deadl
   }
   if (!exists) return { survives: false, state: 'absent' };
   if (!parsed.symbol) return { survives: true, state: 'present' };
+  if (symbolCache?.has(parsed.raw)) {
+    const survives = symbolCache.get(parsed.raw);
+    return { survives, state: survives ? 'present' : 'absent' };
+  }
   const grep = git(root, ['grep', '-q', '-F', '-e', parsed.symbol, ref, '--', parsed.path], { deadline });
   if (grep.status === 0) return { survives: true, state: 'present' };
   if (grep.status === 1) return { survives: false, state: 'absent' };
@@ -328,25 +357,27 @@ export function createLandingChecker({ root = process.cwd(), ref = 'HEAD', lande
   const tags = landedTags instanceof Set ? landedTags : new Set(landedTags || []);
   const statusCache = new Map();
   const pathCache = new Map();
-  const options = { root, ref, deadline, pathCache };
+  const options = { root, ref, deadline, pathCache, symbolCache: new Map() };
 
   function prefetch(jobList) {
     const paths = [];
+    const symbols = [];
     const pending = new Set();
     for (const job of jobList || []) {
       if (!jobTagLanded(job, tags) || !Array.isArray(job.deletes)) continue;
       for (const spec of job.deletes) {
         if (deleteSyntaxProblem(spec)) continue;
         const parsed = parseDelete(spec);
+        if (parsed?.symbol) symbols.push(parsed);
         if (parsed && !pathCache.has(parsed.path) && !pending.has(parsed.path)) {
           pending.add(parsed.path);
           paths.push(parsed.path);
         }
       }
     }
-    if (!paths.length) return;
     const checks = batchPathExists(root, ref, paths, { deadline });
     for (const [path, exists] of checks) pathCache.set(path, exists);
+    prefetchSymbols(symbols, options);
   }
 
   function status(job) {
@@ -505,7 +536,7 @@ export function verifyCandidateDeletes({ root = process.cwd(), commit, base = nu
       failures: [`commit ${commit} tags jobs but has no ${JOBS_PATH}`],
     };
   }
-  const checker = createLandingChecker({ root, ref: commit, landedTags, deadline });
+  const checker = createLandingChecker({ root, ref: commit, landedTags, deadline, jobs });
   const verified = [];
   const verifiedIds = new Set();
   const unmatchedTags = [];

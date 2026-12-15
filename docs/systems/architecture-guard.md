@@ -41,6 +41,12 @@ relocate; it shrank from 49 entries to 24 in FND-SIM-27.
   `node scripts/engine/check-arch.mjs --tighten` once per batch to lower those baselines; it
   refuses to write while any violation is present.
 
+The landing gate and `fh2-status.mjs` read the same [delivery rows](../../plans/first-hour/fh2-jobs.json).
+A `[FND:id]` or `[fh2:id]` subject claims a row. Older packet tags are recognized through
+`tagAliases`. The newest claim or revert decides, then the gate checks each `deletes` path
+or literal `path:symbol` and each named ratchet. A claim with surviving code stays open.
+Where `supersededBy` is set, the successor owns the remaining work.
+
 The first count row is `testsReadingSource`. It counts calls in `test/**/*.{mjs,js,cjs}` that read
 `src/`, `styles/`, `*.md` or `package.json` as text (for example `readFileSync('src/...')`), per
 file. It resolves constant paths and local readFile wrapper helpers through the parser, and falls
