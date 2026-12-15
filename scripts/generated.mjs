@@ -26,6 +26,8 @@ export const products = [
     '// Generated from live shaders by scripts/engine/world-stills.mjs programs --bake', 'world-stills programs --bake'),
   product('system-bindings', ['src/runtime/nodeSystemFactoryTable.js', 'src/runtime/presentationRegistry.js'],
     'scripts/generate-system-bindings.mjs'),
+  product('world-site-bindings', ['src/data/worldSiteAssetBindings.js'],
+    'scripts/gen-world-site-bindings.mjs'),
   product('asset-index', ['src/render/assetIndex.json', 'src/data/wholeShipReleases.json'],
     'scripts/build-asset-index.mjs', {
       // The standalone CLI also cooks archetypes. Here they have their own row.
@@ -98,88 +100,12 @@ async function runProduct(row, check) {
   if (result.stderr) process.stderr.write(result.stderr);
 }
 
-// --commit mode (GATE-3D precheck): check rendered products against one commit's Git blobs,
-// never the shared working tree. A product whose generator can already read a commit (the
-// localization inventory, like scripts/extract-localization.mjs --commit) or whose check is
-// only a blob header is verified from blobs; every other product is listed as skipped, not
-// failed, until its generator learns to read a commit.
-function gitOut(args) {
-  const result = spawnSync('git', args, { cwd: root, windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 });
-  if (result.error) throw result.error;
-  return result.status === 0 ? result.stdout : null;
-}
-
-function resolveCommit(ref) {
-  const sha = gitOut(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])?.trim();
-  if (!sha) throw new Error(`cannot resolve commit ${ref}`);
-  return sha;
-}
-
-function gitBlob(commit, path) {
-  const text = gitOut(['show', `${commit}:${path}`]);
-  return text === null ? null : text.replaceAll('\r\n', '\n');
-}
-
-async function checkLocalizationAtCommit(commit, row) {
-  let inventoryLib;
-  let pipeline;
-  try {
-    inventoryLib = await import('./lib/localizationInventory.mjs');
-    pipeline = await import('../src/localization/pipeline.js');
-  } catch {
-    return 'skipped';
-  }
-  let frozen;
-  try {
-    frozen = inventoryLib.readGitLocalizationSource(root, commit);
-  } catch {
-    return 'skipped';
-  }
-  const inventory = await inventoryLib.buildLocalizationInventory({
-    rootDir: root, surfaces: frozen.surfaces, exemptions: frozen.exemptions, sourceFiles: frozen.sourceFiles,
-  });
-  if (inventory.conflicts.length || inventory.exemptionErrors.length || inventory.stats.unresolved !== 0) {
-    throw new Error(`localization source at ${commit} does not extract cleanly (conflicts: ${inventory.conflicts.length}, exemption errors: ${inventory.exemptionErrors.length}, unresolved: ${inventory.stats.unresolved})`);
-  }
-  const catalogRendered = inventoryLib.renderGeneratedCatalogJson(inventory);
-  const payload = JSON.parse(catalogRendered);
-  const metadata = {
-    schema: 'spaceface.localizationReadiness.v1', inventoryDigest: payload.inventoryDigest,
-    locales: Object.fromEntries(pipeline.SHIPPED_LOCALES.map(locale => [locale,
-      pipeline.localeReadinessForMessages(locale, payload.messages)])),
-  };
-  const readinessRendered = '// Generated from the canonical inventory and reviewed translation tables. Do not hand-edit.\n'
-    + `export const READINESS = Object.freeze(${JSON.stringify(metadata)});\n`;
-  const renderedByPath = new Map([[row.outputs[0], catalogRendered], [row.outputs[1], readinessRendered]]);
-  const stale = [];
-  for (const path of row.outputs) {
-    if (gitBlob(commit, path) !== renderedByPath.get(path)) stale.push(path);
-  }
-  if (stale.length) throw new Error('stale: ' + stale.join(', '));
-  return 'ok';
-}
-
-async function runProductAtCommit(row, commit) {
-  if (row.header) {
-    const blob = gitBlob(commit, row.outputs[0]);
-    if (!blob || !blob.startsWith(row.header)) throw new Error('missing or invalid header');
-    return 'ok';
-  }
-  if (row.id === 'localization') return checkLocalizationAtCommit(commit, row);
-  return 'skipped';
-}
-
 export async function generate(args) {
   const modes = args.filter(arg => arg === '--check' || arg === '--write');
   const only = args.filter(arg => arg.startsWith('--only='));
-  const commitArgs = args.filter(arg => arg.startsWith('--commit='));
-  if (modes.length !== 1 || only.length > 1 || commitArgs.length > 1 || args.length !== 1 + only.length + commitArgs.length) {
-    throw new Error('Usage: node scripts/generated.mjs (--check | --write) [--only=id,...] [--commit=<ref>]');
+  if (modes.length !== 1 || only.length > 1 || args.length !== 1 + only.length) {
+    throw new Error('Usage: node scripts/generated.mjs (--check | --write) [--only=id,...]');
   }
-  if (commitArgs.length && (modes[0] !== '--check' || !commitArgs[0].slice('--commit='.length))) {
-    throw new Error('--commit=<ref> is a check-only mode: node scripts/generated.mjs --check --commit=<ref>');
-  }
-  const commit = commitArgs.length ? resolveCommit(commitArgs[0].slice('--commit='.length)) : null;
   const check = modes[0] === '--check';
   const selected = only.length ? new Set(only[0].slice(7).split(',')) : null;
   const seen = new Set();
@@ -190,20 +116,9 @@ export async function generate(args) {
   for (const id of selected ?? []) if (!seen.has(id)) throw new Error('Unknown product: ' + id);
 
   let failures = 0;
-  let skipped = 0;
   for (const row of products) {
     if (selected && !selected.has(row.id)) continue;
     try {
-      if (commit) {
-        const outcome = await runProductAtCommit(row, commit);
-        if (outcome === 'skipped') {
-          skipped++;
-          console.log('[generated] ' + row.id + ' SKIP (--commit: generator cannot read a commit yet)');
-        } else {
-          console.log('[generated] ' + row.id + ' OK');
-        }
-        continue;
-      }
       await runProduct(row, check);
       console.log('[generated] ' + row.id + ' OK');
     } catch (error) {
@@ -212,9 +127,6 @@ export async function generate(args) {
       failures++;
       if (!check) break; // never derive new files from a failed prerequisite
     }
-  }
-  if (commit && skipped) {
-    console.log(`[generated] ${skipped} product(s) skipped in --commit mode (generator cannot read a commit yet)`);
   }
   if (failures) throw new Error(failures + ' product group(s) failed');
 }

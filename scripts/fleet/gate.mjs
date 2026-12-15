@@ -3,7 +3,7 @@
 // All selection, verification and child processes belong to the exported revision.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, release } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,8 +40,14 @@ function readRecord(path) {
   return record;
 }
 
-export function validateResult(record, commit, depth = record?.depth, beforeProducts = false) {
-  const required = checksFor(depth).map(([name]) => name).filter(name => !beforeProducts || name !== 'products');
+export function validateResult(record, commit, depth = record?.depth, beforeProducts = false, until = null) {
+  let required = checksFor(depth).map(([name]) => name).filter(name => !beforeProducts || name !== 'products');
+  if (until !== null) {
+    const index = required.indexOf(until);
+    if (index < 0) throw new Error(`Invalid --until stage for ${depth} gate: ${until}`);
+    required = required.slice(0, index + 1);
+    if (record?.until !== until) throw new Error(`Incomplete gate result for ${commit}`);
+  }
   const retail = record?.steps?.find(step => step.name === 'retail');
   if (record?.commit !== commit || record.depth !== depth || !HASH.test(record.lockDigest)
       || !HASH.test(record.gateDigest) || !record.host?.node || !Object.hasOwn(record, 'parent')
@@ -271,6 +277,16 @@ export function checksFor(depth) {
   return Object.entries(stages).filter(([, stage]) => stage.check && (depth === 'release' || stage.depth === depth));
 }
 
+// --until=<stage> (GATE-3E): the check stages in their usual order, stopping after the named
+// one. A partial run is a report, never a green receipt: runGate writes no record for it.
+export function checksThrough(depth, until) {
+  const selected = checksFor(depth);
+  if (!until) return selected;
+  const index = selected.findIndex(([name]) => name === until);
+  if (index < 0) throw new Error(`Invalid --until stage for ${depth} gate: ${until} (stages: ${selected.map(([name]) => name).join(', ')})`);
+  return selected.slice(0, index + 1);
+}
+
 // One definition per candidate (GATE-3D): runGate is only the launcher. The required-stage
 // list, validateResult and stage limits that judge a candidate come from the exported gate
 // module of that candidate's own commit — never from this working-tree file, which another
@@ -281,7 +297,7 @@ export function stageLimitMs(name) {
 }
 
 export async function checkCandidate(context) {
-  const { cleanRoot, commit, root, depth, out, progress } = context;
+  const { cleanRoot, commit, root, depth, out, progress, until } = context;
   const { runStep } = await import('../release-candidate.mjs');
   // npm and test-kit can pass loader hooks and a project directory down to children.
   // The export resolves installed packages upwards, without a checkout source overlay.
@@ -289,7 +305,7 @@ export async function checkCandidate(context) {
   for (const key of ['NODE_OPTIONS', 'NODE_PATH', 'NODE_TEST_CONTEXT', 'npm_config_local_prefix', 'npm_package_json', 'VERCEL_URL']) delete env[key];
   context.env = env;
   const steps = [];
-  const selected = checksFor(depth);
+  const selected = checksThrough(depth, until);
   for (const [name, stage] of selected) {
     const { start, deadline } = progress.begin(name, stage.ms);
     context.deadline = deadline;
@@ -323,10 +339,10 @@ export async function checkCandidate(context) {
     }
   }
   const required = selected.map(([name]) => name);
-  return { ...context.identity, depth, releaseDigest: steps.find(step => step.name === 'retail')?.releaseDigest, required, steps };
+  return { ...context.identity, depth, ...(until ? { until } : {}), releaseDigest: steps.find(step => step.name === 'retail')?.releaseDigest, required, steps };
 }
 
-export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = {}) {
+export async function runGate({ root = ROOT, depth = 'landing', limits = {}, until = null } = {}) {
   const out = join(root, '.devshots', 'fleet');
   const green = join(out, 'gate', 'green');
   const ci = process.env.CI === 'true';
@@ -351,8 +367,9 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = 
       writeFileSync(join(out, 'gate-last.txt'), lines.join('\n') + '\n');
     },
   };
-  progress.emit(`GATE RUNNING ${depth}`);
+  progress.emit(`GATE RUNNING ${depth}${until ? ` --until=${until}` : ''}`);
   try {
+    if (until) checksThrough(depth, until);
     const { deadline } = progress.begin('export');
     const commit = git(root, deadline, 'rev-parse', '--verify', 'HEAD^{commit}').trim();
     // Bootstrap from the same object as the verifier. A dirty release helper
@@ -366,14 +383,25 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = 
       projectRoot: root, revision: commit, depth, buildTimeoutMs: deadline - Date.now(),
       async checks(exported) {
         if (exported.commit !== commit) throw new Error('Wrong committed export');
-        // Under the build lock, retire any earlier pass before attempting a rerun.
-        if (existsSync(destination)) renameSync(destination, join(dirname(exported.cleanRoot), 'previous.json'));
+        // Under the build lock, retire any earlier pass before attempting a rerun. A partial
+        // (--until) run writes no receipt, so it must not retire one either (GATE-3E).
+        if (!until && existsSync(destination)) renameSync(destination, join(dirname(exported.cleanRoot), 'previous.json'));
         const gate = await exported.fromExport('fleet/gate.mjs');
         exportedGate = gate;
         progress.checkTime();
         progress.last = 'export';
         progress.emit(`PASS export ${((Date.now() - start) / 1000).toFixed(1)}s ${exported.commit}`);
-        record = await gate.checkCandidate({ ...exported, out, green, progress });
+        record = await gate.checkCandidate({ ...exported, out, green, progress, until });
+        if (until) {
+          // Fail closed when the candidate predates --until: its gate would ignore the
+          // request and run every stage, and a short precheck must never look like that.
+          const exportedRequired = gate.checksFor?.(depth)?.map(([name]) => name);
+          const untilIndex = exportedRequired?.indexOf(until) ?? -1;
+          const expected = untilIndex >= 0 ? exportedRequired.slice(0, untilIndex + 1) : null;
+          if (!expected || record.until !== until || !isDeepStrictEqual(record.required, expected)) {
+            throw new Error(`Exported gate at ${commit} does not support --until=${until}; land GATE-3E first`);
+          }
+        }
         progress.begin('cleanup', gate.stageLimitMs?.('cleanup'));
       },
     });
@@ -385,11 +413,13 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = 
     // module that ran the stages also supplies validateResult, so a working-tree
     // gate.mjs mid-edit can neither add a required stage nor drop one.
     if (!exportedGate?.validateResult) throw new Error('Exported gate module unavailable for finalize');
-    exportedGate.validateResult(record, commit, depth);
+    exportedGate.validateResult(record, commit, depth, false, until);
     progress.checkTime();
     const ms = Date.now() - start;
-    writeRecord(destination, { ...record, verdict: 'PASS', ms });
-    progress.emit(`GATE PASS ${record.commit} ${depth} ${record.releaseDigest || ''} ${(ms / 1000).toFixed(1)}s`);
+    if (!until) writeRecord(destination, { ...record, verdict: 'PASS', ms });
+    progress.emit(until
+      ? `GATE PASS ${record.commit} ${depth} --until=${until} ${(ms / 1000).toFixed(1)}s`
+      : `GATE PASS ${record.commit} ${depth} ${record.releaseDigest || ''} ${(ms / 1000).toFixed(1)}s`);
     return 0;
   } catch (error) {
     progress.emit(`FAIL ${progress.stage}: ${error.message} (last completed: ${progress.last})`);
@@ -398,12 +428,64 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = 
   }
 }
 
+// --export-only=<dir> (GATE-3E): a clean export of HEAD at <dir>, made by the same
+// exporter the gate uses (buildCommittedHead in inspect mode), so stale generated
+// products can be regenerated inside the export and copied back without leaking
+// other agents' uncommitted working-tree edits into a checked-in product.
+export async function exportHead({ root = ROOT, dir } = {}) {
+  if (!dir) throw new Error('--export-only=<dir> needs a non-empty directory');
+  const destination = resolve(root, dir);
+  if (destination === resolve(root)) throw new Error('--export-only=<dir> must not be the checkout root');
+  if (existsSync(destination) && readdirSync(destination).length) {
+    throw new Error(`--export-only destination is not empty: ${destination}`);
+  }
+  const deadline = Date.now() + stages.export.ms;
+  const commit = git(root, deadline, 'rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const source = git(root, deadline, 'show', commit + ':scripts/release-candidate.mjs');
+  const { buildCommittedHead } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  mkdirSync(destination, { recursive: true });
+  await buildCommittedHead({
+    projectRoot: root, revision: commit, depth: 'landing', buildTimeoutMs: deadline - Date.now(),
+    async inspect({ cleanRoot }) {
+      cpSync(cleanRoot, destination, { recursive: true });
+    },
+  });
+  console.log(`EXPORT PASS ${commit} -> ${destination}`);
+  return 0;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length && args[0] !== '--release')) {
-    console.error('Usage: npm run gate [-- --release]');
+  const exportArgs = args.filter(arg => arg.startsWith('--export-only='));
+  const untilArgs = args.filter(arg => arg.startsWith('--until='));
+  const releaseArgs = args.filter(arg => arg === '--release');
+  const rest = args.filter(arg => !arg.startsWith('--export-only=') && !arg.startsWith('--until=') && arg !== '--release');
+  const depth = releaseArgs.length ? 'release' : 'landing';
+  const until = untilArgs.length === 1 ? untilArgs[0].slice('--until='.length) : null;
+  const usage = () => console.error(
+    'Usage: npm run gate [-- --release] [--until=<stage>] | node scripts/fleet/gate.mjs --export-only=<dir>');
+  if (rest.length || releaseArgs.length > 1 || untilArgs.length > 1 || exportArgs.length > 1
+      || (exportArgs.length && (releaseArgs.length || untilArgs.length))
+      || (untilArgs.length && !until) || (exportArgs.length && !exportArgs[0].slice('--export-only='.length))) {
+    usage();
     process.exitCode = 2;
+  } else if (exportArgs.length) {
+    try {
+      process.exitCode = await exportHead({ dir: exportArgs[0].slice('--export-only='.length) });
+    } catch (error) {
+      console.error(`FAIL export-only: ${error.message}`);
+      process.exitCode = 1;
+    }
+  } else if (untilArgs.length) {
+    try {
+      checksThrough(depth, until);
+      process.exitCode = await runGate({ depth, until });
+    } catch (error) {
+      console.error(error.message);
+      usage();
+      process.exitCode = 2;
+    }
   } else {
-    process.exitCode = await runGate({ depth: args.length ? 'release' : 'landing' });
+    process.exitCode = await runGate({ depth });
   }
 }
