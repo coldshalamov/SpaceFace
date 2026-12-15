@@ -12,6 +12,7 @@ import { survivalArena } from '../src/systems/survivalArena.js';
 import { runSession as runSessionProto } from '../src/systems/runSession.js';
 import { ships as shipsProto } from '../src/systems/ships.js';
 import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
+import { isRetiredSwarmRoom } from '../src/data/swarmLadder.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_FLOOR_INTERACT_REACH, SWARM_FLOOR_CRATE_RADIUS, SWARM_FLOOR_PAD_RADIUS, SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
@@ -23,10 +24,13 @@ import {
 import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
+// The four law-only rooms stay in the catalogue so old profiles and share codes can still name
+// them, but since ruling 12-08 they never launch (a retired room folds onto the Foundry).
+const SURVIVING_ARENAS = SURVIVAL_ARENAS.filter((arena) => !isRetiredSwarmRoom(arena.id));
 
 test('every playable survival arena has a complete, valid floor plan', () => {
-  assert.ok(SURVIVAL_ARENAS.length > 0, 'the playable arena catalogue must be populated');
-  for (const arena of SURVIVAL_ARENAS) {
+  assert.ok(SURVIVING_ARENAS.length > 0, 'the playable arena catalogue must be populated');
+  for (const arena of SURVIVING_ARENAS) {
     const plan = swarmFloorPlanFor(arena.id);
     assert.ok(plan, `${arena.id} has no SWARM_FLOOR_PLANS row — its players never see a floor shop`);
     // wall guns: exactly 2, distinct pads, real weapon defs, wave-2/3 debuts, on the outer ring
@@ -213,7 +217,7 @@ function bootArena({ seed = 7, arenaId, wave = 3 } = {}) {
   };
 }
 
-for (const { id: arenaId } of SURVIVAL_ARENAS) {
+for (const { id: arenaId } of SURVIVING_ARENAS) {
   test(`${arenaId} arms its own wall guns, crate, forge, repair rack and taps`, () => {
     const h = bootArena({ arenaId });
     try {

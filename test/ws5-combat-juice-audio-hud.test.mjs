@@ -112,10 +112,12 @@ test('weapons:vent voices the overheat vent recipe, never ui_deny', () => {
   const ventBlock = hud.slice(hud.indexOf("on('weapons:vent'"), hud.indexOf("on('weapons:vent'") + 1400);
   assert.ok(!ventBlock.includes("ui_deny"), 'generic deny click is gone from the vent handler');
   assert.ok(ventBlock.includes('sfx_wpn_overheat_vent'), 'vent hiss wired');
-  // audioSystem only listens for the phase-end bonus — no double fire
+  // audioSystem voices nothing on weapons:vent (its end-phase mining chime is the mining HUD's
+  // now): it only sags a spooling railgun on the vent's start — no double fire with the HUD.
   const audio = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
   const asVent = audio.slice(audio.indexOf("bus.on('weapons:vent'"), audio.indexOf("bus.on('weapons:vent'") + 260);
-  assert.ok(asVent.includes("phase === 'end'"), 'audio system vent subscription is end-phase only');
+  assert.ok(asVent.includes("phase === 'start'"), 'audio system sags a spooling railgun on the vent start');
+  assert.ok(!/this\.play\(/.test(asVent), 'audio system is not a second voice for the vent');
 });
 
 test('shieldDown keeps the HUD flicker and the alert floor speaks once', () => {

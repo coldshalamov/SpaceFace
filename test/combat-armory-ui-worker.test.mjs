@@ -6,7 +6,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { installSimCommandSink, laneCommandSink, laneRpc, laneSetMode, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
+import { swarmSellPrice } from '../src/data/survivalDraft.js';
 import { crucibleHullSetupFor, crucibleLaunchConfig } from '../src/ui/crucibleLaunch.js';
 import { requestSandboxGame } from '../src/ui/sandbox/sandboxSetup.js';
 import { crucibleDraftScreen, crucibleRefitScreen } from '../src/ui/screens/crucibleDraft.js';
@@ -47,7 +49,9 @@ function armoryDom() {
 // production boot/owners and the real main-lane forwarding/read-model/replay code. The channel
 // is in-process and manually drained; this is not ordinary browser acceptance.
 test('mounted Armory purchase and refit settle through the paused production host', async () => {
-  const host = createSimHost();
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: state => stepHook.fn?.(state) });
+  let leanH = null, lastCommandSequence = 0;
   const main = createGameState(4242);
   const bus = createBus();
   let lane, deliver, pending = Promise.resolve();
@@ -60,6 +64,7 @@ test('mounted Armory purchase and refit settle through the paused production hos
   const drain = async () => {
     for (;;) { const current = pending; await current; if (current === pending) break; }
     await Promise.resolve();
+    if (lane) pumpLane(lane);
     return { events: replies.splice(0).flatMap(reply => reply.events || []) };
   };
   const previousDocument = globalThis.document;
@@ -74,13 +79,18 @@ test('mounted Armory purchase and refit settle through the paused production hos
         terminate() {},
         post(message) {
           if (message.kind === 'init') pending = pending.then(async () => {
+            leanH = createLeanWorkerHarness({ init: message, host: host.host }); stepHook.fn = leanH.onStep;
             const reply = await asWorker(() => host.init({ ...structuredClone(message), profile: 'production', seed: 4242, bridgeAll: true, scenarioContract }));
-            deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply }));
+            deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready }));
           });
           if (message.kind === 'clockCommand') pending = pending.then(async () => {
             const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
             replies.push(reply);
-            deliver(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+            // The lean worker answers a clock command with ring records plus one durable message.
+            lastCommandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+            reply.commandSequence = lastCommandSequence;
+            leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+            pumpLane(lane);
           });
         },
       }),
@@ -96,6 +106,14 @@ test('mounted Armory purchase and refit settle through the paused production hos
     laneSetMode(main, bus, 'paused');
     await drain();
     assert.equal(host.host.state.run.phase, 'draft');
+    // The opening purse is empty (the first gun is free stock); this fixture funds the paid-shelf paths
+    // through the ordinary award door, as a played wave would.
+    await asWorker(() => host.host.bus.emit('run:awardRequested', { credits: 600, reason: 'test:armory-wallet' }));
+    host.host.state.tick += 0;
+    await asWorker(() => host.tick({ tick: host.host.state.tick, steps: 0, commands: [], generation: 0 })).then(reply => {
+      reply.commandSequence = lastCommandSequence; leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+    });
+    await drain();
     const nativePlayer = host.host.state.entities.get(host.host.state.playerId);
     assert.equal(nativePlayer.data.weapons.length, 0);
     globalThis.document = doc;
@@ -155,7 +173,8 @@ test('mounted Armory purchase and refit settle through the paused production hos
     // enters empty. The same visible purchase control fits each in a separate unused slot.
     for (let i = 0; i < 2; i++) {
       const extra = facade.currentOffers().find(row => row.available && Number.isInteger(row.slotIndex)
-        && !row.replaces && row.slotIndex !== buy.slotIndex && row.price > 0);
+        && !row.replaces && row.slotIndex !== buy.slotIndex && row.price > 0 && swarmSellPrice(row.defId) > 0
+        && findAll(armory.root, node => node.dataset.offerId === row.id).length > 0);
       assert.ok(extra, 'the starting wallet covers additional unused slots');
       await install(extra);
     }
@@ -194,8 +213,13 @@ test('mounted Armory purchase and refit settle through the paused production hos
     assert.ok(spare, 'the paid fitting retains its owned spare instance');
     const openRow = refit.screen._rows.children[buy.slotIndex];
     const spareChoice = findButtons(openRow).find(node => node.dataset.spare === String(spare.instanceId));
-    assert.ok(spareChoice, 'the earned part is a reachable spare choice');
-    spareChoice.click();
+    // The bench inspector draws the spare picker only when several spares compete (crucibleDraft.js:3772).
+    // With one earned spare there is no control to press: the open row itself must name that spare as
+    // the part its Fit key will install, and the owner must hold exactly that one spare.
+    assert.equal(strippedRow.spares.length, 1, 'one earned spare means the picker is absent by design');
+    assert.equal(spareChoice, undefined, 'no picker is drawn for a lone spare');
+    const spareTag = findAll(openRow, node => node.classList?.contains('sf-bench__spare-tag'));
+    assert.equal(spareTag.length, 1, 'the open row names the spare its Fit key installs');
     const fit = findButtons(openRow).find(node => node.textContent === 'Fit');
     assert.ok(fit);
     fit.click(); fit.click();
@@ -214,7 +238,11 @@ test('mounted Armory purchase and refit settle through the paused production hos
     await drain();
     const staleRow = refit.screen._rows.children[buy.slotIndex];
     const staleSpare = facade.refitRows().find(row => row.slotIndex === buy.slotIndex).spares.find(part => part.defId === buy.defId);
-    findButtons(staleRow).find(node => node.dataset.spare === String(staleSpare.instanceId)).click();
+    // A lone spare has no picker control (see above); the stale selection is that one default spare, which
+    // the owner consumes next so the Fit key presses a stale view.
+    assert.equal(findButtons(staleRow).find(node => node.dataset.spare === String(staleSpare.instanceId)), undefined,
+      'no picker for the lone stale spare');
+    assert.equal(findAll(staleRow, node => node.classList?.contains('sf-bench__spare-tag')).length, 1);
     await asWorker(() => host.host.registry.get('ships').takeInventoryModuleInstance(staleSpare.instanceId));
     const staleFit = findButtons(staleRow).find(node => node.textContent === 'Fit');
     staleFit.click(); staleFit.click();
@@ -226,7 +254,13 @@ test('mounted Armory purchase and refit settle through the paused production hos
     assert.equal(refit.screen._note.textContent, refusal[0].p.reason);
     assert.equal(refit.screen._rows.getAttribute('aria-busy'), 'false');
 
-    const sale = findButtons(refit.screen._rows).find(node => node.classList.contains('sf-cru-sell'));
+    // The bench draws one Sell key for the selected slot. Select a fitted purchase (a worker-owned part
+    // with a sale price) by its real row control, then press the real Sell key.
+    const fittedSlot = facade.refitRows().find(row => row.defId && swarmSellPrice(row.defId) > 0);
+    assert.ok(fittedSlot, 'an installed purchase still offers a legal next action');
+    const fittedRow = refit.screen._rows.children[fittedSlot.slotIndex];
+    fittedRow.click();
+    const sale = findAll(refit.root, node => node.classList?.contains('sf-bench__sell'))[0];
     assert.ok(sale, 'the remaining real inventory still offers a legal next action');
     const beforeSale = host.host.state.run.credits;
     sale.click(); sale.click();
@@ -263,7 +297,9 @@ test('mounted Armory purchase and refit settle through the paused production hos
       try { return host.tick({ tick: host.host.state.tick + 1, steps: 1, commands: [] }); }
       finally { globalThis.document = doc; }
     });
-    deliver(structuredClone({ kind: 'clockTick', ...advanced }));
+    advanced.commandSequence = lastCommandSequence;
+    leanH.publish(advanced, { deliver: m => deliver(structuredClone(m)) });
+    pumpLane(lane);
     await drain();
     assert.equal(host.host.state.run.phase, 'wave_intro');
     assert.equal(native.preparationGeneration(), launchGeneration, 'Launch does not open a new draft generation');

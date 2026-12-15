@@ -44,11 +44,12 @@ test('current draws coalesce admission work and classify the latest state betwee
   assert.equal(tasks.length, 1, 'urgent work requests the next gap without a duplicate job');
 });
 
-test('settled flight sleeps between discovery polls but a mount or camera jump wakes it', t => {
+test('settled flight sleeps until a mount, camera cell crossing or new sector wakes it', t => {
   const { owner, state, request, tasks } = fixture(t);
   owner._meshesVersion = 1;
   request();
   tasks.shift()();
+  owner._flightMaintenance.checkedAt -= 5000;
   request();
   assert.equal(tasks.length, 0);
   owner._meshesVersion++;
@@ -57,7 +58,7 @@ test('settled flight sleeps between discovery polls but a mount or camera jump w
   tasks.shift()();
   owner._residencyPollZoom = 250;
   owner._residencyPollFocusX = owner._residencyPollFocusZ = 0;
-  state.camera.focus.x = 400;
+  state.camera.focus.x = 65;
   request();
   assert.equal(tasks.length, 1);
   state.world.enterSerial = 2;
@@ -68,6 +69,37 @@ test('settled flight sleeps between discovery polls but a mount or camera jump w
   assert.notEqual(owner._activityFrameTick, state.tick, 'same-sector reload invalidated the old job');
   tasks.shift()();
   assert.equal(owner._activityFrameTick, state.tick);
+});
+
+test('a contact approaching a stationary camera wakes admission on its own cell crossing', t => {
+  const { owner, state, request, tasks } = fixture(t);
+  const contact = { id: 2, alive: true, type: 'asteroid', pos: { x: 12000, z: 1 }, radius: 8 };
+  state.entities.set(contact.id, contact);
+  state.entityList.push(contact);
+  owner._meshBuildQueue = [];
+  owner._meshBuildQueuedIds = new Set();
+  const world = owner._presentationWorld;
+  const { slot } = world.allocateEntity(contact);
+  request();
+  tasks.shift()();
+  request();
+  assert.equal(tasks.length, 0, 'a distant unbound slot does not poll');
+  contact.pos.x = 90;
+  world.refreshVisibleEntity(slot, contact);
+  request();
+  assert.deepEqual(owner._meshBuildQueue, [contact.id]);
+  assert.equal(tasks.length, 1);
+});
+
+test('a view change waits for streaming to resume, without dispatching while paused', t => {
+  const { owner, request, tasks } = fixture(t);
+  request();
+  tasks.shift()();
+  request();
+  assert.equal(tasks.length, 0);
+  owner._loadSession.holds.deferMeshStreaming = false;
+  request();
+  assert.equal(tasks.length, 1);
 });
 
 test('a repeated settled pose keeps its camera until the zoom or the worker picture changes', t => {

@@ -23,7 +23,9 @@ test('the ricochet starter and a full swarm draft stay inside the fight', () => 
   for (const row of starter.loadout) {
     const def = defById(row.defId);
     assert.ok(def, row.defId);
-    assert.equal(isSwarmRelevantDef(def), true, row.defId);
+    // A trait rig is Adventure stock the Bench never sells (the level-up hand grants traits as
+    // ranked cards); a starter may still grant one. Every other starter row is shelf stock.
+    if (def.adventureOnly !== true) assert.equal(isSwarmRelevantDef(def), true, row.defId);
     assert.ok(swarmFightReason(def).length >= 12, row.defId);
     if (MODULES.some((m) => m.id === row.defId)) {
       // The catalog annotates its own copies — authored defs stay unstamped, so the

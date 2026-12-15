@@ -4,6 +4,7 @@ import test from 'node:test';
 import { ContactKind, ObjectiveKind } from '../src/ai/contracts.js';
 import {
   CombatDoctrineRuntime,
+  DOCTRINE_TELEGRAPH_TICKS,
   applyCombatDoctrineToSelection,
   overrideDirectiveForCombatDoctrine,
 } from '../src/ai/combatDoctrine.js';
@@ -18,6 +19,7 @@ import {
 } from '../src/data/sectorActivityPockets.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
+import { actions } from '../src/systems/actions.js';
 import { aiPorts, clearIneligibleAIFiringIntents } from '../src/systems/aiPorts.js';
 import { combat } from '../src/systems/combat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
@@ -112,7 +114,7 @@ function responseShape(entity) {
 function bootProductionTrafficCast() {
   const sim = createSimulation({
     seed: SEED,
-    systems: [lawSecurity, aiPorts, npcJobsRuntime, traffic, combat, weapons, physics],
+    systems: [lawSecurity, aiPorts, npcJobsRuntime, traffic, combat, actions, weapons, physics],
     updateOrder: [physics],
   });
   const { state, bus } = sim;
@@ -160,10 +162,13 @@ function bootProductionTrafficCast() {
     return stateRng();
   };
   const trafficSystem = sim.registry.get('traffic');
+  // _rng is a prototype method that reads its state off `this`, so the counting wrapper re-enters
+  // it bound. An unbound call threw inside the sector:enter handler, the bus swallowed it, and
+  // the cast came back empty.
   const trafficRng = trafficSystem._rng;
-  trafficSystem._rng = () => {
+  trafficSystem._rng = function () {
     trafficRngDraws += 1;
-    return trafficRng();
+    return trafficRng.call(trafficSystem);
   };
   bus.emit('sector:enter', {
     sectorId: CERES_ACTIVITY_SECTOR_ID,
@@ -473,7 +478,12 @@ test('production Ceres law job hulls carry canonical weapons and interceptor doc
     'the exact R5 authored cast and spawn order stay fixed',
   );
   assert.equal(Object.keys(harness.state.npcJobs.byId).length, 7);
-  assert.deepEqual(harness.rngDraws(), { state: 0, traffic: 0 });
+  // The cast itself draws nothing. The eight traffic draws are the spawn-clearance retries
+  // (spawnClearance.js): this fixture parks the player 37 wu from the salvor's authored seat
+  // and the attacker 45 wu from the patrol's, both inside the 2r + 40 clearance, so those two
+  // seats are re-drawn from the traffic stream (1 and 7 candidates) instead of spawning on a
+  // live body.
+  assert.deepEqual(harness.rngDraws(), { state: 0, traffic: 8 });
   assert.deepEqual(
     harness.cast
       .filter((entity) => LAW_TRAFFIC_SLOT_IDS.includes(entity?.data?.activityActorSlotId))
@@ -539,6 +549,14 @@ test('a real production patrol fires its authored weapon through physics damage 
       tactic: 'swarm_pincer',
       objective: { kind: ObjectiveKind.ENGAGE, targetId: harness.attacker.id, reason: 'security_response' },
     };
+    // The clearance retry above seats the patrol wherever the attacker is not dead ahead, and a
+    // fixed mount holds fire off its bore (committed_aim_off_bore) while the live hull slews
+    // onto the doctrine's corridor. This proof drives the firing adapter, not the steering, so
+    // the hull starts facing its target.
+    harness.patrol.rot = Math.atan2(
+      harness.attacker.pos.z - harness.patrol.pos.z,
+      harness.attacker.pos.x - harness.patrol.pos.x,
+    );
     const perception = {
       self: {
         id: harness.patrol.id,
@@ -599,7 +617,9 @@ test('a real production patrol fires its authored weapon through physics damage 
     assert.equal(harness.patrol.data.intent.fire, false,
       'the traffic-authored doctrine keeps its gun cold through the challenge/telegraph beat');
 
-    harness.state.tick += 30;
+    // Past the attack telegraph (every tell lasts DOCTRINE_TELEGRAPH_TICKS, 0.6 s), not the
+    // 0.5 s adventure beat it replaced.
+    harness.state.tick += DOCTRINE_TELEGRAPH_TICKS;
     harness.state.simTime = harness.state.tick * SIM_DT;
     const strikeDecision = productionDecision(harness.state.tick);
     assert.equal(strikeDecision.combatDoctrine.doctrineId, ai.combatDoctrineId);
@@ -617,6 +637,18 @@ test('a real production patrol fires its authored weapon through physics damage 
     harness.bus.on('combat:fire', (payload) => fireReceipts.push(payload));
     harness.bus.on('projectile:hit', (payload) => hitReceipts.push(payload));
     harness.bus.on('combat:damage', (payload) => damageReceipts.push(payload));
+    // Production runs the combat kernel's pass (systems/actions.js) before weapons every tick. It
+    // admits a hull's combat runtime, and an NPC's gun only fires once the combat system says that
+    // hull may start an action. A hull the kernel's per-tick budget defers is admitted on a later
+    // tick, so give it the next tick, as production would.
+    const kernelPass = harness.sim.registry.get('actions');
+    for (let pass = 0; pass < 4 && harness.weapons.helpers.canStartCombatAction(harness.patrol) === false; pass++) {
+      kernelPass.update(SIM_DT, harness.state);
+      harness.state.tick += 1;
+      harness.state.simTime = harness.state.tick * SIM_DT;
+    }
+    assert.equal(harness.weapons.helpers.canStartCombatAction(harness.patrol), true,
+      'the combat system admits the dispatched patrol to start its burst');
     harness.weapons.update(SIM_DT, harness.state);
     const projectile = harness.state.entityList.find((entity) => entity?.type === 'projectile'
       && entity.data?.ownerId === harness.patrol.id
