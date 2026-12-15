@@ -136,7 +136,7 @@ test('PQ-156.01: seed 15610 portrait is hull + scars + titles + rap + grudge', (
   assert.equal(portrait.scars.count, 1);
   assert.equal(portrait.titles.line, 'Thunderchild');
   assert.match(portrait.rapSheet.line, /bounty\/hunters/);
-  assert.match(portrait.rapSheet.line, /4,800 CR bounty/);
+  assert.match(portrait.rapSheet.line, /4,800 cr bounty/);
   assert.equal(portrait.grudge.name, 'Yara No-Cut');
   assert.match(portrait.grudge.line, /Yara No-Cut hates you/);
   assert.match(portrait.grudge.line, /comes back harder/);
