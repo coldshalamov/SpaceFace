@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { startBenchServer } from '../scripts/lib/benchServer.mjs';
 import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
-import { resolveObjectiveEdgePlacement } from '../src/ui/hud.js';
+import { resolveObjectiveEdgePlacement } from '../src/ui/hudEdgeMarkerPlacement.js';
 
 // Real HUD layout (Chromium lays out the actual HUD DOM and CSS; no rects are hand-set).
 // The flight fixture's Helios Relay waypoint is 4.6 km north-east, so its off-screen goal marker

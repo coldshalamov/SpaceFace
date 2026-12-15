@@ -9,9 +9,9 @@ import {
   objectiveBearingGlyph,
   objectiveTravelReadout,
   resolveFlightObjectiveCommand,
-  resolveObjectiveEdgePlacement,
   resolveObjectiveHudLayout,
 } from '../src/ui/hud.js';
+import { resolveObjectiveEdgePlacement } from '../src/ui/hudEdgeMarkerPlacement.js';
 import {
   activeMapGoal,
   pickMapTargetAt,

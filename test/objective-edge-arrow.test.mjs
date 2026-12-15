@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {
   createHud,
   objectiveTravelReadout,
-  resolveObjectiveEdgePlacement,
 } from '../src/ui/hud.js';
+import { resolveObjectiveEdgePlacement } from '../src/ui/hudEdgeMarkerPlacement.js';
 import { createBus } from '../src/core/eventBus.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
