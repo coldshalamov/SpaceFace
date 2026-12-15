@@ -27,6 +27,7 @@ import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
 import { save } from '../src/save/saveSystem.js';
+import { DEFAULT_SECTOR_ID } from '../src/data/sectorCoordinates.js';
 
 const DT = SIM_DT;
 const TICKS = { travel: 96, locking: 18, warning: 360, anchor: 1800, collapse: 27, cooldown: 480 };
@@ -397,10 +398,10 @@ test('ADV-D5 dying cap: deploying every tick past the cap keeps ms.dying and see
 
 // ── E. save / Continue in the phases the base suite does not cover ─────────────────────────
 function wireSave(t) {
-  t.state.world.currentSectorId = 'sector_test_massseed';
+  t.state.world.currentSectorId = DEFAULT_SECTOR_ID;
   const worldStub = {
     serialize: () => ({ currentSectorId: t.state.world.currentSectorId }),
-    deserialize(d = {}) { t.state.world.currentSectorId = d.currentSectorId || 'sector_test_massseed'; },
+    deserialize(d = {}) { t.state.world.currentSectorId = d.currentSectorId || DEFAULT_SECTOR_ID; },
     enterSector(sectorId) { t.state.world.currentSectorId = sectorId; t.bus.emit('sector:enter', { sectorId }); },
   };
   const missionsStub = { serialize: () => ({ boards: {}, active: [], completedLog: [], nextId: 1, story: t.state.story }), deserialize() {}, spawnTargetsForSector() {} };
@@ -417,7 +418,6 @@ function wireSave(t) {
         missions: missionsStub,
         automation: { serialize: () => t.state.automation, deserialize(d) { t.state.automation = d || t.state.automation; } },
         crafting: { serialize: () => t.state.crafting, deserialize(d) { t.state.crafting = d || { queues: {} }; } },
-        sectorSim: { serialize: () => t.state.sectorSim, deserialize(d) { t.state.sectorSim = d || t.state.sectorSim; } },
       }[name] || simRegistry.get(name) || null;
     },
   };

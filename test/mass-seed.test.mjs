@@ -44,6 +44,7 @@ import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
 import { save } from '../src/save/saveSystem.js';
+import { DEFAULT_SECTOR_ID } from '../src/data/sectorCoordinates.js';
 import { massSeedHud, resolveMassSeedLockCue } from '../src/ui/massSeedHud.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 
@@ -610,10 +611,10 @@ test('no ghosts: after expiry AND after destruction, zero active records, zero j
 // sector re-entry, before the restored combat state replaces the ledger. Cooldown rides the
 // player blob so Continue cannot launder it.
 function wireSave(t) {
-  t.state.world.currentSectorId = 'sector_test_massseed';
+  t.state.world.currentSectorId = DEFAULT_SECTOR_ID;
   const worldStub = {
     serialize: () => ({ currentSectorId: t.state.world.currentSectorId }),
-    deserialize(d = {}) { t.state.world.currentSectorId = d.currentSectorId || 'sector_test_massseed'; },
+    deserialize(d = {}) { t.state.world.currentSectorId = d.currentSectorId || DEFAULT_SECTOR_ID; },
     enterSector(sectorId) {
       t.state.world.currentSectorId = sectorId;
       t.bus.emit('sector:enter', { sectorId });
@@ -639,7 +640,6 @@ function wireSave(t) {
         missions: missionsStub,
         automation: { serialize: () => t.state.automation, deserialize(d) { t.state.automation = d || t.state.automation; } },
         crafting: { serialize: () => t.state.crafting, deserialize(d) { t.state.crafting = d || { queues: {} }; } },
-        sectorSim: { serialize: () => t.state.sectorSim, deserialize(d) { t.state.sectorSim = d || t.state.sectorSim; } },
       }[name] || simRegistry.get(name) || null;
     },
   };
