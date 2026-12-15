@@ -20,6 +20,7 @@ const path = require('node:path');
 
 const PRESENCE_FRESH_MS = 15_000;
 const PRESENCE_TICK_MS = 4_000;
+let refreshSerial = 0;
 
 function presencePath(tmpDir = os.tmpdir()) {
   return path.join(tmpDir, 'spaceface-launcher', 'player-presence.json');
@@ -82,6 +83,38 @@ function startPlayerPresence({ isFocused, processIds, file = presencePath(), tic
   const NORMAL = os.constants.priority.PRIORITY_NORMAL;
   let raised = false;
   let lastFocused = null;
+  // Publish focus changes immediately so launchers see the player before they start a game.
+  // Steady heartbeats can wait for disk. Keep one write in flight and only the newest tick.
+  let staging = null;
+  let pending = null;
+  async function refresh(record) {
+    if (staging) { pending = record; return; }
+    const tmp = `${file}.${process.pid}.${++refreshSerial}.tmp`;
+    staging = tmp;
+    try {
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
+      if (staging !== tmp) return;
+      await fs.promises.writeFile(tmp, JSON.stringify(record));
+      if (staging === tmp) await fs.promises.rename(tmp, file);
+      else await fs.promises.unlink(tmp);
+    } catch (_) {
+      await fs.promises.unlink(tmp).catch(() => {});
+    } finally {
+      if (staging === tmp) {
+        staging = null;
+        const next = pending;
+        pending = null;
+        if (next) void refresh(next);
+      }
+    }
+  }
+  function cancelRefresh() {
+    pending = null;
+    // Invalidate the continuation and remove the source of any queued atomic rename
+    // before replacing/clearing the live record. A later session has its own temp name.
+    if (staging) clearPresence(staging);
+    staging = null;
+  }
   // The throttling opt-out is one outside call per change: when focus changes, and when the set
   // of game processes changes while focused (a renderer or GPU process that restarted).
   let throttlingFor = '';
@@ -103,8 +136,11 @@ function startPlayerPresence({ isFocused, processIds, file = presencePath(), tic
   function tick() {
     let focused = false;
     try { focused = isFocused() === true; } catch (_) { focused = false; }
-    if (focused || lastFocused !== focused) {
+    if (lastFocused !== focused) {
+      cancelRefresh();
       writePresence({ pid: process.pid, at: Date.now(), focused }, file);
+    } else if (focused) {
+      void refresh({ pid: process.pid, at: Date.now(), focused });
     }
     lastFocused = focused;
     // Chromium re-applies its own priority when a window changes visibility, so a focused game
@@ -124,6 +160,7 @@ function startPlayerPresence({ isFocused, processIds, file = presencePath(), tic
   if (typeof timer.unref === 'function') timer.unref();
   return function stop() {
     clearInterval(timer);
+    cancelRefresh();
     clearPresence(file);
   };
 }
