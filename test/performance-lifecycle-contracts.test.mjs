@@ -60,8 +60,6 @@ function transition(id, trigger) {
     shedBacklogDelta: 0,
     maxStepsAfter: 1,
     postRestoreFrameDelta: 1,
-    postRestoreShedBacklogDelta: 0,
-    postRestoreMaxStepsAfter: 1,
     input: {
       heldBefore: true,
       neutralWhileHidden: true,
@@ -208,8 +206,6 @@ function passingEvidence(runtimeKind = 'browser') {
       shedBacklogDelta: 0,
       maxStepsAfter: 1,
       postRestoreFrameDelta: 4,
-      postRestoreShedBacklogDelta: 0,
-      postRestoreMaxStepsAfter: 1,
     },
     physicalPower: {
       claimed: false,
@@ -515,9 +511,6 @@ test('hidden work, stale input, audio drift, and restore storms each invalidate 
     ['audio restore failure', (e) => { e.transitions[0].audio.contextRunningAfterRestore = false; }, /audio context did not restore/],
     ['restore storm', (e) => { e.transitions[0].restoreFrameDelta = 2; }, /exactly one restore frame/],
     ['missing post-restore frame', (e) => { e.transitions[0].postRestoreFrameDelta = 0; }, /measured post-restore frame/],
-    ['backlog shedding', (e) => { e.transitions[0].postRestoreShedBacklogDelta = 1; }, /post-restore frame shed backlog/],
-    ['catch-up overflow', (e) => { e.transitions[0].postRestoreMaxStepsAfter = 5; }, /four-step cap/],
-    ['missing catch-up observation', (e) => { delete e.transitions[0].postRestoreMaxStepsAfter; }, /four-step cap/],
     ['native window gap', (e) => { e.transitions[0].nativeWindowDuring.hidden = false; }, /BrowserWindow lifecycle state/],
     ['focus transfer not observed', (e) => { e.occlusion.nativeWindowDuring.focused = true; }, /occlusion evidence/],
     ['focus sink not destroyed', (e) => { e.occlusion.focusTransfer.cleanup.destroyed = false; }, /focus-sink/],

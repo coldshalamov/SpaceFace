@@ -40,8 +40,11 @@ function flyPattern(intervalsMs, { presentCostMs = () => 4, frames = 600 } = {})
   let previous = null;
   let packedSequence = -1;
   const presents = [];
+  let stepsThisFlush = 0;
+  let maxStepsPerFrame = 0;
   const registry = {
     step(dt, boundary) {
+      stepsThisFlush++;
       state.tick++;
       state.simTime += dt;
       perfClock += 1.5;
@@ -79,7 +82,9 @@ function flyPattern(intervalsMs, { presentCostMs = () => 4, frames = 600 } = {})
     now += frameDtMs;
     const callback = pending;
     pending = null;
+    stepsThisFlush = 0;
     callback(now);
+    maxStepsPerFrame = Math.max(maxStepsPerFrame, stepsThisFlush);
   }
   const diagnostics = controller.getDiagnostics();
   controller.destroy();
@@ -100,6 +105,7 @@ function flyPattern(intervalsMs, { presentCostMs = () => 4, frames = 600 } = {})
     frozenPresents: frozen,
     worstSnapMs,
     gameSpeed: worldMs / wallMs,
+    maxStepsPerFrame,
     duplicateMomentPresents: diagnostics.duplicateMomentPresents,
     presentedGapsOver100: diagnostics.presentedGapsOver100,
     skippedPresentationTicks: diagnostics.skippedPresentationTicks,
@@ -156,7 +162,8 @@ test('a real hitch pauses the world instead of teleporting the ship, and never f
   const flown = flyPattern(Array.from({ length: 60 }, (_, i) => (i === 59 ? 120 : 16.667)));
   assert.equal(flown.frozenPresents, 0);
   assert.equal(flown.presentedGapsOver100, 10, 'each 120 ms gap is recorded at presentation');
-  assert.ok(flown.skippedPresentationTicks >= 30, 'each 120 ms hitch runs at least the four-tick catch-up cap');
+  assert.equal(flown.maxStepsPerFrame, 4,
+    'each 120 ms hitch runs at most the four-tick catch-up cap (counted at the registry, per rAF flush)');
   assert.ok(flown.gameSpeed < 1 && flown.gameSpeed > 0.9,
     'only the frozen time is shed; ordinary frames between hitches keep real time');
 });

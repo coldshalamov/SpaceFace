@@ -2745,7 +2745,6 @@ export function createSimLaneRuntime({
   // ---- directive posting ---------------------------------------------------------------------
   const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
   let pendingSteps = 0;
-  let queuedShedSteps = 0;
   // Lifecycle control is independent of the worker's fixed-step deadlines.
   let workerClockRequested = false;
   // Freeze episode recorder. The ship only freezes while presentation keeps
@@ -3690,7 +3689,6 @@ export function createSimLaneRuntime({
         postedDirectives,
         postedSteps,
         pendingSteps,
-        queuedShedSteps,
         pendingRpcs: pendingRpcs.size,
         boundaryCaptureCount,
         boundaryErrorCount,

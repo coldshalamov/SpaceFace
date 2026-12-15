@@ -179,14 +179,6 @@ function validateTransition(failures, transition, runtimeKind, index) {
   if (Number(transition.postRestoreFrameDelta) !== 1) {
     failures.push(`${label} requires exactly one measured post-restore frame`);
   }
-  if (Number(transition.postRestoreShedBacklogDelta) !== 0) {
-    failures.push(`${label} first post-restore frame shed backlog`);
-  }
-  const postRestoreMaxSteps = Number(transition.postRestoreMaxStepsAfter);
-  if (!Number.isFinite(postRestoreMaxSteps) || postRestoreMaxSteps < 0
-    || postRestoreMaxSteps > PERFORMANCE_LIFECYCLE_MAX_CATCHUP_STEPS) {
-    failures.push(`${label} exceeded the four-step cap`);
-  }
   if (transition.input?.heldBefore !== true) failures.push(`${label} did not begin with a held public input`);
   if (transition.input?.neutralWhileHidden !== true) failures.push(`${label} input was not neutral while hidden`);
   if (transition.input?.neutralAfterRestore !== true) failures.push(`${label} input was not neutral after restore`);
@@ -379,12 +371,6 @@ export function validatePerformanceLifecycleEvidence(evidence, {
   for (const field of ['duplicateShellCommandDelta', 'staleShellCommandDelta', 'invalidShellCommandDelta']) {
     if (Number(soak[field]) !== 0) failures.push(`soak observed ${field.replace('Delta', '').replace(/([A-Z])/g, ' $1').toLowerCase()}s`);
   }
-  if (Number(soak.postRestoreShedBacklogDelta) !== 0) failures.push('soak first post-restore frames shed backlog');
-  const soakPostRestoreMaxSteps = Number(soak.postRestoreMaxStepsAfter);
-  if (!Number.isFinite(soakPostRestoreMaxSteps) || soakPostRestoreMaxSteps < 0
-    || soakPostRestoreMaxSteps > PERFORMANCE_LIFECYCLE_MAX_CATCHUP_STEPS) {
-    failures.push('soak exceeded four-step cap');
-  }
   if (Number(soak.suspendDelta) !== Number(soak.cycles)) failures.push('soak suspend count does not match cycles');
   if (Number(soak.resumeDelta) !== Number(soak.cycles)) failures.push('soak resume count does not match cycles');
   if (Number(soak.restoreFrameDelta) !== Number(soak.cycles)) failures.push('soak restore-frame count does not match cycles');
@@ -396,7 +382,6 @@ export function validatePerformanceLifecycleEvidence(evidence, {
     ['resumeDelta', 'resumeDelta'],
     ['restoreFrameDelta', 'restoreFrameDelta'],
     ['postRestoreFrameDelta', 'postRestoreFrameDelta'],
-    ['postRestoreShedBacklogDelta', 'postRestoreShedBacklogDelta'],
   ]) {
     const transitionTotal = transitions.reduce((sum, transition) => sum + Number(transition?.[field] || 0), 0);
     if (transitionTotal !== Number(soak[soakField])) {

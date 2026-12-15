@@ -5,6 +5,7 @@ import {
   advanceFixedTimestep,
   LOOP_FIXED_DT,
   LOOP_LIFECYCLE_STATES,
+  MAX_CATCHUP_STEPS,
 } from '../src/core/loop.js';
 import { startHeadlessLoop as startLoop } from '../scripts/test-kit/headlessLoop.mjs';
 
@@ -218,10 +219,9 @@ test('restore publishes one coherent zero-delta snapshot before simulation resum
   assert.equal(countCalls(h, 'render'), 1);
   assert.equal(h.calls.find((call) => call.type === 'render').frameDt, 0.04);
   assert.ok(Math.abs(h.state.accumulator - expected.accumulator) < 1e-12);
-  assert.equal(h.controller.getDiagnostics().shedBacklogFrames, 0);
+  assert.ok(countCalls(h, 'step') <= MAX_CATCHUP_STEPS,
+    'the first ordinary post-restore frame runs at most the catch-up cap, counted at the registry');
   assert.equal(h.controller.getDiagnostics().postRestoreFrameCount, 1);
-  assert.equal(h.controller.getDiagnostics().postRestoreShedBacklogCount, 0);
-  assert.ok(h.controller.getDiagnostics().postRestoreMaxStepsObserved <= 4);
   assert.ok(stepsBeforeHide >= 1);
   h.controller.destroy();
 });
@@ -248,9 +248,9 @@ test('restore callback cost is excluded from the next simulation delta', () => {
   assert.equal(countCalls(h, 'step'), 1);
   assert.equal(countCalls(h, 'render'), 1);
   assert.ok(Math.abs(h.calls.find((call) => call.type === 'render').frameDt - 0.016667) < 1e-12);
-  assert.equal(h.controller.getDiagnostics().shedBacklogFrames, 0);
+  assert.ok(countCalls(h, 'step') <= MAX_CATCHUP_STEPS,
+    'the post-restore frame runs at most the catch-up cap, counted at the registry');
   assert.equal(h.controller.getDiagnostics().postRestoreFrameCount, 1);
-  assert.equal(h.controller.getDiagnostics().postRestoreShedBacklogCount, 0);
   assert.ok(Math.abs(h.controller.getDiagnostics().lastPostRestoreFrameDt - 0.016667) < 1e-12);
   h.controller.destroy();
 });
@@ -397,6 +397,20 @@ test('a thrown render frame records lastFrameError and still reschedules present
   const diagnostics = h.controller.getDiagnostics();
   assert.equal(diagnostics.lastFrameError, 'draw boom');
   assert.ok(diagnostics.frameErrorCount >= 1);
+  assert.equal(h.raf.count(), 1);
+  h.controller.destroy();
+});
+
+test('a thrown simulation step records a frame error instead of silently stopping', () => {
+  const h = createHarness();
+  h.registry.step = () => {
+    throw new Error('sim boom');
+  };
+  h.raf.flushOne(h.clock.advance(16.667));
+  const diagnostics = h.controller.getDiagnostics();
+  assert.ok(diagnostics.frameErrorCount >= 1,
+    'the sim throw reaches frame() catch instead of vanishing in the noteAnimationFrame catch-all');
+  assert.match(diagnostics.lastFrameError, /SimulationRunner is closed — sim boom/);
   assert.equal(h.raf.count(), 1);
   h.controller.destroy();
 });

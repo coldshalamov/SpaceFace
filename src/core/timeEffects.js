@@ -55,7 +55,7 @@ function pacingEntry(state, nowMs) {
   if (!entry) {
     entry = {
       ramp: new PacingRamp(Number.isFinite(state.timeScale) ? state.timeScale : 1),
-      lastMs: nowMs, releasingHold: false, sampledAtMs: nowMs,
+      releasingHold: false, sampledAtMs: nowMs,
     };
     PACING_BY_STATE.set(state, entry);
   }
@@ -77,14 +77,6 @@ function retargetPacing(state, entry, nowMs, releasingHold = false) {
 export function easedPacingScale(state, nowMs = perfNow()) {
   return pacingEntry(state, nowMs).ramp.value(nowMs);
 }
-export function samplePacingRamp(state, nowMs = perfNow()) {
-  const entry = pacingEntry(state, nowMs);
-  retargetPacing(state, entry, nowMs);
-  const mean = entry.ramp.average(entry.lastMs, nowMs);
-  entry.lastMs = nowMs;
-  return mean;
-}
-
 export function nextTimeEffectDeadline(state) {
   return BRIDGE_BY_STATE.get(state)?.readDeadline() ?? Infinity;
 }

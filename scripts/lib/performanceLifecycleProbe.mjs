@@ -231,9 +231,6 @@ export async function runPerformanceLifecycleProbe({
         shedBacklogDelta: soakEnd.loop.shedBacklogFrames - soakStart.loop.shedBacklogFrames,
         maxStepsAfter: soakEnd.loop.maxStepsObserved,
         postRestoreFrameDelta: soakEnd.loop.postRestoreFrameCount - soakStart.loop.postRestoreFrameCount,
-        postRestoreShedBacklogDelta: soakEnd.loop.postRestoreShedBacklogCount
-          - soakStart.loop.postRestoreShedBacklogCount,
-        postRestoreMaxStepsAfter: soakEnd.loop.postRestoreMaxStepsObserved,
       },
       physicalPower: {
         claimed: false,
@@ -1213,9 +1210,6 @@ async function exerciseHiddenTransition(runtime, { id, trigger }) {
     shedBacklogDelta: after.loop.shedBacklogFrames - before.loop.shedBacklogFrames,
     maxStepsAfter: after.loop.maxStepsObserved,
     postRestoreFrameDelta: after.loop.postRestoreFrameCount - before.loop.postRestoreFrameCount,
-    postRestoreShedBacklogDelta: after.loop.postRestoreShedBacklogCount
-      - before.loop.postRestoreShedBacklogCount,
-    postRestoreMaxStepsAfter: after.loop.postRestoreMaxStepsObserved,
     input: {
       heldBefore: before.input.held,
       neutralWhileHidden: hiddenStart.input.ownerNeutral && hiddenEnd.input.ownerNeutral,
