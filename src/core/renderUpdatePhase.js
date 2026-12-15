@@ -174,7 +174,8 @@ export function runRenderUpdatePhase({
     renderMs = prepareMs;
   }
   const frameWorld = getWorldFrame();
-  const worldFrameDt = frameWorld.frame !== worldFrameBeforeRender ? frameWorld.dt : presentDt;
+  const worldFrameDt = presentationFrame?.worldFrame?.gameDt
+    ?? (frameWorld.frame !== worldFrameBeforeRender ? frameWorld.gameDt : presentDt);
 
   let vfxError = null;
   t = clock();
@@ -275,9 +276,7 @@ function runFeelAndUi({ feel, ui, frameDt, feelFrameDt = frameDt, feelWallDt = f
 
 const _feelUiResult = { feelError: null, uiError: null };
 
-// ONE WORLD CLOCK: a frame that does not run the flight prepare (docked stage, menus, a held
-// frame, the worker picture) has no presented moment. Its decor free-runs on the wall step, so
-// everything that reads the WorldFrame still shares one delta. prepareFrame builds the flight frame.
+// Free-frame calls reuse the host's record. Standalone render fixtures can still open a frame.
 // Wall time since the previous presented frame (cap-skipped callbacks included), with the
 // single-callback frameDt as the headless fallback.
 export function presentedIntervalS(presentationFrame, frameDt) {

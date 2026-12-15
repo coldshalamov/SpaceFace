@@ -3092,6 +3092,17 @@ function buildLane({
     clockOwner: 'worker-local',
     /** presentationRunner: one call per animation-frame callback, presented or not. */
     noteAnimationFrame() { animationFrameAtMs = nowMs(); },
+    readFrameTicks(out) {
+      out.count = 0;
+      out.held = !!(pendingRestore || postedRpcs.size || queuedOperation);
+      if (laneClosed || !ready || !rosterFromTable || (combatDrawEnabled && !currentDrawAdmission())) return out;
+      renderTableReader.readFrameTicks(out);
+      // collect() already stops at an epoch/lifecycle boundary. A new run can also
+      // retire the published picture before the worker posts its first fresh tick.
+      if (out.count && out.ticks[0].lifecycleGeneration !== lifecycleGeneration) out.count = 0;
+      while (out.count && !aboveTableFloor(out.ticks[out.count - 1])) out.count--;
+      return out;
+    },
     heartbeat() {
       if (laneClosed || !ready) return;
       supervisor.sync();

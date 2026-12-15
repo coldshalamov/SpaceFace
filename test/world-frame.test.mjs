@@ -15,7 +15,7 @@ test('a frame is immutable and advances by the presented delta, not the wall del
   assert.ok(Math.abs(frame.dt - 0.03) < 1e-9, 'dt is what the drawn world advanced');
   assert.ok(Math.abs(frame.leadDt - 0.03) < 1e-9);
   assert.equal(frame.t, 10.03);
-  assert.equal(frame.leadT, 10.08);
+  assert.equal(frame.leadT, frame.gameT, 'the player and world share a moment');
   assert.equal(frame.wallDt, 0.050);
   assert.equal(worldDt(), frame.dt);
   assert.equal(worldTime(), 10.03);
@@ -40,14 +40,14 @@ test('a re-seat leaps the moment but nothing integrates the leap', () => {
   const leap = beginWorldFrame({ wallDt: 0.040, presentedS: 8.5, jumped: true });
   assert.equal(leap.t, 8.5);
   assert.equal(leap.jumped, true);
-  assert.ok(Math.abs(leap.dt - 0.040) < 1e-9, 'one wall step, never 3.5 s');
+  assert.equal(leap.gameDt, 0, 'a cut never integrates the jump');
   // An unflagged leap larger than one step and a backwards clock are treated the same way.
   const big = beginWorldFrame({ wallDt: 0.033, presentedS: 8.5 + WORLD_DT_MAX_S + 1 });
   assert.equal(big.jumped, true);
   assert.ok(big.dt <= WORLD_DT_MAX_S);
   const back = beginWorldFrame({ wallDt: 0.033, presentedS: 1 });
   assert.equal(back.jumped, true);
-  assert.ok(Math.abs(back.dt - 0.033) < 1e-9);
+  assert.equal(back.gameDt, 0);
 });
 
 test('without a fence sample (pause, held frame, menus) the frame free-runs and t never steps back', () => {
@@ -58,27 +58,55 @@ test('without a fence sample (pause, held frame, menus) the frame free-runs and 
   const paused = beginWorldFrame({ wallDt: 0.02, free: true, fallbackS: 5.2 });
   assert.equal(paused.free, true);
   assert.equal(paused.t, 5, 't holds the last presented moment');
-  assert.ok(Math.abs(paused.dt - 0.02) < 1e-9);
+  assert.equal(paused.gameDt, 0);
   const before = worldPhase();
   beginWorldFrame({ wallDt: 0.02, free: true, fallbackS: 5.2 });
   assert.ok(worldPhase() > before, 'phase keeps moving so held-scene decor animates');
-  // Back in flight the stream gained 0.15 s meanwhile: one wall step is integrated, not the gap.
-  const flight = beginWorldFrame({ wallDt: 0.033, presentedS: 5.15 });
+  const flight = beginWorldFrame({ wallDt: 0.033, presentedS: 5.03 });
   assert.ok(flight.t >= paused.t, 'the clock never ran backwards across the pause');
-  assert.ok(Math.abs(flight.dt - 0.033) < 1e-9);
+  assert.ok(Math.abs(flight.dt - 0.03) < 1e-9);
   assert.equal(flight.jumped, false);
 });
 
-test('a different session (new run, load, the dock) moves t to its own clock', () => {
+test('a lifecycle change clears history, phase, rate and the previous frame id', () => {
   resetWorldFrame();
-  beginWorldFrame({ wallDt: 0.033, presentedS: 300 });
-  const docked = beginWorldFrame({ wallDt: 0.02, free: true, fallbackS: 0 });
-  assert.equal(docked.t, 0);
-  const menu = beginWorldFrame({ wallDt: 0.02, free: true });
-  assert.equal(menu.t, 0, 'no sim clock at all holds t');
-  const flight = beginWorldFrame({ wallDt: 0.033, presentedS: 0.4 });
-  assert.equal(flight.t, 0.4);
-  assert.ok(Math.abs(flight.dt - 0.033) < 1e-9, 'a fresh stream integrates one wall step');
+  const history = { count: 1, ticks: [{ tick: 18000, simTime: 300, rate: 0.03, epoch: 1 }] };
+  beginWorldFrame({ frame: 1, wallDt: 0.1, history });
+  const next = beginWorldFrame({ frame: 1, lifecycleGeneration: 1, worldState: 'held', wallDt: 0.02 });
+  assert.equal(next.cut, 'lifecycle');
+  assert.equal(next.gameT, 0);
+  assert.equal(next.gameDt, 0);
+  assert.equal(next.wallT, 0.02);
+  assert.equal(next.phase, 0.02);
+  assert.equal(next.rate, 1);
+  assert.equal(next.bracket.a, null);
+});
+
+test('a callback owns its record even if the renderer or a free frame tries to open it again', () => {
+  resetWorldFrame();
+  const record = beginWorldFrame({ frame: 1, wallDt: 0.5, wallNowMs: 900 });
+  assert.equal(record.wallDt, 0.25);
+  assert.equal(record.uiDt, 0.1);
+  assert.equal(beginWorldFrame({ frame: 1, wallNowMs: 901 }), record);
+  assert.equal(beginWorldFrame({ wallDt: 0.02, presentedS: 200 }), record);
+  assert.equal(beginWorldFrame({ wallDt: 0.02, free: true }), record);
+  assert.equal(beginWorldFrame({ frame: 2, wallDt: 0.2, carry: true }).wallDt, 0.25);
+});
+
+test('a dry ring holds the drawn time and resuming cannot integrate an unobserved leap', () => {
+  resetWorldFrame();
+  const history = { count: 1, ticks: [{ tick: 60, simTime: 1, rate: 0.88, epoch: 1 }] };
+  const first = beginWorldFrame({ frame: 1, history });
+  const dry = beginWorldFrame({ frame: 2, wallDt: 0.05 });
+  assert.equal(dry.gameT, first.gameT);
+  assert.equal(dry.gameDt, 0);
+  assert.equal(dry.bracket, first.bracket);
+  history.ticks[0] = { tick: 600, simTime: 10, rate: 1, epoch: 1 };
+  const jumped = beginWorldFrame({ frame: 3, wallDt: 0.05, history });
+  assert.equal(jumped.cut, 'jump');
+  assert.equal(jumped.gameT, 10);
+  assert.equal(jumped.gameDt, 0);
+  assert.equal(jumped.arrival, 1);
 });
 
 test('a stepper hands a module the world seconds since its last call', () => {
@@ -114,6 +142,7 @@ test('the spread instrument is 0 when layers integrate the frame and exposes one
 
 test('frameClock: one wall step, wall phase, world step and rate per rendered frame, live while the world is held', async () => {
   const { frameClock, beginWorldFrame } = await import('../src/render/worldFrame.js');
+  resetWorldFrame();
   const state = { tick: 0, timeScale: 1 };
   beginWorldFrame({ wallDt: 0.016, presentedS: 100, leadS: 100 });
   beginWorldFrame({ wallDt: 0.016, presentedS: 100, leadS: 100 }); // a held world: presented time did not move

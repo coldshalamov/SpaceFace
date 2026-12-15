@@ -1,143 +1,129 @@
-// ONE RENDERED-FRAME CLOCK FOR WORLD-SPACE LAYERS. One immutable WorldFrame per rendered frame;
-// every world-space layer advances by the same game-time delta for that frame. The player's ship is
-// a world-space body like any other: it is drawn at the same presented moment (main's DisplayClock
-// keeps that moment up to one tick behind the newest sim pack on a clean stream, so the ship still
-// answers the stick at once). The worker's FixedStepClock owns the ticks; this frame only reads the
-// presented result.
-//
-// Which clock each lane uses:
-//   world `dt` (slows in bullet time / the level-up pick, 0 while the world holds or Photo pauses)
-//     - every drawn body (player included), bolts, combat cues, particles, trails, plumes, smoke
-//       cadence, shader time, set pieces, backdrop, ship tilt and micro-motion, lighting
-//     - the fence's correction-blend healing
-//     - camera: impact shake and kick, the impact hold beat, the tether latch spring
-//     - feel: hit/kill beats and cooldowns, FOV punch, speed lines, redline shake, combat pace cue
-//   wall `wallDt` (unscaled present step)
-//     - camera framing the player steers: follow spring, aim and velocity lead, zoom (manual,
-//       speed, boost), boost framing, composition — while the world advances; it stops when the
-//       world holds, so a held world is one still picture
-//     - Photo mode's free camera (the world is paused; only the camera moves)
-//     - feel's screen overlays: damage vignette and hard-blow edge pulse
-//     - HUD and every other UI surface
-//
-//   frame   rendered-frame counter (throttles key on this, never on the mirror tick)
-//   t       presented sim seconds: the moment the fence drew the world at this frame
-//   dt      seconds the drawn world advanced this frame (>= 0; 0 while the world is held)
-//   leadT   the moment the player's own ship and bolts are drawn at: equal to t (one clock)
-//   leadDt  seconds that moment advanced this frame: equal to dt
-//   phase   running sum of dt: a phase clock for pure animation. It keeps running where the sim
-//           clock is held on purpose (docked, menus), so decor there still moves
-//   wallDt  unscaled wall seconds since the last present (UI and the lanes listed above)
-//   jumped  the presented moment re-seated this frame (new run, sector, re-entered tab). t leaps;
-//           dt does not: nothing integrates the leap
-//
-// The renderer builds the frame once, right after it samples the snapshot fence. Paths that draw
-// without sampling the fence (docked stage, menus, loading) begin a free-running frame that advances
-// with the wall. Render only: the simulation never reads this.
-
+// The presentation host samples the worker's retained history before servicing replies.
+// One immutable record survives the entire callback, including cap skips and free frames.
+// Time is in seconds except wallNowMs and the worker's deadlineMs (same monotonic epoch).
+import { SIM_DT } from '../core/clock.js';
 import { tableVfxDrawWuFromState } from './tabletopPolicy.js';
-import { easedPacingScale } from '../core/timeEffects.js';
 
-export const WORLD_DT_MAX_S = 0.25; // the fence clamps one presented step to the same bound
-const FREE_SAME_STREAM_S = 10;
-
+export const WORLD_DT_MAX_S = 0.25;
+const DRAW_DELAY = 1.5 * SIM_DT;
+const ARRIVAL_WINDOW_TICKS = 12;
+const NO_PAIR = Object.freeze({ a: null, b: null, alpha: 1 });
 const EMPTY = Object.freeze({
-  frame: 0, t: 0, dt: 0, leadT: 0, leadDt: 0, phase: 0, wallDt: 0, jumped: false, free: true,
+  frame: 0, wallNowMs: 0, wallDt: 0, uiDt: 0, wallT: 0, rate: 1, arrival: 1,
+  gameT: 0, gameDt: 0, bracket: NO_PAIR, cut: null, worldState: 'held',
+  lifecycleGeneration: 0, originEpoch: 0, enterSerial: 0, admissionGeneration: 0,
+  epoch: null, newestTick: null, newestTime: null,
+  t: 0, dt: 0, leadT: 0, leadDt: 0, phase: 0, jumped: false, free: true,
 });
-
 let current = EMPTY;
-let frameNo = 0;
-let lastPresentedS = NaN;
-let lastLeadS = NaN;
-let phaseS = 0;
 
-function finiteOr(value, fallback) { return Number.isFinite(value) ? value : fallback; }
+// Tick ids, never references into the lane's reusable scratch. Pick the same adjacent
+// committed pair as renderTable.bracket(), even if the writer publishes during this draw.
+function bracketAt(ticks, count, time) {
+  let i = 0;
+  while (i + 2 < count && ticks[i + 1].simTime > time) i++;
+  const b = ticks[i];
+  const a = i + 1 < count ? ticks[i + 1] : b;
+  const span = b.simTime - a.simTime;
+  const alpha = span > 0 ? Math.max(0, Math.min(1, (time - a.simTime) / span)) : 1;
+  return Object.freeze({ a: a.tick, b: b.tick, alpha });
+}
 
 /**
- * Build this rendered frame's WorldFrame.
- *  - presentedS / leadS: the fence's presented and player-lead moments after this frame's sample.
- *  - free: no fence sample this frame (docked, menu, loading, opening hold): advance with the wall.
- *  - jumped: the fence re-seated this frame.
- *  - fallbackS: the sim clock to report as `t` when there is no presented moment.
+ * The runner supplies a callback id, its elapsed wall seconds and the newest-first lane
+ * sample. A cap skip carries the previous callback's contribution to the next present.
+ * Standalone render fixtures can supply an already sampled presentedS without a runner.
  */
 export function beginWorldFrame({
-  wallDt = 0, presentedS = NaN, leadS = NaN, fallbackS = NaN, free = false, jumped = false,
+  frame, wallNowMs, wallDt = 0, carry = false, history,
+  lifecycleGeneration = 0, originEpoch = 0, enterSerial = 0, admissionGeneration = 0,
+  free = false, worldState = free ? 'held' : 'running', presentedS, jumped = false,
 } = {}) {
-  finishWorldFrameSpread();
-  const wall = Math.max(0, finiteOr(wallDt, 0));
-  const wallStep = Math.min(wall, WORLD_DT_MAX_S);
-  let t; let dt; let leadT; let leadDt; let leap = false; let freeRun = false;
-  if (!free && Number.isFinite(presentedS)) {
-    const delta = presentedS - lastPresentedS;
-    if (jumped || !Number.isFinite(delta) || delta < 0 || delta > WORLD_DT_MAX_S) {
-      // First frame of a stream or a re-seat: the moment leaps, the world integrates one wall step.
-      leap = Number.isFinite(lastPresentedS);
-      dt = wallStep;
-    } else if (current.free) {
-      // Back from a pause, a held frame or a menu: whatever the stream gained meanwhile is not
-      // integrated in one frame either.
-      dt = Math.min(delta, wallStep);
-    } else {
-      dt = delta;
+  const managed = frame !== undefined;
+  if (current.managed && (!managed || (current.frame === frame
+    && current.lifecycleGeneration === lifecycleGeneration))) return current;
+
+  const newLife = current !== EMPTY && (lifecycleGeneration !== current.lifecycleGeneration
+    || admissionGeneration !== current.admissionGeneration);
+  if (newLife) resetWorldFrame();
+  else finishWorldFrameSpread();
+  const prev = current;
+  const carried = carry && prev !== EMPTY;
+  const before = carried ? prev.wallDt : 0;
+  const elapsed = Number.isFinite(wallDt) ? Math.max(0, wallDt) : 0;
+  const wall = Math.min(WORLD_DT_MAX_S, before + elapsed);
+  const step = wall - before;
+  const uiDt = Math.min(wall, 0.1);
+  const wallT = prev.wallT + uiDt - (carried ? prev.uiDt : 0);
+  const running = worldState === 'running';
+  const count = history?.count ?? 0;
+  const ticks = history?.ticks;
+  const newest = count ? ticks[0] : null;
+  const oldest = count ? ticks[count - 1] : null;
+  const rate = Number.isFinite(newest?.rate) ? Math.max(0, newest.rate) : prev.rate;
+  const epoch = newest?.epoch ?? prev.epoch;
+  const direct = !managed && !free && Number.isFinite(presentedS);
+  let cut = null;
+  if (newLife) cut = 'lifecycle';
+  else if (prev !== EMPTY && enterSerial !== prev.enterSerial) cut = 'sector';
+  else if (prev !== EMPTY && originEpoch !== prev.originEpoch) cut = 'origin';
+  else if (prev.epoch !== null && epoch !== prev.epoch) cut = 'epoch';
+  else if (jumped || (direct && (presentedS < prev.gameT || presentedS - prev.gameT > WORLD_DT_MAX_S))
+    || (newest && prev.newestTick !== null && (newest.tick < prev.newestTick
+      || newest.simTime < prev.newestTime || newest.simTime - prev.newestTime > WORLD_DT_MAX_S))) cut = 'jump';
+  else if (newest && prev.newestTick === null) cut = 'start';
+  else if (running && prev.worldState !== 'running' && oldest && oldest.simTime > prev.gameT) cut = 'resume';
+
+  let gameT = prev.gameT;
+  let arrival = prev.arrival;
+  if (direct) {
+    gameT = presentedS;
+  } else if (newest && cut) {
+    gameT = Math.max(oldest.simTime, newest.simTime - DRAW_DELAY);
+    if (cut === 'origin' || cut === 'sector') gameT = Math.max(prev.gameT, gameT);
+  } else if (running && newest && step > 0 && rate > 0) {
+    // Smooth in units of owed ticks. Count the whole batch once, including zero-tick
+    // intervals between publications. A slow-time tick can span many display callbacks.
+    const owed = step * rate / SIM_DT;
+    const received = newest.tick - prev.newestTick;
+    if (prev.worldState === 'running') {
+      // A batch can repay debt, but cannot make the worker faster than its stamp.
+      arrival = Math.min(1, (ARRIVAL_WINDOW_TICKS * arrival + received) / (ARRIVAL_WINDOW_TICKS + owed));
     }
-    t = presentedS;
-    leadT = Number.isFinite(leadS) && leadS >= presentedS ? leadS : presentedS;
-    const leadDelta = leadT - lastLeadS;
-    leadDt = (leap || !Number.isFinite(leadDelta) || leadDelta < 0 || leadDelta > WORLD_DT_MAX_S) ? dt : leadDelta;
-    lastPresentedS = presentedS;
-    lastLeadS = leadT;
-  } else {
-    freeRun = true;
-    dt = wallStep;
-    leadDt = dt;
-    // t never steps backwards inside a live stream. The state mirror normally sits tens of ms
-    // AHEAD of the presented moment, so reporting it on a pause or a held frame and the presented
-    // moment on the next flight frame would run the clock backwards, and effects that treat a
-    // backwards clock as a new session would clear themselves on every unpause. While a stream
-    // exists a free frame keeps its last presented moment; only `phase` free-runs. A sim clock
-    // far away is a different session (new run, load, the dock's pinned clock): then t follows it.
-    const sameStream = Number.isFinite(lastPresentedS)
-      && (!Number.isFinite(fallbackS) || Math.abs(fallbackS - lastPresentedS) < FREE_SAME_STREAM_S);
-    if (sameStream) {
-      t = lastPresentedS;
-      leadT = Number.isFinite(lastLeadS) ? lastLeadS : t;
-    } else {
-      t = Number.isFinite(fallbackS) ? fallbackS : current.t;
-      leadT = t;
-      lastPresentedS = NaN;
-      lastLeadS = NaN;
-    }
+    const advance = step * rate * arrival;
+    const predicted = prev.gameT + advance;
+    const error = newest.simTime - DRAW_DELAY - predicted;
+    const slew = Math.max(-0.1 * advance, Math.min(0.1 * advance, error));
+    gameT = Math.max(prev.gameT, oldest.simTime, Math.min(newest.simTime, predicted + slew));
   }
-  phaseS += dt;
-  frameNo += 1;
+  if (cut || !running) arrival = 1;
+  const delta = cut ? 0 : gameT - prev.gameT;
+  const gameDt = delta + (running && carried && !cut ? prev.gameDt : 0);
+  let bracket = prev.bracket;
+  if (newest && (cut || running)) bracket = bracketAt(ticks, count, gameT);
+  else if (cut) bracket = NO_PAIR;
+  if (carried) cut ||= prev.cut;
   current = Object.freeze({
-    frame: frameNo, t, dt, leadT, leadDt, phase: phaseS, wallDt: wall, jumped: leap, free: freeRun,
+    frame: frame ?? prev.frame + 1, managed, wallNowMs: wallNowMs ?? prev.wallNowMs + step * 1000,
+    wallDt: wall, uiDt, wallT, rate, arrival, gameT, gameDt, bracket, cut, worldState,
+    lifecycleGeneration, originEpoch, enterSerial, admissionGeneration, epoch,
+    newestTick: newest?.tick ?? (cut ? null : prev.newestTick),
+    newestTime: newest?.simTime ?? (cut ? null : prev.newestTime),
+    // Existing presenters use these names. Free-scene decor may animate during a hold.
+    t: gameT, dt: gameDt, leadT: gameT, leadDt: gameDt, jumped: !!cut, free: !running,
+    phase: prev.phase + (running ? delta : step),
   });
   return current;
 }
 
-/**
- * The FrameClock: the three steps every presenter needs, built once per rendered frame.
- *   wallDt   unscaled wall seconds (clamped to 0.1): UI pieces — the pointer, the telekinesis overlay,
- *            HUD marks — animate on this, so they stay live while the world is held or in slow time
- *   wallT    running sum of wallDt: the one wall-time phase for UI animation (no private clocks)
- *   worldDt  seconds the drawn world advanced (0 while held): world VFX
- *   rate     the eased pacing scale (1 normal, 0.03 in telekinesis aim), read once per frame
- * Same object until the next beginWorldFrame; callers never write it.
- */
-const clockRecord = { frame: -1, wallDt: 0, wallT: 0, worldDt: 0, rate: 1 };
-let wallTSum = 0;
-export function frameClock(state) {
-  if (clockRecord.frame !== current.frame) {
-    clockRecord.frame = current.frame;
-    const wall = Math.min(current.wallDt, 0.1);
-    wallTSum += wall;
-    clockRecord.wallDt = wall;
-    clockRecord.wallT = wallTSum;
-    clockRecord.worldDt = current.dt;
-    const rate = state ? easedPacingScale(state) : 1;
-    clockRecord.rate = Number.isFinite(rate) ? rate : 1;
-  }
+// The camera and VFX use the UI-clamped wall step. This view owns no time.
+const clockRecord = {};
+export function frameClock() {
+  clockRecord.frame = current.frame;
+  clockRecord.wallDt = current.uiDt;
+  clockRecord.wallT = current.wallT;
+  clockRecord.worldDt = current.gameDt;
+  clockRecord.rate = current.rate;
   return clockRecord;
 }
 
@@ -232,10 +218,7 @@ export function getWorldClockSpread() { return { ...spread }; }
 /** Test hook and new-session reset. */
 export function resetWorldFrame() {
   current = EMPTY;
-  frameNo = 0;
-  lastPresentedS = NaN;
-  lastLeadS = NaN;
-  phaseS = 0;
+  resetPresentationFrameClock();
   layerCount = 0;
   spread.lastMs = 0; spread.maxMs = 0; spread.layers = 0; spread.frames = 0; spread.offFrames = 0;
   spread.jumps = 0; spread.worstLayer = ''; spread.lastLeadDriftMs = 0; spread.maxLeadDriftMs = 0;

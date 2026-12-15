@@ -48,6 +48,30 @@ in that window, which main copies before returning the buffer. A new epoch or
 lifecycle cuts the history. The existing display path can still pin its accepted
 snapshot and previous tick for the duration of a draw.
 
+## Drawn time
+
+The [presentation runner](../../src/core/presentationRunner.js) opens a
+[world frame](../../src/render/worldFrame.js) at the start of each display
+callback, before draining replies. The lane's `readFrameTicks(out)` reads
+`out.count` headers into reusable `out.ticks`, newest first. It leaves the
+reader's display cursor alone. `wallNowMs` is the callback timestamp plus the
+page time origin, on the same epoch as the tick deadlines.
+
+Read `getWorldFrame()` throughout the callback. The record carries the stamped
+`rate`, the drawn second `gameT`, its delta `gameDt` and a `bracket` of tick
+IDs `a` and `b` with interpolation fraction `alpha`. Each callback contributes
+its wall step once, including callbacks skipped by the frame cap. A present
+gets at most 0.25 s of `wallDt` and 0.1 s of `uiDt`. The camera and VFX view
+`frameClock()` exposes the latter as its wall step.
+
+While running, the clock scales elapsed time by the newest rate and the
+smoothed ratio of delivered to owed ticks. It corrects by up to 10% of
+that advance toward 1.5 ticks behind the newest commit. Drawn time stays
+inside the retained history and never retreats within a stream. A hold
+or pause keeps the picture still while UI time runs. A cut reseats the
+picture without integrating the jump. A lifecycle or run change clears
+the previous history, including any carried cap interval.
+
 The [speed-line overlay](../../src/render/feel.js) advances and redraws its
 visible wake on every presented frame. At a 30 fps cap that gives 30 updates
 per second. Hidden and idle overlays still skip canvas work.

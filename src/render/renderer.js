@@ -1,7 +1,7 @@
 import { createSectorEnterMaterializer } from './residencyManager.js';
 import { leanFlightAdmission } from './residencyManager.js';
 import * as timeEffectsModule from '../core/timeEffects.js';
-import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
+import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFrame.js';
 import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
@@ -25902,27 +25902,6 @@ export const render = {
     return 0;
   },
 
-  // ONE WORLD CLOCK (worldFrame.js): build this rendered frame's clock from the fence sample just
-  // taken. Docked, menus, loading and the opening hold have no presented moment: they free-run.
-  _beginWorldFrame(wallDt, hold) {
-    const state = this.state;
-    const fence = this._snapshotFence;
-    const flying = !hold && !!state && state.mode === 'flight' && !(state.ui && state.ui.docked);
-    const presentedS = flying && fence && fence.packCount > 0 ? fence.presentedTimeS : NaN;
-    const resets = fence && Number.isFinite(fence.gapResets) ? fence.gapResets : 0;
-    const jumped = resets !== (this._worldFrameGapResets | 0);
-    this._worldFrameGapResets = resets;
-    if (state && state.render) setWorldClockPublishTarget(state.render);
-    return beginWorldFrame({
-      wallDt,
-      presentedS,
-      leadS: Number.isFinite(presentedS) ? fence.leadTimeS : NaN,
-      fallbackS: Number(state && state.simTime), // one-clock: reported as t only while no fence moment exists
-      free: !Number.isFinite(presentedS),
-      jumped,
-    });
-  },
-
   // The arena roster can still be attaching after the provisional picture
   // is posed. Feed its decoder slots from the load, without advancing flight.
   serviceOpeningMeshes(frameDt, load) {
@@ -26007,10 +25986,10 @@ export const render = {
     }
     // The accumulated interval includes skipped display callbacks on capped
     // screens. Only steering follows the wall step during ordinary play.
-    const presentationTs = timeEffectsModule.easedPacingScale(this.state);
+    const presentationTs = getWorldFrame().rate;
     const elapsed = Number.isFinite(presentationFrame?.presentElapsedS)
       ? presentationFrame.presentElapsedS : Number.isFinite(frameDt) ? frameDt : 1 / 60;
-    this._presentationFrameDt = Math.max(0, elapsed * presentationTs);
+    this._presentationFrameDt = presentationFrame?.worldFrame?.gameDt ?? Math.max(0, elapsed * presentationTs);
     if (this.renderer) {
       const data = this.renderer.userData || (this.renderer.userData = {});
       const firstFlight = this.state && this.state.mode === 'flight'
@@ -26073,13 +26052,13 @@ export const render = {
       this._flightPose = null;
       // Preserve the admitted pose, visibility, LOD and camera through first paint.
       if (this.state.render) this.state.render.interpolationAlpha = 1;
-      return this._beginWorldFrame(frameDt, true);
+      return getWorldFrame();
     }
     if (this._snapshotFence) {
       this._snapshotPresentationAlpha = this._snapshotFence.sample(getActivePoseFeed()?.displayTimeS);
       this._snapshotPresentationSequence = this._snapshotFence.sequence;
     }
-    const worldFrame = this._beginWorldFrame(frameDt, false);
+    const worldFrame = getWorldFrame();
     // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
     setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
     const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)

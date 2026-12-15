@@ -1,9 +1,8 @@
 import { createPacePresentation } from '../render/pacePresentation.js';
 import { collectCameraWitness } from '../render/cameraWitness.js';
-// Presentation owner: requestAnimationFrame, interpolation, Browser/Electron lifecycle, and restore.
-// Each rAF advances simulation by the time that passed, then presents that newest moment. The
-// order never changes while the game runs: a loop that simulates first on some frames and draws
-// first on others shows the world at a moment it has already shown, then leaps.
+import { beginWorldFrame, getWorldFrame, resetWorldFrame, setWorldClockPublishTarget } from '../render/worldFrame.js';
+import { readFrameOriginSeq } from '../render/frameCoordinates.js';
+// The worker steps independently. Sample its clock at callback entry, then service replies and draw.
 import { ensurePerfRuntime, perfNow } from './perfRuntime.js';
 import { ensureFrameTruth, frameTruthRequestedByParam, resolveSimGapSchedule, createSimGapGate } from './frameTruth.js';
 import { ensureHitchRecorder } from './hitchRecorder.js';
@@ -274,12 +273,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let transportClosed = false;
   let frameHandle = null;
   let last = nowMs();
-  // Elapsed wall time accumulated since the last PRESENTED frame. The playout fence must advance
-  // by this, not by the last rAF callback's dt: at a 30 Hz cap on a 60 Hz display every other
-  // callback is a cap-skip, and feeding 16.7 ms per present made the fence's clock run at 0.9x
-  // wall speed (0.45x on 120 Hz), drift back through the pack ring and pin to the oldest pack.
-  // That was the world-only staircase the owner saw while the DOM HUD kept animating.
-  let presentedElapsedS = 0;
+  const frameHistory = { ticks: [], count: 0 };
+  const frameInput = { history: frameHistory, carry: false };
+  resetWorldFrame();
   let lifecycleState = requestedState();
   let restoreTarget = LOOP_LIFECYCLE_STATES.FOREGROUND_VISIBLE;
   let suspended = !isPresentingState(lifecycleState);
@@ -325,6 +321,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     frameDt: 0,
     // Wall time accumulated since the previous PRESENTED frame (cap-skip callbacks included).
     presentElapsedS: 0,
+    worldFrame: null,
     // Unclamped rAF delta for this present. Presentation consumes the loop-clamped frameDt;
     // the fence uses this only to recognise a hidden-tab/occlusion re-entry (E1).
     rawFrameDt: 0,
@@ -755,16 +752,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
   }
 
-  function normalizeAccumulator() {
-    const accumulator = Number(state.accumulator);
-    const fixedDt = Number.isFinite(simulationRunner.fixedDt) && simulationRunner.fixedDt > 0
-      ? simulationRunner.fixedDt
-      : LOOP_FIXED_DT;
-    state.accumulator = Number.isFinite(accumulator)
-      ? Math.max(0, Math.min(accumulator, fixedDt - Number.EPSILON))
-      : 0;
-  }
-
   function enterRestoring(target, reason) {
     restoreTarget = target;
     diagnostics.restoreTarget = target;
@@ -792,7 +779,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     diagnostics.suspended = false;
     recordState(LOOP_LIFECYCLE_STATES.RESTORING, reason);
     if (wasSuspended) diagnostics.resumeCount++;
-    normalizeAccumulator();
+    frameInput.carry = false;
     last = nowMs();
     diagnostics.timestampResetCount++;
     diagnostics.stepsThisFrame = 0;
@@ -1324,12 +1311,39 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   function flightPictureEligible() {
+    // The boarding blackout hides the submit while its simulation keeps moving.
+    return flightWorldRunning() && !shouldSkipFlightDraw(state);
+  }
+
+  function flightWorldRunning() {
     return state.mode === 'flight' && state.timeScale > 0 && state.render?.loadSession?.veil?.holdsSim !== true
-      && !shouldFreezeFlightSubmit(state) && !shouldSkipFlightDraw(state)
+      && !shouldFreezeFlightSubmit(state)
       && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true;
   }
 
-  function presentLastCompletedSnapshot(frameDt, restoring, perf, fixedDt, rawFrameDt = frameDt) {
+  function beginCallback(now, frameDt, restoring) {
+    const history = simulationRunner.readFrameTicks?.(frameHistory) ?? frameHistory;
+    const render = state.render;
+    const restore = render?.continueAdmission;
+    const held = restoring || history.held || loadOwnsFrame(state) || worldHoldPlateVisible()
+      || (restore && restore.admission === render.admissionRunGeneration && !restore.started)
+      || !flightWorldRunning();
+    frameInput.frame = diagnostics.executedFrames;
+    frameInput.wallNowMs = (globalThis.performance?.timeOrigin ?? 0) + now;
+    frameInput.wallDt = frameDt;
+    frameInput.history = history;
+    frameInput.originEpoch = readFrameOriginSeq(state);
+    frameInput.enterSerial = state.world?.enterSerial ?? 0;
+    frameInput.lifecycleGeneration = lifecycleGeneration;
+    frameInput.admissionGeneration = render?.admissionRunGeneration ?? 0;
+    frameInput.worldState = state.mode === 'paused' ? 'paused' : held ? 'held' : 'running';
+    setWorldClockPublishTarget(render);
+    const record = beginWorldFrame(frameInput);
+    frameInput.carry = false;
+    return record;
+  }
+
+  function presentLastCompletedSnapshot(frameDt, restoring, perf, rawFrameDt = frameDt) {
     // E1 gap harness: while the wall gate is open, completed packs stay in the runner's
     // completed ring and the fence keeps extrapolating. The worker keeps stepping; only
     // presentation consumption is withheld, so the gap is independent of the work budget.
@@ -1362,9 +1376,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
 
     const alpha = simulationRunner.interpolationAlpha();
-    // The drawn moment is simTime + accumulator − fixedDt. While the clock runs and time passed,
-    // two presents in a row at one moment is a frozen world under a moving camera.
-    const presentedMoment = (Number(state.simTime) || 0) + (Number(state.accumulator) || 0);
+    const record = getWorldFrame();
+    const presentedMoment = record.gameT;
     const presentedGapMs = Math.max(0, (Number.isFinite(presentationFrame.presentElapsedS)
       ? presentationFrame.presentElapsedS : frameDt) * 1000);
     diagnostics.lastPresentedGapMs = presentedGapMs;
@@ -1372,7 +1385,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       diagnostics.maxPresentedGapMs = presentedGapMs;
     }
     if (presentedGapMs >= 100) diagnostics.presentedGapsOver100++;
-    const sameMoment = !restoring && frameDt > 0 && Number(state.timeScale) > 0
+    const sameMoment = !record.cut && record.worldState === 'running' && record.wallDt > 0 && record.rate > 0
       && presentedMoment === lastPresentedMoment;
     if (sameMoment) {
       diagnostics.duplicateMomentPresents++;
@@ -1394,6 +1407,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
     lastPresentedMoment = presentedMoment;
     presentationFrame.sequence++;
+    presentationFrame.worldFrame = record;
     presentationFrame.frameDt = frameDt;
     presentationFrame.rawFrameDt = rawFrameDt;
     presentationFrame.worldSubmitted = null;
@@ -1521,7 +1535,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     diagnostics.maxStepsObserved = Math.max(diagnostics.maxStepsObserved, stepResult.steps);
     if (stepResult.shedBacklog) diagnostics.shedBacklogFrames++;
     perf.recordSimFrame(measureNow() - simFrameStart);
-    perf.recordLoop(stepResult.steps, stepResult.shedBacklog, state.accumulator, stepResult.shedSteps);
+    const { a, b, alpha } = getWorldFrame().bracket;
+    perf.recordLoop(stepResult.steps, stepResult.shedBacklog,
+      a === b ? 0 : alpha * LOOP_FIXED_DT, stepResult.shedSteps);
     perf.tier1?.recordStepsThisFrame(stepResult.steps);
   }
 
@@ -1530,8 +1546,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (destroyed || suspended || !isPresentingState(lifecycleState)) return;
 
     diagnostics.executedFrames++;
-    // The worker lane applies replies from the frame while these callbacks keep arriving.
-    try { simulationRunner.noteAnimationFrame?.(now); } catch (_) { /* optional */ }
     const restoring = lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING;
     const callbackStart = measureNow();
     let perf = null;
@@ -1552,12 +1566,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     const rawFrameDt = frameDt;
     if (frameDt > 0.25) frameDt = 0.25;
     last = now;
-    if (!restoring) presentedElapsedS += frameDt;
     // Declared at frame scope so the finally's frame-truth ingest can read the present cost
     // even when the present threw (the value then is the last measured one, or 0).
     let presentationMs = 0;
 
     try {
+      const worldFrame = beginCallback(now, frameDt, restoring);
+      try { simulationRunner.noteAnimationFrame?.(now); } catch (_) { /* optional */ }
       perf = ensurePerfRuntime(state);
       // Tier-1 counter frame boundary. Presentation-side by construction: this is the rAF callback,
       // not a sim step, so it cannot perturb sim state, ordering or RNG draw counts, and it adds
@@ -1597,22 +1612,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         registry.keepalive(0, frameDt);
       }
 
-      // Ordering policy: ONE order. The sim advances by the time that passed, then the picture
-      // presents that newest moment, so a keypress reaches the photon in the same callback and
-      // the drawn world always moves by exactly the time that elapsed.
-      //
-      // The order used to flip: simulate-first on a healthy frame, draw-first on any frame over
-      // 33.3 ms or after a present over 33.3 ms. A draw-first frame has no new tick and an
-      // unchanged accumulator, so it redrew the previous moment while the camera, VFX and HUD
-      // all advanced a full frame; the next frame then leapt two frames at once. 33.3 ms is
-      // exactly one frame at 30 fps on a 60 Hz display, so below 60 fps the flip was a coin toss
-      // per frame: 14 % of presents at 45 fps and 26 % at 30 fps held the hull still and then
-      // snapped it ~5 WU at fighting speed. That is the ship "jigging back and forth like it
-      // doesn't know its own location". A frozen duplicate is not a picture arriving sooner;
-      // it is the full cost of a draw spent on showing nothing new.
-      //
-      // Only a restore frame presents without advancing: its picture must go out before the
-      // clock restarts. A draw throw must not undo the sim that already ran this callback.
+      // The callback record is already fixed. Draining a newer reply here may
+      // update the mirror but cannot retime this picture.
       let presentationError = null;
       if (!destroyed && !suspended) advanceSimulation(frameDt, restoring, perf);
       // Shell jobs can cancel a load or request its reveal. Run them after controls
@@ -1629,13 +1630,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         presentationFrame.worldSubmitted = false;
         presentationFrame.pictureReceipt = null;
         lastPresentedMoment = NaN;
-        presentedElapsedS = 0;
         state.render.loadSession.serviceFrame(state, registry.get?.('render'), frameDt);
         completedPresentation = true;
       }
-      // A skipped/restored callback must not carry loading or pause wall time into the first
-      // presented flight frame. Cap-skips still accumulate (skipPresentation stays false).
-      if (skipPresentation || restoring) presentedElapsedS = 0;
       // Player frame-cap (Settings → Video). Sim keeps its own deadlines. Only the GPU present
       // is gated. Fractional debt accrues from elapsed time: a busy 60 Hz display delivering
       // 30 callbacks/s must still present all of them under a 30 fps cap. Counting callbacks
@@ -1689,6 +1686,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       }
       diagnostics.frameCapDebt = capStep.debt;
       const capSkip = !covered && !skipPresentation && !capStep.present;
+      frameInput.carry = capSkip;
       if (capSkip) diagnostics.frameCapSkips++;
       let submittedPacket = false;
       if (!covered && !skipPresentation && !capSkip) {
@@ -1699,10 +1697,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         const litMaterialsBefore = opaqueSortStats.litMaterials;
         const effectMaterialsBefore = opaqueSortStats.effectMaterials;
         try {
-          presentationFrame.presentElapsedS = presentedElapsedS;
-          presentedElapsedS = 0;
+          presentationFrame.presentElapsedS = worldFrame.wallDt;
           const veil = state.render?.loadSession?.veil;
-          renderedSnapshot = presentLastCompletedSnapshot(frameDt, restoring, perf, fixedDt, rawFrameDt);
+          renderedSnapshot = presentLastCompletedSnapshot(frameDt, restoring, perf, rawFrameDt);
           if (renderedSnapshot && veil?.reveal && veil === state.render?.loadSession?.veil) {
             const restore = state.render.continueAdmission;
             if (!restore || restore.admission !== state.render.admissionRunGeneration

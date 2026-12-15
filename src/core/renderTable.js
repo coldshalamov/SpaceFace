@@ -1028,6 +1028,36 @@ export function createRenderTableReader(descriptor, options = {}) {
     return n;
   }
 
+  // Frame timing only. Read the same history as bracket(), newest first, without copying
+  // body rows or consuming read()'s advancement signal. A lap over the oldest header
+  // invalidates the whole sample, just as it would a fresh pose copy.
+  function readFrameTicks(out) {
+    const ticks = out.ticks ??= [];
+    out.count = 0;
+    for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+      const n = collect(Atomics.load(header, H_SEQ));
+      if (!n) break;
+      for (let i = 0; i < n; i++) {
+        const index = candidates[i] % slotCount;
+        const entry = transferred ? cache[index] : null;
+        const base = index * stride;
+        const stamp = ticks[i] ??= {};
+        stamp.publish = candidates[i];
+        stamp.simTime = candidateTimes[i];
+        stamp.tick = entry ? entry.tick : slots[base + S_TICK];
+        stamp.rate = entry ? entry.rate : slots[base + S_RATE];
+        stamp.deadlineMs = entry ? entry.deadlineMs : slots[base + S_DEADLINE_MS];
+        stamp.epoch = entry ? entry.epoch : slots[base + S_EPOCH];
+        stamp.lifecycleGeneration = entry ? entry.lifecycleGeneration : slots[base + S_LIFECYCLE];
+      }
+      if (untorn(Atomics.load(header, H_SEQ), candidates[n - 1])) {
+        out.count = n;
+        break;
+      }
+    }
+    return out;
+  }
+
   /** Copy + validate the given publishes. True when every copy is proven untorn. */
   function acquire(a, b, timeA, timeB) {
     const rA = copySlot(a);
@@ -1234,7 +1264,7 @@ export function createRenderTableReader(descriptor, options = {}) {
   }
 
   return {
-    latest, acceptTransfer,
+    latest, acceptTransfer, readFrameTicks,
     completedSteps: () => Atomics.load(header, H_PUBLISHED),
     matchesRestore(slot, receipt) {
       if (!slot?.valid || !receipt || slot.epoch !== receipt.tableEpoch || slot.publish !== receipt.tablePublish
