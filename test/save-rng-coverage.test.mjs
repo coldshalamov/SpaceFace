@@ -104,6 +104,7 @@ test('session registration is isolated and incomplete or malformed entropy is re
   assert.deepEqual(restored, privateRng.getState());
   release();
   assert.equal(save._serializeEntropy.call(owner).private, undefined);
+  assert.equal(prepareSaveSections(save, { entropy }).ok, true, 'a private continuation prepares after teardown');
 });
 
 test('the architecture row fails when a live stream cannot supply continuation or the list disappears', () => {

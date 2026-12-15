@@ -82,6 +82,8 @@ const bindings = [
 
 const schemaStreams = new Map(bindings.map(row => [row.name, row]));
 const sessionStreams = new WeakMap();
+const sessionId = name => typeof name === 'string' && /^[a-zA-Z_][\w.-]*$/.test(name)
+  && !['schema', 'covered', 'uncovered', '__proto__', 'constructor', 'prototype'].includes(name);
 
 // Owners with closure-private state register on the run, never on a global
 // singleton. Capture returns a detached continuation or null while inactive.
@@ -91,11 +93,10 @@ export function registerSessionStream(state, binding) {
     throw new TypeError('A session stream needs a name, capture, validate and restore');
   }
   const streams = streamsFor(state);
-  if (streams.has(name) ||
-      ['schema', 'covered', 'uncovered', '__proto__', 'constructor', 'prototype'].includes(name)) {
+  if (streams.has(name) || !sessionId(name)) {
     throw new Error('Duplicate or reserved session stream ' + name);
   }
-  const row = { name, capture, validate, restore };
+  const row = { name, capture, validate: value => continuation(value) && validate(value), restore };
   streams.set(name, row);
   return () => streams.get(name) === row && streams.delete(name);
 }
@@ -157,16 +158,17 @@ export function migrateEntropy(old, data) {
   };
 }
 
-export function validateEntropy(value, save) {
+export function validateEntropy(value) {
   if (value?.schema !== SCHEMA || !value.core || !Array.isArray(value.uncovered) || value.uncovered.length) return false;
-  // The outgoing run cannot dictate the incoming manifest. Only consult a
-  // registered extension's validator when the envelope actually names it.
+  // Private streams carry a full continuation. Only restore binds those
+  // identifiers to live owners. Detached readers need no outgoing session.
   if (!Array.isArray(value.covered) || Object.keys(value).length !== value.covered.length + 3) return false;
   const covered = new Set(value.covered);
   if (covered.size !== value.covered.length || bindings.some(row => !covered.has(row.name))) return false;
   for (const name of covered) {
-    const row = schemaStreams.get(name) ?? sessionStreams.get(save?.state)?.get(name);
-    if (!row || !Object.hasOwn(value, name) || (value[name] !== null && !row.validate(value[name]))) return false;
+    const row = schemaStreams.get(name);
+    if (!Object.hasOwn(value, name) || (!row && !sessionId(name))) return false;
+    if (value[name] !== null && !(row ? row.validate : continuation)(value[name])) return false;
   }
   return true;
 }
