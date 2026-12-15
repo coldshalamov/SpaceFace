@@ -1404,6 +1404,7 @@ export async function collectAuthoredReport(cdp) {
     const { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey } = scene
       ? await import('./src/render/rigidOpaqueBatchPolicy.js') : {};
     const { instancePoolIdentity } = scene ? await import('./src/render/materialBatchKey.js') : {};
+    const { visitAuthoredInstancePoolOwnerSlots } = scene ? await import('./src/render/partsLibrary.js') : {};
     const inspectPoolEligibility = ${inspectLegacyPackagePoolEligibility.toString()};
     const loaderDiagnostics = { available: false, skipped: true, error: 'collected in the explicit authored asset catalog step' };
     const ships = state && Array.isArray(state.entityList)
@@ -1523,8 +1524,11 @@ export async function collectAuthoredReport(cdp) {
       const visibleDirectPackagePoolKeys = new Set();
       const packagePoolTextures = new Set();
       const childNames = [];
+      const drawRows = new Map();
+      const recordRow = (_, proxy, index) => drawRows.set(proxy, index);
       root.traverse((object) => {
         if (!object) return;
+        if (scene) visitAuthoredInstancePoolOwnerSlots(scene, object, recordRow);
         if (object !== root && object.parent === root) childNames.push(object.name || '');
         if (object.isMesh) meshCount++;
         if (object.userData && object.userData.spacefaceInstanceProxy) instanceProxyCount++;
@@ -1540,7 +1544,7 @@ export async function collectAuthoredReport(cdp) {
           if (key) {
             packageInstancePoolKeys.add(key);
             const chunk = Number(object.userData.spacefaceInstancePoolChunk) || 0;
-            const index = Number(object.userData.spacefaceInstancePoolSlot);
+            const index = drawRows.get(object) ?? -1;
             const submitted = Number.isInteger(index)
               && submittedPoolSlotTokens.has(poolSlotToken(key, chunk, index));
             try { object.updateWorldMatrix(true, false); } catch (_) {}

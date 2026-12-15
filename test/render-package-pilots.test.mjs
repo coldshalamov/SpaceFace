@@ -1328,10 +1328,34 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
     firstProxy.matrixWorld.elements[12] = worldX;
     second.visible = false;
     syncAuthoredInstancePools(scene);
-    assert.deepEqual(ownerSlots(second), [[pools[0], secondEligible, 1 - firstIndex, false, false]]);
-    assert.deepEqual(ownerSlots(first), [[pools[0], firstEligible, firstIndex, true, true]]);
+    assert.deepEqual(ownerSlots(second), [[pools[0], secondEligible, -1, false, false]]);
+    assert.deepEqual(ownerSlots(first), [[pools[0], firstEligible, 0, true, true]]);
     second.visible = true;
     syncAuthoredInstancePools(scene);
+    assert.deepEqual(ownerSlots(first), [[pools[0], firstEligible, firstIndex, true, true]]);
+    assert.deepEqual(ownerSlots(second), [[pools[0], secondEligible, 1 - firstIndex, true, true]]);
+
+    const pairs = firstIndex === 0
+      ? [[first, firstProxy], [second, secondEligible]]
+      : [[second, secondEligible], [first, firstProxy]];
+    const [[hiddenOwner, hiddenProxy], [survivorOwner, survivorProxy]] = pairs;
+    hiddenOwner.visible = false;
+    syncAuthoredInstancePools(scene);
+    assert.equal(firstMesh.count, 1, 'a leading hole costs no color or shadow vertices');
+    assert.deepEqual(ownerSlots(hiddenOwner), [[firstMesh, hiddenProxy, -1, false, false]]);
+    assert.deepEqual(ownerSlots(survivorOwner), [[firstMesh, survivorProxy, 0, true, true]]);
+    firstMesh.getMatrixAt(0, matrix);
+    assert.deepEqual(matrix.elements, survivorProxy.matrixWorld.elements.map(Math.fround));
+    assert.deepEqual(pairs.map(([, proxy]) => proxy.userData.spacefaceInstancePoolSlot), [0, 1],
+      'compaction keeps the authored allocation IDs stable');
+    hiddenOwner.visible = true;
+    syncAuthoredInstancePools(scene);
+    assert.equal(firstMesh.count, 2);
+    for (const [index, [hull, proxy]] of pairs.entries()) {
+      assert.deepEqual(ownerSlots(hull), [[firstMesh, proxy, index, true, true]]);
+      firstMesh.getMatrixAt(index, matrix);
+      assert.deepEqual(matrix.elements, proxy.matrixWorld.elements.map(Math.fround));
+    }
     assert.equal(firstInstance.nodes.get('eligible'), firstEligible,
       'promotion preserves the first package semantic-map object identity');
     assert.equal(firstInstance.planNodes.includes(firstEligible), true,
@@ -1454,8 +1478,11 @@ test('package pool carries independent Forge navigation lights and moving damage
     assert.equal(lights.instanceColor.getZ(j), otherGain, 'damage cannot dim the sister ship');
     assert.equal(lights.instanceMatrix.version, priorMatrix, 'a signal change leaves the pose buffer alone');
     const matrix = new THREE.Matrix4();
-    panels.getMatrixAt(k, matrix);
-    assert.equal(matrix.determinant(), 0, 'the shed plate no longer draws');
+    assert.equal(panels.count, 1, 'only the sister ship still has a plate');
+    panels.getMatrixAt(0, matrix);
+    const peerPanel = authoredPackageInstance(b).nodes.get(fixture.secondaryId);
+    assert.deepEqual(matrix.elements, peerPanel.matrixWorld.elements.map(Math.fround));
+    assert.equal(panels.instanceColor.getX(0), 1, 'the remaining plate carries its own rim');
     hit(100);
     markPlowRim(a, 0.6);
     frame();
@@ -1463,6 +1490,15 @@ test('package pool carries independent Forge navigation lights and moving damage
     assert.ok(matrix.determinant() > 0, 'repair brings back the same fitted part');
     assert.equal(panels.instanceColor.getX(k), Math.fround(1.6));
     assert.equal(lights.instanceColor.getZ(i), otherGain);
+    const leading = i === 0 ? a : b;
+    leading.visible = false;
+    syncAuthoredInstancePools(scene);
+    assert.equal(lights.count, 1);
+    assert.equal(lights.instanceColor.getX(0), phase(i === 0 ? peer : lamp),
+      'lamp phase follows the ship into the compacted draw');
+    assert.equal(panels.instanceColor.getX(0), i === 0 ? 1 : Math.fround(1.6));
+    leading.visible = true;
+    syncAuthoredInstancePools(scene);
     scene.remove(b);
     assert.equal(lamp.isMesh, true, 'collapse restores the private lamp');
     scene.remove(a);
@@ -2227,8 +2263,9 @@ test('package pool activation failure rolls back committed matrices and direct m
     assert.equal(failed.userData.authoredAssetState, 'unavailable');
     assert.ok(exactTarget);
     assert.equal(exactTarget.parent, null, 'failed activation never publishes its exact pool target');
-    assert.ok(activationMatrixWrites >= 2,
-      'the injected activation write fails once and the rollback rewrites the detached zero slot');
+    assert.equal(activationMatrixWrites, 1, 'rollback has no surviving draw rows to rewrite');
+    assert.equal(exactTarget.count, 0, 'no failed activation can leak a submitted instance');
+    assert.equal(exactTarget.visible, false);
     assert.equal(firstEligible.isMesh, true, 'activation failure restores the accepted direct renderer identity');
     assert.equal(firstEligible.visible, true);
     assert.equal(firstEligible.userData.spacefacePackagePoolCandidate, true);

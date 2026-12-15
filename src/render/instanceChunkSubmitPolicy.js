@@ -24,7 +24,9 @@ function writeNearestSubmittedInstanceMetrics(chunk, playerX, playerZ, result, b
   let nearestSq = Infinity;
   let nearestAxis = Infinity;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const index of chunk.visibleIndices) {
+  for (const logicalIndex of chunk.visibleIndices) {
+    // Authored slot IDs survive culling and reuse. The active draw rows do not.
+    const index = chunk.slots?.get(logicalIndex)?.drawIndex ?? logicalIndex;
     const offset = (index * 16) + 12;
     const x = array[offset] || 0;
     const z = array[offset + 2] || 0;

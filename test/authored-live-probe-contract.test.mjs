@@ -250,7 +250,8 @@ test('the actual page collector excludes off-camera pending roots and rejects an
   const cdp = { async send(_method, { expression }) {
     const evaluate = new Function('window', 'loadProbeModule', `return ${expression.replaceAll('import(', 'loadProbeModule(')}`);
     const value = await evaluate(window, async name => name === 'three'
-      ? THREE : name.includes('materialBatchKey') ? { instancePoolIdentity }
+      ? THREE : name.includes('partsLibrary') ? import('../src/render/partsLibrary.js')
+        : name.includes('materialBatchKey') ? { instancePoolIdentity }
         : { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey });
     return { result: { value } };
   } };

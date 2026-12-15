@@ -197,7 +197,6 @@ test('the ordered authored pool policy counts exact submitted instances in one s
     stats.shadowCastingInstanceChunks,
   ];
   const at = (x) => new THREE.Matrix4().makeTranslation(x, 0, 0).toArray();
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0).toArray();
   assert.deepEqual(census(result.first), [2, 2, 3, 3, 2, 3, 2, 0, 1]);
   assert.equal(result.first.primaryMaterialReads, 1, 'a newly live retained chunk applies policy once');
   assert.deepEqual(census(result.parked), [2, 2, 3, 3, 2, 2, 1, 1, 1]);
@@ -209,7 +208,7 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   assert.equal(result.unretained.emptyMaterialReads, 1, 'the unretained path still applies policy to it');
   assert.equal(result.unretainedMoving.primaryMaterialReads, 2, 'the unretained path keeps its original policy passes');
   assert.deepEqual(result.stable.bypass, {
-    submitted: [], matrices: zero, count: 0, visible: false,
+    submitted: [], matrices: [], count: 0, visible: false,
     castShadow: false, receiveShadow: true, frustumCulled: false,
   });
 
@@ -221,8 +220,8 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   assert.equal(result.approached.primary.castShadow, true);
   assert.deepEqual(census(result.released), [2, 2, 2, 2, 2, 1, 1, 1, 0]);
   assert.deepEqual(result.released.primary.submitted, [1]);
-  assert.deepEqual(result.released.primary.matrices, [...zero, ...at(40)]);
-  assert.equal(result.released.primary.count, 2, 'the submitted tail still includes a hole');
+  assert.deepEqual(result.released.primary.matrices, at(40));
+  assert.equal(result.released.primary.count, 1, 'releasing the first slot draws only the remaining ship');
   assert.deepEqual(census(result.reused), [2, 2, 3, 3, 2, 2, 1, 1, 1]);
   assert.deepEqual(result.reused.primary.submitted, [1, 0]);
   assert.deepEqual(result.reused.primary.matrices, [...at(3), ...at(40)]);
@@ -255,9 +254,16 @@ test('ordinary authored proxy paths preserve exact instances and refresh shared 
   assert.equal(candidate.shown.count, 3);
   assert.equal(candidate.reparented.castShadow, false);
   assert.deepEqual(candidate.detached.visibleIndices, [0, 2]);
+  assert.equal(candidate.detached.count, 2, 'detaching a middle part leaves no dead draw row');
+  assert.deepEqual(candidate.detached.matrices, [
+    ...candidate.reparented.matrices.slice(0, 16), ...candidate.reparented.matrices.slice(32),
+  ]);
   assert.equal(candidate.custom.matrices[32 + 13], Math.fround(4 + Math.cos(0.4) * 3 + Math.sin(0.4)),
     'a custom update invalidates the shared ancestor before the next proxy');
   assert.deepEqual(candidate.replaced.visibleIndices, [3]);
+  assert.equal(candidate.replaced.count, 1);
+  assert.deepEqual(candidate.replaced.matrices, new THREE.Matrix4().makeTranslation(5, -2, 1).toArray());
+  assert.equal(candidate.replaced.castShadow, true, 'shadows use the compacted row after replacement');
 });
 
 test('asteroid pool reuses a static matrix and uploads real instance data after transform and rebase', () => {

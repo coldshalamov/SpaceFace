@@ -1366,7 +1366,8 @@ test('authored instance chunks publish only moved, hidden, released, and reused 
     'the first processing-eligible traversal retains one complete residency upload');
   assert.deepEqual(result.movedRange, { start: 16, count: 16 });
   assert.deepEqual(result.hiddenRange, { start: 0, count: 16 });
-  assert.deepEqual(result.reusedRange, { start: 0, count: 16 });
+  assert.deepEqual(result.reusedRange, { start: 0, count: 32 },
+    'reusing the leading allocation restores the original draw order for both live rows');
   assert.equal(result.movedRequestedBytes, 16 * Float32Array.BYTES_PER_ELEMENT);
   assert.equal(result.movedRequestedBytes / result.allocatedBytes, 1 / 64,
     'one moved authored slot requests 98.4375% fewer bytes than its 64-matrix chunk');

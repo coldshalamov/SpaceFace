@@ -383,7 +383,7 @@ const AUTHORED_INSTANCE_MATRIX = 0;
 const AUTHORED_INSTANCE_SIGNAL = 1;
 const INSTANCE_FAR_CULL_RADIUS = tableInstanceFarCullWu();
 const INSTANCE_FRUSTUM_PAD = 420;
-const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
+const packedInstanceMatrix = new THREE.Matrix4();
 const EMPTY_ARRAY = Object.freeze([]);
 const sceneStates = new WeakMap();
 const libraryByRenderer = new WeakMap();
@@ -661,8 +661,8 @@ export function authoredInstanceWorkDue(scene, records) {
   return active !== (state?.activeFrameOwners.size ?? 0);
 }
 
-/** Visit live slots owned by one boundary after pool sync. Eligibility is the visible authored
- * chain. Submission also requires a populated slot in a visible, attached source chunk. */
+/** Visit live slots owned by one boundary after pool sync. The index addresses the current
+ * draw (-1 when absent). The proxy's pool slot remains its stable allocation identity. */
 export function visitAuthoredInstancePoolOwnerSlots(scene, owner, visit) {
   const slots = sceneStates.get(scene)?.ownerSlots.get(owner)?.slots;
   if (!slots) return 0;
@@ -682,9 +682,9 @@ export function visitAuthoredInstancePoolOwnerSlots(scene, owner, visit) {
     const mesh = chunk.mesh;
     const eligible = ownerVisible && visibleProxyChainReachesOwner(proxy, owner);
     const submitted = eligible && slot.lastSubmitted && slot.matrixInitialized
-      && chunk.visibleIndices.has(index) && index < mesh.count && mesh.visible
+      && slot.drawIndex >= 0 && slot.drawIndex < mesh.count && mesh.visible
       && boundaryBelongsToScene(mesh, scene) && instanceSlotPoseCurrent(slot);
-    visit(mesh, proxy, index, submitted, eligible, chunk);
+    visit(mesh, proxy, slot.drawIndex, submitted, eligible, chunk);
     count++;
   }
   return count;
@@ -18337,13 +18337,13 @@ function activatePackageSlotsTransaction(chunk, slots, options = {}) {
       // installed part made binding a fitted ship quadratic in its mesh count.
       slot.proxy.updateWorldMatrix(true, false);
       if (chunk.mesh.instanceColor) syncInstanceSignal(slot);
-      if (setInstanceMatrixIfChanged(chunk, slot.index, slot, slot.proxy.matrixWorld)) {
+      if (setInstanceMatrixIfChanged(slot, slot.proxy.matrixWorld)) {
         showChunkIndex(chunk, slot.index);
         if (!slot.lastSubmitted) slot.ownerState.submittedCount++;
         slot.lastSubmitted = true;
       }
     }
-    chunk.mesh.count = highestSubmittedIndex(chunk) + 1;
+    chunk.mesh.count = packSubmittedInstances(chunk);
     chunk.mesh.visible = chunk.mesh.count > 0;
     commitInstanceChunkMatrix(chunk);
   } catch (error) {
@@ -18396,15 +18396,17 @@ function rollbackPackageSlotMatrices(chunk, snapshots, priorCount, priorVisible)
     slot.ownerState.submittedCount = snapshot.ownerSubmittedCount;
     if (snapshot.visibleIndex) showChunkIndex(chunk, slot.index);
     else hideChunkIndex(chunk, slot.index);
-    try {
-      writeInstanceChunkMatrix(chunk, slot.index, snapshot.matrixInitialized
-        ? new THREE.Matrix4().fromArray(snapshot.matrixElements)
-        : ZERO_MATRIX);
-    } catch { /* detached/rolled-back target remains non-rendering even if the injected write fails */ }
   }
   chunk.mesh.count = priorCount;
   chunk.mesh.visible = priorVisible;
-  try { commitInstanceChunkMatrix(chunk); }
+  // Failed insertion can have overwritten a survivor that wasn't part of this admission.
+  // Rebuild the previous prefix from the per-slot poses, even on a partial write failure.
+  for (const slot of chunk.slots.values()) slot.drawIndex = -1;
+  chunk.membershipDirty = true;
+  try {
+    packSubmittedInstances(chunk);
+    commitInstanceChunkMatrix(chunk);
+  }
   catch { /* preserve the original activation failure */ }
 }
 
@@ -18628,6 +18630,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
     owner,
     chunk,
     index,
+    drawIndex: -1,
     released: false,
     lastSubmitted: false,
     matrixInitialized: false,
@@ -18660,7 +18663,6 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
       spacefaceInstancePoolChunk: chunk.ordinal,
       spacefaceInstancePoolSlot: index,
     };
-    writeInstanceChunkMatrix(chunk, index, ZERO_MATRIX);
     if (admission) {
       admission.slots.add(slot);
     } else {
@@ -18668,10 +18670,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
         slot.activateProxy();
         slot.activateProxy = null;
       }
-      chunk.mesh.count = highestSubmittedIndex(chunk) + 1;
-      chunk.mesh.visible = chunk.mesh.count > 0;
     }
-    commitInstanceChunkMatrix(chunk);
   } catch (error) {
     releaseInstanceSlot(state, pool, slot);
     throw error;
@@ -18727,8 +18726,7 @@ function releaseInstanceSlot(state, pool, slot, options = {}) {
   }
   chunk.free.push(index);
   try {
-    writeInstanceChunkMatrix(chunk, index, ZERO_MATRIX);
-    chunk.mesh.count = highestSubmittedIndex(chunk) + 1;
+    chunk.mesh.count = packSubmittedInstances(chunk);
     chunk.mesh.visible = chunk.mesh.count > 0;
     commitInstanceChunkMatrix(chunk);
   } finally {
@@ -18805,7 +18803,7 @@ function createInstanceChunk(scene, pool, ordinal, options = {}) {
     pool,
     slots: new Map(),
     visibleIndices: new Set(),
-    highestVisibleIndex: -1,
+    membershipDirty: false,
     free: [],
     next: 0,
     dynamicBufferOwner,
@@ -18967,7 +18965,7 @@ function finalizeRetiredInstanceChunk(state, pool, chunk, admission) {
   state.retiringChunks.delete(chunk);
   chunk.slots.clear();
   chunk.visibleIndices.clear();
-  chunk.highestVisibleIndex = -1;
+  chunk.membershipDirty = false;
   chunk.free.length = 0;
   const index = pool.chunks.indexOf(chunk);
   if (index >= 0) pool.chunks.splice(index, 1);
@@ -18980,20 +18978,21 @@ function finalizeRetiredInstanceChunk(state, pool, chunk, admission) {
 function writeInstanceChunkMatrix(chunk, index, matrix) {
   assertDynamicBufferOwnerWritable(chunk.dynamicBufferOwner);
   chunk.mesh.setMatrixAt(index, matrix);
-  // Every visibleIndices add/remove pairs with a write through this choke point, so the
-  // serial versions the submitted-matrix contents the chunk submit-policy verdict reads.
+  // The shadow policy tracks changes to the submitted centers, including compacted rows.
   chunk.matrixSerial = (chunk.matrixSerial || 0) + 1;
   markDynamicBufferItems(chunk.dynamicBufferOwner, AUTHORED_INSTANCE_MATRIX, index);
 }
 
-function syncInstanceSignal(slot) {
-  const { chunk, index, owner, proxy, lampPhase } = slot;
+function syncInstanceSignal(slot, newRow = false) {
+  const { chunk, drawIndex: index, owner, proxy, lampPhase } = slot;
+  if (index < 0) return false; // New rows get their signal as the prefix is packed.
   const color = chunk.mesh.instanceColor;
   const lamp = lampPhase !== null;
   const x = Math.fround(lamp ? lampPhase : 1 + (Number(owner.userData.powerPlowRim) || 0));
   const y = lamp ? -1 : 1;
   const z = lamp ? Math.fround(proxy.material.emissiveIntensity / chunk.pool.material.emissiveIntensity) : 1;
-  if (color.getX(index) === x && color.getY(index) === y && color.getZ(index) === z) return false;
+  // A previously clipped tail may still match the CPU copy without ever reaching the GPU.
+  if (!newRow && color.getX(index) === x && color.getY(index) === y && color.getZ(index) === z) return false;
   color.setXYZ(index, x, y, z);
   markDynamicBufferItems(chunk.dynamicBufferOwner, AUTHORED_INSTANCE_SIGNAL, index);
   return true;
@@ -19132,7 +19131,6 @@ function syncInstanceSlot(slot, ownerVisible, stats, refreshedProxyAncestors) {
   const visible = ownerVisible && isVisibleToOwner(slot, stats, refreshedProxyAncestors);
   if (!visible) {
     if (!slot.lastSubmitted) return false;
-    writeInstanceChunkMatrix(chunk, index, ZERO_MATRIX);
     hideChunkIndex(chunk, index);
     slot.ownerState.submittedCount = Math.max(0, slot.ownerState.submittedCount - 1);
     slot.matrixInitialized = false;
@@ -19140,7 +19138,7 @@ function syncInstanceSlot(slot, ownerVisible, stats, refreshedProxyAncestors) {
     return true;
   }
 
-  let dirty = setInstanceMatrixIfChanged(chunk, index, slot, slot.proxy.matrixWorld);
+  let dirty = setInstanceMatrixIfChanged(slot, slot.proxy.matrixWorld);
   if (dirty) stats.matrixUploads++;
   else stats.matrixReuses++;
   if (chunk.mesh.instanceColor && syncInstanceSignal(slot)) dirty = true;
@@ -19154,7 +19152,7 @@ function syncInstanceSlot(slot, ownerVisible, stats, refreshedProxyAncestors) {
 }
 
 function finalizeInstanceChunk(chunk, dirty, stats, context = null) {
-  const nextCount = highestSubmittedIndex(chunk) + 1;
+  const nextCount = packSubmittedInstances(chunk);
   if (chunk.mesh.count !== nextCount) {
     chunk.mesh.count = nextCount;
     dirty = true;
@@ -19220,25 +19218,36 @@ function applyInstanceChunkPolicies(state, context, stats) {
 
 function showChunkIndex(chunk, index) {
   chunk.visibleIndices.add(index);
-  if (chunk.highestVisibleIndex !== null && index > chunk.highestVisibleIndex) {
-    chunk.highestVisibleIndex = index;
-  }
+  chunk.membershipDirty = true;
 }
 
 function hideChunkIndex(chunk, index) {
-  if (chunk.visibleIndices.delete(index) && chunk.highestVisibleIndex === index) {
-    // Recompute only if the tail of the submitted range was removed.
-    chunk.highestVisibleIndex = null;
-  }
+  assertDynamicBufferOwnerWritable(chunk.dynamicBufferOwner);
+  if (!chunk.visibleIndices.delete(index)) return;
+  chunk.slots.get(index).drawIndex = -1;
+  chunk.membershipDirty = true;
+  chunk.matrixSerial++; // Dropping only the tail needs no matrix write.
 }
 
-function highestSubmittedIndex(chunk) {
-  if (chunk.highestVisibleIndex === null) {
-    let highest = -1;
-    for (const index of chunk.visibleIndices) if (index > highest) highest = index;
-    chunk.highestVisibleIndex = highest;
+// Keep logical allocation and proxy identity stable, but never vertex-shade the holes in
+// either pass. Only a membership change requires walking the bounded (64-item) chunk.
+// Logical order preserves the old draw order even for blended parts and reused slots.
+function packSubmittedInstances(chunk) {
+  const count = chunk.visibleIndices.size;
+  if (!chunk.membershipDirty) return count;
+  let drawIndex = 0;
+  for (let index = 0; index < chunk.next && drawIndex < count; index++) {
+    if (!chunk.visibleIndices.has(index)) continue;
+    const slot = chunk.slots.get(index);
+    if (slot.drawIndex !== drawIndex) {
+      writeInstanceChunkMatrix(chunk, drawIndex, packedInstanceMatrix.fromArray(slot.matrixElements));
+      slot.drawIndex = drawIndex;
+      if (chunk.mesh.instanceColor) syncInstanceSignal(slot, true);
+    }
+    drawIndex++;
   }
-  return chunk.highestVisibleIndex;
+  chunk.membershipDirty = false;
+  return count;
 }
 
 function isVisibleToOwner(slot, stats, refreshedProxyAncestors) {
@@ -19344,7 +19353,7 @@ function instanceSlotPoseCurrent(slot) {
   return true;
 }
 
-function setInstanceMatrixIfChanged(chunk, index, slot, matrix) {
+function setInstanceMatrixIfChanged(slot, matrix) {
   const elements = matrix && matrix.elements;
   if (!elements) return false;
   let changed = !slot.matrixInitialized;
@@ -19362,7 +19371,7 @@ function setInstanceMatrixIfChanged(chunk, index, slot, matrix) {
   if (!changed) return false;
   for (let i = 0; i < 16; i++) slot.matrixElements[i] = elements[i];
   slot.matrixInitialized = true;
-  writeInstanceChunkMatrix(chunk, index, matrix);
+  if (slot.drawIndex >= 0) writeInstanceChunkMatrix(slot.chunk, slot.drawIndex, matrix);
   return true;
 }
 
@@ -20052,7 +20061,7 @@ export function runAuthoredInstancePoolCensusProbe() {
   };
   const snapshot = (chunk) => ({
     submitted: [...chunk.visibleIndices],
-    matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, chunk.next * 16)),
+    matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, chunk.mesh.count * 16)),
     count: chunk.mesh.count,
     visible: chunk.mesh.visible,
     castShadow: chunk.mesh.castShadow,
@@ -20169,7 +20178,7 @@ export function runAuthoredInstanceProxyPathContractProbe(retained) {
     const stats = syncAuthoredInstancePools(scene, { entityFrame, castRadiusSq: 400, castRadius: 20 });
     return {
       branchUpdates,
-      matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, 3 * 16)),
+      matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, chunk.mesh.count * 16)),
       visibleIndices: [...chunk.visibleIndices],
       count: chunk.mesh.count,
       visible: chunk.mesh.visible,
