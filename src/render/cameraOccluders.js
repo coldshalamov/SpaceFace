@@ -1,3 +1,5 @@
+import { stationSightlineDip } from './cameraClearanceGuard.js';
+
 // Camera-sightline occluder relief (presentation only — never writes sim state).
 //
 // The world is 2.5D: every gameplay body is authored on the play plane (y = 0) and the chase
@@ -148,10 +150,13 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
         fx, fy, fz,
         record.x, centreY, record.z,
       );
-      // Only bodies strictly between camera and player count — anything past the focus point is
-      // behind the ship on screen and cannot cover it.
-      let required = 0;
-      if (hit.t > 0.02 && hit.t < 0.98) {
+      // A station's dock and towers can enclose the pilot even when its collision
+      // core is behind them. A measured opening (zero) must stay open. Only fall
+      // back to the core when there is no committed roof to query.
+      const stationDip = entity.type === 'station'
+        ? stationSightlineDip(mesh, cameraPos, focusPos, CLEARANCE_WU) : null;
+      let required = stationDip ?? 0;
+      if (stationDip === null && hit.t > 0.02 && hit.t < 0.98) {
         const entry = entries.get(entity.id);
         const lateral = Math.sqrt(hit.dx * hit.dx + hit.dz * hit.dz);
         // Corridor: the ray must pass through the body's cylinder laterally AND below its top.
@@ -179,6 +184,10 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
           entry.applied = 0;
           entry.dip = 0;
         }
+        // A dock transition can present the flight scene with stopped time. Clear
+        // the initial obstruction before handing back control. Moving approaches
+        // and the return to the play plane keep the normal easing.
+        if (stationDip > 0 && (frameSeen === 1 || dt === 0)) entry.dip = Math.max(entry.dip, stationDip);
         entry.mesh = mesh;
         entry.baseY = centreY;
         entry.target = required;

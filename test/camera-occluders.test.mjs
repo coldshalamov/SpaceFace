@@ -8,6 +8,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import * as THREE from 'three';
+import { SECTORS } from '../src/data/sectors.js';
+import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
+import { cameraRoofAt, CAMERA_CLEARANCE_MARGIN_WU } from '../src/render/cameraClearanceGuard.js';
+import { beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 
 import {
   cameraOccluderDiagnostics,
@@ -39,6 +43,50 @@ function record(id, type, radius, x, z) {
 // Chase camera: behind + above the player looking down at the plane.
 const CAM = { x: 0, y: 110, z: 130 };
 const FOCUS = { x: 0, y: 0, z: 0 };
+
+test('Helios egress clears the local berth and sightline roofs, not an entire station footprint', () => {
+  const sector = SECTORS.find(row => row.stations?.some(st => st.id === 'station_helios'));
+  const helios = sector.stations.find(st => st.id === 'station_helios');
+  const pos = { x: -65, y: 0, z: -10 };
+  const station = makeCatalogStationSpawnSpec(helios, sector, pos, { x: 0, z: 0 });
+  station.id = 41;
+  assert.ok(Math.hypot(pos.x, pos.z) > station.radius && Math.hypot(pos.x, pos.z) < station.data.dockRadius);
+  const mesh = new THREE.Group();
+  mesh.userData.kind = station.type;
+  mesh.userData.authoredAssetState = 'authored';
+  // A wide station with a 32 WU berth roof, a separate foreground tower and
+  // a distant taller tower. Leave a clear flight channel between the buildings.
+  for (const [x, z, height] of [[0, 0, 32], [100, 75, 76], [-285, -10, 118]]) {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(18, height, 18), new THREE.MeshStandardMaterial());
+    tower.position.set(x - pos.x, height / 2, z - pos.z);
+    mesh.add(tower);
+  }
+  const owner = { _meshes: new Map([[station.id, mesh]]), _meshesVersion: 1 };
+  const state = createCameraOccluderState();
+  const frame = createRenderEntityFrame();
+  function present(x, dt) {
+    mesh.position.copy(pos); // the pose pass restores undipped presentation each frame
+    mesh.updateMatrixWorld(true);
+    beginRenderEntityFrame(frame);
+    classifyRenderEntity(frame, station, mesh);
+    const camera = { ...CAM, x };
+    cameraRoofAt(owner, camera.x, camera.z);
+    updateCameraOccluders(state, frame.occluderCandidates, camera, { ...FOCUS, x }, dt, { playerId: 99 });
+    return mesh.position.y;
+  }
+
+  assert.equal(present(-138, 1 / 60), 0, 'a gap inside the outer envelope remains clear');
+  const y = present(0, 0);
+  assert.equal(y, -40, 'the pilot endpoint clears the local roof immediately even while dock time is stopped');
+  assert.equal(state.sinkByOwner.get(mesh), -y, 'authored instances receive the same correction');
+  assert.equal(present(0, 1 / 60), y, 'the dip does not feed back into the next pose');
+  assert.equal(cameraRoofAt(owner, 0, 0), 32 + y + CAMERA_CLEARANCE_MARGIN_WU, 'camera clearance sees the presented roof');
+  assert.ok(present(-138, 1 / 60) > y && mesh.position.y < 0, 'recovery is eased');
+  assert.equal(present(-138, 1), 0, 'the gap restores the station');
+  assert.equal(state.sinkByOwner.size, 0);
+  assert.ok(present(100, 1) < 0, 'a tower farther along the camera ray clears even when the pilot column is empty');
+  assert.deepEqual(station.pos, { x: -65, y: 0, z: -10 });
+});
 
 test('a body straddling the camera→player ray ducks below the sightline', () => {
   const state = createCameraOccluderState();

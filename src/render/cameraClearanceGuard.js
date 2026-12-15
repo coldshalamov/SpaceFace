@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CLEARANCE_GRID_CELL_WU,
   clearanceCellInRange,
   clearanceGridRawAt,
   clearanceLayoutFromBox,
@@ -568,11 +569,6 @@ function cameraClearanceBoxForMesh(mesh) {
   return rec;
 }
 
-function clearanceGridFloor(grid, camX, camZ) {
-  const raw = clearanceGridRawAt(grid, camX, camZ);
-  return raw === -Infinity ? -Infinity : raw + CAMERA_CLEARANCE_MARGIN_WU;
-}
-
 const _liveViewSphere = typeof THREE !== 'undefined' ? new THREE.Sphere() : null;
 
 /**
@@ -762,94 +758,119 @@ function cameraClearanceFloorWalk(structural, camX, camZ, camY, pad = 0, frozenR
   for (let i = 0; i < structural.length; i++) {
     const rec = frozenRecs ? frozenRecs[i] : cameraClearanceBoxForMesh(structural[i]);
     if (!rec) continue;
-    if (rec.bvhQuery && rec.layout && rec.box) {
-      // Early reject, before any cell/Map/BVH work. The window query only reads a 3x3 of cells
-      // around the camera column, and every triangle it can paint lies inside rec.box, so a column
-      // more than two cells outside the box has no window content: the roof is -Infinity.
-      const b = rec.box;
-      const lay = rec.layout;
-      if (camX < b.minX - 2 * lay.cw || camX > b.maxX + 2 * lay.cw
-          || camZ < b.minZ - 2 * lay.cd || camZ > b.maxZ + 2 * lay.cd) {
-        continue;
-      }
-      const sample = clearanceSampleCell(rec.layout, camX, camZ);
-      const gx = sample.gx;
-      const gz = sample.gz;
-      let raw = -Infinity;
-      let useBvh = true;
-      const roofOffsetY = Number.isFinite(rec.roofOffsetY) ? rec.roofOffsetY : 0;
-      // Cell answers persist on the record until the box is rebuilt (position/asset change), so
-      // a path sweep that revisits cells never repeats a BVH window query.
-      const cellKey = (gz + 2) * 1024 + (gx + 2);
-      const cellRaw = rec.cellRoofs ? rec.cellRoofs.get(cellKey) : undefined;
-      if (cellRaw !== undefined) {
-        raw = cellRaw + roofOffsetY;
-      } else if (rec.bvhCache && rec.bvhCache.gx === gx && rec.bvhCache.gz === gz) {
-        raw = rec.bvhCache.raw + roofOffsetY;
-      } else if (!clearanceCellInRange(rec.layout, gx, gz)) {
-        raw = -Infinity;
-        // Store the baseline value so a later pure translation can keep this out-of-range
-        // answer without baking the current lazy offset into the record.
-        rec.bvhCache = { gx, gz, raw: -Infinity };
-      } else {
-        try {
-          const hit = clearanceNeighborhoodRaw(structural[i], rec.box, camX, camZ);
-          if (hit.failed) {
-            useBvh = false;
-            rec.bvhQuery = false;
-            rec.bvhCache = null;
-            rec.cellRoofs = null;
-            rec.roofOffsetY = 0;
-            rec.translationGuard = null;
-            rec.grid = rasterClearanceGrid(structural[i], rec.box);
-          } else if (hit.empty) {
-            useBvh = false;
-            rec.bvhQuery = false;
-            rec.bvhCache = null;
-            rec.cellRoofs = null;
-            rec.roofOffsetY = 0;
-            rec.translationGuard = null;
-            rec.grid = null;
-          } else {
-            raw = hit.raw;
-            rec.bvhCache = { gx, gz, raw: raw - roofOffsetY };
-            const cells = rec.cellRoofs || (rec.cellRoofs = new Map());
-            if (cells.size >= 4096) cells.clear();
-            cells.set(cellKey, raw - roofOffsetY);
-          }
-        } catch {
+    const roof = clearanceRoofRawAt(structural[i], rec, camX, camZ, pad) + CAMERA_CLEARANCE_MARGIN_WU;
+    if (camY < roof && roof > floor) floor = roof;
+  }
+  return floor;
+}
+
+// Both camera clearance and sightline relief read the same undilated roof height.
+// A gap in the window must stay a gap, even if another tower on the root is tall.
+function clearanceRoofRawAt(mesh, rec, camX, camZ, pad) {
+  if (rec.bvhQuery && rec.layout && rec.box) {
+    // Early reject, before any cell/Map/BVH work. The window query only reads a 3x3 of cells
+    // around the camera column, and every triangle it can paint lies inside rec.box, so a column
+    // more than two cells outside the box has no window content: the roof is -Infinity.
+    const b = rec.box;
+    const lay = rec.layout;
+    if (camX < b.minX - 2 * lay.cw || camX > b.maxX + 2 * lay.cw
+        || camZ < b.minZ - 2 * lay.cd || camZ > b.maxZ + 2 * lay.cd) {
+      return -Infinity;
+    }
+    const sample = clearanceSampleCell(rec.layout, camX, camZ);
+    const gx = sample.gx;
+    const gz = sample.gz;
+    let raw = -Infinity;
+    let useBvh = true;
+    const roofOffsetY = Number.isFinite(rec.roofOffsetY) ? rec.roofOffsetY : 0;
+    // Cell answers persist on the record until the box is rebuilt (position/asset change), so
+    // a path sweep that revisits cells never repeats a BVH window query.
+    const cellKey = (gz + 2) * 1024 + (gx + 2);
+    const cellRaw = rec.cellRoofs ? rec.cellRoofs.get(cellKey) : undefined;
+    if (cellRaw !== undefined) {
+      raw = cellRaw + roofOffsetY;
+    } else if (rec.bvhCache && rec.bvhCache.gx === gx && rec.bvhCache.gz === gz) {
+      raw = rec.bvhCache.raw + roofOffsetY;
+    } else if (!clearanceCellInRange(rec.layout, gx, gz)) {
+      raw = -Infinity;
+      // Store the baseline value so a later pure translation can keep this out-of-range
+      // answer without baking the current lazy offset into the record.
+      rec.bvhCache = { gx, gz, raw: -Infinity };
+    } else {
+      try {
+        const hit = clearanceNeighborhoodRaw(mesh, rec.box, camX, camZ);
+        if (hit.failed) {
           useBvh = false;
           rec.bvhQuery = false;
           rec.bvhCache = null;
           rec.cellRoofs = null;
           rec.roofOffsetY = 0;
           rec.translationGuard = null;
-          rec.grid = rasterClearanceGrid(structural[i], rec.box);
+          rec.grid = rasterClearanceGrid(mesh, rec.box);
+        } else if (hit.empty) {
+          useBvh = false;
+          rec.bvhQuery = false;
+          rec.bvhCache = null;
+          rec.cellRoofs = null;
+          rec.roofOffsetY = 0;
+          rec.translationGuard = null;
+          rec.grid = null;
+        } else {
+          raw = hit.raw;
+          rec.bvhCache = { gx, gz, raw: raw - roofOffsetY };
+          const cells = rec.cellRoofs || (rec.cellRoofs = new Map());
+          if (cells.size >= 4096) cells.clear();
+          cells.set(cellKey, raw - roofOffsetY);
         }
-      }
-      if (useBvh) {
-        const roof = raw === -Infinity ? -Infinity : raw + CAMERA_CLEARANCE_MARGIN_WU;
-        // A hole in this window is not the hull's tallest tower. Falling through
-        // to the coarse box would pin the camera to that tower across the footprint.
-        if (camY >= roof) continue;
-        if (roof > floor) floor = roof;
-        continue;
+      } catch {
+        useBvh = false;
+        rec.bvhQuery = false;
+        rec.bvhCache = null;
+        rec.cellRoofs = null;
+        rec.roofOffsetY = 0;
+        rec.translationGuard = null;
+        rec.grid = rasterClearanceGrid(mesh, rec.box);
       }
     }
-    if (rec.grid) {
-      const roof = clearanceGridFloor(rec.grid, camX, camZ);
-      if (camY >= roof) continue;
-      if (roof > floor) floor = roof;
-      continue;
-    }
-    const box = rec.box;
-    if (!box) continue;
-    const reach = CAMERA_CLEARANCE_MARGIN_WU + pad;
-    if (camX < box.minX - reach || camX > box.maxX + reach) continue;
-    if (camZ < box.minZ - reach || camZ > box.maxZ + reach) continue;
-    const roof = box.maxY + CAMERA_CLEARANCE_MARGIN_WU;
-    if (camY >= roof) continue;
-    if (roof > floor) floor = roof;
+    if (useBvh) return raw;
   }
-  return floor;
+  if (rec.grid) return clearanceGridRawAt(rec.grid, camX, camZ);
+  const box = rec.box;
+  if (!box) return -Infinity;
+  const reach = CAMERA_CLEARANCE_MARGIN_WU + pad;
+  if (camX < box.minX - reach || camX > box.maxX + reach) return -Infinity;
+  if (camZ < box.minZ - reach || camZ > box.maxZ + reach) return -Infinity;
+  return box.maxY;
+}
+
+// A berth can sit under a station extension well beyond the collision core. Start at
+// the pilot (including the endpoint) and stop once the ray clears the highest roof.
+// The camera already validated this root during follow. Reuse its cell answers and
+// only acquire a record on first presentation or after a composition/pose change.
+export function stationSightlineDip(mesh, camera, focus, clearance) {
+  const data = mesh.userData;
+  if (!data || (data.kind !== 'station' && data.kind !== 'place')) return null;
+  let rec = data.cameraClearanceBox;
+  if (!rec || rec.assetState !== (data.authoredAssetState || '')
+      || rec.compositionId !== (data.authoredCompositionId || '')
+      || rec.posX !== Math.round(mesh.position.x) || rec.posY !== Math.round(mesh.position.y)
+      || rec.posZ !== Math.round(mesh.position.z)) {
+    rec = cameraClearanceBoxForMesh(mesh);
+  }
+  if (!rec?.box) return null;
+  const fy = Number.isFinite(focus.y) ? focus.y : 0;
+  const dx = camera.x - focus.x, dy = camera.y - fy, dz = camera.z - focus.z;
+  const headroom = rec.box.maxY + clearance - fy;
+  if (dy <= 0 || headroom <= 0) return 0;
+  const end = Math.min(1, headroom / dy);
+  // Each query covers a 3x3 neighborhood. A step of one cell cannot skip a roof.
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) * end / CLEARANCE_GRID_CELL_WU));
+  let dip = 0;
+  for (let i = 0; i <= steps; i++) {
+    const t = end * i / steps;
+    if (headroom - dy * t <= dip) break;
+    const roof = clearanceRoofRawAt(mesh, rec, focus.x + dx * t, focus.z + dz * t, 0);
+    dip = Math.max(dip, roof + clearance - (fy + dy * t));
+  }
+  return dip;
 }
