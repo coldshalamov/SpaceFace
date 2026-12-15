@@ -923,13 +923,15 @@ test('the deletes stage checks every tagged commit since the green base, not onl
   assert.ok(!existsSync(f.receipt(f.git('rev-parse', 'HEAD'))), 'a candidate with a surviving deletion is not green');
 });
 
-test('failed child, replay drift, incomplete report and moving HEAD cannot certify a landing', t => {
+test('failed child, replay drift and incomplete report cannot certify a landing; a moving HEAD certifies the checked commit only', t => {
   const f = landingFixture(t);
   assert.match(f.run('fail'), /FAIL sim-47a: .*exited with 17.*last completed: contracts/);
   assert.match(f.run('drift'), /FAIL sim-47a: 47-A expected a{64}, got b{64}/);
   assert.match(f.run('partial', 1, 'release'), /FAIL player-bundle: Missing or duplicate player check ADVENTURE_CONTROL/);
-  assert.match(f.run('move'), /HEAD moved/);
+  // Other agents commit while the gate runs. Every check reads the exported tree of the resolved
+  // commit, so that commit is certified and the newer HEAD is not.
+  assert.match(f.run('move', 0), /GATE PASS/);
   assert.notEqual(f.git('rev-parse', 'HEAD'), f.commit);
-  assert.ok(!existsSync(f.receipt(f.commit)));
+  assert.ok(existsSync(f.receipt(f.commit)));
   assert.ok(!existsSync(f.receipt(f.git('rev-parse', 'HEAD'))));
 });

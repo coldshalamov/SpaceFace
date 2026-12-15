@@ -266,7 +266,8 @@ export async function checkCandidate(context) {
     });
     try {
       const result = await stage.check(context);
-      if (name === 'resolve' || name === 'sim-47a' || name === 'retail') assertHead(root, commit, deadline);
+      // Every check reads the exported tree of `commit`; the record names that commit. Other agents
+      // committing meanwhile cannot change what was checked, so a moving HEAD is not a failure.
       progress.checkTime();
       if (name === 'resolve') {
         Object.assign(context, result);
@@ -285,11 +286,6 @@ export async function checkCandidate(context) {
   }
   const required = selected.map(([name]) => name);
   return { ...context.identity, depth, releaseDigest: steps.find(step => step.name === 'retail')?.releaseDigest, required, steps };
-}
-
-function assertHead(root, commit, deadline) {
-  const current = git(root, deadline, 'rev-parse', '--verify', 'HEAD').trim();
-  if (current !== commit) throw new Error(`HEAD moved from ${commit} to ${current}`);
 }
 
 export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = {}) {
@@ -346,7 +342,6 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = 
     progress.last = 'cleanup';
     progress.begin('finalize');
     validateResult(record, commit, depth);
-    assertHead(root, commit, progress.deadline);
     progress.checkTime();
     const ms = Date.now() - start;
     writeRecord(destination, { ...record, verdict: 'PASS', ms });
