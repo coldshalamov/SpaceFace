@@ -52,6 +52,7 @@
 //    (cruciblePreparationLayouts.js:497); the refit's had no voice rule and fell to the kit
 //    default. One rule, same voice.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 // Cycle-safe: crucibleDraft.js imports THIS file, so the binding is only read at inject time
 // (called from the screen's mount), never during module evaluation.
@@ -538,10 +539,7 @@ export function injectCrucibleRefitLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
   if (!doc.getElementById(STYLE_ID)) {
-    const style = doc.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = CRUCIBLE_REFIT_SCREEN_CSS;
-    doc.head.appendChild(style);
+    ensureStyle(doc, STYLE_ID, CRUCIBLE_REFIT_SCREEN_CSS);
   }
   installPostArrivalRelayout();
 }

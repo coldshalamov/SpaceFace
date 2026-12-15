@@ -6,6 +6,7 @@
 //
 // Export: automationScreen  (id 'automation'). No 'three' import.
 
+import { ensureStyle } from '../kit/style.js';
 import { DRONES, TRADERS, BUILDABLE_OUTPOSTS as OUTPOSTS, AUTO_BALANCE } from '../../data/automation.js';
 import { MODULES } from '../../data/modules.js';
 import { CLAIM_REFINERY_RECIPES } from '../../data/sites.js';
@@ -1070,13 +1071,7 @@ ${AU_FLAT_D} .au-cta { clip-path: none; border: 1px solid #f2b950; border-radius
 ${AU_FLAT_D} .au-cta:hover, ${AU_FLAT_D} .au-cta:active { background: #ffcf5c; border-color: #ffcf5c; box-shadow: none; filter: none; translate: none; }
 `;
 
-function injectStyle() {
-  if (document.getElementById(STYLE_ID)) return;
-  const el = document.createElement('style');
-  el.id = STYLE_ID;
-  el.textContent = CSS;
-  document.head.appendChild(el);
-}
+
 
 export const automationScreen = {
   id: 'automation',
@@ -1088,7 +1083,7 @@ export const automationScreen = {
   _conduct: null,
 
   mount(rootEl, ctx) {
-    injectStyle();
+    ensureStyle(globalThis.document, STYLE_ID, CSS);
     injectOrreryMobileScreens();
     injectOrrery(); // the arrival rise (.orr-rise) rides the orrery token sheet
     this._ctx = ctx;
