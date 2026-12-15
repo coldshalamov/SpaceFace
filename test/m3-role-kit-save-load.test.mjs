@@ -88,7 +88,6 @@ function makeHarness(seed) {
         cargo: { recompute() {} },
         automation: { serialize: () => state.automation, deserialize(data) { state.automation = data || state.automation; } },
         crafting: { serialize: () => state.crafting, deserialize(data) { state.crafting = data || { queues: {} }; } },
-        sectorSim: { serialize: () => state.sectorSim, deserialize(data) { state.sectorSim = data || state.sectorSim; } },
       }[name] || null;
     },
   };
