@@ -18676,7 +18676,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
     throw error;
   }
 
-  const release = () => {
+  const release = (deferPack = false) => {
     const retirements = [];
     if (slot.released) {
       const chunk = slot.chunk;
@@ -18686,13 +18686,14 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
         ));
       }
     } else {
-      releaseInstanceSlot(state, pool, slot, { retirements, keepReleaseRegistration: true });
+      releaseInstanceSlot(state, pool, slot, { retirements, keepReleaseRegistration: true, deferPack });
     }
     return retirements.length ? Promise.all(retirements) : true;
   };
   let registration;
   try {
     registration = registerScopedPoolRelease(owner, release, options.releaseScope);
+    registration.release.__ownerPoolSlot = slot;
     slot.releaseRegistration = registration;
   } catch (error) {
     release();
@@ -18726,9 +18727,11 @@ function releaseInstanceSlot(state, pool, slot, options = {}) {
   }
   chunk.free.push(index);
   try {
-    chunk.mesh.count = packSubmittedInstances(chunk);
-    chunk.mesh.visible = chunk.mesh.count > 0;
-    commitInstanceChunkMatrix(chunk);
+    if (options.deferPack !== true) {
+      chunk.mesh.count = packSubmittedInstances(chunk);
+      chunk.mesh.visible = chunk.mesh.count > 0;
+      commitInstanceChunkMatrix(chunk);
+    }
   } finally {
     const collapsed = options.skipPackageCollapse !== true && collapsePackagePoolIfUnique(state, pool, options);
     if (!collapsed) retireInstancePoolIfEmpty(state, pool, options);
@@ -19717,8 +19720,8 @@ function registerScopedPoolRelease(owner, cleanup, scope) {
     if (unregister) { unregister(); unregister = null; }
     if (scope instanceof Set) scope.delete(release);
   };
-  const release = () => {
-    const result = cleanup();
+  const release = (deferPack = false) => {
+    const result = cleanup(deferPack);
     if (result && typeof result.then === 'function') return Promise.resolve(result).then(value => { forget(); return value; });
     forget();
     return result;
@@ -19767,19 +19770,26 @@ export function releaseOwnerInstances(owner, expectedEpoch = null) {
 }
 
 function drainOwnerReleaseCallbacks(state, expectedEpoch = null) {
-  const callbacks = [...state.releases];
-  if (expectedEpoch == null) {
-    state.releases.clear();
-  } else {
-    for (const release of callbacks) {
-      if (release.__ownerReleaseScope === expectedEpoch) state.releases.delete(release);
+  const callbacks = [];
+  let finalSlot = null;
+  // A departing hull can own several rows of the same chunk. Remove each
+  // logical slot in callback order, but pack the survivors only at the last
+  // live release in this synchronous drain. Retries never own that flush.
+  const groupSlots = state.releases.size > 1;
+  for (const release of state.releases) {
+    if (expectedEpoch != null && release.__ownerReleaseScope !== expectedEpoch) continue;
+    state.releases.delete(release);
+    callbacks.push(release);
+    const slot = release.__ownerPoolSlot;
+    if (groupSlots && slot && !slot.released) {
+      (finalSlot ||= new Map()).set(slot.chunk, slot);
     }
   }
   const synchronousErrors = [];
   for (const release of callbacks) {
-    if (expectedEpoch != null && release.__ownerReleaseScope !== expectedEpoch) continue;
     try {
-      const result = release();
+      const slot = release.__ownerPoolSlot;
+      const result = finalSlot && slot && finalSlot.get(slot.chunk) !== slot ? release(true) : release();
       if (!result || typeof result.then !== 'function') continue;
       let observed = null;
       observed = Promise.resolve(result).then(

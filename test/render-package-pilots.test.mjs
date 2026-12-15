@@ -1443,6 +1443,65 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
   }
 });
 
+test('destroying a ship with repeated pooled fittings moves each surviving draw row once', async () => {
+  const scene = new THREE.Scene(), renderer = {};
+  const fixture = await packageShipFixture({ repeatedFitting: true });
+  const options = {
+    releaseMode: true, libraryScope: 'package-release-repeated-fittings', bootstrapPlan: {},
+    loadAuthoredPart: async () => fixture.record,
+    prepareAuthoredPipelines: async () => ({ skipped: false }),
+    prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+  };
+  const restoreRuntime = installAuthoredAdmissionRuntime(scene, options);
+  try {
+    await preloadAuthoredPartLibrary(renderer, options);
+    const first = await admitPackageShip('first-hull', 0, renderer, scene, options);
+    const victim = await admitPackageShip('lost-hull', 40, renderer, scene, options);
+    const last = await admitPackageShip('last-hull', 80, renderer, scene, options);
+    syncAuthoredInstancePools(scene);
+    const pool = scene.children.find(mesh => mesh.userData.spacefaceInstancePool);
+    const rowsOf = owner => {
+      const rows = [];
+      visitAuthoredInstancePoolOwnerSlots(scene, owner, (mesh, proxy, row, submitted) => {
+        if (mesh === pool && submitted) rows.push(row);
+      });
+      return rows.sort((a, b) => a - b);
+    };
+    const removed = rowsOf(victim);
+    assert.equal(removed.length, 2, 'both fittings occupy one chunk');
+    const before = rowsOf(first), after = rowsOf(last);
+    assert.ok(before.length && after.length && before.at(-1) < removed[0] && removed[1] < after[0]);
+    const expected = pool.instanceMatrix.array.slice(0, pool.count * 16)
+      .filter((_, i) => !removed.includes(i >> 4));
+    const writes = [];
+    const setMatrixAt = pool.setMatrixAt;
+    pool.setMatrixAt = function (index, matrix) {
+      writes.push(index);
+      return setMatrixAt.call(this, index, matrix);
+    };
+    const queue = [];
+    render._detachDestroyedEntityMesh.call({
+      scene, renderer, state: window.SF.state, _meshes: new Map([['lost-hull', victim]]), _meshesVersion: 0,
+      _despawnDisposeQueue: queue, _unbindPresentationMesh() {}, _queueAssetResidencyDiagnosticsPublish() {},
+    }, 'lost-hull', victim, { type: 'ship', reason: 'destroyed' });
+    pool.setMatrixAt = setMatrixAt;
+    assert.equal(victim.parent, null);
+    assert.strictEqual(queue[0], victim, 'the packed draw is already current before queued GPU disposal');
+    assert.deepEqual(rowsOf(victim), []);
+    assert.deepEqual(rowsOf(first), before);
+    assert.deepEqual(rowsOf(last), after.map(i => i - removed.length));
+    assert.deepEqual(writes, rowsOf(last));
+    assert.deepEqual(pool.instanceMatrix.array.slice(0, pool.count * 16), expected);
+    scene.remove(last);
+    assert.equal(pool.parent, null, 'the unique survivor still returns to its direct draw immediately');
+    assert.equal(authoredPackageInstance(first).nodes.get('eligible').isMesh, true);
+  } finally {
+    for (const child of [...scene.children]) scene.remove(child);
+    invalidatePartsLibraryCaches(renderer);
+    restoreRuntime();
+  }
+});
+
 test('package pool carries independent Forge navigation lights and moving damage parts', async () => {
   const scene = new THREE.Scene(), renderer = {};
   const fixture = await packageShipFixture({ forgeStatus: true });
@@ -2941,7 +3000,7 @@ function installAuthoredAdmissionRuntime(scene, options) {
   };
 }
 
-async function packageShipFixture({ includeAuthoredNavLights = true, forgeStatus = false } = {}) {
+async function packageShipFixture({ includeAuthoredNavLights = true, forgeStatus = false, repeatedFitting = false } = {}) {
   const heliosMetadata = JSON.parse(await readFile(new URL(
     '../assets/ships/release/render-packages/helios-span/render-package.json', import.meta.url,
   ), 'utf8'));
@@ -2954,6 +3013,7 @@ async function packageShipFixture({ includeAuthoredNavLights = true, forgeStatus
   const opaque = new THREE.MeshStandardMaterial({ color: 0x8090a0, roughness: 0.7, metalness: 0.3 });
   const entries = [{ id: 'eligible', tags: Object.freeze({ lod: 'lod0', tint: 'hull', instance: true }) }];
   const add = (id, tags = {}, configure = null) => entries.push({ id, tags: Object.freeze(tags), configure });
+  if (repeatedFitting) add('eligible-sibling', entries[0].tags, mesh => { mesh.position.z = 2; });
   add('transparent', {}, (mesh) => { mesh.material = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }); });
   add('canopy', { canopy: true });
   add('drive', { drive: 'core' });
