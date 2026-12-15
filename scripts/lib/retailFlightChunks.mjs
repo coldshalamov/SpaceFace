@@ -69,6 +69,16 @@ function flightGroups(files, { inputs, codeOf }) {
       if (!role.early.includes(tag) && !role.early.includes(tag + '~lazy')) role.early.push(tag + '~lazy');
     }, true);
   }
+  // Keep door-specific dependencies apart even when other importers split
+  // them out of their entry chunk. Common worker modules stay common.
+  for (const [file, row] of Object.entries(files)) {
+    if (!/^src\/runtime\/(flight|swarm)Plants\.js$/.test(row.entryPoint)) continue;
+    const tag = posix.basename(row.entryPoint, '.js');
+    workerTags.add(tag);
+    mark(file, role => {
+      if (role.early.some(name => name.endsWith('~lazy'))) role.early.push(tag);
+    });
+  }
   for (const [file, row] of Object.entries(files)) {
     const match = /^flight-wave:sf-wave-(\d+)$/.exec(row.entryPoint);
     if (!match) continue;
@@ -77,8 +87,18 @@ function flightGroups(files, { inputs, codeOf }) {
   }
   const groups = new Map();
   const earlyNames = new Map();
+  const plantGroup = role => role?.early.includes('flightPlants') || role?.early.includes('swarmPlants');
   for (const [file, role] of roles) {
-    if (files[file].entryPoint && !files[file].entryPoint.startsWith('flight-wave:')) continue;
+    if (files[file].entryPoint && !files[file].entryPoint.startsWith('flight-wave:')) {
+      // Rollup can inline a small re-exporting entry into its importer,
+      // making the entry's static imports eager too. Pin lazy plant entries
+      // and their re-exporters, leaving true page and worker entries alone.
+      if (!inputs.has(file) && (plantGroup(role)
+        || files[file].imports.some(e => e.kind === 'import-statement' && plantGroup(roles.get(e.path))))) {
+        groups.set(file, posix.basename(file, '.js'));
+      }
+      continue;
+    }
     const startup = role.early.some(tag => tag === 'titleEntry' || tag === 'bootEntry');
     const stage = startup || role.wave == null ? 'shared' : 'wave-' + role.wave;
     // This entire set was already static in the first browser entry. Fold
@@ -165,6 +185,8 @@ function foldTinyGroups(files, groups, roles, workerTags) {
     const hosts = [];
     for (const [host, it] of profiles) {
       if (host === group || it.pageTime > own.pageTime || (it.startup && !own.startup)) continue;
+      if (own.loaders.has('flightPlants') !== it.loaders.has('flightPlants')
+        || own.loaders.has('swarmPlants') !== it.loaders.has('swarmPlants')) continue;
       if (![...own.loaders].every(tag => it.loaders.has(tag) || (tag.endsWith('~lazy') && it.loaders.has(tag.slice(0, -5))))) continue;
       if (![...it.realms].every(realm => own.realms.has(realm))) continue;
       if (!loads.has(host)) loads.set(host, chunkLoads(files, groups, members, host));

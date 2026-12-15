@@ -13,14 +13,15 @@
 // - PL-151's dark-sale flag silences the lane: honest haulers miss it. Once the lamp has been
 //   snuffed, the caller's cadence is permanently slower (durable flag `plantsPl146EverSnuffed`).
 
+import { isNightAt, YARD_DAY } from '../plantNight.js';
+export { isNightAt };
 import { PL_151_DARK_SOLD_FLAG } from './pl151NoPapers.js';
 
 export const PL_146_CALL_EVENT = 'plants:pl146:call';
 export const PL_146_SNUFFED_EVENT = 'plants:pl146:snuffed';
 
 export const FIRST_CALLER_TUNING = Object.freeze({
-  dayLengthS: 240,            // the yard's sim clock: one in-world day
-  nightFraction: 0.25,        // last quarter of the day is night
+  ...YARD_DAY,
   firstCallDelayS: 20,        // earliest a first call can land after the claim
   firstCallWindowS: 7 * 240,  // "the yard's first week"
   weekS: 7 * 240,             // weekly cadence while the lamp burns
@@ -37,12 +38,6 @@ export const FIRST_CALLER_TUNING = Object.freeze({
 export const PL_146_LAMP_LIT_FLAG = 'plantsPl146LampLit';
 export const PL_146_FIRST_DONE_FLAG = 'plantsPl146FirstCallDone';
 export const PL_146_EVER_SNUFFED_FLAG = 'plantsPl146EverSnuffed';
-
-export function isNightAt(simTime, t = FIRST_CALLER_TUNING) {
-  const len = Math.max(1, t.dayLengthS);
-  const phase = ((simTime % len) + len) % len;
-  return phase >= len * (1 - t.nightFraction);
-}
 
 export function firstCallDue(state, claimAt, t = FIRST_CALLER_TUNING) {
   const now = Number.isFinite(state.simTime) ? state.simTime : 0;

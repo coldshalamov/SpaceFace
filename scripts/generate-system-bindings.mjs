@@ -1,8 +1,10 @@
 // Regenerate the checked-in static ESM bindings used by raw source and release builds.
-// The generator imports data only. Each emitted graph sees just its own lane's factories.
-import { readFileSync, writeFileSync } from 'node:fs';
+// Each emitted graph sees just its own lane's factories.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { plantOrder } from './lib/plantOrder.mjs';
+import { plantDoorOf } from '../src/runtime/plantRuntime.js';
 import {
   SYSTEM_DECLARATIONS, SYSTEM_ALIASES, validateSystemBindings, validateSystemOrder, validateSystemModeDeclarations,
   validateSystemClockDeclarations,
@@ -10,15 +12,54 @@ import {
 
 const begin = '// <generated:system-bindings>';
 const end = '// </generated:system-bindings>';
+const header = '// Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.';
+
+// Read actual singleton metadata, including factory-created children. The rank
+// stays the same in both groups, even for children that only register listeners.
+const plants = await Promise.all(plantOrder.map(async ([file, name], rank) => {
+  const path = '../systems/plants/' + file + '.js';
+  const child = (await import('../src/systems/plants/' + file + '.js'))[name];
+  if (typeof child?.init !== 'function') throw new Error('Invalid plant binding: ' + name);
+  return { path, name, rank, child };
+}));
+
+function plantBindings(door) {
+  const imports = [], entries = [];
+  for (const { path, name, rank, child } of plants) {
+    const scope = plantDoorOf(child);
+    if (scope !== door && scope !== 'all' && !child.setupDoors?.includes(door)) continue;
+    imports.push(`import { ${name} } from '${path}';`);
+    entries.push(`  ${rank}: ${name},`);
+  }
+  return [
+    '// Generated from scripts/lib/plantOrder.mjs and plant modes by scripts/generate-system-bindings.mjs.',
+    ...imports, '', 'export default Object.freeze({', ...entries, '});', '',
+  ].join('\n');
+}
 
 function bindings(lane) {
   const imports = [], entries = [];
+  if (lane === 'node') {
+    const deferred = SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && d.binding.kind === 'deferred');
+    return [
+      begin, header,
+      ...deferred.map(({ binding }) => `import { ${binding.exportName} } from '${binding.module}';`), '',
+      'export function getNodeSystemFactoryTable(options = {}) {',
+      '  return createSystemFactoryTable({ ...options,',
+      ...deferred.map(({ id, binding }) => `    ${id}: ${binding.exportName},`),
+      '  });', '}', end,
+    ].join('\n');
+  }
   const declarations = SYSTEM_DECLARATIONS.filter(d => d.lane === lane);
   const ids = declarations.map(d => d.id);
   const aliases = SYSTEM_ALIASES.filter(([, id]) => ids.includes(id));
   validateSystemBindings(ids, aliases, declarations);
   for (const { id, cap, binding, platformRank } of declarations) {
     const { module, exportName, kind, args } = binding;
+    if (kind === 'deferred') {
+      entries.push(`    ['${id}', options.${id}],`);
+      continue;
+    }
     imports.push({ rank: platformRank ?? Infinity, line: `import { ${exportName} } from '${module}';` });
     let value = exportName;
     if (kind === 'factory') value = `${exportName}(${args || ''})`;
@@ -27,7 +68,7 @@ function bindings(lane) {
     entries.push(`    ['${id}', ${value}],`);
   }
   return [
-    begin, '// Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.',
+    begin, header,
     // Keep the render graph ahead of its HUD consumers, as in the player load waves.
     ...imports.sort((a, b) => a.rank - b.rank).map(entry => entry.line), '',
     `function createLookup(${lane === 'worker' ? 'options' : ''}) {`,
@@ -44,7 +85,15 @@ function bindings(lane) {
 export function generateSystemBindings({ check = false } = {}) {
   const errors = [...validateSystemOrder(), ...validateSystemModeDeclarations(), ...validateSystemClockDeclarations()];
   if (errors.length) throw new Error(errors.join('\n'));
-  for (const [lane, file] of [['worker', 'nodeSystemFactoryTable.js'], ['presentation', 'presentationRegistry.js']]) {
+  for (const door of ['flight', 'swarm']) {
+    const file = door + 'Plants.js';
+    const path = new URL('../src/runtime/' + file, import.meta.url);
+    const next = plantBindings(door);
+    if (existsSync(path) && readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === next) continue;
+    if (check) throw new Error(file + ' is stale. Run node scripts/generate-system-bindings.mjs');
+    writeFileSync(path, next);
+  }
+  for (const [lane, file] of [['worker', 'workerSystemFactoryTable.js'], ['node', 'nodeSystemFactoryTable.js'], ['presentation', 'presentationRegistry.js']]) {
     const path = new URL('../src/runtime/' + file, import.meta.url);
     const source = readFileSync(path, 'utf8');
     const start = source.indexOf(begin), stop = source.indexOf(end);

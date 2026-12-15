@@ -18,7 +18,7 @@ import { pl33FuneralTow, PL33_RESPECTED_EVENT, PL33_DISRESPECTED_EVENT, PL33_TUN
 import { pl34WicksWindows, PL34_UPDATED_EVENT } from '../src/systems/plants/pl34WicksWindows.js';
 import { pl35PhoebeQuiet, PL35_LAMPS_TURNED_EVENT, PL35_SETTLED_EVENT, pl35QuietActive } from '../src/systems/plants/pl35PhoebeQuiet.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
-import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -87,13 +87,12 @@ function tick(inst, state, seconds) {
   }
 }
 
-test('census grew to 252 and all 15 batch-11 modules are wired', async () => {
+test('census grew to 252 and all 15 batch-11 modules are wired', () => {
   assert.ok(PLANT_COUNT >= 252, `census ${PLANT_COUNT}`);
-  const src = (await import('node:fs')).readFileSync(new URL('../src/systems/plants/plantsRuntime.js', import.meta.url), 'utf8');
-  for (const mod of ['pl21Lamplighter', 'pl22SlipwayKids', 'pl23AnselsQueue', 'pl24LeakingContainer',
-    'pl25HeadcountBoard', 'pl26SleepingTug', 'pl27RejectedPlates', 'pl28CoolantSnowball', 'pl29CrateDice',
-    'pl30TheDoorToll', 'pl31DrillFormation', 'pl32MailbagChutes', 'pl33FuneralTow', 'pl34WicksWindows', 'pl35PhoebeQuiet']) {
-    assert.ok(src.includes(mod), `${mod} wired`);
+  for (const plant of [pl21Lamplighter, pl22SlipwayKids, pl23AnselsQueue, pl24LeakingContainer,
+    pl25HeadcountBoard, pl26SleepingTug, pl27RejectedPlates, pl28CoolantSnowball, pl29CrateDice,
+    pl30TheDoorToll, pl31DrillFormation, pl32MailbagChutes, pl33FuneralTow, pl34WicksWindows, pl35PhoebeQuiet]) {
+    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
 });
 

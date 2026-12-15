@@ -67,7 +67,9 @@ import {
   snapshotDoctrineTell,
 } from './requiredCombatOutcomes.js';
 import { observeBridgeTraffic, projectBridgeEvent, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
-import { createAuthoritativeRuntime } from './createAuthoritativeRuntime.js';
+import { createBoundRuntime } from './createBoundRuntime.js';
+import { createSystemFactoryTable } from './workerSystemFactoryTable.js';
+import { loadPlants } from './plantRuntime.js';
 import { createLiveFlightStep } from './liveFlightStep.js';
 import { createReferenceInputTape } from './referenceInputTape.js';
 import { getSimStepProfiler } from '../core/simStepProfiler.js';
@@ -1615,7 +1617,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     totalPackNs: 0n,
     // stage-8 production lane
     profile: 'production',
-    runtime: null,            // createAuthoritativeRuntime instance (production)
+    runtime: null,            // createBoundRuntime instance (production)
     liveStep: null,
     tickBoundary: null,       // wire-side input boundary (production)
     inputPublishes: [],       // per-step publish records drained onto the reply
@@ -2892,6 +2894,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // no sim-authored data worth carrying anyway.
     // The worker claims its own linear memory before any system can spawn.
     // The init directive supplies identity and durable data only.
+    // Resolve the roster before claiming native memory or initializing any
+    // system. A rejected chunk fails this attempt through the normal init path.
+    const plants = await loadPlants(msg.door);
+    if (closed) throw new Error('Retired native world');
     const core = await preloadLaneCore();
     if (closed) throw new Error('Retired native world');
     if (!core) throw new Error('Worker crowd core unavailable');
@@ -2907,7 +2913,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (msg.settings && typeof msg.settings === 'object') {
       deepAssignInPlace(state.settings, canonicalClone(msg.settings));
     }
-    const runtime = createAuthoritativeRuntime({
+    const runtime = createBoundRuntime({
+      systemLookup: createSystemFactoryTable({ plants }),
       profileId: 'production',
       nodeSafeOnly: true,
       seed,

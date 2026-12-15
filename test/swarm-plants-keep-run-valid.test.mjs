@@ -5,6 +5,8 @@ import { createRunState, validateRunState, validateRunStateForTick } from '../sr
 import { SWARM_FLOOR_PLANS } from '../src/data/swarmFloor.js';
 import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
+import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
+import { loadPlants } from '../src/runtime/plantRuntime.js';
 import { pl64TheHeckler } from '../src/systems/plants/pl64TheHeckler.js';
 import { pl69KilnsTip, PL69_CAUGHT_EVENT } from '../src/systems/plants/pl69KilnsTip.js';
 import { pl70HadEnough } from '../src/systems/plants/pl70HadEnough.js';
@@ -37,6 +39,28 @@ function assertPlayable({ state, bus }) {
   assert.equal(state.run.phase, 'ended');
   assert.equal(state.run.result.reason, 'player_retired');
 }
+
+test('Swarm worker and unsplit fixtures pay identical wave and gold Wasp rewards', async t => {
+  function rewards(definition) {
+    const sim = activeSwarm(t, definition, 7);
+    const { state, bus } = sim;
+    const catches = [];
+    bus.on(PL69_CAUGHT_EVENT, p => catches.push(p));
+    try {
+      sim.step();
+      const wasp = state.entityList.find(e => e.data?.goldTipWasp);
+      assert.ok(wasp);
+      bus.emit('tether:latched', { sourceId: state.playerId, targetId: wasp.id });
+      assert.equal(catches.length, 1);
+      assert.equal(state.run.telemetry.freeForgeCharges, 1);
+      assertPlayable(sim);
+      return { catches, credits: state.run.credits, xp: state.run.xp, result: state.run.result };
+    } finally {
+      sim.registry.get('plants').destroy();
+    }
+  }
+  assert.deepEqual(rewards(await loadPlants('swarm')), rewards(plantsRuntime));
+});
 
 test('PL-64: an enemy knocking the heckler off the rail keeps the run playable', (t) => {
   const sim = activeSwarm(t, pl64TheHeckler);

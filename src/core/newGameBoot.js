@@ -219,6 +219,13 @@ export function resetCombatInputMode(state, registry) {
   }
 }
 
+// Resolve before the worker constructs its world. Other Crucible rulesets
+// still enter through the regular flight scene.
+export function newGameDoor(opts) {
+  return opts?.crucibleLaunch === true && opts.crucibleSetup?.survivalRuleset === SWARM_RULESET
+    ? 'swarm' : 'flight';
+}
+
 // The whole sim-side mutation sequence of a new game, in the order prepareRun ran it.
 // Returns { ok: true } on success, { aborted: true } if the transition guard cancelled it,
 // and reports the kicked physics-prep promise through onPhysicsPrep (or awaits it when
@@ -259,7 +266,7 @@ export async function runNewGameSimBoot({
   await nextPaint();
   if (!isCurrent()) return { aborted: true };
 
-  const swarmBoot = opts?.crucibleLaunch === true && opts.crucibleSetup?.survivalRuleset === SWARM_RULESET;
+  const swarmBoot = newGameDoor(opts) === 'swarm';
   const resetCompleted = resetFreshRunSystems(registry, {
     swarmBoot,
     afterEach: name => {

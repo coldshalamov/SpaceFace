@@ -1,5 +1,6 @@
 // Shared production simulation host for regression tools. The host owns boot, explicit-step
 // directives, save reload, hashing and teardown; callers drive input through the live input system.
+import { newGameDoor } from '../../src/core/newGameBoot.js';
 import { createSimHost } from '../lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../../src/sim/runtime/simCommandChannel.js';
 import { snapshotSimState } from '../../src/core/simSnapshot.js';
@@ -12,7 +13,8 @@ installRealmFs({ readFileSync, resolve, root: resolve(dirname(fileURLToPath(impo
 
 export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, scenarioContract = null, systemProfile = null, initExtra = {}, hostOptions = undefined } = {}) {
   const lane = createSimHost(hostOptions);
-  const ready = await lane.init({ profile: 'production', seed, scenarioContract, systemProfile, ...initExtra });
+  const door = boot ? newGameDoor(boot.kind === 'swarm' ? boot.opts : null) : null;
+  const ready = await lane.init({ profile: 'production', seed, door, scenarioContract, systemProfile, ...initExtra });
   const ring = createSimCommandRing();
   let ackEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
   let directiveTick = 0;

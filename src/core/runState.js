@@ -363,6 +363,12 @@ export function validateRunStateForTick(run, tick) {
 // gate test pins it to SWARM_RULESET in src/data/swarmMode.js.
 const SWARM_RULESET_ID = 'swarm';
 
+// Door identity also applies during setup and teardown, before checking
+// whether a particular gameplay system may act in the current phase.
+export function isSwarmRun(run) {
+  return run?.kind === 'survival' && run.ruleset === SWARM_RULESET_ID;
+}
+
 export function liveSwarmRun(state) {
   if (!state) return null;
   const run = state.run;
@@ -391,8 +397,7 @@ export function liveSwarmRunUntilEnded(state) {
 export function liveSwarmRunInProgress(state) {
   if (!state) return null;
   const run = state.run;
-  if (!run || typeof run !== 'object' || run.kind !== 'survival') return null;
-  if (run.ruleset !== SWARM_RULESET_ID) return null;
+  if (typeof run !== 'object' || !isSwarmRun(run)) return null;
   const phase = run.phase;
   if (phase === 'inactive' || phase === 'ended' || phase === 'victory') return null;
   return run;

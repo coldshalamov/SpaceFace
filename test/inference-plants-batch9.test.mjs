@@ -86,21 +86,14 @@ function swarmRun(wave = 2) {
   return Object.assign(run, { arenaId: 'helios_core', phase: 'active', wave });
 }
 
-test('all 7 batch-9 plant modules are registered in plantsRuntime', async () => {
+test('all 7 batch-9 plant modules are registered in plantsRuntime', () => {
   for (const plant of [pl61Stowaway, pl64TheHeckler, pl65LooseContainer, pl68Leftovers,
     pl70HadEnough, pl07Witness, pl09RecoveryTug]) {
     assert.ok(typeof plant.init === 'function' && typeof plant.destroy === 'function', `${plant.name} lifecycle`);
     assert.ok(Array.isArray(plant.modes), `${plant.name} door scope declared`);
+    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
-  // PLANTS is not exported; registration proof is the census itself — the 7 imports in
-  // plantsRuntime.js each sit in the frozen list or the count could not have grown past 229.
   assert.ok(PLANT_COUNT >= 229, `registry census grew (${PLANT_COUNT})`);
-  const runtimeSrc = (await import('node:fs')).readFileSync(
-    new URL('../src/systems/plants/plantsRuntime.js', import.meta.url), 'utf8');
-  for (const mod of ['pl61Stowaway', 'pl64TheHeckler', 'pl65LooseContainer', 'pl68Leftovers',
-    'pl70HadEnough', 'pl07Witness', 'pl09RecoveryTug']) {
-    assert.ok(runtimeSrc.includes(mod), `${mod} wired into plantsRuntime`);
-  }
 });
 
 // ─── PL-61 Stowaway ───

@@ -102,12 +102,12 @@ const eventScopes = new Map([ALL, ADVENTURE, SWARM].map(modes => [modes, Object.
 function system(initRank, id, update, {
   cap = GAMEPLAY, events = null, idle = null, platformRank = null,
   registryName = id, aliases = [],
-  module = '../systems/' + id + '.js', exportName = id, factory, clone = false, args = null,
+  module = '../systems/' + id + '.js', exportName = id, factory, deferred = false, clone = false, args = null,
 } = {}) {
   // Node-safe deck adapters and DOM-guarded HUDs still belong exclusively to main.
   const lane = !cap.nodeSafe || cap.phase === 'platform' || cap.domGuarded ? 'presentation' : 'worker';
   const binding = Object.freeze({
-    module, exportName: factory || exportName, kind: factory ? 'factory' : clone ? 'clone' : 'singleton', args,
+    module, exportName: factory || exportName, kind: deferred ? 'deferred' : factory ? 'factory' : clone ? 'clone' : 'singleton', args,
   });
   if (events && !eventScopes.has(events)) throw new Error('Unknown event scope for ' + id);
   return Object.freeze({
@@ -325,7 +325,7 @@ const declarations = [
   system(2420, 'longBerth', calendar(ADVENTURE, 44)),
   system(2430, 'crew', calendar(ADVENTURE, 45), { events: ADVENTURE }),
   system(2390, 'bandRadio', calendar(ADVENTURE, 41), { events: ADVENTURE }),
-  system(2400, 'plants', table(ALL), { module: '../systems/plants/plantsRuntime.js', exportName: 'plantsRuntime' }),
+  system(2400, 'plants', table(ALL), { module: '../systems/plants/plantsRuntime.js', exportName: 'plantsRuntime', deferred: true }),
   system(2440, 'onboarding', calendar(ADVENTURE, 42)),
   system(2450, 'masslineHud', glass(ALL), { cap: HUD, module: '../ui/masslineHud.js' }),
   system(2460, 'massSeedHud', glass(ALL), { cap: HUD, module: '../ui/massSeedHud.js' }),

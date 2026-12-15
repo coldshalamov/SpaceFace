@@ -55,7 +55,7 @@
 // - Never invents the world: every composition reads a real event receipt (or the real
 //   sector security the world publishes).
 
-import { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt } from './radioObserver.js';
+import { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt } from '../radioCalendar.js';
 
 export const RADIO_MERCY_BERTH_GIFTED_EVENT = 'plants:radioMercy:berthGifted';
 export const RADIO_MERCY_SPARE_LEFT_EVENT = 'plants:radioMercy:spareLeft';

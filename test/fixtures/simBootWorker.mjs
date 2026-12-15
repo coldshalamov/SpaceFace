@@ -1,12 +1,24 @@
 // Extra observations collected inside the production worker. Only detached
 // values go back to the test. No second boot, command or step implementation.
-import { serveSimTestWorker } from '../../src/testing/simTestHost.js';
-import { plantsRuntime } from '../../src/systems/plants/plantsRuntime.js';
+import { registerHooks } from 'node:module';
+import { plantOrder } from '../../scripts/lib/plantOrder.mjs';
 import assert from 'node:assert/strict';
 
+const files = new Set(plantOrder.map(([file]) => file));
+const loaded = [];
+registerHooks({
+  load(url, context, next) {
+    const file = /\/systems\/plants\/(.+)\.js$/.exec(url)?.[1];
+    if (files.has(file)) loaded.push(file);
+    return next(url, context);
+  },
+});
+const { serveSimTestWorker } = await import('../../src/testing/simTestHost.js');
+const { plantLifecycle } = await import('../../src/runtime/plantRuntime.js');
+
 let starts = 0;
-const initPlants = plantsRuntime.init;
-plantsRuntime.init = function (ctx) {
+const initPlants = plantLifecycle.init;
+plantLifecycle.init = function (ctx) {
   starts++;
   assert.equal(ctx.state.tick, 0);
   initPlants.call(this, ctx);
@@ -114,6 +126,7 @@ await serveSimTestWorker(rt => {
   const plants = rt.getSystem('plants');
   return {
     starts,
+    loaded,
     capitalBoss: typeof rt.getHelpers().capitalScreen === 'function'
       && rt.getSystem('capitalBossEncounters').serialize()?.version === 1,
     subscriptions: [...plants._eventHub.keys()].sort(),
@@ -129,6 +142,7 @@ const post = self.postMessage;
 self.postMessage = (message, transfer) => {
   if (message.kind === 'prepared') {
     assert.equal(starts, 0);
+    assert.deepEqual(loaded, [], 'no standalone plant in the static worker graph');
     assert.equal(typeof globalThis.localStorage, 'undefined');
   }
   post(message, transfer);

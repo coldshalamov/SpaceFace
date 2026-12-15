@@ -200,6 +200,19 @@ Run `node scripts/generate-system-bindings.mjs` after changing a binding. Genera
 both live registries check init order and reject duplicate names and invalid alias targets.
 The worker resolves each definition once, then looks up its initialized instance by name.
 
+The worker and synchronous Node hosts share `src/runtime/workerSystemFactoryTable.js`.
+The schedule marks `plants` as deferred. At world creation the lane awaits the group
+for the init message's `door` before creating any systems. Missing imports reject init.
+Swarm uses `swarm`. Adventure, campaign and lab use `flight`. The current title sends
+no door and needs both groups. Synchronous fixtures use the same two groups through
+`src/runtime/nodeSystemFactoryTable.js`.
+
+Add standalone children to `scripts/lib/plantOrder.mjs` in subscription order and regenerate
+the bindings. Untagged children belong to flight. Use both names in `modes` for both doors.
+`setupDoors` can require initialization in another door without widening its event or tick
+scope. Generated ranks preserve order and deduplicate shared children in the union.
+Keep helpers used by traffic and radio outside the lazy child modules.
+
 ## 6. Where to change X
 
 - Row kinds, measurers and CLI flags: `scripts/engine/check-arch.mjs`.

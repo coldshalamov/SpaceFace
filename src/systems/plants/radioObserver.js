@@ -32,18 +32,8 @@ export const RADIO_FIVE_TOWNS_EVENT = 'plants:radio:fiveTownsOneDay';
 export const RADIO_MARK_TOWNS_EVENT = 'plants:radio:markAllTowns';
 export const RADIO_CERES_BELL_TWICE_EVENT = 'plants:radio:ceresBellTwice';
 
-// The belt's street-life towns by public station id (src/data/sectors.js): Helios Station,
-// Ceres Refinery, Tethys Trade Hub, Forge Foundry, Reach Station, Sker Bazaar, Drift Market,
-// Ruined Cache Station, Dione, Phoebe Echo. The canonical "five towns" list lives only in
-// design prose, so the radio rows ask for five distinct towns from this set — the line is
-// true in every firing ("Five towns, one rope, one day.").
-export const RADIO_TOWN_STATION_IDS = Object.freeze([
-  'station_helios', 'station_ceres', 'station_tethys', 'station_forge', 'station_reach',
-  'station_sker', 'station_drift', 'station_ashcache', 'station_dione', 'station_phoebe_echo',
-]);
-
-// One in-game day on the shared core calendar (day:tick cadence in coreSystem.js).
-export const RADIO_DAY_LENGTH_S = 600;
+import { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt } from '../radioCalendar.js';
+export { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt };
 
 export const RADIO_TUNING = Object.freeze({
   townsForTheLine: 5,
@@ -59,11 +49,6 @@ export const RADIO_TUNING = Object.freeze({
   bellCrackCooldownS: 5,      // one crack report per contact
   raceWinLedgerCap: 8,        // bounded wins ledger (pruned to the current day)
 });
-
-/** Pure: the core calendar day index at a sim time. */
-export function radioDayIndexAt(simTime) {
-  return Math.floor(Math.max(0, Number(simTime) || 0) / RADIO_DAY_LENGTH_S);
-}
 
 /** Pure: a stable identity string for the mark a hull is wearing, or null when it wears
  *  nothing. Tolerant read of the town/story mark stamps (the PL-227 shape), then the real

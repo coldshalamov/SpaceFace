@@ -8,8 +8,10 @@ import { createPresentationRegistry } from '../src/runtime/presentationRegistry.
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { generateSystemBindings } from '../scripts/generate-system-bindings.mjs';
 import { createSimulation } from '../src/core/sim.js';
-import { createSimTransitionHost } from '../src/testing/simTestHost.js';
-import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { createSimTestChannel, createSimTransitionHost } from '../src/testing/simTestHost.js';
+import { buildSimInitPayload } from '../src/runtime/simWorkerChannel.js';
+import { plantOrder } from '../scripts/lib/plantOrder.mjs';
+import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import {
   PRESENTATION_PLATFORM_IDS,
@@ -161,15 +163,21 @@ test('Adventure, Swarm and returning to Adventure each bind the boss and their c
   assert.equal(requestCrucibleRun(page, swarmPlaySetup({ seed }), 'swarm'), true);
   assert.equal(swarm.crucibleLaunch, true);
   let cold;
+  const threads = new Set();
   for (const opts of [{ seed }, swarm, { seed }]) {
     await host.newGame(opts);
     await host.step();
     const run = await host.digest();
+    assert.ok(!threads.has(run.threadId), 'each run has its own worker');
+    threads.add(run.threadId);
     const door = opts === swarm ? 'swarm' : 'flight';
     assert.equal(run.ruleset === 'swarm', door === 'swarm');
     assert.equal(run.capitalBoss, true, door + ' installed the capital screen and initialized the encounter owner');
     assert.equal(run.starts, 1);
-    assert.equal(run.bound.length, PLANT_COUNT);
+    const roster = plantsRuntime.children.filter(p => p.modes?.includes(door)
+      || (door === 'flight' && !p.modes?.includes('swarm')) || p.setupDoors?.includes(door));
+    assert.deepEqual(run.bound.map(p => p.name), roster.map(p => p.name));
+    assert.deepEqual(run.loaded.sort(), roster.map(p => plantOrder[plantsRuntime.children.indexOf(p)][0]).sort());
     const expected = run.bound.filter(p => p.updates && (p.modes?.includes(door)
       || (door === 'flight' && !p.modes?.includes('swarm')))).map(p => p.name);
     assert.ok(expected.length > 0);
@@ -177,6 +185,15 @@ test('Adventure, Swarm and returning to Adventure each bind the boss and their c
     if (!cold) cold = run;
     else if (door === 'flight') assert.equal(run.hash, cold.hash, 'returning Adventure matches the cold first step');
   }
+});
+
+test('a missing Swarm chunk rejects init before ready and retires that worker attempt', async t => {
+  const worker = createSimTestChannel(new URL('./fixtures/missingPlantWorker.mjs', import.meta.url));
+  t.after(() => worker.dispose());
+  await worker.request({ kind: 'prepare' }, 'prepared');
+  const init = buildSimInitPayload({ door: 'swarm', clockMode: 'explicit' });
+  await assert.rejects(worker.request(init, 'ready'), /missing Swarm plant chunk/);
+  await assert.rejects(worker.request(init, 'ready'), /already initialized or retired/);
 });
 
 test('the host lookup is consumed once and cannot retarget the initialized registry', t => {

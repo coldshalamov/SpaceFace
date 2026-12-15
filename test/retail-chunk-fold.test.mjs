@@ -63,6 +63,36 @@ async function linkGame(files) {
   }
 }
 
+test('retail worker chunks keep opposite-door plants out of each static import closure', async () => {
+  const { outputs, fileOf } = await linkGame({
+    ...GAME,
+    'src/workers/simWorker.js': GAME['src/workers/simWorker.js']
+      + "self.flight = () => import('../runtime/flightPlants.js');\n"
+      + "self.swarm = () => import('../runtime/swarmPlants.js');\n"
+      + "self.lab = () => import('../runtime/lab.js');\n",
+    'src/runtime/flightPlants.js': "export { tug } from './tug.js';\n",
+    'src/runtime/swarmPlants.js': "export { wasp } from './wasp.js';\n",
+    'src/runtime/lab.js': "export { tug } from './tug.js'; export { wasp } from './wasp.js';\n",
+    'src/runtime/tug.js': 'export const tug = { door: "flight" };\n',
+    'src/runtime/wasp.js': 'export const wasp = { door: "swarm" };\n',
+  });
+  function closure(file) {
+    const files = new Set([file]);
+    for (const path of files) {
+      for (const edge of outputs[path].imports) if (edge.kind === 'import-statement') files.add(edge.path);
+    }
+    return files;
+  }
+  const worker = closure('out/workers/simWorker.js');
+  const flight = closure(fileOf('src/runtime/flightPlants.js'));
+  const swarm = closure(fileOf('src/runtime/swarmPlants.js'));
+  for (const [file, own, other] of [['tug', flight, swarm], ['wasp', swarm, flight]]) {
+    const chunk = fileOf('src/runtime/' + file + '.js');
+    assert.ok(own.has(chunk));
+    assert.ok(!other.has(chunk) && !worker.has(chunk), file + ' must stay behind its own door');
+  }
+});
+
 test('files that only list imports fold into a chunk that already loads them; the rest of the graph keeps its shape', async () => {
   const { outputs, leaks, fileOf } = await linkGame(GAME);
   assert.deepEqual(leaks, [], 'no worker can load page code');

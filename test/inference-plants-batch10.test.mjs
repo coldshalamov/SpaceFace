@@ -11,7 +11,7 @@ import { pl18LostStop, PL18_BENNY_EVENT, PL18_DEPARTED_EVENT, PL18_TUNING as PL1
 import { pl19BellsTwin, PL19_RUNG_EVENT, PL19_LIT_EVENT, PL135_CRACKED_EVENT, PL19_TUNING as PL19T } from '../src/systems/plants/pl19BellsTwin.js';
 import { pl20JC, PL20_SEEN_EVENT, PL20_UPDATED_EVENT, PL20_FIRST_EVENT, PL20_MARKS } from '../src/systems/plants/pl20JC.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
-import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -78,19 +78,14 @@ function tick(inst, state, seconds) {
   }
 }
 
-test('all 7 batch-10 plant modules carry lifecycle and door scope; census grew', async () => {
+test('all 7 batch-10 plant modules carry lifecycle and door scope; census grew', () => {
   for (const plant of [pl13NumberStation, pl14DoNotTilt, pl16TwelvePointFour, pl17OldRacer,
     pl18LostStop, pl19BellsTwin, pl20JC]) {
     assert.ok(typeof plant.init === 'function' && typeof plant.destroy === 'function', `${plant.name} lifecycle`);
     assert.ok(Array.isArray(plant.modes), `${plant.name} door scope`);
+    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
   assert.ok(PLANT_COUNT >= 236, `census ${PLANT_COUNT}`);
-  const src = (await import('node:fs')).readFileSync(
-    new URL('../src/systems/plants/plantsRuntime.js', import.meta.url), 'utf8');
-  for (const mod of ['pl13NumberStation', 'pl14DoNotTilt', 'pl16TwelvePointFour', 'pl17OldRacer',
-    'pl18LostStop', 'pl19BellsTwin', 'pl20JC']) {
-    assert.ok(src.includes(mod), `${mod} wired into plantsRuntime`);
-  }
 });
 
 // ─── PL-13 ───

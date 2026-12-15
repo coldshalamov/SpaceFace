@@ -14,7 +14,7 @@ import { pl79SwingingLoad, PL79_TIMED_EVENT, PL79_CAUGHT_EVENT, PL79_TUNING as T
 import { pl80ScaleCheater, PL80_CLEARED_EVENT, PL80_TUNING as T80 } from '../src/systems/plants/pl80ScaleCheater.js';
 import { pl81WarmBuoy, PL81_SHOOED_EVENT, PL81_SPARE_EVENT, PL81_TUNING as T81 } from '../src/systems/plants/pl81WarmBuoy.js';
 import { pl82VigilLight, PL82_BLOWN_EVENT, PL82_RELIT_EVENT, PL82_TUNING as T82 } from '../src/systems/plants/pl82VigilLight.js';
-import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -82,13 +82,12 @@ function latch(state, targetId) {
   state.combat.attachments.byId.att1 = { targetId, ownerId: state.playerId };
 }
 
-test('census 279 and all 12 batch-13 modules wired', async () => {
+test('census 279 and all 12 batch-13 modules wired', () => {
   assert.ok(PLANT_COUNT >= 279, `census ${PLANT_COUNT}`);
-  const src = (await import('node:fs')).readFileSync(new URL('../src/systems/plants/plantsRuntime.js', import.meta.url), 'utf8');
-  for (const mod of ['pl71StalledCadet', 'pl72RangeDrone', 'pl73RibStreetBall', 'pl74PaintPod',
-    'pl75SnaggedTender', 'pl76LighthouseBeam', 'pl77ScarKite', 'pl78FoldingStall', 'pl79SwingingLoad',
-    'pl80ScaleCheater', 'pl81WarmBuoy', 'pl82VigilLight']) {
-    assert.ok(src.includes(mod), `${mod} wired`);
+  for (const plant of [pl71StalledCadet, pl72RangeDrone, pl73RibStreetBall, pl74PaintPod,
+    pl75SnaggedTender, pl76LighthouseBeam, pl77ScarKite, pl78FoldingStall, pl79SwingingLoad,
+    pl80ScaleCheater, pl81WarmBuoy, pl82VigilLight]) {
+    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
 });
 

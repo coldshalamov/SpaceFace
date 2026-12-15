@@ -17,7 +17,7 @@ import { pl47HotContainer, PL47_DISTURBED_EVENT, PL47_TUNING as T47 } from '../s
 import { pl48RockShower, PL48_SHELTERED_EVENT, PL48_SENT_BACK_EVENT, PL48_TUNING as T48 } from '../src/systems/plants/pl48RockShower.js';
 import { pl49WeddingConvoy, PL49_UNDER_EVENT, PL49_BROKEN_EVENT, PL49_TUNING as T49 } from '../src/systems/plants/pl49WeddingConvoy.js';
 import { pl50LostDrone, PL50_FOLLOWING_EVENT, PL50_HOME_EVENT, PL50_TUNING as T50 } from '../src/systems/plants/pl50LostDrone.js';
-import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -89,12 +89,12 @@ function latch(state, targetId) {
 
 test('census 267 and all 15 batch-12 modules wired', async () => {
   assert.ok(PLANT_COUNT >= 267, `census ${PLANT_COUNT}`);
-  const src = (await import('node:fs')).readFileSync(new URL('../src/systems/plants/plantsRuntime.js', import.meta.url), 'utf8');
-  for (const mod of ['pl36EscapePod', 'pl37SlippingLoad', 'pl38TugOfWar', 'pl39HoldThis', 'pl40TailInRock',
-    'pl41GateRacer', 'pl42TolliverTow', 'pl43JunoHeavyLoad', 'pl44HeavyTrapPod', 'pl45LooseWasps',
-    'pl46WreckArgument', 'pl47HotContainer', 'pl48RockShower', 'pl49WeddingConvoy', 'pl50LostDrone']) {
-    assert.ok(src.includes(mod), `${mod} wired`);
+  for (const plant of [pl36EscapePod, pl37SlippingLoad, pl38TugOfWar, pl39HoldThis, pl40TailInRock,
+    pl41GateRacer, pl42TolliverTow, pl43JunoHeavyLoad, pl44HeavyTrapPod, pl45LooseWasps,
+    pl46WreckArgument, pl47HotContainer, pl48RockShower, pl49WeddingConvoy, pl50LostDrone]) {
+    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
+
   // Ledger: no OPEN rows in sections A–F plant tables; Section G rows remain for a future wave.
   const ledger = (await import('node:fs')).readFileSync(new URL('../design/program/INFERENCE_PLANTS.md', import.meta.url), 'utf8');
   const openRows = ledger.split('\n').filter((l) => l.includes('| OPEN |'));

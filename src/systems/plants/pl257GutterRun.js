@@ -21,7 +21,7 @@
 //   state.mode === 'flight'.
 
 import { hash32 } from '../../core/rng.js';
-import { isNightAt } from './pl146FirstCaller.js';
+import { isNightAt } from '../plantNight.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_GUTTER_EVENT = 'plants:pl257:gutter';

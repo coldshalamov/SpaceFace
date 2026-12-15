@@ -83,7 +83,7 @@ function simInitDiagnostics() {
  */
 export function buildSimInitPayload({
   parts, seq, generation = 0, admissionGeneration = 0,
-  profile = 'production', clockMode = 'worker-local',
+  profile = 'production', clockMode = 'worker-local', door = null,
   timeScale = 0, timeEffectsSnapshot = null, seed = 1, settings = {},
   initialRacingStorage = {},
   domainMirroring = null, viewport = null, shipInputSnapshots = false,
@@ -96,6 +96,7 @@ export function buildSimInitPayload({
     seq,
     generation,
     admissionGeneration,
+    ...(door == null ? {} : { door }),
     profile,
     clockMode,
     timeScale: Number.isFinite(timeScale) ? timeScale : 0,

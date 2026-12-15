@@ -1,6 +1,7 @@
 // Single-world fixtures keep synchronous access to state. Transition fixtures
 // send the same commands to a fresh production worker and read detached data.
 import { Worker, parentPort, workerData, threadId } from 'node:worker_threads';
+import { newGameDoor } from '../core/newGameBoot.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 import { createBrowserChannel, buildSimInitPayload } from '../runtime/simWorkerChannel.js';
 import { createSimCommandRing, pushLaneCommand } from '../sim/runtime/simCommandChannel.js';
@@ -68,7 +69,9 @@ export async function createSimTestHost({
   initExtra = {},
 } = {}) {
   const lane = createSimHost(hostOptions);
-  const ready = await lane.init({ profile: 'production', seed, ...initExtra });
+  const opts = boot?.kind === 'swarm' ? boot.opts : { seed };
+  const door = boot ? newGameDoor(opts) : null;
+  const ready = await lane.init({ profile: 'production', seed, door, ...initExtra });
   const host = {
     lane,
     host: lane.host,
@@ -103,7 +106,7 @@ export async function createSimTestHost({
 
   if (!boot) return host;
   try {
-    await bootRun(host.send, boot.kind === 'swarm' ? (boot.opts || {}) : { seed });
+    await bootRun(host.send, opts || {});
     if (enterFlight && boot.kind === 'adventure') {
       await host.send(0, { kind: 'mode', mode: 'flight' });
       if (host.state.physicsRuntime?.diagnostics?.sg02Ready !== true) {
@@ -190,14 +193,14 @@ export function createSimTransitionHost({ workerUrl, seed = 47, prepareCount = 1
     current = null;
     await previous?.dispose();
   }
-  async function fresh(runSeed, start) {
+  async function fresh(runSeed, start, door) {
     await retire();
     if (disposed) throw new Error('sim transition host disposed');
     const worker = current = createSimTestChannel(workerUrl);
     try {
       for (let i = 0; i < prepareCount; i++) await worker.request({ kind: 'prepare' }, 'prepared');
       const ready = await worker.request(buildSimInitPayload({
-        seed: runSeed, settings: defaultSettings(), clockMode: 'explicit', shipInputSnapshots: true,
+        seed: runSeed, door, settings: defaultSettings(), clockMode: 'explicit', shipInputSnapshots: true,
       }), 'ready');
       worker.send = directiveSender(directive => worker.request({ kind: 'tick', ...directive }, 'tickDone'), ready);
       const result = await start(worker);
@@ -211,10 +214,10 @@ export function createSimTransitionHost({ workerUrl, seed = 47, prepareCount = 1
   return {
     newGame(opts = {}, newGamePlus = null) {
       const runSeed = opts.seed ?? seed;
-      return serial(() => fresh(runSeed, worker => bootRun(worker.send, { ...opts, seed: runSeed }, newGamePlus)));
+      return serial(() => fresh(runSeed, worker => bootRun(worker.send, { ...opts, seed: runSeed }, newGamePlus), newGameDoor(opts)));
     },
     load(bytes) {
-      return serial(() => fresh(seed, worker => worker.request({ kind: 'fixtureLoad', bytes }, 'loaded')));
+      return serial(() => fresh(seed, worker => worker.request({ kind: 'fixtureLoad', bytes }, 'loaded'), 'campaign'));
     },
     save: () => serial(async () => (await active().request({ kind: 'fixtureSave' }, 'saved')).bytes),
     command: (...commands) => serial(() => active().send(0, ...commands)),

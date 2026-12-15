@@ -22,7 +22,7 @@ import { pl97HonestScale, PL97_READ_EVENT, PL97_TUNING as T97 } from '../src/sys
 import { pl98MirrorRock, PL98_UNLOCK_EVENT, PL98_TUNING as T98 } from '../src/systems/plants/pl98MirrorRock.js';
 import { pl99BackInFive, PL99_SEEN_EVENT, PL99_FISHING_EVENT, PL99_TUNING as T99 } from '../src/systems/plants/pl99BackInFive.js';
 import { pl100TheSeedling, PL100_PLANTED_EVENT, PL100_TUNING as T100 } from '../src/systems/plants/pl100TheSeedling.js';
-import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -90,13 +90,12 @@ function latch(state, targetId) {
   state.combat.attachments.byId.att1 = { targetId, ownerId: state.playerId };
 }
 
-test('census 295 and all 16 batch-14 modules wired', async () => {
+test('census 295 and all 16 batch-14 modules wired', () => {
   assert.ok(PLANT_COUNT >= 295, `census ${PLANT_COUNT}`);
-  const src = (await import('node:fs')).readFileSync(new URL('../src/systems/plants/plantsRuntime.js', import.meta.url), 'utf8');
-  for (const mod of ['pl84GoodTurn', 'pl85Known', 'pl86Itemised', 'pl87Copycat', 'pl88Crowd',
-    'pl89Hitchhiker', 'pl90WrongTurn', 'pl91PriceOnYou', 'pl92Clean', 'pl93KilnSeven', 'pl95LostProperty',
-    'pl96SomethingBig', 'pl97HonestScale', 'pl98MirrorRock', 'pl99BackInFive', 'pl100TheSeedling']) {
-    assert.ok(src.includes(mod), `${mod} wired`);
+  for (const plant of [pl84GoodTurn, pl85Known, pl86Itemised, pl87Copycat, pl88Crowd,
+    pl89Hitchhiker, pl90WrongTurn, pl91PriceOnYou, pl92Clean, pl93KilnSeven, pl95LostProperty,
+    pl96SomethingBig, pl97HonestScale, pl98MirrorRock, pl99BackInFive, pl100TheSeedling]) {
+    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
 });
 

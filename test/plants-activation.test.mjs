@@ -18,6 +18,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { plantsRuntime, FLIGHT_PLANT_STRIDE, flightPlantPhase } from '../src/systems/plants/plantsRuntime.js';
+import { loadPlants } from '../src/runtime/plantRuntime.js';
+import { pl151NoPapers } from '../src/systems/plants/pl151NoPapers.js';
 import { createBus } from '../src/core/eventBus.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -44,7 +46,7 @@ function lcg(seed) {
   };
 }
 
-function bootRuntime() {
+function bootRuntime(definition = plantsRuntime) {
   const emits = [];
   const bus = createBus();
   const emit = bus.emit.bind(bus);
@@ -63,10 +65,47 @@ function bootRuntime() {
     entities: new Map(),
     entityList: [],
   };
-  const rt = Object.create(plantsRuntime);
+  const rt = Object.create(definition);
   rt.init({ state, bus, helpers });
   return { rt, state, bus, emits, helperCalls };
 }
+
+test('door groups keep the unsplit listener effects, activation order and tick phases', async () => {
+  function observe(definition, door) {
+    const { rt, state, bus } = bootRuntime(definition);
+    if (door === 'swarm') state.run = { kind: 'survival', ruleset: SWARM_RULESET };
+    const calls = [];
+    const originals = new Map();
+    try {
+      const roster = rt._plantsByDoor[door];
+      for (const plant of roster) {
+        originals.set(plant, plant.update);
+        plant.update = dt => calls.push([state.tick, plant.name, dt]);
+      }
+      bus.emit('claim:moduleBuilt', { bodyId: 3, modId: 'ore' });
+      const built = pl151NoPapers._modulesBuilt || 0;
+      for (let i = 0; i < FLIGHT_PLANT_STRIDE * 2; i++) {
+        state.tick++;
+        rt.update(DT, state);
+      }
+      return { built, calls, order: roster.map(p => p.name) };
+    } finally {
+      for (const [plant, update] of originals) plant.update = update;
+      rt.destroy();
+    }
+  }
+  const title = await loadPlants();
+  assert.deepEqual(title.children, plantsRuntime.children);
+  for (const door of ['flight', 'swarm']) {
+    const expected = observe(plantsRuntime, door);
+    assert.equal(expected.built, door === 'flight' ? 1 : 0);
+    assert.ok(expected.calls.length);
+    assert.deepEqual(observe(await loadPlants(door), door), expected);
+  }
+  for (const door of ['campaign', 'adventure', 'lab']) {
+    assert.deepEqual((await loadPlants(door)).children, (await loadPlants('flight')).children);
+  }
+});
 
 function sectorUniverse(lists) {
   const ids = new Set(SECTORS.map((s) => s.id));
