@@ -1,4 +1,5 @@
 import { BOOT_MEDIA, createBootMediaPlayback } from './bootMediaPlayback.js';
+import { onUiFrame } from './uiFrameClock.js';
 import { formatLoadingClock } from './loadingClockFormat.js';
 
 const owners = new WeakMap();
@@ -103,7 +104,7 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
     detailObserver.observe(detailNode, { childList: true, characterData: true, subtree: true });
   }
   watchDetail();
-  function stopClock() { if (clock !== null) host.clearInterval(clock); clock = null; }
+  function stopClock() { clock?.(); clock = null; }
   function refresh() {
     media.refresh(); syncArt();
     if (!onScreen()) { stopClock(); return; }
@@ -111,11 +112,14 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
     const el = overlay.querySelector?.('[data-loading-clock]');
     // the clock is off the screen (doc 20): no 4-a-second text writes into an element nobody sees
     if (!el || (typeof el.getClientRects === 'function' && el.getClientRects().length === 0)) return;
-    clockStart ??= host.performance?.now?.() ?? Date.now();
-    clock = host.setInterval(() => {
-      const t = Math.max(0, ((host.performance?.now?.() ?? Date.now()) - clockStart) / 1000);
-      el.textContent = formatLoadingClock(t);
-    }, 250);
+    let displayed = -1;
+    clock = onUiFrame((now) => {
+      clockStart ??= now;
+      const seconds = Math.floor(Math.max(0, now - clockStart) / 1000);
+      if (seconds === displayed) return;
+      displayed = seconds;
+      el.textContent = formatLoadingClock(seconds);
+    });
   }
   const hidePage = () => { pageHidden = true; refresh(); };
   const showPage = () => { pageHidden = false; refresh(); };

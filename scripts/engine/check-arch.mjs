@@ -1215,11 +1215,7 @@ function countMatchingLines(text, pattern) {
 
 function countRawFramePumps(filePath, strippedCode) {
   if (RAW_PUMP_EXCLUDED.has(filePath)) return 0;
-  let code = strippedCode;
-  if (filePath === 'src/ui/titleEntry.js') {
-    code = code.replace(/(?:^|[^\w$])(?:[\w$]+\??\.)*requestAnimationFrame\s*\(\s*pump\s*\)/g, ' ');
-  }
-  return countRegexMatches(code, RAW_PUMP_CALL_RE);
+  return countRegexMatches(strippedCode, RAW_PUMP_CALL_RE);
 }
 
 function countRenderClockLines(text, strippedCode, pattern) {

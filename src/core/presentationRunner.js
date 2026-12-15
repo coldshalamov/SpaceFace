@@ -22,6 +22,7 @@ import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
+import { pumpUiFrame } from '../ui/uiFrameClock.js';
 import { loadOwnsFrame } from './loadSession.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
@@ -193,9 +194,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   if (!simulationRunner || typeof simulationRunner.prepareWithoutAdvance !== 'function') {
     throw new TypeError('PresentationRunner requires a SimulationRunner');
   }
-  const requestFrame = deps.requestFrame
+  const requestFrame = deps.frameHost?.requestFrame || deps.requestFrame
     || globalThis.requestAnimationFrame?.bind(globalThis);
-  const cancelFrame = deps.cancelFrame
+  const cancelFrame = deps.frameHost?.cancelFrame || deps.cancelFrame
     || globalThis.cancelAnimationFrame?.bind(globalThis);
   const visibilityTarget = Object.prototype.hasOwnProperty.call(deps, 'visibilityTarget')
     ? deps.visibilityTarget
@@ -225,6 +226,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     || registry?.ctx?.presentationJournal
     || null;
   const bus = registry?.ctx?.bus || null;
+  const ui = registry.get?.('ui');
   if (bus && typeof bus.setEmitSliceBudget === 'function') {
     bus.setEmitSliceBudget('sector:enter', SECTOR_ENTER_LISTENER_BUDGET);
   }
@@ -1589,6 +1591,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         frameBudgetMs,
       );
 
+      ui?.sampleInput?.(frameDt);
       if (shouldSkipFullTickSystems(state) && !(Number(state.timeScale) > 0)
         && typeof registry.keepalive === 'function') {
         registry.keepalive(0, frameDt);
@@ -1611,9 +1614,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // Only a restore frame presents without advancing: its picture must go out before the
       // clock restarts. A draw throw must not undo the sim that already ran this callback.
       let presentationError = null;
-      if (!restoring && !destroyed && !suspended) {
-        advanceSimulation(frameDt, false, perf);
-      }
+      if (!destroyed && !suspended) advanceSimulation(frameDt, restoring, perf);
+      // Shell jobs can cancel a load or request its reveal. Run them after controls
+      // and before deciding whether this callback can present a world.
+      if (!destroyed && !suspended) pumpUiFrame(now);
       // Observe progress independently of the presentation cap.
       try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
       const skipPresentation = destroyed || suspended
@@ -1723,8 +1727,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         submittedPacket = presentationFrame.pictureReceipt !== null;
       }
 
-      // A restore frame's picture is out; settle its accumulator without advancing the clock.
-      if (restoring && !destroyed && !suspended) advanceSimulation(frameDt, true, perf);
       // Shader submission belongs to renderer setup, outside presentation.
       const remainMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
       diagnostics.lastLeftoverMs = remainMs;
@@ -2036,7 +2038,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     witness.startClock(captureWitness, globalThis.window);
   }
   setWorkerClockActive(!suspended && lifecycleState !== LOOP_LIFECYCLE_STATES.RESTORING, 'startup');
-  schedule();
+  if (suspended) deps.frameHost?.stop();
+  else schedule();
 
   return {
     simulationRunner,

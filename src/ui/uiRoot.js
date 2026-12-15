@@ -16,7 +16,6 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { refreshDueAvoidRects } from './hudAvoidRects.js';
-import { pumpUiFrame } from './uiFrameClock.js';
 import { commitDockedUiState } from './dockStateCommit.js';
 import { createEntityLinks } from './entityLinks.js';
 import { mountWhyReveal } from './whyReveal.js';
@@ -2131,6 +2130,15 @@ export const ui = {
     return this._cinematicActive === true;
   },
 
+  // Controller and touch navigation must still see presses while loading or capped.
+  sampleInput(dt) {
+    try { this.input?.tick(dt); }
+    catch (err) {
+      this._inputErrors = (this._inputErrors || 0) + 1;
+      if (this._inputErrors <= 10) console.error('[ui] input error:', err);
+    }
+  },
+
   // Per-render-frame cheap HUD path (§5.5). The expensive HUD paint/update path only runs when
   // the flight HUD is visible; hidden modal/docked states keep toasts and safety alerts alive.
   frame(dt, state) {
@@ -2138,9 +2146,6 @@ export const ui = {
       // Reads before writes: refresh the HUD obstacle rects that are due while layout is still
       // clean, so no placement pass below forces a synchronous layout mid-frame.
       if (typeof document !== 'undefined') refreshDueAvoidRects(document);
-      // Gamepad UI navigation / global button intents are processed every render frame so menus
-      // work even when the sim is paused and input.update is not being stepped.
-      if (this.input && this.input.tick) this.input.tick(dt);
       if (this.worldObject && this.worldObject.tick) this.worldObject.tick(dt);
 
       const st = state || this.state;
@@ -2273,10 +2278,6 @@ export const ui = {
       this._fe = (this._fe || 0) + 1;
       if (this._fe <= 10) console.error('[ui] frame error:', err);
     }
-    // The one UI frame clock: springs, text effects, open screens' animation and the post-layout
-    // carry-over run here, after the HUD's own writes, inside the presented frame. Nothing in the
-    // UI keeps a private requestAnimationFrame chain.
-    pumpUiFrame();
   },
 
   destroy() {

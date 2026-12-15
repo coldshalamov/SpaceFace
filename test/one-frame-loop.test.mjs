@@ -1,7 +1,5 @@
-// FRAME-LOOP-1: one frame loop. The presentation runner owns requestAnimationFrame; every per-frame
-// UI job rides the one UI frame clock (src/ui/uiFrameClock.js), which uiRoot.frame pumps inside the
-// presented frame. A screen that is not open has nothing on the clock, so nothing ticks.
-//
+// The browser host pumps UI after sampling input, even under cover or at the frame cap.
+// The HUD only runs on presented frames.
 // Raw rAF/setInterval counts are ratcheted by check-arch row rawFramePumps
 // (scripts/engine/ratchets.json); the row is shrink-only, so a new raw clock fails the architecture
 // guard rather than an exact-count allow-list here.
@@ -32,6 +30,8 @@ test('the loop facade composes the presentation loop and the ORRERY scheduler ha
   const motion = stripComments(readFileSync(join(SRC, 'ui', 'orrery', 'motion.js'), 'utf8'));
   assert.doesNotMatch(motion, /requestAnimationFrame\s*\(/, 'ORRERY springs ride the UI frame clock');
   assert.match(motion, /onUiFrame/);
+  const uiRoot = stripComments(readFileSync(join(SRC, 'ui', 'uiRoot.js'), 'utf8'));
+  assert.doesNotMatch(uiRoot, /pumpUiFrame\s*\(/, 'a presented HUD cannot pump the shell twice');
 });
 
 test('the UI frame clock runs listeners until they return false and one-shots once', async () => {

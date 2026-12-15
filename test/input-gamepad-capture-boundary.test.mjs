@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGamepad } from '../src/systems/gamepad.js';
+import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
 import { createUiInput } from '../src/ui/input.js';
 import { getPromptDevice, promptLabel, setGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
@@ -107,6 +108,34 @@ test('worker flight relabels on the first pad gesture, never a neutral hot-plug'
     assert.equal(getPromptDevice(), 'kbm');
     assert.equal(promptLabel('dock'), '[ E ]');
   } finally { f.cleanup(); }
+});
+
+test('Start is sampled under the loading veil without pausing the hidden flight', () => {
+  const f = fixture({ flight: true, simLane: 'worker' });
+  f.state.render = {};
+  const classes = new Set(['hidden']);
+  const overlay = {
+    style: {}, dataset: {}, setAttribute() {},
+    classList: { add: id => classes.add(id), remove: id => classes.delete(id), contains: id => classes.has(id) },
+  };
+  const presenter = createLoadingPresenter({
+    document: { getElementById: () => overlay }, bus: f.bus, state: f.state,
+  });
+  try {
+    f.bus.emit('game:load', { slot: 'latest' });
+    f.button(9, true);
+    f.tick();
+    assert.equal(f.gamepad.actions.pause.pressed, true);
+    assert.deepEqual(f.opened, []);
+    presenter.hide({ completed: false });
+    f.tick();
+    assert.deepEqual(f.opened, [], 'the held press cannot leak through reveal');
+    f.button(9, false);
+    f.tick();
+    f.button(9, true);
+    f.tick();
+    assert.deepEqual(f.opened, ['pause'], 'a fresh press reaches the uncovered flight');
+  } finally { presenter.destroy(); f.cleanup(); }
 });
 
 test('worker flight pauses once when a controller is unplugged under thrust and fire', () => {

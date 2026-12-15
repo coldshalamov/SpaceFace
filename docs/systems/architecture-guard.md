@@ -118,8 +118,11 @@ the same shrink-only per-file ratchet:
   outside `src/testing`, `src/core/wallNow.js`, `src/render/gpuTimers.js` and the frame host
   `src/core/presentationRunner.js`. It replaces the legacy `rawClockPerFile` sim ratchet.
 - `rawFramePumps` counts `requestAnimationFrame` and `setInterval` calls across `src` outside the
-  frame host `presentationRunner.js` and `uiFrameClock.js`, and outside `titleEntry`'s
-  `requestAnimationFrame(pump)` handoff.
+  two parts of the browser frame host, `uiFrameClock.js` and `presentationRunner.js`.
+  Cold boot starts one pending callback. Title input runs before the shell. The runner claims
+  that same callback when ready, samples controls, pumps the shell with the browser timestamp,
+  then presents the world and HUD only when uncovered and due. Loading and cancellation keep
+  running on skipped frames. The load service retains its independent task wake.
 - `presentationSimTimeReads`, `renderTimeScaleReads` and `renderRawFrameDtReads` count those clock
   reads in `src/render` per line; a `one-clock: <reason>` comment on the line or the line above
   exempts the read. They keep the world-clock rules the deleted script enforced.

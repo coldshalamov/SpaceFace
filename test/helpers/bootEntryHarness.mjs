@@ -28,6 +28,7 @@ export function bootEntryHarness({ fonts, gameReady = Promise.resolve(true) } = 
   const imports = [];
   const stubs = {
     createWorkerRestartSession, presentWorkerRestartFailure,
+    startBrowserFrameHost: () => ({ stop() {} }),
     bootMark: (name) => events.push(`mark:${name}`),
     getSharedLoadingDriver: () => ({
       report() {}, start() { events.push('ring-start'); }, stop() {}, ready: Promise.resolve(),

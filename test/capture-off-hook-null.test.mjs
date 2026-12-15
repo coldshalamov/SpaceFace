@@ -19,13 +19,14 @@ test('the migration writes false where the section is missing and keeps a true c
 
 test('main.js installs the clip director only behind the capture setting', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  const installAt = main.indexOf('installLiveClipDirector(bus,');
+  const installAt = main.indexOf('install(bus, {');
+  assert.match(main, /install = installLiveClipDirector/);
   assert.ok(installAt > 0, 'install call exists');
   const before = main.slice(Math.max(0, installAt - 2000), installAt);
   assert.ok(before.includes('installClipCapture'),
     'the install runs through the capture-gated controller, never unconditionally');
   assert.ok(main.includes("payload?.section === 'capture' && payload?.key === 'recordFlightClips'"),
     'the settings toggle drives install/uninstall');
-  assert.ok(main.includes('uninstallLiveClipDirector()'),
+  assert.ok(main.includes('uninstall = uninstallLiveClipDirector') && main.includes('uninstall()'),
     'turning capture off tears the recorder down');
 });

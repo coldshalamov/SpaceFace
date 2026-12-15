@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getBootVisualizer } from '../src/ui/bootVisualizer.js';
+import { pumpUiFrame, uiFrameClockBusy, resetUiFrameClockForTests } from '../src/ui/uiFrameClock.js';
 
-function fixture() {
+function fixture({ clock = false } = {}) {
   class Element extends EventTarget {
     constructor() { super(); this.style = {}; this.dataset = {}; this.attrs = new Map(); this.classes = new Set();
       this.classList = { contains: v => this.classes.has(v), add: v => this.classes.add(v), remove: v => this.classes.delete(v) }; }
@@ -16,9 +17,15 @@ function fixture() {
     present(t) { this.currentTime = t; const work = [...this.frames.values()]; this.frames.clear(); for (const fn of work) fn(0,{mediaTime:t}); }
   }
   const overlay=new Element(), video=new Video(), html=new Element(), document=new Element(), host=new Element();
+  const clockEl=new Element();
+  if (clock) {
+    clockEl.textContent='00:00';
+    clockEl.getClientRects=()=>[{width:40,height:12}];
+    overlay.querySelector=(sel)=>sel==='[data-loading-clock]'?clockEl:null;
+  }
   const timers=new Map(); let timer=0;
   Object.assign(host,{setTimeout:fn=>{timers.set(++timer,fn);return timer;},clearTimeout:id=>timers.delete(id),
-    setInterval:fn=>{timers.set(++timer,fn);return timer;},clearInterval:id=>timers.delete(id),matchMedia:()=>null});
+    matchMedia:()=>null});
   Object.assign(document,{defaultView:host,documentElement:html,hidden:false,createElement:()=>new Element(),
     getElementById:id=>id==='boot-overlay'?overlay:id==='boot-intro-video'?video:null});
   const stats={starts:0,stops:0,destroys:0,creates:0,arguments:null};
@@ -26,7 +33,7 @@ function fixture() {
     stats.creates++;stats.arguments=args;
     return {start(){stats.starts++;},stop(){stats.stops++;},destroy(){stats.destroys++;},updateProgress(){}};
   }};
-  return {document,host,overlay,video,html,timers,stats,module,error:()=>video.dispatchEvent(new Event('error'))};
+  return {document,host,overlay,video,html,clockEl,timers,stats,module,error:()=>video.dispatchEvent(new Event('error'))};
 }
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 
@@ -81,4 +88,27 @@ test('page visibility holds and restores native playback without changing its so
  f.document.hidden=true;f.document.dispatchEvent(new Event('visibilitychange'));assert(f.video.paused);
  f.document.hidden=false;f.document.dispatchEvent(new Event('visibilitychange'));assert(!f.video.paused);
  assert.equal(f.video.loads,1);assert.equal(f.video.currentTime,3.1);a.destroy();
+});
+test('the shared UI frame pump drives the visible loading clock; stop and destroy release it',async(t)=>{
+ resetUiFrameClockForTests();
+ t.after(resetUiFrameClockForTests);
+ const f=fixture({clock:true});
+ const a=getBootVisualizer(f.document);
+ a.start();
+ assert.equal(uiFrameClockBusy(),true,'a visible loading clock rides the shared UI frame pump');
+ pumpUiFrame(100);
+ assert.equal(f.clockEl.textContent,'00:00');
+ pumpUiFrame(1100);
+ assert.equal(f.clockEl.textContent,'00:01');
+ a.stop();
+ assert.equal(uiFrameClockBusy(),false,'stop unsubscribes from the shared UI clock');
+ pumpUiFrame(2100);
+ assert.equal(f.clockEl.textContent,'00:01','no writes after stop');
+ a.start();
+ assert.equal(uiFrameClockBusy(),true,'a later loading session re-subscribes');
+ a.destroy();
+ assert.equal(uiFrameClockBusy(),false,'destroy unsubscribes from the shared UI clock');
+ assert.equal(f.timers.size,0);
+ pumpUiFrame(5000);
+ assert.equal(f.clockEl.textContent,'00:01');
 });

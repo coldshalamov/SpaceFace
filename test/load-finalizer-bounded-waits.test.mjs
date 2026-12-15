@@ -211,12 +211,12 @@ test('frame waits carry a timer fallback so starved rAF cannot hang the load cha
   const start = main.indexOf('function nextFrame()');
   const end = main.indexOf('// A gate that resolves', start);
   assert(start > 0 && end > start, 'the production frame-wait owners exist');
-  const frameWaits = new Function('requestAnimationFrame', 'postTaskAtBackgroundPriorityBounded',
+  const frameWaits = new Function('requestUiFrame', 'cancelUiFrame', 'postTaskAtBackgroundPriorityBounded',
     'setTimeout', 'nowMs', 'delay',
     `let frameWaitStarved = 0; const armFrameWaitProbe = () => {};
 ${main.slice(start, end)}
 return { nextFrame, nextPaint };`)(
-    () => {}, (callback) => callback(), setTimeout, () => 0, () => Promise.resolve());
+    () => 1, () => {}, (callback) => callback(), setTimeout, () => 0, () => Promise.resolve());
   let frame = false;
   frameWaits.nextFrame().then(() => { frame = true; });
   t.mock.timers.tick(47); await settlePromises(); assert.equal(frame, false);

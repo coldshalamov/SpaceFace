@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getBootVisualizer } from '../src/ui/bootVisualizer.js';
 import { plainWorkDetail } from '../src/ui/loadingPresenter.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
 const GLYPHS = /[▚▞▖▗▘▝▙▟]/;
 
@@ -60,8 +61,6 @@ function hostFor() {
     timers,
     setTimeout(fn) { timers.set(++timer, fn); return timer; },
     clearTimeout(id) { timers.delete(id); },
-    setInterval(fn) { timers.set(++timer, fn); return timer; },
-    clearInterval(id) { timers.delete(id); },
     matchMedia: () => null,
     addEventListener() {},
     removeEventListener() {},
@@ -118,24 +117,15 @@ function world({ reduced = false } = {}) {
   return { document, host, detail };
 }
 
-const rafQueue = [];
-function pump(now) {
-  const pending = rafQueue.splice(0);
-  for (const cb of pending) cb(now);
-}
 async function flush() {
   for (let i = 0; i < 6; i += 1) await Promise.resolve();
 }
 
-const prevRAF = globalThis.requestAnimationFrame;
 const prevMO = globalThis.MutationObserver;
 
 test('counted loading detail stays the presenter sentence, never glyph noise', async (t) => {
-  globalThis.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
   globalThis.MutationObserver = RecordingObserver;
   t.after(() => {
-    if (prevRAF === undefined) delete globalThis.requestAnimationFrame;
-    else globalThis.requestAnimationFrame = prevRAF;
     if (prevMO === undefined) delete globalThis.MutationObserver;
     else globalThis.MutationObserver = prevMO;
   });
@@ -159,7 +149,7 @@ test('counted loading detail stays the presenter sentence, never glyph noise', a
     await flush();
     // The old decrypt resolved over ~220 ms. Pump that whole window between writes,
     // which is how often the counted line actually moves.
-    for (let i = 0; i < 8; i += 1) { now += 40; pump(now); }
+    for (let i = 0; i < 8; i += 1) { now += 40; pumpUiFrame(now); }
   }
   await flush();
   const authored = new Set(lines);
@@ -183,8 +173,8 @@ test('a startup failure sentence on the detail line is not rewritten', async (t)
   w.detail.classList.add('boot-error');
   w.detail.textContent = sentence;
   await flush();
-  pump(0);
-  pump(200);
+  pumpUiFrame(0);
+  pumpUiFrame(200);
   assert.equal(w.detail.textContent, sentence);
   assert.equal(w.detail.animations.length, 0);
   assert.deepEqual(w.detail.history, [sentence]);

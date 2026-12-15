@@ -1119,7 +1119,7 @@
         "src/ui/asteroid/asteroidRenderer3d.js": 48,
         "src/ui/asteroid/asteroidScreen.js": 1,
         "src/ui/bootStartupFailure.js": 2,
-        "src/ui/bootVisualizer.js": 3,
+        "src/ui/bootVisualizer.js": 1,
         "src/ui/cargoBag.js": 4,
         "src/ui/chart/chartMinimap.js": 3,
         "src/ui/chart/chartScreen.js": 6,
@@ -1180,7 +1180,6 @@
         "src/ui/threatHalo.js": 4,
         "src/ui/titleEntry.js": 1,
         "src/ui/toasts.js": 4,
-        "src/ui/uiFrameClock.js": 3,
         "src/ui/uiRoot.js": 2
       }
     },
@@ -1192,7 +1191,6 @@
         "src/core/bootShellPacing.js": 2,
         "src/core/pacedSlice.js": 2,
         "src/core/runtimeWitness.js": 1,
-        "src/main.js": 7,
         "src/render/asteroidInteriorPreview.js": 1,
         "src/render/decodeTasks.js": 1,
         "src/render/load/warmPaths.js": 1,
@@ -1205,16 +1203,13 @@
         "src/testing/playerTruth/reader.js": 2,
         "src/ui/agentFeedback.js": 2,
         "src/ui/alerts.js": 1,
-        "src/ui/bootVisualizer.js": 1,
         "src/ui/introSignalRemix.js": 1,
         "src/ui/introSignalRemixBoot.js": 1,
         "src/ui/killFeed.js": 1,
-        "src/ui/loadingProgressDriver.js": 1,
         "src/ui/loadingTerminalArt.js": 1,
         "src/ui/screens/crucibleLabTelemetry.js": 1,
         "src/ui/screens/flightFootageCapture.js": 1,
         "src/ui/swarmTeaching.js": 1,
-        "src/ui/titleEntry.js": 2,
         "src/ui/watchlistHud.js": 1
       }
     },

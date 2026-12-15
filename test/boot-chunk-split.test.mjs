@@ -227,16 +227,13 @@ test('the title doors are live while the graph streams in, and a press waits for
 // ---- 5. the handoff ---------------------------------------------------------------------------------------------
 test('main.js adopts the title\'s objects and hands the frame pump over before the loop starts', () => {
   const main = read('src/main.js');
-  // LIFE-12 (6601577f263) replaced the direct `loopController = startLoop(` call with a
-  // `startPresentation` wrapper (so a stopped loop can be reattached without rebuilding the
-  // registry); the live rule is the same handoff sequenced through that wrapper: the title
-  // pump stops synchronously before startPresentation() runs startLoop.
   assert.match(main, /const startPresentation = \(\) => startLoop\(/,
     'LIFE-12: the presentation loop starts through the startPresentation wrapper around startLoop');
   assert.ok(main.indexOf('const startPresentation') < main.indexOf('loopController = startPresentation();'),
     'LIFE-12: the wrapper is defined before the loop is started through it');
-  assert.ok(main.indexOf('handoff?.stopTitleClock();') > 0 && main.indexOf('handoff?.stopTitleClock();') < main.indexOf('loopController = startPresentation();'),
-    'the title pump stops synchronously before startPresentation (LIFE-12 wrapper over startLoop): one pump of the UI frame clock, ever');
+  assert.match(main, /const frameHost = handoff\?\.frameHost \?\?/);
+  assert.match(main, /startLoop\(state, registry, \{\s*bus,\s*frameHost,/,
+    'the initial and replacement runners claim the title host');
   for (const needle of [
     'adoptTitleState(handoff.state, createGameState(seed))',
     'handoff ? handoff.bus : createBus()',

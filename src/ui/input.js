@@ -2098,6 +2098,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     _seenPadSeq = padSeq;
     _seenTouchSeq = touchSeq;
     syncPromptDevice();
+    // The host samples through loading, including the callback that attempts
+    // reveal. Consume edges without opening a menu behind the opaque shell.
+    if (state.render?.loadSession?.veil?.opaque) {
+      gp?.drainButtonPresses?.();
+      return;
+    }
     if (padLost && pauseForLostGamepad()) return;
     handleTouchUi();
     handleGamepadUi(dt);

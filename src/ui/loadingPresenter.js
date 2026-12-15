@@ -1,5 +1,6 @@
 import { getBootVisualizer } from './bootVisualizer.js';
 import { matchesLaunchGeneration } from '../core/gameStartRecovery.js';
+import { cancelUiFrame, requestUiFrame, supportsUiFrames } from './uiFrameClock.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { observeBootWork, createBootWorkAccumulator } from '../core/bootWork.js';
 import { dataState } from './uiPrimitives.js';
@@ -352,9 +353,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   const progress = document.querySelector?.('[data-loading-progress]');
   const pctEl = document.querySelector?.('[data-loading-pct]');
   const progressRow = pctEl?.closest?.('.boot-progress-row') || pctEl?.parentNode || null;
-  const host =document.defaultView || globalThis;
-  const raf = host.requestAnimationFrame?.bind(host);
-  const cancelRaf = host.cancelAnimationFrame?.bind(host);
+  const host = document.defaultView || globalThis;
+  const animated = supportsUiFrames(host);
   const now = () => host.performance?.now?.() ?? Date.now();
   // FIRST-PICTURE-1: one linear progress track everywhere — the ring
   // instrument is gone (the owner bans rings), so the boot, the title
@@ -766,7 +766,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     workTimer = null; pendingWork = null; pendingWorkReceipt = null;
   }
   function cancelRevealWait() {
-    if (revealRaf !== null) cancelRaf?.(revealRaf);
+    if (revealRaf !== null) cancelUiFrame(revealRaf);
     revealRaf = null;
     if (revealPollTimer !== null) clearTimeout(revealPollTimer);
     revealPollTimer = null;
@@ -792,11 +792,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (t - pctSince >= PCT_STALL_MS) markStalled(true);
   }
   function paint(fraction, formatted) {
-    // The card's own frame loop is the one place alive while a launch waits: start a span for
+    // The host pumps the shell throughout a launch. Start a span for
     // every admission handle as soon as its owner publishes it, not after the wait has ended.
     if (state) watchOpeningHandles(getLoadSession(state));
     if (!visible() || disposed || startupFailure) return;
-    if (progress) progress.style.width = raf ? `${(fraction * 100).toFixed(2)}%` : `${Math.round(fraction * 100)}%`;
+    if (progress) progress.style.width = animated ? `${(fraction * 100).toFixed(2)}%` : `${Math.round(fraction * 100)}%`;
     if (pctEl && pctEl.textContent !== formatted) pctEl.textContent = formatted;
     trackStall(formatted);
     (terminalArt || NO_ART).updateProgress({ id: activeStage?.id || 'loading', progress: fraction });
@@ -971,7 +971,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const placeShown = !bootStage && !openingScreenStage && !!scene;
     applyScene(placeShown);
     ring?.report(stage, { reset: fresh }); ring?.start();
-    if (!ring || !raf) {
+    if (!ring || !animated) {
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
     }
@@ -994,7 +994,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   function releaseHoldNow() {
     if (pendingRelease) {
-      if (pendingRelease.raf !== null) cancelRaf?.(pendingRelease.raf);
+      if (pendingRelease.raf !== null) cancelUiFrame(pendingRelease.raf);
       clearTimeout(pendingRelease.fallback);
       pendingRelease = null;
     }
@@ -1006,7 +1006,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const readWindowFrame = Number.isFinite(state?.render?.worldSubmittedFrames)
       ? () => state.render?.worldSubmittedFrames : windowFrameNow;
     const windowBase = readWindowFrame();
-    if (windowBase === null || !raf) {
+    if (windowBase === null || !animated) {
       if (continueAdmission) continueAdmission.fail?.();
       else releaseHoldNow();
       return;
@@ -1041,9 +1041,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const check = () => {
       if (pendingRelease !== release) return;
       release.raf = null;
-      if (!finishIfSubmitted()) release.raf = raf(check);
+      if (!finishIfSubmitted()) release.raf = requestUiFrame(check);
     };
-    release.raf = raf(check);
+    release.raf = requestUiFrame(check);
   }
   function hide({ completed = true, releaseAfterReveal = false, revealedRestore = null } = {}) {
     const tStart = now();
@@ -1182,7 +1182,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     cancelRevealWait(); clearWork(); accumulator = null;
     const continueAdmission = currentContinueAdmission();
     const windowBaseline = windowFrameNow();
-    if ((continueAdmission ? continueAdmission.submittedFrame : windowBaseline) === null || !raf || !visible()) {
+    if ((continueAdmission ? continueAdmission.submittedFrame : windowBaseline) === null || !animated || !visible()) {
       if (continueAdmission) {
         setFlightVeilHold(state?.render, true);
         releaseHoldAfterWorldSubmit();
@@ -1250,7 +1250,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // settles. Replaying the entire flight frame here competes with the load.
     const preroll = againLaunch ? createVeilPreroll(AGAIN_PREROLL) : createVeilPreroll();
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
-    const poll = (source) => {
+    const poll = (source, frameTime) => {
       const tPoll = clockNow();
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (disposed) return;
@@ -1273,7 +1273,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         && (paintAdvanced || (exactAdventureOpening && Number.isFinite(render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined)));
       const sceneReady = firstDrawReady && admissionsSettled();
       const tScene = clockNow();
-      const now = clockNow();
+      const now = frameTime ?? clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
       if (armoryPresented || (firstDrawReady && sceneReady && preroll.settled(now))) {
         if (render) getLoadSession(render).veil.liftReason = armoryPresented ? 'opening-armory' : 'first-draw';
@@ -1310,7 +1310,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };
         return;
       }
-      if (raf && revealRaf === null) revealRaf = raf(() => poll('raf'));
+      if (revealRaf === null) revealRaf = requestUiFrame(pollFrame);
       if (revealPollTimer === null) revealPollTimer = setTimeout(() => poll('timer'), 200);
       if (render) {
         const veil = getLoadSession(render).veil;
@@ -1320,7 +1320,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         if (total > cost.worstMs) cost.worstMs = ms(total);
       }
     };
-    revealRaf = raf(() => poll('raf'));
+    const pollFrame = (time) => poll('raf', time);
+    revealRaf = requestUiFrame(pollFrame);
     revealPollTimer = setTimeout(() => poll('timer'), 200);
   }
   function removeFailurePane() {

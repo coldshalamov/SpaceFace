@@ -101,7 +101,7 @@ test('one added raw rAF in src/ui turns the rawFramePumps row red', () => {
   assert.ok(red.failures.some((f) => f.includes('[rawFramePumps] src/ui/new.js')));
 });
 
-test('rawFramePumps exempts the frame host, uiFrameClock and titleEntry rAF(pump) only', () => {
+test('rawFramePumps counts a second title pump outside the frame host', () => {
   const sources = {
     'src/core/presentationRunner.js': 'requestAnimationFrame(tick);\nsetInterval(tick, 1);',
     'src/ui/uiFrameClock.js': 'requestAnimationFrame(tick);',
@@ -111,7 +111,7 @@ test('rawFramePumps exempts the frame host, uiFrameClock and titleEntry rAF(pump
       'win.requestAnimationFrame(stream);',
     ].join('\n'),
   };
-  assert.deepEqual(measureClockRow('rawFramePumps', sources).counts, { 'src/ui/titleEntry.js': 2 });
+  assert.deepEqual(measureClockRow('rawFramePumps', sources).counts, { 'src/ui/titleEntry.js': 3 });
 });
 
 test('rawClockReads folds the legacy raw clocks and exempts wallNow, gpuTimers and the frame host', () => {

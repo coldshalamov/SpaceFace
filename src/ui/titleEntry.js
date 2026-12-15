@@ -41,7 +41,7 @@ import { createLoadingPresenter } from './loadingPresenter.js';
 import { mountStartupReportControl } from './startupReportControl.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from './runtimeFailurePresenter.js';
 import { presentWorkerRestartFailure } from './bootStartupFailure.js';
-import { pumpUiFrame } from './uiFrameClock.js';
+import { requestUiFrame, startBrowserFrameHost } from './uiFrameClock.js';
 import { createTitlePadPoller } from './titlePadPoller.js';
 import { createGameGraphWaves, createEarlyPressCapture, fetchGameGraphAhead, OPENING_SCREEN_ID } from './gameGraphWaves.js';
 
@@ -98,7 +98,7 @@ function createTitleState() {
  * `gameReady` settles when the game has booted under it (rejects on a load failure, which the
  * failure pane has already presented).
  */
-export async function mountTitle({ document: doc = document, window: win = window, workerRestart } = {}) {
+export async function mountTitle({ document: doc = document, window: win = window, workerRestart, frameHost = startBrowserFrameHost(win) } = {}) {
   bootMark('title-entry-begin');
   installGlobalErrorBoundary();
   // The shell's quit hook: until main.js registers the real one (save flush) a Quit from the title
@@ -156,27 +156,8 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const startupReportControl = mountStartupReportControl({ document: doc, state, bus });
   const failurePresenter = createRuntimeFailurePresenter({ document: doc, getDiagnosticsState: () => state });
 
-  // The one frame clock the title's springs, text effects and dwell runner ride, until the game
-  // loop's uiRoot.frame takes the pump over (stopTitleClock runs just before startLoop).
   const content = createTitleContentLeg({ win, doc });
-  let clockFrame = 0;
-  let clockOn = true;
-  // The controller on the title: polled in this same frame until the game's own pad input takes over.
-  const padPoller = createTitlePadPoller({ document: doc, navigator: win.navigator });
-  const pump = (now) => {
-    clockFrame = 0;
-    if (!clockOn) return;
-    try { pumpUiFrame(now); } catch (error) { console.warn('[title] frame pump failed', error); }
-    try { padPoller.poll(now); } catch (error) { console.warn('[title] pad poll failed', error); }
-    if (clockOn) clockFrame = win.requestAnimationFrame(pump);
-  };
-  clockFrame = win.requestAnimationFrame(pump);
-  const stopTitleClock = () => {
-    clockOn = false;
-    content.stop();
-    padPoller.stop();
-    if (clockFrame) { win.cancelAnimationFrame?.(clockFrame); clockFrame = 0; }
-  };
+  frameHost.setTitleInput(createTitlePadPoller({ document: doc, navigator: win.navigator }));
 
   // The one dwell runner, and the game graph as its first lane.
   const runner = getTitleDwellRunner();
@@ -201,7 +182,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
     stage: adoption.stage, screenManager: adoption.screenManager,
     loadingPresenter, failurePresenter, startupReportControl, workerRestart,
     adoption,
-    stopTitleClock,
+    frameHost,
     // May boot progress paint the loading veil? Only when the player raised it for a game start. A veil raised
     // for a screen (mainMenu's opening-screen) belongs to that press: boot progress re-staging it would stop
     // ui:screenLoadingDone from lowering it when the screen opens.
@@ -221,13 +202,14 @@ export async function mountTitle({ document: doc = document, window: win = windo
   // owns only the stage line under it, mirroring the live boot ledger after Launch.
   wireTitlePlateStageLabel(doc);
   bootMark('title-mounted');
-  await presentTitle({ win, doc, loadingPresenter, runner, early, content });
+  await presentTitle({ doc, loadingPresenter, runner, early, content });
 
   const gameReady = (async () => {
     if (workerRestart?.pending || (SF_DEV && DEV_ROUTE_RE.test(win.location?.search || ''))) early.press('recovery-or-dev-route');
     await waves.ready;
     bootMark('game-graph-streamed');
     const { bootGameRuntime } = await import('../main.js');
+    content.stop();
     await bootGameRuntime(handoff);
     return true;
   })();
@@ -298,12 +280,12 @@ export function createTitleContentLeg({ win, doc }) {
 // The first RAF lowers the veil. Keep both the graph hints and the shared transcoder off that
 // paint. A press before either frame already owns the veil and is draining the same graph.
 export async function presentTitle({
-  win, doc, loadingPresenter, runner, early, content,
+  doc, loadingPresenter, runner, early, content,
   warmDecoders = () => import('../render/assetLoader.js').then((loader) => {
     if (!early.pressed()) return loader.prewarmAuthoredAssetDecoders();
   }),
 }) {
-  await new Promise((resolve) => win.requestAnimationFrame(resolve));
+  await new Promise(requestUiFrame);
   function stream() {
     const loadSourceModules = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__
       ? undefined : () => import('./gameGraphModules.js');
@@ -318,5 +300,5 @@ export async function presentTitle({
   bootMarkOnce('title-visible');
   bootMarkOnce('title-interactive');
   runner.start();
-  win.requestAnimationFrame(stream);
+  requestUiFrame(stream);
 }

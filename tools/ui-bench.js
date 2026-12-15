@@ -48,12 +48,10 @@ import { seedImpoundShot } from './ui-bench-impound.js';
 import { MOBILE_CSS_PATH } from '../src/systems/mobile/styles.js';
 import { loadCssSidecar } from '../src/ui/orrery/cssSidecar.js';
 import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
-import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
+import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
 
-// The game pumps the one UI frame clock from uiRoot.frame (inside the presentation runner's frame);
-// the bench has no runner, so it pumps the clock from the page's own frame: springs, text effects
-// and screen animation loops run exactly as they do in the game.
-(function benchUiFrame() { pumpUiFrame(); requestAnimationFrame(benchUiFrame); })();
+// Exercise the same shell clock as cold boot without loading the game graph.
+startBrowserFrameHost(window);
 
 window.__BENCH_READY = false;
 // This tool bypasses main.boot(), so it owns the same data-ready boundary before fixture mounts.

@@ -60,7 +60,7 @@ import {
 } from './core/simLaneLaunchWait.js';
 import { requestQuit, canQuit } from './ui/quitGame.js';
 import { applyAccessibility } from './ui/accessibility.js';
-import { onUiFrame } from './ui/uiFrameClock.js';
+import { cancelUiFrame, onUiFrame, requestUiFrame, startBrowserFrameHost } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './render/pipelineReadiness.js';
@@ -179,8 +179,49 @@ export async function requestSwarmWorkerRestart(bus, checkpoint, isCurrent) {
   }, SWARM_RULESET);
 }
 
+// A capture enabled during a fight starts with the next whole flight. Only the
+// pending case needs a shell listener, and a second settings event cannot arm two.
+export function bindFlightClipCapture(state, bus, {
+  install = installLiveClipDirector, uninstall = uninstallLiveClipDirector,
+} = {}) {
+  let installed = false;
+  let cancelPending = null;
+  function installClipCapture() {
+    if (installed) return;
+    install(bus, {
+      stateOf: () => state,
+      seedOf: () => state.meta?.seed,
+      tickOf: () => state.tick,
+    });
+    installed = true;
+  }
+  function sync() {
+    const enabled = state.settings?.capture?.recordFlightClips === true;
+    if (enabled && !installed && state.mode === 'flight') {
+      cancelPending ??= onUiFrame(() => {
+        if (state.mode !== 'flight') sync();
+      });
+      return;
+    }
+    cancelPending?.();
+    cancelPending = null;
+    if (enabled) installClipCapture();
+    else if (installed) { uninstall(); installed = false; }
+  }
+  const off = bus.on('settings:changed', (payload) => {
+    if (payload?.section === 'capture' && payload?.key === 'recordFlightClips') sync();
+  });
+  sync();
+  return () => {
+    off();
+    cancelPending?.();
+    if (installed) uninstall();
+  };
+}
+
 async function bootBody(handoff = null) {
   bootMark('main-boot-begin');
+  const frameHost = handoff?.frameHost ?? (globalThis.window && startBrowserFrameHost(window));
   if (handoff) bootFailurePresenterInstance = handoff.failurePresenter;
   const workerRestart = handoff?.workerRestart ?? createWorkerRestartSession(globalThis.window);
   const recoveryBoot = workerRestart.pending;
@@ -290,47 +331,7 @@ async function bootBody(handoff = null) {
           });
       },
     });
-    // The flight-clip recorder exists only while the player has turned capture on
-    // (Settings → Capture). While it is off there is no clip director, no captureStream, no
-    // MediaRecorder and no per-frame present hook: the recorder's encoder killed the renderer
-    // on machines without a power-efficient encode path, so it is never carried for free.
-    const clipDirectorOptions = {
-      stateOf: () => state,
-      seedOf: () => state && state.meta && state.meta.seed,
-      tickOf: () => state && state.tick,
-    };
-    let clipCaptureInstalled = false;
-    let clipDeferRaf = null;
-    const installClipCapture = () => {
-      if (clipCaptureInstalled) return;
-      installLiveClipDirector(bus, clipDirectorOptions);
-      clipCaptureInstalled = true;
-    };
-    // Turning the toggle on inside a flight waits for the flight to end: the recorder's first
-    // tape is the next whole flight, never a mid-combat mid-flight join.
-    const armClipDeferral = () => {
-      if (clipDeferRaf != null || typeof requestAnimationFrame !== 'function') return;
-      const watch = () => {
-        clipDeferRaf = null;
-        if (clipCaptureInstalled || state?.settings?.capture?.recordFlightClips !== true) return;
-        if (state?.mode === 'flight') { clipDeferRaf = requestAnimationFrame(watch); return; }
-        installClipCapture();
-      };
-      clipDeferRaf = requestAnimationFrame(watch);
-    };
-    const syncClipCapture = () => {
-      if (state?.settings?.capture?.recordFlightClips === true) {
-        if (state?.mode === 'flight') armClipDeferral();
-        else installClipCapture();
-      } else if (clipCaptureInstalled) {
-        uninstallLiveClipDirector();
-        clipCaptureInstalled = false;
-      }
-    };
-    syncClipCapture();
-    bus.on('settings:changed', (payload) => {
-      if (payload?.section === 'capture' && payload?.key === 'recordFlightClips') syncClipCapture();
-    });
+    const disposeClips = bindFlightClipCapture(state, bus);
 
     const loadingPresenter = handoff ? handoff.loadingPresenter : createLoadingPresenter({ document, bus, state });
     const startupReportControl = handoff ? handoff.startupReportControl : mountStartupReportControl({ document, state, bus });
@@ -562,6 +563,7 @@ async function bootBody(handoff = null) {
         const cancelledToken = runTransitionGuard.begin('runtime-closed');
         if (state.render) state.render.admissionRunGeneration = cancelledToken.generation;
         const errors = [];
+        try { disposeClips(); } catch (error) { errors.push(error); }
         try { loadingPresenter.destroy(); } catch (error) { errors.push(error); }
         try { startupJournal?.dispose?.(); } catch (error) { errors.push(error); }
         try { startupReportControl?.destroy(); } catch (error) { errors.push(error); }
@@ -812,11 +814,10 @@ async function bootBody(handoff = null) {
     setHiddenBacklogIntake(dwellTasks.intake);
     for (const evt of ['mode:changed', 'ui:screenTop', 'dock:docked', 'dock:undocked']) bus.on(evt, () => dwellRunner.wake());
 
-    // The title chunk's frame pump hands over to uiRoot.frame here, in the same task: exactly one
-    // pump of the UI frame clock is ever live.
-    handoff?.stopTitleClock();
+    // Claim the title's pending callback. The same host survives a worker replacement.
     const startPresentation = () => startLoop(state, registry, {
       bus,
+      frameHost,
       presentationJournal: simLaneRuntime.journal,
       simulationRunner: simLaneRuntime.runner,
       // Gates that pay a paint boundary only need one when nothing has drawn
@@ -1169,6 +1170,7 @@ async function bootBody(handoff = null) {
       } else finishWorkerRestart();
     } else if (handoff) handoff.replayIntents(handoff.takeIntents());
   } catch (err) {
+    frameHost?.stop();
     pageSimHost.dispose();
     showBootError(err, workerRestart);
   }
@@ -1436,30 +1438,25 @@ function discardPreparedNewGameScene(state, bus, runTransitionGuard, transitionT
 // presenter keeps moving with honest, non-duplicated stage detail.
 function startLoadingGatePulse(bus, runTransitionGuard, transitionToken, transition, id, progress, label, detailOf) {
   let lastText = null;
-  const emit = () => {
+  let nextAt = nowMs() + 500;
+  return onUiFrame((now) => {
+    if (now < nextAt) return;
+    nextAt = now + 500;
+    if (!runTransitionGuard.isCurrent(transitionToken)) return false;
     try {
-      if (!runTransitionGuard.isCurrent(transitionToken)) {
-        // A leaked pulse (its gate threw before stop ran) must not outlive the
-        // transition — self-clear instead of waking every 500 ms forever.
-        clearInterval(timer);
-        return;
-      }
-      const detail = detailOf();
+      const detail = detailOf(now);
       if (detail == null || detail === lastText) return;
       lastText = detail;
       bus.emit('game:loadingProgress', { id, progress, label, detail, transition });
     } catch (_) { /* the pulse is presentation-only; never let it break the gate */ }
-  };
-  const timer = setInterval(emit, 500);
-  if (timer && typeof timer.unref === 'function') timer.unref();
-  return () => clearInterval(timer);
+  });
 }
 
 function withLoadingGatePulse(bus, runTransitionGuard, transitionToken, transition, id, progress, label, detailOf, gate) {
   const startedMs = nowMs();
   const stop = startLoadingGatePulse(
     bus, runTransitionGuard, transitionToken, transition, id, progress, label,
-    () => detailOf(nowMs() - startedMs),
+    (now) => detailOf(now - startedMs),
   );
   const done = () => { stop(); bootMark(`gate:${id}`, `${Math.round(nowMs() - startedMs)}ms`); };
   let result;
@@ -1882,7 +1879,7 @@ function noteFlightFrameMarks(state) {
 // The overlay hides before uiRoot's first screen necessarily paints — "title interactive"
 // is the frame a [data-screen] root is actually visible. Poll on presented frames until
 // it mounts (bounded: a wedged uiRoot leaves the mark absent, which the probe reports). The check
-// rides the one UI frame clock (uiRoot.frame) and leaves it the frame the title is up.
+// rides the shell clock and leaves it the frame the title is up.
 // The canvas-texture drain reads the same edge: its encodes wait until the title is usable.
 let titleInteractive = false;
 function markTitleInteractiveWhenScreenMounts() {
@@ -1937,9 +1934,9 @@ let frameWaitStarved = 0;
 let frameWaitProbePending = false;
 
 function armFrameWaitProbe() {
-  if (frameWaitProbePending || typeof requestAnimationFrame !== 'function') return;
+  if (frameWaitProbePending) return;
   frameWaitProbePending = true;
-  requestAnimationFrame(() => {
+  requestUiFrame(() => {
     frameWaitProbePending = false;
     frameWaitStarved = 0;
   });
@@ -1962,15 +1959,14 @@ function nextFrame() {
       setTimeout(() => finish(true), 0);
       return;
     }
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => finish(false));
-    setTimeout(() => finish(true), 48);
+    const queued = requestUiFrame(() => finish(false));
+    setTimeout(() => { cancelUiFrame(queued); finish(true); }, 48);
   });
 }
 
 let lastPaintAt = -Infinity;
 
 function nextPaint() {
-  if (typeof requestAnimationFrame !== 'function') return delay(0);
   return new Promise((resolve) => {
     let done = false;
     const finish = (viaTimer) => {
@@ -1986,10 +1982,12 @@ function nextPaint() {
       setTimeout(() => finish(true), 0);
       return;
     }
-    requestAnimationFrame(() => requestAnimationFrame(() => finish(false)));
+    let queued = requestUiFrame(() => {
+      queued = requestUiFrame(() => finish(false));
+    });
     // 250 ms ≈ 4 fps: a merely slow compositor still wins the race and gets its real paint;
     // only a starved one gives the boundary up to the timer.
-    setTimeout(() => finish(true), 250);
+    setTimeout(() => { cancelUiFrame(queued); finish(true); }, 250);
   });
 }
 
@@ -1999,10 +1997,6 @@ function nextPaint() {
 function nextPaintSliced() {
   if (lastPaintAt !== -Infinity && nowMs() - lastPaintAt < 16) return Promise.resolve();
   return nextPaint();
-}
-
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // SFQ-B228: a boot-stage failure (missing scenario asset, failed fetch, init throw) used to

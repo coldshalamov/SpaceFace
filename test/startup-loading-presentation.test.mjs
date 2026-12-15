@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import { getLoadSession, replaceLoadSession } from '../src/core/loadSession.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { releaseOpeningMeshDefer, render as renderer, runWebGlContextRestoreRebuild } from '../src/render/renderer.js';
@@ -25,6 +26,8 @@ import { OPENING_LOAD_LIMITS, openingLoadPolicy } from '../src/render/openingLoa
 installLoadingReadiness(pipelineReadinessModule);
 import { PREROLL_SMOOTH_FRAMES } from '../src/ui/veilPreroll.js';
 import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
+
+function privateFrame() { throw new Error('loading must use the host clock'); }
 
 test('loading presenter replaces a frozen route with stage progress and releases it at flight', () => {
   const bus = createBus();
@@ -181,12 +184,8 @@ test('Continue restore errors always release the loading shell', () => {
 });
 
 test('loading bar eases into each stage and keeps creeping while a stage runs', () => {
-  // A pumpable rAF: the presenter's smoothing loop only exists when an animation clock does.
-  let rafQueue = [];
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
-  globalThis.cancelAnimationFrame = () => { rafQueue = []; };
+  globalThis.requestAnimationFrame = privateFrame;
   try {
     const bus = createBus();
     const overlay = fakeElement();
@@ -211,9 +210,8 @@ test('loading bar eases into each stage and keeps creeping while a stage runs', 
     const pump = (frames, stepMs = 16.7) => {
       const seen = [];
       for (let i = 0; i < frames; i++) {
-        const q = rafQueue; rafQueue = [];
         clock += stepMs;
-        for (const fn of q) fn(clock);
+        pumpUiFrame(clock);
         seen.push(width());
       }
       return seen;
@@ -243,7 +241,6 @@ test('loading bar eases into each stage and keeps creeping while a stage runs', 
     presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCancel;
   }
 });
 
@@ -397,11 +394,8 @@ test('flight handoff keeps the shell up until the renderer presents past the mod
   // The held-canvas bug: mode -> flight used to drop the shell while the canvas still showed the
   // frozen menu-era picture. With a state wired in, the hide must wait for info.render.frame
   // (three's presented-frame counter — info.frame does not exist) to advance.
-  let rafQueue = [];
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
-  globalThis.cancelAnimationFrame = () => { rafQueue = []; };
+  globalThis.requestAnimationFrame = privateFrame;
   try {
     const bus = createBus();
     const overlay = fakeElement();
@@ -411,8 +405,7 @@ test('flight handoff keeps the shell up until the renderer presents past the mod
     const presenter = createLoadingPresenter({ document, bus, state });
     const pump = (frames) => {
       for (let i = 0; i < frames; i++) {
-        const q = rafQueue; rafQueue = [];
-        for (const fn of q) fn(i * 16.7);
+        pumpUiFrame(i * 16.7);
       }
     };
 
@@ -434,20 +427,13 @@ test('flight handoff keeps the shell up until the renderer presents past the mod
     presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCancel;
   }
 });
 
 test('a mounted opening Swarm armory releases the veil without a world submission', () => {
   const bus = createBus();
   const overlay = fakeElement();
-  const frames = new Map();
-  let frameId = 0;
-  const pump = () => {
-    const queued = [...frames.values()];
-    frames.clear();
-    for (const callback of queued) callback(16.7);
-  };
+  const pump = () => pumpUiFrame(16.7);
   const state = {
     mode: 'loading',
     run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
@@ -455,10 +441,7 @@ test('a mounted opening Swarm armory releases the veil without a world submissio
   };
   let armory = null;
   const document = {
-    defaultView: {
-      requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId; },
-      cancelAnimationFrame(id) { frames.delete(id); },
-    },
+    defaultView: { requestAnimationFrame: privateFrame },
     getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
     querySelector(selector) { return selector.includes('[data-screen="crucibleDraft"]') ? armory : null; },
   };
@@ -544,18 +527,12 @@ test('Swarm reviews Equipment under the loading clock and re-covers on accepted 
 test('flight reveal requires the first world draw even after its pre-roll cap', (t) => {
   // HUD over a black world: a renderer frame is not evidence that the world drew.
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const rafQueue = new Map();
-  let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
-  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  globalThis.requestAnimationFrame = privateFrame;
   try {
     const pump = (frames) => {
       for (let i = 0; i < frames; i++) {
-        const current = [...rafQueue.values()];
-        rafQueue.clear();
-        for (const fn of current) fn(i * 16.7);
+        pumpUiFrame(i * 16.7);
       }
     };
     const run = () => {
@@ -621,11 +598,11 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     const c = run();
     getLoadSession(c.state.render).paint.firstPlayableFrameAt = 1;
     pump(PREROLL_SMOOTH_FRAMES + 1); // HITCH-HUNT-2: the pre-roll's run of smooth frames
-    const oldRelease = [...rafQueue.values()].at(-1);
-    assert.equal(typeof oldRelease, 'function');
+    assert.ok(uiFrameClockBusy(), 'a release job is outstanding');
     assert.equal(c.overlay.classList.contains('hidden'), true);
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, true);
 
+    // Queue another load while the previous reveal still has a release job pending.
     c.state.mode = 'loading';
     c.bus.emit('mode:changed', { mode: 'loading', previousMode: 'flight' });
     assert.equal(c.overlay.classList.contains('hidden'), false);
@@ -635,12 +612,16 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     c.state.mode = 'flight';
     c.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     c.state.render.renderer.info.render.frame += 1;
+    // A submit before the replacement reveal must not release its hold.
+    c.state.render.worldSubmittedFrames += 1;
+    pump(1);
+    assert.equal(getLoadSession(c.state.render).veil.holdsSim, true, 'the old release was cancelled');
     getLoadSession(c.state.render).paint.firstPlayableFrameAt = 2;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(c.overlay.dataset.firstPlayableFrameAt, '2');
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, true);
     c.state.render.worldSubmittedFrames += 1;
-    oldRelease(0); // An already dispatched callback can outlive its cancellation.
+    // Only the replacement release may respond to this submit.
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, true, 'the old reveal cannot release the replacement');
     pump(1);
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, false);
@@ -668,17 +649,12 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     d.presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCancel;
   }
 });
 
 test('the exact Adventure opening paint receipt does not require a later renderer frame', () => {
-  const rafQueue = new Map();
-  let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
-  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  globalThis.requestAnimationFrame = privateFrame;
   try {
     const bus = createBus();
     const overlay = fakeElement();
@@ -692,31 +668,22 @@ test('the exact Adventure opening paint receipt does not require a later rendere
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     getLoadSession(state.render).paint.firstPlayableFrameAt = 100;
     for (let i = 0; i < PREROLL_SMOOTH_FRAMES + 1; i++) {
-      const current = [...rafQueue.values()];
-      rafQueue.clear();
-      for (const fn of current) fn(i * 16.7);
+      pumpUiFrame(i * 16.7);
     }
     assert.equal(overlay.classList.contains('hidden'), true,
       'the opening paint receipt is enough even when the mode handoff baselined that same frame');
     presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCancel;
   }
 });
 
 test('Again: the finished arena\'s flight edge, queued ahead of the launch\'s loading edge, keeps the veil up', () => {
-  const rafQueue = new Map();
-  let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
-  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  globalThis.requestAnimationFrame = privateFrame;
   const pump = (n) => {
     for (let i = 0; i < n; i++) {
-      const current = [...rafQueue.values()];
-      rafQueue.clear();
-      for (const fn of current) fn(i * 16.7);
+      pumpUiFrame(i * 16.7);
     }
   };
   try {
@@ -743,22 +710,15 @@ test('Again: the finished arena\'s flight edge, queued ahead of the launch\'s lo
     presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCancel;
   }
 });
 
 test('an Adventure exact opening drains and pre-rolls like every launch, then skips only the finish beat', () => {
-  const rafQueue = new Map();
-  let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
-  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  globalThis.requestAnimationFrame = privateFrame;
   const pump = (frames) => {
     for (let i = 0; i < frames; i++) {
-      const current = [...rafQueue.values()];
-      rafQueue.clear();
-      for (const fn of current) fn(i * 16.7);
+      pumpUiFrame(i * 16.7);
     }
   };
   const runCase = (kind) => {
@@ -785,7 +745,6 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
     pump(PREROLL_SMOOTH_FRAMES + 1);
     const hidden = overlay.classList.contains('hidden');
     presenter.destroy();
-    rafQueue.clear();
     return hidden;
   };
   try {
@@ -802,7 +761,6 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
       'an exact Adventure opening never skips the smooth-frame pre-roll');
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCancel;
   }
 });
 
@@ -897,10 +855,13 @@ test('Continue releases the restored pilot on the full reveal submit even if the
     assert.notEqual(afterPaint, interrupted, 'the restored surface can still request its opening paint');
     afterPaint();
     calls.length = 0;
-    for (let i = 0; i < PREROLL_SMOOTH_FRAMES; i++) pump();
+    // The final smooth callback requests reveal in its shell phase. Its present
+    // phase must attempt that very frame, and a refusal must keep the veil up.
+    for (let i = 1; i < PREROLL_SMOOTH_FRAMES; i++) pump();
     assert.deepEqual(calls, [], 'no ordinary frames while the submitted canvas settles');
     refuse = true;
     pump();
+    assert.ok(calls.includes('draw'), 'the last smooth callback attempted the reveal');
     assert.equal(overlay.classList.contains('hidden'), false, 'a refused reveal retains the cover');
     refuse = false;
     pilot.visible = false;
@@ -1113,15 +1074,10 @@ test('the flight picture is laid out behind the veil, and the lift is timed', (t
   // they need is paid under the veil, and the reveal itself is one class change.
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture();
-  const queue = new Map();
-  let nextRaf = 0;
-  f.doc.defaultView.requestAnimationFrame = (fn) => { queue.set(++nextRaf, fn); return nextRaf; };
-  f.doc.defaultView.cancelAnimationFrame = (id) => { queue.delete(id); };
+  f.doc.defaultView.requestAnimationFrame = privateFrame;
   const pump = (frames = 1) => {
     for (let i = 0; i < frames; i++) {
-      const current = [...queue.values()];
-      queue.clear();
-      for (const fn of current) fn(i * 16.7);
+      pumpUiFrame(i * 16.7);
     }
   };
   getLoadSession(f.state.render).paint.tracked = true;
@@ -1299,15 +1255,8 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
 test('a startup failure cancels an uncovered reveal before its world submit', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture();
-  const queue = new Map();
-  let nextRaf = 0;
-  f.doc.defaultView.requestAnimationFrame = fn => { queue.set(++nextRaf, fn); return nextRaf; };
-  f.doc.defaultView.cancelAnimationFrame = id => { queue.delete(id); };
-  const pump = () => {
-    const current = [...queue.values()];
-    queue.clear();
-    current.forEach(fn => fn(0));
-  };
+  f.doc.defaultView.requestAnimationFrame = privateFrame;
+  const pump = () => pumpUiFrame(0);
   getLoadSession(f.state.render).paint.tracked = true;
   Object.assign(f.state.render, {
     renderer: { info: { render: { frame: 10 } } }, worldSubmittedFrames: 0,

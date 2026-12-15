@@ -6,18 +6,18 @@ import { createEarlyPressCapture, createGameGraphWaves } from '../src/ui/gameGra
 import { createTitleContentLeg, presentTitle } from '../src/ui/titleEntry.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { WHOLE_SHIP_FILE_BY_DEF_ID } from '../src/data/wholeShipVisualIdentity.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
 const hull = (id) => lookupAsset(WHOLE_SHIP_FILE_BY_DEF_ID[id]).releaseGlb;
 const swarm = hull('ship_hornet');
 const adventure = hull('ship_kestrel');
 
 function fixture() {
-  const work = [], frames = [], requests = [];
+  const work = [], requests = [];
   const preferences = new Map();
   const win = {
     location: { protocol: 'https:' }, navigator: {},
     localStorage: { getItem: key => preferences.get(key), setItem: (key, value) => preferences.set(key, value) },
-    requestAnimationFrame: fn => frames.push(fn),
     async fetch(url, options) { requests.push({ url, ...options }); return new Response('model'); },
   };
   const doc = {
@@ -35,17 +35,17 @@ function fixture() {
     win, doc, runner, early, content, loadingPresenter: { hide() { work.push('interactive'); } },
     warmDecoders() { work.push('decoder'); return new Promise(() => {}); },
   });
-  return { win, doc, bus, runner, waves, early, content, show, frames, work, requests, preferences };
+  return { win, doc, bus, runner, waves, early, content, show, work, requests, preferences };
 }
 
 test('a slow decoder cannot delay the title and no graph hints run before paint', async () => {
   const rig = fixture();
   const visible = rig.show();
-  rig.frames.shift()();
+  pumpUiFrame(16);
   await visible;
   assert.equal(rig.runner.isStarted(), true);
   assert.deepEqual(rig.work, ['interactive']);
-  rig.frames.shift()();
+  pumpUiFrame(32);
   assert.deepEqual(rig.work, ['interactive', 'https://example.org/build/runtime.js', 'decoder']);
   await rig.content.start();
   assert.deepEqual(rig.requests.map(req => req.url), [swarm, adventure]);
@@ -57,7 +57,7 @@ test('Continue before paint owns the veil, drains once and reaches the game once
   const visible = rig.show();
   const payload = { slot: 'auto' };
   rig.bus.emit('game:load', payload);
-  rig.frames.shift()();
+  pumpUiFrame(16);
   await visible;
   await rig.waves.ready;
   assert.equal(rig.runner.isAborted(), true);

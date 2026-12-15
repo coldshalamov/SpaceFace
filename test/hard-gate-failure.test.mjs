@@ -1,6 +1,7 @@
 // R27 / I18: a hard admission gate has no timer. It opens when its work finishes; a fatal gate
 // that fails ends the launch loudly (GATE_FAILED on the one startup-failure screen); a best-effort
 // title hand-over item that fails releases quietly. Nothing is ever lifted because a clock ran out.
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -93,19 +94,9 @@ function fakeElement() {
 
 test('the presenter turns a failed fatal gate into one GATE_FAILED startup failure at the flight reveal', async () => {
   freshGates();
-  const rafQueue = new Map();
-  let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
-  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
-  const pump = (frames) => {
-    for (let i = 0; i < frames; i += 1) {
-      const current = [...rafQueue.values()];
-      rafQueue.clear();
-      for (const fn of current) fn(i * 16.7);
-    }
-  };
+  globalThis.requestAnimationFrame = () => { throw new Error('private frame'); };
+  const pump = frames => { for (let i = 0; i < frames; i++) pumpUiFrame(i * 16.7); };
   const overlay = fakeElement();
   const document = { getElementById: () => overlay, querySelector: () => null, createElement: () => fakeElement() };
   globalThis.document = document;
@@ -138,7 +129,7 @@ test('the presenter turns a failed fatal gate into one GATE_FAILED startup failu
     assert.equal(failures.length, 1, 'raised exactly once');
   } finally {
     presenter.destroy(); delete globalThis.document; freshGates();
-    globalThis.requestAnimationFrame = prevRaf; globalThis.cancelAnimationFrame = prevCancel;
+    globalThis.requestAnimationFrame = prevRaf;
   }
 });
 
