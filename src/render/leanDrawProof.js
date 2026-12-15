@@ -69,25 +69,42 @@ export const LEAN_PROOF_RETRY_PASSES = 30;
 /** Verbose log cadence, in presented passes. */
 export const LEAN_LOG_EVERY_PASSES = 60;
 
-/**
- * Bumped when any resource a proof relies on is disposed. A disposed texture, geometry or
- * material keeps its old version numbers while its GPU copy is gone, so version compares alone
- * cannot see it; every live proof is invalidated and re-proven by its next clean guarded draw.
- */
+// A disposal leaves Three's version unchanged. Record the last disposal per
+// resource, without a reverse list that would keep retired meshes alive.
+// Only context-wide changes invalidate all proofs. A clean frame reads
+// two integers and never touches the weak map.
 let proofEpoch = 0;
-const watchedResources = new WeakSet();
-function onProvenResourceDispose() { proofEpoch += 1; }
+let disposalSerial = 0;
+const lastDisposal = new WeakMap();
+function onProvenResourceDispose() {
+  lastDisposal.set(this, ++disposalSerial);
+}
 function watchDispose(resource) {
-  if (!resource || watchedResources.has(resource) || typeof resource.addEventListener !== 'function') return;
-  watchedResources.add(resource);
+  if (!resource || lastDisposal.has(resource) || typeof resource.addEventListener !== 'function') return;
+  lastDisposal.set(resource, 0);
   resource.addEventListener('dispose', onProvenResourceDispose);
 }
 
-/**
- * The live proof epoch as a plain integer (no allocation): a proof whose `epoch` differs was made
- * before some proven resource was disposed or before invalidateLeanProofs, and no longer holds.
- * Per-object readers (startupGpuResidency's lean texture-scan skip) read this, not the stats copy.
- */
+// Rendering, residency preparation and extension must agree even if an
+// eviction happened while a mesh was offscreen or its sector was asleep.
+export function leanResourcesCurrent(proof) {
+  if (proof.epoch !== proofEpoch) return false;
+  const checked = proof.checkedDisposals;
+  if (checked === disposalSerial) return true;
+  if (checked == null || lastDisposal.get(proof.geometry) > checked) return false;
+  const entries = proof.entries;
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (lastDisposal.get(entry.material) > checked) return false;
+    const textures = entry.textures;
+    for (let j = 0; j < textures.length; j += 2) {
+      if (lastDisposal.get(textures[j]) > checked) return false;
+    }
+  }
+  proof.checkedDisposals = disposalSerial;
+  return true;
+}
+
 export function leanProofEpoch() {
   return proofEpoch;
 }
@@ -272,7 +289,7 @@ export function proveDrawable(object, options = {}) {
   const context = currentResidencyContextGeneration();
   const previous = object.__sfLeanProven;
   const reuse = previous && previous.geometry === geometry && previous.context === context
-    && previous.epoch === proofEpoch && previous.renderer === renderer;
+    && previous.renderer === renderer && leanResourcesCurrent(previous);
   const materials = options.material ? materialList(options.material) : materialList(object.material);
   if (materials.length === 0) return fail(object, 'no-material');
   const entries = reuse ? previous.entries.slice() : [];
@@ -302,6 +319,7 @@ export function proveDrawable(object, options = {}) {
     geometry,
     context,
     epoch: proofEpoch,
+    checkedDisposals: disposalSerial,
     attributes: detachedAttributeVersions(geometry),
     instanceMatrix: object.isInstancedMesh === true ? object.instanceMatrix : null,
     instanceColor: object.isInstancedMesh === true ? object.instanceColor : null,
@@ -369,7 +387,7 @@ export function leanDrawProven(renderer, object, geometry, material, kind = lean
   if (!proof) return null;
   if (proof.geometry !== geometry) return stale(object, 'geometry');
   if (proof.renderer !== renderer || proof.context !== currentResidencyContextGeneration()) return stale(object, 'context');
-  if (proof.epoch !== proofEpoch) return stale(object, 'disposed');
+  if (!leanResourcesCurrent(proof)) return stale(object, 'disposed');
   if (proof.toneMapping !== renderer.toneMapping || proof.outputColorSpace !== renderer.outputColorSpace) return stale(object, 'output');
   if (proof.instanceMatrix !== (object.isInstancedMesh === true ? object.instanceMatrix : null)
       || proof.instanceColor !== (object.isInstancedMesh === true ? object.instanceColor : null)) return stale(object, 'instance-buffer');
@@ -433,7 +451,7 @@ export function noteGuardedDraw() { stats.guardedDraws += 1; }
 export function proveAfterCleanDraw(renderer, object, material, scene = null) {
   if (!object || !leanProofEligible(object, scene, renderer)) return false;
   const proof = object.__sfLeanProven;
-  if (proof) {
+  if (proof && leanResourcesCurrent(proof)) {
     // Known = this material, this pass kind, a live variant and the current lights state are all
     // covered. A light census change or a relinked variant is extended here, or the body would
     // stay on the guard for good.

@@ -429,6 +429,25 @@ test('a residency prepare skips the material scan of objects whose draw proof is
   assert.equal(restore.textures, 2, 'a stale proof is scanned again');
 });
 
+test('a shared texture eviction reaches all its users without a sector-wide rescan', async () => {
+  const { renderer, residentTexture, provenMesh } = proofRenderer();
+  const shared = residentTexture();
+  const left = provenMesh(shared), right = provenMesh(shared);
+  const other = provenMesh(residentTexture());
+  const root = new THREE.Group();
+  root.add(left, right, other);
+  right.visible = false;
+  shared.dispose();
+  assert.equal(leanResidencyProofCurrent(left, renderer), false);
+  assert.equal(leanResidencyProofCurrent(other, renderer), true);
+  left.geometry.dispose();
+  assert.equal(leanResidencyProofCurrent(right, renderer), false);
+  assert.equal(leanResidencyProofCurrent(other, renderer), true);
+  const prepared = await prepareStartupGpuResidency(renderer, root, { ...prepareOptions, skipLeanProven: true });
+  assert.equal(prepared.leanProvenSkipped, 1);
+  assert.equal(prepared.textures, 1);
+});
+
 test('a hidden body whose proven texture was disposed is scanned again on re-admission', async () => {
   const { renderer, residentTexture, provenMesh } = proofRenderer();
   const texture = residentTexture();
@@ -438,7 +457,7 @@ test('a hidden body whose proven texture was disposed is scanned again on re-adm
   root.add(hidden);
   assert.equal(leanResidencyProofCurrent(hidden, renderer), true);
 
-  // Evicted while hidden: dispose() keeps texture.version, so only the C1 epoch can see it. The
+  // Evicted while hidden: dispose() keeps texture.version, so the proof must track actual disposal. The
   // body was never drawn, so the draw guard never marked its proof stale either.
   const versionBefore = texture.version;
   texture.dispose();

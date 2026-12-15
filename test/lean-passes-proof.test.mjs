@@ -54,6 +54,27 @@ function body(material) {
 
 const scene = { traverse() {} };
 
+test('a retiring mesh only sends its own users back through the full guard', () => {
+  for (const key of ['geometry', 'material']) {
+    const { renderer, residency, link } = harness();
+    const guard = createUnreadyDrawableGuard(renderer);
+    const hull = body(new THREE.MeshBasicMaterial());
+    const debris = body(new THREE.MeshBasicMaterial());
+    for (const mesh of [hull, debris]) {
+      link(mesh.material);
+      assert.ok(proveDrawable(mesh, { renderer }).proven);
+    }
+    debris[key].dispose();
+    guard.hide(scene);
+    try {
+      for (const [mesh, admits] of [[hull, 0], [debris, 1], [hull, 1]]) {
+        renderer.renderBufferDirect(null, scene, mesh.geometry, mesh.material, mesh, null);
+        assert.equal(residency.admits, admits, key);
+      }
+    } finally { guard.restore(); }
+  }
+});
+
 test('a proven body draws plainly even with a legacy render or pass override', (t) => {
   const prior = globalThis.__sfRfx;
   globalThis.__sfRfx = { ...prior, renderPath: 'legacy', leanPasses: 'legacy' };

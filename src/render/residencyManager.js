@@ -10358,7 +10358,7 @@ import {
 } from './packageCpuDetach.js';
 import { releaseSharedImageSource } from './imageSourceDedupe.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
-import { leanProofEpoch } from './leanDrawProof.js';
+import { leanResourcesCurrent } from './leanDrawProof.js';
 import { wallNowMs as clockNow } from '../core/wallNow.js';
 
 const STARTUP_GEOMETRY_BATCH_DRAWABLES = 4;
@@ -10488,8 +10488,7 @@ function materialTextures(material, textures, seenMaterials) {
  * LEAN PASSES C2: true when `object` carries a C1 draw proof (leanDrawProof.proveDrawable) that
  * still describes it on `renderer`: same geometry, still GPU-resident on the live context, every
  * current material proven at its current version, no proven texture re-versioned, and no proven
- * resource disposed since (the C1 proof epoch: a disposed texture keeps its version while its GPU
- * copy is gone, and invalidateLeanProofs bumps it for lights, context or pass changes). Such an
+ * resource disposed since. Disposal of unrelated resources leaves this object valid. Such an
  * object's maps were sampleable and its buffers resident when proven, so a residency prepare has
  * nothing to upload for it and skips its material scan. Anything else (no proof, a swapped look,
  * quality-tier geometries the proof never covered) is scanned as today. The draw guard still
@@ -10519,11 +10518,7 @@ export function leanResidencyProofCurrent(object, renderer) {
       if (!textures[i] || textures[i].version !== textures[i + 1]) return false;
     }
   }
-  // Read live per object (a plain integer, no allocation): the collect loop yields across frames
-  // and a dispose can land mid-scan. Blunt by design: any proven resource disposed anywhere stales
-  // every proof (as the draw guard treats it), so a hidden body is rescanned rather than trusted
-  // after an eviction it never drew through.
-  return proof.epoch === leanProofEpoch();
+  return leanResourcesCurrent(proof);
 }
 
 function subjectRoots(subjects) {
