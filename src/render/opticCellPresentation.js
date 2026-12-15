@@ -191,6 +191,7 @@ function buildOpticPrismGeometry() {
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
+  geo.sfTransmissionBounds = includePrismRefraction;
   return geo;
 }
 
@@ -352,6 +353,46 @@ function buildOpticMetalMaterial() {
       ].join('\n'));
   };
   return material;
+}
+
+const prismBox = new THREE.Box3();
+const prismMatrix = new THREE.Matrix4();
+
+// Extend a bottom-left pixel rectangle in the full-size refraction target.
+// The caller falls back to the full viewport if any draw cannot bound its reads.
+function includePrismRefraction(object, material, camera, width, height, rect) {
+  if (!material.flatShading || material.side !== THREE.FrontSide
+      || material.roughnessMap || material.thicknessMap || material.transmissionMap || material.dispersion || material.displacementMap
+      || object.isBatchedMesh || object.isSkinnedMesh || object.morphTargetInfluences
+      || object.geometry !== _opticGeo.get('optic:prism') || !(material.ior >= 1) || !(material.thickness >= 0)) return false;
+  const geometry = object.geometry;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  // getVolumeTransmissionRay scales a unit vector by thickness and the
+  // *model* axes. Instance transforms affect the surface position separately.
+  const reach = material.thickness * object.matrixWorld.getMaxScaleOnAxis();
+  const roughness = THREE.MathUtils.clamp(material.roughness, 0.0525, 1);
+  const lod = Math.log2(width) * roughness * Math.min(1, 2 * material.ior - 2);
+  // Four bicubic taps across the coarser level, with one whole extra level
+  // for rounding, linear filtering and the uneven edge of NPOT mip chains.
+  const scale = 2 ** (Math.ceil(lod) + 1);
+  const padX = 4 * width / Math.max(1, Math.floor(width / scale)) + 2;
+  const padY = 4 * height / Math.max(1, Math.floor(height / scale)) + 2;
+  const count = object.isInstancedMesh ? object.count : 1;
+  for (let i = 0; i < count; i++) {
+    if (object.isInstancedMesh) {
+      object.getMatrixAt(i, prismMatrix);
+      prismMatrix.premultiply(object.matrixWorld);
+    } else prismMatrix.copy(object.matrixWorld);
+    prismBox.copy(geometry.boundingBox).applyMatrix4(prismMatrix).expandByScalar(reach)
+      .applyMatrix4(camera.matrixWorldInverse);
+    if (prismBox.max.z >= -camera.near) return false;
+    prismBox.applyMatrix4(camera.projectionMatrix);
+    rect.x = Math.min(rect.x, (prismBox.min.x + 1) * width * 0.5 - padX);
+    rect.y = Math.min(rect.y, (prismBox.min.y + 1) * height * 0.5 - padY);
+    rect.z = Math.max(rect.z, (prismBox.max.x + 1) * width * 0.5 + padX);
+    rect.w = Math.max(rect.w, (prismBox.max.y + 1) * height * 0.5 + padY);
+  }
+  return true;
 }
 
 function buildOpticDiamondMaterial() {

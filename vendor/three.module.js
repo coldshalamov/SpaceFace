@@ -7674,6 +7674,25 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	vertexShader = replaceLightNums( vertexShader, parameters );
 	vertexShader = replaceClippingPlaneNums( vertexShader, parameters );
 
+	// Specialize the one folded prism program *after* the authored hooks
+	// have selected its family. A flat facet has no normal slope. Don't use
+	// a second derivative of its reconstructed normal to select a refraction
+	// mip. Keep the original roughness for lighting and the view BRDF.
+	if ( parameters.flightSurface === 'prism' && parameters.transmission &&
+		fragmentShader.includes( 'varying vec3 vSfPrismLocal;' ) &&
+		fragmentShader.includes( '#include <transmission_pars_fragment>' ) &&
+		fragmentShader.includes( '#include <transmission_fragment>' ) &&
+		ShaderChunk.transmission_pars_fragment.includes( 'applyIorToRoughness( roughness, ior )' ) ) {
+
+		const prismFilter = ShaderChunk.transmission_pars_fragment.replace(
+			'applyIorToRoughness( roughness, ior )', 'applyIorToRoughness( sfPrismFilterRoughness, ior )' );
+		fragmentShader = fragmentShader
+			.replace( '#include <transmission_pars_fragment>', 'float sfPrismFilterRoughness;\n' + prismFilter )
+			.replace( '#include <transmission_fragment>', 'sfPrismFilterRoughness = clamp( roughnessFactor, 0.0525, 1.0 );\n#include <transmission_fragment>' );
+		this.sfPrismFilter = true;
+
+	}
+
 	fragmentShader = resolveIncludes( fragmentShader );
 	fragmentShader = replaceLightNums( fragmentShader, parameters );
 	fragmentShader = replaceClippingPlaneNums( fragmentShader, parameters );
@@ -17482,6 +17501,7 @@ class WebGLRenderer {
 		// the next transmissive draw sets it up again through setRenderTarget.
 		const _sfTransmissionTargets = new Set();
 		const _sfTransmissionIdleMs = 10000;
+		const _sfTransmissionRect = new Vector4();
 
 		function sfReleaseIdleTransmissionTargets( now ) {
 
@@ -19615,6 +19635,35 @@ class WebGLRenderer {
 
 		}
 
+		// Bound only the refraction replay. The viewport, sample positions, resolve
+		// and mip dimensions stay identical. Every consumer must bound its own
+		// refracted/filter footprint or this pass uses the complete target.
+		function boundTransmissionReplay( items, camera, target ) {
+
+			const { width, height, viewport } = target;
+			if ( camera.viewport !== undefined || ! ( camera.isPerspectiveCamera || camera.isOrthographicCamera ) ||
+				target.scissorTest || viewport.x !== 0 || viewport.y !== 0 || viewport.z !== width || viewport.w !== height ||
+				! Number.isInteger( width ) || ! Number.isInteger( height ) ) return false;
+
+			const rect = _sfTransmissionRect.set( width, height, 0, 0 );
+			for ( let i = 0; i < items.length; i ++ ) {
+
+				const { object, material } = items[ i ];
+				const binding = properties.get( material );
+				if ( binding.__version !== material.version || binding.currentProgram?.sfPrismFilter !== true ||
+					object.geometry.sfTransmissionBounds?.( object, material, camera, width, height, rect ) !== true ) return false;
+
+			}
+
+			const left = Math.max( 0, Math.floor( rect.x ) ), bottom = Math.max( 0, Math.floor( rect.y ) );
+			const right = Math.min( width, Math.ceil( rect.z ) ), top = Math.min( height, Math.ceil( rect.w ) );
+			if ( ! ( right > left && top > bottom ) || ( right - left === width && top - bottom === height ) ) return false;
+			target.scissor.set( left, bottom, right - left, top - bottom );
+			target.scissorTest = true;
+			return true;
+
+		}
+
 		function renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera ) {
 
 			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
@@ -19668,25 +19717,43 @@ class WebGLRenderer {
 			const currentActiveCubeFace = _this.getActiveCubeFace();
 			const currentActiveMipmapLevel = _this.getActiveMipmapLevel();
 
-			_this.setRenderTarget( transmissionRenderTarget );
-
 			_this.getClearColor( _currentClearColor );
 			_currentClearAlpha = _this.getClearAlpha();
-			if ( _currentClearAlpha < 1 ) _this.setClearColor( 0xffffff, 0.5 );
-
-			_this.clear();
-
-			if ( _renderBackground ) background.render( scene );
-
-			// Turn off the features which can affect the frag color for opaque objects pass.
-			// Otherwise they are applied twice in opaque objects pass and transmission objects pass.
 			const currentToneMapping = _this.toneMapping;
-			_this.toneMapping = NoToneMapping;
-
-			// Remove viewport from camera to avoid nested render calls resetting viewport to it (e.g Reflector).
-			// Transmission render pass requires viewport to match the transmissionRenderTarget.
 			const currentCameraViewport = camera.viewport;
-			if ( camera.viewport !== undefined ) camera.viewport = undefined;
+			const bounded = boundTransmissionReplay( transmissiveObjects, camera, transmissionRenderTarget );
+			try {
+
+				_this.setRenderTarget( transmissionRenderTarget );
+				if ( _currentClearAlpha < 1 ) _this.setClearColor( 0xffffff, 0.5 );
+				_this.clear();
+				if ( _renderBackground ) background.render( scene );
+
+				// Tone mapping belongs to the final draw. Nested draws must use
+				// the transmission target's viewport rather than the camera's.
+				_this.toneMapping = NoToneMapping;
+				if ( currentCameraViewport !== undefined ) camera.viewport = undefined;
+				drawTransmissionReplay( opaqueObjects, transmissiveObjects, scene, camera, transmissionRenderTarget );
+
+			} finally {
+
+				if ( bounded ) {
+
+					transmissionRenderTarget.scissorTest = false;
+					transmissionRenderTarget.scissor.set( 0, 0, transmissionRenderTarget.width, transmissionRenderTarget.height );
+
+				}
+				// setRenderTarget restores the previous target's own scissor and viewport.
+				_this.setRenderTarget( currentRenderTarget, currentActiveCubeFace, currentActiveMipmapLevel );
+				_this.setClearColor( _currentClearColor, _currentClearAlpha );
+				if ( currentCameraViewport !== undefined ) camera.viewport = currentCameraViewport;
+				_this.toneMapping = currentToneMapping;
+
+			}
+
+		}
+
+		function drawTransmissionReplay( opaqueObjects, transmissiveObjects, scene, camera, transmissionRenderTarget ) {
 
 			currentRenderState.setupLightsView( camera );
 
@@ -19733,14 +19800,6 @@ class WebGLRenderer {
 				}
 
 			}
-
-			_this.setRenderTarget( currentRenderTarget, currentActiveCubeFace, currentActiveMipmapLevel );
-
-			_this.setClearColor( _currentClearColor, _currentClearAlpha );
-
-			if ( currentCameraViewport !== undefined ) camera.viewport = currentCameraViewport;
-
-			_this.toneMapping = currentToneMapping;
 
 		}
 

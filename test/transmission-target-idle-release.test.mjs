@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
+import { opticCellBodyMaterial, opticCellGeometry } from '../src/render/opticCellPresentation.js';
+import { makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
+import { flightProgramFactory, useStockProgram } from '../src/render/programTable.js';
 
-// A WebGL2 stand-in that only counts the storage three.js asks for.
+// A WebGL2 stand-in recording the target storage and actual driver scissor.
 function createContext() {
   const listeners = new Map();
   const canvas = {
@@ -45,6 +48,12 @@ function createContext() {
     getProgramInfoLog: () => '',
     getShaderInfoLog: () => '',
     getShaderParameter: () => true,
+    shaderSource(_shader, source) {
+      if (source.includes('sfPrismFilterRoughness')) counts.prismSource = source;
+    },
+    enable(cap) { if (cap === constant('SCISSOR_TEST')) counts.scissored = true; },
+    disable(cap) { if (cap === constant('SCISSOR_TEST')) counts.scissored = false; },
+    scissor(...rect) { counts.rect = rect; },
     isContextLost: () => false,
     checkFramebufferStatus: () => constant('FRAMEBUFFER_COMPLETE'),
     createRenderbuffer() { counts.renderbuffersCreated++; return {}; },
@@ -60,6 +69,89 @@ function createContext() {
   });
   return { canvas, context, counts };
 }
+
+test('Foundry refraction bounds every live instance and restores the main target before drawing it', () => {
+  const { canvas, context, counts } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const recipes = flightProgramFactory.declaredPrograms().filter(p => p.flightSurface === 'prism');
+  assert.equal(recipes.length, 1, 'both optic hooks must stay in one physical family');
+  renderer.compileFlightPrograms(recipes);
+  assert.match(counts.prismSource, /applyIorToRoughness\( sfPrismFilterRoughness, ior \)/);
+  const scene = new THREE.Scene();
+  const world = new THREE.WebGLRenderTarget(1280, 720);
+  renderer.setRenderTarget(world);
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 150);
+  camera.position.z = 60;
+  const material = makeFoundryBodyLightMaterial(opticCellBodyMaterial('diamond'), { uniforms: {} });
+  const prisms = new THREE.InstancedMesh(opticCellGeometry('diamond'), material, 3);
+  prisms.frustumCulled = false;
+  prisms.position.set(2, 3, 0);
+  prisms.setMatrixAt(0, new THREE.Matrix4().makeTranslation(-9, 6, 0));
+  prisms.setMatrixAt(1, new THREE.Matrix4().makeTranslation(12, 10, 0));
+  prisms.setMatrixAt(2, new THREE.Matrix4().makeTranslation(0, 0, 60));
+  prisms.count = 2; // Inactive capacity must not expand the pass.
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const draws = [];
+  hull.onBeforeRender = () => {
+    const target = renderer.getRenderTarget();
+    draws.push({ world: target === world, enabled: counts.scissored, rect: counts.rect,
+      width: target.width, height: target.height, samples: target.samples });
+    if (counts.scissored) assert.deepEqual(counts.rect, target.scissor.toArray());
+  };
+  scene.add(prisms, hull);
+  function draw() {
+    draws.length = 0;
+    renderer.render(scene, camera);
+    assert.deepEqual(draws.map(d => d.world), [false, true]);
+    assert.equal(draws[1].enabled, world.scissorTest);
+    return draws[0];
+  }
+  assert.equal(draw().enabled, false, 'first compile has not yet established a bounded filter');
+  assert.match(counts.prismSource, /applyIorToRoughness\( sfPrismFilterRoughness, ior \)/);
+  assert.match(counts.prismSource, /n, v, material.roughness, material.diffuseContribution/,
+    'the lit view BRDF still gets the geometric roughness');
+  const replay = draw();
+  assert.ok(replay.enabled);
+  assert.equal(replay.width, 1280);
+  assert.equal(replay.height, 720);
+  assert.ok(replay.samples >= 4);
+  const [x, y, width, height] = replay.rect;
+  assert.ok(width < 640 && height < 360);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < prisms.count; i++) {
+    prisms.getMatrixAt(i, matrix);
+    const center = new THREE.Vector3().setFromMatrixPosition(matrix).applyMatrix4(prisms.matrixWorld);
+    for (const sign of [-1, 1]) {
+      const p = center.clone().addScalar(sign * (1.55 + material.thickness)).project(camera);
+      const px = (p.x + 1) * 640, py = (p.y + 1) * 360;
+      assert.ok(px > x + 12 && px < x + width - 12 && py > y + 12 && py < y + height - 12,
+        'both projected exits have room for filtering in bottom-left target pixels');
+    }
+  }
+  prisms.count = 3;
+  assert.equal(draw().enabled, false, 'an exit crossing the eye plane keeps the complete target');
+  prisms.count = 2;
+  const other = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshPhysicalMaterial({ transmission: 0.5 }));
+  scene.add(other);
+  assert.equal(draw().enabled, false, 'unbounded glass must be able to sample anywhere');
+  scene.remove(other);
+  world.scissor.set(10, 18, 500, 240);
+  world.scissorTest = true;
+  renderer.setRenderTarget(world);
+  assert.equal(draw().enabled, true);
+  assert.deepEqual(draws[1].rect, world.scissor.toArray());
+  const recordDraw = hull.onBeforeRender;
+  hull.onBeforeRender = () => { throw new Error('interrupted opaque draw'); };
+  assert.throws(() => renderer.render(scene, camera), /interrupted opaque draw/);
+  assert.equal(renderer.getRenderTarget(), world);
+  assert.deepEqual(counts.rect, world.scissor.toArray());
+  assert.equal(counts.scissored, true);
+  hull.onBeforeRender = recordDraw;
+  useStockProgram(material);
+  assert.equal(draw().enabled, false, 'changing the program invalidates the old bounds immediately');
+  assert.equal(draw().enabled, false, 'the ordinary stock refraction filter requires the complete target');
+});
 
 test('a transmission target nothing draws into gives its GPU storage back and returns on the next transmissive draw', () => {
   const realNow = performance.now;

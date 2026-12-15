@@ -191,7 +191,10 @@ function sourceParameters(p) {
     // worldpos_vertex tests the spotlight coordinate count even on unlit draws.
     recipe.numSpotLightShadows = recipe.numSpotLightMaps = recipe.numSpotLightShadowsWithMaps = 0;
   }
-  if (p.flightSurface === 'diffuse') recipe.shaderType = 'diffuse';
+  if (p.flightSurface === 'diffuse') {
+    recipe.shaderType = 'diffuse';
+    if (p.flightNormals) diffuseMapLayout(recipe);
+  }
   if (p.batching && p.flightLayout) recipe.batchingColor = true;
   if (p.shaderID === 'physical') {
     recipe.defines = { ...p.defines, STANDARD: '', PHYSICAL: '' };
@@ -450,7 +453,23 @@ function variantsFor(cache, source) {
   return variants;
 }
 
+// One driver layout for the shared Lambert/Phong family. Three still selects
+// the real geometry and maps. Only the driver recipe gets a tangent slot on
+// meshes without one, and sfFlightPass.z selects the derivative frame there.
+function diffuseMapLayout(recipe) {
+  recipe.emissiveMap = recipe.aoMap = recipe.normalMap = recipe.normalMapTangentSpace = true;
+  recipe.emissiveMapUv = recipe.aoMapUv = recipe.normalMapUv = 'uv';
+  recipe.vertexTangents = true;
+}
+
 function expandSurface(p) {
+  if (p.flightSurface === 'diffuse' && p.vertexNormals && !stockVertexLayout(p)
+      && !p.bumpMap && !p.normalMapObjectSpace && !p.flatShading && !p.flipSided && !p.doubleSided
+      && (!p.normalMapUv || p.normalMapUv === 'uv') && (!p.aoMapUv || p.aoMapUv === 'uv')
+      && (!p.emissiveMapUv || p.emissiveMapUv === 'uv')) {
+    p.flightNormals = true;
+    if (p.flightDeclared) diffuseMapLayout(p);
+  }
   const block = !!(p.flightSurface || p.surface);
   const common = (block ? 1 : 0) | (p.flightNormals ? 2 : 0);
   const vertices = variantsFor(vertexExpansions, p.vertexShader);
@@ -546,7 +565,7 @@ function expandFragment(p, block, physical, geology) {
       .replace('#include <normalmap_pars_fragment>',
         ShaderChunk.normalmap_pars_fragment.replace('! defined ( USE_TANGENT ) && ', ''))
       .replace('#include <normal_fragment_begin>', normalBegin);
-    if (physical) {
+    if (physical || p.flightSurface === 'diffuse') {
       const maps = geology ? ShaderChunk.normal_fragment_maps
         .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);')
         : '#include <normal_fragment_maps>';

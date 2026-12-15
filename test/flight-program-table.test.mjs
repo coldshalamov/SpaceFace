@@ -103,6 +103,71 @@ test('live Foundry deck and steel hooks reuse the prewarmed sources with their o
   }
 });
 
+test('plain and mapped diffuse meshes share the opening shader while retaining real tangents and maps', async t => {
+  const { applyDeckShadowFilter } = await import('../src/render/arenaSets/stageDeckUtils.js');
+  const texture = new THREE.Texture();
+  t.after(() => texture.dispose());
+  const bind = (material, layout = {}) => {
+    t.after(() => material.dispose());
+    const shaderID = material.isMeshPhongMaterial ? 'phong' : 'lambert';
+    const shader = THREE.ShaderLib[shaderID];
+    const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms), shaderID,
+      vertexNormals: true, vertexTangents: false, flatShading: false, vertexColors: material.vertexColors,
+      fog: true, useFog: true, opaque: true, bumpMap: !!material.bumpMap, ...layout };
+    for (const key of ['map', 'emissiveMap', 'aoMap', 'normalMap', 'roughnessMap', 'metalnessMap']) {
+      p[key] = !!material[key];
+      if (p[key]) p[key + 'Uv'] = 'uv';
+    }
+    p.normalMapTangentSpace = p.normalMap && !p.normalMapObjectSpace;
+    flightProgramFactory.select(p);
+    material.onBeforeCompile(p);
+    flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+    assert.equal(p.flightSurface, 'diffuse');
+    return p;
+  };
+  const maps = { aoMap: texture, emissiveMap: texture, normalMap: texture };
+  const plain = bind(new THREE.MeshLambertMaterial(), { instancing: true, instancingColor: true });
+  const tangent = bind(new THREE.MeshLambertMaterial(maps), { instancing: true, vertexTangents: true });
+  const derivative = bind(new THREE.MeshLambertMaterial({ ...maps, vertexColors: true }), { instancing: true });
+  const deck = bind(applyDeckShadowFilter(new THREE.MeshPhongMaterial({ normalMap: texture })));
+  const opening = flightProgramFactory.declaredPrograms().filter(p => p.flightSurface === 'diffuse');
+  assert.equal(opening.length, 1);
+  for (const p of [plain, tangent, derivative, deck]) {
+    const recipe = flightProgramFactory.sourceParameters(p);
+    for (const key of ['vertexShader', 'fragmentShader', 'shaderType', 'vertexTangents', 'normalMap',
+      'normalMapTangentSpace', 'aoMap', 'emissiveMap', 'normalMapUv', 'aoMapUv', 'emissiveMapUv']) {
+      assert.ok(recipe[key], key);
+      assert.equal(recipe[key], opening[0][key], key);
+    }
+  }
+  assert.equal(plain.instancingColor, true);
+  assert.equal(plain.normalMap, false);
+  assert.equal(derivative.vertexColors, true);
+  assert.equal(derivative.vertexTangents, false);
+  assert.equal(deck.uniforms.sfDeckShadow.value, true);
+  assert.equal(plain.uniforms.sfDeckShadow.value, false);
+  assert.match(plain.fragmentShader, /if \(sfFlightDetail\.y > 0\.5\) \{\n#include <normal_fragment_maps>/);
+  assert.match(plain.fragmentShader, /if \(sfFlightDetail\.x > 0\.5\) \{\n#include <aomap_fragment>/);
+  assert.match(plain.fragmentShader, /if \(sfFlightMaps\.y > 0\.5\) \{\n#include <emissivemap_fragment>/);
+  const u = plain.uniforms;
+  for (const [p, ao, normal, emissive, authored] of [
+    [tangent, 1, 1, 1, 1], [derivative, 1, 1, 1, 0], [deck, 0, 1, 0, 0], [plain, 0, 0, 0, 0],
+  ]) {
+    flightProgramFactory.bind(p, u);
+    assert.deepEqual([...u.sfFlightDetail.value.slice(0, 2), u.sfFlightMaps.value[1], u.sfFlightPass.value[2]],
+      [ao, normal, emissive, authored]);
+  }
+  for (const special of [
+    bind(new THREE.MeshLambertMaterial({ bumpMap: texture })),
+    bind(new THREE.MeshLambertMaterial(maps), { normalMapObjectSpace: true }),
+    bind(new THREE.MeshLambertMaterial(maps), { vertexUv1s: true }),
+  ]) {
+    assert.ok(!special.flightNormals);
+    assert.match(special.fragmentShader, /#include <normal_fragment_begin>/);
+    assert.equal(flightProgramFactory.sourceParameters(special).vertexTangents, false);
+  }
+});
+
 test('shared surface sources retain their layout, normals and per-material uniforms on reuse', () => {
   const resolve = (options = {}) => {
     const shader = THREE.ShaderLib.physical;
