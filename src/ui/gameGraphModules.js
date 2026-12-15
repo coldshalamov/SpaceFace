@@ -63,6 +63,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../features/kineticCatalysts/catalog.js",
   "../data/modules.js",
   "../combat/trace.js",
+  "../core/runIdentity.js",
   "../combat/attackLineage.js",
   "../combat/attackTargeting.js",
   "../combat/attackChain.js",
