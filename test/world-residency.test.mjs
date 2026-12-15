@@ -567,10 +567,11 @@ test('no Math.random / Date.now in world source; corridor constants exported', (
 });
 
 test('enterSector does not call global-wipe helper path for continuous membership', () => {
-  // Source-level: continuous path must not invoke _despawnSectorEntities (global wipe).
+  // Source-level: the legacy global-wipe helper is deleted outright; the continuous
+  // path uses the scoped _despawnEntitiesForSector instead.
+  assert.doesNotMatch(WORLD_SRC, /_despawnSectorEntities/, 'no global-wipe helper remains in world.js');
   assert.match(WORLD_SRC, /_despawnEntitiesForSector/);
   assert.match(WORLD_SRC, /free_flight/);
-  // Global wipe may still exist for emergency/legacy but continuous path uses scoped despawn.
   assert.match(WORLD_SRC, /noTeleport/);
 });
 

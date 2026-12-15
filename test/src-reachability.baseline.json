@@ -12,7 +12,6 @@
     "src/contracts/evidenceSchemas.js": "tool",
     "src/contracts/simScenarioSchema.js": "tool",
     "src/contracts/spaceLevelAudit.js": "test",
-    "src/data/asteroidMotion.js": "tool",
     "src/data/contentFactoryExamples.js": "tool",
     "src/data/factionPaletteClaims.js": "tool",
     "src/features/towjaw/controller.test.mjs": "test",

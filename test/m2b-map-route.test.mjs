@@ -63,7 +63,7 @@ test('continuous residency transitions do not reset origin or globally wipe enti
   assert.ok(enterStart >= 0 && ensureStart > enterStart);
   const enterBody = WORLD.slice(enterStart, ensureStart);
   assert.doesNotMatch(enterBody, /frameOrigin\.(?:x|z)\s*=\s*0/);
-  assert.doesNotMatch(enterBody, /_despawnSectorEntities\(/);
+  assert.doesNotMatch(WORLD, /_despawnSectorEntities/, 'the legacy global-wipe helper is deleted, not merely unused');
   assert.match(enterBody, /continuous/);
   assert.match(enterBody, /noTeleport/);
 });

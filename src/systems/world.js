@@ -3010,24 +3010,6 @@ export const world = {
     for (let k = 0; k < indices.length; k++) this._destroyEntityAtIndex(indices[k], reason);
   },
 
-  /**
-   * LEGACY global wipe — retained only for emergency tooling. Continuous residency and
-   * enterSector MUST NOT call this (M2a: no global wipe on continuous or bounded jump).
-   * @deprecated use _despawnEntitiesForSector
-   */
-  _despawnSectorEntities() {
-    const state = this.state;
-    const list = state.entityList;
-    const indices = this._despawnScratch || (this._despawnScratch = []);
-    indices.length = 0;
-    for (let i = list.length - 1; i >= 0; i--) {
-      const e = list[i];
-      if (this._isProtectedFromResidency(e)) continue;
-      indices.push(i);
-    }
-    this._destroyEntitiesAtIndices(indices);
-  },
-
   _stampHomeSector(ent, sectorId) {
     if (!ent || !sectorId) return ent;
     ent.homeSectorId = sectorId;
