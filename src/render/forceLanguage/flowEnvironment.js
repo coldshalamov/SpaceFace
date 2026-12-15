@@ -31,7 +31,7 @@ function resolveBody(rec, state, entity, alpha) {
   // Prefer the immutable object occupying the current ID, not a stale indexed identity.
   rec.ok = solid(entity, null) && !(state.entities?.get && state.entities.get(entity.id) !== entity);
   if (rec.ok) {
-    presentedAnchorXZ(entity, alpha, _sharedAnchor);
+    presentedAnchorXZ(entity, alpha, _sharedAnchor, -1, state);
     rec.x = _sharedAnchor.x; rec.z = _sharedAnchor.z;
   }
   return rec;
@@ -201,7 +201,7 @@ export class FlowEnvironment {
     let count = 0;
     for (let i = 0; i < this.count; i++) {
       const body = this._bodies[i];
-      presentedAnchorXZ(body, this._alpha, this._anchor);
+      presentedAnchorXZ(body, this._alpha, this._anchor, -1, this._state);
       const x = this._anchor.x - this._origin.x, z = this._anchor.z - this._origin.z;
       if (Math.hypot(x - this._x, z - this._z) - body.radius > this._radius) continue;
       this._bodies[count] = body;

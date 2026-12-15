@@ -6,6 +6,7 @@ import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
 import { ActionPrimitiveComposer, actionPrimitiveForVerb } from './vfx/actionPrimitives.js';
 import { ADDITIONAL_ACTION_VFX_RECIPES, resolveAdditionalActionVfxReceipt, committedAttackLaneReceipt } from './vfx/actionEventRecipes.js';
 import { presentedAnchorXZ, presentedAnchorRot } from './presentedAnchor.js';
+import { presentedAlpha } from './presentedFrameRecord.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { modelTruthNozzleOrigin, modelTruthPlumeSocketName, modelTruthSocketWorld } from '../data/modelTruth.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
@@ -311,7 +312,7 @@ export class ActionVfx {
     return handled;
   }
   _follow(s,state){
-    const alpha=finite(state.render?.interpolationAlpha,1);
+    const alpha=presentedAlpha(state);
     const target=entity(state,s.id);
     if(s.attached&&target===s.target&&(target?.occupantGeneration??null)===s.targetGeneration
       &&target?.alive!==false&&valid(target?.pos)){
@@ -439,7 +440,7 @@ export class ActionVfx {
         this.live++;this._follow(s,state);
         if(since<s.recipe.life)this.composer.render(s,now,reduced,flash);
         if(s.committedLane&&(laneAdmitted===null||s.committedLane.aimCommit!==null||laneAdmitted.has(s))){
-          presentedAnchorXZ(s.source,finite(state.render?.interpolationAlpha,1),this.anchor,-1,state);
+          presentedAnchorXZ(s.source,presentedAlpha(state),this.anchor,-1,state);
           this.composer.renderCommittedLane(s,this.anchor,flash);
         }
       }

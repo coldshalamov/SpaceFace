@@ -225,8 +225,8 @@ for (const transfer of [false, true]) {
     const draw = time => {
       const a = display.sample(time);
       const record = beginFrameRecord(owner.state, a, display, DT, DT);
-      owner._snapshotPresentationAlpha = a;
-      owner._snapshotPresentationSequence = display.sequence;
+
+
       assert.equal(owner._applyPresentationPose(0, mesh, a), true);
       const anchor = record.presented(rock.id, {});
       assert.ok(Math.abs(anchor.x - (mesh.position.x + 1)) < 1e-8);
@@ -355,8 +355,8 @@ function rebuildFlightFixture() {
   const mesh = { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 }, userData: {} };
   function draw() {
     const alpha = fence.sample();
-    owner._snapshotPresentationAlpha = alpha;
-    owner._snapshotPresentationSequence = fence.sequence;
+
+
     assert.equal(owner._applyPresentationPose(world.getSlotForEntityId(1), mesh, alpha), true);
     return { time: fence.presentedTimeS, raw: fence.presentedPose(1).x, drawn: mesh.position.x };
   }
@@ -507,8 +507,7 @@ test('a live view sweep shares the selected pose pair while paced views read new
     scene, _meshes: meshes,
     _frameMembrane: { origin, toLocal: pose => pose },
     _snapshotFence: fence,
-    _snapshotPresentationSequence: fence.sequence,
-    _snapshotPresentationAlpha: 0.25,
+
     _presentationWorld: world,
     _presentationQueryOptions: {},
     _presentationQueries: { query: () => query },
@@ -520,6 +519,7 @@ test('a live view sweep shares the selected pose pair while paced views read new
   });
   const latestRead = t.mock.method(fence, 'latestSnapshot');
   const previousRead = t.mock.method(fence, 'previousSnapshot');
+  assert.ok(Math.abs(fence.sample(1.25 * DT) - 0.25) < 1e-6);
   owner.syncEntityViews(0);
   assert.equal(latestRead.mock.callCount(), 1);
   assert.equal(previousRead.mock.callCount(), 0, 'the selected pair already contains the previous commit');

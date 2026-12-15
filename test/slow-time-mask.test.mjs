@@ -5,7 +5,8 @@ import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
-import { createTimeEffects, easedPacingScale } from '../src/core/timeEffects.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import { workerRateAt } from './helpers/workerRateAt.mjs';
 import { tickSelection } from '../src/combat/targetSelect.js';
 import { TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS } from '../src/data/telekinesis.js';
 
@@ -46,7 +47,7 @@ function flight(t, bodies, { wide = false, raycast = null, gameSpeed = 1 } = {})
   const localize = (x, z, out) => { out.x = x - 10; out.z = z + 20; };
   const present = (ms) => {
     now += ms;
-    vfx.update(state, localize, { wallDt: ms / 1000, rate: easedPacingScale(state, now) });
+    vfx.update(state, localize, { wallDt: ms / 1000, rate: workerRateAt(state, now) });
     return vfx.slowTimeMaskInputs();
   };
   const step = (...edges) => {
@@ -77,10 +78,11 @@ function flight(t, bodies, { wide = false, raycast = null, gameSpeed = 1 } = {})
 }
 
 test('live telekinesis feeds the mask the Tab hull, three caught hulls, and the two painted rectangles', (t) => {
-  const h = flight(t, [ship(2, 250, 200), ship(3, 55, 55), ship(4, 73, 57), ship(5, 165, 45)], {
+  // Tab ranks hulls along the aim ray. Give the lock a clear bearing outside the painted crowd.
+  const h = flight(t, [ship(2, 100, -40), ship(3, 55, 55), ship(4, 73, 57), ship(5, 165, 45)], {
     raycast: ({ x, y }, out) => { out.x = x * 200; out.z = y * 200; return out; },
   });
-  assert.equal(h.select(250, 200), 2);
+  assert.equal(h.select(100, -40), 2);
   h.mouse('mousedown', 30, 30);
   h.present(TELEKINESIS_EASE_IN_MS);
   h.mouse('mouseup', 90, 90);
@@ -96,8 +98,8 @@ test('live telekinesis feeds the mask the Tab hull, three caught hulls, and the 
 
 test('Wide Mind masks four boxes and the ten nearest caught hulls even in a crowd', (t) => {
   const crowd = Array.from({ length: 42 }, (_, i) => ship(i + 3, 103 + i, 100)).reverse();
-  const h = flight(t, [ship(2, 250, 200), ...crowd], { wide: true });
-  assert.equal(h.select(250, 200), 2);
+  const h = flight(t, [ship(2, 100, -40), ...crowd], { wide: true });
+  assert.equal(h.select(100, -40), 2);
   h.mouse('mousedown', 60, 60);
   h.present(TELEKINESIS_EASE_IN_MS);
   h.mouse('mouseup', 140, 140);

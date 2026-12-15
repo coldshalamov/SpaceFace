@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { createTimeEffects, easedPacingScale } from '../src/core/timeEffects.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import { workerRateAt } from './helpers/workerRateAt.mjs';
 import {
   BOSS_DOWN_DUCK_GAIN, BOSS_DOWN_DUCK_S, BOSS_DOWN_DUCK_SOURCE, BOSS_DOWN_GAIN,
   BOSS_DOWN_RECIPE, bossDownVoice, registerFeelVerbCues,
@@ -43,7 +44,7 @@ function timeRig(t, video = {}) {
   return {
     effects,
     bossDown() { bus.emit('swarm:bossDown', { name: 'Iron Maw', wave: 5 }); },
-    at(elapsed) { now = 1000 + elapsed; return easedPacingScale(state, now); },
+    at(elapsed) { now = 1000 + elapsed; return workerRateAt(state, now); },
   };
 }
 

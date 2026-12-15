@@ -8,6 +8,7 @@ import { updateBombPresentation, releaseBombPresentation } from '../render/bombP
 import { vfx as liveVfx } from '../render/vfx.js';
 import { installNpcJobLiveSignatureDraw } from '../render/npcJobSignatureVfx.js';
 import { shouldFreezeFlightSubmit, shouldPresentPausedPhotoFrame } from './presentationFreeze.js';
+import { advancePresentationHolds } from './timeEffects.js';
 import { loadOwnsFrame } from './loadSession.js';
 import { publishSceneTruthPlayStep } from '../render/sceneTruthHook.js';
 import { presentProExperiencesFrame, releaseProExperiencesPresentation } from '../features/proExperiencesBrowser.js';
@@ -44,6 +45,11 @@ export function runRenderUpdatePhase({
   recordPhase,
   now,
 } = {}) {
+  // Retire page-owned requests even on a skipped draw. Only the worker eases
+  // the rate. It also receives each absolute deadline so a late page cannot
+  // extend a hit stop or overwrite a newer request with a stale minimum.
+  const clock = typeof now === 'function' ? now : defaultNow;
+  const impact = advancePresentationHolds(state, clock);
   // Also covers direct render updates and a veil raised during snapshot
   // selection. Nothing consumed the journal or produced a world picture.
   if (loadOwnsFrame(state)) {
@@ -51,7 +57,6 @@ export function runRenderUpdatePhase({
     return false;
   }
   const record = typeof recordPhase === 'function' ? recordPhase : noopPhase;
-  const clock = typeof now === 'function' ? now : defaultNow;
   // Lights Out (C01-05): the sim's `swarm:arenaLights` request lands on the frame bus once;
   // the apply below scales the four sector-rig lights after the palette write, before the draw.
   attachSectorDimmer(bus);
@@ -161,8 +166,11 @@ export function runRenderUpdatePhase({
   try {
     // Photo advances only its camera controls. Every world presenter inside prepareFrame gets
     // zero elapsed time, even the lanes that do not multiply their delta by timeScale.
+    // Preserve responsive manual framing and photo movement. During a hit
+    // stop the chase travels exactly as far as the presented hull and effects.
+    const cameraDt = impact && !photoFrame ? (presentationFrame?.worldFrame?.gameDt ?? presentDt) : presentDt;
     if (splitRender) renderedPreparedScene = render.prepareFrame(alpha, photoFrame ? 0 : presentDt,
-      presentationFrame, presentDt) !== false;
+      presentationFrame, cameraDt) !== false;
     else if (render && typeof render.renderFrame === 'function') {
       render.renderFrame(alpha, presentDt, presentationFrame);
     }

@@ -11,6 +11,7 @@ import {
   STATUS_ATTACHED_VENT_ID, matterKindForStatusId,
 } from '../statusAttachedVfx.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
+import { presentedAlpha } from '../presentedFrameRecord.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
@@ -258,7 +259,7 @@ export class StatusMatterVfx {
     s.opacity=clamp(load/(material==='crystal'?48:36),.10,1);return true;
   }
   _pose(s,state){
-    const body=s.entity,alpha=finite(state.render?.interpolationAlpha,1);
+    const body=s.entity,alpha=presentedAlpha(state);
     presentedAnchorXZ(body,alpha,this.pose,-1,state);s.x=this.pose.x;s.z=this.pose.z;s.angle=presentedAnchorRot(body,alpha,-1,state);
     const radius=Math.max(.25,finite(body.radius,6)),data=body.data;
     const root=state.render?.meshes?.get?.(body.id)||body.view?.root||body.mesh,hull=root?.userData?.hull;

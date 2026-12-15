@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { modelTruthRowForEntity, modelTruthHitVolume } from '../../data/modelTruth.js';
 import { mountDrawScale } from '../../data/modelTruthMounts.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
+import { presentedAlpha } from '../presentedFrameRecord.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
@@ -204,8 +205,8 @@ export class CombatContactVfx {
         s.alive=false;this.live--;continue;
       }
       if(s.body){
-        const alpha=finite(state.render?.interpolationAlpha,1),a=presentedAnchorRot(s.body,alpha);
-        presentedAnchorXZ(s.body,alpha,this.pose);const c=Math.cos(a),sn=Math.sin(a);
+        const alpha=presentedAlpha(state),a=presentedAnchorRot(s.body,alpha,-1,state);
+        presentedAnchorXZ(s.body,alpha,this.pose,-1,state);const c=Math.cos(a),sn=Math.sin(a);
         s.x=this.pose.x+c*s.ox-sn*s.oz;s.z=this.pose.z+sn*s.ox+c*s.oz;s.angle=a;
       }
       this.composer.slot=s;this._draw(s,age,reduced,acc.flashOpacityScale,acc.flashSizeScale);

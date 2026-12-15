@@ -115,8 +115,7 @@ export class FixedStepClock {
 // A change to or from 0 (pause, loading, a modal) and any lab speed above 1 are snaps: pacing must
 // stop and start exactly when the owner says so.
 //
-// One instance per clock host. The worker's local clock drives `localClock.scale` through one;
-// the presentation realm keeps another in timeEffects (easedPacingScale) for the grey-out.
+// The worker integrates the ramp and publishes the earned rate with its steps.
 // ---------------------------------------------------------------------------
 
 export const PACING_RAMP_MIN_MS = 1;

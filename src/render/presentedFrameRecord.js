@@ -9,12 +9,9 @@
 //
 // Shape of state.render.frameRecord (one object, mutated in place, never reallocated):
 //   frame        monotonically increasing drawn-frame counter
-//   alpha        the ONE interpolation alpha of the frame (fence alpha, else the loop alpha);
-//                the camera follow and every hull pose use this value
-//   sequence     snapshot fence sequence the alpha belongs to (-1 without a fence)
-//   presentedTimeS  the fence's presented sim time (NaN without a fence)
-//   worldDt      the world step this frame advanced (0 while the world is held)
-//   wallDt       the unscaled present step
+//   display      the accepted pair owns its alpha and time until the next draw
+//   sequence     snapshot fence sequence the pair belongs to (-1 without a fence)
+//   fallbackAlpha   only for callers without a published pair
 //   cameraSolved true after the camera followed on `alpha` this frame
 //   camX, camZ   the camera position that solve produced (frame-local units)
 //   presented(id, out) -> out | null   {x, z, rot} drawn position of a live body, or null
@@ -219,10 +216,19 @@ function readPresented(rec, id, out) {
   if (pose) {
     out.x = pose.x; out.z = pose.z; out.rot = pose.rot;
   } else {
-    fallbackPosition(entity, rec.alpha, out);
-    out.rot = fallbackHeading(entity, rec.alpha);
+    const alpha = presentedAlpha(rec._state);
+    fallbackPosition(entity, alpha, out);
+    out.rot = fallbackHeading(entity, alpha);
   }
   return out;
+}
+
+// Draw readers must use the pair actually accepted by the pose table. It can
+// snap to the newest slot when a selected tick belongs to a departed life.
+export function presentedAlpha(state) {
+  const rec = state?.render?.frameRecord;
+  if (!rec || rec.transferring || state.mode === 'loading') return 1;
+  return rec.display?.pair?.alpha ?? rec.fallbackAlpha ?? 1;
 }
 
 /** The record for this state's renderer; created once, reused every frame. */
@@ -232,7 +238,7 @@ export function frameRecordOf(state) {
   let rec = render.frameRecord;
   if (!rec) {
     rec = {
-      frame: 0, alpha: 1, sequence: -1, presentedTimeS: NaN, worldDt: 0, wallDt: 0,
+      frame: 0, fallbackAlpha: 1, sequence: -1,
       cameraSolved: false, camX: 0, camZ: 0, _state: state,
       presented: null, origin: { x: 0, z: 0 }, display: null,
     };
@@ -244,7 +250,7 @@ export function frameRecordOf(state) {
 }
 
 /** Call site 1: the fence has chosen this frame's moment and its alpha. */
-export function beginFrameRecord(state, alpha, fence, worldDt, wallDt) {
+export function beginFrameRecord(state, alpha, fence) {
   const rec = frameRecordOf(state);
   if (!rec) return null;
   // Window roots live in frame-local coordinates. Pin their transform once for
@@ -263,12 +269,10 @@ export function beginFrameRecord(state, alpha, fence, worldDt, wallDt) {
   rec.enterSerial = world?.enterSerial;
   rec.poseEpoch = epoch;
   rec.frame++;
-  rec.alpha = !rec.transferring && Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
+  rec.fallbackAlpha = !rec.transferring && !fence?.pair && Number.isFinite(alpha)
+    ? Math.max(0, Math.min(1, alpha)) : 1;
   rec.sequence = fence && Number.isFinite(fence.sequence) ? fence.sequence : -1;
-  rec.presentedTimeS = fence && Number.isFinite(fence.presentedTimeS) ? fence.presentedTimeS : NaN;
   rec.display = rec.transferring ? null : fence;
-  rec.worldDt = Number.isFinite(worldDt) ? worldDt : 0;
-  rec.wallDt = Number.isFinite(wallDt) ? wallDt : 0;
   rec.cameraSolved = false;
   return rec;
 }

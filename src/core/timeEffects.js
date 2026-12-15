@@ -16,7 +16,6 @@
 // on every applyMinimum recompute, not only at request time.
 
 import { laneTimeEffectsSnapshot } from './simLaneSharedCommands.js';
-import { PacingRamp } from './clock.js';
 import { perfNow } from './perfRuntime.js';
 
 const SERVICE_BY_STATE = new WeakMap();
@@ -45,38 +44,6 @@ export function readTimeEaseMs(state) {
   return BRIDGE_BY_STATE.get(state)?.readEaseMs() ?? 0;
 }
 
-// The presentation realm's eased pacing scale. state.timeScale is the TARGET the time effects ask
-// for; this is the live wall-time rate easing toward it (telekinesis: 200 ms in, 120 ms out).
-// Render reads easedPacingScale() for the grey-out and the pace cue. Presentation only:
-// nothing in the simulation reads it.
-const PACING_BY_STATE = new WeakMap();
-function pacingEntry(state, nowMs) {
-  let entry = PACING_BY_STATE.get(state);
-  if (!entry) {
-    entry = {
-      ramp: new PacingRamp(Number.isFinite(state.timeScale) ? state.timeScale : 1),
-      releasingHold: false, sampledAtMs: nowMs,
-    };
-    PACING_BY_STATE.set(state, entry);
-  }
-  if (nextTimeEffectDeadline(state) <= nowMs) {
-    expireTimeEffectHolds(state, nowMs, (deadline) => retargetPacing(state, entry, deadline, true));
-  }
-  retargetPacing(state, entry, nowMs);
-  entry.sampledAtMs = nowMs;
-  return entry;
-}
-
-function retargetPacing(state, entry, nowMs, releasingHold = false) {
-  const target = Number.isFinite(state.timeScale) ? state.timeScale : 0;
-  if (target !== entry.ramp.target) {
-    entry.ramp.retarget(target, readTimeEaseMs(state), nowMs);
-    entry.releasingHold = releasingHold;
-  }
-}
-export function easedPacingScale(state, nowMs = perfNow()) {
-  return pacingEntry(state, nowMs).ramp.value(nowMs);
-}
 export function nextTimeEffectDeadline(state) {
   return BRIDGE_BY_STATE.get(state)?.readDeadline() ?? Infinity;
 }
@@ -85,11 +52,11 @@ export function expireTimeEffectHolds(state, nowMs, onRelease) {
   BRIDGE_BY_STATE.get(state)?.expireHolds(nowMs, onRelease);
 }
 
-// Read after sampling presentation pacing so the chase uses the same release frame.
-export function isTimedPacing(state) {
-  const entry = PACING_BY_STATE.get(state);
-  return nextTimeEffectDeadline(state) < Infinity
-    || (entry?.releasingHold === true && entry.ramp.active(entry.sampledAtMs));
+// A hit stop owns camera motion until the authored release finishes. This
+// only selects the clock. The actual motion comes from the accepted pair.
+export function advancePresentationHolds(state, clock) {
+  const bridge = BRIDGE_BY_STATE.get(state);
+  return bridge ? bridge.advanceHolds(clock) : false;
 }
 
 export function readTimeEffectScale(state, source) {
@@ -167,6 +134,7 @@ export function createTimeEffects(state) {
   let snapshot = Object.freeze({ generation, revision, requests: Object.freeze({}) });
   let effectiveScale = 1;
   let nextDeadline = Infinity;
+  let releaseUntilMs = 0;
   // Ease for the most recent change of the effective scale, and the release ease of whichever
   // request currently holds the scale down (what a later lift will ease over).
   let easeMs = 0;
@@ -263,13 +231,23 @@ export function createTimeEffects(state) {
     snapshot: () => snapshot,
     readEaseMs: () => easeMs,
     readDeadline: () => nextDeadline,
+    advanceHolds(clock) {
+      if (nextDeadline === Infinity && !releaseUntilMs) return false;
+      const now = clock(); // deadlines are page-relative, unlike cross-realm frame timestamps
+      if (now >= nextDeadline) this.expireHolds(now);
+      if (now >= releaseUntilMs) releaseUntilMs = 0;
+      return nextDeadline < Infinity || releaseUntilMs > 0;
+    },
     expireHolds(nowMs, onRelease) {
       while (nextDeadline <= nowMs) {
         const deadline = nextDeadline;
         const localChanged = expireAt(requests, deadline);
         for (const remote of remoteRequests.values()) expireAt(remote.requests, deadline);
         const previousScale = effectiveScale;
-        if (applyMinimum() !== previousScale) onRelease(deadline);
+        if (applyMinimum() !== previousScale) {
+          releaseUntilMs = deadline + easeMs;
+          onRelease?.(deadline);
+        }
         if (localChanged) publishLocal();
       }
     },
@@ -283,6 +261,7 @@ export function createTimeEffects(state) {
     setGeneration(next) {
       if (!Number.isSafeInteger(next) || next <= generation) return false;
       generation = next;
+      releaseUntilMs = 0;
       // A fresh snapshot from the other realm re-establishes its still-live requests. Old
       // lifecycle replies cannot resurrect an effect after a resume or a new route boundary.
       remoteRequests.clear();
@@ -327,9 +306,8 @@ export function createTimeEffects(state) {
       assertEase(holdMs);
       if (!(holdMs > 0)) throw new RangeError('time-effects holds need a positive duration');
       const nowMs = perfNow();
-      const entry = pacingEntry(state, nowMs);
+      expireTimeEffectHolds(state, nowMs);
       storeRequest(source, { scale, releaseEaseMs: easeOutMs }, nowMs + holdMs);
-      retargetPacing(state, entry, nowMs);
     },
 
     set(source, request) {

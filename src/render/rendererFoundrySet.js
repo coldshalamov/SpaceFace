@@ -14,7 +14,7 @@ function arenaStageFrameOptions(owner) {
   options.simTime = owner.state?.simTime;
   // The sim time the frame's bodies are drawn at (NaN without a snapshot fence): set pieces that
   // carry a live body, such as the Foundry crane's trolley, ride on it.
-  options.presentedTimeS = owner.state?.render?.frameRecord?.presentedTimeS;
+  options.presentedTimeS = owner.state?.render?.frameRecord?.display?.presentedTimeS;
   options.motionReduce = !!settings?.video?.motionReduce || !!settings?.accessibility?.motionReduce;
   options.flashReduce = !!settings?.accessibility?.flashReduce;
   options.membrane = owner._frameMembrane;

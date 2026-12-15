@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
 import { frameClock } from './worldFrame.js';
+import { presentedAlpha } from './presentedFrameRecord.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
 import { screenShakeScale } from './feel.js';
@@ -961,9 +962,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       const frameDt = worldDt > 0 ? wallStepDt : 0;
       const alpha = Number.isFinite(alphaParam)
         ? Math.max(0, Math.min(1, alphaParam))
-        : (state.render && Number.isFinite(state.render.interpolationAlpha)
-          ? Math.max(0, Math.min(1, state.render.interpolationAlpha))
-          : 1);
+        : presentedAlpha(state);
       const photo = state.render && state.render.photoMode;
       // FB-085: the photo filter stage lives on the render graph; the camera owns the photo-mode
       // state, so every frame it hands the same truth over. Off (the default and the state after

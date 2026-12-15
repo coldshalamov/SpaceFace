@@ -7,6 +7,7 @@ import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
 import { FlowEnvironment } from './flowEnvironment.js';
 import { BURST_STYLE, hullBurstFieldRecord, shapeOfFieldKind } from './hullBurstField.js';
 import { worldNowFor } from '../worldFrame.js';
+import { presentedAlpha } from '../presentedFrameRecord.js';
 export { FIELD_RELEASE_SECONDS } from './effectLifecycle.js';
 
 export const FIELD_PRESENTATION_CAPACITY=7; // six simulation fields PLUS the published Seed
@@ -376,7 +377,7 @@ export class FieldForcePresentation {
   }
   _environment(slot,state){
     const env=slot.environment.update(state,this.local.x,this.local.z,slot.radius,slot.ownerId,
-      finite(state.render?.interpolationAlpha,1));
+      presentedAlpha(state));
     const bodies=this.batch.material.uniforms.uBodies.value;
     const velocities=this.batch.material.uniforms.uBodyVelocity.value;
     const base=slot.index*3;

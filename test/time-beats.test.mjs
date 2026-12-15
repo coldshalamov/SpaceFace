@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import {
-  applyRemoteTimeEffectsSnapshot, createTimeEffects, easedPacingScale, expireTimeEffectHolds,
-  isTimedPacing, nextTimeEffectDeadline, readLocalTimeEffectsSnapshot, readTimeEaseMs,
+  applyRemoteTimeEffectsSnapshot, createTimeEffects, expireTimeEffectHolds,
+  nextTimeEffectDeadline, readLocalTimeEffectsSnapshot, readTimeEaseMs,
 } from '../src/core/timeEffects.js';
+import { workerRateAt } from './helpers/workerRateAt.mjs';
 import { TELEKINESIS_SCALE, TELEKINESIS_TIME_SOURCE } from '../src/data/telekinesis.js';
 import { HERO_TIME_BEAT_SOURCE, registerTimeBeats } from '../src/render/timeBeats.js';
 import { HERO_BEAT_EVENT, heroBeat } from '../src/systems/heroBeat.js';
@@ -55,7 +56,7 @@ function rig(t, video = {}) {
       view.accept(picture.pending());
       view.cover({ ...coverage, presentedTick: tick, leadTick: tick });
     },
-    at(elapsed) { now = 1000 + elapsed; return easedPacingScale(state, now); },
+    at(elapsed) { now = 1000 + elapsed; return workerRateAt(state, now); },
   };
 }
 
@@ -73,10 +74,8 @@ test('a rated razor release requests one hero stop and pacing returns by 60 ms',
   assert.equal(h.at(44), 0.001);
   // This frame missed the 45 ms deadline, but the release still ends on time.
   assert.ok(h.at(55) > 0.001 && h.at(55) < 1);
-  assert.equal(isTimedPacing(h.state), true, 'the chase shares the ease-out');
   assert.deepEqual(h.effects.describeRequests(), {});
   assert.equal(h.at(60), 1);
-  assert.equal(isTimedPacing(h.state), false);
 });
 
 test('the hero stop takes the lower scale and releases back to worker-owned telekinesis', (t) => {

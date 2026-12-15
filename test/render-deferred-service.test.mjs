@@ -1,3 +1,6 @@
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { getWorldFrame } from '../src/render/worldFrame.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -114,7 +117,7 @@ test('a repeated settled pose keeps its camera until the zoom or the worker pict
     id: 2, alive: true, type: 'asteroid', radius: 7, pos: { x: 18000, z: 0 },
   }, 1);
   assert.ok(owner._presentationWorld.dirtyCount > 0, 'an unbound rock still awaits its mesh');
-  const pose = () => owner._posePresentedCamera(1, 1 / 60, 1 / 60, 1, false);
+  const pose = () => owner._posePresentedCamera(1, getWorldFrame(), false);
   pose();
   pose(); // let the lens settle
   const settled = follows;
@@ -179,10 +182,29 @@ test('camera follows the selected pilot before visibility and checks obstruction
     order.push(['visibility', alpha, rec.cameraSolved, rec.camX, rec.camZ]);
   };
   owner._updateCameraOccluders = () => order.push(['occlusion']);
-  owner._posePresentedCamera(1, 1 / 60, 1 / 60, 1, false);
+  owner._posePresentedCamera(1, getWorldFrame(), false);
   assert.deepEqual(order, [
     ['follow', 0.25, 20, 30], ['visibility', 0.25, true, 20, 35], ['occlusion'],
   ]);
-  owner._posePresentedCamera(1, 1 / 60, 1 / 60, 1, true);
+  owner._posePresentedCamera(1, getWorldFrame(), true);
   assert.equal(order.length, 3, 'hold keeps the admitted view intact');
+});
+
+test('a skipped picture expires a stop at its local deadline even with epoch-stamped worker frames', t => {
+  const { state } = fixture(t);
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const effects = createTimeEffects(state);
+  effects.holdFor('test:hero', { scale: 0.001, holdMs: 45, easeOutMs: 15 });
+  const frame = () => runRenderUpdatePhase({
+    state, frameDt: 0, render: { _contextLost: true }, now: () => now,
+    presentationFrame: { worldFrame: { wallNowMs: performance.timeOrigin + now } },
+  });
+  now = 1044;
+  frame();
+  assert.equal(state.timeScale, 0.001);
+  now = 1045;
+  frame();
+  assert.equal(state.timeScale, 1);
+  assert.deepEqual(effects.describeRequests(), {});
 });

@@ -1,3 +1,4 @@
+import { presentedAlpha } from '../src/render/presentedFrameRecord.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -482,7 +483,7 @@ test('first paint holds the prepared view, then the camera leads visibility and 
   });
   assert.equal(owner.prepareFrame(0.5, 1 / 30), true);
   assert.deepEqual(seen, []);
-  assert.equal(state.render.interpolationAlpha, 1);
+  assert.equal(presentedAlpha(state), 1);
   load.paint.firstPlayableFrameAt = 10;
   beginWorldFrame({ presentedS: 1 / 30, wallDt: 1 / 30 });
   assert.equal(owner.prepareFrame(0.5, 1 / 30, null, 1 / 60), true);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { createCounterweightCircuitPresentation } from '../src/features/counterweightCircuit/presentation.js';
 import { eventDefinitionById } from '../src/features/counterweightCircuit/definition.js';
 import { projectCounterweightHandling } from '../src/features/counterweightCircuit/handlingReadout.js';
@@ -31,10 +32,11 @@ function fixture(eventId = 'soft_berth') {
   assert.ok(dto);
   const scene = new THREE.Scene();
   const state = { mode: 'flight', simTime: 10, world: { currentSectorId: 'sector_pallas_drift', frameOrigin: { x: 100, z: 200 } },
-    entities: new Map([[11, load], [12, receiver]]), settings: { video: {} }, render: { scene, interpolationAlpha: .5 },
+    entities: new Map([[11, load], [12, receiver]]), settings: { video: {} }, render: { scene },
     counterweightCircuitView: { eventId, attemptId: 8, phase: 'running', admission: null,
       journal: { attempt: { legIndex } }, handling: structuredClone(dto),
       marks: [{ shape: 'ring', kind: 'receiver', followId: 12, x: 150, z: 240, r: 34 }] } };
+  beginFrameRecord(state, .5, null);
   return { state, dto, load, receiver, fsm, observation, currentLives, def, scene,
     owner: createCounterweightCircuitPresentation({ state, scene }) };
 }

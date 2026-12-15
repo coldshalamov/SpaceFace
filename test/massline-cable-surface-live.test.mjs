@@ -116,8 +116,7 @@ test('six seconds of a latched swing stay bolted to the displayed tow fitting an
     assert.ok(view.applyTable(reader.latest({}).slot, epoch) && view.tether?.active);
     const elapsed = i === 0 || i === 120 || i === 240 ? 0 : dt;
     const alpha = display.sample(Math.max(0, time - dt * 0.75));
-    state.render.interpolationAlpha = alpha;
-    const frame = beginFrameRecord(state, alpha, display, elapsed, dt);
+    const frame = beginFrameRecord(state, alpha, display);
     camera.lookAt(ship.pos.x - frame.origin.x, 0, ship.pos.z - frame.origin.z);
     camera.updateMatrixWorld();
     sealFrameRecord(state, camera);

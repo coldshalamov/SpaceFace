@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { createTimeEffects, easedPacingScale } from '../src/core/timeEffects.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import { workerRateAt } from './helpers/workerRateAt.mjs';
 import { DEATH_CAM_HOLD_S, createChaseCamera } from '../src/render/camera.js';
 import { feel } from '../src/render/feel.js';
 import { resolveMasslineFeelPunch } from '../src/render/masslinePresentation.js';
@@ -64,7 +65,7 @@ function rig(t) {
 
   return {
     state, camera, host, effects, bus, simBus, simState,
-    at(ms) { now = ms; return easedPacingScale(state, now); },
+    at(ms) { now = ms; return workerRateAt(state, now); },
     setNow(ms) { now = ms; },
     // The payload the game really sends on a razor release (heroBeat reads exactly these).
     razorRelease() {

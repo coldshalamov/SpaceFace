@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createTimeEffects } from '../src/core/timeEffects.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { beginWorldFrame } from '../src/render/worldFrame.js';
 
@@ -221,4 +222,26 @@ test('vfx and feel advance by the presented world-frame delta, not the wall pres
   assert.equal(seen.vfx[1], 0, 'a held presented clock gives vfx zero dt');
   assert.equal(seen.feel[1], 0, 'a held presented clock gives feel zero dt');
   assert.deepEqual(seen.ui, [0.1, 0.1], 'ui still advances on the wall clock');
+});
+
+test('the camera uses the displayed step through impact and release, then resumes manual framing', t => {
+  const ctx = phase();
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const seen = [];
+  ctx.render.prepareFrame = (alpha, wall, packet, chase) => {
+    seen.push([wall, chase]);
+    return true;
+  };
+  ctx.vfx.update = dt => seen.at(-1).push(dt);
+  createTimeEffects(ctx.state).holdFor('impact', { scale: 0.001, holdMs: 45, easeOutMs: 15 });
+  const draw = (ms, gameDt) => {
+    now = ms;
+    const worldFrame = { wallNowMs: performance.timeOrigin + ms, gameDt, wallDt: 0.02, rate: 0.88 };
+    runRenderUpdatePhase({ ...ctx, frameDt: 0.02, presentationFrame: { worldFrame } });
+  };
+  draw(1020, 0.00002);
+  draw(1055, 0.012);
+  draw(1060, 0.0176);
+  assert.deepEqual(seen, [[0.02, 0.00002, 0.00002], [0.02, 0.012, 0.012], [0.02, 0.02, 0.0176]]);
 });

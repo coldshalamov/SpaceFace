@@ -91,7 +91,7 @@ import { createBroodPresentation } from './broodPresentation.js';
 import {
   beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ,
 } from './presentedAnchor.js';
-import { readPresentedLinePose } from './presentedFrameRecord.js';
+import { presentedAlpha, readPresentedLinePose } from './presentedFrameRecord.js';
 import { structuralActorIsSuperseded, representativeActorForId } from './representativeCombatActors.js';
 import { drawnBody } from './frameView.js';
 const _hitDrawnBody = { pos: { x: 0, z: 0 } };
@@ -7108,9 +7108,9 @@ export const vfx = {
     const target = beam.targetId ? this._ent(beam.targetId) : null;
     if (!player?.alive || !target?.alive) { this._onMiningStop(); return; }
     const alpha = this._renderInterpolationAlpha();
-    const source = presentedAnchorXZ(player, alpha, beam.sourceAnchor);
-    const destination = presentedAnchorXZ(target, alpha, beam.targetAnchor);
-    const heading = presentedAnchorRot(player, alpha);
+    const source = presentedAnchorXZ(player, alpha, beam.sourceAnchor, -1, this.state);
+    const destination = presentedAnchorXZ(target, alpha, beam.targetAnchor, -1, this.state);
+    const heading = presentedAnchorRot(player, alpha, -1, this.state);
     let sxG = source.x + Math.cos(heading) * (player.radius || 6) * .82;
     let szG = source.z + Math.sin(heading) * (player.radius || 6) * .82, sy = 1.5;
     const pose = this.helpers?.socketWorldPose?.(player.id, 'SOCKET_Mining_Front');
@@ -7128,7 +7128,7 @@ export const vfx = {
     let txG = destination.x + dx / dist * r;
     let tzG = destination.z + dz / dist * r;
     if (beam.cutContact) {
-      const yaw = presentedAnchorRot(target, alpha);
+      const yaw = presentedAnchorRot(target, alpha, -1, this.state);
       const c = Math.cos(yaw), s = Math.sin(yaw);
       const { x, z } = beam.cutContact;
       txG = destination.x + x * c - z * s;
@@ -8082,7 +8082,7 @@ export const vfx = {
         ? Math.abs(rx * (target.vel.z - sv.z) - rz * (target.vel.x - sv.x)) / dist
         : 0;
       if (tangential >= MASSLINE_SWING_TRACE_MIN_TANGENTIAL) {
-        presentedAnchorXZ(target, this._renderInterpolationAlpha(), st.samplePos);
+        presentedAnchorXZ(target, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
         pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t);
       }
       trace.fade = Math.min(1, trace.fade + dt * 8);
@@ -8202,7 +8202,7 @@ export const vfx = {
     if (record.wreckEntityId != null) {
       const wreck = this._ent(record.wreckEntityId);
       if (wreck && wreck.alive !== false && wreck.pos) {
-        wreckPos = presentedAnchorXZ(wreck, this._renderInterpolationAlpha(), chain.wreckPos);
+        wreckPos = presentedAnchorXZ(wreck, this._renderInterpolationAlpha(), chain.wreckPos, -1, this.state);
       }
     }
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
@@ -11365,12 +11365,8 @@ export const vfx = {
     this._eventLight({ x: p.x, z: p.z }, 'explosion', { severity: 'breach', sizeMul: scale });
   },
 
-  // The render alpha the renderer posed this frame's hulls with (accumulator/fixedDt, set in
-  // prepareFrame before vfx.update runs). Sim-anchored presentation must blend prevPos→pos with
-  // this same alpha to land on the drawn hull's moment; see presentedAnchor.js.
   _renderInterpolationAlpha() {
-    const alpha = this.state && this.state.render && this.state.render.interpolationAlpha;
-    return Number.isFinite(alpha) ? alpha : 1;
+    return presentedAlpha(this.state);
   },
 
   _presentedAnchorXZScratch() {
@@ -11440,7 +11436,7 @@ export const vfx = {
     const slot = pool.claim(e.id, OVERFLOW_ROLE_MAIN, this._overflowDist2(e));
     if (!slot) return null;
     const anchorAlpha = this._renderInterpolationAlpha();
-    const anchorRot = presentedAnchorRot(e, anchorAlpha);
+    const anchorRot = presentedAnchorRot(e, anchorAlpha, -1, this.state);
     const cf = Math.cos(anchorRot);
     const sf = Math.sin(anchorRot);
     const boosting = e.flags && e.flags.boosting ? 1 : 0;
@@ -11457,7 +11453,7 @@ export const vfx = {
       aftZ = Math.sin(sock.angle);
     } else {
       const back = (e.radius || 4) * 0.85;
-      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch());
+      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch(), -1, this.state);
       ox = anchor.x - cf * back;
       oz = anchor.z - sf * back;
       aftX = -cf;
@@ -11510,14 +11506,14 @@ export const vfx = {
     }
     if (!placed) {
       const anchorAlpha = this._renderInterpolationAlpha();
-      const rot = presentedAnchorRot(e, anchorAlpha);
+      const rot = presentedAnchorRot(e, anchorAlpha, -1, this.state);
       const cf = Math.cos(rot);
       const sf = Math.sin(rot);
       const rx = -sf;
       const rz = cf;
       const side = role === 'reverse-left' ? -1 : 1;
       const radius = e.radius || 6;
-      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch());
+      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch(), -1, this.state);
       const ox = anchor.x + cf * radius * 0.62 + rx * side * radius * 0.26;
       const oz = anchor.z + sf * radius * 0.62 + rz * side * radius * 0.26;
       this._placeOverflowJet(slot, ox, oz, cf * 0.94 + rx * side * 0.34, sf * 0.94 + rz * side * 0.34);
@@ -11539,8 +11535,8 @@ export const vfx = {
     const pool = this._overflowJets;
     if (!pool || !owner) return false;
     const anchorAlpha = this._renderInterpolationAlpha();
-    const heading = presentedAnchorRot(owner, anchorAlpha);
-    const anchor = presentedAnchorXZ(owner, anchorAlpha, this._presentedAnchorXZScratch());
+    const heading = presentedAnchorRot(owner, anchorAlpha, -1, this.state);
+    const anchor = presentedAnchorXZ(owner, anchorAlpha, this._presentedAnchorXZScratch(), -1, this.state);
     const radius = owner.radius || 5;
     for (let s = 0; s < 2; s++) {
       const sgn = s === 0 ? 1 : -1;
@@ -12042,7 +12038,7 @@ export const vfx = {
       context.state = this.state;
       context.helpers = this.helpers;
       context.camera = render && render.camera;
-      context.interpolationAlpha = render && render.interpolationAlpha;
+      context.interpolationAlpha = presentedAlpha(this.state);
       context.viewportHeight = render && render.viewport && render.viewport.height;
       // The graph's depth texture is attached to the same sceneTarget that draws these bolts.
       // Sampling it during that draw is framebuffer feedback, so keep ordinary depth testing and
@@ -16289,11 +16285,11 @@ export const vfx = {
       // Socket-less fallback presents at the drawn hull's moment — the raw sim pose sits up to one
       // tick of travel ahead of the fence-blended hull and sawtooths against it every tick.
       const anchorAlpha = this._renderInterpolationAlpha();
-      const anchorRot = presentedAnchorRot(e, anchorAlpha);
+      const anchorRot = presentedAnchorRot(e, anchorAlpha, -1, this.state);
       const cf = Math.cos(anchorRot), sf = Math.sin(anchorRot);
       const back = (e.radius || 14) * 0.88;
       const sock = row.wake.present ? row.wake : null;
-      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch());
+      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch(), -1, this.state);
       const txG = sock ? sock.x : anchor.x - cf * back;
       const tzG = sock ? sock.z : anchor.z - sf * back;
       const local = this._toLocalXZ(txG, tzG, this._spawnLocalXZ);

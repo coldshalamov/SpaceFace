@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { ghostPoseAt } from './ghost.js';
 import { eventDefinitionById, VENUE_SECTOR_ID } from './definition.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../../render/presentedAnchor.js';
+import { presentedAlpha } from '../../render/presentedFrameRecord.js';
 import { readFrameOrigin } from '../../render/frameCoordinates.js';
 import { receiverMouthSegments } from './receiverGuidanceGeometry.js';
 
@@ -225,9 +226,9 @@ export function createCounterweightCircuitPresentation({ state, bus = null, scen
     const h = view.handling;
     if (!usableHandling(state2, view, h)) return;
     const load = state2.entities.get(h.load.id), receiver = h.receiver && state2.entities.get(h.receiver.id);
-    const alpha = state2.render?.interpolationAlpha;
+    const alpha = presentedAlpha(state2);
     readFrameOrigin(state2, origin);
-    presentedAnchorXZ(load, alpha, loadPose);
+    presentedAnchorXZ(load, alpha, loadPose, -1, state2);
     bracket.position.set(loadPose.x - origin.x, Y, loadPose.z - origin.z);
     bracket.scale.setScalar(h.load.radius * 1.35);
     // The extra short crown stroke means an unmet condition as well as amber.
@@ -248,9 +249,9 @@ export function createCounterweightCircuitPresentation({ state, bus = null, scen
       needleRoot.visible = true;
     }
     if (!receiver) return;
-    presentedAnchorXZ(receiver, alpha, receiverPose);
+    presentedAnchorXZ(receiver, alpha, receiverPose, -1, state2);
     throat.position.set(receiverPose.x - origin.x, Y, receiverPose.z - origin.z);
-    throat.rotation.y = -presentedAnchorRot(receiver, alpha);
+    throat.rotation.y = -presentedAnchorRot(receiver, alpha, -1, state2);
     throat.scale.setScalar(h.receiver.radius);
     throat.visible = true;
     for (let i = 0; i < marks.length && i < pool.rings.length; i++) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bodyDrawn } from '../entityMeshVisibility.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
+import { presentedAlpha } from '../presentedFrameRecord.js';
 import { resolveMasslineCableProfile } from '../masslinePresentation.js';
 import {
   createMasslineCenterline, createMasslineRibbonSurface, createMasslineCollarSurface,
@@ -81,16 +82,16 @@ export class NpcCableFx {
   _endpoints(state, link, alpha) {
     const owner = state.entities.get(link.ownerId), target = state.entities.get(link.targetId);
     if (!owner?.alive || !target?.alive || !owner.pos || !target.pos) return false;
-    presentedAnchorXZ(owner, alpha, this.a);
-    presentedAnchorXZ(target, alpha, this.b);
+    presentedAnchorXZ(owner, alpha, this.a, -1, state);
+    presentedAnchorXZ(target, alpha, this.b, -1, state);
     const sourceAnchor = link.sourceAnchorLocal, targetAnchor = link.targetAnchorLocal;
     if (sourceAnchor) {
-      const rot = presentedAnchorRot(owner, alpha), cos = Math.cos(rot), sin = Math.sin(rot);
+      const rot = presentedAnchorRot(owner, alpha, -1, state), cos = Math.cos(rot), sin = Math.sin(rot);
       this.a.x += sourceAnchor.x * cos - sourceAnchor.z * sin;
       this.a.z += sourceAnchor.x * sin + sourceAnchor.z * cos;
     }
     if (targetAnchor) {
-      const rot = presentedAnchorRot(target, alpha), cos = Math.cos(rot), sin = Math.sin(rot);
+      const rot = presentedAnchorRot(target, alpha, -1, state), cos = Math.cos(rot), sin = Math.sin(rot);
       this.b.x += targetAnchor.x * cos - targetAnchor.z * sin;
       this.b.z += targetAnchor.x * sin + targetAnchor.z * cos;
     }
@@ -106,7 +107,7 @@ export class NpcCableFx {
     const attachments = state.combat?.attachments?.byId;
     const camera = state.render?.camera;
     const hasCamera = !!(camera?.projectionMatrix && camera?.matrixWorldInverse);
-    const alpha = Number.isFinite(state.render?.interpolationAlpha) ? state.render.interpolationAlpha : 1;
+    const alpha = presentedAlpha(state);
     if (hasCamera) {
       this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.frustum.setFromProjectionMatrix(this.viewProjection);

@@ -1,6 +1,6 @@
 import { createSectorEnterMaterializer } from './residencyManager.js';
 import { leanFlightAdmission } from './residencyManager.js';
-import * as timeEffectsModule from '../core/timeEffects.js';
+
 import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFrame.js';
 import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
@@ -373,7 +373,7 @@ import {
   createDisplaySample,
   snapshotHasEntityGeneration,
 } from './snapshotFence.js';
-import { beginFrameRecord, readPresentedXZ, sealFrameRecord } from './presentedFrameRecord.js';
+import { beginFrameRecord, presentedAlpha, readPresentedXZ, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
 import { shieldBubbleGeometry, SHIELD_SHELL_GLSL } from './ships/shipKit.js';
@@ -23203,8 +23203,7 @@ export const render = {
   },
 
   _resolvePresentationPoseAlpha(snapshot, alpha) {
-    return this._snapshotPresentationSequence === snapshot.sequence && Number.isFinite(this._snapshotPresentationAlpha)
-      ? this._snapshotPresentationAlpha : (snapshot.pair?.alpha ?? alpha);
+    return snapshot.pair?.alpha ?? alpha;
   },
 
   // Where the render table draws a pool-owned rock (frame-local), or null when the pool does not own it.
@@ -25130,11 +25129,12 @@ export const render = {
 
     // Classification and submission share one sample, even across repeated draws.
     options.poseFrame = frameRecord?.frame;
-    options.poseDirty = !!frameRecord && (frameRecord.presentedTimeS !== this._rockPoseTimeS
-      || frameRecord.alpha !== this._rockPoseAlpha || frameRecord.sequence !== this._rockPoseSequence);
+    const alpha = presentedAlpha(this.state);
+    options.poseDirty = !!frameRecord && (frameRecord.display?.presentedTimeS !== this._rockPoseTimeS
+      || alpha !== this._rockPoseAlpha || frameRecord.sequence !== this._rockPoseSequence);
     if (frameRecord) {
-      this._rockPoseTimeS = frameRecord.presentedTimeS;
-      this._rockPoseAlpha = frameRecord.alpha;
+      this._rockPoseTimeS = frameRecord.display?.presentedTimeS;
+      this._rockPoseAlpha = alpha;
       this._rockPoseSequence = frameRecord.sequence;
     }
     const result = syncAsteroidInstancePool(this._asteroidInstancePool, options);
@@ -25207,7 +25207,7 @@ export const render = {
     // service, background clocks, or any simulation advance. The loading DOM remains the only
     // visible surface; drawPreparedFrame() still refuses to submit while mode=loading.
     yield* this.syncEntityViewsSteps(1);
-    if (state && state.render) state.render.interpolationAlpha = 1;
+
     if (state && state.render && typeof state.render.prepareOpeningVfxFrame === 'function') {
       tryPresentedCall(this, 'opening-vfx-frame', () => {
         state.render.prepareOpeningVfxFrame();
@@ -25944,7 +25944,8 @@ export const render = {
     const useCpu = perf?.renderWorkEnabled && typeof perf.recordRenderWork === 'function';
     const t0 = useCpu ? performance.now() : 0;
     // Even a lost context must consume and acknowledge the journal once.
-    const presentationTs = this._readPresentedPicture(frameDt, presentationFrame);
+    const clock = presentationFrame?.worldFrame ?? getWorldFrame();
+    this._readPresentedPicture(clock, presentationFrame);
     if (this._contextLost) return false;
     if (this._windowResizePending) this.onResize();
     this._bindPresentedRows();
@@ -25955,7 +25956,7 @@ export const render = {
     const loading = this.state.mode === 'loading';
     const hold = load.picture.prepared === true && ((loading && load.holds.graphPublicationFrozen === true)
       || (this.state.mode === 'flight' && !Number.isFinite(load.paint.firstPlayableFrameAt)));
-    const world = this._posePresentedCamera(alpha, frameDt, cameraFrameDt, presentationTs, hold);
+    const world = this._posePresentedCamera(alpha, clock, hold, cameraFrameDt);
     const live = !hold && !loading;
     const radius = this._prepareInstanceFeed(world.dt, live);
     this._prepareWorldLighting(frameDt, world.dt, live);
@@ -25968,7 +25969,7 @@ export const render = {
     return true;
   },
 
-  _readPresentedPicture(frameDt, presentationFrame) {
+  _readPresentedPicture(clock, presentationFrame) {
     this._racingCourseView?.frame();
     this._notePicturePresent(presentationFrame);
     this._presentationFrame = presentationFrame;
@@ -25989,12 +25990,7 @@ export const render = {
         this.state.render.staticMergeGeometryCache = staticMergeGeometryCacheStats();
       }
     }
-    // The accumulated interval includes skipped display callbacks on capped
-    // screens. Only steering follows the wall step during ordinary play.
-    const presentationTs = getWorldFrame().rate;
-    const elapsed = Number.isFinite(presentationFrame?.presentElapsedS)
-      ? presentationFrame.presentElapsedS : Number.isFinite(frameDt) ? frameDt : 1 / 60;
-    this._presentationFrameDt = presentationFrame?.worldFrame?.gameDt ?? Math.max(0, elapsed * presentationTs);
+    this._presentationFrameDt = clock.gameDt;
     if (this.renderer) {
       const data = this.renderer.userData || (this.renderer.userData = {});
       const firstFlight = this.state && this.state.mode === 'flight'
@@ -26031,7 +26027,7 @@ export const render = {
         this._publishSnapshotFenceStats(count);
       }
     }
-    return presentationTs;
+
   },
 
   _bindPresentedRows() {
@@ -26052,33 +26048,27 @@ export const render = {
     if (this._presentationWorld?.pendingMeshBindings?.size) this._bindPublishedPresentationMeshes();
   },
 
-  _posePresentedCamera(alpha, frameDt, cameraFrameDt, presentationTs, hold) {
+  _posePresentedCamera(alpha, worldFrame, hold, cameraFrameDt = worldFrame.wallDt) {
     if (hold) {
       this._flightPose = null;
       // Preserve the admitted pose, visibility, LOD and camera through first paint.
-      if (this.state.render) this.state.render.interpolationAlpha = 1;
-      return getWorldFrame();
+      return worldFrame;
     }
-    const worldFrame = getWorldFrame();
-    if (this._snapshotFence) {
-      this._snapshotPresentationAlpha = this._snapshotFence.sample(worldFrame.gameT, worldFrame.bracket);
-      this._snapshotPresentationSequence = this._snapshotFence.sequence;
-    }
+    const fence = this._snapshotFence;
+    if (fence) alpha = fence.sample(worldFrame.gameT, worldFrame.bracket);
     // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
     setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
-    const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)
-      ? Math.max(0, Math.min(1, this._snapshotPresentationAlpha)) : alpha;
-    if (this.state && this.state.render) this.state.render.interpolationAlpha = frameAlpha;
-    const record = beginFrameRecord(this.state, frameAlpha, this._snapshotFence, worldFrame.dt, frameDt);
+    const record = beginFrameRecord(this.state, alpha, fence);
+    const frameAlpha = presentedAlpha(this.state);
     // One cursor over the presented record. The same worker bracket may be
     // drawn several times while a new pack is in transit. Independent ship
     // turns still need pitch when the player is stationary.
     const pose = this._flightPose ||= {};
     const changed = worldFrame.jumped || worldFrame.dt > 0
-      || !record || pose.time !== record.presentedTimeS || pose.sequence !== record.sequence
+      || !record || pose.time !== record.display?.presentedTimeS || pose.sequence !== record.sequence
       || pose.alpha !== frameAlpha || pose.origin !== record.originSeq || pose.entry !== record.enterSerial
       || pose.mounts !== this._meshesVersion || pose.world !== this._presentationWorld;
-    pose.time = record?.presentedTimeS;
+    pose.time = record?.display?.presentedTimeS;
     pose.sequence = record?.sequence;
     pose.alpha = frameAlpha;
     pose.origin = record?.originSeq;
@@ -26102,8 +26092,6 @@ export const render = {
         presented.z -= origin?.z ?? 0;
       }
       // Hero stops slow even the chase springs, which otherwise use wall time for steering.
-      const chaseDt = timeEffectsModule.isTimedPacing(this.state)
-        ? cameraFrameDt * presentationTs : cameraFrameDt;
       const camera = this.state.camera;
       const eye = this.cam.obj?.position;
       // A wall-time spring, manual lens change or photo move can continue
@@ -26117,7 +26105,7 @@ export const render = {
       if (follow) {
         followed = true;
         tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
-          worldFrame.dt, frameAlpha, presented, chaseDt);
+          worldFrame.gameDt, frameAlpha, presented, cameraFrameDt);
         pose.moving = pose.eyeX !== eye?.x || pose.eyeY !== eye?.y || pose.eyeZ !== eye?.z;
         pose.eyeX = eye?.x;
         pose.eyeY = eye?.y;

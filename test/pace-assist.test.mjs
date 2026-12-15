@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTimeEffects, easedPacingScale } from '../src/core/timeEffects.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
 import { effectiveFlightScale } from '../src/core/flightPacing.js';
+import { workerRateAt } from './helpers/workerRateAt.mjs';
 
 function fight() {
   const player = { id: 1, alive: true, type: 'ship', team: 0, pos: { x: 0, z: 0 } };
@@ -14,7 +15,7 @@ test('pace assist eases in at three nearby hostile hulls and eases out again', (
   const { state, enemies } = fight();
   const sample = (time) => {
     const scale = effectiveFlightScale(state);
-    easedPacingScale(state, time);
+    workerRateAt(state, time);
     return scale;
   };
   assert.equal(sample(0), 1);
@@ -26,14 +27,14 @@ test('pace assist eases in at three nearby hostile hulls and eases out again', (
   assert.equal(sample(100), 0.88);
   assert.equal(state.paceAssist, 1);
   assert.equal(state.timeScale, 0.88);
-  assert.equal(easedPacingScale(state, 320), 0.94, 'halfway through the 440 ms attack');
-  assert.equal(easedPacingScale(state, 600), 0.88);
+  assert.equal(workerRateAt(state, 320), 0.94, 'halfway through the 440 ms attack');
+  assert.equal(workerRateAt(state, 600), 0.88);
   enemies[1].alive = false;
   assert.equal(effectiveFlightScale(state), 1);
-  easedPacingScale(state, 600);
+  workerRateAt(state, 600);
   assert.equal(state.paceAssist, 0);
-  assert.equal(easedPacingScale(state, 820), 0.94, 'halfway through the 440 ms release');
-  assert.equal(easedPacingScale(state, 1100), 1);
+  assert.equal(workerRateAt(state, 820), 0.94, 'halfway through the 440 ms release');
+  assert.equal(workerRateAt(state, 1100), 1);
 });
 
 test('worker clock target shares the minimum with slow time and ignores allies', () => {

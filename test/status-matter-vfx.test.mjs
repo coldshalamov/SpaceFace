@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { MOMENTUM_SINK_STATUS_ID } from '../src/data/combatDefs.js';
 import { StatusMatterVfx } from '../src/render/vfx/statusMatterVfx.js';
 import { modelTruthRow } from '../src/data/modelTruth.js';
@@ -11,7 +12,7 @@ function fixture(){
     radius:10,vel:{x:40,z:4},data:{proportions:{length:1.6,halfWidth:.5,height:.4}}};
   const sink={expiresTick:300,stacks:1,data:{frameKind:'attacker_velocity',frameReady:true,frameVelocity:{x:0,z:0}}};
   return {simTime:1,tick:60,mode:'flight',entities:new Map([[3,body]]),settings:{video:{}},
-    render:{interpolationAlpha:1},combat:{entities:{3:{statuses:{
+    render:{},combat:{entities:{3:{statuses:{
       status_burning:{expiresTick:300,stacks:2},status_goo:{expiresTick:300,stacks:2},[MOMENTUM_SINK_STATUS_ID]:sink}}}}};
 }
 function touch(owner,state,kind){
@@ -47,7 +48,7 @@ test('burn, goo and momentum use different persistent constructions with materia
 
 test('damage seats follow the displayed hull pose and measured live extents',()=>{
   const state=fixture(),body=state.entities.get(3),owner=new StatusMatterVfx(new THREE.Scene());
-  state.render.interpolationAlpha=.5;touch(owner,state,'goo');at(state,1.16);owner.update(state);
+  beginFrameRecord(state,.5,null);touch(owner,state,'goo');at(state,1.16);owner.update(state);
   const s=owner.slots[0];assert.equal(s.x,19);assert.equal(s.z,4);assert.ok(Math.abs(s.angle-.3)<1e-8);
   assert.equal(s.hx,8);assert.equal(s.hz,5);assert.equal(s.top,2);
   const row=pieces(owner)[0],lx=-s.hx*.42,lz=s.hz*.25;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { effectiveFlightScale } from '../src/core/flightPacing.js';
-import { easedPacingScale } from '../src/core/timeEffects.js';
+import { workerRateAt } from './helpers/workerRateAt.mjs';
 import { createTelekinesisVfx, SLOW_TIME_GREY, SLOW_TIME_POST_UNIFORMS } from '../src/render/telekinesisVfx.js';
 import { applyBulletTimeAudioTreatment, BULLET_TIME_AUDIO, syncPaceAudio } from '../src/audio/audioSystem.js';
 
@@ -15,8 +15,8 @@ test('crowd pacing drives the shared slow-time presentation and releases it', ()
   const rt = { ctx: { currentTime: 0 }, _bulletTimeFilters: [{ frequency }] };
   const frame = time => {
     effectiveFlightScale(state);
-    easedPacingScale(state, time);
-    vfx.update(state, null, { wallDt: 0.1, rate: 1 });
+    const rate = workerRateAt(state, time);
+    vfx.update(state, null, { wallDt: 0.1, rate });
     syncPaceAudio(state, rt);
   };
   frame(0);

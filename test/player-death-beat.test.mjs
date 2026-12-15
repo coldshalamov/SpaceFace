@@ -9,9 +9,10 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import {
-  applyRemoteTimeEffectsSnapshot, createTimeEffects, easedPacingScale,
+  applyRemoteTimeEffectsSnapshot, createTimeEffects,
   readLocalTimeEffectsSnapshot, readTimeEffectScale,
 } from '../src/core/timeEffects.js';
+import { workerRateAt } from './helpers/workerRateAt.mjs';
 import { TELEKINESIS_SCALE, TELEKINESIS_TIME_SOURCE } from '../src/data/telekinesis.js';
 import { DEATH_TIME_BEAT_SOURCE, registerTimeBeats } from '../src/render/timeBeats.js';
 
@@ -34,7 +35,7 @@ function rig(t, video = {}) {
     bus,
     effects,
     unregister,
-    at(elapsed) { now = 1000 + elapsed; return easedPacingScale(state, now); },
+    at(elapsed) { now = 1000 + elapsed; return workerRateAt(state, now); },
     setNow(ms) { now = ms; },
     // The payload combat.js really sends (systems/combat.js beginPlayerDefeat).
     playerDeath() {

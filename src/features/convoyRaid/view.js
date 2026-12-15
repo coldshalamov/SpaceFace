@@ -1,4 +1,5 @@
 import { presentedAnchorXZ, presentedAnchorRot } from '../../render/presentedAnchor.js';
+import { presentedAlpha } from '../../render/presentedFrameRecord.js';
 import { getConvoyRaidRuntime } from './runtime.js';
 import { createSwitchbackPresentationFrame, writeSwitchbackPresentationFrame,
   createSwitchbackPresentation } from './presentation.js';
@@ -68,7 +69,7 @@ export function createSwitchbackView({ THREE, state, bus, getDeck, toLocalXZ,
         renderer = createSwitchbackPresentation(THREE, scene, { toLocalXZ }); attachedScene = scene;
       }
       const count = Math.min(6, record.train.bodies.length);
-      const alpha = Math.max(0, Math.min(1, finite(state.render?.interpolationAlpha, 1)));
+      const alpha = presentedAlpha(state);
       presentedTrain.targetId = record.train.targetId;
       presentedTrain.couplers = record.train.couplers;
       presentedTrain.route = record.train.route;
@@ -80,8 +81,8 @@ export function createSwitchbackView({ THREE, state, bus, getDeck, toLocalXZ,
         if (entity && entity.alive !== false && entity.hull > 0 && !body.lost) {
           // Use the game's exact snapshot interpolation helpers, so anchors
           // stay welded to the actual drawn hull at high speed and on rebases.
-          presentedAnchorXZ(entity, alpha, pose);
-          pose.angle = presentedAnchorRot(entity, alpha);
+          presentedAnchorXZ(entity, alpha, pose, -1, state);
+          pose.angle = presentedAnchorRot(entity, alpha, -1, state);
           pose.vx = finite(entity.vel?.x); pose.vz = finite(entity.vel?.z);
         } else { pose.lost = true; pose.hp = 0; }
         presentedTrain.bodies[i] = pose;
@@ -91,7 +92,7 @@ export function createSwitchbackView({ THREE, state, bus, getDeck, toLocalXZ,
         const binding = record.escortBindings[i], entity = entityFor(record, binding);
         if (!entity || entity.alive === false || !(entity.hull > 0)) continue;
         const pose = escortPool[escortBodies.length];
-        pose.id = binding.bodyId; presentedAnchorXZ(entity, alpha, pose); escortBodies.push(pose);
+        pose.id = binding.bodyId; presentedAnchorXZ(entity, alpha, pose, -1, state); escortBodies.push(pose);
       }
       recoveryLinks.length = 0;
       for (let i = 0; i < escortBodies.length; i++) {
