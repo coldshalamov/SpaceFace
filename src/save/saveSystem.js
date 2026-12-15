@@ -2225,7 +2225,10 @@ export const save = {
       if (stale()) return true;
       if (latest) slot = selectLatestOccupiedSlot(cards);
       if (!slot) {
-        this.bus.emit('save:error', { slot: 'latest', reason: 'no_save' });
+        // A future campaign is deliberately excluded from Continue. Keep the
+        // same explanation the player gets when opening its card directly.
+        const unavailable = Object.values(cards).some(card => card.reason === 'newer_version');
+        this.bus.emit('save:error', { slot: 'latest', reason: unavailable ? 'newer_version' : 'no_save' });
         return false;
       }
       const address = slotAddress(slot, this._campaignId);
