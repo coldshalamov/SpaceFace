@@ -11,6 +11,7 @@
 // so A (yawLeft, negative turnIntent) stays screen-left. This module does not negate yaw.
 
 import { planeCrossFraction, circuitProgress, circuitLaps, circuitPacePoint } from './racingGeometry.js';
+import { RACING_RECORD_STORAGE_KEY } from '../save/store/racingStorage.js';
 import { hash32 } from '../core/rng.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
@@ -433,7 +434,7 @@ export function readRaceTape(params, player, gatesGlobal, simTime) {
   };
 }
 
-export const RACING_RECORD_STORAGE_KEY = 'spaceface.raceRecords.v2';
+export { RACING_RECORD_STORAGE_KEY };
 export function raceRecordKey(params, category = params?.raceCategory) {
   if (!params || !params.racingContractId || !params.courseId) return null;
   const base = `${params.courseId}@${params.courseRevision || 1}:${params.racingContractId}:${circuitLaps(params)}L`;

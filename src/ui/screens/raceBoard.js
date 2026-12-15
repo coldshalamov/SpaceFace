@@ -22,6 +22,7 @@ import { RACING_MODES, RACING_DIFFICULTIES, CUP_HEATS, currentRacingCup, restore
   awardCourseMedal } from '../../systems/racingCareer.js';
 import { RACING_COSMETICS, racingCosmeticFor, racingCosmeticUnlocked } from '../../data/racingCosmetics.js';
 import { listRacingGhosts, exportRacingGhostByKey, clearRacingGhostByKey } from '../../systems/racingGhosts.js';
+import { racingStorage } from '../../save/store/racingStorage.js';
 import { renderRacingRecognition } from '../racingRecognition.js';
 import { racingSetPieceDefinitions } from '../../data/racingSetPieces.js';
 import { pluralWord } from '../numberFormat.js';
@@ -207,7 +208,12 @@ export const raceBoardScreen={
         ...(result.racePosition?[el('p','k-sentence',`POSITION ${result.racePosition} / ${result.raceEntrants}`)]:[]),
         el('p','k-sentence',`${String(result.raceBand||'complete').toUpperCase()} · ${result.raceClean?'Clean run':'Unranked run'}`),
         el('p','k-sentence',(result.raceLapTimesS||[]).map((t,i)=>`Lap ${i+1} ${formatRaceTime(t)}`).join(' · ')));
-      if(result.raceGhostSaved)receipt.appendChild(el('p','k-sentence','New personal-best ghost saved.'));
+      if(result.raceGhostSaved){
+        const saved=()=>receipt.appendChild(el('p','k-sentence','New personal-best ghost saved.'));
+        const write=racingStorage()?.flush?.();
+        if(write)write.then(status=>{if(status.ok)saved();});
+        else saved();
+      }
       if(result.precisionBest>1)receipt.appendChild(el('p','k-sentence',`Best precision chain: ${result.precisionBest} gates.`));
       for(const pilot of result.raceStandings||[])receipt.appendChild(el('p','k-sentence',
         `${pilot.position}. ${pilot.name} · ${pilot.status==='finished'?formatRaceTime(pilot.elapsedS):pilot.status==='dnf'?'Did not finish':'Still on course when you finished'}`));
@@ -237,7 +243,7 @@ export const raceBoardScreen={
       }
       rootEl.appendChild(receipt);
     }
-    const records=readRaceRecords(storageOf()),ghosts=listRacingGhosts(storageOf()),stories=circuitContracts();
+    const records=readRaceRecords(racingStorage()),ghosts=listRacingGhosts(racingStorage()),stories=circuitContracts();
     const modeRow=RACING_MODES.find(row=>row.id===fit.raceMode);
     // One selectable entry per authored contract, in level order. Cup mode lists practices
     // only and keeps the existing next-heat eligibility rule. The six sector circuits are
@@ -386,13 +392,14 @@ export const raceBoardScreen={
           row.appendChild(el('p','k-sentence',`PERSONAL GHOST · ${tape.hullId.replace(/^ship_/,'')} · ${formatRaceTime(tape.elapsedS)}`));
           const exportButton=el('button','k-word','Export ghost');exportButton.type='button';
           exportButton.addEventListener('click',()=>{
-            const json=exportRacingGhostByKey(storageOf(),tape.key);if(!json)return;
+            const json=exportRacingGhostByKey(racingStorage(),tape.key);if(!json)return;
             const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),link=document.createElement('a');
             link.href=url;link.download=`spaceface-${course.courseId}-ghost.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),0);
           });
-          const remove=el('button','k-word','Delete ghost');remove.type='button';remove.addEventListener('click',()=>{
-            const outcome=clearRacingGhostByKey(storageOf(),tape.key);
-            if(outcome.ok)this.refresh(ctx);else ctx.bus.emit('toast',{text:'This browser could not delete the ghost.',kind:'warn',ttl:3});
+          const remove=el('button','k-word','Delete ghost');remove.type='button';remove.addEventListener('click',async()=>{
+            const storage=racingStorage();
+            const outcome=clearRacingGhostByKey(storage,tape.key);
+            if(outcome.ok && (await storage.flush?.())?.ok!==false)this.refresh(ctx);else ctx.bus.emit('toast',{text:'This browser could not delete the ghost.',kind:'warn',ttl:3});
           });row.append(exportButton,remove);saved.appendChild(row);
         }
         grid.appendChild(saved);

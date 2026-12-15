@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const os = require('node:os');
+const { acquireStoreWriter } = require('./storeWriter.cjs');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 
@@ -137,46 +138,9 @@ function writeAtomicSync(file, contents) {
   }
 }
 
-function processExists(pid) {
-  try { process.kill(pid, 0); return true; }
-  catch (err) { return err.code !== 'ESRCH'; }
-}
-
-function removeEmptyLock(lock) {
-  try { fs.rmdirSync(lock); }
-  catch (err) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes(err.code)) throw err; }
-}
-
 function withStoreWriter(root, work) {
-  const lock = path.join(root, '.writer-lock');
-  const stage = fs.mkdtempSync(path.join(root, `.writer-${process.pid}-`));
-  const owner = path.basename(stage);
-  try {
-    fs.mkdirSync(path.join(stage, owner));
-    try { fs.renameSync(stage, lock); }
-    catch (err) {
-      if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(err.code)) throw err;
-      let owners = [];
-      try { owners = fs.readdirSync(lock); }
-      catch (err) { if (err.code !== 'ENOENT') throw err; }
-      const marker = owners.length === 1 && /^\.writer-(\d+)-[\w-]+$/.exec(owners[0]);
-      const stale = marker && !processExists(Number(marker[1]));
-      if (stale) removeEmptyLock(path.join(lock, owners[0]));
-      // A live lock always has a unique marker. Removing an empty directory
-      // cannot remove a successor whose marker arrived after our read.
-      if (!owners.length || stale) removeEmptyLock(lock);
-      try { fs.renameSync(stage, lock); }
-      catch (retry) {
-        if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(retry.code)) throw retry;
-        throw Object.assign(new Error('player store writer busy'), { code: 'STORE_BUSY' });
-      }
-    }
-    try { return work(); }
-    finally { fs.renameSync(lock, stage); }
-  } finally {
-    removeEmptyLock(path.join(stage, owner));
-    removeEmptyLock(stage);
-  }
+  const release = acquireStoreWriter(root);
+  try { return work(); } finally { release(); }
 }
 
 async function writeLivePlayerStoreKeys(dir, patch, options) {

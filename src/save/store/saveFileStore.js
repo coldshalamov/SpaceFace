@@ -1,0 +1,165 @@
+import { decodeSfs, encodeSfs, readSfsHeader, saveFolder, validSaveName } from './sfsCodec.js';
+
+export const SAVE_ROUTE = '/__spaceface_saves';
+
+function assertScope(folder, header) {
+  if (saveFolder(header) !== folder) throw new Error('Save scope mismatch');
+}
+
+function checkSlot(slot) {
+  if (!validSaveName(slot)) throw new Error('Invalid save slot');
+  return slot;
+}
+
+// The host checks the envelope independently of the caller. A corrupt primary
+// must never displace an intact backup, even after a crash between renames.
+async function incumbent(backend, folder, slot) {
+  let damaged = false;
+  for (const recovery of [false, true]) {
+    const bytes = await backend.read(folder, slot, recovery);
+    if (bytes == null) continue;
+    let header;
+    try { header = await readSfsHeader(bytes); }
+    catch { damaged = true; continue; }
+    assertScope(folder, header);
+    return { bytes, header, recovery };
+  }
+  if (damaged) throw new Error('Damaged save');
+  return null;
+}
+
+// Both hosts perform the compare inside their writer lock, after staging the new file.
+export function createSaveHandler(backend) {
+  return async function handle({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
+    const folder = saveFolder({ kind, campaignId });
+    if (op === 'list') {
+      const cards = [];
+      for (const name of await backend.slots(folder)) {
+        if (!validSaveName(name)) continue;
+        try {
+          const entry = await incumbent(backend, folder, name);
+          if (entry) cards.push({ slot: name, header: entry.header, recovery: entry.recovery });
+        } catch (error) {
+          if (error.message !== 'Damaged save' && error.message !== 'Save scope mismatch') throw error;
+        }
+      }
+      return cards;
+    }
+    checkSlot(slot);
+    if (op === 'read') {
+      const entry = await incumbent(backend, folder, slot);
+      return entry && { bytes: entry.bytes, recovery: entry.recovery };
+    }
+    if (op === 'delete') return backend.remove(folder, slot);
+    if (op !== 'write') throw new Error('Invalid save operation');
+    const { header } = await decodeSfs(bytes);
+    assertScope(folder, header);
+    return backend.commit(folder, slot, bytes, async () => {
+      const current = await incumbent(backend, folder, slot);
+      if (current && current.header.schema > header.schema) throw new Error('Newer save schema');
+      if (expectedGeneration !== undefined && (current?.header.generation ?? null) !== expectedGeneration)
+        throw new Error('Save generation changed');
+      return current;
+    });
+  };
+}
+
+function httpTransport(fetch) {
+  return async ({ bytes, ...request }) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(request)) {
+      if (value !== undefined) query.set(key, JSON.stringify(value));
+    }
+    const response = await fetch(SAVE_ROUTE + '?' + query, {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+      body: bytes, cache: 'no-store', redirect: 'error',
+    });
+    if (!response.ok) throw new Error(await response.text() || 'Save request failed');
+    if (response.status === 204) return null;
+    if (request.op === 'list') return response.json();
+    return { recovery: response.headers.get('X-SFS-Recovery') === '1', bytes: new Uint8Array(await response.arrayBuffer()) };
+  };
+}
+
+// Hosted pages have no filesystem. Web Locks serialize compare-and-commit across
+// tabs, and one IDB transaction replaces the whole slot including its backup.
+function hostedBackend(indexedDB, locks) {
+  let opening;
+  function database() {
+    return opening ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open('spaceface-saves', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('slots');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+  }
+  async function transaction(mode, run) {
+    const db = await database();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('slots', mode, { durability: 'strict' });
+      const request = run(tx.objectStore('slots'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+  const write = work => locks.request('spaceface-saves', work);
+  return {
+    async slots(folder) {
+      const prefix = folder + '/';
+      const keys = await transaction('readonly', store => store.getAllKeys());
+      return keys.filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length));
+    },
+    async read(folder, slot, recovery) {
+      const row = await transaction('readonly', store => store.get(folder + '/' + slot));
+      return recovery ? row?.backup : row?.file;
+    },
+    commit(folder, slot, file, compare) {
+      return write(async () => {
+        const backup = (await compare())?.bytes;
+        await transaction('readwrite', store => store.put({ file, backup }, folder + '/' + slot));
+      });
+    },
+    remove(folder, slot) {
+      return write(() => transaction('readwrite', store => store.delete(folder + '/' + slot)));
+    },
+  };
+}
+
+function defaultTransport() {
+  const shell = globalThis.spacefaceShell;
+  if (shell) return request => shell.saveFile(request);
+  if (['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname))
+    return httpTransport(globalThis.fetch.bind(globalThis));
+  return createSaveHandler(hostedBackend(globalThis.indexedDB, globalThis.navigator?.locks));
+}
+
+// Only the composition root has the factory. Hand each session its frozen handle,
+// never a path, a choice of backend, or the factory itself.
+export function createSaveFileStore(request = defaultTransport()) {
+  function handle(kind, campaignId = null) {
+    const scope = { kind, campaignId };
+    const folder = saveFolder(scope);
+    return Object.freeze({
+      list: () => request({ op: 'list', ...scope }),
+      async read(slot) {
+        const entry = await request({ op: 'read', ...scope, slot: checkSlot(slot) });
+        if (!entry) return null;
+        const decoded = await decodeSfs(entry.bytes);
+        assertScope(folder, decoded.header);
+        return { ...decoded, recovery: entry.recovery };
+      },
+      async write(slot, header, payload, expectedGeneration) {
+        checkSlot(slot);
+        assertScope(folder, header);
+        const bytes = await encodeSfs(header, payload);
+        await request({ op: 'write', ...scope, slot, bytes, expectedGeneration });
+      },
+      delete: slot => request({ op: 'delete', ...scope, slot: checkSlot(slot) }),
+    });
+  }
+  return Object.freeze({
+    profile: () => handle('profile'),
+    swarm: () => handle('swarm'),
+    campaign: id => handle('campaign', id),
+  });
+}

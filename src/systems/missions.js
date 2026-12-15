@@ -278,6 +278,7 @@ import { createRacingOpponents } from '../missions/racingOpponents.js';
 import { restartRacingPrecision, scoreRacingPrecision } from './racingPrecision.js';
 import { observeRacingGhost, getRacingGhostPlayback, raceGhostSplitDelta,
   resetRacingGhostSession } from './racingGhosts.js';
+import { racingStorage } from '../save/store/racingStorage.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import {
   raceObjectiveUnits,
@@ -4556,8 +4557,7 @@ export const missions = {
     }
     m.reward_cr = Math.max(0, Math.round((m.reward_cr || 0) * (RACE_BAND_MULT[band] ?? 1) * (speedRun?.rewardScale ?? 1)));
     if (params.raceClean && !params.adventureSpeedId) {
-      try { rememberRaceRecord(globalThis.localStorage, raceRecordKey(params), params.raceElapsedS); }
-      catch { /* private-mode storage is optional; the mission result is not */ }
+      rememberRaceRecord(racingStorage(), raceRecordKey(params), params.raceElapsedS);
     }
     if (sectionMission) {
       params.phase = 'handoff';

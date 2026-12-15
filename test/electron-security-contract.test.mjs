@@ -50,11 +50,15 @@ test('packaged Electron includes only production shell entry points', () => {
     'scripts/lib/gameServer.cjs',
     'scripts/lib/electronLaunchProtocol.cjs',
     'scripts/lib/playerSaveStore.cjs',
+    'scripts/lib/storeWriter.cjs',
+    'scripts/lib/saveFileHost.cjs',
     'scripts/lib/playerPresence.cjs',
     'scripts/lib/processScheduling.cjs',
     'scripts/lib/userContentStore.cjs',
     'scripts/lib/staticCachePolicy.cjs',
     'src/save/storageKeys.json',
+    'src/save/store/sfsCodec.js',
+    'src/save/store/saveFileStore.js',
     'package.json',
     'NOTICE',
   ]);
@@ -102,6 +106,7 @@ test('sandboxed preload remains a one-way lifecycle subscription', () => {
   assert.deepEqual(outboundIpcCalls, [
     ['send', 'SHELL_QUIT_CHANNEL'],
     ['send', 'SHELL_QUIT_CHANNEL'],
+    ['invoke', 'SHELL_SAVE_FILE_CHANNEL'],
     ['invoke', 'SHELL_SAVE_CLIP_CHANNEL'],
     ['invoke', 'SHELL_BUILD_INFO_CHANNEL'],
     ['invoke', 'SHELL_ACHIEVEMENT_UNLOCK_CHANNEL'],

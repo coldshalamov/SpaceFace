@@ -24,6 +24,7 @@ try {
   require('node:module').enableCompileCache?.(path.join(compileCacheBase, 'v8-compile-cache'));
 } catch {}
 const fs = require('fs');
+const { createSaveFileHost } = require('../scripts/lib/saveFileHost.cjs');
 const { createGameServer } = require('../scripts/lib/gameServer.cjs');
 const { resolveMountedUserContentDir } = require('../scripts/lib/userContentStore.cjs');
 const {
@@ -222,6 +223,18 @@ ipcMain.handle(SHELL_SAVE_CLIP_CHANNEL, async (_event, payload) => {
 if (launchConfig.isolatedEvidence) {
   app.setPath('userData', launchConfig.userDataDir);
 }
+
+const saveHome = !launchConfig.isolatedEvidence && process.env.SPACEFACE_PLAYER_STORE_DIR?.trim()
+  ? playerStoreDir : app.getPath('userData');
+const saveFiles = createSaveFileHost(path.join(saveHome, 'saves'));
+ipcMain.handle('spaceface:save-file', async (event, request) => {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame
+      || new URL(frame.url).origin !== 'http://127.0.0.1:' + await ensureGameServerPort()) {
+    throw new Error('Invalid save sender');
+  }
+  return saveFiles.request(request);
+});
 
 // PQ-033.01 release identity resolves once: version + build hash (release-receipt digest when
 // packaged, git HEAD in dev, env pin for evidence). It feeds crash extras, the readable crash
@@ -664,6 +677,8 @@ async function listenGameServer(root, requestedPort) {
       // the next index.html before any stale module can serve.
       appSourceImmutable: app.isPackaged || !!playerWebRoot,
       playerStoreDir: playerStoreDir || evidencePlayerStoreDir,
+      // Browser launches can reuse Electron's fixed-port listener.
+      extraRoutes: [saveFiles.route],
       userContentDir: mountedUserContentDir(),
       sourceOverlay: sourceOverlayManifest,
       devCapturePage: !app.isPackaged && !playerWebRoot ? captureDevWindowPng : undefined,

@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld('spacefaceLifecycle', Object.freeze({
 }));
 
 // Also expose a minimal shell bridge for quit callers that prefer window.spacefaceShell
+const SHELL_SAVE_FILE_CHANNEL = 'spaceface:save-file';
 const SHELL_SAVE_CLIP_CHANNEL = 'spaceface:save-clip';
 const SHELL_BUILD_INFO_CHANNEL = 'spaceface:build-info';
 const SHELL_ACHIEVEMENT_UNLOCK_CHANNEL = 'spaceface:achievement-unlock';
@@ -122,6 +123,9 @@ try {
       if (typeof handler !== 'function') return () => {};
       prepareQuitHandler = handler;
       return () => { if (prepareQuitHandler === handler) prepareQuitHandler = null; };
+    },
+    saveFile({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
+      return ipcRenderer.invoke(SHELL_SAVE_FILE_CHANNEL, { op, kind, campaignId, slot, bytes, expectedGeneration });
     },
     saveClip(payload) {
       return ipcRenderer.invoke(SHELL_SAVE_CLIP_CHANNEL, payload);

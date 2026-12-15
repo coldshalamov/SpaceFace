@@ -2,6 +2,7 @@
 // not: enterSector always charts, and the Veil is charted:false. In-sector arming only
 // posts the offer; section missions approach the grid under their own power.
 
+import { racingSnapshot } from '../save/store/racingStorage.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
 import { raceLevelById, racingOfferFor, racingSeedFor, startLineFor } from '../data/raceLevels.js';
 import { normalizeRaceOptions, stageRacingMeeting } from '../systems/racingCareer.js';
@@ -215,7 +216,7 @@ export function armRacingContract(ctx, contractId, options = {}) {
     // Worker lane: the whole arm — post+accept, the sector hop, and the grid
     // relocation — is one sim-side rpc, so a mid-chain refusal can't split
     // across ticks (and its rollback emits on the sim bus).
-    return laneRpc('racingArm', { offer, sectorId: level.sectorId, start, relocate, allowEnterSector })
+    return laneRpc('racingArm', { racing: racingSnapshot(), offer, sectorId: level.sectorId, start, relocate, allowEnterSector })
       .then((ack) => finishArmReply(ack && ack.result, offer, contractId, bus, toast));
   }
   const arm = armRacingGrid({ state, bus, missions, world }, {

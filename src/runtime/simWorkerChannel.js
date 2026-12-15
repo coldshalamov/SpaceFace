@@ -55,7 +55,10 @@ export function buildSimInitParts({
 }
 
 /** The durable-storage snapshot init seeds the worker's boot reconciliation with. */
-export function collectSimInitStorageKeys({ storage = globalThis.localStorage, racingKeys = [] } = {}) {
+export function collectSimInitStorageKeys({ storage } = {}) {
+  if (storage === undefined) {
+    try { storage = globalThis.localStorage; } catch { return { initialSharedStoreKeys: null }; }
+  }
   let initialSharedStoreKeys = null;
   try { initialSharedStoreKeys = collectLocalSharedStoreKeys(storage); }
   catch (_) { initialSharedStoreKeys = null; }
@@ -68,14 +71,7 @@ export function collectSimInitStorageKeys({ storage = globalThis.localStorage, r
       }
     }
   } catch (_) { /* pointer snapshot is best-effort */ }
-  const initialRacingStorage = {};
-  try {
-    for (const key of racingKeys) {
-      const value = storage?.getItem?.(key);
-      if (typeof value === 'string') initialRacingStorage[key] = value;
-    }
-  } catch (_) { /* browser storage can be unavailable */ }
-  return { initialSharedStoreKeys, initialRacingStorage };
+  return { initialSharedStoreKeys };
 }
 
 function cloneInitSettings(settings) {
@@ -407,7 +403,8 @@ export function startSimWorker({
     const contractForInit = contractPromise && typeof contractPromise.then === 'function'
       ? contractPromise.then((contract) => contract, () => null)
       : Promise.resolve(null);
-    Promise.allSettled([contractForInit, censusPromise]).then(([contractSettled, censusSettled]) => {
+    Promise.allSettled([contractForInit, censusPromise, initFields.initialRacingStorage])
+      .then(([contractSettled, censusSettled, racing]) => {
       if (liveSimWorkerChannel !== channel) return;
       const contract = contractSettled.status === 'fulfilled' ? contractSettled.value : null;
       try {
@@ -419,6 +416,7 @@ export function startSimWorker({
         parts,
         seq: initSeq,
         ...initFieldValues,
+        initialRacingStorage: racing.value ?? {},
         scenarioContract: contract?.document ?? initFields.scenarioContract ?? null,
         scenarioContractPath: contract?.path ?? initFields.scenarioContractPath ?? null,
         scenarioContractHash: contract?.sha256 ?? initFields.scenarioContractHash ?? null,

@@ -14,8 +14,9 @@ import {
   collectSimInitStorageKeys, startSimWorker,
 } from './runtime/simWorkerChannel.js';
 import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
-import { RACING_RECORD_STORAGE_KEY } from './systems/racingSteer.js';
-import { RACING_GHOST_STORAGE_KEY } from './systems/racingGhosts.js';
+import { createSaveFileStore } from './save/store/saveFileStore.js';
+import { openRacingProfile } from './save/store/racingProfile.js';
+import { CREDITS } from './data/credits.js';
 import { startLoop } from './core/loop.js';
 
 import { configureRacingCorridorSession } from './world/racingCorridor.js';
@@ -264,7 +265,7 @@ async function bootBody(handoff = null) {
     // error thrown earlier would otherwise leave it as an unhandled rejection).
     contractPromise.catch(() => {});
     // Synchronous model measurements and localized copy are available before any system starts.
-    await runtimeDataReady;
+    await Promise.all([runtimeDataReady, racingProfile?.ready]);
     bootMark('runtime-data');
     const seed = (Date.now() & 0x7fffffff) >>> 0;
     // Under the title chunk the state object already exists and the title is showing from it: the
@@ -289,6 +290,9 @@ async function bootBody(handoff = null) {
     const runTransitionGuard = createRunTransitionGuard();
     timeEffects.set('runtime:boot-menu', { scale: 0 });
     const bus = handoff ? handoff.bus : createBus();
+    if (racingProfile) racingProfile.onWriteError = () => bus.emit('toast', {
+      text: 'Could not save the latest circuit result on this device.', kind: 'warn', ttl: 5,
+    });
     // Arm the error boundary here, not via window.SF (stripped from retail bundles). Its line reaches
     // the player through the presentation-only receipt route, never a bus `toast` that sim listeners hear.
     attachErrorBoundary({ getState: () => state });
@@ -486,6 +490,7 @@ async function bootBody(handoff = null) {
       });
       if (noLane) {
         unloadHome.flush();
+        await racingProfile?.flush();
         return noLane;
       }
       const owner = ctx.registry?.get?.('save');
@@ -495,6 +500,7 @@ async function bootBody(handoff = null) {
       let achievementResult;
       try {
         achievementResult = achievements?.prepareForQuit ? await achievements.prepareForQuit() : { ok: true };
+        if (achievementResult?.ok && racingProfile) await racingProfile.flush();
         return achievementResult;
       } finally {
         if (achievementResult?.ok !== true) await owner.cancelPreparedQuit?.();
@@ -2179,6 +2185,13 @@ export function bootGameRuntime(handoff) { return boot(handoff); }
 // channel (ctx.simWorkerChannel). Node-side imports have no Worker and
 // spawn nothing; a failed spawn leaves the lane's own construction attempt
 // to fail boot honestly, exactly as before.
+// Load in parallel with the contract and census. Only init needs the racing bytes.
+const racingProfile = (() => {
+  if (typeof window === 'undefined') return null;
+  let legacy = null;
+  try { legacy = globalThis.localStorage; } catch { /* private browsing */ }
+  return openRacingProfile(createSaveFileStore().profile(), CREDITS.version, legacy);
+})();
 let simWorkerContractPromise = null;
 const simWorkerChannel = (() => {
   try {
@@ -2217,9 +2230,8 @@ const simWorkerChannel = (() => {
         sab: laneFlags.sab === true,
         extendedFlightTiming: laneFlags.extendedFlightTiming === true,
         domainMirroring: createDomainMirroringProfile(laneFlags.domainProfile || 'station'),
-        ...collectSimInitStorageKeys({
-          racingKeys: [RACING_RECORD_STORAGE_KEY, RACING_GHOST_STORAGE_KEY],
-        }),
+        ...collectSimInitStorageKeys(),
+        initialRacingStorage: racingProfile?.ready,
       },
     });
   } catch (_) { return null; }

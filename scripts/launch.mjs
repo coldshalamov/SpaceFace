@@ -402,13 +402,23 @@ async function probePlayerStoreWithRetry(gameUrl, attempts = 4) {
   return probe;
 }
 
+function withPlayerStore(env, storeDir) {
+  // Leave the default implicit so the server can distinguish a sandbox override
+  // (including smoke runs) from the standard Electron userData folder.
+  if (storeDir !== resolvePlayerSaveDir({ ...env, SPACEFACE_PLAYER_STORE_DIR: '' })) {
+    env.SPACEFACE_PLAYER_STORE_DIR = storeDir;
+  } else {
+    delete env.SPACEFACE_PLAYER_STORE_DIR;
+  }
+  return env;
+}
+
 function startBrowserServer({ build, webRoot, port, storeDir }) {
-  const env = {
+  const env = withPlayerStore({
     ...process.env,
     ...playerWebRootEnv(build === 'player' ? webRoot : ''),
     NODE_ENV: build === 'player' ? 'production' : 'development',
-    SPACEFACE_PLAYER_STORE_DIR: storeDir,
-  };
+  }, storeDir);
   return spawn(process.execPath, ['server.js', String(port)], {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -490,13 +500,12 @@ function refreshElectronPackage() {
 
 /** The exact environment a desktop child gets. Kept exported so the launcher tests pin it. */
 export function desktopEnvironment({ build, webRoot, launchReceipt, launchLog, storeDir, baseEnv = process.env }) {
-  return electronApplicationEnvironment(baseEnv, {
+  return withPlayerStore(electronApplicationEnvironment(baseEnv, {
     ...playerWebRootEnv(build === 'player' ? webRoot : ''),
     NODE_ENV: build === 'player' ? 'production' : 'development',
-    SPACEFACE_PLAYER_STORE_DIR: storeDir,
     SPACEFACE_LAUNCH_RECEIPT: launchReceipt,
     SPACEFACE_LAUNCH_LOG: launchLog,
-  });
+  }), storeDir);
 }
 
 function readReceipts(receiptPath) {

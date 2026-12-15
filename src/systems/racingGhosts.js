@@ -3,8 +3,9 @@
 import { raceRecordKey, racingLoadoutCategory } from './racingSteer.js';
 import { circuitLaps } from './racingGeometry.js';
 import { hash32 } from '../core/rng.js';
+import { racingStorage, RACING_GHOST_STORAGE_KEY } from '../save/store/racingStorage.js';
 
-export const RACING_GHOST_STORAGE_KEY = 'spaceface.racingGhosts.v1';
+export { RACING_GHOST_STORAGE_KEY };
 // Bump for changes to racing physics/assist tuning, independently of the file schema.
 export const RACING_GHOST_TUNING = 'circuit-flight-v3-3';
 export const RACING_GHOST_LIMITS = Object.freeze({ seconds:600, samples:6002, gates:2048,
@@ -20,7 +21,6 @@ const angle = a => Math.atan2(Math.sin(a),Math.cos(a));
 const round = x => Math.round(x*1000000)/1000000;
 const within = (n,lo,hi) => finite(n) && n>=lo && n<=hi;
 const onlyKeys = (o,keys) => Object.keys(o).every(k=>keys.includes(k));
-function defaultStorage() { try { return globalThis.localStorage; } catch { return null; } }
 
 function metadata(params,state,player) {
   if (!params || params.adventureSpeedId || !Array.isArray(params.gates)
@@ -104,7 +104,7 @@ function validTethers(tape){
   return true;
 }
 
-/** Strict complete-envelope validation, also used before writing anything to local storage.
+/** Strict complete-envelope validation, also used before writing to the profile.
  *  `tethers` is optional so ghosts saved before the Quarry Hook line still load. */
 export function validateRacingGhost(tape) {
   if(!plain(tape)||!onlyKeys(tape,['version','meta','duration','origin','samples','gates','tethers'])||tape.version!==VERSION||!validMetadata(tape.meta)
@@ -132,7 +132,7 @@ export function validateRacingGhost(tape) {
   }
   return Math.abs(previous-tape.duration)<=EPS && validTethers(tape);
 }
-function readStore(storage) {
+export function readRacingGhostTapes(storage) {
   try {
     const raw=storage?.getItem?.(RACING_GHOST_STORAGE_KEY);
     if(!raw)return [];
@@ -149,7 +149,7 @@ function readStore(storage) {
 }
 export function readRacingGhost(storage,params,state,player=state?.entities?.get?.(state.playerId)) {
   const meta=metadata(params,state,player);
-  return meta?readStore(storage).find(t=>matches(t.meta,meta))||null:null;
+  return meta?readRacingGhostTapes(storage).find(t=>matches(t.meta,meta))||null:null;
 }
 export function exportRacingGhost(storage,params,state,player) {
   const tape=readRacingGhost(storage,params,state,player);
@@ -157,18 +157,18 @@ export function exportRacingGhost(storage,params,state,player) {
 }
 /** Menu-safe management uses a validated persisted key, without inventing a live fitted hull. */
 export function listRacingGhosts(storage) {
-  return readStore(storage).map(t=>({key:t.meta.key,courseId:t.meta.course,courseRevision:t.meta.revision,
+  return readRacingGhostTapes(storage).map(t=>({key:t.meta.key,courseId:t.meta.course,courseRevision:t.meta.revision,
     contractId:t.meta.contract,hullId:t.meta.hull,elapsedS:t.duration,category:t.meta.category,laps:t.meta.laps}));
 }
 export function exportRacingGhostByKey(storage,key) {
   if(!id(key))return null;
-  const tape=readStore(storage).find(t=>t.meta.key===key);return tape?JSON.stringify(tape):null;
+  const tape=readRacingGhostTapes(storage).find(t=>t.meta.key===key);return tape?JSON.stringify(tape):null;
 }
 export function clearRacingGhostByKey(storage,key) {
   if(!id(key))return {ok:false,reason:'invalid_key'};
   if(!storage?.setItem)return {ok:false,reason:'storage_unavailable'};
   try {
-    const tapes=readStore(storage).filter(t=>t.meta.key!==key);
+    const tapes=readRacingGhostTapes(storage).filter(t=>t.meta.key!==key);
     storage.setItem(RACING_GHOST_STORAGE_KEY,JSON.stringify({version:VERSION,tapes}));
     storageRevision++;return {ok:true,reason:'cleared'};
   }catch{return {ok:false,reason:'storage_failed'};}
@@ -181,7 +181,7 @@ export function clearRacingGhost(storage,params,state,player) {
 export function rememberRacingGhost(storage,tape) {
   if(!validateRacingGhost(tape))return {ok:false,reason:'invalid_tape'};
   if(!storage?.setItem)return {ok:false,reason:'storage_unavailable'};
-  const tapes=readStore(storage),previous=tapes.find(t=>matches(t.meta,tape.meta));
+  const tapes=readRacingGhostTapes(storage),previous=tapes.find(t=>matches(t.meta,tape.meta));
   if(previous&&previous.duration<=tape.duration)return {ok:false,reason:'slower',tape:previous};
   const kept=tapes.filter(t=>t.meta.key!==tape.meta.key);kept.push(tape);
   while(kept.length>RACING_GHOST_LIMITS.tapes)kept.shift();
@@ -203,7 +203,7 @@ function session(state,params,storage) {
   }
   return current;
 }
-export function getRacingGhostPlayback(state,params,storage=defaultStorage()) {
+export function getRacingGhostPlayback(state,params,storage=racingStorage()) {
   if(params?.raceFitChanged||params?.resetCount>0)return null;
   return session(state,params,storage)?.tape||null;
 }
@@ -225,7 +225,7 @@ function lerpSample(a,b,t,out=[]) {
 }
 
 /** Call once per simulation step, after gate scoring; finish after raceClean is resolved. */
-export function observeRacingGhost(params,player,state,{events=[],finish=false,storage=defaultStorage()}={}) {
+export function observeRacingGhost(params,player,state,{events=[],finish=false,storage=racingStorage()}={}) {
   const current=session(state,params,storage);
   if(!current||current.ended)return {ok:false,reason:'inactive'};
   if(params.adventureSpeedId)return reject(current,'not_circuit');

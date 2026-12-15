@@ -5,6 +5,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
+import { openRacingProfile } from '../src/save/store/racingProfile.js';
+import { readRaceRecords, rememberRaceRecord } from '../src/systems/racingSteer.js';
 import { createRequire } from 'node:module';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -368,6 +371,7 @@ async function loadMain({
       if (specifier === '../scripts/lib/userContentStore.cjs') {
         return { resolveMountedUserContentDir() { return null; } };
       }
+      if (specifier === '../scripts/lib/saveFileHost.cjs') return createRequire(MAIN_PATH)(specifier);
       if (specifier === '../scripts/lib/playerSaveStore.cjs') {
         return {
           LOCAL_STORAGE_DUMP_SOURCE: '({})',
@@ -434,7 +438,7 @@ async function loadMain({
   return { app, powerMonitor, crashReporter, ipcMain, ipcHandlers, dialog, win: windows[0], windows, commands, receipts, security, serverStats, workshop, updater, quitRequests, timers, titleState, updatePolls };
 }
 
-function loadPreload() {
+function loadPreload(invokeMain) {
   const ipcListeners = new Map();
   const exposed = new Map();
   let outboundCalls = 0;
@@ -455,6 +459,7 @@ function loadPreload() {
     invoke(channel, payload) {
       outboundCalls++;
       invocations.push([channel, payload]);
+      if (invokeMain) return invokeMain(channel, payload);
       return Promise.resolve(null);
     },
   };
@@ -1027,6 +1032,7 @@ test('main accepts only the documented quit send channel and invoke IPC set', as
     'spaceface:list-hitch-reports',
     'spaceface:perf-metrics',
     'spaceface:save-clip',
+    'spaceface:save-file',
     'spaceface:save-hitch-report',
     'spaceface:steam-status',
     'spaceface:window-mode-get',
@@ -1073,6 +1079,26 @@ test('main accepts only the documented quit send channel and invoke IPC set', as
   assert.equal(h.workshop.syncCalls, 1);
 });
 
+test('racing records reopen through the sandboxed preload and main handler after a shell reload', async t => {
+  const shellDir = fs.mkdtempSync(path.join(SHELL_TMP, 'racing-'));
+  t.after(() => { delete globalThis.spacefaceShell; });
+  async function open() {
+    const { win, ipcMain } = await loadMain({ shellDir });
+    const senderFrame = { url: win.loadedUrl };
+    const event = { sender: { mainFrame: senderFrame }, senderFrame };
+    const preload = loadPreload((channel, payload) => ipcMain.invokeHandler(channel, event, payload));
+    globalThis.spacefaceShell = preload.exposed.get('spacefaceShell');
+    const storage = openRacingProfile(createSaveFileStore().profile(), 'test');
+    await storage.ready;
+    return storage;
+  }
+  const first = await open();
+  rememberRaceRecord(first, 'trial', 42.57);
+  assert.deepEqual(await first.flush(), { ok: true });
+  assert.ok(fs.existsSync(path.join(shellDir, '.electron-userData', 'saves', 'profile', 'racing.sfs')));
+  assert.equal(readRaceRecords(await open()).trial, 42.57);
+});
+
 test('preload exposes one monotonic one-way subscription and replays the latest command', () => {
   const h = loadPreload();
   assert.deepEqual([...h.exposed.keys()], ['spacefaceLifecycle', 'spacefaceShell', 'spacefaceQuit']);
@@ -1081,7 +1107,7 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
   assert.deepEqual(Object.keys(lifecycle), ['subscribe', 'quit']);
   assert.deepEqual(
     Object.keys(h.exposed.get('spacefaceShell')),
-    ['quit', 'onPrepareQuit', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'saveHitchReport', 'listHitchReports', 'getWindowMode', 'setWindowMode'],
+    ['quit', 'onPrepareQuit', 'saveFile', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'saveHitchReport', 'listHitchReports', 'getWindowMode', 'setWindowMode'],
   );
   assert.equal(typeof h.exposed.get('spacefaceQuit'), 'function');
 

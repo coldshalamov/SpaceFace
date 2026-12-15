@@ -1,0 +1,165 @@
+'use strict';
+
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { setTimeout: wait } = require('node:timers/promises');
+const { acquireStoreWriter } = require('./storeWriter.cjs');
+const { createSaveHandler, SAVE_ROUTE } = require('../../src/save/store/saveFileStore.js');
+const { MAX_SFS_BYTES } = require('../../src/save/store/sfsCodec.js');
+
+// The old store used XDG_DATA_HOME on Linux. Electron's userData uses XDG_CONFIG_HOME.
+// A harness overriding player-saves owns its entire sandbox, never its parent.
+function browserSaveRoot(env, legacyDir) {
+  if (!legacyDir) return null;
+  if (env.SPACEFACE_PLAYER_STORE_DIR) return path.join(legacyDir, 'saves');
+  const home = os.homedir();
+  const base = process.platform === 'win32' ? env.APPDATA || path.join(home, 'AppData', 'Roaming')
+    : process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support')
+    : env.XDG_CONFIG_HOME || path.join(home, '.config');
+  return path.join(base, 'SpaceFace', 'saves');
+}
+
+async function statOrNull(file) {
+  try { return await fs.lstat(file); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+
+async function syncDirectory(dir) {
+  // Windows and some filesystems do not support opening or flushing directories.
+  try {
+    const handle = await fs.open(dir, 'r');
+    try { await handle.sync(); } finally { await handle.close(); }
+  } catch { /* the file itself was flushed before either rename */ }
+}
+
+function createSaveFileHost(root, { afterStep } = {}) {
+  if (!root || !path.isAbsolute(root)) throw new Error('Invalid saves root');
+
+  // Reject links at every user-selected component, including an existing slot.
+  async function directory(folder, create = false) {
+    let dir = root;
+    for (const part of ['', ...folder.split('/')]) {
+      dir = path.join(dir, part);
+      if (create) await fs.mkdir(dir, { recursive: true });
+      const stat = await statOrNull(dir);
+      if (!stat) return null;
+      if (!stat.isDirectory()) throw new Error('Invalid save directory');
+    }
+    return dir;
+  }
+
+  async function withWriter(folder, work) {
+    const dir = await directory(folder, true);
+    const deadline = Date.now() + 5000;
+    let release;
+    while (!release) {
+      try { release = acquireStoreWriter(root); }
+      catch (error) {
+        if (error.code !== 'STORE_BUSY' || Date.now() >= deadline) throw error;
+        await wait(25);
+      }
+    }
+    try { return await work(dir); } finally { release(); }
+  }
+
+  const request = createSaveHandler({
+    async slots(folder) {
+      const dir = await directory(folder);
+      if (!dir) return [];
+      const names = new Set();
+      for (const name of await fs.readdir(dir)) {
+        if (/\.(sfs|bak)$/.test(name)) names.add(name.slice(0, -4));
+      }
+      return [...names].sort();
+    },
+    async read(folder, slot, recovery) {
+      const dir = await directory(folder);
+      if (!dir) return null;
+      const file = path.join(dir, slot + (recovery ? '.bak' : '.sfs'));
+      const stat = await statOrNull(file);
+      if (!stat) return null;
+      if (!stat.isFile()) throw new Error('Invalid save file');
+      if (stat.size > MAX_SFS_BYTES) return new Uint8Array();
+      try { return await fs.readFile(file); }
+      catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+    },
+    commit(folder, slot, bytes, compare) {
+      return withWriter(folder, async dir => {
+        const primary = path.join(dir, slot + '.sfs');
+        const tmp = primary + '.tmp';
+        const backup = path.join(dir, slot + '.bak');
+        await fs.rm(tmp, { force: true });
+        try {
+          const file = await fs.open(tmp, 'wx', 0o600);
+          try {
+            await file.writeFile(bytes);
+            await afterStep?.('write');
+            await file.sync();
+            await afterStep?.('sync');
+          } finally { await file.close(); }
+          const current = await compare();
+          await afterStep?.('verify');
+          if (current && !current.recovery) await fs.rename(primary, backup);
+          await afterStep?.('backup');
+          await fs.rename(tmp, primary);
+          await afterStep?.('rename');
+          await syncDirectory(dir);
+          await afterStep?.('directory');
+        } catch (error) {
+          await fs.rm(tmp, { force: true });
+          throw error;
+        }
+      });
+    },
+    remove(folder, slot) {
+      return withWriter(folder, async dir => {
+        for (const suffix of ['.sfs.tmp', '.bak', '.sfs']) {
+          await fs.rm(path.join(dir, slot + suffix), { force: true });
+        }
+        await syncDirectory(dir);
+      });
+    },
+  });
+
+  const route = {
+    test: (method, url) => method === 'POST' && url.startsWith(SAVE_ROUTE + '?'),
+    stateChanging: true,
+    async handle(req, res) {
+      res.setHeader('Cache-Control', 'no-store');
+      try {
+        if (req.headers['content-type'] !== 'application/octet-stream') throw new Error('Invalid save type');
+        const query = new URL(req.url, 'http://localhost').searchParams;
+        const message = {};
+        for (const key of ['op', 'kind', 'campaignId', 'slot', 'expectedGeneration']) {
+          if (query.has(key)) message[key] = JSON.parse(query.get(key));
+        }
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > MAX_SFS_BYTES) throw new Error('SFS too large');
+          chunks.push(chunk);
+        }
+        if (message.op === 'write') message.bytes = Buffer.concat(chunks);
+        const result = await request(message);
+        if (message.op === 'list') {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } else if (result?.bytes) {
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-SFS-Recovery': result.recovery ? '1' : '0' });
+          res.end(result.bytes);
+        } else {
+          res.writeHead(204);
+          res.end();
+        }
+      } catch (error) {
+        res.writeHead(400, { 'Content-Type': 'text/plain' });
+        res.end(error.code ? 'Save I/O failed' : error.message);
+      }
+    },
+  };
+  return { request, route };
+}
+
+module.exports = { createSaveFileHost, browserSaveRoot };

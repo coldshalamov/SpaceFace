@@ -30,6 +30,7 @@ import { readCeresWorkfleetPublicActuation } from '../core/ceresWorkfleetActuati
 import { isPhysicalMachinery, machineryEffectivePublic } from '../core/machineryPresentation.js';
 import { applyBudgetedLabPackage, applyPreparedCrucibleSetup, applySandboxSetup } from '../ui/sandbox/sandboxSetup.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { stageRacingSnapshot } from '../save/store/racingStorage.js';
 import { runNewGameSimBoot } from '../core/newGameBoot.js';
 import {
   collectJournalPresentationEntities,
@@ -2623,6 +2624,8 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         if (!missions || typeof missions.postAndAcceptAuthoredOffer !== 'function') return { ok: false, reason: 'no_missions' };
         if (!world || (args?.relocate !== false && typeof world.relocatePlayerInSector !== 'function')) return { ok: false, reason: 'no_relocation' };
         if (args?.allowEnterSector === false && args.sectorId !== state.world?.currentSectorId) return { ok: false, reason: 'wrong_sector' };
+        // The board may have deleted a ghost since the worker was initialized.
+        stageRacingSnapshot(args?.racing);
         return armRacingGrid({ state, bus: host.bus, missions, world }, {
           offer: args?.offer ?? null,
           sectorId: args?.sectorId ?? state.world?.currentSectorId,

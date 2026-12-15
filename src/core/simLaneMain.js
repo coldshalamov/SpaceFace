@@ -65,8 +65,7 @@ import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
 import { createPointerRay } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { applySharedPlayerStoreCapability, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
-import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
-import { RACING_GHOST_STORAGE_KEY } from '../systems/racingGhosts.js';
+import { applyRacingOp, racingSnapshot } from '../save/store/racingStorage.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
   applyRenderVitals, createRenderTableReader, RENDER_ROW,
@@ -132,23 +131,10 @@ const LANE_COMPLETED_TICK_CAPACITY = 8;
 // worker's own emits are never bridged back — that is the echo-prevention
 // invariant (worker→main replay runs under suppression).
 
-// Racing files and reads these browser-local records from the simulation owner.
-function collectLaneRacingStorage() {
-  const out = {};
-  try {
-    const storage = globalThis.localStorage;
-    for (const key of [RACING_RECORD_STORAGE_KEY, RACING_GHOST_STORAGE_KEY]) {
-      const value = storage?.getItem(key);
-      if (typeof value === 'string') out[key] = value;
-    }
-  } catch (_) { /* browser storage can be unavailable */ }
-  return out;
-}
-
 // Save/load replaces the worker storage snapshot. Stage the racing keys along
 // with the save keyspace so a later circuit can still see its previous best.
 function collectLaneSaveStorage(relayFallback = null, authoritativeFallback = null) {
-  const out = collectLaneRacingStorage();
+  const out = racingSnapshot();
   try {
     if (typeof localStorage !== 'undefined') {
       for (let i = 0; i < localStorage.length; i++) {
@@ -219,7 +205,7 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
     relayFallback.set(key, { value, baseline, baselineKnown });
   };
   for (const op of ops) {
-    if (!op) continue;
+    if (!op || applyRacingOp(op)) continue;
     // The worker's save receipt measures worker time. Time the actual localStorage work
     // on this thread and attribute only operations identified with the autosave slot.
     const autosave = op.op === 'publishPointer' || (op.op === 'set' && (op.key === AUTO_SAVE_KEY
@@ -3787,9 +3773,8 @@ export function createSimLaneRuntime({
   });
   if (!adoptedInitSeq) {
     // Seed the worker's boot reconciliation from the browser's durable storage.
-    const { initialSharedStoreKeys, initialRacingStorage } = collectSimInitStorageKeys({
-      racingKeys: [RACING_RECORD_STORAGE_KEY, RACING_GHOST_STORAGE_KEY],
-    });
+    const { initialSharedStoreKeys } = collectSimInitStorageKeys();
+    const initialRacingStorage = racingSnapshot();
     const initPayload = buildSimInitPayload({
       parts: initParts,
       seq: initSeq,

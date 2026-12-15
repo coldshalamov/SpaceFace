@@ -12,6 +12,7 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const { createSaveFileHost, browserSaveRoot } = require('./scripts/lib/saveFileHost.cjs');
 const { createGameServer } = require('./scripts/lib/gameServer.cjs');
 const { resolveMountedPlayerStoreDir } = require('./scripts/lib/playerSaveStore.cjs');
 const { resolveMountedUserContentDir } = require('./scripts/lib/userContentStore.cjs');
@@ -85,6 +86,8 @@ async function handleShot(req, res, { root }) {
   });
 }
 
+const playerStoreDir = resolveMountedPlayerStoreDir(process.env);
+const saveRoot = browserSaveRoot(process.env, playerStoreDir);
 const server = createGameServer({
   root: SERVE_ROOT,
   async: true,
@@ -97,7 +100,7 @@ const server = createGameServer({
   // origin-scoped localStorage. That fails soft, which is worse than failing loud -- the two
   // launch paths saw DIFFERENT SAVE SETS and nothing said so. The env var still overrides for
   // isolated harnesses.
-  playerStoreDir: resolveMountedPlayerStoreDir(process.env) || undefined,
+  playerStoreDir: playerStoreDir || undefined,
   // User content ("mods") — PQ-172.00. SPACEFACE_USER_CONTENT_DIR overrides; a repo-local
   // user-content/ directory mounts when present (dev convenience); otherwise the platform
   // app-data mods dir is the default home. Isolated harnesses pass SPACEFACE_USER_CONTENT_DIR=''
@@ -113,12 +116,13 @@ const server = createGameServer({
   // bytes when the bundle receipt exists, a synthesized dev receipt (env/git identity)
   // otherwise — see scripts/lib/gameServer.cjs. No browser-only route here; the two hosts
   // must not drift.
-  extraRoutes: playerWebRoot ? [] : [
-    {
+  extraRoutes: [
+    ...(saveRoot ? [createSaveFileHost(saveRoot).route] : []),
+    ...(!playerWebRoot ? [{
       test: (method, url) => method === 'POST' && url.startsWith('/__shot'),
       stateChanging: true,
       handle: handleShot,
-    },
+    }] : []),
   ],
 });
 

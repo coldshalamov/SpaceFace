@@ -95,11 +95,23 @@ owner: `race:reset`, `race:restart`, `race:abort`, `game:exitToMenu`, `save:rest
 `race:abort`, `race:launchFailed`, `race:armed` cross from the main thread to the sim through
 `src/core/mainToSimEventSurface.js`.
 
-**Saved state.** Campaign save: the mission record and its `params`. Local storage, never in a
-campaign save: `spaceface.raceRecords.v2` (`RACING_RECORD_STORAGE_KEY`), `spaceface.racingGhosts.v1`
-(`RACING_GHOST_STORAGE_KEY`), `spaceface.racingCareer.v1` (cups, medals, meetings, livery). The
-sim worker (`src/core/simLaneMain.js`) is given the record and ghost keys. Temporary circuits are
-marked in `src/save/saveSystem.js` (`_ephemeralRacing`, `_campaignAutosaveSuppressed`).
+**Saved state.** Campaign saves hold the mission and its `params`. Temporary circuits use
+`_ephemeralRacing` and `_campaignAutosaveSuppressed` in `src/save/saveSystem.js`. Cup progress, medals,
+meetings and livery still use `spaceface.racingCareer.v1` in browser storage.
+
+**Personal bests.** The page opens `profile/racing.sfs` through `src/save/store/saveFileStore.js`.
+Desktop IPC and the local server's binary `/__spaceface_saves` route share the Electron userData
+saves folder. Hosted web stores the same file and backup in one IndexedDB transaction.
+`racingProfile.js` imports `spaceface.raceRecords.v2` and `spaceface.racingGhosts.v1` only when
+the file is absent. Those names also identify the two fields in the worker's in-memory snapshot.
+The page stages them at worker init, race arm and save/load. It commits the record and tape
+from one worker reply together and waits for pending writes on normal desktop quit.
+
+Each handle is scoped to profile, Swarm or a single campaign. The SFS1 prefix frames a JSON
+card and gzip payload. SHA-256 covers prefix, header and payload. Listing verifies the files
+without inflating them. A writer locks the saves folder, flushes the temporary file, checks
+the current schema and generation, moves a valid primary to `.bak` and installs the new file.
+If only the backup survives it remains readable and is marked as a recovery.
 
 ## 3. Rules and numbers in force
 
@@ -176,8 +188,8 @@ These come from the older racing program notes and are not in the code. Nothing 
   `_campaignAutosaveSuppressed`; `racingSession` on `game:new` is what sets it.
 - The corridor clearing only exists for temporary sessions (`isRacingCorridorSession`). A contract
   armed inside a live campaign sector flies the normal terrain.
-- Racing records, ghosts and career live in `localStorage` and the sim runs in a worker; new keys
-  must be forwarded in `src/core/simLaneMain.js` like the existing two.
+- Keep records and tapes together. A ghost deleted on the board must also disappear from the
+  worker snapshot before the next race, including a trial armed inside an existing flight.
 - A change to physics, flight assist or rival tuning that moves lap times needs a bump of
   `RACING_GHOST_TUNING` or `courseRevision`, or old tapes and bests compare against new runs.
 - Rival and set-piece code is deterministic sim code (`state.simTime`, `state.rng`); rivals stay on
