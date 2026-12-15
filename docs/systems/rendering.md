@@ -55,6 +55,26 @@ their matrices while the hull stays in view. Crossing the visibility boundary,
 changing detail, fitting new parts, taking damage and repairing the ship all
 refresh its submission. A held camera can still see a change of fittings.
 
+## Crowd draws and lighting
+
+The [instance layer](../../src/render/instanceLayer/instanceLayer.js) chooses the
+carrier from the number of geometries in a crowd range. One geometry uses
+InstancedMesh with per-instance surface attributes. Several geometries use
+BatchedMesh with a surface texture and a matrix per joint. The rock pool lives
+in the same module. The [rigid opaque batcher](../../src/render/rigidOpaqueBatch.js)
+still has its own draws.
+
+The [Nocturne bridge](../../src/render/nocturne/bridge.js) sets the GPU point-light
+count to two. The [dynamic light pool](../../src/render/dynamicLightPool.js) changes
+which requests occupy those lights. An impact can keep its emissive mark without
+lighting the nearby hull. The number of requests can exceed the number of lights.
+
+For opening readiness, the [load session](../../src/core/loadSession.js) tracks
+shader, mesh, upload and presentation work separately. A linked program can be
+shared by a hull whose geometry has yet to upload. See
+[I18](../../design/program/engine/INVARIANTS.md#2-rendering-and-readiness)
+for the planned reveal condition.
+
 ## Package geometry after upload
 
 Flight and previews can draw the same package on different WebGL renderers. After
