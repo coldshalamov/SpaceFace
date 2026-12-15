@@ -20,7 +20,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  createLandingChecker, deleteSyntaxProblem, findAbsentDeletes, jobTagLanded, landedTagsFromSubjects,
+  createLandingChecker, deleteSyntaxProblem, findAbsentDeletes, foundationLandingChecker, jobTagLanded,
+  readFoundationJobsAt,
 } from '../../scripts/lib/landingDeletes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -28,14 +29,11 @@ const REPO = join(HERE, '..', '..');
 const DEFAULT_JOBS = join(HERE, 'fh2-jobs.json');
 
 export function readFoundationJobs() {
-  return JSON.parse(readFileSync(DEFAULT_JOBS, 'utf8')).briefs.filter(j => j.domain);
+  return readFoundationJobsAt(REPO);
 }
 
 export function landingChecker(jobs) {
-  const subjects = execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'],
-    { cwd: REPO, encoding: 'utf8', maxBuffer: 256 << 20 });
-  const landedTags = landedTagsFromSubjects(subjects.split(/\r?\n/), jobs);
-  return createLandingChecker({ root: REPO, ref: 'HEAD', landedTags, jobs });
+  return foundationLandingChecker(jobs, { root: REPO });
 }
 
 // Shared files and replay recordings both reserve a slot for one writer.

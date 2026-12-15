@@ -53,6 +53,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, realpa
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
+import { captureRunIds } from '../../src/core/runIdentity.js';
 import { stableEntityKeyOf } from '../../src/core/stableEntityIdentity.js';
 import { canonicalStringify, snapshotSimState } from '../../src/core/simSnapshot.js';
 import { sanitizePayload } from '../../src/core/eventTrace.js';
@@ -60,7 +61,7 @@ import { paceAssistTarget } from '../../src/core/flightPacing.js';
 import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
 import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persistentSet.mjs';
 import { watchReplayCaptures } from '../lib/replayCapture.mjs';
-import { landingChecker, readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
+import { foundationLandingChecker, readFoundationJobsAt } from '../lib/landingDeletes.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -169,7 +170,8 @@ export function beginReloadWindow(host, from, ticks, { end = from + ticks, obser
   const { state, bus, registry } = host;
   const owner = registry.get('save');
   const entropy = () => sha(canonicalStringify(owner._serializeEntropy()));
-  const window = { from, entropy: entropy(), at: [] };
+  const births = () => sha(canonicalStringify(captureRunIds(state)));
+  const window = { from, entropy: entropy(), births: births(), at: [] };
   let hash = 0x811c9dc5, count = 0;
   function observe(row) {
     hash = strHash(hash, row);
@@ -191,6 +193,7 @@ export function beginReloadWindow(host, from, ticks, { end = from + ticks, obser
         ? { ...checkpoint, ev: { digest: hash.toString(16), n: count } }
         : replayCheckpoint(state, tick, hash, count);
       point.entropy = entropy();
+      point.births = births();
       window.at.push(point);
       if (observeBus && tick === end) bus.emit = emit;
     },
@@ -723,6 +726,7 @@ export function diffContinuation(straight, reload, from, ticks) {
     return fail(from, 'missing-continuation');
   }
   if (!straight.entropy || straight.entropy !== reload.entropy) return fail(from, 'entropy');
+  if (!straight.births || straight.births !== reload.births) return fail(from, 'births');
   const length = Math.max(ticks, straight.at?.length ?? 0, reload.at?.length ?? 0);
   for (let i = 0; i < length; i++) {
     const a = straight.at?.[i], b = reload.at?.[i];
@@ -730,6 +734,7 @@ export function diffContinuation(straight, reload, from, ticks) {
     if (!a || !b || a.tick !== tick || b.tick !== tick || a.simTick !== b.simTick) return fail(tick, 'tick');
     const fields = checkpointDifferences(a, b);
     if (!a.entropy || a.entropy !== b.entropy) fields.push('entropy');
+    if (!a.births || a.births !== b.births) fields.push('births');
     if (fields.length) return fail(tick, ...fields);
   }
   return null;
@@ -754,10 +759,10 @@ const EXPECTED_SCHEMA = 'spaceface.behaviourLock.expected.v3';
 // Only the parent judging a marked replay needs the foundation list and Git history.
 let foundationJobs, checker;
 function foundationJobStatus(id) {
-  foundationJobs ??= readFoundationJobs();
+  foundationJobs ??= readFoundationJobsAt(ROOT);
   const job = foundationJobs.find(j => j.id === id);
   if (!job) return 'unknown';
-  checker ??= landingChecker(foundationJobs);
+  checker ??= foundationLandingChecker(foundationJobs, { root: ROOT });
   return checker.isLanded(job) ? 'landed' : 'open';
 }
 

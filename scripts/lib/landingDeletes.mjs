@@ -4,6 +4,8 @@
 //   ratchets: check-arch row ids that must still hold.
 // A tagged job is landed only while every delete is absent and every ratchet row holds.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const TAG_SOURCE = '\\[([^\\]]+)\\]';
 const IDENT = '[A-Za-z_$][\\w$]*';
@@ -456,6 +458,19 @@ export function createLandingChecker({ root = process.cwd(), ref = 'HEAD', lande
     isLanded: (job) => status(job).landed,
     tagLanded: (job) => jobTagLanded(job, tags),
   };
+}
+
+// The foundation rows (jobs with a domain) as the checkout at root holds them on disk. Lives here, not in
+// plans/, so scripts that the landing gate exports (behaviour-lock) load without the plans folder.
+export function readFoundationJobsAt(root) {
+  return JSON.parse(readFileSync(join(root, JOBS_PATH), 'utf8')).briefs.filter(j => j.domain);
+}
+
+// A landing checker judged at ref of the checkout at root: landed tags come from that ref's own history.
+export function foundationLandingChecker(jobs, { root = process.cwd(), ref = 'HEAD', deadline } = {}) {
+  const subjects = gitOk(root, ['log', '--since=2026-11-25', '--format=%s', ref], { deadline });
+  const landedTags = landedTagsFromSubjects(subjects.split(/\r?\n/), jobs);
+  return createLandingChecker({ root, ref, landedTags, jobs, deadline });
 }
 
 export function readJobsFromTree({ root, commit, deadline }) {
