@@ -18,10 +18,13 @@ const windows = process.platform === 'win32';
 // consume the bundle, but changing them cannot change its bytes.
 const common = ['src', 'scripts', 'styles', 'index.html', 'package.json', 'package-lock.json'];
 export const BUNDLE_INPUTS = [...common, 'assets', 'vendor'];
-const headless = ['test', 'design/program/engine', 'electron'];
+const headless = ['test', 'design/program/engine', 'electron', 'SAVE_SCHEMA.md',
+  'docs/MODULE_MAP.md', 'docs/SYSTEM_REGISTRY.md', 'docs/EVENT_ROUTING.md'];
 const gatePaths = {
-  // saveSyncGzip, rapierCompatRuntime and Wreck Court import these directly.
-  landing: [...headless, ...common, 'vendor/fflate.module.js', 'vendor/rapier3d-compat', 'assets/wreck-court/variants.json'],
+  // The cooks need package metadata, never the large GLBs. Wave sizing needs the vendored modules.
+  landing: [...headless, ...common, 'vendor', 'assets/wreck-court/variants.json', 'assets/cooked',
+    'assets/ships/render-packages/pilots.json', 'assets/ships/render-packages/flight-static-v3.json',
+    'assets/ships/release/render-packages/*/render-package.json'],
   release: [...headless, ...BUNDLE_INPUTS, 'server.js', 'vercel.json'],
 };
 
@@ -95,13 +98,17 @@ export async function buildCommittedHead({
   // A landing owns the checks around buildCleanBundle in the same temporary export.
   checks,
   depth,
+  // Product checks on disposable copies have no build, publication or shared gate receipt.
+  inspect,
   // Any committed revision, e.g. origin/master when this checkout carries unpublished commits.
   revision = 'HEAD',
 } = {}) {
   const root = resolve(projectRoot);
   const deadline = Date.now() + buildTimeoutMs;
+  if (inspect && (checks || publish)) throw new Error('Export inspection cannot build or publish a candidate');
   if (checks && publish) throw new Error('Landing checks cannot publish a candidate');
   if (checks && !Object.hasOwn(gatePaths, depth)) throw new Error('Invalid gate depth');
+  const paths = inspect ? gatePaths.landing : checks ? gatePaths[depth] : null;
   const commit = (await runStep('Resolve committed HEAD', [{ command: 'git', args: ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`], cwd: root }],
     { deadline, capture: true })).trim();
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Resolve committed HEAD: invalid Git object ID');
@@ -110,7 +117,7 @@ export async function buildCommittedHead({
   // releasePackaging imports game code. The gate loads it only from the export,
   // including for the checkout's release lock. No dirty game imports at startup.
   let lock;
-  if (checks) {
+  if (paths) {
     await mkdir(buildRoot, { recursive: true });
     if (!(await lstat(buildRoot)).isDirectory()) throw new Error('Unsafe release build root');
   } else {
@@ -128,9 +135,10 @@ export async function buildCommittedHead({
     // the first zero record cannot close the pipe while Git is still writing.
     const tar = windows ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
     await runStep(`Export ${short}`, [
-      { command: 'git', args: ['archive', '--format=tar', commit, ...(checks ? ['--', ...gatePaths[depth]] : [])], cwd: root },
+      { command: 'git', args: ['archive', '--format=tar', commit, ...(paths ? ['--', ...paths] : [])], cwd: root },
       { command: tar, args: ['--ignore-zeros', '-xf', '-'], cwd: cleanRoot },
     ], { deadline, streamTar: true });
+    if (inspect) return await inspect({ commit, cleanRoot });
     if (checks) {
       const fromExport = file => import(pathToFileURL(join(cleanRoot, 'scripts', file)).href);
       const { acquireReleaseBuildLock } = await fromExport('lib/releasePackaging.mjs');

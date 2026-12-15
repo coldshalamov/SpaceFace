@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSourceGraph, sourceGraph } from '../scripts/lib/sourceGraph.mjs';
 import { auditSourceReachability } from '../scripts/check-src-reachability.mjs';
+import { cssGenerator } from '../scripts/generated.mjs';
 
 const live = sourceGraph();
 
@@ -41,7 +42,7 @@ function fixture(changes, declarations = {}) {
   const files = {
     'index.html': '<link rel="modulepreload" href="src/unused.js"><script type="module" src="src/ui/bootEntry.js"></script>',
     'scripts/build-bundle.mjs': "const entryPoints = { main: join(SRC, 'ui/bootEntry.js') };",
-    'scripts/lib/buildUiCssSidecars.mjs': "import '../../src/css.js';",
+    [cssGenerator]: "import '../../src/css.js';",
     'src/core/runtimeWorkerUrls.js': "export const RUNTIME_WORKERS = [{id:'simLane', source:'src/sim.js'}];",
     'src/audio/replayAudioTape.js': "audioWorklet.addModule(new URL('./worklet.js', import.meta.url));",
     'src/audio/worklet.js': '',

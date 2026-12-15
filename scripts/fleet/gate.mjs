@@ -40,8 +40,8 @@ function readRecord(path) {
   return record;
 }
 
-function validateResult(record, commit, depth = record?.depth) {
-  const required = checksFor(depth).map(([name]) => name);
+function validateResult(record, commit, depth = record?.depth, beforeProducts = false) {
+  const required = checksFor(depth).map(([name]) => name).filter(name => !beforeProducts || name !== 'products');
   const retail = record?.steps?.find(step => step.name === 'retail');
   if (record?.commit !== commit || record.depth !== depth || !HASH.test(record.lockDigest)
       || !HASH.test(record.gateDigest) || !record.host?.node || !Object.hasOwn(record, 'parent')
@@ -64,7 +64,11 @@ function resolveInputs({ root, cleanRoot, commit, deadline, green }) {
       if (!known.has(id + '.json')) continue;
       const previous = readRecord(join(green, id + '.json'));
       if (!Object.hasOwn(previous, 'depth')) continue; // pre-depth receipts cannot certify this gate
-      validateResult(previous, id);
+      // Keep the whole first batch in the deletion range. Only a revision whose own
+      // gate had an empty products slot can supply a pre-products green boundary.
+      const beforeProducts = !previous.required?.includes('products')
+        && /^\s*products:\s*\{[^}\n]*check:\s*null\s*\}/m.test(readGit('show', id + ':scripts/fleet/gate.mjs'));
+      validateResult(previous, id, previous.depth, beforeProducts);
       if (previous.verdict !== 'PASS') throw new Error(`Invalid green base ${id}`);
       base = id;
       break;
@@ -239,10 +243,17 @@ async function retail(context) {
 
 // Release includes every landing check. Empty slots earn no pass. The bootstrap
 // owns export, cleanup and finalize on either side of the committed checks.
+async function checkSource({ run, commit }) {
+  await run({ name: 'Generated products', args: ['scripts/generated.mjs', '--check'] });
+  await run({ name: 'Architecture', args: ['scripts/engine/check-arch.mjs', '--export-commit=' + commit] });
+  await run({ name: 'Source reachability', args: ['scripts/check-src-reachability.mjs', '--commit=' + commit] });
+  return {};
+}
+
 const stages = {
   export:          { depth: 'landing', ms: 480_000 },
   resolve:         { depth: 'landing', ms: 60_000, check: resolveInputs },
-  products:        { depth: 'landing', ms: 180_000, check: null },
+  products:        { depth: 'landing', ms: 180_000, check: checkSource },
   contracts:       { depth: 'landing', ms: 180_000, check: contracts },
   cases:           { depth: 'landing', ms: 180_000, check: null },
   'sim-47a':       { depth: 'landing', ms: 180_000, check: replay },

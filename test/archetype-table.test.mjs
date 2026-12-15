@@ -65,9 +65,10 @@ test('the index names every table on disk', () => {
 
 test('the release bundle build runs the archetype cook check before it bundles, and ships the tables', async () => {
   const bundle = readFileSync(resolve(ROOT, 'scripts/build-bundle.mjs'), 'utf8');
-  const gate = bundle.indexOf("runNodeGate('scripts/build-archetype-table.mjs', ['--check'])");
-  assert.ok(gate > 0, 'build-bundle.mjs must run build-archetype-table.mjs --check as a prerequisite');
-  assert.ok(gate < bundle.indexOf('esbuild.build('), 'the cook check must run before the bundle is built');
+  const { products } = await import('../scripts/generated.mjs');
+  assert.ok(products.some(row => row.generator === 'scripts/build-archetype-table.mjs' && row.checkArgs.includes('--check')));
+  const gate = bundle.indexOf("runNodeGate('scripts/generated.mjs', ['--check'])");
+  assert.ok(gate > 0 && gate < bundle.indexOf('await runLockedBuild()'), 'check products before bundling');
   const { RELEASE_COPY_MAPPINGS } = await import('../scripts/lib/releasePackaging.mjs');
   assert.ok(
     RELEASE_COPY_MAPPINGS.some((m) => m.source === 'assets/cooked' && m.destination === 'assets/cooked'),

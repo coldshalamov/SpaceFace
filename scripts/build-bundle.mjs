@@ -11,7 +11,6 @@
 // and src/core/* + src/render/assetLoader.js conditionally import
 // rapier/three-addons. esbuild code-splits these into separate chunks automatically (each dynamic
 // import becomes its own file loaded on demand).
-import { generateSystemBindings } from './generate-system-bindings.mjs';
 import * as esbuild from 'esbuild';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile, mkdir, readdir, stat, rm } from 'node:fs/promises';
@@ -31,7 +30,6 @@ import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAl
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
 import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
 import { assertWorkerRealm, linkFlightChunks, wavePlugin } from './lib/retailFlightChunks.mjs';
-import { buildUiCssSidecars } from './lib/buildUiCssSidecars.mjs';
 import { playerDevModeStubSource, foldDevFlagImports } from './lib/playerDevModeStub.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -123,19 +121,13 @@ const playerDevFlagPlugin = {
 };
 
 async function build() {
-  await buildUiCssSidecars({ root: ROOT });
   await recoverPublishedOutput();
-  // The archetype tables are a build step, not a courtesy: the release bundle refuses to build when a
-  // table is stale against the asset index or any authored key resolves to a stand-in. The check reads
-  // JSON only (no GLB load); it names each stale table or stand-in key and exits nonzero.
-  await runNodeGate('scripts/build-archetype-table.mjs', ['--check']);
   await cleanOutputDir();
   return packageRelease(await bundleScripts(true));
 }
 
 // A focused build uses the production graph and gates without copying the asset tree.
 async function bundleScripts(write) {
-  generateSystemBindings();
   const releaseBase = vercelReleaseBase(process.env.VERCEL_URL);
   const screens = await screenEntries();
   // bootEntry is the bundled entry: it paints the boot instrument, then imports the game graph.
@@ -481,6 +473,7 @@ async function runLockedBuild() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
+    await runNodeGate('scripts/generated.mjs', ['--check']);
     if (process.argv.includes('--scripts-only')) await bundleScripts(false);
     else await runLockedBuild();
   } catch (error) {

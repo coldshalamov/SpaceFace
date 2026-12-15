@@ -26,13 +26,14 @@ export async function buildUiCssSidecars({ root, check = false } = {}) {
     try { current = await readFile(target, 'utf8'); } catch (error) {
       if (error?.code !== 'ENOENT') throw error;
     }
-    if (current !== output.content) {
-      if (check) throw new Error(`[ui-css] ${output.path} is stale; regenerate with node scripts/lib/buildUiCssSidecars.mjs`);
+    if (!check && current !== output.content) {
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, output.content, 'utf8');
     }
     results.push({ path: output.path, bytes: Buffer.byteLength(output.content), changed: current !== output.content });
   }
+  const stale = results.filter(result => result.changed).map(result => result.path);
+  if (check && stale.length) throw new Error('[ui-css] stale: ' + stale.join(', ') + '. Run npm run generate');
   return results;
 }
 

@@ -676,7 +676,8 @@ function landingFixture(t) {
   ], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   git('init', '--quiet', '--template=');
   for (const dir of ['test', 'build', 'electron', 'src', 'styles', 'design/program/engine', 'vendor/rapier3d-compat',
-    'assets/wreck-court']) mkdirSync(join(root, dir), { recursive: true });
+    'assets/wreck-court', 'assets/cooked', 'assets/ships/render-packages', 'assets/ships/release/render-packages/ship',
+    'docs', 'scripts/engine']) mkdirSync(join(root, dir), { recursive: true });
   for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs']) {
     copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
   }
@@ -692,7 +693,16 @@ function landingFixture(t) {
   write('src/game.js', 'version one');
   for (const path of ['styles/kit.css', 'index.html', 'design/program/engine/fixture', 'vendor/fflate.module.js',
     'vendor/rapier3d-compat/rapier.mjs', 'assets/wreck-court/variants.json', 'assets/large.bin',
-    'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
+    'docs/MODULE_MAP.md', 'docs/EVENT_ROUTING.md', 'docs/SYSTEM_REGISTRY.md', 'SAVE_SCHEMA.md',
+    'assets/cooked/level.json', 'assets/ships/render-packages/pilots.json', 'assets/ships/render-packages/flight-static-v3.json',
+    'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
+  write('scripts/generated.mjs', `
+    import { readFileSync } from 'node:fs';
+    if (process.argv[2] !== '--check' || readFileSync('docs/MODULE_MAP.md', 'utf8') !== 'fixture') process.exit(11);
+    readFileSync('assets/ships/release/render-packages/ship/render-package.json');
+  `);
+  write('scripts/engine/check-arch.mjs', "if (!process.argv[2].startsWith('--export-commit=')) process.exit(12);");
+  write('scripts/check-src-reachability.mjs', "if (!process.argv[2].startsWith('--commit=')) process.exit(13);");
   // Record the process itself, even if a future lock wrapper never invokes the probe.
   const lock = 'scripts/fleet/game-lock.mjs';
   write(lock, readFileSync(join(root, lock), 'utf8') + `
@@ -778,7 +788,7 @@ function landingFixture(t) {
     }));
   `);
   git('add', '--', 'scripts', 'test', 'electron', 'package.json', 'package-lock.json', 'src', 'styles',
-    'index.html', 'design', 'vendor', 'assets', 'server.js', 'vercel.json', 'unrelated');
+    'index.html', 'design', 'docs', 'SAVE_SCHEMA.md', 'vendor', 'assets', 'server.js', 'vercel.json', 'unrelated');
   git('commit', '--quiet', '-m', 'Landing fixture');
   const commit = git('rev-parse', 'HEAD');
   write('build/player-release.json', 'keep Play pinned');
@@ -827,7 +837,7 @@ test('landing checks the committed headless export without building or spawning 
   assert.equal(result.base, null);
   assert.equal(result.steps.find(step => step.name === 'sim-47a').sha256, 'a'.repeat(64));
   assert.equal(result.depth, 'landing');
-  assert.deepEqual(result.required, ['resolve', 'contracts', 'sim-47a', 'deletes']);
+  assert.deepEqual(result.required, ['resolve', 'products', 'contracts', 'sim-47a', 'deletes']);
   assert.ok(!existsSync(join(f.root, 'lock-spawned')));
   assert.ok(!existsSync(join(f.root, 'build/gate-cache')));
   assert.equal(result.releaseDigest, undefined);
@@ -843,6 +853,34 @@ test('landing checks the committed headless export without building or spawning 
   assert.equal(next.base, f.commit);
   assert.equal(next.steps[0].paths, 1);
   assert.notEqual(next.gateDigest, result.gateDigest);
+
+  f.write('docs/MODULE_MAP.md', 'stale');
+  f.git('commit', '--quiet', '-m', 'Stale module map', '--', 'docs/MODULE_MAP.md');
+  assert.match(f.run('stale'), /FAIL products: Generated products: .*exited with 11/);
+  assert.ok(!existsSync(f.receipt(f.git('rev-parse', 'HEAD'))));
+});
+
+test('a green from the empty products slot still bounds the whole first batch', t => {
+  const f = landingFixture(t);
+  const path = 'scripts/fleet/gate.mjs';
+  const gate = f.git('show', f.commit + ':' + path) + '\n';
+  f.write(path, gate.replace('check: checkSource', 'check: null'));
+  f.git('commit', '--quiet', '-m', 'Earlier gate', '--', path);
+  const earlier = f.git('rev-parse', 'HEAD');
+  f.run('before', 0);
+  f.git('commit', '--quiet', '--allow-empty', '-m', 'First batch member');
+  f.write(path, gate);
+  f.git('commit', '--quiet', '-m', 'Enable products', '--', path);
+  f.run('after', 0);
+  const current = f.git('rev-parse', 'HEAD');
+  const { checksum, ...record } = JSON.parse(readFileSync(f.receipt(current)));
+  assert.equal(record.steps.find(step => step.name === 'deletes').range, earlier + '..' + current);
+  record.required = record.required.filter(name => name !== 'products');
+  record.steps = record.steps.filter(step => step.name !== 'products');
+  record.checksum = createHash('sha256').update(JSON.stringify(record)).digest('hex');
+  writeFileSync(f.receipt(current), JSON.stringify(record));
+  f.git('commit', '--quiet', '--allow-empty', '-m', 'Next batch');
+  assert.match(f.run('incomplete'), /FAIL resolve: Incomplete gate result/);
 });
 
 test('release verifies the bytes, reuses a test-only commit and rebuilds after a src change', t => {

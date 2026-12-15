@@ -185,7 +185,7 @@ export async function buildArchetypeTables({ check = false, repoRoot = REPO_ROOT
     let onDisk = [];
     try { onDisk = (await readdir(dir)).filter((n) => /^archetypes\..*\.json$/.test(n)); } catch { /* none */ }
     for (const name of onDisk) if (!files.has(`${ARCHETYPE_TABLE_DIR}/${name}`)) stale.push(`${ARCHETYPE_TABLE_DIR}/${name} (orphan)`);
-    if (stale.length) throw new Error(`archetype tables are stale (${stale.length}); run node scripts/build-archetype-table.mjs:\n${stale.slice(0, 10).join('\n')}`);
+    if (stale.length) throw new Error(`archetype tables are stale (${stale.length}); run node scripts/build-archetype-table.mjs:\n${stale.join('\n')}`);
     return Object.freeze({ action: 'fresh', count: files.size });
   }
   await mkdir(dir, { recursive: true });

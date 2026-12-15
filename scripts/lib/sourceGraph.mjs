@@ -7,6 +7,7 @@ import { parse as parseJS } from '@babel/parser';
 import traversal from '@babel/traverse';
 import { init, parse } from 'es-module-lexer';
 import { parseGitCatFileBatch } from './gitCatFileBatch.mjs';
+import { cssGenerator } from '../generated.mjs';
 
 await init;
 const traverse = traversal.default ?? traversal;
@@ -231,7 +232,7 @@ export function buildSourceGraph(files, declarations) {
     indexModules(files, declarations);
   roots.index = [...(edges.get('index.html') ?? [])];
   if (!roots.index.includes('src/ui/bootEntry.js')) errors.push('Missing index.html module script: src/ui/bootEntry.js');
-  roots.style = [...(edges.get('scripts/lib/buildUiCssSidecars.mjs') ?? [])].filter(isSource);
+  roots.style = [...(edges.get(cssGenerator) ?? [])].filter(isSource);
   for (const kind of ['bundle', 'worker:simLane', 'style', 'worklet']) {
     if (!roots[kind]?.length) errors.push('Missing entry points: ' + kind);
   }

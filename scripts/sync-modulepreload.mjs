@@ -16,6 +16,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, normalize } from 'node:path';
+import { sourceModulePath } from './gen-game-graph-waves.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX = join(root, 'index.html');
@@ -127,7 +128,7 @@ while (queue.length) {
   if (visited.has(href)) continue;
   visited.add(href);
   if (!MODULE_EXT_RE.test(href)) continue;
-  const abs = join(root, href.slice(1));
+  const abs = sourceModulePath(href.slice(2));
   let next;
   try {
     next = staticImports(abs, importmap);
@@ -154,7 +155,7 @@ const current = hasBlock ? html.slice(beginLine, endIdx + END.length) : '';
 // href would read as 'stale' and a rewrite would silently drop the hints. Preserve the
 // committed set verbatim (rewrites keep it, --check exempts it from drift); the walk still
 // covers the /src/ + /vendor/ closure, and the warning flags the run as non-authoritative.
-if (!existsSync(join(root, 'node_modules'))) {
+if (!existsSync(sourceModulePath('node_modules/'))) {
   if (hasBlock) {
     const preserved = [...current.matchAll(/href="([^"]+)"/g)]
       .map((m) => m[1])

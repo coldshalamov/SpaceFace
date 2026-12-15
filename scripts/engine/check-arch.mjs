@@ -1101,8 +1101,9 @@ export function measureTestsReadingSource(row, options = {}) {
   return { counts: countTestsReadingSource(readCommittedTestSources(options), allow) };
 }
 
-function listAllTrackedFiles() {
-  const out = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+function listAllTrackedFiles({ root = ROOT, commit } = {}) {
+  const args = commit ? ['ls-tree', '-r', '--name-only', '--full-tree', commit] : ['ls-files'];
+  const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
   return new Set(out.split('\n').map((s) => s.trim()).filter((s) => s !== ''));
 }
 
@@ -1115,7 +1116,7 @@ function measureRows(ratchet, options = {}) {
     ? ratchet.rows
     : { testsReadingSource: { kind: 'count', allow: TESTS_READING_SOURCE_ALLOW, counts: {} } };
   const measurements = {};
-  let trackedFiles = null;
+  let trackedFiles = options.exportFiles;
   for (const [rowId, row] of Object.entries(rowDefs)) {
     if (!row || typeof row !== 'object') throw new Error(`check-arch: row '${rowId}' is not an object`);
     if (row.kind === 'count') {
@@ -1129,7 +1130,7 @@ function measureRows(ratchet, options = {}) {
         if (fs.existsSync(full)) return fs.readFileSync(full, 'utf8');
         if (!trackedFiles.has(file)) return null;
         try {
-          return execFileSync('git', ['show', `HEAD:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+          return execFileSync('git', ['show', `${options.commit ?? 'HEAD'}:${file}`], { cwd: options.root ?? ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
         } catch {
           return null;
         }
@@ -1144,7 +1145,7 @@ function measureRows(ratchet, options = {}) {
 // Single pass: every src file is read from disk exactly once per run. Row measurements use
 // the ratchet's row definitions (their allow-lists and absent entries).
 export function collectCurrent(ratchet = null, options = {}) {
-  const allFiles = listSrcFiles();
+  const allFiles = options.exportFiles ? [...options.exportFiles].filter(file => file.startsWith('src/')) : listSrcFiles();
   const threeDomHits = {};
   const rawClockPerFile = {};
   const rawClockHits = {};
@@ -1153,7 +1154,7 @@ export function collectCurrent(ratchet = null, options = {}) {
   const coreContents = new Map();
   for (const file of allFiles) {
     // A file deleted but not yet committed is still in `git ls-files`; skip it.
-    if (!fs.existsSync(path.join(ROOT, file))) continue;
+    if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
     const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
     const lineCount = countLines(content);
     if (isSourceFile(file) && lineCount > LARGE_THRESHOLD) {
@@ -1445,7 +1446,17 @@ if (isMainModule()) {
     }
     existing = null;
   }
-  const current = collectCurrent(existing);
+  // The gate runs in build/.rc-*/source. Git's ls-files there is empty, and HEAD
+  // can move mid-run. Read exported src bytes and pin all Git queries to the candidate.
+  const options = {};
+  const exported = process.argv.find(arg => arg.startsWith('--export-commit='));
+  if (exported) {
+    options.commit = exported.slice('--export-commit='.length);
+    if (!/^[a-f0-9]{40,64}$/.test(options.commit) || record || tighten) throw new Error('Invalid export check');
+    options.root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: ROOT, encoding: 'utf8' }).trim();
+    options.exportFiles = listAllTrackedFiles(options);
+  }
+  const current = collectCurrent(existing, options);
   if (record) {
     const ratchet = { ...(existing || {}), ...ratchetsFromCurrent(current, existing || {}) };
     const syntaxFailures = absentEntrySyntaxFailures(ratchet);

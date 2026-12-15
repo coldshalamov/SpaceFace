@@ -138,18 +138,20 @@ export const COMMODITY_WORK = deepFreeze({
 
 // [opportunity tier, marginal saving minutes, research minutes]. Prerequisites stay in tech.js.
 // Root RP is zero: basic verb access must not depend on finding a finite discovery token.
+// Ricochet and the drone-to-outpost path use the marginal times of the shipped
+// ten-hour verb curve (techVerbLadder.js), including the final credit-only charter.
 export const TECH_WORK = deepFreeze({
   tech_combat_basics:[0,12,0], tech_beam_focusing:[1,20,20], tech_kinetic_drivers:[1,22,20],
   tech_guided_ordnance:[1,24,24], tech_plasma_dynamics:[2,35,35], tech_deflector_theory:[0,11,0],
   tech_hardened_deflectors:[2,35,35], tech_strike_craft:[1,25,25], tech_fire_control:[2,30,30],
   tech_warship_license:[2,40,40], tech_capital_weapons:[4,65,65], tech_capital_hulls:[4,90,90],
-  tech_flagship_command:[5,120,120], tech_attack_topology:[1,20,20], tech_ricochet_ballistics:[2,25,25],
+  tech_flagship_command:[5,120,120], tech_attack_topology:[1,20,20], tech_ricochet_ballistics:[2,67.89,25],
   tech_payload_conduction:[3,35,35], tech_orbit_cryo:[3,40,40],
   tech_industrial_mining:[0,14,0], tech_focused_extraction:[1,22,20], tech_deep_core_mining:[2,35,35],
   tech_bulk_logistics:[0,16,0], tech_matter_compression:[2,30,30], tech_drive_tuning:[0,15,0],
   tech_impulse_ballistics:[2,25,25], tech_graviton_drives:[2,30,30], tech_long_range_survey:[1,25,25],
-  tech_tractor_systems:[0,12,0], tech_drone_control:[2,30,30], tech_drone_swarm:[3,45,45],
-  tech_autonomous_fleets:[4,65,65], tech_nanofabrication:[3,35,35], tech_outpost_charter:[5,100,100],
+  tech_tractor_systems:[0,12,0], tech_drone_control:[2,59,30], tech_drone_swarm:[3,27.6,45],
+  tech_autonomous_fleets:[4,13.5,1.25], tech_nanofabrication:[3,35,35], tech_outpost_charter:[5,15,0],
 });
 
 // Seconds of real task work; travel, handling/search, risk, and costs are added separately.

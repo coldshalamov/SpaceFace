@@ -969,10 +969,10 @@ export const ECONOMY_BALANCE = deepFreeze({
       "savingMinutes": 20
     },
     "tech_ricochet_ballistics": {
-      "credits": 7500,
+      "credits": 20367,
       "rp": 10,
       "tier": 2,
-      "savingMinutes": 25
+      "savingMinutes": 67.89
     },
     "tech_payload_conduction": {
       "credits": 17500,
@@ -1047,22 +1047,22 @@ export const ECONOMY_BALANCE = deepFreeze({
       "savingMinutes": 12
     },
     "tech_drone_control": {
-      "credits": 9000,
+      "credits": 17700,
       "rp": 12,
       "tier": 2,
-      "savingMinutes": 30
+      "savingMinutes": 59
     },
     "tech_drone_swarm": {
-      "credits": 22500,
+      "credits": 13800,
       "rp": 27,
       "tier": 3,
-      "savingMinutes": 45
+      "savingMinutes": 27.6
     },
     "tech_autonomous_fleets": {
-      "credits": 52000,
-      "rp": 52,
+      "credits": 10800,
+      "rp": 1,
       "tier": 4,
-      "savingMinutes": 65
+      "savingMinutes": 13.5
     },
     "tech_nanofabrication": {
       "credits": 17500,
@@ -1071,10 +1071,10 @@ export const ECONOMY_BALANCE = deepFreeze({
       "savingMinutes": 35
     },
     "tech_outpost_charter": {
-      "credits": 120000,
-      "rp": 100,
+      "credits": 18000,
+      "rp": 0,
       "tier": 5,
-      "savingMinutes": 100
+      "savingMinutes": 15
     }
   },
   "mission": {

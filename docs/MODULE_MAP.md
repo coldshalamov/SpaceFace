@@ -12,7 +12,7 @@
 | Folder | Owner / entry module | One-line purpose | Derivation source |
 |---|---|---|---|
 | `src/ai/` | `src/systems/tacticalAI.js` | This library supplies the live tactical AI used by `src/systems/tacticalAI.js` and executed through `src/systems/aiPorts.js`. | `src/ai/AGENTS.md` |
-| `src/audio/` | `src/audio/audioSystem.js` | Presentation. Not in the sim update order. | `src/audio/AGENTS.md` |
+| `src/audio/` | `src/audio/audioSystem.js` | Presentation; not in the sim update order. `src/audio/audioSystem.js` runs a gesture-started animation frame and never writes gameplay outcomes. | `src/audio/AGENTS.md` |
 | `src/careers/` | `src/careers/ladders/careerLadders.js` | Registered owners live in the registry as `careerOrigins`, `careerLadders`, and `liveCareerLadderBranches`. The hauler, hunter, and prospector FSM objects are not registered by themselves. | `src/careers/AGENTS.md` |
 | `src/characters/` | `src/characters/bellhopRules.js` | Pure rules for Bracket, Ravel, Rubric, Ruckus, Solstice, and Red Kite. | `src/characters/AGENTS.md` |
 | `src/chronicler/` | `src/systems/chronicler.js` | Evidence archive for `state.chronicler`. | `src/chronicler/AGENTS.md` |
@@ -21,19 +21,19 @@
 | `src/core/` | `src/core/gameState.js` | Core owns state creation, the event bus, fixed-step loop, system registry, lifetime/physics authority, and shared low-level contracts. | `src/core/AGENTS.md` |
 | `src/data/` | `src/data/factions/index.js` | This directory owns data-driven definitions and stable content IDs. | `src/data/AGENTS.md` |
 | `src/economy/` | `src/systems/economy.js` | Pure market, customs, freight, and resource-budget math. | `src/economy/AGENTS.md` |
-| `src/features/` | `src/features/proExperienceSystems.js` | Fresh simulation owners shared by the browser and Node production registries. | `src/features/proExperienceSystems.js` |
+| `src/features/` | `src/features/proExperiencesBrowser.js` | The production browser's existing UI and prepared-frame owners drive these adapters. | `src/features/proExperiencesBrowser.js` |
 | `src/gallery/` | `src/gallery/orbital/live.js` | Browser-safe Gallery entry on the already running production sim. | `src/gallery/orbital/live.js` |
 | `src/input/` | `src/input/textEntry.js` | src/input/textEntry.js — the one definition of "the player is typing". | `src/input/textEntry.js` |
 | `src/law/` | `src/law/authorityResponse.js` | Pure deterministic response policy for lawful-jurisdiction incidents. | `src/law/authorityResponse.js` |
-| `src/localization/` | `src/localization/runtime.js` | Copy and layout. | `src/localization/AGENTS.md` |
+| `src/localization/` | `src/localization/runtime.js` | Copy and layout; not simulated state. | `src/localization/AGENTS.md` |
 | `src/matter/` | `src/matter/aggregateCapture.js` | The merge step of a capture, shared by Gyre Snare and the Pull collector (packet 05: "extract only the reusable pure calculations/transaction seam that the two owners actually need"). | `src/matter/aggregateCapture.js` |
 | `src/missions/` | `src/systems/missions.js` | Helpers for registered `src/systems/missions.js`. Not a tick. | `src/missions/AGENTS.md` |
 | `src/nemesis/` | `src/systems/nemesis.js` | Schema and inference for `state.nemesis`. | `src/nemesis/AGENTS.md` |
-| `src/observability/` | `src/observability/sessionReport.js` | A pure session report and its samplers. | `src/observability/AGENTS.md` |
+| `src/observability/` | `src/main.js` | A pure session report and its samplers; not a registered system and not started by `src/main.js`. | `src/observability/AGENTS.md` |
 | `src/onboarding/` | `src/systems/onboarding.js` | Pure first-hour predicates. | `src/onboarding/AGENTS.md` |
 | `src/physicalCargo/` | `src/physicalCargo/breakaway/captureKernel.js` | BREAKAWAY — the capture-fork mechanical kernel, promoted from the BREAKAWAY implementation packet. WHAT THIS IS: a tiny fixed-tick state machine for ONE load entering ONE receiving fork. | `src/physicalCargo/breakaway/captureKernel.js` |
-| `src/presentation/` | `src/systems/presentationOrchestrator.js` | Pure cue data and classifiers. Not a registered system. | `src/presentation/AGENTS.md` |
-| `src/render/` | `src/render/renderer.js` | Presentation / GPU layer. Never writes sim state. | `src/render/AGENTS.md` |
+| `src/presentation/` | `src/systems/presentationOrchestrator.js` | Pure cue data and classifiers; not a registered system. The system is `src/systems/presentationOrchestrator.js` plus `src/systems/presentationAdapters.js`. | `src/presentation/AGENTS.md` |
+| `src/render/` | `src/render/renderer.js` | Presentation / GPU layer; never writes sim state. System pages: `docs/systems/rendering.md`, `docs/systems/camera.md`, `docs/systems/audio.md` (sound hooks). | `src/render/AGENTS.md` |
 | `src/response/` | `src/response/mercyService/runtime.js` | Mercy Service runtime. One fixed 60 Hz step. | `src/response/mercyService/runtime.js` |
 | `src/runtime/` | `src/runtime/authoritativeSystemManifest.js` | `authoritativeSystemManifest.js` owns initialization and profile selection. | `src/runtime/AGENTS.md` |
 | `src/save/` | `src/data/saveVersion.js` | The versioned envelope. | `src/save/AGENTS.md` |
@@ -42,7 +42,7 @@
 | `src/sports/` | `src/sports/kineticLeague/live.js` | Live circuit on the existing entity/physics/flight owners. | `src/sports/kineticLeague/live.js` |
 | `src/story/` | `src/systems/story.js` | Narrative libraries. `systems/story.js` is the registered overlay. | `src/story/AGENTS.md` |
 | `src/systems/` | `src/sim/schedule.js` | Registered systems run in the order declared in `src/sim/schedule.js`. | `src/systems/AGENTS.md` |
-| `src/testing/` | `src/testing/lab/index.js` | Lab harnesses and scenario fixtures. | `src/testing/AGENTS.md` |
+| `src/testing/` | `src/render/diagnostics.js` | Offline lab harnesses and scenario fixtures; never loaded by the player bundle and not a registered gameplay system. | `src/testing/AGENTS.md` |
 | `src/ui/` | `src/ui/uiRoot.js` | DOM/CSS overlay. Reads state and emits gameplay intents. | `src/ui/AGENTS.md` |
 | `src/world/` | `src/world/livingWorldViews.js` | Records, catch-up, and activity class for the sim. | `src/world/AGENTS.md` |
 

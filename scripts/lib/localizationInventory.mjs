@@ -15,6 +15,7 @@ export function makeLocalizationKey(filePath, sink, message) {
 export function inventoryText({ path: filePath, source, kind = null, config = {} }) {
   const normalizedPath = normalizePath(filePath);
   const sourceText = String(source || '');
+  const lineAt = sourceLines(sourceText);
   const fileKind = kind || (normalizedPath.endsWith('.html') ? 'html' : 'js');
   const entries = new Map();
   const add = (messageValue, sink, index = 0) => {
@@ -31,7 +32,7 @@ export function inventoryText({ path: filePath, source, kind = null, config = {}
       message,
       path: normalizedPath,
       sink,
-      line: lineAt(sourceText, index),
+      line: lineAt(index),
     });
     const prior = entries.get(key);
     if (!prior || entry.line < prior.line) entries.set(key, entry);
@@ -398,10 +399,20 @@ function slug(value) {
   return String(value || 'copy').replace(/[^a-z0-9]+/gi, '.').replace(/^\.+|\.+$/g, '').toLowerCase() || 'copy';
 }
 
-function lineAt(source, index) {
-  let line = 1;
-  for (let i = 0; i < index; i++) if (source.charCodeAt(i) === 10) line++;
-  return line;
+// Multiple sinks visit the same file in different orders. Index it once instead
+// of rescanning the prefix for every message in a large catalog.
+function sourceLines(source) {
+  const starts = [0];
+  for (let i = source.indexOf('\n'); i !== -1; i = source.indexOf('\n', i + 1)) starts.push(i + 1);
+  return index => {
+    let low = 0, high = starts.length;
+    while (low + 1 < high) {
+      const mid = (low + high) >>> 1;
+      if (starts[mid] <= index) low = mid;
+      else high = mid;
+    }
+    return low + 1;
+  };
 }
 
 function compareEntry(a, b) {

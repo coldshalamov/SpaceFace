@@ -4,6 +4,18 @@ The one ratchet tool for the repository: `scripts/engine/check-arch.mjs`. Its ba
 `scripts/engine/ratchets.json`. It keeps the simulation deterministic and the page/sim boundary
 honest before a player meets a broken frame or a drifting replay.
 
+## Generated inputs
+
+Run `npm run generate` after changing inputs to a generated file. The ordered table in
+`scripts/generated.mjs` also drives `node scripts/generated.mjs --check`. For one group,
+append `--only=save-schema` to the check or use `npm run generate -- --only=save-schema`.
+The bark catalog, pickup geometry and baked flight programs are authored elsewhere.
+The command checks their presence and headers and leaves their contents alone.
+
+Both bundle modes check the table before bundling. The landing gate checks it in the
+committed export, then runs the architecture and source reachability guards against
+the same revision. A stale product fails the build and names the command to repair it.
+
 ## 1. What the player meets
 
 Nothing on screen directly. The guard keeps the shipped game stable: the simulation never imports

@@ -11,16 +11,22 @@
 // registry (the modules main.js does not import itself). three comes first on its own.
 //
 //   node scripts/gen-game-graph-waves.mjs          rewrite the generated table
-//   node scripts/gen-game-graph-waves.mjs --check  exit 1 when the table no longer covers the graph
-//                                                  or a wave grew past the ceiling (small edits that
-//                                                  only move a cut point do not fail it)
+//   node scripts/gen-game-graph-waves.mjs --check  reject stale output or invalid wave coverage
 //   node scripts/gen-game-graph-waves.mjs --report print every wave's incremental size
 
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
-import { dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// A committed export sits below the install. Resolve import-map URLs there without
+// following any source or vendor paths back into the shared checkout.
+const modules = createRequire(import.meta.url).resolve.paths('three').find(path =>
+  path.endsWith('node_modules') && existsSync(path)) ?? join(ROOT, 'node_modules');
+export function sourceModulePath(path) {
+  return path.startsWith('node_modules/') ? join(modules, path.slice(13)) : join(ROOT, path);
+}
 const TARGET = join(ROOT, 'src/ui/gameGraphWaves.js');
 const MODULES_TARGET = join(ROOT, 'src/ui/gameGraphModules.js');
 const BEGIN = '// <generated:waves>';
@@ -69,7 +75,7 @@ export function staticImportsOf(path, map) {
   return out;
 }
 function readImports(path, map) {
-  const abs = join(ROOT, path);
+  const abs = sourceModulePath(path);
   if (!existsSync(abs) || !MODULE_EXT_RE.test(path)) return [];
   const source = stripComments(readFileSync(abs, 'utf8'));
   const out = [];
@@ -112,7 +118,7 @@ export function computeWaves() {
   // Each candidate can appear in many overlapping prefixes. Stat each file once.
   const sizes = new Map();
   const sizeOf = (p) => {
-    if (!sizes.has(p)) sizes.set(p, statSync(join(ROOT, p), { throwIfNoEntry: false })?.size ?? 0);
+    if (!sizes.has(p)) sizes.set(p, statSync(sourceModulePath(p), { throwIfNoEntry: false })?.size ?? 0);
     return sizes.get(p);
   };
   const bytesOf = (list) => list.reduce((n, p) => n + sizeOf(p), 0);
@@ -215,13 +221,13 @@ export function parseTable(text) {
 export function validateTable(waveEntries) {
   const map = importmap();
   const problems = [];
-  const sizeOf = (p) => { try { return statSync(join(ROOT, p)).size; } catch { return 0; } };
+  const sizeOf = (p) => { try { return statSync(sourceModulePath(p)).size; } catch { return 0; } };
   const seen = titleClosure(map);
   const three = resolveBare('three', map);
   waveEntries.forEach((entries, i) => {
     let bytes = 0;
     for (const entry of entries) {
-      if (!existsSync(join(ROOT, entry))) { problems.push('wave ' + i + ' names a module that does not exist: ' + entry); continue; }
+      if (!existsSync(sourceModulePath(entry))) { problems.push('wave ' + i + ' names a module that does not exist: ' + entry); continue; }
       const added = postOrder([entry], map, seen);
       for (const m of added) seen.add(m);
       bytes += added.reduce((n, m) => n + sizeOf(m), 0);
@@ -256,6 +262,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (process.argv.includes('--check')) {
     const entries = parseTable(current);
     const problems = validateTable(entries);
+    if (current.replaceAll('\r\n', '\n') !== block) problems.push('src/ui/gameGraphWaves.js is stale');
     if (problems.length) { for (const p of problems) console.error('[game-graph-waves] ' + p); process.exit(1); }
     const haveMods = existsSync(MODULES_TARGET) ? readFileSync(MODULES_TARGET, 'utf8') : '';
     if (haveMods !== expectedModules()) { console.error('[game-graph-waves] src/ui/gameGraphModules.js is stale; run node scripts/gen-game-graph-waves.mjs'); process.exit(1); }
