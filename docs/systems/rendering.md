@@ -39,3 +39,23 @@ After validation, `invalidateGeometryUpload` drops the empty allocation and clea
 the source and view bindings on the affected renderer. The next upload uses the
 restored arrays. Recovery never dispatches `dispose` on live geometry because
 listeners use that event to retire dependent resources.
+
+## Opaque draw-list state counts
+
+[`opaqueStateSort.js`](../../src/render/opaqueStateSort.js) counts what each sorted opaque list costs
+per draw: `draws`, adjacent `switches` between program ids, adjacent `materialSwitches` between
+material ids, distinct `litMaterials` (built-in lit classes: standard, physical, lambert, phong,
+toon — the classes the flight program table binds lit surface programs to) and distinct
+`effectMaterials` (ShaderMaterial/RawShaderMaterial or unlit). The `last*` fields report the most
+recent list; the `passes` array tags the same cumulative counts by the active render target (for
+example `canvas` or `depth:1280x720`) so shadow, depth and colour passes stay separate. The
+transparent comparator is pairwise and never sees the list, so it is not counted.
+
+[`presentationRunner.js`](../../src/core/presentationRunner.js) diffs the counters across each
+presented frame and publishes `opaqueDraws`, `programSwitches`, `materialSwitches`, `litMaterials`
+and `effectMaterials` on the frame sample (shared with the hitch recorder and frame truth), and
+calls `sampleOpaqueSortFrame` on the Tier-1 counters. The snapshot reports it under
+`nondeterministic.opaqueSort` (last, peak and total). These are reported counts only; the draw-lane
+gate is `renderDrawMs`. `scripts/probe-player-build.mjs --route-only --flight-cadence` prints an
+`OPAQUE_SORT` line per door with `renderDrawMs` and the per-frame counts, and stores the same
+sample on the cadence evidence in `report.json`.

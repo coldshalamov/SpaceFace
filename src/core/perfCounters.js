@@ -282,6 +282,31 @@ export function createPerfCounters() {
     drawCallsEnd: 0,
     trianglesEnd: 0,
   };
+  // DRAW-2 opaque draw-list state, one completed-frame sample per presented frame from
+  // opaqueSortStats deltas (presentationRunner). Culling and pass structure change what the sort
+  // visits, so these are reported beside renderer.info and never enter deterministic equivalence.
+  // Flat scalars allocated once; the sampler writes only when Tier-1 is enabled.
+  const opaqueSort = {
+    samples: 0,
+    lastSorts: 0,
+    lastDraws: 0,
+    lastProgramSwitches: 0,
+    lastMaterialSwitches: 0,
+    lastLitMaterials: 0,
+    lastEffectMaterials: 0,
+    peakSorts: 0,
+    peakDraws: 0,
+    peakProgramSwitches: 0,
+    peakMaterialSwitches: 0,
+    peakLitMaterials: 0,
+    peakEffectMaterials: 0,
+    totalSorts: 0,
+    totalDraws: 0,
+    totalProgramSwitches: 0,
+    totalMaterialSwitches: 0,
+    totalLitMaterials: 0,
+    totalEffectMaterials: 0,
+  };
 
   /**
    * The one accumulation path. Every counter routes through here.
@@ -646,6 +671,45 @@ export function createPerfCounters() {
       return true;
     },
 
+    /**
+     * Completed-frame opaque draw-list sample (DRAW-2). Nondeterministic and default-off.
+     *
+     * Called by presentationRunner with the presented frame's delta from opaqueSortStats: sorts
+     * (one per sorted opaque list in the frame), draws, adjacent program switches, adjacent
+     * material-id switches, distinct lit-world materials and distinct effect materials summed
+     * over those lists. Scalar arguments keep the disabled path allocation-free.
+     */
+    sampleOpaqueSortFrame(sorts = 0, draws = 0, programSwitches = 0, materialSwitches = 0,
+      litMaterials = 0, effectMaterials = 0) {
+      if (!enabled) return false;
+      const s = Number.isFinite(sorts) && sorts >= 0 ? sorts : 0;
+      const d = Number.isFinite(draws) && draws >= 0 ? draws : 0;
+      const p = Number.isFinite(programSwitches) && programSwitches >= 0 ? programSwitches : 0;
+      const m = Number.isFinite(materialSwitches) && materialSwitches >= 0 ? materialSwitches : 0;
+      const l = Number.isFinite(litMaterials) && litMaterials >= 0 ? litMaterials : 0;
+      const e = Number.isFinite(effectMaterials) && effectMaterials >= 0 ? effectMaterials : 0;
+      opaqueSort.samples++;
+      opaqueSort.lastSorts = s;
+      opaqueSort.lastDraws = d;
+      opaqueSort.lastProgramSwitches = p;
+      opaqueSort.lastMaterialSwitches = m;
+      opaqueSort.lastLitMaterials = l;
+      opaqueSort.lastEffectMaterials = e;
+      if (s > opaqueSort.peakSorts) opaqueSort.peakSorts = s;
+      if (d > opaqueSort.peakDraws) opaqueSort.peakDraws = d;
+      if (p > opaqueSort.peakProgramSwitches) opaqueSort.peakProgramSwitches = p;
+      if (m > opaqueSort.peakMaterialSwitches) opaqueSort.peakMaterialSwitches = m;
+      if (l > opaqueSort.peakLitMaterials) opaqueSort.peakLitMaterials = l;
+      if (e > opaqueSort.peakEffectMaterials) opaqueSort.peakEffectMaterials = e;
+      opaqueSort.totalSorts += s;
+      opaqueSort.totalDraws += d;
+      opaqueSort.totalProgramSwitches += p;
+      opaqueSort.totalMaterialSwitches += m;
+      opaqueSort.totalLitMaterials += l;
+      opaqueSort.totalEffectMaterials += e;
+      return true;
+    },
+
     recordEvent(kind, detail) {
       if (!enabled) return;
       // Ring, not a wall: the interesting events are the ones still happening when the
@@ -680,6 +744,7 @@ export function createPerfCounters() {
       allocation.peakHeapBytes = null;
       allocation.endHeapBytes = null;
       for (const key of Object.keys(renderer)) renderer[key] = 0;
+      for (const key of Object.keys(opaqueSort)) opaqueSort[key] = 0;
     },
 
     /** Caller-owned snapshot. Allocates, so this is a report-time call, never a per-frame one. */
@@ -743,6 +808,33 @@ export function createPerfCounters() {
               trianglesPeak: renderer.trianglesPeak,
               drawCallsEnd: renderer.drawCallsEnd,
               trianglesEnd: renderer.trianglesEnd,
+            },
+          },
+          opaqueSort: {
+            samples: opaqueSort.samples,
+            last: {
+              sorts: opaqueSort.lastSorts,
+              draws: opaqueSort.lastDraws,
+              programSwitches: opaqueSort.lastProgramSwitches,
+              materialSwitches: opaqueSort.lastMaterialSwitches,
+              litMaterials: opaqueSort.lastLitMaterials,
+              effectMaterials: opaqueSort.lastEffectMaterials,
+            },
+            peak: {
+              sorts: opaqueSort.peakSorts,
+              draws: opaqueSort.peakDraws,
+              programSwitches: opaqueSort.peakProgramSwitches,
+              materialSwitches: opaqueSort.peakMaterialSwitches,
+              litMaterials: opaqueSort.peakLitMaterials,
+              effectMaterials: opaqueSort.peakEffectMaterials,
+            },
+            total: {
+              sorts: opaqueSort.totalSorts,
+              draws: opaqueSort.totalDraws,
+              programSwitches: opaqueSort.totalProgramSwitches,
+              materialSwitches: opaqueSort.totalMaterialSwitches,
+              litMaterials: opaqueSort.totalLitMaterials,
+              effectMaterials: opaqueSort.totalEffectMaterials,
             },
           },
         },

@@ -103,3 +103,88 @@ test('called as a plain comparator by an unpatched three it keeps traversal orde
   assert.deepEqual(list.map((i) => i.name), ['x', 'y', 'z']);
   assert.equal(sort.sortsWholeList, true);
 });
+
+test('an opaque list reports exact program switches, material switches and distinct lit/effect counts', () => {
+  // 8 draws over 2 programs, 3 materials (2 built-in lit, 1 ShaderMaterial effect) and one barrier.
+  const litA = mat({ isMeshStandardMaterial: true });
+  const litB = mat({ isMeshPhysicalMaterial: true, colorWrite: false });
+  const fx = mat({ isShaderMaterial: true });
+  const sort = createOpaqueStateSort(rendererWith(new Map([[litA, 7], [litB, 3], [fx, 7]])));
+  const build = () => [
+    item('a-far', litA, 9), item('f1', fx, 5), item('a-mid', litA, 7),
+    item('barrier', litB, 0),
+    item('f2', fx, 2), item('a-near', litA, 1), item('f3', fx, 8), item('a-near2', litA, 3),
+  ];
+  resetOpaqueSortStats();
+  const first = build();
+  sort(first);
+  assert.deepEqual(first.map((i) => i.name),
+    ['a-mid', 'a-far', 'f1', 'barrier', 'a-near', 'a-near2', 'f2', 'f3']);
+  assert.equal(opaqueSortStats.sorts, 1);
+  assert.equal(opaqueSortStats.draws, 8);
+  assert.equal(opaqueSortStats.switches, 2, 'program sequence is 7,7,7,3,7,7,7,7');
+  assert.equal(opaqueSortStats.materialSwitches, 4, 'material sequence is A,A,X,B,A,A,X,X');
+  assert.equal(opaqueSortStats.litMaterials, 2, 'built-in lit materials: standard and physical');
+  assert.equal(opaqueSortStats.effectMaterials, 1, 'ShaderMaterial is an effect material');
+  assert.equal(opaqueSortStats.lastDraws, 8);
+  assert.equal(opaqueSortStats.lastSwitches, 2);
+  assert.equal(opaqueSortStats.lastMaterialSwitches, 4);
+  assert.equal(opaqueSortStats.lastLitMaterials, 2);
+  assert.equal(opaqueSortStats.lastEffectMaterials, 1);
+  assert.equal(opaqueSortStats.lastTarget, 'canvas');
+  const firstTotals = {
+    sorts: opaqueSortStats.sorts, draws: opaqueSortStats.draws, switches: opaqueSortStats.switches,
+    materialSwitches: opaqueSortStats.materialSwitches, litMaterials: opaqueSortStats.litMaterials,
+    effectMaterials: opaqueSortStats.effectMaterials, lastDraws: opaqueSortStats.lastDraws,
+    lastSwitches: opaqueSortStats.lastSwitches, lastMaterialSwitches: opaqueSortStats.lastMaterialSwitches,
+    lastLitMaterials: opaqueSortStats.lastLitMaterials, lastEffectMaterials: opaqueSortStats.lastEffectMaterials,
+    lastTarget: opaqueSortStats.lastTarget,
+    passes: opaqueSortStats.passes.map((pass) => ({ ...pass })),
+  };
+
+  resetOpaqueSortStats();
+  sort(build());
+  assert.deepEqual({
+    sorts: opaqueSortStats.sorts, draws: opaqueSortStats.draws, switches: opaqueSortStats.switches,
+    materialSwitches: opaqueSortStats.materialSwitches, litMaterials: opaqueSortStats.litMaterials,
+    effectMaterials: opaqueSortStats.effectMaterials, lastDraws: opaqueSortStats.lastDraws,
+    lastSwitches: opaqueSortStats.lastSwitches, lastMaterialSwitches: opaqueSortStats.lastMaterialSwitches,
+    lastLitMaterials: opaqueSortStats.lastLitMaterials, lastEffectMaterials: opaqueSortStats.lastEffectMaterials,
+    lastTarget: opaqueSortStats.lastTarget,
+    passes: opaqueSortStats.passes.map((pass) => ({ ...pass })),
+  }, firstTotals, 'an identical second list reports identical numbers');
+});
+
+test('passes tag the same counts by the active render target', () => {
+  const lit = mat({ isMeshStandardMaterial: true });
+  const fx = mat({ isShaderMaterial: true });
+  const renderer = rendererWith(new Map([[lit, 4], [fx, 2]]));
+  let target = null;
+  renderer.getRenderTarget = () => target;
+  const sort = createOpaqueStateSort(renderer);
+  const depth = { name: 'depth', width: 640, height: 360 };
+  resetOpaqueSortStats();
+  sort([item('lit', lit, 2), item('fx', fx, 1)]);
+  target = depth;
+  sort([item('lit-a', lit, 1), item('lit-b', lit, 3)]);
+  assert.equal(opaqueSortStats.sorts, 2);
+  assert.equal(opaqueSortStats.lastTarget, 'depth:640x360');
+  const byTarget = Object.fromEntries(opaqueSortStats.passes.map((pass) => [pass.target, pass]));
+  assert.deepEqual(Object.keys(byTarget).sort(), ['canvas', 'depth:640x360']);
+  assert.equal(byTarget.canvas.draws, 2);
+  assert.equal(byTarget.canvas.switches, 1);
+  assert.equal(byTarget.canvas.materialSwitches, 1);
+  assert.equal(byTarget.canvas.litMaterials, 1);
+  assert.equal(byTarget.canvas.effectMaterials, 1);
+  assert.equal(byTarget['depth:640x360'].draws, 2);
+  assert.equal(byTarget['depth:640x360'].switches, 0);
+  assert.equal(byTarget['depth:640x360'].materialSwitches, 0);
+  assert.equal(byTarget['depth:640x360'].litMaterials, 1);
+  assert.equal(byTarget['depth:640x360'].effectMaterials, 0);
+  assert.equal(__test.isLitWorldMaterial(lit), true);
+  assert.equal(__test.isLitWorldMaterial(fx), false);
+  assert.equal(__test.isLitWorldMaterial(mat()), false, 'an unlit material is an effect material');
+  resetOpaqueSortStats();
+  assert.equal(opaqueSortStats.passes.length, 0);
+  assert.equal(opaqueSortStats.lastTarget, 'canvas');
+});

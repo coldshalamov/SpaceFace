@@ -1539,6 +1539,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     let renderedSnapshot = false;
     let completedPresentation = false;
     let programSwitches = null;
+    let opaqueSorts = null;
+    let opaqueDraws = null;
+    let materialSwitches = null;
+    let litMaterials = null;
+    let effectMaterials = null;
     const frameGeneration = lifecycleGeneration;
     let frameDt = restoring ? 0 : (now - last) / 1000;
     if (!Number.isFinite(frameDt) || frameDt < 0) frameDt = 0;
@@ -1686,7 +1691,12 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (capSkip) diagnostics.frameCapSkips++;
       let submittedPacket = false;
       if (!covered && !skipPresentation && !capSkip) {
+        const sortsBefore = opaqueSortStats.sorts;
+        const drawsBefore = opaqueSortStats.draws;
         const switchesBefore = opaqueSortStats.switches;
+        const materialSwitchesBefore = opaqueSortStats.materialSwitches;
+        const litMaterialsBefore = opaqueSortStats.litMaterials;
+        const effectMaterialsBefore = opaqueSortStats.effectMaterials;
         try {
           presentationFrame.presentElapsedS = presentedElapsedS;
           presentedElapsedS = 0;
@@ -1697,7 +1707,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             if (!restore || restore.admission !== state.render.admissionRunGeneration
                 || restore.submittedFrame === state.render.worldSubmittedFrames) veil.reveal();
           }
-          if (renderedSnapshot) programSwitches = opaqueSortStats.switches - switchesBefore;
+          if (renderedSnapshot) {
+            opaqueSorts = opaqueSortStats.sorts - sortsBefore;
+            opaqueDraws = opaqueSortStats.draws - drawsBefore;
+            programSwitches = opaqueSortStats.switches - switchesBefore;
+            materialSwitches = opaqueSortStats.materialSwitches - materialSwitchesBefore;
+            litMaterials = opaqueSortStats.litMaterials - litMaterialsBefore;
+            effectMaterials = opaqueSortStats.effectMaterials - effectMaterialsBefore;
+          }
           presentationMs = diagnostics.lastPresentMs;
           completedPresentation = true;
           // One line every ten live seconds for the launch log (the owner's real frame rate).
@@ -1876,6 +1893,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
                 : (renderInfo.memory && Number.isFinite(renderInfo.memory.programs) ? renderInfo.memory.programs : null)))
             : null;
           sample.programSwitches = programSwitches;
+          sample.materialSwitches = materialSwitches;
+          sample.opaqueDraws = opaqueDraws;
+          sample.litMaterials = litMaterials;
+          sample.effectMaterials = effectMaterials;
           if (frameTruth) {
             // Development detail only: the trace's playout, presented-pose and provenance
             // columns. A player bundle never reads the fence or builds these.
@@ -1949,6 +1970,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           // Sampling here binds draw/triangle and residency facts to this presentation frame;
           // sampling at the opening boundary would silently report the preceding frame instead.
           perf.tier1?.sampleRendererFrame(renderedSnapshot ? state.render?.diagnostics?.info : null);
+          if (renderedSnapshot) {
+            perf.tier1?.sampleOpaqueSortFrame(opaqueSorts ?? 0, opaqueDraws ?? 0, programSwitches ?? 0,
+              materialSwitches ?? 0, litMaterials ?? 0, effectMaterials ?? 0);
+          }
           if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) perf.tier1?.endFrame();
         }
       } catch (tailErr) {

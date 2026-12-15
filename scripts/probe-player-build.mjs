@@ -622,6 +622,81 @@ async function selectInputLatencyRate(rate) {
   await page.locator('[data-screen="mainMenu"]:visible').first().waitFor({ timeout: T(15000) });
 }
 
+async function readOpaqueSortSample() {
+  if (!sourceRoot) return null;
+  try {
+    return await withPlaywrightDeadline(T(2500), () => new Error('Opaque sort sample did not respond'),
+      () => page.evaluate(async () => {
+        if (!window.SF) return null;
+        const { opaqueSortStats } = await import('/src/render/opaqueStateSort.js');
+        const n = (value) => (Number.isFinite(value) ? value : 0);
+        return {
+          wave: window.SF?.state?.run?.wave ?? null,
+          sorts: n(opaqueSortStats.sorts), draws: n(opaqueSortStats.draws),
+          switches: n(opaqueSortStats.switches), materialSwitches: n(opaqueSortStats.materialSwitches),
+          litMaterials: n(opaqueSortStats.litMaterials), effectMaterials: n(opaqueSortStats.effectMaterials),
+          lastTarget: opaqueSortStats.lastTarget ?? null,
+          lastDraws: n(opaqueSortStats.lastDraws), lastSwitches: n(opaqueSortStats.lastSwitches),
+          lastMaterialSwitches: n(opaqueSortStats.lastMaterialSwitches),
+          lastLitMaterials: n(opaqueSortStats.lastLitMaterials),
+          lastEffectMaterials: n(opaqueSortStats.lastEffectMaterials),
+          passes: (opaqueSortStats.passes ?? []).map((pass) => ({
+            target: pass.target, sorts: n(pass.sorts), draws: n(pass.draws), switches: n(pass.switches),
+            materialSwitches: n(pass.materialSwitches), litMaterials: n(pass.litMaterials),
+            effectMaterials: n(pass.effectMaterials),
+          })),
+        };
+      }));
+  } catch (_) {
+    return null;
+  }
+}
+
+function diffOpaqueSortSample(before, after) {
+  if (!before || !after) return null;
+  const delta = (key) => (Number.isFinite(before[key]) && Number.isFinite(after[key]) ? after[key] - before[key] : null);
+  const priorByTarget = new Map((before.passes ?? []).map((pass) => [pass.target, pass]));
+  const passes = [];
+  for (const pass of after.passes ?? []) {
+    const prior = priorByTarget.get(pass.target);
+    if (!prior) continue;
+    passes.push({
+      target: pass.target,
+      sorts: pass.sorts - prior.sorts,
+      draws: pass.draws - prior.draws,
+      switches: pass.switches - prior.switches,
+      materialSwitches: pass.materialSwitches - prior.materialSwitches,
+      litMaterials: pass.litMaterials - prior.litMaterials,
+      effectMaterials: pass.effectMaterials - prior.effectMaterials,
+    });
+  }
+  return {
+    wave: after.wave ?? before.wave ?? null,
+    sorts: delta('sorts'), draws: delta('draws'), switches: delta('switches'),
+    materialSwitches: delta('materialSwitches'), litMaterials: delta('litMaterials'),
+    effectMaterials: delta('effectMaterials'), lastTarget: after.lastTarget,
+    lastDraws: after.lastDraws, lastSwitches: after.lastSwitches,
+    lastMaterialSwitches: after.lastMaterialSwitches, lastLitMaterials: after.lastLitMaterials,
+    lastEffectMaterials: after.lastEffectMaterials, passes,
+  };
+}
+
+function reportOpaqueSortSample(door, cadence, sample) {
+  if (!sample) return;
+  const drawGroup = (cadence?.frameGroups ?? []).find((row) => row.group === 'renderDrawMs') ?? null;
+  const ms = (key) => (Number.isFinite(drawGroup?.[key]) ? drawGroup[key].toFixed(2) : 'n/a');
+  const frames = Number.isFinite(cadence?.submits) && cadence.submits > 0 ? cadence.submits : 0;
+  const perFrame = (value) => (frames > 0 && Number.isFinite(value) ? (value / frames).toFixed(2) : 'n/a');
+  const passes = (sample.passes ?? []).map((pass) => `${pass.target} draws=${pass.draws} `
+    + `progSw=${pass.switches} matSw=${pass.materialSwitches} lit=${pass.litMaterials} eff=${pass.effectMaterials}`).join(' | ');
+  trace(`OPAQUE_SORT ${door} round ${sample.wave ?? cadence?.startRound ?? '?'}: `
+    + `renderDrawMs p50=${ms('p50')} p95=${ms('p95')} ms; per presented frame `
+    + `draws=${perFrame(sample.draws)} programSwitches=${perFrame(sample.switches)} `
+    + `materialSwitches=${perFrame(sample.materialSwitches)} litMaterials=${perFrame(sample.litMaterials)} `
+    + `effectMaterials=${perFrame(sample.effectMaterials)} over ${frames} frames`
+    + `${passes ? `; ${passes}` : ''}`);
+}
+
 async function captureCadence(door, wait, frameLedgerEvidence = null) {
   if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
   let cadenceArmed = false;
@@ -636,9 +711,11 @@ async function captureCadence(door, wait, frameLedgerEvidence = null) {
     }
   }
   if (matureSwarmCadence && !cadenceArmed) return;
+  const opaqueBefore = flightCadence ? await readOpaqueSortSample() : null;
   try {
     await page.waitForTimeout(wait);
   } finally {
+    const opaqueAfter = flightCadence ? await readOpaqueSortSample() : null;
     if (cadenceArmed) {
       try {
         flightCadenceEvidence[door] = await withPlaywrightDeadline(T(5000), () => new Error('Flight cadence did not respond'),
@@ -647,6 +724,11 @@ async function captureCadence(door, wait, frameLedgerEvidence = null) {
         flightCadenceEvidence[door] = { status: 'unavailable', reason: String(error?.message || error).slice(0, 160) };
       }
       const cadence = flightCadenceEvidence[door];
+      const opaqueSort = diffOpaqueSortSample(opaqueBefore, opaqueAfter);
+      if (opaqueSort && cadence && typeof cadence === 'object') {
+        cadence.opaqueSort = opaqueSort;
+        reportOpaqueSortSample(door, cadence, opaqueSort);
+      }
       if (Number.isFinite(cadence.startedAtMs) && Number.isFinite(cadence.endedAtMs)) {
         cadence.authoritativeWorker = await withPlaywrightDeadline(T(6000),
           () => new Error('Worker timing did not respond'),

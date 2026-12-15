@@ -53,18 +53,99 @@ function byState(a, b) {
     || (a.__sfMaterialKey - b.__sfMaterialKey) || (a.z - b.z) || (a.__sfOrder - b.__sfOrder);
 }
 
-// The session proof and world-stills bench read per-frame deltas. Counting only, the sorted order above
-// never reads them, and a switch is one adjacent pair in the final list whose program ids
-// differ (barrier draws included: binding a different program for one is still a bind).
+// The session proof, world-stills bench and frame sample read per-frame deltas. Counting only, the
+// sorted order above never reads them. A program switch is one adjacent pair in the final list
+// whose program ids differ (barrier draws included: binding a different program for one is still a
+// bind). A material switch is one adjacent pair whose material ids differ. Distinct lit-world
+// materials are built-in lit materials (the classes the flight program table binds lit surface
+// programs to: standard, physical, lambert, phong, toon); distinct effect materials are
+// ShaderMaterial/RawShaderMaterial or any unlit material. The transparent comparator is pairwise
+// and never sees the list, so it is not counted here.
 // Module-level because the renderer creates the sorter; the host reads the shared object.
-export const opaqueSortStats = { sorts: 0, draws: 0, switches: 0, lastSwitches: 0, lastDraws: 0 };
+// `passes` tags the same counts by the active render target (canvas, world colour, depth, shadow),
+// so shadow/depth/colour passes are not collapsed into one undifferentiated sum.
+export const opaqueSortStats = {
+  sorts: 0,
+  draws: 0,
+  switches: 0,
+  materialSwitches: 0,
+  litMaterials: 0,
+  effectMaterials: 0,
+  lastSwitches: 0,
+  lastDraws: 0,
+  lastMaterialSwitches: 0,
+  lastLitMaterials: 0,
+  lastEffectMaterials: 0,
+  lastTarget: 'canvas',
+  passes: [],
+};
+
+// Found by identity; kept out of the exported stats so serializing the stats never walks a render
+// target. Capped because render targets are recreated on resize; the oldest bucket is dropped then.
+const MAX_TRACKED_PASSES = 12;
+const passTargets = [];
+const seenLitMaterials = new Set();
+const seenEffectMaterials = new Set();
+
+function targetLabel(target) {
+  if (!target) return 'canvas';
+  const name = target.texture?.name || target.name || 'renderTarget';
+  const width = Number.isFinite(target.width) ? target.width : 0;
+  const height = Number.isFinite(target.height) ? target.height : 0;
+  return `${name}:${width}x${height}`;
+}
+
+function passBucketFor(target) {
+  const found = passTargets.indexOf(target);
+  if (found !== -1) return opaqueSortStats.passes[found];
+  if (passTargets.length >= MAX_TRACKED_PASSES) {
+    passTargets.shift();
+    opaqueSortStats.passes.shift();
+  }
+  passTargets.push(target);
+  const bucket = {
+    target: targetLabel(target),
+    sorts: 0,
+    draws: 0,
+    switches: 0,
+    materialSwitches: 0,
+    litMaterials: 0,
+    effectMaterials: 0,
+    lastDraws: 0,
+    lastSwitches: 0,
+    lastMaterialSwitches: 0,
+    lastLitMaterials: 0,
+    lastEffectMaterials: 0,
+  };
+  opaqueSortStats.passes.push(bucket);
+  return bucket;
+}
+
+export function isLitWorldMaterial(material) {
+  return !!material && (
+    material.isMeshStandardMaterial === true
+    || material.isMeshPhysicalMaterial === true
+    || material.isMeshLambertMaterial === true
+    || material.isMeshPhongMaterial === true
+    || material.isMeshToonMaterial === true
+  );
+}
 
 export function resetOpaqueSortStats() {
   opaqueSortStats.sorts = 0;
   opaqueSortStats.draws = 0;
   opaqueSortStats.switches = 0;
+  opaqueSortStats.materialSwitches = 0;
+  opaqueSortStats.litMaterials = 0;
+  opaqueSortStats.effectMaterials = 0;
   opaqueSortStats.lastSwitches = 0;
   opaqueSortStats.lastDraws = 0;
+  opaqueSortStats.lastMaterialSwitches = 0;
+  opaqueSortStats.lastLitMaterials = 0;
+  opaqueSortStats.lastEffectMaterials = 0;
+  opaqueSortStats.lastTarget = 'canvas';
+  opaqueSortStats.passes.length = 0;
+  passTargets.length = 0;
 }
 
 function programIdFor(props, material) {
@@ -77,6 +158,8 @@ function programIdFor(props, material) {
 
 export function createOpaqueStateSort(renderer) {
   const props = renderer && renderer.properties;
+  const readRenderTarget = renderer && typeof renderer.getRenderTarget === 'function'
+    ? renderer.getRenderTarget : null;
   const scratch = [];
   function sortRange(list, start, end) {
     const n = end - start;
@@ -110,17 +193,50 @@ export function createOpaqueStateSort(renderer) {
       }
     }
     sortRange(list, start, n);
-    let switches = 0, prevProgram = 0;
+    let switches = 0, materialSwitches = 0, prevProgram = 0, prevMaterialId = null;
+    seenLitMaterials.clear();
+    seenEffectMaterials.clear();
     for (let i = 0; i < n; i++) {
-      const program = list[i].__sfProgramKey;
+      const item = list[i];
+      const program = item.__sfProgramKey;
       if (i > 0 && program !== prevProgram) switches++;
       prevProgram = program;
+      const material = item.material;
+      const materialId = material ? material.id : null;
+      if (i > 0 && materialId !== prevMaterialId) materialSwitches++;
+      prevMaterialId = materialId;
+      if (material) {
+        if (isLitWorldMaterial(material)) seenLitMaterials.add(materialId);
+        else seenEffectMaterials.add(materialId);
+      }
     }
+    const litMaterials = seenLitMaterials.size;
+    const effectMaterials = seenEffectMaterials.size;
+    const target = readRenderTarget ? readRenderTarget.call(renderer) : null;
+    const bucket = passBucketFor(target);
     opaqueSortStats.sorts++;
     opaqueSortStats.draws += n;
     opaqueSortStats.switches += switches;
+    opaqueSortStats.materialSwitches += materialSwitches;
+    opaqueSortStats.litMaterials += litMaterials;
+    opaqueSortStats.effectMaterials += effectMaterials;
     opaqueSortStats.lastSwitches = switches;
     opaqueSortStats.lastDraws = n;
+    opaqueSortStats.lastMaterialSwitches = materialSwitches;
+    opaqueSortStats.lastLitMaterials = litMaterials;
+    opaqueSortStats.lastEffectMaterials = effectMaterials;
+    opaqueSortStats.lastTarget = bucket.target;
+    bucket.sorts++;
+    bucket.draws += n;
+    bucket.switches += switches;
+    bucket.materialSwitches += materialSwitches;
+    bucket.litMaterials += litMaterials;
+    bucket.effectMaterials += effectMaterials;
+    bucket.lastDraws = n;
+    bucket.lastSwitches = switches;
+    bucket.lastMaterialSwitches = materialSwitches;
+    bucket.lastLitMaterials = litMaterials;
+    bucket.lastEffectMaterials = effectMaterials;
   }
   // Read by the vendored WebGLRenderList.sort: hand over the whole list instead of a comparator.
   opaqueStateSort.sortsWholeList = true;
@@ -152,4 +268,4 @@ export function createTransparentStateSort(renderer) {
   };
 }
 
-export const __test = { isBarrier, isCommutativeAdditive };
+export const __test = { isBarrier, isCommutativeAdditive, isLitWorldMaterial };

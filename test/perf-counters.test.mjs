@@ -25,6 +25,7 @@ import {
 import { installGlInstrumentation } from '../src/render/glInstrumentation.js';
 import { installDomInstrumentation } from '../src/ui/domInstrumentation.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
+import { createOpaqueStateSort, resetOpaqueSortStats } from '../src/render/opaqueStateSort.js';
 import { startHeadlessLoop as startLoop } from '../scripts/test-kit/headlessLoop.mjs';
 
 /**
@@ -1071,7 +1072,7 @@ function createRafPump() {
   };
 }
 
-function startHeapTestLoop({ rendererFrames = [] } = {}) {
+function startHeapTestLoop({ rendererFrames = [], onRenderUpdate = null } = {}) {
   const raf = createRafPump();
   const state = {
     accumulator: 0,
@@ -1104,6 +1105,7 @@ function startHeapTestLoop({ rendererFrames = [] } = {}) {
     renderUpdate() {
       const next = rendererFrames.shift();
       if (next) Object.assign(state.render.diagnostics.info, next);
+      if (onRenderUpdate) onRenderUpdate();
     },
     get() { return null; },
   };
@@ -1357,4 +1359,78 @@ test('heap owner sampling records baseline, peak, and end residency without ente
   assert.equal(allocation.peakHeapBytes, 140);
   assert.equal(allocation.endHeapBytes, 120);
   for (const field of DETERMINISTIC_FIELDS) assert.ok(!/residency|renderer|triangle|heap/i.test(field));
+});
+
+test('opaque sort frame sample records last, peak and totals and stays inert while disabled', () => {
+  const counters = createPerfCounters();
+  assert.equal(counters.sampleOpaqueSortFrame(1, 8, 2, 4, 2, 1), false,
+    'disabled sampling is an inert branch');
+  assert.equal(counters.snapshot().nondeterministic.opaqueSort.samples, 0);
+
+  counters.setEnabled(true);
+  assert.equal(counters.sampleOpaqueSortFrame(2, 8, 2, 4, 2, 1), true);
+  assert.equal(counters.sampleOpaqueSortFrame(1, 3, 1, 2, 1, 1), true);
+  assert.equal(counters.sampleOpaqueSortFrame(-1, Number.NaN, 'x', 2, 0, 0), true,
+    'invalid values report zero instead of poisoning the sample');
+  const sample = counters.snapshot().nondeterministic.opaqueSort;
+  assert.equal(sample.samples, 3);
+  assert.deepEqual(sample.last, {
+    sorts: 0, draws: 0, programSwitches: 0, materialSwitches: 2, litMaterials: 0, effectMaterials: 0,
+  });
+  assert.deepEqual(sample.peak, {
+    sorts: 2, draws: 8, programSwitches: 2, materialSwitches: 4, litMaterials: 2, effectMaterials: 1,
+  });
+  assert.deepEqual(sample.total, {
+    sorts: 3, draws: 11, programSwitches: 3, materialSwitches: 8, litMaterials: 3, effectMaterials: 2,
+  });
+  for (const field of DETERMINISTIC_FIELDS) {
+    assert.ok(!/opaque|material|switch/i.test(field), field);
+  }
+
+  counters.reset();
+  const cleared = counters.snapshot().nondeterministic.opaqueSort;
+  assert.equal(cleared.samples, 0);
+  assert.equal(cleared.total.draws, 0);
+  assert.equal(cleared.peak.materialSwitches, 0);
+});
+
+test('the presentation loop publishes opaque sort counters from the live sort into Tier-1', () => {
+  // A real opaque list sorted during renderUpdate (the live producer), read back through the
+  // frame loop's opaqueSortStats delta -> sampleOpaqueSortFrame bridge.
+  const lit = { id: 101, isMeshStandardMaterial: true, colorWrite: true, depthTest: true, depthWrite: true,
+    stencilWrite: false, depthFunc: 3 };
+  const fx = { id: 102, isShaderMaterial: true, colorWrite: true, depthTest: true, depthWrite: true,
+    stencilWrite: false, depthFunc: 3 };
+  const renderer = {
+    properties: {
+      get: (material) => (material === lit ? { currentProgram: { id: 7 } }
+        : material === fx ? { currentProgram: { id: 3 } } : undefined),
+    },
+  };
+  const sort = createOpaqueStateSort(renderer);
+  const item = (name, material, z) => ({ name, material, z, renderOrder: 0 });
+  const loop = startHeapTestLoop({
+    rendererFrames: [{ calls: 4, triangles: 40, geometries: 2, textures: 3, programs: 2 }],
+    onRenderUpdate: () => {
+      // Two opaque lists in one presented frame (e.g. colour and depth): the sample is their sum.
+      sort([item('lit1', lit, 2), item('fx1', fx, 1)]);
+      sort([item('lit2', lit, 1), item('lit3', lit, 2)]);
+    },
+  });
+  const tier1 = ensurePerfRuntime(loop.state).tier1;
+  tier1.setEnabled(true);
+  resetOpaqueSortStats();
+  try {
+    loop.raf.flushOne(1020);
+    const sample = tier1.snapshot().nondeterministic.opaqueSort;
+    assert.equal(sample.samples, 1);
+    assert.deepEqual(sample.last, {
+      sorts: 2, draws: 4, programSwitches: 1, materialSwitches: 1, litMaterials: 2, effectMaterials: 1,
+    });
+    assert.deepEqual(sample.total, sample.last);
+    assert.deepEqual(sample.peak, sample.last);
+  } finally {
+    loop.controller.destroy();
+    resetOpaqueSortStats();
+  }
 });
