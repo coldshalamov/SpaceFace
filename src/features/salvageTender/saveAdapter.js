@@ -29,22 +29,14 @@ export function installSalvageTenderSaveAdapter(save) {
   if (!save || typeof save._restoreChunks !== 'function') return () => {};
   const active = installed.get(save);
   if (active) return active.release;
-  const before = { restore: save._restoreChunks };
   // Capture is one section-table row at the end of the envelope, read by every capture lane.
   const unregister = registerSaveSection({
     key: SALVAGE_TENDER_SAVE_KEY, version: 1, scope: 'slot', phase: 'serialize:salvageTender',
     after: 'entropy', capture: (owner) => captureSalvageTenderSave(owner.registry),
+    restore: (owner, value) => restoreSalvageTenderSave(owner.registry, value),
   }, { owner: save });
-  function* restore(session) {
-    // save:restoring already froze producers. Adopt the detached sidecar before the original
-    // restore's save:loaded event rebinds remapped bodies and resumes the workshop.
-    restoreSalvageTenderSave(this.registry, session?.data?.[SALVAGE_TENDER_SAVE_KEY]);
-    return yield* before.restore.call(this, session);
-  }
-  save._restoreChunks = restore;
   const release = () => {
     unregister();
-    if (save._restoreChunks === restore) save._restoreChunks = before.restore;
     installed.delete(save);
   };
   installed.set(save, { release });

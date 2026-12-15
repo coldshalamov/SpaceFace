@@ -1,6 +1,6 @@
 import test from 'node:test';
 import { save as saveSystem } from '../src/save/saveSystem.js';
-import { nestedSaveSections } from '../src/save/registry.js';
+import { bindSectionRestore, nestedSaveSections } from '../src/save/registry.js';
 import assert from 'node:assert/strict';
 import {
   freshCounterweightCircuitState, normalizeCounterweightCircuitState,
@@ -87,10 +87,6 @@ test('save adapter nests the section inside the world bag on every capture lane'
   const save = {
     state,
     _callSerialize: (name) => (name === 'world' ? { currentSectorId: 'sector_pallas_drift' } : null),
-    *_restoreChunks(session) {
-      this.restored = session?.data?.world?.counterweightCircuit ?? 'absent';
-      yield 'rebuildWorld';
-    },
   };
   const systemRef = {
     serialize: () => captureCounterweightCircuitSave(state),
@@ -109,7 +105,8 @@ test('save adapter nests the section inside the world bag on every capture lane'
   assert.equal(plan.find(([key]) => key === 'world')[1]().counterweightCircuit.discovered, true);
   // Restore lane: the section feeds restoreCounterweightCircuitState + the system.
   const session = { data: { world: { counterweightCircuit: { schema: 1, discovered: true, records: {}, ghost: {}, settings: {} } } } };
-  for (const _ of save._restoreChunks(session)) { /* drain */ }
+  const { extensions } = bindSectionRestore(save, session);
+  for (const _ of extensions('pre-loaded')) { /* drain */ }
   assert.equal(save.state.world.counterweightCircuit.discovered, true);
   assert.equal(systemRef.raw.schema, 1);
   dispose();

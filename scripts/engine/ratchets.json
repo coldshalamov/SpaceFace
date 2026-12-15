@@ -135,6 +135,10 @@
     }
   },
   "rows": {
+    "saveEntropyUncovered": {
+      "kind": "count",
+      "counts": {}
+    },
     "testsReadingSource": {
       "kind": "count",
       "allow": [

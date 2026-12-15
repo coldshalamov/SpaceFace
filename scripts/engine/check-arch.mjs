@@ -9,6 +9,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { captureEntropy } from '../../src/save/sectionRegistry.js';
 import { deleteSyntaxProblem } from '../lib/landingDeletes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1096,6 +1097,12 @@ export function readCommittedTestSources({ root = ROOT, commit = 'HEAD' } = {}) 
   return sources;
 }
 
+// Absent coverage metadata also fails. Deleting the list must never turn it green.
+export function measureSaveEntropy(entropy) {
+  const count = Array.isArray(entropy?.uncovered) ? entropy.uncovered.length : 1;
+  return { counts: count ? { 'src/save/saveSystem.js': count } : {} };
+}
+
 export function measureTestsReadingSource(row, options = {}) {
   const allow = Array.isArray(row?.allow) ? row.allow : TESTS_READING_SOURCE_ALLOW;
   return { counts: countTestsReadingSource(readCommittedTestSources(options), allow) };
@@ -1263,6 +1270,7 @@ export function measureClockRow(rowId, sources) {
 
 const CLOCK_ROW_CACHE = new WeakMap();
 const COUNT_ROW_MEASURERS = {
+  saveEntropyUncovered: () => measureSaveEntropy(captureEntropy({ state: {} })),
   testsReadingSource: measureTestsReadingSource,
 };
 for (const rowId of CLOCK_ROW_IDS) {

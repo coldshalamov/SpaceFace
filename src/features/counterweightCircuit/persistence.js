@@ -173,35 +173,15 @@ export function restoreCounterweightCircuitState(state, raw) {
  */
 export function installCounterweightCircuitSaveAdapter(save, systemRef) {
   if (!save || typeof save !== 'object') return () => {};
-  const restoreBefore = save._restoreChunks?.bind?.(save);
   // Capture is one section-table row nested inside the world bag, on every capture lane.
-  const unregister = registerSaveSection({
+  return registerSaveSection({
     key: COUNTERWEIGHT_SAVE_KEY, version: 1, scope: 'slot', phase: 'serialize:counterweightCircuit',
     after: 'world', into: 'world',
     capture: (owner, state) => (systemRef?.serialize?.() ?? captureCounterweightCircuitSave(state)) || undefined,
+    restoreAt: 'pre-loaded',
+    restore(owner, section) {
+      if (section !== undefined) restoreCounterweightCircuitState(owner.state, section);
+      systemRef?.deserialize?.(section);
+    },
   }, { owner: save });
-  if (restoreBefore) {
-    save._restoreChunks = function* (session) {
-      const section = session?.data?.world?.[COUNTERWEIGHT_SAVE_KEY];
-      let hydrated = false;
-      const hydrate = () => {
-        if (hydrated) return;
-        hydrated = true;
-        if (section !== undefined) restoreCounterweightCircuitState(this.state, section);
-        // An older save with no circuit section clears the previous session's attempt.
-        systemRef?.deserialize?.(section);
-      };
-      // The canonical owner emits save:loaded inside its generator. Install the section at its
-      // pre-loaded boundary so the lifecycle listener cannot reconcile the outgoing run first.
-      for (const marker of restoreBefore(session)) {
-        if (marker === 'pre-loaded') hydrate();
-        yield marker;
-      }
-      hydrate(); // Older/test owners without a pre-loaded marker retain their prior behavior.
-    };
-  }
-  return function disposeCounterweightCircuitSaveAdapter() {
-    unregister();
-    if (restoreBefore) save._restoreChunks = restoreBefore;
-  };
 }

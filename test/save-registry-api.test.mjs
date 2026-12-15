@@ -4,7 +4,7 @@ import { createSaveSectionRegistry } from '../src/save/registry.js';
 import { saveSectionTable } from '../src/save/registry.js';
 import { save } from '../src/save/saveSystem.js';
 
-const section = (key, extra = {}) => ({ key, version: 1, scope: 'slot', phase: null, capture: () => key, ...extra });
+const section = (key, extra = {}) => ({ key, version: 1, scope: 'slot', phase: null, capture: () => key, restore() {}, ...extra });
 const keys = (rows) => rows.map((s) => s.key);
 
 test('sections come back in registration order, one table per scope', () => {

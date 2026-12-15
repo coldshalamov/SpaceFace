@@ -199,23 +199,15 @@ export function installBreakwaterSpurSaveAdapter(save, runtime) {
   if (!save || !runtime || typeof save._restoreChunks !== 'function') return () => {};
   const active = installed.get(save);
   if (active) return active.release;
-  const before = { restore: save._restoreChunks };
   // Capture is one section-table row nested inside the world bag (no new envelope key, so the
   // checksum order is untouched); the table drives the sync, sliced and chunked lanes alike.
   const unregister = registerSaveSection({
     key: 'breakwaterSpur', version: 1, scope: 'slot', phase: 'serialize:breakwaterSpur',
     after: 'world', into: 'world', capture: () => runtime.serialize() || {},
+    restore: (owner, value) => runtime.deserialize(value),
   }, { owner: save });
-  function* restore(session) {
-    // save:restoring already suspended producers; adopt the detached row before
-    // the original restore rebinds persistent bodies by worldRecordId.
-    runtime.deserialize(session?.data?.world?.breakwaterSpur);
-    return yield* before.restore.call(this, session);
-  }
-  save._restoreChunks = restore;
   const release = () => {
     unregister();
-    if (save._restoreChunks === restore) save._restoreChunks = before.restore;
     installed.delete(save);
   };
   installed.set(save, { release });

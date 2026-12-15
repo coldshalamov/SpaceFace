@@ -41,7 +41,7 @@ import {
   modelTruthRow,
   modelTruthRowForEntity,
 } from '../data/modelTruth.js';
-import { wrapAngle } from '../core/rng.js';
+import { mulberry32FromContinuation, wrapAngle } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { bindBoltAttackRuntime, projectileAtContact } from '../core/projectileFlight.js';
 import {
@@ -1230,7 +1230,7 @@ export const weapons = {
   restoreEntropyFromState() {
     const ent = this.state && this.state.weaponsEntropy;
     if (!ent || !Number.isFinite(ent.seed0)) return;
-    this._bindWeaponsRng({ seed0: ent.seed0 >>> 0, draws: ent.draws | 0 });
+    this._bindWeaponsRng({ seed0: ent.seed0 >>> 0, draws: ent.draws >>> 0 });
   },
 
   _bindWeaponsRng(continuation) {
@@ -1238,18 +1238,11 @@ export const weapons = {
     const seed0 = continuation && Number.isFinite(continuation.seed0)
       ? (continuation.seed0 >>> 0)
       : (this.helpers.hash32(seed, 'weapons') >>> 0);
-    const targetDraws = continuation && Number.isFinite(continuation.draws)
-      ? (continuation.draws | 0)
-      : 0;
-    const base = this.helpers.mulberry32(seed0);
-    let draws = 0;
-    while (draws < targetDraws) {
-      base();
-      draws += 1;
-    }
+    let draws = continuation?.draws >>> 0;
+    const base = mulberry32FromContinuation({ seed0, draws });
     this._rngSeed0 = seed0;
     this._rng = () => {
-      draws += 1;
+      draws = (draws + 1) >>> 0;
       const v = base();
       if (this.state) {
         this.state.weaponsEntropy = { seed0, draws, stream: 'weapons' };

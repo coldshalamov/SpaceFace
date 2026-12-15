@@ -1,13 +1,15 @@
 // SaveRegistry: the one ordered list of everything a save slot (or the player profile) holds.
 //
-// A section is {key, version, scope, phase, capture, restore?, migrate?, afterRestore?, after?}.
+// A section is {key, version, scope, phase, capture, validate, restore, migrate?, afterRestore?, after?}.
 //   key      the envelope key it writes (data[key]); unique inside one registry.
 //   scope    "slot" (rides every save slot's data bag) or "profile" (player-wide, persisted by the
 //            profile store; capture loops over slots never visit it).
 //   phase    yield label(s) the time-sliced capture emits right after this section ('serialize:x',
 //            an array of labels, or null for none). The save stall fix slices the capture on these.
 //   capture  (save, state) => value. Runs inside the capture loop, in table order.
-//   restore / migrate / afterRestore  carried for the owners that restore from the table.
+//   validate (value, save) => boolean, on the detached candidate before any live writes.
+//   restore  (save, value, session) => void or generator, in world dependency order.
+//   restoreAt  owner extensions run at "start" or "pre-loaded".
 //   after    key this section is placed directly behind. Without it the section goes last.
 //   into     "world": nest the section inside that host section's bag instead of writing a new
 //            envelope key (no checksum-order change). Requires `after`'s key to be the host.
@@ -15,6 +17,9 @@
 //
 // `owner` scopes a registration to one save object (the feature adapters install per save owner and
 // hand back a disposer); owner-less registrations are shared by every save owner.
+
+// Absent sections are normal in older slots. Owners can require a stricter shape.
+function validSection(value) { return value == null || typeof value === 'object'; }
 
 export const SAVE_SCOPES = Object.freeze(['slot', 'profile']);
 
@@ -27,11 +32,14 @@ export function createSaveSectionRegistry() {
 
   function register(def, { owner = null } = {}) {
     if (!def || typeof def !== 'object') throw new TypeError('registerSaveSection needs a section definition');
-    const { key, version, scope, phase = null, capture, restore, migrate, afterRestore, after = null, into = null } = def;
+    const { key, version, scope, phase = null, capture, validate = validSection, restore, restoreAt = 'start', migrate, afterRestore, after = null, into = null } = def;
     if (typeof key !== 'string' || !key) throw new TypeError('save section key must be a non-empty string');
     if (!SAVE_SCOPES.includes(scope)) throw new TypeError(`save section "${key}" scope must be "slot" or "profile"`);
     if (!Number.isInteger(version) || version < 0) throw new TypeError(`save section "${key}" version must be a non-negative integer`);
     if (typeof capture !== 'function') throw new TypeError(`save section "${key}" needs a capture function`);
+    if (typeof validate !== 'function') throw new TypeError('save section needs a validator');
+    if (scope === 'slot' && typeof restore !== 'function') throw new TypeError('save section needs a restore function');
+    if (!['start', 'pre-loaded'].includes(restoreAt)) throw new TypeError('unknown save restore phase');
     for (const [name, fn] of [['restore', restore], ['migrate', migrate], ['afterRestore', afterRestore]]) {
       if (fn != null && typeof fn !== 'function') throw new TypeError(`save section "${key}" ${name} must be a function`);
     }
@@ -44,7 +52,7 @@ export function createSaveSectionRegistry() {
       throw new Error(`save section "${key}" is already registered`);
     }
     const entry = Object.freeze({
-      key, version, scope, phase, capture, restore: restore || null, migrate: migrate || null,
+      key, version, scope, phase, capture, validate, restoreAt, restore: restore || null, migrate: migrate || null,
       afterRestore: afterRestore || null, after, into, owner,
     });
     sections.push(entry);
@@ -103,3 +111,39 @@ export function registerSaveSection(def, options) { return shared.register(def, 
 export function saveSectionTable(scope, owner) { return shared.table(scope, owner); }
 export function nestedSaveSections(host, owner) { return shared.nested(host, owner); }
 export const sharedSaveSectionRegistry = shared;
+
+// Capture order is checksum order. Restore order follows world dependencies.
+function slotSections(save) {
+  return [...saveSectionTable('slot', save), ...nestedSaveSections(null, save)];
+}
+
+export function prepareSaveSections(save, data) {
+  for (const row of slotSections(save)) {
+    const bag = row.into ? data[row.into] : data;
+    if (!bag) continue;
+    try {
+      if (row.migrate) bag[row.key] = row.migrate(bag[row.key], data);
+      if (row.validate(bag[row.key], save)) continue;
+    } catch { /* refuse malformed sections before opening a restore session */ }
+    return { ok: false, reason: 'invalid_' + row.key };
+  }
+  return { ok: true };
+}
+
+export function bindSectionRestore(save, session) {
+  const rows = slotSections(save);
+  const byKey = new Map(rows.map(row => [row.key, row]));
+  function restore(key) {
+    const row = byKey.get(key);
+    const bag = row.into ? session.data[row.into] : session.data;
+    return row.restore(save, bag?.[key], session);
+  }
+  function* extensions(phase) {
+    for (const row of rows) {
+      if (row.owner !== save || row.restoreAt !== phase) continue;
+      const steps = restore(row.key);
+      if (steps?.next) yield* steps;
+    }
+  }
+  return { restore, extensions };
+}
