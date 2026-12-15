@@ -42,6 +42,10 @@ function arena(t) {
 test('a Choir guard moves to singer, back to its wing and into a fresh life without sharing a plan', t => {
   const { state, helpers, guard, wing, pilot, step, brain, cast } = arena(t);
   const before = brain.records.get(guard.id);
+  const beforeReq = before.req;
+  const beforePlan = before.mind?.plan;
+  const beforeTiming = { cooldownUntil: before.cooldownUntil, woundedFallbackUntil: before.woundedFallbackUntil,
+    cycle: before.cycle, phase: before.phase };
   const oldRow = cast.rows.get(guard);
   step();
   assert.equal(cast.rows.get(guard), oldRow, 'stable pilot reuses admission');
@@ -52,19 +56,32 @@ test('a Choir guard moves to singer, back to its wing and into a fresh life with
   assert.ok(!guard.data.ai.coreOwned);
   assert.ok(helpers.aiRoster.listSquads(state.tick).some(s => s.members.some(m => m.id === guard.id)));
   delete guard.data.swarmChoirSinger;
-  assert.ok(step()?.control);
-  assert.notEqual(brain.records.get(guard.id), before);
+  const rejoinedStep = step();
+  assert.ok(rejoinedStep?.control, 'SIM-22: back under its wing control once the singer handoff ends');
   const rejoined = brain.records.get(guard.id);
+  assert.equal(rejoined, before, 'SIM-22: the same pilot keeps its brain row across a singer handoff');
+  assert.equal(rejoined.req.tick, state.tick, 'SIM-22: the rejoined request is fresh this tick, not a pre-handoff order');
+  assert.notEqual(rejoined.req, beforeReq, 'SIM-22: the rejoined pilot does not resubmit its pre-handoff request');
+  assert.notEqual(rejoined.mind?.plan, beforePlan, 'SIM-22: the rejoined pilot does not share the plan it left for the singer');
+  assert.equal(rejoined.mind?.order, null, 'SIM-22: the pre-handoff mind order is cleared on release');
+  assert.equal(rejoined.cooldownUntil, beforeTiming.cooldownUntil, 'SIM-22: attack cooldown survives the singer handoff');
+  assert.equal(rejoined.woundedFallbackUntil, beforeTiming.woundedFallbackUntil, 'SIM-22: the recovery clock survives the singer handoff');
+  assert.equal(rejoined.cycle, beforeTiming.cycle, 'SIM-22: the attack cycle survives the singer handoff');
+  assert.equal(rejoined.phase, beforeTiming.phase, 'SIM-22: the phase (recovery state) survives the singer handoff');
   guard.occupantGeneration++;
   step();
-  assert.notEqual(brain.records.get(guard.id), rejoined);
-  assert.notEqual(brain.records.get(guard.id).req, rejoined.req);
+  assert.notEqual(brain.records.get(guard.id), rejoined, 'a new occupant is a new pilot: a fresh record after occupantGeneration++');
+  assert.notEqual(brain.records.get(guard.id).req, rejoined.req, 'a new occupant does not inherit the previous pilot request');
   assert.deepEqual(brain.squadShips, [pilot]);
 });
 
 test('an escort leaves both planners while its counterplay controller is live', t => {
-  const { guard, wing, pilot, step, brain, cast } = arena(t);
+  const { state, guard, wing, pilot, step, brain, cast } = arena(t);
   const old = brain.records.get(guard.id);
+  const oldReq = old.req;
+  const oldPlan = old.mind?.plan;
+  const oldTiming = { cooldownUntil: old.cooldownUntil, woundedFallbackUntil: old.woundedFallbackUntil,
+    cycle: old.cycle, phase: old.phase };
   wing.data.ai.counterplayDoctrineId = 'cp_cover_peel';
   guard.data.counterplayControllerId = wing.id;
   step();
@@ -72,14 +89,28 @@ test('an escort leaves both planners while its counterplay controller is live', 
   assert.deepEqual(cast.squadShips, [pilot]);
   assert.equal(brain.has(guard.id), false);
   delete wing.data.ai.counterplayDoctrineId;
-  assert.ok(step()?.control);
+  const rejoinedStep = step();
+  assert.ok(rejoinedStep?.control, 'SIM-22: back under its wing control once the counterplay controller ends');
   assert.equal(cast.counterplay.length, 0);
-  assert.notEqual(brain.records.get(guard.id), old);
+  const rejoined = brain.records.get(guard.id);
+  assert.equal(rejoined, old, 'SIM-22: the same pilot keeps its brain row across a counterplay handoff');
+  assert.equal(rejoined.req.tick, state.tick, 'SIM-22: the rejoined request is fresh this tick, not a pre-handoff order');
+  assert.notEqual(rejoined.req, oldReq, 'SIM-22: the rejoined pilot does not resubmit its pre-handoff request');
+  assert.notEqual(rejoined.mind?.plan, oldPlan, 'SIM-22: the rejoined pilot does not share the plan it left for counterplay');
+  assert.equal(rejoined.mind?.order, null, 'SIM-22: the pre-handoff mind order is cleared on release');
+  assert.equal(rejoined.cooldownUntil, oldTiming.cooldownUntil, 'SIM-22: attack cooldown survives the counterplay handoff');
+  assert.equal(rejoined.woundedFallbackUntil, oldTiming.woundedFallbackUntil, 'SIM-22: the recovery clock survives the counterplay handoff');
+  assert.equal(rejoined.cycle, oldTiming.cycle, 'SIM-22: the attack cycle survives the counterplay handoff');
+  assert.equal(rejoined.phase, oldTiming.phase, 'SIM-22: the phase (recovery state) survives the counterplay handoff');
 });
 
 test('gripping a guard cancels its stale squad order without eating a physical impulse', t => {
   const { state, helpers, guard, pilot, step, brain, bus } = arena(t);
   const previous = brain.records.get(guard.id);
+  const previousReq = previous.req;
+  const previousPlan = previous.mind?.plan;
+  const previousMind = previous.mind;
+  const previousTiming = { woundedFallbackUntil: previous.woundedFallbackUntil, cycle: previous.cycle, phase: previous.phase };
   let denied;
   bus.on('tether:latchDenied', e => { denied = e.reason; });
   state.player.targetId = guard.id;
@@ -106,7 +137,19 @@ test('gripping a guard cancels its stale squad order without eating a physical i
   assert.equal(state.player.tether.active, false);
   state.input.actions.massline = { cut: false };
   queueOldOrder();
-  assert.ok(step()?.control);
-  assert.notEqual(brain.records.get(guard.id), previous);
-  assert.equal(brain.records.get(guard.id).req.tick, state.tick);
+  const rejoinedStep = step();
+  assert.ok(rejoinedStep?.control, 'SIM-22: back under its wing control once the grip is cut');
+  const rejoined = brain.records.get(guard.id);
+  assert.equal(rejoined, previous, 'SIM-22: the same pilot keeps its brain row across a grip cut');
+  assert.equal(rejoined.req.tick, state.tick, 'SIM-22: the rejoined request is fresh this tick, not the queued HOLD');
+  assert.notEqual(rejoined.req, previousReq, 'SIM-22: the rejoined pilot does not resubmit its pre-grip request');
+  assert.notEqual(rejoined.req.kind, ManeuverKind.HOLD, 'the HOLD queued before/during the grip is not obeyed after the cut');
+  assert.equal(rejoined.req.brake, false, 'the queued HOLD brake order does not survive the grip');
+  assert.notEqual(rejoined.mind?.plan, previousPlan, 'SIM-22: the rejoined pilot does not share the plan it left to be gripped');
+  assert.notEqual(rejoined.mind, previousMind, 'SIM-22: a catch cancels the sortie, so the pilot rejoins with a fresh mind, not the pre-grip plan');
+  assert.equal(rejoined.mind?.order, null, 'SIM-22: the pre-grip mind order is cleared on release');
+  assert.equal(rejoined.woundedFallbackUntil, previousTiming.woundedFallbackUntil, 'SIM-22: the recovery clock is not reset by a grip cut');
+  assert.equal(rejoined.cycle, previousTiming.cycle, 'SIM-22: the attack cycle is not reset by a grip cut');
+  assert.equal(rejoined.phase, previousTiming.phase, 'SIM-22: the phase is not reset by a grip cut');
+  assert.ok(rejoined.cooldownUntil > state.tick, 'SIM-22: a cancelled sortie owes a fresh first-strike cooldown on rejoin (brain.js: a catch cancels the sortie)');
 });
