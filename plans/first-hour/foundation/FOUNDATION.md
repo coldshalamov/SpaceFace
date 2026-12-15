@@ -37,6 +37,15 @@ rule, not rewritten row by row, because a second full pass would go stale the sa
 10. **Builders:** Astra (high) builds tier-3 and critical-path jobs and delegates mechanical sub-work to Ember and
     DeepSeek; DeepSeek builds bounded tier-1/2 jobs; Ember never touches 3D or look work. Over 90 minutes, a job
     commits a working slice by minute 90.
+11. **A run is a fresh simulation worker (12-14 night).** Every run boundary (New game, Swarm Again, NG+, Continue,
+    Load, F9) gets a new worker; in-place reset lists and in-realm session isolation are not built. Neon proposed it
+    and Astra (xhigh) checked every claim at HEAD and adopted it with changes: one stable page host with a channel
+    incarnation and run generation; F9 builds the new world in a second worker and commits only after a coherent first
+    frame, so a failed load returns to the same fight; page caches keyed by entity id are swapped per run; the defeat
+    sequence and the Again press keep their current timing; quit is a drained save transaction; reload must replay
+    exactly like straight play (LIFE-W10); a sector jump stays inside the current worker. COI and SharedArrayBuffer
+    are required for gameplay, checked before the worker spawns. LIFE-16/17/18 fold into LIFE-15 and LIFE-24 into
+    LIFE-23; LIFE-W1..W11 are new. Sources: NEON-SESSION-REALM and ORACLE-SESSION-REALM receipts (12-14).
 
 The completeness critique that drove these calls is `verify/completeness.md`.
 
@@ -132,7 +141,7 @@ If a wave ends without moving its number, the lead makes the next design call. N
 2. **Delete what you replace in the same commit.** The job's `deletes` list is its receipt, and GATE-10 reads HEAD for it. A surviving symbol means the job is open.
 3. **No switches, no second paths.** Never add a default-off flag, a fallback to the old path, or "keep it for now".
 4. **Test through the live producer.** A test that sets the field by hand proves nothing. Drive the real worker lane, the real session and the real save.
-5. **Lifecycles are data.** A run's state belongs to its session, and a new run is a new session. Never add a reset list, a `newGame` method or a listener that clears state.
+5. **Lifecycles are data.** A run's state belongs to its worker, and a new run is a new worker. Never add a reset list, a `newGame` method or a listener that clears state.
 6. **Saving reads.** Capture never writes a live field. If you need a value at save time, compute it from the world.
 7. **One time source.** Simulation reads `state.simTime` and `state.rng`; drawers read the frame record. Never `performance.now()` in a drawer, and never a private clock.
 8. **Cost per draw, not draw count.** Judge a render change by material and program switches and upload bytes (DRAW-2's counter). A lower draw count never excuses a worse frame.
