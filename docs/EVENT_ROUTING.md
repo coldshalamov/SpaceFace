@@ -1194,7 +1194,7 @@
 | `module:granted` | `systems/ships.js` ×3 | — |
 | `module:purchased` | `systems/ships.js` | `save/saveSystem.js`, `systems/onboarding.js`, `systems/survivalResults.js` |
 | `module:sold` | `systems/ships.js` | `runtime/laneSimulationService.js` |
-| `module:unequipped` | `systems/ships.js` ×2 | `runtime/laneSimulationService.js`, `systems/ships.js`, `systems/survivalDraft.js`, `systems/world.js`, `ui/station/screens/shipworks.js` |
+| `module:unequipped` | `systems/shipFitRepair.js`, `systems/ships.js` | `runtime/laneSimulationService.js`, `systems/ships.js`, `systems/survivalDraft.js`, `systems/world.js`, `ui/station/screens/shipworks.js` |
 | `moisture:loss` | `systems/moistureLoss.js` | — |
 | `moment:amended` | `systems/momentDetector.js` | — |
 | `moment:holyShit` | — | `render/feel.js`, `systems/gamepad.js` |
