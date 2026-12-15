@@ -97,7 +97,7 @@ Loot: overflow ore converts to credits at `LOOT_OVERFLOW_SCRAP_RATE` 0.08 (in `s
 - Credit follows provenance, not the last hit. An impulse source that skips `recordImpulseProvenance` loses kill credit.
 - The sim golden (`npm run check:sim`) runs with the `legacy47a` profile, so the newer `combatFlag` rules are off there. A change inside a flagged branch is mostly invisible to the golden; test it with the production profile.
 - Three target fields mean different things: `state.player.targetId`, the Rope target, and `resolvePlayerGunTarget()`. Read `projectTargetTruth`; never add a fourth.
-- The per-tick ship walks in `combat.update`, `tumbleStates`, `collisionConsequences` and `combatOutcome` each sleep on a quiet latch; any new event that creates work must wake it (`wakeQuiet` in `combat.init`).
+- The per-tick ship walks in `combat.update`, `tumbleStates`, `collisionConsequences` and `combatOutcome` each sleep on a quiet latch (the one production path, with no bench toggle); any new event that creates work must wake it (`wakeQuiet` in `combat.init`).
 - A Survival body pays the run wallet, never campaign credits; `runOwnsReward` and `missionOwnsReward` gate payout in `combat.kill`.
 
 ## 6. Where to change X

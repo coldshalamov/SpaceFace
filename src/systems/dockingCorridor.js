@@ -36,15 +36,7 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 
 export const DOCKING_CORRIDOR_SCHEMA_VERSION = 1;
 
-/** Bench A/B: production default ON. Far latch skips station corridor walk + publish. */
-let DOCKING_CORRIDOR_FAR_QUIET = true;
-export function setDockingCorridorFarQuietForBench(enabled) {
-  DOCKING_CORRIDOR_FAR_QUIET = enabled !== false;
-}
-export function getDockingCorridorFarQuietForBench() {
-  return DOCKING_CORRIDOR_FAR_QUIET !== false;
-}
-
+// Far latch skips the station corridor walk + publish.
 /** Rescan while latched (0.5 s @ 60 Hz) so a creeping approach still wakes. */
 const DOCKING_CORRIDOR_FAR_RESCAN_TICKS = 30;
 /** Wake when the player moves this far from the armed pose (WU²). */
@@ -128,23 +120,18 @@ export const dockingCorridor = {
     const membership = state.entityIndex && Number.isFinite(state.entityIndex.version)
       ? state.entityIndex.version
       : -1;
-    const latchOn = DOCKING_CORRIDOR_FAR_QUIET !== false;
-    if (latchOn) {
-      const quiet = this._farQuiet;
-      if (quiet
-        && quiet.membership === membership
-        && ((tick - (quiet.armedTick | 0)) < DOCKING_CORRIDOR_FAR_RESCAN_TICKS)) {
-        const px = finite(player.pos && player.pos.x);
-        const pz = finite(player.pos && player.pos.z);
-        const mdx = px - quiet.x;
-        const mdz = pz - quiet.z;
-        if (mdx * mdx + mdz * mdz <= quiet.wakeMove2) {
-          publishDockingCorridorQuiet(state, true);
-          return;
-        }
+    const quiet = this._farQuiet;
+    if (quiet
+      && quiet.membership === membership
+      && ((tick - (quiet.armedTick | 0)) < DOCKING_CORRIDOR_FAR_RESCAN_TICKS)) {
+      const px = finite(player.pos && player.pos.x);
+      const pz = finite(player.pos && player.pos.z);
+      const mdx = px - quiet.x;
+      const mdz = pz - quiet.z;
+      if (mdx * mdx + mdz * mdz <= quiet.wakeMove2) {
+        publishDockingCorridorQuiet(state, true);
+        return;
       }
-    } else if (this._farQuiet) {
-      this._farQuiet = null;
     }
 
     // Nearest manifest station wins — only one corridor can reasonably engage at a time.
@@ -204,22 +191,17 @@ export const dockingCorridor = {
     // Quiet far latch: after a probe shows the nearest docking station is beyond the
     // approach band, skip the station walk + proxy publish until the player moves,
     // membership bumps, or the 0.5 s rescan fires. Approach/capture/berthed never latch.
-    if (latchOn) {
-      const far = !best || best.corridor.distCenter > farArmR;
-      if (far) {
-        this._farQuiet = {
-          armedTick: tick,
-          membership,
-          x: finite(player.pos && player.pos.x),
-          z: finite(player.pos && player.pos.z),
-          wakeMove2: DOCKING_CORRIDOR_FAR_WAKE_MOVE2,
-          farArmR,
-        };
-        publishDockingCorridorQuiet(state, true);
-      } else {
-        this._farQuiet = null;
-        publishDockingCorridorQuiet(state, false);
-      }
+    const far = !best || best.corridor.distCenter > farArmR;
+    if (far) {
+      this._farQuiet = {
+        armedTick: tick,
+        membership,
+        x: finite(player.pos && player.pos.x),
+        z: finite(player.pos && player.pos.z),
+        wakeMove2: DOCKING_CORRIDOR_FAR_WAKE_MOVE2,
+        farArmR,
+      };
+      publishDockingCorridorQuiet(state, true);
     } else {
       this._farQuiet = null;
       publishDockingCorridorQuiet(state, false);

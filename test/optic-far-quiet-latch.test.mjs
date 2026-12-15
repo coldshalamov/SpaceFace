@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   tickOpticFieldRocks,
-  setOpticFarQuietLatchForBench,
-  getOpticFarQuietLatchForBench,
   insertAsteroidFieldRock,
   ensureAsteroidField,
 } from '../src/world/asteroidField.js';
@@ -46,8 +44,6 @@ function step(state, helpers) {
 }
 
 test('quiet latch engages when no optic interest nearby', () => {
-  setOpticFarQuietLatchForBench(true);
-  assert.equal(getOpticFarQuietLatchForBench(), true);
   const { state, helpers } = boot();
   // Dense non-optic field near player + far optic gallery.
   for (let i = 0; i < 40; i++) {
@@ -75,7 +71,6 @@ test('quiet latch engages when no optic interest nearby', () => {
 });
 
 test('field.version bump wakes optic quiet latch', () => {
-  setOpticFarQuietLatchForBench(true);
   const { state, helpers } = boot();
   step(state, helpers);
   assert.equal(state.world.opticFieldRuntime.quietLatched, true);
@@ -93,7 +88,6 @@ test('field.version bump wakes optic quiet latch', () => {
 });
 
 test('membership bump wakes optic quiet latch', () => {
-  setOpticFarQuietLatchForBench(true);
   const { state, helpers } = boot();
   step(state, helpers);
   assert.equal(state.world.opticFieldRuntime.quietLatched, true);
@@ -109,7 +103,6 @@ test('membership bump wakes optic quiet latch', () => {
 });
 
 test('player move beyond wake radius clears optic quiet latch path', () => {
-  setOpticFarQuietLatchForBench(true);
   const { state, helpers, player } = boot();
   step(state, helpers);
   assert.equal(state.world.opticFieldRuntime.quietLatched, true);
@@ -123,7 +116,6 @@ test('player move beyond wake radius clears optic quiet latch path', () => {
 });
 
 test('nearby optic field rock prevents latch and promotes on approach', () => {
-  setOpticFarQuietLatchForBench(true);
   const { state, helpers, player } = boot();
   insertAsteroidFieldRock(state, {
     pos: { x: 80, z: 0 },
@@ -139,14 +131,4 @@ test('nearby optic field rock prevents latch and promotes on approach', () => {
   const r2 = step(state, helpers);
   assert.equal(r2.promoted, 0);
   assert.equal(state.world.opticFieldRuntime.quietLatched, false);
-});
-
-test('bench toggle off restores always-walk', () => {
-  setOpticFarQuietLatchForBench(false);
-  assert.equal(getOpticFarQuietLatchForBench(), false);
-  const { state, helpers } = boot();
-  step(state, helpers);
-  assert.equal(tickOpticFieldRocks._quiet, null);
-  assert.equal(state.world.opticFieldRuntime?.quietLatched, false);
-  setOpticFarQuietLatchForBench(true);
 });

@@ -154,14 +154,7 @@ function liveBombList(state) {
   return entityIndexLane(state, 'bombs') || state?.entityList || EMPTY;
 }
 
-/** Bench A/B: production default ON. Quiet latch skips collect/tick when no live bombs. */
-let BOMBS_EMPTY_QUIET_LATCH = true;
-export function setBombsEmptyQuietLatchForBench(enabled) {
-  BOMBS_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getBombsEmptyQuietLatchForBench() {
-  return BOMBS_EMPTY_QUIET_LATCH !== false;
-}
+/** Quiet latch skips collect/tick when no live bombs. */
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const BOMBS_EMPTY_QUIET_RESCAN_TICKS = 30;
@@ -746,7 +739,7 @@ export const bombs = {
     // bay edges fire; wake on drop/cycle/detonate, entity-index membership, or a 0.5 s rescan.
     // Without a versioned bombs bucket the latch refuses so the entityList fallback stays live.
     // ensureRuntime (rack normalize) stays AFTER the latch so quiet ticks skip it too.
-    if (BOMBS_EMPTY_QUIET_LATCH !== false && !dropEdge && !command && !cycleEdge) {
+    if (!dropEdge && !command && !cycleEdge) {
       const membership = bombsMembershipVersion(state);
       if (membership != null && readyBombsBucket(state)) {
         const tick = state.tick | 0;

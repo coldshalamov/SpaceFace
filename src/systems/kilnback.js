@@ -10,13 +10,9 @@ import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorld
 
 const owners = new WeakMap();
 
-// Bench A/B: production default ON. The per-tick bind scan walked the whole entity list even
-// in a save where the furnace never spawned; it now latches on ship/wreck membership and
-// rescans on a 0.5 s cadence instead (the salvageActions quiet-latch shape).
-let KILNBACK_BIND_SCAN_LATCH = true;
-export function setKilnbackBindScanLatchForBench(enabled) {
-  KILNBACK_BIND_SCAN_LATCH = enabled !== false;
-}
+// The per-tick bind scan walked the whole entity list even in a save where the furnace never
+// spawned; it now latches on ship/wreck membership and rescans on a 0.5 s cadence instead
+// (the salvageActions quiet-latch shape).
 const BIND_SCAN_RESCAN_TICKS = 30;
 // data.lootTableId is a spawn-spec stamp (never post-spawn on a live entity), so an unbound
 // carrier can only appear via an indexed append/remove or a ship->wreck retype — the retype
@@ -329,16 +325,14 @@ export const kilnback = {
     // The accepted live actor in fire(), rather than a nominal request, owns the one-time receipt.
   },
   _scanBind(state) {
-    if (KILNBACK_BIND_SCAN_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, BIND_SCAN_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const quiet = this._bindScan;
-      if (quiet && membership != null && quiet.membership === membership
-        && tick - (quiet.armedTick | 0) >= 0
-        && tick - (quiet.armedTick | 0) < BIND_SCAN_RESCAN_TICKS) return;
-      this._bindScan = membership != null ? { membership, armedTick: tick } : null;
-    }
+    const laneVersion = entityIndexLaneVersion(state, BIND_SCAN_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const tick = state.tick | 0;
+    const quiet = this._bindScan;
+    if (quiet && membership != null && quiet.membership === membership
+      && tick - (quiet.armedTick | 0) >= 0
+      && tick - (quiet.armedTick | 0) < BIND_SCAN_RESCAN_TICKS) return;
+    this._bindScan = membership != null ? { membership, armedTick: tick } : null;
     for (const e of state.entityList) if (e.alive && e.data?.lootTableId === C.enemyId && !e.data.kilnbackCaskId) this.bind(e);
   },
   update(_dt, state) {

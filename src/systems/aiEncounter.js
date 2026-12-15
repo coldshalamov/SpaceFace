@@ -9,16 +9,8 @@ import { turretLossCount } from '../combat/turretSubsystems.js';
 import { clearanceFootprint } from './swarmSafety.js';
 
 
-/** Bench A/B: production default ON. Quiet latch skips shipLike reinforcement-author
- * scans when no unrecalled reinforcement packages remain and no pending spawn/command
- * work is live. Soft-GPU fps not claimed. Fresh registry.step residual (#161). */
-let AI_ENCOUNTER_QUIET_LATCH = true;
-export function setAiEncounterQuietLatchForBench(enabled) {
-  AI_ENCOUNTER_QUIET_LATCH = enabled !== false;
-}
-export function getAiEncounterQuietLatchForBench() {
-  return AI_ENCOUNTER_QUIET_LATCH !== false;
-}
+/** Quiet latch: skips shipLike reinforcement-author scans when no unrecalled
+ * reinforcement packages remain and no pending spawn/command work is live. */
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const AI_ENCOUNTER_QUIET_RESCAN_TICKS = 30;
@@ -151,37 +143,33 @@ export const aiEncounter = {
     // Quiet open flight: every tick walked shipLike for authored reinforcement callers even
     // when no unrecalled packages existed and no pending spawn/command work was live.
     // Quiet latch short-circuits that scan (and ensure*); wakes on membership,
-    // combat/spawn/save/sector, command/pending churn, or 0.5 s rescan. Soft-GPU fps not claimed.
-    if (AI_ENCOUNTER_QUIET_LATCH !== false) {
-      const quiet = this._aiEncounterQuiet;
-      if (quiet) {
-        const laneVersion = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
-        const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-        const tick = state.tick | 0;
-        const wakeSeq = this._aiEncounterWakeSeq | 0;
-        const enc = state.aiEncounter;
-        const owner = enc && enc.owner;
-        const cmdLen = enc && Array.isArray(enc.commands) ? enc.commands.length : 0;
-        const pendingLen = owner && Array.isArray(owner.pendingReinforcements)
-          ? owner.pendingReinforcements.length : 0;
-        const nextSeq = enc ? (enc.nextSeq | 0) : 0;
-        const lastApplied = owner ? (owner.lastAppliedSeq | 0) : 0;
-        if (membership != null
-          && quiet.membership === membership
-          && quiet.wakeSeq === wakeSeq
-          && quiet.cmdLen === cmdLen
-          && quiet.pendingLen === pendingLen
-          && quiet.nextSeq === nextSeq
-          && quiet.lastApplied === lastApplied
-          && pendingLen === 0
-          && lastApplied >= (nextSeq - 1)
-          && ((tick - (quiet.armedTick | 0)) < AI_ENCOUNTER_QUIET_RESCAN_TICKS)) {
-          publishAiEncounterQuiet(state, true);
-          return;
-        }
+    // combat/spawn/save/sector, command/pending churn, or 0.5 s rescan.
+    const quiet = this._aiEncounterQuiet;
+    if (quiet) {
+      const laneVersion = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
+      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+      const tick = state.tick | 0;
+      const wakeSeq = this._aiEncounterWakeSeq | 0;
+      const enc = state.aiEncounter;
+      const owner = enc && enc.owner;
+      const cmdLen = enc && Array.isArray(enc.commands) ? enc.commands.length : 0;
+      const pendingLen = owner && Array.isArray(owner.pendingReinforcements)
+        ? owner.pendingReinforcements.length : 0;
+      const nextSeq = enc ? (enc.nextSeq | 0) : 0;
+      const lastApplied = owner ? (owner.lastAppliedSeq | 0) : 0;
+      if (membership != null
+        && quiet.membership === membership
+        && quiet.wakeSeq === wakeSeq
+        && quiet.cmdLen === cmdLen
+        && quiet.pendingLen === pendingLen
+        && quiet.nextSeq === nextSeq
+        && quiet.lastApplied === lastApplied
+        && pendingLen === 0
+        && lastApplied >= (nextSeq - 1)
+        && ((tick - (quiet.armedTick | 0)) < AI_ENCOUNTER_QUIET_RESCAN_TICKS)) {
+        publishAiEncounterQuiet(state, true);
+        return;
       }
-    } else if (this._aiEncounterQuiet) {
-      this._aiEncounterQuiet = null;
     }
 
     const encounter = ensureEncounterState(state);
@@ -198,25 +186,23 @@ export const aiEncounter = {
     }
     this._spawnDue(owner, state);
 
-    if (AI_ENCOUNTER_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const census = this._censusAiEncounterWork(state, encounter, owner);
-      if (membership != null && !census.busy) {
-        this._aiEncounterQuiet = {
-          membership,
-          armedTick: state.tick | 0,
-          wakeSeq: this._aiEncounterWakeSeq | 0,
-          cmdLen: census.cmdLen,
-          pendingLen: census.pendingLen,
-          nextSeq: census.nextSeq,
-          lastApplied: census.lastApplied,
-        };
-        publishAiEncounterQuiet(state, true);
-      } else {
-        this._aiEncounterQuiet = null;
-        publishAiEncounterQuiet(state, false);
-      }
+    const laneVersion = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const census = this._censusAiEncounterWork(state, encounter, owner);
+    if (membership != null && !census.busy) {
+      this._aiEncounterQuiet = {
+        membership,
+        armedTick: state.tick | 0,
+        wakeSeq: this._aiEncounterWakeSeq | 0,
+        cmdLen: census.cmdLen,
+        pendingLen: census.pendingLen,
+        nextSeq: census.nextSeq,
+        lastApplied: census.lastApplied,
+      };
+      publishAiEncounterQuiet(state, true);
+    } else {
+      this._aiEncounterQuiet = null;
+      publishAiEncounterQuiet(state, false);
     }
   },
 

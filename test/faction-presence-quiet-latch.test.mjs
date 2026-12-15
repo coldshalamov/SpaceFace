@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   factionPresence,
-  setFactionPresenceQuietLatchForBench,
-  getFactionPresenceQuietLatchForBench,
 } from '../src/systems/factionPresence.js';
 import { sampleFactionBehavior } from '../src/data/factionDoctrines.js';
 
@@ -58,8 +56,6 @@ function bumpIndex(state) {
 }
 
 test('factionPresence quiet latch arms and skips empty shipLike work', () => {
-  assert.equal(getFactionPresenceQuietLatchForBench(), true);
-  setFactionPresenceQuietLatchForBench(true);
   const { state } = boot();
   for (let i = 0; i < 5; i++) {
     state.tick++;
@@ -79,7 +75,6 @@ test('factionPresence quiet latch arms and skips empty shipLike work', () => {
 });
 
 test('factionPresence quiet latch wakes on fixed-route presence spawn', () => {
-  setFactionPresenceQuietLatchForBench(true);
   const { state, helpers, ships } = boot();
   for (let i = 0; i < 4; i++) {
     state.tick++;
@@ -130,21 +125,7 @@ test('factionPresence quiet latch wakes on fixed-route presence spawn', () => {
   assert.equal(routeShip.data.ai.activity?.routeId, 'fulfillment_tethys_helios');
 });
 
-test('factionPresence quiet latch bench toggle restores always-update', () => {
-  setFactionPresenceQuietLatchForBench(false);
-  assert.equal(getFactionPresenceQuietLatchForBench(), false);
-  const { state } = boot();
-  for (let i = 0; i < 5; i++) {
-    state.tick++;
-    factionPresence.update();
-  }
-  assert.equal(state.factionPresenceRuntime?.quietLatched, undefined);
-  assert.equal(factionPresence._presenceQuiet, null);
-  setFactionPresenceQuietLatchForBench(true);
-});
-
 test('factionPresence quiet latch wakes on boarding', () => {
-  setFactionPresenceQuietLatchForBench(true);
   const { state } = boot();
   for (let i = 0; i < 4; i++) {
     state.tick++;

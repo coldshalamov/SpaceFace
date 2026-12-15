@@ -1061,15 +1061,7 @@ function opticTableRadii(state, player) {
   return { enter, exit, enter2: enter * enter, exit2: exit * exit };
 }
 
-/** Bench A/B: production default ON. Quiet latch skips optic query+shelve when no interest. */
-let OPTIC_FAR_QUIET_LATCH = true;
-export function setOpticFarQuietLatchForBench(enabled) {
-  OPTIC_FAR_QUIET_LATCH = enabled !== false;
-}
-export function getOpticFarQuietLatchForBench() {
-  return OPTIC_FAR_QUIET_LATCH !== false;
-}
-
+/** Quiet latch: while no optic lattice sits in the decode disc, the optic query+shelve walk is skipped. */
 /** Membership / field-version rescan while latched (0.5 s @ 60 Hz). */
 const OPTIC_FAR_QUIET_RESCAN_TICKS = 30;
 // Per-tick promote/demote budgets: crossing a dense optic pocket used to run
@@ -1119,22 +1111,18 @@ export function tickOpticFieldRocks(state, helpers) {
   const membership = opticMembershipVersion(state);
   const px = finite(player.pos.x);
   const pz = finite(player.pos.z);
-  if (OPTIC_FAR_QUIET_LATCH !== false) {
-    const quiet = tickOpticFieldRocks._quiet;
-    const tick = state.tick | 0;
-    if (quiet
-      && quiet.fieldVersion === fieldVersion
-      && quiet.membership === membership
-      && ((tick - (quiet.armedTick | 0)) < OPTIC_FAR_QUIET_RESCAN_TICKS)) {
-      const mdx = px - quiet.x;
-      const mdz = pz - quiet.z;
-      if (mdx * mdx + mdz * mdz <= quiet.wakeMove2) {
-        publishOpticQuiet(state, true);
-        return { promoted: 0, shelved: 0 };
-      }
+  const quiet = tickOpticFieldRocks._quiet;
+  const tick = state.tick | 0;
+  if (quiet
+    && quiet.fieldVersion === fieldVersion
+    && quiet.membership === membership
+    && ((tick - (quiet.armedTick | 0)) < OPTIC_FAR_QUIET_RESCAN_TICKS)) {
+    const mdx = px - quiet.x;
+    const mdz = pz - quiet.z;
+    if (mdx * mdx + mdz * mdz <= quiet.wakeMove2) {
+      publishOpticQuiet(state, true);
+      return { promoted: 0, shelved: 0 };
     }
-  } else if (tickOpticFieldRocks._quiet) {
-    tickOpticFieldRocks._quiet = null;
   }
 
   const radii = opticTableRadii(state, player);
@@ -1180,7 +1168,7 @@ export function tickOpticFieldRocks(state, helpers) {
   }
   if (demoteSet.length) shelved = demoteOpticAsteroidsToField(state, demoteSet, helpers, 'optic-exit').length;
 
-  if (OPTIC_FAR_QUIET_LATCH !== false && promoted === 0 && shelved === 0 && !opticInterest) {
+  if (promoted === 0 && shelved === 0 && !opticInterest) {
     const wakeR = Math.max(32, radii.enter * 0.15);
     tickOpticFieldRocks._quiet = {
       fieldVersion,

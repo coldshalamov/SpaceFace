@@ -1,10 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  countermeasures,
-  setCountermeasuresQuietLatchForBench,
-  getCountermeasuresQuietLatchForBench,
-} from '../src/systems/countermeasures.js';
+import { countermeasures } from '../src/systems/countermeasures.js';
 
 function makeState(opts = {}) {
   const ships = [];
@@ -55,7 +51,6 @@ function step(host, state) {
 }
 
 test('quiet latch engages when no CM/PDS interest', () => {
-  setCountermeasuresQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   const rt = step(host, state);
@@ -66,7 +61,6 @@ test('quiet latch engages when no CM/PDS interest', () => {
 });
 
 test('deploy edge wakes quiet latch', () => {
-  setCountermeasuresQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);
@@ -78,7 +72,6 @@ test('deploy edge wakes quiet latch', () => {
 });
 
 test('membership + fitted CM wakes quiet latch', () => {
-  setCountermeasuresQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);
@@ -99,7 +92,6 @@ test('membership + fitted CM wakes quiet latch', () => {
 });
 
 test('mid-life interest change without a membership bump unlatches on rescan', () => {
-  setCountermeasuresQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);
@@ -116,7 +108,6 @@ test('mid-life interest change without a membership bump unlatches on rescan', (
 });
 
 test('game:new drops an armed latch and republishes the flag', () => {
-  setCountermeasuresQuietLatchForBench(true);
   const state = makeState();
   const handlers = new Map();
   const host = Object.create(countermeasures);
@@ -134,7 +125,6 @@ test('game:new drops an armed latch and republishes the flag', () => {
 });
 
 test('unversioned index never arms the latch', () => {
-  setCountermeasuresQuietLatchForBench(true);
   const state = makeState();
   delete state.entityIndex.version;
   const host = makeHost(state);
@@ -143,18 +133,7 @@ test('unversioned index never arms the latch', () => {
   assert.equal(host._cmQuiet, null);
 });
 
-test('bench toggle restores always-walk', () => {
-  setCountermeasuresQuietLatchForBench(false);
-  assert.equal(getCountermeasuresQuietLatchForBench(), false);
-  const state = makeState();
-  const host = makeHost(state);
-  const rt = step(host, state);
-  assert.equal(rt.quietLatched, false);
-  setCountermeasuresQuietLatchForBench(true);
-});
-
 test('player with CM fitted never quiet-latches', () => {
-  setCountermeasuresQuietLatchForBench(true);
   const state = makeState({ playerCm: true });
   const host = makeHost(state);
   const rt = step(host, state);

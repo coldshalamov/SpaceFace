@@ -153,14 +153,7 @@ function liveCountermeasureStock(cm, cfg) {
   return null;
 }
 
-/** Bench A/B: production default ON. Quiet latch skips ship walks when no CM/PDS interest. */
-let COUNTERMEASURES_QUIET_LATCH = true;
-export function setCountermeasuresQuietLatchForBench(enabled) {
-  COUNTERMEASURES_QUIET_LATCH = enabled !== false;
-}
-export function getCountermeasuresQuietLatchForBench() {
-  return COUNTERMEASURES_QUIET_LATCH !== false;
-}
+// Quiet latch skips ship walks when no CM/PDS interest.
 
 /** Membership / fittings rescan while latched (0.5 s @ 60 Hz). */
 const CM_QUIET_RESCAN_TICKS = 30;
@@ -251,34 +244,29 @@ export const countermeasures = {
     // entity-index membership, live cm/pds timers, or a 0.5 s rescan for mid-life fitting changes.
     const inpEarly = state.input;
     const deployEdge = !!(inpEarly && inpEarly.deployCountermeasure);
-    if (COUNTERMEASURES_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, COUNTERMEASURES_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      let quiet = this._cmQuiet;
-      const sinceArm = tick - (quiet ? (quiet.armedTick | 0) : tick);
-      if (quiet
-        && membership != null
-        && !deployEdge
-        && quiet.membership === membership
-        && sinceArm >= 0 && sinceArm < CM_QUIET_RESCAN_TICKS) {
-        state.countermeasureRuntime = state.countermeasureRuntime || {};
-        state.countermeasureRuntime.diagnostics = this._diag;
-        state.countermeasureRuntime.quietLatched = true;
-        return;
-      }
-      if (!deployEdge && membership != null && !anyCountermeasureInterest(state)) {
-        this._cmQuiet = { membership, armedTick: tick };
-        state.countermeasureRuntime = state.countermeasureRuntime || {};
-        state.countermeasureRuntime.diagnostics = this._diag;
-        state.countermeasureRuntime.quietLatched = true;
-        return;
-      }
-      this._cmQuiet = null;
-    } else if (this._cmQuiet) {
-      this._cmQuiet = null;
-      publishCmQuiet(state, false);
+    const laneVersion = entityIndexLaneVersion(state, COUNTERMEASURES_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const tick = state.tick | 0;
+    let quiet = this._cmQuiet;
+    const sinceArm = tick - (quiet ? (quiet.armedTick | 0) : tick);
+    if (quiet
+      && membership != null
+      && !deployEdge
+      && quiet.membership === membership
+      && sinceArm >= 0 && sinceArm < CM_QUIET_RESCAN_TICKS) {
+      state.countermeasureRuntime = state.countermeasureRuntime || {};
+      state.countermeasureRuntime.diagnostics = this._diag;
+      state.countermeasureRuntime.quietLatched = true;
+      return;
     }
+    if (!deployEdge && membership != null && !anyCountermeasureInterest(state)) {
+      this._cmQuiet = { membership, armedTick: tick };
+      state.countermeasureRuntime = state.countermeasureRuntime || {};
+      state.countermeasureRuntime.diagnostics = this._diag;
+      state.countermeasureRuntime.quietLatched = true;
+      return;
+    }
+    this._cmQuiet = null;
 
     // 1. Tick cooldowns + active-effect timers on every ship, and expire finished effects. When an
     //    ECM effect expires, restore the turnRate on missiles it jammed (stored in _jammedTurnRate).

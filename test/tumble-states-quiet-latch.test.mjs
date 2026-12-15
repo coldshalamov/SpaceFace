@@ -9,8 +9,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   tumbleStates,
-  setTumbleStatesQuietLatchForBench,
-  getTumbleStatesQuietLatchForBench,
 } from '../src/systems/tumbleStates.js';
 import {
   recordImpulseProvenance,
@@ -53,8 +51,6 @@ function tick(sys, state, n = 1) {
 }
 
 test('quiet latch arms after a quiet walk and skips subsequent ticks', () => {
-  setTumbleStatesQuietLatchForBench(true);
-  assert.equal(getTumbleStatesQuietLatchForBench(), true);
   const { state, sys } = boot(12);
   tick(sys, state, 2);
   assert.equal(!!state.tumbleStatesRuntime?.quietLatched, true, 'should latch after quiet walk');
@@ -65,17 +61,7 @@ test('quiet latch arms after a quiet walk and skips subsequent ticks', () => {
   assert.equal(sys._quietLatch.armedTick, armedTick, 'latched ticks must not re-arm');
 });
 
-test('bench toggle OFF forces every-tick walk', () => {
-  setTumbleStatesQuietLatchForBench(false);
-  const { state, sys } = boot(6);
-  tick(sys, state, 3);
-  assert.equal(!!state.tumbleStatesRuntime?.quietLatched, false);
-  assert.equal(sys._quietLatch, null);
-  setTumbleStatesQuietLatchForBench(true);
-});
-
 test('impulse provenance generation wakes the quiet latch', () => {
-  setTumbleStatesQuietLatchForBench(true);
   const { state, sys, npcs } = boot(6);
   tick(sys, state, 2);
   assert.equal(state.tumbleStatesRuntime.quietLatched, true);
@@ -98,7 +84,6 @@ test('impulse provenance generation wakes the quiet latch', () => {
 });
 
 test('hitstun begin clears quiet latch (dirty wake)', () => {
-  setTumbleStatesQuietLatchForBench(true);
   const { state, sys, bus, npcs } = boot(4);
   tick(sys, state, 2);
   assert.equal(state.tumbleStatesRuntime.quietLatched, true);
@@ -118,7 +103,6 @@ test('hitstun begin clears quiet latch (dirty wake)', () => {
 });
 
 test('membership spawn wakes quiet latch', () => {
-  setTumbleStatesQuietLatchForBench(true);
   const { state, sys, helpers } = boot(4);
   tick(sys, state, 2);
   assert.equal(state.tumbleStatesRuntime.quietLatched, true);
@@ -135,7 +119,6 @@ test('membership spawn wakes quiet latch', () => {
 });
 
 test('rescan wakes after RESCAN ticks even when still quiet', () => {
-  setTumbleStatesQuietLatchForBench(true);
   const { state, sys } = boot(4);
   tick(sys, state, 2);
   assert.equal(state.tumbleStatesRuntime.quietLatched, true);

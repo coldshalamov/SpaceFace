@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bombs,
-  setBombsEmptyQuietLatchForBench,
-  getBombsEmptyQuietLatchForBench,
   BOMB_TYPE,
 } from '../src/systems/bombs.js';
 
@@ -73,8 +71,6 @@ function step(host, state) {
 }
 
 test('quiet latch engages when typed bombs bucket is empty', () => {
-  setBombsEmptyQuietLatchForBench(true);
-  assert.equal(getBombsEmptyQuietLatchForBench(), true);
   const state = makeState();
   const host = makeHost(state);
   const rt = step(host, state);
@@ -85,7 +81,6 @@ test('quiet latch engages when typed bombs bucket is empty', () => {
 });
 
 test('membership bump wakes empty quiet latch', () => {
-  setBombsEmptyQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);
@@ -100,7 +95,6 @@ test('membership bump wakes empty quiet latch', () => {
 });
 
 test('dropBomb edge refuses latch and consumes edge', () => {
-  setBombsEmptyQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);
@@ -116,7 +110,6 @@ test('dropBomb edge refuses latch and consumes edge', () => {
 });
 
 test('live bomb in bucket refuses latch', () => {
-  setBombsEmptyQuietLatchForBench(true);
   const bomb = {
     id: 900,
     type: BOMB_TYPE,
@@ -134,18 +127,7 @@ test('live bomb in bucket refuses latch', () => {
   assert.equal(host._bombsQuiet, null);
 });
 
-test('bench toggle OFF keeps quietLatched false on empty', () => {
-  setBombsEmptyQuietLatchForBench(false);
-  const state = makeState();
-  const host = makeHost(state);
-  const rt = step(host, state);
-  assert.equal(rt.quietLatched, false);
-  assert.equal(host._bombsQuiet, null);
-  setBombsEmptyQuietLatchForBench(true);
-});
-
 test('without ready bombs bucket latch refuses', () => {
-  setBombsEmptyQuietLatchForBench(true);
   const state = makeState();
   delete state.entityIndex.bombs;
   state.entityIndex.ready = true;

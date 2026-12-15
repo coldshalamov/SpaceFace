@@ -7,8 +7,6 @@ import { SIM_TIER, NEAR_EXIT_PAD_WU } from '../src/world/activityClassification.
 import { ensureActivityClassified } from '../src/world/activityRuntime.js';
 import {
   tickFarActors,
-  setFarEmptyQuietLatchForBench,
-  getFarEmptyQuietLatchForBench,
   insertFarActor,
   ensureFarActorTable,
   getFarActor,
@@ -48,8 +46,6 @@ function step(state, helpers, bus) {
 }
 
 test('quiet latch engages when far empty and no virt candidates', () => {
-  setFarEmptyQuietLatchForBench(true);
-  assert.equal(getFarEmptyQuietLatchForBench(), true);
   const { state, helpers, bus } = boot();
   // Nearby S1 ships only — not virtualizable.
   for (let i = 0; i < 6; i++) {
@@ -72,7 +68,6 @@ test('quiet latch engages when far empty and no virt candidates', () => {
 });
 
 test('membership bump wakes empty quiet latch', () => {
-  setFarEmptyQuietLatchForBench(true);
   const { state, helpers, bus } = boot();
   step(state, helpers, bus);
   assert.equal(state.world.farActorsRuntime.quietLatched, true);
@@ -89,17 +84,7 @@ test('membership bump wakes empty quiet latch', () => {
   assert.notEqual(tickFarActors._quiet.membership, armedMembership);
 });
 
-test('bench toggle off refuses latch', () => {
-  setFarEmptyQuietLatchForBench(false);
-  const { state, helpers, bus } = boot();
-  step(state, helpers, bus);
-  assert.equal(!!(state.world && state.world.farActorsRuntime && state.world.farActorsRuntime.quietLatched), false);
-  assert.equal(tickFarActors._quiet, null);
-  setFarEmptyQuietLatchForBench(true);
-});
-
 test('far rows present never skip restore path', () => {
-  setFarEmptyQuietLatchForBench(true);
   const { state, helpers, bus, player } = boot();
   // Seed a shelved far row far away, then move player onto it.
   const ghost = helpers.spawnEntity({
@@ -130,7 +115,6 @@ test('far rows present never skip restore path', () => {
 });
 
 test('dormant far ship still shelves when latch off-window', () => {
-  setFarEmptyQuietLatchForBench(true);
   const { state, helpers, bus, player } = boot();
   const exit = NEAR_EXIT_PAD_WU + 4000;
   const ship = helpers.spawnEntity({
@@ -150,7 +134,6 @@ test('dormant far ship still shelves when latch off-window', () => {
 });
 
 test('rescan clears latch after window', () => {
-  setFarEmptyQuietLatchForBench(true);
   const { state, helpers, bus } = boot();
   step(state, helpers, bus);
   assert.equal(state.world.farActorsRuntime.quietLatched, true);

@@ -22,16 +22,7 @@ import { mineLayerWakePoint } from '../ai/mineLayerVerb.js';
 import { chaffDecoyPoint } from './countermeasures.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan } from '../world/livingWorldViews.js';
 
-/** Bench A/B: production default ON. Quiet latch skips bountyHunt shipLike census
- * when no live bounty hunters remain. Soft-GPU fps not claimed. Fresh law/wanted-
- * adjacent residual after #148 salvage (not salvage/sanctuary/cones/catch-nets). */
-let BOUNTY_HUNT_EMPTY_QUIET_LATCH = true;
-export function setBountyHuntEmptyQuietLatchForBench(enabled) {
-  BOUNTY_HUNT_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getBountyHuntEmptyQuietLatchForBench() {
-  return BOUNTY_HUNT_EMPTY_QUIET_LATCH !== false;
-}
+/** Quiet latch skips the bountyHunt shipLike census when no live bounty hunters remain. */
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const BOUNTY_HUNT_EMPTY_QUIET_RESCAN_TICKS = 30;
@@ -155,24 +146,18 @@ export const bountyHunt = {
     // Quiet open flight: no live bounty hunters still paid a full shipLike
     // census (isBountyHunter / normalize / trick) every tick. Latch when the
     // census stays empty; wake on membership, hunter spawn/tag, or 0.5 s rescan.
-    // Soft-GPU fps not claimed. Fresh bounty residual after #148 salvage.
-    if (BOUNTY_HUNT_EMPTY_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, BOUNTY_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const wakeSeq = this._hunterWakeSeq | 0;
-      const quiet = this._huntersQuiet;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && ((tick - (quiet.armedTick | 0)) < BOUNTY_HUNT_EMPTY_QUIET_RESCAN_TICKS)) {
-        publishBountyHuntQuiet(state, true);
-        return;
-      }
-    } else if (this._huntersQuiet) {
-      this._huntersQuiet = null;
-      publishBountyHuntQuiet(state, false);
+    const laneVersion = entityIndexLaneVersion(state, BOUNTY_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const tick = state.tick | 0;
+    const wakeSeq = this._hunterWakeSeq | 0;
+    const quiet = this._huntersQuiet;
+    if (quiet
+      && membership != null
+      && quiet.membership === membership
+      && quiet.wakeSeq === wakeSeq
+      && ((tick - (quiet.armedTick | 0)) < BOUNTY_HUNT_EMPTY_QUIET_RESCAN_TICKS)) {
+      publishBountyHuntQuiet(state, true);
+      return;
     }
 
     let anyHunter = false;
@@ -197,22 +182,20 @@ export const bountyHunt = {
     for (const quarry of quarries) {
       if (this._tickQuarry(state, quarry, hunterByTarget)) anyQuarryActive = true;
     }
-    if (BOUNTY_HUNT_EMPTY_QUIET_LATCH !== false) {
-      if (!anyHunter && !anyQuarryActive) {
-        const laneVersion = entityIndexLaneVersion(state, BOUNTY_QUIET_LANES);
-        const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-        if (membership != null) {
-          this._huntersQuiet = {
-            membership,
-            wakeSeq: this._hunterWakeSeq | 0,
-            armedTick: state.tick | 0,
-          };
-          publishBountyHuntQuiet(state, true);
-        }
-      } else {
-        this._huntersQuiet = null;
-        publishBountyHuntQuiet(state, false);
+    if (!anyHunter && !anyQuarryActive) {
+      const laneVersion = entityIndexLaneVersion(state, BOUNTY_QUIET_LANES);
+      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+      if (membership != null) {
+        this._huntersQuiet = {
+          membership,
+          wakeSeq: this._hunterWakeSeq | 0,
+          armedTick: state.tick | 0,
+        };
+        publishBountyHuntQuiet(state, true);
       }
+    } else {
+      this._huntersQuiet = null;
+      publishBountyHuntQuiet(state, false);
     }
   },
 

@@ -3,11 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import {
-  world,
-  setAsteroidFieldInteractStillQuietForBench,
-  getAsteroidFieldInteractStillQuietForBench,
-} from '../src/systems/world.js';
+import { world } from '../src/systems/world.js';
 import {
   ensureAsteroidField,
   insertAsteroidFieldRock,
@@ -50,8 +46,6 @@ function step(state) {
 }
 
 test('still-player latch engages with nearby non-touching rocks', () => {
-  setAsteroidFieldInteractStillQuietForBench(true);
-  assert.equal(getAsteroidFieldInteractStillQuietForBench(), true);
   const { state, player } = boot();
   for (let i = 0; i < 24; i++) {
     const ang = (i / 24) * Math.PI * 2;
@@ -71,7 +65,6 @@ test('still-player latch engages with nearby non-touching rocks', () => {
 });
 
 test('asteroidField.version bump wakes still-player latch', () => {
-  setAsteroidFieldInteractStillQuietForBench(true);
   const { state } = boot();
   step(state);
   assert.equal(state.world.asteroidFieldInteractRuntime.quietLatched, true);
@@ -83,7 +76,6 @@ test('asteroidField.version bump wakes still-player latch', () => {
 });
 
 test('player move beyond wake radius re-probes', () => {
-  setAsteroidFieldInteractStillQuietForBench(true);
   const { state, player } = boot();
   step(state);
   assert.equal(state.world.asteroidFieldInteractRuntime.quietLatched, true);
@@ -95,7 +87,6 @@ test('player move beyond wake radius re-probes', () => {
 });
 
 test('player unpark (speed) clears latch and re-queries', () => {
-  setAsteroidFieldInteractStillQuietForBench(true);
   const { state, player } = boot();
   step(state);
   assert.equal(state.world.asteroidFieldInteractRuntime.quietLatched, true);
@@ -107,7 +98,6 @@ test('player unpark (speed) clears latch and re-queries', () => {
 });
 
 test('touching rock promotes on first probe before latch', () => {
-  setAsteroidFieldInteractStillQuietForBench(true);
   const { state, helpers } = boot();
   const rec = insertAsteroidFieldRock(state, {
     pos: { x: 10, z: 0 },
@@ -122,14 +112,4 @@ test('touching rock promotes on first probe before latch', () => {
     : null);
   assert.ok(live || (after && after.liveEntityId != null), 'ram promote should fire on first probe');
   assert.equal(state.world.asteroidFieldInteractRuntime.quietLatched, true);
-});
-
-test('bench toggle off restores always-query (no latch)', () => {
-  setAsteroidFieldInteractStillQuietForBench(false);
-  assert.equal(getAsteroidFieldInteractStillQuietForBench(), false);
-  const { state } = boot();
-  step(state);
-  assert.equal(state.world.asteroidFieldInteractRuntime.quietLatched, false);
-  assert.equal(world._fieldInteractQuiet, null);
-  setAsteroidFieldInteractStillQuietForBench(true);
 });

@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   bountyHunt,
-  setBountyHuntEmptyQuietLatchForBench,
-  getBountyHuntEmptyQuietLatchForBench,
 } from '../src/systems/bountyHunt.js';
 import { makeBountyHunterSpec } from '../src/data/bountyHunters.js';
 
@@ -45,9 +43,7 @@ function boot() {
 }
 
 test('bounty hunt empty quiet latch arms and skips census', () => {
-  assert.equal(getBountyHuntEmptyQuietLatchForBench(), true);
   const { state } = boot();
-  setBountyHuntEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     bountyHunt.update(1 / 60, state);
@@ -65,7 +61,6 @@ test('bounty hunt empty quiet latch arms and skips census', () => {
 
 test('bounty hunt empty quiet latch wakes on hunter spawn and normalizes', () => {
   const { state, helpers, ships } = boot();
-  setBountyHuntEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     bountyHunt.update(1 / 60, state);
@@ -95,17 +90,4 @@ test('bounty hunt empty quiet latch wakes on hunter spawn and normalizes', () =>
   assert.equal(state.bountyHuntRuntime?.emptyQuietLatched, false);
   assert.equal(hunter.data.bountyHunt.role, 'hunter');
   assert.equal(hunter.data.ai.forcePlayerTarget, true);
-});
-
-test('bounty hunt empty quiet latch can disable for bench', () => {
-  const { state } = boot();
-  setBountyHuntEmptyQuietLatchForBench(false);
-  assert.equal(getBountyHuntEmptyQuietLatchForBench(), false);
-  for (let i = 0; i < 5; i++) {
-    state.tick++;
-    bountyHunt.update(1 / 60, state);
-  }
-  assert.equal(state.bountyHuntRuntime?.emptyQuietLatched, undefined);
-  assert.equal(bountyHunt._huntersQuiet, null);
-  setBountyHuntEmptyQuietLatchForBench(true);
 });

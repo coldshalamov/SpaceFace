@@ -117,18 +117,9 @@ export const LAW_SECURITY_VERSION = 2;
 export const NPC_GRUDGE_S = 12;
 export const NPC_GRUDGE_REASON = 'npc_grudge:retaliation';
 
-/** Bench A/B: production default ON. Quiet latch skips sanctuary aiShips walk when no
- * armed unlawful NPC holds a chase/fire signal. Soft-GPU fps not claimed. Fresh law
- * residual after #145 cones / #146 catch-nets (wanted/ambient stay on their own cadence). */
-let SANCTUARY_EMPTY_QUIET_LATCH = true;
-export function setSanctuaryEmptyQuietLatchForBench(enabled) {
-  SANCTUARY_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getSanctuaryEmptyQuietLatchForBench() {
-  return SANCTUARY_EMPTY_QUIET_LATCH !== false;
-}
-
-/** Membership rescan while latched (0.5 s @ 60 Hz). */
+/** Quiet latch skips the sanctuary aiShips walk when no armed unlawful NPC holds a chase/fire
+ * signal; it rescans membership every 0.5 s @ 60 Hz. Fresh law residual after #145 cones /
+ * #146 catch-nets (wanted/ambient stay on their own cadence). */
 const SANCTUARY_EMPTY_QUIET_RESCAN_TICKS = 30;
 
 /** Membership lanes for the quiet latch — the armed-NPC census reads aiShips (⊆ shipLike). */
@@ -140,17 +131,8 @@ function publishSanctuaryQuiet(state, latched) {
   rt.sanctuaryQuietLatched = !!latched;
 }
 
-/** Bench A/B: production default ON. Quiet latch skips job-interactable cone census
- * when no customs scanners and no jettisoned cargo pods remain. Soft-GPU fps not claimed. */
-let CUSTOMS_CONES_EMPTY_QUIET_LATCH = true;
-export function setCustomsConesEmptyQuietLatchForBench(enabled) {
-  CUSTOMS_CONES_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getCustomsConesEmptyQuietLatchForBench() {
-  return CUSTOMS_CONES_EMPTY_QUIET_LATCH !== false;
-}
-
-/** Membership rescan while latched (0.5 s @ 60 Hz). */
+/** Quiet latch skips the job-interactable cone census when no customs scanners and no
+ * jettisoned cargo pods remain; it rescans membership every 0.5 s @ 60 Hz. */
 const CUSTOMS_CONES_EMPTY_QUIET_RESCAN_TICKS = 30;
 
 function publishCustomsConesQuiet(state, latched) {
@@ -1062,28 +1044,22 @@ export const lawSecurity = {
     // Quiet open flight: armed unlawful NPCs with no chase/fire signal still paid a full
     // aiShips walk (isArmedNpc / isLawful / target bag) every tick. Latch when no
     // aggressive candidate remains; wake on membership, combat fire/damage seq, tactical
-    // AI wake, or 0.5 s rescan. Soft-GPU fps not claimed. Fresh law residual after #145
-    // cones / #146 catch-nets.
-    if (SANCTUARY_EMPTY_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, SANCTUARY_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const wakeSeq = this._sanctuaryWakeSeq | 0;
-      const quiet = this._sanctuaryQuiet;
-      const tacticalQuiet = !state.tacticalAiRuntime
-        || state.tacticalAiRuntime.quietLatched !== false;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && tacticalQuiet
-        && ((tick - (quiet.armedTick | 0)) < SANCTUARY_EMPTY_QUIET_RESCAN_TICKS)) {
-        publishSanctuaryQuiet(state, true);
-        return;
-      }
-    } else if (this._sanctuaryQuiet) {
-      this._sanctuaryQuiet = null;
-      publishSanctuaryQuiet(state, false);
+    // AI wake, or 0.5 s rescan. Fresh law residual after #145 cones / #146 catch-nets.
+    const laneVersion = entityIndexLaneVersion(state, SANCTUARY_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const tick = state.tick | 0;
+    const wakeSeq = this._sanctuaryWakeSeq | 0;
+    const quiet = this._sanctuaryQuiet;
+    const tacticalQuiet = !state.tacticalAiRuntime
+      || state.tacticalAiRuntime.quietLatched !== false;
+    if (quiet
+      && membership != null
+      && quiet.membership === membership
+      && quiet.wakeSeq === wakeSeq
+      && tacticalQuiet
+      && ((tick - (quiet.armedTick | 0)) < SANCTUARY_EMPTY_QUIET_RESCAN_TICKS)) {
+      publishSanctuaryQuiet(state, true);
+      return;
     }
 
     const armed = indexedTypeScan(state, 'aiShips');
@@ -1161,22 +1137,20 @@ export const lawSecurity = {
       this._withdrawFromSanctuary(entity, target, jurisdiction);
     }
 
-    if (SANCTUARY_EMPTY_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, SANCTUARY_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tacticalQuietArm = !state.tacticalAiRuntime
-        || state.tacticalAiRuntime.quietLatched !== false;
-      if (membership != null && aggressive === 0 && tacticalQuietArm) {
-        this._sanctuaryQuiet = {
-          membership,
-          armedTick: state.tick | 0,
-          wakeSeq: this._sanctuaryWakeSeq | 0,
-        };
-        publishSanctuaryQuiet(state, true);
-      } else {
-        this._sanctuaryQuiet = null;
-        publishSanctuaryQuiet(state, false);
-      }
+    const armLaneVersion = entityIndexLaneVersion(state, SANCTUARY_QUIET_LANES);
+    const armMembership = armLaneVersion === -1 ? entityIndexVersion(state) : armLaneVersion;
+    const tacticalQuietArm = !state.tacticalAiRuntime
+      || state.tacticalAiRuntime.quietLatched !== false;
+    if (armMembership != null && aggressive === 0 && tacticalQuietArm) {
+      this._sanctuaryQuiet = {
+        membership: armMembership,
+        armedTick: state.tick | 0,
+        wakeSeq: this._sanctuaryWakeSeq | 0,
+      };
+      publishSanctuaryQuiet(state, true);
+    } else {
+      this._sanctuaryQuiet = null;
+      publishSanctuaryQuiet(state, false);
     }
   },
 
@@ -4455,21 +4429,17 @@ export const lawSecurity = {
     // Quiet Ceres / open flight: no customs scanners and no jettisoned pods still paid a
     // full forEachJobInteractable census (shipLike+stations+wrecks+payloads+pickups) calling
     // customsScanConeOf every tick. Latch when both bags stay empty; wake on membership,
-    // a live scanner/pod, or 0.5 s rescan. Soft-GPU fps not claimed. Different angle from
-    // held env-machinery far / hazards far / sampleProjectileEvidence surface-cadence.
-    if (CUSTOMS_CONES_EMPTY_QUIET_LATCH !== false) {
-      const membership = entityIndexVersion(state);
-      const tick = state.tick | 0;
-      const quiet = this._customsConesQuiet;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && ((tick - (quiet.armedTick | 0)) < CUSTOMS_CONES_EMPTY_QUIET_RESCAN_TICKS)) {
-        publishCustomsConesQuiet(state, true);
-        return;
-      }
-    } else if (this._customsConesQuiet) {
-      this._customsConesQuiet = null;
+    // a live scanner/pod, or 0.5 s rescan. Different angle from held env-machinery far /
+    // hazards far / sampleProjectileEvidence surface-cadence.
+    const quietMembership = entityIndexVersion(state);
+    const quietTick = state.tick | 0;
+    const quiet = this._customsConesQuiet;
+    if (quiet
+      && quietMembership != null
+      && quiet.membership === quietMembership
+      && ((quietTick - (quiet.armedTick | 0)) < CUSTOMS_CONES_EMPTY_QUIET_RESCAN_TICKS)) {
+      publishCustomsConesQuiet(state, true);
+      return;
     }
     // Empty-payloads early-out: pods are only ever `type === 'payload'` entities, so a live
     // index with an empty payloads bucket proves pods.length would end 0 and the join below
@@ -4485,27 +4455,25 @@ export const lawSecurity = {
       // Empty payloads proves pods.length would end 0 — the quiet outcome then hangs on
       // whether any shipLike carries a scan cone (same test the census applies). Arm or
       // clear the latch here so the early-skip above keeps meaning over empty worlds.
-      if (CUSTOMS_CONES_EMPTY_QUIET_LATCH !== false) {
-        let scannerFound = false;
-        const ships = index.shipLike;
-        if (Array.isArray(ships)) {
-          for (let i = 0; i < ships.length; i += 1) {
-            if (customsScanConeOf(ships[i])) { scannerFound = true; break; }
-          }
+      let scannerFound = false;
+      const ships = index.shipLike;
+      if (Array.isArray(ships)) {
+        for (let i = 0; i < ships.length; i += 1) {
+          if (customsScanConeOf(ships[i])) { scannerFound = true; break; }
         }
-        if (!scannerFound) {
-          const membership = entityIndexVersion(state);
-          if (membership != null) {
-            this._customsConesQuiet = { membership, armedTick: state.tick | 0 };
-            publishCustomsConesQuiet(state, true);
-          } else {
-            this._customsConesQuiet = null;
-            publishCustomsConesQuiet(state, false);
-          }
+      }
+      if (!scannerFound) {
+        const membership = entityIndexVersion(state);
+        if (membership != null) {
+          this._customsConesQuiet = { membership, armedTick: state.tick | 0 };
+          publishCustomsConesQuiet(state, true);
         } else {
           this._customsConesQuiet = null;
           publishCustomsConesQuiet(state, false);
         }
+      } else {
+        this._customsConesQuiet = null;
+        publishCustomsConesQuiet(state, false);
       }
       dwell.clear();
       return;
@@ -4542,15 +4510,13 @@ export const lawSecurity = {
     });
     if (scanners.length === 0 || pods.length === 0) {
       for (const key of dwell.keys()) dwell.delete(key);
-      if (CUSTOMS_CONES_EMPTY_QUIET_LATCH !== false) {
-        const membership = entityIndexVersion(state);
-        if (membership != null && scanners.length === 0 && pods.length === 0) {
-          this._customsConesQuiet = { membership, armedTick: state.tick | 0 };
-          publishCustomsConesQuiet(state, true);
-        } else {
-          this._customsConesQuiet = null;
-          publishCustomsConesQuiet(state, false);
-        }
+      const membership = entityIndexVersion(state);
+      if (membership != null && scanners.length === 0 && pods.length === 0) {
+        this._customsConesQuiet = { membership, armedTick: state.tick | 0 };
+        publishCustomsConesQuiet(state, true);
+      } else {
+        this._customsConesQuiet = null;
+        publishCustomsConesQuiet(state, false);
       }
       return;
     }

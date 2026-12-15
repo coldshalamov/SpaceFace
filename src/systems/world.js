@@ -662,15 +662,7 @@ function poiMustStayLiveActor(poi, activityObjectSlotId) {
   return false;
 }
 
-/** Bench A/B: production default ON. Still-player latch skips asteroid-field ram query. */
-let ASTEROID_FIELD_INTERACT_STILL_QUIET = true;
-export function setAsteroidFieldInteractStillQuietForBench(enabled) {
-  ASTEROID_FIELD_INTERACT_STILL_QUIET = enabled !== false;
-}
-export function getAsteroidFieldInteractStillQuietForBench() {
-  return ASTEROID_FIELD_INTERACT_STILL_QUIET !== false;
-}
-
+/** Still-player latch: parked flight skips the asteroid-field ram query. */
 /** Field-version / parked-pose rescan while latched (0.5 s @ 60 Hz). */
 const ASTEROID_FIELD_INTERACT_STILL_RESCAN_TICKS = 30;
 /** Player speed² below this is "parked" for the still-player latch. */
@@ -6414,23 +6406,18 @@ export const world = {
     const pvz = player.vel ? Number(player.vel.z) || 0 : 0;
     const parked = (pvx * pvx + pvz * pvz) <= ASTEROID_FIELD_INTERACT_STILL_SPEED2;
     const tick = state.tick | 0;
-    const latchOn = ASTEROID_FIELD_INTERACT_STILL_QUIET !== false;
 
-    if (latchOn) {
-      const quiet = this._fieldInteractQuiet;
-      if (quiet
-        && parked
-        && quiet.fieldVersion === fieldVersion
-        && ((tick - (quiet.armedTick | 0)) < ASTEROID_FIELD_INTERACT_STILL_RESCAN_TICKS)) {
-        const mdx = px - quiet.x;
-        const mdz = pz - quiet.z;
-        if (mdx * mdx + mdz * mdz <= quiet.wakeMove2) {
-          publishAsteroidFieldInteractQuiet(state, true);
-          return;
-        }
+    const quiet = this._fieldInteractQuiet;
+    if (quiet
+      && parked
+      && quiet.fieldVersion === fieldVersion
+      && ((tick - (quiet.armedTick | 0)) < ASTEROID_FIELD_INTERACT_STILL_RESCAN_TICKS)) {
+      const mdx = px - quiet.x;
+      const mdz = pz - quiet.z;
+      if (mdx * mdx + mdz * mdz <= quiet.wakeMove2) {
+        publishAsteroidFieldInteractQuiet(state, true);
+        return;
       }
-    } else if (this._fieldInteractQuiet) {
-      this._fieldInteractQuiet = null;
     }
 
     // Reach must cover the largest promotion distance below: a rock promotes when the
@@ -6453,7 +6440,7 @@ export const world = {
       }
     }
 
-    if (latchOn && parked) {
+    if (parked) {
       const wakeR = Math.max(2, reach * 0.15);
       this._fieldInteractQuiet = {
         fieldVersion,

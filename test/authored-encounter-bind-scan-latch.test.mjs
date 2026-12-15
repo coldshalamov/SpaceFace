@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mothlight, setMothlightBindScanLatchForBench } from '../src/systems/mothlight.js';
-import { kilnback, setKilnbackBindScanLatchForBench } from '../src/systems/kilnback.js';
+import { mothlight } from '../src/systems/mothlight.js';
+import { kilnback } from '../src/systems/kilnback.js';
 import { MOTHLIGHT } from '../src/data/mothlight.js';
 import { KILNBACK } from '../src/data/kilnback.js';
 
@@ -96,12 +96,11 @@ function tick(host, state) {
   host.update(1 / 60, state);
 }
 
-for (const [label, system, enemyId, setLatch] of [
-  ['mothlight', mothlight, MOTHLIGHT.enemyId, setMothlightBindScanLatchForBench],
-  ['kilnback', kilnback, KILNBACK.enemyId, setKilnbackBindScanLatchForBench],
+for (const [label, system, enemyId] of [
+  ['mothlight', mothlight, MOTHLIGHT.enemyId],
+  ['kilnback', kilnback, KILNBACK.enemyId],
 ]) {
   test(`${label}: bind scan latches on unchanged membership, wakes on ship/wreck bump`, () => {
-    setLatch(true);
     const state = makeState();
     makeCarrier(state, enemyId);
     const host = makeHost(system, state);
@@ -118,7 +117,6 @@ for (const [label, system, enemyId, setLatch] of [
   });
 
   test(`${label}: silent post-spawn stamp is caught by the 30-tick rescan`, () => {
-    setLatch(true);
     const state = makeState();
     const carrier = makeCarrier(state, null);
     const host = makeHost(system, state);
@@ -132,7 +130,6 @@ for (const [label, system, enemyId, setLatch] of [
   });
 
   test(`${label}: unusable index never arms the latch`, () => {
-    setLatch(true);
     const state = makeState();
     // A not-ready index (mid-repair, pre-build) answers -1/null — the always-scan fallback.
     state.entityIndex.ready = false;
@@ -143,19 +140,5 @@ for (const [label, system, enemyId, setLatch] of [
     tick(host, state);
     assert.equal(host.binds.length, 3, 'no membership watch — every tick scans');
     assert.equal(host._bindScan, null);
-  });
-
-  test(`${label}: bench toggle restores always-scan`, () => {
-    setLatch(false);
-    try {
-      const state = makeState();
-      makeCarrier(state, enemyId);
-      const host = makeHost(system, state);
-      tick(host, state);
-      tick(host, state);
-      assert.equal(host.binds.length, 2, 'latch disabled — every tick scans');
-    } finally {
-      setLatch(true);
-    }
   });
 }

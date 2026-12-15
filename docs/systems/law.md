@@ -84,7 +84,7 @@ Witnesses and verdicts (`src/systems/lawSecurity.js`):
 - A ram is told once: the law card uses the collision wording, standing changes fold into the one charge card, and the wanted line reads "rammed <name> · leave the search zone" (packet `W1-LAW-ONE-STORY`; docked wording job `content.onb-wanted-line`).
 - Law responders steer through the AI control lease instead of direct `ai.*` writes.
 - Law and warrant-hunter waves ask the director for spawn room.
-- Dead law paths are deleted: the `law:voice` emit with no listener, the always-true chase flag, bench-only latches, stride wrappers.
+- Dead law paths are deleted: the `law:voice` emit with no listener, the always-true chase flag, stride wrappers (the bench-only law latches are already gone).
 - Typed notices replace hand-built law, heat and standing toast text (job `uiflight.nt-codemod-combat-law`).
 - Ruling R15 (swarm is a horde) stands: Swarm has no law ladder, which matches the code.
 

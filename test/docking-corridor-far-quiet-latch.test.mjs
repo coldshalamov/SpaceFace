@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   dockingCorridor,
-  setDockingCorridorFarQuietForBench,
-  getDockingCorridorFarQuietForBench,
 } from '../src/systems/dockingCorridor.js';
 
 function boot({ stationR = 1800, stationCount = 3 } = {}) {
@@ -66,8 +64,6 @@ function step(state, dt = 1 / 60) {
 }
 
 test('far quiet latch engages beyond approach band', () => {
-  setDockingCorridorFarQuietForBench(true);
-  assert.equal(getDockingCorridorFarQuietForBench(), true);
   const { state } = boot({ stationR: 1800 });
   const rt1 = step(state);
   assert.equal(rt1 && rt1.quietLatched, true, 'arms after far probe');
@@ -79,7 +75,6 @@ test('far quiet latch engages beyond approach band', () => {
 });
 
 test('near station prevents latch', () => {
-  setDockingCorridorFarQuietForBench(true);
   const { state } = boot({ stationR: 200 });
   const rt = step(state);
   assert.equal(rt && rt.quietLatched, false, 'does not latch inside approach band');
@@ -88,7 +83,6 @@ test('near station prevents latch', () => {
 });
 
 test('dirty-wake on player move beyond wake disc', () => {
-  setDockingCorridorFarQuietForBench(true);
   const { state, player } = boot({ stationR: 1800 });
   step(state);
   assert.equal(state.world.dockingCorridorRuntime.quietLatched, true);
@@ -107,7 +101,6 @@ test('dirty-wake on player move beyond wake disc', () => {
 });
 
 test('dirty-wake on membership bump', () => {
-  setDockingCorridorFarQuietForBench(true);
   const { state, helpers } = boot({ stationR: 1800 });
   step(state);
   assert.equal(state.world.dockingCorridorRuntime.quietLatched, true);
@@ -142,18 +135,7 @@ test('dirty-wake on membership bump', () => {
   assert.ok(state.dockingCorridor.distCenter < 400, 'nearest is the near station');
 });
 
-test('bench toggle off forces full walk', () => {
-  setDockingCorridorFarQuietForBench(false);
-  assert.equal(getDockingCorridorFarQuietForBench(), false);
-  const { state } = boot({ stationR: 1800 });
-  const rt = step(state);
-  assert.equal(rt && rt.quietLatched, false);
-  assert.equal(dockingCorridor._farQuiet, null);
-  setDockingCorridorFarQuietForBench(true);
-});
-
 test('capture/approach inside band never latches', () => {
-  setDockingCorridorFarQuietForBench(true);
   const { state, player, stations } = boot({ stationR: 1800, stationCount: 1 });
   // Place player near the station berth
   player.pos.x = stations[0].pos.x + 40;

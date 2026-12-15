@@ -7,8 +7,6 @@ import { core } from '../src/core/coreSystem.js';
 import {
   combatOutcome,
   combatOutcomeForEntity,
-  setCombatOutcomeQuietLatchForBench,
-  getCombatOutcomeQuietLatchForBench,
 } from '../src/systems/combatOutcome.js';
 
 function makeHarness({ n = 12 } = {}) {
@@ -53,16 +51,7 @@ function step(h, ticks = 1) {
   }
 }
 
-test('bench toggle defaults ON and round-trips', () => {
-  assert.equal(getCombatOutcomeQuietLatchForBench(), true);
-  setCombatOutcomeQuietLatchForBench(false);
-  assert.equal(getCombatOutcomeQuietLatchForBench(), false);
-  setCombatOutcomeQuietLatchForBench(true);
-  assert.equal(getCombatOutcomeQuietLatchForBench(), true);
-});
-
 test('quiet open flight arms latch after first empty flee scan', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeHarness();
   step(h, 8);
   assert.equal(h.state.combatOutcomeRuntime?.quietLatched, true);
@@ -71,7 +60,6 @@ test('quiet open flight arms latch after first empty flee scan', () => {
 });
 
 test('latched ticks skip the scan inside the 0.5 s rescan window', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeHarness();
   step(h, 8);
   const armed = h.sys._combatOutcomeQuiet.armedSimT;
@@ -81,7 +69,6 @@ test('latched ticks skip the scan inside the 0.5 s rescan window', () => {
 });
 
 test('silent forceFlee stamp is still recorded by the 0.5 s rescan', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeHarness();
   step(h, 8);
   const target = h.ships[1];
@@ -107,7 +94,6 @@ for (const [event, payload] of [
   ['game:new', {}],
 ]) {
   test(`${event} wakes the latch and a fresh flee stamp records on the 4-tick cadence`, () => {
-    setCombatOutcomeQuietLatchForBench(true);
     const h = makeHarness();
     step(h, 8);
     assert.ok(h.sys._combatOutcomeQuiet);
@@ -123,7 +109,6 @@ for (const [event, payload] of [
 }
 
 test('membership change (spawn) invalidates the latch', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeHarness();
   step(h, 8);
   assert.ok(h.sys._combatOutcomeQuiet);
@@ -141,7 +126,6 @@ test('membership change (spawn) invalidates the latch', () => {
 });
 
 test('ai:flee event path still records immediately while latched', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeHarness();
   step(h, 8);
   const target = h.ships[1];
@@ -149,23 +133,7 @@ test('ai:flee event path still records immediately while latched', () => {
   assert.equal(combatOutcomeForEntity(h.state, target.id)?.reason, 'ai:flee');
 });
 
-test('bench OFF never arms latch and records identically', () => {
-  setCombatOutcomeQuietLatchForBench(false);
-  try {
-    const h = makeHarness();
-    step(h, 40);
-    assert.equal(h.sys._combatOutcomeQuiet, null);
-    assert.equal(!!h.state.combatOutcomeRuntime?.quietLatched, false);
-    h.ships[2].data.ai.forceFlee = true;
-    step(h, 4);
-    assert.ok(combatOutcomeForEntity(h.state, h.ships[2].id));
-  } finally {
-    setCombatOutcomeQuietLatchForBench(true);
-  }
-});
-
 test('destroy unsubscribes wake listeners', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeHarness();
   step(h, 8);
   h.sys.destroy();

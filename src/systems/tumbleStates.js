@@ -84,20 +84,12 @@ const TUMBLE_RECOVERY_THRUST_SCALE = 0.35;
 // can merge separate engagements. The individual impulses still move the hull; this
 // accumulator only decides when repeated sub-stun pushes together crossed the helm-loss law.
 const SHOVE_BURST_WINDOW_S = 1.05;
+// Quiet latch: skip tumbleStates.update when no tumble/rcs/recovery/drift is active.
 /** Rescan while quiet-latched (0.5 s @ 60 Hz) — catches drive-disabled drift without impulse. */
 const TUMBLE_QUIET_RESCAN_TICKS = 30;
 
 /** Membership lanes for the quiet latch — the tumble/rcs census reads shipLike only. */
 const TUMBLE_QUIET_LANES = ['shipLike'];
-
-/** Bench A/B: production default ON. Skip tumbleStates.update when no tumble/rcs/recovery/drift. */
-let TUMBLE_STATES_QUIET_LATCH = true;
-export function setTumbleStatesQuietLatchForBench(enabled) {
-  TUMBLE_STATES_QUIET_LATCH = enabled !== false;
-}
-export function getTumbleStatesQuietLatchForBench() {
-  return TUMBLE_STATES_QUIET_LATCH !== false;
-}
 
 function publishTumbleStatesQuiet(state, latched) {
   const rt = state.tumbleStatesRuntime || (state.tumbleStatesRuntime = {});
@@ -187,21 +179,16 @@ export const tumbleStates = {
     // walk + RCS provenance scan. Wake on membership, new impulse provenance (RCS discovery),
     // tumble begin (event paths clear latch), or 0.5 s rescan (drive-disabled drift).
     // Different angle from held preStep-all-sleeping / render tumble-body-language (#107).
-    if (TUMBLE_STATES_QUIET_LATCH !== false) {
-      const quiet = this._quietLatch;
-      if (quiet
-        && quiet.armed === true
-        && membership != null
-        && quiet.membership === membership
-        && quiet.impulseGen === impulseGen
-        && ((tick - (quiet.armedTick | 0)) >= 0)
-        && ((tick - (quiet.armedTick | 0)) < TUMBLE_QUIET_RESCAN_TICKS)) {
-        publishTumbleStatesQuiet(state, true);
-        return;
-      }
-    } else if (this._quietLatch) {
-      this._quietLatch = null;
-      publishTumbleStatesQuiet(state, false);
+    const quiet = this._quietLatch;
+    if (quiet
+      && quiet.armed === true
+      && membership != null
+      && quiet.membership === membership
+      && quiet.impulseGen === impulseGen
+      && ((tick - (quiet.armedTick | 0)) >= 0)
+      && ((tick - (quiet.armedTick | 0)) < TUMBLE_QUIET_RESCAN_TICKS)) {
+      publishTumbleStatesQuiet(state, true);
+      return;
     }
 
     const now = finite(state.simTime, state.tick / 60);
@@ -319,7 +306,7 @@ export const tumbleStates = {
       pruneTumbleMirror(state);
     }
 
-    if (TUMBLE_STATES_QUIET_LATCH !== false && !anyActive && membership != null) {
+    if (!anyActive && membership != null) {
       this._quietLatch = {
         armed: true,
         armedTick: tick,

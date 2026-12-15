@@ -26,17 +26,9 @@
 import { PACING_INCOMING_FLOOR, PACING_OUTGOING_CAP } from '../data/difficulty.js';
 import { THRESHOLD as WANTED_HEAT } from './heat.js';
 
-/** Bench A/B: production default ON. Quiet latch skips per-tick pacing eval when
- * stance is steady, mults are settled at 1, damage books + flee holds are empty.
- * Wakes on combat:damage / newGame / save:loaded / 0.5 s rescan. Soft-GPU fps not
- * claimed. Fresh registry.step residual (#162). */
-let DIFFICULTY_DIRECTOR_QUIET_LATCH = true;
-export function setDifficultyDirectorQuietLatchForBench(enabled) {
-  DIFFICULTY_DIRECTOR_QUIET_LATCH = enabled !== false;
-}
-export function getDifficultyDirectorQuietLatchForBench() {
-  return DIFFICULTY_DIRECTOR_QUIET_LATCH !== false;
-}
+// Quiet latch skips per-tick pacing eval when stance is steady, mults are settled at 1,
+// damage books + flee holds are empty. Wakes on combat:damage / newGame / save:loaded /
+// 0.5 s rescan.
 
 /** Rescan while latched (0.5 s). Sim-time based so scripted tests that advance
  * simTime without tick still re-evaluate credit trend / stance. */
@@ -372,21 +364,16 @@ export const difficultyDirector = {
     // Quiet open flight: every tick still evaluated pacing scores / credit trend / pin watch
     // even when stance was already steady, mults settled at 1, and damage books + flee holds
     // were empty. Quiet latch short-circuits that work; wakes on combat:damage / new-game /
-    // save / sector enter / 0.5 s rescan. Soft-GPU fps not claimed.
-    if (DIFFICULTY_DIRECTOR_QUIET_LATCH !== false) {
-      const quiet = this._difficultyQuiet;
-      if (quiet) {
-        const wakeSeq = this._difficultyWakeSeq | 0;
-        const nowS = Number(state.simTime) || 0;
-        if (quiet.wakeSeq === wakeSeq
-          && (nowS - (Number(quiet.armedSimT) || 0)) < DIFFICULTY_QUIET_RESCAN_S) {
-          publishDifficultyQuiet(state, true);
-          return;
-        }
+    // save / sector enter / 0.5 s rescan.
+    const quiet = this._difficultyQuiet;
+    if (quiet) {
+      const wakeSeq = this._difficultyWakeSeq | 0;
+      const nowS = Number(state.simTime) || 0;
+      if (quiet.wakeSeq === wakeSeq
+        && (nowS - (Number(quiet.armedSimT) || 0)) < DIFFICULTY_QUIET_RESCAN_S) {
+        publishDifficultyQuiet(state, true);
+        return;
       }
-    } else if (this._difficultyQuiet) {
-      this._difficultyQuiet = null;
-      publishDifficultyQuiet(state, false);
     }
 
     const diff = ensureDifficultyState(state);
@@ -431,29 +418,27 @@ export const difficultyDirector = {
 
     this._pinTick(state, now);
 
-    if (DIFFICULTY_DIRECTOR_QUIET_LATCH !== false) {
-      // Do not latch while survival is active or player is dead/missing — arena / inert
-      // contracts keep publishing every tick. Quiet open flight often sits in surge
-      // (healthy + unpressured); arm whenever mults have settled at the stance targets
-      // and damage books + flee holds are empty.
-      const latchTargets = this._targetsFor(w.stance);
-      const canLatch = !inert
-        && Math.abs(w.incomingMult - latchTargets.incoming) < 1e-4
-        && Math.abs(w.outgoingMult - latchTargets.outgoing) < 1e-4
-        && w.incoming.size === 0
-        && w.outgoing.size === 0
-        && w.fleeHolds.size === 0;
-      if (canLatch) {
-        this._difficultyQuiet = {
-          armedTick: state.tick | 0,
-          armedSimT: Number(state.simTime) || 0,
-          wakeSeq: this._difficultyWakeSeq | 0,
-        };
-        publishDifficultyQuiet(state, true);
-      } else {
-        this._difficultyQuiet = null;
-        publishDifficultyQuiet(state, false);
-      }
+    // Do not latch while survival is active or player is dead/missing — arena / inert
+    // contracts keep publishing every tick. Quiet open flight often sits in surge
+    // (healthy + unpressured); arm whenever mults have settled at the stance targets
+    // and damage books + flee holds are empty.
+    const latchTargets = this._targetsFor(w.stance);
+    const canLatch = !inert
+      && Math.abs(w.incomingMult - latchTargets.incoming) < 1e-4
+      && Math.abs(w.outgoingMult - latchTargets.outgoing) < 1e-4
+      && w.incoming.size === 0
+      && w.outgoing.size === 0
+      && w.fleeHolds.size === 0;
+    if (canLatch) {
+      this._difficultyQuiet = {
+        armedTick: state.tick | 0,
+        armedSimT: Number(state.simTime) || 0,
+        wakeSeq: this._difficultyWakeSeq | 0,
+      };
+      publishDifficultyQuiet(state, true);
+    } else {
+      this._difficultyQuiet = null;
+      publishDifficultyQuiet(state, false);
     }
   },
 

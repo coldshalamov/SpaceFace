@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   lawSecurity,
-  setCustomsConesEmptyQuietLatchForBench,
-  getCustomsConesEmptyQuietLatchForBench,
   customsScanConeOf,
 } from '../src/systems/lawSecurity.js';
 
@@ -48,9 +46,7 @@ function boot() {
 }
 
 test('customs cones empty quiet latch arms and skips census', () => {
-  assert.equal(getCustomsConesEmptyQuietLatchForBench(), true);
   const { state } = boot();
-  setCustomsConesEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     lawSecurity.update(1 / 60, state);
@@ -68,7 +64,6 @@ test('customs cones empty quiet latch arms and skips census', () => {
 
 test('customs cones empty quiet latch wakes on customs scanner spawn', () => {
   const { state, helpers } = boot();
-  setCustomsConesEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     lawSecurity.update(1 / 60, state);
@@ -88,20 +83,4 @@ test('customs cones empty quiet latch wakes on customs scanner spawn', () => {
   lawSecurity.update(1 / 60, state);
   assert.equal(state.lawSecurityRuntime?.customsConesQuietLatched, false);
   assert.ok(customsScanConeOf(scanner));
-});
-
-test('customs cones empty quiet latch bench toggle restores census', () => {
-  const { state } = boot();
-  setCustomsConesEmptyQuietLatchForBench(true);
-  for (let i = 0; i < 3; i++) {
-    state.tick++;
-    lawSecurity.update(1 / 60, state);
-  }
-  assert.equal(state.lawSecurityRuntime?.customsConesQuietLatched, true);
-  setCustomsConesEmptyQuietLatchForBench(false);
-  state.tick++;
-  lawSecurity.update(1 / 60, state);
-  assert.equal(getCustomsConesEmptyQuietLatchForBench(), false);
-  // Re-enable for other tests
-  setCustomsConesEmptyQuietLatchForBench(true);
 });

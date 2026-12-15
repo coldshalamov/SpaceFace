@@ -3,11 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import {
-  lawSecurity,
-  setSanctuaryEmptyQuietLatchForBench,
-  getSanctuaryEmptyQuietLatchForBench,
-} from '../src/systems/lawSecurity.js';
+import { lawSecurity } from '../src/systems/lawSecurity.js';
 
 function boot() {
   const state = createGameState(1471);
@@ -81,9 +77,7 @@ function boot() {
 }
 
 test('sanctuary empty quiet latch arms and skips walk', () => {
-  assert.equal(getSanctuaryEmptyQuietLatchForBench(), true);
   const { state } = boot();
-  setSanctuaryEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     lawSecurity._enforceSanctuaryWithdrawals(state);
@@ -101,7 +95,6 @@ test('sanctuary empty quiet latch arms and skips walk', () => {
 
 test('sanctuary empty quiet latch wakes on chase into jurisdiction', () => {
   const { state, aiShips, player } = boot();
-  setSanctuaryEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     lawSecurity._enforceSanctuaryWithdrawals(state);
@@ -129,7 +122,6 @@ test('sanctuary empty quiet latch wakes on chase into jurisdiction', () => {
 
 test('sanctuary empty quiet latch wakes on combat fire seq', () => {
   const { state } = boot();
-  setSanctuaryEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     lawSecurity._enforceSanctuaryWithdrawals(state);
@@ -144,16 +136,4 @@ test('sanctuary empty quiet latch wakes on combat fire seq', () => {
   lawSecurity._enforceSanctuaryWithdrawals(state);
   // Re-arms after empty aggressive scan.
   assert.equal(state.lawSecurityRuntime?.sanctuaryQuietLatched, true);
-});
-
-test('sanctuary empty quiet latch can be disabled for bench', () => {
-  const { state } = boot();
-  setSanctuaryEmptyQuietLatchForBench(false);
-  assert.equal(getSanctuaryEmptyQuietLatchForBench(), false);
-  for (let i = 0; i < 5; i++) {
-    state.tick++;
-    lawSecurity._enforceSanctuaryWithdrawals(state);
-  }
-  assert.notEqual(state.lawSecurityRuntime?.sanctuaryQuietLatched, true);
-  setSanctuaryEmptyQuietLatchForBench(true);
 });

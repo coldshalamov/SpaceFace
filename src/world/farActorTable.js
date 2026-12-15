@@ -87,15 +87,7 @@ export function isStrippedHullEchoTwin(candidate) {
   return data.persistenceOwner === 'alienEcology' && data.hullEchoLossId == null;
 }
 
-/** Bench A/B: production default ON. Quiet latch skips shelve-candidate walk when far empty. */
-let FAR_EMPTY_QUIET_LATCH = true;
-export function setFarEmptyQuietLatchForBench(enabled) {
-  FAR_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getFarEmptyQuietLatchForBench() {
-  return FAR_EMPTY_QUIET_LATCH !== false;
-}
-
+/** Quiet latch: while the far table is empty, the shelve-candidate walk is skipped. */
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const FAR_EMPTY_QUIET_RESCAN_TICKS = 30;
 
@@ -1144,7 +1136,7 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
     // Rows present → full path (restore must stay live). Clear any empty latch.
     tickFarActors._quiet = null;
     publishFarQuiet(state, false);
-  } else if (FAR_EMPTY_QUIET_LATCH !== false) {
+  } else {
     const membership = farQuietMembershipVersion(state);
     if (membership != null) {
       const tick = state.tick | 0;
@@ -1158,8 +1150,6 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
     } else if (tickFarActors._quiet) {
       tickFarActors._quiet = null;
     }
-  } else if (tickFarActors._quiet) {
-    tickFarActors._quiet = null;
   }
 
   ensureActivityClassified(state);
@@ -1256,7 +1246,7 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
 
   // Arm empty+no-virt latch only when far stayed empty and probe saw no virt candidates.
   const farAfter = farRowCount(state);
-  if (FAR_EMPTY_QUIET_LATCH !== false && farAfter === 0 && virtSeen === 0) {
+  if (farAfter === 0 && virtSeen === 0) {
     const membership = farQuietMembershipVersion(state);
     if (membership != null) {
       tickFarActors._quiet = { membership, armedTick: state.tick | 0 };

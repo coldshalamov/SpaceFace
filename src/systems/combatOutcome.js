@@ -14,17 +14,9 @@ import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 
-/** Bench A/B: production default ON. Quiet latch skips the 4-tick shipLike flee-scan
- * when no unrecalled flee candidates remain. Wakes on kill/flee/disable/surrender /
- * spawn/destroy/save/sector/new-game / 0.5 s rescan. Soft-GPU fps not claimed.
- * Fresh registry.step residual (#163). */
-let COMBAT_OUTCOME_QUIET_LATCH = true;
-export function setCombatOutcomeQuietLatchForBench(enabled) {
-  COMBAT_OUTCOME_QUIET_LATCH = enabled !== false;
-}
-export function getCombatOutcomeQuietLatchForBench() {
-  return COMBAT_OUTCOME_QUIET_LATCH !== false;
-}
+// Quiet latch skips the 4-tick shipLike flee-scan when no unrecalled flee candidates
+// remain. Wakes on kill/flee/disable/surrender / spawn/destroy / save/sector/new-game /
+// 0.5 s rescan.
 
 /** Rescan while latched (0.5 s). Sim-time based so scripted tests that advance
  * simTime without matching tick cadence still re-evaluate forceFlee stamps. */
@@ -338,25 +330,19 @@ export const combatOutcome = {
     // stamps even when no unrecalled flee candidates remained (event path already
     // covers ai:flee). Quiet latch short-circuits that scan; wakes on combat
     // outcome seams / spawn·destroy / save·sector·new-game / 0.5 s rescan.
-    // Soft-GPU fps not claimed.
-    if (COMBAT_OUTCOME_QUIET_LATCH !== false) {
-      const quiet = this._combatOutcomeQuiet;
-      if (quiet) {
-        const laneVersion = entityIndexLaneVersion(state, COMBAT_OUTCOME_QUIET_LANES);
-        const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-        const wakeSeq = this._combatOutcomeWakeSeq | 0;
-        const nowS = Number(state && state.simTime) || 0;
-        if (membership != null
-          && quiet.membership === membership
-          && quiet.wakeSeq === wakeSeq
-          && (nowS - (Number(quiet.armedSimT) || 0)) < COMBAT_OUTCOME_QUIET_RESCAN_S) {
-          publishCombatOutcomeQuiet(state, true);
-          return;
-        }
+    const quiet = this._combatOutcomeQuiet;
+    if (quiet) {
+      const laneVersion = entityIndexLaneVersion(state, COMBAT_OUTCOME_QUIET_LANES);
+      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+      const wakeSeq = this._combatOutcomeWakeSeq | 0;
+      const nowS = Number(state && state.simTime) || 0;
+      if (membership != null
+        && quiet.membership === membership
+        && quiet.wakeSeq === wakeSeq
+        && (nowS - (Number(quiet.armedSimT) || 0)) < COMBAT_OUTCOME_QUIET_RESCAN_S) {
+        publishCombatOutcomeQuiet(state, true);
+        return;
       }
-    } else if (this._combatOutcomeQuiet) {
-      this._combatOutcomeQuiet = null;
-      publishCombatOutcomeQuiet(state, false);
     }
 
     if (state && state.ui && state.ui.docked === true) return;
@@ -377,20 +363,18 @@ export const combatOutcome = {
       }
     }
 
-    if (COMBAT_OUTCOME_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, COMBAT_OUTCOME_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      if (membership != null && recorded === 0) {
-        this._combatOutcomeQuiet = {
-          membership,
-          armedSimT: Number(state.simTime) || 0,
-          wakeSeq: this._combatOutcomeWakeSeq | 0,
-        };
-        publishCombatOutcomeQuiet(state, true);
-      } else {
-        this._combatOutcomeQuiet = null;
-        publishCombatOutcomeQuiet(state, false);
-      }
+    const laneVersion = entityIndexLaneVersion(state, COMBAT_OUTCOME_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    if (membership != null && recorded === 0) {
+      this._combatOutcomeQuiet = {
+        membership,
+        armedSimT: Number(state.simTime) || 0,
+        wakeSeq: this._combatOutcomeWakeSeq | 0,
+      };
+      publishCombatOutcomeQuiet(state, true);
+    } else {
+      this._combatOutcomeQuiet = null;
+      publishCombatOutcomeQuiet(state, false);
     }
   },
 

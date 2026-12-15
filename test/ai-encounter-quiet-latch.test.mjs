@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   aiEncounter,
-  setAiEncounterQuietLatchForBench,
-  getAiEncounterQuietLatchForBench,
 } from '../src/systems/aiEncounter.js';
 
 function boot() {
@@ -65,8 +63,6 @@ function tick(state, n = 1) {
 }
 
 test('aiEncounter quiet latch arms and skips empty shipLike work', () => {
-  assert.equal(getAiEncounterQuietLatchForBench(), true);
-  setAiEncounterQuietLatchForBench(true);
   const { state } = boot();
   tick(state, 5);
   assert.equal(state.aiEncounterRuntime?.quietLatched, true);
@@ -78,7 +74,6 @@ test('aiEncounter quiet latch arms and skips empty shipLike work', () => {
 });
 
 test('aiEncounter quiet latch wakes on reinforcement-author spawn', () => {
-  setAiEncounterQuietLatchForBench(true);
   const { state, helpers, ships } = boot();
   tick(state, 4);
   assert.equal(state.aiEncounterRuntime?.quietLatched, true);
@@ -114,7 +109,6 @@ test('aiEncounter quiet latch wakes on reinforcement-author spawn', () => {
 });
 
 test('aiEncounter quiet latch wakes on combat:damage bus', () => {
-  setAiEncounterQuietLatchForBench(true);
   const { state, bus } = boot();
   tick(state, 4);
   assert.equal(state.aiEncounterRuntime?.quietLatched, true);
@@ -127,13 +121,4 @@ test('aiEncounter quiet latch wakes on combat:damage bus', () => {
       || aiEncounter._aiEncounterQuiet.armedTick !== armed
       || state.aiEncounterRuntime?.quietLatched === true,
   );
-});
-
-test('aiEncounter quiet latch off restores always-scan', () => {
-  setAiEncounterQuietLatchForBench(false);
-  const { state } = boot();
-  tick(state, 5);
-  assert.equal(state.aiEncounterRuntime?.quietLatched, undefined);
-  assert.equal(aiEncounter._aiEncounterQuiet, null);
-  setAiEncounterQuietLatchForBench(true);
 });

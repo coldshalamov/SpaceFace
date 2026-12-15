@@ -2,11 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import {
-  difficultyDirector,
-  setDifficultyDirectorQuietLatchForBench,
-  getDifficultyDirectorQuietLatchForBench,
-} from '../src/systems/difficultyDirector.js';
+import { difficultyDirector } from '../src/systems/difficultyDirector.js';
 
 function makeHarness() {
   const player = {
@@ -38,16 +34,7 @@ function settleQuiet(h, ticks = 600) {
   }
 }
 
-test('bench toggle defaults ON and round-trips', () => {
-  assert.equal(getDifficultyDirectorQuietLatchForBench(), true);
-  setDifficultyDirectorQuietLatchForBench(false);
-  assert.equal(getDifficultyDirectorQuietLatchForBench(), false);
-  setDifficultyDirectorQuietLatchForBench(true);
-  assert.equal(getDifficultyDirectorQuietLatchForBench(), true);
-});
-
 test('quiet open flight arms latch once mults settle', () => {
-  setDifficultyDirectorQuietLatchForBench(true);
   const h = makeHarness();
   settleQuiet(h, 600);
   assert.equal(h.state.difficultyRuntime?.quietLatched, true);
@@ -57,7 +44,6 @@ test('quiet open flight arms latch once mults settle', () => {
 });
 
 test('latched ticks skip work inside the 0.5 s rescan window', () => {
-  setDifficultyDirectorQuietLatchForBench(true);
   const h = makeHarness();
   settleQuiet(h, 600);
   assert.equal(h.state.difficultyRuntime?.quietLatched, true);
@@ -72,7 +58,6 @@ test('latched ticks skip work inside the 0.5 s rescan window', () => {
 });
 
 test('combat:damage wakes the quiet latch', () => {
-  setDifficultyDirectorQuietLatchForBench(true);
   const h = makeHarness();
   settleQuiet(h, 600);
   assert.equal(h.state.difficultyRuntime?.quietLatched, true);
@@ -86,17 +71,7 @@ test('combat:damage wakes the quiet latch', () => {
   assert.equal(h.state.difficultyRuntime?.quietLatched, false);
 });
 
-test('bench OFF never arms latch', () => {
-  setDifficultyDirectorQuietLatchForBench(false);
-  const h = makeHarness();
-  settleQuiet(h, 600);
-  assert.equal(!!h.state.difficultyRuntime?.quietLatched, false);
-  assert.equal(h.dir._difficultyQuiet, null);
-  setDifficultyDirectorQuietLatchForBench(true);
-});
-
 test('survival run refuses to latch', () => {
-  setDifficultyDirectorQuietLatchForBench(true);
   const h = makeHarness();
   h.state.run = { kind: 'survival', phase: 'active' };
   settleQuiet(h, 600);

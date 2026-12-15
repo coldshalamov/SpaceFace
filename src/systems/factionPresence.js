@@ -56,16 +56,8 @@ import {
 } from '../world/worldRecords.js';
 
 
-/** Bench A/B: production default ON. Quiet latch skips shipLike fulfillment-route +
- * pitborn-bind scans when no fixed-route / pitborn presence remains. Soft-GPU fps not
- * claimed. Fresh registry.step residual (#160). */
-let FACTION_PRESENCE_QUIET_LATCH = true;
-export function setFactionPresenceQuietLatchForBench(enabled) {
-  FACTION_PRESENCE_QUIET_LATCH = enabled !== false;
-}
-export function getFactionPresenceQuietLatchForBench() {
-  return FACTION_PRESENCE_QUIET_LATCH !== false;
-}
+// Quiet latch skips shipLike fulfillment-route + pitborn-bind scans when no fixed-route /
+// pitborn presence remains.
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const FACTION_PRESENCE_QUIET_RESCAN_TICKS = 30;
@@ -557,7 +549,7 @@ export const factionPresence = {
     // Quiet open flight: every tick still walked shipLike for fulfillment fixed-route anchors
     // and (via || short-circuit) pitborn-gone probes even when no fixed-route / pitborn markers
     // existed. Quiet latch short-circuits those scans; wakes on membership, presence wake seq
-    // (sector enter / spawn / combat / boarding / save), or 0.5 s rescan. Soft-GPU fps not claimed.
+    // (sector enter / spawn / combat / boarding / save), or 0.5 s rescan.
     const state = this.state;
     if (isRacingCorridorSession(state)) return;
     const own = ensureOwnState(state);
@@ -570,23 +562,19 @@ export const factionPresence = {
       this._conductAt = conductNow;
       this._conductTick();
     }
-    if (FACTION_PRESENCE_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const wakeSeq = this._presenceWakeSeq | 0;
-      const quiet = this._presenceQuiet;
-      if (!own.boarding
-        && quiet
-        && membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && ((tick - (quiet.armedTick | 0)) < FACTION_PRESENCE_QUIET_RESCAN_TICKS)) {
-        publishPresenceQuiet(state, true);
-        return;
-      }
-    } else if (this._presenceQuiet) {
-      this._presenceQuiet = null;
+    const laneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const tick = state.tick | 0;
+    const wakeSeq = this._presenceWakeSeq | 0;
+    const quiet = this._presenceQuiet;
+    if (!own.boarding
+      && quiet
+      && membership != null
+      && quiet.membership === membership
+      && quiet.wakeSeq === wakeSeq
+      && ((tick - (quiet.armedTick | 0)) < FACTION_PRESENCE_QUIET_RESCAN_TICKS)) {
+      publishPresenceQuiet(state, true);
+      return;
     }
 
     if (
@@ -598,21 +586,19 @@ export const factionPresence = {
     this._updateFulfillmentRoutes();
     this._updateBoarding();
 
-    if (FACTION_PRESENCE_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const census = this._censusPresenceWork();
-      if (membership != null && !own.boarding && !census.busy) {
-        this._presenceQuiet = {
-          membership,
-          armedTick: state.tick | 0,
-          wakeSeq: this._presenceWakeSeq | 0,
-        };
-        publishPresenceQuiet(state, true);
-      } else {
-        this._presenceQuiet = null;
-        publishPresenceQuiet(state, false);
-      }
+    const armLaneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
+    const armMembership = armLaneVersion === -1 ? entityIndexVersion(state) : armLaneVersion;
+    const census = this._censusPresenceWork();
+    if (armMembership != null && !own.boarding && !census.busy) {
+      this._presenceQuiet = {
+        membership: armMembership,
+        armedTick: state.tick | 0,
+        wakeSeq: this._presenceWakeSeq | 0,
+      };
+      publishPresenceQuiet(state, true);
+    } else {
+      this._presenceQuiet = null;
+      publishPresenceQuiet(state, false);
     }
   },
 

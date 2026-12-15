@@ -24,7 +24,7 @@ import {
 } from '../src/systems/survivalRun.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
-import { combatOutcome, setCombatOutcomeQuietLatchForBench } from '../src/systems/combatOutcome.js';
+import { combatOutcome } from '../src/systems/combatOutcome.js';
 import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 import { swarmCourseQuota } from '../src/data/swarmMode.js';
@@ -170,7 +170,6 @@ function choiceEmits(emitted) {
 }
 
 test('seed 4242: an arena kill never mounts the aftermath card', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = bootSwarm();
   assert.equal(h.state.run.phase, 'active');
   assert.equal(h.state.world.currentSectorId, null, 'the arena has no sector');
@@ -189,7 +188,6 @@ test('seed 4242: an arena kill never mounts the aftermath card', () => {
 });
 
 test('a card mounted in Adventure resolves when the run starts', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeAdventureHarness();
   const first = h.spawnHostile(400);
   h.spawnHostile(800);
@@ -216,7 +214,6 @@ test('a card mounted in Adventure resolves when the run starts', () => {
 });
 
 test('Adventure still offers the card outside a run', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = makeAdventureHarness();
   h.state.run = createRunState();
   const victim = h.spawnHostile(400);
@@ -228,7 +225,6 @@ test('Adventure still offers the card outside a run', () => {
 });
 
 test('seed 4242: round 1 resolves into round 2 when its quota dies', () => {
-  setCombatOutcomeQuietLatchForBench(true);
   const h = bootSwarm();
   assert.equal(h.state.run.phase, 'active');
   assert.equal(h.state.run.wave, 1);

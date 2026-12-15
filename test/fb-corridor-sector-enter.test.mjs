@@ -9,7 +9,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   dockingCorridor,
-  setDockingCorridorFarQuietForBench,
 } from '../src/systems/dockingCorridor.js';
 
 function boot({ stationR = 1800 } = {}) {
@@ -53,7 +52,6 @@ function armLatch(state) {
 }
 
 test('far quiet clears on sector:enter — the arrival event the world emits (FB-134)', () => {
-  setDockingCorridorFarQuietForBench(true);
   try {
     const { state, bus } = boot({ stationR: 1800 });
     armLatch(state);
@@ -68,7 +66,6 @@ test('far quiet clears on sector:enter — the arrival event the world emits (FB
 });
 
 test('counterexample: a typoed plural does not clear the latch — the event name is pinned', () => {
-  setDockingCorridorFarQuietForBench(true);
   try {
     const { state, bus } = boot({ stationR: 1800 });
     armLatch(state);
@@ -90,7 +87,6 @@ test('counterexample: a typoed plural does not clear the latch — the event nam
 });
 
 test('corridor re-arms quiet in the new sector after the arrival clear', () => {
-  setDockingCorridorFarQuietForBench(true);
   try {
     const { state, bus } = boot({ stationR: 1800 });
     armLatch(state);
