@@ -253,17 +253,26 @@ Current save version: `32`
 | `$.entities.simTime` | number | 0 |
 | `$.entities.tick` | number | 0 |
 | `$.entropy` | object | {} |
+| `$.entropy.automation.meta.rngSeed` | number | 0 |
+| `$.entropy.claims.meta.rngSeed` | null | null |
 | `$.entropy.core` | object | {} |
 | `$.entropy.core.draws` | number | 0 |
 | `$.entropy.core.seed0` | number | 47 |
 | `$.entropy.core.state` | number | 47 |
-| `$.entropy.covered` | array | length 3 |
-| `$.entropy.covered[]` | string | core.seed+state+draws |
-| `$.entropy.schema` | string | spaceface.entropyContinuation.v1 |
+| `$.entropy.covered` | array | length 13 |
+| `$.entropy.covered[]` | string | core |
+| `$.entropy.economy.rngSeed` | null | null |
+| `$.entropy.interventionMeta.rngSeed` | number | 0 |
+| `$.entropy.schema` | string | spaceface.entropyContinuation.v2 |
+| `$.entropy.sectorSim.meta.rngSeed` | number | 0 |
+| `$.entropy.sectorSim.rng` | null | null |
+| `$.entropy.sites.meta.rngSeed` | null | null |
+| `$.entropy.story.rngSeed` | null | null |
+| `$.entropy.terrainAnchors._rng` | null | null |
 | `$.entropy.trafficRngSeed` | null | null |
-| `$.entropy.uncovered` | array | length 5 |
-| `$.entropy.uncovered[]` | string | automation.meta.rngSeed |
+| `$.entropy.uncovered` | array | length 0 |
 | `$.entropy.weapons` | null | null |
+| `$.entropy.world.rng` | null | null |
 | `$.environmentMaterials` | object | {} |
 | `$.environmentMaterials.blasts` | array | length 0 |
 | `$.environmentMaterials.reactions` | array | length 0 |
