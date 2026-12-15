@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { fnv1a } from '../src/save/checksum.js';
-import { save } from '../src/save/saveSystem.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import {
@@ -118,13 +118,8 @@ test('host cardEnvFromEnvelope carries the same slim standing', () => {
   assertWarStanding(cardDataFromEnvelope(cardEnvFromEnvelope(JSON.parse(warSave()))), 'host cardEnv');
 });
 
-test('public peekSaveCardData (no worker) keeps a war save STANDING', async t => {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
-  Object.defineProperty(globalThis, 'Worker', { configurable: true, writable: true, value: undefined });
-  t.after(() => {
-    if (descriptor) Object.defineProperty(globalThis, 'Worker', descriptor);
-    else delete globalThis.Worker;
-  });
-  const owner = Object.create(save);
-  assertWarStanding(await owner.peekSaveCardData(warSave({ gzip: true })), 'peekSaveCardData');
+test('public slotCardData keeps a war save STANDING through the SFS preview', async t => {
+  const { save, seed } = await campaignFlight(t);
+  await seed('war', 'quick', JSON.parse(warSave()));
+  assertWarStanding(await save.slotCardData('war:quick'), 'slotCardData');
 });
