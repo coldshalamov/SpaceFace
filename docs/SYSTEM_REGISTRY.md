@@ -26,7 +26,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `input` | `systems/input.js` | 1 | 6 | `drill:beginRejected`×1 |
 | `autoTargetAssist` | `systems/autoTargetAssist.js` | 0 | 5 | — |
 | `flybyFocus` | `systems/flybyFocus.js` | 4 | 2 | `audio:cue`×1, `flybyFocus:cancel`×1, `flybyFocus:end`×1 |
-| `telekinesis` | `systems/telekinesis.js` | 13 | 2 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
+| `telekinesis` | `systems/telekinesis.js` | 13 | 1 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
 | `cloak` | `systems/cloak.js` | 7 | 11 | `audio:cue`×2, `cloak:ambush`×1, `cloak:burned`×1 |
 | `lawSecurity` | `systems/lawSecurity.js` | 0 | 33 | — |
 | `scanner` | `systems/scanner.js` | 39 | 16 | `contactHail:clear`×6, `ui:setCourse`×4, `contactHail:offer`×3 |
