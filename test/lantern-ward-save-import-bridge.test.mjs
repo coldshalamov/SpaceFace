@@ -158,26 +158,14 @@ test('save import uses the production worker command boundary and save facade', 
       } finally { uninstallSimCommandSink(); }
     });
 
-    await t.test('an omitted destination remains the canonical owner first-empty choice', async () => {
-      const prior = save._firstEmptyImportSlot;
-      const choices = [];
-      save._firstEmptyImportSlot = function () {
-        const slot = prior.call(this);
-        choices.push(slot);
-        return slot;
-      };
+    await t.test('an omitted destination leaves slot choice to the new campaign owner', async () => {
       installSimCommandSink(dispatch);
       try {
         const attempt = beginFileImport(facade, '{not a save envelope');
         assert.equal(await attempt.done, false);
         assert.equal(descriptors.at(-1).args.slot, null);
-        assert.equal(choices.length, 1, 'the bridge must not select Quick for the owner');
-        assert.match(choices[0], /^\d+$/);
-        assert.equal(errors.at(-1).slot, choices[0]);
-      } finally {
-        save._firstEmptyImportSlot = prior;
-        uninstallSimCommandSink();
-      }
+        assert.equal(errors.at(-1).slot, '1', 'a fresh import starts in the first manual slot');
+      } finally { uninstallSimCommandSink(); }
     });
 
     await t.test('facade rejects incomplete acknowledgements and transport failure', async () => {
