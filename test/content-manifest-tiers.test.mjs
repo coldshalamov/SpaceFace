@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createManifestRegistry } from '../src/core/manifestRegistry.js';
@@ -73,9 +73,12 @@ test('tiers: four tiers, the title tier is shell only, every row sits in a known
   const reg = await import('../src/core/manifestRegistry.js');
   assert.deepEqual([...m.MANIFEST_TIERS], ['title', 'mode', 'sector', 'pack']);
   assert.ok(reg.manifestSourceKinds().length >= 8, 'at least eight sources are registered');
-  // title tier is shell only (I18): the doors' previews and the Foundry hall have their own gates.
-  assert.equal(m.manifestTierRows('title').length, 0);
-  assert.equal(m.levelManifest({ tier: 'title' }).rows.length, 0);
+  const title = m.levelManifest({ tier: 'title' });
+  assert.deepEqual(title.rows, m.manifestTierRows('title'));
+  assert.ok(title.rows.some(row => row.id === 'hangar'));
+  assert.ok(title.rows.filter(row => row.family === 'title-plate').every(row => row.texture));
+  assert.deepEqual(title.files, [...m.shipDefFiles('ship_hornet'), ...m.shipDefFiles('ship_kestrel')].sort(),
+    'only the two door prefetched hulls accompany the painted shell');
   assert.equal(m.levelManifest({ tier: 'title' }).levelId, m.LEVEL_TITLE_SHELL);
   const rows = [];
   for (const kind of reg.manifestSourceKinds()) rows.push(...reg.manifestSourceRows(kind, { maxWave: 150, playerShipId: null }));
@@ -172,32 +175,6 @@ test('Helios level rows: per-level counts and the pack and dock rows are present
 // BYTES (slow: parses the GLB packages from disk; skipped when SPACEFACE_SKIP_SLOW is set).
 // ---------------------------------------------------------------------------------------------
 
-const COMP_BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
-const TYPE_COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
-
-/** Vertex and index bytes of every drawn mesh primitive (accessor count x components x width). */
-function geometryBytes(outputDir) {
-  const bytes = readFileSync(resolve(ROOT, outputDir, 'render.glb'));
-  const jsonLength = bytes.readUInt32LE(12);
-  const json = JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
-  const seen = new Set();
-  let total = 0;
-  const add = (index) => {
-    if (index === undefined || seen.has(index)) return;
-    seen.add(index);
-    const accessor = json.accessors[index];
-    total += accessor.count * TYPE_COMPONENTS[accessor.type] * COMP_BYTES[accessor.componentType];
-  };
-  for (const node of json.nodes || []) {
-    if (node.mesh === undefined || node.name === 'COLLISION_HULL' || (node.extras && node.extras.nonRender === true)) continue;
-    for (const primitive of json.meshes[node.mesh].primitives || []) {
-      for (const index of Object.values(primitive.attributes || {})) add(index);
-      add(primitive.indices);
-    }
-  }
-  return total;
-}
-
 /** GPU size of a set of GLB refs: unique textures (by hash) plus geometry, and the files on disk. */
 const measureMemo = new Map();
 function measureRefs({ measureAll, resolveSpec, pilotsBySource }, refs) {
@@ -221,8 +198,7 @@ function measureRefsUncached({ measureAll, resolveSpec, pilotsBySource }, refs) 
   for (const row of rows) for (const image of row.imageList) if (image.hash) images.set(image.hash, image.gpuBytes);
   const tex = [...images.values()].reduce((a, b) => a + b, 0);
   const file = rows.reduce((a, row) => a + row.fileBytes, 0);
-  let geo = 0;
-  for (const pilot of pilots) if (existsSync(resolve(ROOT, pilot.outputDir, 'render.glb'))) geo += geometryBytes(pilot.outputDir);
+  const geo = rows.reduce((a, row) => a + row.geometryBytes, 0);
   const MB = (n) => Number((n / 1048576).toFixed(2));
   return { files: refs.length, packages: rows.length, unresolved, texMB: MB(tex), geoMB: MB(geo), vramMB: MB(tex + geo), fileMB: MB(file) };
 }

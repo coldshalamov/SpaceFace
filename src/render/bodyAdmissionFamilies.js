@@ -34,6 +34,30 @@ export function bodyFamilyApplies(entity) {
   return !!entity && !entity.isPlayer && FAMILY_TYPES.has(entity.type);
 }
 
+export const WRECK_PACKAGED_FILES = Object.freeze([
+  'places/place_aftermath_aft_engine_section.glb',
+  'places/place_aftermath_aft_cockpit_section.glb',
+  'places/place_aftermath_aft_cargo_module.glb',
+  'places/place_aftermath_wreck_corvette_turret.glb',
+  'places/place_aftermath_aft_weapon_spar.glb',
+  'places/place_aftermath_aft_pressure_tank.glb',
+]);
+
+// Wreck bodies that name one authored part (data.fractureVisual.partId) instead of a hull.
+// Row 547 W-COLOSSI widened the whitelist past the armor slab: a colossus plate names the
+// piece its silhouette actually reads as — a door is a cargo module, an emitter is a turret,
+// a coupling node is an engine section — never a hash-picked aftermath piece.
+export const WRECK_PART_FILES = Object.freeze({
+  place_aftermath_aft_armor_slab: 'places/place_aftermath_aft_armor_slab.glb',
+  place_aftermath_aft_cargo_module: 'places/place_aftermath_aft_cargo_module.glb',
+  place_aftermath_aft_cockpit_section: 'places/place_aftermath_aft_cockpit_section.glb',
+  place_aftermath_aft_engine_section: 'places/place_aftermath_aft_engine_section.glb',
+  place_aftermath_aft_pressure_tank: 'places/place_aftermath_aft_pressure_tank.glb',
+  place_aftermath_aft_radiator_panel: 'places/place_aftermath_aft_radiator_panel.glb',
+  place_aftermath_aft_weapon_spar: 'places/place_aftermath_aft_weapon_spar.glb',
+  place_aftermath_wreck_corvette_turret: 'places/place_aftermath_wreck_corvette_turret.glb',
+});
+
 // ANI-08: overkill-fractured hulls resolve authored fragment GLBs keyed by the victim's def —
 // a forward-canopy shear tears the authored nose shell off, the remainder is the aft mass —
 // instead of the whole-ship hulk or a generic aftermath piece. Entries are gated per seam id:

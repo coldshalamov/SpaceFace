@@ -34,7 +34,7 @@ export const products = [
       // The standalone CLI also cooks archetypes. Here they have their own row.
       run: async check => (await import('./build-asset-index.mjs')).buildAssetIndex({ check }),
     }),
-  product('archetypes', ['assets/cooked/archetypes.*.json', 'assets/cooked/places/*.json'],
+  product('archetypes', ['assets/cooked/archetypes.*.json', 'assets/cooked/places/*.json', 'src/data/archetypeNames.generated.js'],
     'scripts/build-archetype-table.mjs', { after: ['asset-index'] }),
   product('encounters', ['src/data/encounters/index.generated.js', 'src/data/encounters/presentation.generated.js'],
     'scripts/build-encounter-index.mjs'),

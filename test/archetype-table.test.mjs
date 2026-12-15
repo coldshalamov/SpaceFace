@@ -7,13 +7,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ARCHETYPE_PARTS_PATH, ARCHETYPE_TABLE_INDEX_PATH, levelFileName,
+  cookParts, ARCHETYPE_TABLE_INDEX_PATH, levelFileName,
 } from '../scripts/build-archetype-table.mjs';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { manifestTierRows, LEVEL_MODE_SWARM, sectorLevelId } from '../src/render/contentManifest.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const readJson = (rel) => JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'));
-const parts = readJson(ARCHETYPE_PARTS_PATH).assets;
+
 
 function table(levelId) {
   const rel = `assets/cooked/${levelFileName(levelId)}`;
@@ -33,10 +34,11 @@ function assertCovered(levelId, tiers, opts = {}) {
         assert.equal(record.kind, 'authored', `${row.key} must be authored, not a stand-in`);
         assert.equal(record.assets.length, row.files.length, `${row.key} lost a file`);
         for (const asset of record.assets) {
-          const packed = parts[asset.key];
+          const packed = lookupAsset(asset.file);
           assert.ok(packed, `${row.key}: ${asset.file} references a missing package ${asset.key}`);
           assert.ok(existsSync(resolve(ROOT, packed.releaseGlb)), `${row.key}: ${packed.releaseGlb} is missing on disk`);
-          assert.ok(packed.parts.length > 0, `${row.key}: ${asset.key} has no part rows`);
+          assert.equal(packed.key, asset.key);
+          assert.ok(cookParts(readJson(packed.metadataUrl)).length > 0, `${row.key}: ${asset.key} has no part rows`);
         }
       } else {
         assert.equal(record.kind, 'procedural');
@@ -66,7 +68,10 @@ test('the index names every table on disk', () => {
 test('the release bundle build runs the archetype cook check before it bundles, and ships the tables', async () => {
   const bundle = readFileSync(resolve(ROOT, 'scripts/build-bundle.mjs'), 'utf8');
   const { products } = await import('../scripts/generated.mjs');
-  assert.ok(products.some(row => row.generator === 'scripts/build-archetype-table.mjs' && row.checkArgs.includes('--check')));
+  const cook = products.find(row => row.generator === 'scripts/build-archetype-table.mjs');
+  assert.ok(cook.checkArgs.includes('--check'));
+  assert.ok(cook.outputs.includes('assets/cooked/places/*.json'));
+  assert.ok(cook.outputs.includes('src/data/archetypeNames.generated.js'));
   const gate = bundle.indexOf("runNodeGate('scripts/generated.mjs', ['--check'])");
   assert.ok(gate > 0 && gate < bundle.indexOf('await runLockedBuild()'), 'check products before bundling');
   const { RELEASE_COPY_MAPPINGS } = await import('../scripts/lib/releasePackaging.mjs');

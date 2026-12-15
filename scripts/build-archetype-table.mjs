@@ -1,33 +1,55 @@
-// The release cook's archetype table: one `assets/cooked/archetypes.<level>.json` per content-manifest
-// level, so the load step reads a finished record per key and never composes a look in flight.
-//
-// A record names, per manifest key: the packaged whole-ship / prop / wreck file(s) it resolves to
-// (through the same asset index the game reads), and the per-key budget. The part rows of each
-// packaged LOD0 (geometry hash, material variant, local matrix, bank, roles), the LOD set and the
-// baked sockets live once per asset in archetypes.parts.json, which every level table references;
-// the budget (the most a wave table can field at once, times 2). Keys with no authored file (rocks,
-// chips, pickups, projectiles, brood bodies) are recorded as `procedural` with their baked variant
-// id: that is their finished form, not a stand-in. An authored key whose file does not resolve to a
-// package is a stand-in (`authored-pending`): the guard fails the build instead of emitting it.
-//
-// Deterministic: sorted keys, LF, no wall time. `--check` re-derives and compares bytes.
-// The runtime reader is the archetype load step; this file ships data and the guard only.
-
+// One deterministic release cook for the level tables, standalone place closures and
+// the worker/renderer key space. Only the cook opens packages or measures GPU content.
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { measurePackage } from './engine/asset-cost.mjs';
+import { assetIndexEntries, lookupAsset } from '../src/render/assetIndex.js';
+import {
+  LEVEL_TITLE_SHELL, MANIFEST_TIERS, PRESET_NEED_SETS,
+  levelManifest, levelStackFor, makeRow, manifestLevelIds, manifestTierRows, shipDefFiles, swarmArenaLevelId,
+  swarmPackLevelId, WRECK_FAMILY_CLASSES,
+} from '../src/render/contentManifest.js';
+import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES, fractureFragmentFilesForDef } from '../src/render/bodyAdmissionFamilies.js';
+import { FRAGMENT_FAMILY_LIST } from '../src/render/vfx/fragmentFamilies.js';
+import { effects } from '../src/render/flightPrograms.generated.js';
+import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { ENEMY_BY_ID } from '../src/data/enemies.js';
+import { SHIPS } from '../src/data/ships.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { SWARM_ARENA_LADDER } from '../src/data/swarmArenaLadder.js';
+import { arenaBossIdentityFor } from '../src/data/arenaBossIdentities.js';
+import { SWARM_BOSS_ROTATION, SWARM_ROSTER, SWARM_DEEP_WAVE_MAX, SWARM_SPAWN_CAP, bossPackagesFor } from '../src/data/swarmMode.js';
+import { SWARM_ARCADE_SEEDS } from '../src/data/swarmLadder.js';
+import { SWARM_BROOD_FAMILIES, SWARM_BROOD_MAX } from '../src/data/swarmBrood.js';
+import { SWARM_BROOD_LATE_FAMILIES } from '../src/data/swarmBroodLate.js';
+import { SWARM_MACHINE_FAMILIES } from '../src/data/swarmMachine.js';
+import { SWARM_CHARACTER_SHEET, SWARM_BROOD_CHARACTER } from '../src/data/swarmCharacter.js';
+import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
+import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
+import { SWARM_FLOOR_PAD_KIND } from '../src/data/swarmFloor.js';
+import { CREDIT_CHIP_KIND } from '../src/data/killRewards.js';
+import { SWARM_EVENT_POD_KIND } from '../src/systems/swarmEvents.js';
+import { SWARM_REPAIR_KIND } from '../src/systems/swarmSupply.js';
+import { SURVIVAL_ENDLESS_TWISTS } from '../src/data/survivalWaves.js';
+import { draftCatalogFor } from '../src/data/survivalDraft.js';
+import { swarmCatalogOffers } from '../src/data/swarmCatalog.js';
+import { BOSS_HULL_BY_DRESSING_KIND, ordinaryWholeShipVisualForEntity, WHOLE_SHIP_LOD_FAMILY_BY_FILE } from '../src/data/wholeShipVisualIdentity.js';
+import { LAST_ARGUMENT } from '../src/data/lastArgument.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 export const ARCHETYPE_TABLE_SCHEMA = 'spaceface.archetypeTable.v1';
 export const ARCHETYPE_TABLE_DIR = 'assets/cooked';
-export const ARCHETYPE_PARTS_PATH = `${ARCHETYPE_TABLE_DIR}/archetypes.parts.json`;
 export const ARCHETYPE_TABLE_INDEX_PATH = `${ARCHETYPE_TABLE_DIR}/archetypes.index.json`;
-
+export const PLACE_DIR = `${ARCHETYPE_TABLE_DIR}/places`;
+export const ARCHETYPE_NAMES_PATH = 'src/data/archetypeNames.generated.js';
 const REPO_ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
-const SWARM_SPAWN_CAP = 38; // src/data/swarmMode.js: the most one wave table fields at once
 const BUDGET_FACTOR = 2;
 // Per-family field caps for keys outside a wave table (props and dressing a sector holds at once).
 const FAMILY_FIELD_CAP = Object.freeze({
-  'enemy-hull': SWARM_SPAWN_CAP, 'enemy-wreck': SWARM_SPAWN_CAP, 'brood-body': SWARM_SPAWN_CAP,
+  'enemy-hull': SWARM_SPAWN_CAP, 'enemy-wreck': SWARM_SPAWN_CAP, 'brood-body': SWARM_BROOD_MAX,
+  'player-hull': 1, 'title-plate': 1, 'title-prefetch': 1, 'refit': 1,
   'traffic-hull': 12, 'traffic-role': 12, 'dock-preview': 1, 'sector-place': 8, 'sector-ambient': 8,
   'arena-prop': 8, 'arena-set': 1, 'sector-field': 64, 'debris-rock': 64, 'debris-body': 64,
   'pickup': 32, 'weapon-projectile': 64, 'wreck-class': 16,
@@ -66,7 +88,6 @@ export function cookParts(metadata) {
     const lodMatch = LOD_RE.exec(node.nodeName || '');
     const lod = lodMatch ? Number(lodMatch[1]) : 0;
     const name = lodMatch ? node.nodeName.slice(lodMatch[0].length) : node.nodeName;
-    if (lod !== 0) continue; // LOD1/LOD2 ride as sibling packages (lodSiblings); only LOD0 is composed
     for (const g of prims) {
       parts.push({
         bank: node.spatialClusterId ? String(node.spatialClusterId).split('.').pop() : 'body',
@@ -82,7 +103,7 @@ export function cookParts(metadata) {
     }
   }
   return parts.sort((a, b) => a.lod - b.lod || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-    || (a.geometry < b.geometry ? -1 : 1));
+    || (a.geometry < b.geometry ? -1 : a.geometry > b.geometry ? 1 : 0));
 }
 
 function budgetFor(row, levelId) {
@@ -96,110 +117,335 @@ async function readJson(repoRoot, rel) {
 
 export const levelFileName = (levelId) => `archetypes.${String(levelId).replace(/[^A-Za-z0-9_-]+/g, '.')}.json`;
 
-/**
- * Cook every level's table. Returns `{ files: Map(relPath -> text), problems: [] }`.
- * `problems` names each authored key whose file is missing or not a packaged asset.
- */
+const json = value => JSON.stringify(value) + '\n';
+const unique = values => [...new Set(values)].sort();
+const sorted = obj => Object.fromEntries(Object.keys(obj).sort().map(key => [key, obj[key]]));
+const pickupKinds = [SWARM_REPAIR_KIND, SWARM_EVENT_POD_KIND, SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND];
+
+// The renderer chooses these at the Bench, on a kill, or when a tell fires. Keep
+// the complete set out of the legacy opening warm (which only needs its first cast).
+function swarmExtras(arenaId) {
+  const rows = [];
+  function add(family, id, files = []) {
+    if (id) rows.push(makeRow({ family, id, files }));
+  }
+  for (const ship of SHIPS) add('player-hull', ship.id, shipDefFiles(ship.id));
+  const fittings = new Set(draftCatalogFor().map(card => card.defId));
+  for (const offer of swarmCatalogOffers(fittings)) fittings.add(offer.defId);
+  for (const id of fittings) add('refit', id);
+  for (const weapon of WEAPONS) if (fittings.has(weapon.id)) add('weapon-projectile', weapon.id);
+  for (const id of Object.keys(SWARM_FORTIFY_DEVICES)) add('fortify', id);
+  for (const id of pickupKinds) add('pickup', id);
+  for (const file of unique([...WRECK_PACKAGED_FILES, ...Object.values(WRECK_PART_FILES)])) {
+    add('breakage', file.split('/').pop().replace(/\.glb$/, ''), [file]);
+  }
+  for (const id of Object.keys(WRECK_FRAGMENT_FILES)) add('breakage', id, fractureFragmentFilesForDef(id));
+  for (const id of FRAGMENT_FAMILY_LIST) add('breakage', id);
+  for (const row of [...SWARM_CHARACTER_SHEET, ...SWARM_BROOD_CHARACTER]) add('tell', row.tellId);
+  for (const boss of SWARM_BOSS_ROTATION) {
+    add('tell', boss.trickId);
+    add('tell', boss.scoreId);
+  }
+  add('tell', arenaBossIdentityFor(arenaId)?.trickId);
+  for (const effect of effects) add('effect', effect.name);
+  return rows;
+}
+
+// Walk the producer independently of the manifest. A fixed opening roll is
+// supplemented with every possible roster pick, twist, escort and family.
+export function assertSwarmClosure(place, maxWave = SWARM_DEEP_WAVE_MAX) {
+  const { id, records } = place;
+  const need = key => {
+    if (!Object.hasOwn(records, key)) throw new Error(`${id}: missing spawnable ${key}`);
+  };
+  need('arena-set|' + id);
+  const dressing = arenaBossIdentityFor(id)?.dressing;
+  const hull = BOSS_HULL_BY_DRESSING_KIND[dressing];
+  if (hull) {
+    const key = 'enemy-hull|' + dressing;
+    need(key);
+    const asset = lookupAsset(hull.file);
+    if (!asset || !records[key].packages.includes(asset.key) || !place.packages[asset.key]) {
+      throw new Error(id + ': missing champion hull ' + hull.file);
+    }
+  }
+  const enemies = new Set(SWARM_ROSTER.map(row => row.enemyId));
+  for (const twist of SURVIVAL_ENDLESS_TWISTS) {
+    for (const pkg of twist.opening || []) enemies.add(pkg.enemyId);
+  }
+  for (const boss of SWARM_BOSS_ROTATION) {
+    const pack = place.packs[swarmPackLevelId(boss.id)];
+    for (const key of pack || []) need(key);
+    for (const pkg of bossPackagesFor(boss)) {
+      enemies.add(pkg.enemyId);
+      if (!pack?.some(key => key.startsWith('enemy-hull|' + pkg.enemyId + '|'))) {
+        throw new Error(id + ': missing boss package ' + boss.id + '/' + pkg.enemyId);
+      }
+    }
+  }
+  for (let wave = 1; wave <= maxWave; wave++) {
+    const plan = planWave({ mode: 'swarm', seed: SWARM_ARCADE_SEEDS[id] || 1, arenaId: id, wave });
+    if (!plan.swarm) throw new Error(`${id} wave ${wave}: invalid Swarm plan ${json(plan)}`);
+    for (const pkg of plan.packages) enemies.add(pkg.enemyId);
+    for (const row of plan.swarm.roster) enemies.add(row.enemyId);
+  }
+  for (const enemyId of enemies) {
+    const { data } = makeEnemySpawnSpec(enemyId, 1, { x: 0, z: 0 });
+    need(['enemy-hull', enemyId, data.defId, data.silhouette || 'base'].join('|'));
+    need('enemy-wreck|' + enemyId);
+    for (const weapon of ENEMY_BY_ID.get(enemyId).weapons || []) need('weapon-projectile|' + weapon.id);
+  }
+  for (const kind of WRECK_FAMILY_CLASSES) need('wreck-class|' + kind);
+  for (const defId of Object.keys(WRECK_FRAGMENT_FILES)) need('breakage|' + defId);
+  for (const family of FRAGMENT_FAMILY_LIST) need('breakage|' + family);
+  for (const device of Object.keys(SWARM_FORTIFY_DEVICES)) need('fortify|' + device);
+  for (const drop of SWARM_DROP_DEFS) need('pickup|' + drop.id);
+  for (const kind of pickupKinds) need('pickup|' + kind);
+  for (const ship of SHIPS) need('player-hull|' + ship.id);
+  for (const family of [...SWARM_BROOD_FAMILIES, ...SWARM_BROOD_LATE_FAMILIES, ...SWARM_MACHINE_FAMILIES]) {
+    if ((family.fromWave || 1) <= maxWave) need('brood-body|' + family.id);
+  }
+  for (const tier of SWARM_ARENA_LADDER) {
+    for (const rock of tier.rockTypeIds || []) need('debris-rock|' + rock);
+    for (const body of tier.bodyIds || []) need('debris-body|' + body);
+    for (const prop of tier.placeIds || []) need('arena-prop|' + prop);
+  }
+}
+
+// WebP canvas sizes in the first RIFF chunk. Budget the decoded RGBA image.
+function plateBytes(bytes) {
+  const chunk = bytes.toString('ascii', 12, 16);
+  if (chunk === 'VP8X') return 4 * (1 + bytes.readUIntLE(24, 3)) * (1 + bytes.readUIntLE(27, 3));
+  if (chunk === 'VP8 ') return 4 * (bytes.readUInt16LE(26) & 16383) * (bytes.readUInt16LE(28) & 16383);
+  if (chunk === 'VP8L') {
+    const size = bytes.readUInt32LE(21);
+    return 4 * (1 + (size & 16383)) * (1 + ((size >>> 14) & 16383));
+  }
+  throw new Error('Unreadable title plate');
+}
+
+async function cookPackage(root, hit, index) {
+  const meta = await readJson(root, hit.metadataUrl);
+  const cost = measurePackage({ key: hit.key, outputDir: dirname(resolve(root, hit.releaseGlb)) });
+  if (!cost || !Number.isSafeInteger(cost.geometryBytes)) throw new Error('unreadable package ' + hit.releaseGlb);
+  const textures = cost.imageList.map(({ ref, hash, gpuBytes }) => {
+    if (!hash || !gpuBytes) throw new Error(`${hit.key}: unreadable texture ${ref}`);
+    return { ref, hash, gpuBytes };
+  });
+  const parts = cookParts(meta);
+  const lods = [...new Set(parts.map(part => part.lod))];
+  return {
+    assetId: hit.assetId, bounds: hit.bounds, hash: hit.hash,
+    lodSiblings: ['-lod1', '-lod2'].filter(s => index.has(hit.key + s)), lods,
+    parts, releaseGlb: hit.releaseGlb, sockets: hit.sockets, tris: hit.tris,
+    geometryBytes: cost.geometryBytes, fileBytes: cost.fileBytes, textures,
+  };
+}
+
+export function assertPlaceBudget(place, presets = PRESET_NEED_SETS) {
+  for (const { id, byteBudgetMB } of Object.values(presets)) {
+    const bytes = place.bytesByPreset[id];
+    const cap = byteBudgetMB * 1048576;
+    if (!Number.isSafeInteger(bytes) || bytes > cap) {
+      throw new Error(`${place.id} exceeds ${id} budget: ${bytes} bytes (limit ${cap})`);
+    }
+  }
+}
+
+function placeTotals(place) {
+  const totals = {};
+  for (const preset of Object.values(PRESET_NEED_SETS)) {
+    const packages = new Set();
+    const textures = new Set();
+    let bytes = 0;
+    for (const record of Object.values(place.records)) {
+      const dropped = preset.dropFamilies.includes(record.family);
+      let own = 0;
+      if (!dropped) {
+        for (const key of record.packages) {
+          const size = place.packages[key].geometryBytes;
+          own += size;
+          if (!packages.has(key)) bytes += size;
+          packages.add(key);
+        }
+        for (const key of record.textures) {
+          const size = place.textures[key];
+          own += size;
+          if (!textures.has(key)) bytes += size;
+          textures.add(key);
+        }
+      }
+      record.bytesByPreset[preset.id] = own;
+    }
+    totals[preset.id] = bytes;
+  }
+  return totals;
+}
+
+// Every place is independently readable. A pack keeps its membership even
+// when the mode also names the same hull. Parts and sockets live once per package.
+async function cookPlace(id, levels, root, getPackage, names, maxWave) {
+  const records = {};
+  const packages = {};
+  const textures = {};
+  const packs = {};
+  const title = id === 'title';
+  const rows = new Map();
+  for (const level of levels) {
+    if (level.tier === 'pack') packs[level.levelId] = level.rows.map(row => row.key);
+    for (const row of level.rows) if (!rows.has(row.key)) rows.set(row.key, row);
+  }
+  if (!title) {
+    for (const row of swarmExtras(id)) if (!rows.has(row.key)) rows.set(row.key, row);
+  }
+  // The worker publishes the sector key for rocks and props that also occur
+  // in Adventure. Include that key without loading another copy of its assets.
+  for (const row of [...rows.values()]) {
+    const shared = row.family === 'debris-rock' ? 'sector-field' : row.family === 'arena-prop' ? 'sector-place' : null;
+    if (shared && names.has(shared + '|' + row.id)) {
+      const alias = makeRow({ ...row, family: shared, key: shared + '|' + row.id });
+      rows.set(alias.key, alias);
+    }
+  }
+  for (const row of rows.values()) {
+    const { family, key, tier } = row;
+    let files = row.files;
+    const enemy = family === 'enemy-hull' || family === 'enemy-wreck' ? ENEMY_BY_ID.get(row.id) : null;
+    if (enemy) {
+      const spec = makeEnemySpawnSpec(enemy.id, 1, { x: 0, z: 0 });
+      const live = ordinaryWholeShipVisualForEntity(spec, { requiredWholeShip: true });
+      files = [...files, live?.file];
+      if (enemy.id === LAST_ARGUMENT.enemyId) files.push(LAST_ARGUMENT.file);
+      if (enemy.id === 'dreadnought_boss') files.push('wholeships/iron_maw.glb');
+    }
+    const refs = [];
+    const keys = [];
+    const allFiles = files.filter(Boolean).flatMap(file => !title && WHOLE_SHIP_LOD_FAMILY_BY_FILE[file]
+      ? Object.values(WHOLE_SHIP_LOD_FAMILY_BY_FILE[file]) : [file]);
+    for (const file of unique(allFiles)) {
+      const hit = lookupAsset(file);
+      if (!hit) throw new Error(`${id} ${key}: unpackaged ${file}`);
+      const pkg = packages[hit.key] ??= await getPackage(hit);
+      keys.push(hit.key);
+      for (const tex of pkg.textures) {
+        textures[tex.hash] = tex.gpuBytes;
+        refs.push(tex.hash);
+      }
+    }
+    if (row.texture) {
+      textures[row.texture] = plateBytes(await readFile(resolve(root, row.texture)));
+      refs.push(row.texture);
+    }
+    records[key] = {
+      family, id: row.id, tier, budget: budgetFor(row, title ? LEVEL_TITLE_SHELL : swarmArenaLevelId(id)),
+      packages: unique(keys), textures: unique(refs), bytesByPreset: {},
+    };
+  }
+  const place = {
+    schema: 'spaceface.place.v1', id, levels: levels.map(level => level.levelId),
+    packs: sorted(packs), records: sorted(records), packages: sorted(packages), textures: sorted(textures),
+  };
+  if (!title) assertSwarmClosure(place, maxWave);
+  place.bytesByPreset = placeTotals(place);
+  assertPlaceBudget(place);
+  return place;
+}
+
 export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave } = {}) {
-  const manifest = await import(pathToFileURL(resolve(repoRoot, 'src/render/contentManifest.js')).href);
-  const assetIndexModule = await import(`${pathToFileURL(resolve(repoRoot, 'src/render/assetIndex.js')).href}`);
-  const lookup = assetIndexModule.lookupAsset;
-  const indexRows = new Map(assetIndexModule.assetIndexEntries().map((r) => [r.key, r]));
-  const metaCache = new Map();
-  const loadMeta = async (row) => {
-    if (!metaCache.has(row.key)) metaCache.set(row.key, readJson(repoRoot, row.metadataUrl));
-    return metaCache.get(row.key);
+  const indexRows = new Map(assetIndexEntries().map(row => [row.key, row]));
+  const cache = new Map();
+  const getPackage = hit => {
+    if (!cache.has(hit.key)) cache.set(hit.key, cookPackage(repoRoot, hit, indexRows));
+    return cache.get(hit.key);
   };
   const problems = [];
-  const shared = {};
   const files = new Map();
-  const index = [];
-  const waveOpt = maxWave == null ? {} : { maxWave };
-  for (const levelId of manifest.manifestLevelIds(waveOpt)) {
+  const levels = [];
+  const places = [];
+  const names = new Set();
+  for (const levelId of manifestLevelIds({ maxWave })) {
     const records = {};
-    for (const tier of ['title', 'mode', 'sector', 'pack']) {
-      for (const row of manifest.manifestTierRows(tier, { levelId, ...waveOpt })) {
+    for (const tier of MANIFEST_TIERS) {
+      for (const row of manifestTierRows(tier, { levelId, maxWave })) {
+        if (records[row.key]) continue;
         const record = { budget: budgetFor(row, levelId), family: row.family, id: row.id, tier };
-        if (!row.files.length) {
+        if (row.texture) {
+          record.kind = 'texture';
+          record.texture = row.texture;
+        } else if (!row.files.length) {
           record.kind = 'procedural';
           record.variant = row.key;
         } else {
           record.kind = 'authored';
           record.assets = [];
           for (const file of row.files) {
-            const hit = lookup(file);
-            if (!hit || !indexRows.has(hit.key)) {
+            const hit = lookupAsset(file);
+            if (!hit) {
               problems.push(`${levelId} ${row.key}: ${file} is not a packaged asset (stand-in)`);
               continue;
             }
-            let meta;
-            try { meta = await loadMeta(hit); } catch (error) {
-              problems.push(`${levelId} ${row.key}: ${hit.metadataUrl} is missing`);
-              continue;
-            }
-            if (!shared[hit.key]) {
-              const lods = [...new Set((meta.nodes || []).map((n) => LOD_RE.exec(n.nodeName || '')).filter(Boolean)
-                .map((m) => Number(m[1])))].sort((a, b) => a - b);
-              const lodSiblings = ['-lod1', '-lod2'].filter((s) => indexRows.has(`${hit.key}${s}`));
-              shared[hit.key] = {
-                bounds: hit.bounds, hash: hit.hash, lodSiblings, lods: lods.length ? lods : [0],
-                parts: cookParts(meta), releaseGlb: hit.releaseGlb, sockets: hit.sockets, tris: hit.tris,
-              };
-            }
+            await getPackage(hit);
             record.assets.push({ file, key: hit.key });
           }
         }
-        // Rows can repeat across tiers of one level; the first (lowest tier) record wins.
-        if (!records[row.key]) records[row.key] = record;
+        records[row.key] = record;
+        names.add(row.key);
       }
     }
-    const rel = `${ARCHETYPE_TABLE_DIR}/${levelFileName(levelId)}`;
-    const sorted = Object.fromEntries(Object.keys(records).sort().map((k) => [k, records[k]]));
-    const text = `${JSON.stringify({ levelId, records: sorted, schema: ARCHETYPE_TABLE_SCHEMA })}\n`;
-    files.set(rel, text);
-    index.push({ count: Object.keys(records).length, file: levelFileName(levelId), levelId, bytes: Buffer.byteLength(text) });
+    const file = levelFileName(levelId);
+    const text = json({ levelId, records: sorted(records), schema: ARCHETYPE_TABLE_SCHEMA });
+    files.set(`${ARCHETYPE_TABLE_DIR}/${file}`, text);
+    levels.push({ count: Object.keys(records).length, file, levelId, bytes: Buffer.byteLength(text) });
   }
-  index.sort((a, b) => (a.levelId < b.levelId ? -1 : 1));
-  const sortedShared = Object.fromEntries(Object.keys(shared).sort().map((k) => [k, shared[k]]));
-  files.set(ARCHETYPE_PARTS_PATH, `${JSON.stringify({ assets: sortedShared, schema: `${ARCHETYPE_TABLE_SCHEMA}.parts` })}
-`);
-  files.set(ARCHETYPE_TABLE_INDEX_PATH, `${JSON.stringify({ levels: index, schema: `${ARCHETYPE_TABLE_SCHEMA}.index` })}\n`);
+  for (const id of ['title', ...COMBAT_LAB_ARENAS.map(arena => arena.id).sort()]) {
+    const stack = id === 'title'
+      ? [levelManifest({ tier: 'title', maxWave })]
+      : levelStackFor({ mode: 'swarm', arenaId: id, maxWave });
+    const place = await cookPlace(id, stack, repoRoot, getPackage, names, maxWave);
+    const file = `places/${id}.json`;
+    files.set(`${ARCHETYPE_TABLE_DIR}/${file}`, json(place));
+    places.push({ id, file, bytesByPreset: place.bytesByPreset });
+    for (const key of Object.keys(place.records)) names.add(key);
+  }
+  files.set(ARCHETYPE_TABLE_INDEX_PATH, json({ levels, places, schema: `${ARCHETYPE_TABLE_SCHEMA}.index` }));
+  files.set(ARCHETYPE_NAMES_PATH, '// Generated by scripts/build-archetype-table.mjs. Zero means unnamed.\n'
+    + 'export const ARCHETYPE_NAMES = Object.freeze(' + JSON.stringify([null, ...[...names].sort()], null, 2) + ');\n');
   return { files, problems };
 }
 
-/** Emit or verify the tables. `check` compares bytes and throws on any difference or stand-in. */
+async function orphanFiles(root, files) {
+  const orphans = [];
+  for (const dir of [ARCHETYPE_TABLE_DIR, PLACE_DIR]) {
+    let names;
+    try { names = await readdir(resolve(root, dir)); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    for (const name of names) {
+      if (dir === PLACE_DIR ? !name.endsWith('.json') : !/^archetypes\..*\.json$/.test(name)) continue;
+      const rel = dir + '/' + name;
+      if (!files.has(rel)) orphans.push(rel);
+    }
+  }
+  return orphans;
+}
+
 export async function buildArchetypeTables({ check = false, repoRoot = REPO_ROOT, maxWave } = {}) {
   const root = resolve(repoRoot);
   const { files, problems } = await cookArchetypeTables({ repoRoot: root, maxWave });
-  if (problems.length) {
-    throw new Error(`archetype table: ${problems.length} key(s) have no finished record:\n${problems.slice(0, 20).join('\n')}`);
-  }
-  const dir = resolve(root, ARCHETYPE_TABLE_DIR);
-  if (check) {
-    const stale = [];
-    for (const [rel, text] of files) {
-      let current = null;
-      try { current = await readFile(resolve(root, rel), 'utf8'); } catch { /* missing */ }
-      if (current !== text) stale.push(rel);
-    }
-    let onDisk = [];
-    try { onDisk = (await readdir(dir)).filter((n) => /^archetypes\..*\.json$/.test(n)); } catch { /* none */ }
-    for (const name of onDisk) if (!files.has(`${ARCHETYPE_TABLE_DIR}/${name}`)) stale.push(`${ARCHETYPE_TABLE_DIR}/${name} (orphan)`);
-    if (stale.length) throw new Error(`archetype tables are stale (${stale.length}); run node scripts/build-archetype-table.mjs:\n${stale.join('\n')}`);
-    return Object.freeze({ action: 'fresh', count: files.size });
-  }
-  await mkdir(dir, { recursive: true });
+  if (problems.length) throw new Error(problems.join('\n'));
+  const orphans = await orphanFiles(root, files);
+  const stale = orphans.map(rel => rel + ' (orphan)');
   for (const [rel, text] of files) {
     const target = resolve(root, rel);
+    try { if (await readFile(target, 'utf8') === text) continue; }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (check) { stale.push(rel); continue; }
+    await mkdir(dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
     try { await writeFile(tmp, text, { flag: 'wx' }); await rename(tmp, target); } finally { await rm(tmp, { force: true }); }
   }
-  try {
-    for (const name of await readdir(dir)) {
-      if (/^archetypes\..*\.json$/.test(name) && !files.has(`${ARCHETYPE_TABLE_DIR}/${name}`)) await rm(resolve(dir, name), { force: true });
-    }
-  } catch { /* nothing to prune */ }
-  return Object.freeze({ action: 'written', count: files.size });
+  if (check && stale.length) throw new Error(`archetype tables are stale (${stale.length}); run node scripts/build-archetype-table.mjs:\n${stale.join('\n')}`);
+  if (!check) for (const rel of orphans) await rm(resolve(root, rel));
+  return Object.freeze({ action: check ? 'fresh' : 'written', count: files.size });
 }
 
 async function main() {
@@ -207,7 +453,7 @@ async function main() {
   const unknown = args.filter((a) => a !== '--check');
   if (unknown.length) throw new Error(`Unknown archetype-table option: ${unknown.join(', ')}`);
   const result = await buildArchetypeTables({ check: args.includes('--check') });
-  console.log(`archetype-table: ${result.action} ${result.count} files in ${ARCHETYPE_TABLE_DIR}`);
+  console.log(`archetype-table: ${result.action} ${result.count} files`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

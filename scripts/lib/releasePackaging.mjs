@@ -56,7 +56,7 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
     ]),
   }),
   Object.freeze({ source: 'assets/cinematics', destination: 'assets/cinematics' }),
-  // The release cook: one archetype table per level plus the shared part rows (scripts/build-archetype-table.mjs).
+  // The release cook includes the level tables and the self-contained places/ sets.
   // build-bundle checks them fresh before bundling; the player build ships them beside the packages they name.
   Object.freeze({ source: 'assets/cooked', destination: 'assets/cooked' }),
   // The Field Hardware kit is an authoring library. Retail now paints every surface with CSS

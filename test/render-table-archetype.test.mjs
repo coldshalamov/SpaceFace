@@ -32,7 +32,7 @@ const readJson = (rel) => JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'));
 test('ARCHETYPE_NAMES is the sorted union of the cooked tables, 1-based with 0 unnamed', () => {
   const index = readJson('assets/cooked/archetypes.index.json');
   const union = new Set();
-  for (const level of index.levels) {
+  for (const level of [...index.levels, ...index.places]) {
     const table = readJson(`assets/cooked/${level.file}`);
     for (const key of Object.keys(table.records)) union.add(key);
   }
@@ -49,6 +49,8 @@ test('every spawn definition in the manifest maps to a nonzero archetype index',
     const spec = makeShipEntitySpec(ship.id, { pos: { x: 0, z: 0 } });
     const index = archetypeIndexOf(spec);
     assert.ok(index > 0, `ship def ${ship.id} is unnamed`);
+    const player = makeShipEntitySpec(ship.id, { isPlayer: true, pos: { x: 0, z: 0 } });
+    assert.equal(archetypeNameForIndex(archetypeIndexOf(player)), 'player-hull|' + ship.id);
     assert.ok(archetypeNameForIndex(index), `ship def ${ship.id} index ${index} has no name`);
   }
   for (const enemy of ENEMY_TYPES) {

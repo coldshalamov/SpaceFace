@@ -21,6 +21,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PASS = resolve(ROOT, 'design/program/fleet/graphics-asset-review/material-pass');
 const KHR_DF_MODEL_ETC1S = 163;
 const KHR_DF_MODEL_UASTC = 166;
+const COMPONENT_BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 // Bytes per texel of the desktop transcode target Three's KTX2Loader picks under D3D11/WebGL2.
 const VK_BYTES_PER_TEXEL = {
   9: 1, 16: 1, 17: 1, 37: 4, // R8, R8G8?/RG8, RG8, RGBA8
@@ -120,6 +122,15 @@ export function measurePackage(pilot) {
 
   const tiers = { lod0: { tris: 0, draws: 0, nodes: 0 }, lod1: { tris: 0, draws: 0, nodes: 0 }, lod2: { tris: 0, draws: 0, nodes: 0 } };
   const usedMaterials = new Set();
+  // A shared position or index accessor is resident once, even across draws.
+  const usedAccessors = new Set();
+  let geometryBytes = 0;
+  const countAccessor = (index) => {
+    if (index === undefined || usedAccessors.has(index)) return;
+    usedAccessors.add(index);
+    const accessor = json.accessors[index];
+    geometryBytes += accessor.count * COMPONENTS[accessor.type] * COMPONENT_BYTES[accessor.componentType];
+  };
   // Static-merge floor: non-dynamic same-material leaves under one parent and one LOD tier can
   // join into one primitive. The gap between the floor and the real count is what merging can save.
   const dynamicTokens = pilot.dynamicNameIncludes || [];
@@ -179,6 +190,8 @@ export function measurePackage(pilot) {
     const matrix = world.get(nodeIndex);
     let nodeDrawn = false;
     for (const primitive of mesh.primitives || []) {
+      for (const index of Object.values(primitive.attributes || {})) countAccessor(index);
+      countAccessor(primitive.indices);
       const count = primitiveTris(json, primitive);
       const material = json.materials?.[primitive.material];
       if (!material || count <= 0) continue;
@@ -253,7 +266,7 @@ export function measurePackage(pilot) {
         try { ktx = data ? readKtx2(data) : null; } catch { ktx = null; }
         const hash = data ? createHash('sha256').update(data).digest('hex') : null;
         images.set(identity, {
-          name: image.name || '', shared: !!image.uri, hash,
+          name: image.name || '', ref: identity, shared: !!image.uri, hash,
           width: ktx?.pixelWidth || 0, height: ktx?.pixelHeight || 0, levels: ktx?.levels?.length || 0,
           format: ktx ? (ktx.vkFormat ? `vk${ktx.vkFormat}` : (ktx.dataFormatDescriptor[0].colorModel === KHR_DF_MODEL_UASTC ? 'uastc' : 'etc1s')) : 'unreadable',
           alpha: !!(ktx && !ktx.vkFormat && (ktx.dataFormatDescriptor[0].flags & 1)),
@@ -276,7 +289,7 @@ export function measurePackage(pilot) {
   return {
     key: pilot.key, slot: pilot.slot, runtimeAssetId: pilot.runtimeAssetId, packageLod,
     package: `${pilot.outputDir}/render.glb`, sha256: createHash('sha256').update(bytes).digest('hex'),
-    fileBytes: bytes.length, jsonBytes: jsonLength,
+    fileBytes: bytes.length, jsonBytes: jsonLength, geometryBytes,
     extentM: Number.isFinite(min[0]) ? Number(Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]).toFixed(2)) : null,
     tris: { lod0: tiers.lod0.tris, lod1: tiers.lod1.tris, lod2: tiers.lod2.tris },
     trisActive: tiers[packageLod].tris, drawsActive: tiers[packageLod].draws,

@@ -1,5 +1,31 @@
 # Rendering
 
+## Cooked places
+
+[The archetype cook](../../scripts/build-archetype-table.mjs) writes the level
+tables and a standalone set for the title and each Swarm arena under
+`assets/cooked/places/`. The `places` list in `archetypes.index.json` gives each
+file and its preset totals. The worker and renderer share the sorted union of
+level and place keys through [archetypeKeys](../../src/data/archetypeKeys.js).
+Zero means unnamed. Regenerate with `node scripts/build-archetype-table.mjs`
+after editing the cast or its packages. The release gate runs the same cook
+with `--check` and rejects stale, missing and orphaned outputs.
+
+Each Swarm set combines the mode, one arena and every boss pack. The cook
+checks opening and reinforcement plans through the last endless round, plus
+roster alternatives, drops, crowd families and debris. The set also covers
+Bench hulls and fittings, wrecks and fragments, tells and effects. The title
+set covers the painted wall, doors, both spray mark densities and the two
+hulls the title can prefetch.
+
+Look up a record by its archetype key. Its `budget` counts instances. Package
+keys resolve locally to the asset ID, release GLB, parts, sockets and texture
+references. Texture paths in a package are relative to its GLB. Place
+`bytesByPreset` counts geometry once per package and textures once per image
+hash, plus decoded title images. Record totals overlap. Procedural families
+carry no package bytes. These estimates exclude runtime allocations such as
+instance buffers and render targets.
+
 ## Worker timing and pose history
 
 The [worker](../../src/core/wholeSimBrowserWorker.js) publishes a fixed 60 Hz

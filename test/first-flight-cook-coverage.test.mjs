@@ -8,9 +8,10 @@ import {
 } from '../src/render/renderer.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 
-const RENDERER_SOURCE = readFileSync(
-  new URL('../src/render/renderer.js', import.meta.url), 'utf8',
-);
+import { hulkExemplarSpecsForShips, wreckPackagedFile, wreckVisualExemplarSpecs } from '../src/render/visualFactory.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { swarmRunEnemyIds } from '../src/render/contentManifest.js';
 
 // PQ-210.02 — the first-flight residency hold parks ordinary mesh streaming for the
 // first ~20 sim-seconds of flight, then releases the deferred tail inside presented
@@ -67,17 +68,15 @@ test('shell-gated relevance admits published widened ids and nothing else', () =
   assert.equal(isEntityRenderRelevant(outsider, state), false);
 });
 
-test('the cook widens from the same presentation set the reconcile drains', () => {
-  const prepareStart = RENDERER_SOURCE.indexOf('state.render.prepareLiveSectorBeforeFlight = async');
-  const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
-  assert.ok(prepareStart > 0 && cookStart > prepareStart);
-  const block = RENDERER_SOURCE.slice(prepareStart, cookStart);
-  // The widening must run the reconcile's own collection + policy, not a second list —
-  // via the chunked twin (identical row order, resumable on the slice clock).
-  assert.match(block, /collectMeshPresentationEntitiesChunked\(state, presentation\)/);
-  assert.match(block, /bypassShellGates:\s*true/);
-  // Field-rock records stay on their own coverage contract (variant cap + pool).
-  assert.match(block, /entity\.type === 'asteroid'\) continue/);
-  // Survival keeps its existing whole-arena path; the widening must not double-run.
-  assert.match(block, /!recook && !survivalRunHoldsArena\(state\)/);
+test('the first Swarm room covers the live kill, hulk and fracture admissions', () => {
+  const place = JSON.parse(readFileSync(new URL('../assets/cooked/places/helios_core.json', import.meta.url)));
+  const ships = swarmRunEnemyIds().map(id => makeEnemySpawnSpec(id, 1, { x: 0, z: 0 }));
+  const hulks = hulkExemplarSpecsForShips(ships);
+  assert.ok(hulks.some(spec => spec.data.fracturePiece), 'the warm includes torn hulls');
+  for (const wreck of [...wreckVisualExemplarSpecs(), ...hulks]) {
+    const file = wreckPackagedFile(wreck);
+    if (!file) continue; // Static character geometry has no GLB.
+    const key = lookupAsset(file)?.key;
+    assert.ok(place.packages[key]?.parts.length, file + ' missing from first flight');
+  }
 });

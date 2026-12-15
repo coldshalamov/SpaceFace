@@ -282,6 +282,21 @@ function levelRows(levels, ctx) {
   return levels.flatMap(level => index.levels.get(level) || []);
 }
 
+// The wall and the doors are painted plates. The spray tag ships in two pixel densities.
+// These are UI textures, so they never enter a level's GLB file list.
+registerManifestSource('title.shell', () => [
+  ...['hangar', 'swarm', 'adventure'].map(id => [id, 'assets/ui/generated/title/' + id + '-x3.webp']),
+  ['mark', 'assets/ui/brand/punk-mark.webp'],
+  ['mark-2x', 'assets/ui/brand/punk-mark-1024.webp'],
+].map(([id, texture]) => makeRow({
+  tier: 'title', level: LEVEL_TITLE_SHELL, family: 'title-plate', id, texture,
+})));
+
+// The title content leg fetches these two GLBs into the HTTP cache on dwell.
+registerManifestSource('title.prefetch', () => ['ship_hornet', 'ship_kestrel'].map(id => makeRow({
+  tier: 'title', level: LEVEL_TITLE_SHELL, family: 'title-prefetch', id, files: shipDefFiles(id),
+})));
+
 // --- Swarm sources -----------------------------------------------------------------------------
 
 registerManifestSource('swarm.hulls', (ctx) => [
@@ -338,6 +353,7 @@ registerManifestSource('swarm.brood', (ctx) => {
 registerManifestSource('swarm.bosses', () => SWARM_BOSS_ROTATION.map((boss) => {
   const ids = new Set(typeof boss.enemyId === 'string' ? [boss.enemyId] : []);
   for (const pkg of bossPackagesFor(boss)) ids.add(pkg.enemyId);
+  if (boss.scoreId) walkArchetypes(CAPITAL_BOSS_ENCOUNTERS[boss.scoreId], ids);
   return { bossId: boss.id, ids: [...ids].filter((id) => typeof id === 'string').sort() };
 }).flatMap(({ bossId, ids }) => ids.map((id) => hullRow(id, 'pack', swarmPackLevelId(bossId)))));
 
@@ -792,7 +808,7 @@ export const MANIFEST_FAMILY_FEEDERS = Object.freeze({
  */
 export const MANIFEST_OWN_LANE_FAMILIES = Object.freeze([
   'weapon-projectile', 'debris-rock', 'enemy-wreck', 'wreck-class', 'debris-body', 'arena-prop', 'arena-set',
-  'pickup', 'brood-body', 'sector-place', 'sector-field', 'sector-ambient', 'traffic-role', 'dock-preview',
+  'title-plate', 'title-prefetch', 'pickup', 'brood-body', 'sector-place', 'sector-field', 'sector-ambient', 'traffic-role', 'dock-preview',
 ]);
 
 /** Families a feeder proves, inverted from the table above. */
@@ -1085,18 +1101,15 @@ function sourceIndex(ctx) {
 
 /** Every level id the registered sources name, sorted. */
 export function manifestLevelIds({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE } = {}) {
-  const ids = new Set([LEVEL_TITLE_SHELL]);
+  const ids = new Set();
   for (const level of sourceIndex(sourceContext({ maxWave })).levels.keys()) if (level) ids.add(level);
   return [...ids].sort();
 }
 
 /**
- * The rows of one tier, optionally narrowed to one mode or one level. The title tier is shell
- * only (I18): the doors' previews and the Foundry hall compile through their own hard gates and
- * dwell lanes, which carry no data ids, so it names no rows.
+ * The rows of one tier, optionally narrowed to one mode or one level.
  */
 export function manifestTierRows(tier, { mode = null, levelId = null, maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, playerShipId = null } = {}) {
-  if (tier === 'title') return Object.freeze([]);
   const index = sourceIndex(sourceContext({ maxWave, playerShipId }));
   const candidates = levelId == null ? index.all : index.levels.get(levelId) || [];
   const rows = candidates.filter((row) => row.tier === tier
