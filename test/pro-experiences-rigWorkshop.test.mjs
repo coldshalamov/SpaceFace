@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/core/sg02DynamicBodyOwner.js';
-import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { economy } from '../src/systems/economy.js';
 import * as THREE from 'three';
 import { createPromptDeck, routeDigit, planSlotClaim } from '../src/ui/promptDeck.js';
@@ -469,6 +469,7 @@ test('normal pilot thrust, strafe and brake tow an owned heavy load through prod
     assert.equal(adapter.coupleShip(w, rig.id).ok, true); step(2);
     assert.equal(adapter.setPower(w, rig.id, true).ok, true);
     const initial = { x: root.pos.x, z: root.pos.z, cargoX: cargo.pos.x };
+    requestPhysicsTelemetry(root);
     step(240, { moveZ: 0.22 });
     const pullSpeed = Math.hypot(cargo.vel.x, cargo.vel.z);
     assert.ok(root.pos.x < initial.x - 10, 'normal ship thrust pulls the original frame');
