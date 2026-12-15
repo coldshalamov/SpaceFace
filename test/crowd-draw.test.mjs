@@ -518,16 +518,28 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   assert.ok(warmed.has(recipe(playerBatch)), 'the opening roster warms the Foundry multi-draw finish');
   assert.ok(warmed.has(recipe(carrier)), 'the opening roster warms the instanced Wasp finish');
   const paint = carrier.geometry.attributes.sfBodyLight;
-  const initial = paint.getX(0);
+  // A private part changing material can move a dense slot. Identify each
+  // Wasp by the pose actually submitted, independent of carrier order.
+  const lightAt = leaf => {
+    const pose = leaf.matrixWorld.elements.map(Math.fround);
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < carrier.count; ++i) {
+      carrier.getMatrixAt(i, matrix);
+      if (matrix.elements.every((v, j) => v === pose[j])) return paint.getX(i);
+    }
+    assert.fail('the fitted Wasp hull must have a submitted pose');
+  };
+  const initial = lightAt(hull);
+  const unstruck = lightAt(wing);
   hullHitFlashBook.noteHit(2, 3, 1, 12);
   assert.ok(syncHullHitFlash(2, ships[1], 3) > 0);
   draw();
   assert.equal(hull.material, original, 'no per-ship flash clone on a resident part');
-  assert.ok(paint.getX(0) > initial);
-  assert.equal(paint.getX(1), initial, 'the other Wasp keeps its resting finish');
+  assert.ok(lightAt(hull) > initial);
+  assert.equal(lightAt(wing), unstruck, 'the other Wasp keeps its resting finish');
   syncHullHitFlash(2, ships[1], 4);
   draw();
-  assert.equal(paint.getX(0), initial);
+  assert.equal(lightAt(hull), initial);
 });
 
 test('a hit stays on the last arrival while the resident carrier grows', async t => {
@@ -584,4 +596,67 @@ test('live torpedo bodies batch with independent arming light and attached trans
   const submitted = draw();
   assert.ok(submitted.calls < originals.calls);
   assert.deepEqual(submitted.parts, originals.parts);
+});
+
+test('DRAW-8 keeps stationary wreck poses resident and rewrites only a translated row or changed finish', t => {
+  const plate = new THREE.BoxGeometry(4, 2, 6);
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8899aa, emissive: 0x112233,
+    emissiveIntensity: 0.25, roughness: 0.6, metalness: 0.3 });
+  let carrier = null;
+  const { state, bind, draw } = liveScene(t, mesh => {
+    if (mesh.isInstancedMesh && mesh.geometry.attributes.position === plate.attributes.position) {
+      mesh.userData.sfAdmittedOnce = true;
+      carrier = mesh;
+    }
+  });
+  const wrecks = [];
+  for (let i = 0; i < 3; i++) {
+    const root = new THREE.Group();
+    root.userData.kind = 'wreck';
+    root.position.x = (i - 1) * 24;
+    const leaf = new THREE.Mesh(plate, steel);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    root.add(leaf);
+    bind({ id: 20 + i, type: 'wreck', occupantGeneration: 5 + i, radius: 5,
+      pos: { x: root.position.x, y: 0, z: 0 }, data: { salvageId: 'scrap-' + i } }, root);
+    wrecks.push({ root, leaf });
+  }
+  const initial = draw();
+  assert.ok(carrier);
+  assert.equal(carrier.count, 3);
+  let poseWrites = 0;
+  const writeMatrix = carrier.setMatrixAt.bind(carrier);
+  carrier.setMatrixAt = function (...args) { poseWrites++; return writeMatrix(...args); };
+  const repeated = draw();
+  assert.deepEqual(repeated.parts, initial.parts);
+  assert.equal(poseWrites, 0, 'an unchanged repeat draw rewrites no crowd pose');
+  wrecks[1].root.position.x += 9;
+  poseWrites = 0;
+  const moved = draw();
+  assert.equal(poseWrites, 1, 'translating only the middle body writes one pose');
+  assert.notDeepEqual(moved.parts, repeated.parts);
+  assert.equal(moved.parts.length, repeated.parts.length);
+  poseWrites = 0;
+  steel.emissive.setHex(0xdd4411);
+  steel.emissiveIntensity = 1.25;
+  const relit = draw();
+  assert.equal(poseWrites, 0, 'a shared material change writes no pose');
+  assert.notDeepEqual(relit.parts, moved.parts);
+  const holds = getLoadSession(state).holds;
+  holds.graphPublicationFrozen = true;
+  const direct = draw();
+  holds.graphPublicationFrozen = false;
+  assert.deepEqual(relit.parts, direct.parts, 'the shared finish change reaches the submitted finish');
+  draw();
+  const detached = wrecks[0].leaf;
+  detached.removeFromParent();
+  assert.equal(detached.layers.mask, 1, 'the fractured plate is immediately available to a new owner');
+  wrecks[1].root.add(detached);
+  wrecks[2].leaf.geometry = new THREE.BoxGeometry(8, 2, 4);
+  const changed = draw();
+  holds.graphPublicationFrozen = true;
+  const changedDirect = draw();
+  holds.graphPublicationFrozen = false;
+  assert.deepEqual(changed.parts, changedDirect.parts, 'fracture and replacement LOD keep their poses and shadows');
 });

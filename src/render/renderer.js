@@ -27270,8 +27270,9 @@ export const render = {
     // The first picture is certified against the exact prepared draws. Keep
     // those owners intact until publication. All world passes then share the
     // same submission and the matrices solved above, including shadow depth.
-    const crowd = scene === this.scene && this._crowdDraw;
+    const crowd = scene === this.scene ? this._crowdDraw : null;
     if (!crowd || !this._entityFrame || !worldDrawPublished(this)) {
+      crowd?.end();
       return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
     }
     try {
@@ -27283,11 +27284,10 @@ export const render = {
     }
     try {
       const result = this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
-      // end() retires the temporary instance counts and returns direct
-      // leaves. Capture membership now, count only on successful present.
+      // Capture the drawn membership before transient flash and loose parts retire.
       this._noteFlightPicture?.capture(crowd);
       return result;
-    } finally { crowd.end(); }
+    } finally { crowd.finish(); }
   },
 
   _disarmDrawHistogram() {

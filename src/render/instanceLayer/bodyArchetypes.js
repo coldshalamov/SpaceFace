@@ -3,7 +3,7 @@
 // draw. Compile the list on admission and grafts, never by running drivers on
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
-import { createCrowdRange, writeCrowdPart } from './instanceLayer.js';
+import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
 import { bindSurfaceRow, createSurfaceMaterial, surfaceKey } from './instanceAppearance.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
@@ -162,30 +162,40 @@ function classify(row) {
   return row.moving ? 'moving' : 'rigid';
 }
 
-function sameResources(row) {
+// Three permits direct assignment (LOD geometry swaps, private damage paint,
+// vector mine arming groups). Test these while admitting a row, never in a
+// second validation walk. Hierarchy edits invalidate the whole fitting by event.
+function bindingChanged(row) {
   const leaf = row.leaf;
   if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry || leaf.material !== row.material
-      || (row.surface && leaf.material.version !== row.version)
+      || (row.surface && (leaf.material.version !== row.version
+        || row.geometry.drawRange.start !== 0 || row.geometry.drawRange.count !== Infinity))
       || leaf.castShadow !== row.cast || leaf.receiveShadow !== row.receive || leaf.renderOrder !== row.order
-      || leaf.onBeforeRender !== row.before || leaf.onAfterRender !== row.after) return false;
+      || leaf.onBeforeRender !== row.before || leaf.onAfterRender !== row.after) return true;
   if (Array.isArray(leaf.material) && row.range) {
+    if (leaf.material.length !== row.range.material.length) return true;
     for (let i = 0; i < leaf.material.length; i++) {
       const m = leaf.material[i];
-      if ((m.pickupPulseSource || m) !== row.range.material[i]) return false;
+      if ((m.pickupPulseSource || m) !== row.range.material[i]) return true;
     }
   }
-  return true;
+  return false;
 }
 
 function drawable(row) {
   const { leaf, actor } = row;
-  if (!leaf.isMesh || leaf.layers.mask !== 1 || !leaf.visible || !row.source.visible
-      || row.source.transparent || row.source.transmission > 0 || leaf.userData.spacefaceInstanceProxy
-      || leaf.userData.asteroidInstanceAdopted || leaf.userData.pipelinesPending || leaf.userData.geometryPending) return false;
+  const adopted = row.submitted && row.hideLeaf;
+  if (!leaf.isMesh || leaf.layers.mask !== (row.submitted && !adopted ? 0 : 1)
+      || (adopted ? leaf.userData.poolLeafVisible === false : !leaf.visible)
+      || !row.source.visible || row.source.transparent || row.source.transmission > 0
+      || leaf.userData.spacefaceInstanceProxy || (!adopted && leaf.userData.asteroidInstanceAdopted)
+      || leaf.userData.pipelinesPending || leaf.userData.geometryPending) return false;
   // Three chooses the winding once per draw. Mirrored or singular pieces
   // retain their own draw, including the frame a fracture changes parent.
-  if (!(leaf.matrixWorld.determinant() > 0)) return false;
-  for (let node = leaf; node !== actor.root; node = node.parent) {
+  row.poseChanged = !!row.pulse || crowdPoseChanged(row);
+  if (row.poseChanged && !(leaf.matrixWorld.determinant() > 0)) return false;
+  if (leaf === actor.root) return true;
+  for (let node = leaf.parent; node !== actor.root; node = node.parent) {
     if (!node || !node.visible || (node.isGroup && node.renderOrder !== 0)) return false;
   }
   return true;
@@ -193,7 +203,8 @@ function drawable(row) {
 
 function suppress(row) {
   const leaf = row.leaf;
-  row.hideLeaf = (row.actor.pickup || row.actor.hardware) && !leaf.children.length;
+  row.submitted = true;
+  row.hideLeaf = (row.actor.pickup || row.actor.hardware) && leaf !== row.actor.root && !leaf.children.length;
   if (row.hideLeaf) {
     // Same contract as picking, HLOD and hover use for adopted pickup parts.
     leaf.userData.asteroidInstanceAdopted = true;
@@ -206,12 +217,30 @@ function suppress(row) {
 }
 
 function restore(row) {
+  if (!row.submitted) return;
+  row.submitted = false;
+  row.revision = -1;
   const leaf = row.leaf;
   if (row.hideLeaf) {
+    leaf.visible = leaf.userData.poolLeafVisible !== false;
     delete leaf.userData.asteroidInstanceAdopted;
     delete leaf.userData.poolLeafVisible;
-    leaf.visible = true;
-  } else leaf.layers.mask = 1;
+  } else if (leaf.layers.mask === 0) leaf.layers.mask = 1;
+}
+
+// Keep dense carrier slots stable across changes to traversal order. When
+// a part leaves, only the former tail needs a new matrix and finish seat.
+function unseat(row) {
+  if (row.index < 0) return;
+  restore(row);
+  const rows = row.range.rows;
+  const last = rows.pop();
+  if (last !== row) {
+    rows[row.index] = last;
+    last.index = row.index;
+    last.revision = -1;
+  }
+  row.index = -1;
 }
 
 export function createCrowdDraw(scene, { onMeshCreated } = {}) {
@@ -222,7 +251,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   const ranges = new Map();
   const surfaceMaterials = new Map();
   const active = [];
-  const hidden = [];
+  const visibleActors = new Set();
   const directHits = [];
   const looseParts = [];
   const buckets = new Array(partCount).fill(null);
@@ -268,14 +297,18 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   }
 
   function forget(actor) {
+    visibleActors.delete(actor);
     for (const node of actor.groups) {
       node.removeEventListener('childadded', actor.invalidate);
       node.removeEventListener('childremoved', actor.invalidate);
     }
     for (const row of actor.rows) {
+      unseat(row);
       if (row.range) row.range.refs--;
-      if (row.surface) bindSurfaceRow(row.leaf, null);
-      byLeaf.delete(row.leaf);
+      if (byLeaf.get(row.leaf) === row) {
+        if (row.surface) bindSurfaceRow(row.leaf, null);
+        byLeaf.delete(row.leaf);
+      }
     }
     actor.rows.length = actor.groups.length = 0;
   }
@@ -285,16 +318,16 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     const { root } = actor;
     const fittings = new Map();
     const visit = (node, moving) => {
-      if (!node.isMesh || node.children.length) {
-        actor.groups.push(node);
-        node.addEventListener('childadded', actor.invalidate);
-        node.addEventListener('childremoved', actor.invalidate);
-      }
+      // A formerly bare mesh can itself become a socket parent.
+      actor.groups.push(node);
+      node.addEventListener('childadded', actor.invalidate);
+      node.addEventListener('childremoved', actor.invalidate);
       const data = node.userData;
       moving ||= node !== root && (node.matrixAutoUpdate || data.animated || data.spacefaceTags?.motionGroup);
       if (node.isMesh || data.spacefaceInstanceProxy) {
         const chipIndex = actor.chip ? CREDIT_CHIP_PART_NAMES.indexOf(node.name) : -1;
-        const row = { actor, leaf: node, moving, range: null, chipIndex };
+        const row = { actor, leaf: node, moving, range: null, chipIndex,
+          index: -1, revision: -1, submitted: false, hideLeaf: false, poseChanged: true };
         row.kind = classify(row);
         const surface = fittingSurface(row);
         if (surface === null) resolve(row);
@@ -340,7 +373,13 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     const actor = {
       root, world, run, id, generation, type, category: categoryOf(type), serial: world?.enterSerial, rows: [], groups: [],
       pickup: type === 'pickup', chip: root.userData.pickupVisual === 'credit_chip',
-      hardware: hardwareRoot(root), invalidate: () => { actor.dirty = true; },
+      hardware: hardwareRoot(root), invalidate: () => {
+        if (actor.dirty) return;
+        // Fractures can reparent a leaf into another actor before the next
+        // sync. Return its original layer before the new owner sees it.
+        actor.dirty = true;
+        for (const row of actor.rows) unseat(row);
+      },
     };
     compile(actor);
     if (previous) release(previous.root);
@@ -373,14 +412,46 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     return true;
   }
 
-  function append(range, row) {
-    if (!range.rows.length) active.push(range);
-    range.rows.push(row);
+  function activate(range) {
+    if (!range.active) {
+      range.active = true;
+      active.push(range);
+    }
     range.lastUse = frame;
   }
 
-  // Source suppression is scoped to the world passes. Admissions, picking,
-  // motion, subsequent LOD changes and disposal always see the original graph.
+  function selectActor(actor) {
+    let rebound = actor.dirty;
+    if (rebound) compile(actor);
+    for (let i = 0; i < actor.rows.length; ++i) {
+      const row = actor.rows[i];
+      if (bindingChanged(row)) {
+        // One rebuild per actor per present. If a driver invalidates the
+        // replacement too, leave the original graph live until it settles.
+        if (rebound) {
+          actor.invalidate();
+          return;
+        }
+        compile(actor);
+        rebound = true;
+        i = -1;
+        continue;
+      }
+      if (!row.range) continue;
+      if (!drawable(row)) {
+        unseat(row);
+        if (row.flash) keepHitVisible(row);
+      } else if (row.index < 0) {
+        activate(row.range);
+        row.index = row.range.rows.push(row) - 1;
+      }
+    }
+    actor.frame = frame;
+    visibleActors.add(actor);
+  }
+
+  // Direct hits and overflow ghosts are temporary. Retained instance seats,
+  // including the source graph's picking and socket owners, outlive the pass.
   function keepHitVisible(row) {
     if (row.flash && row.leaf.material === row.source) {
       row.leaf.material = row.flash.privateFinish(row.source);
@@ -388,24 +459,32 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     }
   }
 
-  function end() {
+  function finish() {
     for (const row of directHits) {
       if (row.leaf.material === row.flash?.clone) row.leaf.material = row.source;
     }
     directHits.length = 0;
-    for (const row of hidden) restore(row);
-    hidden.length = 0;
     for (const part of looseParts) part.removeFromParent();
     looseParts.length = 0;
+  }
+
+  function end() {
+    finish();
     for (const range of active) {
+      for (const row of range.rows) {
+        restore(row);
+        row.index = -1;
+      }
       range.publish(0);
       range.rows.length = 0;
+      range.active = false;
     }
     active.length = 0;
+    visibleActors.clear();
   }
 
   function sync(roots, ghosts, origin, state = null) {
-    end();
+    finish();
     if (disposed) return stats;
     frame++;
     stats.instances = stats.chips = stats.drawCalls = stats.skipped = 0;
@@ -424,11 +503,14 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
         actor ||= bind(root, null, null, null, hardwareRoot(root) ? data.kind : 'pickup', null);
         root.updateWorldMatrix(true, true);
       }
-      if (actor.dirty || !actor.rows.every(sameResources)) compile(actor);
-      for (const row of actor.rows) {
-        if (row.range && drawable(row)) append(row.range, row);
-        else if (row.flash) keepHitVisible(row);
-      }
+      selectActor(actor);
+    }
+    // The renderer supplies the current view, so a missing root is also a
+    // visibility edge, even if the actor itself remains alive off screen.
+    for (const actor of visibleActors) {
+      if (actor.frame === frame) continue;
+      for (const row of actor.rows) unseat(row);
+      visibleActors.delete(actor);
     }
 
     // Ghost rows have no source to hand back to. Reserve those rows first
@@ -439,10 +521,8 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     for (const range of buckets) {
       if (!range) { chipCapacity = 0; continue; }
       const count = range.rows.length + ghostCount;
-      if (ghostCount && !range.rows.length) {
-        range.lastUse = frame;
-        active.push(range);
-      }
+      if (ghostCount) activate(range);
+      if (count) range.lastUse = frame;
       if (count) chipCapacity = Math.min(chipCapacity, range.reserve(count));
     }
     if (chipCapacity !== Infinity) stats.capacity = chipCapacity;
@@ -467,45 +547,71 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
         stats.drawCalls++;
       }
     }
+    let kept = 0;
     for (const range of active) {
       const rows = range.rows;
       const count = rows.length;
       const carrier = range.chip && buckets.includes(range);
-      if (!carrier && count < 2 && !(rows[0]?.surface && range.mesh)) continue;
+      if (!count && !(carrier && ghostCount)) {
+        range.publish(0);
+        range.active = false;
+        continue;
+      }
+      range.lastUse = frame;
+      active[kept++] = range;
+      if (!carrier && count < 2 && !(rows[0]?.surface && range.mesh)) {
+        restore(rows[0]);
+        if (rows[0].flash) keepHitVisible(rows[0]);
+        range.publish(0);
+        continue;
+      }
       const cap = carrier ? chipCapacity : range.reserve(count);
       const written = Math.min(count, cap - (carrier ? flying : 0));
       // The previous carrier can still be live while a burst grows past its
       // capacity. Only the unsubmitted rows need a private hit this pass.
-      if (written < count) for (let i = written; i < count; i++) keepHitVisible(rows[i]);
-      if (written <= 0 && !(carrier && flying)) continue;
+      if (written < count) for (let i = written; i < count; i++) {
+        restore(rows[i]);
+        if (rows[i].flash) keepHitVisible(rows[i]);
+      }
+      if (written <= 0 && !(carrier && flying)) {
+        range.publish(0);
+        continue;
+      }
       const mesh = range.mesh;
       for (let i = 0; i < written; i++) {
-        const { leaf } = rows[i];
+        const row = rows[i], leaf = row.leaf;
         if (range.pulse) {
           leaf.onBeforeRender();
           // SwarmDropCartridge turns its lens and body in this callback.
-          if (leaf === rows[i].actor.root.userData.gem) leaf.updateWorldMatrix(false, false);
+          if (leaf === row.actor.root.userData.gem) leaf.updateWorldMatrix(false, false);
+          row.poseChanged = crowdPoseChanged(row);
           const lens = Array.isArray(leaf.material) ? leaf.material[1] : leaf.material;
-          mesh.instanceColor.setXYZ(i, 1, -1, 1 + lens.emissiveIntensity / range.pulse.emissiveIntensity);
+          const gain = Math.fround(1 + lens.emissiveIntensity / range.pulse.emissiveIntensity);
+          if (row.revision !== range.revision || mesh.instanceColor.getZ(i) !== gain) {
+            mesh.instanceColor.setXYZ(i, 1, -1, gain);
+            range.finishStart = Math.min(range.finishStart, i);
+            range.finishEnd = i + 1;
+          }
         }
-        writeCrowdPart(mesh, i, rows[i]);
+        writeCrowdPart(mesh, i, row);
+        if (!row.submitted) suppress(row);
+        else if (row.hideLeaf && leaf.visible) leaf.visible = false;
       }
       let total = written;
       if (carrier) {
+        if (flying) range.poseStart = Math.min(range.poseStart, total);
         for (let g = 0; g < flying; g++) {
           ghostPart.multiplyMatrices(composeGhostMatrix(ghosts[g], origin), range.localMatrix);
           mesh.setMatrixAt(total++, ghostPart);
         }
+        if (flying) range.poseEnd = total;
         stats.chips = written + ghostCount;
       }
       range.publish(total);
-      for (let i = 0; i < written; i++) {
-        suppress(rows[i]);
-        hidden.push(rows[i]);
-      }
       stats.instances += total;
       stats.drawCalls += Array.isArray(range.material) ? range.geometry.groups.length : 1;
     }
+    active.length = kept;
     // Only short-lived damage finishes and entirely retired fittings age out.
     // Disposal releases the carrier, never the original body resources.
     if ((frame & 63) === 0) for (const [key, range] of ranges) {
@@ -533,9 +639,13 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     buckets.fill(null);
   }
 
-  return { bind, release, sync, end, warm, buckets, stats,
+  return { bind, release, sync, finish, end, warm, buckets, stats,
     visitSubmitted(visit) {
-      for (const row of hidden) visit(row.actor.root, row.range.mesh);
+      for (const range of active) {
+        for (const row of range.rows) {
+          if (row.submitted) visit(row.actor.root, range.mesh);
+        }
+      }
     },
     shares(leaf) { return byLeaf.get(leaf)?.range?.refs > 1; },
     contextLost() {

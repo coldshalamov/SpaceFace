@@ -207,22 +207,41 @@ export function writeSurface(values, slot, row) {
   const m = row.source, color = m.color, light = m.emissive, gain = m.emissiveIntensity;
   const hit = row.flash;
   let i = slot * SURFACE_STRIDE;
+  // Paint, emissive and hull drivers mutate values without changing Material.version.
+  // Compare against the actual packed slot, so a shared paint edit, flash or slot
+  // migration never requires a second material cache or a forced pose update.
+  const r = light.r * gain + (hit?.r || 0);
+  const g = light.g * gain + (hit?.g || 0);
+  const b = light.b * gain + (hit?.b || 0);
+  const rim = row.leaf.userData.powerPlowRim || 0;
+  const frost = row.actor.root.userData.cryoFrost || 0;
+  const accent = row.accent;
+  const kind = m.userData.spacefaceHullLayout?.kind || 0;
+  if (values[i] === Math.fround(color.r) && values[i + 1] === Math.fround(color.g)
+      && values[i + 2] === Math.fround(color.b) && values[i + 3] === Math.fround(m.roughness)
+      && values[i + 4] === Math.fround(r) && values[i + 5] === Math.fround(g)
+      && values[i + 6] === Math.fround(b) && values[i + 7] === Math.fround(m.metalness)
+      && values[i + 8] === Math.fround(rim) && values[i + 9] === Math.fround(frost)
+      && values[i + 10] === Math.fround(m.envMapIntensity) && values[i + 11] === Math.fround(row.phase)
+      && values[i + 12] === Math.fround(accent?.r ?? 1) && values[i + 13] === Math.fround(accent?.g ?? 1)
+      && values[i + 14] === Math.fround(accent?.b ?? 1) && values[i + 15] === Math.fround(kind)) return false;
   values[i++] = color.r;
   values[i++] = color.g;
   values[i++] = color.b;
   values[i++] = m.roughness;
-  values[i++] = light.r * gain + (hit?.r || 0);
-  values[i++] = light.g * gain + (hit?.g || 0);
-  values[i++] = light.b * gain + (hit?.b || 0);
+  values[i++] = r;
+  values[i++] = g;
+  values[i++] = b;
   values[i++] = m.metalness;
-  values[i++] = row.leaf.userData.powerPlowRim || 0;
-  values[i++] = row.actor.root.userData.cryoFrost || 0;
+  values[i++] = rim;
+  values[i++] = frost;
   values[i++] = m.envMapIntensity;
   values[i++] = row.phase;
-  values[i++] = row.accent?.r ?? 1;
-  values[i++] = row.accent?.g ?? 1;
-  values[i++] = row.accent?.b ?? 1;
-  values[i] = m.userData.spacefaceHullLayout?.kind || 0;
+  values[i++] = accent?.r ?? 1;
+  values[i++] = accent?.g ?? 1;
+  values[i++] = accent?.b ?? 1;
+  values[i] = kind;
+  return true;
 }
 
 export function setSurfaceFlash(leaf, flash) {

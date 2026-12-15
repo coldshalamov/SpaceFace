@@ -9,7 +9,7 @@
 // InstancedMesh; a multi-surface fitting uses Three's BatchedMesh multi-draw
 // with a packed surface texture. Owning presentation code writes rows with
 // writeCrowdPart, carriers grow by power-of-two replacement behind the
-// admission latch, and publish() uploads only the live count.
+// admission latch, and publish() submits the edited pose and finish spans.
 //
 // Rock pool (createAsteroidInstancePool and friends): the one instanced rock
 // draw. Untinted common-rock bodies group into the five displacement-variant
@@ -133,9 +133,9 @@ function texturePublisher(texture, itemSize) {
   const row = { start: 0, count: stride };
   let first = true, pending = false;
   texture.onUpdate = () => { pending = false; };
-  return (_, count) => {
-    const end = count * itemSize;
-    let lo = 0, hi = end - 1;
+  return (startItem, count) => {
+    const end = (startItem + count) * itemSize;
+    let lo = startItem * itemSize, hi = end - 1;
     if (!first) {
       while (lo < end && data[lo] === shadow[lo]) lo++;
       if (lo === end) return;
@@ -171,12 +171,38 @@ function disposeCarrier(mesh) {
   mesh.dispose();
 }
 
+// Compare the final world pose, including moving sockets, ancestor transforms
+// and origin shifts that a root's simulation transform stamp cannot observe.
+export function crowdPoseChanged(row) {
+  const range = row.range;
+  if (row.revision !== range.revision || row.index < 0) return true;
+  const mesh = range.mesh;
+  const values = mesh.isBatchedMesh ? mesh._matricesTexture.image.data : mesh.instanceMatrix.array;
+  const elements = row.leaf.matrixWorld.elements;
+  const base = row.index * MAT;
+  for (let i = 0; i < MAT; ++i) if (values[base + i] !== Math.fround(elements[i])) return true;
+  return false;
+}
+
 export function writeCrowdPart(mesh, slot, row) {
+  const range = row.range;
   const stream = mesh[surfaceStream];
-  if (stream) writeSurface(stream.values, slot, row);
-  if (mesh.isBatchedMesh) {
+  if (stream && writeSurface(stream.values, slot, row)) {
+    range.finishStart = Math.min(range.finishStart, slot);
+    range.finishEnd = slot + 1;
+  }
+  // A swap-delete or carrier replacement invalidates the old seat even
+  // when the actor's matrix itself did not move.
+  const reseated = row.revision !== range.revision;
+  if (reseated && mesh.isBatchedMesh) {
     if (mesh.getGeometryIdAt(slot) !== row.part) mesh.setGeometryIdAt(slot, row.part);
     if (slot >= stream.count) mesh.setVisibleAt(slot, true);
+  }
+  if (!reseated && !row.poseChanged) return;
+  row.revision = range.revision;
+  range.poseStart = Math.min(range.poseStart, slot);
+  range.poseEnd = slot + 1;
+  if (mesh.isBatchedMesh) {
     row.leaf.matrixWorld.toArray(mesh._matricesTexture.image.data, slot * MAT);
   } else mesh.setMatrixAt(slot, row.leaf.matrixWorld);
 }
@@ -190,7 +216,8 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     publishMatrices: null, publishColors: null, rows: [],
     cast: options.cast, receive: options.receive, order: options.order,
     pulse: options.pulse, chip: options.chip, localMatrix: options.localMatrix,
-    lastUse: 0, refs: 0, retryAt: 0,
+    lastUse: 0, refs: 0, retryAt: 0, active: false, revision: 0,
+    poseStart: Infinity, poseEnd: 0, finishStart: Infinity, finishEnd: 0,
   };
 
   function retire(mesh) {
@@ -299,6 +326,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
         && (!range.cast || range.pending.castShadow)) {
       retire(range.mesh);
       range.mesh = range.pending;
+      range.revision++;
       range.mesh.count = 0;
       range.pending = null;
       range.capacity = range.mesh.maxInstanceCount ?? range.mesh.instanceMatrix.count;
@@ -313,21 +341,25 @@ export function createCrowdRange(scene, geometry, material, label, options) {
   range.publish = (count) => {
     const mesh = range.mesh;
     if (!mesh) return;
-    if (mesh.count !== count) mesh.userData.instanceCountChanged = true;
-    mesh.count = count;
-    mesh.visible = count > 0;
-    if (count) {
-      const stream = mesh[surfaceStream];
-      if (stream) {
-        if (mesh.isBatchedMesh) {
-          for (let i = count; i < stream.count; i++) mesh.setVisibleAt(i, false);
-          stream.count = count;
-        }
-        stream.publish(0, count);
+    const stream = mesh[surfaceStream];
+    if (mesh.count !== count) {
+      mesh.userData.instanceCountChanged = true;
+      mesh.count = count;
+      if (mesh.isBatchedMesh) {
+        for (let i = count; i < stream.count; i++) mesh.setVisibleAt(i, false);
+        stream.count = count;
       }
-      range.publishMatrices(0, count);
-      if (range.publishColors) range.publishColors(0, count);
     }
+    if (mesh.visible !== (count > 0)) mesh.visible = count > 0;
+    if (count && range.finishStart < range.finishEnd) {
+      const publish = stream?.publish ?? range.publishColors;
+      publish(range.finishStart, range.finishEnd - range.finishStart);
+    }
+    if (count && range.poseStart < range.poseEnd) {
+      range.publishMatrices(range.poseStart, range.poseEnd - range.poseStart);
+    }
+    range.poseStart = range.finishStart = Infinity;
+    range.poseEnd = range.finishEnd = 0;
   };
 
   range.dispose = () => {
@@ -336,6 +368,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     retire(range.mesh);
     range.mesh = range.pending = null;
     range.publishMatrices = range.publishColors = null;
+    range.active = false;
     range.capacity = range.retryAt = 0;
     range.rows.length = 0;
   };
