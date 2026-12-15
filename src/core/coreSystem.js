@@ -347,6 +347,34 @@ function noteRemovalReason(destroyed, entity, opts) {
   if (reason) destroyed.reason = reason;
 }
 
+// Snapshot the mover lane in its original order. Flight also admits this same pose to the
+// step grid, including sleeping hulls whose interpolation state can otherwise stay untouched.
+function snapshotMovers(state, admitPose = null) {
+  const movables = state.entityIndex.movables;
+  for (let mi = 0; mi < movables.length; mi++) {
+    const e = movables[mi];
+    if (!e || !e.alive) continue;
+    const pos = e.pos;
+    const x = pos.x, z = pos.z;
+    if (admitPose) admitPose(e, x, z);
+    const noInterp = !!(e.flags && e.flags.noInterp);
+    const vel = e.vel;
+    const vx = vel ? (+vel.x || 0) : 0;
+    const vz = vel ? (+vel.z || 0) : 0;
+    const prev = e.prevPos;
+    const poseStill = !!(prev && prev.x === x && prev.z === z && e.prevRot === e.rot);
+    if (e.physicsSleeping === true && !noInterp) {
+      const swy = +e.angVel || 0;
+      if (vx * vx + vz * vz <= 1e-8 && swy * swy <= 1e-8 && poseStill) continue;
+    }
+    prev.copy(pos);
+    e.prevRot = e.rot;
+    e.prevBank = e.bank;
+    e.prevPitch = e.pitch;
+    if ((vx * vx + vz * vz) > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
+  }
+}
+
 export const core = {
   name: 'core',
   init(ctx) {
@@ -792,33 +820,9 @@ export const core = {
     const index = ensureEntityIndex(state);
     reconcileEntityIndexSource(index, state.entityList);
     refreshVolatileEntityIndex(index, state);
-    if (state.mode === 'flight') buildStepSpatialQuery(state);
     beginDirtyTick(state, state.tick);
-    // index.movables is append-gated by isMovableEntity. Re-checking every tick re-entered
-    // isDynamicPhysicsBodyEntity → authoredPhysicsBody/defaultDynamic on the quiet preStep
-    // pole (profile authoredPhysicsBody self under isMovableEntity). Trust the lane; mid-life
-    // dynamic flips already require re-index for spatial/physics lanes too.
-    const movables = index.movables;
-    for (let mi = 0; mi < movables.length; mi++) {
-      const e = movables[mi];
-      if (!e || !e.alive) continue;
-      const noInterp = !!(e.flags && e.flags.noInterp);
-      const vel = e.vel;
-      const vx = vel ? (+vel.x || 0) : 0;
-      const vz = vel ? (+vel.z || 0) : 0;
-      const pos = e.pos;
-      const prev = e.prevPos;
-      const poseStill = !!(prev && prev.x === pos.x && prev.z === pos.z && e.prevRot === e.rot);
-      if (e.physicsSleeping === true && !noInterp) {
-        const swy = +e.angVel || 0;
-        if (vx * vx + vz * vz <= 1e-8 && swy * swy <= 1e-8 && poseStill) continue;
-      }
-      prev.copy(pos);
-      e.prevRot = e.rot;
-      e.prevBank = e.bank;   // snapshot roll for renderer interpolation (Phase 1 banking)
-      e.prevPitch = e.pitch; // snapshot pitch lean for renderer interpolation
-      if ((vx * vx + vz * vz) > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
-    }
+    if (state.mode === 'flight') buildStepSpatialQuery(state, snapshotMovers);
+    else snapshotMovers(state);
     stampNearWorkBudget(state);
     index.ready = true;
     if (entityQueryVerifyEnabled()) auditEntityQueries(state);
@@ -1131,6 +1135,10 @@ function ensureEntityIndex(state) {
     collidables: [],
     spatialStatics: [],
     spatialDynamics: [],
+    // Raw field queries also see stationary non-colliders. They belong to neither
+    // the static collision cover nor the interpolation lane.
+    spatialPassive: [],
+    _numericSpatialIds: true,
     spatialStaticVersion: 0,
     spatialDynamicsVersion: 0,
     physicsBodies: [],
@@ -1224,6 +1232,7 @@ function repairEntityIndex(index) {
   if (!Array.isArray(index.collidables)) index.collidables = [];
   if (!Array.isArray(index.spatialStatics)) index.spatialStatics = [];
   if (!Array.isArray(index.spatialDynamics)) index.spatialDynamics = [];
+  if (!Array.isArray(index.spatialPassive)) index.spatialPassive = [];
   if (!Number.isFinite(index.spatialStaticVersion)) index.spatialStaticVersion = 0;
   if (!Number.isFinite(index.spatialDynamicsVersion)) index.spatialDynamicsVersion = 0;
   if (!Array.isArray(index.physicsBodies)) index.physicsBodies = [];
@@ -1300,6 +1309,8 @@ function clearEntityIndex(index) {
   index.collidables.length = 0;
   index.spatialStatics.length = 0;
   index.spatialDynamics.length = 0;
+  index.spatialPassive.length = 0;
+  index._numericSpatialIds = true;
   index.spatialDynamicsVersion++;
   index.physicsBodies.length = 0;
   index.physicsStatics.length = 0;
@@ -1358,7 +1369,8 @@ const IDX_M_SNARE           = 1 << 22;
 const IDX_M_CHARGE          = 1 << 23;
 const IDX_M_BOMB            = 1 << 24;
 const IDX_M_DAMAGEABLE_MISC = 1 << 25;
-const IDX_MASK_ALL          = (1 << 26) - 1;
+const IDX_M_SPATIAL_PASSIVE = 1 << 26;
+const IDX_MASK_ALL          = (1 << 27) - 1;
 
 function typedLaneMaskBit(type) {
   switch (type) {
@@ -1409,6 +1421,7 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
   };
   set(index.collidables,collides);
   set(index.spatialStatics,collides&&!movable);set(index.spatialDynamics,collides&&movable);
+  set(index.spatialPassive,!collides&&!movable);
   set(index.physicsBodies,physical);
   set(index.physicsStatics,physical&&!dynamic);set(index.physicsDynamics,physical&&dynamic);
   set(index.movables,movable);
@@ -1416,6 +1429,7 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
   if (prevMask !== undefined) {
     let addMask = 0;
     if (collides) addMask |= IDX_M_COLLIDABLE | (movable ? IDX_M_SPATIAL_DYNAMIC : IDX_M_SPATIAL_STATIC);
+    else if (!movable) addMask |= IDX_M_SPATIAL_PASSIVE;
     if (physical) addMask |= IDX_M_PHYSICS | (dynamic ? IDX_M_PHYSICS_DYNAMIC : IDX_M_PHYSICS_STATIC);
     if (movable) addMask |= IDX_M_MOVABLE;
     ENTITY_INDEX_MASK.set(entity, prevMask | addMask);
@@ -1433,6 +1447,7 @@ function appendEntityIndex(index, e) {
     index._indexedIds.add(e.id);
   }
   let mask = 0;
+  if (!Number.isFinite(e.id)) index._numericSpatialIds = false;
   const movable = isMovableEntity(e);
   if (e.collides) {
     index.collidables.push(e);
@@ -1463,6 +1478,9 @@ function appendEntityIndex(index, e) {
   if (movable) {
     index.movables.push(e);
     mask |= IDX_M_MOVABLE;
+  } else if (!e.collides) {
+    index.spatialPassive.push(e);
+    mask |= IDX_M_SPATIAL_PASSIVE;
   }
   if (e.type !== 'projectile' && e.type !== 'fx'
       && e.type !== 'masslineSnare' && e.type !== 'masslineSnareAnchor') {
@@ -1680,6 +1698,7 @@ function removeEntityIndex(index, e) {
   const removedPhysicsStatic = (m & IDX_M_PHYSICS_STATIC) ? removeFromIndexArray(index.physicsStatics, e) : false;
   if (m & IDX_M_PHYSICS_DYNAMIC) removeFromIndexArray(index.physicsDynamics, e);
   if (m & IDX_M_MOVABLE) removeFromIndexArray(index.movables, e);
+  if (m & IDX_M_SPATIAL_PASSIVE) removeFromIndexArray(index.spatialPassive, e);
   if (m & IDX_M_RADAR_CONTACT) removeFromIndexArray(index.radarContacts, e);
   if (m & IDX_M_RADAR_ASTEROID) removeFromIndexArray(index.radarAsteroids, e);
   removeTypedLaneMembership(index, e, m);
@@ -1897,6 +1916,10 @@ export function syncEntityTypeLaneMembership(index, e, state = null) {
   if (wasMovable !== isMovable) {
     if (isMovable) index.movables.push(e);
     else removeFromIndexArray(index.movables, e);
+    if (!e.collides) {
+      if (isMovable) removeFromIndexArray(index.spatialPassive, e);
+      else index.spatialPassive.push(e);
+    }
   }
   if (wasRadar !== isRadar) {
     if (wasRadar === 'asteroids') removeFromIndexArray(index.radarAsteroids, e);
@@ -1945,6 +1968,7 @@ export function syncEntityTypeLaneMembership(index, e, state = null) {
     if (isRadar === 'asteroids') addMask |= IDX_M_RADAR_ASTEROID;
     else if (isRadar === 'contacts') addMask |= IDX_M_RADAR_CONTACT;
     if (e.collides) addMask |= IDX_M_COLLIDABLE | (isMovable ? IDX_M_SPATIAL_DYNAMIC : IDX_M_SPATIAL_STATIC);
+    else if (!isMovable) addMask |= IDX_M_SPATIAL_PASSIVE;
     if (isPhysicsSynced) addMask |= IDX_M_PHYSICS | (isPhysicsDynamic ? IDX_M_PHYSICS_DYNAMIC : IDX_M_PHYSICS_STATIC);
     ENTITY_INDEX_MASK.set(e, prevMask | addMask);
   }
@@ -2043,6 +2067,7 @@ export function syncEntityCollisionIndexMembership(index, e) {
   bumpLaneVersion(index, 'collidables');
   if (want) {
     index.collidables.push(e);
+    removeFromIndexArray(index.spatialPassive, e);
     if (isMovableEntity(e)) {
       index.spatialDynamics.push(e);
       index.spatialDynamicsVersion++;
@@ -2056,7 +2081,12 @@ export function syncEntityCollisionIndexMembership(index, e) {
     }
   } else {
     removeFromIndexArray(index.collidables, e);
-    if (removeFromIndexArray(index.spatialStatics, e)) index.spatialStaticVersion++;
+    if (removeFromIndexArray(index.spatialStatics, e)) {
+      index.spatialStaticVersion++;
+      index.spatialPassive.push(e);
+      const prevMask = ENTITY_INDEX_MASK.get(e);
+      if (prevMask !== undefined) ENTITY_INDEX_MASK.set(e, prevMask | IDX_M_SPATIAL_PASSIVE);
+    }
     if (removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
   }
   index.version++;
@@ -2100,6 +2130,7 @@ function removeEntitiesFromIndex(index, corpses) {
   if (unionMask & IDX_M_PHYSICS_STATIC) index.physicsStaticVersion += removeCorpsesFromIndexArray(index.physicsStatics, removed);
   if (unionMask & IDX_M_PHYSICS_DYNAMIC) removeCorpsesFromIndexArray(index.physicsDynamics, removed);
   if (unionMask & IDX_M_MOVABLE) removeCorpsesFromIndexArray(index.movables, removed);
+  if (unionMask & IDX_M_SPATIAL_PASSIVE) removeCorpsesFromIndexArray(index.spatialPassive, removed);
   if (unionMask & IDX_M_RADAR_CONTACT) removeCorpsesFromIndexArray(index.radarContacts, removed);
   if (unionMask & IDX_M_RADAR_ASTEROID) removeCorpsesFromIndexArray(index.radarAsteroids, removed);
   if (unionMask & IDX_M_SHIP) removeCorpsesFromIndexArray(index.ships, removed);

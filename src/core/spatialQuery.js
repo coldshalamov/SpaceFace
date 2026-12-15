@@ -93,7 +93,7 @@ function beginBins(layer, origin, moving) {
   resetBounds(layer);
 }
 
-function binBody(layer, body) {
+function binBody(layer, body, px, pz) {
   const row = layer.count++;
   if (row === layer.hits.length) {
     const capacity = Math.max(row * 2, 128);
@@ -109,8 +109,8 @@ function binBody(layer, body) {
     layer.rebuild = true;
   }
   layer.rows[row] = body;
-  const x = layer.x[row] = body.pos.x - layer.originX;
-  const z = layer.z[row] = body.pos.z - layer.originZ;
+  const x = layer.x[row] = px - layer.originX;
+  const z = layer.z[row] = pz - layer.originZ;
   if (!layer.rebuild && !layer.grid.containsRow(row, x, z)) {
     if (layer.relocated.length === MAX_RELOCATED_ROWS) layer.rebuild = true;
     else layer.relocated.push(row);
@@ -137,7 +137,7 @@ function binLayer(layer, source, origin, exclude) {
   for (let i = 0; i < source.length; i++) {
     const body = source[i];
     if (!body?.pos || body.alive === false || exclude?.has(body) || !hasFinitePose(body.pos)) continue;
-    binBody(shots && body.type === 'projectile' ? shots : layer, body);
+    binBody(shots && body.type === 'projectile' ? shots : layer, body, body.pos.x, body.pos.z);
   }
   finishBins(layer);
   if (shots) finishBins(shots);
@@ -181,7 +181,7 @@ function refreshCover(query, state, midStep) {
   while (cover.entityCount && !cover.members.has(cover.rows[cover.entityCount - 1])) cover.entityCount--;
 }
 
-export function buildStepSpatialQuery(state) {
+export function buildStepSpatialQuery(state, snapshotMovers = null) {
   let query = STEP_QUERIES.get(state);
   if (!query) {
     query = createLayer();
@@ -192,6 +192,11 @@ export function buildStepSpatialQuery(state) {
     query.spawned = new Set();
     query.byOffset = [];
     query.request = {};
+    query.admitPose = (body, x, z) => {
+      if (Number.isFinite(x) && Number.isFinite(z)) {
+        binBody(body.type === 'projectile' ? query.shots : query, body, x, z);
+      }
+    };
     STEP_QUERIES.set(state, query);
   }
   query.tick = state.tick;
@@ -199,7 +204,26 @@ export function buildStepSpatialQuery(state) {
   query.spawned.clear();
   query.shots.spawned.clear();
   refreshCover(query, state, false);
-  binLayer(query, query.source, state.world?.frameOrigin, query.cover.members);
+  const index = state.entityIndex;
+  const origin = state.world?.frameOrigin;
+  // Core's three lanes partition a reconciled list. Queries sort by unique numeric id,
+  // so their result is independent of lane order. Mixed keys can tie by String(id);
+  // keep the original list order for those, foreign rows and standalone callers.
+  if (snapshotMovers && index?.ready && index._numericSpatialIds === true
+      && index._sourceList === query.source && index._sourceLength === query.source.length
+      && index.movables.length + index.spatialPassive.length + query.cover.members.size === query.source.length) {
+    beginBins(query, origin, true);
+    beginBins(query.shots, origin, true);
+    snapshotMovers(state, query.admitPose);
+    for (const body of index.spatialPassive) {
+      if (body?.pos && body.alive !== false) query.admitPose(body, body.pos.x, body.pos.z);
+    }
+    finishBins(query);
+    finishBins(query.shots);
+  } else {
+    binLayer(query, query.source, origin, query.cover.members);
+    if (snapshotMovers) snapshotMovers(state);
+  }
   return query;
 }
 

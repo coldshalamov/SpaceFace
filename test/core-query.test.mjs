@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { core } from '../src/core/coreSystem.js';
+import { core, syncEntityCollisionIndexMembership, syncEntityTypeLaneMembership } from '../src/core/coreSystem.js';
 import { buildStepSpatialQuery, syncStepSpatialQuery, queryStepRadius, queryStepColliders, queryStepStrikeCandidates, recordStepSpatialSpawn } from '../src/core/spatialQuery.js';
 import { queryEntities, queryRadiusIds, rowDistance, CORE_FLAGS } from '../src/core/coreQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
@@ -28,6 +28,50 @@ test('core queries resolve live spawned entities in ascending id order and filte
   syncStepSpatialQuery(state);
   assert.deepEqual(queryEntities(state, 0, 0, 20, [], CORE_FLAGS.SHIP), []);
   assert.equal(rowDistance(state, ship.id, 0, 0), 200);
+});
+
+test('step grid follows passive markers through collision, motion, retirement and replacement', () => {
+  const sim = createSimulation({ seed: 6061, systems: [] });
+  const { state } = sim;
+  state.mode = 'flight';
+  const spawn = (type, collides) => sim.spawn({ type, collides, pos: { x: 10, z: 0 }, radius: 2, data: {} });
+  const step = () => sim.registry.get('core').preStep(1 / 60, state);
+  const check = (...entities) => {
+    const hits = queryStepRadius(state, { x: 0, z: 0 }, 40, []);
+    assert.deepEqual(hits.map(e => e.id), entities.map(e => e.id).sort((a, b) => a - b));
+    for (const e of entities) assert.ok(hits.includes(e), 'the current life is present exactly once');
+  };
+  try {
+    const beacon = spawn('station', false);
+    const mover = spawn('ship', false);
+    const wall = spawn('station', true);
+    step();
+    check(beacon, mover, wall);
+    beacon.collides = true;
+    syncEntityCollisionIndexMembership(state.entityIndex, beacon);
+    step();
+    check(beacon, mover, wall);
+    beacon.collides = false;
+    syncEntityCollisionIndexMembership(state.entityIndex, beacon);
+    beacon.type = 'pickup';
+    syncEntityTypeLaneMembership(state.entityIndex, beacon, state);
+    beacon.pos.x = 120;
+    step();
+    check(mover, wall);
+    beacon.type = 'station';
+    syncEntityTypeLaneMembership(state.entityIndex, beacon, state);
+    beacon.pos.x = 10;
+    step();
+    check(beacon, mover, wall);
+    beacon.alive = false;
+    sim.registry.get('core').lifetimeSweep(1 / 60, state);
+    step();
+    check(mover, wall);
+    const fresh = spawn('station', false);
+    check(mover, wall, fresh);
+    step();
+    check(mover, wall, fresh);
+  } finally { sim.dispose(); }
 });
 
 test('a mid-tick spawned shooter damages a deployed shield pylon with a beam', () => {
