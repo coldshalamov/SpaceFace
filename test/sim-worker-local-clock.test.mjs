@@ -6,6 +6,12 @@ import { Worker } from 'node:worker_threads';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { SIM_DT } from '../src/core/clock.js';
+import { createRenderTable, createRenderTableReader } from '../src/core/renderTable.js';
+import { createLiveFlightStep } from '../src/runtime/liveFlightStep.js';
+import {
+  TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
+} from '../src/data/telekinesis.js';
 import { createTimeEffects, readLocalTimeEffectsSnapshot } from '../src/core/timeEffects.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
@@ -309,6 +315,138 @@ test('SAB V8 replies hide incomplete spans and reject invalid continuations', ()
 });
 
 
+
+// Drive the worker's own handlers at controlled wake times. Only the world
+// step is synthetic so the same three ships stay in range across both runs.
+for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer' : 'shared'} pace and deadlines follow committed flight`, async t => {
+  const previousSelf = globalThis.self;
+  const previousPerformance = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  const table = transfer ? null : createRenderTable({ capacity: 8 });
+  const reader = createRenderTableReader(table, { transfer });
+  const posts = [];
+  globalThis.self = { postMessage: msg => posts.push(msg) };
+  t.after(() => {
+    Object.defineProperty(globalThis, 'performance', previousPerformance);
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  });
+  const url = new URL('../src/core/wholeSimBrowserWorker.js?pace-' + transfer, import.meta.url);
+  const hook = registerHooks({ load(id, context, next) {
+    const loaded = next(id, context);
+    if (id !== url.href) return loaded;
+    return { ...loaded, source: Buffer.from(loaded.source).toString() + `
+      export { host, dispatchDirective, cancelLocalClockWake, runLocalClockTick, effectiveTimeScale, publishCombatDraw };
+    ` };
+  } });
+  let worker;
+  try { worker = await import(url.href); } finally { hook.deregister(); }
+  const page = {};
+  const effects = createTimeEffects(page);
+  const send = async msg => {
+    await worker.dispatchDirective({ lifecycleGeneration: 0, timeEffectsSnapshot: readLocalTimeEffectsSnapshot(page), ...msg });
+    worker.cancelLocalClockWake();
+    assert.equal(posts.find(p => p.kind === 'error')?.message, undefined);
+  };
+  await send({ kind: 'init', profile: 'production', seed: 4242, clockMode: 'worker-local',
+    timeScale: 1, renderTable: table, combatDrawTransport: transfer ? 'transfer' : 'shared',
+    scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
+  try {
+    const { host } = worker;
+    const { state } = host;
+    const origin = performance.timeOrigin;
+    let now = 1000, scans = 0;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, value: { timeOrigin: origin, now: () => now } });
+    const ships = [1, 2, 3, 4].map(id => ({ id, type: 'ship', alive: true, team: id === 1 ? 0 : 1,
+      pos: { x: (id - 1) * 300, z: 0 }, data: { encounter: true } }));
+    state.mode = 'flight';
+    state.playerId = 1;
+    for (const ship of ships) state.entities.set(ship.id, ship);
+    state.entityIndex.shipLike = { [Symbol.iterator]() { scans++; return ships.values(); } };
+    const startTick = state.tick;
+    host.liveStep = createLiveFlightStep({
+      step(dt) { state.tick++; state.simTime += dt; return 'gameplay'; },
+      currentTick: () => state.tick, nativeCompleted: () => true,
+      publish: commits => worker.publishCombatDraw(state, commits),
+    });
+    const wake = async ms => {
+      now += ms;
+      await worker.runLocalClockTick();
+      for (const msg of posts.splice(0)) {
+        if (msg.kind !== 'poseTable') continue;
+        assert.ok(reader.acceptTransfer(msg.buffer));
+        self.onmessage({ data: { kind: 'poseTableAck', sequence: msg.sequence, buffer: msg.buffer } });
+      }
+      worker.effectiveTimeScale();
+      worker.effectiveTimeScale();
+      assert.equal(scans, state.tick - startTick, 'one crowd scan per commit including catch-up, none per query');
+      return reader.latest().slot;
+    };
+    await send({ kind: 'clockControl', active: true });
+    assert.equal(await wake(5), null);
+    const close = (actual, expected, tolerance = 1e-7) =>
+      assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
+    const settle = async target => {
+      const until = now + 500;
+      let last = reader.latest().slot?.deadlineMs;
+      while (now < until) {
+        const slot = await wake(5);
+        if (!slot || slot.deadlineMs === last) continue;
+        if (last) close(slot.deadlineMs - last, SIM_DT * 1000 / slot.rate, 0.001);
+        last = slot.deadlineMs;
+        if (Math.abs(slot.rate - target) < 1e-8) return;
+      }
+      assert.fail(`no settled ${target} tick within 500 ms`);
+    };
+    await settle(0.88);
+    ships[3].pos.x = 901;
+    await settle(1);
+    ships[3].pos.x = 900;
+    await settle(0.88);
+
+    effects.set(TELEKINESIS_TIME_SOURCE, { scale: TELEKINESIS_SCALE,
+      easeMs: TELEKINESIS_EASE_IN_MS, releaseEaseMs: TELEKINESIS_EASE_OUT_MS });
+    await send({ kind: 'clockCommand', commands: [] });
+    for (let i = 0; i < 90; i++) await wake(10);
+    const slow = await wake(560);
+    close(slow.rate, 0.03);
+    const before = slow.tick;
+    await send({ kind: 'clockCommand', commands: [{ t: 'dom', seq: 1, p: { d: { type: 'mouseup', button: 0 } } }] });
+    const early = await wake(0);
+    assert.equal(early.tick, before + 1);
+    close(early.deadlineMs, origin + now, 0.001);
+    close(early.rate, 0.03);
+    assert.equal((await wake(500)).tick, before + 1, 'early credit was spent exactly once');
+    assert.equal((await wake(56)).tick, before + 2);
+    effects.clear(TELEKINESIS_TIME_SOURCE);
+    await send({ kind: 'clockCommand', commands: [] });
+    await settle(0.88);
+    ships[3].pos.x = 901;
+    await settle(1);
+
+    await send({ kind: 'clockControl', active: false });
+    const paused = state.tick;
+    await wake(800);
+    assert.equal(state.tick, paused);
+    await send({ kind: 'clockControl', active: true });
+    const resumed = await wake(17);
+    assert.equal(resumed.tick, paused + 1);
+    const base = resumed.deadlineMs;
+    const late = await wake(250);
+    // A work-budget yield can split the four steps across several tasks.
+    for (let i = 0; i < 3 && state.tick < paused + 5; i++) await wake(0);
+    assert.equal(state.tick, paused + 5);
+    const newest = reader.latest().slot;
+    close(newest.deadlineMs, base + 250, 0.001);
+    assert.ok(late.wallStampMs >= late.deadlineMs);
+    for (let i = 0; i < 3; i++) {
+      const pair = reader.bracket(newest.simTime - (i + 0.5) * SIM_DT);
+      close(pair.slotB.deadlineMs - pair.slotA.deadlineMs, SIM_DT * 1000, 0.001);
+      assert.equal(pair.slotB.tick, newest.tick - i);
+    }
+  } finally {
+    await worker.dispatchDirective({ kind: 'shutdown' });
+  }
+});
 
 test('worker-local deadline scheduling keeps cadence across async tick work', async () => {
   const hadSelf = Object.prototype.hasOwnProperty.call(globalThis, 'self');

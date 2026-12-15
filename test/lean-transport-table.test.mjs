@@ -75,7 +75,7 @@ for (const shared of [false, true]) {
     const state = makeState([player, docked, tumbling], 5);
     state.massline2 = { cloak: { active: false } };
     state.flightRuntime = { telemetry: { actuators: { reverse: 0.2 } } };
-    writer.writeTick(state, 5, 5 * DT, 1234.5);
+    writer.writeTick(state, 5, 5 * DT, 1220, null, { rate: 0.88, wallStampMs: 1234.5 });
 
     const out = reader.latest({});
     assert.equal(out.advanced, true);
@@ -83,6 +83,8 @@ for (const shared of [false, true]) {
     assert.equal(slot.tick, 5);
     assert.equal(slot.simTime, 5 * DT);
     assert.equal(slot.wallStampMs, 1234.5);
+    assert.equal(slot.rate, 0.88);
+    assert.equal(slot.deadlineMs, 1220);
     assert.equal(slot.rowCount, 3);
     // Dense, in Map insertion order.
     assert.deepEqual([0, 1, 2].map((r) => rowField(slot, r, RENDER_ROW.ID)), [1, 2, 3]);
@@ -140,7 +142,7 @@ test('writer never mutates sim state', () => {
   assert.equal('data' in body, false);
 });
 
-test('8-slot ring wraps: latest is the newest tick, the bracket reads only the 7 settled slots', () => {
+test('8-slot ring wraps: the bracket uses the newest four settled ticks', () => {
   const table = createRenderTable({ capacity: 8, shared: false });
   const writer = createRenderTableWriter(table);
   const reader = createRenderTableReader(table);
@@ -150,16 +152,15 @@ test('8-slot ring wraps: latest is the newest tick, the bracket reads only the 7
   assert.equal(latest.tick, 20);
   assert.equal(rowField(latest, reader.rowOf(latest, 1), RENDER_ROW.X), 20);
 
-  // Inside the ring: a moment between ticks 16 and 17.
-  const b = reader.bracket(16.25 * DT, {});
-  assert.equal(b.slotA.tick, 16);
-  assert.equal(b.slotB.tick, 17);
+  const b = reader.bracket(17.25 * DT, {});
+  assert.equal(b.slotA.tick, 17);
+  assert.equal(b.slotB.tick, 18);
   assert.ok(Math.abs(b.alpha - 0.25) < 1e-9);
   assert.equal(b.extraS, 0);
-  // Ticks 14..20 are readable (7 slots); tick 13 sits in the slot the writer fills next.
+  // Ticks 17..20 form the same history window as a transfer.
   const early = reader.bracket(10 * DT, {});
-  assert.equal(early.slotA.tick, 14);
-  assert.equal(early.slotB.tick, 15);
+  assert.equal(early.slotA.tick, 17);
+  assert.equal(early.slotB.tick, 18);
   assert.equal(early.alpha, 0, 'before the oldest readable tick the alpha clamps to 0');
   // Past newest: unclamped, with extraS for the per-row extrapolation bound.
   const late = reader.bracket(21.5 * DT, {});
@@ -283,7 +284,7 @@ test('a write in progress (odd seq) never blocks the reader nor exposes its slot
   const out = reader.latest({});
   assert.equal(out.slot.tick, 10);
   const early = reader.bracket(0, {});
-  assert.equal(early.slotA.tick, 4, 'tick 3 shares the slot being written and is never read');
+  assert.equal(early.slotA.tick, 7, 'four settled ticks remain readable during a write');
   header[4] = seq;
 });
 

@@ -26,13 +26,13 @@ test('pace assist eases in at three nearby hostile hulls and eases out again', (
   assert.equal(sample(100), 0.88);
   assert.equal(state.paceAssist, 1);
   assert.equal(state.timeScale, 0.88);
-  assert.equal(easedPacingScale(state, 350), 0.94);
+  assert.equal(easedPacingScale(state, 320), 0.94, 'halfway through the 440 ms attack');
   assert.equal(easedPacingScale(state, 600), 0.88);
   enemies[1].alive = false;
   assert.equal(effectiveFlightScale(state), 1);
   easedPacingScale(state, 600);
   assert.equal(state.paceAssist, 0);
-  assert.equal(easedPacingScale(state, 850), 0.94);
+  assert.equal(easedPacingScale(state, 820), 0.94, 'halfway through the 440 ms release');
   assert.equal(easedPacingScale(state, 1100), 1);
 });
 

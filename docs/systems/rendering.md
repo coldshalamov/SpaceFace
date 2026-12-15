@@ -1,5 +1,27 @@
 # Rendering
 
+## Worker timing and pose history
+
+The [worker](../../src/core/wholeSimBrowserWorker.js) publishes a fixed 60 Hz
+simulation step into the [render table](../../src/core/renderTable.js) (version 10).
+Each slot carries `rate`, the mean speed applied over that step, and `deadlineMs`,
+the scheduled crossing on the shared epoch timeline. A late wake can publish
+several steps together. Each keeps its own deadline, including when work is
+deferred to another wake. `wallStampMs` remains the actual publication time
+for DisplayClock.
+
+[Flight pacing](../../src/core/flightPacing.js) checks the committed ship roster
+once per step. Three hostiles within 900 units request 0.88×. Attack and release
+ease over 440 ms so the first fully settled step fits within half a second.
+Telekinesis and pause still take precedence. An early telekinesis action spends
+the partial tick once and starts the next interval at the action.
+
+Both readers expose the newest four ticks through `bracket(timeS)`. The shared
+reader samples the eight-slot ring. Transfer packets carry only missing slots
+in that window, which main copies before returning the buffer. A new epoch or
+lifecycle cuts the history. The existing display path can still pin its accepted
+snapshot and previous tick for the duration of a draw.
+
 ## Presentation randomness
 
 Seeded presentation noise draws from the one canonical

@@ -3328,6 +3328,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         throw host.authorityFault;
       }
       if (stepPhase === 'blockedPhysics') break;
+      if (host.timeEffectsAuthority && stepPhase !== 'keepalive') effectiveFlightScale(state);
       if (stepPhase === 'gameplay') host.referenceInputTape?.commit(state, captureReferenceTapeComparison);
       stepsExecuted++;
       // Shared pose table (browser worker): publish this step's poses latest-wins, outside the
@@ -3655,8 +3656,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     systemProfile() { return getSimStepProfiler().snapshot(); },
     setSystemProfileEnabled(on) { return getSimStepProfiler().setEnabled(on); },
     effectiveTimeScale() {
-      return host.timeEffectsAuthority && host.state
-        ? effectiveFlightScale(host.state) : null;
+      // Time effects maintain this minimum on every request, release and
+      // snapshot. A wake or pause query must never rescan the encounter.
+      return host.timeEffectsAuthority && host.state ? host.state.timeScale : null;
     },
   };
 }

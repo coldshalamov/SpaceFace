@@ -18,9 +18,10 @@ import {
 } from '../runtime/laneSimulationService.js';
 import { nowNs } from '../sim/runtime/simRealm.js';
 import {
-  FixedStepClock, PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
+  PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS,
 } from './clock.js';
+import { FlightStepClock } from './flightPacing.js';
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
@@ -139,7 +140,13 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
     renderTableWriter.reset();
     renderTableLifecycle = localClock.lifecycleGeneration;
   }
-  renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), journal, localClock, restore, combat);
+  const stamp = !restore && localClock.scheduledSteps > 0 ? fixedClock.stampFor(localClock.scheduledSteps) : null;
+  const origin = globalThis.performance?.timeOrigin ?? 0;
+  const now = combat?.monotonicMs ?? localNowMs();
+  localClock.wallStampMs = origin + now;
+  localClock.rate = stamp?.rate ?? (localClock.active ? pacingRamp.value(now) : 0);
+  const deadlineMs = origin + (stamp?.deadlineMs ?? now);
+  renderTableWriter.writeTick(state, state.tick, state.simTime, deadlineMs, journal, localClock, restore, combat);
 }
 
 function onSimStep(state, journal) {
@@ -148,6 +155,7 @@ function onSimStep(state, journal) {
   // A flight commit has already sealed this exact step, including its reliable
   // outcome watermark. Non-flight steps still publish their own roster.
   if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
+  if (localClock.scheduledSteps > 0) localClock.scheduledSteps--;
   // The step boundary stamps events after projection finishes merging impacts.
   if (lean.publisher) lean.publisher.boundaries.push(host.pendingEvents.length, state.tick);
 }
@@ -783,6 +791,9 @@ const localClock = {
   generation: 0,
   lifecycleGeneration: 0,
   scale: 0,
+  scheduledSteps: 0,
+  rate: 0,
+  wallStampMs: 0,
   anchorMs: 0,
   deadlineMs: 0,
   wake: null,
@@ -836,7 +847,7 @@ const localClock = {
 };
 
 // The one fixed-step clock: accumulator and owed-tick arithmetic live here (I3).
-const fixedClock = new FixedStepClock();
+const fixedClock = new FlightStepClock();
 // Wall-time pacing shaped by the time-effects request's easeMs (telekinesis slow time eases in
 // and out instead of snapping). localClock.scale is always the TARGET; the ramp is the live rate.
 const pacingRamp = new PacingRamp(1);
@@ -916,7 +927,7 @@ function localElapsedSeconds(elapsedMs) {
 // Close [endMs - elapsedMs, endMs] at the eased rate (exact mean over the ramp), so owed steps
 // are the same however often the host wakes during an ease.
 function accrueLocalClockElapsed(elapsedMs, endMs = localNowMs()) {
-  fixedClock.accrue(elapsedMs, pacingRamp.average(endMs - elapsedMs, endMs));
+  fixedClock.accrueInterval(endMs - elapsedMs, endMs, pacingRamp);
 }
 
 function resetLocalClockTiming() {
@@ -1124,7 +1135,9 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   };
   const turn = await openSimulationTurn(directive);
   if (ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
+  localClock.scheduledSteps = hasExplicitSteps ? 0 : steps;
   await advanceSimulationTurn(turn);
+  localClock.scheduledSteps = 0;
   // A dock repair or fitting can complete on a turn with no physics step.
   // Refresh the gauges once on that command. Never overwrite a sealed restore.
   if (host.tableVitals && commandsNeedDetail && startCount === localClock.stepCount
@@ -1458,7 +1471,7 @@ async function handleLocalClockCommand(msg) {
       && pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
       if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
       localClock.anchorMs = now;
-      fixedClock.pullNextTick();
+      fixedClock.pullNextTick(now, pacingRamp);
       cancelLocalClockWake();
     }
   }
