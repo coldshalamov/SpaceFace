@@ -272,6 +272,7 @@ export const save = {
     this._newerWriteNotices = new Set();
     this._lastAutosaveAt = -Infinity;  // wall-clock ms of last successful autosave (first is eligible)
     this._lastAutosavePlaytime = 0;    // meta.playtimeS at last interval autosave
+    this._failedAutosavePlaytimeS = null;
     this._lastUnloadHomePlaytimeS = null; // playtimeS anchor of the last unload-home push (null = unanchored)
     this._lastUnloadHomeAttemptPlaytimeS = null; // last due attempt, so the calm scan retries at most 1/s
     this._playerDead = false;          // set by player:death, cleared by player:respawn (autosave gate)
@@ -529,6 +530,13 @@ export const save = {
       this._lastUnloadHomePlaytimeS = this._lastAutosavePlaytime;
     }
     if (isCatchupPresentationSkip(st) || shouldSerializeDuringPresent()) return;
+    // A failed capture leaves the interval overdue. Don't recapture the whole world every
+    // step, or let the unload-home timer do it instead. New checkpoint events bypass this.
+    if (this._failedAutosavePlaytimeS != null) {
+      const elapsed = st.meta?.playtimeS - this._failedAutosavePlaytimeS;
+      if (elapsed >= 0 && elapsed < AUTOSAVE_DEBOUNCE_MS / 1000) return;
+      this._failedAutosavePlaytimeS = null;
+    }
     const intervalS = (st.settings?.gameplay && st.settings.gameplay.autosaveIntervalS) || 0;
     if (intervalS > 0 && st.meta && (st.meta.playtimeS - this._lastAutosavePlaytime) >= intervalS) {
       this.requestAutosave('interval');
@@ -1414,6 +1422,7 @@ export const save = {
     // A superseded write is a recorded cancellation, not an outcome: the receipt belongs to a
     // dead writer and must neither clear the live writer's pending marker nor stamp a failure.
     if (timing.failure === 'superseded') return;
+    if (timing.autosave) this._failedAutosavePlaytimeS = timing.ok ? null : this.state.meta?.playtimeS;
     if (clearPending && bag.pendingWrite && bag.pendingWrite.slot === slot) bag.pendingWrite = null;
     const at = nowMs();
     const simTime = Number.isFinite(this.state.simTime) ? this.state.simTime : null;
@@ -1813,6 +1822,7 @@ export const save = {
     this._cancelCeresEntityReferenceRestore();
     this._cancelCeresAttachmentRestore();
     this._cancelActiveAutosave('superseded');
+    this._failedAutosavePlaytimeS = null;
     if (this._activePacedSave) this._activePacedSave.superseded = true;
     const current = Number.isSafeInteger(this._runEpoch) ? this._runEpoch : 0;
     this._runEpoch = current + 1;
@@ -1832,6 +1842,7 @@ export const save = {
     this._cancelCeresEntityReferenceRestore();
     this._cancelCeresAttachmentRestore();
     this._cancelActiveAutosave('superseded');
+    this._failedAutosavePlaytimeS = null;
     this._openingAutosaveRequested = false;
     const previous = Number.isSafeInteger(this._restoreSequence) ? this._restoreSequence : 0;
     this._restoreSequence = previous + 1;

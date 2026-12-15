@@ -132,9 +132,45 @@ for (const [name, plan] of [
     assert.equal(h.system._autosaveInFlight, false);
     assert.equal(h.system._lastAutosavePlaytime, 0, 'failed capture must remain retryable');
     h.system._saveCapturePlan = save._saveCapturePlan;
+    h.state.meta.playtimeS = 129.99;
+    h.system.update(1 / 60, h.state);
+    assert.equal(h.system._autosavePending, null, 'an overdue interval waits after a failed capture');
+    h.state.meta.playtimeS = 130;
     const retry = terminalReceipt(h.bus);
     h.system.update(1 / 60, h.state);
     assert.equal((await retry).event, 'save:completed');
     assert.equal((await restorePrepareSaveJsonAsync(await h.system.exportSlotAsync('auto-2'), CURRENT_VERSION)).ok, true);
   });
 }
+
+test('periodic captures back off together without delaying a new undock checkpoint', { timeout: 10000 }, async t => {
+  const { system, state, bus } = await fixture(t);
+  let attempts = 0;
+  system._saveCapturePlan = () => { attempts++; return []; };
+  function step(playtime) {
+    state.meta.playtimeS = state.simTime = playtime;
+    system.beginSaveStep();
+    system.update(1 / 60, state);
+    system.finishSaveStep();
+  }
+  step(95); // anchor the unload-home timer, due at 125
+  step(120);
+  assert.equal(attempts, 1);
+  for (let i = 1; i < 600; i++) step(120 + i / 60);
+  assert.equal(attempts, 1, 'neither timer recaptures a failing world every step');
+  step(119);
+  step(120);
+  assert.equal(attempts, 2, 'rewinding discards the future failure timestamp');
+  system._beginRestoreSequence();
+  step(120);
+  assert.equal(attempts, 3, 'a restored world owns its own retry window');
+  system._beginRunEpoch('game:new');
+  step(120);
+  assert.equal(attempts, 4, 'a new run inherits no delay from the old run');
+  system._saveCapturePlan = save._saveCapturePlan;
+  const checkpoint = terminalReceipt(bus);
+  bus.emit('dock:undocked');
+  const result = await checkpoint;
+  assert.equal(result.event, 'save:completed');
+  assert.equal(result.payload.trigger, 'undock');
+});
