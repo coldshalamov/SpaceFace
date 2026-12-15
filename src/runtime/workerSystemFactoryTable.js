@@ -1,5 +1,6 @@
 // Static worker/Node bindings. The defaults construct a fresh tactical brain and
 // a campaign-only chronicler for each runtime. Slots can be supplied by the host.
+import { loadPlants } from './plantRuntime.js';
 import { bindSystemEntries } from './authoritativeSystemManifest.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { PRODUCTION_ENEMY_MIND_CONFIG } from '../systems/tacticalAI.js';
@@ -545,7 +546,12 @@ import { findAsteroidSiteFromState, projectAsteroidSiteFromState } from '../syst
 import { setDeadDropWitnessSource } from '../systems/boreDeadDrop.js';
 import { lawWitnessesNear } from '../systems/lawSecurity.js';
 
-/** @param {{ plants: object, aiSlot?: object, flightSlot?: object }} [options] */
+// Keep import failure on the init promise, before any system takes ownership.
+export async function loadWorkerSystemFactoryTable(door) {
+  return createSystemFactoryTable({ plants: await loadPlants(door) });
+}
+
+/** @param {{ plants: object, aiSlot?: object, flightSlot?: object }} options */
 export function createSystemFactoryTable(options) {
   const lookup = createLookup(options);
   setScannerSiteProjectionSource({ find: findAsteroidSiteFromState, project: projectAsteroidSiteFromState });

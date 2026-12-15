@@ -68,8 +68,7 @@ import {
 } from './requiredCombatOutcomes.js';
 import { observeBridgeTraffic, projectBridgeEvent, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { createBoundRuntime } from './createBoundRuntime.js';
-import { createSystemFactoryTable } from './workerSystemFactoryTable.js';
-import { loadPlants } from './plantRuntime.js';
+import { loadWorkerSystemFactoryTable } from './workerSystemFactoryTable.js';
 import { createLiveFlightStep } from './liveFlightStep.js';
 import { createReferenceInputTape } from './referenceInputTape.js';
 import { getSimStepProfiler } from '../core/simStepProfiler.js';
@@ -2886,17 +2885,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       // gets the lane reducer: resolved mobile frames arrive as descriptors.
       mobileSeams: { lane: 'worker' },
     };
-    // Boot state rebuild: createGameState(seed) already equals the presenting
-    // lane's boot state (menu) — persisted overrides ship as plain JSON
-    // (settings), and any live entity graphs stay on main until the sim spawns
-    // its own. Shipping the live state object is off the table: functions
-    // (rng) and Maps do not survive a transport clone, and menu-time state has
-    // no sim-authored data worth carrying anyway.
-    // The worker claims its own linear memory before any system can spawn.
-    // The init directive supplies identity and durable data only.
-    // Resolve the roster before claiming native memory or initializing any
-    // system. A rejected chunk fails this attempt through the normal init path.
-    const plants = await loadPlants(msg.door);
+    // Resolve the door before claiming native memory. The worker builds a
+    // fresh menu state from seed and settings, never a cloned entity graph.
+    const systemLookup = await loadWorkerSystemFactoryTable(msg.door);
     if (closed) throw new Error('Retired native world');
     const core = await preloadLaneCore();
     if (closed) throw new Error('Retired native world');
@@ -2914,7 +2905,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       deepAssignInPlace(state.settings, canonicalClone(msg.settings));
     }
     const runtime = createBoundRuntime({
-      systemLookup: createSystemFactoryTable({ plants }),
+      systemLookup,
       profileId: 'production',
       nodeSafeOnly: true,
       seed,
