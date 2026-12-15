@@ -7,7 +7,7 @@
 // with the day's biggest deeds, and a save round trip keeps the war citable. A corrupted
 // declaration or a self-flipping front is filtered noise, not a fact.
 //
-// Seed 4242, sim-time only. Focused owners: src/chronicler/{schema,normalize,narrative}.js,
+// Seed 4242, sim-time only. Focused owners: src/chronicler/{schema,normalize,narrative,digestReadModel}.js,
 // src/systems/chronicler.js, src/systems/factions.js (payload names only).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { chronicler } from '../src/systems/chronicler.js';
 import { FACT_EVENTS, STAGES } from '../src/chronicler/schema.js';
-import { selectWeeklyDigest } from '../src/systems/chronicler.js';
+import { selectWeeklyDigest } from '../src/chronicler/digestReadModel.js';
 
 const SEED = 4242;
 const WEEK_S = 4200;

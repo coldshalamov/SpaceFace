@@ -397,8 +397,6 @@ function assignRoles(members) {
 // behavior opts out of destruction (non-lethal interdiction, convoys, fixed-route logistics —
 // e.g. K1 fulfillment) run authored tactic contracts and never draw one.
 
-export { IDENTITY_WING_ROLE };
-
 export function resolveWingComposition(squadId, members, seed = 1, factionBehavior = null) {
   const doctrineIds = members.map((member) => member.combatDoctrineId).filter(Boolean);
   if (factionBehavior && factionBehavior.destroyTarget === false) {

@@ -10,7 +10,7 @@ import { COMMODITIES } from '../data/commodities.js';
 import { isPlayerWanted } from '../systems/heat.js';
 import { cardsForStation } from './marketNews.js';
 import { formatOfflineReceiptLine, isOfflineReceiptShowable } from './automationPayoff.js';
-import { CHRONICLER_DIGEST_WEEK_S, chroniclerDigestWeek, selectWeeklyDigest } from '../systems/chronicler.js';
+import { chroniclerDigestWeek, selectWeeklyDigest } from '../chronicler/digestReadModel.js';
 import { LONG_BERTH_STATION_ID, BERTH_STAGES } from '../data/longBerth.js';
 import { crewVetRankLabel } from '../data/crew.js';
 import { pluralWord } from './numberFormat.js';
@@ -128,7 +128,6 @@ export function noteWeeklyDigestDocked(state, selection = null) {
   if (record.citedFactIds.length > 128) {
     record.citedFactIds.splice(0, record.citedFactIds.length - 128);
   }
-  void CHRONICLER_DIGEST_WEEK_S;
   return picked.factId;
 }
 

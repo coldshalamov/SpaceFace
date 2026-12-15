@@ -51,7 +51,7 @@ import { richSeamOpportunityForEntity } from '../systems/fieldDepletion.js';
 import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
 import { exploitableStatusChips, isSurrenderedContact } from '../combat/contactClassifier.js';
-import { IDENTITY_WING_ROLE } from '../ai/squad.js';
+import { IDENTITY_WING_ROLE } from '../data/aiBehaviours.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';

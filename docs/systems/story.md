@@ -40,7 +40,7 @@ Swarm has no campaign. All of this is Adventure.
 
 **Story reward buyers.** `src/data/storyRewardBuyers.js` (`STORY_REWARD_BUYERS`, `storyBuyerOffersAt`, `storyBuyerRow`) is pure data. It names who buys a unique wreck's story item, at which berth type, for how many credits, and which rep moves. The bar shows the buyer under the contact prefix `STORY_BUYER_CONTACT_PREFIX`. The sim owner `src/systems/uniqueWrecks.js` settles the sale and writes `player.uniqueWrecks.storyRewards[rewardId].disposition`.
 
-**Codex and chronicle.** `src/data/codexPages.js` (`CODEX_PAGES`, `codexPageGate`, `codexFigureUnlockBeat`) gates pages by beat. `src/systems/chronicler.js` (`createChronicler`, `selectWeeklyDigest`) digests the world and cites story facts. `src/story/beatStandard.js` and `factionRegisters.js` read `docs/worldbuilding`, and tools use them. They stay out of the sim loop.
+**Codex and chronicle.** `src/data/codexPages.js` (`CODEX_PAGES`, `codexPageGate`, `codexFigureUnlockBeat`) gates pages by beat. `src/systems/chronicler.js` (`createChronicler`) digests the world and cites story facts. Its pure read model `src/chronicler/digestReadModel.js` (`CHRONICLER_DIGEST_WEEK_S`, `chroniclerDigestWeek`, `selectWeeklyDigest`, `priority`) owns the weekly digest ranking that `src/ui/dockArrival.js` reads without importing the writer. `src/story/beatStandard.js` and `factionRegisters.js` read `docs/worldbuilding`, and tools use them. They stay out of the sim loop.
 
 **Weight evidence.** `src/systems/masslineTelemetry.js` (`_stepMassWeighing`) turns a loaded, moving tow against a manifest declaration into a weight slip. The weight-slip conversation at the bar (`src/ui/station/massSlipConversation.js`) is the player-facing side.
 
@@ -58,7 +58,7 @@ Swarm has no campaign. All of this is Adventure.
 - Story facts cap: 64 rows (`FACT_CAP`). A repeat id returns the old row and does not move `atS`. At the cap the oldest row drops.
 - Deed record: `DEED_CAP` = 64, `DEED_HALF_LIFE_S` = 1800 sim seconds (weight halves). Near-miss dodge counts only at closing speed 120 or more, once per 45 s (`NEAR_MISS_DODGE_MIN_SPEED`, `NEAR_MISS_DODGE_WINDOW_S`).
 - Weight slip: 0.5 s of qualifying motion (`MASS_WEIGH_DWELL_S`, 30 ticks), target speed at least 2 wu/s.
-- Weekly chronicle digest: `CHRONICLER_DIGEST_WEEK_S` = 4200 (seven sim days at 600 s).
+- Weekly chronicle digest (`src/chronicler/digestReadModel.js`): `CHRONICLER_DIGEST_WEEK_S` = 4200 (seven sim days at 600 s). The dock screen reads the selection from this pure read model, never from `src/systems/chronicler.js`.
 - Bay 7 proximity: `HELIOS_BAY7_PROXIMITY_WU` = 320.
 - Ending ids are `ENDING_IDS` = A to E. `TOW_CLASS_MIN` is `'medium'`.
 - No `Math.random` and no wall clock in story code. Receipt ids come from `hash32` and the caller's `simTime`.
