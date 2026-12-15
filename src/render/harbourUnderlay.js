@@ -18,6 +18,7 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { freezeStaticTransformRoot } from './staticChildMatrices.js';
 
 /** Fade to the background colour linearly across this camera-distance band (WU). */
 export const HARBOUR_FADE_NEAR_WU = 1400;
@@ -597,10 +598,14 @@ function writeTugPositions(handle) {
  */
 function placeHarbourGroupInFrame(handle, frameOrigin) {
   const origin = handle.frameOrigin;
-  origin.x = frameOrigin && Number.isFinite(frameOrigin.x) ? frameOrigin.x : 0;
-  origin.z = frameOrigin && Number.isFinite(frameOrigin.z) ? frameOrigin.z : 0;
+  const x = frameOrigin && Number.isFinite(frameOrigin.x) ? frameOrigin.x : 0;
+  const z = frameOrigin && Number.isFinite(frameOrigin.z) ? frameOrigin.z : 0;
+  if (origin.x === x && origin.z === z) return handle;
+  origin.x = x;
+  origin.z = z;
   const local = globalToFrame(handle.plan.centre, origin, handle._frameScratch);
   handle.group.position.set(local.x, 0, local.z);
+  handle.group.updateMatrix();
   return handle;
 }
 
@@ -663,7 +668,7 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
     sectorId, plan, group, meshes, material, fadeUniform,
     tugGeometry, tugMaterial, tugLights,
     elapsed: 0, disposed: false, authoredParts: new Set(),
-    frameOrigin: { x: 0, z: 0 }, _frameScratch: { x: 0, z: 0 },
+    frameOrigin: { x: NaN, z: NaN }, _frameScratch: { x: 0, z: 0 },
     _scratch: scratch, gantryRows: Object.freeze(gantryRows),
     update(dtSeconds, backgroundColor, frameOrigin) {
       updateHarbourUnderlay(this, dtSeconds, backgroundColor, frameOrigin);
@@ -671,6 +676,13 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
     dispose() { disposeHarbourUnderlay(this); },
   };
   placeHarbourGroupInFrame(handle, options.frameOrigin || null);
+  // The gantry and tugs animate their buffers, never the carrier transforms.
+  for (const carrier of group.children) {
+    carrier.matrixAutoUpdate = false;
+    carrier.updateMatrix();
+    carrier.sfOwnStaticWorld?.();
+  }
+  freezeStaticTransformRoot(group);
   writeTugPositions(handle);
   return handle;
 }
