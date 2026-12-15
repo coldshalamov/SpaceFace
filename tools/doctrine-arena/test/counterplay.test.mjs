@@ -13,15 +13,19 @@ import { CombatDoctrineId } from '../../../src/ai/combatDoctrine.js';
 import {
   COUNTERPLAY_DOCTRINES,
   COUNTERPLAY_DOCTRINE_IDS,
+} from '../../../src/ai/counterplay/catalog.js';
+import {
   createCounterplayMemory,
-  decideCounterplay,
-  gateCounterplayFire,
+  restoreCounterplayMemory,
+  serializeCounterplayMemory,
+} from '../../../src/ai/counterplay/memory.js';
+import { decideCounterplay } from '../../../src/ai/counterplay/decide.js';
+import { gateCounterplayFire } from '../../../src/ai/counterplay/authorityGate.js';
+import {
   limitKnowledge,
   forgetStaleIdentity,
-  restoreCounterplayMemory,
   segmentBlocked,
-  serializeCounterplayMemory,
-} from '../../../src/ai/counterplay/index.js';
+} from '../../../src/ai/counterplay/observe.js';
 import { runCounterplayScenario, ARENA_SYSTEM_NAMES } from '../run.mjs';
 import { demonstrationScene, HELD_OUT_SEEDS } from '../scenes.mjs';
 import { runDemonstrations, runTournament, summarizeReceipts } from '../tournament.mjs';

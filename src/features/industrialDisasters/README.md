@@ -60,7 +60,6 @@ Closing the channel never resets a live response.
 | `workerAdapter.js` | Narrow command forwarding and bounded shallow status/pose packets through the existing lane bridge. Main-side copies retain actual native IDs and never integrate physics. |
 | `presentationAdapter.js` | Browser mount/update/dispose entry point for the two presentation adapters. |
 | `saveAdapter.js` | Section capture, non-destructive validation and restoration through the registered owner. |
-| `manifestAdapter.js` | Pure registration metadata and idempotent init/update/clock insertion helpers. |
 
 All actors remain original `payload` identities with existing authored place IDs. The render-only
 `fx` descriptor satisfies the stock place loader's visual vocabulary; it is never a second sim
@@ -91,12 +90,10 @@ These are the concrete collector seams. Do not add a second feature clock or a s
 
 ### 1. Register the authoritative owner
 
-In `src/runtime/authoritativeSystemManifest.js`, use `withIndustrialDisasters` from
-`../features/industrialDisasters/manifestAdapter.js` to add the ID exactly once:
-
-- `PRODUCTION_INIT_ORDER`: phase `init`, after `asteroidSites`.
-- `PRODUCTION_UPDATE_ORDER`: phase `update`, after `tetherGameplay`.
-- `TABLE_CLOCK_IDS`: phase `clock`, after `tetherGameplay`.
+Registration is declared in `src/sim/schedule.js` (the `industrialDisasters` row, table clock for
+Adventure) and re-exported as the generated init/update/clock lists by
+`src/runtime/authoritativeSystemManifest.js`. The ID appears exactly once in each list: init after
+`asteroidSites`, update before `physics`.
 
 `industrialDisasters` is node-safe and uses the manifest's ordinary sim capability. Import the
 `createIndustrialDisastersSystem` factory from `../features/industrialDisasters/runtime.js` in both lookup tables:
@@ -104,8 +101,8 @@ In `src/runtime/authoritativeSystemManifest.js`, use `withIndustrialDisasters` f
 - `src/core/registry.js`, `buildRegistrySystemLookup`.
 - `src/runtime/nodeSystemFactoryTable.js`, `getNodeSystemFactoryTable`.
 
-The entry is `['industrialDisasters', createIndustrialDisastersSystem()]`; the exported
-`industrialDisastersFactoryEntry` validates the same entry if the collector uses that helper.
+The entry is `['industrialDisasters', createIndustrialDisastersSystem()]` in
+`getNodeSystemFactoryTable`.
 Keep the existing combat/physics, economy and faction owners. The feature's `destroy()` hook is
 compatible with the actual browser registry teardown. Add its ID before `world` in the canonical
 fresh-run reset list; `newGame()` clears the retained owner before world reconstruction. Both public

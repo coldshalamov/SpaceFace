@@ -9,11 +9,13 @@ import { counterplayDoctrineById } from '../../src/ai/counterplay/catalog.js';
 import {
   applyCounterplayIntent,
   applyCounterplayRepair,
+} from '../../src/ai/counterplay/adapterPatch.js';
+import {
   createCounterplayMemory,
-  decideCounterplay,
   restoreCounterplayMemory,
   serializeCounterplayMemory,
-} from '../../src/ai/counterplay/index.js';
+} from '../../src/ai/counterplay/memory.js';
+import { decideCounterplay } from '../../src/ai/counterplay/decide.js';
 import { aiPorts } from '../../src/systems/aiPorts.js';
 import { collisionConsequences } from '../../src/systems/collisionConsequences.js';
 import { combat } from '../../src/systems/combat.js';

@@ -9,6 +9,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const REQUIRED_MODULES = Object.freeze([
   'src/ai/contracts.js',
   'src/ai/director.js',
+  'src/ai/doctrine.js',
   'src/ai/inspection.js',
   'src/ai/maneuver.js',
   'src/ai/perception.js',
@@ -17,6 +18,10 @@ const REQUIRED_MODULES = Object.freeze([
   'src/ai/squad.js',
   'src/ai/core/brain.js',
   'src/ai/trace.js',
+  'src/ai/specialistPlans.js',
+  'src/ai/specialistCounterplay.js',
+  'src/ai/npcFieldDeploy.js',
+  'src/ai/npcBombMirror.js',
 ]);
 
 const REQUIRED_FULL_HANDOFF = Object.freeze([
@@ -31,7 +36,6 @@ const REQUIRED_FULL_HANDOFF = Object.freeze([
 ]);
 
 const PRODUCTION_CLAIM_MARKERS = Object.freeze([
-  'src/ai/index.js',
   'src/systems/tacticalAI.js',
 ]);
 
@@ -70,10 +74,7 @@ assert(scripts['check:sg06'] && scripts['check:sg06'].includes('check:sg06:tethe
 
 const hasProductionClaim = PRODUCTION_CLAIM_MARKERS.some(exists) || systemImportsSg06();
 
-if (exists('src/ai/index.js')) {
-  assertNoDanglingExports('src/ai/index.js');
-  for (const rel of REQUIRED_MODULES) assert(exists(rel), `SG-06 production AI export requires ${rel}`);
-}
+for (const rel of REQUIRED_MODULES) assert(exists(rel), `SG-06 production AI module requires ${rel}`);
 
 if (hasProductionClaim) {
   for (const rel of REQUIRED_FULL_HANDOFF) {
@@ -87,21 +88,6 @@ if (hasProductionClaim) {
 }
 
 console.log('SG-06 intake checks OK');
-
-function assertNoDanglingExports(rel) {
-  for (const specifier of exportSpecifiers(read(rel))) {
-    const target = `src/ai/${specifier}.js`;
-    assert(exists(target), `${rel} re-exports missing module ${target}`);
-  }
-}
-
-function exportSpecifiers(source) {
-  const out = [];
-  const re = /export\s+\*\s+from\s+['"]\.\/([^'"]+)\.js['"]/g;
-  let match;
-  while ((match = re.exec(source))) out.push(match[1]);
-  return out;
-}
 
 function systemImportsSg06() {
   for (const rel of ['src/systems/tacticalAI.js']) {

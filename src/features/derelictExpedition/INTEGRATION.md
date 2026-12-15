@@ -52,7 +52,7 @@ Pressure rises with simulation time and physical progress, capped at 100; thresh
 
 ## Public modules and APIs
 
-Import the public surface from `src/features/derelictExpedition/index.js`. It has no registration side effects. Keep the authoritative system in the sim realm and the DOM host in the presentation realm.
+Import from the exact owning modules: `runtime.js` for the system factory, `site.js` for the site descriptor, `encounterRuntime.js` for the encounter runtime, and `hud.js` for the HUD host. There is no barrel module. Keep the authoritative system in the sim realm and the DOM host in the presentation realm.
 
 | Module | Responsibility |
 | --- | --- |
@@ -69,11 +69,9 @@ Import the public surface from `src/features/derelictExpedition/index.js`. It ha
 Create one production instance per game state:
 
 ```js
-import {
-  createDerelictExpeditionSystem,
-  BLACKBOX_RUNS_SITE,
-  createDerelictExpeditionHud,
-} from '../features/derelictExpedition/index.js';
+import { createDerelictExpeditionSystem } from '../features/derelictExpedition/runtime.js';
+import { BLACKBOX_RUNS_SITE } from '../features/derelictExpedition/site.js';
+import { createDerelictExpeditionHud } from '../features/derelictExpedition/hud.js';
 
 const expedition = createDerelictExpeditionSystem();
 // The registry owns these calls; do not also call them from the encounter.
@@ -81,7 +79,7 @@ expedition.init({ state, bus, helpers, registry });
 expedition.update(dt, state);
 ```
 
-The instance name is exactly `derelictExpedition`. `init` installs `helpers.derelictExpedition` with `start(siteId)`, `resume(siteId)`, `abandon(siteId)`, `getStatus(siteId)`, and `presentation()`. `start()` defaults to `blackbox_vesta` and resumes an existing accepted site instead of replacing it. Commands return `{ ok, reason? }`; the encounter handles actual refusal reasons. `getStatus()` returns cloned record/layout/mechanics and entity IDs for diagnostics. `presentation()` returns the bounded read-only display projection, or `null` before acceptance. `serialize()`, `deserialize(data)`, and `newGame()` are the persistence/reset hooks. `dispose()` releases subscriptions and its own helper binding; `destroy()` delegates to it for registry teardown. Prefer the factory over sharing the exported singleton across separate game states or fixtures. The public index also exports `BLACKBOX_RUNS_ENCOUNTER`, `BLACKBOX_RUNS_TRIGGER`, and `BLACKBOX_RUNS_ENCOUNTER_ORDER` for deliberate catalog access.
+The instance name is exactly `derelictExpedition`. `init` installs `helpers.derelictExpedition` with `start(siteId)`, `resume(siteId)`, `abandon(siteId)`, `getStatus(siteId)`, and `presentation()`. `start()` defaults to `blackbox_vesta` and resumes an existing accepted site instead of replacing it. Commands return `{ ok, reason? }`; the encounter handles actual refusal reasons. `getStatus()` returns cloned record/layout/mechanics and entity IDs for diagnostics. `presentation()` returns the bounded read-only display projection, or `null` before acceptance. `serialize()`, `deserialize(data)`, and `newGame()` are the persistence/reset hooks. `dispose()` releases subscriptions and its own helper binding; `destroy()` delegates to it for registry teardown. Prefer the factory over sharing the exported singleton across separate game states or fixtures. The encounter module in the table above is the deliberate catalog entry.
 
 ## 1. Register the authoritative owner
 

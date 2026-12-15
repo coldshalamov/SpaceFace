@@ -2,16 +2,11 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 
-import {
-  AIInspectionEndpoint,
-  ContactKind,
-  ExplainabilityTrace,
-  ManeuverKind,
-  AICoreBrain,
-  TraceLayer,
-  toTacticalActionDef,
-  wrapAngle,
-} from '../src/ai/index.js';
+import { AIInspectionEndpoint } from '../src/ai/inspection.js';
+import { ContactKind, ManeuverKind, TraceLayer, wrapAngle } from '../src/ai/contracts.js';
+import { ExplainabilityTrace } from '../src/ai/trace.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
+import { toTacticalActionDef } from '../src/ai/sg03ActionPort.js';
 import { ACTION_DEFS } from '../src/data/combatDefs.js';
 
 const RUNS = readInt('--runs', 100);

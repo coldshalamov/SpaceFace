@@ -358,21 +358,20 @@ test('cold far-tow restoration waits for native and visual admission, then a del
   } finally { cold?.close(); h.close(); }
 });
 
-test('scoped manifest adapters compose once with the exact-source authoritative lists', async () => {
+test('production schedule registers industrialDisasters once, init after asteroidSites and update before physics', async () => {
   const { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, TABLE_CLOCK_IDS } = await import('../src/runtime/authoritativeSystemManifest.js');
-  const { withIndustrialDisasters, industrialDisastersFactoryEntry } = await import('../src/features/industrialDisasters/manifestAdapter.js');
-  const cases = [[PRODUCTION_INIT_ORDER, 'init', 'asteroidSites'],
-    [PRODUCTION_UPDATE_ORDER, 'update', 'physics'], [TABLE_CLOCK_IDS, 'clock', null]];
-  for (const [source, phase, anchor] of cases) {
-    const before = [...source], composed = withIndustrialDisasters(source, phase);
-    assert.deepEqual(source, before, 'the integration helper does not mutate shared base lists');
-    assert.equal(composed.filter((id) => id === 'industrialDisasters').length, 1);
-    if (phase === 'init') assert.equal(composed[composed.indexOf(anchor) + 1], 'industrialDisasters');
-    if (phase === 'update') assert.ok(composed.indexOf('industrialDisasters') < composed.indexOf(anchor),
-      'the owner queues physical intents before the native physics step');
-    assert.deepEqual(withIndustrialDisasters(composed, phase), composed);
+  const { getNodeSystemFactoryTable } = await import('../src/runtime/nodeSystemFactoryTable.js');
+  for (const [label, source] of [['init', PRODUCTION_INIT_ORDER], ['update', PRODUCTION_UPDATE_ORDER], ['clock', TABLE_CLOCK_IDS]]) {
+    assert.equal(source.filter((id) => id === 'industrialDisasters').length, 1,
+      `production ${label} list registers industrialDisasters exactly once`);
   }
-  assert.deepEqual(industrialDisastersFactoryEntry(industrialDisasters), ['industrialDisasters', industrialDisasters]);
+  assert.ok(PRODUCTION_INIT_ORDER.indexOf('industrialDisasters') > PRODUCTION_INIT_ORDER.indexOf('asteroidSites'),
+    'init runs after asteroidSites');
+  assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('industrialDisasters') < PRODUCTION_UPDATE_ORDER.indexOf('physics'),
+    'the owner queues physical intents before the native physics step');
+  const definition = getNodeSystemFactoryTable().get('industrialDisasters');
+  assert.equal(definition?.name, 'industrialDisasters');
+  assert.equal(typeof definition?.update, 'function');
 });
 
 test('presentation admission waits for the current scene epoch and new-game boot does not alias save load', async () => {

@@ -24,9 +24,17 @@ import {
   EXPEDITION_LIMITS,
 } from '../src/features/derelictExpedition/model.js';
 import {
-  createDerelictExpeditionSystem, getExpeditionSiteLayout, BLACKBOX_RUNS_SITE,
-  BLACKBOX_RUNS_RUNTIME, placeExpeditionHudMarker, expeditionEntitySpec,
-} from '../src/features/derelictExpedition/index.js';
+  createDerelictExpeditionSystem, expeditionEntitySpec,
+} from '../src/features/derelictExpedition/runtime.js';
+import {
+  BLACKBOX_RUNS_RUNTIME,
+} from '../src/features/derelictExpedition/encounterRuntime.js';
+import {
+  getExpeditionSiteLayout, BLACKBOX_RUNS_SITE,
+} from '../src/features/derelictExpedition/site.js';
+import {
+  placeExpeditionHudMarker,
+} from '../src/features/derelictExpedition/hud.js';
 
 import {
   sampleExpeditionHazards, pointInExpeditionJet, expeditionImpulse, EXPEDITION_CHOREOGRAPHY,

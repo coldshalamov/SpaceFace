@@ -5,12 +5,9 @@
     "src/"
   ],
   "knownOrphans": {
-    "src/testing/lab/titleVerbScenario.js": "Unused lab scenario. Retire with STRUCT-12.",
     "src/ui/views/fhGlyphs.js": "Unused HUD glyph implementation. Retire with STRUCT-13."
   },
   "offlineOnly": {
-    "src/ai/counterplay/index.js": "tool",
-    "src/ai/index.js": "tool",
     "src/contracts/assetReleaseValidation.js": "tool",
     "src/contracts/assetValidation.js": "tool",
     "src/contracts/combatLabBuildCode.js": "test",
@@ -20,8 +17,6 @@
     "src/data/asteroidMotion.js": "tool",
     "src/data/contentFactoryExamples.js": "tool",
     "src/data/factionPaletteClaims.js": "tool",
-    "src/features/derelictExpedition/index.js": "test",
-    "src/features/industrialDisasters/manifestAdapter.js": "test",
     "src/features/towjaw/controller.test.mjs": "test",
     "src/features/towjaw/presentation.test.mjs": "test",
     "src/features/towjaw/runtime.test.mjs": "test",
