@@ -7,6 +7,7 @@ import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { maxFittedModuleMod } from '../fittedModules.js';
 import { pilotPowerReachScale } from '../../systems/powerVerbs.js';
+import { swarmFieldRadiusScale } from '../../systems/playerModifiers.js';
 import { pilotHas } from '../../data/pilotTree.js';
 import { powerPressPoint } from '../../data/powerVerbBindings.js';
 
@@ -58,7 +59,7 @@ export function radialFieldDeployCenter(kind, player, state) {
     const aw = powerPressPoint(state, 'pull') ?? state.input?.aimWorld;
     const dir = aimDirection(player, state, aw);
     // OVH-01c2 conjurer_wide_bore: the well's throw range reaches as far as the pilot's powers do.
-    const deployRange = pilotReachScaled(def.deployRange, player, state);
+    const deployRange = wellDeployRange(player, state);
     let dist = deployRange;
     if (aw && Number.isFinite(aw.x) && Number.isFinite(aw.z)) {
       dist = Math.min(deployRange, Math.hypot(aw.x - player.pos.x, aw.z - player.pos.z));
@@ -77,6 +78,10 @@ export function radialFieldDeployCenter(kind, player, state) {
 function pilotReachScaled(value, player, state) {
   if (!state || !player || player.id !== state.playerId) return value;
   return value * pilotPowerReachScale(state);
+}
+
+export function wellDeployRange(player, state) {
+  return pilotReachScaled(FIELD_DEFS.well.deployRange, player, state);
 }
 
 // Pilot Tree (progression lead 2026-11-20). conjurer_implode — the player's Pull well is half
@@ -115,6 +120,14 @@ export function pilotFieldDurationMult(kind, player, state) {
   return pilotRadialShape(kind, player, state).durationMult || 1;
 }
 
+// The pilot's reach applies to every field. The Foundry radius modifier and bends
+// apply to radial casts only. A live field retains the radius it deployed with.
+export function playerFieldRadius(kind, player, state, shape = null) {
+  const radius = pilotReachScaled(FIELD_DEFS[kind].radius, player, state);
+  if (kind === 'cone' || kind === 'skim') return radius;
+  return radius * (shape ?? pilotRadialShape(kind, player, state)).radius * swarmFieldRadiusScale(state);
+}
+
 /**
  * The kernel record a player Pull well, Shove repulsor, Rig cone or Rig skim scoop registers when it
  * deploys right now (ids, source and clock left to the caller). The deploys spread this, and the
@@ -131,7 +144,7 @@ export function playerFieldSpec(kind, player, state) {
       volume: fieldVolumeOf(def),
       center: { x: player.pos.x + dir.x * def.originGap, z: player.pos.z + dir.z * def.originGap },
       dir,
-      radius: pilotReachScaled(def.radius, player, state),
+      radius: playerFieldRadius(kind, player, state),
       halfWidth: def.halfWidth,
       strength: def.strength,
       falloff: def.falloff,
@@ -146,7 +159,7 @@ export function playerFieldSpec(kind, player, state) {
     const dir = { x: Math.cos(rot), z: Math.sin(rot) };
     const center = { x: player.pos.x + dir.x * def.originGap, z: player.pos.z + dir.z * def.originGap };
     return {
-      kind: def.kind, center, dir, radius: pilotReachScaled(def.radius, player, state), strength: def.strength,
+      kind: def.kind, center, dir, radius: playerFieldRadius(kind, player, state), strength: def.strength,
       falloff: def.falloff, halfAngleRad: def.halfAngleRad, edgeSoftRad: def.edgeSoftRad,
       volume: fieldVolumeOf(def),
       durationS: Infinity, ownerId: player.id, team: player.team,
@@ -160,7 +173,7 @@ export function playerFieldSpec(kind, player, state) {
   return {
     kind: def.kind,
     center: radialFieldDeployCenter(kind, player, state),
-    radius: pilotReachScaled(def.radius, player, state) * shape.radius,
+    radius: playerFieldRadius(kind, player, state, shape),
     strength: def.strength * shape.strength,
     // PQ-137.09 — the deploy path never forwarded the authored damping, so the ONE field record
     // the kernel built for a player-deployed Well or Repulsor always read damping 0 no matter

@@ -75,6 +75,43 @@ test('Plow launch stamps independent Swarm-Flame carry on each captured body', (
   assert.equal(heavy.carry, undefined, 'the pushed-aside body never gains carry');
 });
 
+test('Plow reach: conjurer_wide_bore takes a rock at 300, but nothing beyond 374', () => {
+  const cast = (nodes, x) => {
+    const player = { id: 1, type: 'ship', alive: true, collides: true, radius: 12, mass: 20,
+      pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, data: {},
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 20, radius: 12, inertiaY: 512,
+        shape: 'capsule', material: 'ship', ccd: true } };
+    const target = rock(2, x, 0, 20);
+    const bodies = [player, target];
+    const state = { tick: 10, simTime: 10 / 60, playerId: 1, entityList: bodies,
+      entities: new Map(bodies.map((e) => [e.id, e])),
+      run: { ruleset: 'swarm', pilot: { nodes } } };
+    const rt = {};
+    return { state, rt, player, target, args: { state, rt, player, dt: 1 / 60, helpers: {}, bus: null } };
+  };
+
+  // Wide Bore stretches the wedge to originGap + 260 * 1.4 = 374: a rock at 300 is captured,
+  // stays held on the next tick, and launches through the ordinary cast path.
+  const wide = cast(['conjurer_wide_bore'], 300);
+  assert.equal(tickPlow(wide.args), 1, 'wide bore captures at 300');
+  assert.deepEqual(wide.rt.plow.held.map((r) => r.id), [2]);
+  wide.state.tick = 11; wide.state.simTime = 11 / 60;
+  assert.equal(tickPlow(wide.args), 1, 'captured rock stays held on the next tick');
+  assert.deepEqual(wide.rt.plow.held.map((r) => r.id), [2]);
+  wide.state.tick = 12; wide.state.simTime = 12 / 60;
+  assert.equal(launchPlow(wide.args), 1, 'captured rock launches');
+  assert.equal(wide.rt.plow.held.length, 0);
+  assert.ok(queued(wide.target).some((i) => i.provenance === 'plow_launch'), 'launch queues a real impulse');
+
+  // Without the node the authored reach is 270, so 300 misses.
+  const bare = cast([], 300);
+  assert.equal(tickPlow(bare.args), 0, 'without the node 300 is out of reach');
+
+  // Beyond the scaled 374 reach, even Wide Bore misses.
+  const beyond = cast(['conjurer_wide_bore'], 400);
+  assert.equal(tickPlow(beyond.args), 0, 'beyond 374 misses even with wide bore');
+});
+
 test('a powered scoop fires two distinct rocks into two ships with one ignition each', async t => {
   const sim = createSimulation({ seed: 341, systems: [combat, collisionConsequences] });
   t.after(() => sim.dispose());

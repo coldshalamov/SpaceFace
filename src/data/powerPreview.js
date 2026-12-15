@@ -359,7 +359,6 @@ function planPull(state, player, rail, opts) {
   const knotThrow = planCollectorRelease(state, player);
   if (knotThrow) return knotThrow;
   const spec = playerFieldSpec('well', player, state);
-  spec.radius *= swarmFieldRadiusScale(state); // A01-05 — the ring the press will draw
   const areas = [fieldArea('field', spec)];
   const slot = rail[1];
   if (slot && slot.state === 'cooling') return { center: spec.center, radius: spec.radius, areas, moves: [], blocked: slot.why };
@@ -377,7 +376,6 @@ function planShove(state, player, rail, opts) {
   const repCooling = finite(state.fields && state.fields.cooldowns && state.fields.cooldowns.repulsor) > now;
   const center = { x: player.pos.x, z: player.pos.z };
   const spec = playerFieldSpec('repulsor', player, state);
-  spec.radius *= swarmFieldRadiusScale(state); // A01-05
   if (repCooling) {
     const slot = rail[2];
     return {

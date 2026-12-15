@@ -84,6 +84,15 @@ function put(state, entity) {
   return entity;
 }
 
+function railStateWithPilot(nodes) {
+  return railState({
+    run: {
+      kind: 'survival', phase: 'active', ruleset: 'swarm',
+      pilot: { points: {}, nodes, banked: 0, offer: null },
+    },
+  });
+}
+
 test('the Line pulses only while the massline receipt holds a ready hostile', () => {
   const state = railState();
   const wasp = put(state, hostile(7, 150, 0));
@@ -181,6 +190,69 @@ test('the Well pulses on a held pack and on a reachable clump — never on an em
     if (e.id !== 1 && e.alive !== false) { e.pos.x += 4000; }
   }
   assert.equal(readRailModel(state, state.simTime)[SWARM_LIVE_SLOTS.well].live, undefined);
+});
+
+test('the Pull opportunity does not flash for three spaced hostiles under Implode', () => {
+  const place = (state) => {
+    // Three hostiles in a ~173-174 WU triangle around the reachable center (300, 0):
+    // inside a plain 190 WU well, outside Implode's 95 WU well.
+    put(state, hostile(70, 400, 0));
+    put(state, hostile(71, 250, 87));
+    put(state, hostile(72, 250, -87));
+  };
+
+  const plain = railState();
+  place(plain);
+  assert.equal(readRailModel(plain, plain.simTime)[SWARM_LIVE_SLOTS.well].live, true,
+    'the plain 190 WU well still sees the clump');
+
+  const implode = railStateWithPilot(['conjurer_implode']);
+  place(implode);
+  const model = readRailModel(implode, implode.simTime);
+  assert.equal(model[SWARM_LIVE_SLOTS.well].live, undefined,
+    'Implode halves the well footprint to 95 WU, so spaced hostiles are not a pack');
+});
+
+test('a deployed well\'s stamped radius overrides the pilot footprint in both directions', () => {
+  // Implode's pilot footprint is 95 WU; the emitter's stamped 190 still holds the pair.
+  const wider = railStateWithPilot(['conjurer_implode']);
+  put(wider, { id: 50, alive: true, type: 'emitter', pos: { x: 300, z: 0 }, data: { radius: 190 } });
+  wider.fields.deployed.f1 = { fieldId: 'f1', kind: 'well', emitterId: 50 };
+  put(wider, hostile(73, 180, 0));
+  put(wider, hostile(74, 420, 0));
+  let model = readRailModel(wider, wider.simTime);
+  assert.equal(model[SWARM_LIVE_SLOTS.well].live, true);
+  assert.match(model[SWARM_LIVE_SLOTS.well].why, /pulling a pack/i);
+
+  // A plain 190 WU pilot footprint cannot widen a stamped 95 radius; both hostiles sit
+  // 110 WU from the emitter and far beyond deploy range.
+  const narrower = railState();
+  put(narrower, { id: 51, alive: true, type: 'emitter', pos: { x: 2000, z: 0 }, data: { radius: 95 } });
+  narrower.fields.deployed.f2 = { fieldId: 'f2', kind: 'well', emitterId: 51 };
+  put(narrower, hostile(75, 1890, 0));
+  put(narrower, hostile(76, 2110, 0));
+  model = readRailModel(narrower, narrower.simTime);
+  assert.equal(model[SWARM_LIVE_SLOTS.well].live, undefined);
+});
+
+test('Wide Bore stretches the Pull opportunity footprint and deploy range', () => {
+  const place = (state) => {
+    // ~220 WU triangle around (650, 0): closest 523 WU from the pilot, farthest ~722 WU.
+    put(state, hostile(77, 523, 0));
+    put(state, hostile(78, 714, 110));
+    put(state, hostile(79, 714, -110));
+  };
+
+  const plain = railState();
+  place(plain);
+  assert.equal(readRailModel(plain, plain.simTime)[SWARM_LIVE_SLOTS.well].live, undefined,
+    'outside the authored 520 deploy range and wider than the 190 footprint');
+
+  const wide = railStateWithPilot(['conjurer_wide_bore']);
+  place(wide);
+  const model = readRailModel(wide, wide.simTime);
+  assert.equal(model[SWARM_LIVE_SLOTS.well].live, true);
+  assert.match(model[SWARM_LIVE_SLOTS.well].why, /pull range/i);
 });
 
 test('the arena shelf never offers the planet-grazing scoop; the Plow is the bow cone there', () => {

@@ -29,7 +29,6 @@
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef } from '../data/bombs.js';
-import { FIELD_DEFS } from '../data/fields.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { repulsionTrapFitted, resolveImpulseChargeCapacity } from '../data/impulseChargeReadModel.js';
 import { cruiseChargeProgress, isCharging, isCruising } from '../systems/cruise.js';
@@ -48,7 +47,7 @@ injectPowerRailLayouts();
 import { armedOrdnanceCounts, resolveBombAction } from '../data/arsenalPresentation.js';
 import { staticVerbSentence } from '../data/arsenalWords.js';
 import { collectorRailSlot } from '../data/collectorKnot.js';
-import { collectorFitted } from '../core/fields/fieldReadModel.js';
+import { collectorFitted, playerFieldRadius, wellDeployRange } from '../core/fields/fieldReadModel.js';
 import { pluralWord } from './numberFormat.js';
 import { formatBindingCode, resolveActionLabel } from '../data/inputBindingLabels.js';
 
@@ -360,8 +359,7 @@ function swarmLineLive(s) {
  * clumped inside one well footprint close enough to catch with a fresh deploy.
  */
 function swarmWellLive(s, hostiles, player) {
-  const def = FIELD_DEFS && FIELD_DEFS.well;
-  const wellR = Number(def && def.radius) || 190;
+  const wellR = playerFieldRadius('well', player, s);
   const deployed = s && s.fields && s.fields.deployed;
   if (deployed && typeof deployed === 'object') {
     for (const rec of Object.values(deployed)) {
@@ -369,19 +367,21 @@ function swarmWellLive(s, hostiles, player) {
       const emitter = s.entities && typeof s.entities.get === 'function'
         ? s.entities.get(rec.emitterId) : null;
       if (!emitter || emitter.alive === false || !emitter.pos) continue;
+      // A drop or an earlier cast may have a different footprint from the next press.
+      const radius = emitter.data?.radius ?? s.fields.active?.find(f => f.id === rec.fieldId)?.radius ?? wellR;
       let inside = 0;
       for (const h of hostiles) {
         const dx = h.pos.x - emitter.pos.x;
         const dz = h.pos.z - emitter.pos.z;
-        if (dx * dx + dz * dz <= wellR * wellR) inside += 1;
+        if (dx * dx + dz * dz <= radius * radius) inside += 1;
       }
       if (inside >= SWARM_WELL_PACK_MIN) return 'Pulling a pack';
     }
   }
   // No deployed pull: is there a clump the deploy range can reach? Any hostile with at
   // least SWARM_WELL_OPPORTUNITY_MIN-1 neighbours inside one footprint is a pack.
-  const reach = Number(def && def.deployRange) || 520;
   if (player && player.pos) {
+    const reach = wellDeployRange(player, s);
     for (const h of hostiles) {
       const pdx = h.pos.x - player.pos.x;
       const pdz = h.pos.z - player.pos.z;

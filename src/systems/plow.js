@@ -16,6 +16,7 @@
 // Three.js. Deterministic: entity-list order, state.simTime, no rng.
 
 import { FIELD_DEFS } from '../data/fields.js';
+import { playerFieldRadius } from '../core/fields/fieldReadModel.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
@@ -127,7 +128,7 @@ function toLocal(player, x, z) {
  * One Plow tick: scan the wedge for new bodies, hold the pocket, push the over-budget. Returns the
  * number of bodies held after the tick.
  */
-export function tickPlow({ state, rt, player, dt, helpers, bus }) {
+export function tickPlow({ state, rt, player, coneRadius, dt, helpers, bus }) {
   const def = FIELD_DEFS.cone;
   const k = plowTuning(state);
   const plow = ensurePlow(rt);
@@ -174,8 +175,12 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
   const tick = state.tick | 0;
   if (tick - plow.lastScanTick < k.scanEveryTicks) return plow.held.length;
   plow.lastScanTick = tick;
-  const center = { x: player.pos.x + fx * (def.originGap + def.radius * 0.5), z: player.pos.z + fz * (def.originGap + def.radius * 0.5) };
-  const found = queryPhysicalBodies(state, center, def.radius * 0.5 + 40, helpers, [], { includeAnchored: false });
+  const radius = coneRadius ?? playerFieldRadius('cone', player, state);
+  const midpoint = def.originGap + radius * 0.5;
+  const center = { x: player.pos.x + fx * midpoint, z: player.pos.z + fz * midpoint };
+  // Scale the original search circle with the wedge so its outer corners still fit.
+  const searchRadius = (def.radius * 0.5 + 40) * (radius / def.radius);
+  const found = queryPhysicalBodies(state, center, searchRadius, helpers, [], { includeAnchored: false });
   const heldIds = new Set(plow.held.map((r) => r.id));
   const tanHalf = Math.tan(def.halfAngleRad);
   let captured = 0;
@@ -184,7 +189,7 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
     if ((!plowCapturable(body, state.playerId) && !landslideTakes(state, body, player, k)) || heldIds.has(body.id)) continue;
     const loc = toLocal(player, body.pos.x, body.pos.z);
     const br = finite(body.radius, 8);
-    if (loc.f < pr || loc.f > def.originGap + def.radius) continue;
+    if (loc.f < pr || loc.f > def.originGap + radius) continue;
     if (Math.abs(loc.l) > (loc.f + def.originGap) * tanHalf + br) continue;
     const mass = bodyMass(body);
     if (mass > k.maxMass || plow.held.length >= k.capacity) {
@@ -197,7 +202,7 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
     }
     // Its slot: where it was caught, pulled into the pocket (never inside the hull, never wider
     // than the wedge), so the pack forms a wall ahead of the bow.
-    const f = Math.max(minF + br, Math.min(def.originGap + def.radius * k.pocketDepth, loc.f));
+    const f = Math.max(minF + br, Math.min(def.originGap + radius * k.pocketDepth, loc.f));
     const lMax = Math.max(0, (f + def.originGap) * tanHalf * 0.9 - br * 0.5);
     const l = Math.max(-lMax, Math.min(lMax, loc.l));
     plow.held.push({ id: body.id, generation: body.occupantGeneration, f, l, at: now, mass });

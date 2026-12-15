@@ -69,7 +69,7 @@ import { applyThermalFields, normalizeThermalRecipe, thermalPointCooled } from '
 import { createCollectorKnots } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from '../data/collectorKnot.js';
 import { isSwarmSpecialistRun, swarmSpecialistKind, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
-import { swarmFieldRadiusScale, swarmFieldCooldownScale } from './playerModifiers.js';
+import { swarmFieldCooldownScale } from './playerModifiers.js';
 import {
   PILOT_ECHO_DELAY_S,
   PILOT_ECHO_STRENGTH,
@@ -1521,9 +1521,7 @@ export const fields = {
     const spec = collector
       ? { ...playerFieldSpec(kind, player, state), durationS: def.durationS }
       : { ...playerFieldSpec(kind, player, state), durationS: deployDurationS };
-    // A01-05 Wide Bore give: the player's own powers reach wider — authored one-off
-    // radii (swarm drops) pass through untouched below.
-    if (Number.isFinite(spec.radius)) spec.radius *= swarmFieldRadiusScale(state);
+    // Authored one-off radii (Swarm drops) override the player's resolved cast.
     if (opts && opts.radius > 0) spec.radius = opts.radius;
     // OVH-01c2 conjurer_echo — the second fire lands at the aim the first one used, and
     // conjurer_deep_cast — a held Pull key deepens the well it releases (aimed powers only; the
@@ -1663,7 +1661,6 @@ export const fields = {
     const player = this._player(state);
     if (active) {
       if (this._deployBlocked(state, player)) return;
-      const def = FIELD_DEFS.cone;
       const now = nowOf(state);
       const fieldId = `field_cone_${player.id}`;
       const coneSpec = playerFieldSpec('cone', player, state);
@@ -1679,7 +1676,7 @@ export const fields = {
       // CV-EAR: the cone's deploy is a fields:deployed emit like every other power (the wedge
       // only used coneToggled before, so the audio voice path never saw a player cone open).
       this.bus.emit('fields:deployed', {
-        fieldId, kind: 'cone', sourceId: player.id, center, radius: def.radius, isPlayer: true,
+        fieldId, kind: 'cone', sourceId: player.id, center, radius: coneSpec.radius, isPlayer: true,
       });
       this.bus.emit('fields:coneToggled', { active: true, fieldId });
     } else {
@@ -1708,8 +1705,8 @@ export const fields = {
     this._coneDir.x = Math.cos(rot); this._coneDir.z = Math.sin(rot);
     this._coneCenter.x = player.pos.x + this._coneDir.x * def.originGap;
     this._coneCenter.z = player.pos.z + this._coneDir.z * def.originGap;
-    this._kernel.update(rt.coneFieldId, { center: this._coneCenter, dir: this._coneDir });
-    tickPlow({ state, rt, player, dt: this._familyDt, helpers: this.helpers, bus: this.bus });
+    const cone = this._kernel.update(rt.coneFieldId, { center: this._coneCenter, dir: this._coneDir });
+    tickPlow({ state, rt, player, coneRadius: cone?.radius, dt: this._familyDt, helpers: this.helpers, bus: this.bus });
   },
 
   /**

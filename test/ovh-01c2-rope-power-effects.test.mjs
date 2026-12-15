@@ -446,28 +446,23 @@ test('rigger_crane: a body on your line hits as if it were twice as heavy', () =
   assert.equal(craned.payload.towedMassMult, 2);
 });
 
-test('a removed Second Line pilot node does not grant the twin bridle', () => {
-  const without = ropeHarness({ pilotNodes: null });
-  const a = without.spawn(2, 'ship', 90, 0, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
-  const b = without.spawn(3, 'ship', 150, 40, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
-  without.step({ aim: a.pos, latch: true });
-  assert.ok(without.events.some((e) => e.type === 'tether:latched'), 'the first press takes the ordinary line');
-  without.step({ aim: b.pos, latch: true });
-  const active = Object.values(without.state.combat.attachments.byId)
-    .filter((entry) => entry.state === 'active');
-  assert.equal(active.length, 1, 'the second press never creates a second line');
-
-  const withNode = ropeHarness({ pilotNodes: ['rigger_second_line'] });
-  const a2 = withNode.spawn(2, 'ship', 90, 0, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
-  const b2 = withNode.spawn(3, 'ship', 150, 40, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
-  withNode.step({ aim: a2.pos, latch: true });
-  assert.ok(withNode.events.some((e) => e.type === 'tether:latched'),
-    'the first press takes the ordinary line');
-  withNode.step({ aim: b2.pos, latch: true });
-  const bridle = Object.values(withNode.state.combat.attachments.byId)
-    .filter((entry) => entry.state === 'active');
-  assert.equal(bridle.length, 1, 'the removed node cannot grant another line');
-  assert.notEqual(bridle[0].controlMode, TWIN_BRIDLE_HEAD_ID);
+test('F releases the line even over a new target and with the retired Second Line node', () => {
+  for (const pilotNodes of [null, ['rigger_second_line']]) {
+    const pilot = ropeHarness({ pilotNodes });
+    const spawn = (id, x, z) => pilot.spawn(id, 'ship', x, z, {
+      team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 },
+    });
+    const first = spawn(2, 90, 0);
+    const other = spawn(3, 150, 40);
+    const live = () => Object.values(pilot.state.combat.attachments.byId)
+      .filter(entry => entry.state === 'active');
+    pilot.step({ aim: first.pos, latch: true });
+    assert.equal(live().length, 1);
+    assert.notEqual(live()[0].controlMode, TWIN_BRIDLE_HEAD_ID);
+    pilot.step({ aim: other.pos, latch: true });
+    assert.equal(live().length, 0, 'the second press always releases the ordinary line');
+    assert.equal(pilot.events.filter(e => e.type === 'tether:latched').length, 1);
+  }
 });
 
 // ── Conjurer — the powers ────────────────────────────────────────────────────────────────────
