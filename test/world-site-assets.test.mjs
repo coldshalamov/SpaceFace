@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { WORLD_SITE_ASSET_BINDINGS, validateWorldSiteAssetBinding } from '../src/data/worldSiteAssetBindings.js';
 import { WORLD_SITE_MANIFESTS, worldSiteManifestById } from '../src/data/worldSiteManifests.js';
+import { generateWorldSiteBindings } from '../scripts/gen-world-site-bindings.mjs';
 import {
   applyWorldSiteOperation,
   createWorldSiteRecord,
@@ -16,15 +17,14 @@ const JSON_CHUNK = 0x4e4f534a;
 const SITE_ID = 'world_site_helios_relay';
 const CATHEDRAL_PART_ID = 'place_landmark_wreck_cathedral';
 const CATHEDRAL_ASSET_ID = 'SF_LANDMARK_PLACE_LANDMARK_WRECK_CATHEDRAL';
-// Refreshed 2026-10-19 for the D226 LOD1 shell re-author (source 7a7e4b02…, release 163ae512…).
-// The prior pair (source da8f7900/18890564, release 6de8743a/7563264) described the pre-repair
-// body. release_manifest.json, src/data/worldSiteAssetBindings.js and the PQ-018 admission test
-// all pin the values below. Recomputed from the bytes, not copied.
+// Refreshed 2026-12-15 for the rebuilt source GLB (source 18192b2d…, release 163ae512… unchanged).
+// release_manifest.json, the generated pins in src/data/worldSiteAssetBindings.js and the PQ-018
+// admission test all pin the values below. Recomputed from the bytes, not copied.
 const CATHEDRAL_CONTRACT = Object.freeze({
   source: Object.freeze({
     path: 'assets/ships/parts/places/place_landmark_wreck_cathedral.glb',
-    sha256: '7a7e4b02b7ed37814a402b6e7b33f900533bb10f10c074bd9f9a08574d53d05f',
-    bytes: 19620348,
+    sha256: '18192b2dbf9e44de519b93560b74d4f0901fd21b6266847c075066ae21349897',
+    bytes: 19616480,
   }),
   release: Object.freeze({
     path: 'assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb',
@@ -137,6 +137,10 @@ test('every World Site manifest references an admitted immutable asset binding',
       assert.ok(WORLD_SITE_ASSET_BINDINGS[placeId], `${manifest.id}: ${placeId} asset binding`);
     }
   }
+});
+
+test('generated world-site asset pins are current with the release manifest and bound GLBs', async () => {
+  await assert.doesNotReject(generateWorldSiteBindings({ check: true }));
 });
 
 test('every World Site stage binding is exact in source, release, and release manifest', () => {

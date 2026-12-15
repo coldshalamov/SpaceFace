@@ -26,6 +26,8 @@ export const products = [
     '// Generated from live shaders by scripts/engine/world-stills.mjs programs --bake', 'world-stills programs --bake'),
   product('system-bindings', ['src/runtime/nodeSystemFactoryTable.js', 'src/runtime/presentationRegistry.js'],
     'scripts/generate-system-bindings.mjs'),
+  product('world-site-bindings', ['src/data/worldSiteAssetBindings.js'],
+    'scripts/gen-world-site-bindings.mjs'),
   product('asset-index', ['src/render/assetIndex.json', 'src/data/wholeShipReleases.json'],
     'scripts/build-asset-index.mjs', {
       // The standalone CLI also cooks archetypes. Here they have their own row.

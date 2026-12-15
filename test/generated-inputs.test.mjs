@@ -10,6 +10,7 @@ import { buildCommittedHead } from '../scripts/release-candidate.mjs';
 // Keep JS and JSON importable so a failure belongs to the producer, not a parser downstream.
 const mutations = {
   'system-bindings': ['src/runtime/nodeSystemFactoryTable.js', '// Generated from'],
+  'world-site-bindings': ['src/data/worldSiteAssetBindings.js', '// Generated from'],
   'asset-index': ['src/render/assetIndex.json'],
   archetypes: ['assets/cooked/archetypes.index.json'],
   encounters: ['src/data/encounters/presentation.generated.js'],

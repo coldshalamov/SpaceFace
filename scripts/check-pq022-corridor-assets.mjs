@@ -8,7 +8,7 @@
 //   2. a release manifest row exists         (assets/ships/release/release_manifest.json)
 //   3. both artifacts exist on disk
 //   4. the hashes BIND — sha256 recomputed from the bytes on disk equals the manifest row
-//   5. the third hash authority agrees      (src/data/worldSiteAssetBindings.js, 4 place ids)
+//   5. the generated pins agree              (src/data/worldSiteAssetBindings.js vs release manifest)
 //   6. the machine-derivable membership still re-derives from live data, in BOTH directions
 //
 // (6) is what makes this a standing gate rather than a snapshot: if someone adds a POI to Ceres or
@@ -161,8 +161,9 @@ for (const entry of CORRIDOR_ASSET_SET) {
 }
 
 // --------------------------------------------------------------------------------------------
-// Third hash authority: worldSiteAssetBindings.js duplicates source/release hashes for four place
-// ids. A drift between the duplicated copies is invisible until it isn't.
+// Generated bindings: worldSiteAssetBindings.js pins source/release hashes from the release
+// manifest for every bound place via scripts/gen-world-site-bindings.mjs. A drift between the
+// generated copy and the manifest is invisible until it isn't.
 // --------------------------------------------------------------------------------------------
 
 const { WORLD_SITE_ASSET_BINDINGS } = await import('../src/data/worldSiteAssetBindings.js');
