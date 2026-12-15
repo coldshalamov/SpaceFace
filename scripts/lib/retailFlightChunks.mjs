@@ -4,6 +4,7 @@
 // Keep each worker's static dependencies and both title boundaries separate.
 import { rollup } from 'rollup';
 import { parseAst } from 'rollup/parseAst';
+import { createHash } from 'node:crypto';
 import { dirname, posix, relative } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -269,6 +270,8 @@ export async function linkFlightChunks(result, { root, outdir, entries, write })
     linked[prefix + file.fileName] = {
       ...(original?.entryPoint ? { entryPoint: original.entryPoint } : {}),
       inputs, exports: file.exports, bytes: Buffer.byteLength(file.code),
+      // This is the final linked code, after Rollup has rewritten every chunk URL.
+      sha256: createHash('sha256').update(file.code).digest('hex'),
       imports: [
         ...file.imports.map(path => ({ path: prefix + path, kind: 'import-statement' })),
         ...file.dynamicImports.filter(path => !path.startsWith('node:')).map(path => ({ path: prefix + path, kind: 'dynamic-import' })),

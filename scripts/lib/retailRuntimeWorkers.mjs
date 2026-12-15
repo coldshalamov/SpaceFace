@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readFile, mkdir, stat } from 'node:fs/promises';
-import { join, dirname } from 'node:path';
+import { join, dirname, posix, relative } from 'node:path';
 import { RUNTIME_WORKERS } from '../../src/core/runtimeWorkerUrls.js';
 import { PHYSICS_ASSETS, verifyPhysicsBytes } from '../../src/core/physicsModules.js';
 
@@ -35,6 +35,67 @@ export function moduleWorkerEntryPoints(root) {
     entries[spec.output.replace(/\.m?js$/i, '')] = join(root, spec.source);
   }
   return entries;
+}
+
+// URL workers are separate module registries. The page's other entry scripts, on the other
+// hand, share its registry. Follow both static and lazy edges in the final, folded graph.
+export function assertRetailGraph({ outputs }, { root, outdir, entries }) {
+  const prefix = relative(root, outdir).replaceAll('\\', '/') + '/';
+  const page = new Set();
+  const realms = [page];
+  const linked = new Map();
+  for (const [name, source] of Object.entries(entries)) {
+    const file = prefix + name + '.js';
+    const expected = relative(root, source).replaceAll('\\', '/');
+    if (outputs[file]?.entryPoint !== expected) {
+      throw new Error(`[bundle] wrong or missing retail entry ${file}, expected ${expected}`);
+    }
+    if (name.startsWith('workers/')) realms.push(new Set([file]));
+    else page.add(file);
+  }
+  for (const [file, row] of Object.entries(outputs)) {
+    const path = file.slice(prefix.length);
+    if (!file.startsWith(prefix) || posix.normalize(path) !== path || path.startsWith('../') || path.startsWith('/')) {
+      throw new Error(`[bundle] linked output escapes the release: ${file}`);
+    }
+    for (const edge of row.imports) {
+      if (!Object.hasOwn(outputs, edge.path)) throw new Error(`[bundle] missing linked import ${file} -> ${edge.path}`);
+    }
+    linked.set(path, row.sha256);
+  }
+  for (const files of realms) {
+    const owner = new Map();
+    for (const file of files) {
+      const row = outputs[file];
+      for (const edge of row.imports) files.add(edge.path);
+      for (const [input, part] of Object.entries(row.inputs)) {
+        // Ignore tree-shaken inputs and esbuild's synthetic helpers. A query or fragment
+        // must not create a second identity for the same physical module.
+        if (!part.bytesInOutput || input.startsWith('<') || input.startsWith('flight-wave:')) continue;
+        const id = posix.normalize(input.replaceAll('\\', '/').split(/[?#]/, 1)[0]);
+        if (/^(?:tests?|tools|scripts|src\/(?:testing|tools?))\/|\.(?:spec|test)\.[cm]?js$/.test(id)) {
+          throw new Error(`[bundle] tooling module ${input} in retail chunk ${file}`);
+        }
+        if (owner.has(id)) {
+          throw new Error(`[bundle] duplicate module ${id} in ${owner.get(id)} and ${file} (realm ${files.values().next().value})`);
+        }
+        owner.set(id, file);
+      }
+    }
+  }
+  return linked;
+}
+
+// The receipt already hashes the staged tree. Bind those bytes to the linker, so replacing
+// a worker or shared chunk before the first receipt cannot bless a mixed generation.
+export function assertRetailGraphBytes(linked, files) {
+  const missing = new Map(linked);
+  for (const { path, sha256 } of files) {
+    if (!missing.has(path)) continue;
+    if (!sha256 || sha256 !== missing.get(path)) throw new Error(`[bundle] linked digest mismatch: ${path}`);
+    missing.delete(path);
+  }
+  if (missing.size) throw new Error(`[bundle] missing staged chunk: ${missing.keys().next().value}`);
 }
 
 /** Emit each classic worker as a self-contained entry in its execution format. */

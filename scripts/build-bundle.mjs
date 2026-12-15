@@ -28,7 +28,10 @@ import {
 import { BOOT_DIET_TITLE_BANNED_PREFIXES } from './lib/bootDietPrefixes.mjs';
 import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAliases.mjs';
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
-import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, validateRetailPhysicsAssets, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
+import {
+  assertRetailGraph, assertRetailGraphBytes, buildRetailRuntimeWorkers, moduleWorkerEntryPoints,
+  validateRetailModuleWorkers, validateRetailPhysicsAssets, RETAIL_BROWSER_TARGETS,
+} from './lib/retailRuntimeWorkers.mjs';
 import { assertWorkerRealm, linkFlightChunks, wavePlugin } from './lib/retailFlightChunks.mjs';
 import { playerDevModeStubSource, foldDevFlagImports } from './lib/playerDevModeStub.mjs';
 
@@ -184,6 +187,7 @@ async function bundleScripts(write) {
   await esbuild.stop();
 
   await linkFlightChunks(result, { root: ROOT, outdir: OUT, entries: entryPoints, write });
+  const linked = assertRetailGraph(result.metafile, { root: ROOT, outdir: OUT, entries: entryPoints });
   // Worker realm gate: no worker may load a chunk that holds the page boot, a screen, or a module
   // that reads document/window while it evaluates. Checked on the linked graph, both edge kinds.
   assertWorkerRealm(result.metafile, { readSource: input => readFileSync(resolve(ROOT, input), 'utf8') });
@@ -206,7 +210,7 @@ async function bundleScripts(write) {
   console.log('[bundle] ' + files.length + ' ESM files, ' + launchPlan(result.metafile).preloads.length + ' ahead of flight');
   if (!write) await buildBundledHtml(result.metafile);
   // The linked files are on disk; packaging needs only the graph and the diagnostics.
-  return { metafile: result.metafile, errors: result.errors, warnings: result.warnings };
+  return { metafile: result.metafile, linked, errors: result.errors, warnings: result.warnings };
 }
 
 async function packageRelease(result) {
@@ -238,6 +242,7 @@ async function packageRelease(result) {
     root: ROOT,
     webRoot: OUT,
   });
+  assertRetailGraphBytes(result.linked, releaseReceipt.output.files);
 
   // Report JS savings independently from the receipt's render-package source projection. Raw JS =
   // src/ + vendor/three+rapier+addons; bundled JS is minified, tree-shaken, and code-split. Asset
