@@ -41,7 +41,13 @@ Boxes describe player outcomes. Leave them open when only a component has shippe
 - [ ] **E. Make the existing game legible and finishable.** Keep the pilot visible beneath the crane. Confirm jobs, docking, mining, towing, target prompts, rewards, accessible replies, title return and another run. Check old fight warnings cannot leak into a new one. Use an isolated player profile. A full route on source is useful for diagnosis. Only the shipping candidate can settle the Play decision.
 - [ ] **F. Decide and freeze.** Compare the candidate to the current Play experience on the same laptop and settings. Look for sustained useful motion in heavy play, real input response, reduced long gaps and no new failures. A repeated image is a hold. If the candidate is worse or unverified, leave Play unchanged and report the limits. Keep the release stable from 18:00 through the meeting. Continue separate source work.
 
-**Status at the start of this checklist.** Implemented in source and checked in isolation or on the source route: one retained picture for hulls and shots, removal of per-frame diagnostics sorting, cast-specific membership, minimap composition, crane visibility, docking clearance, ore capacity and run warning cleanup. The effects consolidation failed focused checks and is excluded from release until corrected. No claim of a faster player build yet.
+### Integration state
+
+The paired desktop candidate at 00464e3429ae opened both modes from the title. In an isolated profile the pilot beat Iron Maw in round 5, retired in round 6 and entered Adventure. The pilot roped, towed, released, docked, took Cut Iron, mined and resumed at Helios after restarting the app. Cutting a practice rock filled cargo without completing the iron job. The source route paid out the job with actual iron.
+
+**The performance target remains open.** The mixed desktop route averaged 15 fps and reached 333 ms between frames. The first two rounds on the old selection averaged 18.4 fps. These runs cover different workloads. Keep Play unchanged pending a direct comparison. Use the existing desktop report and the pilot's actual experience.
+
+Since that candidate, the source uses one edge resolve at native size, skips empty lighting work, retains terrain and moving grid cells, invalidates only the users of evicted graphics resources, and breaks the cockpit measurement loop. The new work still needs a release run. Four partial changes were incorrectly tagged as whole jobs. Rope timing does not complete input ownership (TIME-22), sliced layout work does not complete the link gate (LOAD-20), moving grid reuse does not complete body binding (SIM-7), and post-processing does not complete dynamic buffer publication (DRAW-14). Those jobs stay open.
 
 ## Whole-game work that continues beyond the demo
 
