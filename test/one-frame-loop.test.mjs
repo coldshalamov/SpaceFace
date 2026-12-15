@@ -30,8 +30,6 @@ test('the loop facade composes the presentation loop and the ORRERY scheduler ha
   const motion = stripComments(readFileSync(join(SRC, 'ui', 'orrery', 'motion.js'), 'utf8'));
   assert.doesNotMatch(motion, /requestAnimationFrame\s*\(/, 'ORRERY springs ride the UI frame clock');
   assert.match(motion, /onUiFrame/);
-  const uiRoot = stripComments(readFileSync(join(SRC, 'ui', 'uiRoot.js'), 'utf8'));
-  assert.doesNotMatch(uiRoot, /pumpUiFrame\s*\(/, 'a presented HUD cannot pump the shell twice');
 });
 
 test('the UI frame clock runs listeners until they return false and one-shots once', async () => {

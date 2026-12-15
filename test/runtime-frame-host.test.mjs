@@ -44,6 +44,7 @@ function browser() {
   });
   const document = {
     defaultView: win, createElement: () => new Element(),
+    body: { dataset: {}, classList: { contains: () => false, toggle() {} } },
     getElementById: id => id === 'boot-overlay' ? overlay : id === 'boot-intro-video' ? video : null,
     querySelector: key => key === '[data-loading-progress]' ? bar : null,
   };
@@ -65,6 +66,12 @@ function browser() {
 
 test('one browser callback carries title input, covered film, capped flight and return to title', t => {
   const { win, document, overlay, video, bar, frames, pump } = browser();
+  const previous = globalThis.document;
+  globalThis.document = document;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
   const bus = createBus();
   const state = {
     mode: 'menu', timeScale: 1, tick: 0, simTime: 0, accumulator: 0, input: { actions: {} }, ui: {},
@@ -85,7 +92,9 @@ test('one browser callback carries title input, covered film, capped flight and 
   frameHost.setTitleInput(pad);
   const shell = createLoadingPresenter({ document, bus, state });
   const stopShell = onUiFrame(time => { phases.push(['shell', time]); });
-  const input = { sampleInput: ui.sampleInput, input: { tick() { phases.push('controls'); } } };
+  const root = Object.assign(Object.create(ui), {
+    state, bus, input: { tick() { phases.push('controls'); } },
+  });
   const load = getLoadSession(state);
   load.paint.tracked = true;
   const render = {
@@ -97,8 +106,12 @@ test('one browser callback carries title input, covered film, capped flight and 
     },
   };
   const registry = {
-    get: name => name === 'ui' ? input : name === 'render' ? render : null,
-    renderUpdate() { phases.push('present'); state.render.worldSubmittedFrames++; },
+    get: name => name === 'ui' ? root : name === 'render' ? render : null,
+    renderUpdate(_alpha, dt) {
+      phases.push('present');
+      state.render.worldSubmittedFrames++;
+      root.frame(dt, state);
+    },
   };
   const simulationRunner = {
     prepareWithoutAdvance() { phases.push('lane'); return { steps: 0, shedBacklog: false, shedSteps: 0 }; },
@@ -151,6 +164,7 @@ test('one browser callback carries title input, covered film, capped flight and 
   assert.equal(starts, 1, 'leaving flight installs the pending director even on a skipped frame');
   check('controls', 'lane', 'shell', 'present');
   assert.equal(starts, 1);
+  assert.equal(root._fe || 0, 0, 'the real UI frame completed without a second shell pump');
   assert.equal(loop.getDiagnostics().frameErrorCount, 0);
   loop.close();
   assert.equal(frames.size, 0);
