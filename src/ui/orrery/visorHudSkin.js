@@ -523,6 +523,19 @@ ${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
     scrollbar-width:thin; scrollbar-color:var(--visor-ice) transparent;
   }
   ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__choices { margin-top:8px; }
+  /* Morrowlight: keep the card left of the right dock (target card + minimap) like the base
+     deck, and scroll only its long description when tall so every verb stays on screen. */
+  ${S} #sf-prompt-deck:has(.sf-prompt[data-deck-id="salvage-tender:decision"]) {
+    right:calc(100vw - var(--sf-rightdock-left, calc(100vw - 330px)) + 14px);
+  }
+  ${S} #sf-prompt-deck .sf-prompt[data-deck-id="salvage-tender:decision"] {
+    display:flex; flex-direction:column; max-height:calc(min(51vh, 480px) - 4px);
+  }
+  ${S} #sf-prompt-deck [data-deck-id="salvage-tender:decision"] :is(.sf-prompt__head,.sf-prompt__headline,.sf-prompt__choices) { flex:none; }
+  ${S} #sf-prompt-deck [data-deck-id="salvage-tender:decision"] .sf-prompt__detail {
+    flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    scrollbar-width:thin; scrollbar-color:var(--visor-ice) transparent;
+  }
   /* In Swarm the purse starts at 34px and keeps two rows even at reveal. */
   ${S}:is(.sf-swarm-hud,.sf-swarm-flight) #sf-prompt-deck {
     top:calc(102px + var(--sf-safe-inset-top, 0px));
@@ -564,6 +577,15 @@ ${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-ice); border-bottom-co
 ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__head { flex-wrap:wrap; row-gap:4px; }
 ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__flag { flex-basis:100%; min-width:0; overflow-wrap:anywhere; }
 ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__sender { flex:1 1 60%; }
+/* Morrowlight's sender wraps at word boundaries on its own row; its status flag sits beneath
+   instead of squeezing the sender into one-word lines or splitting the name mid-word. */
+${S} #sf-prompt-deck [data-deck-id="salvage-tender:decision"] .sf-prompt__head { flex-wrap:wrap; row-gap:4px; }
+${S} #sf-prompt-deck [data-deck-id="salvage-tender:decision"] .sf-prompt__sender {
+  flex:1 1 calc(100% - 36px); white-space:normal; overflow-wrap:normal; word-break:normal;
+}
+${S} #sf-prompt-deck [data-deck-id="salvage-tender:decision"] .sf-prompt__flag {
+  flex:0 0 100%; min-width:0; text-align:right;
+}
 ${S} #sf-prompt-deck .sf-prompt__head::after {
   content:""; position:absolute; z-index:1; pointer-events:none; top:0; left:0; width:47px; height:18px;
   background:var(--visor-ice); clip-path:polygon(0 85%,31% 0,100% 0,100% 2px,34% 2px,0 100%);
