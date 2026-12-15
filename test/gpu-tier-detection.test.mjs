@@ -1,15 +1,13 @@
 // Weak-laptop GPU detection (W1-C). detectGpu must put AMD Ryzen APUs and integrated Arc on the
-// `integrated` tier (pixel-ratio cap, background tier, dynamic-resolution floor all key on it),
+// `integrated` tier (pixel-ratio cap and background tier key on it),
 // leave dedicated cards `discrete` — including the ones that share a family word with an
 // integrated part (Radeon RX Vega 64, Radeon Pro 5500M, Arc A770) — and report a browser that
-// hides the GPU name as `unknown`, not `discrete`. Every detected tier supports the opt-out
-// automatic-resolution controller; tier only sets its safe floor.
+// hides the GPU name as `unknown`, not `discrete`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
   detectGpu,
-  dynResFloorForTier,
   shouldSuggestIntegratedPreset,
 } from '../src/core/videoSettingsDefaults.js';
 
@@ -147,13 +145,11 @@ test('every ANGLE string classifies the same with the vendor field blank', () =>
   }
 });
 
-test('the newly integrated machines get the integrated floor and the preset suggestion', () => {
+test('the newly integrated machines get the preset suggestion', () => {
   const gpu = detectGpu(fakeRenderer('ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)'));
   assert.equal(gpu.tier, 'integrated');
-  assert.equal(dynResFloorForTier(gpu.tier), 0.5);
   assert.equal(shouldSuggestIntegratedPreset(gpu, { qualityPreset: 'medium' }), true);
   const arc = detectGpu(fakeRenderer('ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)'));
   assert.equal(shouldSuggestIntegratedPreset(arc, { qualityPreset: 'medium' }), false,
     'a dedicated Arc card is not offered the integrated bundle');
-  assert.equal(dynResFloorForTier(arc.tier), 0.6);
 });

@@ -8,7 +8,6 @@ import { test } from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import {
   SOFTWARE_RENDERER_TOAST,
-  dynResFloorForTier,
   shouldSuggestIntegratedPreset,
   softwareRendererEmergencyProfile,
 } from '../src/core/videoSettingsDefaults.js';
@@ -16,9 +15,7 @@ import {
 const SEED = 4242;
 
 // Apply the emergency profile exactly the way renderer.js's gpu.software startup branch does:
-// flag the software renderer, drop bloom, schedule the toast — nothing else. In particular the
-// live branch never writes dynResScale (the renderer sets it to the fixed 1 before the branch),
-// so no runtime adaptive quality is applied here either.
+// flag the software renderer, drop bloom, schedule the toast — nothing else.
 function applyEmergencyTo(state, bloom) {
   const profile = softwareRendererEmergencyProfile(state.render.gpu);
   if (!profile) return null;
@@ -27,12 +24,10 @@ function applyEmergencyTo(state, bloom) {
   return profile;
 }
 
-test('software GPU drops bloom, keeps the fixed resolution, and names the cause — without persisting', () => {
+test('software GPU drops bloom and names the cause — without persisting', () => {
   const state = createGameState(SEED);
   const videoBefore = JSON.parse(JSON.stringify(state.settings.video));
   state.render.gpu = { renderer: 'Google SwiftShader', vendor: 'Google Inc.', software: true, tier: 'software' };
-  // The renderer pins dynResScale to 1 before the software branch runs (renderer.js startup).
-  state.render.dynResScale = 1;
 
   const calls = [];
   const bloom = { setOptions: (opts) => calls.push(opts) };
@@ -44,7 +39,6 @@ test('software GPU drops bloom, keeps the fixed resolution, and names the cause 
     'the profile carries no resolution/floor field for the branch to apply');
   assert.deepEqual(calls, [{ bloom: false }], 'bloom composite is disabled');
   assert.equal(state.render.softwareRenderer, true);
-  assert.equal(state.render.dynResScale, 1, 'software startup keeps the configured fixed world resolution');
   assert.match(profile.toast.text, /hardware acceleration appears OFF/i, 'the toast names the cause');
   assert.equal(profile.toast.kind, 'warn');
   assert.equal(profile.toastDelayMs > 0, true, 'toast is scheduled after boot');
@@ -72,10 +66,7 @@ test('bloom is cut only when gpu.software === true — integrated and discrete k
     'a software context gets the emergency profile, not the integrated suggestion');
 });
 
-test('the toast contract stays frozen and tier floors stay ordered', () => {
+test('the toast contract stays frozen', () => {
   assert.equal(Object.isFrozen(SOFTWARE_RENDERER_TOAST), true);
   assert.match(SOFTWARE_RENDERER_TOAST.text, /hardware acceleration/i);
-  assert.ok(dynResFloorForTier('software') < dynResFloorForTier('integrated'), 'software drops further than integrated');
-  assert.ok(dynResFloorForTier('integrated') < dynResFloorForTier('discrete'), 'integrated drops further than discrete');
-  assert.equal(dynResFloorForTier('unknown'), dynResFloorForTier('discrete'), 'unknown tiers ride the default floor');
 });

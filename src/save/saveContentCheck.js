@@ -1,28 +1,14 @@
 // Content that no longer exists in the live catalogs refuses a save cleanly, the same
 // way an out-of-window version does: reason older_version ("Older version, can't be
 // continued"), never a half-load with a missing hull, sector or pilot-tree node.
-import { SHIPS } from '../data/ships.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { PILOT_NODES, PILOT_EVOLUTIONS } from '../data/pilotTree.js';
+import { retiredHullIn } from './saveSlotIdentity.js';
 
-const LIVE_SHIP_IDS = new Set(SHIPS.map((ship) => ship.id));
 const LIVE_PILOT_NODE_IDS = new Set([
   ...PILOT_NODES.map((node) => node.id),
   ...PILOT_EVOLUTIONS.map((evolution) => evolution.id),
 ]);
-
-function retiredHullIn(data) {
-  if (!data || typeof data !== 'object') return false;
-  const owned = data.player && Array.isArray(data.player.ownedShips) ? data.player.ownedShips : [];
-  for (const ship of owned) {
-    const id = ship && typeof ship === 'object' ? ship.defId : null;
-    if (typeof id === 'string' && id && !LIVE_SHIP_IDS.has(id)) return true;
-  }
-  const entity = data.entities && data.entities.player;
-  const entityHull = entity && ((entity.data && typeof entity.data === 'object' && entity.data.defId) || entity.defId);
-  if (typeof entityHull === 'string' && entityHull && !LIVE_SHIP_IDS.has(entityHull)) return true;
-  return false;
-}
 
 function retiredSectorIn(data) {
   if (!data || typeof data !== 'object') return false;

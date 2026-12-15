@@ -506,18 +506,6 @@ export function shouldSuggestIntegratedPreset(gpu, video = {}) {
 // shouldSuggestIntegratedPreset). The profile is runtime intent only: it carries no
 // settings.video write, so a hardware context after relaunch fully recovers (MACH-04).
 
-export const GPU_TIER_DYNRES_FLOOR = Object.freeze({
-  software: 0.34,
-  integrated: 0.5,
-  default: 0.6,
-});
-
-export function dynResFloorForTier(tier) {
-  if (tier === 'software') return GPU_TIER_DYNRES_FLOOR.software;
-  if (tier === 'integrated') return GPU_TIER_DYNRES_FLOOR.integrated;
-  return GPU_TIER_DYNRES_FLOOR.default;
-}
-
 export const SOFTWARE_RENDERER_TOAST = Object.freeze({
   text: 'Graphics hardware acceleration appears OFF — the game is rendering in slow software mode. Turn on hardware acceleration in your browser (or run the Desktop launcher) for smooth play.',
   kind: 'warn',

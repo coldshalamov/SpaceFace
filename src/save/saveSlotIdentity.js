@@ -4,7 +4,7 @@ import { SHIPS } from '../data/ships.js';
 
 const LIVE_SHIP_IDS = new Set(SHIPS.map((ship) => ship.id));
 
-function retiredHullIn(data) {
+export function retiredHullIn(data) {
   if (!data || typeof data !== 'object') return false;
   const owned = data.player && Array.isArray(data.player.ownedShips) ? data.player.ownedShips : [];
   for (const ship of owned) {
