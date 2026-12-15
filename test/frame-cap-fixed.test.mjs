@@ -53,7 +53,7 @@ test('every preset reconstructs a smaller raster and leaves a native raster unsh
         const { contentHeight } = worldRasterPlan(1920, 1080, 1, 2, resolution);
         graph.setOptions({ qualityPreset: preset.id, renderScale: contentHeight / 1080 });
         assert.equal(graph._casActive(), resolution === 720, preset.id + ' ' + resolution);
-        assert.equal(graph._fxaaActive(), resolution !== 720, preset.id + ' single sample');
+        assert.equal(graph._casScales(), resolution === 720, preset.id + ' scale path');
       }
     }
   } finally {

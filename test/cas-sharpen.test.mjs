@@ -6,12 +6,9 @@ import test from 'node:test';
 import {
   CAS_FRAG,
   CAS_SHARPNESS,
-  FXAA_EDGE_THRESHOLD,
-  FXAA_SUBPIXEL,
   applyCasSetup,
   createCasUniforms,
   resolveCasSharpenActive,
-  resolveFxaaActive,
 } from '../src/render/cas.js';
 import { FFX_A_H, FFX_CAS_H } from '../src/render/casHeaders.generated.js';
 import { buildCasHeadersModule } from '../scripts/build-cas-shader.mjs';
@@ -58,22 +55,6 @@ test('CAS gate: below-display-resolution frames sharpen, full-res and supersampl
   assert.equal(resolveCasSharpenActive(1600, 900, 1601, 900), true);
   assert.equal(resolveCasSharpenActive(1440, 810, 1600.5, 900.5), true);
 });
-
-test('FXAA gate: native single-sampled frames anti-alias, below-res and MSAA frames do not', () => {
-  assert.equal(resolveFxaaActive(1920, 1080, 1920, 1080, 0), true);
-  assert.equal(resolveFxaaActive(1280, 720, 1920, 1080, 0), false, 'below the buffer is CAS territory');
-  assert.equal(resolveFxaaActive(1920, 1080, 1920, 1080, 4), false, 'MSAA already anti-aliases');
-  assert.equal(resolveFxaaActive(0, 0, 0, 0, 0), false);
-  assert.equal(FXAA_EDGE_THRESHOLD, 0.125);
-  assert.equal(FXAA_SUBPIXEL, 0.25);
-  // One admitted program: the FXAA half and the CAS filter share CAS_FRAG behind uFxaa.
-  assert.ok(CAS_FRAG.includes('FxaaPixelShader'), 'FXAA 3.11 quality lives in the present shader');
-  assert.ok(CAS_FRAG.includes('if (uFxaa)'), 'present mode is a uniform branch, never a second variant');
-  assert.ok(CAS_FRAG.includes('0.125') && CAS_FRAG.includes('0.25'), 'brief thresholds ship in the shader');
-  assert.equal(createCasUniforms().uFxaa.value, false, 'CAS-only callers default to the CAS half');
-});
-
-
 
 test('CAS fragment shader embeds the vendored AMD headers byte-for-byte — the filter is not rewritten', () => {
   // The generated module must match a fresh regen of the vendor headers (drift check).
@@ -149,11 +130,3 @@ test('applyCasSetup matches the ffx_cas.h CasSetup contract', () => {
   assert.equal(u2f(uniforms.uConst0.value[2]), 0);
   assert.equal(CAS_SHARPNESS, 0, 'shipping sharpness is AMD default');
 });
-
-
-
-
-
-
-
-

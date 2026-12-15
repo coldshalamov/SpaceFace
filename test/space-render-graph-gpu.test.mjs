@@ -61,6 +61,22 @@ function fixture({ ao, shadows, fail = false } = {}) {
   return { graph, scene, camera, timers, origin, events, checkRestored };
 }
 
+test('the illustrated scene goes straight to the destination unless the raster needs reconstruction', () => {
+  for (const [height, samples] of [[720, 0], [720, 4], [576, 0]]) {
+    const { graph, scene, camera } = fixture();
+    const outputTarget = {}, intermediate = {}, draws = [];
+    Object.assign(graph, {
+      width: 1280, height: 720,
+      sceneTarget: { width: height * 16 / 9, height, samples },
+      _ensureCasTarget() { draws.push('allocate'); return intermediate; },
+      _renderComposite(target) { draws.push(target === outputTarget ? 'final' : 'intermediate'); },
+      _renderCas(target) { assert.equal(target, outputTarget); draws.push('scale'); },
+    });
+    assert.equal(graph.render(scene, camera, { outputTarget }), true);
+    assert.deepEqual(draws, height === 720 ? ['final'] : ['allocate', 'intermediate', 'scale']);
+  }
+});
+
 test('graph queries attribute the single world draw, shadow, AO, bloom and composite', () => {
   const timed = fixture({ ao: true, shadows: true });
   const guard = {
@@ -200,7 +216,8 @@ test('a world submission requires a fresh fullscreen result under both Three cou
           if (name !== refused) info.render.calls++;
         },
       };
-      graph = new SpaceRenderGraph(renderer, { ao: true, bloom: true, bloomStrength: 1 });
+      graph = new SpaceRenderGraph(renderer, { ao: true, bloom: true, bloomStrength: 1, renderScale: 0.75 });
+      graph.setSize(1280, 720);
       try {
         assert.equal(graph.render(new Scene(), new PerspectiveCamera()), refused === 'none');
         const last = refused === 'none' ? 'present' : refused === 'before-screen' ? 'composite' : refused;
@@ -234,7 +251,7 @@ test('the render graph uses the canonical bloom kernel exports and one folded bl
   }
 });
 
-test('the graph draws the Balanced packed-HDR plan and proves High MSAA before skipping FXAA', () => {
+test('native composite resolves edges once on Balanced and on High with or without MSAA', () => {
   const scene = new Scene();
   const camera = new PerspectiveCamera();
   const draws = [];
@@ -265,14 +282,16 @@ test('the graph draws the Balanced packed-HDR plan and proves High MSAA before s
     assert.equal(graph.sceneTarget.texture.type, UnsignedInt101111Type);
     assert.equal(graph.bloomTargets[0].texture.type, UnsignedInt101111Type);
     assert.equal(graph.bloomTargets[0].width, 480);
-    assert.equal(draws.length, 9, 'seven bloom draws, composite and FXAA');
-    assert.equal(draws.at(-1), graph.casMaterial);
+    assert.equal(draws.length, 8, 'seven bloom draws and one composite including edge resolve');
+    assert.equal(draws.at(-1), graph.compositeMaterial);
+    assert.equal(graph.casTarget, null);
+    assert.match(graph.compositeMaterial.fragmentShader, /scene = sampleSpaceIllustratedScene\(tScene, uv\)/);
 
     graph.setOptions({ qualityPreset: 'high', packedHdr: 'off' });
     assert.equal(graph.render(scene, camera), true);
     assert.equal(graph.sceneTarget.texture.type, HalfFloatType);
     assert.equal(graph.sceneTarget.samples, 0);
-    assert.equal(draws.at(-1), graph.casMaterial, 'an incomplete High MSAA target keeps FXAA');
+    assert.equal(draws.at(-1), graph.compositeMaterial, 'an incomplete MSAA target still has the illustrated edge resolve');
 
     sampleProbeComplete = true;
     graph.refreshTargetFormat();

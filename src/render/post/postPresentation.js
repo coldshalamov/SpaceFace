@@ -694,14 +694,20 @@ export const BLOOM_UPSAMPLE_FRAG = /* glsl */`
   }
 
   void main() {
-    vec2 base = vUv * uUvScale;
-    vec2 t = uTexel;
-    vec3 sum = tapUp(base) * 4.0;
-    sum += (tapUp(base + vec2(-t.x, 0.0)) + tapUp(base + vec2(t.x, 0.0))
-          + tapUp(base + vec2(0.0, -t.y)) + tapUp(base + vec2(0.0, t.y))) * 2.0;
-    sum +=  tapUp(base + vec2(-t.x, -t.y)) + tapUp(base + vec2(t.x, -t.y))
-          + tapUp(base + vec2(-t.x,  t.y)) + tapUp(base + vec2(t.x,  t.y));
-    gl_FragColor = vec4(sum * (uScatter / 16.0), 1.0);
+    // At fractional texel phase f, the 1:2:1 tent over linearly sampled
+    // texels has weights (1-f, 2-f, 1+f, f) / 4 on the four source texels.
+    // Pair adjacent weights so the sampler interpolates each pair. Using
+    // the actual phase also handles odd pyramid sizes and content subrects.
+    vec2 pixel = vUv * uUvScale / uTexel - 0.5;
+    vec2 f = fract(pixel);
+    vec2 center = floor(pixel) + 0.5;
+    vec2 right = 1.0 + 2.0 * f;
+    vec2 lo = (center - (1.0 - f) / (4.0 - right)) * uTexel;
+    vec2 hi = (center + 1.0 + f / right) * uTexel;
+    vec2 w = right * 0.25;
+    vec3 row0 = mix(tapUp(lo), tapUp(vec2(hi.x, lo.y)), w.x);
+    vec3 row1 = mix(tapUp(vec2(lo.x, hi.y)), tapUp(hi), w.x);
+    gl_FragColor = vec4(mix(row0, row1, w.y) * uScatter, 1.0);
   }
 `;
 
