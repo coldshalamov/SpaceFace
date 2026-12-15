@@ -5,6 +5,7 @@ import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { combatSpawnableExemplarSpecs, createVisualFactory } from '../src/render/visualFactory.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { ensureHitchRecorder } from '../src/core/hitchRecorder.js';
@@ -110,6 +111,53 @@ test('a published wreck gets its first boundary before the pose query without dr
   assert.equal(owner._meshBuildQueuedIds.has(approach.id), true);
   assert.equal(render._drainMeshBuildQueue.call(owner, Infinity), 1);
   assert.deepEqual(built, [body.id, approach.id], 'the retry queue does not rebuild the mounted body');
+});
+
+test('published pickups reach their warm draws on the birth picture before the ambient queue drains', () => {
+  const { owner, state, body } = flight();
+  const world = owner._presentationWorld = createPresentationWorld();
+  const journal = createPresentationJournal(64);
+  const publisher = createPresentationPublisher(world, state, { journal });
+  const pool = owner._crowdDraw = createCrowdDraw(owner.scene);
+  const vf = owner.vf = createVisualFactory();
+  owner._drainMeshBuildQueue = render._drainMeshBuildQueue;
+  owner._queueHiddenSubtreeFreeze = render._queueHiddenSubtreeFreeze;
+  const drops = [];
+  try {
+    for (const spec of combatSpawnableExemplarSpecs()) {
+      if (spec.type !== 'pickup' || !['credit_chip', 'scrap'].includes(spec.data.kind)) continue;
+      assert.ok(pool.warm(vf.build(spec)));
+      const drop = { ...spec, id: 10 + drops.length, occupantGeneration: 10 + drops.length,
+        alive: true, pos: { x: 12 + drops.length, z: 4 } };
+      drops.push(drop);
+      state.entities.set(drop.id, drop);
+      state.entityList.push(drop);
+      journal.recordSpawn(1, drop);
+    }
+    // A pending spawn receipt and a stale slot must neither delay nor duplicate a birth.
+    owner._meshBuildQueue.push(body.id, drops[0].id);
+    owner._meshBuildQueuedIds.add(body.id).add(drops[0].id);
+    publisher.consume(null, { atomic: true });
+    const stale = { ...drops[0], id: 20, occupantGeneration: 20 };
+    world.allocateEntity(stale);
+    state.entities.set(stale.id, { ...stale, occupantGeneration: 21 });
+    render._bindPublishedPresentationMeshes.call(owner);
+    assert.equal(owner._meshBuildQueueHead, 0);
+    assert.equal(owner._meshes.has(body.id), false);
+    assert.equal(owner._meshes.has(stale.id), false);
+    const frame = createRenderEntityFrame();
+    beginRenderEntityFrame(frame);
+    for (const drop of drops) {
+      assert.equal(drop.mesh?.parent, owner.scene);
+      assert.equal(world.meshRefs[world.getSlotForEntityId(drop.id)], drop.mesh);
+      classifyRenderEntity(frame, drop, drop.mesh);
+    }
+    endRenderEntityFrame(frame);
+    const stats = pool.sync(frame.records, null, null, state);
+    assert.equal(stats.instances, 5, 'all four chip parts and the scrap draw in the first view');
+  } finally {
+    pool.dispose();
+  }
 });
 
 test('both poll paths retain an on-screen body and a brief reversal restarts the eviction grace period', () => {

@@ -20844,7 +20844,10 @@ export const render = {
         if (mesh) {
           if (!retainsPacketActorBinding(this, world, slot, entity, mesh)) this._bindPresentationMesh(entity, mesh);
         } else if (this.state.mode === 'flight' && entity.occupantGeneration != null
-            && entity.occupantGeneration === generation && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) {
+            && entity.occupantGeneration === generation
+            // Warm pickup carriers still need a bound root on the first picture.
+            // Join the published births here without adding drops to the solid census.
+            && (entity.type === 'pickup' || STREAM_CENSUS_SOLID_TYPES.has(entity.type))) {
           if (entity.type === 'ship' && this._tryMountPreparedFlightStock(entity)) continue;
           if (entity.type === 'ship') this._admitSpawnedBody(entity);
           if (!this.vf || !entity.pos || entityRidesConcealed(entity, this.state)
