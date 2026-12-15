@@ -122,7 +122,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `jettisonImpulse` | `systems/jettisonImpulse.js` | 1 | 1 | `audio:cue`×1 |
 | `lineHeads` | `systems/lineHeads.js` | 5 | 2 | `audio:cue`×1, `comms:log`×1, `lineHead:breakerSplit`×1 |
 | `volatileExposure` | `systems/volatileExposure.js` | 7 | 4 | `audio:cue`×2, `presentation:vfxCue`×2, `cargo:volatileExposed`×1 |
-| `mining` | `systems/mining.js` | 57 | 10 | `beam:denied`×6, `mining:yield`×6, `mining:start`×5 |
+| `mining` | `systems/mining.js` | 57 | 11 | `beam:denied`×6, `mining:yield`×6, `mining:start`×5 |
 | `fieldDepletion` | `systems/fieldDepletion.js` | 3 | 3 | `field:depletedChanged`×1, `field:richSeamMissed`×1, `fieldDepletion:changed`×1 |
 | `cargo` | `systems/cargo.js` | 21 | 0 | `audio:cue`×2, `cargo:freightLocationChanged`×2, `cargo:full`×2 |
 | `fragileCargo` | `systems/fragileCargo.js` | 2 | 2 | `cargo:fragileLost`×1, `cargo:radiationCooked`×1 |

@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2250 events · 8071 routing sites.
+> 2250 events · 8072 routing sites.
 
 ## By event (alphabetical)
 
@@ -1919,7 +1919,7 @@
 | `tether:broke` | `systems/tetherGameplay.js` ×4 | `audio/audioSystem.js`, `render/shipMicroMotion.js`, `systems/faction_understory.js`, `systems/lineProgression.js`, `systems/onboarding.js` ×2, `systems/surrenderRecovery.js`, `systems/swarmJuice.js`, `ui/stuntCallout.js` |
 | `tether:broken` | `combat/attachments.js` | `audio/audioSystem.js`, `combat/kernel.js`, `render/vfx.js`, `systems/encounterDirector.js`, `systems/impulseCharges.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/runSession.js`, `systems/scenarioRuntime.js`, `systems/surrenderRecovery.js`, `systems/swarmJuice.js`, `systems/tetherGameplay.js`, `systems/volatileExposure.js`, `ui/masslineHud.js`, `ui/swarmTeaching.js` |
 | `tether:couplerLock` | `systems/tetherGameplay.js` | — |
-| `tether:cut` | `systems/tetherGameplay.js` | `audio/audioSystem.js`, `systems/gamepad.js`, `systems/masslineThrow.js`, `systems/onboarding.js` ×3, `ui/stuntCallout.js` |
+| `tether:cut` | `systems/tetherGameplay.js` | `audio/audioSystem.js`, `systems/gamepad.js`, `systems/masslineThrow.js`, `systems/mining.js`, `systems/onboarding.js` ×3, `ui/stuntCallout.js` |
 | `tether:cutDenied` | `systems/tetherGameplay.js` | — |
 | `tether:detached` | — | `systems/missions.js` |
 | `tether:latchDenied` | `systems/masslineSnares.js`, `systems/tetherGameplay.js` ×8 | `render/authoredMotion.js`, `systems/onboarding.js`, `testing/lab/proofSixtySeconds.js`, `ui/masslineHud.js` |
