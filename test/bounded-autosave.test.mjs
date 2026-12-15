@@ -1,3 +1,4 @@
+import { createPageSaveHost } from '../src/save/pageSaveHost.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -175,29 +176,35 @@ test('bundled browser entry executes the same encoder as the imported module', a
   ), 0), 760);
 });
 
-test('save worker resolves the runtime entry and retires cleanly or falls back', () => {
+test('the page resolves the save entry once and reports construction failure', async () => {
   const OriginalWorker = globalThis.Worker;
-  const originalWorkers = save._activeSaveWorkers;
+  const workers = [];
   try {
     globalThis.Worker = class {
-      constructor(url, options) { this.url = url; this.options = options; }
-      postMessage() {}
-      terminate() {}
+      constructor(url, options) { this.url = url; this.options = options; workers.push(this); }
+      postMessage(msg) {
+        if (msg.kind === 'attach') msg.port.close();
+        if (msg.kind === 'barrier') this.onmessage({ data: msg });
+      }
+      terminate() { this.terminated = true; }
     };
-    save._activeSaveWorkers = new Set();
-    const worker = save._createSaveWorker();
-    assert.match(worker.url, /\/src\/save\/saveWorkerEntry\.js$/);
+    const host = createPageSaveHost();
+    const first = host.connect();
+    const second = host.connect();
+    assert.equal(workers.length, 1);
+    const [worker] = workers;
+    assert.ok(worker.url.endsWith('/src/save/saveWorkerEntry.js'));
     assert.deepEqual(worker.options, { type: 'module', name: 'spaceface-save' });
-    assert.equal(save._activeSaveWorkers.size, 1);
-    worker.terminate();
-    assert.equal(save._activeSaveWorkers.size, 0);
-
+    first.close();
+    second.close();
+    assert.ok(!worker.terminated);
+    await host.dispose();
+    assert.ok(worker.terminated);
     globalThis.Worker = class { constructor() { throw new Error('worker construction failed'); } };
-    assert.equal(save._createSaveWorker(), null);
+    assert.throws(() => host.connect(), /worker construction failed/);
   } finally {
     if (OriginalWorker === undefined) delete globalThis.Worker;
     else globalThis.Worker = OriginalWorker;
-    save._activeSaveWorkers = originalWorkers;
   }
 });
 
@@ -258,10 +265,10 @@ function autosaveHarness({
   const originals = {
     state: save.state, bus: save.bus, helpers: save.helpers, registry: save.registry,
     capturePlan: save._saveCapturePlan, schedule: save._scheduleAutosaveWork,
-    createWorker: save._createSaveWorker, hasPlayer: save._hasPlayerEntity,
+    saveClient: save._saveClient, hasPlayer: save._hasPlayerEntity,
     pending: save._autosavePending, inFlight: save._autosaveInFlight,
     generation: save._autosaveGeneration, requestId: save._saveWorkerRequestId,
-    runEpoch: save._runEpoch, activeWorkers: save._activeSaveWorkers,
+    runEpoch: save._runEpoch, activeRequests: save._activeSaveRequests,
     activeJob: save._activeAutosaveJob, activeTransaction: save._activeAutosaveTransaction,
     lastAt: save._lastAutosaveAt, lastPlaytime: save._lastAutosavePlaytime,
     restoring: save._restoring, restoreSequence: save._restoreSequence, playerDead: save._playerDead,
@@ -271,8 +278,8 @@ function autosaveHarness({
   const workerTasks = [];
   const events = [];
   const fixture = largeDataFixture();
-  let workerCount = 0;
-  let workerTerminations = 0;
+  let requestCount = 0;
+  let requestClosures = 0;
   let tickAdvances = 0;
   let scheduledTurns = 0;
   const serializerCalls = new Map();
@@ -343,10 +350,10 @@ function autosaveHarness({
     });
     return tasks.length;
   };
-  save._createSaveWorker = () => {
+  save._saveClient = { openRequest() {
     const setupUntil = performance.now() + workerSetupMs;
     while (performance.now() < setupUntil) { /* measured worker/blob setup stand-in */ }
-    const number = ++workerCount;
+    const number = ++requestCount;
     let terminated = false;
     return {
       onmessage: null,
@@ -365,9 +372,9 @@ function autosaveHarness({
           }
         });
       },
-      terminate() { terminated = true; workerTerminations++; },
+      close() { terminated = true; requestClosures++; },
     };
-  };
+  } };
   save._autosavePending = null;
   save._autosaveInFlight = false;
   save._autosaveGeneration = 0;
@@ -380,8 +387,8 @@ function autosaveHarness({
 
   return {
     storage, tasks, workerTasks, events, fixture, state, bus,
-    get workerTerminations() { return workerTerminations; },
-    get workerCount() { return workerCount; },
+    get requestClosures() { return requestClosures; },
+    get requestCount() { return requestCount; },
     get tickAdvances() { return tickAdvances; },
     get scheduledTurns() { return scheduledTurns; },
     serializerCalls,
@@ -415,10 +422,10 @@ function autosaveHarness({
       Object.assign(save, {
         state: originals.state, bus: originals.bus, helpers: originals.helpers, registry: originals.registry,
         _saveCapturePlan: originals.capturePlan, _scheduleAutosaveWork: originals.schedule,
-        _createSaveWorker: originals.createWorker, _hasPlayerEntity: originals.hasPlayer,
+        _saveClient: originals.saveClient, _hasPlayerEntity: originals.hasPlayer,
         _autosavePending: originals.pending, _autosaveInFlight: originals.inFlight,
         _autosaveGeneration: originals.generation, _saveWorkerRequestId: originals.requestId,
-        _runEpoch: originals.runEpoch, _activeSaveWorkers: originals.activeWorkers,
+        _runEpoch: originals.runEpoch, _activeSaveRequests: originals.activeRequests,
         _activeAutosaveJob: originals.activeJob, _activeAutosaveTransaction: originals.activeTransaction,
         _lastAutosaveAt: originals.lastAt, _lastAutosavePlaytime: originals.lastPlaytime,
         _restoring: originals.restoring, _restoreSequence: originals.restoreSequence,
@@ -627,7 +634,7 @@ test('interrupted encode worker falls back safely and keeps generation recovery 
     await h.drain();
     assert.ok(h.events.some((event) => event.name === 'save:completed'),
       `retry should complete; receipts=${JSON.stringify(h.events.filter((event) => event.name.startsWith('save:')))}`);
-    assert.ok(h.workerCount >= 2, 'an interrupted encoder must retry in a fresh worker before sync fallback');
+    assert.ok(h.requestCount >= 2, 'an interrupted encoder must retry with a fresh request before sync fallback');
     assert.equal(validateSaveJson(h.storage.getItem('sf.save.auto'), CURRENT_VERSION).ok, true);
     assert.equal(h.storage.getItem('sf.recovery.auto'), old);
     assert.equal(save._autosaveInFlight, false);
@@ -662,7 +669,7 @@ test('new-game and restore cancellation roll back every transaction phase with o
   const phaseCases = [
     {
       name: 'encode_worker', transition: 'restore', previous: true,
-      reached: (h) => save._activeSaveWorkers.size > 0 && !save._activeAutosaveTransaction,
+      reached: (h) => save._activeSaveRequests.size > 0 && !save._activeAutosaveTransaction,
     },
     {
       name: 'read_previous', transition: 'new_game', previous: true,
@@ -831,10 +838,10 @@ test('new-game run epoch supersedes an in-flight autosave before any old-run wri
     save._saveCapturePlan = () => [['lifecycle', () => ({ run: 'old' })]];
     assert.equal(save.requestAutosave('old_run', { force: true }), true);
     while (h.tasks.length && h.workerTasks.length === 0) h.tasks.shift()();
-    assert.equal(save._activeSaveWorkers.size, 1, 'encode worker should be live before route transition');
+    assert.equal(save._activeSaveRequests.size, 1, 'encode request should be live before route transition');
     h.bus.emit('game:new');
-    assert.equal(save._activeSaveWorkers.size, 0, 'new run must terminate live save workers immediately');
-    assert.equal(h.workerTerminations, 1);
+    assert.equal(save._activeSaveRequests.size, 0, 'new run must close live save requests immediately');
+    assert.equal(h.requestClosures, 1);
     await h.drain();
     assert.equal(h.storage.getItem('sf.save.auto'), old);
     assert.equal(save._autosaveInFlight, false);

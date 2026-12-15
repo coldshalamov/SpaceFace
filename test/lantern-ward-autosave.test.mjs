@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { resolveObjectURL } from 'node:buffer';
-import { Worker as NodeWorker } from 'node:worker_threads';
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
+import { createSaveClient } from '../src/save/saveClient.js';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
@@ -24,64 +24,19 @@ function memoryStorage() {
   };
 }
 
-// Execute the exact Blob source minted by save._createSaveWorker, including the player/bag
-// protocol extensions, in a real asynchronous worker. The synchronous module-handler fixture
-// cannot reproduce the production encode/compress/response boundary used by interval saves.
-function browserWorkerHost(requests, workers) {
-  return class BrowserWorker {
-    constructor(url) {
-      this.pending = [];
-      this.closed = false;
-      workers.add(this);
-      this.ready = resolveObjectURL(url).text().then((source) => {
-        if (this.closed) return;
-        const prelude = `
-          const { parentPort } = require('node:worker_threads');
-          const self = {
-            addEventListener(name, listener) {
-              if (name === 'message') parentPort.on('message', data => {
-                if (data?.__testCloseSaveWorker === true) {
-                  parentPort.removeAllListeners('message'); parentPort.close(); return;
-                }
-                listener({ data });
-              });
-            },
-            postMessage(value) { parentPort.postMessage(value); },
-          };
-        `;
-        this.worker = new NodeWorker(prelude + source, { eval: true });
-        this.exited = new Promise(resolve => this.worker.once('exit', resolve));
-        this.worker.on('message', (data) => { if (!this.closed) this.onmessage?.({ data }); });
-        this.worker.on('error', (error) => this.onerror?.(error));
-        for (const message of this.pending) this.worker.postMessage(message);
-        this.pending.length = 0;
-      }).catch((error) => this.onerror?.(error));
-    }
-    postMessage(message) {
-      const detached = structuredClone(message);
-      requests.push(detached);
-      if (this.worker) this.worker.postMessage(detached);
-      else this.pending.push(detached);
-    }
-    terminate() {
-      if (this.closed) return this.exited || this.ready;
-      this.closed = true;
-      this.pending.length = 0;
-      // Normal cooperative disposal: let queued work finish, then close the port.
-      if (this.worker) this.worker.postMessage({ __testCloseSaveWorker: true });
-      return this.exited || this.ready;
-    }
-  };
-}
-
 function fixture(t) {
   const previousStorage = globalThis.localStorage;
-  const previousWorker = globalThis.Worker;
   const storage = memoryStorage();
   const requests = [];
-  const workers = new Set();
+  const { host } = saveWriterHarness(t);
+  const { port } = host.connect();
+  const post = port.postMessage.bind(port);
+  port.postMessage = (message, transfer) => {
+    requests.push(structuredClone(message));
+    post(message, transfer);
+  };
+  const saveClient = createSaveClient(port);
   globalThis.localStorage = storage;
-  globalThis.Worker = browserWorkerHost(requests, workers);
   const state = createGameState(47);
   state.mode = 'flight';
   state.tick = 7200;
@@ -114,14 +69,12 @@ function fixture(t) {
   const bus = createBus();
   const system = { ...save };
   system._scheduleAutosaveWork = (callback) => setImmediate(callback);
-  system.init({ state, bus, helpers: {}, registry: { get: (name) => owners[name] ?? null } });
+  system.init({ state, bus, helpers: { saveClient }, registry: { get: (name) => owners[name] ?? null } });
   t.after(async () => {
     system._beginRunEpoch('test_cleanup');
-    await Promise.all([...workers].map((worker) => worker.terminate()));
+    saveClient.close();
     if (previousStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previousStorage;
-    if (previousWorker === undefined) delete globalThis.Worker;
-    else globalThis.Worker = previousWorker;
   });
   return { system, state, bus, storage, requests, ward, reward };
 }
@@ -137,7 +90,7 @@ function terminalReceipt(bus) {
   });
 }
 
-test('interval autosave with the installed production adapter retains a playable ship and ward memory through the async Blob worker', { timeout: 10000 }, async (t) => {
+test('interval autosave with the installed production adapter retains a playable ship and ward memory through the page save worker', { timeout: 10000 }, async (t) => {
   const h = fixture(t);
   // No system serializer: exercises the adapter's owner-bound state fallback exactly as the
   // capture loop calls readers (without binding `this` at the call site).

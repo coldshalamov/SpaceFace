@@ -1,7 +1,7 @@
 // fh2-perf-save-write-off-main-store: the save worker's IndexedDB blob store with
 // receipts, the per-key generation stamp, and the boot read path (new store first,
 // legacy fallback with copy-forward). Drives the REAL save system against the
-// ACTUAL bundled worker (SAVE_WORKER_SOURCE executed in a vm over a fake
+// ACTUAL bundled worker (SAVE_ENTRY_SOURCE executed in a vm over a fake
 // IndexedDB) and the committed fixture ladder — the same rungs
 // test/save-fixture-ladder.test.mjs loads, here round-tripped through the store.
 // Run: node --test test/save-write-off-main.test.mjs
@@ -15,7 +15,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 import { collectSimInitStorageKeys } from '../src/runtime/simWorkerChannel.js';
-import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
+import { SAVE_ENTRY_SOURCE } from './helpers/save-worker-bundle.mjs';
+import { createPageSaveHost } from '../src/save/pageSaveHost.js';
+import { createSaveClient } from '../src/save/saveClient.js';
 import { handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
 import {
   createSaveBlobStore,
@@ -143,14 +145,14 @@ function createEmbeddedSaveWorker(indexedDB) {
     queueMicrotask(() => { try { worker.onmessage?.({ data: message }); } catch (_) { /* routed above */ } });
   };
   vm.createContext(sandbox);
-  vm.runInContext(SAVE_WORKER_SOURCE, sandbox, { filename: 'saveWorkerEmbedded.js' });
+  vm.runInContext(SAVE_ENTRY_SOURCE, sandbox, { filename: 'saveWorkerEmbedded.js' });
   return worker;
 }
 
 function harness(t, entries = {}, indexedDB = new FakeIDB()) {
   const previousStorage = globalThis.localStorage;
-  const previousWorker = globalThis.Worker;
-  globalThis.Worker = function TestWorker() {};
+  const host = createPageSaveHost({ createWriter: () => createEmbeddedSaveWorker(indexedDB) });
+  t.after(() => host.dispose());
   const values = new Map(Object.entries(entries));
   const storage = {
     get length() { return values.size; },
@@ -162,8 +164,6 @@ function harness(t, entries = {}, indexedDB = new FakeIDB()) {
   };
   globalThis.localStorage = storage;
   t.after(() => {
-    if (previousWorker === undefined) delete globalThis.Worker;
-    else globalThis.Worker = previousWorker;
     if (previousStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previousStorage;
   });
@@ -184,12 +184,12 @@ function harness(t, entries = {}, indexedDB = new FakeIDB()) {
   state.entityList.push(player);
 
   const owner = Object.create(save);
-  owner._createSaveWorker = () => createEmbeddedSaveWorker(indexedDB);
   const bus = createBus();
   const vec = (value = {}) => ({ x: value.x || 0, y: value.y || 0, z: value.z || 0,
     set(x, y, z) { this.x = x; this.y = y || 0; this.z = z; return this; },
     copy(other) { return this.set(other.x || 0, other.y || 0, other.z || 0); } });
   const helpers = {
+    saveClient: createSaveClient(host.connect().port),
     getEntity: (id) => state.entities.get(id),
     player: () => state.entities.get(state.playerId),
     spawnEntity(spec) {

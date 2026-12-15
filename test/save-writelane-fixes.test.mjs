@@ -113,13 +113,13 @@ function installHarness({ state = makeState(), storage = createStorage(), worker
     helpers: save.helpers,
     registry: save.registry,
     schedule: save._scheduleAutosaveWork,
-    createWorker: save._createSaveWorker,
+    saveClient: save._saveClient,
     pending: save._autosavePending,
     inFlight: save._autosaveInFlight,
     generation: save._autosaveGeneration,
     requestId: save._saveWorkerRequestId,
     runEpoch: save._runEpoch,
-    activeWorkers: save._activeSaveWorkers,
+    activeRequests: save._activeSaveRequests,
     activeJob: save._activeAutosaveJob,
     activeTransaction: save._activeAutosaveTransaction,
     lastAt: save._lastAutosaveAt,
@@ -128,7 +128,6 @@ function installHarness({ state = makeState(), storage = createStorage(), worker
     restoreSequence: save._restoreSequence,
     playerDead: save._playerDead,
     playerCollectionRevision: save._playerCollectionRevision,
-    warmWorker: save._warmSaveWorker,
     queueMirror: save._queueSharedStoreMirror,
   };
   const bus = createBus();
@@ -141,8 +140,8 @@ function installHarness({ state = makeState(), storage = createStorage(), worker
     tasks.push(callback);
     return tasks.length;
   };
-  save._createSaveWorker = worker === 'mock'
-    ? () => {
+  save._saveClient = worker === 'mock'
+    ? { openRequest() {
       let terminated = false;
       const mock = {
         onmessage: null,
@@ -200,11 +199,11 @@ function installHarness({ state = makeState(), storage = createStorage(), worker
             if (response) mock.onmessage?.({ data: response });
           });
         },
-        terminate() { terminated = true; },
+        close() { terminated = true; },
       };
       return mock;
-    }
-    : () => null;
+    } }
+    : null;
 
   return {
     state,
@@ -236,13 +235,13 @@ function installHarness({ state = makeState(), storage = createStorage(), worker
         helpers: original.helpers,
         registry: original.registry,
         _scheduleAutosaveWork: original.schedule,
-        _createSaveWorker: original.createWorker,
+        _saveClient: original.saveClient,
         _autosavePending: original.pending,
         _autosaveInFlight: original.inFlight,
         _autosaveGeneration: original.generation,
         _saveWorkerRequestId: original.requestId,
         _runEpoch: original.runEpoch,
-        _activeSaveWorkers: original.activeWorkers,
+        _activeSaveRequests: original.activeRequests,
         _activeAutosaveJob: original.activeJob,
         _activeAutosaveTransaction: original.activeTransaction,
         _lastAutosaveAt: original.lastAt,
@@ -251,7 +250,6 @@ function installHarness({ state = makeState(), storage = createStorage(), worker
         _restoreSequence: original.restoreSequence,
         _playerDead: original.playerDead,
         _playerCollectionRevision: original.playerCollectionRevision,
-        _warmSaveWorker: original.warmWorker,
         _queueSharedStoreMirror: original.queueMirror,
       });
       if (priorStorage === undefined) delete globalThis.localStorage;

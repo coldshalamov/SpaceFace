@@ -4,6 +4,7 @@
 // to call those operations in order. The adapter serializes world transitions.
 
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { createSaveClient } from '../save/saveClient.js';
 import { SIM_DT } from '../core/sim.js';
 import { entityNeedsExactAudio } from '../audio/audioActiveSet.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -2907,6 +2908,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   }
 
   async function handleInit(msg) {
+    host.saveClient = msg.savePort ? createSaveClient(msg.savePort) : null;
     host.lifecycleGeneration = Number.isSafeInteger(msg.generation) && msg.generation >= 0
       ? msg.generation : (Number.isSafeInteger(msg.timeEffectsSnapshot?.generation) ? msg.timeEffectsSnapshot.generation : 0);
     host.inputHistory = createInputCommandHistory({ live: true });
@@ -2950,6 +2952,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     applyLaneViewport(Number(msg.viewport && msg.viewport.w), Number(msg.viewport && msg.viewport.h));
     const bus = createBus();
     const helpers = {
+      saveClient: host.saveClient,
       // The main presentation owner admits restored flight after its visual/physics gates.
       deferFlightAdmission: true,
       onOperationSlice,
@@ -3632,6 +3635,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         s.requestExitAutosave();
       }
     } catch (_) { /* a failed final save must not block the exit */ }
+    host.saveClient?.close();
     try {
       if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
     } catch (_) { /* spike teardown */ }
@@ -3656,6 +3660,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     projectSimulationTurn,
     async finalize() { return handleFinalize(); },
     shutdown() { handleShutdown(); },
+    failSaveWriter() { host.saveClient?.close('save_worker_failed'); },
     drainStorageOps,
     hasPendingDurable() { return pendingStorageOps.length > 0 || host.pendingEvents.length > 0; },
     flightStepDiagnostics(window) { return host.liveStep?.diagnostics(window) ?? null; },

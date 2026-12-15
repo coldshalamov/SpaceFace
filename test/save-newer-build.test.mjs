@@ -54,7 +54,7 @@ test('manual and autosave writers preserve newer slot bytes and report once per 
 test('queued autosave settles on a newer primary without retrying or writing', async () => {
   const originalStorage = globalThis.localStorage;
   const originalSchedule = save._scheduleAutosaveWork;
-  const originalWorker = save._createSaveWorker;
+  const originalClient = save._saveClient;
   const future = JSON.stringify({ fmt: 'spaceface-save', version: CURRENT_VERSION + 1, data: { future: true } });
   const map = new Map([['sf.save.auto', future]]);
   let writes = 0;
@@ -67,7 +67,7 @@ test('queued autosave settles on a newer primary without retrying or writing', a
     save.init({ state, bus, helpers: {}, registry: { get: () => null } });
     const tasks = [];
     save._scheduleAutosaveWork = (task) => { tasks.push(task); };
-    save._createSaveWorker = () => null;
+    save._saveClient = null;
     writes = 0;
     assert.equal(save.requestAutosave('opening', { force: true }), true);
     for (let i = 0; i < 400 && (tasks.length || save._autosaveInFlight); i++) {
@@ -80,7 +80,7 @@ test('queued autosave settles on a newer primary without retrying or writing', a
     assert.equal(map.get('sf.save.auto'), future);
     assert.deepEqual(errors.map((event) => event.reason), ['newer_version']);
   } finally {
-    save._scheduleAutosaveWork = originalSchedule; save._createSaveWorker = originalWorker;
+    save._scheduleAutosaveWork = originalSchedule; save._saveClient = originalClient;
     if (originalStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = originalStorage;
   }
 });

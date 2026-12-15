@@ -45,6 +45,11 @@ export function createLaneSystemFacade(ctx) {
       }, (error) => finish({ ok: false, reason: String(error?.message || error) }));
     });
   }
+  async function drainSaveCommand(op) {
+    const result = await durableSaveCommand(op);
+    if (result?.ok) await ctx.helpers?.drainSaveWriter?.();
+    return result;
+  }
   // Facade-miss diagnostic: a sim-owned id with no facade resolves undefined
   // and every caller silently degrades — cargo:jettison proved that can mean
   // a dead feature. Name each miss once so it surfaces instead.
@@ -144,8 +149,8 @@ export function createLaneSystemFacade(ctx) {
             () => null,
           ),
           save: (slot) => durableSaveCommand('saveWrite', { slot: slot === undefined ? null : slot }),
-          drainSharedStoreWrites: () => durableSaveCommand('saveDrain'),
-          prepareForQuit: () => durableSaveCommand('savePrepareQuit'),
+          drainSharedStoreWrites: () => drainSaveCommand('saveDrain'),
+          prepareForQuit: () => drainSaveCommand('savePrepareQuit'),
           cancelPreparedQuit: () => laneRpc('saveCancelPreparedQuit', {}),
           load: async (slot) => {
             const ack = await laneRpc('saveLoad', { slot: slot === undefined ? null : slot });

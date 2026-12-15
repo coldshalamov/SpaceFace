@@ -29,7 +29,6 @@ import {
   slotMetaScore,
 } from './saveSlotIdentity.js';
 import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
-import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { configureRacingCorridorSession } from '../world/racingCorridor.js';
@@ -427,7 +426,8 @@ export const save = {
     this._activeAutosaveJob = null;    // terminal receipt owner before the transaction starts
     this._activePacedSave = null;      // in-flight saveAsync job; a new paced write supersedes it
     this._activeAutosaveTransaction = null; // cleanup owner; survives run/generation invalidation
-    this._activeSaveWorkers = new Set();
+    this._saveClient = ctx.helpers?.saveClient ?? null;
+    this._activeSaveRequests = new Set();
     this._saveWorkerRequestId = 0;
     this._restoreSequence = 0;         // unique transient freeze owner for overlapping visual gates
     this._rollbackCaptureActive = false; // strict serializer mode for the pre-load rollback copy
@@ -713,12 +713,6 @@ export const save = {
     // Installed through a typeof guard: init() is also driven against partial host objects in
     // focused tests, and a convenience listener must never be what stops a save system booting.
     if (typeof this._installUnloadExitSave === 'function') this._installUnloadExitSave();
-    // Warm the save worker once at init: Continue and autosave each pay a module fetch +
-    // worker boot on the load path when a cold worker is created per request. One idle worker
-    // kept hot removes the spawn from every later request; run-epoch sweeps retire it and the
-    // checkout lazily rewarms. Guarded like the listener above: a convenience/test context that
-    // mounts init without the system's methods must still boot (its saves spawn lazily instead).
-    this._warmSaveWorker = typeof this._createSaveWorker === 'function' ? this._createSaveWorker() : null;
     // The worker's title facade reads the persisted index, so it never primes the owner
     // by calling listSlotsIndexCards. Validate the initial store once, after staging and
     // reconcile, so its first ordinary autosave also has a cache to patch.
@@ -768,8 +762,8 @@ export const save = {
       // store — mirroring from inside a dedicated worker would double-write it.
       if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined'
         && self instanceof WorkerGlobalScope) return false;
-    } catch (_) { /* fall through to the Worker check */ }
-    return typeof Worker === 'function';
+    } catch (_) { /* fall through to the client check */ }
+    return !!this.helpers?.saveClient;
   },
 
   _storeGenSnapshot() {
@@ -3723,9 +3717,7 @@ export const save = {
             verdicts[slot] = Object.assign(verdicts[slot] || {}, { [kind]: false });
           }));
         }
-        // Same bounded fan-out the scan consults use — K untrusted blobs used to dispatch K
-        // simultaneous worker requests (each a spawn-per-request checkout plus its postMessage
-        // hand-off); slices of four overlap the roundtrips without the burst.
+        // Overlap four requests at a time to bound the live cloned payloads.
         for (let i = 0; i < jobs.length; i += 4) {
           await Promise.all(jobs.slice(i, i + 4));
           if (i + 4 < jobs.length) await this._restoreFrameYield();
@@ -3794,7 +3786,7 @@ export const save = {
   // roundtrip cold. Once per index signature; loadAsync consumes only a slot+bytes match.
   _maybeSpeculateContinuePrepare(sig, merged, raws) {
     try {
-      if (!raws || typeof Worker !== 'function') return;
+      if (!raws || !this._saveClient) return;
       const slot = selectLatestOccupiedSlot(merged);
       if (!slot) return;
       const raw = raws ? raws.get(LS_PREFIX + slot)
@@ -3908,7 +3900,7 @@ export const save = {
    */
   speculateLoadPrepare(slot, provided) {
     try {
-      if (typeof Worker !== 'function' || typeof slot !== 'string' || !slot) return;
+      if (!this._saveClient || typeof slot !== 'string' || !slot) return;
       const state = this.state;
       if (!(state && (state.mode === 'menu' || this._frozenTickBoundary()))) return;
       installSaveStoreWriteTracking();
@@ -4485,7 +4477,7 @@ export const save = {
       }
       // The sim worker relays localStorage removals, but the page has no
       // matching blob delete. Retire all legacy bodies in one transaction.
-      if (typeof Worker === 'function') {
+      if (this._saveClient) {
         this._trackBlobMirror(this._blobStoreRequest('store_delete', { keys: blobKeys, allAdventure }));
       }
       // A delete is a self-describing mutation — it needs no blob verification. The
@@ -5037,7 +5029,7 @@ export const save = {
 
   _startAutosaveEncoding(job, capture) {
     const setupStarted = workNowMs();
-    const worker = this._checkoutSaveWorker();
+    const worker = this._openSaveRequest();
     const setupMs = workNowMs() - setupStarted;
     capture.workerSetupMs += setupMs;
     this._pushAutosaveSlice(capture, 'encode_worker_setup', setupMs);
@@ -5051,7 +5043,7 @@ export const save = {
     capture.workerAttempts++;
     const encoder = {
       worker,
-      id: ++this._saveWorkerRequestId,
+      id: this._saveWorkerRequestId,
       entries: this._autosaveEncoderEntries(capture.data),
       index: 0,
       settled: false,
@@ -5064,7 +5056,7 @@ export const save = {
       encoder.settled = true;
       capture.workerRoundtripMs += Math.max(0, nowMs() - encoder.roundtripStartedAtMs);
       clearTimeout(encoder.timeout);
-      this._releaseSaveWorker(worker);
+      this._releaseSaveRequest(worker);
       if (this._autosaveJobCurrent(job)) {
         if (fallback && capture.workerAttempts < 2) {
           this._scheduleAutosaveWork(() => this._startAutosaveEncoding(job, capture));
@@ -5087,7 +5079,7 @@ export const save = {
       encoder.settled = true;
       capture.workerRoundtripMs += Math.max(0, nowMs() - encoder.roundtripStartedAtMs);
       clearTimeout(encoder.timeout);
-      this._releaseSaveWorker(worker, { reusable: true });
+      this._releaseSaveRequest(worker);
       if (!this._autosaveJobCurrent(job)) return;
       const envelope = { ...capture.descriptor, checksum: message.checksum, data: capture.data };
       this._beginAutosaveTransaction(job, {
@@ -5108,7 +5100,7 @@ export const save = {
       });
     };
     worker.onerror = () => fail('save_worker_failed');
-    worker.__spacefaceSaveSupersede = () => fail('superseded', false);
+    worker.supersede = () => fail('superseded', false);
     encoder.timeout = setTimeout(() => fail('save_worker_timeout'), SAVE_WORKER_TIMEOUT_MS);
     const started = workNowMs();
     // The header summary rides the descriptor (the autosave descriptor predates the
@@ -5191,13 +5183,7 @@ export const save = {
       else if (typeof this._dirtyJournal.clear === 'function') this._dirtyJournal.clear();
     }
     this._lastSaveSnapshotBoundary = null;
-    const workers = this._activeSaveWorkers ? [...this._activeSaveWorkers] : [];
-    for (const worker of workers) {
-      try {
-        if (typeof worker.__spacefaceSaveSupersede === 'function') worker.__spacefaceSaveSupersede();
-        else worker.terminate();
-      } catch (error) {}
-    }
+    this._cancelSaveRequests();
     return this._runEpoch;
   },
 
@@ -5208,13 +5194,7 @@ export const save = {
     this._openingAutosaveRequested = false;
     const previous = Number.isSafeInteger(this._restoreSequence) ? this._restoreSequence : 0;
     this._restoreSequence = previous + 1;
-    const workers = this._activeSaveWorkers ? [...this._activeSaveWorkers] : [];
-    for (const worker of workers) {
-      try {
-        if (typeof worker.__spacefaceSaveSupersede === 'function') worker.__spacefaceSaveSupersede();
-        else worker.terminate();
-      } catch (error) {}
-    }
+    this._cancelSaveRequests();
     return this._restoreSequence;
   },
 
@@ -5305,11 +5285,11 @@ export const save = {
   // (save_size_limit etc.) or an infra failure it falls back from ('no_worker',
   // 'save_worker_*', 'post_failed', 'superseded').
   _encodeEnvelopeViaWorker(descriptor, data) {
-    const worker = this._checkoutSaveWorker();
+    const worker = this._openSaveRequest();
     if (!worker) return Promise.resolve({ ok: false, reason: 'no_worker' });
     const runEpoch = this._runEpoch;
     const encoder = {
-      id: ++this._saveWorkerRequestId,
+      id: this._saveWorkerRequestId,
       entries: this._autosaveEncoderEntries(data),
       index: 0,
       settled: false,
@@ -5317,11 +5297,11 @@ export const save = {
       finishPosted: false,
     };
     return new Promise((resolve) => {
-      const settle = (result, reusable = false) => {
+      const settle = (result) => {
         if (encoder.settled) return;
         encoder.settled = true;
         clearTimeout(encoder.timeout);
-        this._releaseSaveWorker(worker, { reusable });
+        this._releaseSaveRequest(worker);
         resolve(result);
       };
       const drive = () => {
@@ -5374,10 +5354,10 @@ export const save = {
           checksum: message.checksum,
           gz: message.gz === true,
           workerCpuMs: Number(message.workerCpuMs) || 0,
-        }, true);
+        });
       };
       worker.onerror = () => settle({ ok: false, reason: 'save_worker_failed' });
-      worker.__spacefaceSaveSupersede = () => settle({ ok: false, reason: 'superseded' });
+      worker.supersede = () => settle({ ok: false, reason: 'superseded' });
       encoder.timeout = setTimeout(
         () => settle({ ok: false, reason: 'save_worker_timeout' }), SAVE_WORKER_TIMEOUT_MS);
       try {
@@ -5638,90 +5618,33 @@ export const save = {
       && job.runEpoch === this._runEpoch);
   },
 
-  _trackSaveWorker(worker) {
-    if (!worker) return null;
-    if (!this._activeSaveWorkers) this._activeSaveWorkers = new Set();
-    if (worker.__spacefaceSaveWorkerTracked) {
-      this._activeSaveWorkers.add(worker);
-      return worker;
-    }
-    const originalTerminate = typeof worker.terminate === 'function'
-      ? worker.terminate.bind(worker) : () => {};
-    const owner = this;
-    let disposed = false;
-    worker.terminate = () => {
-      if (disposed) return;
-      disposed = true;
-      try { originalTerminate(); }
-      finally {
-        owner._activeSaveWorkers && owner._activeSaveWorkers.delete(worker);
-      }
-    };
-    worker.__spacefaceSaveWorkerTracked = true;
-    this._activeSaveWorkers.add(worker);
-    return worker;
+  _openSaveRequest() {
+    const request = this._saveClient?.openRequest(++this._saveWorkerRequestId);
+    if (!request) return null;
+    this._activeSaveRequests.add(request);
+    return request;
   },
 
-  _createSaveWorker() {
-    if (typeof Worker !== 'function') return null;
-    try {
-      const worker = new Worker(runtimeWorkerUrl('save', import.meta.url), {
-        type: 'module', name: 'spaceface-save',
-      });
-      return this._trackSaveWorker(worker);
-    } catch {
-      return null;
-    }
+  _releaseSaveRequest(request) {
+    this._activeSaveRequests.delete(request);
+    request.close();
   },
 
-  // One warm worker serves sequential save requests: Continue's prepare, later validates, and
-  // chunked encodes reuse it instead of spinning up a new worker each time. A busy
-  // warm worker never queues — a concurrent request still gets its own fresh worker.
-  _checkoutSaveWorker() {
-    const warm = this._warmSaveWorker;
-    if (warm && this._activeSaveWorkers && this._activeSaveWorkers.has(warm)
-      && !warm.__spacefaceSaveBusy) {
-      warm.__spacefaceSaveBusy = true;
-      return warm;
-    }
-    if (warm && (!this._activeSaveWorkers || !this._activeSaveWorkers.has(warm))) {
-      this._warmSaveWorker = null; // swept by an epoch/restore boundary — forget it
-    }
-    const worker = this._trackSaveWorker(this._createSaveWorker());
-    if (worker) worker.__spacefaceSaveBusy = true;
-    return worker;
-  },
-
-  // FB-094 — the mirror of checkout: a worker that delivered its real response is quiescent
-  // enough to stay warm for the next request; a superseded/timed-out/errored worker may still
-  // post its stale answer, which the next request would read as its own failure — terminate
-  // instead of pooling it.
-  _releaseSaveWorker(worker, { reusable = false } = {}) {
-    if (!worker) return;
-    worker.__spacefaceSaveSupersede = null;
-    worker.__spacefaceSaveBusy = false;
-    if (reusable && this._warmSaveWorker === worker) return; // already the hot one
-    if (reusable && (!this._warmSaveWorker
-      || !this._activeSaveWorkers || !this._activeSaveWorkers.has(this._warmSaveWorker))) {
-      this._warmSaveWorker = worker; // promote the survivor rather than spawn again
-      return;
-    }
-    try { worker.terminate(); } catch (error) {}
-    if (this._warmSaveWorker === worker) this._warmSaveWorker = null;
+  _cancelSaveRequests() {
+    for (const request of [...this._activeSaveRequests || []]) request.supersede();
   },
 
   _requestSaveWorker(type, payload, onResult, onFailure, options = {}) {
-    const worker = this._checkoutSaveWorker();
+    const worker = this._openSaveRequest();
     if (!worker) return false;
-    const id = ++this._saveWorkerRequestId;
+    const id = this._saveWorkerRequestId;
     const roundtripStartedAtMs = nowMs();
     let settled = false;
     const finish = (callback, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      // Only a worker that delivered its real response is quiescent enough to stay warm.
-      this._releaseSaveWorker(worker, { reusable: callback === onResult });
+      this._releaseSaveRequest(worker);
       if (typeof options.onRoundtrip === 'function') {
         try { options.onRoundtrip(Math.max(0, nowMs() - roundtripStartedAtMs)); } catch (error) {}
       }
@@ -5729,7 +5652,7 @@ export const save = {
     };
     const timeout = setTimeout(() => finish(onFailure, new Error('save_worker_timeout')),
       Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : SAVE_WORKER_TIMEOUT_MS);
-    worker.__spacefaceSaveSupersede = () => finish(onFailure, new Error('superseded'));
+    worker.supersede = () => finish(onFailure, new Error('superseded'));
     worker.onmessage = (event) => {
       const message = event && event.data;
       if (!message || message.id !== id || message.type === 'error') {
@@ -5860,7 +5783,7 @@ export const save = {
     if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
     if (!this._writeOwnerCurrent(job)) return fail('superseded');
     // Unsupported storage retains the legacy writer and its quota recovery.
-    try { if (typeof Worker !== 'function' || !globalThis.indexedDB) return fallback(); }
+    try { if (!this._saveClient || !globalThis.indexedDB) return fallback(); }
     catch { return fallback(); }
 
     let previous, legacy;
@@ -6964,7 +6887,7 @@ export const save = {
     if (bytes > SAVE_IMPORT_MAX_BYTES) {
       return Promise.resolve(importLimitFailure('import_too_large', SAVE_IMPORT_MAX_BYTES, bytes));
     }
-    if (typeof this._requestSaveWorker !== 'function' || typeof Worker !== 'function') {
+    if (typeof this._requestSaveWorker !== 'function') {
       return this._fallbackEnvelopeMeta(raw);
     }
     return new Promise((resolve) => {
@@ -7034,7 +6957,7 @@ export const save = {
         return decoded.ok ? cardDataFromEnvelope(JSON.parse(decoded.text)) : null;
       } catch (_) { return null; }
     };
-    if (typeof this._requestSaveWorker !== 'function' || typeof Worker !== 'function') {
+    if (typeof this._requestSaveWorker !== 'function') {
       return readWithoutWorker();
     }
     return new Promise((resolve) => {
@@ -7078,7 +7001,7 @@ export const save = {
       }
       return prepared;
     };
-    if (typeof this._requestSaveWorker !== 'function' || typeof Worker !== 'function') {
+    if (typeof this._requestSaveWorker !== 'function') {
       // No-worker lane still paints between the envelope's graph walks.
       return prepareWithoutWorker();
     }

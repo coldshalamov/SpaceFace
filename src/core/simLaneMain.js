@@ -429,8 +429,8 @@ function laneBoundedPerfWindow(window) {
 
 // Start the page worker while the title is up. A failed speculative spawn
 // leaves the host empty for normal boot to try once after its full gate.
-export function prepareSimLaneHost(environment, readOptions) {
-  const host = new SimWorkerHost();
+export function prepareSimLaneHost(environment, readOptions, saveHost) {
+  const host = new SimWorkerHost(saveHost);
   const capabilities = probeWorkerEnvironment(environment);
   if (capabilities.crossOriginIsolated && capabilities.hasSharedArrayBuffer && environment.Worker) {
     try {

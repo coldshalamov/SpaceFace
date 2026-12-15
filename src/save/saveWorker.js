@@ -8,6 +8,11 @@ import { CURRENT_VERSION } from '../data/saveVersion.js';
 const encodeSessions = new Map();
 const validationSessions = new Map();
 
+export function discardSaveAssembly(id) {
+  encodeSessions.delete(id);
+  validationSessions.delete(id);
+}
+
 // A begin whose finish never arrives abandons its assembled payload for the worker's
 // life — cap both maps so orphaned sessions can't accrete save-sized graphs (W138 F5).
 // An evicted orphan's next part fails missing_session and the caller falls back.

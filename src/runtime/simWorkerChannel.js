@@ -183,7 +183,8 @@ class WorkerChannel {
   earlyMessage = null;
   earlyError = null;
 
-  constructor({ WorkerImpl = globalThis.Worker, url, adapter } = {}) {
+  constructor({ WorkerImpl = globalThis.Worker, url, adapter, saveHost } = {}) {
+    this.saveHost = saveHost;
     this.adapter = adapter;
     try {
       if (adapter) {
@@ -211,7 +212,23 @@ class WorkerChannel {
   post(msg, transfer = []) {
     if (this.terminated) throw new Error('sim worker channel is terminated');
     if (this.adapter) return this.adapter.post(msg, transfer);
-    if (this.booted) return this.raw.postMessage(msg, transfer);
+    if (this.booted) {
+      // Attach at the single handoff shared by speculative init and Retry.
+      // A failed save worker must not prevent the simulation from starting.
+      if (msg.kind === 'init' && this.saveHost && !this.closed) {
+        try {
+          const link = this.saveHost.connect(null, () => {
+            if (!this.closed) this.post({ kind: 'saveWriterFailed' });
+          });
+          this.cleanup.push(link.close);
+          msg = { ...msg, savePort: link.port };
+          transfer = [...transfer, link.port];
+        } catch (error) {
+          console.warn('[simLane] save writer unavailable', error);
+        }
+      }
+      return this.raw.postMessage(msg, transfer);
+    }
     if (this.preBoot.length >= SIM_WORKER_PRE_BOOT_QUEUE_CAP) throw new Error('sim worker pre-boot message queue is full');
     this.preBoot.push({ msg, transfer });
   }
@@ -365,6 +382,8 @@ function forwardMethods(read) {
 }
 
 export class SimWorkerHost {
+  #saveHost;
+  constructor(saveHost) { this.#saveHost = saveHost; }
   #channel = null;
   #lane = null;
   #facade = null;
@@ -380,7 +399,7 @@ export class SimWorkerHost {
   start(options = {}) {
     if (this.current && !this.current.closed) return this.current;
     this.dispose();
-    const channel = this.#channel = createBrowserChannel(options);
+    const channel = this.#channel = createBrowserChannel({ ...options, saveHost: this.#saveHost });
     try {
       channel.post({ kind: 'prepare' });
       if (options.initFields) startTitleInit(channel, options);
@@ -397,7 +416,7 @@ export class SimWorkerHost {
     if (!this.current) {
       try {
         const adapter = options.channel ?? options.channelFactory?.();
-        this.#channel = adapter instanceof WorkerChannel ? adapter : createBrowserChannel({ adapter });
+        this.#channel = adapter instanceof WorkerChannel ? adapter : createBrowserChannel({ adapter, saveHost: this.#saveHost });
       } catch (error) {
         console.warn(`[simLane] worker construction failed: ${error?.message || error}`);
         return null;

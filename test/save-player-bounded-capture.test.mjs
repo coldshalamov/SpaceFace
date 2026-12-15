@@ -116,13 +116,13 @@ function installHarness({ state = makeState(), storage = createStorage() } = {})
     helpers: save.helpers,
     registry: save.registry,
     schedule: save._scheduleAutosaveWork,
-    createWorker: save._createSaveWorker,
+    saveClient: save._saveClient,
     pending: save._autosavePending,
     inFlight: save._autosaveInFlight,
     generation: save._autosaveGeneration,
     requestId: save._saveWorkerRequestId,
     runEpoch: save._runEpoch,
-    activeWorkers: save._activeSaveWorkers,
+    activeRequests: save._activeSaveRequests,
     activeJob: save._activeAutosaveJob,
     activeTransaction: save._activeAutosaveTransaction,
     lastAt: save._lastAutosaveAt,
@@ -142,7 +142,7 @@ function installHarness({ state = makeState(), storage = createStorage() } = {})
     tasks.push(callback);
     return tasks.length;
   };
-  save._createSaveWorker = () => {
+  save._saveClient = { openRequest() {
     let terminated = false;
     const worker = {
       onmessage: null,
@@ -188,10 +188,10 @@ function installHarness({ state = makeState(), storage = createStorage() } = {})
           if (response) worker.onmessage?.({ data: response });
         });
       },
-      terminate() { terminated = true; },
+      close() { terminated = true; },
     };
     return worker;
-  };
+  } };
 
   return {
     state,
@@ -216,13 +216,13 @@ function installHarness({ state = makeState(), storage = createStorage() } = {})
         helpers: original.helpers,
         registry: original.registry,
         _scheduleAutosaveWork: original.schedule,
-        _createSaveWorker: original.createWorker,
+        _saveClient: original.saveClient,
         _autosavePending: original.pending,
         _autosaveInFlight: original.inFlight,
         _autosaveGeneration: original.generation,
         _saveWorkerRequestId: original.requestId,
         _runEpoch: original.runEpoch,
-        _activeSaveWorkers: original.activeWorkers,
+        _activeSaveRequests: original.activeRequests,
         _activeAutosaveJob: original.activeJob,
         _activeAutosaveTransaction: original.activeTransaction,
         _lastAutosaveAt: original.lastAt,

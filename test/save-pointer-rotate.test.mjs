@@ -65,7 +65,7 @@ function embedded(idb) {
     assert.equal(idb.active, 0, 'crypto must run outside an IndexedDB transaction');
     return webcrypto.subtle.digest(...args);
   } } };
-  const sandbox = { indexedDB: idb, crypto, ArrayBuffer, Uint8Array, Promise, Map,
+  const sandbox = { indexedDB: idb, crypto, ArrayBuffer, Uint8Array, TextEncoder, TextDecoder, Promise, Map,
     Object, Number, Error, console, performance, setTimeout, clearTimeout };
   sandbox.self = sandbox;
   sandbox.addEventListener = (_, fn) => { listener = fn; };

@@ -690,6 +690,7 @@ function applyContinueAdmissionReady(receipt, source, allowOpen) {
 // Module evaluation and prepare own no game state. Only init installs a storage relay
 // and constructs the single simulation for this worker.
 let simulation = null;
+let saveWriterFailed = false;
 function createWorkerSimulation() {
   return createSimHost({
     onAsyncSaveReady: requestAsyncSaveReply,
@@ -1513,6 +1514,10 @@ async function dispatchDirective(msg) {
       if (msg.modelTruthCensusBytes) installModelTruthCensusBytes(msg.modelTruthCensusBytes);
       else await loadModelTruthCensus(msg.modelTruthCensusUrl);
       simulation = createWorkerSimulation();
+      if (saveWriterFailed) {
+        msg.savePort?.close();
+        msg.savePort = null;
+      }
       combatDrawTransport = msg.clockMode === 'worker-local'
         && ['shared', 'transfer'].includes(msg.combatDrawTransport)
         ? msg.combatDrawTransport : null;
@@ -1597,6 +1602,12 @@ self.onmessage = (event) => {
   if (directiveDecodeFailed) return;
   const msg = event && event.data;
   if (!msg || typeof msg !== 'object') return;
+  if (msg.kind === 'saveWriterFailed') {
+    // A directive can itself be awaiting a save. Do not queue behind it.
+    saveWriterFailed = true;
+    simulation?.failSaveWriter();
+    return;
+  }
   if (msg.kind === 'lanePing') {
     answerLanePing(msg, self);
     return;

@@ -12,9 +12,9 @@ import { save } from '../src/save/saveSystem.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
 import { handleSaveWorkerRequest } from '../src/save/saveWorker.js';
 
-const KEYS = ['state', 'bus', 'helpers', 'registry', '_scheduleAutosaveWork', '_createSaveWorker',
+const KEYS = ['state', 'bus', 'helpers', 'registry', '_scheduleAutosaveWork', '_saveClient',
   '_hasPlayerEntity', '_autosavePending', '_autosaveInFlight', '_autosaveGeneration',
-  '_saveWorkerRequestId', '_runEpoch', '_activeSaveWorkers', '_activeAutosaveJob',
+  '_saveWorkerRequestId', '_runEpoch', '_activeSaveRequests', '_activeAutosaveJob',
   '_activeAutosaveTransaction', '_lastAutosaveAt', '_lastAutosavePlaytime', '_restoring',
   '_restoreSequence', '_playerDead'];
 
@@ -79,7 +79,7 @@ function harness() {
   const workerTasks = [];
   save.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
   save._scheduleAutosaveWork = (callback) => { tasks.push(callback); return tasks.length; };
-  save._createSaveWorker = () => ({
+  save._saveClient = { openRequest: () => ({
     onmessage: null,
     onerror: null,
     postMessage(message) {
@@ -89,8 +89,8 @@ function harness() {
         if (response) this.onmessage?.({ data: response });
       });
     },
-    terminate() {},
-  });
+    close() {},
+  }) };
   save._autosavePending = null;
   save._autosaveInFlight = false;
   save._autosaveGeneration = 0;

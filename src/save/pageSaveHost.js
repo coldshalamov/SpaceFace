@@ -1,0 +1,188 @@
+import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+import { createSaveClient } from './saveClient.js';
+import { createSaveFileTransport } from './store/saveFileStore.js';
+import { MAX_SFS_BYTES, saveFolder, validSaveName } from './store/sfsCodec.js';
+
+// The page owns the writer, its control channel and all accepted requests.
+// A port belongs to exactly one simulation (or page profile) for its lifetime.
+export function createPageSaveHost({
+  createWriter = () => new Worker(runtimeWorkerUrl('save', import.meta.url),
+    { type: 'module', name: 'spaceface-save' }),
+  transport = createSaveFileTransport(), onAccepted, onReceipt,
+} = {}) {
+  let writer, retiring;
+  let nextSerial = 0, nextBarrier = 0;
+  const clients = new Map();
+  const barriers = new Map();
+  const relays = new Set();
+
+  function settle(client, id, ok, reason) {
+    const row = client.pending.get(id);
+    if (!row) return;
+    client.pending.delete(id);
+    if (client.detached && !client.pending.size) clients.delete(client.serial);
+    const receipt = { ...row.request, ok, reason };
+    row.resolve(receipt);
+    onReceipt?.(receipt);
+  }
+
+  function fail(source) {
+    if (source !== writer) return;
+    writer = null;
+    source.terminate();
+    const reason = 'save_worker_failed';
+    for (const client of clients.values()) {
+      for (const id of client.pending.keys()) settle(client, id, false, reason);
+      try { client.onFailure?.(reason); } catch { /* the simulation also closed */ }
+    }
+    clients.clear();
+    for (const resolve of barriers.values()) resolve([{ ok: false, reason }]);
+    barriers.clear();
+  }
+
+  async function relay(source, row, request) {
+    const { scope, serial, id, op, slot } = row.request;
+    const reply = { kind: 'fileResult', serial, id };
+    try {
+      // Rebuild the transport call from the page's binding. Never forward
+      // the inbound object, a path, an unencoded payload or a client scope.
+      if (!scope || request.kind !== scope.kind || request.campaignId !== scope.campaignId
+        || request.op !== op || request.slot !== slot || !['list', 'read', 'write', 'delete'].includes(op)
+        || (op !== 'list' && !validSaveName(slot))) throw new Error('Invalid save scope');
+      const call = { op, ...scope, slot };
+      if (op === 'write') {
+        const { bytes, expectedGeneration } = request;
+        if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_SFS_BYTES
+          || (expectedGeneration != null && !Number.isSafeInteger(expectedGeneration)))
+          throw new Error('Invalid save bytes or generation');
+        Object.assign(call, { bytes, expectedGeneration });
+      }
+      reply.result = await transport(call);
+    } catch (error) { reply.error = error.message || 'Save I/O failed'; }
+    if (writer !== source) return;
+    try { source.postMessage(reply); }
+    catch { fail(source); }
+  }
+
+  function receive(source, message) {
+    if (source !== writer) return;
+    const { kind, serial, id } = message;
+    if (kind === 'barrier') {
+      const resolve = barriers.get(id);
+      barriers.delete(id);
+      const jobs = [];
+      for (const client of clients.values()) {
+        for (const row of client.pending.values()) jobs.push(row.promise);
+      }
+      resolve?.(Promise.all(jobs));
+      return;
+    }
+    const client = clients.get(serial);
+    if (!client) return;
+    if (kind === 'accepted' && !client.detached && !client.pending.has(id)) {
+      const { type, op, slot } = message;
+      const request = Object.freeze({ serial, id, scope: client.scope, type, op, slot });
+      let resolve;
+      const promise = new Promise(done => { resolve = done; });
+      client.pending.set(id, { promise, resolve, request });
+      onAccepted?.(request);
+    } else if (kind === 'receipt') {
+      settle(client, id, message.ok === true, message.reason);
+    } else if (kind === 'file') {
+      const row = client.pending.get(id);
+      if (!row || row.relayed) return;
+      row.relayed = true;
+      const work = relay(source, row, message.request);
+      relays.add(work);
+      work.finally(() => relays.delete(work));
+    } else if (kind === 'detached') {
+      client.detached = true;
+      if (!client.pending.size) clients.delete(serial);
+    }
+  }
+
+  function connect(binding, onFailure) {
+    if (retiring || (!writer && relays.size)) throw new Error('Save writer is draining');
+    const scope = binding && Object.freeze({ kind: binding.kind, campaignId: binding.campaignId ?? null });
+    if (scope) saveFolder(scope);
+    if (!writer) {
+      const source = writer = createWriter();
+      source.onmessage = ({ data }) => receive(source, data);
+      source.onerror = source.onmessageerror = () => fail(source);
+    }
+    const serial = ++nextSerial;
+    const client = { serial, scope, onFailure, pending: new Map() };
+    const { port1: port, port2 } = new MessageChannel();
+    clients.set(serial, client);
+    try { writer.postMessage({ kind: 'attach', serial, scope, port: port2 }, [port2]); }
+    catch (error) {
+      clients.delete(serial);
+      port.close();
+      port2.close();
+      fail(writer);
+      throw error;
+    }
+    function close() {
+      if (client.closed || !clients.has(serial)) return;
+      client.closed = true;
+      client.onFailure = null;
+      port.close();
+      try { writer.postMessage({ kind: 'detach', serial }); }
+      catch { fail(writer); }
+    }
+    client.close = close;
+    return { serial, port, close };
+  }
+
+  // Racing already uses the SFS profile. Keep its handle contract while
+  // moving encode, digest and decode to the same writer as the simulation.
+  function profile() {
+    let client, id = 0;
+    async function send(payload) {
+      if (!client) {
+        const link = connect({ kind: 'profile' }, reason => {
+          client.close(reason);
+          client = null;
+        });
+        client = createSaveClient(link.port);
+      }
+      const request = client.openRequest(++id);
+      return new Promise((resolve, reject) => {
+        request.onmessage = ({ data }) => data.type === 'file_result'
+          ? resolve(data.result) : reject(new Error(data.reason));
+        request.onerror = reject;
+        request.postMessage({ type: 'file', id, payload });
+      });
+    }
+    return Object.freeze({
+      get temporary() { return transport.temporary === true; },
+      read: slot => send({ op: 'read', slot }),
+      write: (slot, header, payload, expectedGeneration) =>
+        send({ op: 'write', slot, header, payload, expectedGeneration }),
+    });
+  }
+
+  async function drain() {
+    const receipts = writer ? await new Promise(resolve => {
+      const id = ++nextBarrier;
+      barriers.set(id, resolve);
+      try { writer.postMessage({ kind: 'barrier', id }); }
+      catch { fail(writer); }
+    }) : [];
+    // A crash settles the worker's promises immediately, but the host may
+    // already be inside a disk commit. Quit must still wait for that call.
+    await Promise.all(relays);
+    return receipts;
+  }
+
+  function dispose() {
+    if (retiring) return retiring;
+    for (const client of clients.values()) client.close();
+    retiring = drain().then(() => {
+      writer?.terminate();
+      writer = retiring = null;
+    });
+    return retiring;
+  }
+  return { connect, profile, drain, dispose };
+}

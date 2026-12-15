@@ -97,6 +97,20 @@ selected launch or load once. Later failures retain checkpoint recovery. A norma
 the current worker's final storage writes until its matching `bye` or a 400 ms deadline.
 Failure or replacement ends that window immediately. Late replies cannot update the next lane.
 
+**Save worker.** The page creates one save writer through `src/save/pageSaveHost.js`. Each
+simulation receives a private MessagePort in its init message. The port carries snapshots,
+chunks and results directly between workers. The page assigns each connection a serial,
+records accepted requests by serial and local id, and settles each receipt once on the
+writer's control channel. Closing a simulation discards unfinished assemblies. Accepted
+writes keep running, and quit drains them even if the simulation has already closed.
+A writer fault fails pending calls and any outstanding file transport finishes before
+another writer starts. Node simulation fixtures use the codecs directly.
+
+The racing profile uses a separate profile port on this writer. The worker binds
+`createSaveFileStore` to a request relay and handles SFS encoding and validation.
+The page selects Electron preload, loopback HTTP or hosted IndexedDB and checks the
+bound scope before forwarding an operation. Only encoded files cross the preload.
+
 **One stepper.** The simulation worker is the only clock owner (`clockOwner: 'worker-local'`); the presentation runner never advances simulation ticks, it only flushes controls and consumes completed ticks. Behind the loading veil the worker clock is held and the page queues at most eight explicit `stepOnce()` warm steps. The worker clock also pulls instant telekinesis edges (`isInstantTelekinesisEdge`).
 
 **Transport.** `buildSimInitParts` in `src/runtime/simWorkerChannel.js` allocates the shared tables at spawn: the RTB2 render table (`src/core/renderTable.js`), the sim event ring (`src/core/simEventRing.js`) and, when requested, the SAB journal arena. Only the production channel mints the separate picture/liveness port; fixtures call it without one. On an isolated page the worker writes poses, vitals, combat actor recipes, bolts, beams and the tether line into one RTB2 slot under one seqlock; the lane's accepted reader reads that newest slot and feeds the presentation world, snapshot fence and committed combat views from the same tick. In a tool fixture without shared memory the worker transfers packed RTB2 slots latest-wins as `poseTable` messages and the lane returns credit with `poseTableAck`; unacknowledged steps are skipped, never queued. Event records ride the shared event ring when present; overflow and spill-only turns post ordered spill batches as transferable buffers on `leanDurable`, and the lane consumes ring and spill in one FIFO sequence no matter their transport.

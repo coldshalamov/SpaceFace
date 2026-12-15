@@ -1,3 +1,6 @@
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
+import { createSaveClient } from '../src/save/saveClient.js';
+import { decodeSfs } from '../src/save/store/sfsCodec.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,6 +13,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { installSimCommandSink, uninstallSimCommandSink, laneCommandSink } from '../src/core/simLaneCommands.js';
 
+// Initialize Node's lazy MessageEvent before Rapier temporarily replaces
+// Function during boot. Undici captures that constructor on first use.
+void globalThis.MessageEvent;
 installRealmFs({ readFileSync, resolve });
 
 async function boot() {
@@ -167,4 +173,124 @@ test('FileReader import callback requires settled owner success, including expli
     uninstallSimCommandSink();
     if (originalSink) installSimCommandSink(originalSink);
   }
+});
+
+// The worker's control channel belongs to the page. The payload port is
+// disposable, and two successive clients are free to use the same local id.
+function writeFrom(link, campaignId, value) {
+  const client = createSaveClient(link.port);
+  const request = client.openRequest(1);
+  const result = new Promise((resolve, reject) => {
+    request.onmessage = ({ data }) => resolve(data);
+    request.onerror = reject;
+    request.postMessage({ type: 'file', id: 1, payload: {
+      op: 'write', slot: 'quick', expectedGeneration: null,
+      header: { kind: 'campaign', campaignId, schema: 1, gameVersion: 'test',
+        savedAt: 1, generation: 1, playtime: 10, card: {} },
+      payload: new Uint8Array([value]),
+    } });
+  });
+  return { client, result };
+}
+
+test('a retired simulation keeps its own durable receipt when the next one reuses id 1', { timeout: 10000 }, async t => {
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const firstCall = Promise.withResolvers(), secondCall = Promise.withResolvers();
+  const received = [], accepted = Promise.withResolvers(), settled = Promise.withResolvers();
+  const { host, workers } = saveWriterHarness(t, {
+    onAccepted: request => accepted.resolve(request),
+    onReceipt: receipt => { received.push(receipt); settled.resolve(receipt); },
+    transport(call) {
+      if (call.campaignId === 'one') { firstCall.resolve(call); return first.promise; }
+      secondCall.resolve(call);
+      return second.promise;
+    },
+  });
+  const binding = { kind: 'campaign', campaignId: 'one' };
+  const a = host.connect(binding);
+  binding.campaignId = 'two';
+  const old = writeFrom(a, 'one', 17);
+  const detached = assert.rejects(old.result, /save_client_closed/);
+  assert.equal((await accepted.promise).serial, a.serial);
+  old.client.close();
+  a.close();
+  await detached;
+  const b = host.connect(binding);
+  const current = writeFrom(b, 'two', 27);
+  let answered = false;
+  current.result.then(() => { answered = true; }, () => { answered = true; });
+  const [one, two] = await Promise.all([firstCall.promise, secondCall.promise]);
+  assert.equal(workers.length, 1);
+  for (const [call, campaign, value] of [[one, 'one', 17], [two, 'two', 27]]) {
+    assert.deepEqual(Object.keys(call).sort(), ['bytes', 'campaignId', 'expectedGeneration', 'kind', 'op', 'slot']);
+    assert.equal(call.campaignId, campaign);
+    assert.equal(call.slot, 'quick');
+    assert.equal(call.expectedGeneration, null);
+    const decoded = await decodeSfs(call.bytes);
+    assert.equal(decoded.header.campaignId, campaign);
+    assert.deepEqual([...decoded.payload], [value]);
+  }
+  const draining = host.drain();
+  first.resolve();
+  const receipt = await settled.promise;
+  assert.equal(receipt.serial, a.serial);
+  assert.equal(receipt.scope.campaignId, 'one');
+  assert.equal(receipt.ok, true);
+  assert.equal(answered, false);
+  second.resolve();
+  assert.equal((await current.result).type, 'file_result');
+  assert.equal((await draining).length, 2);
+  assert.deepEqual(received.map(r => [r.serial, r.id, r.ok]), [[a.serial, 1, true], [b.serial, 1, true]]);
+  b.close();
+});
+
+test('a broken writer fails accepted requests once and drains outstanding host writes before replacement', { timeout: 10000 }, async t => {
+  const started = Promise.withResolvers(), done = Promise.withResolvers();
+  const receipts = [];
+  const { host, workers } = saveWriterHarness(t, {
+    transport() { started.resolve(); return done.promise; },
+    onReceipt: receipt => receipts.push(receipt),
+  });
+  const link = host.connect({ kind: 'campaign', campaignId: 'one' }, reason => job.client.close(reason));
+  const job = writeFrom(link, 'one', 1);
+  const refused = assert.rejects(job.result, /save_worker_failed/);
+  await started.promise;
+  let drained = false;
+  const quitting = host.drain().then(() => { drained = true; });
+  workers[0].onerror(new Error('writer crashed'));
+  await refused;
+  assert.throws(() => host.connect(), /draining/);
+  await new Promise(setImmediate);
+  assert.equal(drained, false, 'quit must wait for a host commit after writer failure');
+  done.resolve();
+  await quitting;
+  const next = host.connect({ kind: 'campaign', campaignId: 'two' });
+  const mismatch = await writeFrom(next, 'one', 1).result;
+  assert.equal(mismatch.type, 'error');
+  assert.match(mismatch.reason, /scope mismatch/);
+  assert.equal(workers.length, 2);
+  assert.deepEqual(receipts.map(r => [r.serial, r.id, r.ok]), [[link.serial, 1, false], [next.serial, 1, false]]);
+  next.close();
+});
+
+test('the page profile uses the Electron transport only for scoped encoded bytes', async t => {
+  const calls = [];
+  let file;
+  const previous = globalThis.spacefaceShell;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.spacefaceShell;
+    else globalThis.spacefaceShell = previous;
+  });
+  globalThis.spacefaceShell = { saveFile(call) {
+    calls.push(call);
+    if (call.op === 'write') { file = call.bytes; return; }
+    return { bytes: file, recovery: false };
+  } };
+  const { host } = saveWriterHarness(t);
+  const profile = host.profile();
+  await profile.write('racing', { kind: 'profile', campaignId: null, schema: 1, gameVersion: 'test',
+    savedAt: 1, generation: 1, playtime: 10, card: {} }, new Uint8Array([42]), null);
+  assert.deepEqual([...(await profile.read('racing')).payload], [42]);
+  assert.deepEqual(calls.map(c => [c.kind, c.campaignId, c.op]), [['profile', null, 'write'], ['profile', null, 'read']]);
+  assert.deepEqual([...(await decodeSfs(file)).payload], [42]);
 });

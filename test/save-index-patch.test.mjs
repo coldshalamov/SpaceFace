@@ -59,7 +59,7 @@ test('autosave publication patches the primary, recovery rotation and history wi
   const { owner, ctx, reads, tasks, values } = harness(t, { 'sf.save.expedition': legacy });
   await Promise.resolve(); // The save owner's init schedules the one initial validation.
   await owner._slotIndexValidationInFlight?.promise;
-  owner._createSaveWorker = () => ({
+  owner._saveClient = { openRequest: () => ({
     postMessage(message) {
       const payload = structuredClone(message);
       tasks.push(() => {
@@ -67,8 +67,8 @@ test('autosave publication patches the primary, recovery rotation and history wi
         if (reply) this.onmessage?.({ data: reply });
       });
     },
-    terminate() {},
-  });
+    close() {},
+  }) };
   assert.equal(owner.save('auto', { label: 'First watch' }), true);
   const first = values.get('sf.save.auto');
   ctx.state.player.credits = 200;

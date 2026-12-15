@@ -128,7 +128,7 @@ function hostedBackend(indexedDB, locks) {
   };
 }
 
-function defaultTransport() {
+export function createSaveFileTransport() {
   const shell = globalThis.spacefaceShell;
   if (shell) return request => shell.saveFile(request);
   if (['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname))
@@ -138,7 +138,7 @@ function defaultTransport() {
 
 // Only the composition root has the factory. Hand each session its frozen handle,
 // never a path, a choice of backend, or the factory itself.
-export function createSaveFileStore(request = defaultTransport()) {
+export function createSaveFileStore(request = createSaveFileTransport()) {
   function handle(kind, campaignId = null) {
     const scope = { kind, campaignId };
     const folder = saveFolder(scope);

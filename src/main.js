@@ -11,7 +11,7 @@ import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, pu
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime, prepareSimLaneHost } from './core/simLaneMain.js';
 import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
-import { createSaveFileStore } from './save/store/saveFileStore.js';
+import { createPageSaveHost } from './save/pageSaveHost.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
 import { CREDITS } from './data/credits.js';
 import { startLoop } from './core/loop.js';
@@ -377,6 +377,7 @@ async function bootBody(handoff = null) {
     const contract = await contractPromise;
     let videoBeforeFirstRunChoice = null;
     const helpers = {
+      drainSaveWriter: () => pageSaveHost.drain(),
       prepareLocale: ensureLocaleReady,
       chooseFirstRunGraphicsPreset(gpu) {
         const previousVideo = { ...state.settings.video };
@@ -471,6 +472,7 @@ async function bootBody(handoff = null) {
       });
       if (noLane) {
         unloadHome.flush();
+        await pageSaveHost.drain();
         // A racing result that still could not be written keeps the shell open on "Save not finished".
         const racingResult = await racingProfile?.flush();
         return racingResult?.ok === false ? racingResult : noLane;
@@ -2151,11 +2153,12 @@ export function bootGameRuntime(handoff) { return boot(handoff); }
 // Start worker imports while the title streams the game graph. The lane adopts
 // the same channel and init reply when bootBody runs.
 // Load in parallel with the contract and census. Only init needs the racing bytes.
+const pageSaveHost = typeof window === 'undefined' ? null : createPageSaveHost();
 const racingProfile = (() => {
   if (typeof window === 'undefined') return null;
   let legacy = null;
   try { legacy = globalThis.localStorage; } catch { /* private browsing */ }
-  return openRacingProfile(createSaveFileStore().profile(), CREDITS.version, legacy);
+  return openRacingProfile(pageSaveHost.profile(), CREDITS.version, legacy);
 })();
 let simWorkerContractPromise = null;
 const pageSimHost = prepareSimLaneHost(globalThis, () => {
@@ -2191,7 +2194,7 @@ const pageSimHost = prepareSimLaneHost(globalThis, () => {
       initialRacingStorage: racingProfile?.ready,
     },
   };
-});
+}, pageSaveHost);
 
 // The page and its presenters retain this facade. Each launch observes the
 // current attempt and a cancelled attempt cannot dismiss its successor's wait.
