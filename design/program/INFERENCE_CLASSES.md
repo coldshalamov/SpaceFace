@@ -1,4 +1,6 @@
-<!-- LIFETIME: ACTIVE_PROGRAM -->
+<!-- LIFETIME: STABLE -->
+> The [foundation checklist](../../plans/first-hour/foundation/FOUNDATION.md) owns engineering priorities. The historical INFERENCE rotation and quotas are retired. Use this material as reference for the assigned feature or defect.
+
 # INFERENCE defect classes — the list that makes polish compound
 
 A **class** is a defect a player notices that can occur in more than one place. It is fixed once,

@@ -1,11 +1,13 @@
-<!-- LIFETIME: ACTIVE_PROGRAM -->
+<!-- LIFETIME: STABLE -->
+> The [foundation checklist](../../plans/first-hour/foundation/FOUNDATION.md) owns engineering priorities. The historical INFERENCE rotation and quotas are retired. Use this material as reference for the assigned feature or defect.
+
 # INFERENCE ideas • Finishing work
 
 The [build map](../../build_map.md) carries the large work. These are small, independent finishes on existing surfaces. Use the first-hour [briefs](../../plans/first-hour/README.md) for changes to rules, saves, input and performance. Keep the local surface's existing accessibility, translations and data source. An already working detail needs no second implementation.
 
 ## SEED SHIFT • 12 December 2026
 
-Take a clean owner, check that the ordinary route uses it and make the named difference. Keep the file boundary small. For visuals look at the result on the existing surface. For language preserve localisation keys. If the underlying data is missing, leave the reason here for the lead instead of fabricating it. Update the row when the change lands.
+Preserve localisation, accessibility and the live data source. The status column is historical.
 
 | Id | Player-visible change | Paths | Done | Do not | Status |
 |---|---|---|---|---|---|

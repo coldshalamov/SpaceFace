@@ -1,17 +1,14 @@
 # SpaceFace build map
 
-**12 December 2026 · Production direction**
-[Active plan](plans/first-hour/README.md) · [Build assignments](plans/first-hour/fh2-jobs.json) · [Performance](plans/first-hour/PERFORMANCE-PLAN.md) · [INFERENCE polish](design/program/INFERENCE_IDEAS.md)
+[Engineering priorities and assignments](plans/first-hour/foundation/FOUNDATION.md) · [First-hour design](plans/first-hour/README.md) · [Performance targets](plans/first-hour/PERFORMANCE-PLAN.md)
 
 **I went to prison for moving things I shouldn't. They gave me a ship that can move anything.**
 
 That is the pitch. Put a wrench in a nice orderly machine and let the player discover the machine makes a better weapon. Spend the next stretch of development making it possible to play an uninterrupted evening. Protect the fight, the player's time and the strange places worth getting to.
 
-This map organises the serious work. Each link opens a real build brief. The family prefix beside it finds the rest in the one job list. Run `node plans/first-hour/fh2-status.mjs --open` for current availability. The order below expresses what to rescue first when choices compete. It is not a second scheduler.
+This map describes the intended game and links to the original briefs. Its priority numbers describe the design cut of 12 December. For current work use the [foundation checklist](plans/first-hour/foundation/FOUNDATION.md). The brief families and INFERENCE entries supply context for the assigned change.
 
 ## Assign work by player outcome
-
-Start with `node plans/first-hour/fh2-status.mjs --parallel=4`. The [first-hour assignments](plans/first-hour/README.md#choose-one-assignment) are the unit of work. The links below are implementation detail. Deliver the whole change through the same producer, share its checks and retain the part tags for history. Keep later story branches, optional ships and long-run variants out of the default queue.
 
 Under load, spend effort in this order. Reduce the material and geometry work the opening actually requests. Keep one publication for each fixed tick. Share candidate lists and decision work across each pack. Preserve collision, aim and presentation ownership throughout. A lower entity count or a shorter loading message cannot settle a performance question.
 

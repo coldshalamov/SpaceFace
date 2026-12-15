@@ -1,18 +1,18 @@
 # SpaceFace • Make the throw worth telling someone about
 
-[Build map](../../build_map.md) · [Build jobs](fh2-jobs.json) · [Frame and loading plan](PERFORMANCE-PLAN.md) · [Small finishing jobs](../../design/program/INFERENCE_IDEAS.md)
+[Engineering priorities and assignments](foundation/FOUNDATION.md) · [Build map](../../build_map.md) · [Build jobs](fh2-jobs.json) · [Frame and loading plan](PERFORMANCE-PLAN.md) · [Finishing ideas](../../design/program/INFERENCE_IDEAS.md)
 
-## Director's cut • 12 December 2026
+## First-hour design • 12 December 2026
 
-Start with the [worker boundary](briefs/fh2-rush-adapters.md), the [crowd simulation](briefs/fh2-rush-split.md) and the [three enemy tells](../../build_map.md#second-pass--what-the-game-showed-us). Keep the moment when the pilot can turn a failed enemy attack into a successful throw.
+The original cut links the [worker boundary](briefs/fh2-rush-adapters.md), the [crowd simulation](briefs/fh2-rush-split.md) and the [three enemy tells](../../build_map.md#second-pass--what-the-game-showed-us). Keep the moment when the pilot can turn a failed enemy attack into a successful throw.
 
 **First make the ordinary flight trustworthy.** Choose Adventure. Take the ship. Put the wrong-weight rock on the rope. Lose it to the black hull, recover it, dock, get paid, fit something, undock, save, quit, continue. Every break in that sentence outranks another mission. Swarm has an equally short test of trust. Catch the dart, throw it through the pack, see the result, take a card, feel its effect, die and go again. A beautiful screenshot of the arena cannot settle either question.
 
 The game has a wonderful unit of surprise. **The thing that was trying to kill you becomes your ammunition.** A fast ship misses its shot, gets caught by the tail and swings wide. Its thrusters stutter. You let go, hit it sideways with the cannon and watch its nose pass its own engines. It skips off the loading plate, catches two more ships and comes back on the other side of the gravity well. That last part should still surprise the person who built the room.
 
-### Where to put a strong engineer first
+### Route to the original briefs
 
-| If this is broken | Take these briefs first | The difference in the pilot's hands |
+| If this is broken | Relevant briefs | The difference in the pilot's hands |
 |---|---|---|
 | Launch, restart, return to a slot | [Worker publication](briefs/fh2-launch-worker.md), [Continue](briefs/fh2-launch-continue.md), [save identity](briefs/fh2-checkpoint-identity.md) | One live ship in the right place, one recoverable error when loading fails |
 | Pop-in or first-contact freeze | [Link completion](briefs/fh2-resident-link.md), [incoming raider](briefs/fh2-resident-raider.md), [first pose](briefs/fh2-picture-arrival.md) | A threat has a silhouette, trim and visible weapon before it can hit you |
@@ -20,7 +20,7 @@ The game has a wonderful unit of surprise. **The thing that was trying to kill y
 | Input or job disappears | [Short tap](briefs/fh2-hands-short.md), [lost contest](briefs/fh2-passage-contest.md), [ticket](briefs/fh2-passage-ticket.md), [dropped tow](briefs/fh2-passage-boulder.md) | A mistake costs a manoeuvre. The player can recover without restarting |
 | The fight feels ordinary | [Cartwheel](briefs/fh2-strike-glance.md), [free tumble](briefs/fh2-strike-drift.md), [a useful wreck](briefs/fh2-break-carry.md) | The hit has direction. You can interfere with the result while it is still moving |
 
-These are integration priorities, not a release calendar. Independent art, sound and gameplay jobs can proceed on other paths. The existing job file owns ids, prerequisites, files, risk and budget. Status comes from git. Open means proposed work, including jobs that teach a new use for an existing feature. Historical text below yields to these calls and the owner's latest rulings.
+Use these briefs for context when working on the corresponding foundation outcome. The job manifest holds ownership, dependencies and superseded work.
 
 ### Leave the monster on stage
 
@@ -62,19 +62,7 @@ Use `node scripts/fleet/fnd-next.mjs 20` for the current FND file leases. Inspec
 the rows. Tag a completed part with `[FND:STRUCT-2]` using its own id. A surviving delete keeps
 the original claim open. Follow `supersededBy` to the job that owns the remaining work.
 
-The first section of [the manifest](fh2-jobs.json) contains the assignments. Each describes one change the pilot can notice and how to test it. The detailed briefs below it preserve paths, individual requirements and original delivery tags. The assignment takes precedence over older implementation suggestions. Keep an existing better solution and remove duplicate work. INFERENCE has a separate owner.
-
-```sh
-node plans/first-hour/fh2-status.mjs --parallel=4
-node plans/first-hour/fh2-status.mjs --job=departure-roster --available
-node plans/first-hour/fh2-status.mjs --find=throw
-node plans/first-hour/fh2-status.mjs --check=chart,log
-```
-
-1. Start with foundation work and the first hour. Later content is visible with `--all`. Check the live owner before assigning. The forecast avoids dirty paths, their consumers and overlapping writes. The first row can run together. Recompute after integration.
-2. Give one builder the related parts together. Use `--available` before editing to see the clean subset. Keep that list. Once edits exist, the same command sees those paths as occupied. A detail id such as `--job=departure-ticket` opens its source brief in the context of the assignment.
-3. Check the shared producer once after wiring its consumers. The printed check combines existing tests, removes duplicate filenames and uses a single test worker. Keep only your own edits in `--own`. Include new test files you added. Combine adjacent assignments with `--check=id,id`. No boot for a local logic change.
-4. The director runs affected replays and a shared route check at integration. Keep one tag per completed part on the same commit. A partial landing frees its paths. A revert restores just the affected work. `--parts --json` retains the original individual status view.
+For a specific gameplay brief use `node plans/first-hour/fh2-status.mjs --find=throw` or its named `--job` view. Combine related checks with `--check=chart,log`. Keep each producer and its readers together. The director tests integrated changes in the actual release.
 
 ## Working references
 

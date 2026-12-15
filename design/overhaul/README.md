@@ -1,7 +1,7 @@
 # The A-list overhaul: design truth
 
 This folder is the owner's rulings and the design pages (00-10). It is not a work queue: the work list is
-`plans/first-hour/fh2-jobs.json` (front door `plans/first-hour/README.md`). The old numbered program pages
+`plans/first-hour/fh2-jobs.json` ([engineering priorities](../../plans/first-hour/foundation/FOUNDATION.md)). The old numbered program pages
 (11-30) are retired to git history. The owner's words and rulings live in one ledger,
 [00](00_RULINGS.md). The current performance target, its gates and the dated readings live on one page,
 [`plans/first-hour/PERFORMANCE-PLAN.md`](../../plans/first-hour/PERFORMANCE-PLAN.md); the engine target is

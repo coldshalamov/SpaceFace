@@ -1,13 +1,7 @@
-<!-- LIFETIME: ACTIVE_PROGRAM -->
-> **Live (2026-11-27).** The `INTENTIONAL` overlay for INFERENCE runs when the sim is busy but the
-> moments are undesigned. Big chunks: [`build_map.md`](../../build_map.md).
+<!-- LIFETIME: STABLE -->
+> The [foundation checklist](../../plans/first-hour/foundation/FOUNDATION.md) owns engineering priorities. The historical INFERENCE rotation and quotas are retired. Use this material as reference for the assigned feature or defect.
 
 # INFERENCE — Intentional Fun OS
-
-Operator prompt: [`INFERENCE_INTENTIONAL_FUN_GOAL.txt`](./INFERENCE_INTENTIONAL_FUN_GOAL.txt).
-Execution contract: [`INFERENCE_LANES.md`](./INFERENCE_LANES.md). Feel guts still:
-[`FUN_CONVERGENCE_LOOP.md`](./FUN_CONVERGENCE_LOOP.md). Ranking overlay:
-[`CENTRAL_BRAIN.md`](./CENTRAL_BRAIN.md). Product: [`../VISION.md`](../VISION.md).
 
 This is **not a packet, not a queue, not a second game path.** It is an
 **overlay** on [`INFERENCE_LANES.md`](./INFERENCE_LANES.md) when the deficit

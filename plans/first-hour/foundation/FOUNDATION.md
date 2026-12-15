@@ -2,6 +2,20 @@
 
 **15 December 2026 · 18:00 Eastern cutoff · 18:30 demo.** The director owns the shipped result. The [job list](../fh2-jobs.json) supplies implementation detail. A dependency chain, a budget in minutes, a tagged commit or a passing isolated test cannot close any outcome below. The previous wave schedule and its repeated release rituals are retired. Historical analysis and estimates remain in Git at 46d402a2e39.
 
+## Where to start
+
+Start with the first unmet player outcome below or the owner's explicit task. Run `node scripts/fleet/fnd-next.mjs` to find available work within that direction. The [manifest](../fh2-jobs.json) is the only implementation backlog. Use its existing rows, amend incorrect assumptions there and give one engineer the change through its last caller. A missing prerequisite belongs in that work. Ask which old path goes away and which player action gets better.
+
+| Earlier work | What stays authoritative | How it feeds this plan |
+|---|---|---|
+| [Rulings](../../../design/overhaul/00_RULINGS.md) and [game](../../../design/overhaul/01_THE_GAME.md) | Owner decisions, controls, identity and player experience | Apply throughout both modes. A technical shortcut cannot change the game. |
+| [Engine](../../../design/program/engine/TARGET.md), [invariants](../../../design/program/engine/INVARIANTS.md) and [performance](../PERFORMANCE-PLAN.md) | Existing ownership, deterministic rules, target laptop and budgets | Keep one fixed world, one presented view and bounded work. Measure delivered motion separately from authored pace. |
+| [Build map](../../../build_map.md) and [first hour](../README.md) | Playable progression, arena, opening route, encounter and economy design | Use the relevant scene to check a change. Launch and continuity belong to A/E, control and feedback to B, simulation and density to C, residency to D. |
+| December 14 foundation | Domain jobs, dependencies, migration safety and removal of displaced implementations | Keep shared time, cooked assets, retained draws, simulation ownership, run isolation and paired delivery. Select against actual failures across domains. Retire minute-ranked waves and duplicate capture requirements. |
+| [INFERENCE](../../../design/program/INFERENCE_IDEAS.md) | Concrete defects, polish ideas, accessibility and style | Fold relevant items into their owning job. Historical rotation prompts have no assignment authority. |
+
+The demo cutoff freezes a tested product. The same architecture and backlog continue after the meeting. Broader replacements can proceed independently while a prior candidate remains available.
+
 ## Diagnosis and decision
 
 The game spends time rediscovering which objects exist, what changed and which picture to draw. Different systems repeat that work against different moments in the simulation. New features have added more consumers, more invalidation rules and more opportunities for a visible disagreement. Meanwhile a successful source run, a browser release and the desktop Play button can all execute different code. This explains concrete regressions. It does not establish a single cause or a numerical comparison with another engine.

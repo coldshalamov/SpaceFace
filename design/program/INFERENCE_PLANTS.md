@@ -1,4 +1,6 @@
-<!-- LIFETIME: ACTIVE_PROGRAM -->
+<!-- LIFETIME: STABLE -->
+> The [foundation checklist](../../plans/first-hour/foundation/FOUNDATION.md) owns engineering priorities. The historical INFERENCE rotation and quotas are retired. Use this material as reference for the assigned feature or defect.
+
 # INFERENCE plants — small things to put in the world, already written
 
 **From the lead designer, 2026-11-10.** This is the fourth kind of INFERENCE unit (law:
