@@ -447,22 +447,28 @@ const FAR_WORKS_ASPECT = 8;
  * just behind the cap's room-side edge: the chase camera looks up-screen at 60 degrees, so anything seated past the wall's
  * outer face only shows when the camera is pulled far back, while a band rising from the cap fills the top of the frame
  * whenever the pilot runs at the top wall or a fight opens the frame. One skyline repeat is this wide (WU); the band is
- * one repeat tall at the image's 8:1, so a crane stands about a hull's length over the cap. Mirrored repeats: every
- * seam meets its own mirror, and the cranes face both ways down the wall.
+ * one repeat tall at the image's 8:1. Sized to the strip of cap the camera sees: parked at the wall, the cranes and
+ * stacks rise from the cap to the top of the frame; at cruise the whole skyline, stack tops included, stands in it.
+ * Small against the 76 WU wall, so it reads as far off. Mirrored repeats: every seam meets its own mirror, and the
+ * cranes face both ways down the wall.
  */
-export const FOUNDRY_FAR_WORKS_TILE_WU = 440;
+export const FOUNDRY_FAR_WORKS_TILE_WU = 200;
 const FAR_WORKS_TALL = FOUNDRY_FAR_WORKS_TILE_WU / FAR_WORKS_ASPECT;
 /** The band's seat: on the cap (y = the south wall top), this far behind the wall's inner face. */
 export const FOUNDRY_FAR_WORKS_SEAT_INSET_WU = 6;
 // The image's bottom rows fade out; this much of the band sits under its seat, where the cap strip in front hides it.
 const FAR_WORKS_SINK = 0.05;
 // The stack glow is the band's backlight: the works' own furnace light on the sky, so the cranes read as silhouettes.
-const STACK_GLOW_TALL = FAR_WORKS_TALL * 1.6;
+// It is solid sky up to the skyline's top (the band is painted over the cap's top face, so a see-through sky would show
+// the cap and its amber markers through it), then fades out over the rest of its height.
+const STACK_GLOW_OVER = 1.6;
+const STACK_GLOW_TALL = FAR_WORKS_TALL * STACK_GLOW_OVER;
+const STACK_GLOW_SOLID = (1 - FAR_WORKS_SINK) / STACK_GLOW_OVER;
 // The band ends where the top wall ends (corner to corner over the side walls), so no skyline hangs past a corner. Its
 // skyline slides along it by this share of the camera's travel: it lags the wall it stands on, so it reads as far off.
 const FAR_WORKS_PARALLAX = 0.3;
 // Where the image's twin stacks stand (u in one repeat): seated on the hall's centre line.
-const FAR_WORKS_STACKS_U = 0.635;
+export const FOUNDRY_FAR_WORKS_STACKS_U = 0.635;
 
 // Distant shift silhouettes. The far works band (the painted crane-and-chimney skyline) rises from the top wall's cap in
 // front of its stack glow; the freight span stamps the actual gantry seats into a small unlit map once per hall, out
@@ -491,7 +497,10 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
   }
 
   const haze = print(1, bar => {
-    for (let y = 0; y < height; ++y) bar(0, y, 1, 1, 255, Math.round(255 * (1 - y / 63) ** 1.7));
+    for (let y = 0; y < height; ++y) {
+      const fade = Math.max(0, (y + .5) / height - STACK_GLOW_SOLID) / (1 - STACK_GLOW_SOLID);
+      bar(0, y, 1, 1, 255, Math.round(255 * (1 - fade) ** 1.7));
+    }
   });
   const rail = print(width, (bar, withHook) => {
       for (const seat of gantries) {
@@ -529,7 +538,9 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
   const seatZ = halfZ + FOUNDRY_FAR_WORKS_SEAT_INSET_WU;
   const wallSpan = 2 * (halfX + 2 * FOUNDRY_WALL_HALF_DEPTH);
   const repeats = wallSpan / FOUNDRY_FAR_WORKS_TILE_WU;
-  const stacksOnCentre = Math.floor(repeats / 2) + FAR_WORKS_STACKS_U - repeats / 2;
+  // The hall's centre line falls in an even (unmirrored) repeat, at the stacks: a mirrored repeat would seat its
+  // buildings there instead.
+  const stacksOnCentre = 2 * Math.floor(repeats / 4) + FOUNDRY_FAR_WORKS_STACKS_U - repeats / 2;
   // Drawn back to front: the freight span out past the wall, then the works' glow and the skyline band on the cap.
   const near = layer('Foundry freight span', rail, FOUNDRY_FLOOR_TOP_Y, halfZ + 260, 640, -23);
   const sky = layer('Foundry stack glow', haze, capY, seatZ, STACK_GLOW_TALL, -22);

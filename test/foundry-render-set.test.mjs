@@ -6,8 +6,8 @@ import {
   FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, FOUNDRY_PRESS_SLATS_TEXTURE, FOUNDRY_PRESS_SLIDER_TEXTURE,
   createFoundrySet, isFoundrySetEntry,
 } from '../src/render/arenaSets/foundrySet.js';
-import { FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
-import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
+import { FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
+import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
 import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM } from '../src/render/tabletopPolicy.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
 import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
@@ -93,6 +93,10 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.deepEqual([farWorks.wrapS, farWorks.wrapT], [THREE.MirroredRepeatWrapping, THREE.ClampToEdgeWrapping],
     'the skyline repeats mirrored along the wall and is clamped top and bottom');
   assert.ok(farWorks.generateMipmaps && farWorks.minFilter === THREE.LinearMipmapLinearFilter);
+  // The hall's centre line (the band's middle) falls in an unmirrored repeat, on the image's twin stacks.
+  const centre = 0.5 * farWorks.repeat.x + farWorks.offset.x;
+  assert.equal(Math.floor(centre) % 2, 0, 'the centre line falls in an unmirrored skyline repeat');
+  assert.ok(Math.abs(centre % 1 - FOUNDRY_FAR_WORKS_STACKS_U) < 1e-9, 'the twin stacks stand on the hall centre line');
   // The die beds and smelter grates are real slats with open gaps over the live heat; the strips repeat along, clamp across.
   const grates = set.root.getObjectByName('Foundry slat grates');
   const racks = set.root.getObjectByName('Foundry press racks');
@@ -290,28 +294,46 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
   assert.equal(seat.y, FOUNDRY_WALL_TOP_Y.south, 'the band stands on the top wall\'s cap');
   assert.ok(seat.z > FOUNDRY_HALL_HALF_Z && seat.z < FOUNDRY_HALL_HALF_Z + 12, 'just behind the cap\'s room-side edge');
   assert.ok(glow.renderOrder < far.renderOrder, 'the stack glow is drawn behind the skyline it backlights');
-  // The Swarm chase camera at cruise (the door's zoom opened by speed), 60 degrees down, framing a pilot 30 WU
-  // under the top wall: the band rises from the cap into the top of the frame.
+  // The Swarm chase camera, 60 degrees down, framing a pilot 30 WU under the top wall. Parked at the wall (the chase
+  // zoom) the skyline rises from the cap to the top of the frame; at cruise (the zoom opened by speed) the whole skyline,
+  // stack tops included, stands in the frame over the cap.
   const chase = new THREE.PerspectiveCamera(50, 16 / 9, 1, 20000);
-  const frameFocus = focusZ => {
-    const zoom = SWARM_CHASE_ZOOM * SPEED_ZOOM_MAX;
+  const frameFocus = (focusZ, zoom = SWARM_CHASE_ZOOM) => {
     chase.position.set(0, zoom * Math.sin(Math.PI / 3), focusZ - zoom * Math.cos(Math.PI / 3));
     chase.lookAt(0, 0, focusZ);
     chase.updateMatrixWorld(true);
     chase.matrixWorldInverse.copy(chase.matrixWorld).invert();
     set.applyStaticSectorVisibility(chase);
   };
+  const band = () => {
+    const depth = -seat.clone().applyMatrix4(chase.matrixWorldInverse).z;
+    const ndcPerWu = 1 / (depth * Math.tan(THREE.MathUtils.degToRad(chase.fov / 2)));
+    const seatY = seat.clone().project(chase).y;
+    const foot = seatY - far.center.y * far.scale.y * ndcPerWu;
+    return { seatY, foot, top: foot + far.scale.y * ndcPerWu };
+  };
   frameFocus(FOUNDRY_HALL_HALF_Z - 30);
   assert.equal(far.visible, true, 'the band is drawn while the camera looks at the top wall');
   assert.equal(glow.visible, true);
-  const depth = -seat.clone().applyMatrix4(chase.matrixWorldInverse).z;
-  const ndcPerWu = 1 / (depth * Math.tan(THREE.MathUtils.degToRad(chase.fov / 2)));
-  const seatY = seat.clone().project(chase).y;
-  const foot = seatY - far.center.y * far.scale.y * ndcPerWu;
-  const top = foot + far.scale.y * ndcPerWu;
-  assert.ok(seatY > -1 && seatY < 1, `the band's seat on the cap is in frame (ndc ${seatY.toFixed(2)})`);
-  assert.ok((Math.min(top, 1) - foot) / (top - foot) > 0.6, 'most of the skyline is in frame, not just its foot');
-  assert.ok(top - foot > 0.3, `the skyline fills a readable band of the frame (${(50 * (top - foot)).toFixed(0)}% of its height)`);
+  const parked = band();
+  assert.ok(parked.seatY > -1 && parked.seatY < 1, `the band's seat on the cap is in frame (ndc ${parked.seatY.toFixed(2)})`);
+  assert.ok((Math.min(parked.top, 1) - parked.foot) / (parked.top - parked.foot) > 0.6,
+    'parked at the wall, the skyline runs from the cap to the top of the frame');
+  frameFocus(FOUNDRY_HALL_HALF_Z - 30, SWARM_CHASE_ZOOM * SPEED_ZOOM_MAX);
+  assert.equal(far.visible, true);
+  const cruise = band();
+  assert.ok(cruise.top < 1, `at cruise the whole skyline is in frame, stack tops included (top ndc ${cruise.top.toFixed(2)})`);
+  assert.ok(cruise.top - cruise.foot > 0.2,
+    `the skyline is a readable band of the frame (${(50 * (cruise.top - cruise.foot)).toFixed(0)}% of its height)`);
+  // Nothing stands on the top wall's cap in front of the band (a catwalk there cut the cranes in half at cruise).
+  const capY = FOUNDRY_WALL_TOP_Y.south;
+  const rows = buildFoundryLevelRows();
+  for (const [x, y, z, w, h, d] of [...rows.blocks, ...rows.lamps]) {
+    const overCap = z + d / 2 > FOUNDRY_HALL_HALF_Z && z - d / 2 < FOUNDRY_HALL_HALF_Z + 2 * FOUNDRY_WALL_HALF_DEPTH;
+    if (overCap && y - h / 2 < capY + far.scale.y) {
+      assert.ok(y + h / 2 <= capY + 1e-6, `nothing stands on the cap in front of the skyline (row at x ${x}, top ${y + h / 2})`);
+    }
+  }
   frameFocus(0);
   assert.equal(far.visible, false, 'out over the hall the band is culled');
   assert.equal(glow.visible, false);

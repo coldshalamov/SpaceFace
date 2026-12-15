@@ -85,10 +85,12 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 });
 
 // Every row top of the level at HEAD before the edge bands (recorded with a one-off node one-liner). The start
-// press's solid die bed (top -23.22) left the steel rows for the slat grates, which keep that top.
+// press's solid die bed (top -23.22) left the steel rows for the slat grates, which keep that top. The top wall's cap
+// lost its catwalk (67.5), rail posts (78), rail (79) and amber marker housings (52.1): the far works skyline stands
+// there now, and they cut across it.
 const HEAD_ROW_TOPS = [-23.4, -23, -22.1, -22, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
-  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.1, 52.4, 52.5, 52.8, 53.3, 58, 62, 67.5, 76, 78, 79, 80, 96, 125.1, 126, 131,
+  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.5, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
   139.65, 140, 145, 153];
 
 test('T7 structural steel keeps its heights and the new crossed patches stay below the sightline', () => {

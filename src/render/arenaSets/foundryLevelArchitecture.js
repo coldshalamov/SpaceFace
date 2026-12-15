@@ -377,7 +377,7 @@ function doorRows(door, rows, openings) {
     : [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, 1.6, h - 8, w * 2, LEVEL_COLORS.opening]);
 }
 
-/** Structure past the walls: buttresses, pipe runs, catwalk, gantry rails, tanks; fades to dark. */
+/** Structure past the walls: buttresses, pipe runs, gantry rails, tanks; fades to dark. */
 function outsideRows(rows, lamps) {
   const north = -(HZ + 2 * D);
   const south = HZ + 2 * D;
@@ -390,9 +390,7 @@ function outsideRows(rows, lamps) {
   }
   rows.push([0, FLOOR + 58, south + 72, 2 * HX + 200, 9, 9, LEVEL_COLORS.pipe]);
   rows.push([0, FLOOR + 80, south + 84, 2 * HX + 200, 12, 12, LEVEL_COLORS.pipe]);
-  rows.push([0, FOUNDRY_WALL_TOP_Y.south + 14, south - D, 2 * HX + 2 * D, 3, 26, LEVEL_COLORS.grate]);
-  for (let x = -HX; x <= HX; x += 90) rows.push([x, FOUNDRY_WALL_TOP_Y.south + 20, south - D - 12, 2, 12, 2, LEVEL_COLORS.rail]);
-  rows.push([0, FOUNDRY_WALL_TOP_Y.south + 26, south - D - 12, 2 * HX + 2 * D, 2, 2, LEVEL_COLORS.rail]);
+  // The top wall's cap carries the far works skyline (foundryStencils): nothing stands on the cap in front of it.
   rows.push([0, FLOOR + 170, south + 150, 2 * HX + 600, 14, 22, LEVEL_COLORS.wallDark]);
   rows.push([0, FLOOR + 170, south + 230, 2 * HX + 600, 14, 22, LEVEL_COLORS.wallDark]);
   for (const x of [-1500, 400, 1900]) {
@@ -617,8 +615,7 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   outsideRows(blocks, lamps);
   freightRows(blocks);
   hearthRows(blocks);
-  // Amber markers along the outer and partition walls.
-  for (let x = -HX + 80; x < HX; x += 160) lamps.push([x, FOUNDRY_WALL_TOP_Y.south + 1, HZ + D, 18, 2, 5]);
+  // Amber markers along the side and partition walls (the top wall's cap is under the far works skyline's sky).
   for (const sx of [-1, 1]) for (let z = -HZ + 80; z < HZ; z += 160) {
     lamps.push([sx * (HX + D), FOUNDRY_WALL_TOP_Y.east + 1, z, 5, 2, 18]);
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);
