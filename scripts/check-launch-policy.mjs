@@ -7,6 +7,9 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { auditTimeScaleWriters, formatTimeScaleFindings } from './lib/timeScaleWriterAudit.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -216,15 +219,87 @@ assert.ok(
 assert.ok(loadingProgressIndex >= 0,
   'Save restore must publish a visible loading state before destructive restore work begins');
 const newGameRoute = main.match(/^([ \t]*)bus\.on\('game:new',\s*\(opts\)\s*=>\s*\{([\s\S]*?)^\1\}\);/m)?.[2] ?? '';
+assert.ok(newGameRoute, 'main.js must define the single game:new route');
+// The live worker route claims a fresh generation before startup progress or dispatch, and the
+// ready callback starts only from that claimed token. Focused tests also drive the real routes:
+// test/sf-271-interleaved-route-wins.test.mjs (stale load finalizer resolve/reject and stale
+// readiness failure cannot act on New Game), test/launch-abandon.test.mjs ("a failed wait
+// releases its claim and a superseded failure cannot retry a second launch"), and
+// test/launch-intent.test.mjs ("Back cancels a silent worker and its late reply cannot start
+// the abandoned world").
 assert.match(newGameRoute,
-  /const startNewGameTransition\s*=\s*\([^)]*\)\s*=>\s*\{\s*const transitionToken\s*=\s*runTransitionGuard\.begin\('new-game'\)/,
-  'New Game must reserve its generation inside the startup callback');
+  /const startNewGameTransition\s*=\s*\([^)]*\)\s*=>\s*\{\s*if\s*\(!runTransitionGuard\.isCurrent\(\s*transitionToken\s*\)\)\s*return;/,
+  'New Game startup must re-check the claimed generation before doing startup work');
 assert.match(newGameRoute,
-  /const startWhenSimLaneReady\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?if \(!simLaneRuntime\)\s*\{\s*startNewGameTransition\(preparedOpeningRoom\);\s*return;\s*\}[\s\S]*?onReady:\s*\(\)\s*=>\s*\{[^}]*\bstartNewGameTransition\(preparedOpeningRoom\);/,
-  'New Game must enter the same transition from main-lane startup and worker readiness');
+  /const startWhenSimLaneReady\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?runTransitionGuard\.claimNewGame\([\s\S]*?bus\.emit\('game:loadingProgress'[\s\S]*?observeSimLaneReady\(\{[\s\S]*?onReady:\s*\(\)\s*=>\s*startNewGameTransition\(\s*token\s*\)/,
+  'New Game must claim its own run generation before publishing startup progress or waiting for the worker, and start from that claimed token');
 assert.match(newGameRoute,
-  /const saveSystem\s*=\s*registry\.get\('save'\);\s*if \(saveSystem && typeof saveSystem\.deferRunTransition === 'function'\s*&& saveSystem\.deferRunTransition\(startWhenSimLaneReady\)\)\s*return;\s*startWhenSimLaneReady\(\);\s*$/,
+  /const saveSystem\s*=\s*registry\.get\(\s*'save'\s*\);[\s\S]*?if\s*\(\s*saveSystem\s*&&\s*typeof\s+saveSystem\.deferRunTransition\s*===\s*'function'\s*&&\s*saveSystem\.deferRunTransition\(\s*startWhenSimLaneReady\s*\)\s*\)\s*return;\s*startWhenSimLaneReady\(\);\s*$/,
   'New Game must defer the entire worker-readiness and startup operation while destructive save restore owns the route');
+// Executable check for the property those shapes protect: New Game claims its own generation
+// before startup work, so a late load or game:startFailed from an earlier attempt cannot commit,
+// cancel, or arm Retry against the new run.
+{
+  const guard = createRunTransitionGuard();
+  const earlierLoad = guard.begin('load');
+  const newGameToken = guard.claimNewGame({ starter: 'kestrel' });
+  assert.ok(newGameToken, 'New Game must claim a generation');
+  assert.ok(newGameToken.generation > earlierLoad.generation,
+    'New Game must reserve a fresh generation, not reuse an earlier attempt');
+  assert.equal(guard.isCurrent(earlierLoad), false,
+    'an earlier load token cannot act once New Game owns the route');
+  assert.equal(guard.commit(earlierLoad, () => assert.fail('stale load published')), false,
+    'a late load completion must not commit into the new run');
+  assert.equal(guard.isCurrent(newGameToken), true);
+  assert.equal(guard.commit(newGameToken, () => {}), true, 'the claimed run can commit once');
+  assert.equal(guard.commit(newGameToken, () => assert.fail('committed twice')), false,
+    'the claimed run commits at most once');
+
+  const bus = createBus();
+  const recoveryGuard = createRunTransitionGuard();
+  const render = { admissionRunGeneration: 0 };
+  const installRecovery = installGameStartRecovery(bus, {
+    guard: recoveryGuard,
+    currentGeneration: () => render.admissionRunGeneration,
+  });
+  let earlierAttempt = null;
+  let currentAttempt = null;
+  bus.on('game:new', (options = {}) => {
+    const token = recoveryGuard.claimNewGame(options);
+    if (!token) return;
+    if (options.seed === 1) earlierAttempt = token;
+    else currentAttempt = token;
+    render.admissionRunGeneration = token.generation;
+  });
+  bus.emit('game:new', { seed: 1 });
+  assert.ok(earlierAttempt, 'the first New Game claims a generation');
+  bus.emit('game:new', { seed: 2 });
+  assert.ok(currentAttempt && currentAttempt.generation > earlierAttempt.generation,
+    'a newer New Game claims a newer generation while the first is pending');
+  assert.equal(recoveryGuard.isCurrent(earlierAttempt), false);
+  const generationBeforeLateFailure = recoveryGuard.generation;
+  bus.emit('game:startFailed', {
+    code: 'STALE_START_FAILURE', stage: 'authored-library', retryable: true,
+    transitionGeneration: earlierAttempt.generation,
+  });
+  assert.equal(recoveryGuard.generation, generationBeforeLateFailure,
+    'a late game:startFailed from an earlier attempt must not cancel or advance the new run');
+  assert.equal(recoveryGuard.isCurrent(currentAttempt), true,
+    'the new run stays current after the stale failure');
+  let replays = 0;
+  bus.on('game:new', () => { replays += 1; });
+  bus.emit('game:retryStart', {});
+  assert.equal(replays, 0, 'a stale failure must not arm Retry to relaunch over the new run');
+  bus.emit('game:startFailed', {
+    code: 'CURRENT_START_FAILURE', stage: 'authored-library', retryable: true,
+    transitionGeneration: currentAttempt.generation,
+  });
+  assert.equal(recoveryGuard.isCurrent(currentAttempt), false,
+    'a current failure must still cancel its launch');
+  bus.emit('game:retryStart', {});
+  assert.equal(replays, 1, 'a current failure must still arm Retry');
+  installRecovery();
+}
 assert.match(
   main,
   // 2026-09-30 1c762988d (perf wave 4 restore guards) grew the helper body: it now inherits an
@@ -257,7 +332,7 @@ assert.match(bundle, /await copyReleaseRuntimeTrees\(\{\s*root:\s*ROOT,\s*webRoo
   'Production bundle must invoke the deterministic release projection against the staging output');
 assert.match(bundle, /acquireReleaseBuildLock\(\{\s*projectRoot:\s*ROOT,\s*buildRoot:\s*join\(ROOT, 'build'\)\s*\}\)/,
   'Production bundle must serialize the complete staged-build and publication transaction');
-assert.match(bundle, /runLockedBuild\(\)\.catch/,
+assert.match(bundle, /else\s+await\s+runLockedBuild\(\);/,
   'Production bundle entrypoint must execute through the serialized build transaction');
 assert.match(bundle, /assertReleasePathSafe\(\{\s*root:\s*ROOT,\s*path:\s*actual,[\s\S]*?await rm\(actual/,
   'Production bundle must reject a symlinked build path before recursive staging cleanup');
@@ -309,7 +384,7 @@ assert.match(
 );
 assert.match(
   saveSystem,
-  /flightAdmissionPending:\s*!!finalizeLoadedGame\s*\|\|\s*this\.helpers\?\.deferFlightAdmission\s*===\s*true/s,
+  /flightAdmissionPending:\s*(?:admitting\s*&&\s*\(\s*)?!!finalizeLoadedGame\s*\|\|\s*this\.helpers\?\.deferFlightAdmission\s*===\s*true/s,
   'Save restore must derive flight admission from the authored visual finalizer'
 );
 assert.match(

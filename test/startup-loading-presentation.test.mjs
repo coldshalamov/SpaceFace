@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { getLoadSession, replaceLoadSession } from '../src/core/loadSession.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
-import { render as renderer, runWebGlContextRestoreRebuild } from '../src/render/renderer.js';
+import { releaseOpeningMeshDefer, render as renderer, runWebGlContextRestoreRebuild } from '../src/render/renderer.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -11,8 +11,15 @@ import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { save } from '../src/save/saveSystem.js';
+import { softwareRendererEmergencyProfile } from '../src/core/videoSettingsDefaults.js';
 import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
 import * as pipelineReadinessModule from '../src/render/pipelineReadiness.js';
+import {
+  classifyRenderCapabilityProfile,
+  shouldAwaitOpeningGpuCook,
+  shouldEagerlyWarmPipelines,
+} from '../src/render/renderCapabilityProfile.js';
+import { OPENING_LOAD_LIMITS, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 
 // The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
 installLoadingReadiness(pipelineReadinessModule);
@@ -248,9 +255,6 @@ test('canonical game shell and transition wire the shared staged loading present
   const mainMenu = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
   const uiCss = readFileSync(new URL('../styles/ui.css', import.meta.url), 'utf8');
   const probe = readFileSync(new URL('../scripts/probe-startup-transition.mjs', import.meta.url), 'utf8');
-  const precompile = readFileSync(new URL('../src/render/precompile.js', import.meta.url), 'utf8');
-  const readiness = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
-  const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
   assert.match(html, /data-loading-label/);
   assert.match(html, /data-loading-detail/);
@@ -272,32 +276,117 @@ test('canonical game shell and transition wire the shared staged loading present
     'Continue location veil must stay below the shared z-index 2000 loading shell');
   assert.doesNotMatch(probe, /fade\.classList\.contains\('open'\)/,
     'Continue proof must capture the visible loader without waiting for an impossible veil gap');
-  assert.doesNotMatch(renderer, /loadingAdmission[\s\S]{0,300}?warmScenePipelines/,
-    'startup pipeline admission must not force-render the authored batch on the main thread');
-  assert.doesNotMatch(precompile,
-    /residentBufferWarm\s*=\s*await\s+warmResidentSceneWithShadowPipelines/,
-    'startup precompile must not render the complete live scene under the loading shell');
-  assert.match(renderer, /captureOpeningPipelinePlan/, 'startup must expose the broad compatibility capture');
-  assert.match(renderer, /state\.mode === 'loading'[\s\S]{0,700}?opening-submission-plan-owns-first-picture/,
-    'loading must bypass the broad authored-root watermark');
-  assert.doesNotMatch(readiness, /compileCurrentPipelines|waitForAuthoredGpuResidency/,
-    'startup must never invoke the diagnostic installed-scene compiler or a moving residency wait');
-  assert.match(renderer, /this\.state\.mode === 'loading'\) return false/,
-    'the covered world must not render behind the loading shell');
-  assert.match(renderer, /holds\.deferMeshStreaming = false;[\s\S]{0,1500}?_meshReconcileDirty = true/,
-    'noncritical sector roots must resume only after the first completed flight draw');
-  assert.match(renderer, /createOpeningSubmissionPlan/, 'startup must build an exact first-picture leaf plan');
-  assert.match(renderer, /state\.render\.captureOpeningSubmissionPlan/,
-    'startup must capture an exact first-picture leaf plan');
-  assert.doesNotMatch(renderer, /state\.render\.prepareOpeningGpuResources[\s\S]{0,1800}?_renderOpeningPostFrame\(/,
+  // Wording-only assertion removed: 'loadingAdmission ... warmScenePipelines' proximity is not a call guard; loading draw refusal is behavioural below.
+  // Stale token assertion removed: warmResidentSceneWithShadowPipelines no longer exists; loading draw refusal is behavioural below.
+  // Token assertion removed: captureOpeningPipelinePlan is a compatibility hook with no bootless seam; readiness plan ownership is behavioural below.
+  // Wording-only assertion removed: loading bypass reason string; loading precompile skip is pinned by branch shape in the software policy test.
+  // Stale absence pin removed: compileCurrentPipelines / waitForAuthoredGpuResidency no longer exist; readiness plan ownership is behavioural below.
+  // Replaced source pin: loading mode's draw refusal is checked behaviourally via drawPreparedFrame below.
+  // Replaced source pin: releaseOpeningMeshDefer behaviour is checked directly in the first-paint test below.
+  // Token assertions removed: createOpeningSubmissionPlan / captureOpeningSubmissionPlan wiring; readiness plan ownership is behavioural below.
+  // Stale assertion removed: _renderOpeningPostFrame has no callers; loading draw refusal is behavioural below.
+  // Wording-only assertion removed: opening-submission-plan-owns-first-picture reason label; loading precompile skip is pinned by branch shape below.
+  // Stale absence pin removed: deferredStartupPrecompile / backgroundPipelinePrecompileReady no longer exist and guard no live behaviour.
+  // Replaced wording-only assertion: software sector-admission wording; software policy, arrival branch and notice wiring are checked in the software test below.
+});
+
+test('loading mode refuses to draw the covered world behind the loading shell', () => {
+  let touchedDrawPipeline = false;
+  const owner = {
+    state: { mode: 'loading', render: {} },
+    renderer: null,
+    _contextLost: false,
+    _orientationResizePending: false,
+    _firstPresentGpuReady: true,
+    get _environmentVariantAdmissionPending() { touchedDrawPipeline = true; return false; },
+    get _dynamicBuffers() { touchedDrawPipeline = true; return { arm() { touchedDrawPipeline = true; return null; } }; },
+  };
+  assert.equal(renderer.drawPreparedFrame.call(owner), false,
     'the loading path must not render a hidden discovery frame');
-  assert.match(renderer, /opening-submission-plan-owns-first-picture/,
-    'speculative global loading pipeline work must yield to exact first-picture admission');
-  assert.doesNotMatch(renderer, /deferredStartupPrecompile|backgroundPipelinePrecompileReady/,
-    'current-sector shader admission must not begin after the first playable frame');
-  assert.match(renderer, /gpu\.software[\s\S]{0,300}?bounded on-demand pipeline admission/,
-    'software renderers must not pay a multi-second speculative sector compile');
-  const softwareFallback = renderer.match(/const softwareEmergency = softwareRendererEmergencyProfile\(gpu\);[\s\S]*?\n    \}/)?.[0] ?? '';
+  assert.equal(touchedDrawPipeline, false,
+    'the loading guard returns before touching the draw pipeline');
+});
+
+test('opening readiness owns the exact first-picture plan and never invokes the diagnostic compiler', async () => {
+  const calls = [];
+  const nativeRenderer = {
+    compile() { assert.fail('readiness must not compile the whole installed scene'); },
+  };
+  const plan = { complete: true, firstPlayablePipelineSet: { complete: true } };
+  const state = {
+    mode: 'loading',
+    contextRestoreSeq: 0,
+    world: { currentSectorId: 'helios', enterSerial: 1 },
+    render: {
+      admissionRunGeneration: 1,
+      renderer: nativeRenderer,
+      compileCurrentPipelines() { assert.fail('readiness must not invoke compileCurrentPipelines'); },
+      waitForAuthoredGpuResidency() { assert.fail('readiness must not wait on moving authored residency'); },
+      prepareOpeningFirstPicture: async () => { calls.push('seal'); return true; },
+      captureOpeningSubmissionPlan: () => { calls.push('capture-plan'); return plan; },
+      drainOpeningSubmissionPlan: async () => { calls.push('drain-plan'); return { ok: true }; },
+      prepareOpeningGpuResources: async () => { calls.push('gpu-resources'); return { skipped: false }; },
+    },
+  };
+  assert.equal(await pipelineReadinessModule.waitForOpeningFirstPicture(state), true);
+  assert.deepEqual(calls, ['seal', 'capture-plan', 'drain-plan', 'gpu-resources'],
+    'readiness seals, captures the exact leaf plan, drains it, then admits GPU resources');
+  assert.equal(pipelineReadinessModule.openingFirstPictureIsReady(state), true);
+});
+
+test('opening mesh release resumes streaming and requests the reconcile scan', () => {
+  const owner = { state: { mode: 'flight', render: {} }, _meshReconcileDirty: false };
+  getLoadSession(owner).holds.deferMeshStreaming = true;
+  getLoadSession(owner).picture.prepared = true;
+  releaseOpeningMeshDefer(owner, 'flight');
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false,
+    'noncritical sector roots resume once the opening defer releases');
+  assert.equal(owner._meshReconcileDirty, true, 'the released defer requests a reconcile scan');
+  assert.equal(getLoadSession(owner).picture.prepared, false, 'ordinary prepareFrame classification resumes');
+});
+
+test('software renderers use the bounded pipeline policy and publish the emergency notice', () => {
+  const profile = softwareRendererEmergencyProfile({ software: true, tier: 'software' });
+  assert.ok(profile, 'a software context gets the emergency profile');
+  assert.equal(profile.bloomOff, true);
+  assert.ok(profile.toastDelayMs > 0);
+  assert.match(profile.toast.text, /hardware acceleration appears OFF/i,
+    'the emergency toast tells the player how to fix software rendering');
+  assert.equal(softwareRendererEmergencyProfile({ software: false, tier: 'software' }), null,
+    'the emergency profile keys on gpu.software exactly');
+
+  const khrRenderer = { extensions: { get: name => name === 'KHR_parallel_shader_compile' ? {} : null } };
+  assert.equal(shouldAwaitOpeningGpuCook({ gpu: { software: true, tier: 'software' }, renderer: khrRenderer }), false,
+    'software contexts never wait on the full opening GPU cook even with parallel compile advertised');
+  const policy = openingLoadPolicy({
+    shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: { software: true, tier: 'software' }, renderer: khrRenderer }),
+    mode: 'loading',
+  });
+  assert.equal(policy.serialLinkRoute, true);
+  assert.equal(policy.residencyBudgetMs, OPENING_LOAD_LIMITS.SERIAL_RESIDENCY_BUDGET_MS);
+  assert.ok(policy.residencyBudgetMs < OPENING_LOAD_LIMITS.PARALLEL_RESIDENCY_BUDGET_MS,
+    'the software residency budget stays bounded below the speculative hardware budget');
+  assert.ok(policy.textureBatch.textureBatchCount <= OPENING_LOAD_LIMITS.SERIAL_TEXTURE_BATCH_COUNT);
+  assert.ok(policy.geometryBatchDrawables <= OPENING_LOAD_LIMITS.SERIAL_GEOMETRY_BATCH_DRAWABLES);
+  const capability = classifyRenderCapabilityProfile({
+    renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))',
+    vendor: 'Google Inc.',
+  });
+  assert.equal(capability.acceleration, 'software');
+  assert.equal(capability.pipelineWarmup, 'lazy');
+  assert.equal(shouldEagerlyWarmPipelines(capability), false,
+    'software renderers do not eagerly warm the speculative pipeline set');
+
+  // No bootless seam exposes the renderer's loading/arrival closures, so these narrow source
+  // invariants pin the branch choice rather than any comment or reason wording.
+  const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  assert.match(source,
+    /const pipelinePrecompile = state\.mode === 'loading'\s*\?\s*Promise\.resolve\(\{\s*skipped: true,/,
+    'loading sector entry must skip speculative pipeline precompile');
+  assert.match(source,
+    /const precompile = gpu\.software\s*\?\s*this\._prepareAdventureSector\(rendererGenerationIsActive\)\s*:\s*\(typeof state\.render\.runArrivalMaterialization === 'function'/,
+    'software arrivals use the sliced sector admission instead of the speculative live-scene materializer');
+  const softwareFallback = source.match(/const softwareEmergency = softwareRendererEmergencyProfile\(gpu\);[\s\S]*?\n    \}/)?.[0] ?? '';
   assert.match(softwareFallback, /bus\.emit\('toast', \{ \.\.\.softwareEmergency\.toast \}\)/,
     'software startup publishes the emergency notice');
   assert.doesNotMatch(softwareFallback, /dynResScale|_applySize\(/,

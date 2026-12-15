@@ -886,6 +886,7 @@ export function resolveFlightObjectiveCommand(
   return null;
 }
 
+const OBJECTIVE_ARROW_LABEL_MAX_CHARS = 52;
 /**
  * The objective marker's painted string, or null when the surface does not belong on this screen.
  * A live Swarm round has no open-world goal line: the run's own round/wave readout is the only
@@ -893,7 +894,17 @@ export function resolveFlightObjectiveCommand(
  * can be flown to. Owned here so the arrow, its label and its accessible name share one gate.
  */
 export function objectiveMarkerLabel(label) {
-  return sanitizeObjectiveLabel(label).toUpperCase().slice(0, 28).trim() || 'OBJECTIVE';
+  const full = sanitizeObjectiveLabel(label).toUpperCase();
+  if (!full) return 'OBJECTIVE';
+  if (full.length <= OBJECTIVE_ARROW_LABEL_MAX_CHARS) return full;
+  // A live step longer than 52 characters wraps past two lines at 1280x720 beside the distance
+  // column, so the arrow gets a whole-word short form (the objective card still carries the full
+  // name). Keep the words whole; there is no ellipsis anywhere in the flight HUD (W-2).
+  const cut = full.slice(0, OBJECTIVE_ARROW_LABEL_MAX_CHARS + 1);
+  const breakAt = cut.lastIndexOf(' ');
+  const short = (breakAt > 0 ? cut.slice(0, breakAt) : full.slice(0, OBJECTIVE_ARROW_LABEL_MAX_CHARS))
+    .replace(/[\s—–\-·,;:]+$/, '').trim();
+  return short || full.slice(0, OBJECTIVE_ARROW_LABEL_MAX_CHARS).trim();
 }
 
 function normalizeObjectiveStepText(value) {

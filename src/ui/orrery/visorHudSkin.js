@@ -493,8 +493,9 @@ ${S} #hud .sf-mt-compact-action .sf-mt-key {
 }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-dial__ring { fill:rgb(4 10 16 / .68); stroke:rgb(214 232 240 / .30); }
 
-${S} #hud .sf-objarrow--edge .sf-objarrow__goal { display:flex; width:max-content; box-sizing:border-box; }
-${S} #hud .sf-objarrow__goal > :first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+${S} #hud .sf-objarrow--edge .sf-objarrow__goal { display:flex; align-items:flex-start; width:max-content; box-sizing:border-box; white-space:normal; }
+/* W-2: the goal name wraps to at most two lines; the distance/ETA column never moves. */
+${S} #hud .sf-objarrow__goal > :first-child { min-width:0; white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
 ${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
 
 /* The deck owns choice routing, focus and expiry. The visor finish does not intercept any of them. */

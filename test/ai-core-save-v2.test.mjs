@@ -113,7 +113,11 @@ function waspLane(t) {
   state.mode = 'flight';
   state.tick = 120;
   state.simTime = 2;
-  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 6 };
+  // Continue is the Adventure save path: the Swarm checkpoint/Resume record
+  // (survivalRun._writeSwarmResume) carries only round-start run metadata and
+  // the ship loadout, never entities or tacticalAI fighter rows, so an
+  // Adventure fight is the live path that can resume a Wasp comb pass.
+  state.run = { kind: 'adventure' };
   const pilot = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
     team: 0, isPlayer: true, player: state.player, pos: { x: 0, z: 0 },
   }));
