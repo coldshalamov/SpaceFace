@@ -1196,10 +1196,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       if (t && t.type === 'asteroid' && t.alive) astId = t.id;
     }
     if (astId == null) {
-      // fall back to the mining system's soft-lock
-      const mining = ctx.registry && ctx.registry.get('mining');
-      if (mining && mining._lockTargetId) {
-        const t = state.entities && state.entities.get ? state.entities.get(mining._lockTargetId) : null;
+      // Fall back to the mining system's soft-lock, read from the mirrored player record
+      // (`mining._setLockTargetId` publishes it as `player.miningTargetId`).
+      const lockId = state.player && state.player.miningTargetId;
+      if (lockId != null) {
+        const t = state.entities && state.entities.get ? state.entities.get(lockId) : null;
         if (t && t.type === 'asteroid' && t.alive) astId = t.id;
       }
     }

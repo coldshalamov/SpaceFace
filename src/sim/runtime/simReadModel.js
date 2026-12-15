@@ -1216,6 +1216,9 @@ export const DOMAIN_CADENCE = Object.freeze({
   // Native phase identity shares the body reply's clock. A paced intro label over already-live
   // field motion misrepresents the public round; score/history retain the run root cadence.
   'run.kind': 1, 'run.ruleset': 1, 'run.arenaId': 1, 'run.phase': 1, 'run.wave': 1, 'run.retireToken': 1,
+  // The mining soft-lock target (mining.js _setLockTargetId writes player.miningTargetId) is
+  // the page's drill cue: sign it every pass so B never reads a stale lock after a rock changes.
+  'player.miningTargetId': 1,
   // The completion census is sampled alongside phase by player-truth and the HUD. Keep the
   // resolved count on the same reply as cleanup so a finished wave cannot present a stale kill
   // total after its phase has already advanced.

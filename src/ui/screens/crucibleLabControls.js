@@ -12,16 +12,28 @@
 // per concept, the choice as words, and every verb says what it did on the status line.
 
 import { createTimeEffects, LAB_SPEED_MAX } from '../../core/timeEffects.js';
-import { getCombatKernel } from '../../combat/kernel.js';
-import { isAttachable } from '../../systems/tetherGameplay.js';
 import { hasPendingPhysicsToyLaunch, installSandboxGameStartedHook, spawnTargetsNow } from '../sandbox/sandboxSetup.js';
 import { el } from '../kit/index.js';
 import { injectCrucibleLabLayouts } from '../orrery/crucible-labLayouts.js';
 import { laneCommandSink, laneRemoveEntity, laneRpc, onLaneSpawnAck } from '../../core/simLaneCommands.js';
+import {
+  CLEAR_HARD_MAX,
+  LAB_BUDGET_OWNER_PREFIX,
+  TOY_BUDGET_OWNER,
+  getPlayerEntity,
+  isLiveCombatLab,
+  isLiveLabSession,
+  listEntities,
+  physicsToySession,
+  spawnBudgetApi,
+  applyLabClearEnemies,
+  applyLabLatch,
+  applyLabThrow,
+  cutPlayerLine,
+} from '../../sim/runtime/crucibleLabOps.js';
 
 export const CRUCIBLE_LAB_SPEED_SOURCE = 'crucible-lab:speed';
-export const LAB_BUDGET_OWNER_PREFIX = 'combat-lab:';
-export const CLEAR_HARD_MAX = 40;
+export { LAB_BUDGET_OWNER_PREFIX, CLEAR_HARD_MAX };
 export const LEGAL_TIME_SCALES = Object.freeze([0.25, 0.5, 1, 2, LAB_SPEED_MAX]);
 
 export function requestTimeScale(scale) {
@@ -51,9 +63,6 @@ export function requestStep() {
 
 const SPAWN_MIN = 1;
 const SPAWN_MAX = 12;
-const TOY_REACH = 390;
-const TETHER_DEF_ID = 'tether_standard';
-const TOY_BUDGET_OWNER = LAB_BUDGET_OWNER_PREFIX + 'toy';
 
 export function requestSpawnBodies(count = 3) {
   const n = Number(count);
@@ -90,68 +99,30 @@ function applyInner(ctx, request) {
 
   switch (request.kind) {
     case 'timeScale': return applyTimeScale(ctx, request.scale);
-    case 'clearEnemies': return applyClearEnemies(ctx);
+    case 'clearEnemies': return routeLabControl(request, () => applyLabClearEnemies(ctx));
     case 'refill': return applyRefill(ctx);
     case 'invulnerable': return applyInvulnerable(ctx, request);
     case 'step': return applyStep(ctx);
     case 'spawnBodies': return applySpawnBodies(ctx, request.count);
-    case 'latch': return applyLatch(ctx);
-    case 'throw': return applyThrow(ctx);
+    case 'latch': return routeLabControl(request, () => applyLabLatch(ctx));
+    case 'throw': return routeLabControl(request, () => applyLabThrow(ctx));
     case 'resetRoom': return applyResetRoom(ctx);
     default: return false;
   }
 }
 
-function getPlayerEntity(ctx) {
-  const state = ctx && ctx.state;
-  if (!state || state.playerId == null || !state.entities || typeof state.entities.get !== 'function') {
-    return null;
-  }
-  const entity = state.entities.get(state.playerId);
-  return entity || null;
+// Sim-owned lab verbs cross to the authoritative worker through the labControl RPC; the
+// SIM_LANE=main lane and unit fixtures run the same owner code directly.
+function laneLabControl(request) {
+  return Promise.resolve(laneRpc('labControl', { request })).then(
+    (ack) => (ack && ack.ok !== false && ack.result !== null && ack.result !== undefined ? ack.result : false),
+    () => false,
+  );
 }
 
-function isLiveCombatLab(ctx) {
-  const run = ctx && ctx.state && ctx.state.run;
-  if (run && (run.kind === 'lab' || run.kind === 'sandbox')) return true;
-  if (ctx && ctx.state && (ctx.state.sandbox || ctx.state.mode === 'flight')) return true;
-  return hasCombatLabBudgetOwner(ctx);
-}
-
-function isLiveLabSession(ctx) {
-  const run = ctx && ctx.state && ctx.state.run;
-  // A scored Crucible run is live flight — never the lab, whatever sandbox/mode flags say.
-  if (run && run.kind === 'survival' && run.phase !== 'inactive') return false;
-  if (run && (run.kind === 'lab' || run.kind === 'sandbox') && run.phase !== 'inactive') return true;
-  if (ctx && ctx.state && (ctx.state.sandbox || ctx.state.mode === 'flight')) return true;
-  return !!(run && run.kind === 'lab' && run.phase !== 'inactive');
-}
-
-function spawnBudgetApi(ctx) {
-  const budget = ctx && ctx.helpers && ctx.helpers.spawnBudget;
-  return budget && typeof budget.ownerForEntity === 'function' ? budget : null;
-}
-
-function hasCombatLabBudgetOwner(ctx) {
-  const budget = spawnBudgetApi(ctx);
-  if (!budget) return false;
-  for (const entity of listEntities(ctx.state)) {
-    const owner = budget.ownerForEntity(entity && entity.id);
-    if (isLabBudgetOwner(owner)) return true;
-  }
-  return false;
-}
-
-function isLabBudgetOwner(owner) {
-  return typeof owner === 'string' && owner.startsWith(LAB_BUDGET_OWNER_PREFIX);
-}
-
-function listEntities(state) {
-  if (!state) return [];
-  if (state.entities && typeof state.entities.values === 'function') {
-    return [...state.entities.values()];
-  }
-  return Array.isArray(state.entityList) ? state.entityList : [];
+function routeLabControl(request, direct) {
+  if (laneCommandSink()) return laneLabControl(request);
+  return direct();
 }
 
 function getTimeEffects(ctx) {
@@ -187,33 +158,7 @@ function applyTimeScale(ctx, scale) {
   return { kind: 'timeScale', scale };
 }
 
-function applyClearEnemies(ctx) {
-  const budget = spawnBudgetApi(ctx);
-  const helpers = ctx && ctx.helpers;
-  if (!budget || !helpers || typeof helpers.removeEntity !== 'function') return false;
-  const playerId = ctx.state && ctx.state.playerId;
-  const targets = [];
-  for (const entity of listEntities(ctx.state)) {
-    if (!entity || entity.id === playerId) continue;
-    if (entity.type === 'station') continue;
-    if (!isLabBudgetOwner(budget.ownerForEntity(entity.id))) continue;
-    targets.push(entity);
-  }
-  targets.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const cap = Math.min(targets.length, CLEAR_HARD_MAX);
-  let removed = 0;
-  let released = 0;
-  for (let i = 0; i < cap; i++) {
-    const id = targets[i].id;
-    // Lane command under worker; direct helper call under SIM_LANE=main.
-    if (!laneRemoveEntity(id)) helpers.removeEntity(id);
-    removed += 1;
-    if (typeof budget.releaseEntity === 'function') {
-      released += budget.releaseEntity(id) | 0;
-    }
-  }
-  return { kind: 'clearEnemies', removed, released };
-}
+
 
 function applyRefill(ctx) {
   if (!isLiveLabSession(ctx)) return false;
@@ -239,14 +184,6 @@ function applyStep(ctx) {
   if (!step) return false;
   const happened = step();
   return happened ? { kind: 'step' } : false;
-}
-
-function physicsToySession(ctx) {
-  const state = ctx && ctx.state;
-  if (!state) return false;
-  if (state.sandbox) return true;
-  const run = state.run;
-  return !!(run && (run.kind === 'lab' || run.kind === 'sandbox') && run.phase !== 'inactive');
 }
 
 const spawnedByState = new WeakMap();
@@ -298,98 +235,6 @@ function applySpawnBodies(ctx, count) {
   return { kind: 'spawnBodies', spawned: spawned.length };
 }
 
-function kernelFor(ctx) {
-  const registry = ctx && ctx.registry;
-  const actions = registry && typeof registry.get === 'function' ? registry.get('actions') : null;
-  if (actions && actions.kernel) return actions.kernel;
-  const combat = registry && typeof registry.get === 'function' ? registry.get('combat') : null;
-  if (combat && combat.kernel) return combat.kernel;
-  return getCombatKernel(ctx);
-}
-
-function nearestToyBody(ctx, player) {
-  let best = null;
-  let bestDistance = Infinity;
-  for (const entity of listEntities(ctx.state)) {
-    if (!isAttachable(entity, player.id, ctx.state)) continue;
-    if (entity.type === 'station') continue;
-    const distance = Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z);
-    const reach = TOY_REACH + Math.max(0, Number(entity.radius) || 0);
-    if (distance > reach) continue;
-    if (distance < bestDistance
-      || (distance === bestDistance && String(entity.id) < String(best.id))) {
-      best = entity;
-      bestDistance = distance;
-    }
-  }
-  return best;
-}
-
-function playerAttachment(attachments, playerId) {
-  if (!attachments || typeof attachments.listForEntity !== 'function') return null;
-  const owned = attachments.listForEntity(playerId, true) || [];
-  for (const attachment of owned) {
-    if (attachment && attachment.ownerId === playerId && attachment.state === 'active') return attachment;
-  }
-  return null;
-}
-
-function adoptTether(ctx) {
-  const registry = ctx && ctx.registry;
-  const system = registry && typeof registry.get === 'function' ? registry.get('tetherGameplay') : null;
-  if (!system || typeof system.update !== 'function') return false;
-  const state = ctx.state;
-  if (!state || state.mode !== 'flight') return false;
-  system.update(1 / 60, state);
-  return true;
-}
-
-function applyLatch(ctx) {
-  if (!physicsToySession(ctx)) return false;
-  const player = getPlayerEntity(ctx);
-  if (!player || !player.pos || player.alive === false) return false;
-  let kernel = null;
-  try { kernel = kernelFor(ctx); } catch { return false; }
-  const attachments = kernel && kernel.attachments;
-  if (!attachments || typeof attachments.create !== 'function') return false;
-  const existing = playerAttachment(attachments, player.id);
-  if (existing) {
-    adoptTether(ctx);
-    return { kind: 'latch', targetId: existing.targetId, attachmentId: existing.id, already: true };
-  }
-  const target = nearestToyBody(ctx, player);
-  if (!target) return false;
-  const created = attachments.create({
-    defId: TETHER_DEF_ID,
-    ownerId: player.id,
-    targetId: target.id,
-    sourceWorld: { x: player.pos.x, y: 0, z: player.pos.z },
-    targetWorld: { x: target.pos.x, y: 0, z: target.pos.z },
-  });
-  if (!created || !created.ok || !created.attachment) {
-    return { kind: 'latch', attached: false, reason: 'rope' };
-  }
-  adoptTether(ctx);
-  return { kind: 'latch', targetId: target.id, attachmentId: created.attachment.id };
-}
-
-function applyThrow(ctx) {
-  if (!physicsToySession(ctx)) return false;
-  const state = ctx.state;
-  const tether = state && state.player && state.player.tether;
-  if (!tether || !tether.active || tether.targetId == null) return false;
-  const registry = ctx && ctx.registry;
-  const system = registry && typeof registry.get === 'function' ? registry.get('tetherGameplay') : null;
-  if (!system || typeof system.letGo !== 'function' || state.mode !== 'flight') return false;
-  // Under a worker the cut runs inside the sim lane as one rpc; under SIM_LANE=main it is direct.
-  if (laneCommandSink()) {
-    laneRpc('crucibleLetGo', {});
-    return { kind: 'throw', released: true, payloadId: tether.targetId };
-  }
-  const payloadId = tether.targetId;
-  return system.letGo(state) ? { kind: 'throw', released: true, payloadId } : { kind: 'throw', released: false };
-}
-
 function removeNotedBodies(ctx) {
   const known = ctx && ctx.state ? spawnedByState.get(ctx.state) : null;
   const helpers = ctx && ctx.helpers;
@@ -410,30 +255,24 @@ function removeNotedBodies(ctx) {
   return removed;
 }
 
-function cutPlayerLine(ctx) {
-  const player = getPlayerEntity(ctx);
-  if (!player) return 0;
-  let kernel = null;
-  try { kernel = kernelFor(ctx); } catch { return 0; }
-  const attachments = kernel && kernel.attachments;
-  if (!attachments || typeof attachments.cut !== 'function') return 0;
-  const owned = typeof attachments.listForEntity === 'function'
-    ? (attachments.listForEntity(player.id, true) || [])
-    : [];
-  let cut = 0;
-  for (const attachment of owned) {
-    if (!attachment || attachment.ownerId !== player.id || attachment.state !== 'active') continue;
-    const result = attachments.cut(attachment.id, player.id, 'tether_cut');
-    if (result && result.ok) cut += 1;
-  }
-  if (cut > 0) adoptTether(ctx);
-  return cut;
+function resetResult(value) {
+  if (!value) return false;
+  return {
+    kind: 'resetRoom',
+    removed: value.removed || 0,
+    cut: value.cut || 0,
+    scale: 1,
+  };
 }
 
 function applyResetRoom(ctx) {
   if (!physicsToySession(ctx)) return false;
+  if (laneCommandSink()) {
+    if (!applyTimeScale(ctx, 1)) return false;
+    return laneLabControl(requestResetRoom()).then(resetResult);
+  }
   applyTimeScale(ctx, 1);
-  const cleared = applyClearEnemies(ctx);
+  const cleared = applyLabClearEnemies(ctx);
   const removedNoted = removeNotedBodies(ctx);
   const cut = cutPlayerLine(ctx);
   return {
@@ -751,6 +590,12 @@ export function mountCrucibleLabControls(ctx, hostEl, options = {}) {
     refresh();
   }
 
+  function runControl(request, onResult) {
+    const result = applyCrucibleLabControl(ctx, request);
+    if (result && typeof result.then === 'function') result.then((value) => onResult(value || false));
+    else onResult(result);
+  }
+
   for (const { scale, button } of speedButtons) {
     button.addEventListener('click', () => {
       if (button.disabled) return;
@@ -770,40 +615,44 @@ export function mountCrucibleLabControls(ctx, hostEl, options = {}) {
   });
   latchBtn.addEventListener('click', () => {
     if (latchBtn.disabled) return;
-    const result = applyCrucibleLabControl(ctx, requestLatch());
-    if (result && result.attachmentId) {
-      say(result.already ? 'The rope is already on a body.' : 'Roped. The rope is on the nearest body.');
-    } else if (result && result.reason === 'rope') {
-      say('The rope could not catch.');
-    } else {
-      say('Nothing in reach to rope. Spawn a body first.');
-    }
+    runControl(requestLatch(), (result) => {
+      if (result && result.attachmentId) {
+        say(result.already ? 'The rope is already on a body.' : 'Roped. The rope is on the nearest body.');
+      } else if (result && result.reason === 'rope') {
+        say('The rope could not catch.');
+      } else {
+        say('Nothing in reach to rope. Spawn a body first.');
+      }
+    });
   });
   throwBtn.addEventListener('click', () => {
     if (throwBtn.disabled) return;
-    const result = applyCrucibleLabControl(ctx, requestThrow());
-    if (!result) say('Nothing is on the rope.');
-    else if (result.released) say('The rope let go. The body keeps the speed it already had.');
-    else say('The rope did not let go.');
+    runControl(requestThrow(), (result) => {
+      if (!result) say('Nothing is on the rope.');
+      else if (result.released) say('The rope let go. The body keeps the speed it already had.');
+      else say('The rope did not let go.');
+    });
   });
   resetBtn.addEventListener('click', () => {
     if (resetBtn.disabled) return;
-    const result = applyCrucibleLabControl(ctx, requestResetRoom());
-    if (result) {
-      chosenScale = 1;
-      say('Room reset. Time is 1×.');
-    }
+    runControl(requestResetRoom(), (result) => {
+      if (result) {
+        chosenScale = 1;
+        say('Room reset. Time is 1×.');
+      }
+    });
   });
   clearBtn.addEventListener('click', () => {
     if (clearBtn.disabled) return;
-    const result = applyCrucibleLabControl(ctx, requestClearEnemies());
-    if (result && typeof result.removed === 'number') {
-      say(result.removed > 0
-        ? ('Cleared ' + result.removed + (result.removed === 1 ? ' Lab-spawned ship.' : ' Lab-spawned ships.'))
-        : 'No Lab-spawned ships to clear.');
-    } else {
-      say('Clear did not run.');
-    }
+    runControl(requestClearEnemies(), (result) => {
+      if (result && typeof result.removed === 'number') {
+        say(result.removed > 0
+          ? ('Cleared ' + result.removed + (result.removed === 1 ? ' Lab-spawned ship.' : ' Lab-spawned ships.'))
+          : 'No Lab-spawned ships to clear.');
+      } else {
+        say('Clear did not run.');
+      }
+    });
   });
   refillBtn.addEventListener('click', () => {
     if (refillBtn.disabled) return;

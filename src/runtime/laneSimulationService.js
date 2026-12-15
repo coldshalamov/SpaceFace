@@ -29,6 +29,7 @@ import { readCeresCradlePublicLayout } from '../core/ceresWorkfleetLayoutAdmissi
 import { readCeresWorkfleetPublicActuation } from '../core/ceresWorkfleetActuation.js';
 import { isPhysicalMachinery, machineryEffectivePublic } from '../core/machineryPresentation.js';
 import { applyBudgetedLabPackage, applyPreparedCrucibleSetup, applySandboxSetup } from '../ui/sandbox/sandboxSetup.js';
+import { applyLabControlRpc } from '../sim/runtime/crucibleLabOps.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { stageRacingSnapshot } from '../save/store/racingStorage.js';
 import { runNewGameSimBoot } from '../core/newGameBoot.js';
@@ -2306,6 +2307,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       ['labBudgetPackage', (args) => applyBudgetedLabPackage(
         { state, helpers: sim.helpers, registry, bus: host.bus },
         (args && args.packageSpec) || {},
+      )],
+      ['labControl', (args) => applyLabControlRpc(
+        { state, helpers: sim.helpers, registry, bus: host.bus },
+        args && args.request,
       )],
       // New-game boot: the whole sim-side mutation sequence (entity clear, run reset,
       // system resets, starter pick, NG+, scene bootstrap) replays inside this directive

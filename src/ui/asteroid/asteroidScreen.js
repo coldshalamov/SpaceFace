@@ -283,7 +283,7 @@ export function transferRefusalText(res) {
  */
 export function siteDrawerModel({
   siteSys = null, siteId = null, drillActive = false, now = 0, cargoItems = null,
-  automationSys = null, bus = null,
+  bus = null,
 } = {}) {
   const site = siteSys && siteId && typeof siteSys.getSite === 'function' ? siteSys.getSite(siteId) : null;
   const projection = site && typeof siteSys.projection === 'function' ? siteSys.projection(siteId) : null;
@@ -603,9 +603,6 @@ export function siteDrawerModel({
         reason: !site ? NO_SITE_REASON : (robots.length ? null : 'No excavation robot aloft yet — build a Robot Factory and feed it parts.'),
         apply: (robotId, targetRef) => {
           const target = targetRef === 'auto' || targetRef == null ? null : targetRef;
-          if (automationSys && typeof automationSys.assignProgram === 'function') {
-            return { ok: automationSys.assignProgram(robotId, target) === true };
-          }
           if (bus && typeof bus.emit === 'function') {
             bus.emit('ui:fleetOrder', { shipId: robotId, order: 'assignProgram', targetRef: target, kind: 'robot' });
             return { ok: true };
@@ -652,7 +649,6 @@ export const asteroidScreen = {
     const controlMap = resolveDrillControlMap(state);
     const drillSys = ctx.drill || (ctx.registry && ctx.registry.get('drill'));
     const siteSys = ctx.asteroidSites || (ctx.registry && ctx.registry.get('asteroidSites'));
-    const automationSys = ctx.automation || (ctx.registry && ctx.registry.get('automation')) || null;
     const sessionGate = createSessionMutationGate(() => screen._active);
 
     // The in-process owner answers immediately; the worker facade answers after its correlated
@@ -2479,7 +2475,6 @@ export const asteroidScreen = {
         drillActive: !!(state.drill && state.drill.active),
         now: state.simTime,
         cargoItems: state.player && state.player.cargo ? state.player.cargo.items : null,
-        automationSys,
         bus: ctx.bus || null,
       });
       siteUi.model = model;
