@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { fnv1a } from '../src/save/checksum.js';
-import { save } from '../src/save/saveSystem.js';
+import { campaignFlight, campaignHost } from './helpers/campaignStore.mjs';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import { handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
@@ -74,35 +74,28 @@ for (const [label, request] of [['module worker', handleSaveWorkerRequestAsync],
   });
 }
 
-function workerAvailability(t, available) {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
-  Object.defineProperty(globalThis, 'Worker', { configurable: true, writable: true,
-    value: available ? function UnusedWorker() {} : undefined });
-  t.after(() => {
-    if (descriptor) Object.defineProperty(globalThis, 'Worker', descriptor);
-    else delete globalThis.Worker;
+for (const [name, boot] of [['direct', campaignFlight], ['worker', campaignHost]]) {
+  test(name + ' campaign preview keeps six scars, reads clean saves and refuses invalid gzip', async t => {
+    const { save } = await boot(t);
+    const env = save.serialize('2');
+    const rich = JSON.parse(ringExport({ gzip: false }));
+    Object.assign(env.data.player, rich.data.player);
+    env.data.lossLedger = rich.data.lossLedger;
+    const pack = () => {
+      env.checksum = fnv1a(JSON.stringify(env.data));
+      return JSON.stringify({ fmt: 'spaceface-save-gz', gz: 1, version: env.version,
+        payload: gzipSync(JSON.stringify(env)).toString('base64') });
+    };
+    assert.ok(await save.importString(pack(), '2'));
+    assertSixScars(await save.slotCardData('2'));
+    delete env.data.player.ownedShips[0].livingHull.scars;
+    assert.ok(await save.importString(pack(), '3'));
+    const old = await save.slotCardData('3');
+    assert.ok(old);
+    assert.equal(buildSavePortrait({ data: old }).scars.line, 'Clean plates');
+    const bad = JSON.parse(pack());
+    bad.payload = 'invalid gzip';
+    assert.equal(await save.importString(JSON.stringify(bad), '4'), false);
+    assert.equal(await save.slotCardData('4'), null);
   });
 }
-
-test('public save card API reads gzip without a worker and preserves old clean saves', async t => {
-  workerAvailability(t, false);
-  const owner = Object.create(save);
-  assertSixScars(await owner.peekSaveCardData(ringExport()));
-  const old = await owner.peekSaveCardData(ringExport({ gzip: false, scars: false, version: 1 }));
-  assert.equal(buildSavePortrait({ data: old }).scars.line, 'Clean plates');
-  const bad = JSON.parse(ringExport()); bad.payload = 'invalid gzip';
-  assert.equal(await owner.peekSaveCardData(JSON.stringify(bad)), null);
-});
-
-test('public save card API uses the real worker projection and identical unavailable/failure fallback', async t => {
-  workerAvailability(t, true);
-  for (const request of [
-    (type, payload, complete) => { handleSaveWorkerRequestAsync({ type, payload }).then(complete); return true; },
-    () => false,
-    (_type, _payload, _complete, fail) => { fail(); return true; },
-    (_type, _payload, complete) => { complete({ result: { ok: false, reason: 'bad_format' } }); return true; },
-  ]) {
-    const owner = Object.create(save); owner._requestSaveWorker = request;
-    assertSixScars(await owner.peekSaveCardData(ringExport()));
-  }
-});
