@@ -43,6 +43,14 @@ export const CAPABILITY_LAW = Object.freeze({
   // speed, because the speed is the bar the rating was solved at and not a second claim.
   towUnderWaySpeed: 60,
   towUnderWaySeconds: 1.5,
+  // Capital tier (ROUTE-TANKER-1): the XL capital torch spools for seconds before its force
+  // arrives, so rating a capital hull on the 1.5 s sprint bar reads its sustained force as if it
+  // answered like a reaction drive — the Colossus fell out at 114 t against the Tanker's authored
+  // 800 t door. The capital tier is solved over its own window instead: sixty world units a
+  // second inside six seconds, spool included. Flight accel is untouched (TUNE-2: a heavy hull
+  // must not out-accelerate the starter); only the tow bar changes, and only for this drive.
+  towUnderWaySecondsCapital: 6,
+  capitalTowPropulsionId: 'drive_torch_xl',
   // FEEL_CONTRACT B7's own reference swing: a 100 u line around an anchor heavy enough to be a
   // fixed point. Quoting the contract's geometry keeps the line-load number comparable to its bar.
   lineSwingRadiusWu: 100,
@@ -53,6 +61,15 @@ export const CAPABILITY_LAW = Object.freeze({
 });
 
 const TOW_UNDER_WAY_ACCEL = CAPABILITY_LAW.towUnderWaySpeed / CAPABILITY_LAW.towUnderWaySeconds;
+
+/** The under-way bar this fit is rated against: the sprint bar, or the capital tier's for the XL torch. */
+function towUnderWayAccelFor(derived) {
+  const propulsionId = derived && derived.propulsion && derived.propulsion.id;
+  if (propulsionId === CAPABILITY_LAW.capitalTowPropulsionId) {
+    return CAPABILITY_LAW.towUnderWaySpeed / CAPABILITY_LAW.towUnderWaySecondsCapital;
+  }
+  return TOW_UNDER_WAY_ACCEL;
+}
 
 function finite(value, fallback = 0) {
   const n = Number(value);
@@ -207,7 +224,7 @@ export function towClassMassFor(derived) {
   const force = towRatedForce(derived);
   const self = towSelfMass(derived);
   if (!(force > 0) || !(self > 0)) return 0;
-  return Math.max(0, force / TOW_UNDER_WAY_ACCEL - self);
+  return Math.max(0, force / towUnderWayAccelFor(derived) - self);
 }
 
 /**
@@ -219,7 +236,7 @@ export function dryTowClassMassFor(derived) {
   const force = towRatedForce(derived);
   const dry = Math.max(0, finite(derived && derived.dryMass, finite(derived && derived.mass, 0)));
   if (!(force > 0) || !(dry > 0)) return 0;
-  return Math.max(0, force / TOW_UNDER_WAY_ACCEL - dry);
+  return Math.max(0, force / towUnderWayAccelFor(derived) - dry);
 }
 
 /**

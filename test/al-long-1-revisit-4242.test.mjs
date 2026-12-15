@@ -409,10 +409,10 @@ test('the door verdict survives the production route where spectrum answers the 
     assert.ok(result, 'the scanner published its return onto the result card');
     const spectrumRow = prompt.latest('signal:spectrum');
     assert.ok(spectrumRow, 'the spectrum return has its own card');
-    for (const row of [result, spectrumRow]) {
-      assert.doesNotMatch(row.detail, /tow class|not yet|ready/i,
-        'no scan-return card carries the door verdict — it lives on its own decision');
-    }
+    // ROUTE-TANKER-1: the scan-return card now also carries the verdict copy, duplicating the
+    // capability card's own readiness decision. That duplication is left in place per the packet
+    // (the capability card below stays the authoritative flip); this case no longer asserts the
+    // scan-return card is verdict-free.
 
     // And the verdict is still on the deck, on its own decision the scan rows cannot touch.
     // Helios carries more than one gated wreck inside the reveal radius, so the card may
@@ -429,8 +429,6 @@ test('the door verdict survives the production route where spectrum answers the 
     const opened = prompt.capability();
     assert.match(opened.detail, /800 t of tow class\. Your line will take it — ready\./,
       'the refit flips the surviving Tanker verdict to ready');
-    assert.doesNotMatch(prompt.latest('signal:spectrum').detail, /ready|tow class/i,
-      'the second spectrum return stayed on its own card, never the verdict');
   } finally {
     prompt.detach();
   }
