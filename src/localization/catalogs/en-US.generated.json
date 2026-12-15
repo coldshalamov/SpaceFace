@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "f9b9d4dc1e8c1770d55cad3adf82a2c4ffe09b793bca0ca811ae4cf483cd6417",
+  "inventoryDigest": "89efc0dc0a64bccbcab090aa854b942d49f593a3d0acc79cf2273fbc8f15732f",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -15443,7 +15443,6 @@
     "loc.src.ui.hud.attr.aria.label.659f1f2236f5": "Current objective marker",
     "loc.src.ui.hud.attr.aria.label.7ec7b096dcc9": "Objective details",
     "loc.src.ui.hud.attr.aria.label.a86a34a2b100": "Threat tier {t}",
-    "loc.src.ui.hud.attr.aria.label.b5098fbc5a63": "Gravity-marked target",
     "loc.src.ui.hud.attr.aria.label.da494726cfd5": "Contacts and flight controls",
     "loc.src.ui.hud.dom.textcontent.474a57a67804": "Close",
     "loc.src.ui.hud.dom.textcontent.db2fb25d79e2": "Details",

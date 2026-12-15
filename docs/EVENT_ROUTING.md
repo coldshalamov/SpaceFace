@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2250 events · 8065 routing sites.
+> 2250 events · 8066 routing sites.
 
 ## By event (alphabetical)
 
@@ -1930,7 +1930,7 @@
 | `tether:rebound` | `combat/attachments.js` | `audio/audioSystem.js`, `systems/impulseCharges.js` |
 | `tether:reel` | `combat/attachments.js` | `audio/audioSystem.js`, `systems/missions.js`, `systems/onboarding.js` ×2, `systems/surrenderRecovery.js`, `systems/swarmJuice.js` |
 | `tether:reelPump` | `systems/masslineTelemetry.js` | `render/authoredMotion.js`, `ui/stuntCallout.js` |
-| `tether:releaseRated` | `systems/tetherGameplay.js` ×5 | `audio/audioSystem.js`, `render/feel.js`, `render/vfx.js`, `systems/economy.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/swarmJuice.js`, `systems/tetherGameplay.js`, `systems/titles.js`, `ui/masslineHud.js` |
+| `tether:releaseRated` | `systems/tetherGameplay.js` ×5 | `audio/audioSystem.js`, `render/feel.js`, `render/vfx.js`, `systems/economy.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/presentationOrchestrator.js`, `systems/swarmJuice.js`, `systems/tetherGameplay.js`, `systems/titles.js`, `ui/masslineHud.js` |
 | `tether:released` | `systems/tetherGameplay.js` ×3 | `render/authoredMotion.js`, `render/camera.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/faction_understory.js`, `systems/lineProgression.js`, `systems/onboarding.js` ×4, `systems/rockCore.js`, `systems/surrenderRecovery.js`, `systems/tumbleStates.js`, `systems/world.js`, `ui/prompts/bulkHaulTag.js` |
 | `tether:snagCleared` | `systems/tetherGameplay.js` | `ui/stuntCallout.js` |
 | `tether:snagged` | `systems/tetherGameplay.js` | `audio/audioSystem.js` |
