@@ -178,7 +178,9 @@ test('Tethys exposes three ordinary delegated Atlas POIs and materializes their 
     const sin = Math.sin(visual.rot);
     assert.ok(Math.hypot(head.pos.x - (visual.pos.x + x * cos - z * sin),
       head.pos.z - (visual.pos.z + x * sin + z * cos)) < 1e-8, `${facility.name} readies cargo at the visible socket`);
-    const { runtimeOwner, heistFacilityId, heistFacilityRole, ...genericDressing } = visual.data;
+    // Generic dressing = the same place with neither heist identity nor the world-site
+    // presentation marking stripped away; only the unmarked row keeps the census fit.
+    const { runtimeOwner, heistFacilityId, heistFacilityRole, role, worldSitePresentation, ...genericDressing } = visual.data;
     assert.equal(resolvePlaceDrawScale(genericDressing, { censusScale }), censusScale,
       `${facility.placeId} keeps its generic dressing fit`);
     assert.equal(head.type, 'fx', 'receiver head is not a station/docking target');

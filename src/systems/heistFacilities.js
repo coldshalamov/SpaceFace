@@ -727,8 +727,14 @@ export const heistFacilities = {
         runtimeOwner: 'heistFacilities',
         sectorId: facility.sectorId,
         homeSectorId: facility.sectorId,
+        // Bound world-site asset (worldSiteAssetBindings socket): mark the visual as a
+        // world-site presentation exactly as worldSiteRuntime's fx root does, so
+        // resolvePlaceDrawScale honours the authored socket placeScale over the census
+        // fit. No fixtures are authored for these facilities, hence the empty recipe.
+        role: 'world_site_root',
         placeId: facility.placeId,
         placeScale: facility.placeScale,
+        worldSitePresentation: { schemaVersion: 1, fixtures: [], animations: [] },
         name: facility.name,
         worldDressing: true,
         placeRadius: Math.max(20, facility.headRadius * 2),
