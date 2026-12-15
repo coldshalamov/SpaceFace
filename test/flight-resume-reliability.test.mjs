@@ -133,7 +133,7 @@ test('only a new native suspension renews the graphics recovery window', () => {
     try {
       h.state.render = { contextLost: true, contextRecovery: { pending: true } };
       createTimeEffects(h.state).set('webgl-context-loss', { scale: 0 });
-      h.registry.renderUpdate = (_alpha, _dt, frame) => { frame.worldSubmitted = false; return false; };
+      h.registry.renderUpdate = (presentationFrame) => { presentationFrame.worldSubmitted = false; return false; };
 
       sendLifecycle({ state: 'hidden-or-minimized', sequence: 1, reason: 'minimize' });
       sendLifecycle({ state: 'foreground-occluded', sequence: 2, reason: 'restore' });

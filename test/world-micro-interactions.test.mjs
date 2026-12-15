@@ -195,7 +195,7 @@ test('threat containment damping: ~0.6 s half-life, monotonic approach, bounded 
   // snap would mix that settle-in transient into the containment approach this test pins.
   const cam = createChaseCamera(state);
   cam.snapToPlayer();
-  for (let i = 0; i < 240; i++) cam.follow(DT);
+  for (let i = 0; i < 240; i++) cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   const baseZoom = zoomOf(cam);
 
   // A hostile appears mid-flight at the far edge of the compose range: the widened frame must
@@ -206,7 +206,7 @@ test('threat containment damping: ~0.6 s half-life, monotonic approach, bounded 
   state.entityList.push(hostile);
   const samples = [];
   for (let i = 0; i < 240; i++) {
-    cam.follow(DT);
+    cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     if ((i + 1) % 12 === 0) samples.push(zoomOf(cam) / baseZoom);
   }
   const settled = samples[samples.length - 1];

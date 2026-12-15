@@ -70,7 +70,7 @@ function bodyPxOf(ctrl, pos, radius) {
 /** Settle the frame: enough steps for the speed EMA, zoom damping and the 330 wu/s rate cap. */
 function settle(cam, seconds = 8) {
   const steps = Math.round(seconds * 60);
-  for (let i = 0; i < steps; i++) cam.follow(1 / 60);
+  for (let i = 0; i < steps; i++) cam.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
 }
 
 test('calm at the default zoom the body clears the calm floor with room', () => {

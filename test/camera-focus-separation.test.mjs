@@ -412,7 +412,7 @@ test('live mining camera never tightens inside tactical view while nearby threat
 
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
-  for (let i = 0; i < 90; i++) camera.follow(DT);
+  for (let i = 0; i < 90; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   const frame = camera.composition();
   const effectiveZoom = Math.hypot(
     camera.obj.position.x - state.camera.focus.x,
@@ -615,12 +615,12 @@ test('group fit repositions an infeasible centroid before dropping a frameable a
     state.input = { aimWorld: null };
     const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
     camera.snapToPlayer();
-    camera.follow(0); // Finish the entry cut before testing the in-flight zoom slew.
+    camera.follow({ gameDt: 0, wallDt: 0, steerDt: 0 }); // Finish the entry cut before testing the in-flight zoom slew.
     for (const hostile of hostiles) state.entities.set(hostile.id, hostile);
     state.entityList.push(...hostiles);
     let lastZoom = 144;
     for (let tick = 0; tick < 300; tick++) {
-      camera.follow(DT);
+      camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
       const focus = state.camera.focus;
       const zoom = Math.hypot(camera.obj.position.x - focus.x, camera.obj.position.y, camera.obj.position.z - focus.z);
       assert.ok(zoom - lastZoom <= 5.5 + 1e-6);
@@ -679,7 +679,7 @@ test('live chase composition is invariant across matching frame origins', () => 
     const fixture = liveState(offset);
     const camera = createChaseCamera(fixture.state, { innerWidth: 1600, innerHeight: 900 });
     camera.snapToPlayer();
-    for (let i = 0; i < 180; i++) camera.follow(DT);
+    for (let i = 0; i < 180; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     camera.obj.updateMatrixWorld(true);
     return {
       fixture,
@@ -747,7 +747,7 @@ test('preallocated chase camera avoids constructor RNG and resets projection par
     assert.equal(provided.zoom, 1);
     assert.equal(provided.view, null);
     camera.snapToPlayer();
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   } finally {
     Math.random = originalRandom;
   }
@@ -964,7 +964,7 @@ test('granting a Focus lease moves the live camera continuously, never with a cu
     camera.obj.position.y,
     camera.obj.position.z - state.camera.focus.z,
   );
-  for (let i = 0; i < 120; i++) camera.follow(DT);
+  for (let i = 0; i < 120; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
 
   // Control: with no lease held the contact really is off the edge of the screen, so the framing
   // assertion at the end of this test is a claim the lease has to earn.
@@ -985,7 +985,7 @@ test('granting a Focus lease moves the live camera continuously, never with a cu
   let maxRetreatWu = 0;
   // The authored lease is three sim-seconds long; hold it for that window.
   for (let i = 0; i < Math.ceil(3 / DT); i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const zoom = effectiveZoom();
     maxFocusStep = Math.max(maxFocusStep,
       Math.hypot(state.camera.focus.x - prevX, state.camera.focus.z - prevZ));
@@ -1059,7 +1059,7 @@ test('a producer-granted flyby lease frames the pair through the one framing, th
   assert.equal(state.player.flybyFocus.active, true, 'producer armed the lease on the closing pass');
   assert.equal(state.player.flybyFocus.targetId, leased.id);
 
-  for (let i = 0; i < 150; i++) camera.follow(DT);
+  for (let i = 0; i < 150; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   const diag = camera.zoomDiagnostics();
   const framing = diag.framing;
   assert.equal(framing.flybyFit, true, 'the lease is a framing subject now, not a legacy override');
@@ -1083,7 +1083,7 @@ test('a producer-granted flyby lease frames the pair through the one framing, th
   state.simTime = state.player.flybyFocus.until + 0.01;
   leaseSystem.update(DT, state);
   assert.equal(state.player.flybyFocus.active, false, 'producer expired the lease');
-  for (let i = 0; i < 180; i++) camera.follow(DT);
+  for (let i = 0; i < 180; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   const after = camera.zoomDiagnostics().framing;
   assert.equal(after.flybyFit, false, 'expiry releases the flyby subject');
   assert.equal(after.flybyTargetId, null);
@@ -1106,7 +1106,7 @@ test('a held Line or lock outranks a flyby lease: the player wins', () => {
       focusTargetId: leased.id,
     });
     assert.equal(state.player.tether.active, true);
-    for (let i = 0; i < 90; i++) camera.follow(DT);
+    for (let i = 0; i < 90; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const framing = camera.zoomDiagnostics().framing;
     assert.equal(framing.lineLatched, true, 'the latched Line owns the swing');
     assert.equal(framing.flybyFit, false, 'the lease never runs under a latched Line');
@@ -1123,7 +1123,7 @@ test('a held Line or lock outranks a flyby lease: the player wins', () => {
       focusTargetId: leased.id,
     });
     state.player.targetKind = 'hostile';
-    for (let i = 0; i < 90; i++) camera.follow(DT);
+    for (let i = 0; i < 90; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const framing = camera.zoomDiagnostics().framing;
     assert.equal(framing.lockFit, true, 'the held lock owns the pair fit');
     assert.equal(framing.flybyFit, false, 'the lease never runs under a held lock');
@@ -1139,7 +1139,7 @@ test('a stale lease on an asteroid or a non-hostile contact never becomes a flyb
       pos: { x: 120, z: 0 }, radius: 15, vel: { x: 0, z: 0 },
     };
     const { camera } = chaseRigFor(player, [rock], { focusActive: true, focusTargetId: rock.id });
-    for (let i = 0; i < 60; i++) camera.follow(DT);
+    for (let i = 0; i < 60; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const framing = camera.zoomDiagnostics().framing;
     assert.equal(framing.flybyFit, false, 'an asteroid lease fails closed in framing');
     assert.equal(framing.flybyTargetId, null);
@@ -1148,7 +1148,7 @@ test('a stale lease on an asteroid or a non-hostile contact never becomes a flyb
     const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
     const trader = entity(5, 120, 30, 8, { team: 1, data: { ai: { archetype: 'trader' } } });
     const { camera } = chaseRigFor(player, [trader], { focusActive: true, focusTargetId: trader.id });
-    for (let i = 0; i < 60; i++) camera.follow(DT);
+    for (let i = 0; i < 60; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const framing = camera.zoomDiagnostics().framing;
     assert.equal(framing.flybyFit, false, 'a lease cannot promote a non-hostile into the pair fit');
     assert.equal(framing.flybyTargetId, null);
@@ -1164,7 +1164,7 @@ test('the flyby pair fit respects the HUD frame insets like a lock fit', () => {
       focusActive: true,
       focusTargetId: leased.id,
     });
-    for (let i = 0; i < 150; i++) camera.follow(DT);
+    for (let i = 0; i < 150; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     return camera.zoomDiagnostics().framing;
   };
   try {
@@ -1526,29 +1526,29 @@ test('chase camera stays finite after death, missing player, or poisoned focus',
 
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
-  camera.follow(DT);
+  camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   assert.ok(Number.isFinite(camera.obj.position.x));
   assert.ok(Number.isFinite(state.camera.focus.x));
 
   player.alive = false;
   player.pos = null;
-  camera.follow(DT);
+  camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   assert.ok(Number.isFinite(camera.obj.position.x), 'death with a missing pos must not NaN the chase camera');
   assert.ok(Number.isFinite(state.camera.focus.x));
 
   state.camera.focus.x = NaN;
   state.camera.focus.z = NaN;
   camera.obj.position.set(NaN, NaN, NaN);
-  camera.follow(DT);
+  camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   assert.ok(Number.isFinite(state.camera.focus.x), 'a poisoned focus must recover');
   assert.ok(Number.isFinite(camera.obj.position.x), 'camera pose must recover from NaN');
 
   state.entities.delete(player.id);
-  assert.doesNotThrow(() => camera.follow(DT));
+  assert.doesNotThrow(() => camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }));
   assert.ok(Number.isFinite(camera.obj.position.x));
 
   state.entities = null;
-  assert.doesNotThrow(() => camera.follow(DT));
+  assert.doesNotThrow(() => camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }));
   assert.equal(camera.snapToPlayer(), false, 'snap after the player map is gone is a no-op, not a throw');
   assert.ok(Number.isFinite(camera.obj.position.x));
 });
@@ -1572,7 +1572,7 @@ test('camera focus tracks interpolated player position during high-speed flight 
   for (let step = 0; step < 180; step++) {
     player.prevPos.z = player.pos.z;
     player.pos.z += simStepDist;
-    camera.follow(dtSim, 1);
+    camera.follow({ gameDt: dtSim, wallDt: dtSim, steerDt: dtSim }, 1);
   }
 
   // Simulate 144 Hz display frames over multiple sim ticks
@@ -1589,7 +1589,7 @@ test('camera focus tracks interpolated player position during high-speed flight 
     }
     const alpha = accum / dtSim;
     const interpolatedPlayerZ = player.prevPos.z + (player.pos.z - player.prevPos.z) * alpha;
-    camera.follow(frameDt, alpha);
+    camera.follow({ gameDt: frameDt, wallDt: frameDt, steerDt: frameDt }, alpha);
     const relZ = interpolatedPlayerZ - state.camera.focus.z;
     relHistory.push(relZ);
   }
@@ -1621,7 +1621,7 @@ test('camera anchors to the presented hull pose, not the last sim-tick window', 
   // The drawn hull sits one tick behind pos — a pack interpolated across a wider span. With zero
   // velocity there is no look-ahead or composition bias, so focus converges on the anchor itself.
   const presented = { x: 0, y: 0, z: 1990 };
-  for (let i = 0; i < 30; i++) camera.follow(DT, 0.5, presented);
+  for (let i = 0; i < 30; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 0.5, presented);
   assert.ok(Math.abs(state.camera.focus.z - 1990) < 0.5,
     `focus ${state.camera.focus.z} must converge to the presented pose 1990, not pos 2000`);
   assert.ok(Math.abs(state.camera.focus.z - 2000) > 5,
@@ -1637,7 +1637,7 @@ test('camera anchors to the presented hull pose, not the last sim-tick window', 
   fallbackState.render = {};
   const fallbackCamera = createChaseCamera(fallbackState);
   fallbackCamera.snapToPlayer();
-  for (let i = 0; i < 30; i++) fallbackCamera.follow(DT, 0.5);
+  for (let i = 0; i < 30; i++) fallbackCamera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 0.5);
   const simLerp = 1996.7 + (2000 - 1996.7) * 0.5;
   assert.ok(Math.abs(fallbackState.camera.focus.z - simLerp) < 0.5,
     `fallback focus ${fallbackState.camera.focus.z} must converge to the alpha-lerped ${simLerp}`);

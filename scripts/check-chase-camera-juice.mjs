@@ -79,11 +79,11 @@ const freshRunSchemaZoom = lifecycleState.camera.zoom;
 // must win even when it happens immediately after resetRunState replaces the run metadata.
 lifecycleCamera.setZoom(72);
 lifecycleCamera.snapToPlayer();
-lifecycleCamera.follow(1 / 60);
+lifecycleCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
 const explicitFreshRunZoom = lifecycleState.camera.zoom;
 resetCameraLikeGameNew(3);
 lifecycleCamera.snapToPlayer();
-lifecycleCamera.follow(1 / 60);
+lifecycleCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
 const untouchedNewGameZoom = lifecycleState.camera.zoom;
 
 const cycles = [

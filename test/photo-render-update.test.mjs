@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems } from '../src/core/presentationFreeze.js';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { enterPhotoForTest, exitPhotoForTest } from './helpers/photoPresentation.mjs';
 import { POST_PROCESS_ROUTE, render as renderer } from '../src/render/renderer.js';
@@ -36,17 +37,18 @@ function pausedPhoto() {
   let ready = true;
   const render = {
     // The renderer seam receives a frozen world delta and separately follows its real camera.
-    prepareFrame(alpha, worldDt, frame, cameraDt = worldDt) {
-      calls.push(['prepare', worldDt, cameraDt, frame]);
+    prepareFrame(alpha, worldDt, frame) {
+      calls.push(['prepare', worldDt, frame]);
       if (!ready) return false;
       worldElapsed += worldDt;
-      camera.follow(cameraDt, alpha);
+      camera.follow(frame.worldFrame, alpha);
       return true;
     },
     drawPreparedFrame() { calls.push(['draw']); return true; },
   };
   const args = {
-    state, render, alpha: 1, frameDt: 1 / 60, presentationFrame: { sequence: 1 },
+    state, render, presentationFrame: { sequence: 1,
+      worldFrame: beginWorldFrame({ wallDt: 1 / 60, worldState: 'paused' }) },
     vfx: { update(dt) { calls.push(['vfx', dt]); } },
     feel: { frame(dt) { calls.push(['feel', dt]); } },
     ui: { frame(dt) { calls.push(['ui', dt]); } },
@@ -67,10 +69,11 @@ test('Photo presentation presents camera controls through the render phase while
   assert.equal(ctx.calls.filter(([name]) => name === 'vfx').length, 0);
   assert.deepEqual(ctx.calls.filter(([name]) => name === 'feel').map(([, dt]) => dt), [0, 0, 0]);
   assert.deepEqual(ctx.calls.filter(([name]) => name === 'ui').map(([, dt]) => dt),
-    [ctx.args.frameDt, ctx.args.frameDt, ctx.args.frameDt]);
-  for (const [name, worldDt, cameraDt, frame] of ctx.calls.filter(([name]) => name === 'prepare')) {
+    [1 / 60, 1 / 60, 1 / 60]);
+  for (const [name, worldDt, frame] of ctx.calls.filter(([name]) => name === 'prepare')) {
     assert.equal(worldDt, 0, name);
-    assert.equal(cameraDt, ctx.args.frameDt);
+    assert.equal(frame.worldFrame.wallDt, 1 / 60);
+    assert.equal(frame.worldFrame.steerDt, 0);
     assert.equal(frame, ctx.args.presentationFrame);
   }
   assert.equal(ctx.worldElapsed, 0);

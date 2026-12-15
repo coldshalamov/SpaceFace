@@ -243,7 +243,7 @@ const bulletCrossingState = stateFor(crossingPlayer, [crossingTarget], {
 });
 createTimeEffects(bulletCrossingState).set('camera-director-check:bullet-time', { scale: 0.35 });
 const bulletCrossingFrame = runFor(createCameraDirector(), CAMERA_DIRECTOR_EASE_S, 1 / 60,
-  bulletCrossingState, crossingPlayer);
+  bulletCrossingState, crossingPlayer, { ...view(), worldRate: 0.35 });
 assert.ok(bulletCrossingFrame.predictiveHorizonS < crossingFrame.predictiveHorizonS,
   'bullet time shortens the real-screen predictive horizon');
 assert.ok(bulletCrossingFrame.predictiveLeadZ > 0
@@ -423,8 +423,8 @@ const reducedCamera = createChaseCamera(liveReduced.state);
 standardCamera.snapToPlayer();
 reducedCamera.snapToPlayer();
 for (let i = 0; i < 12; i++) {
-  standardCamera.follow(1 / 60);
-  reducedCamera.follow(1 / 60);
+  standardCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
+  reducedCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
   assertCameraConsumesComposition(liveStandard.state, standardCamera, `standard transition frame ${i}`);
   assertCameraConsumesComposition(liveReduced.state, reducedCamera, `reduced transition frame ${i}`);
 }
@@ -454,7 +454,7 @@ assert.deepEqual(
 const transitionLive = transitioningChaseState(false);
 const transitionCamera = createChaseCamera(transitionLive.state);
 transitionCamera.snapToPlayer();
-for (let i = 0; i < 8; i++) transitionCamera.follow(1 / 60);
+for (let i = 0; i < 8; i++) transitionCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
 const beforePair = {
   x: transitionLive.state.camera.focus.x,
   z: transitionLive.state.camera.focus.z,
@@ -466,7 +466,7 @@ const beforePair = {
 };
 transitionLive.state.player.tether.active = true;
 transitionLive.state.player.tether.targetId = transitionLive.exact.id;
-transitionCamera.follow(1 / 60);
+transitionCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
 const enteredPair = transitionCamera.composition();
 const firstEaseT = (1 / 60) / CAMERA_DIRECTOR_EASE_S;
 const firstEase = firstEaseT * firstEaseT * (3 - 2 * firstEaseT);

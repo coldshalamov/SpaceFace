@@ -60,7 +60,16 @@ test('worker-lane DOM observers update every presented frame and isolate one obs
     const previousError = console.error;
     const reported = [];
     console.error = (...args) => reported.push(args);
-    try { registry.renderUpdate(0, 1 / 60); }
+    try {
+      registry.renderUpdate({
+        worldFrame: {
+          wallDt: 1 / 60,
+          uiDt: 1 / 60,
+          gameDt: 1 / 60,
+          bracket: { alpha: 0 },
+        },
+      });
+    }
     finally { console.error = previousError; }
 
     assert.deepEqual(calls.map(([name]) => name), ['survivalHud', 'crucibleFocus']);

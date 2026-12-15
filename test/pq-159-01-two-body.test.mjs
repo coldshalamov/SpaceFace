@@ -276,7 +276,7 @@ function chaseSwing(tetherPhase) {
   let twoBodyTicks = 0;
   for (let i = 0; i < ticks; i++) {
     swingPose(player, rock, i, ticks, cx, cz, radius);
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const frame = camera.composition();
     if (frame.mode === CameraDirectorMode.TWO_BODY) twoBodyTicks += 1;
     if (bodyInsideDirectorFrame(player, frame, VIEW, 1)
@@ -363,7 +363,7 @@ function settleChase(state, ticks = ATTACKER_SETTLE_TICKS) {
   camera.snapToPlayer();
   let frame = null;
   for (let i = 0; i < ticks; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     frame = camera.composition();
   }
   camera.obj.updateMatrixWorld(true);
@@ -521,7 +521,7 @@ test('B3b: attacker context eases the rope frame open and closed instead of jump
   let frame = null;
   for (let i = 0; i < ATTACKER_SETTLE_TICKS; i++) {
     const previous = camera.composition().zoom;
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     frame = camera.composition();
     cam.updateMatrixWorld(true);
     assert.ok(frame.zoom - previous <= CONTEXT_ZOOM_OUT_STEP_MAX_WU + 1e-6,
@@ -536,12 +536,12 @@ test('B3b: attacker context eases the rope frame open and closed instead of jump
     `attacker context must open past the pair-only ceiling once settled (zoom ${frame.zoom})`);
 
   scene.state.entities.delete(hostile.id);
-  camera.follow(DT);
+  camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   frame = camera.composition();
   assert.ok(frame.zoom > PAIR_ONLY_ZOOM_CEILING,
     `releasing the attacker must not clamp the zoom in one tick (zoom ${frame.zoom})`);
   for (let i = 0; i < ATTACKER_SETTLE_TICKS; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     frame = camera.composition();
     cam.updateMatrixWorld(true);
     assertBodyOnScreen(cam, scene.player, `release tick ${i} player`);

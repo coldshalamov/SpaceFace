@@ -53,12 +53,12 @@ test('free camera pans from photo inputs without chasing the hull', () => {
   const photo = createPhotoModeState(state);
   photo.inputX = 1;
   state.render.photoMode = photo;
-  for (let i = 0; i < 30; i++) camera.follow(1 / 60);
+  for (let i = 0; i < 30; i++) camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
   assert.ok(state.camera.focus.x > 10, `free camera must pan (focus.x=${state.camera.focus.x})`);
   player.pos.x = 80;
   const held = state.camera.focus.x;
   photo.inputX = 0;
-  camera.follow(1 / 60);
+  camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
   assert.ok(Math.abs(state.camera.focus.x - held) < 2, 'photo camera does not chase the hull');
   const stepped = stepPhotoFreeCamera({ ...photo, inputX: 0, inputZ: 1, focusX: 0, focusZ: 0 }, null, 1);
   assert.ok(stepped.focusZ > 0, 'WASD/step helper moves the free camera');
@@ -322,7 +322,7 @@ test('live route: pause -> P -> photo (chrome Look, HUD hidden, capture) -> P/re
 
     // Free camera pans on wall time while the world holds still.
     photo.inputX = 1;
-    for (let i = 0; i < 30; i++) camera.follow(0, 1, null, null, 1 / 60);
+    for (let i = 0; i < 30; i++) camera.follow({ gameDt: 0, wallDt: 1 / 60, steerDt: 0 }, 1);
     photo.inputX = 0;
     assert.ok(state.camera.focus.x > 10, `free camera panned (focus.x=${state.camera.focus.x})`);
     assert.deepEqual([state.tick, state.simTime], [tickBefore, simTimeBefore], 'photo does not advance the sim');
@@ -334,14 +334,14 @@ test('live route: pause -> P -> photo (chrome Look, HUD hidden, capture) -> P/re
     assert.equal(lookBtn().textContent, 'Look · chrome');
     lookBtn().dispatch('click');
     assert.equal(state.render.photoMode.filterLook, 'warm');
-    camera.follow(0, 1, null, null, 1 / 60);
+    camera.follow({ gameDt: 0, wallDt: 1 / 60, steerDt: 0 }, 1);
     assert.deepEqual(graphCalls.at(-1), { enabled: true, look: 'warm' });
     lookBtn().dispatch('click');
     assert.equal(state.render.photoMode.filterLook, 'mono');
     lookBtn().dispatch('click');
     assert.equal(state.render.photoMode.filterLook, 'off');
     assert.equal(state.render.photoMode.filters, false);
-    camera.follow(0, 1, null, null, 1 / 60);
+    camera.follow({ gameDt: 0, wallDt: 1 / 60, steerDt: 0 }, 1);
     assert.deepEqual(graphCalls.at(-1), { enabled: false, look: null });
     lookBtn().dispatch('click');
     assert.equal(state.render.photoMode.filterLook, 'chrome', 'the cycle comes home to chrome');
@@ -367,7 +367,7 @@ test('live route: pause -> P -> photo (chrome Look, HUD hidden, capture) -> P/re
     assert.equal(state.mode, 'paused', 'still paused on the pause bar');
     assert.ok(!dom.body.classList.contains('k-photo'), 'body.k-photo is off');
     assert.equal(root.getAttribute('aria-hidden'), null, 'the pause sheet rejoins the a11y tree');
-    for (let i = 0; i < 900; i++) camera.follow(1 / 60, 1, null, null, 1 / 60);
+    for (let i = 0; i < 900; i++) camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1);
     const gap = Math.hypot(state.camera.focus.x, state.camera.focus.z);
     assert.ok(gap < 5, `follow camera reclaims the frame with no residual offset (gap=${gap})`);
 

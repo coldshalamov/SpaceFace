@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildAuthoredPlaceProp, disposeDetachedObject, disposePreparedAuthoredBoundary } from '../../render/partsLibrary.js';
 import { readFrameOrigin } from '../../render/frameCoordinates.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../../render/presentedAnchor.js';
+import { worldNowFor } from '../../render/worldFrame.js';
 import { setPresentationAdmission } from '../../core/presentationAdmission.js';
 import { SITE } from './scenarios.js';
 import { decodeIndustrialDisasterStatus, installIndustrialDisasterWorkerView,
@@ -214,7 +215,7 @@ export function createIndustrialDisasterView({
     for (const [id] of views) if (!wanted.has(id)) removeView(id);
   }
 
-  function drawReadability(alpha) {
+  function drawReadability(alpha, gameT) {
     for (const name of BATCH_NAMES) batches[name].used = 0;
     if (!model || model.hidden || model.near === false) return;
     const siteAnchor = model.anchor || SITE.anchor;
@@ -229,7 +230,7 @@ export function createIndustrialDisasterView({
     for (const hazard of model.hazards || []) {
       const entity = roles.get(hazard.role);
       if (!entity || entity.alive === false || !(hazard.radius > 0)) continue;
-      presentedAnchorXZ(entity, alpha, p);
+      presentedAnchorXZ(entity, alpha, p, -1, state);
       arc(batches.danger, p, hazard.radius, origin);
       // Heading is the actual current velocity, not an authored prediction that ignores a tow.
       const vx = Number(entity.vel?.x) || 0, vz = Number(entity.vel?.z) || 0;
@@ -240,7 +241,7 @@ export function createIndustrialDisasterView({
         chevron(batches.danger, p.x + dx, p.z + dz, dx, dz, 5, origin);
       }
     }
-    const time = a11y.reducedMotion || a11y.reducedFlash ? 0 : (Number(state.simTime) || 0);
+    const time = a11y.reducedMotion || a11y.reducedFlash ? 0 : gameT;
     for (const path of model.paths || []) {
       if (!pointValid(path.from) || !pointValid(path.to)) continue;
       const batch = path.blocked ? batches.danger : batches.route;
@@ -272,7 +273,7 @@ export function createIndustrialDisasterView({
       if (!['disabled', 'damaged', 'lost', 'destroyed', 'stranded'].includes(row.status)) continue;
       const entity = roles.get(row.role);
       if (!entity?.pos) continue;
-      presentedAnchorXZ(entity, alpha, p);
+      presentedAnchorXZ(entity, alpha, p, -1, state);
       const size = Math.max(3, (Number(entity.radius) || 3) * 0.65);
       const batch = row.status === 'lost' || row.status === 'destroyed' ? batches.broken : batches.safe;
       rail(batch, p.x - size, p.z - size, p.x + size, p.z + size, 1.1, origin, 2.8);
@@ -310,6 +311,9 @@ export function createIndustrialDisasterView({
     readFrameOrigin(state, origin);
     a11y.reducedMotion = state.settings?.video?.motionReduce === true;
     a11y.reducedFlash = state.settings?.accessibility?.flashReduce === true;
+    // Admission still reads the published model above. Animate the admitted
+    // bodies and their markings at the same moment as the ships.
+    const gameT = worldNowFor(state);
     let sceneryReady = scenery.size === 2;
     for (const view of scenery.values()) {
       view.root.position.set(view.descriptor.pos.x - origin.x, view.y, view.descriptor.pos.z - origin.z);
@@ -322,9 +326,9 @@ export function createIndustrialDisasterView({
     for (const [id, view] of views) {
       const entity = state.entities.get(id);
       if (entity !== view.entity || entity?.alive === false) { ready = false; continue; }
-      presentedAnchorXZ(entity, alpha, p);
+      presentedAnchorXZ(entity, alpha, p, -1, state);
       view.root.position.set(p.x - origin.x, Number(entity.pos?.y) || 0, p.z - origin.z);
-      view.root.rotation.y = -presentedAnchorRot(entity, alpha);
+      view.root.rotation.y = -presentedAnchorRot(entity, alpha, -1, state);
       // Authored place boundaries freeze local matrices after composition. Updating position
       // alone leaves the real GLB at its old pose even though a plain test Group would move.
       if (view.root.matrixAutoUpdate === false) view.root.updateMatrix();
@@ -337,8 +341,8 @@ export function createIndustrialDisasterView({
       setPresentationAdmission(entity, status);
       ready = ready && admitted;
       view.status = status;
-      view.root.userData.updateAuthoredMotion?.(entity, state.simTime || 0, a11y, state);
-      view.root.userData.updateWorldSitePresentation?.(entity, state.simTime || 0, a11y);
+      view.root.userData.updateAuthoredMotion?.(entity, gameT, a11y, state);
+      view.root.userData.updateWorldSitePresentation?.(entity, gameT, a11y);
     }
     const cycle = model?.cycle ?? model?.attempt;
     const presentationEpoch = model?.presentationEpoch || 0;
@@ -347,7 +351,7 @@ export function createIndustrialDisasterView({
       lastReadyCycle = cycle; lastReadyEpoch = presentationEpoch;
       sendIndustrialDisasterRequest(bus, 'industrialDisasters:presentationReady', { ready, siteId: SITE.id, cycle, epoch: presentationEpoch });
     }
-    drawReadability(alpha);
+    drawReadability(alpha, gameT);
     for (const name of BATCH_NAMES) {
       const batch = batches[name];
       batch.attribute.needsUpdate = true;

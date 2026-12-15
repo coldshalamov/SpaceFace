@@ -8,12 +8,11 @@ import { updateBombPresentation, releaseBombPresentation } from '../render/bombP
 import { vfx as liveVfx } from '../render/vfx.js';
 import { installNpcJobLiveSignatureDraw } from '../render/npcJobSignatureVfx.js';
 import { shouldFreezeFlightSubmit, shouldPresentPausedPhotoFrame } from './presentationFreeze.js';
-import { advancePresentationHolds } from './timeEffects.js';
 import { loadOwnsFrame } from './loadSession.js';
 import { publishSceneTruthPlayStep } from '../render/sceneTruthHook.js';
 import { presentProExperiencesFrame, releaseProExperiencesPresentation } from '../features/proExperiencesBrowser.js';
 import { attachSectorDimmer, applySectorDimmer } from '../render/sectorDimmer.js';
-import { beginWorldFrame, getWorldFrame } from '../render/worldFrame.js';
+import { getWorldFrame } from '../render/worldFrame.js';
 
 installNpcJobLiveSignatureDraw(liveVfx);
 import {
@@ -39,17 +38,11 @@ export function runRenderUpdatePhase({
   vfx,
   feel,
   ui,
-  alpha,
-  frameDt,
   presentationFrame = null,
   recordPhase,
   now,
 } = {}) {
-  // Retire page-owned requests even on a skipped draw. Only the worker eases
-  // the rate. It also receives each absolute deadline so a late page cannot
-  // extend a hit stop or overwrite a newer request with a stale minimum.
   const clock = typeof now === 'function' ? now : defaultNow;
-  const impact = advancePresentationHolds(state, clock);
   // Also covers direct render updates and a veil raised during snapshot
   // selection. Nothing consumed the journal or produced a world picture.
   if (loadOwnsFrame(state)) {
@@ -64,15 +57,14 @@ export function runRenderUpdatePhase({
     && typeof render.prepareFrame === 'function'
     && typeof render.drawPreparedFrame === 'function');
   const photoFrame = splitRender && shouldPresentPausedPhotoFrame(state);
-  // The world/fence is wall-paced by the accumulated present elapsed, not the last rAF callback.
-  // VFX, camera follow, feel and the UI's frame clock must advance at the same wall speed or a
-  // 30 Hz cap makes them run at 0.5x (0.25x on a 120 Hz panel) while the ship moves at 1x.
-  const presentDt = presentedIntervalS(presentationFrame, frameDt);
+  // The runner chose this bracket before draining replies. Even free and held
+  // presents keep that immutable choice and the wall time carried across cap skips.
+  const world = presentationFrame?.worldFrame ?? getWorldFrame();
+  const { wallDt: presentDt, gameDt: worldFrameDt } = world;
 
   // The renderer keeps this flag set from deliberate context park through resource rehydration.
   // The parked state clears as soon as the browser restores its GL context, before that rebuild.
   if (render?._contextLost === true) {
-    beginFreeWorldFrame(state, presentDt);
     if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);
     recordRenderSplit(record, 0, 0, 0);
@@ -94,7 +86,6 @@ export function runRenderUpdatePhase({
   if (titleCinematic || heldDeathFrame) {
     // Preserve the framebuffer under the opaque title film or a held death frame.
     // The UI and feel still get their clocks. The world journal waits for the next prepare.
-    beginFreeWorldFrame(state, presentDt);
     if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);
     recordRenderSplit(record, 0, 0, 0);
@@ -110,7 +101,6 @@ export function runRenderUpdatePhase({
     // lit world drawn here, in the game's one context, while the simulation stays stopped. A screen
     // that asked for nothing leaves the canvas exactly as it found it (pause keeps the held flight
     // frame), and the stage costs nothing at all.
-    beginFreeWorldFrame(state, presentDt);
     const stageStart = clock();
     let stageMs = 0;
     try {
@@ -162,15 +152,12 @@ export function runRenderUpdatePhase({
     }
   }
   let renderError = null;
-  const worldFrameBeforeRender = getWorldFrame().frame;
+  const alpha = world.bracket.alpha;
   try {
-    // Photo advances only its camera controls. Every world presenter inside prepareFrame gets
-    // zero elapsed time, even the lanes that do not multiply their delta by timeScale.
-    // Preserve responsive manual framing and photo movement. During a hit
-    // stop the chase travels exactly as far as the presented hull and effects.
-    const cameraDt = impact && !photoFrame ? (presentationFrame?.worldFrame?.gameDt ?? presentDt) : presentDt;
+    // Photo advances only its camera controls. The renderer reads the camera
+    // step from the record separately from the frozen world delta.
     if (splitRender) renderedPreparedScene = render.prepareFrame(alpha, photoFrame ? 0 : presentDt,
-      presentationFrame, cameraDt) !== false;
+      presentationFrame) !== false;
     else if (render && typeof render.renderFrame === 'function') {
       render.renderFrame(alpha, presentDt, presentationFrame);
     }
@@ -181,17 +168,14 @@ export function runRenderUpdatePhase({
     prepareMs = clock() - t;
     renderMs = prepareMs;
   }
-  const frameWorld = getWorldFrame();
-  const worldFrameDt = presentationFrame?.worldFrame?.gameDt
-    ?? (frameWorld.frame !== worldFrameBeforeRender ? frameWorld.gameDt : presentDt);
 
   let vfxError = null;
   t = clock();
   const updateVfx = !photoFrame && render?._contextLost !== true;
   if (updateVfx) {
-    try { updateBombPresentation(state, alpha); }
+    try { updateBombPresentation(state, world); }
     catch (err) { vfxError ||= err; }
-    try { presentProExperiencesFrame(state, bus, alpha); }
+    try { presentProExperiencesFrame(state, bus, world); }
     catch (err) { vfxError ||= err; }
     // One cosmetic lane failing cannot suppress the existing detonation presenter either.
     if (vfx && typeof vfx.update === 'function') {
@@ -276,18 +260,6 @@ function runFeelAndUi({ feel, ui, frameDt, feelFrameDt = frameDt, feelWallDt = f
 }
 
 const _feelUiResult = { feelError: null, uiError: null };
-
-// Free-frame calls reuse the host's record. Standalone render fixtures can still open a frame.
-// Wall time since the previous presented frame (cap-skipped callbacks included), with the
-// single-callback frameDt as the headless fallback.
-export function presentedIntervalS(presentationFrame, frameDt) {
-  return presentationFrame && Number.isFinite(presentationFrame.presentElapsedS)
-    ? Math.max(0, presentationFrame.presentElapsedS) : frameDt;
-}
-
-function beginFreeWorldFrame(state, wallDt) {
-  beginWorldFrame({ wallDt, free: true, fallbackS: Number(state && state.simTime) });
-}
 
 function noopPhase() {}
 

@@ -2508,10 +2508,10 @@ function enqueueInboundMeshes(owner, world) {
 
 function tailResidencyService(frameDt) { serviceRenderMeshResidency(this, frameDt); }
 function tailShipPitch(dt, t) { updateShipPitchPresentation(this.state, dt, t); }
-function tailCameraFollow(worldDt, frameAlpha, presented, cameraFrameDt) {
+function tailCameraFollow(worldFrame, frameAlpha, presented) {
   // World-attached camera motion takes the world frame; the steered framing (and Photo's
   // free camera, while the world is paused) takes the wall present step (camera.js).
-  this.cam.follow(worldDt, frameAlpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
+  this.cam.follow(worldFrame, frameAlpha, presented, this._cameraClearanceAt, this._foundrySet?.center);
   placeHeliosArrivalPlanet(this);
 }
 function tailCameraOccluders(worldDt) { this._updateCameraOccluders(worldDt); }
@@ -25195,7 +25195,7 @@ export const render = {
     // different final camera picture.
     tryPresentedCall(this, 'camera-follow', () => {
       if (this.cam && typeof this.cam.follow === 'function') {
-        this.cam.follow(0, undefined, undefined, this._cameraClearanceAt, undefined, this._foundrySet?.center);
+        this.cam.follow(getWorldFrame(), 1, undefined, this._cameraClearanceAt, this._foundrySet?.center);
         placeHeliosArrivalPlanet(this);
       }
     });
@@ -25930,12 +25930,12 @@ export const render = {
     return this.drawPreparedFrame();
   },
 
-  prepareFrame(alpha, frameDt, presentationFrame = null, cameraFrameDt = frameDt) {
+  prepareFrame(alpha, frameDt, presentationFrame = null) {
     if (loadOwnsFrame(this.state)) return false;
-    return this._preparePresentedFrame(alpha, frameDt, presentationFrame, cameraFrameDt);
+    return this._preparePresentedFrame(alpha, frameDt, presentationFrame);
   },
 
-  _preparePresentedFrame(alpha, frameDt, presentationFrame, cameraFrameDt) {
+  _preparePresentedFrame(alpha, frameDt, presentationFrame) {
     const perf = this.state.perfRuntime;
     const useCpu = perf?.renderWorkEnabled && typeof perf.recordRenderWork === 'function';
     const t0 = useCpu ? performance.now() : 0;
@@ -25952,7 +25952,7 @@ export const render = {
     const loading = this.state.mode === 'loading';
     const hold = load.picture.prepared === true && ((loading && load.holds.graphPublicationFrozen === true)
       || (this.state.mode === 'flight' && !Number.isFinite(load.paint.firstPlayableFrameAt)));
-    const world = this._posePresentedCamera(alpha, clock, hold, cameraFrameDt);
+    const world = this._posePresentedCamera(alpha, clock, hold);
     const live = !hold && !loading;
     const radius = this._prepareInstanceFeed(world.dt, live);
     this._prepareWorldLighting(frameDt, world.dt, live);
@@ -26045,7 +26045,7 @@ export const render = {
     if (this._presentationWorld?.pendingMeshBindings?.size) this._bindPublishedPresentationMeshes();
   },
 
-  _posePresentedCamera(alpha, worldFrame, hold, cameraFrameDt = worldFrame.wallDt) {
+  _posePresentedCamera(alpha, worldFrame, hold) {
     if (hold) {
       this._flightPose = null;
       // Preserve the admitted pose, visibility, LOD and camera through first paint.
@@ -26061,10 +26061,11 @@ export const render = {
     // drawn several times while a new pack is in transit. Independent ship
     // turns still need pitch when the player is stationary.
     const pose = this._flightPose ||= {};
-    const changed = worldFrame.jumped || worldFrame.dt > 0
+    const changed = worldFrame.jumped || worldFrame.dt > 0 || pose.life !== worldFrame.lifecycleGeneration
       || !record || pose.time !== record.display?.presentedTimeS || pose.sequence !== record.sequence
       || pose.alpha !== frameAlpha || pose.origin !== record.originSeq || pose.entry !== record.enterSerial
       || pose.mounts !== this._meshesVersion || pose.world !== this._presentationWorld;
+    pose.life = worldFrame.lifecycleGeneration;
     pose.time = record?.display?.presentedTimeS;
     pose.sequence = record?.sequence;
     pose.alpha = frameAlpha;
@@ -26102,7 +26103,7 @@ export const render = {
       if (follow) {
         followed = true;
         tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
-          worldFrame.gameDt, frameAlpha, presented, cameraFrameDt);
+          worldFrame, frameAlpha, presented);
         pose.moving = pose.eyeX !== eye?.x || pose.eyeY !== eye?.y || pose.eyeZ !== eye?.z;
         pose.eyeX = eye?.x;
         pose.eyeY = eye?.y;

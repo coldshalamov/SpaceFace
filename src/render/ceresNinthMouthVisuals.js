@@ -16,12 +16,12 @@ const SHOULDER_ROLES = ['shoulder_north', 'shoulder_south'];
 const TRACKED_ROCK_ROLES = ['shoulder_north', 'shoulder_south', 'fallen_rock'];
 const OWNERS = new WeakMap();
 
-function resolveCutRolePosition(entity, mesh, alpha, origin, poseScratch, out) {
+function resolveCutRolePosition(state, entity, mesh, alpha, origin, poseScratch, out) {
   if (mesh) {
     out.set(mesh.position.x, mesh.position.y, mesh.position.z);
     return out;
   }
-  presentedAnchorXZ(entity, alpha, poseScratch);
+  presentedAnchorXZ(entity, alpha, poseScratch, -1, state);
   out.set(poseScratch.x - origin.x, 0, poseScratch.z - origin.z);
   return out;
 }
@@ -133,7 +133,7 @@ export function createCeresNinthMouthVisuals({ state, scene }) {
           // Renderer entity roots already use frame-local coordinates. Do not rebase twice.
           light.position.set(mesh.position.x, mesh.position.y + 3, mesh.position.z);
         } else {
-          presentedAnchorXZ(entity, clampedAlpha, pose);
+          presentedAnchorXZ(entity, clampedAlpha, pose, -1, state);
           light.position.set(pose.x - origin.x, 3, pose.z - origin.z);
         }
       }
@@ -154,8 +154,8 @@ export function createCeresNinthMouthVisuals({ state, scene }) {
       );
       const shouldersIntact = active && northReady && southReady;
       if (shouldersIntact) {
-        resolveCutRolePosition(northEntity, northMesh, clampedAlpha, origin, pose, northPos);
-        resolveCutRolePosition(southEntity, southMesh, clampedAlpha, origin, pose, southPos);
+        resolveCutRolePosition(state, northEntity, northMesh, clampedAlpha, origin, pose, northPos);
+        resolveCutRolePosition(state, southEntity, southMesh, clampedAlpha, origin, pose, southPos);
       }
 
       for (let i = 0; i < shadeClaims.length; i++) {
@@ -181,7 +181,7 @@ export function createCeresNinthMouthVisuals({ state, scene }) {
             handle.update(center, false);
             continue;
           }
-          resolveCutRolePosition(rockEntity, rockMesh, clampedAlpha, origin, pose, center);
+          resolveCutRolePosition(state, rockEntity, rockMesh, clampedAlpha, origin, pose, center);
           handle.update(center, true);
         } else {
           const offsetX = spec.local ? (spec.local.x - midDefX) : pocketOffsetX;

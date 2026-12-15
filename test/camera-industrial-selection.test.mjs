@@ -103,7 +103,7 @@ test('live chase publishes the displayed industrial pose for the worker projecto
   const h=fixture();h.state.settings={video:{fov:50},gameplay:{steeringView:'overhead'}};
   h.state.camera={zoom:144,tilt:60,lookAhead:18,lerp:6,trauma:0};h.state.input={aimWorld:null};
   const camera=createChaseCamera(h.state,{innerWidth:1600,innerHeight:900});camera.snapToPlayer();
-  for(let i=0;i<240;i++) camera.follow(dt);
+  for(let i=0;i<240;i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   assert.equal(camera.composition().mode,CameraDirectorMode.INDUSTRIAL);
   assert.ok(h.state.camera.composedZoom>=h.state.camera.displayedZoom);
   const shot=tableWorldToScreen(h.state,{width:1600,height:900},h.clamp.pos,{});
@@ -113,7 +113,7 @@ test('live chase publishes the displayed industrial pose for the worker projecto
     'worker projection follows the actual displayed camera, not a separate estimate');
   const raisedCue=new THREE.Vector3(h.clamp.pos.x,20,h.clamp.pos.z).project(camera.obj);
   assert.ok(Math.abs(raisedCue.x)<.8 && Math.abs(raisedCue.y)<.8, 'visible raised fixture stays in view');
-  camera.setZoom(180);camera.follow(dt);
+  camera.setZoom(180);camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   assert.notEqual(camera.composition().mode,CameraDirectorMode.INDUSTRIAL);
 });
 
@@ -133,12 +133,12 @@ test('the live opening camera fits the ship and its marked mining rock at the sa
   const camera = createChaseCamera(h.state, { innerWidth: viewport.width, innerHeight: viewport.height });
   camera.snapToPlayer();
   const project = (body) => tableWorldToScreen(h.state, viewport, body.pos, {});
-  for (let i = 0; i < 120; i++) camera.follow(dt);
+  for (let i = 0; i < 120; i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   assert.equal(project(h.clamp).onScreen, false, 'the saved close approach puts the rock below the old frame');
 
   h.state.nav = { waypoint: { onboarding: true, markerId: 'onboarding:seam', pos: h.clamp.pos,
     presentationEntityId: h.clamp.id, presentationEntityGeneration: h.clamp.occupantGeneration } };
-  for (let i = 0; i < 120; i++) camera.follow(dt);
+  for (let i = 0; i < 120; i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   assert.equal(camera.composition().mode, CameraDirectorMode.INDUSTRIAL);
   for (const body of [h.player, h.clamp]) {
     const mark = project(body);
@@ -150,27 +150,47 @@ test('the live opening camera fits the ship and its marked mining rock at the sa
   const course = { kind: 'nav', label: '47-A sample', pos: { ...h.clamp.pos } };
   h.state.onboarding = { active: true, plottedSeam: { ...h.state.nav.waypoint, label: course.label, coursePos: course.pos } };
   h.state.nav.waypoint = course;
-  for (let i = 0; i < 120; i++) camera.follow(dt);
+  for (let i = 0; i < 120; i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   assert.equal(camera.composition().mode, CameraDirectorMode.INDUSTRIAL,
     'selecting the real site in the Chart keeps work framing');
   assert.equal(h.state.nav.waypoint, course);
 
   // The same recyclable id may immediately belong to an unrelated asteroid.
   h.state.entities.set(h.clamp.id, { ...h.clamp, occupantGeneration: 2, pos: { x: 700, z: -160 } });
-  camera.follow(dt);
+  camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   assert.equal(camera.composition().mode, CameraDirectorMode.RECOVER);
-  for (let i = 0; i < 60; i++) camera.follow(dt);
+  for (let i = 0; i < 60; i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   assert.equal(camera.composition().mode, CameraDirectorMode.FOLLOW);
 });
 
 test('reduced-motion work framing remains continuous and returns to ordinary flight', () => {
-  const h=fixture();h.state.settings={video:{fov:50,motionReduce:true},gameplay:{steeringView:'overhead'}};
-  h.state.camera={zoom:144,tilt:60,lookAhead:18,lerp:6,trauma:0};h.state.input={aimWorld:null};
-  const camera=createChaseCamera(h.state,{innerWidth:1600,innerHeight:900});camera.snapToPlayer();
-  let x=h.state.camera.focus.x,z=h.state.camera.focus.z,maxStep=0;
-  for(let i=0;i<240;i++) {camera.follow(dt);maxStep=Math.max(maxStep,Math.hypot(h.state.camera.focus.x-x,h.state.camera.focus.z-z));x=h.state.camera.focus.x;z=h.state.camera.focus.z;}
-  assert.equal(camera.composition().mode,CameraDirectorMode.INDUSTRIAL);
-  assert.ok(maxStep<4, `no single-frame worksite cut (${maxStep})`);
-  h.state.player.targetId=null;for(let i=0;i<60;i++)camera.follow(dt);
-  assert.equal(camera.composition().mode,CameraDirectorMode.FOLLOW);
+  const { state, clamp } = fixture();
+  state.settings = { video: { fov: 50, motionReduce: true }, gameplay: { steeringView: 'overhead' } };
+  state.camera = { zoom: 144, tilt: 60, lookAhead: 18, lerp: 6, trauma: 0 };
+  state.input = { aimWorld: null };
+  state.player.targetId = null;
+  const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
+  const frame = { gameDt: dt, wallDt: dt, steerDt: dt };
+  camera.snapToPlayer();
+  // Establish the actual chase picture before the pilot selects the worksite.
+  // A target already held at launch is composed under the veil on the first solve.
+  camera.follow(frame);
+  assert.equal(camera.composition().mode, CameraDirectorMode.FOLLOW);
+  const previous = state.camera.focus.clone();
+  function step() {
+    camera.follow(frame);
+    const travel = previous.distanceTo(state.camera.focus);
+    previous.copy(state.camera.focus);
+    return travel;
+  }
+  state.player.targetId = clamp.id;
+  let maxStep = 0;
+  for (let i = 0; i < 240; i++) maxStep = Math.max(maxStep, step());
+  assert.equal(camera.composition().mode, CameraDirectorMode.INDUSTRIAL);
+  assert.ok(maxStep < 4, `no single-frame worksite cut (${maxStep})`);
+  state.player.targetId = null;
+  assert.ok(step() < 4, 'release starts from the displayed worksite view');
+  assert.equal(camera.composition().mode, CameraDirectorMode.RECOVER);
+  for (let i = 1; i < 60; i++) step();
+  assert.equal(camera.composition().mode, CameraDirectorMode.FOLLOW);
 });

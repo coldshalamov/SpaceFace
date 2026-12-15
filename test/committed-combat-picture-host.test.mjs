@@ -196,10 +196,10 @@ test('a skipped or rejected picture still flushes controls without a second repl
   let time = 0;
   let drawSucceeds = true;
   const registry = {
-    renderUpdate(_alpha, _dt, frame) {
+    renderUpdate(presentationFrame) {
       calls.push('draw');
-      if (drawSucceeds) frame.recordPictureSubmitted();
-      frame.worldSubmitted = drawSucceeds;
+      if (drawSucceeds) presentationFrame.recordPictureSubmitted();
+      presentationFrame.worldSubmitted = drawSucceeds;
       return drawSucceeds;
     },
   };
@@ -281,9 +281,9 @@ test('ordinary flight reads packets only at presents and issues receipts before 
         }
       },
     } },
-    renderUpdate(alpha, frameDt, presentationFrame) {
+    renderUpdate(presentationFrame) {
       return runRenderUpdatePhase({
-        alpha, frameDt, presentationFrame, state,
+        presentationFrame, state,
         render: {
           prepareFrame(_alpha, _dt, frame) {
             calls.push('prepare');

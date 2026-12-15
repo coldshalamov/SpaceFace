@@ -180,7 +180,7 @@ test('the board stays legible at first control and never overhangs the roof in o
     const camera = createChaseCamera(state, viewport);
     if (mode !== 'opening') camera.applyZoomCommand({ level: zoom });
     for (let i = 0; i < (mode === 'opening' ? 1 : 90); i++) {
-      camera.follow(1 / 60, 1, undefined, undefined, 1 / 60, center);
+      camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, undefined, undefined, center);
     }
     camera.obj.updateMatrixWorld(true);
     return (lx, ly, lz) => {

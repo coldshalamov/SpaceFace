@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef, resolvedBombDef } from '../data/bombs.js';
 import { bombFieldEnvelope } from '../combat/bombDynamics.js';
-import { readFrameOrigin, interpolateGlobalToFrame } from './frameCoordinates.js';
+import { readFrameOrigin, globalToFrame } from './frameCoordinates.js';
+import { presentedAnchorXZ } from './presentedAnchor.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
@@ -21,7 +22,7 @@ import { FIELD_LIFECYCLES, smooth01 } from './forceLanguage/effectLifecycle.js';
 import { FlowEnvironment } from './forceLanguage/flowEnvironment.js';
 import { BombFlowSurface, createBombFlowPrecompileMesh } from './forceLanguage/bombFlowSurface.js';
 import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
-import { worldNowFor } from './worldFrame.js';
+import { getWorldFrame, worldNowFor } from './worldFrame.js';
 
 // Connected basins, throats and truthful boundaries share one CPU surface draw.
 // Singularity channels use a smooth static GPU mesh; transported matter has one lazy parcel draw.
@@ -220,7 +221,7 @@ export function releaseBombPresentation(state) {
 export function bombPresentationStats(state) { return owners.get(state)?.stats || EMPTY_STATS; }
 
 /** Called by the existing presentation phase after prepareFrame, before the shared scene draw. */
-export function updateBombPresentation(state, alpha = 1) {
+export function updateBombPresentation(state, worldFrame = getWorldFrame()) {
   if (!state) return;
   const scene = state.render?.scene;
   if (state.mode !== 'flight' || !scene?.isScene) { releaseBombPresentation(state); return; }
@@ -236,7 +237,7 @@ export function updateBombPresentation(state, alpha = 1) {
     owner = new BombPresentationBatch(scene);
     owners.set(state, owner);
   }
-  owner.update(state, source, alpha);
+  owner.update(state, source, worldFrame.bracket.alpha);
 }
 
 export class BombPresentationBatch {
@@ -346,7 +347,10 @@ export class BombPresentationBatch {
     for (const bomb of source) {
       if (!bomb?.alive || bomb.type !== 'bomb' || !bomb.data || !bomb.pos) continue;
       const d = bomb.data, def = resolvedBombDef(d);
-      interpolateGlobalToFrame(bomb.prevPos || bomb.pos, bomb.pos, alpha, this.origin, this.local);
+      // Read the same presented pose as the hull. A bomb with no display row
+      // yet falls back to the host's retained bracket through the same reader.
+      presentedAnchorXZ(bomb, alpha, this.local, -1, state);
+      globalToFrame(this.local, this.origin, this.local);
       const x = this.local.x, z = this.local.z;
       this.sphere.center.set(x, 0, z); this.sphere.radius = def.radius + 8;
       if (cull && !this.frustum.intersectsSphere(this.sphere)) continue;

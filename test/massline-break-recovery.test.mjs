@@ -7,6 +7,7 @@ import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from 
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { vfx } from '../src/render/vfx.js';
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
@@ -264,8 +265,7 @@ test('HUD overlay still paints the broken Massline after a VFX throw', (t) => {
         paintedActive = !!(h.state.player && h.state.player.tether && h.state.player.tether.active);
       },
     },
-    alpha: 1,
-    frameDt: DT,
+    presentationFrame: { worldFrame: beginWorldFrame({ wallDt: DT }) },
   });
 
   assert.equal(accepted, true);
@@ -368,15 +368,17 @@ test('THROW-01: a tap on a latched station cuts the line (a click is never a no-
   assert.equal(h.state.player.tether.active, false, 'the tap released the station line');
 });
 
-test('THROW-01: with autofire locked on a hostile and no anchor-swing intent, the latch takes the hostile, not the station ahead', () => {
+test('F follows the pointer to an anchor even while Tab keeps the guns on a hostile', () => {
   const h = buildLatchHarness();
   h.rock.type = 'station'; h.rock.team = 0; h.rock.mass = 100000; h.rock.radius = 40; h.rock.pos = { x: 140, z: 0 }; h.rock.data = {};
   const ship = { id: 9, type: 'ship', team: 1, alive: true, pos: { x: 120, z: 60 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, mass: 16, flags: {},
     data: { ai: { archetype: 'pirate', spawnContext: 'raid' }, combat: { targetId: 1 }, encounter: true } };
   h.state.entities.set(ship.id, ship); h.state.entityList.push(ship);
   h.state.player.targetId = ship.id; h.state.player.targetKind = 'hostile'; // a Tab lock
-  h.state.input.aimIntentActive = false;
+  h.state.input.aimWorld = { ...h.rock.pos };
+  h.state.input.aimIntentActive = true;
   fireLatch(h);
-  if (h.state.player.tether.active) assert.equal(h.state.player.tether.targetId, ship.id, 'the hostile the guns are on');
-  else assert.fail('nothing latched');
+  assert.equal(h.state.player.tether.active, true);
+  assert.equal(h.state.player.tether.targetId, h.rock.id, 'the station under the pointer');
+  assert.equal(h.state.player.targetId, ship.id, 'the gun lock stays independent');
 });

@@ -185,10 +185,10 @@ test('basic Video exposes the named Camera choice and its saved frame follows ma
     const fallback = tableChaseFraming(state, { width: 1600, height: 900 }).distance;
     const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
     camera.snapToPlayer();
-    camera.follow(1 / 60, 1);
+    camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1);
     const displayed = state.camera.displayedZoom;
     camera.setZoom(180);
-    camera.follow(1 / 60, 1);
+    camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1);
     assert.equal(state.camera.zoom, 180);
     return { fallback, displayed, manual: state.camera.displayedZoom };
   };

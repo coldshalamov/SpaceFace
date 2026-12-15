@@ -811,8 +811,8 @@ test('Continue releases the restored pilot on the full reveal submit even if the
     feel: { frame() { calls.push('feel'); } }, ui: { frame() { calls.push('hud'); } } };
   const registry = {
     get(name) { return name === 'render' ? render : null; },
-    renderUpdate(alpha, frameDt, presentationFrame) {
-      return runRenderUpdatePhase({ ...phase, alpha, frameDt, presentationFrame });
+    renderUpdate(presentationFrame) {
+      return runRenderUpdatePhase({ ...phase, presentationFrame });
     },
   };
   const idle = () => ({ steps: 0, shedBacklog: false, shedSteps: 0 });

@@ -76,7 +76,7 @@ function rig(opts = {}) {
   state.render.cameraCtrl = cam;
   const { bus, host } = feelHost(state);
   cam.snapToPlayer();
-  for (let i = 0; i < 30; i += 1) cam.follow(DT);
+  for (let i = 0; i < 30; i += 1) cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   return { state, cam, bus, host };
 }
 
@@ -87,7 +87,7 @@ function rig(opts = {}) {
 function settleKick(state, cam, frames = 60) {
   let peak = 0;
   for (let i = 0; i < frames; i += 1) {
-    cam.follow(DT);
+    cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     peak = Math.max(peak, Number(state.camera.trauma) || 0);
   }
   return { peak, dir: { x: 0, z: 0 }, tail: 0 };
@@ -124,7 +124,7 @@ test('CX-019: a heavy kill asks the camera for nothing — no zoom, no kick, no 
   assert.equal(typeof cam.killBeatLog, 'undefined', 'R10: camera shake is gone — no kill-beat request exists, capital or not');
   let sawZoom = false;
   for (let i = 0; i < 30; i += 1) {
-    cam.follow(DT);
+    cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     if (cam.zoomDiagnostics().pushZoom < 0) sawZoom = true;
   }
   assert.equal(sawZoom, false, 'the frame must not tighten on a kill');

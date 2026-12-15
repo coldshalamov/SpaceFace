@@ -99,7 +99,7 @@ test('chase camera flying through a station: never inside, keeps its aim, settle
   const { state, player, cam } = chaseHarness();
   const dt = 1 / 60;
   const speed = 260;
-  cam.follow(0, 1, undefined, clearanceAt);
+  cam.follow({ gameDt: 0, wallDt: 0, steerDt: 0 }, 1, undefined, clearanceAt);
   const baseY = cam.obj.position.y;
   assert.ok(baseY > 100 && baseY < 160, `default framing height, got ${baseY}`);
 
@@ -112,7 +112,7 @@ test('chase camera flying through a station: never inside, keeps its aim, settle
     player.prevPos.z = player.pos.z;
     player.pos.z += speed * dt;
     player.vel.z = speed;
-    cam.follow(dt, 1, undefined, clearanceAt);
+    cam.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1, undefined, clearanceAt);
     const p = cam.obj.position;
     const floor = cameraRoofAt(owner, p.x, p.z, 0);
     if (floor > -Infinity && p.y < floor - 1e-3) inside++;
@@ -142,10 +142,10 @@ test('low stern rig clears a full-size authored station at rest', () => {
   clearanceAt.roofAt = (x, z, pad) => cameraRoofAt(owner, x, z, pad);
   const { state, cam } = chaseHarness('racing', { x: 0, z: 0 });
 
-  cam.follow(0, 1, undefined, clearanceAt);
+  cam.follow({ gameDt: 0, wallDt: 0, steerDt: 0 }, 1, undefined, clearanceAt);
   let peakScale = state.camera.clearanceScale;
   for (let i = 0; i < 180; i++) {
-    cam.follow(1 / 60, 1, undefined, clearanceAt);
+    cam.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, undefined, clearanceAt);
     peakScale = Math.max(peakScale, state.camera.clearanceScale);
     assertCameraOutsideRoof(owner, cam, `low stern frame ${i}`);
   }
@@ -158,19 +158,19 @@ test('overhead and stern transition frames all keep the real eye outside the roo
   clearanceAt.roofAt = (x, z, pad) => cameraRoofAt(owner, x, z, pad);
   const { state, cam } = chaseHarness('overhead', { x: 0, z: 0 });
 
-  cam.follow(0, 1, undefined, clearanceAt);
+  cam.follow({ gameDt: 0, wallDt: 0, steerDt: 0 }, 1, undefined, clearanceAt);
   for (let i = 0; i < 30; i++) {
-    cam.follow(1 / 60, 1, undefined, clearanceAt);
+    cam.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, undefined, clearanceAt);
     assertCameraOutsideRoof(owner, cam, `overhead hold frame ${i}`);
   }
   state.settings.gameplay.steeringView = 'racing';
   for (let i = 0; i < 180; i++) {
-    cam.follow(1 / 60, 1, undefined, clearanceAt);
+    cam.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, undefined, clearanceAt);
     assertCameraOutsideRoof(owner, cam, `overhead-to-stern frame ${i}`);
   }
   state.settings.gameplay.steeringView = 'overhead';
   for (let i = 0; i < 180; i++) {
-    cam.follow(1 / 60, 1, undefined, clearanceAt);
+    cam.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, undefined, clearanceAt);
     assertCameraOutsideRoof(owner, cam, `stern-to-overhead frame ${i}`);
   }
 });
@@ -184,9 +184,9 @@ test('snap and reprime keep the low stern eye clear without crossing the far pla
   state.settings.gameplay.racingLookAhead = 120;
 
   const dt = 1 / 60;
-  for (let i = 0; i < 240; i++) cam.follow(dt, 1, undefined, clearanceAt);
+  for (let i = 0; i < 240; i++) cam.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1, undefined, clearanceAt);
   assert.ok(cam.snapToPlayer(), 'public snap API accepted the player');
-  cam.follow(dt, 1, undefined, clearanceAt);
+  cam.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1, undefined, clearanceAt);
 
   assertCameraOutsideRoof(owner, cam, 'snap/reprime');
   assert.ok(cam.obj.position.x > -1000,

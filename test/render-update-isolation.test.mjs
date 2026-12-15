@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createTimeEffects } from '../src/core/timeEffects.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { beginWorldFrame } from '../src/render/worldFrame.js';
 
@@ -9,6 +8,7 @@ function phase() {
   const calls = [];
   return {
     calls,
+    presentationFrame: { worldFrame: beginWorldFrame({ wallDt: 1 / 60 }) },
     render: {
       prepareFrame() {
         calls.push('prepare');
@@ -47,8 +47,6 @@ test('a VFX throw still paints feel and HUD and accepts the presentation frame',
 
   const accepted = runRenderUpdatePhase({
     ...ctx,
-    alpha: 1,
-    frameDt: 1 / 60,
   });
 
   assert.equal(accepted, true);
@@ -65,8 +63,6 @@ test('a prepare-frame throw still paints HUD, skips draw, then rethrows the worl
 
   assert.throws(() => runRenderUpdatePhase({
     ...ctx,
-    alpha: 1,
-    frameDt: 1 / 60,
   }), worldError);
   assert.deepEqual(ctx.calls, ['prepare', 'vfx', 'feel', 'ui']);
 });
@@ -81,8 +77,6 @@ test('a feel throw still paints HUD, then rethrows', () => {
 
   assert.throws(() => runRenderUpdatePhase({
     ...ctx,
-    alpha: 1,
-    frameDt: 1 / 60,
   }), feelError);
   assert.deepEqual(ctx.calls, ['prepare', 'vfx', 'draw', 'feel', 'ui']);
 });
@@ -93,8 +87,6 @@ test('docked presentation skips the world pass and still paints HUD', () => {
 
   const accepted = runRenderUpdatePhase({
     ...ctx,
-    alpha: 1,
-    frameDt: 1 / 60,
   });
 
   assert.equal(accepted, false);
@@ -106,9 +98,9 @@ test('the title film gives the compositor the frame until dismissal', () => {
   ctx.state.mode = 'menu';
   let cinematic = true;
   ctx.ui.isTitleCinematicActive = () => cinematic;
-  const frame = { worldSubmitted: null };
+  const frame = ctx.presentationFrame;
   ctx.render.drawPreparedFrame = () => { ctx.calls.push('draw'); return true; };
-  const paint = () => runRenderUpdatePhase({ ...ctx, frameDt: 1 / 60, presentationFrame: frame });
+  const paint = () => runRenderUpdatePhase({ ...ctx, presentationFrame: frame });
 
   assert.equal(paint(), false);
   assert.equal(frame.worldSubmitted, false);
@@ -127,8 +119,6 @@ test('map, station, and pause menus freeze 3D submit without tearing the scene d
     ctx.state.ui.screenStack = [screen];
     const accepted = runRenderUpdatePhase({
       ...ctx,
-      alpha: 1,
-      frameDt: 1 / 60,
     });
     assert.equal(accepted, false, screen);
     assert.deepEqual(ctx.calls, ['feel', 'ui'], screen);
@@ -140,8 +130,6 @@ test('empty screen stack keeps submitting the resident flight scene', () => {
   ctx.state.ui.screenStack = [];
   const accepted = runRenderUpdatePhase({
     ...ctx,
-    alpha: 1,
-    frameDt: 1 / 60,
   });
   assert.equal(accepted, true);
   assert.deepEqual(ctx.calls, ['prepare', 'vfx', 'draw', 'feel', 'ui']);
@@ -149,7 +137,7 @@ test('empty screen stack keeps submitting the resident flight scene', () => {
 
 test('a refused world draw still consumes the journal without reporting a submitted picture', () => {
   const ctx = phase();
-  const frame = { worldSubmitted: null };
+  const frame = ctx.presentationFrame;
   ctx.render.drawPreparedFrame = () => false;
   assert.equal(runRenderUpdatePhase({ ...ctx, presentationFrame: frame }), true);
   assert.equal(frame.worldSubmitted, false);
@@ -164,10 +152,13 @@ test('context loss keeps overlay clocks running until the restored renderer can 
   ctx.state.render = { contextLost: false };
   ctx.render._contextLost = true;
   ctx.render.drawPreparedFrame = () => { ctx.calls.push('draw'); return true; };
-  const frame = { presentElapsedS: 0.03 };
-  ctx.feel.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('feel'); };
-  ctx.ui.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('ui'); };
-  const paint = () => runRenderUpdatePhase({ ...ctx, presentationFrame: frame, frameDt: 1 / 60 });
+  const frame = { worldFrame: beginWorldFrame({ wallDt: 0.03, free: true }) };
+  ctx.feel.frame = (dt) => {
+    assert.equal(dt, ctx.render._contextLost ? frame.worldFrame.wallDt : frame.worldFrame.gameDt);
+    ctx.calls.push('feel');
+  };
+  ctx.ui.frame = (dt) => { assert.equal(dt, frame.worldFrame.wallDt); ctx.calls.push('ui'); };
+  const paint = () => runRenderUpdatePhase({ ...ctx, presentationFrame: frame });
   assert.equal(paint(), false);
   assert.equal(frame.worldSubmitted, false);
   assert.deepEqual(ctx.calls.splice(0), ['feel', 'ui']);
@@ -188,8 +179,8 @@ test('context loss during prepare skips subsequent GPU-facing updates', () => {
     ctx.render._contextLost = true;
     return true;
   };
-  const frame = {};
-  assert.equal(runRenderUpdatePhase({ ...ctx, frameDt: 1 / 60, presentationFrame: frame }), true);
+  const frame = ctx.presentationFrame;
+  assert.equal(runRenderUpdatePhase({ ...ctx, presentationFrame: frame }), true);
   assert.equal(frame.worldSubmitted, false);
   assert.deepEqual(ctx.calls, ['prepare', 'feel', 'ui']);
 });
@@ -200,48 +191,18 @@ test('vfx and feel advance by the presented world-frame delta, not the wall pres
   ctx.vfx.update = (dt) => { seen.vfx.push(dt); ctx.calls.push('vfx'); };
   ctx.feel.frame = (dt) => { seen.feel.push(dt); ctx.calls.push('feel'); };
   ctx.ui.frame = (dt) => { seen.ui.push(dt); ctx.calls.push('ui'); };
-  beginWorldFrame({ wallDt: 1 / 60, presentedS: 5, leadS: 5, jumped: true });
-  ctx.render.prepareFrame = () => {
-    beginWorldFrame({ wallDt: 0.1, presentedS: 5.02, leadS: 5.02 });
-    ctx.calls.push('prepare');
-    return true;
-  };
-
-  runRenderUpdatePhase({ ...ctx, alpha: 1, frameDt: 0.1, presentationFrame: { presentElapsedS: 0.1 } });
+  beginWorldFrame({ wallDt: 1 / 60, presentedS: 5, jumped: true });
+  const draw = () => runRenderUpdatePhase({ ...ctx,
+    presentationFrame: { worldFrame: beginWorldFrame({ wallDt: 0.1, presentedS: 5.02 }) },
+  });
+  draw();
 
   assert.equal(seen.vfx.length, 1); assert.ok(Math.abs(seen.vfx[0] - 0.02) < 1e-9, 'vfx integrates the presented world step');
   assert.equal(seen.feel.length, 1); assert.ok(Math.abs(seen.feel[0] - 0.02) < 1e-9, 'feel integrates the presented world step');
   assert.deepEqual(seen.ui, [0.1], 'ui remains wall-clocked');
 
-  ctx.render.prepareFrame = () => {
-    beginWorldFrame({ wallDt: 0.1, presentedS: 5.02, leadS: 5.02 });
-    ctx.calls.push('prepare');
-    return true;
-  };
-  runRenderUpdatePhase({ ...ctx, alpha: 1, frameDt: 0.1, presentationFrame: { presentElapsedS: 0.1 } });
+  draw();
   assert.equal(seen.vfx[1], 0, 'a held presented clock gives vfx zero dt');
   assert.equal(seen.feel[1], 0, 'a held presented clock gives feel zero dt');
   assert.deepEqual(seen.ui, [0.1, 0.1], 'ui still advances on the wall clock');
-});
-
-test('the camera uses the displayed step through impact and release, then resumes manual framing', t => {
-  const ctx = phase();
-  let now = 1000;
-  t.mock.method(performance, 'now', () => now);
-  const seen = [];
-  ctx.render.prepareFrame = (alpha, wall, packet, chase) => {
-    seen.push([wall, chase]);
-    return true;
-  };
-  ctx.vfx.update = dt => seen.at(-1).push(dt);
-  createTimeEffects(ctx.state).holdFor('impact', { scale: 0.001, holdMs: 45, easeOutMs: 15 });
-  const draw = (ms, gameDt) => {
-    now = ms;
-    const worldFrame = { wallNowMs: performance.timeOrigin + ms, gameDt, wallDt: 0.02, rate: 0.88 };
-    runRenderUpdatePhase({ ...ctx, frameDt: 0.02, presentationFrame: { worldFrame } });
-  };
-  draw(1020, 0.00002);
-  draw(1055, 0.012);
-  draw(1060, 0.0176);
-  assert.deepEqual(seen, [[0.02, 0.00002, 0.00002], [0.02, 0.012, 0.012], [0.02, 0.02, 0.0176]]);
 });

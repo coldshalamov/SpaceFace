@@ -164,9 +164,9 @@ test('A5: a real projectile from a visible attacker is born inside the safe fram
 
   const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
   camera.snapToPlayer();
-  for (let i = 0; i < 180; i++) camera.follow(SIM_DT);
+  for (let i = 0; i < 180; i++) camera.follow({ gameDt: SIM_DT, wallDt: SIM_DT, steerDt: SIM_DT });
   sim.step(SIM_DT);
-  camera.follow(SIM_DT);
+  camera.follow({ gameDt: SIM_DT, wallDt: SIM_DT, steerDt: SIM_DT });
 
   const projectile = [...state.entities.values()].find(
     (entity) => entity.type === 'projectile' && entity.ownerId === enemy.id,

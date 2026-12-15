@@ -336,7 +336,7 @@ test('camera follow uses frame-local target; relative composition preserved at f
 
   // Snap + follow settle
   cam.snapToPlayer();
-  for (let i = 0; i < 30; i++) cam.follow(1 / 60);
+  for (let i = 0; i < 30; i++) cam.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
 
   const focus = state.camera.focus;
   const expectedLocal = globalToFrame(LARGE_GLOBAL, LARGE_ORIGIN);

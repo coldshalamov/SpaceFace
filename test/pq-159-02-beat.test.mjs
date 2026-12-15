@@ -77,7 +77,7 @@ function feelFixture() {
 
 test('a rated moment plays exactly one stinger — no camera hold, no clock write', () => {
   const { state, bus, camera, cues, effects, frame } = feelFixture();
-  camera.follow(DT);
+  camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   bus.emit('moment:holyShit', { score: 8, trickId: 'wrecking_ball' });
   frame(DT);
 

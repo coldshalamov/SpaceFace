@@ -36,10 +36,11 @@ async function checkRestore(speed) {
     camera.snapToPlayer();
     camera.setFieldBuildMode(true);
     camera.panFieldBuild(1000, 0);
-    for (let frame = 0; frame < 30; frame++) camera.follow(1 / 60);
+    const moving = { gameDt: 1 / 60, steerDt: 1 / 60, wallDt: 1 / 60 };
+    for (let frame = 0; frame < 30; frame++) camera.follow(moving);
     const liveBlend = camera.getFieldBuildState().blend;
     camera.setFieldBuildMode(false);
-    camera.follow(1 / 60);
+    camera.follow(moving);
     const closingBlend = camera.getFieldBuildState().blend;
     assert(closingBlend > 0 && closingBlend < liveBlend, 'ordinary Field Build closes with its existing ease');
     assert(Math.abs(projectedPlayer().x) > 1, 'the departing camera still has its Field Build pan');
@@ -50,8 +51,7 @@ async function checkRestore(speed) {
     assert(await save._restorePreparedEnvelopeAsync(prepared, 'quick'));
     const restored = state.entities.get(state.playerId);
     assert.notEqual(restored.occupantGeneration, savedLife);
-    beginWorldFrame({ presentedS: state.simTime, jumped: true });
-    camera.follow(0);
+    camera.follow(beginWorldFrame({ presentedS: state.simTime, jumped: true }));
     const opening = projectedPlayer();
     if (speed === 0) assert(Math.abs(opening.x) < .05, 'the held opening centers a stopped ship');
     else assert(opening.x < -.2, 'the held opening already leads the coasting ship');
@@ -60,7 +60,7 @@ async function checkRestore(speed) {
     for (let i = 1; i <= 120; i++) {
       restored.pos.x += restored.vel.x / 60;
       const frame = beginWorldFrame({ presentedS: state.simTime + i / 60, wallDt: 1 / 60 });
-      camera.follow(frame.dt, 1, null, null, frame.wallDt);
+      camera.follow(frame, 1);
       assert.ok(projectedPlayer().distanceTo(opening) < 1e-5, `no camera travel after reveal, frame ${i}`);
       assert.ok(Math.abs(state.camera.displayedZoom - zoom) < 1e-5, 'zoom starts settled');
     }

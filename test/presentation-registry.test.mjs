@@ -111,7 +111,10 @@ test('worker presentation returns frame acknowledgement despite HUD errors and f
     overrides.push([object, name, Object.getOwnPropertyDescriptor(object, name)]);
     object[name] = value;
   }
-  const frame = { journal: 'sentinel' }, calls = [];
+  const frame = {
+    journal: 'sentinel',
+    worldFrame: { wallDt: 0.016, uiDt: 0.016, gameDt: 0.016, bracket: { alpha: 0.5 } },
+  }, calls = [];
   const render = registry.get('render'), vfx = registry.get('vfx');
   const feel = registry.get('feel'), ui = registry.get('ui');
   replace(render, 'prepareFrame', (_alpha, _dt, input) => { calls.push(input); return true; });
@@ -128,13 +131,13 @@ test('worker presentation returns frame acknowledgement despite HUD errors and f
   console.error = (...args) => logs.push(args);
   const uninstall = installSimCommandSink(command => commands.push(command));
   try {
-    assert.equal(registry.renderUpdate(0.5, 0.016, frame), true);
+    assert.equal(registry.renderUpdate(frame), true);
     assert.equal(calls[0], frame);
     assert.ok(calls.includes(hud[1].name), 'a failed HUD cannot strand the next HUD');
     assert.ok(logs.some(args => String(args[0]).includes(hud[0].name)));
     ctx.state.mode = 'flight';
     ctx.state.ui.docked = true;
-    assert.equal(registry.renderUpdate(0.5, 0.016, frame), false,
+    assert.equal(registry.renderUpdate(frame), false,
       'a frozen world frame must not acknowledge the journal');
     registry.keepalive(0, 0.25);
     assert.deepEqual(commands, [{ kind: 'keepalive', wallDt: 0.25 }]);

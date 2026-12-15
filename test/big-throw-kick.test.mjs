@@ -6,6 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { createCameraGate } from '../src/render/shakeAdmission.js';
 import { registerTimeBeats } from '../src/render/timeBeats.js';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { HERO_BEAT_EVENT, heroBeat } from '../src/systems/heroBeat.js';
 
@@ -13,6 +14,7 @@ const VIEWPORT = { innerWidth: 1600, innerHeight: 900 };
 const CONTACT = { pos: { x: 70, z: 9 }, normal: { x: 0.6, z: 0.8 } };
 
 function rig(t, video = {}) {
+  beginWorldFrame({ worldState: 'held', wallNowMs: 2000 });
   const player = {
     id: 1, type: 'ship', alive: true, radius: 6,
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {},
@@ -36,19 +38,18 @@ function rig(t, video = {}) {
   return {
     state, bus, camera, cameraGate,
     landThrow() { collisions._finishThrowImpact(null, CONTACT, 200, false, true); },
-    drawHeldFrame() { camera.follow(0, 1); },
+    drawHeldFrame(wallNowMs = 2000) { camera.follow(beginWorldFrame({ worldState: 'held', wallNowMs }), 1); },
   };
 }
 
 test('a heavy throw displaces the displayed camera along the projected normal and settles in 120 ms', (t) => {
   let now = 2_000;
-  t.mock.method(performance, 'now', () => now);
   const quiet = rig(t);
   const hit = rig(t);
   hit.landThrow();
   now += 33; // The receipt can arrive just after a frame was submitted.
-  quiet.drawHeldFrame();
-  hit.drawHeldFrame();
+  quiet.drawHeldFrame(now);
+  hit.drawHeldFrame(now);
 
   const quietCamera = quiet.camera.obj;
   const hitCamera = hit.camera.obj;
@@ -61,11 +62,11 @@ test('a heavy throw displaces the displayed camera along the projected normal an
   assert.equal(hit.state.camera.eyeY, hitCamera.position.y, 'publish the kicked pose');
 
   now += 60;
-  hit.drawHeldFrame();
+  hit.drawHeldFrame(now);
   const halfway = hitCamera.position.distanceTo(quietCamera.position);
   assert.ok(halfway > 0 && halfway < offset.length());
   now += 60;
-  hit.drawHeldFrame();
+  hit.drawHeldFrame(now);
   assert.ok(hitCamera.position.equals(quietCamera.position), 'returns to the base pose during held world frames');
 });
 
@@ -82,6 +83,7 @@ test('the kick gate admits one impulse per beat and reopens after cooldown', (t)
     ['kick', true], ['kick', false],
   ]);
   hit.state.simTime += 1;
+  beginWorldFrame({ worldState: 'held', wallNowMs: 3100 });
   hit.landThrow();
   assert.equal(hit.cameraGate.counts().admitted.throwKillHeavy, 2);
 });

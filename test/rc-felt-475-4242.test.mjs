@@ -964,7 +964,7 @@ test('RC-FELT: floating origin — the transported focus converts with ITS frame
   main.world.frameOrigin = { ...origin };
   const rig = createChaseCamera(main, { innerWidth: 1280, innerHeight: 720 });
   rig.snapToPlayer();
-  for (let i = 0; i < 300; i++) rig.follow(1 / 60, 1);
+  for (let i = 0; i < 300; i++) rig.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1);
   rig.obj.updateMatrixWorld(true);
   assert.ok(Math.abs(main.camera.focus.x) < 200 && Math.abs(main.camera.focus.z) < 200,
     `the settled look-at is frame-local, not 2000-scale galactic — got (${main.camera.focus.x},${main.camera.focus.z})`);
@@ -1049,7 +1049,7 @@ test('RC-FELT: racing view — the transported pose projects the stern frame exa
   main.settings.gameplay.steeringView = 'racing';
   const rig = createChaseCamera(main, { innerWidth: 1280, innerHeight: 720 });
   rig.snapToPlayer();
-  for (let i = 0; i < 300; i++) rig.follow(1 / 60, 1);
+  for (let i = 0; i < 300; i++) rig.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1);
   rig.obj.updateMatrixWorld(true);
   assert.equal(main.camera.viewKind, 'racing', 'the rig settled into the stern view');
   assert.ok(main.camera.viewMix > 0.999, `the racing blend settled — got ${main.camera.viewMix}`);

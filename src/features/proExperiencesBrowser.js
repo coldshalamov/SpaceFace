@@ -14,6 +14,7 @@ import { createIndustrialDisastersPresentation } from './industrialDisasters/pre
 import { createCinderglassJobPromptSystem } from './cinderglassJob/presentation.js';
 import { createBreakwaterSpurPromptSystem, mountBreakwaterSpurPresentation } from './breakwaterSpur/presentation.js';
 import * as THREE from 'three';
+import { getWorldFrame } from '../render/worldFrame.js';
 
 const OWNERS = new WeakMap();
 const signature = offer => offer ? JSON.stringify(offer) : '';
@@ -114,8 +115,9 @@ export function mountProExperiencesBrowser(ctx = {}) {
         else circuit.close();
       }
     },
-    present(alpha = 1) {
+    present(worldFrame = getWorldFrame()) {
       if (destroyed) return;
+      const { alpha } = worldFrame.bracket;
       ensureDisaster()?.update(alpha);
       const run = state.run;
       if (run?.kind === 'survival' && run.phase !== 'inactive') {
@@ -125,7 +127,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
         ninthMouthWorld ??= createCeresNinthMouthVisuals({ state, scene });
         ninthMouthWorld.update(alpha);
       }
-      rig?.frame(1 / 60, state);
+      rig?.frame(worldFrame.gameDt, state);
       breakwaterWorld?.update(alpha);
       updateCounterweightCircuitPresentation(state, bus);
     },
@@ -153,13 +155,13 @@ export function mountProExperiencesBrowser(ctx = {}) {
 }
 
 /** Called after prepareFrame and before drawPreparedFrame, on the one current scene. */
-export function presentProExperiencesFrame(state, bus, alpha = 1) {
+export function presentProExperiencesFrame(state, bus, worldFrame = getWorldFrame()) {
   if (!state || state.mode !== 'flight') return;
   let error = null;
   for (const present of [
     () => presentShipbreakingYardFrame(state),
     () => updateSalvageTenderPresentation(state, bus),
-    () => OWNERS.get(state)?.present(alpha),
+    () => OWNERS.get(state)?.present(worldFrame),
   ]) {
     try { present(); } catch (cause) { error ||= cause; }
   }

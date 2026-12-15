@@ -1,5 +1,3 @@
-import { createTimeEffects } from '../src/core/timeEffects.js';
-import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { getWorldFrame } from '../src/render/worldFrame.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -188,23 +186,4 @@ test('camera follows the selected pilot before visibility and checks obstruction
   ]);
   owner._posePresentedCamera(1, getWorldFrame(), true);
   assert.equal(order.length, 3, 'hold keeps the admitted view intact');
-});
-
-test('a skipped picture expires a stop at its local deadline even with epoch-stamped worker frames', t => {
-  const { state } = fixture(t);
-  let now = 1000;
-  t.mock.method(performance, 'now', () => now);
-  const effects = createTimeEffects(state);
-  effects.holdFor('test:hero', { scale: 0.001, holdMs: 45, easeOutMs: 15 });
-  const frame = () => runRenderUpdatePhase({
-    state, frameDt: 0, render: { _contextLost: true }, now: () => now,
-    presentationFrame: { worldFrame: { wallNowMs: performance.timeOrigin + now } },
-  });
-  now = 1044;
-  frame();
-  assert.equal(state.timeScale, 0.001);
-  now = 1045;
-  frame();
-  assert.equal(state.timeScale, 1);
-  assert.deepEqual(effects.describeRequests(), {});
 });

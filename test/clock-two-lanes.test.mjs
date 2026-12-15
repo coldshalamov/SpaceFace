@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { beginWorldFrame, getWorldFrame } from '../src/render/worldFrame.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { render } from '../src/render/renderer.js';
 import { enterPhotoForTest } from './helpers/photoPresentation.mjs';
@@ -21,6 +22,10 @@ import { feel as feelDefinition } from '../src/render/feel.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 
 const WALL = 1 / 60;
+function cameraStep(gameDt = WALL) {
+  return beginWorldFrame({ wallDt: WALL, presentedS: getWorldFrame().gameT + gameDt,
+    worldState: gameDt > 0 ? 'running' : 'held' });
+}
 
 function chaseState() {
   const player = {
@@ -69,7 +74,8 @@ test('Photo presentation pans through the real renderer prepareFrame while the w
   const focusBefore = photo.focusX;
   for (let i = 0; i < 3; i++) {
     runRenderUpdatePhase({
-      state, render: owner, alpha: 1, frameDt: WALL, presentationFrame: { sequence: i + 1, presentElapsedS: WALL },
+      state, render: owner, presentationFrame: { sequence: i + 1,
+        worldFrame: beginWorldFrame({ wallDt: WALL, worldState: 'paused' }) },
       vfx: { update() {} }, feel: { frame(dt) { feelDts.push(dt); } }, ui: { frame() {} },
     });
   }
@@ -87,10 +93,10 @@ test('steered framing follows at wall speed in slow motion; camera trauma stays 
     const state = chaseState();
     const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
     camera.snapToPlayer();
-    camera.follow(WALL, 1, null, null, WALL); // bind the camera to the ship where it is
+    camera.follow(cameraStep(), 1); // bind the camera to the ship where it is
     const player = state.entities.get(1);
     player.pos.x = 60; player.prevPos.x = 60;
-    for (let i = 0; i < 20; i++) camera.follow(WALL * worldScale, 1, null, null, WALL);
+    for (let i = 0; i < 20; i++) camera.follow(cameraStep(WALL * worldScale), 1);
     return { focus: state.camera.focus.x, trauma: state.camera.trauma };
   };
   const full = run(1);
@@ -106,19 +112,19 @@ test('a held world holds the steered camera too: one still picture', () => {
   const state = chaseState();
   const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
   camera.snapToPlayer();
-  camera.follow(WALL, 1, null, null, WALL); // bind the camera to the ship where it is
+  camera.follow(cameraStep(), 1); // bind the camera to the ship where it is
   const player = state.entities.get(1);
   // The ship flies for a few frames: the follow spring trails it.
   for (let i = 1; i <= 8; i++) {
     player.prevPos.x = player.pos.x;
     player.pos.x = i * 3;
-    camera.follow(WALL, 1, null, null, WALL);
+    camera.follow(cameraStep(), 1);
   }
   const trailing = state.camera.focus.x;
   assert.ok(trailing < player.pos.x, 'the spring is still trailing the ship');
   // The stream stalls: the world holds (zero world delta) while wall time runs on.
   player.prevPos.x = player.pos.x;
-  for (let i = 0; i < 10; i++) camera.follow(0, 1, null, null, WALL);
+  for (let i = 0; i < 10; i++) camera.follow(cameraStep(0), 1);
   assert.equal(state.camera.focus.x, trailing, 'zero world delta: the framing does not slide on its own');
 });
 

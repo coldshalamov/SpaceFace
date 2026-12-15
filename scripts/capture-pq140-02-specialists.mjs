@@ -180,7 +180,7 @@ try {
       const cam = state.render && state.render.cameraCtrl;
       if (cam && typeof cam.setZoom === 'function') cam.setZoom(zoom);
       if (cam && typeof cam.snapToPlayer === 'function') cam.snapToPlayer();
-      if (cam && typeof cam.follow === 'function') cam.follow(0);
+      if (cam && typeof cam.follow === 'function') cam.follow({ gameDt: 0, wallDt: 0, steerDt: 0 });
       const nearby = [];
       for (const entity of state.entityList || []) {
         if (!entity || entity.alive === false || !entity.pos) continue;

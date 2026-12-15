@@ -81,14 +81,14 @@ test('SF-218: containment warms during the recover ease after a hostile release'
   state.player.tether.phase = 'loaded';
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
-  for (let i = 0; i < 40; i++) camera.follow(DT); // the hostile throw holds the pair
+  for (let i = 0; i < 40; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }); // the hostile throw holds the pair
   state.player.tether.active = false; // RELEASE beside the second attacker
 
   let recoverFrames = 0;
   let recoverZoom = 0;
   let ndcAtRecoverEnd = 0;
   for (let i = 0; i < 240; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const diag = camera.zoomDiagnostics();
     const mode = diag.director ? diag.director.mode : null;
     if (mode === CameraDirectorMode.RECOVER) {
@@ -119,14 +119,14 @@ test('SF-218: release-into-attacker spends fewer frames past the pair margin tha
   state.player.tether.phase = 'loaded';
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
-  for (let i = 0; i < 40; i++) camera.follow(DT);
+  for (let i = 0; i < 40; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   state.player.tether.active = false;
 
   let offMargin = 0;
   let maxFocusStep = 0;
   let prevFocus = null;
   for (let i = 0; i < 240; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const focus = state.camera.focus;
     if (prevFocus) {
       maxFocusStep = Math.max(maxFocusStep, Math.hypot(focus.x - prevFocus.x, focus.z - prevFocus.z));
@@ -154,10 +154,10 @@ test('SF-218: releasing with no threat nearby relaxes to the old quiet behavior'
   state.player.tether.phase = 'loaded';
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
-  for (let i = 0; i < 40; i++) camera.follow(DT);
+  for (let i = 0; i < 40; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   state.player.tether.active = false;
 
-  for (let i = 0; i < 60; i++) camera.follow(DT);
+  for (let i = 0; i < 60; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   assert.ok(Math.abs(state.camera.displayedZoom - state.camera.zoom) < 1,
     'the quiet flight frame stays at pilot zoom after release');
   assert.ok(Math.hypot(state.camera.focus.x - player.pos.x, state.camera.focus.z - player.pos.z) < 1,
@@ -190,7 +190,7 @@ test('SF-219: fighting beside the landmark never buries the camera or the attack
   let roofViolation = 0;
   let worstAttackerNdc = 0;
   for (let i = 0; i < 240; i++) {
-    camera.follow(DT, 1, null, clearanceAt);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1, null, clearanceAt);
     const camX = camera.obj.position.x;
     const camZ = camera.obj.position.z;
     const camY = camera.obj.position.y;
@@ -228,7 +228,7 @@ test('SF-219: the landmark body never becomes threat composition', () => {
 function settleFight(state) {
   const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
   camera.snapToPlayer();
-  for (let i = 0; i < 180; i++) camera.follow(DT);
+  for (let i = 0; i < 180; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   return { focus: { ...state.camera.focus }, zoom: state.camera.displayedZoom };
 }
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems, canvasIsProtectedDuringFreeze } from '../src/core/presentationFreeze.js';
 import { getLoadSession } from '../src/core/loadSession.js';
@@ -7,7 +8,7 @@ import { getLoadSession } from '../src/core/loadSession.js';
 test('loading cooks real opening actors while its public launcher stays modal', () => {
   const state = { mode: 'loading', ui: { screenStack: ['physicsVenues'] }, render: {} };
   const calls = [];
-  const accepted = runRenderUpdatePhase({ state, alpha: 1, frameDt: 1 / 60,
+  const accepted = runRenderUpdatePhase({ state, presentationFrame: { worldFrame: beginWorldFrame({ wallDt: 1 / 60, free: true }) },
     render: { prepareFrame() { calls.push('admit-opening-actors'); return true; },
       drawPreparedFrame() { calls.push('cook-opening-pipelines'); } },
     ui: { frame() { calls.push('paint-loading-ui'); } } });

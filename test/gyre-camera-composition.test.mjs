@@ -28,7 +28,7 @@ function fixture(axis, reduced = false, zoom = 144) {
 }
 
 function steps(controller, count) {
-  for (let i = 0; i < count; i++) controller.follow(DT);
+  for (let i = 0; i < count; i++) controller.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
 }
 
 function projectedExtent(camera, pos, radius) {
@@ -78,7 +78,7 @@ test('Gyre entry and release use bounded camera motion and return to the selecte
   g.phase = 'holding';
   let previous = ordinary;
   for (let i = 0; i < 300; i++) {
-    controller.follow(DT);
+    controller.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const zoom = controller.zoomDiagnostics().dynamicZoom;
     assert.ok(Math.abs(zoom - previous) <= 5.501, 'entry respects existing 330 WU/s camera limit');
     previous = zoom;
@@ -87,7 +87,7 @@ test('Gyre entry and release use bounded camera motion and return to the selecte
   g.phase = 'off';
   // Release keeps the last work area briefly, then damps home without snapping its larger cap.
   for (let i = 0; i < 600; i++) {
-    controller.follow(DT);
+    controller.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const zoom = controller.zoomDiagnostics().dynamicZoom;
     assert.ok(Math.abs(zoom - previous) <= 5.501, 'release respects existing camera rate limit');
     if (i === 10) assert.ok(zoom >= held - 1, 'held composition survives the release beat');
@@ -128,7 +128,7 @@ for (const axis of ['x', 'z']) {
       g.ballPos[axis] = 200 + travelled;
       g.ballVx = axis === 'x' && moving ? SPEED : 0;
       g.ballVz = axis === 'z' && moving ? SPEED : 0;
-      controller.follow(DT);
+      controller.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
       const offTick = tick - 11;
       if (tick === 11 || offTick === 24 || offTick === 48) {
         assert.equal(controller.zoomDiagnostics().framing.gyreBowl, true, `the launched ball owns the framing fit at tick ${tick} (phase ${g.phase})`);

@@ -107,10 +107,10 @@ test('one browser callback carries title input, covered film, capped flight and 
   };
   const registry = {
     get: name => name === 'ui' ? root : name === 'render' ? render : null,
-    renderUpdate(_alpha, dt) {
+    renderUpdate(presentationFrame) {
       phases.push('present');
       state.render.worldSubmittedFrames++;
-      root.frame(dt, state);
+      root.frame(presentationFrame.worldFrame.uiDt, state);
     },
   };
   const simulationRunner = {

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
-import { frameClock } from './worldFrame.js';
+import { getWorldFrame } from './worldFrame.js';
 import { presentedAlpha } from './presentedFrameRecord.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
@@ -436,7 +436,8 @@ export function applyMasslineReleaseCameraCue(cameraController, state, payload =
 export function createChaseCamera(state, viewport = globalThis.window, projectionCamera = null, eventBus = null) {
   const trailerStaging = createTrailerStaging(state, eventBus);
   const foundryOpening = createFoundryOpeningCamera();
-  const presentationNow = () => performance.now();
+  // The loading veil stamps its lift in page-relative milliseconds.
+  const pageOriginMs = globalThis.performance?.timeOrigin ?? 0;
   // Far plane is deep (14k) so distant planets + far star layers render; fog still fades mid-distance.
   const cam = projectionCamera || new THREE.PerspectiveCamera(state.settings.video.fov || 50, viewport.innerWidth / viewport.innerHeight, 1, 14000);
   if (projectionCamera) {
@@ -515,6 +516,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _recenterT = 0;         // seconds remaining in the recenter window
   let _recenterDur = 0;       // total window length (for the ease fraction)
   let _snappedPlayerId = null;
+  let _followLifecycle = null;
+  let _followAdmission = null;
   // Predictive obstacle glide (cameraGlide.js). Owns clearance via the column-addressable roof query.
   const _glide = createCameraGlide();
   const _racingBlend = createRacingCameraBlend();
@@ -560,6 +563,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     tiltDeg: c.tilt || 60,
     dt: 0,
     wallDt: 0,
+    worldRate: 1,
   };
   // FOLLOW runs every rendered frame. Keep its temporary value records camera-owned so ordinary
   // flight does not manufacture garbage merely to pass the same numbers between pure calculations.
@@ -882,7 +886,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       const normal = beat?.impactNormal;
       const length = Math.hypot(normal?.x, normal?.z);
       if (!(length > 0) || !Number.isFinite(length)) return;
-      const amount = state.render?.cameraGate?.motion('kick', beat.cause, HERO_KICK_WU * screenShakeScale(state.settings), state.simTime);
+      const amount = state.render?.cameraGate?.motion('kick', beat.cause,
+        HERO_KICK_WU * screenShakeScale(state.settings), getWorldFrame().wallNowMs / 1000);
       if (!amount) return;
       _heroKickNormal.set(normal.x / length, 0, normal.z / length);
       _heroKickAmount = amount;
@@ -940,15 +945,28 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // volume above the play plane is free. The floor snaps up instantly and releases downward at
     // CAMERA_CLEARANCE_RELEASE_WU_S, so the camera never eases through geometry or jitters at a
     // roof boundary.
-    // Two clocks (worldFrame.js). `dt` is the presented world-frame delta: world-attached motion —
-    // the tether latch spring, the anchor travel budget — integrates on it, so it slows in bullet
-    // time and holds when the world holds.
-    // `wallDt` is the unscaled present step: the framing the player steers — follow spring, aim and
-    // velocity lead, zoom, boost framing, composition — runs on it while the world advances, so the
-    // view answers the stick at full speed in bullet time and during the level-up pick, and still
-    // stops when the world holds. Photo's free camera runs on wall time while the world is paused.
-    // Callers that pass no wall step get the world step for both (the old single-clock contract).
-    follow(dt, alphaParam, presentedLocal, clearanceAt, wallDt, foundryCenter) {
+    // World travel, steering (including timed stops), and unpaused photo motion
+    // are all stamped on the record that supplied the drawn hull.
+    follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt, foundryCenter) {
+      const { gameDt: worldDt = 0, steerDt: frameDt = 0, wallDt = 0, wallNowMs = 0,
+        rate = 1, lifecycleGeneration = 0, admissionGeneration = 0 } = frame;
+      const newRun = state.meta !== _doorRun;
+      if (newRun || (_followLifecycle !== null && (_followLifecycle !== lifecycleGeneration
+        || _followAdmission !== admissionGeneration))) {
+        // A restored page can keep the same pilot and active look. Re-seed
+        // the chase from the first displayed pose, even on a held frame.
+        _anchorHoldValid = false;
+        _framingView.snap = true;
+        _heroKickAmount = 0;
+        _heroKickAt = null;
+      }
+      _followLifecycle = lifecycleGeneration;
+      _followAdmission = admissionGeneration;
+      if (newRun) {
+        // A new pilot can reuse the previous run's numeric entity id.
+        _snappedPlayerId = null;
+        _pushZoom = _pushZoomPeak = _pushZoomHoldS = 0;
+      }
       trailerStaging.step(this);
       syncDoorZoom();
       // Phone pinch writes the request directly so it can use the phone's wider zoom range.
@@ -957,9 +975,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         if (state.render && getLoadSession(state.render).veil.liftCost?.release === true) foundryOpening.dismiss(state.run);
       }
       lastOpeningZoomRequest = c.zoom;
-      const worldDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1 / 15) : 0;
-      const wallStepDt = Number.isFinite(wallDt) && wallDt > 0 ? Math.min(wallDt, 1 / 15) : worldDt;
-      const frameDt = worldDt > 0 ? wallStepDt : 0;
       const alpha = Number.isFinite(alphaParam)
         ? Math.max(0, Math.min(1, alphaParam))
         : presentedAlpha(state);
@@ -972,7 +987,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         cameraDirector.cancelLookKind('framing');
         foundryOpening.dismiss(state.run);
         _racingBlend.mix = 0;
-        stepPhotoFreeCamera(photo, state.input, wallStepDt);
+        stepPhotoFreeCamera(photo, state.input, wallDt);
         c.focus.x = finiteOr(photo.focusX, finiteOr(c.focus.x, 0));
         c.focus.z = finiteOr(photo.focusZ, finiteOr(c.focus.z, 0));
         _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, finiteOr(photo.zoom, _dynamicZoom)));
@@ -1117,7 +1132,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const veil = state.render?.loadSession?.veil;
         const snap = _framingView.snap || !!veil?.reveal || veil?.holdsSim === true;
         _framingView.snap = snap;
-        _framingView.worldRate = frameClock().rate;
+        _framingView.worldRate = rate;
         _framingView.worldDt = worldDt;
         _framingView.frameOriginX = frameOrigin.x;
         _framingView.frameOriginZ = frameOrigin.z;
@@ -1202,14 +1217,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // (framingOut.groupFit), subordinate to any Line/lock/flyby subject inside the
         // framing and to the director queue below. The legacy chase-composition override
         // that replaced focus/zoom here is deleted (fh2-feel-frame-08).
-        // Give the director view a complete picture first — its own fits depend on the cap.
-        _directorView.fov = baseFov;
-        _directorView.baseFov = baseFov;
-        _directorView.aspect = cam.aspect;
-        _directorView.tiltDeg = c.tilt || 60;
-        _directorView.dt = frameDt;
-        _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
-
         _directorView.followX = framingOut.focusX;
         _directorView.followZ = framingOut.focusZ;
         _directorView.playerLocalX = _playerLocalScratch.x;
@@ -1222,7 +1229,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.dt = frameDt;
         // The rest look eases on the wall presentation step: it must recentre while
         // the world (and frameDt) is held open behind the hand of cards.
-        _directorView.wallDt = wallStepDt;
+        _directorView.wallDt = wallDt;
+        _directorView.worldRate = rate;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
         _directorView.manualZoomRevision = _industrialZoomRevision;
         _directorView.industrialBlocked = activeAttacker || _deathCam
@@ -1459,7 +1467,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       const openingWeight = p && p.alive !== false ? foundryOpening.weight(state, foundryCenter,
         !reduced && !state.settings?.accessibility?.motionReduce && !stern && !_deathCam
           && !photo?.active && !_fieldBuildActive && !directorOwnsComposition && cam.aspect >= 1.6,
-        presentationNow) : 0;
+        wallNowMs - pageOriginMs) : 0;
       let displayedDistance = _dynamicZoom;
       if (openingWeight > 0) {
         const origin = readFrameOrigin(state, _frameOriginScratch);
@@ -1494,7 +1502,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (typeof clearanceAt === 'function' && typeof clearanceAt.roofAt === 'function') {
         const rx = camX - pose.lookX, rz = camZ - pose.lookZ;
         const ceiling = Number.isFinite(cam.far) && cam.far > 0 ? cam.far : 14000;
-        const scale = stepCameraGlide(_glide, frameDt, pose.lookX, pose.lookZ,
+        const scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
           rx, camY, rz, clearanceAt.roofAt, ceiling);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
         c.clearanceScale = scale;
@@ -1510,10 +1518,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // CX-019 hard law: zero camera rotation — no bank counter-lean roll, no rotational shake.
       camRoll = 0;
       if (_heroKickAmount > 0) {
-        const now = presentationNow();
         // A worker receipt can arrive after the camera frame. Show the full kick on the next one.
-        _heroKickAt ??= now;
-        const elapsed = now - _heroKickAt;
+        _heroKickAt ??= wallNowMs;
+        const elapsed = wallNowMs - _heroKickAt;
         if (elapsed >= HERO_KICK_DURATION_MS || !beatEffectsAllowed(state)) {
           _heroKickAmount = 0;
         } else {

@@ -1881,7 +1881,7 @@ export function sampleHostileInFrame(state, player, s, dt, phaseMap = null) {
     s.origin.x = s.nextOrigin.x;
     s.origin.z = s.nextOrigin.z;
   }
-  s.camera.follow(dt);
+  s.camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   s.camera.obj.updateMatrixWorld(true);
   s.sampledFrames++;
   const focus = s.cameraState.camera.focus;

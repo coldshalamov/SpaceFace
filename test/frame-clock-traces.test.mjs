@@ -56,9 +56,9 @@ function liveRunner(t, hz, cap = 0, renderPhase = null) {
     get(name) {
       if (name === 'ui') return { sampleInput() { selected = getWorldFrame(); duringInput?.(); } };
     },
-    renderUpdate(alpha, frameDt, presentationFrame) {
+    renderUpdate(presentationFrame) {
       presented = presentationFrame.worldFrame;
-      if (renderPhase) return runRenderUpdatePhase({ state, bus, alpha, frameDt, presentationFrame, ...renderPhase });
+      if (renderPhase) return runRenderUpdatePhase({ state, bus, presentationFrame, ...renderPhase });
     },
   };
   const lane = createSimLaneRuntime({

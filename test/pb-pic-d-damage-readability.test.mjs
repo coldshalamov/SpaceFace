@@ -47,7 +47,7 @@ function stateWith(player, others = []) {
 function settleCamera(state) {
   const camera = createChaseCamera(state, VIEWPORT);
   camera.snapToPlayer();
-  for (let i = 0; i < 180; i++) camera.follow(DT);
+  for (let i = 0; i < 180; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   return camera;
 }
 
@@ -117,7 +117,7 @@ test('SF-225: the dock look widens and returns while the pilot and armed threat 
   let threatExtent = 0;
   let playerExtent = 0;
   for (let i = 0; i < 240; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     widest = Math.max(widest, state.camera.displayedZoom);
     threatExtent = Math.max(threatExtent, hullExtent(camera, attacker));
     playerExtent = Math.max(playerExtent, hullExtent(camera, player));

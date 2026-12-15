@@ -464,15 +464,14 @@ function boundedPredictionOffset(entity, horizonS, out) {
   return out;
 }
 
-function resolvePairPrediction(state, player, target, playerX, playerZ, targetX, targetZ, out) {
+function resolvePairPrediction(worldRate, player, target, playerX, playerZ, targetX, targetZ, out) {
   const pvx = finiteOr(player && player.vel && player.vel.x, 0);
   const pvz = finiteOr(player && player.vel && player.vel.z, 0);
   const tvx = finiteOr(target && target.vel && target.vel.x, 0);
   const tvz = finiteOr(target && target.vel && target.vel.z, 0);
   const relativeSpeed = Math.hypot(tvx - pvx, tvz - pvz);
-  const timeScale = clamp(finiteOr(state && state.timeScale, 1), 0, 1);
   const horizonS = relativeSpeed >= CAMERA_DIRECTOR_PREDICT_MIN_REL_SPEED
-    ? CAMERA_DIRECTOR_PREDICT_S * timeScale
+    ? CAMERA_DIRECTOR_PREDICT_S * clamp(finiteOr(worldRate, 1), 0, 1)
     : 0;
   boundedPredictionOffset(player, horizonS, out.playerOffset);
   boundedPredictionOffset(target, horizonS, out.targetOffset);
@@ -1699,7 +1698,7 @@ export function createCameraDirector() {
           pairPrediction.targetOffset.x = 0;
           pairPrediction.targetOffset.z = 0;
         } else {
-          resolvePairPrediction(state, pairA, pairB, pLx, pLz, tLx, tLz, pairPrediction);
+          resolvePairPrediction(view.worldRate, pairA, pairB, pLx, pLz, tLx, tLz, pairPrediction);
         }
         // Primary composition owns the current exact pair plus a bounded immediate motion corridor.
         // Nearby hostiles can widen zoom, but never pull focus away from this authored pair.

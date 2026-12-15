@@ -71,7 +71,7 @@ test('live tether framing contains the drawn player position when a publication 
     const drawn = { x: player.pos.x - 40, z: player.pos.z - 100 };
     const originalPosition = { ...player.pos };
     for (let frame = 0; frame < 40; frame++) {
-      camera.follow(1 / 15, 1, drawn);
+      camera.follow({ gameDt: 1 / 15, wallDt: 1 / 15, steerDt: 1 / 15 }, 1, drawn);
       camera.obj.updateMatrixWorld(true);
       assertHullVisible(camera.obj, drawn, player.radius, `drawn frame ${frame}`);
     }

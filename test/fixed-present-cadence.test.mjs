@@ -46,10 +46,10 @@ test('30 fps presents repaint the wake every time and refresh only dirty shadows
   const frames = [];
   const registry = {
     get() { return null; },
-    renderUpdate(alpha, dt, frame) {
-      if (frames.length >= 4) player.pos.x += player.vel.x * frame.presentElapsedS;
+    renderUpdate(presentationFrame) {
+      if (frames.length >= 4) player.pos.x += player.vel.x * presentationFrame.worldFrame.wallDt;
       clears = strokes = 0;
-      overlay._updateSpeedLines(frame.presentElapsedS);
+      overlay._updateSpeedLines(presentationFrame.worldFrame.wallDt);
       world._preparePresentedShadows(160, false);
       frames.push({ ms: state.render.lastPresentDtMs, clears, strokes,
         map: shadowMap.needsUpdate, light: light.shadow.needsUpdate });

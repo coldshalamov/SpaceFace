@@ -21,13 +21,13 @@ function chaseHarness(view = 'racing') {
 test('live chase owner settles behind the presented hull without writing FOV or player state',()=>{
   const {state,player,cam}=chaseHarness();
   const before=JSON.stringify(player),anchor={x:7,z:9};
-  for(let i=0;i<300;i++)cam.follow(1/60,1,anchor);
+  for(let i=0;i<300;i++)cam.follow({ gameDt: 1/60, wallDt: 1/60, steerDt: 1/60 },1,anchor);
   assert.ok(Math.abs(cam.obj.position.x-(anchor.x-58))<.1,`stern x ${cam.obj.position.x}`);
   assert.ok(Math.abs(cam.obj.position.z-anchor.z)<.1);
   assert.ok(Math.abs(cam.obj.position.y-22)<.1);
   assert.equal(cam.obj.fov,50);assert.equal(JSON.stringify(player),before);
   state.settings.gameplay.steeringView='overhead';
-  for(let i=0;i<300;i++)cam.follow(1/60,1,anchor);
+  for(let i=0;i<300;i++)cam.follow({ gameDt: 1/60, wallDt: 1/60, steerDt: 1/60 },1,anchor);
   assert.ok(cam.obj.position.y>100,'returns to overhead framing');
 });
 
@@ -36,7 +36,7 @@ test('live stern rig consults solid roofs instead of bypassing camera clearance'
   let calls=0;const roof=()=>{calls++;return 180;};
   const clearance=()=>180;clearance.roofAt=roof;
   for(let i=0;i<300;i++){
-    cam.follow(1/60,1,undefined,clearance);
+    cam.follow({ gameDt: 1/60, wallDt: 1/60, steerDt: 1/60 },1,undefined,clearance);
     assert.ok(cam.obj.position.y>=180-1e-3,`inside roof at frame ${i}: ${cam.obj.position.y}`);
   }
   assert.ok(calls>0);
@@ -46,10 +46,10 @@ test('phase-scoped mission view restores the preference in the real camera owner
   const {state,cam}=chaseHarness('overhead');
   const mission={status:'active',phase:'run',params:{steerLock:'racing',steerLockPhases:['run']}};
   state.missions.active=[mission];
-  for(let i=0;i<300;i++)cam.follow(1/60,1);
+  for(let i=0;i<300;i++)cam.follow({ gameDt: 1/60, wallDt: 1/60, steerDt: 1/60 },1);
   assert.ok(cam.obj.position.y<30);
   mission.phase='handoff';
-  for(let i=0;i<300;i++)cam.follow(1/60,1);
+  for(let i=0;i<300;i++)cam.follow({ gameDt: 1/60, wallDt: 1/60, steerDt: 1/60 },1);
   assert.ok(cam.obj.position.y>100);
   assert.equal(state.settings.gameplay.steeringView,'overhead');
 });

@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 
 import { SIM_DT } from '../src/core/clock.js';
 import { createChaseCamera } from '../src/render/camera.js';
-import { beginWorldFrame } from '../src/render/worldFrame.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 const viewport = { innerWidth: 1600, innerHeight: 900 };
 
@@ -31,12 +31,12 @@ function flight(vx, vz, rate = 1) {
     ship.pos.z += ship.vel.z * steps * SIM_DT;
     const history = { count: 1, ticks: [{ tick: state.tick, simTime: state.simTime, rate }] };
     const frame = beginWorldFrame({ wallDt: SIM_DT, presentedS: state.simTime, history });
-    camera.follow(frame.dt, 1, ship.pos, null, frame.wallDt);
+    camera.follow(frame, 1, ship.pos);
     camera.obj.updateMatrixWorld(true);
     const point = new Vector3(ship.pos.x, 0, ship.pos.z).project(camera.obj);
     return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
   }
-  return { ship, present };
+  return { ship, state, camera, present };
 }
 
 test('a coasting ship holds the same screen position through repeated and catch-up frames', t => {
@@ -76,4 +76,51 @@ test('a late sector placement keeps the first moving frame aligned with the arri
   const arrival = present(0);
   const moving = present(3);
   assert.ok(Math.hypot(moving.x - arrival.x, moving.y - arrival.y) < 1e-6);
+});
+
+test('a retained worker pair can repeat, rebase, slow and give way to a new life with the same id', t => {
+  resetWorldFrame();
+  t.after(resetWorldFrame);
+  const { ship, state, camera } = flight(-120, 0);
+  state.world = { frameOrigin: { x: 0, z: 0 }, frameOriginSeq: 0 };
+  let frame = 0, tick = 8;
+  function draw(advance, rate) {
+    tick += advance;
+    const ticks = Array.from({ length: 6 }, (_, i) => ({
+      tick: tick - i, publish: tick - i, simTime: (tick - i) * SIM_DT, rate,
+    }));
+    const clock = beginWorldFrame({ frame: ++frame, lifecycleGeneration: 1, wallDt: SIM_DT,
+      history: { ticks, count: ticks.length }, originEpoch: state.world.frameOriginSeq });
+    ship.pos.x = ship.vel.x * ticks[0].simTime;
+    const drawn = { x: ship.vel.x * clock.gameT - state.world.frameOrigin.x, z: 0 };
+    camera.follow(clock, clock.bracket.alpha, drawn);
+    return state.camera.focus.x - drawn.x;
+  }
+  const offset = draw(0, 1);
+  assert.ok(offset < 0);
+  for (const advance of [0, 0, 3, 1, 0, 2]) {
+    assert.ok(Math.abs(draw(advance, 1) - offset) < 1e-6, 'only the displayed hull carries the lead');
+  }
+  state.world.frameOrigin.x = -2048;
+  state.world.frameOriginSeq++;
+  camera.reprojectFrame(2048, 0);
+  assert.ok(Math.abs(draw(1, 1) - offset) < 1e-6, 'rebasing preserves the offset');
+  let slow;
+  for (let i = 0; i < 90; i++) slow = draw(i % 3 === 0 ? 1 : 0, 0.35);
+  assert.ok(slow > offset && slow < 0, 'the stamped rate shortens the lead even with a stale facade');
+
+  ship.vel.x = 0;
+  const held = beginWorldFrame({ frame: ++frame, lifecycleGeneration: 2, worldState: 'held' });
+  const stopped = { x: ship.pos.x - state.world.frameOrigin.x, z: 0 };
+  camera.follow(held, 1, stopped);
+  assert.ok(Math.abs(state.camera.focus.x - stopped.x) < 1e-6, 'a held restore clears the old lead');
+  camera.pushZoom(1.5, 1, { from: true });
+  state.meta = {};
+  const next = { ...ship, pos: { x: ship.pos.x + 65, z: 24 }, occupantGeneration: 2 };
+  state.entities.set(next.id, next);
+  const opening = beginWorldFrame({ frame: ++frame, lifecycleGeneration: 2, admissionGeneration: 1, worldState: 'held' });
+  camera.follow(opening, 1);
+  assert.ok(Math.abs(state.camera.focus.x - (next.pos.x - state.world.frameOrigin.x)) < 1e-6);
+  assert.ok(Math.abs(state.camera.focus.z - next.pos.z) < 1e-6);
+  assert.equal(camera.zoomDiagnostics().pushZoom, 0, 'a departing zoom cannot animate over the new pilot');
 });

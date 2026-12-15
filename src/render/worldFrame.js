@@ -9,7 +9,7 @@ const DRAW_DELAY = 1.5 * SIM_DT;
 const ARRIVAL_WINDOW_TICKS = 12;
 const NO_PAIR = Object.freeze({ a: null, b: null, alpha: 1 });
 const EMPTY = Object.freeze({
-  frame: 0, wallNowMs: 0, wallDt: 0, uiDt: 0, wallT: 0, rate: 1, arrival: 1,
+  frame: 0, wallNowMs: 0, wallDt: 0, uiDt: 0, steerDt: 0, wallT: 0, rate: 1, arrival: 1,
   gameT: 0, gameDt: 0, bracket: NO_PAIR, cut: null, worldState: 'held',
   lifecycleGeneration: 0, originEpoch: 0, enterSerial: 0, admissionGeneration: 0,
   epoch: null, newestTick: null, newestTime: null,
@@ -38,7 +38,7 @@ function bracketAt(ticks, count, time) {
  * Standalone render fixtures can supply an already sampled presentedS without a runner.
  */
 export function beginWorldFrame({
-  frame, wallNowMs, wallDt = 0, carry = false, history,
+  frame, wallNowMs, wallDt = 0, carry = false, history, deliberateHold = false,
   lifecycleGeneration = 0, originEpoch = 0, enterSerial = 0, admissionGeneration = 0,
   free = false, worldState = free ? 'held' : 'running', presentedS, jumped = false,
 } = {}) {
@@ -64,6 +64,9 @@ export function beginWorldFrame({
   const newest = count ? ticks[0] : null;
   const oldest = count ? ticks[count - 1] : null;
   const rate = Number.isFinite(newest?.rate) ? Math.max(0, newest.rate) : prev.rate;
+  // Ordinary battle pacing changes travel, never steering response. For a
+  // timed hit, scale only this slice so a carried frame cannot rescale earlier input.
+  const steerDt = running ? (carried ? prev.steerDt : 0) + step * (deliberateHold ? rate : 1) : 0;
   const epoch = newest?.epoch ?? prev.epoch;
   const direct = !managed && !free && Number.isFinite(presentedS);
   let cut = null;
@@ -111,7 +114,7 @@ export function beginWorldFrame({
   if (carried) cut ||= prev.cut;
   current = Object.freeze({
     frame: frame ?? prev.frame + 1, managed, wallNowMs: wallNowMs ?? prev.wallNowMs + step * 1000,
-    wallDt: wall, uiDt, wallT, rate, arrival, gameT, gameDt, bracket, cut, worldState,
+    wallDt: wall, uiDt, steerDt, wallT, rate, arrival, gameT, gameDt, bracket, cut, worldState,
     lifecycleGeneration, originEpoch, enterSerial, admissionGeneration, epoch,
     newestTick: newest?.tick ?? (cut ? null : prev.newestTick),
     newestTime: newest?.simTime ?? (cut ? null : prev.newestTime),

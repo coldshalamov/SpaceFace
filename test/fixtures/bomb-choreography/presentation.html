@@ -179,7 +179,7 @@ let hitchMs = null;
 function tick() {
   state.simTime += 1 / 60;
   const t0 = performance.now();
-  updateBombPresentation(state, 1);
+  updateBombPresentation(state);
   const cost = performance.now() - t0;
   if (hitchMs == null) hitchMs = cost;
   renderer.info.reset();
@@ -209,7 +209,7 @@ async function measurePacing(frames = 90) {
   for (let i = 0; i < frames; i++) {
     state.simTime += 1 / 60;
     const tFill = performance.now();
-    updateBombPresentation(state, 1);
+    updateBombPresentation(state);
     const fillMs = performance.now() - tFill;
     const tSubmit = performance.now();
     renderer.render(scene, camera);

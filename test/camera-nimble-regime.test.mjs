@@ -72,7 +72,7 @@ function settleChaseDistance(speed, options = {}) {
   const camera = createChaseCamera(published.state);
   camera.snapToPlayer();
   const dt = 1 / 60;
-  for (let i = 0; i < 360; i++) camera.follow(dt);
+  for (let i = 0; i < 360; i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   return camera.obj.position.distanceTo(published.state.camera.focus);
 }
 
@@ -103,7 +103,7 @@ test('chase keeps the delayed drawn hull in frame through a hitch and an origin 
       camera.reprojectFrame(oldOrigin.x - nextOrigin.x, 0);
     }
     const localX = drawnX - nextOrigin.x;
-    camera.follow(dt, 1, { x: localX, z: 0 });
+    camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1, { x: localX, z: 0 });
     camera.obj.updateMatrixWorld(true);
     projected.set(localX, 0, 0).project(camera.obj);
     assert.ok(Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1 && Math.abs(projected.z) < 1,
@@ -124,10 +124,10 @@ test('chase keeps the delayed drawn hull in frame through a hitch and an origin 
 test('chase rejects a drawn mesh hop while the ship is stationary', () => {
   const { state } = hitchPlayer(0);
   const camera = createChaseCamera(state, { innerWidth: 960, innerHeight: 540 });
-  camera.follow(1 / 60, 1, { x: 0, z: 0 });
-  camera.follow(1 / 60, 1, { x: 1500, z: 0 });
+  camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, { x: 0, z: 0 });
+  camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, { x: 1500, z: 0 });
   assert.equal(state.camera.focus.x, 0);
-  camera.follow(1 / 60, 1, { x: 0, z: 0 });
+  camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1, { x: 0, z: 0 });
   assert.equal(state.camera.focus.x, 0);
 });
 
@@ -138,12 +138,12 @@ test('boost depletion keeps a fast ship in its speed frame', () => {
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
   const dt = 1 / 60;
-  for (let i = 0; i < 120; i++) camera.follow(dt);
+  for (let i = 0; i < 120; i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   const boostedDistance = camera.obj.position.distanceTo(state.camera.focus);
   player.flags.boosting = false;
-  camera.follow(dt);
+  camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   const firstReleaseDistance = camera.obj.position.distanceTo(state.camera.focus);
-  for (let i = 0; i < 60; i++) camera.follow(dt);
+  for (let i = 0; i < 60; i++) camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt });
   const coastingDistance = camera.obj.position.distanceTo(state.camera.focus);
   assert.ok(firstReleaseDistance >= boostedDistance * 0.99,
     `depletion should not snap the frame inward (${boostedDistance} -> ${firstReleaseDistance})`);

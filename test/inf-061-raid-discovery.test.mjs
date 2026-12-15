@@ -188,7 +188,7 @@ test('the held Raider and its marked rock stay in the Overhead work view as the 
   const viewport = { width: 1280, height: 720 };
   const camera = createChaseCamera(state, { innerWidth: viewport.width, innerHeight: viewport.height });
   camera.snapToPlayer();
-  const settle = () => { for (let tick = 0; tick < 240; tick++) camera.follow(1 / 60); };
+  const settle = () => { for (let tick = 0; tick < 240; tick++) camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }); };
   const project = body => tableWorldToScreen(state, viewport, body.pos, {});
 
   system._setObjectiveWaypoint(true);
@@ -212,7 +212,7 @@ test('the held Raider and its marked rock stay in the Overhead work view as the 
   assert.equal(state.nav.waypoint.targetEntityId, undefined, 'the marker does not set a release target');
 
   state.entities.set(rock.id, { ...rock, occupantGeneration: rock.occupantGeneration + 1 });
-  camera.follow(1 / 60);
+  camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
   assert.equal(camera.composition().mode, CameraDirectorMode.RECOVER, 'a recycled rock loses framing');
   state.player.tether = { active: true, targetId: wall.id };
   system._setObjectiveWaypoint(true);

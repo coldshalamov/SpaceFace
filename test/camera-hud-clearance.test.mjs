@@ -66,7 +66,7 @@ function flight(t, shipId, width, height, panels) {
     p.vel.z = speed * Math.sin(heading);
     p.pos.x += p.vel.x * dt;
     p.pos.z += p.vel.z * dt;
-    camera.follow(dt, 1);
+    camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1);
     camera.obj.updateMatrixWorld(true);
     eye.set(p.pos.x, 0, p.pos.z).applyMatrix4(camera.obj.matrixWorldInverse);
     return {

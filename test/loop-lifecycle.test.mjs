@@ -114,7 +114,11 @@ function createHarness({
       tickBoundary.publishInputCommand(state.input, state.tick);
       calls.push({ type: 'step', dt });
     },
-    renderUpdate(alpha, frameDt) { calls.push({ type: 'render', alpha, frameDt }); },
+    renderUpdate(presentationFrame) {
+      const alpha = presentationFrame.worldFrame.bracket.alpha;
+      const frameDt = presentationFrame.frameDt;
+      calls.push({ type: 'render', alpha, frameDt });
+    },
     get(name) {
       if (name === 'input') return { releaseHeldControls: (reason) => releases.push(reason) };
       if (name === 'audio') {
@@ -233,7 +237,9 @@ test('restore callback cost is excluded from the next simulation delta', () => {
   h.clock.advance(5000);
   h.visibility.set('visible');
 
-  h.registry.renderUpdate = (alpha, frameDt) => {
+  h.registry.renderUpdate = (presentationFrame) => {
+    const alpha = presentationFrame.worldFrame.bracket.alpha;
+    const frameDt = presentationFrame.frameDt;
     h.calls.push({ type: 'render', alpha, frameDt });
     if (frameDt === 0) h.clock.advance(100);
   };

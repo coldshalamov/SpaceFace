@@ -271,8 +271,8 @@ test('the chase camera lags on boost and springs toward a heavy asteroid latch',
   const coast = chaseHarness();
   const boost = chaseHarness({ player: { flags: { boosting: true } } });
   for (let i = 0; i < 24; i++) {
-    coast.cam.follow(0.05, 1);
-    boost.cam.follow(0.05, 1);
+    coast.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
+    boost.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
   }
   assert.ok(
     boost.state.camera.focus.x < coast.state.camera.focus.x - 1,
@@ -281,14 +281,14 @@ test('the chase camera lags on boost and springs toward a heavy asteroid latch',
 
   const reduced = chaseHarness({ player: { flags: { boosting: true } } });
   reduced.state.settings.video.motionReduce = true;
-  for (let i = 0; i < 24; i++) reduced.cam.follow(0.05, 1);
+  for (let i = 0; i < 24; i++) reduced.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
   assert.equal(reduced.cam.zoomDiagnostics().boostLag, 0);
   boost.player.flags.boosting = false;
-  for (let i = 0; i < 40; i++) boost.cam.follow(0.05, 1);
+  for (let i = 0; i < 40; i++) boost.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
   assert.ok(boost.cam.zoomDiagnostics().boostLag < 0.05);
 
   const latched = chaseHarness();
-  latched.cam.follow(0, 1); // A new latch during flight, not a latch restored on entry.
+  latched.cam.follow({ gameDt: 0, wallDt: 0, steerDt: 0 }, 1); // A new latch during flight, not a latch restored on entry.
   latched.state.player.tether = { active: true, targetId: 9, load: 0.8, phase: 'loaded' };
   latched.state.entities.set(9, {
     id: 9,
@@ -300,11 +300,11 @@ test('the chase camera lags on boost and springs toward a heavy asteroid latch',
   });
   let peak = 0;
   for (let i = 0; i < 10; i++) {
-    latched.cam.follow(0.05, 1);
+    latched.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
     peak = Math.max(peak, latched.state.camera.focus.x);
   }
   assert.ok(peak > 2, `latch should pull focus toward the rock, peak ${peak}`);
-  for (let i = 0; i < 30; i++) latched.cam.follow(0.05, 1);
+  for (let i = 0; i < 30; i++) latched.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
   assert.ok(
     latched.state.camera.focus.x < peak - 1.2,
     `the latch spring should release (${latched.state.camera.focus.x} from peak ${peak})`,

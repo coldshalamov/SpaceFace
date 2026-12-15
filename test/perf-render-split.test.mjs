@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { ensureFrameTruth } from '../src/core/frameTruth.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -135,8 +136,7 @@ test('renderUpdatePhase records prepare and draw intervals that sum to render', 
   };
   const accepted = runRenderUpdatePhase({
     ...ctx,
-    alpha: 1,
-    frameDt: 1 / 60,
+    presentationFrame: { worldFrame: beginWorldFrame({ wallDt: 1 / 60 }) },
     recordPhase: (name, ms) => { records.push([name, ms]); },
     now: clock,
   });

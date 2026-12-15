@@ -4,6 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
+import { beginWorldFrame, getWorldFrame } from '../src/render/worldFrame.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { combat } from '../src/systems/combat.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -58,8 +59,8 @@ function fixture({ legacy = false } = {}) {
   let occurrence = null;
   bus.on('special500:deathBell', payload => { occurrence = payload; });
   function present(dt = 1 / 60, frame = { sequence: ++sequence, journalStart: 0, journalEnd: sequence }) {
-    const accepted = runRenderUpdatePhase({ state, bus, feel, render, ui, vfx, alpha: 1,
-      frameDt: dt, presentationFrame: frame });
+    frame.worldFrame = beginWorldFrame({ wallDt: dt, presentedS: getWorldFrame().gameT + dt });
+    const accepted = runRenderUpdatePhase({ state, bus, feel, render, ui, vfx, presentationFrame: frame });
     if (accepted) acknowledged.push(frame);
     return accepted;
   }

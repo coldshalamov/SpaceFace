@@ -233,12 +233,12 @@ function makeState(motionReduce, drive) {
 function steadyFocusOffset(state, camera) {
   camera.snapToPlayer();
   // Warm up: let the damping reach steady state.
-  for (let i = 0; i < SETTLE_FRAMES; i++) camera.follow(DT);
+  for (let i = 0; i < SETTLE_FRAMES; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   // Sample the tail.
   let sum = 0;
   const samples = 30;
   for (let i = 0; i < samples; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const p = state.entities.get(state.playerId);
     sum += state.camera.focus.x - p.pos.x;
   }
@@ -264,7 +264,7 @@ function makeZoomEnvelopeState(speed, physicsEarned, motionReduce = false, recor
 
 function settleCameraDistance(state, camera, frames = 360) {
   camera.snapToPlayer();
-  for (let i = 0; i < frames; i++) camera.follow(DT);
+  for (let i = 0; i < frames; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   return cameraDistance(state, camera);
 }
 
@@ -315,7 +315,7 @@ check('physics-earned overspeed opens farther than ordinary max thrust, then ret
   );
   const returnSamples = [];
   for (let i = 0; i < 60; i++) {
-    earned.camera.follow(DT);
+    earned.camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     returnSamples.push(cameraDistance(earned.state, earned.camera));
   }
   // Ease bound is derived from the deliberate chase zoom rate (camera.js ZOOM_LERP = 4.0/s:
@@ -333,7 +333,7 @@ check('physics-earned overspeed opens farther than ordinary max thrust, then ret
       `return path must not rebound outward (${returnSamples[i - 1].toFixed(3)} -> ` +
       `${returnSamples[i].toFixed(3)} WU at sample ${i})`);
   }
-  for (let i = 0; i < 360; i++) earned.camera.follow(DT);
+  for (let i = 0; i < 360; i++) earned.camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   const settledReturn = cameraDistance(earned.state, earned.camera);
   assert.ok(Math.abs(settledReturn - ordinaryDistance) < 0.5,
     `camera should settle back to ordinary framing (${settledReturn.toFixed(3)} vs ` +

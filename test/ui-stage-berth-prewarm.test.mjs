@@ -20,6 +20,7 @@ import {
   uiStageReport,
   uiStageResident,
 } from '../src/render/uiStage.js';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { stationArrivalDestination } from '../src/presentation/stationBerthStage.js';
 import { stationScreen } from '../src/ui/station/stationScreen.js';
@@ -461,7 +462,8 @@ test('the first station frame presents the prepared berth without a second draw 
   renderer.render = () => { calls.push('stage'); log.push({ op: 'render' }); };
   const state = flightState(log);
   const frame = (frameRenderer = render) => runRenderUpdatePhase({
-    state, render: frameRenderer, vfx: { update() { calls.push('vfx'); } }, alpha: 1, frameDt: 1 / 60,
+    state, render: frameRenderer, vfx: { update() { calls.push('vfx'); } },
+    presentationFrame: { worldFrame: beginWorldFrame({ wallDt: 1 / 60 }) },
   });
 
   frame(); // the approach frame starts the prewarm

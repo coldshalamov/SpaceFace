@@ -28,7 +28,10 @@ function makeOpening() {
   state.render = {};
   state.settings.video.fov = 50;
   const camera = createChaseCamera(state, viewport);
-  function follow(step = dt) { camera.follow(step, 1, undefined, undefined, step, center); }
+  function follow(step = dt, pageNowMs = 5000) {
+    camera.follow({ gameDt: step, steerDt: step, wallDt: step, wallNowMs: performance.timeOrigin + pageNowMs },
+      1, undefined, undefined, center);
+  }
   function project({ x, y = 0, z }) {
     camera.obj.updateMatrixWorld(true);
     const point = new Vector3(x - frameOrigin.x, y, z - frameOrigin.z).project(camera.obj);
@@ -95,7 +98,7 @@ test('a visible phone pinch releases the opening through the direct zoom request
   follow(0);
   assert.equal(state.camera.displayedZoom, FOUNDRY_OPENING_VIEW.distance, 'the opening can seed while covered');
   state.mode = 'flight';
-  getLoadSession(state.render).veil.liftCost = { at: performance.now(), release: true };
+  getLoadSession(state.render).veil.liftCost = { at: 5000, release: true };
   state.camera.zoom = 580;
   follow();
   assert.ok(state.camera.displayedZoom < FOUNDRY_OPENING_VIEW.distance);
@@ -114,20 +117,34 @@ test('reduced motion gets the ordinary camera even on the prepared first picture
   assert.ok(state.camera.displayedZoom < 330, 'changing the setting does not replay the opening');
 });
 
+test('the camera compares the stamped frame to the page-relative reveal while game time holds', () => {
+  const { state, follow } = makeOpening();
+  follow(0);
+  state.mode = 'flight';
+  getLoadSession(state.render).veil.liftCost = { at: 5000, release: true };
+  follow(0, 6000);
+  assert.equal(state.camera.displayedZoom, FOUNDRY_OPENING_VIEW.distance);
+  follow(0, 6225);
+  const midway = state.camera.displayedZoom;
+  follow(0, 6500);
+  assert.ok(Math.abs(midway - (FOUNDRY_OPENING_VIEW.distance + state.camera.displayedZoom) / 2) < 0.01);
+  assert.ok(state.camera.displayedZoom < 330);
+});
+
 test('the one-shot starts counting at reveal and stays off for the rest of the run', () => {
   const opening = createFoundryOpeningCamera();
   const { state } = makeOpening();
-  assert.equal(opening.weight(state, center, true, () => 5000), 1, 'asset admission cannot spend the visible window');
+  assert.equal(opening.weight(state, center, true, 5000), 1, 'asset admission cannot spend the visible window');
   state.mode = 'flight';
   getLoadSession(state.render).veil.liftCost = { at: 5000, release: true };
-  assert.equal(opening.weight(state, center, true, () => 5700), 1);
-  const settling = opening.weight(state, center, true, () => 6225);
+  assert.equal(opening.weight(state, center, true, 5700), 1);
+  const settling = opening.weight(state, center, true, 6225);
   assert.ok(settling > 0 && settling < 1);
-  assert.equal(opening.weight(state, center, true, () => 6500), 0);
+  assert.equal(opening.weight(state, center, true, 6500), 0);
   delete getLoadSession(state.render).veil.liftCost;
-  assert.equal(opening.weight(state, center, true, () => 6600), 0);
+  assert.equal(opening.weight(state, center, true, 6600), 0);
   state.run = { ...state.run, retireToken: 2 };
-  assert.equal(opening.weight(state, center, true, () => 6600), 1, 'Again can have its own establishment');
+  assert.equal(opening.weight(state, center, true, 6600), 1, 'Again can have its own establishment');
   state.run = { ...state.run, wave: 2 };
-  assert.equal(opening.weight(state, center, true, () => 6600), 0, 'later rounds never launch the view');
+  assert.equal(opening.weight(state, center, true, 6600), 0, 'later rounds never launch the view');
 });

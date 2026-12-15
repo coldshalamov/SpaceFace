@@ -42,7 +42,7 @@ function makeFlight(run) {
   state.render = {};
   state.settings.video.fov = 50;
   const camera = createChaseCamera(state, viewport);
-  const follow = (dt = 1 / 60) => camera.follow(dt, 1, undefined, undefined, dt);
+  const follow = (dt = 1 / 60) => camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1);
   return { state, camera, follow, player };
 }
 

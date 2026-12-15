@@ -12,6 +12,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { world } from '../src/systems/world.js';
 
 const DT = 1 / 60;
+const moving = { gameDt: DT, wallDt: DT, steerDt: DT, lifecycleGeneration: 1 };
 
 function opening(t) {
   const runtime = createAuthoritativeRuntime({ seed: 73311, systems: [input, world] });
@@ -34,24 +35,28 @@ function opening(t) {
 
 test('the first Helios entry composes and holds one look, then later loads keep chase', (t) => {
   const { state, camera, worldOwner, requests } = opening(t);
-  camera.follow(0);
+  camera.follow({ gameDt: 0, steerDt: 0, wallDt: 0 });
   const firstLook = camera.lookState().active;
   assert.equal(firstLook?.kind, 'framing');
   assert.equal(firstLook.priority, 0);
   assert.equal(firstLook.holdS, 4);
+  const distance = state.camera.displayedZoom;
+  camera.follow({ gameDt: 0, steerDt: 0, wallDt: DT, lifecycleGeneration: 1 });
+  assert.equal(camera.lookState().active?.kind, 'framing', 'a held page restore keeps the authored opening');
+  assert.equal(state.camera.displayedZoom, distance);
   const station = state.entityList.find(entity => entity.data?.stationId === HELIOS_STATION_ID && entity.type === 'station');
   const stationOnScreen = new THREE.Vector3(station.pos.x, 0, station.pos.z).project(camera.obj);
   assert.ok(Math.abs((stationOnScreen.x + 1) / 2 - 0.35) < 0.01);
 
   state.mode = 'flight';
-  for (let frame = 0; frame < 239; frame++) camera.follow(DT);
+  for (let frame = 0; frame < 239; frame++) camera.follow(moving);
   assert.equal(camera.lookState().active?.phase, 'hold');
-  for (let frame = 0; frame < 24; frame++) camera.follow(DT);
+  for (let frame = 0; frame < 24; frame++) camera.follow(moving);
   assert.equal(camera.lookState().active, null);
 
   worldOwner.enterSector('sector_ceres_belt');
   worldOwner.enterSector(HELIOS_SECTOR_ID);
-  camera.follow(DT);
+  camera.follow(moving);
   assert.equal(requests.length, 1);
   assert.deepEqual(camera.lookState(), { active: null, waiting: 0 });
 });
@@ -59,11 +64,11 @@ test('the first Helios entry composes and holds one look, then later loads keep 
 test('a real flight key cancels the look on the next presented frame', (t) => {
   const { state, camera, inputHost } = opening(t);
   state.mode = 'flight';
-  camera.follow(DT);
+  camera.follow(moving);
   assert.equal(camera.lookState().active?.kind, 'framing');
   inputHost.ingestLaneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true });
   inputHost.update(DT, state);
-  camera.follow(DT);
+  camera.follow(moving);
   assert.deepEqual(camera.lookState(), { active: null, waiting: 0 });
 });
 
@@ -73,8 +78,13 @@ test('the live berth floods start each numbered lamp half a second after the pre
   const root = new THREE.Group();
   root.position.set(station.pos.x, 0, station.pos.z);
   const firstLitFrames = new Map();
+  // The live census ignores named transform-only parents and lights the lens mesh.
+  const lens = new THREE.BoxGeometry(1, 1, 1);
+  const amber = new THREE.MeshBasicMaterial({ color: 0xffb750 });
+  amber.name = 'Material_Emissive_Amber_floodlamp';
+  t.after(() => { lens.dispose(); amber.dispose(); });
   for (let berth = 1; berth <= 4; berth++) {
-    const fixture = new THREE.Object3D();
+    const fixture = new THREE.Mesh(lens, amber);
     fixture.name = `LOD0_Light_Berth_${berth}_Beacon_Amber_floodlamp`;
     fixture.position.set(berth * 4, 18, 0);
     root.add(fixture);

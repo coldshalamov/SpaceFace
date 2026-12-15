@@ -25,7 +25,7 @@ export function createFoundryOpeningCamera() {
       token = run?.retireToken ?? null;
       finished = true;
     },
-    weight(state, center, mayFrame, now) {
+    weight(state, center, mayFrame, pageNowMs) {
       const run = state.run;
       if (run?.kind !== 'survival' || run.ruleset !== 'swarm' || run.arenaId !== FOUNDRY_ARENA_ID
         || run.wave !== 1 || run.practice || !Number.isSafeInteger(run.retireToken)) return 0;
@@ -42,7 +42,7 @@ export function createFoundryOpeningCamera() {
       if (!Number.isFinite(center?.x) || !Number.isFinite(center?.z)) return 0;
       const reveal = state.render ? getLoadSession(state.render).veil.liftCost : null;
       if (reveal?.release !== true || !Number.isFinite(reveal.at)) return 1;
-      const age = now() - reveal.at;
+      const age = pageNowMs - reveal.at;
       if (age >= HOLD_MS + SETTLE_MS) {
         finished = true;
         return 0;

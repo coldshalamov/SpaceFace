@@ -46,7 +46,7 @@ test('B3b samples the real perspective camera including lead and focus easing wi
   let expectedInFrame = 0;
   for (let tick = 0; tick < 180; tick++) {
     player.pos.x = tick * 95 / 60;
-    reference.follow(1 / 60);
+    reference.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
     reference.obj.updateMatrixWorld(true);
     point.set(hostile.pos.x, 0, hostile.pos.z).project(reference.obj);
     if (Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && point.z >= -1 && point.z <= 1) expectedInFrame++;

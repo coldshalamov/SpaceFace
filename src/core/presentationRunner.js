@@ -19,7 +19,7 @@ import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_E
 import { syncFocusLossHold } from './focusLossHold.js';
 import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
-import { createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
+import { advancePresentationHolds, createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { pumpUiFrame } from '../ui/uiFrameClock.js';
 import { loadOwnsFrame } from './loadSession.js';
@@ -319,19 +319,15 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   const presentationFrame = {
     sequence: 0,
     frameDt: 0,
-    // Wall time accumulated since the previous PRESENTED frame (cap-skip callbacks included).
-    presentElapsedS: 0,
     worldFrame: null,
-    // Unclamped rAF delta for this present. Presentation consumes the loop-clamped frameDt;
-    // the fence uses this only to recognise a hidden-tab/occlusion re-entry (E1).
+    // Raw callback timing is retained for diagnostics and hidden-tab re-entry.
+    // Presentation intervals, including cap-skipped callbacks, live on worldFrame.
     rawFrameDt: 0,
     worldSubmitted: null,
     committedPicture: null,
     pictureReceipt: null,
     lineAcquisition: null,
     recordPictureSubmitted,
-    // Called once the renderer has sampled its playout clock for this frame, before VFX reads bolts.
-    alpha: 0,
     lifecycleState,
     lifecycleGeneration,
     completedTickCount: 0,
@@ -1321,6 +1317,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   function beginCallback(now, frameDt, restoring) {
+    // Expire the page's timed holds once per callback, even through cap skips,
+    // loading or a refused draw. Deadlines are page-relative, unlike wallNowMs.
+    // The simulation keeps ownership of rate easing. An ordinary slow-time
+    // request has no impact deadline and leaves manual steering responsive.
+    frameInput.deliberateHold = advancePresentationHolds(state, nowMs);
     const history = simulationRunner.readFrameTicks?.(frameHistory) ?? frameHistory;
     const render = state.render;
     const restore = render?.continueAdmission;
@@ -1343,7 +1344,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     return record;
   }
 
-  function presentLastCompletedSnapshot(frameDt, restoring, perf, rawFrameDt = frameDt) {
+  function presentLastCompletedSnapshot(record, frameDt, restoring, perf, rawFrameDt) {
     // E1 gap harness: while the wall gate is open, completed packs stay in the runner's
     // completed ring and the fence keeps extrapolating. The worker keeps stepping; only
     // presentation consumption is withheld, so the gap is independent of the work budget.
@@ -1375,11 +1376,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       }
     }
 
-    const alpha = simulationRunner.interpolationAlpha();
-    const record = getWorldFrame();
     const presentedMoment = record.gameT;
-    const presentedGapMs = Math.max(0, (Number.isFinite(presentationFrame.presentElapsedS)
-      ? presentationFrame.presentElapsedS : frameDt) * 1000);
+    const presentedGapMs = record.wallDt * 1000;
     diagnostics.lastPresentedGapMs = presentedGapMs;
     if (presentedGapMs > diagnostics.maxPresentedGapMs) {
       diagnostics.maxPresentedGapMs = presentedGapMs;
@@ -1421,9 +1419,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (state && state.render) {
       // The presented interval is wall time since the last present, not the last rAF callback.
       // At a 30 Hz cap the callback dt is 16.7 ms while the picture cadence is 33.3 ms.
-      const presentElapsedS = Number.isFinite(presentationFrame.presentElapsedS)
-        ? presentationFrame.presentElapsedS : frameDt;
-      const presentMs = presentElapsedS * 1000;
+      const presentMs = presentedGapMs;
       state.render.lastPresentDtMs = presentMs;
       // Smoothed cadence of THIS host: heavy-admission gates judge a frame "late" against it, so a
       // steady 50 ms machine still admits models instead of deferring every beat (pop-in).
@@ -1432,8 +1428,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         state.render.presentDtBaselineMs = Number.isFinite(prior) ? prior + (presentMs - prior) * 0.05 : presentMs;
       }
     }
-    pacePresentation.frame(frameDt);
-    presentationFrame.alpha = alpha;
+    pacePresentation.frame(record.wallDt);
     presentationFrame.lifecycleState = lifecycleState;
     presentationFrame.lifecycleGeneration = lifecycleGeneration;
     // A window packet host may submit while choosing the frame used by the HUD.
@@ -1445,7 +1440,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     let presentationAccepted = false;
     let presentationMs = 0;
     try {
-      presentationAccepted = registry.renderUpdate(alpha, frameDt, presentationFrame) !== false;
+      presentationAccepted = registry.renderUpdate(presentationFrame) !== false;
     } finally {
       presentationMs = measureNow() - presentationStart;
       diagnostics.lastPresentMs = presentationMs;
@@ -1697,9 +1692,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         const litMaterialsBefore = opaqueSortStats.litMaterials;
         const effectMaterialsBefore = opaqueSortStats.effectMaterials;
         try {
-          presentationFrame.presentElapsedS = worldFrame.wallDt;
           const veil = state.render?.loadSession?.veil;
-          renderedSnapshot = presentLastCompletedSnapshot(frameDt, restoring, perf, rawFrameDt);
+          renderedSnapshot = presentLastCompletedSnapshot(worldFrame, frameDt, restoring, perf, rawFrameDt);
           if (renderedSnapshot && veil?.reveal && veil === state.render?.loadSession?.veil) {
             const restore = state.render.continueAdmission;
             if (!restore || restore.admission !== state.render.admissionRunGeneration

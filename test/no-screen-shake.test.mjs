@@ -91,8 +91,8 @@ test('CX-018 / CX-019: zero camera offset, zero shake, zero punch zoom, and zero
 
   // Settle both rigs identically first.
   for (let i = 0; i < 60; i++) {
-    quiet.cam.follow(DT, 1);
-    stormy.cam.follow(DT, 1);
+    quiet.cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
+    stormy.cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
   }
 
   // Hammer the stormy rig with every impact/hit/kill/shake/kick/release source.
@@ -132,8 +132,8 @@ test('CX-018 / CX-019: zero camera offset, zero shake, zero punch zoom, and zero
     stormy.state.simTime += DT;
     quiet.host.frame(DT, quiet.state, DT);
     stormy.host.frame(DT, stormy.state, DT);
-    quiet.cam.follow(DT, 1);
-    stormy.cam.follow(DT, 1);
+    quiet.cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
+    stormy.cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
 
     assert.equal(stormy.state.camera.trauma, 0, `frame ${i}: trauma must stay 0`);
     assert.deepEqual(

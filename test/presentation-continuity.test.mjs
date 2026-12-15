@@ -50,7 +50,8 @@ function flyPattern(intervalsMs, { presentCostMs = () => 4, frames = 600 } = {})
       perfClock += 1.5;
       boundary.publishInputCommand(state.input, state.tick);
     },
-    renderUpdate(alpha, frameDt, presentationFrame) {
+    renderUpdate(presentationFrame) {
+      const alpha = presentationFrame.worldFrame.bracket.alpha;
       const sequence = presentationFrame.completedTick ? presentationFrame.completedTick.sequence : 0;
       if (sequence !== packedSequence) {
         previous = latest;

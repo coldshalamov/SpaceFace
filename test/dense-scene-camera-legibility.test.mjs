@@ -141,7 +141,7 @@ test('H1c: live boosted combat composition preserves standard player hull legibi
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
 
-  for (let i = 0; i < 180; i++) camera.follow(DT);
+  for (let i = 0; i < 180; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   camera.obj.updateMatrixWorld(true);
 
   const zoom = effectiveZoom(camera.obj, state.camera.focus);
@@ -177,7 +177,7 @@ test('H2: the live boost FOV pulse leaves the combat focus and distance steady',
   let peakFov = FOV;
   for (let i = 0; i < 30; i++) {
     effects.frame(DT, state, DT);
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     peakFov = Math.max(peakFov, camera.obj.fov);
     assert.ok(Math.hypot(state.camera.focus.x - beforeFocus.x, state.camera.focus.z - beforeFocus.z) < 0.01,
       'the pulse leaves the combat focus steady');
@@ -206,7 +206,7 @@ test('H3: a brief nearer challenger leaves the live combat frame steady', () => 
   const before = { ...state.camera.focus };
   b.pos.x = 75;
   for (let i = 0; i < 6; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     assert.ok(Math.hypot(state.camera.focus.x - before.x, state.camera.focus.z - before.z) < 5,
       'a brief crossing by the nearer attacker leaves the focus steady');
     assertInFrame(camera, player, 0.70, 'the pilot');
@@ -224,7 +224,7 @@ test('H3: an attacker losing its lock leaves the other attacker safely framed', 
   const before = state.camera.focus.x;
 
   left.data.combat = { targetId: null, lockTarget: null };
-  for (let i = 0; i < 180; i++) camera.follow(DT);
+  for (let i = 0; i < 180; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   assert.ok(state.camera.focus.x > before, 'the focus drifts toward the remaining attacker');
   assertInFrame(camera, player, 0.70, 'the pilot');
   assertInFrame(camera, right, 0.90, 'the remaining attacker');
@@ -244,7 +244,7 @@ test('H3: chase follow keeps an active attacker inside the pair safe frame durin
     // Lateral dodge — the failure mode where full look-ahead used to abandon the attacker.
     player.vel.x = 90 * Math.cos(i * 0.08);
     player.vel.z = 40 * Math.sin(i * 0.11);
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   }
   assertInFrame(camera, player, 0.70, 'the dodging pilot');
   for (const [dx, dz] of [[attacker.radius, 0], [-attacker.radius, 0], [0, attacker.radius], [0, -attacker.radius]]) {
@@ -262,7 +262,7 @@ function attackerShip(id, x, z, radius = 6) {
 function settleChase(state, frames = 300) {
   const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
   camera.snapToPlayer();
-  for (let i = 0; i < frames; i++) camera.follow(DT);
+  for (let i = 0; i < frames; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   camera.obj.updateMatrixWorld(true);
   return camera;
 }
@@ -374,7 +374,7 @@ test('G4: the camera settles back to the pilot when a dense pack is defeated', (
   for (const attacker of pack) attacker.alive = false;
   let previous = wide;
   for (let i = 0; i < 300; i++) {
-    camera.follow(DT);
+    camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     const zoom = state.camera.displayedZoom;
     assert.ok(Math.abs(zoom - previous) < 9, 'the view closes without a zoom jump');
     previous = zoom;

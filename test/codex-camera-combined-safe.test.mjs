@@ -238,7 +238,7 @@ function runLineFight({
       e.vel.x = player.vel.x * 0.9;
       e.vel.z = player.vel.z * 0.9;
     }
-    cam.follow(DT, 1);
+    cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
 
     const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
     maxPlayerAbsNdcX = Math.max(maxPlayerAbsNdcX, Math.abs(pNdc.x));

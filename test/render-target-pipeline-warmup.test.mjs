@@ -455,7 +455,7 @@ test('AO and zero/off bloom skip their pass families without skipping presentati
 
 test('opening publication settles the chase camera before classifying first-picture visibility', () => {
   const source = renderSystem._publishOpeningFirstPictureSteps.toString();
-  const followAt = source.indexOf('this.cam.follow(0,');
+  const followAt = source.indexOf('this.cam.follow(getWorldFrame(),');
   const visibilityAt = source.indexOf('this.syncEntityViewsSteps(1)');
   assert.ok(followAt >= 0 && visibilityAt >= 0 && followAt < visibilityAt,
     'the exact census must not cull with the loading camera and then freeze a different chase-camera picture');
@@ -476,7 +476,7 @@ test('first paint holds the prepared view, then the camera leads visibility and 
   const owner = Object.assign(Object.create(renderSystem), {
     state, _loadSession: load, _meshes: new Map(), _presentationWorld: world,
     _presentationPublisher: createPresentationPublisher(world, state),
-    cam: { obj: new THREE.PerspectiveCamera(), follow(dt, alpha) { seen.push(['follow', dt, alpha]); } },
+    cam: { obj: new THREE.PerspectiveCamera(), follow(frame, alpha) { seen.push(['follow', frame.gameDt, alpha]); } },
     _maintainPresentedWorld() {}, _prepareWorldLighting() {}, _preparePresentedShadows() {},
     _updateCameraOccluders() {}, _reconcileFoundrySetWithRun() {}, _advanceFoundrySet() {},
     syncEntityViews(alpha) { seen.push(['pose', alpha]); },
@@ -488,7 +488,7 @@ test('first paint holds the prepared view, then the camera leads visibility and 
   assert.equal(presentedAlpha(state), 1);
   load.paint.firstPlayableFrameAt = 10;
   beginWorldFrame({ presentedS: 1 / 30, wallDt: 1 / 30 });
-  assert.equal(owner.prepareFrame(0.5, 1 / 30, null, 1 / 60), true);
+  assert.equal(owner.prepareFrame(0.5, 1 / 30, null), true);
   assert.deepEqual(seen, [['follow', 1 / 30, 0.5], ['pose', 0.5], 'hulls', 'rocks']);
   assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
   owner._contextLost = true;
