@@ -9,7 +9,7 @@
 //   +40 %            INSTRUMENT_GRAMMAR §12.11 "every label still reads at +40 % string length"
 //   1280/1920/2560   INSTRUMENT_GRAMMAR §12.8 capture matrix widths (already the capture viewports)
 //   1500 DOM nodes   PQ-180 .01 done-when (per surface subtree, not the document)
-//   2 ms UI frame    PQ-180 .01 done-when; the UI frame budget in design/PERF_BUDGET.md terms
+//   2 ms UI frame    PQ-180 .01 done-when; the UI frame budget in plans/first-hour/PERFORMANCE-PLAN.md terms
 //   4 data states    INSTRUMENT_GRAMMAR §12.9 EMPTY / LOADING / ERROR / DENIED
 
 /** Minimum computed font size, in CSS px, for any VISIBLE text-bearing node on a surface. */

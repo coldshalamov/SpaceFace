@@ -258,8 +258,8 @@ then those references are unused rather than silently mismatched.
 **`combat` has TWO separate perf problems — do not conflate them.**
 
 1. **Admission stalls.** At default warmup, combat measured p95 250 ms with a true worst frame of
-   **1836 ms**, owned entirely by one synchronous authored-asset composition (see
-   [`PERF_AUDIT_VALIDATION.md`](PERF_AUDIT_VALIDATION.md)). Needs offline render packages.
+   **1836 ms**, owned entirely by one synchronous authored-asset composition (the 2026-08-05 audit
+   validation lives in git history). Needs offline render packages.
 2. **A steady-state 30 fps lock.** With a 20 s warmup so admission is fully settled, combat still
    measures **p95 33.20 ms, max 33.50 ms** — while every other scene sits at 16.80 ms. 33.3 ms is
    exactly two vsync intervals: the frame is missing the 16.7 ms budget by some margin and vsync is

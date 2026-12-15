@@ -70,7 +70,9 @@ Optimise cost without removing authored visuals: shared textures, one draw per m
 LODs, culling. Forge hulls use six shared texture images for the whole fleet.
 
 What the shipped tree actually costs, what was wasting a third of the retail payload, and why the
-asset layer is **not** where the frame time goes: [`design/program/ASSET_PERFORMANCE_PROGRAM.md`](../../design/program/ASSET_PERFORMANCE_PROGRAM.md).
+asset layer is **not** where the frame time goes is recorded in the
+[performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md) (the 2026-10-27 asset performance program
+lives in git history).
 Census and gates: `npm run perf:assets`, `npm run check:asset-census`,
 `npm run check:render-package-encoding`.
 

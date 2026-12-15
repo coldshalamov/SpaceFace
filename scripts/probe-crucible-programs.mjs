@@ -1,6 +1,6 @@
 // Shader-program census for a real Crucible (swarm) run.
 //
-// WHY: docs/design/program/ASSET_PERFORMANCE_PROGRAM.md ranks "driver program-link stalls at first sight"
+// WHY: The 2026-10-27 asset performance program ranks "driver program-link stalls at first sight"
 // as the real frame-time pole, and a quiet-host Crucible gate run showed 46 'compiling-pipelines'
 // swaps and 5 s freezes. Nothing yet says WHICH programs a Crucible run creates, what splits
 // near-identical programs (light count? shadows? batching? vertex colour?), whether the enemy

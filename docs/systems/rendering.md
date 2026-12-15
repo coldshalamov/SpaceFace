@@ -118,3 +118,8 @@ calls `sampleOpaqueSortFrame` on the Tier-1 counters. The snapshot reports it un
 gate is `renderDrawMs`. `scripts/probe-player-build.mjs --route-only --flight-cadence` prints an
 `OPAQUE_SORT` line per door with `renderDrawMs` and the per-frame counts, and stores the same
 sample on the cadence evidence in `report.json`.
+
+The frame budget, the gates that read it and the dated readings live in
+[`plans/first-hour/PERFORMANCE-PLAN.md`](../../plans/first-hour/PERFORMANCE-PLAN.md);
+[`design/overhaul/10_ENGINE.md`](../../design/overhaul/10_ENGINE.md) owns the playable-flight
+acceptance.

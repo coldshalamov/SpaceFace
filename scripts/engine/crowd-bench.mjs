@@ -1,4 +1,4 @@
-// Synthetic worst fight (ENGINE_PLAN Phase 0): 60 moving ships, 300 rocks, 2,000 bullets alive,
+// Synthetic worst fight: 60 moving ships, 300 rocks, 2,000 bullets alive,
 // respawned as they expire/hit. Times only the core step (prevPos snapshot + integrate + grid +
 // bullet sweep with the production limit/hit arithmetic) over the universal transform columns.
 import { loadCrowdCore, FLAG_LIMITED } from '../../src/core/crowdCore/loader.js';

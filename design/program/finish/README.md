@@ -65,7 +65,7 @@ same: *"breadth of a ten-year live game, connective tissue of a vertical slice"*
 
 | Measurement (source) | Now |
 |---|---|
-| Crucible active round, ~150 entities — frame interval (`ASSET_PERFORMANCE_PROGRAM.md` §7.1) | **p50 86 ms (≈12 fps), p95 125 ms** |
+| Crucible active round, ~150 entities — frame interval (2026-10-27 asset performance program §7.1, in git history) | **p50 86 ms (≈12 fps), p95 125 ms** |
 | Same round — GPU time per frame (timer queries) | p50 23.7 ms, p95 65 ms → **the main thread is the limit, not the GPU** |
 | Same round — where the main thread goes (§7) | sim step 32 % (physics 9 %, contact-impact emission ~8 %, tactical AI 3 %); `WebGLRenderer.render` 16 % (`setProgram` 7.9 %); `unreadyDrawGuard` 12.5 %; native/DOM/submit 32 % |
 | Crucible under the player-truth harness (D269) | p50 279 ms, p99 4,606 ms, a 5.4 s freeze — observer-inflated, but the demo's first button |
@@ -79,7 +79,7 @@ same: *"breadth of a ten-year live game, connective tissue of a vertical slice"*
 - **Whole-sim worker** (`src/core/simLaneMain.js`, `wholeSimBrowserWorker.js`, `?simLane=worker`):
   9 stages landed, golden digests bit-identical worker vs main, independent review **SHIP** — held
   opt-in only because the wire hop measured p95 0.85 ms against a self-imposed 0.5 ms bar
-  (`design/perf/STRUCTURAL-HORIZON.md`). The sim costs ~27 ms of an 86 ms frame on the main thread.
+  (the 2026 structural horizon record, in git history). The sim costs ~27 ms of an 86 ms frame on the main thread.
 - **Opaque BatchedMesh path** (`renderer.js` `_opaqueBatchEnabled = false`, gated PQ-129.12).
 - **`mergeGroups`** in the render-package compiler — enabled for 1 of 414 packages.
 - **Integrated-GPU quality tier and dynamic resolution** (`src/render/adaptiveQuality.js`) — never

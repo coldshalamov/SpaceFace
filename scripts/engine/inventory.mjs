@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Engine inventory (ENGINE_PLAN Phase 1). Everything here is derived from the code:
+// Engine inventory. Everything here is derived from the code:
 //   node scripts/engine/inventory.mjs           write design/program/engine/inventory.{json,md}
 //   node scripts/engine/inventory.mjs --check   exit 1 unless every src file has a heat class and a
 //                                               destination, and the committed inventory.json covers

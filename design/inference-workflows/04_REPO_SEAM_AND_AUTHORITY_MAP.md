@@ -227,7 +227,7 @@ Rules:
 
 Start at:
 
-- `design/perf/PERF_BUDGET.md`
+- [`plans/first-hour/PERFORMANCE-PLAN.md`](../../plans/first-hour/PERFORMANCE-PLAN.md)
 - `docs/VALIDATION_WORKFLOW.md`
 - `design/overhaul/10_ENGINE.md` (the live playable-flight spec)
 - current broker/scenario manifests

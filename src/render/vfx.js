@@ -2572,7 +2572,7 @@ export const vfx = {
       subsystems: {
         lastFrame: this._vfxSubsystemLast ? { ...this._vfxSubsystemLast } : emptyVfxSubsystemDiag(),
       },
-      // Declared share, per PERF_BUDGET doctrine: how many drops the magnet presentation is
+      // Declared share, per the performance plan: how many drops the magnet presentation is
       // currently trailing, against its own cap.
       lootMagnet: {
         trailed: this._lootMagnetLive || 0,

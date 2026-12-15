@@ -18,7 +18,6 @@ REQUIRED_DOCS = (
     "docs/agentic-development/CONTENT_FACTORY_AND_COMPLETENESS.md",
     "docs/agentic-development/INFERENCE_PROTOCOL.md",
     "docs/agentic-development/VISUAL_DIRECTION_AND_VFX_SYSTEM.md",
-    "docs/agentic-development/PERFORMANCE_GOVERNANCE.md",
     "docs/agentic-development/IMPLEMENTATION_ROADMAP.md",
     "design/program/CENTRAL_BRAIN.md",
 )

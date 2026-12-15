@@ -3,7 +3,7 @@
 //
 // WHY THIS EXISTS
 // ---------------
-// design/PERF_BUDGET.md:48 gives `vfx.update` 2.5 ms of a 16.7 ms frame. A sector where nothing is
+// The frame-budget allocation gives `vfx.update` 2.5 ms of a 16.7 ms frame. A sector where nothing is
 // happening must not spend that budget: the player parked in a rock field should cost near nothing,
 // so the budget is available for the frame where a web catches eight ships.
 //
@@ -44,7 +44,7 @@ import { runProjectileTrailGateEvidenceSync } from '../test/support/projectileTr
 // Explicit call (FND-FX-1): vfx.js import no longer runs the projectile-trail evidence.
 runProjectileTrailGateEvidenceSync();
 
-// VFX owns 2.5 ms of the 16.7 ms frame (design/PERF_BUDGET.md:48). An idle frame gets a tenth of
+// VFX owns 2.5 ms of the 16.7 ms frame. An idle frame gets a tenth of
 // that: enough headroom for a persistent glow or a nozzle idle, nowhere near enough to hide a
 // per-frame full-world scan. Measured cost on this harness at the time of writing is ~0.005 ms,
 // so this is a ~50x ceiling, not a tripwire that fails on a slow CI box.
@@ -209,7 +209,7 @@ function liveWork(system) {
   assert.ok(
     meanMs <= IDLE_VFX_BUDGET_MS,
     `idle VFX frame cost ${meanMs.toFixed(4)}ms exceeds its ${IDLE_VFX_BUDGET_MS.toFixed(2)}ms share `
-    + `of the ${VFX_FRAME_BUDGET_MS}ms VFX budget (design/PERF_BUDGET.md:48) with ${IDLE_ASTEROIDS} inert bodies`,
+    + `of the ${VFX_FRAME_BUDGET_MS}ms VFX budget with ${IDLE_ASTEROIDS} inert bodies`,
   );
   console.log(`ok    idle VFX frame budget {"meanMs":${meanMs.toFixed(5)},"ceilingMs":${IDLE_VFX_BUDGET_MS},"bodies":${IDLE_ASTEROIDS}}`);
 }

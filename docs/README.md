@@ -18,7 +18,7 @@ Use the [repo map](ORIENTATION.md) for code ownership and the [task router](TASK
 | Diagnose a recurring failure | [`COMMON_BUGS.md`](./COMMON_BUGS.md) |
 | Choose focused, lab, broker, and player-route validation | [`VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md) |
 | Run the agent fast loop | [`AGENT_FAST_LOOP.md`](./AGENT_FAST_LOOP.md) (documents `scripts/agent-loop.mjs`) |
-| Measure performance (Spector, stats-gl, MemLab) | [`PERFORMANCE_AUDIT_PLAYBOOK.md`](./PERFORMANCE_AUDIT_PLAYBOOK.md) — budgets live in [`design/overhaul/10_ENGINE.md`](../design/overhaul/10_ENGINE.md) |
+| Measure performance (Spector, stats-gl, MemLab) | [`PERFORMANCE-PLAN.md`](../plans/first-hour/PERFORMANCE-PLAN.md) — the one performance page: target, gates and dated readings |
 | Massline mechanics and contracts | [`MASSLINE_MECHANICS.md`](./MASSLINE_MECHANICS.md) · [`BLACK_FLAG.md`](./BLACK_FLAG.md) (ship custody/chop-shop) · [`RACING_MODE.md`](./RACING_MODE.md) |
 | Trace an event end to end | [`EVENT_ROUTING.md`](./EVENT_ROUTING.md) (generated; never hand-edit) |
 | Inspect registry/update order | [`SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) (generated; never hand-edit) |

@@ -4,7 +4,7 @@
 // object URL, and fetching that URL back before KTX2Loader.parse() ever runs. For release models
 // (KHR_texture_basisu with the image in the binary chunk) that round trip moved each texture into the
 // browser's blob store and back again: Blob + createObjectURL + fetch were ~0.57 s of main thread over a
-// jump to Ceres and 8 s of flight there (2026-09-13 profile, design/perf/PERF_TOP10_AND_BACKLOG_2026-09-13.md).
+// jump to Ceres and 8 s of flight there (2026-09-13 profile, retired top-10 perf ledger in git history).
 //
 // GLTFLoader keys its plugins by extension name, so registering this one replaces the built-in
 // KHR_texture_basisu handler. It hands the bytes directly to KTX2Loader.parse(); everything else mirrors

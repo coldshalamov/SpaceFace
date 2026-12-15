@@ -86,7 +86,7 @@ export function formatPerformanceProfileMarkdown(report) {
   lines.push('## How to read variants');
   lines.push('');
   lines.push('- **diagnostic-only variant** — probe isolation toggle; proves which subsystem costs frames. **Not** a shippable gameplay or quality fix.');
-  lines.push('- **player-facing fix** — structural optimization that preserves default visuals/settings (see bottleneck next contracts and `design/PERF_BUDGET.md`).');
+  lines.push('- **player-facing fix** — structural optimization that preserves default visuals/settings (see bottleneck next contracts and `plans/first-hour/PERFORMANCE-PLAN.md`).');
   lines.push('');
 
   if (report.environment?.notes?.length) {
