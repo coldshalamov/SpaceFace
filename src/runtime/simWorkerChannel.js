@@ -191,7 +191,9 @@ class WorkerChannel {
     if (msg.kind === 'init') {
       // The init request identifies this attempt even for the prewarmed title
       // lane. Its sequence may be reused by a different incarnation.
-      this.attemptId = msg.attemptId ?? msg.seq;
+      // A duplicate init is rejected by the worker. Until then it must not
+      // change which native replies this channel will accept.
+      this.attemptId ??= msg.attemptId ?? msg.seq;
       msg = { ...msg, attemptId: this.attemptId, incarnation: this.incarnation };
     }
     if (this.adapter) return this.adapter.post(msg, transfer);

@@ -656,6 +656,10 @@ function applyContinueAdmissionReady(receipt, source, allowOpen) {
 
 // Module evaluation and prepare own no game state. Only init constructs the single simulation for this worker.
 let simulation = null;
+let initClaimed = false;
+// Realm-local access for the Node worker adapter. No inspection commands
+// or live objects cross the browser worker protocol.
+export function currentWorkerHost() { return simulation?.host ?? null; }
 let saveWriterFailed = false;
 function createWorkerSimulation() {
   return createSimHost({
@@ -1460,11 +1464,24 @@ async function handleLocalClockCommand(msg) {
 
 async function dispatchDirective(msg) {
   if (directiveDecodeFailed) return true;
+  // Claim the realm before the first await. Even a failed init may have
+  // installed native state or system bindings. Retry needs a new worker.
+  // Rejecting a duplicate must never shut down the incumbent in the catch.
+  if (msg.kind === 'init' && initClaimed) {
+    closePosePort(msg.posePort);
+    msg.savePort?.close();
+    msg.playerProfile?.port?.close();
+    postErrorToMain({
+      kind: 'error', seq: msg.seq, message: 'sim worker already initialized or retired',
+      nativeReceipt: { attemptId: msg.attemptId ?? msg.seq, incarnation: msg.incarnation },
+    });
+    return false;
+  }
   try {
     if (msg.kind === 'prepare') {
       self.postMessage({ kind: 'prepared', seq: msg.seq });
     } else if (msg.kind === 'init') {
-      if (simulation) throw new Error('sim worker already initialized');
+      initClaimed = true;
       // Simulation publishes authored source strings; locale selection belongs to the main
       // presentation owner. Optional keyed catalogs must not delay this realm's init.
       // The bytes ride the init zero-copy when the main thread already downloaded them —
@@ -1523,6 +1540,7 @@ async function dispatchDirective(msg) {
       const result = await simulation.finalize();
       self.postMessage({ kind: 'done', seq: msg.seq, ...result });
     } else if (msg.kind === 'shutdown') {
+      initClaimed = true;
       retireStagedCombatPicture('shutdown');
       localClock.stopped = true;
       localClock.active = false;
@@ -1536,6 +1554,7 @@ async function dispatchDirective(msg) {
       closeLocalClockWakeChannel();
       localClock.deadlineMs = 0;
       simulation?.shutdown();
+      simulation = null;
       self.postMessage({ kind: 'bye', seq: msg.seq });
       return true;
     }
@@ -1545,6 +1564,7 @@ async function dispatchDirective(msg) {
     if (msg?.kind === 'init') {
       closePosePort(msg.posePort);
       simulation?.shutdown();
+      simulation = null;
     }
     postErrorToMain({
       kind: 'error',

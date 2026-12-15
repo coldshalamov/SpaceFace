@@ -4,6 +4,7 @@
 // first message, init follows it after the worker boot handshake, spawning
 // twice returns the same channel, and only ready opens the Launch gate.
 import assert from 'node:assert/strict';
+import { createSimTestChannel, createSimTransitionHost } from '../src/testing/simTestHost.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import scenario47a from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
@@ -12,6 +13,8 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { laneCommandSink } from '../src/core/simLaneCommands.js';
 import { createBus } from '../src/core/eventBus.js';
+import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
+import { defaultSettings } from '../src/core/defaultSettings.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
   buildSimInitParts,
@@ -258,56 +261,90 @@ test('launch gate opens on the ready reply alone; the lane owns the startup ceil
 });
 
 test('the real worker advances shared progress only for game work', { timeout: 120_000 }, async (t) => {
-  const scenarioContract = structuredClone(scenario47a);
-  const posts = [];
-  const previousSelf = globalThis.self;
-  const previousPostMessage = globalThis.postMessage;
-  const previousOnmessage = Object.getOwnPropertyDescriptor(globalThis, 'onmessage');
-  const previousError = globalThis.onmessageerror;
-  globalThis.self = globalThis;
-  globalThis.postMessage = message => posts.push(message);
-  t.after(() => {
-    if (previousError === undefined) delete globalThis.onmessageerror;
-    else globalThis.onmessageerror = previousError;
-    if (previousPostMessage === undefined) delete globalThis.postMessage;
-    else globalThis.postMessage = previousPostMessage;
-    if (previousOnmessage) Object.defineProperty(globalThis, 'onmessage', previousOnmessage);
-    else delete globalThis.onmessage;
-    if (previousSelf === undefined) delete globalThis.self;
-    else globalThis.self = previousSelf;
-  });
-  await import('../src/core/wholeSimBrowserWorker.js');
-  const onmessage = globalThis.self.onmessage;
-  assert.equal(typeof onmessage, 'function', 'the worker installed its directive handler');
-  const send = (data) => onmessage({ data });
-  const waitFor = async (predicate, label) => {
-    const deadline = Date.now() + 90_000;
-    while (Date.now() < deadline) {
-      if (predicate()) return;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    assert.fail(`timed out waiting for ${label}`);
-  };
+  const { request, channel, dispose } = createSimTestChannel();
+  t.after(dispose);
+  const kinds = [];
+  channel.onMessage(msg => kinds.push(msg.kind));
   const { progressWord } = buildSimInitParts({ sab: true, renderTableCapacity: 8, eventRingCapacity: 1024 });
-  send({ kind: 'init', seq: 'prepare-test-init', progressWord, profile: 'production', clockMode: 'worker-local',
-    timeScale: 0, seed: 4242, settings: {}, scenarioContract });
-  await waitFor(() => posts.some((m) => m.kind === 'ready' || m.kind === 'error'), 'ready after init');
-  const error = posts.find((m) => m.kind === 'error');
-  assert.equal(error, undefined, error?.message);
+  const init = { kind: 'init', progressWord, profile: 'production', clockMode: 'worker-local',
+    timeScale: 0, seed: 4242, settings: defaultSettings(), scenarioContract: scenario47a };
+  await request(init, 'ready');
   const before = Atomics.load(progressWord, 0);
-  send({ kind: 'tick', seq: 'work', steps: 0, commands: [
+  await assert.rejects(request(init, 'ready'), /already initialized/);
+  const work = await request({ kind: 'tick', steps: 0, commands: [
     { t: 'rpc', seq: 1, p: { id: 'boot', op: 'newGameBoot', payload: { opts: { seed: 4242 } } } },
-  ] });
-  await waitFor(() => posts.some(m => m.seq === 'work'), 'boot RPC');
-  assert.ok(posts.find(m => m.seq === 'work')?.rpcAcks?.[0]?.ok);
+  ] }, 'tickDone');
+  assert.equal(work.rpcAcks[0].result.ok, true, 'the duplicate did not dispose the first world');
   const booted = Atomics.load(progressWord, 0);
   assert.ok(booted > before, 'a completed RPC advances the shared word');
-  send({ kind: 'tick', seq: 'steps', steps: 3, commands: [{ t: 'mode', seq: 2, p: { mode: 'flight' } }] });
-  await waitFor(() => posts.some(m => m.seq === 'steps'), 'steps');
+  await request({ kind: 'tick', steps: 3, commands: [{ t: 'mode', seq: 2, p: { mode: 'flight' } }] }, 'tickDone');
   assert.equal(Atomics.load(progressWord, 0), booted + 3, 'each step advances the same sequence');
-  assert.equal(posts.some(m => m.kind === 'laneProgress'), false, 'shared lanes do not post progress messages');
-  send({ kind: 'shutdown', seq: 'prepare-test-bye' });
-  await waitFor(() => posts.some((m) => m.seq === 'prepare-test-bye'), 'shutdown bye');
+  assert.equal(kinds.includes('laneProgress'), false, 'shared lanes do not post progress messages');
+  await request({ kind: 'shutdown' }, 'bye');
+});
+
+test('failed init consumes the realm and termination rejects outstanding work', { timeout: 120_000 }, async t => {
+  const broken = createSimTestChannel();
+  t.after(broken.dispose);
+  const init = { kind: 'init', profile: 'production', clockMode: 'worker-local', seed: 42 };
+  // Invalid transport after the systems have initialized.
+  await assert.rejects(broken.request({ ...init, eventRing: new ArrayBuffer(4) }, 'ready'), /lean transport init failed/);
+  await assert.rejects(broken.request(init, 'ready'), /already initialized/);
+  await broken.dispose();
+
+  const partial = createSimTestChannel();
+  t.after(partial.dispose);
+  await partial.request({ kind: 'prepare' }, 'prepared');
+  const pending = assert.rejects(partial.request(init, 'ready'), /terminated/);
+  await partial.dispose();
+  await pending;
+  assert.equal(partial.channel.pending.size, 0);
+});
+
+test('a retired RPC cannot settle the same request in a fresh worker', { timeout: 120_000 }, async t => {
+  const init = { kind: 'init', profile: 'production', seed: 21 };
+  const rpc = { kind: 'tick', steps: 0, commands: [
+    { t: 'rpc', seq: 1, p: { id: 'same', op: 'physicsPrep', payload: {} } },
+  ] };
+  const first = createSimTestChannel();
+  t.after(first.dispose);
+  await first.request(init, 'ready');
+  const old = await first.request(rpc, 'tickDone');
+  assert.equal(old.rpcAcks[0].ok, true);
+  await first.dispose();
+  const next = createSimTestChannel();
+  t.after(next.dispose);
+  await next.request(init, 'ready');
+  const fresh = next.request(rpc, 'tickDone');
+  next.channel.receive(old);
+  assert.equal(next.channel.pending.size, 1);
+  const reply = await fresh;
+  assert.equal(reply.seq, old.seq);
+  assert.equal(reply.rpcAcks[0].id, old.rpcAcks[0].id);
+  assert.equal(reply.rpcAcks[0].ok, true);
+  assert.equal(reply.rpcAcks[0].nativeReceipt.incarnation, next.channel.incarnation);
+});
+
+test('save bytes restore into a fresh worker that accepts flight input', { timeout: 180_000 }, async t => {
+  const host = createSimTransitionHost();
+  t.after(() => host.dispose());
+  await host.newGame({ seed: 4242 });
+  await host.step(3);
+  const before = await host.digest();
+  const bytes = await host.save();
+  assert.ok(bytes instanceof Uint8Array);
+  await host.load(bytes);
+  const after = await host.digest();
+  assert.notEqual(after.threadId, before.threadId);
+  assert.equal(after.seed, before.seed);
+  assert.equal(after.tick, 3);
+  assert.equal(after.physicsReady, true);
+  assert.equal(after.mode, 'flight');
+  const d = flightKeyDownDescriptor({}, { code: 'KeyW', timeStamp: 1 });
+  const input = await host.step(1, { kind: 'domEvent', d });
+  assert.ok(input.completedTick.inputCommandSeq > 0);
+  assert.ok(input.inputPublishes[0].input.moveZ > 0);
+  assert.equal((await host.digest()).tick, 4);
 });
 
 function laneOptions(bus = createBus()) {
@@ -402,30 +439,23 @@ test('page and worker forward once per request, suppress replay echoes and retir
     .map(c => c.p.emit), ['sim:pause']);
 });
 
-test('main adopts the title worker, then Retry replaces a buffered failure behind the same facade', async t => {
+test('the lane adopts the title worker, then Retry replaces a buffered failure behind the same facade', async t => {
   const rig = fakeWorkerRig(t);
-  // Import the actual page entry with the title handoff set. No game boot.
-  await import('../scripts/test-kit/register.mjs');
-  for (const [name, value] of Object.entries({
-    __SF_TITLE_HANDOFF__: true, Worker: rig.WorkerImpl, crossOriginIsolated: true,
-    fetch: async () => new Response('{}'),
-  })) {
-    const old = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { configurable: true, value });
-    t.after(() => old ? Object.defineProperty(globalThis, name, old) : delete globalThis[name]);
-  }
-  const { adoptPageSimulation } = await import('../src/main.js');
+  rig.start({ initFields: {}, censusFetchText: async () => '{}' });
   const [first] = rig.workers;
   assert.ok(first, 'the title spawned a worker before lane construction');
   first.emit({ kind: 'boot' });
   const lateMessage = first.onmessage, lateError = first.onerror;
   first.fail('failed under title');
   const bus = createBus(), presses = [], failures = [];
-  installGameStartRecovery(bus, { retryStartingWorker: () => simulation.retry() });
+  const options = { ...laneOptions(bus), host: rig.host };
+  installGameStartRecovery(bus, { retryStartingWorker() {
+    rig.start();
+    return !!createSimLaneRuntime(options);
+  } });
   bus.on('game:new', payload => presses.push(payload));
   bus.on('game:startFailed', payload => failures.push(payload));
-  const simulation = adoptPageSimulation(laneOptions(bus));
-  const { lane } = simulation;
+  const lane = createSimLaneRuntime(options);
   t.after(() => lane.close());
   const { runner, journal, incarnation, getDiagnostics } = lane;
   const { heartbeat, isClosed } = runner;
@@ -435,7 +465,7 @@ test('main adopts the title worker, then Retry replaces a buffered failure behin
   runner.setClockActive(true);
   bus.emit('game:new', { seed: 47, starter: 'wasp' });
   assert.equal(rig.workers.length, 1);
-  assert.match((await simulation.readyPromise).error.message, /failed under title/);
+  await assert.rejects(lane.readyPromise, /failed under title/);
   assert.equal(failures.length, 1);
   assert.equal(first.terminations, 1);
   assert.equal(first.onmessage, null);
@@ -466,7 +496,7 @@ test('main adopts the title worker, then Retry replaces a buffered failure behin
   assert.equal(getDiagnostics().laneReady, false);
   assert.equal(isClosed(), false);
   second.emit(ready);
-  assert.deepEqual(await simulation.readyPromise, { ok: true });
+  await lane.readyPromise;
   const launch = second.delivered.find(m => m.kind === 'clockCommand');
   assert.equal(launch.lifecycleGeneration, init.generation);
   assert.equal(second.delivered.find(m => m.kind === 'clockControl').active, true);

@@ -1,74 +1,135 @@
-// Drive the browser entry point with a real worker global, including Rapier's self.
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { parentPort, workerData } from 'node:worker_threads';
-import { snapshotSimState } from '../../src/core/simSnapshot.js';
-import { hashSnapshot } from '../../src/sim/runtime/simScenarioDriver.js';
-import { createSimCommandRing, pushLaneCommand } from '../../src/sim/runtime/simCommandChannel.js';
+// Extra observations collected inside the production worker. Only detached
+// values go back to the test. No second boot, command or step implementation.
+import { serveSimTestWorker } from '../../src/testing/simTestHost.js';
 import { plantsRuntime } from '../../src/systems/plants/plantsRuntime.js';
+import assert from 'node:assert/strict';
 
-const { opts, prepareCount } = workerData;
-const scenarioContract = JSON.parse(readFileSync(new URL('../../src/data/scenarios/47a.scenario.json', import.meta.url)));
-let plants;
 let starts = 0;
 const initPlants = plantsRuntime.init;
 plantsRuntime.init = function (ctx) {
   starts++;
-  plants = this;
-  return initPlants.call(this, ctx);
+  assert.equal(ctx.state.tick, 0);
+  initPlants.call(this, ctx);
+  assert.equal(new Set(this._boundPlants).size, this._boundPlants.length);
 };
 
-globalThis.self = globalThis;
-const posts = [];
-let pending;
-globalThis.postMessage = message => {
-  posts.push(message.kind);
-  if (message.kind === 'error') pending.reject(new Error(message.stack || message.message));
-  else if (pending && message.seq === pending.seq) pending.resolve(message);
+function collectionSize(value) {
+  if (value instanceof Map || value instanceof Set) return value.size;
+  if (Array.isArray(value)) return value.length;
+  return null;
+}
+
+// Plumbing back-references, never owned collections: the game state and ctx
+// (seeded in `seen`, below), the bus (counted directly), helpers and registry.
+const PLUMBING_KEYS = new Set(['state', 'ctx', 'bus', 'helpers', 'registry']);
+
+function isPlainObject(value) {
+  if (!value || typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function plainKeyCount(value) {
+  try { return Object.keys(value).length; } catch { return 0; }
+}
+
+// Records one owner's collections into `footprint`. The caller has already put
+// `owner` in the footprint-wide `seen` set; every object recorded or walked
+// here is added to that same set, so a collection reachable under two names
+// (system aliases, shared caches, sys.state back-references) is counted once,
+// under its first path — never double-counted under a second prefix. Plain
+// object values are counted by their keys and walked ONE level deep: Map/Set/
+// Array children are recorded under dotted paths, plain-dict children are
+// counted by keys, and nothing is walked deeper than that.
+function recordCollections(footprint, prefix, owner, seen) {
+  if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) return;
+  let keys;
+  try { keys = Object.keys(owner); } catch { return; }
+  for (const key of keys) {
+    if (PLUMBING_KEYS.has(key)) continue;
+    let value;
+    try { value = owner[key]; } catch { continue; }
+    if (!value || typeof value !== 'object') continue;
+    if (seen.has(value)) continue;
+    const size = collectionSize(value);
+    if (size !== null) {
+      footprint[`${prefix}:${key}`] = size;
+      seen.add(value);
+      continue;
+    }
+    if (!isPlainObject(value)) continue;
+    seen.add(value);
+    footprint[`${prefix}:${key}`] = plainKeyCount(value);
+    let childKeys;
+    try { childKeys = Object.keys(value); } catch { continue; }
+    for (const childKey of childKeys) {
+      if (PLUMBING_KEYS.has(childKey)) continue;
+      let child;
+      try { child = value[childKey]; } catch { continue; }
+      if (!child || typeof child !== 'object') continue;
+      if (seen.has(child)) continue;
+      const childSize = collectionSize(child);
+      if (childSize !== null) {
+        footprint[`${prefix}:${key}.${childKey}`] = childSize;
+        seen.add(child);
+      } else if (isPlainObject(child)) {
+        footprint[`${prefix}:${key}.${childKey}`] = plainKeyCount(child);
+        seen.add(child);
+      }
+    }
+  }
+}
+
+// Footprint = bus listeners (per event + total), state.entities size (as part
+// of the state collections), every top-level Map/Set/Array size on state and
+// on each registered system, plus one level into plain-object values on those
+// owners (see recordCollections). One `seen` set spans the whole footprint,
+// seeded with rt.state so sys.state/ctx back-references never re-enter it.
+function footprint(rt) {
+  const fp = {};
+  let total = 0;
+  const listeners = rt.bus && rt.bus._listeners;
+  if (listeners instanceof Map) {
+    for (const [event, set] of listeners) {
+      const n = set ? set.size : 0;
+      total += n;
+      if (n > 0) fp[`bus:${event}`] = n;
+    }
+  }
+  fp['bus:total'] = total;
+  const seen = new Set([rt.state]);
+  recordCollections(fp, 'state', rt.state, seen);
+  for (const name of rt.debugSystemNames()) {
+    let system;
+    try { system = rt.getSystem(name); } catch { continue; }
+    if (!system || (typeof system !== 'object' && typeof system !== 'function')) continue;
+    if (seen.has(system)) continue; // alias names share one object; count it once
+    seen.add(system);
+    recordCollections(fp, `sys:${name}`, system, seen);
+  }
+  return fp;
+}
+
+await serveSimTestWorker(rt => {
+  const plants = rt.getSystem('plants');
+  return {
+    starts,
+    capitalBoss: typeof rt.getHelpers().capitalScreen === 'function'
+      && rt.getSystem('capitalBossEncounters').serialize()?.version === 1,
+    subscriptions: [...plants._eventHub.keys()].sort(),
+    bound: plants._boundPlants.map(p => ({ name: p.name, modes: p.modes, updates: typeof p.update === 'function' })),
+    flight: plants._plantsByDoor.flight.map(p => p.name),
+    swarm: plants._plantsByDoor.swarm.map(p => p.name),
+    footprint: footprint(rt),
+  };
+});
+
+// Check the prepare boundary before the next directive can start a world.
+const post = self.postMessage;
+self.postMessage = (message, transfer) => {
+  if (message.kind === 'prepared') {
+    assert.equal(starts, 0);
+    assert.equal(typeof globalThis.localStorage, 'undefined');
+  }
+  post(message, transfer);
 };
-await import('../../src/core/wholeSimBrowserWorker.js');
-let seq = 0;
-function send(data) {
-  pending = { ...Promise.withResolvers(), seq: ++seq };
-  self.onmessage({ data: { ...data, seq } });
-  return pending.promise;
-}
-
-for (let i = 0; i < prepareCount; i++) {
-  assert.deepEqual(await send({ kind: 'prepare' }), { kind: 'prepared', seq });
-}
-assert.deepEqual(posts, ['boot', ...Array(prepareCount).fill('prepared')]);
-assert.equal(starts, 0);
-assert.equal(typeof globalThis.localStorage, 'undefined');
-const ready = await send({ kind: 'init', profile: 'production', seed: opts.seed, scenarioContract,
-  clockMode: 'worker-local', timeScale: 0, settings: {} });
-assert.equal(ready.kind, 'ready');
-assert.equal(starts, 1);
-const { state } = plants._ctx;
-assert.equal(state.tick, 0);
-const subscriptions = [...plants._eventHub.keys()].sort();
-assert.ok(subscriptions.includes('physics:impact') && subscriptions.includes('entity:killed'));
-assert.ok(plants._boundPlants.length > 0);
-assert.equal(new Set(plants._boundPlants).size, plants._boundPlants.length);
-
-const ring = createSimCommandRing();
-let ackEnd = ready.initRebuild?.end ?? 0;
-let tick = 0;
-async function advance(steps, ...commands) {
-  for (const command of commands) pushLaneCommand(ring, command);
-  const reply = await send({ kind: 'tick', tick: ++tick, steps, ackEnd, commands: ring.drain() });
-  assert.equal(reply.kind, 'tickDone');
-  ackEnd = reply.journal?.end ?? reply.rebuild?.end ?? ackEnd;
-  return reply;
-}
-const boot = await advance(0, { kind: 'mode', mode: 'loading' },
-  { kind: 'rpc', id: 'start', op: 'newGameBoot', args: { opts } });
-assert.equal(boot.rpcAcks.find(row => row.id === 'start')?.result?.ok, true);
-const first = await advance(1, { kind: 'mode', mode: 'flight' });
-assert.equal(first.stepsExecuted, 1);
-assert.equal(state.tick, 1);
-assert.equal(starts, 1);
-const result = { hash: await hashSnapshot(snapshotSimState(state)), subscriptions,
-  plants: plants._boundPlants.length, ruleset: state.run?.ruleset, mode: state.mode };
-await send({ kind: 'shutdown' });
-parentPort.postMessage(result);

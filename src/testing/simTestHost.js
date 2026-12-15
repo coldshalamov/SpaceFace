@@ -1,10 +1,9 @@
-// One simulation test host for node tests: the worker's own host
-// (createSimHost from laneSimulationService.js, the constructor
-// wholeSimBrowserWorker runs), stepped by hand in-process. This is a test
-// tool, not a shipping lane: no worker thread, no page-thread runner, no
-// second step order. Tests drive the live input system and read the live
-// state/bus; the host packs lane commands into the same typed envelopes
-// {seq, t, p, wallMs} the worker drain consumes.
+// Single-world fixtures keep synchronous access to state. Transition fixtures
+// send the same commands to a fresh production worker and read detached data.
+import { Worker, parentPort, workerData, threadId } from 'node:worker_threads';
+import { defaultSettings } from '../core/defaultSettings.js';
+import { createBrowserChannel, buildSimInitPayload } from '../runtime/simWorkerChannel.js';
+import { createSimCommandRing, pushLaneCommand } from '../sim/runtime/simCommandChannel.js';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,28 +17,34 @@ if (!realmFsAvailable()) {
   installRealmFs({ readFileSync, resolve, root: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..') });
 }
 
-// Lane descriptor -> wire envelope, mirroring src/sim/runtime/simCommandChannel.js
-// pushLaneCommand for the kinds tests stage. Unknown kinds are dropped (null),
-// exactly as the ring mapper drops them.
-function envelopeFor(seq, command, foldBuffer) {
-  if (!command || typeof command !== 'object') return null;
-  const env = (t, p) => ({ seq: ++seq.value, t, p: p === undefined ? null : p, wallMs: 0 });
-  switch (command.kind) {
-    case 'inputFold': foldBuffer.push({ path: command.path, value: command.value }); return null;
-    case 'mode': return env('mode', { mode: command.mode });
-    case 'nav': return env('nav', { waypoint: command.waypoint, clear: command.clear === true });
-    case 'settings': return env('settings', { path: command.key, value: command.value });
-    case 'timeEffects': return env('timeEffects', command.snapshot);
-    case 'spawn': return env('spawn', { token: command.token, spec: command.spec, meta: command.meta || null });
-    case 'remove': return env('remove', { token: command.token, id: command.id, opts: command.opts || null });
-    case 'promote': return env('promote', { id: command.id, source: command.source, reason: command.reason });
-    case 'rpc': return env('rpc', { id: command.id, op: command.op, payload: command.args });
-    case 'domEvent': return env('dom', { d: command.d });
-    case 'keepalive': return env('keepalive', { wallDt: Number.isFinite(command.wallDt) ? command.wallDt : 0 });
-    case 'busEmit': return env('bus', { emit: command.emit, payload: command.payload });
-    case 'input': return env('input', { input: command.input });
-    default: return null;
+// Both transports feed the production ring and acknowledge the last pack.
+function directiveSender(tick, ready, beforeSend) {
+  const ring = createSimCommandRing();
+  let ackJournalEnd = ready.initRebuild?.end ?? 0;
+  let directiveTick = 0;
+  return async (steps = 0, ...commands) => {
+    for (const command of commands) {
+      if (command?.kind === 'input') ring.pushInput(command.input);
+      else pushLaneCommand(ring, command);
+    }
+    const directive = { tick: ++directiveTick, steps, ackJournalEnd, commands: ring.drain() };
+    beforeSend?.(directive, commands);
+    const reply = await tick(directive);
+    if (Number.isSafeInteger(reply.journalEnd)) ackJournalEnd = reply.journalEnd;
+    return reply;
+  };
+}
+
+async function bootRun(send, opts, newGamePlus) {
+  const id = 'simtesthost-boot';
+  const reply = await send(0,
+    { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts, newGamePlus } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  if (!ack?.ok || !ack.result?.ok) {
+    throw new Error('sim test host boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
   }
+  return ack;
 }
 
 /**
@@ -64,11 +69,6 @@ export async function createSimTestHost({
 } = {}) {
   const lane = createSimHost(hostOptions);
   const ready = await lane.init({ profile: 'production', seed, ...initExtra });
-  let ackJournalEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
-  let directiveTick = 0;
-  const seq = { value: 0 };
-  const foldBuffer = [];
-
   const host = {
     lane,
     host: lane.host,
@@ -80,23 +80,9 @@ export async function createSimTestHost({
     onDirective: null,
   };
 
-  // One hand-stepped directive: stage commands (wire order), then run n
-  // fixed steps through the worker host's own turn/body. Returns the reply.
-  host.send = async (steps = 0, ...commands) => {
-    const envelopes = [];
-    for (const command of commands) {
-      const envelope = envelopeFor(seq, command, foldBuffer);
-      if (envelope) envelopes.push(envelope);
-    }
-    if (foldBuffer.length) {
-      envelopes.push({ seq: ++seq.value, t: 'input', p: { input: null, writes: foldBuffer.splice(0) }, wallMs: 0 });
-    }
-    const directive = { tick: ++directiveTick, steps, ackJournalEnd, commands: envelopes };
-    if (host.onDirective) host.onDirective(directive, commands, host.state.timeScale);
-    const reply = await lane.tick(directive);
-    if (reply && Number.isSafeInteger(reply.journalEnd)) ackJournalEnd = reply.journalEnd;
-    return reply;
-  };
+  host.send = directiveSender(lane.tick, ready, (directive, commands) => {
+    host.onDirective?.(directive, commands, host.state.timeScale);
+  });
   host.step = (n = 1, ...commands) => host.send(n, ...commands);
   host.advance = host.step;
 
@@ -115,22 +101,174 @@ export async function createSimTestHost({
   };
   host.close = host.dispose;
 
-  if (boot) {
-    const opts = boot.kind === 'swarm' ? (boot.opts || {}) : { seed };
-    const rpcId = `simtesthost-boot-${directiveTick + 1}`;
-    const reply = await host.send(0,
-      { kind: 'mode', mode: 'loading' },
-      { kind: 'rpc', id: rpcId, op: 'newGameBoot', args: { opts } });
-    const ack = reply && reply.rpcAcks && reply.rpcAcks.find((row) => row.id === rpcId);
-    if (!ack || !ack.result || ack.result.ok !== true) {
-      throw new Error('sim test host boot refused: ' + JSON.stringify(ack).slice(0, 300));
-    }
+  if (!boot) return host;
+  try {
+    await bootRun(host.send, boot.kind === 'swarm' ? (boot.opts || {}) : { seed });
     if (enterFlight && boot.kind === 'adventure') {
       await host.send(0, { kind: 'mode', mode: 'flight' });
       if (host.state.physicsRuntime?.diagnostics?.sg02Ready !== true) {
         throw new Error('sim test host entered flight before SG-02 was ready');
       }
     }
+  } catch (error) {
+    host.dispose();
+    throw error;
   }
   return host;
 }
+
+// Minimal Worker surface used by the production channel, including its boot
+// queue, native receipt checks and rejection of outstanding calls on close.
+class NodeSimWorker extends Worker {
+  constructor(url) {
+    super(url, { workerData: { simTestHost: url.href === import.meta.url } });
+    this.on('message', data => this.onmessage?.({ data }));
+    this.on('messageerror', error => this.onmessageerror?.(error));
+    this.on('error', error => this.onerror?.({ error }));
+    this.exited = new Promise(resolve => this.once('exit', code => {
+      resolve();
+      this.onerror?.({ error: new Error('sim worker exited: ' + code) });
+    }));
+  }
+}
+
+export function createSimTestChannel(workerUrl = new URL(import.meta.url)) {
+  const channel = createBrowserChannel({ WorkerImpl: NodeSimWorker, url: workerUrl });
+  let seq = 0;
+  channel.onError(error => channel.release(error.message));
+  channel.onMessage(msg => {
+    const call = channel.pending.get(msg.seq);
+    if (!call || (msg.kind !== 'error' && msg.kind !== call.expected)) return;
+    channel.pending.delete(msg.seq);
+    if (msg.kind === 'error') call.reject(new Error(msg.message));
+    else call.resolve(msg);
+  });
+  function request(message, expected) {
+    if (channel.closed) return Promise.reject(new Error('sim test channel closed'));
+    const call = Promise.withResolvers();
+    const id = ++seq;
+    channel.pending.set(id, { ...call, expected });
+    const timer = channel.schedule(() => {
+      channel.pending.delete(id);
+      call.reject(new Error('timed out waiting for sim worker ' + expected));
+      channel.terminate();
+    }, 90_000);
+    try { channel.post({ ...message, seq: id }); }
+    catch (error) { channel.pending.delete(id); call.reject(error); }
+    return call.promise.finally(() => channel.cancel(timer));
+  }
+  async function dispose() {
+    channel.terminate();
+    await channel.raw.exited;
+  }
+  return { channel, request, dispose };
+}
+
+/**
+ * One serial owner for cross-run tests. A cold comparison retires its worker
+ * before allocating another. Each operation reads the current run at dispatch.
+ * An optional worker module calls serveSimTestWorker to extend the digest.
+ */
+export function createSimTransitionHost({ workerUrl, seed = 47, prepareCount = 1 } = {}) {
+  let current = null;
+  let tail = Promise.resolve();
+  let disposed = false;
+  function serial(fn) {
+    const result = tail.then(() => {
+      if (disposed) throw new Error('sim transition host disposed');
+      return fn();
+    });
+    tail = result.catch(() => {});
+    return result;
+  }
+  function active() {
+    if (!current) throw new Error('no active simulation worker');
+    return current;
+  }
+  async function retire() {
+    const previous = current;
+    current = null;
+    await previous?.dispose();
+  }
+  async function fresh(runSeed, start) {
+    await retire();
+    if (disposed) throw new Error('sim transition host disposed');
+    const worker = current = createSimTestChannel(workerUrl);
+    try {
+      for (let i = 0; i < prepareCount; i++) await worker.request({ kind: 'prepare' }, 'prepared');
+      const ready = await worker.request(buildSimInitPayload({
+        seed: runSeed, settings: defaultSettings(), clockMode: 'explicit', shipInputSnapshots: true,
+      }), 'ready');
+      worker.send = directiveSender(directive => worker.request({ kind: 'tick', ...directive }, 'tickDone'), ready);
+      const result = await start(worker);
+      await worker.send(0, { kind: 'mode', mode: 'flight' });
+      return result;
+    } catch (error) {
+      await retire();
+      throw error;
+    }
+  }
+  return {
+    newGame(opts = {}, newGamePlus = null) {
+      const runSeed = opts.seed ?? seed;
+      return serial(() => fresh(runSeed, worker => bootRun(worker.send, { ...opts, seed: runSeed }, newGamePlus)));
+    },
+    load(bytes) {
+      return serial(() => fresh(seed, worker => worker.request({ kind: 'fixtureLoad', bytes }, 'loaded')));
+    },
+    save: () => serial(async () => (await active().request({ kind: 'fixtureSave' }, 'saved')).bytes),
+    command: (...commands) => serial(() => active().send(0, ...commands)),
+    step: (steps = 1, ...commands) => serial(() => active().send(steps, ...commands)),
+    digest: () => serial(async () => (await active().request({ kind: 'fixtureDigest' }, 'digest')).value),
+    async dispose() {
+      // Interrupt a pending init or RPC instead of waiting behind its reply.
+      disposed = true;
+      await Promise.all([retire(), tail]);
+    },
+  };
+}
+
+// Node-only fixture operations stay outside the browser message surface.
+// The client waits for a reply before sending another directive.
+export async function serveSimTestWorker(observe) {
+  globalThis.self = globalThis;
+  globalThis.postMessage = (message, transfer) => parentPort.postMessage(message, transfer);
+  globalThis.close = () => parentPort.close();
+  const { currentWorkerHost } = await import('../core/wholeSimBrowserWorker.js');
+  const { snapshotSimState } = await import('../core/simSnapshot.js');
+  const { hashSnapshot, preparePhysicsBackend } = await import('../sim/runtime/simScenarioDriver.js');
+  parentPort.on('messageerror', self.onmessageerror);
+  parentPort.on('message', async data => {
+    const { kind, seq } = data;
+    try {
+      const host = currentWorkerHost();
+      if (kind === 'fixtureDigest') {
+        const { state } = host;
+        const value = {
+          threadId, tick: state.tick, seed: state.meta.seed, mode: state.mode, ruleset: state.run?.ruleset,
+          playerId: state.playerId, physicsReady: state.physicsRuntime?.diagnostics?.sg02Ready === true,
+          hash: await hashSnapshot(snapshotSimState(state)),
+          ...observe?.(host.runtime),
+        };
+        self.postMessage({ kind: 'digest', seq, value });
+      } else if (kind === 'fixtureSave') {
+        const envelope = host.registry.get('save').serialize('quick');
+        const bytes = new TextEncoder().encode(JSON.stringify(envelope));
+        self.postMessage({ kind: 'saved', seq, bytes }, [bytes.buffer]);
+      } else if (kind === 'fixtureLoad') {
+        const envelope = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data.bytes));
+        if (!await host.registry.get('save').loadEnvelope(envelope, 'quick')) throw new Error('save envelope refused');
+        await preparePhysicsBackend(host.registry, host.state, 'rapier-dynamic', {
+          reset: true, sg02Snapshot: envelope.data.physics,
+        });
+        self.postMessage({ kind: 'loaded', seq, tick: host.state.tick });
+      } else {
+        self.onmessage({ data });
+      }
+    } catch (error) {
+      self.postMessage({ kind: 'error', seq, message: error.message });
+    }
+  });
+}
+
+if (workerData?.simTestHost) await serveSimTestWorker();

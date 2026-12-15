@@ -8,6 +8,9 @@ import { createPresentationRegistry } from '../src/runtime/presentationRegistry.
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { generateSystemBindings } from '../scripts/generate-system-bindings.mjs';
 import { createSimulation } from '../src/core/sim.js';
+import { createSimTransitionHost } from '../src/testing/simTestHost.js';
+import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import {
   PRESENTATION_PLATFORM_IDS,
   PRODUCTION_INIT_ORDER,
@@ -145,6 +148,34 @@ test('the worker initializes the filtered production order and steps the same in
     assert.equal(runtime.getSystem('masslineHud'), null);
   } finally {
     runtime.dispose();
+  }
+});
+
+test('Adventure, Swarm and returning to Adventure each bind the boss and their complete plant roster', async t => {
+  const host = createSimTransitionHost({ workerUrl: new URL('./fixtures/simBootWorker.mjs', import.meta.url) });
+  t.after(() => host.dispose());
+  const seed = 73311;
+  const page = createBus();
+  let swarm;
+  page.on('game:new', payload => { swarm = structuredClone(payload); });
+  assert.equal(requestCrucibleRun(page, swarmPlaySetup({ seed }), 'swarm'), true);
+  assert.equal(swarm.crucibleLaunch, true);
+  let cold;
+  for (const opts of [{ seed }, swarm, { seed }]) {
+    await host.newGame(opts);
+    await host.step();
+    const run = await host.digest();
+    const door = opts === swarm ? 'swarm' : 'flight';
+    assert.equal(run.ruleset === 'swarm', door === 'swarm');
+    assert.equal(run.capitalBoss, true, door + ' installed the capital screen and initialized the encounter owner');
+    assert.equal(run.starts, 1);
+    assert.equal(run.bound.length, PLANT_COUNT);
+    const expected = run.bound.filter(p => p.updates && (p.modes?.includes(door)
+      || (door === 'flight' && !p.modes?.includes('swarm')))).map(p => p.name);
+    assert.ok(expected.length > 0);
+    assert.deepEqual(run[door], expected);
+    if (!cold) cold = run;
+    else if (door === 'flight') assert.equal(run.hash, cold.hash, 'returning Adventure matches the cold first step');
   }
 });
 

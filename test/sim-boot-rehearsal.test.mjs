@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Worker } from 'node:worker_threads';
-import { once } from 'node:events';
+import { createSimTransitionHost } from '../src/testing/simTestHost.js';
 import { createBus } from '../src/core/eventBus.js';
 import { requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 
 async function firstTick(opts, prepareCount) {
-  const worker = new Worker(new URL('./fixtures/simBootWorker.mjs', import.meta.url), {
-    workerData: { opts, prepareCount },
+  const host = createSimTransitionHost({
+    workerUrl: new URL('./fixtures/simBootWorker.mjs', import.meta.url), prepareCount,
   });
   try {
-    const [result] = await once(worker, 'message', { signal: AbortSignal.timeout(90_000) });
-    return result;
+    await host.newGame(opts);
+    const { stepsExecuted } = await host.step();
+    assert.equal(stepsExecuted, 1);
+    const { hash, starts, tick, subscriptions, bound, ruleset, mode } = await host.digest();
+    assert.equal(tick, 1);
+    assert.equal(starts, 1);
+    assert.ok(subscriptions.includes('physics:impact') && subscriptions.includes('entity:killed'));
+    assert.ok(bound.length > 0);
+    return { hash, subscriptions, plants: bound.length, ruleset, mode };
   } finally {
-    await worker.terminate();
+    await host.dispose();
   }
 }
 

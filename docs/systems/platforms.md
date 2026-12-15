@@ -97,6 +97,14 @@ and outstanding calls. Retry before readiness replaces the worker in the page an
 selected launch or load once. Later failures retain checkpoint recovery. Normal quit drains the save owner
 before shutdown. The worker acknowledges shutdown with `bye` and the page closes its ports.
 Replacement retires the old connection so late writes cannot update the new session.
+A worker accepts one init attempt, including when setup fails. Retry uses a fresh worker.
+
+**Transition fixtures.** In Node, `createSimTransitionHost()` from `src/testing/simTestHost.js`
+runs the production worker entry and channel without a game shell. Await `newGame(opts)` or
+`load(bytes)` to retire the previous worker and enter flight in a fresh realm. Use `command(...descriptors)`
+or `step(count, ...descriptors)` for input, `save()` for envelope bytes and `digest()` for a detached
+observation. Read a new digest after each handoff. Await `dispose()` on teardown. Single-world tests
+that need direct state or bus access use `createSimTestHost()` in process.
 
 **Bus forwarding.** Each channel binds one `bus.observe` callback on the page and one in
 the worker. The record carries the local source (page or worker), bus sequence, current tick,
