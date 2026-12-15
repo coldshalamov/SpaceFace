@@ -636,6 +636,16 @@ export function createAlerts(ctx) {
   bus.on('voice:clear', clearFloor);
   // Play Again keeps this presenter mounted. A bark from the last fight no longer owns the floor.
   bus.on('run:started', () => clearFloor());
+  // Session boundary (same events as the receipt lane): the floor, condition pills and their live
+  // regions belonged to the previous run. Clear them before any restored-session state re-reads.
+  const clearSessionNotifications = () => {
+    clearFloor();
+    for (const key of [...map.keys()]) clear(key);
+    blockedMills = new Set();
+  };
+  for (const name of ['save:loaded', 'game:new', 'game:newGame']) {
+    bus.on(name, clearSessionNotifications);
+  }
 
   // dock prompt (persistent while in range) — large and unmissable, a status affordance not a voice.
   // The key label is sourced from the live binding registry (spec §15.4) so it can never drift.

@@ -1321,6 +1321,8 @@ export function createPromptDeck(ctx = {}) {
   function clearAll() {
     for (const id of [...entries.keys()]) remove(id);
     setDeckHidden(true);
+    lastLiveText = '';
+    if (live.textContent !== '') live.textContent = '';
   }
 
   function announce(entry) {
@@ -1414,7 +1416,9 @@ export function createPromptDeck(ctx = {}) {
     const voidAll = () => clearAll();
     lifecycleOffs.push(bus.on('sector:exit', voidAll));
     lifecycleOffs.push(bus.on('game:new', voidAll));
+    lifecycleOffs.push(bus.on('game:newGame', voidAll));
     lifecycleOffs.push(bus.on('game:load', voidAll));
+    lifecycleOffs.push(bus.on('save:loaded', voidAll));
     lifecycleOffs.push(bus.on('dock:docked', () => {
       for (const [id, entry] of entries) if (!entry.spec.docked) remove(id);
       setDeckHidden(true);

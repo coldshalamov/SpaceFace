@@ -718,10 +718,13 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
   // next cast event. The announcement ledger is a per-session dedupe, not a durable one: a load
   // or a new game opens a fresh presentation session, so history AND each group's remembered
   // identities reset — a warning replayed from the restored score is spoken again.
-  const resetAnnouncements = () => {
+  const resetAnnouncements = (clearLive = false) => {
     announced.clear();
     pendingCasts = '';
     pendingOther = '';
+    // The live region keeps its last text until overwritten. A new game has no restored fight to
+    // overwrite it, so the old act/cast announcement would otherwise remain in the a11y tree.
+    if (clearLive && liveRegion && liveRegion.textContent) liveRegion.textContent = '';
     for (const group of groups) {
       group.fightId = null;
       group.actId = null;
@@ -731,14 +734,15 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
   const onSaveLoaded = () => {
     const fights = (state && state.capitalBossEncounters && state.capitalBossEncounters.fights) || {};
     overlay.restore(fights);
-    resetAnnouncements();
+    resetAnnouncements(capitalBossReadouts(state).length === 0);
   };
   const onNewGame = () => {
     overlay.restore({});
-    resetAnnouncements();
+    resetAnnouncements(true);
   };
   const offRestore = bus.on('save:loaded', onSaveLoaded);
   const offNewGame = bus.on('game:new', onNewGame);
+  const offNewGameAlias = bus.on('game:newGame', onNewGame);
 
   return {
     // Live while a non-terminal fight record exists in flight — the draw may have telegraph
@@ -802,6 +806,8 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
       else if (bus.off) bus.off('save:loaded', onSaveLoaded);
       if (typeof offNewGame === 'function') offNewGame();
       else if (bus.off) bus.off('game:new', onNewGame);
+      if (typeof offNewGameAlias === 'function') offNewGameAlias();
+      else if (bus.off) bus.off('game:newGame', onNewGame);
       overlay.destroy();
       for (const group of groups) group.scaleInst.dispose();
       groups.length = 0;

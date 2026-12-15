@@ -275,6 +275,29 @@ check('runtime: transaction ACK / mechanical toasts still render and announce on
   }
 });
 
+check('a new flight drops the previous fight’s alert and receipt, including spoken text', () => {
+  const dom = installDom();
+  const bus = createBus();
+  const state = { simTime: 0 };
+  createAlerts({ bus });
+  createToasts({ bus, state });
+  voiceArbiter.init({ bus, state, helpers: {} });
+  voiceArbiter.newGame();
+  bus.emit('voice:say', { channel: 'info', kind: 'combat', id: 'combatOutcome:9', text: 'drone destroyed.', ttl: 6 });
+  voiceArbiter.update(0, state);
+  bus.emit('toast', { text: 'Sold 12 Iron Ore · +840 cr', kind: 'good', ttl: 3 });
+  const floor = floorPills(dom)[0];
+  assert.equal(floor.style.visibility, 'visible');
+  assert.match(alertLiveRegion(dom, 'polite').textContent, /drone destroyed/);
+  assert.equal(toastCards(dom).length, 1);
+  bus.emit('game:new', {});
+  assert.equal(floor.style.visibility, 'hidden');
+  assert.equal(alertLiveRegion(dom, 'polite').textContent, '');
+  assert.equal(toastCards(dom).length, 0);
+  assert.equal(dom.toastLive.textContent, '');
+  voiceArbiter.destroy();
+});
+
 check('runtime: cargo:full + parallel toast → one floor live region, zero toast cards', () => {
   const dom = installDom();
   const bus = createBus();

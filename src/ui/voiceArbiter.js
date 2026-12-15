@@ -454,10 +454,14 @@ export const voiceArbiter = {
   },
 
   newGame() {
+    const prevKey = this._activeKey || null;
     this.queue = new VoiceQueue();
     this._lastSurfacedId = null;
     this._activeKey = null;
     this._presentSig = null;
+    // Dropping the queue does not un-present the old floor by itself: retract it so the presenter
+    // never leaves the last fight's alert pill and live-region line on screen for the new session.
+    if (prevKey && this.bus) this.bus.emit('voice:clear', { id: prevKey });
     // A fresh run starts a fresh commentary session: new lines may be spoken again.
     this._maeraResetRuntime({ keepUsed: false });
   },

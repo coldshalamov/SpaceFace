@@ -1154,6 +1154,7 @@ test('game:new alone clears warnings, readouts, and the announcement ledger', ()
     canvasEl._drawCalls.length = 0;
     h.state.capitalBossEncounters.fights = {};
     h.bus.emit('game:new', { reason: 'test' });
+    assert.equal(liveRegion.textContent, '', 'the last battery warning leaves with the old fight');
     mount.draw(h.state);
     mount.draw(h.state);
     assert.equal(groupNodes(env.root).filter((g) => g.style.display === 'block').length, 0,

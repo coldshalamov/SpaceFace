@@ -26,6 +26,23 @@ import {
 
 const entry = (id, deadlineAt, seq = 0, choices = [], headline = '') => ({ id, deadlineAt, seq, choices, headline });
 
+test('a new flight clears the last round announcement and permits the next one', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const bus = createBus();
+  const deck = createPromptDeck({ document: doc, state: { mode: 'flight', simTime: 10, ui: {} }, bus });
+  try {
+    const live = doc.getElementById('sf-prompt-deck-live');
+    for (const event of ['game:newGame', 'save:loaded']) {
+      deck.offerDecision({ id: 'swarm:next-round', sender: 'ROUND CLEAR', headline: 'Iron Maw',
+        detail: 'Cross its bow.', choices: [{ id: 'next', label: 'Start now' }] });
+      assert.match(live.textContent, /Iron Maw/);
+      bus.emit(event, {});
+      assert.equal(live.textContent, '');
+      assert.equal(deck.size, 0);
+    }
+  } finally { deck.destroy(); }
+});
+
 test('ladder orders soonest deadline first, offer sequence breaks ties', () => {
   const order = planLadder([
     entry('law', 30, 1),

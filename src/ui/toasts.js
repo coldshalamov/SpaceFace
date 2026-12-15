@@ -746,6 +746,10 @@ export function createToasts(ctx) {
     offSession.push(bus.on(name, () => {
       swarmWait.length = 0;
       killRepeats.clear();
+      recentShown.clear();
+      openingHeld = null;
+      lastAnnounced = '';
+      if (liveRegion) liveRegion.textContent = '';
       while (live.length) dismiss(live[live.length - 1], { instant: true });
     }));
   }
