@@ -41,9 +41,11 @@ function rest(id) {
   return minutes;
 }
 const PRIORITY = new Set(['RENDER-ORPHANS-1', 'GATE-10', 'STRUCT-1', 'GATE-5', 'SAVE-S1', 'LIFE-15', 'GATE-16']);
-// Ids in .devshots/fleet/fnd-hold.txt wait on a pending lead design call.
+// Ids in .devshots/fleet/fnd-hold.txt wait on a pending lead design call. Vision rows are dispatched (fnd-packet writes
+// them as goal + boundary + check, the builder picks the mechanics); only the CONTENT-* contract rows wait for the
+// foundation to finish.
 const held = new Set(existsSync(".devshots/fleet/fnd-hold.txt") ? readFileSync(".devshots/fleet/fnd-hold.txt", "utf8").split(/\s+/).filter(Boolean) : []);
-const ready = jobs.filter((j) => !held.has(j.id) && j.firmness !== 'vision' && !landed.has(j.id) && !running.includes(j.id) && !queued.includes(j.id)
+const ready = jobs.filter((j) => !held.has(j.id) && !(j.firmness === 'vision' && j.id.startsWith('CONTENT-')) && !landed.has(j.id) && !running.includes(j.id) && !queued.includes(j.id)
   && j.dependsOn.every((d) => landed.has(d)))
   .sort((a, b) => (PRIORITY.has(b.id) - PRIORITY.has(a.id)) || (rest(b.id) - rest(a.id)));
 const pick = []; const mine = new Set();
