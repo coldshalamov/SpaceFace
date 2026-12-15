@@ -168,14 +168,10 @@ export class EnemyMindRuntime {
     const stats = { pilots: 0, overflow: 0, thinks: 0, reflexes: 0, contactReads: 0, contactsTruncated: 0,
       radioReads: 0, signalsSent: 0, rngDraws: 0, maxThinkAge: 0, decisionsChanged: 0 };
     const dt = memory.lastTime == null ? 0 : Math.max(0, simTime - memory.lastTime);
-    const entries = canonicalEntries(roster);
-    const live = new Set(entries.map((entry) => entry.key));
-    // Removal stops a mind, but its already-transmitted report lives until TTL. No death oracle.
-    for (const key of Object.keys(memory.pilots)) {
-      if (!live.has(key)) delete memory.pilots[key];
-    }
-    memory.pending = memory.pending.filter((signal) => live.has(signal.key));
-    deliverRadio(memory, simTime, tuning);
+    // The canonical roster doubles as this turn's workspace. Only record belongs to the save.
+    const byKey = new Map();
+    const entries = canonicalEntries(roster, byKey);
+    deliverRadio(memory, simTime, tuning, byKey);
     // Preserve the radio's original bounded prefix and delivery order. A pilot
     // can only hear its own flight, so partition that prefix once per update.
     const bySquad = new Map();
@@ -187,9 +183,6 @@ export class EnemyMindRuntime {
       group.push(signal);
     }
     const active = [];
-    const activeKeys = new Set();
-    const observations = new Map();
-    const heard = new Map();
     for (const entry of entries) {
       const perception = perceptionsByEntity.get(entry.member.id);
       const directive = directivesByEntity.get(entry.member.id);
@@ -209,13 +202,13 @@ export class EnemyMindRuntime {
         record = this._admit(entry, rng, simTime, stats, record);
         memory.pilots[entry.key] = record;
       }
-      active.push(record);
-      activeKeys.add(record.key);
+      active.push(entry);
+      entry.record = record;
       const obs = observePilot(record, entry.member, perception, directive, simTime, tick, tuning, stats, authority);
-      observations.set(record.key, obs);
+      entry.obs = obs;
       const signals = bySquad.get(record.squadKey);
       const peers = signals ? hearPeers(record, obs, signals, simTime, tuning, stats) : [];
-      heard.set(record.key, peers);
+      entry.peers = peers;
       updateMorale(record, obs, peers, dt, record.tuning || tuning);
       record.output = null;
     }
@@ -223,17 +216,16 @@ export class EnemyMindRuntime {
     // Bound dormant personality retention as well as active cognition. Active records win.
     let retained = active.length;
     for (const key of Object.keys(memory.pilots).sort(compare)) {
-      if (activeKeys.has(key)) continue;
-      if (retained >= tuning.maxPilots) delete memory.pilots[key];
+      const entry = byKey.get(key);
+      if (entry?.record) continue;
+      if (!entry || retained >= tuning.maxPilots) delete memory.pilots[key];
       else retained++;
     }
-    memory.pending = memory.pending.filter((signal) => activeKeys.has(signal.key));
 
     // O(N) emergency/freshness lane runs independently of the bounded utility-planning queue.
     // Cold-start excess pilots coast safely until serviced; they do not get free attacks.
-    const reflex = new Set();
-    for (const record of active) {
-      const obs = observations.get(record.key), peers = heard.get(record.key);
+    for (const entry of active) {
+      const { record, obs, peers } = entry;
       const old = record.plan;
       let forced = null;
       if (obs.disabled) forced = { verb: 'regroup', score: 2, reason: 'drive_unavailable' };
@@ -245,7 +237,7 @@ export class EnemyMindRuntime {
         stats.reflexes++;
       }
       if (forced) {
-        reflex.add(record.key);
+        entry.reflex = true;
         record.lastThinkAt = simTime;
         record.nextThinkAt = simTime + tuning.thinkInterval;
       }
@@ -256,9 +248,8 @@ export class EnemyMindRuntime {
     // Round-robin by stable key, saved with the world. A hot pilot cannot starve the last ship.
     const start = nextIndex(active, memory.cursorKey);
     for (let offset = 0; offset < active.length && stats.thinks < tuning.maxThinksPerUpdate; offset++) {
-      const record = active[(start + offset) % active.length];
-      if (reflex.has(record.key) || simTime + EPS < record.nextThinkAt) continue;
-      const obs = observations.get(record.key), peers = heard.get(record.key);
+      const { record, obs, peers, reflex } = active[(start + offset) % active.length];
+      if (reflex || simTime + EPS < record.nextThinkAt) continue;
       const choice = choosePlan(record, obs, peers, simTime, record.tuning || tuning);
       const plan = record.plan;
       const changed = !plan || plan.verb !== choice.verb || plan.targetId !== (obs.known?.id ?? null)
@@ -275,8 +266,8 @@ export class EnemyMindRuntime {
     }
 
     const outputs = new Map();
-    for (const record of active) {
-      const obs = observations.get(record.key), peers = heard.get(record.key);
+    for (const entry of active) {
+      const { record, obs, peers } = entry;
       const output = steerPlan(record, obs, peers, simTime, record.tuning || tuning) || coldStartOutput(record, obs, simTime, tuning);
       output.goal = boundedGoal(output.goal, obs.pos, tuning.maxGoalDistance);
       output.tick = tick;
@@ -286,11 +277,18 @@ export class EnemyMindRuntime {
       stats.maxThinkAge = Math.max(stats.maxThinkAge, simTime - (record.lastThinkAt ?? record.admittedAt));
       outputs.set(record.id, output);
       if (record.plan && simTime + EPS >= record.nextSignalAt) {
+        entry.posting = true;
         postSignal(memory, record, obs, simTime, tuning);
         record.nextSignalAt = simTime + tuning.signalInterval;
         stats.signalsSent++;
       }
     }
+    // Keep the first packet in flight and supersede only the newest successor on a repost.
+    // One stable compaction preserves the order of both the old queue and this turn's sends.
+    memory.pending = memory.pending.filter((signal) => {
+      const sender = byKey.get(signal.key);
+      return sender.record && !(sender.posting && sender.successor === signal);
+    });
     memory.lastTime = simTime;
     memory.lastTick = tick;
     memory.stats = stats;
@@ -360,16 +358,18 @@ function draw(rng) {
   if (!Number.isFinite(value) || value < 0 || value >= 1) throw new RangeError('state.rng() must return [0,1)');
   return value;
 }
-function canonicalEntries(roster) {
-  const entries = [], seen = new Set();
+function canonicalEntries(roster, byKey) {
+  const entries = [];
   for (const squad of roster) {
     const squadKey = keyFor(squad.id);
     if (!Array.isArray(squad.members)) throw new TypeError('Squad members must be an array');
     for (const member of squad.members) {
       const key = keyFor(member.id);
-      if (seen.has(key)) throw new Error(`Duplicate Enemy Mind member ${key}`);
-      seen.add(key);
-      entries.push({ key, squadKey, squadId: squad.id, member });
+      if (byKey.has(key)) throw new Error(`Duplicate Enemy Mind member ${key}`);
+      const entry = { key, squadKey, squadId: squad.id, member, record: null, obs: null, peers: null,
+        reflex: false, inFlight: false, successor: null, posting: false };
+      byKey.set(key, entry);
+      entries.push(entry);
     }
   }
   return entries.sort((a, b) => compare(a.key, b.key));
@@ -379,25 +379,33 @@ function nextIndex(records, cursorKey) {
   const index = records.findIndex((record) => compare(record.key, cursorKey) > 0);
   return index < 0 ? 0 : index;
 }
-function deliverRadio(memory, now, tuning) {
-  const latest = new Map(memory.signals.filter((s) => s.expiresAt >= now).map((s) => [s.key, s]));
+function deliverRadio(memory, now, tuning, byKey) {
+  // Removal stops a mind, but its already-delivered report lives until TTL. No death oracle.
+  const latest = new Map();
+  for (const signal of memory.signals) if (signal.expiresAt >= now) latest.set(signal.key, signal);
   const pending = [];
   for (const signal of memory.pending) {
+    const sender = byKey.get(signal.key);
+    if (!sender) continue;
     if (signal.deliverAt <= now + EPS) {
       if (signal.expiresAt >= now && (!latest.has(signal.key) || latest.get(signal.key).sentAt <= signal.sentAt)) latest.set(signal.key, signal);
-    } else pending.push(signal);
+    } else {
+      if (sender.inFlight) sender.successor = signal;
+      sender.inFlight = true;
+      pending.push(signal);
+    }
   }
   // Churn cannot create an unbounded afterlife of radio messages. Keep newest reports,
   // then canonicalize scan order; truncation is conservative under extreme fleet sizes.
-  memory.signals = [...latest.values()].sort((a, b) => b.sentAt - a.sentAt || compare(a.key, b.key))
-    .slice(0, tuning.maxPilots).sort((a, b) => compare(a.key, b.key));
+  const signals = [...latest.values()];
+  if (signals.length > tuning.maxPilots) {
+    signals.sort((a, b) => b.sentAt - a.sentAt || compare(a.key, b.key));
+    signals.length = tuning.maxPilots;
+  }
+  memory.signals = signals.sort((a, b) => compare(a.key, b.key));
   memory.pending = pending;
 }
 function postSignal(memory, record, obs, now, tuning) {
-  // Keep at most the first in-flight packet and the newest successor per sender. Coalescing
-  // never pushes the first packet's delivery time forward, even under extreme tuning.
-  const existing = memory.pending.filter((signal) => signal.key === record.key);
-  if (existing.length >= 2) memory.pending = memory.pending.filter((signal) => signal !== existing[existing.length - 1]);
   memory.pending.push({
     key: record.key, id: record.id, squadKey: record.squadKey, squadId: record.squadId,
     team: obs.team, pos: point(obs.pos), vel: point(obs.vel), hull: obs.hull,

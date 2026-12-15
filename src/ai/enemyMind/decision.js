@@ -21,13 +21,6 @@ export function updateMorale(record, obs, peers, dt, tuning) {
   record.support = support;
 }
 
-/** A pilot may only challenge a *received* claim, never inspect another pilot's mind. */
-function claimedBySuperior(record, peers, verb, targetId, chargeId = null) {
-  return peers.some((peer) => peer.targetId === targetId && peer.verb === verb
-    && (chargeId == null || peer.chargeId === chargeId)
-    && (peer.bid > record.initiative + EPS || (Math.abs(peer.bid - record.initiative) <= EPS && compare(peer.key, record.key) < 0)));
-}
-
 /** An opportunity must be justified by visible velocity, not knowledge of the opponent policy. */
 export function readPursuit(obs, peers, tuning) {
   if (!obs.target) return null;
@@ -62,65 +55,91 @@ export function choosePlan(record, obs, peers, now, tuning) {
   }
   if (!obs.target) return { verb: 'regroup', score: 1.4, reason: 'contact_not_current', charge: null };
 
-  const candidates = [];
-  const put = (verb, score, reason, charge = null, read = null) => candidates.push({ verb, score, reason, charge, read });
   const t = record.traits;
   const underPressure = obs.targeted || obs.incoming > 0 || record.shock > 0.15;
-  const sameTargetPeers = peers.filter((peer) => peer.targetId === targetId);
-  const liveSupport = Math.max(obs.friends.length, sameTargetPeers.length);
-  const fixExists = sameTargetPeers.some((peer) => peer.verb === 'press' || peer.verb === 'cover');
-  const roleCost = (verb, chargeId = null) => claimedBySuperior(record, peers, verb, targetId, chargeId) ? tuning.occupiedLanePenalty : 0;
+  // Only received claims count. Resolve each bid once, keeping the original radio order for
+  // departing wingmates. Cover is claimed per charge, while a punish bid contests the lane.
+  let support = 0, fixExists = false, yielding = false;
+  let pressCost = 0, leftCost = 0, rightCost = 0, baitCost = 0, punishCost = 0;
+  let departing = null, covered = null;
+  const penalty = tuning.occupiedLanePenalty;
+  for (const peer of peers) {
+    if (peer.targetId !== targetId) continue;
+    support++;
+    if (peer.verb === 'press' || peer.verb === 'cover') fixExists = true;
+    if (retreating(peer)) (departing ||= []).push(peer);
+    if (!(peer.bid > record.initiative + EPS
+        || (Math.abs(peer.bid - record.initiative) <= EPS && compare(peer.key, record.key) < 0))) continue;
+    if (current && peer.verb === current.verb
+        && (current.chargeId == null || peer.chargeId === current.chargeId)) yielding = true;
+    switch (peer.verb) {
+      case 'press': pressCost = penalty; break;
+      case 'flank_left': leftCost = penalty; break;
+      case 'flank_right': rightCost = penalty; break;
+      case 'bait': baitCost = penalty; break;
+      case 'punish': punishCost = penalty; break;
+      case 'cover': (covered ||= new Set()).add(peer.chargeId); break;
+    }
+  }
+  const liveSupport = Math.max(obs.friends.length, support);
+  // An undisciplined aggressor can finish a short commitment despite newly bad odds.
+  // Critical-hull and ordered retreats above always win. Apply bonuses in their original order.
+  const stubborn = current && (current.verb === 'press' || current.verb.startsWith('flank'))
+    && t.discipline < 0.40 && t.aggression > 0.66 && underPressure
+    && now - current.startedAt < tuning.stubbornDuration;
+  const candidates = [];
+  const put = (verb, score, reason, charge = null, read = null) => {
+    if (current?.verb === verb) {
+      if (stubborn) score += 0.65;
+      score += tuning.retentionBonus;
+    }
+    candidates.push({ verb, score, reason, charge, read });
+  };
   put('press', tuning.pressBase + t.aggression * tuning.aggressionWeight
     + (obs.targeted ? tuning.fixationBonus : 0) + (!fixExists ? 0.17 : 0)
-    - record.fear * 0.24 - roleCost('press'), 'hold_attention');
+    - record.fear * 0.24 - pressCost, 'hold_attention');
   if (liveSupport > 0 && obs.hull > tuning.lowHull) {
     for (const sign of [-1, 1]) {
       const verb = sign < 0 ? 'flank_left' : 'flank_right';
       put(verb, tuning.flankBase + t.discipline * tuning.teamworkWeight
         + (fixExists ? tuning.flankReadyBonus : 0) + (sign === record.side ? 0.03 : 0)
-        - record.fear * 0.18 - roleCost(verb), 'open_crossfire_lane');
+        - record.fear * 0.18 - (sign < 0 ? leftCost : rightCost), 'open_crossfire_lane');
     }
   }
   if (liveSupport >= 2 && obs.targeted && obs.hull > tuning.lowHull + 0.04
       && t.cunning > 0.55 && ((current?.verb === 'bait' && now < current.endsAt) || now + EPS >= record.baitReadyAt)) {
     put('bait', tuning.baitBase + t.cunning * tuning.cunningWeight + tuning.attentionBonus
-      + (obs.hull < 0.75 ? 0.12 : 0) - roleCost('bait'), 'offer_a_chase');
+      + (obs.hull < 0.75 ? 0.12 : 0) - baitCost, 'offer_a_chase');
   }
-  for (const peer of sameTargetPeers) {
-    if (!retreating(peer) || obs.hull <= tuning.lowHull + 0.06 || record.fear > tuning.withdrawFear) continue;
+  if (departing && obs.hull > tuning.lowHull + 0.06 && record.fear <= tuning.withdrawFear) {
     // Panic gets aid, not magical tactical cooperation. A damaged friend is more urgent than a feint.
-    put('cover', tuning.coverBase + t.loyalty * tuning.loyaltyWeight
-      + (peer.hull <= tuning.lowHull ? tuning.casualtyBonus : 0.06)
-      - roleCost('cover', peer.id), 'cover_departing_wingmate', peer);
+    for (const peer of departing) {
+      put('cover', tuning.coverBase + t.loyalty * tuning.loyaltyWeight
+        + (peer.hull <= tuning.lowHull ? tuning.casualtyBonus : 0.06)
+        - (covered?.has(peer.id) ? penalty : 0), 'cover_departing_wingmate', peer);
+    }
   }
-  const read = readPursuit(obs, sameTargetPeers, tuning);
+  const read = departing && readPursuit(obs, departing, tuning);
   if (read && obs.hull > tuning.lowHull && record.fear < tuning.withdrawFear) {
-    put('punish', tuning.punishBase + t.cunning * 0.15 - roleCost('punish'), 'read_visible_pursuit', read.peer, read);
+    put('punish', tuning.punishBase + t.cunning * 0.15 - punishCost, 'read_visible_pursuit', read.peer, read);
   }
   put('withdraw', tuning.withdrawBase + record.fear * tuning.survivalWeight
     + (obs.hull <= tuning.lowHull ? 0.74 : 0) + (obs.energy < 0.15 ? 0.15 : 0),
   obs.hull <= tuning.lowHull ? 'hull_preservation' : 'pressure_exceeds_resolve');
 
-  // A readable mistake: an undisciplined aggressor finishes a short commitment despite a
-  // newly-bad situation. Critical-hull/ordered retreat above always wins; no random aim wobble.
-  const stubborn = current && (current.verb === 'press' || current.verb.startsWith('flank'))
-    && t.discipline < 0.40 && t.aggression > 0.66 && underPressure
-    && now - current.startedAt < tuning.stubbornDuration;
-  if (stubborn) {
-    const held = candidates.find((candidate) => candidate.verb === current.verb);
-    if (held) held.score += 0.65;
-  }
-  for (const candidate of candidates) {
-    if (current?.verb === candidate.verb) candidate.score += tuning.retentionBonus;
-  }
   candidates.sort((a, b) => b.score - a.score || compare(a.verb, b.verb)
     || compare(a.charge?.key || '', b.charge?.key || ''));
-  record.scores = candidates.map(({ verb, score, reason, charge }) => ({ verb, score, reason, chargeId: charge?.id ?? null }));
+  const scores = [];
+  let held;
+  for (const candidate of candidates) {
+    const { verb, score, reason, charge } = candidate;
+    const chargeId = charge?.id ?? null;
+    scores.push({ verb, score, reason, chargeId });
+    if (!held && current?.verb === verb && current.chargeId === chargeId) held = candidate;
+  }
+  record.scores = scores;
   const best = candidates[0];
-  const held = current && candidates.find((candidate) => candidate.verb === current.verb
-    && (candidate.charge?.id ?? null) === current.chargeId);
   const survival = best.verb === 'withdraw' && (obs.hull <= tuning.lowHull || record.fear >= tuning.withdrawFear);
-  const yielding = current && claimedBySuperior(record, peers, current.verb, targetId, current.chargeId);
   const expired = current && now + EPS >= current.endsAt;
   if (!survival && !yielding && !expired && held && best.verb !== held.verb) {
     const committed = now - current.startedAt < tuning.minCommit * (0.75 + t.patience * 0.5);
