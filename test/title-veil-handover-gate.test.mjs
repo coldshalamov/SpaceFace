@@ -90,11 +90,81 @@ test('items the runner hands over on Play become hard gates through the sink', a
   } finally { setTitleHandOverSink(null); freshGates(); }
 });
 
+test('Foundry issues bounded pairs of screen and linear links before the hard gate opens', async () => {
+  const { render } = await import('../src/render/renderer.js');
+  const entry = {};
+  let target = entry;
+  const issued = [], polls = [];
+  const set = { root: { parent: {}, children: Array.from({ length: 5 }, (_, id) => ({ id })) } };
+  const canvas = new EventTarget();
+  const gl = { canvas, isContextLost: () => false };
+  const renderer = {
+    domElement: canvas, properties: { get: () => ({}) }, getContext: () => gl,
+    extensions: { get: name => name === 'KHR_parallel_shader_compile' ? {} : null },
+    getRenderTarget: () => target, setRenderTarget: value => { target = value; },
+    compileAsync() { throw new Error('the owning renderer should issue synchronously'); },
+    compile(chunk, camera, scene, programs) {
+      const record = { id: chunk.id, target, checks: 0 };
+      issued.push(record);
+      programs.add({
+        program: {},
+        isReady() {
+          polls.push({ issued: issued.length, target });
+          return ++record.checks === 2;
+        },
+      });
+      return new Set([{}]);
+    },
+  };
+  renderer.compile.collectsPrograms = true;
+  const owner = { renderer, cam: { obj: {} }, scene: {}, _foundrySet: set };
+  const launch = {};
+  await registerHardAdmissionGate(launch, 'foundry-hall',
+    render._admitFoundryHallForFlight.call(owner, set), { fatal: true });
+  assert.equal(polls[0].issued, 8, 'four pairs reach the driver before waiting on the first link');
+  assert.ok(polls.every(poll => poll.target === entry), 'the frame owns its target throughout link polling');
+  assert.deepEqual(issued.map(row => row.id), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  const scratch = issued[1].target;
+  assert.ok(scratch?.isWebGLRenderTarget);
+  for (const [i, row] of issued.entries()) {
+    assert.equal(row.target, i % 2 ? scratch : null);
+    assert.equal(row.checks, 2, 'all links finished before the gate resolved');
+  }
+  assert.equal(target, entry);
+  assert.equal(pendingHardAdmissionGates(launch), 0);
+});
+
+test('a Foundry compiler borrowing the target stays serial and stops when the hall leaves', async () => {
+  const { render } = await import('../src/render/renderer.js');
+  const entry = {};
+  let target = entry;
+  const issued = [];
+  const set = { root: { parent: {}, children: [{ id: 1 }, { id: 2 }] } };
+  const renderer = {
+    getRenderTarget: () => target, setRenderTarget: value => { target = value; },
+    async compileAsync(chunk) {
+      const borrowed = target;
+      await Promise.resolve();
+      issued.push({ id: chunk.id, held: borrowed === target });
+      if (issued.length === 3) set.root.parent = null;
+    },
+  };
+  const owner = { renderer, cam: { obj: {} }, scene: {}, _foundrySet: set };
+  await render._admitFoundryHallForFlight.call(owner, set);
+  assert.deepEqual(issued, [{ id: 1, held: true }, { id: 1, held: true }, { id: 2, held: true }]);
+  assert.equal(target, entry);
+  set.root.parent = {};
+  renderer.compileAsync = async () => { owner._contextLost = true; };
+  await assert.rejects(render._admitFoundryHallForFlight.call(owner, set), /graphics context was lost/);
+  assert.equal(target, entry);
+});
+
 test('the real presenter and renderer are wired to the gate', () => {
   const presenter = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
   assert.match(presenter, /readHardPending: \(\) => \{[\s\S]*?pendingHardAdmissions/);
   const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /registerHardAdmissionGate\(this\.state\.render, 'foundry-hall', this\._admitFoundryHallForFlight\(set\), \{[\s\S]*?fatal: true/);
+  const foundry = readFileSync(new URL('../src/render/rendererFoundrySet.js', import.meta.url), 'utf8');
+  assert.match(foundry, /registerHardAdmissionGate\(this\.state\.render, 'foundry-hall', this\._admitFoundryHallForFlight\(set\), \{[\s\S]*?fatal: true/);
   assert.match(renderer, /state\.render\.pendingHardAdmissions = \(\) => pendingHardAdmissionGates\(state\.render, state\.render\.admissionRunGeneration\)/);
   // the hall build never compiles unawaited on the launch path: the gate owns its compile
   assert.doesNotMatch(renderer, /claimTitleAttractFoundrySet/);

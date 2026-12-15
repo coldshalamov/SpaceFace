@@ -18543,14 +18543,37 @@ export const render = {
     try {
       await Promise.resolve(set.ready).catch(() => null);
       scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
-      for (const chunk of (set.root.children || []).slice()) {
-        // A lost context is a real failure of this admission; a superseded or removed set is not.
-        if (this._contextLost === true) throw new Error('The graphics context was lost while the Foundry hall was compiling.');
-        if (this._foundrySet !== set || !set.root.parent) break;
-        // A chunk whose program the driver refuses stays best-effort (the link reporter records it).
-        try { await compileScenePipelinesForRenderTarget(renderer, null, chunk, this.cam.obj, this.scene); } catch (_) { /* driver result, recorded by the link reporter */ }
-        try { await compileScenePipelinesForRenderTarget(renderer, scratch, chunk, this.cam.obj, this.scene); } catch (_) { /* driver result, recorded by the link reporter */ }
+      const chunks = (set.root.children || []).slice();
+      const targets = [null, scratch];
+      const links = [];
+      // Only the driver links in parallel. Issue one target at a time and let the shared
+      // device queue poll up to four screen/linear pairs together. This gate must never
+      // wait for an unrelated loading batch to drain before it can finish its own work.
+      let targetReturned = false;
+      const options = {
+        skipSharedBatch: true,
+        onIssueComplete() { targetReturned = true; },
+      };
+      const current = () => this.renderer === renderer && this._foundrySet === set && !!set.root.parent;
+      const drain = async () => {
+        const results = await Promise.all(links);
+        links.length = 0;
+        if (this._contextLost === true || (current() && results.some(result => result?.contextLost))) {
+          throw new Error('The graphics context was lost while the Foundry hall was compiling.');
+        }
+      };
+      hall: for (const chunk of chunks) {
+        for (const target of targets) {
+          if (this._contextLost || !current()) break hall;
+          targetReturned = false;
+          // A driver refusal remains best-effort. A compiler that retains the target until
+          // its promise settles must finish before the next target can be selected.
+          links.push(compileScenePipelinesForRenderTarget(renderer, target, chunk, this.cam.obj, this.scene, options)
+            .catch(() => null));
+          if (!targetReturned || links.length === 8) await drain();
+        }
       }
+      if (links.length || this._contextLost) await drain();
     } finally {
       try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
     }
