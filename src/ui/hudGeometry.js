@@ -1,24 +1,34 @@
 // The one owner of measured HUD geometry.
 //
 // CSS owns the HUD's layout; the placers (receipt lane, alert lane, captions, the text-obstacle snapshot,
-// the Swarm receipt top, the centre foot, the why card) only need to KNOW where the plates are. They used
-// to ask the browser mid-frame, right after their own style writes, and every such read made the browser
-// lay the whole page out on the spot (the T4 round-12 trace: scrollHeight 440 ms, getBoundingClientRect
-// 99 + 76 + 181 ms over 20 s).
+// the Swarm receipt top, the centre foot, the why card) and the world-label avoid list only need to KNOW
+// where the plates are. They used to ask the browser mid-frame, right after their own style writes, and
+// every such read made the browser lay the whole page out on the spot (the T4 round-12 trace: scrollHeight
+// 440 ms, getBoundingClientRect 99 + 76 + 181 ms over 20 s).
 //
 // Now there is one cache. Every plate a placer needs is registered once; a single ResizeObserver reports
 // size changes and its callback runs AFTER the browser has laid out, so reading each plate there (rect,
 // scroll height, the few computed-style words the snapshot needs) costs nothing. Position-only changes (a
 // window resize, a lane we just moved) are caught by refresh(), which reads in a task queued after the
-// next paint, again on a clean layout. Per-frame code reads this cache and never the DOM:
+// next paint, again on a clean layout. Selector-driven sets (the world-label avoid plate set, the pad
+// panel list, the massline HUD panel list) are resolved by this same owner: once on mount / first use and
+// again only on layout-invalidation edges (resize, invalidateAvoid(), a plate show/hide). Their rects live
+// in the same ResizeObserver cache, and the cached viewport is updated only on resize/mount.
+// Per-frame code reads this cache and never the DOM:
 //   rect(el)          the last measured rectangle, or null until the plate has been seen once
 //   scrollHeight(el)  the plate's content height as of its last layout
 //   style(el)         { display, visibility, opacity, rowGap } as of its last layout
+//   selectorRows(s) / avoidRows() / rowsForKeys(keys)  cached visible { el, rect } rows in document order
+//   viewport()        the cached { width, height } CSS viewport
 // When a measurement actually changes, `onChange` runs once so the placers re-seat from the new numbers
 // (a width write is followed by a measurement of the new wrap on the next callback: one pass behind, then
 // stable). Nothing here is read inside a placement flush or a frame.
+//
+// This owner also publishes the camera frame insets from the default avoid plate set (src/core/frameInsets.js)
+// whenever those rectangles or the cached viewport change; no other module measures the page for them.
 
 import { requestUiFrame } from './uiFrameClock.js';
+import { setFrameInsets } from '../core/frameInsets.js';
 
 const EPS = 0.5;
 
@@ -30,12 +40,112 @@ function copyRect(r) {
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, x: r.left, y: r.top };
 }
 
-export function createHudGeometry({ onChange = null, windowRef = null, makeObserver = null, defer = null } = {}) {
-  const win = windowRef || (typeof window !== 'undefined' ? window : null);
-  const entries = new Map(); // el -> { rect, scrollHeight, style }
+function visibleRect(r) {
+  if (!r) return null;
+  const w = r.width ?? r.w;
+  const h = r.height ?? r.h;
+  const x = r.left ?? r.x;
+  const y = r.top ?? r.y;
+  return w > 1 && h > 1 && Number.isFinite(x) && Number.isFinite(y) ? { x, y, w, h } : null;
+}
+
+/** Keep only rects with real area, as plain {x,y,w,h}. */
+export function visibleRects(list) {
+  const out = [];
+  for (const r of list) {
+    const rect = visibleRect(r);
+    if (rect) out.push(rect);
+  }
+  return out;
+}
+
+// The camera fits a locked shot into the open part of the frame, so the geometry owner publishes the
+// bands its default avoid plates cover as fractions of the viewport. The bottom band is every panel whose
+// top is in the lower 40% of the viewport (the open rectangle ends at the highest such top); the top and
+// side bands are the panels anchored to that edge (a top banner, a left column, the phone deck's corner
+// stick and wheel). setFrameInsets clamps the published record (0.30 a side, 0.45 left+right), so no
+// layout squeezes the shot to nothing. Pure: one small record per change, never per frame.
+export function frameInsetsFromRects(rects, viewportWidth, viewportHeight) {
+  const insets = { top: 0, bottom: 0, left: 0, right: 0 };
+  const W = Number(viewportWidth);
+  const H = Number(viewportHeight);
+  if (!(W > 0) || !(H > 0) || !rects) return insets;
+  let topPx = 0;
+  let bottomTopPx = Infinity;
+  let leftPx = 0;
+  let rightLeftPx = Infinity;
+  for (const raw of rects) {
+    const r = visibleRect(raw);
+    if (!r) continue;
+    if (r.y >= H * 0.6 && r.y < bottomTopPx) bottomTopPx = r.y;
+    if (r.y <= H * 0.15 && r.y + r.h > topPx) topPx = r.y + r.h;
+    if (r.x <= W * 0.15 && r.x + r.w > leftPx) leftPx = r.x + r.w;
+    if (r.x + r.w >= W * 0.85 && r.x < rightLeftPx) rightLeftPx = r.x;
+  }
+  const frac = (px, total) => { const v = px / total; return v < 0 ? 0 : v > 1 ? 1 : v; };
+  if (Number.isFinite(bottomTopPx)) insets.bottom = frac(H - bottomTopPx, H);
+  if (Number.isFinite(rightLeftPx)) insets.right = frac(W - rightLeftPx, W);
+  insets.top = frac(topPx, H);
+  insets.left = frac(leftPx, W);
+  return insets;
+}
+
+function hasHiddenAncestor(el) {
+  if (!el) return false;
+  if (el.parentElement === undefined && typeof el.closest === 'function') {
+    return !!el.closest('[hidden]');
+  }
+  for (let p = el; p; p = p.parentElement) {
+    if (p.hidden || (typeof p.hasAttribute === 'function' && p.hasAttribute('hidden'))) return true;
+  }
+  return false;
+}
+
+function normalizeSelectors(selectors) {
+  if (!selectors) return '';
+  return Array.isArray(selectors) ? selectors.join(',') : String(selectors);
+}
+
+function byDocumentOrder(a, b) {
+  if (a === b) return 0;
+  if (typeof a.compareDocumentPosition !== 'function') return 0;
+  return a.compareDocumentPosition(b) & 4 ? -1 : 1;
+}
+
+export function createHudGeometry({
+  onChange = null, windowRef = null, makeObserver = null, defer = null,
+  doc = null, avoidSelectors = null,
+} = {}) {
+  const docRef = doc || (windowRef && windowRef.document)
+    || (typeof document !== 'undefined' ? document : null);
+  const win = windowRef || (docRef && docRef.defaultView)
+    || (typeof window !== 'undefined' ? window : null);
+  const entries = new Map(); // el -> { rect, scrollHeight, style, dirty }
+  const selectorSets = new Map(); // key -> { key, selectors, elements, resolved, needsResolve, rows, rowsVersion }
+  let defaultAvoidKey = '';
   let destroyed = false;
   let refreshQueued = false;
+  let refreshWantsFull = false;
   let version = 0;
+  let dataVersion = 0;
+  const viewport = { width: 0, height: 0 };
+
+  function readViewport() {
+    let width = 0;
+    let height = 0;
+    if (win) {
+      width = Number(win.innerWidth) || 0;
+      height = Number(win.innerHeight) || 0;
+    }
+    if ((!width || !height) && docRef && docRef.documentElement) {
+      width = width || Number(docRef.documentElement.clientWidth) || 0;
+      height = height || Number(docRef.documentElement.clientHeight) || 0;
+    }
+    viewport.width = width;
+    viewport.height = height;
+    return viewport;
+  }
+  readViewport();
 
   function measureRect(el) {
     if (!el || el.isConnected === false) return null;
@@ -92,18 +202,132 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
       if (!fired.has(el) && !(el.parentElement && parents.has(el.parentElement))) continue;
       if (read(el)) changed = true;
     }
-    if (changed) { version += 1; notify(); }
+    if (changed) {
+      version += 1;
+      dataVersion += 1;
+      publishFrameInsets();
+      notify();
+    }
   };
   // The re-seat runs in a microtask, never inside the observer callback that measured the plates.
   onEntries.measuresPlates = true;
   const notify = () => { if (onChange) queueMicrotask(() => { if (!destroyed) onChange(); }); };
   const ro = makeObserver ? makeObserver(onEntries)
     : (typeof ResizeObserver === 'function' ? new ResizeObserver(onEntries) : null);
+  // A host with no ResizeObserver (headless tests, very old shells) has no clean-layout callback to fill the
+  // cache from, so it measures on demand exactly as the placers always did. Every browser takes the cache path.
+  const direct = !ro;
 
   function register(el) {
     if (!el || entries.has(el)) return;
-    entries.set(el, { rect: null, scrollHeight: 0, style: null });
+    entries.set(el, { rect: null, scrollHeight: 0, style: null, dirty: true });
     if (ro) ro.observe(el);
+  }
+
+  function resolveSet(set) {
+    if (!set) return false;
+    set.needsResolve = false;
+    set.resolved = true;
+    let elements = [];
+    if (docRef && typeof docRef.querySelectorAll === 'function' && set.selectors) {
+      try { elements = Array.from(docRef.querySelectorAll(set.selectors)); }
+      catch (_) { elements = []; }
+    }
+    let changed = elements.length !== set.elements.length;
+    if (!changed) {
+      for (let i = 0; i < elements.length; i += 1) {
+        if (elements[i] !== set.elements[i]) { changed = true; break; }
+      }
+    }
+    set.elements = elements;
+    for (let i = 0; i < elements.length; i += 1) register(elements[i]);
+    if (changed) dataVersion += 1;
+    return changed;
+  }
+
+  function trackSelectors(selectors) {
+    const key = normalizeSelectors(selectors);
+    if (!key) return '';
+    let set = selectorSets.get(key);
+    if (!set) {
+      set = {
+        key, selectors: key, elements: [], resolved: false, needsResolve: true,
+        rows: [], rowsVersion: -1,
+      };
+      selectorSets.set(key, set);
+      resolveSet(set);
+    }
+    return key;
+  }
+
+  function buildSetRows(set) {
+    if (!set) return [];
+    if (!set.resolved && set.needsResolve) resolveSet(set);
+    if (!direct && set.rowsVersion === dataVersion) return set.rows;
+    const rows = [];
+    for (let i = 0; i < set.elements.length; i += 1) {
+      const el = set.elements[i];
+      if (!el || el.isConnected === false) continue;
+      if (el.hidden || hasHiddenAncestor(el)) continue;
+      let raw;
+      if (direct) raw = measureRect(el);
+      else {
+        let e = entries.get(el);
+        if (!e) { register(el); e = entries.get(el); }
+        raw = e && e.rect ? e.rect : null;
+      }
+      const rect = visibleRect(raw);
+      if (rect) rows.push({ el, rect });
+    }
+    set.rows = rows;
+    set.rowsVersion = dataVersion;
+    return rows;
+  }
+
+  function rowsForKeys(keys) {
+    const sets = [];
+    for (let i = 0; i < keys.length; i += 1) {
+      const set = selectorSets.get(keys[i]);
+      if (set) sets.push(set);
+    }
+    if (!sets.length) return [];
+    if (sets.length === 1) {
+      const rows = buildSetRows(sets[0]);
+      if (sets[0].key === defaultAvoidKey) publishRows(rows);
+      return rows;
+    }
+    const seen = new Set();
+    const merged = [];
+    for (let i = 0; i < sets.length; i += 1) {
+      const rows = buildSetRows(sets[i]);
+      if (sets[i].key === defaultAvoidKey) publishRows(rows);
+      for (let j = 0; j < rows.length; j += 1) {
+        if (!seen.has(rows[j].el)) { seen.add(rows[j].el); merged.push(rows[j]); }
+      }
+    }
+    merged.sort((a, b) => byDocumentOrder(a.el, b.el));
+    return merged;
+  }
+
+  let publishedRows = null;
+  let publishedWidth = -1;
+  let publishedHeight = -1;
+  function publishRows(rows) {
+    if (!(viewport.width > 0 && viewport.height > 0)) return;
+    if (!direct && rows === publishedRows
+      && viewport.width === publishedWidth && viewport.height === publishedHeight) return;
+    publishedRows = rows;
+    publishedWidth = viewport.width;
+    publishedHeight = viewport.height;
+    const rects = new Array(rows.length);
+    for (let i = 0; i < rows.length; i += 1) rects[i] = rows[i].rect;
+    setFrameInsets(frameInsetsFromRects(rects, viewport.width, viewport.height));
+  }
+  function publishFrameInsets() {
+    if (!defaultAvoidKey) return;
+    const set = selectorSets.get(defaultAvoidKey);
+    if (!set) return;
+    publishRows(buildSetRows(set));
   }
 
   const later = defer || ((fn) => {
@@ -113,8 +337,8 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
 
   /** Re-read registered plates in a task queued after the next paint (layout is clean there).
    *  With `onlyDirty`, just the plates a placer touched since their last read (its own writes moved
-   *  them); a full refresh stays for window resize, where everything may have moved. */
-  let refreshWantsFull = false;
+   *  them); a full refresh stays for window resize, where everything may have moved. Selector sets
+   *  marked for re-resolution are resolved here too, on the same clean-layout edge. */
   function refresh(onlyDirty = false) {
     if (!onlyDirty) refreshWantsFull = true;
     if (destroyed || refreshQueued) return;
@@ -125,21 +349,37 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
       refreshWantsFull = false;
       if (destroyed) return;
       let changed = false;
+      let resolvedChanged = false;
+      let resolvedEdge = false;
+      for (const set of selectorSets.values()) {
+        if (!set.needsResolve) continue;
+        resolvedEdge = true;
+        if (resolveSet(set)) resolvedChanged = true;
+      }
       for (const el of Array.from(entries.keys())) {
         if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
         if (!full && !entries.get(el)?.dirty) continue;
         if (read(el)) changed = true;
       }
-      if (changed) { version += 1; notify(); }
+      if (changed || resolvedChanged || resolvedEdge) {
+        version += 1;
+        dataVersion += 1;
+        publishFrameInsets();
+      }
+      if (changed) notify();
     });
   }
 
-  const onResize = () => refresh();
+  const onResize = () => {
+    readViewport();
+    publishFrameInsets();
+    for (const set of selectorSets.values()) set.needsResolve = true;
+    refresh();
+  };
   if (win && typeof win.addEventListener === 'function') win.addEventListener('resize', onResize);
 
-  // A host with no ResizeObserver (headless tests, very old shells) has no clean-layout callback to fill the
-  // cache from, so it measures on demand exactly as the placers always did. Every browser takes the cache path.
-  const direct = !ro;
+  if (avoidSelectors) defaultAvoidKey = trackSelectors(avoidSelectors);
+
   return {
     rect(el) {
       if (direct) return measureRect(el);
@@ -161,7 +401,11 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
       const top = Number.isFinite(box.top) ? box.top : e.rect.top;
       const width = Number.isFinite(box.width) ? box.width : e.rect.width;
       const height = Number.isFinite(box.height) ? box.height : e.rect.height;
-      entries.set(el, { ...e, dirty: false, rect: { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top } });
+      const next = { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top };
+      if (sameRect(e.rect, next)) return;
+      entries.set(el, { ...e, dirty: false, rect: next });
+      dataVersion += 1;
+      publishFrameInsets();
     },
     /** Mark a plate a placer just wrote as needing a re-read after the next paint (refreshTouched). */
     touch(el) {
@@ -173,13 +417,44 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
     refreshTouched() { refresh(true); },
     has(el) { const e = entries.get(el); return !!(e && e.rect); },
     refresh,
-    forget(el) { entries.delete(el); if (ro) ro.unobserve(el); },
+    /** Resolve the selector-driven plate sets again and re-read them on the next clean-layout pass. */
+    invalidateAvoid() {
+      if (destroyed) return;
+      for (const set of selectorSets.values()) {
+        set.needsResolve = true;
+        for (let i = 0; i < set.elements.length; i += 1) {
+          const e = entries.get(set.elements[i]);
+          if (e) e.dirty = true;
+        }
+      }
+      refresh(true);
+    },
+    trackSelectors,
+    selectorRows(selectors) {
+      const set = selectorSets.get(normalizeSelectors(selectors));
+      return set ? rowsForKeys([set.key]) : [];
+    },
+    rowsForKeys(keys) { return rowsForKeys(keys); },
+    avoidRows(extraSelectors) {
+      if (!defaultAvoidKey) return [];
+      const keys = [defaultAvoidKey];
+      const extra = normalizeSelectors(extraSelectors);
+      if (extra) keys.push(trackSelectors(extra));
+      return rowsForKeys(keys);
+    },
+    get defaultKey() { return defaultAvoidKey; },
+    viewport() { return viewport; },
+    forget(el) { entries.delete(el); if (ro) ro.unobserve(el); dataVersion += 1; },
     get version() { return version; },
+    get revision() { return dataVersion; },
+    get directMode() { return direct; },
     destroy() {
       destroyed = true;
       if (ro && typeof ro.disconnect === 'function') ro.disconnect();
       if (win && typeof win.removeEventListener === 'function') win.removeEventListener('resize', onResize);
       entries.clear();
+      selectorSets.clear();
+      defaultAvoidKey = '';
     },
   };
 }

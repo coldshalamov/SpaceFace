@@ -5,6 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHudGeometry } from '../src/ui/hudGeometry.js';
+import {
+  cachedHudRect, cachedHudViewport, createAvoidRects, invalidateAvoidRects, setHudGeometry,
+} from '../src/ui/hudAvoidRects.js';
+import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 
 function fakeObserver() {
   const observed = new Set();
@@ -120,7 +124,11 @@ test('the flight HUD funnels no longer touch the DOM for geometry: source pins o
   assert.ok(!reads.test(bodyOf('publishSwarmReceiptTop', 'function placeReceiptLane')), 'publishSwarmReceiptTop reads the cache');
   assert.ok(!reads.test(bodyOf('refreshFlightTextObstacleSnapshot', 'function getFlightTextObstacles')), 'the obstacle snapshot reads the cache');
   assert.ok(!reads.test(bodyOf('placeOrdinaryCaptionInSafeBands', 'const POST_LAYOUT_PATIENCE_MS')), 'ordinary captions read the cache');
-  assert.ok(/setAvoidRectReader\(\(el\) => geometry\.rect\(el\)\)/.test(src), 'the avoid-rect sweep is fed from the cache');
+  assert.ok(/setHudGeometry\(document, geometry\)/.test(src), 'the HUD installs its geometry owner as the avoid-rect source');
+  const avoidSrc = readFileSync(new URL('../src/ui/hudAvoidRects.js', import.meta.url), 'utf8').replace(/\r/g, '');
+  assert.ok(!/getBoundingClientRect/.test(avoidSrc), 'hudAvoidRects performs no DOM geometry reads of its own');
+  assert.ok(!/querySelectorAll/.test(avoidSrc), 'hudAvoidRects runs no selector sweep of its own');
+  assert.ok(!/refreshDueAvoidRects/.test(avoidSrc), 'the old per-frame avoid-rect sweep is gone');
   void slice;
 });
 
@@ -128,6 +136,172 @@ test('the flight HUD funnels no longer touch the DOM for geometry: source pins o
 // same-parent siblings (the pushed-down case), not every tracked plate — the old re-read-all rule
 // cost ~18 rect+scrollHeight reads a frame in a fight. A placer that moved an unrelated plate touches
 // it, and refreshTouched() re-reads exactly the touched plates.
+test('hudGeometry resolves the avoid plate set once and hudAvoidRects reads its cache with no DOM reads', async () => {
+  const savedInsets = { ...getFrameInsets() };
+  try {
+    setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });
+    const ro = fakeObserver();
+    const queue = [];
+    const stats = { queries: 0, reads: 0, viewportReads: 0 };
+    const resizeHandlers = [];
+    const makeEl = (order, rect) => ({
+      order, hidden: false, isConnected: true, parentElement: null,
+      getBoundingClientRect() {
+        stats.reads += 1;
+        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      },
+      compareDocumentPosition(other) { return this.order < other.order ? 4 : 2; },
+      closest() { return null; },
+      hasAttribute() { return false; },
+    });
+    const banner = makeEl(1, { left: 440, top: 8, width: 400, height: 46 });
+    const column = makeEl(2, { left: 540, top: 300, width: 200, height: 80 });
+    const list = [banner, column];
+    const view = {
+      performance: { now: () => 0 },
+      addEventListener(name, fn) { if (name === 'resize') resizeHandlers.push(fn); },
+      setTimeout(fn) { queue.push(fn); return 1; },
+    };
+    let innerWidth = 1280;
+    let innerHeight = 864;
+    Object.defineProperty(view, 'innerWidth', { get() { stats.viewportReads += 1; return innerWidth; } });
+    Object.defineProperty(view, 'innerHeight', { get() { stats.viewportReads += 1; return innerHeight; } });
+    const doc = {
+      defaultView: view,
+      documentElement: { clientWidth: 1280, clientHeight: 864 },
+      querySelectorAll(selector) {
+        stats.queries += 1;
+        if (selector === '.card,.missing') return list.slice();
+        return [];
+      },
+    };
+    const g = createHudGeometry({
+      doc, avoidSelectors: ['.card', '.missing'],
+      makeObserver: (cb) => ro.make(cb), defer: (fn) => queue.push(fn), onChange: () => {},
+    });
+    setHudGeometry(doc, g);
+
+    // Mount: the selector set is resolved once and handed to the observer; no rect is read yet.
+    assert.equal(stats.queries, 1, 'one selector resolution on mount');
+    assert.equal(stats.reads, 0, 'resolving the plate set reads no geometry');
+    assert.deepEqual(Array.from(ro.observed), [banner, column], 'every resolved plate is observed');
+    const avoid = createAvoidRects(doc);
+    assert.deepEqual(avoid.get(), [], 'unmeasured plates are not served before the observer callback');
+
+    // The ResizeObserver callback is the clean-layout measurement point.
+    ro.fire([banner, column]);
+    assert.equal(stats.reads, 2, 'one rectangle read per plate in the observer callback');
+    let rows = avoid.get();
+    assert.deepEqual(rows, [
+      { x: 440, y: 8, w: 400, h: 46 },
+      { x: 540, y: 300, w: 200, h: 80 },
+    ]);
+    const readsAfterFire = stats.reads;
+    const queriesAfterMount = stats.queries;
+    for (let i = 0; i < 60; i += 1) avoid.get();
+    assert.equal(stats.reads, readsAfterFire, 'per-frame get() reads no rectangles');
+    assert.equal(stats.queries, queriesAfterMount, 'per-frame get() runs no selector query');
+    stats.viewportReads = 0;
+    const cachedViewport = cachedHudViewport(doc);
+    assert.deepEqual({ width: cachedViewport.width, height: cachedViewport.height }, { width: 1280, height: 864 });
+    assert.equal(cachedHudRect(doc, banner).left, 440, 'single-plate lookup comes from the same cache');
+    assert.equal(stats.viewportReads, 0, 'viewport is cached');
+
+    // Frame insets were published from the measured rects and cached viewport.
+    assert.ok(Math.abs(getFrameInsets().top - 54 / 864) < 1e-9);
+    assert.equal(getFrameInsets().left, 0);
+
+    // A size change re-reads only the firing plate (no query, no full sweep).
+    const rectReadsBefore = stats.reads;
+    const bannerRect = { left: 440, top: 8, width: 400, height: 60 };
+    banner.getBoundingClientRect = () => {
+      stats.reads += 1;
+      return { ...bannerRect };
+    };
+    ro.fire([banner]);
+    assert.equal(stats.reads, rectReadsBefore + 1);
+    assert.equal(stats.queries, queriesAfterMount);
+    assert.equal(avoid.get()[0].h, 60, 'the changed rect is served from the observer cache');
+
+    // A HUD layout invalidation (plate show/hide or mount-time plates) resolves and re-reads on the
+    // next clean-layout task, never synchronously.
+    const late = makeEl(3, { left: 20, top: 700, width: 300, height: 140 });
+    list.push(late);
+    const readsBeforeInvalidate = stats.reads;
+    const queriesBeforeInvalidate = stats.queries;
+    invalidateAvoidRects(doc);
+    assert.equal(stats.reads, readsBeforeInvalidate, 'no rectangle read inside the invalidation');
+    assert.equal(stats.queries, queriesBeforeInvalidate, 'no selector query inside the invalidation');
+    assert.equal(avoid.get().length, 2, 'the old cached rows stay until the clean-layout pass');
+    assert.ok(queue.length >= 1);
+    const runDeferred = queue.splice(0);
+    for (const fn of runDeferred) fn();
+    assert.equal(stats.queries, queriesBeforeInvalidate + 1, 'one re-resolution on the invalidation edge');
+    assert.equal(stats.reads, readsBeforeInvalidate + 3, 'one batched re-read of the avoid plates');
+    rows = avoid.get();
+    assert.deepEqual(rows.map((r) => r.x), [440, 540, 20], 'the new plate is in document order');
+    assert.ok(ro.observed.has(late), 'the new plate joins the observer cache');
+
+    // Hiding a plate (resolved set changes) removes it after the same edge.
+    list.splice(1, 1);
+    invalidateAvoidRects(doc);
+    for (const fn of queue.splice(0)) fn();
+    assert.deepEqual(avoid.get().map((r) => r.x), [440, 20], 'the hidden plate left the avoid set');
+
+    // A viewport resize updates the cached viewport and re-seat insets; rect measurement stays in
+    // the deferred clean-layout pass.
+    const readsBeforeResize = stats.reads;
+    innerWidth = 1280; innerHeight = 720;
+    stats.viewportReads = 0;
+    for (const fn of resizeHandlers) fn();
+    assert.ok(stats.viewportReads >= 2, 'resize reads the viewport once');
+    assert.equal(stats.reads, readsBeforeResize, 'resize itself does not force layout');
+    for (const fn of queue.splice(0)) fn();
+    assert.equal(stats.reads, readsBeforeResize + 3, 'the deferred pass re-reads the plates once');
+    assert.equal(stats.viewportReads, 2, 'no viewport measurement in the deferred/frame path');
+  } finally {
+    setFrameInsets(savedInsets);
+  }
+});
+
+test('selector-driven extra and custom sets share the geometry cache and document order', () => {
+  const ro = fakeObserver();
+  const queue = [];
+  let reads = 0;
+  const makeEl = (order) => ({
+    order, hidden: false, isConnected: true, parentElement: null,
+    getBoundingClientRect() { reads += 1; return { left: order * 10, top: 0, width: 80, height: 24 }; },
+    compareDocumentPosition(other) { return this.order < other.order ? 4 : 2; },
+    closest() { return null; }, hasAttribute() { return false; },
+  });
+  const a = makeEl(1), b = makeEl(2), c = makeEl(3);
+  const doc = {
+    defaultView: { performance: { now: () => 0 }, addEventListener() {}, setTimeout(fn) { queue.push(fn); return 1; } },
+    querySelectorAll(selector) {
+      if (selector === '.a,.b') return [a, b];
+      if (selector === '.c') return [c];
+      return [];
+    },
+  };
+  const g = createHudGeometry({
+    doc, avoidSelectors: '.a,.b', makeObserver: (cb) => ro.make(cb),
+    defer: (fn) => queue.push(fn), onChange: () => {},
+  });
+  setHudGeometry(doc, g);
+  const base = createAvoidRects(doc);
+  const custom = createAvoidRects(doc, { selectors: ['.a', '.b'] });
+  const extra = createAvoidRects(doc, { extraSelectors: ['.c'] });
+  assert.equal(reads, 0, 'reader construction reads no rects');
+  ro.fire(Array.from(ro.observed));
+  assert.equal(reads, 3, 'each plate is measured once through the shared observer');
+  assert.deepEqual(base.get().map((r) => r.x), [10, 20]);
+  assert.deepEqual(custom.get().map((r) => r.x), [10, 20]);
+  assert.deepEqual(extra.get().map((r) => r.x), [10, 20, 30], 'extra blockers merge in document order');
+  const readCount = reads;
+  for (let i = 0; i < 10; i += 1) { base.get(); custom.get(); extra.get(); }
+  assert.equal(reads, readCount, 'all readers read the same cache without DOM reads');
+});
+
 test('plate A grows, same-parent plate B pushed without resizing re-reads; an unrelated plate waits for touch+refreshTouched', async () => {
   const ro = fakeObserver();
   const queue = [];

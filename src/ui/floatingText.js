@@ -406,8 +406,8 @@ export function createFloatingText(ctx) {
   const padLabelRects = [];
   const padBounds = { w: 0, h: 0 };
   const padBox = { x: 0, y: 0, w: 0, h: 0 };
-  // The pad tags' own panel list, read through the cached rect snapshot (TTL, resize and HUD
-  // layout invalidation) instead of a querySelectorAll + getBoundingClientRect sweep every frame.
+  // The pad tags' own panel list, read through the HUD geometry cache (resolved once, refreshed on
+  // resize and HUD layout invalidation) instead of a selector + rect sweep every frame.
   const padPanelRects = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'
     ? createSelectorRects(document,
       '.orr-hud-cluster, .orr-cluster, .sf-leftcontext, .sf-rightdock, .sf-sj__col, .sf-sj__bossbar, #alerts, #sf-visor-utility-row, .sf-crun',

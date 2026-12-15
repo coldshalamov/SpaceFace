@@ -6,7 +6,7 @@ import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 import { getPropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { SHIPS } from '../src/data/ships.js';
 import { createChaseCamera } from '../src/render/camera.js';
-import { createAvoidRects } from '../src/ui/hudAvoidRects.js';
+import { createHudGeometry } from '../src/ui/hudGeometry.js';
 
 const dt = 1 / 60;
 
@@ -14,13 +14,20 @@ function flight(t, shipId, width, height, panels) {
   const saved = { ...getFrameInsets() };
   t.after(() => setFrameInsets(saved));
   const viewport = { innerWidth: width, innerHeight: height };
-  // Feed the normal HUD publisher CSS rectangles. Only the layout engine is absent.
-  createAvoidRects({
-    defaultView: viewport,
-    querySelectorAll: () => panels.map(([left, top, width, height]) => ({
-      getBoundingClientRect: () => ({ left, top, width, height }),
-    })),
-  }).get();
+  // Feed the geometry owner CSS rectangles through its avoid plate set; it publishes the frame
+  // insets from the cached rects and viewport. Only the layout engine is absent.
+  const geometry = createHudGeometry({
+    doc: {
+      defaultView: viewport,
+      querySelectorAll: () => panels.map(([left, top, width, height]) => ({
+        isConnected: true,
+        hidden: false,
+        getBoundingClientRect: () => ({ left, top, width, height }),
+      })),
+    },
+    avoidSelectors: '.panel',
+  });
+  geometry.avoidRows();
   const insets = getFrameInsets();
   const state = createGameState(47);
   const ship = SHIPS.find(s => s.id === shipId);

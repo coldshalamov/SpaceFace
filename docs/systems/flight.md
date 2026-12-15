@@ -157,6 +157,12 @@ Flight HUD right column above the minimap is one seat: a prompt-deck decision ca
 while one is shown the contacts roster yields (hides) and returns when the card closes. The
 minimap stays and keeps showing every contact.
 
+The flight HUD has one measured-geometry owner (`src/ui/hudGeometry.js`): its ResizeObserver cache
+holds the placers' plates and the selector-driven avoid plate set (`AVOID_SELECTORS` in
+`src/ui/hudAvoidRects.js`, resolved on mount and on resize / HUD layout / show-hide invalidations),
+plus the cached viewport that publishes the camera frame insets. World labels, receipts and
+callouts read those cached rects through `hudAvoidRects.js` and never measure the DOM per frame.
+
 ## 4. Decided, not yet built
 
 - One speed model with an honest stop: boost about 2.1 times combat cruise, finite stop horizons

@@ -94,7 +94,8 @@ test('ledger: merges across layers, caps at four, drops an outranked newcomer', 
   assert.equal(L.admit({ text: '+3 SHUNTED', x: 100, y: 100, priority: 2 }).action, 'new', 'window elapsed: no merge');
 });
 
-import { AVOID_RECT_INVALIDATE_COALESCE_MS, AVOID_SELECTORS, createAvoidRects, invalidateAvoidRects, seatBelowColumn, visibleRects } from '../src/ui/hudAvoidRects.js';
+import { AVOID_SELECTORS, createAvoidRects, invalidateAvoidRects, seatBelowColumn, setHudGeometry, visibleRects } from '../src/ui/hudAvoidRects.js';
+import { createHudGeometry } from '../src/ui/hudGeometry.js';
 
 test('class-up plate seats just below the Swarm centre column, or stays put with no column', () => {
   const col = visibleRects([{ left: 330, top: 10, width: 180, height: 40 }, { left: 300, top: 50, width: 240, height: 70 }]);
@@ -103,106 +104,191 @@ test('class-up plate seats just below the Swarm centre column, or stays put with
   assert.equal(visibleRects([{ left: 0, top: 0, width: 0, height: 20 }]).length, 0);
 });
 
-test('HUD obstacles share one read and keep consumer exclusions, extra blockers, and resize timing', () => {
-  let now = 0;
-  let reads = 0;
-  const queries = [];
-  const resize = [];
-  const obstacle = (order) => ({
-    order,
-    getBoundingClientRect() { reads++; return { left: order, top: 0, width: 80, height: 24 }; },
-    compareDocumentPosition(other) { return order < other.order ? 4 : 2; },
-  });
-  const round = obstacle(1);
-  const pad = obstacle(2);
-  const toast = obstacle(3);
-  const commonQuery = AVOID_SELECTORS.join(',');
-  const doc = {
-    defaultView: { performance: { now: () => now }, addEventListener(name, cb) { resize.push(cb); } },
-    querySelectorAll(query) {
-      queries.push(query);
-      return query === commonQuery ? [round, toast] : [round, pad];
-    },
+function fakeObserver() {
+  return {
+    observed: new Set(),
+    make(cb) { this.callback = cb; return this; },
+    observe(el) { this.observed.add(el); },
+    unobserve(el) { this.observed.delete(el); },
+    disconnect() { this.observed.clear(); },
+    fire(els) { this.callback(els.map((target) => ({ target }))); },
   };
+}
+
+function geometryDoc(list, stats) {
+  const queue = [];
+  const resizeHandlers = [];
+  const view = {
+    performance: { now: () => 0 },
+    innerWidth: 1280,
+    innerHeight: 720,
+    addEventListener(name, fn) { if (name === 'resize') resizeHandlers.push(fn); },
+    setTimeout(fn) { queue.push(fn); return 1; },
+  };
+  const doc = {
+    defaultView: view,
+    documentElement: { clientWidth: 1280, clientHeight: 720 },
+    querySelectorAll(selector) {
+      stats.queries += 1;
+      stats.queried.push(selector);
+      if (selector === '.round,.toast') return list.filter((el) => el.set === 'base');
+      if (selector === '.pad') return list.filter((el) => el.set === 'pad');
+      if (selector === '.obs') return list.slice();
+      return [];
+    },
+    _fireResize() { for (const fn of resizeHandlers) fn(); },
+    _queue: queue,
+  };
+  return doc;
+}
+
+function obstacle(order, stats, left = order, set = 'base') {
+  let current = { left, top: 0, width: 80, height: 24 };
+  return {
+    order,
+    set,
+    hidden: false,
+    isConnected: true,
+    parentElement: null,
+    hasAttribute: () => false,
+    closest: () => null,
+    setLeft(next) { current = { ...current, left: next }; },
+    getBoundingClientRect() { stats.reads += 1; return { ...current }; },
+    compareDocumentPosition(other) { return this.order < other.order ? 4 : 2; },
+  };
+}
+
+test('HUD obstacles share one geometry cache and keep consumer exclusions, extra blockers, and invalidation timing', () => {
+  const stats = { reads: 0, queries: 0, queried: [] };
+  const round = obstacle(1, stats);
+  const pad = obstacle(2, stats, 2, 'pad');
+  const toast = obstacle(3, stats);
+  const list = [round, pad, toast];
+  const doc = geometryDoc(list, stats);
+  const ro = fakeObserver();
+  const geometry = createHudGeometry({
+    doc,
+    avoidSelectors: ['.round', '.toast'],
+    makeObserver: (cb) => ro.make(cb),
+    defer: (fn) => doc._queue.push(fn),
+    onChange: () => {},
+  });
+  setHudGeometry(doc, geometry);
   const floating = createAvoidRects(doc, { exclude: (el) => el === toast });
   const boss = createAvoidRects(doc, { extraSelectors: ['.pad'] });
-  const phone = createAvoidRects(doc, { ttlMs: 90 });
+  const phone = createAvoidRects(doc);
+  assert.deepEqual(stats.queried, ['.round,.toast', '.pad'], 'each selector set resolves once');
+  assert.equal(stats.reads, 0, 'resolving selector sets measures nothing');
+  ro.fire(Array.from(ro.observed));
+  assert.equal(stats.reads, 3, 'each obstacle is measured once through the shared observer cache');
   const positions = (reader) => reader.get().map(({ x }) => x);
   assert.deepEqual(positions(floating), [1]);
   assert.deepEqual(positions(boss), [1, 2, 3]);
-  assert.deepEqual(queries, [commonQuery, '.pad']);
-  assert.equal(reads, 3);
   assert.deepEqual(positions(phone), [1, 3]);
+  const reads = stats.reads;
+  const queries = stats.queries;
+  for (let i = 0; i < 10; i += 1) { floating.get(); boss.get(); phone.get(); }
+  assert.equal(stats.reads, reads, 'every reader draws from the one cache');
+  assert.equal(stats.queries, queries);
 
   toast.hidden = true;
-  now = 91;
-  assert.deepEqual(positions(phone), [1]);
-  assert.deepEqual(positions(boss), [1, 2, 3]);
-  resize.forEach((cb) => cb());
+  invalidateAvoidRects(doc);
+  assert.equal(stats.reads, reads, 'invalidation reads no rect synchronously');
+  assert.equal(stats.queries, queries, 'invalidation runs no selector query synchronously');
+  for (const fn of doc._queue.splice(0)) fn();
+  assert.equal(stats.queries, queries + 2, 'both selector sets re-resolve once on the clean-layout edge');
+  assert.equal(stats.reads, reads + 3, 'one batched re-read of the avoid plates');
+  assert.deepEqual(positions(phone), [1], 'the hidden toast leaves every reader');
   assert.deepEqual(positions(boss), [1, 2]);
   assert.deepEqual(positions(floating), [1]);
-  assert.equal(queries.filter((query) => query === commonQuery).length, 4);
+
+  // A resize re-resolves membership too: the pad blocker left the DOM.
+  const readsBeforeResize = stats.reads;
+  const queriesBeforeResize = stats.queries;
+  list.splice(list.indexOf(pad), 1);
+  doc._fireResize();
+  assert.equal(stats.reads, readsBeforeResize, 'resize reads no rect synchronously');
+  for (const fn of doc._queue.splice(0)) fn();
+  assert.equal(stats.queries, queriesBeforeResize + 2, 'resize re-resolves the tracked selector sets');
+  assert.equal(stats.reads, readsBeforeResize + 3, 'one clean-layout re-read of the surviving observed plates');
+  assert.deepEqual(positions(boss), [1]);
+  void geometry;
 });
 
-test('mounted HUD readers keep obstacle document order across desktop and phone overlay roots', async () => {
-  const obstacle = (order) => ({
-    order,
-    getBoundingClientRect: () => ({ left: order, top: 0, width: 80, height: 24 }),
-    compareDocumentPosition(other) { return this.order < other.order ? 4 : 2; },
+test('mounted HUD readers keep obstacle document order across desktop and phone overlay roots', () => {
+  const stats = { reads: 0, queries: 0, queried: [] };
+  const centre = obstacle(2, stats);
+  const toast = obstacle(4, stats);
+  const law = obstacle(6, stats);
+  const alert = obstacle(7, stats);
+  const stageItem = obstacle(8, stats);
+  const pill = obstacle(9, stats);
+  const phonePanel = obstacle(10, stats);
+  const list = [centre, toast, law, alert, stageItem, pill];
+  const doc = geometryDoc(list, stats);
+  const ro = fakeObserver();
+  const geometry = createHudGeometry({
+    doc,
+    avoidSelectors: '.obs',
+    makeObserver: (cb) => ro.make(cb),
+    defer: (fn) => doc._queue.push(fn),
+    onChange: () => {},
   });
-  const centre = obstacle(2);
-  const toast = obstacle(4);
-  const law = obstacle(6);
-  const alert = obstacle(7);
-  const stageItem = obstacle(8);
-  const pill = obstacle(9);
-  const phonePanel = obstacle(10);
-  const alerts = { querySelectorAll: () => [alert] };
-  const roots = {
-    hud: { querySelectorAll: () => [centre] },
-    'ui-root': { querySelectorAll: () => [pill] },
-    toasts: { querySelectorAll: () => [toast] },
-    'sf-stage-banner': { contains: (node) => node === alerts, querySelectorAll: () => [alert, stageItem] },
-    alerts,
-    'sf-sector-law': law,
-  };
-  let globalQueries = 0;
-  const doc = {
-    getElementById: (id) => roots[id] ?? null,
-    querySelectorAll() { globalQueries++; return []; },
-  };
+  setHudGeometry(doc, geometry);
+  ro.fire(Array.from(ro.observed));
   const reader = createAvoidRects(doc);
   const positions = () => reader.get().map(({ x }) => x);
   assert.deepEqual(positions(), [2, 4, 6, 7, 8, 9]);
+  assert.equal(stats.queries, 1, 'one resolution at mount');
+  for (let i = 0; i < 10; i += 1) reader.get();
+  assert.equal(stats.queries, 1, 'per-frame reads never query the DOM');
+  assert.equal(stats.reads, 6, 'per-frame reads never measure the DOM');
 
-  roots['sf-touch-overlay'] = { querySelectorAll: () => [phonePanel] };
+  list.push(phonePanel);
   toast.hidden = true;
-  law.order = 9.5;
+  law.setLeft(9.5);
   invalidateAvoidRects(doc);
-  // Render lead 2026-11-20: a burst of HUD layout invalidations coalesces into at most one
-  // re-read per AVOID_RECT_INVALIDATE_COALESCE_MS (the round-20 Swarm HUD forced layout on
-  // nearly every frame); the change lands on the first read after that window.
-  await new Promise((resolve) => setTimeout(resolve, AVOID_RECT_INVALIDATE_COALESCE_MS + 20));
-  assert.deepEqual(positions(), [2, 7, 8, 9, 6, 10]);
-  assert.equal(globalQueries, 0);
+  for (const fn of doc._queue.splice(0)) fn();
+  assert.deepEqual(positions(), [2, 9.5, 7, 8, 9, 10]);
+  assert.equal(stats.queries, 2, 'the phone overlay joins on the next resolution edge');
+  assert.ok(ro.observed.has(phonePanel), 'the new overlay plate is observed by the geometry cache');
+  void geometry;
 });
 
-test('a burst of HUD layout invalidations costs one rect read per coalescing window', () => {
-  let now = 0;
-  let reads = 0;
-  const el = { getBoundingClientRect() { reads++; return { left: 5, top: 5, width: 50, height: 20 }; },
-    compareDocumentPosition: () => 4 };
-  const doc = { defaultView: { performance: { now: () => now }, addEventListener() {} }, querySelectorAll: () => [el] };
-  const reader = createAvoidRects(doc, { selectors: ['.x'], now: () => now });
-  reader.get();
-  assert.equal(reads, 1);
-  for (let frame = 1; frame <= 8; frame++) {
-    now = frame * 16;
+test('a burst of HUD layout invalidations costs no DOM read until one batched clean-layout pass', () => {
+  const stats = { reads: 0, queries: 0, queried: [] };
+  const el = obstacle(1, stats, 5, 'obs');
+  const doc = geometryDoc([el], stats);
+  const ro = fakeObserver();
+  const geometry = createHudGeometry({
+    doc,
+    avoidSelectors: '.obs',
+    makeObserver: (cb) => ro.make(cb),
+    defer: (fn) => doc._queue.push(fn),
+    onChange: () => {},
+  });
+  setHudGeometry(doc, geometry);
+  ro.fire(Array.from(ro.observed));
+  const reader = createAvoidRects(doc);
+  assert.equal(reader.get()[0].x, 5);
+  assert.equal(stats.reads, 1);
+  assert.equal(stats.queries, 1);
+  for (let frame = 1; frame <= 8; frame += 1) {
     invalidateAvoidRects(doc);
-    reader.get();
+    assert.equal(reader.get()[0].x, 5, 'cached rows stay served while the pass is queued');
   }
-  assert.equal(reads, 1, 'eight invalidated frames inside the window read nothing');
-  now = AVOID_RECT_INVALIDATE_COALESCE_MS;
-  reader.get();
-  assert.equal(reads, 2, 'the pending invalidation lands once the window has passed');
+  assert.equal(stats.reads, 1, 'eight invalidated frames read nothing synchronously');
+  assert.equal(stats.queries, 1, 'the burst coalesces into one queued resolution');
+  for (const fn of doc._queue.splice(0)) fn();
+  assert.equal(stats.reads, 2, 'one batched clean-layout read after the burst');
+  assert.equal(stats.queries, 2, 'one selector re-resolution after the burst');
+  el.setLeft(9);
+  invalidateAvoidRects(doc);
+  for (const fn of doc._queue.splice(0)) fn();
+  assert.equal(reader.get()[0].x, 9, 'the next pass publishes the moved plate');
+});
+
+test('the default avoid selector list still reserves the station nameplate seat', () => {
+  assert.ok(AVOID_SELECTORS.includes('.sf-discovery-plate'),
+    'the discovery plate is a reserved seat for world labels');
 });

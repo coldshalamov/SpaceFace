@@ -25,7 +25,7 @@ import { mountIonStormHud } from './ionStormHud.js';
 import { mountTravelVectorHud } from './travelVectorHud.js';
 import { createTargetPanel, projectHudContact, targetDisplayName, authoredSiteRosterDetail, isWorldSiteWorkTarget as isWorldSiteWorkTargetEntity } from './targetPanel.js';
 import { createFloatingText } from './floatingText.js';
-import { afterLayout, createAvoidRects, flightWarningByState, invalidateAvoidRects, setAvoidRectReader } from './hudAvoidRects.js';
+import { AVOID_SELECTORS, afterLayout, createAvoidRects, flightWarningByState, invalidateAvoidRects, setHudGeometry } from './hudAvoidRects.js';
 import { createHudGeometry } from './hudGeometry.js';
 import { avoidSelectedTargetObstacles, GOAL_EDGE_LABEL_MAX_WIDTH, placeGoalEdgeMarker, resolveObjectiveEdgePlacement, TARGET_EDGE_LABEL_MAX_WIDTH } from './hudEdgeMarkerPlacement.js';
 export { avoidSelectedTargetObstacles };
@@ -2117,14 +2117,17 @@ export function createHud(ctx, alerts) {
   // heights and the few computed-style words from its cache, which is filled where the browser has already
   // laid out (ResizeObserver callback, a task after paint). Nothing in a frame or a placement flush asks
   // the DOM where a plate is. A real change re-seats the lanes once through onChange.
-  const geometry = createHudGeometry({ onChange: () => {
-    invalidateAndPlaceHudOverlays();
-    publishClusterReserve();
-    publishLeftReserve();
-    reseatGoalMarkerForLayout();
-  } });
-  setAvoidRectReader((el) => geometry.rect(el));
-  hudUnsubscribers.push(() => { setAvoidRectReader(null); geometry.destroy(); });
+  const geometry = createHudGeometry({
+    avoidSelectors: AVOID_SELECTORS,
+    onChange: () => {
+      invalidateAndPlaceHudOverlays();
+      publishClusterReserve();
+      publishLeftReserve();
+      reseatGoalMarkerForLayout();
+    },
+  });
+  setHudGeometry(document, geometry);
+  hudUnsubscribers.push(() => { setHudGeometry(document, null); geometry.destroy(); });
   // The goal caption's size follows CSS (text scale and wrapping), not a per-character guess. Read
   // its laid-out box through the geometry cache when its text or the text scale changes; the frame
   // path only reads the cached rect.
@@ -3631,10 +3634,9 @@ export function createHud(ctx, alerts) {
     return el;
   })();
   const tellSlots = [];
-  // Real layout moves arrive through invalidateAvoidRects (receipt lane, captions, panels,
-  // resize); the TTL only bounds a change none of those funnels saw, so it can be longer
-  // than the old 90 ms churn interval.
-  const tellPhoneAvoid = createAvoidRects(document, { ttlMs: 400, exclude: (el) => !!el.closest?.('.sf-tells') });
+  // Obstacles come from the shared geometry cache; layout moves and plate show/hide edges arrive
+  // through invalidateAvoidRects (receipt lane, captions, panels, resize), never a TTL sweep.
+  const tellPhoneAvoid = createAvoidRects(document, { exclude: (el) => !!el.closest?.('.sf-tells') });
   // updateDoctrineTells runs every frame and its blocker list only changes when a panel appears
   // or moves, so the rect rows are written into reused `{x,y,width,height}` slots instead of a
   // fresh object per obstacle per frame. The pool only grows; the live list is its prefix.
@@ -6426,7 +6428,7 @@ export function createHud(ctx, alerts) {
     panels: [],
   };
   function plateBox(el) {
-    if (!el || !el.isConnected || typeof el.getBoundingClientRect !== 'function') return null;
+    if (!el || !el.isConnected) return null;
     const box = readReceiptRect(el);
     return box && box.width > 0 && box.height > 0 ? box : null;
   }

@@ -5,7 +5,7 @@
 // first-contact receipts — discovery:plateUnlocked, uniqueWreck:bearingFixed, and
 // aceMemory:transition 'encountered' — and queues a quiet receipt for the existing HUD lane.
 // It writes no gameplay state; Codex records are durable before the event fires.
-import { seatBelowColumn, visibleRects } from './hudAvoidRects.js';
+import { cachedHudRect, cachedHudViewport, seatBelowColumn, visibleRects } from './hudAvoidRects.js';
 import { uniqueWreckById } from '../data/uniqueWrecks.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
 import { isSwarmGlass } from './swarmGlass.js';
@@ -100,18 +100,21 @@ export function createDiscoveryPlate(ctx) {
   }
 
   // The class-up plate sits just below the live Swarm callouts and any receipts in the same column.
+  // Its rects come from the HUD geometry cache (hudGeometry.js); nothing here measures the page.
   function seatMomentClearOfColumn() {
     const item = momentEl && momentEl.parentNode;
     const doc = typeof document !== 'undefined' ? document : null;
     if (!item?.style || !doc?.querySelector) return;
-    const centre = doc.querySelector('.sf-sj__col')?.getBoundingClientRect();
+    const centre = cachedHudRect(doc, doc.querySelector('.sf-sj__col'));
     const rects = visibleRects([centre]);
     // Receipt lines that share the plate's horizontal span (a phone seats them top-centre) count as
     // part of the stack, so the plate drops below them rather than over them.
-    const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280;
+    const viewport = cachedHudViewport(doc);
+    const vw = viewport && viewport.width > 0 ? viewport.width
+      : (typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280);
     const half = (item.offsetWidth || 292) / 2;
     const lane = doc.getElementById('toasts');
-    const receipt = lane?.querySelector('.sf-toast:not(.sf-toast--out)') ? lane.getBoundingClientRect() : null;
+    const receipt = lane?.querySelector('.sf-toast:not(.sf-toast--out)') ? cachedHudRect(doc, lane) : null;
     for (const r of visibleRects([receipt])) {
       if (r.x < vw / 2 + half && r.x + r.w > vw / 2 - half) rects.push(r);
     }

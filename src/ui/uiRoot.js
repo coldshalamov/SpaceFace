@@ -15,7 +15,7 @@ import { pickBuildName, SWARM_BUILD_NAMES, swarmRankCapFor, swarmRankCardIds, sw
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
-import { refreshDueAvoidRects } from './hudAvoidRects.js';
+import { pullAfterLayout } from './hudAvoidRects.js';
 import { commitDockedUiState } from './dockStateCommit.js';
 import { createEntityLinks } from './entityLinks.js';
 import { mountWhyReveal } from './whyReveal.js';
@@ -2143,9 +2143,10 @@ export const ui = {
   // the flight HUD is visible; hidden modal/docked states keep toasts and safety alerts alive.
   frame(dt, state) {
     try {
-      // Reads before writes: refresh the HUD obstacle rects that are due while layout is still
-      // clean, so no placement pass below forces a synchronous layout mid-frame.
-      if (typeof document !== 'undefined') refreshDueAvoidRects(document);
+      // Reads before writes: run the post-layout read batch while layout is still clean, so no
+      // placement pass below forces a synchronous layout mid-frame. Avoid-plate rects refresh in
+      // hudGeometry's own ResizeObserver callback / post-paint task.
+      if (typeof document !== 'undefined') pullAfterLayout(document);
       if (this.worldObject && this.worldObject.tick) this.worldObject.tick(dt);
 
       const st = state || this.state;
