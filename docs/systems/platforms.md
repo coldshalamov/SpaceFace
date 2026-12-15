@@ -42,6 +42,21 @@ then swaps it into `build/web`. ESM, code-split, minified, no source maps, targe
 `scripts/lib/playerDevModeStub.mjs`. `npm run dist` builds the bundle, then runs electron-builder
 (NSIS installer, GitHub publish feed, `build.electronFuses` in `package.json`).
 
+**Source reachability.** `npm run check:src-reachability` runs in the contracts gate.
+`scripts/lib/sourceGraph.mjs` starts the player graph at the module script in `index.html`
+and the bundle entries. It follows literal imports, dynamic imports and re-exports. It tracks
+the runtime worker registry, replay audio worklet URL, stylesheet inputs, authoring pages, tools
+and tests separately. Preload links do not count. The player graph excludes diagnostic imports
+stripped by the retail build. The raw simulation worker must also load without an import map.
+
+`test/src-reachability.baseline.json` names each existing worker crossing into page or DOM code.
+Remove the exact edge when cutting it. Keep files without consumers in `knownOrphans` separate
+from `offlineOnly` files with a lab, tool or test consumer. Wiring or deleting a module retires its
+exception. Declare computed imports by `file :: expression` in `computedImports` with their local
+target paths. An empty list covers external, generated or caller-supplied modules without a fixed
+local target. For a fingerprint, `closureOf(entryPath, commit)` returns a Set of repository-relative
+paths including the entry and its raw dependencies at that revision.
+
 **Electron shell** (`electron/`). `main.cjs` owns the window, the loopback game server (fixed port
 41788 for players, 8123 for the dev browser), and GPU and V8 switches. `preload.cjs` exposes only
 `spacefaceShell` (quit, prepare-quit handler, clips, hitch reports, window mode, build info, Steam and
