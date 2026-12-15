@@ -82,13 +82,16 @@ test('loading twice gives the same result, and the v28→v29 step is idempotent 
   assert.equal(runMigrations(rerun, CURRENT_VERSION), true);
   assert.deepEqual(rerun.player.pilot, EXPECTED_PILOT, 'the full chain at current is a no-op');
 
-  // The migrated result validates as a current-version save through the same reader.
+  // Only the legacy reader accepts the v26 draft ledger. Today's Adventure
+  // capture carries the refunded pilot without an active Swarm run.
+  const { run, ...campaign } = once;
+  assert.equal(run.phase, 'draft');
   const asCurrent = {
     fmt: 'spaceface-save',
     version: CURRENT_VERSION,
     savedAt: fixture().savedAt,
-    checksum: fnv1a(JSON.stringify(once)),
-    data: once,
+    checksum: fnv1a(JSON.stringify(campaign)),
+    data: campaign,
   };
   const reprepared = prepare(asCurrent);
   assert.equal(reprepared.version, CURRENT_VERSION);
