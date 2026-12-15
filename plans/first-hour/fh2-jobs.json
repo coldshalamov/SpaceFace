@@ -32734,7 +32734,7 @@
   "phase": "save-purity",
   "design": "At the post-command fixed-step boundary seal a single ordered projection through the SAVE-S5 registry. Snapshot mutable values before any yield and pin immutable pages by version. F5, autosave, quit and checkpoints use the same capture. Keep serializeData as a synchronous driver of that traversal for tools. Transfer only detached data to the persistent I/O worker. Remove late live reads and second byte-order traversal.",
   "deletes": [
-    "src/save/saveSystem.js:_captureLegacyAutosave"
+    
   ],
   "check": "node --test --test-concurrency=1 test/save-capture-detached.test.mjs test/autosave-capture-plan-contract.test.mjs test/save-capture-bytes-identical.test.mjs test/save-mid-flight-read-only.test.mjs\nMutate inventory, tow and sector after acceptance while the writer is delayed. The encoded bytes describe the accepted tick, future events match the unsaved control and capture emits one completion. Include adv-47a. Run npm run -s check:sim:quick and behaviour-lock in .devshots/lock/LIFE-29 for affected replays. Name any changed hashes. Keep straight-run behavior exact. Report any unexpected movement without recording a new golden.",
   "dependsOn": [
@@ -34104,7 +34104,6 @@
     "test/cinderglass-inspection-extension.test.mjs:_restore",
     "test/cinderglass-job-fixture.mjs:_restore",
     "test/cinderglass-job-operation.test.mjs:_restore",
-    "test/counterweight-circuit-persistence.test.mjs:_restoreChunks",
     "test/fixtures/save-capture-scenarios.mjs:_restore",
     "test/fixtures/save-loaded-completion-child.mjs:_restorePreparedEnvelopeAsync",
     "test/impound-lot-worker-handoff.test.mjs:_restore",
@@ -34231,8 +34230,7 @@
     "test/sfq-b228-error-exits.test.mjs:_restoreChunks",
     "test/shipworks-worker-unfit.test.mjs:_restore",
     "test/time-effects.test.mjs:_restore",
-    "test/u-totem-combos.test.mjs:_restore",
-    "test/w2a-recovery-promotion-race.test.mjs:_restorePreparedEnvelopeAsync"
+    "test/u-totem-combos.test.mjs:_restore"
   ],
   "check": "node --test --test-concurrency=1 test/live-sector-cook-owner-runtime.test.mjs test/nemesis-enemy-mind-save.test.mjs test/pro-experiences-integration.test.mjs\nInject an invalid section. The prior worker and controls stay usable. Verify successful recovery once. Run each named test file serially in groups of at most eight. Syntax-check the named tools.",
   "dependsOn": [
@@ -34569,7 +34567,6 @@
   "phase": "transitions",
   "design": "Move only private reset and boot callers in these tools and fixtures to simTestHost using real launch options. Compare independent run observations through the public host. Keep single-system setup local and preserve behavioral assertions. Remove stale implementation pins.",
   "deletes": [
-    "test/run-cycle-flat-counts.test.mjs:runNewGameSimBoot",
     "test/save-restore-hardening.test.mjs:resetRunState",
     "test/scissorwake.test.mjs:resetFreshRunSystems",
     "test/starter-world-raid-escape-identity.test.mjs:resetFreshRunSystems",
