@@ -1,0 +1,86 @@
+# Architecture guard
+
+The one ratchet tool for the repository: `scripts/engine/check-arch.mjs`. Its baseline lives in
+`scripts/engine/ratchets.json`. It keeps the simulation deterministic and the page/sim boundary
+honest before a player meets a broken frame or a drifting replay.
+
+## 1. What the player meets
+
+Nothing on screen directly. The guard keeps the shipped game stable: the simulation never imports
+Three.js or touches the DOM, never reads a raw clock, stays below the giant-file ceiling, and
+`src/core` stays free of import cycles. A change that breaks one of these rules fails before it
+reaches the player.
+
+## 2. How it works
+
+`node scripts/engine/check-arch.mjs` (wired as `npm run check:arch`) reads every tracked `src`
+file from `git ls-files src` once and compares the current scan with `ratchets.json`. Every
+ratchet may only stay the same or shrink.
+
+The legacy sets and counts are `threeDomAllowlist` (files allowed to name `three`/`window`/`document`
+in sim folders), `rawClockPerFile` (raw `Math.random`, `Date.now`, `performance.now`, `new Date`
+calls per sim file), `largeFiles` (source files over 3,500 lines), and `coreCycles` (allowed
+`src/core` import cycles).
+
+`rows` holds the newer row ratchets, keyed by row id:
+
+- **`absent`** rows have `entries`, each a path or `path:symbol`. The row fails when the path is
+  still in the checked tree, or when the file still contains the symbol text. Registry deletes use
+  these rows; a job lists its row ids in its `ratchets` field.
+- **`count`** rows have `kind: "count"`, an optional `allow` list of file names, and `counts`
+  (file -> count). Growth in an existing file, or a count in a file with no entry, fails. A lower
+  count in a file passes and prints the `--tighten` command. The integrator runs
+  `node scripts/engine/check-arch.mjs --tighten` once per batch to lower those baselines; it
+  refuses to write while any violation is present.
+
+The first count row is `testsReadingSource`. It counts calls in `test/**/*.{mjs,js,cjs}` that read
+`src/`, `styles/`, `*.md` or `package.json` as text (for example `readFileSync('src/...')`), per
+file. It resolves constant paths and local readFile wrapper helpers through the parser, and falls
+back to a direct call scan if the parser is unavailable. Names in its `allow` list are exempt:
+`scripts/check-plain-words.mjs` over the generated en-US catalogue, future guards that use the real
+source-graph or generator API (`test/source-entry-roots.test.mjs`, `test/generated-inputs.test.mjs`),
+the gate's `CONTRACTS` files in `scripts/fleet/gate.mjs`, and the owner-ruling contracts
+(`test/no-new-off-switches.test.mjs`, `test/tab-lock.test.mjs`, `test/f-line-toggle.test.mjs`,
+`test/f-aim-over-hud.test.mjs`, and the `test/pace-assist*.test.mjs` tests). GATE-17 and test
+triage never delete an allowed file.
+
+`--record` rewrites the baseline from the current tree (including the count rows); use it only to
+establish or re-establish a baseline, never to hide growth.
+
+## 3. Rules and numbers in force
+
+- Sim folders: `src/core/`, `src/systems/`, `src/sim/`, `src/ai/`, `src/combat/`.
+- Giant-file threshold: 3,500 lines.
+- `testsReadingSource`: 941 files and 1,760 source-reading calls at the GATE-5 baseline; the
+  source-file allow list is the `allow` array in `scripts/engine/ratchets.json`.
+- `--tighten` only lowers count rows; it fails without writing when any row or legacy ratchet has
+  a violation.
+
+## 4. Decided, not yet built
+
+- TIME-3 adds the clock and pump count rows across the whole client and deletes the competing
+  one-world-clock scripts.
+- STRUCT-8 replaces `largeFiles`' set membership with per-file size-ceiling count rows, and adds
+  its presentation-boundary and raw run-kind count rows.
+- Every domain adds its own rows in its first job.
+
+## 5. Traps
+
+- A count row's measurer lives in `COUNT_ROW_MEASURERS` in `scripts/engine/check-arch.mjs`; a new
+  row id needs a measurer or check-arch throws and fails closed.
+- `--record` still rewrites the legacy sets from the current tree, so it can loosen them; use
+  `--tighten` for ordinary batch maintenance.
+- A test-file source read inside a loop over an object map of path strings can still be missed by
+  the path evaluator; keep direct `readFileSync`/`readFile` calls visible in tests that must be
+  counted.
+- `testsReadingSource` reads test files from disk (the working tree), not from the git index.
+- The parsed `testsReadingSource` scan takes several seconds on the full test tree; it runs only on
+  test files that contain a `readFileSync` or `readFile` call.
+
+## 6. Where to change X
+
+- Row kinds, measurers and CLI flags: `scripts/engine/check-arch.mjs`.
+- Baseline counts and the `testsReadingSource` allow list: `scripts/engine/ratchets.json`.
+- In-memory fixtures for the guard: `test/check-arch.test.mjs`.
+- Gate contract test names: `CONTRACTS` in `scripts/fleet/gate.mjs` (copy new names into the
+  `testsReadingSource` allow list).

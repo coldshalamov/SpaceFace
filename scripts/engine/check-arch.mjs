@@ -1,16 +1,49 @@
-// Architecture guard for the simulation: the sim never imports three or the DOM,
-// never reads raw clocks, stays below the large-file
-// ceiling, and keeps src/core free of import cycles. Every ratchet number lives in
-// ratchets.json and may only stay the same or shrink. Files come from `git ls-files src`.
+// Architecture guard for the simulation and the one ratchet tool: the sim never imports
+// three or the DOM, never reads raw clocks, stays below the large-file ceiling, and keeps
+// src/core free of import cycles. Row ratchets in `rows` hold either `absent` entries
+// (a path or path:symbol that must be gone) or shrink-only per-file `count` rows. Every
+// ratchet number lives in ratchets.json and may only stay the same or shrink.
+// Files come from `git ls-files src`; test files for testsReadingSource from `git ls-files test`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RATCHETS_PATH = path.join(ROOT, 'scripts', 'engine', 'ratchets.json');
 const SIM_PREFIXES = ['src/core/', 'src/systems/', 'src/sim/', 'src/ai/', 'src/combat/'];
 const LARGE_THRESHOLD = 3500;
+// Test files allowed to read source, styles, documents or package.json as text by name.
+// GATE-17 and triage never delete these. scripts/check-plain-words.mjs is listed for its
+// generated en-US catalogue read; future source-graph and generator guards use the real
+// API and keep their names here.
+export const TESTS_READING_SOURCE_ALLOW = [
+  'scripts/check-plain-words.mjs',
+  'test/generated-inputs.test.mjs',
+  'test/source-entry-roots.test.mjs',
+  'test/behaviour-lock-floors.test.mjs',
+  'test/drill-charge-save.test.mjs',
+  'test/frame-clock-traces.test.mjs',
+  'test/hud-marker-canvas.test.mjs',
+  'test/input-ring.test.mjs',
+  'test/opening-waypoint-ownership.test.mjs',
+  'test/retail-frame-recorder.test.mjs',
+  'test/run-reset-production-coverage.test.mjs',
+  'test/save-mid-flight-read-only.test.mjs',
+  'test/sim-worker-graph-no-bare-imports.test.mjs',
+  'test/tether-presented-pointer-worker.test.mjs',
+  'test/ui-css-sidecars.test.mjs',
+  'test/worker-pause-input-lifecycle.test.mjs',
+  'test/no-new-off-switches.test.mjs',
+  'test/tab-lock.test.mjs',
+  'test/f-line-toggle.test.mjs',
+  'test/f-aim-over-hud.test.mjs',
+  'test/pace-assist.test.mjs',
+  'test/pace-assist-b.test.mjs',
+  'test/pace-assist-c.test.mjs',
+  'test/pace-assist-look.test.mjs',
+];
 
 export function countLines(source) {
   if (source === '') return 0;
@@ -107,6 +140,249 @@ export function stripCommentsAndStrings(source) {
 
 export function stripCommentsPreserveStrings(source) {
   return strip(source, false);
+}
+
+const SOURCE_READ_PATTERNS = [
+  /(?:^|[^A-Za-z0-9_])src\//,
+  /(?:^|[^A-Za-z0-9_])styles\//,
+  /\.md(?=[^A-Za-z0-9_]|$)/,
+  /package\.json\b/,
+];
+const READ_CALL_RE = /(?:^|[^A-Za-z0-9_$])(?:readFileSync|readFile)\s*\(/g;
+
+function readCallArguments(text, openIndex) {
+  let depth = 0;
+  let quote = null;
+  for (let i = openIndex; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\') { i++; continue; }
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+    if (c === '(') depth++;
+    else if (c === ')') {
+      depth--;
+      if (depth === 0) return text.slice(openIndex + 1, i);
+    }
+  }
+  return text.slice(openIndex + 1);
+}
+
+function isSourcePathString(text) {
+  if (!text) return false;
+  const normalized = String(text).replace(/\\/g, '/');
+  return SOURCE_READ_PATTERNS.some((re) => re.test(normalized));
+}
+
+// Lexical fallback: count direct readFileSync/readFile calls whose argument names source.
+function countSourceTextReadsLexical(source) {
+  // Offsets are preserved by both strip passes. Find real calls in code (strings and
+  // comments blanked), then read the original argument text (strings kept, comments blanked).
+  const code = stripCommentsAndStrings(source);
+  const noComments = stripCommentsPreserveStrings(source);
+  READ_CALL_RE.lastIndex = 0;
+  let count = 0;
+  let match;
+  while ((match = READ_CALL_RE.exec(code)) !== null) {
+    const open = match.index + match[0].length - 1;
+    const args = readCallArguments(noComments, open).replace(/\\/g, '/');
+    if (SOURCE_READ_PATTERNS.some((re) => re.test(args))) count++;
+  }
+  return count;
+}
+
+let cachedParser;
+function testParser() {
+  if (cachedParser !== undefined) return cachedParser;
+  try {
+    const require = createRequire(import.meta.url);
+    cachedParser = require('@babel/parser').parse || null;
+  } catch {
+    cachedParser = null;
+  }
+  return cachedParser;
+}
+
+const READ_CALL_NAMES = new Set(['readFileSync', 'readFile']);
+
+function calleeName(callee) {
+  if (!callee) return null;
+  if (callee.type === 'Identifier') return callee.name;
+  if ((callee.type === 'MemberExpression' || callee.type === 'OptionalMemberExpression')
+    && !callee.computed && callee.property?.type === 'Identifier') return callee.property.name;
+  return null;
+}
+
+function walkAst(node, fn) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { for (const child of node) walkAst(child, fn); return; }
+  if (typeof node.type === 'string') fn(node);
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'start' || key === 'end' || key === 'extra'
+      || key === 'leadingComments' || key === 'trailingComments' || key === 'innerComments') continue;
+    const value = node[key];
+    if (value && typeof value === 'object') walkAst(value, fn);
+  }
+}
+
+function evalPathExpr(node, vars, seen = new Set()) {
+  if (!node) return '';
+  switch (node.type) {
+    case 'StringLiteral': return node.value;
+    case 'TemplateLiteral': {
+      let out = '';
+      for (let i = 0; i < node.quasis.length; i++) {
+        out += node.quasis[i].value.cooked ?? node.quasis[i].value.raw ?? '';
+        if (i < node.expressions.length) out += evalPathExpr(node.expressions[i], vars, seen);
+      }
+      return out;
+    }
+    case 'BinaryExpression':
+      return node.operator === '+'
+        ? evalPathExpr(node.left, vars, seen) + evalPathExpr(node.right, vars, seen)
+        : '';
+    case 'Identifier': {
+      if (seen.has(node.name)) return '';
+      const init = vars.get(node.name);
+      if (!init) return '';
+      const next = new Set(seen);
+      next.add(node.name);
+      return evalPathExpr(init, vars, next);
+    }
+    case 'CallExpression':
+    case 'OptionalCallExpression': {
+      const name = calleeName(node.callee);
+      if (name === 'fileURLToPath' || name === 'String' || name === 'decodeURIComponent') {
+        return evalPathExpr(node.arguments?.[0], vars, seen);
+      }
+      if (name === 'join' || name === 'resolve') {
+        return (node.arguments || []).map((arg) => evalPathExpr(arg, vars, seen)).filter(Boolean).join('/');
+      }
+      // Unknown wrappers in a path position (e.g. root('styles/ui.css')) carry the path
+      // in their arguments.
+      return (node.arguments || []).map((arg) => evalPathExpr(arg, vars, seen)).filter(Boolean).join('/');
+    }
+    case 'NewExpression':
+      return calleeName(node.callee) === 'URL' ? evalPathExpr(node.arguments?.[0], vars, seen) : '';
+    case 'ConditionalExpression':
+      return `${evalPathExpr(node.consequent, vars, seen)} ${evalPathExpr(node.alternate, vars, seen)}`;
+    case 'LogicalExpression':
+      return `${evalPathExpr(node.left, vars, seen)} ${evalPathExpr(node.right, vars, seen)}`;
+    case 'AwaitExpression': return evalPathExpr(node.argument, vars, seen);
+    case 'ParenthesizedExpression': return evalPathExpr(node.expression, vars, seen);
+    default: return '';
+  }
+}
+
+// Count calls in one test file's source that read src/, styles/, a markdown file or
+// package.json as text (for example readFileSync('src/...') or readFile(new URL('../styles/x.css', ...))).
+// The AST pass resolves constant paths and local readFile wrappers; a lexical pass is the fallback.
+export function countSourceTextReads(source) {
+  if (!/\breadFile(?:Sync)?\s*\(/.test(source)) return 0;
+  const parse = testParser();
+  if (parse) {
+    let ast;
+    try {
+      ast = parse(source, { sourceType: 'unambiguous', errorRecovery: true });
+    } catch {
+      ast = null;
+    }
+    if (ast) {
+      const vars = new Map();
+      const helpers = new Map();
+      const functions = [];
+      walkAst(ast, (node) => {
+        if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && node.init) {
+          vars.set(node.id.name, node.init);
+          if (node.init.type === 'ArrowFunctionExpression' || node.init.type === 'FunctionExpression') {
+            functions.push([node.id.name, node.init]);
+          }
+        } else if (node.type === 'FunctionDeclaration' && node.id?.type === 'Identifier') {
+          functions.push([node.id.name, node]);
+        }
+      });
+      // Mark helpers whose body reaches a file read, propagating through helper calls.
+      const readsNow = (node) => {
+        let found = false;
+        walkAst(node, (child) => {
+          if (found || (child.type !== 'CallExpression' && child.type !== 'OptionalCallExpression')) return;
+          const name = calleeName(child.callee);
+          if (READ_CALL_NAMES.has(name) || helpers.has(name)) found = true;
+        });
+        return found;
+      };
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const [name, fn] of functions) {
+          if (helpers.has(name)) continue;
+          if (readsNow(fn)) { helpers.set(name, fn); changed = true; }
+        }
+      }
+      let count = 0;
+      walkAst(ast, (node) => {
+        if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return;
+        const name = calleeName(node.callee);
+        if (READ_CALL_NAMES.has(name)) {
+          if (isSourcePathString(evalPathExpr(node.arguments?.[0], vars))) count++;
+          return;
+        }
+        const helper = helpers.get(name);
+        if (helper && (helper.params || []).length > 0 && (node.arguments || []).length > 0) {
+          if (node.arguments.some((arg) => isSourcePathString(evalPathExpr(arg, vars)))) count++;
+        }
+      });
+      return count;
+    }
+  }
+  return countSourceTextReadsLexical(source);
+}
+
+function matchesName(filePath, patterns) {
+  return patterns.some((pattern) => {
+    if (typeof pattern !== 'string' || pattern === '') return false;
+    if (!pattern.includes('*')) return filePath === pattern;
+    const escaped = pattern.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+    return new RegExp(`^${escaped}$`).test(filePath);
+  });
+}
+
+// Per-file source-read counts for a map of { testPath: source }. Allowed names are skipped.
+export function countTestsReadingSource(sources, allow = []) {
+  const entries = sources instanceof Map
+    ? [...sources.entries()]
+    : Array.isArray(sources) ? sources : Object.entries(sources || {});
+  const counts = {};
+  for (const [file, source] of entries) {
+    if (matchesName(file, allow)) continue;
+    const n = countSourceTextReads(String(source || ''));
+    if (n > 0) counts[file] = n;
+  }
+  return Object.fromEntries(Object.keys(counts).sort().map((file) => [file, counts[file]]));
+}
+
+// `absent` row entries are paths or path:symbol pairs. Return the entries still present.
+export function findPresentAbsentEntries(entries, { hasPath, readFile }) {
+  const present = [];
+  for (const entry of entries || []) {
+    if (typeof entry !== 'string' || entry === '') continue;
+    const colon = entry.indexOf(':');
+    if (colon === -1) {
+      if (hasPath(entry)) present.push(entry);
+      continue;
+    }
+    const file = entry.slice(0, colon);
+    const symbol = entry.slice(colon + 1);
+    if (symbol === '') {
+      if (hasPath(file)) present.push(entry);
+      continue;
+    }
+    const text = readFile(file);
+    if (typeof text === 'string' && text.includes(symbol)) present.push(entry);
+  }
+  return present;
 }
 
 function isSimFile(filePath) {
@@ -271,8 +547,67 @@ function listSrcFiles() {
   return out.split('\n').map((s) => s.trim()).filter((s) => s !== '');
 }
 
-// Single pass: every src file is read from disk exactly once per run.
-export function collectCurrent() {
+function listTestSourceFiles() {
+  const out = execFileSync('git', ['ls-files', 'test'], { cwd: ROOT, encoding: 'utf8' });
+  return out.split('\n').map((s) => s.trim()).filter((s) => /\.(?:mjs|js|cjs)$/i.test(s));
+}
+
+function listAllTrackedFiles() {
+  const out = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+  return new Set(out.split('\n').map((s) => s.trim()).filter((s) => s !== ''));
+}
+
+const COUNT_ROW_MEASURERS = {
+  testsReadingSource(row) {
+    const allow = Array.isArray(row.allow) ? row.allow : TESTS_READING_SOURCE_ALLOW;
+    const counts = {};
+    for (const file of listTestSourceFiles()) {
+      if (matchesName(file, allow)) continue;
+      const full = path.join(ROOT, file);
+      if (!fs.existsSync(full)) continue;
+      const source = fs.readFileSync(full, 'utf8');
+      if (!/\breadFile(?:Sync)?\s*\(/.test(source)) continue;
+      const n = countSourceTextReads(source);
+      if (n > 0) counts[file] = n;
+    }
+    return { counts: Object.fromEntries(Object.keys(counts).sort().map((file) => [file, counts[file]])) };
+  },
+};
+
+function measureRows(ratchet) {
+  const rowDefs = ratchet && ratchet.rows
+    ? ratchet.rows
+    : { testsReadingSource: { kind: 'count', allow: TESTS_READING_SOURCE_ALLOW, counts: {} } };
+  const measurements = {};
+  let trackedFiles = null;
+  for (const [rowId, row] of Object.entries(rowDefs)) {
+    if (!row || typeof row !== 'object') throw new Error(`check-arch: row '${rowId}' is not an object`);
+    if (row.kind === 'count') {
+      const measure = COUNT_ROW_MEASURERS[rowId];
+      if (!measure) throw new Error(`check-arch: count row '${rowId}' has no measurer`);
+      measurements[rowId] = measure(row);
+    } else if (row.kind === 'absent') {
+      trackedFiles ??= listAllTrackedFiles();
+      const readFile = (file) => {
+        const full = path.join(ROOT, file);
+        if (fs.existsSync(full)) return fs.readFileSync(full, 'utf8');
+        if (!trackedFiles.has(file)) return null;
+        try {
+          return execFileSync('git', ['show', `HEAD:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+        } catch {
+          return null;
+        }
+      };
+      const hasPath = (file) => trackedFiles.has(file) || fs.existsSync(path.join(ROOT, file));
+      measurements[rowId] = { present: findPresentAbsentEntries(row.entries || [], { hasPath, readFile }) };
+    }
+  }
+  return measurements;
+}
+
+// Single pass: every src file is read from disk exactly once per run. Row measurements use
+// the ratchet's row definitions (their allow-lists and absent entries).
+export function collectCurrent(ratchet = null) {
   const allFiles = listSrcFiles();
   const threeDomHits = {};
   const rawClockPerFile = {};
@@ -311,6 +646,7 @@ export function collectCurrent() {
     largeFileLines,
     coreCycles: cycles,
     cycleEdges: edges,
+    rows: measureRows(ratchet),
   };
 }
 
@@ -413,7 +749,71 @@ export function evaluateRatchets(current, ratchet) {
     );
   }
 
+  const rows = ratchet.rows || {};
+  const curRows = current.rows || {};
+  for (const rowId of Object.keys(rows).sort()) {
+    const row = rows[rowId] || {};
+    if (row.kind === 'absent') {
+      const present = new Set(curRows[rowId]?.present || []);
+      for (const entry of row.entries || []) {
+        if (present.has(entry)) failures.push(`[${rowId}] ${entry}: absent row entry is still present`);
+      }
+    } else if (row.kind === 'count') {
+      const ratCounts = row.counts || {};
+      const curCounts = curRows[rowId]?.counts || {};
+      for (const file of Object.keys(curCounts).sort()) {
+        const cur = curCounts[file];
+        if (!(cur > 0)) continue;
+        if (!(file in ratCounts)) {
+          failures.push(`[${rowId}] ${file}: count ${cur} in new file (no ratchet entry)`);
+        } else if (cur > ratCounts[file]) {
+          failures.push(`[${rowId}] ${file}: count ${cur} exceeds ratchet ${ratCounts[file]}`);
+        }
+      }
+      let fromTotal = 0;
+      let toTotal = 0;
+      const changed = [];
+      for (const file of Object.keys(ratCounts).sort()) {
+        const cur = curCounts[file] || 0;
+        const was = ratCounts[file];
+        if (cur < was) {
+          changed.push(`${file} ${was} -> ${cur}`);
+          fromTotal += was;
+          toTotal += cur;
+        }
+      }
+      if (changed.length > 0) {
+        const ratTotal = Object.values(ratCounts).reduce((a, b) => a + b, 0);
+        const curTotal = Object.values(curCounts).reduce((a, b) => a + b, 0);
+        suggestions.push(
+          `[${rowId}] total ${curTotal} across ${Object.keys(curCounts).length} files is below ratchet ${ratTotal} across ${Object.keys(ratCounts).length} files; changed ${fromTotal} -> ${toTotal}: ${changed.join(', ')}; run: node scripts/engine/check-arch.mjs --tighten`,
+        );
+      }
+    } else {
+      failures.push(`[${rowId}] unknown row kind '${row.kind}'`);
+    }
+  }
+
   return { ok: failures.length === 0, failures, suggestions };
+}
+
+// Lower every count row to the current per-file counts. Call only after evaluateRatchets
+// passed, so this can never add a file or raise a number.
+export function tightenRatchets(ratchet, current) {
+  const next = JSON.parse(JSON.stringify(ratchet));
+  const curRows = current.rows || {};
+  for (const [rowId, row] of Object.entries(next.rows || {})) {
+    if (!row || row.kind !== 'count') continue;
+    const curCounts = curRows[rowId]?.counts || {};
+    const tightened = {};
+    for (const file of Object.keys(row.counts || {}).sort()) {
+      const cur = curCounts[file] || 0;
+      const old = row.counts[file];
+      if (cur > 0 && cur <= old) tightened[file] = cur;
+    }
+    row.counts = tightened;
+  }
+  return next;
 }
 
 function loadRatchets() {
@@ -421,27 +821,50 @@ function loadRatchets() {
   return JSON.parse(raw);
 }
 
-function ratchetsFromCurrent(current) {
+function ratchetsFromCurrent(current, existing = {}) {
   const rawPerFile = {};
   for (const file of Object.keys(current.rawClockPerFile).sort()) {
     rawPerFile[file] = current.rawClockPerFile[file];
+  }
+  const existingRows = existing.rows && Object.keys(existing.rows).length > 0
+    ? existing.rows
+    : { testsReadingSource: { kind: 'count', allow: TESTS_READING_SOURCE_ALLOW, counts: {} } };
+  const rows = {};
+  for (const rowId of Object.keys(existingRows).sort()) {
+    const row = { ...existingRows[rowId] };
+    if (row.kind === 'count') {
+      rows[rowId] = { ...row, counts: { ...(current.rows?.[rowId]?.counts || {}) } };
+    } else {
+      rows[rowId] = row;
+    }
   }
   return {
     threeDomAllowlist: Object.keys(current.threeDomHits).sort(),
     rawClockPerFile: rawPerFile,
     largeFiles: [...current.largeFiles].sort(),
     coreCycles: (current.coreCycles || []).map((c) => [...c].sort()),
+    rows,
   };
 }
 
 function summarizeRatchets(ratchet) {
   const clockTotal = Object.values(ratchet.rawClockPerFile || {}).reduce((a, b) => a + b, 0);
-  return [
+  const lines = [
     `three/DOM allowlist: ${(ratchet.threeDomAllowlist || []).length}`,
     `raw-clock uses: ${clockTotal} across ${Object.keys(ratchet.rawClockPerFile || {}).length} files`,
     `files over ${LARGE_THRESHOLD} lines: ${(ratchet.largeFiles || []).length}`,
     `core cycles: ${(ratchet.coreCycles || []).length}`,
   ];
+  for (const [rowId, row] of Object.entries(ratchet.rows || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (row?.kind === 'count') {
+      const counts = row.counts || {};
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      lines.push(`row ${rowId}: ${total} across ${Object.keys(counts).length} files`);
+    } else if (row?.kind === 'absent') {
+      lines.push(`row ${rowId}: ${(row.entries || []).length} absent entries`);
+    }
+  }
+  return lines;
 }
 
 function isMainModule() {
@@ -457,35 +880,50 @@ function isMainModule() {
 
 if (isMainModule()) {
   const record = process.argv.includes('--record');
-  const current = collectCurrent();
+  const tighten = process.argv.includes('--tighten');
+  if (record && tighten) {
+    console.error('check-arch: use either --record or --tighten, not both');
+    process.exit(2);
+  }
+  // Keep keys this script does not own (e.g. simStepWire) instead of dropping them.
+  let existing;
+  try {
+    existing = loadRatchets();
+  } catch {
+    existing = null;
+  }
+  const current = collectCurrent(existing);
   if (record) {
-    // Keep keys this script does not own (e.g. simStepWire) instead of dropping them.
-    let existing;
-    try {
-      existing = loadRatchets();
-    } catch {
-      existing = {};
-    }
-    const ratchet = { ...existing, ...ratchetsFromCurrent(current) };
+    const ratchet = { ...(existing || {}), ...ratchetsFromCurrent(current, existing || {}) };
     fs.writeFileSync(RATCHETS_PATH, `${JSON.stringify(ratchet, null, 2)}\n`);
     console.log('recorded scripts/engine/ratchets.json');
     for (const line of summarizeRatchets(ratchet)) console.log(line);
     process.exit(0);
   }
-  let ratchet;
-  try {
-    ratchet = loadRatchets();
-  } catch {
+  if (!existing) {
     console.error('check-arch: scripts/engine/ratchets.json missing; run: node scripts/engine/check-arch.mjs --record');
     process.exit(1);
   }
-  for (const key of ['threeDomAllowlist', 'rawClockPerFile', 'largeFiles', 'coreCycles']) {
+  const ratchet = existing;
+  for (const key of ['threeDomAllowlist', 'rawClockPerFile', 'largeFiles', 'coreCycles', 'rows']) {
     if (!(key in ratchet)) {
       console.error(`check-arch: ratchets.json is missing '${key}'`);
       process.exit(1);
     }
   }
   const { ok, failures, suggestions } = evaluateRatchets(current, ratchet);
+  if (tighten) {
+    if (!ok) {
+      for (const f of failures) console.error(`check-arch FAIL ${f}`);
+      console.error(`check-arch: ${failures.length} violation(s); fix growth before tightening`);
+      process.exit(1);
+    }
+    const tightened = tightenRatchets(ratchet, current);
+    fs.writeFileSync(RATCHETS_PATH, `${JSON.stringify(tightened, null, 2)}\n`);
+    console.log('tightened scripts/engine/ratchets.json');
+    for (const line of summarizeRatchets(tightened)) console.log(line);
+    process.exit(0);
+  }
   for (const f of failures) console.error(`check-arch FAIL ${f}`);
   for (const s of suggestions) console.log(`check-arch note: ${s}`);
   if (!ok) {

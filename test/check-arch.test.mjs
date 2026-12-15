@@ -2,7 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { scanFile, evaluateRatchets } from '../scripts/engine/check-arch.mjs';
+import {
+  scanFile,
+  evaluateRatchets,
+  findPresentAbsentEntries,
+  countSourceTextReads,
+  countTestsReadingSource,
+  tightenRatchets,
+  TESTS_READING_SOURCE_ALLOW,
+} from '../scripts/engine/check-arch.mjs';
 
 test('a sim file importing three fails the empty allowlist', () => {
   const source = [
@@ -62,4 +70,130 @@ test('a number that falls passes and reports the new value', () => {
   const text = result.suggestions.join('\n');
   assert.ok(text.includes('src/core/a.js'));
   assert.ok(text.includes('3'));
+});
+
+test('an absent row fails on a planted path and a planted symbol', () => {
+  const files = new Map([
+    ['src/core/dead.js', 'export const DEAD = 1;'],
+    ['src/core/alive.js', 'export const OLD_SYMBOL = 1;\nexport const KEPT = 2;'],
+  ]);
+  const entries = [
+    'src/core/dead.js',
+    'src/core/alive.js:OLD_SYMBOL',
+    'src/core/alive.js:MISSING_SYMBOL',
+    'src/core/gone.js',
+  ];
+  const present = findPresentAbsentEntries(entries, {
+    hasPath: (file) => files.has(file),
+    readFile: (file) => files.get(file) ?? null,
+  });
+  assert.deepEqual(present, ['src/core/dead.js', 'src/core/alive.js:OLD_SYMBOL']);
+  const pruned = entries.filter((entry) => entry !== 'src/core/dead.js' && entry !== 'src/core/alive.js:OLD_SYMBOL');
+  const result = evaluateRatchets(
+    { rows: { cleanupRow: { present } } },
+    { rows: { cleanupRow: { kind: 'absent', entries } } },
+  );
+  assert.equal(result.ok, false);
+  assert.ok(result.failures.some((f) => f.includes('cleanupRow') && f.includes('src/core/dead.js')));
+  assert.ok(result.failures.some((f) => f.includes('cleanupRow') && f.includes('src/core/alive.js:OLD_SYMBOL')));
+  const clean = evaluateRatchets(
+    {
+      rows: {
+        cleanupRow: {
+          present: findPresentAbsentEntries(pruned, {
+            hasPath: (file) => files.has(file),
+            readFile: (file) => files.get(file) ?? null,
+          }),
+        },
+      },
+    },
+    { rows: { cleanupRow: { kind: 'absent', entries: pruned } } },
+  );
+  assert.equal(clean.ok, true);
+});
+
+test('a count row fails on growth, including a new file', () => {
+  const ratchet = {
+    rows: { testsReadingSource: { kind: 'count', counts: { 'test/a.test.mjs': 2 } } },
+  };
+  const grown = evaluateRatchets(
+    { rows: { testsReadingSource: { counts: { 'test/a.test.mjs': 3 } } } },
+    ratchet,
+  );
+  assert.equal(grown.ok, false);
+  assert.ok(grown.failures.some((f) => f.includes('testsReadingSource') && f.includes('test/a.test.mjs') && f.includes('3')));
+  const added = evaluateRatchets(
+    { rows: { testsReadingSource: { counts: { 'test/a.test.mjs': 2, 'test/new.test.mjs': 1 } } } },
+    ratchet,
+  );
+  assert.equal(added.ok, false);
+  assert.ok(added.failures.some((f) => f.includes('testsReadingSource') && f.includes('test/new.test.mjs')));
+});
+
+test('a count row passes on improvement and prints the --tighten command', () => {
+  const ratchet = {
+    rows: {
+      testsReadingSource: {
+        kind: 'count',
+        counts: { 'test/a.test.mjs': 4, 'test/b.test.mjs': 1 },
+      },
+    },
+  };
+  const current = { rows: { testsReadingSource: { counts: { 'test/a.test.mjs': 1 } } } };
+  const result = evaluateRatchets(current, ratchet);
+  assert.equal(result.ok, true);
+  const text = result.suggestions.join('\n');
+  assert.ok(text.includes('testsReadingSource'));
+  assert.ok(text.includes('test/a.test.mjs'));
+  assert.ok(text.includes('4 -> 1'));
+  assert.ok(text.includes('--tighten'));
+  assert.ok(text.includes('node scripts/engine/check-arch.mjs --tighten'));
+  const tightened = tightenRatchets(ratchet, current);
+  assert.deepEqual(tightened.rows.testsReadingSource.counts, { 'test/a.test.mjs': 1 });
+});
+
+test('testsReadingSource counts a planted readFileSync of source, styles, docs and package.json', () => {
+  const planted = [
+    "import { readFileSync } from 'node:fs';",
+    "readFileSync('src/core/planted.js', 'utf8');",
+    "readFileSync(new URL('../styles/hud.css', import.meta.url), 'utf8');",
+    "readFileSync('docs/CHECK.md', 'utf8');",
+    "JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));",
+    "readFileSync('test/fixtures/save.json', 'utf8');",
+  ].join('\n');
+  assert.equal(countSourceTextReads(planted), 4);
+  assert.equal(countSourceTextReads("readFileSync('src/core/planted.js', 'utf8');"), 1);
+  assert.equal(countSourceTextReads("// readFileSync('src/core/commented.js');\nconst x = 1;"), 0);
+  const counts = countTestsReadingSource({
+    'test/planted.test.mjs': planted,
+    'test/clean.test.mjs': "readFileSync('test/fixtures/save.json', 'utf8');",
+  }, []);
+  assert.deepEqual(counts, { 'test/planted.test.mjs': 4 });
+  const allowed = countTestsReadingSource(
+    { 'test/planted.test.mjs': planted, 'test/owner-ruling.test.mjs': planted },
+    ['test/planted.test.mjs'],
+  );
+  assert.deepEqual(allowed, { 'test/owner-ruling.test.mjs': 4 });
+  assert.deepEqual(countTestsReadingSource({ 'test/pace-assist-x.test.mjs': planted }, ['test/pace-assist*.test.mjs']),
+    {});
+});
+
+test('testsReadingSource allows the owner-ruling, plain-words and gate contract files by name', () => {
+  for (const name of [
+    'scripts/check-plain-words.mjs',
+    'test/no-new-off-switches.test.mjs',
+    'test/tab-lock.test.mjs',
+    'test/f-line-toggle.test.mjs',
+    'test/f-aim-over-hud.test.mjs',
+    'test/pace-assist.test.mjs',
+    'test/pace-assist-b.test.mjs',
+    'test/pace-assist-c.test.mjs',
+    'test/pace-assist-look.test.mjs',
+    'test/source-entry-roots.test.mjs',
+    'test/generated-inputs.test.mjs',
+    'test/sim-worker-graph-no-bare-imports.test.mjs',
+    'test/ui-css-sidecars.test.mjs',
+  ]) {
+    assert.ok(TESTS_READING_SOURCE_ALLOW.includes(name), `${name} is on the testsReadingSource allow list`);
+  }
 });
