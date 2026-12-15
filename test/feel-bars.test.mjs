@@ -457,6 +457,22 @@ test("worstMetric treats null as missing, not zero, through the public evaluator
   assert.equal(withString.met, null);
 });
 
+test("surviving coverage contract: every reachable bar is fed by scenarios, every other bar is an explicit unreachable gap", () => {
+  const reachable = FEEL_BARS.filter((bar) => bar.benchReachable);
+  const unreachable = FEEL_BARS.filter((bar) => !bar.benchReachable);
+  assert.ok(reachable.length > 0, "at least one bar is bench-reachable");
+  for (const bar of reachable) {
+    assert.ok(Array.isArray(bar.scenarioIds) && bar.scenarioIds.length > 0,
+      `${bar.id} is bench-reachable, so it must name the scenarios that feed it`);
+  }
+  for (const bar of unreachable) {
+    assert.ok(bar.unreachableReason && bar.unreachableReason.length > 0,
+      `${bar.id} is not bench-reachable, so it must record why the lab cannot reach it`);
+  }
+  assert.deepEqual(unreachable.map((bar) => bar.id).sort(), ["B12", "B9"],
+    "only the kernel-instrument B9 and the unbuilt B12 are outside the bench");
+});
+
 test("B4 and B5 consume every force metric and fail closed across seeds", () => {
   const run = (metrics, seed = 4242) => verbRun("feel.shove_magnitude", metrics, seed);
   const complete = evaluateBars([run(forceMetrics())]);

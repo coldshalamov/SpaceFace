@@ -1,12 +1,13 @@
-// VERB-14: reel in/out have default keys in every scheme (INFERENCE_IDEAS.md).
+// VERB-14: reel in/out are rebindable verbs that ship unbound (G18-02 one set of keys).
 //
-// BracketLeft/Right are free repo-wide (no flight verb, no UI shortcut claims them) and form a
-// natural in/out pair. Editing input.js needs focused input/rebind validation:
-//   1. defaults exist in pilot and classic and collide with nothing;
-//   2. a held key drives the winch (acts.reelDelta) and releases cleanly;
+// The Line's own hold grammar reels by default; dedicated reel keys are opt-in through Settings.
+// BracketLeft/Right stay free repo-wide (no flight verb, no UI shortcut claims them). Editing
+// input.js needs focused input/rebind validation:
+//   1. reelIn/reelOut ship unbound in pilot and classic and collide with nothing;
+//   2. an unbound reel resolves no codes; a rebound key drives the winch and releases cleanly;
 //   3. a rebind moves the verb and the old key stops meaning it;
 //   4. no reel while a modal owns input;
-//   5. Settings can rebind it and Help teaches it; labels print as [ and ].
+//   5. Settings can rebind it; Help drops unbound rows and teaches bound ones; labels print as [ and ].
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -73,11 +74,11 @@ function schemeTables() {
   };
 }
 
-test('BracketLeft/Right are the default in every scheme and nothing else uses them', () => {
+test('G18-02: reelIn/reelOut ship unbound in every scheme and nothing else uses brackets', () => {
   const tables = schemeTables();
   for (const [scheme, table] of Object.entries(tables)) {
-    assert.deepEqual(table.reelIn, ['BracketLeft'], `${scheme}: reelIn default`);
-    assert.deepEqual(table.reelOut, ['BracketRight'], `${scheme}: reelOut default`);
+    assert.deepEqual(table.reelIn, [], `${scheme}: reelIn ships unbound`);
+    assert.deepEqual(table.reelOut, [], `${scheme}: reelOut ships unbound`);
   }
   for (const [scheme, table] of Object.entries(tables)) {
     for (const [action, codes] of Object.entries(table)) {
@@ -92,11 +93,11 @@ test('BracketLeft/Right are the default in every scheme and nothing else uses th
   }
 });
 
-test('resolveActionCodes is non-empty in every scheme', () => {
+test('unbound reel resolves no codes in either scheme', () => {
   for (const scheme of ['pilot', 'classic']) {
     withInput(null, ({ state }) => {
-      assert.deepEqual(resolveActionCodes(state, 'reelIn'), ['BracketLeft'], `${scheme}: reelIn resolves`);
-      assert.deepEqual(resolveActionCodes(state, 'reelOut'), ['BracketRight'], `${scheme}: reelOut resolves`);
+      assert.deepEqual(resolveActionCodes(state, 'reelIn'), [], `${scheme}: unbound reelIn resolves nothing`);
+      assert.deepEqual(resolveActionCodes(state, 'reelOut'), [], `${scheme}: unbound reelOut resolves nothing`);
     }, scheme);
   }
 });
@@ -111,20 +112,24 @@ test('an explicit empty binding stays unbound and restores on delete', () => {
   });
 });
 
-test('a held key drives the winch and releases cleanly', () => {
-  withInput(null, ({ win, state, tick }) => {
+test('a rebound key drives the winch and releases cleanly', () => {
+  withInput({ reelIn: ['KeyJ'], reelOut: ['KeyK'] }, ({ win, state, tick }) => {
     tick();
     assert.equal(state.input.actions.reelDelta, 0, 'idle');
     win.dispatch('keydown', { code: 'BracketLeft', target: null });
     tick();
-    assert.equal(state.input.actions.reelDelta, -1, 'reel in shortens');
+    assert.equal(state.input.actions.reelDelta, 0, 'an unbound bracket key does nothing');
     win.dispatch('keyup', { code: 'BracketLeft', target: null });
+    win.dispatch('keydown', { code: 'KeyJ', target: null });
+    tick();
+    assert.equal(state.input.actions.reelDelta, -1, 'reel in shortens');
+    win.dispatch('keyup', { code: 'KeyJ', target: null });
     tick();
     assert.equal(state.input.actions.reelDelta, 0, 'release stops');
-    win.dispatch('keydown', { code: 'BracketRight', target: null });
+    win.dispatch('keydown', { code: 'KeyK', target: null });
     tick();
     assert.equal(state.input.actions.reelDelta, 1, 'reel out lengthens');
-    win.dispatch('keyup', { code: 'BracketRight', target: null });
+    win.dispatch('keyup', { code: 'KeyK', target: null });
     tick();
     assert.equal(state.input.actions.reelDelta, 0, 'release stops');
   });
@@ -143,27 +148,33 @@ test('a rebind moves the verb and the old key stops meaning it', () => {
 });
 
 test('no reel while a screen owns input', () => {
-  withInput(null, ({ win, state, tick }) => {
+  withInput({ reelIn: ['KeyJ'], reelOut: ['KeyK'] }, ({ win, state, tick }) => {
     state.ui.screenStack = ['cargo'];
-    win.dispatch('keydown', { code: 'BracketLeft', target: null });
+    win.dispatch('keydown', { code: 'KeyJ', target: null });
     tick();
     assert.equal(state.input.actions.reelDelta, 0);
-    win.dispatch('keyup', { code: 'BracketLeft', target: null });
-    win.dispatch('keydown', { code: 'BracketRight', target: null });
+    win.dispatch('keyup', { code: 'KeyJ', target: null });
+    win.dispatch('keydown', { code: 'KeyK', target: null });
     tick();
     assert.equal(state.input.actions.reelDelta, 0);
   });
 });
 
-test('Settings can rebind it and Help teaches it, labels print as brackets', () => {
+test('Settings can rebind it, Help drops unbound rows and teaches bound ones, labels print as brackets', () => {
   assert.ok(REBINDABLE.includes('reelIn'), 'reelIn remap row exists');
   assert.ok(REBINDABLE.includes('reelOut'), 'reelOut remap row exists');
   assert.ok(REBIND_LABELS.reelIn && REBIND_LABELS.reelIn.length > 0, 'reelIn has a plain-words label');
   assert.ok(REBIND_LABELS.reelOut && REBIND_LABELS.reelOut.length > 0, 'reelOut has a plain-words label');
-  const sections = Object.fromEntries(controlSections({}).map(([title, rows]) => [title, rows]));
-  const flight = sections.Flight || [];
-  assert.ok(flight.some((row) => row[1] === 'reelIn'), 'the Flight table lists reelIn');
-  assert.ok(flight.some((row) => row[1] === 'reelOut'), 'the Flight table lists reelOut');
+  const stockSections = Object.fromEntries(controlSections({}).map(([title, rows]) => [title, rows]));
+  const stockFlight = stockSections.Flight || [];
+  assert.ok(!stockFlight.some((row) => row[1] === 'reelIn'), 'an unbound reelIn row drops from Help');
+  assert.ok(!stockFlight.some((row) => row[1] === 'reelOut'), 'an unbound reelOut row drops from Help');
+  const boundState = createGameState(4242);
+  boundState.settings.controls.bindings = { reelIn: ['BracketLeft'], reelOut: ['BracketRight'] };
+  const boundSections = Object.fromEntries(controlSections(boundState).map(([title, rows]) => [title, rows]));
+  const boundFlight = boundSections.Flight || [];
+  assert.ok(boundFlight.some((row) => row[1] === 'reelIn'), 'a bound reelIn row appears in Help');
+  assert.ok(boundFlight.some((row) => row[1] === 'reelOut'), 'a bound reelOut row appears in Help');
   assert.equal(formatBindingCode('BracketLeft'), '[');
   assert.equal(formatBindingCode('BracketRight'), ']');
 });

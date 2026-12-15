@@ -1,13 +1,12 @@
-// RC-05 / RC-06 — the travel-drive fallback key and the label it prints.
+// RC-05 / RC-06 — the live travel-drive binding and the label it prints.
 //
-// RC-05: the stock travelBurn array shipped ['NumLock','KeyH'], but the UI router opens Help on
-// h/H unconditionally and the window-level flight adapter ignores preventDefault — one press
-// fired the drive AND opened Help. The fallback is F8 now: a row-key every chassis ships that no
-// interface verb owns (F1–F5/F7/F9 are taken). Num Lock stays the authored primary (ADR D5).
+// G18-02 one set of keys: travelBurn ships unbound in every scheme (the context wheel holds the
+// escape verbs). The stock table still seats no flight verb on an interface-owned code; a player
+// who rebinds travelBurn gets exactly the live key pressed and printed.
 //
-// RC-06: the rail socket used to print the first binding — "DRIVE NUM LOCK" — a key many laptops
-// do not have. resolveSlotLabels now prefers the first non-lock code after the slot's own digit;
-// NUM LOCK prints only when it is the sole binding. Binding arrays are never reordered.
+// RC-06: the rail socket prints the live binding. resolveSlotLabels prefers the first non-lock code
+// after the slot's own digit; NUM LOCK prints only when it is the sole binding. An unbound slot
+// prints nothing. Binding arrays are never reordered.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +17,7 @@ import { INTERFACE_KEY_OWNERS } from '../src/ui/screens/settings.js';
 import { resolveSlotLabels, resolveSlotKeys } from '../src/ui/powerRail.js';
 import { verbBindingLabel } from '../src/onboarding/verbSpeech.js';
 
-const SCHEMES = { pilot: 'pilot', classic: 'classic', 'helm-assist': 'helm-assist' };
+const SCHEMES = Object.keys(DEFAULTS.SCHEMES);
 
 function flightHost() {
   // The fixed-tick keyboard seam: _keys is the held map, _keyEdgeQueue the press edges the
@@ -26,13 +25,12 @@ function flightHost() {
   return { _keys: Object.create(null), state: { settings: {} } };
 }
 
-test('RC-05: the fallback seat is F8 in the default table and in every shipped scheme', () => {
-  const b = DEFAULTS.BINDINGS.travelBurn;
-  assert.equal(b[0], 'NumLock', 'Num Lock stays the authored default');
-  assert.deepEqual(b, ['NumLock', 'F8']);
-  for (const name of Object.values(SCHEMES)) {
-    assert.deepEqual(DEFAULTS.SCHEMES[name].travelBurn, ['NumLock', 'F8'],
-      `${name} scheme inherits the same fallback`);
+test('RC-05: travelBurn ships unbound (G18-02) in the default table and in every shipped scheme', () => {
+  assert.deepEqual(DEFAULTS.BINDINGS.travelBurn, [], 'travelBurn has no stock key seat');
+  assert.deepEqual(SCHEMES.sort(), ['classic', 'pilot']);
+  for (const name of SCHEMES) {
+    assert.deepEqual(DEFAULTS.SCHEMES[name].travelBurn, [],
+      `${name} scheme leaves travelBurn unbound`);
   }
 });
 
@@ -53,8 +51,13 @@ test('RC-05: F8 owns no interface verb — Help cannot open under the fallback p
   }
 });
 
-test('RC-05: pressing F8 queues the travelBurn edge; Num Lock still does', () => {
+test('RC-05: an unbound travelBurn queues no edge; a rebound key does and keyup never re-fires', () => {
+  const stock = flightHost();
+  applyFlightKeyEvent(stock, { code: 'F8', pressed: true });
+  assert.deepEqual(stock._keyEdgeQueue || [], [], 'an unbound key never queues a travelBurn edge');
+
   const host = flightHost();
+  host.state = { settings: { controls: { bindings: { travelBurn: ['F8'] } } } };
   assert.equal(applyFlightKeyEvent(host, { code: 'F8', pressed: true }), true);
   const edge = host._keyEdgeQueue[0];
   assert.ok(edge, 'the press reaches the sampled-edge queue the flight tick drains');
@@ -63,28 +66,38 @@ test('RC-05: pressing F8 queues the travelBurn edge; Num Lock still does', () =>
   assert.equal(edge.pressed, true);
 
   const hostNum = flightHost();
+  hostNum.state = { settings: { controls: { bindings: { travelBurn: ['NumLock'] } } } };
   applyFlightKeyEvent(hostNum, { code: 'NumLock', pressed: true });
-  assert.equal(hostNum._keyEdgeQueue[0].action, 'travelBurn', 'Num Lock remains a live seat');
+  assert.equal(hostNum._keyEdgeQueue[0].action, 'travelBurn', 'a rebound Num Lock is a live seat');
+  applyFlightKeyEvent(hostNum, { code: 'F8', pressed: true });
+  assert.equal(hostNum._keyEdgeQueue.length, 1, 'only the live key queues an edge');
 
   // Release edges do not re-fire (travelBurn is a latch; only the press is an edge).
   const host2 = flightHost();
+  host2.state = { settings: { controls: { bindings: { travelBurn: ['F8'] } } } };
   applyFlightKeyEvent(host2, { code: 'F8', pressed: true });
   const n = host2._keyEdgeQueue.length;
   applyFlightKeyEvent(host2, { code: 'F8', pressed: false });
   assert.equal(host2._keyEdgeQueue.length, n, 'keyup queues no second edge');
 });
 
-test('RC-05: the lesson and HUD key label name a key the player can press', () => {
+test('RC-05: the lesson and HUD key label name the live binding', () => {
   const state = { settings: {} };
-  const spoken = verbBindingLabel(state, 'travelBurn', 'kbm');
-  assert.equal(spoken, 'Num Lock/F8', 'the lesson lists the live seats, F8 among them');
-  assert.equal(resolveActionLabel(state, 'travelBurn'), 'Num Lock/F8');
+  assert.equal(verbBindingLabel(state, 'travelBurn', 'kbm'), 'Q (Travel Burn)',
+    'unbound travelBurn names the context wheel slice that carries it');
+  assert.equal(resolveActionLabel(state, 'travelBurn'), '', 'no stock key is printed while unbound');
+  state.settings.controls = { bindings: { travelBurn: ['F8'] } };
+  assert.equal(verbBindingLabel(state, 'travelBurn', 'kbm'), 'F8', 'the lesson prints the rebound key');
+  assert.equal(resolveActionLabel(state, 'travelBurn'), 'F8');
 });
 
-test('RC-06: the socket prefers the non-lock binding; NUM LOCK only when it is alone', () => {
+test('RC-06: an unbound socket prints nothing; a bound one prefers the non-lock key', () => {
   const stock = DEFAULTS.BINDINGS;
-  const labels = resolveSlotLabels(stock);
-  assert.equal(labels[0], 'F8', 'the drive socket prints the usable fallback, not NUM LOCK');
+  assert.equal(resolveSlotLabels(stock)[0], '', 'an unbound drive socket prints no key');
+
+  const bound = { ...stock, travelBurn: ['NumLock', 'F8'] };
+  const labels = resolveSlotLabels(bound);
+  assert.equal(labels[0], 'F8', 'the drive socket prints the usable binding, not NUM LOCK');
 
   const soleLock = resolveSlotLabels({ ...stock, travelBurn: ['NumLock'] });
   assert.equal(soleLock[0], 'Num Lock', 'a sole Num Lock still prints its name');
@@ -96,7 +109,7 @@ test('RC-06: the socket prefers the non-lock binding; NUM LOCK only when it is a
   assert.equal(lockOnly[0], 'Caps Lock', 'a lock is named when nothing else is bound');
 
   // The key line keeps every binding in authored order behind the displayed label.
-  const keys = resolveSlotKeys(stock);
+  const keys = resolveSlotKeys(bound);
   assert.equal(keys[0], 'F8 · Num Lock', 'the tip lists all seats, primary label first');
 });
 
