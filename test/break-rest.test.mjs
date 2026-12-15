@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../src/core/physicsAuthority.js';
-import { mulberry32 } from '../src/core/rng.js';
+import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { spawnFracturePieces } from '../src/systems/hullFracture.js';
+import { livePiecesFit, spawnFracturePieces } from '../src/systems/hullFracture.js';
 
 const DT = 1 / 60;
 
@@ -12,24 +12,18 @@ const DT = 1 / 60;
 // (id, alive, generation) and registers it in the state indexes.
 function fracturePair(seed) {
   const victim = { id: 1, type: 'ship', alive: false, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, angVel: 0, mass: 900, radius: 14, flags: {}, data: {} };
-  const entities = new Map([[victim.id, victim]]);
-  const entityList = [victim];
-  let nextId = 2;
-  const state = { rng: mulberry32(seed), simTime: 0, tick: 0, playerId: 999, entities, entityList, world: null };
-  const helpers = { spawnEntity(spec) {
-    const entity = { ...spec, id: nextId++, alive: true, occupantGeneration: 1, rot: 0, flags: {} };
-    entities.set(entity.id, entity); entityList.push(entity); return entity;
-  } };
+  const { state, helpers } = createSimulation({ seed });
+  helpers.spawnEntity(victim);
   const note = { victimId: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, angVel: 0, mass: 900, radius: 14, closingSpeed: 40 };
   const spawned = spawnFracturePieces({ state, helpers, bus: null }, note);
   assert.ok(spawned?.pieces?.length === 2, 'the production fracture spawns two physical pieces');
-  return spawned.pieces;
+  return { pieces: spawned.pieces, state };
 }
 
 // Sync into the native owner, step the queued split kick through the normal
 // path so it is consumed, then settle to rest. Sleep happens only on its own.
 async function settledPair(seed) {
-  const pieces = fracturePair(seed);
+  const { pieces, state } = fracturePair(seed);
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   let tick = 0;
   const step = (n) => { for (let i = 0; i < n; i++) owner.step(DT, tick++); };
@@ -39,11 +33,11 @@ async function settledPair(seed) {
     queuePhysicsImpulse(piece, { x: -piece.mass * piece.vel.x, z: -piece.mass * piece.vel.z });
   }
   step(1);
-  return { owner, pieces, step };
+  return { owner, pieces, state, step };
 }
 
 test('a cooled, settled wreck piece sleeps on the normal path and a queued impulse wakes and moves it', async () => {
-  const { owner, pieces, step } = await settledPair(1234);
+  const { owner, pieces, state, step } = await settledPair(1234);
   try {
     const sleeper = pieces[0];
     const rec = owner.records.get(sleeper.id);
@@ -52,6 +46,8 @@ test('a cooled, settled wreck piece sleeps on the normal path and a queued impul
     assert.ok(slept, 'a settled wreck piece reaches native island sleep by itself');
     assert.equal(sleeper.physicsSleeping, true, 'the entity mirrors the native verdict');
     step(30);
+    assert.ok(livePiecesFit(state, 30));
+    assert.equal(livePiecesFit(state, 31), false, 'sleep does not free the piece slot');
     assert.equal(rec.body.isSleeping(), true, 'plain idle ticks do not wake it');
     const startX = sleeper.pos.x;
     queuePhysicsImpulse(sleeper, { x: sleeper.mass * 3, y: 0, z: 0 });

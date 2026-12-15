@@ -16,12 +16,12 @@ import { telekinesis } from '../src/systems/telekinesis.js';
 import { CRYO_LOCK_STATUS_ID } from '../src/combat/cryoLock.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { makeEntity } from '../src/core/entity.js';
+import { core } from '../src/core/coreSystem.js';
 import {
   PHYSICAL_BREAKUP_LAW,
   peekPendingSlam,
-  resetPendingSlams,
-  tryClaimLivePieces,
+  livePiecesFit,
+  reserveFracture,
 } from '../src/systems/hullFracture.js';
 import {
   SHATTER_DAMAGE_FRAC,
@@ -39,7 +39,6 @@ function ship(id, x, z, mass = 16, radius = 12) {
 }
 
 function boot(nodes = []) {
-  resetPendingSlams();
   const state = createGameState(17);
   const player = ship(1, 0, 0, 100, 10);
   const victim = ship(2, 100, 100);
@@ -54,16 +53,8 @@ function boot(nodes = []) {
   state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); primeCoreRows(state);
   state.input = { telekinesisEdges: [] };
   const bus = createBus();
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
   const kernel = createCombatKernel({ state, bus, helpers });
   const packets = [];
   const realRouteDamage = kernel.routeDamage.bind(kernel);
@@ -93,7 +84,7 @@ function boot(nodes = []) {
   const shardsOf = (victimId) => state.entityList.filter(
     (e) => e && e.type === 'wreck' && e.data && e.data.fracturePiece === 'shatter' && e.data.shatterOf === victimId,
   );
-  const cleanup = () => { try { consequences.destroy(); } catch (_) {} tk.destroy?.(); bus.clear(); resetPendingSlams(); };
+  const cleanup = () => { try { consequences.destroy(); } catch (_) {} tk.destroy?.(); bus.clear(); };
   return { state, bus, helpers, kernel, packets, tk, consequences, victim, player, step, statusOf, shardsOf, shattered, splits, cleanup };
 }
 
@@ -170,7 +161,7 @@ test('a frozen throw into rock past the margin bursts six shards and names no se
     assert.deepEqual(h.shattered[0].pos, { x: vx, z: vz });
     assert.equal(h.splits.length, 0, 'no wreck:split for a shatter kill');
     assert.equal(h.victim.data.physicalBreakup, true, 'breakup consumed: the seam lane refuses this kill');
-    assert.equal(peekPendingSlam(2, h.state.tick), null, 'the slam note is dropped, no fracture armed');
+    assert.equal(peekPendingSlam(h.state, 2, h.state.tick), null, 'the slam note is dropped, no fracture armed');
     const seamPieces = h.state.entityList.filter(
       (e) => e.data && (e.data.fracturePiece === 'seam' || e.data.fracturePiece === 'remainder'),
     );
@@ -217,7 +208,7 @@ test('no freeze, no shatter: a Strong Mind 2 throw dies the ordinary way', () =>
     assert.equal(h.shardsOf(2).length, 0, 'no shards without the freeze');
     assert.equal(h.shattered.length, 0);
     assert.notEqual(h.victim.data.physicalBreakup, true, 'ordinary death keeps its fracture lane');
-    assert.ok(peekPendingSlam(2, h.state.tick), 'the pending slam stays armed for the seam split');
+    assert.ok(peekPendingSlam(h.state, 2, h.state.tick), 'the pending slam stays armed for the seam split');
   } finally { h.cleanup(); }
 });
 
@@ -317,7 +308,12 @@ test('the same frozen throw produces the same shards (determinism)', () => {
   // And the budget helper itself is one law: claims beyond the cap refuse atomically.
   const h = boot([]);
   try {
-    assert.equal(tryClaimLivePieces(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap), true);
-    assert.equal(tryClaimLivePieces(h.state, 1), false, 'a full cap refuses the next claim');
+    const held = reserveFracture(h.state, SHATTER_SHARD_COUNT);
+    assert.ok(held);
+    assert.equal(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap - SHATTER_SHARD_COUNT + 1), false);
+    held.cancel();
+    held.cancel();
+    assert.ok(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap));
+    assert.equal(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap + 1), false);
   } finally { h.cleanup(); }
 });

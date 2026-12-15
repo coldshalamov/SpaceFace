@@ -17,8 +17,7 @@ import { SWARM_RANK_MIND_ID } from '../src/data/swarmRanks.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { makeEntity } from '../src/core/entity.js';
-import { resetPendingSlams } from '../src/systems/hullFracture.js';
+import { core } from '../src/core/coreSystem.js';
 import { vfx } from '../src/render/vfx.js';
 
 const DT = 1 / 60;
@@ -36,7 +35,6 @@ const repeat = (id, n) => Array.from({ length: n }, () => id);
 // The real producer, trimmed from test/tk-shatter.test.mjs: real TK casts freeze the victim,
 // the real contact path resolves the death. Returns the exact payloads the producer emitted.
 function produceKill(nodes) {
-  resetPendingSlams();
   const state = createGameState(17);
   const player = ship(1, 0, 0, 100, 10);
   const victim = ship(2, 100, 100);
@@ -51,16 +49,8 @@ function produceKill(nodes) {
   state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); primeCoreRows(state);
   state.input = { telekinesisEdges: [] };
   const bus = createBus();
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
   const kernel = createCombatKernel({ state, bus, helpers });
   const tk = Object.create(telekinesis);
   tk.init({ state, bus, helpers, registry: null, timeEffects: createTimeEffects(state) });
@@ -98,7 +88,6 @@ function produceKill(nodes) {
     try { consequences.destroy(); } catch (_) {}
     tk.destroy?.();
     bus.clear();
-    resetPendingSlams();
   }
 }
 

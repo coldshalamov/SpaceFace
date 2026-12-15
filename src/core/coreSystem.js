@@ -432,15 +432,8 @@ export const core = {
       return sealFastEntity(e);
       } catch (error) { releaseEntityTransform(state.transforms, e); throw error; }
     };
-    const spawnIndexed = (spec, plainGun) => {
-      const index = ensureEntityIndex(state);
-      reconcileEntityIndexSource(index, state.entityList);
-      const e = plainGun ? makeGunBoltView(spec, allocateEntityId(state)) : constructEntity(spec);
+    const publishIndexed = (index, e) => {
       const id = e.id;
-      if (plainGun) {
-        stampOccupantGeneration(state, e);
-        stampAttackSource(state, e);
-      }
       bindBoltColumns(e, state.tick);
       const entities = state.entities, hadKey = entities.has(id);
       entities.set(id, e);
@@ -453,8 +446,43 @@ export const core = {
       markDirty(state, e.id, DIRTY.MEMBERSHIP | DIRTY.POSE);
       publishPresentation('recordSpawn', e);
       noteActivityEntitySpawned(state, e);
-      bus.emit('entity:spawned', { id, type: e.type, entity: e });
+    };
+    const announceSpawn = e => bus.emit('entity:spawned', { id: e.id, type: e.type, entity: e });
+    const spawnIndexed = (spec, plainGun) => {
+      const index = ensureEntityIndex(state);
+      reconcileEntityIndexSource(index, state.entityList);
+      const e = plainGun ? makeGunBoltView(spec, allocateEntityId(state)) : constructEntity(spec);
+      if (plainGun) {
+        stampOccupantGeneration(state, e);
+        stampAttackSource(state, e);
+      }
+      publishIndexed(index, e);
+      announceSpawn(e);
       return e;
+    };
+    // Fracture siblings get fresh ids. Construct every body privately, then publish
+    // the entire group and settle its reservation before the first spawn listener.
+    const spawnEntityBatch = (specs, settle) => {
+      const index = ensureEntityIndex(state);
+      reconcileEntityIndexSource(index, state.entityList);
+      const bodies = [];
+      try {
+        for (const spec of specs) {
+          if (spec.id != null) throw new TypeError('Batch spawns require fresh ids');
+          const body = constructEntity(spec);
+          bodies.push(body);
+          if (bodies.some(other => other !== body && other.id === body.id)) {
+            throw new Error('Duplicate batch entity id');
+          }
+        }
+      } catch (error) {
+        for (const body of bodies) releaseEntityTransform(state.transforms, body);
+        throw error;
+      }
+      for (const body of bodies) publishIndexed(index, body);
+      settle(bodies);
+      for (const body of bodies) announceSpawn(body);
+      return bodies;
     };
     const spawnEntity = (spec) => spawnIndexed(spec, false);
     const spawnGunBolt = (spec) => spawnIndexed(spec, true);
@@ -634,9 +662,13 @@ export const core = {
     this._deferredSpawnJobsHead = 0;
     this._drainingDeferredSpawnJobs = false;
     const clearDeferredSpawnJobs = () => {
+      for (let i = this._deferredSpawnJobsHead; i < deferredSpawnJobs.length; i++) {
+        deferredSpawnJobs[i]?.cancel?.();
+      }
       deferredSpawnJobs.length = 0;
       this._deferredSpawnJobsHead = 0;
     };
+    this._clearDeferredSpawnJobs = clearDeferredSpawnJobs;
     const deferEntitySpawnJob = (job, units) => {
       if (typeof job !== 'function') return false;
       // An indivisible job never waits for more than a whole tick's available work.
@@ -673,7 +705,7 @@ export const core = {
     // that legitimately keep receipts for cross-step settlement — for the price of two small
     // allocations per corpse. Fresh literals keep retention safe for every listener.
     Object.assign(ctx.helpers, {
-      spawnEntity, spawnGunBolt, stageEntitySpawn, getEntity, removeEntity, removeEntitiesAtIndices, queryRadius, player,
+      spawnEntity, spawnEntityBatch, spawnGunBolt, stageEntitySpawn, getEntity, removeEntity, removeEntitiesAtIndices, queryRadius, player,
       entityIndex: () => ensureEntityIndex(state),
       markEntityVisualChanged,
       requestPresentationRebuild,
@@ -742,6 +774,7 @@ export const core = {
   },
 
   destroy() {
+    this._clearDeferredSpawnJobs?.();
     for (const entity of this.state?.entityList || []) freeProjectileSlot(entity);
     if (Array.isArray(this._presentationJournalUnsubscribes)) {
       for (const unsubscribe of this._presentationJournalUnsubscribes) unsubscribe();
@@ -909,6 +942,7 @@ export const core = {
         const job = jobs[head];
         const chargeTo = (ledger?.spawnUnitsThisTick || 0) + job._spawnUnits;
         if (ledger ? chargeTo > SPAWN_UNITS_PER_TICK : ran > 0) break;
+        if (job.ready && !job.ready()) break;
         jobs[head] = null;
         this._deferredSpawnJobsHead = head + 1;
         try { job(); }
@@ -924,6 +958,7 @@ export const core = {
             ran += 1;
             break;
           }
+          job.cancel?.();
           console.error(`[core] deferred spawn job failed ${tries} times and is dropped:`, err);
         } finally {
           // A deferred fracture charges its own pieces. Only settle the unpaid

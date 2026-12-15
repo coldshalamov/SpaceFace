@@ -4,13 +4,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { makeEntity } from '../src/core/entity.js';
+import { core } from '../src/core/coreSystem.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import {
   CAPITAL_HOT_DEBRIS_LAW,
   hotDebrisContactScale,
   isCapitalHotDebris,
-  resetPendingSlams,
   spawnFracturePieces,
 } from '../src/systems/hullFracture.js';
 
@@ -26,16 +25,8 @@ function bootHarness(seed = SEED) {
   state.simTime = T0;
   state.world.currentSectorId = 'sector-test';
   const bus = createBus();
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
   return { state, bus, helpers };
 }
 
@@ -107,7 +98,6 @@ function kineticOf(applied, index) {
 describe('FIGHT-13 hot capital debris (seed 4242)', { concurrency: false }, () => {
 
   it('a capital kill fractures into two stamped-hot pieces on the authored window', () => {
-    resetPendingSlams();
     const h = bootHarness();
     const { consequences } = bootSystem(h);
     try {
@@ -134,12 +124,10 @@ describe('FIGHT-13 hot capital debris (seed 4242)', { concurrency: false }, () =
     } finally {
       consequences.destroy();
       h.bus.clear();
-      resetPendingSlams();
     }
   });
 
   it('contact scale is full at birth, decays over the window, and is none after', () => {
-    resetPendingSlams();
     const h = bootHarness();
     const { consequences } = bootSystem(h);
     try {
@@ -157,12 +145,10 @@ describe('FIGHT-13 hot capital debris (seed 4242)', { concurrency: false }, () =
     } finally {
       consequences.destroy();
       h.bus.clear();
-      resetPendingSlams();
     }
   });
 
   it('a settled fragment is cold even inside its window; lesser hulls never run hot', () => {
-    resetPendingSlams();
     const h = bootHarness();
     const { consequences } = bootSystem(h);
     try {
@@ -177,12 +163,10 @@ describe('FIGHT-13 hot capital debris (seed 4242)', { concurrency: false }, () =
     } finally {
       consequences.destroy();
       h.bus.clear();
-      resetPendingSlams();
     }
   });
 
   it('the live contact path routes decaying damage while hot and none while cold', () => {
-    resetPendingSlams();
     const h = bootHarness();
     const { consequences, applied } = bootSystem(h);
     try {
@@ -211,7 +195,6 @@ describe('FIGHT-13 hot capital debris (seed 4242)', { concurrency: false }, () =
     } finally {
       consequences.destroy();
       h.bus.clear();
-      resetPendingSlams();
     }
   });
 });

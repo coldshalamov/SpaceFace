@@ -1261,7 +1261,7 @@ export const lootShards = {
       const manifest = data?.cargoManifest;
       if (type === 'ship' && manifest && !data.freightCustody && !data.manifestPayloadDropped
           && this._civilianManifestPayloadEligible(payload, victim)
-          && peekPendingSlam(victim.id, state.tick) && this.registry?.get?.('mining')
+          && peekPendingSlam(state, victim.id, state.tick) && this.registry?.get?.('mining')
           && !data.openingRockCollateral && !ownsFiniteWinnowManifest(state, victim) && !ownsFiniteCharonSupplyManifest(state, victim)
           && !this.registry.get('aftermathWrecks')?.immediateWreckPlan?.(payload)?.deferred) {
         // Mining owns the actual bodies later in this same kill emission.

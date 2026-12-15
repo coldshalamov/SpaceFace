@@ -85,7 +85,7 @@ import {
   KILL_BURST_VEL_INHERIT,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
-import { consumeLethalBlow, consumePendingSlam, consumePendingSlamIfFresh, heldBreakupBody, hullClassForMass, overkillNoteForKill, peekPendingSlam, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
+import { consumeLethalBlow, consumePendingSlamIfFresh, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
 import { victimVisualFor } from './aftermathWrecks.js';
 import {
   BEAM_BY_ID,
@@ -2020,6 +2020,11 @@ export const mining = {
     const aftermathPlan = aftermathOwner && typeof aftermathOwner.immediateWreckPlan === 'function'
       ? aftermathOwner.immediateWreckPlan(p)
       : null;
+    // Damage and kill land synchronously. Spend both notes even when the
+    // marker owner already took the kill. A fresh slam wins over overkill.
+    const killTick = this.state.tick;
+    const slamNote = consumePendingSlamIfFresh(this.state, p.id, killTick);
+    const blow = consumeLethalBlow(this.state, p.id, killTick);
     if (aftermathPlan?.deferred === true) return null;
     const line = heldBreakupBody(this.state, p.id) ? this.registry?.get?.('tetherGameplay') : null;
     const victim = this.state.entities?.get(p.id);
@@ -2027,46 +2032,15 @@ export const mining = {
     // A duplicate kill notification for a marker whose wreck is already live must not mint a second
     // salvage pool. The durable owner has already checked entity liveness for this exact marker.
     if (aftermathPlan && aftermathPlan.entityId != null) {
-      consumePendingSlam(p.id);
-      consumeLethalBlow(p.id, this.state && this.state.tick);
       const wreck = this.state.entities?.get(aftermathPlan.entityId) || null;
       line?.carryWreckSocket?.(victim, wreck);
       rackOwner?.settleBrokenRack?.(p, victim, wreck);
       return wreck;
     }
 
-    // entity:killed carries no tick, so read the sim clock. The combat:damage note above
-    // landed synchronously inside this same routeDamage stack (window: 2 ticks), and slam
-    // notes land on the physics tick that killed (window: 12 ticks, freshness-checked in
-    // consumePendingSlamIfFresh). Slam fracture wins when both land on the same kill.
-    const killTick = Math.max(0, Math.trunc(Number(this.state && this.state.tick) || 0));
-    // Slam fracture wins over overkill when both land on the same kill tick: consume the slam
-    // note first (fresh only — a stale note must not suppress the arena shard below).
-    const slamNote = peekPendingSlam(p.id)
-      ? consumePendingSlamIfFresh(p.id, killTick)
-      : null;
-    // The overkill note is consumed here against the same kill tick (LETHAL_BLOW window is
-    // 2 ticks; combat:damage and entity:killed fire synchronously in one routeDamage call).
-    // A stale or non-overkill blow falls through to the anonymous wreck below.
-    let note = slamNote || null;
-    if (!note) {
-      const blow = consumeLethalBlow(p.id, killTick);
-      if (blow) {
-        const snapshot = victim || {
-          id: p.id,
-          type: 'ship',
-          pos: p.pos,
-          vel: p.vel,
-          angVel: p.angVel,
-          mass: p.mass,
-          radius: 7,
-        };
-        note = overkillNoteForKill({ victim: snapshot, blow });
-        if (!note) {
-          // Not an overkill blow: the note is spent, fall through to the anonymous wreck.
-        }
-      }
-    }
+    const note = slamNote || (blow && overkillNoteForKill({ victim: victim || {
+      id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
+    }, blow }));
 
     if (note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
       const salvagePool = aftermathPlan && aftermathPlan.spec && aftermathPlan.spec.data

@@ -20,7 +20,6 @@ import {
 } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { aftermathForSector, aftermathWrecks } from '../src/systems/aftermathWrecks.js';
-import { resetPendingSlams } from '../src/systems/hullFracture.js';
 import { isAttachable, acquisitionDenialReason } from '../src/systems/tetherGameplay.js';
 
 const SEED = 22030;
@@ -58,7 +57,6 @@ function shipSpec(extra = {}) {
 }
 
 async function boot() {
-  resetPendingSlams();
   const sim = createSimulation({
     seed: SEED,
     bus: createBus(),
@@ -81,7 +79,6 @@ async function boot() {
     cleanup() {
       if (typeof physicsSys._disableSg02DynamicAuthority === 'function') physicsSys._disableSg02DynamicAuthority();
       sim.dispose();
-      resetPendingSlams();
     },
   };
 }

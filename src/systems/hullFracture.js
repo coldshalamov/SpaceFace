@@ -4,6 +4,8 @@
 // A closing-speed note is taken before impact damage routes so mining can yield the single-wreck
 // spawn to two wreck pieces along one catalog seam. Not a general destruction solver.
 
+import { checkPoolCaps } from '../core/poolCaps.js';
+import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '../core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
@@ -11,6 +13,7 @@ import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
 import {
+  FRACTURE_PRESENTATION,
   fractureThresholdWU,
   hullClassForMass,
   OVERKILL_BLOW_MULT,
@@ -22,79 +25,164 @@ import {
 
 export { fractureThresholdWU, hullClassForMass, seamFor };
 
-const pendingByVictimId = new Map();
-// Last gun/bomb/mine blow per victim, fed from `combat:damage` (allowed-file plumbing:
-// combat.js `entity:killed` carries no hull/overkill/origin fields, and damage.js clamps
-// post-kill hull to zero, so depth must come from before.hull + the raw blow).
-const lethalBlowByVictimId = new Map();
-// Stale slam notes must not suppress the arena shard forever: aftermathWrecks (read-only)
-// skips its shard while peekPendingSlam(victimId) is truthy, so a note whose kill never
-// lands in-window has to age out instead of lingering.
+// Runtime only. A load reconstructs life keys from the surviving bodies, including
+// sleepers. No global victim namespace, serialized counters or per-tick world scan.
+const FRACTURE = Symbol('hullFracture');
 export const PENDING_SLAM_MAX_AGE_TICKS = 12;
 export const LETHAL_BLOW_MAX_AGE_TICKS = 2;
 const LETHAL_BLOW_KEY_CAP = 512;
-// Same leak guard as the lethal-blow map below: a slammed ship that despawns never consumes
-// its note, so victim keys would otherwise accumulate without bound across a long session.
 export const PENDING_SLAM_KEY_CAP = 512;
 const FRACTURE_SPLIT_SPEED = 12;
 const BREAKUP_CLEARANCE = 0.25;
 const FRACTURE_BIRTH_SWEEP_S = 4 / 60;
 export const PHYSICAL_BREAKUP_LAW = Object.freeze({ livePieceCap: 32, tearOffLifetimeS: 60 });
-const livePieceBudgets = new WeakMap();
 
-// Ship plating, loose wreck chips and lethal seam splits share one physics population.
-// A per-producer cap misses the loose-wreck path, and a per-parent cap still lets every
-// original wreck in an offscreen field add two permanent bodies. Count the shared population
-// once on a spawning tick, then account for this owner's new bodies in the same tick.
-function livePieceBudget(state) {
-  const tick = finite(state.tick, finite(state.simTime));
-  const list = state.entityList;
-  const entities = state.entities;
-  let budget = livePieceBudgets.get(state);
-  if (!budget || budget.tick !== tick || budget.list !== list || budget.entities !== entities
-    || budget.listLength !== list?.length || budget.mapSize !== entities?.size) {
-    let count = 0;
-    for (const entity of list || entities?.values() || []) {
-      if (entity?.alive !== false && (entity?.data?.collisionTearOff === true
-        || entity?.data?.fracturePiece || entity?.data?.arenaShardOf)) count++;
-    }
-    // The FIFO may span a tick boundary or an unrelated spawn. Keep its reservations
-    // on the same ledger until the corresponding jobs actually mint their bodies.
-    if (!budget) {
-      budget = { pending: 0 };
-      livePieceBudgets.set(state, budget);
-    }
-    Object.assign(budget, { tick, list, entities, listLength: list?.length, mapSize: entities?.size,
-      count: count + budget.pending });
+function lifeKey(id, generation) {
+  return id + ':' + (generation ?? '');
+}
+
+function victimKey(state, id) {
+  return lifeKey(id, state.entities?.get(id)?.occupantGeneration);
+}
+
+function isPiece(data) {
+  return data?.collisionTearOff === true || !!data?.fracturePiece || !!data?.arenaShardOf;
+}
+
+function trackPiece(ledger, entity, plating = false) {
+  if (entity?.alive !== false && isPiece(entity?.data)) {
+    const key = lifeKey(entity.id, entity.occupantGeneration);
+    if (ledger.live.get(key)?.piece !== entity) ledger.live.set(key, { piece: entity, plating });
   }
-  return budget;
 }
 
-function recordLivePieces(state, budget, count) {
-  budget.count += count;
-  budget.listLength = state.entityList?.length;
-  budget.mapSize = state.entities?.size;
+function fractureLedger(state) {
+  let ledger = state[FRACTURE];
+  if (!ledger) {
+    ledger = {
+      slams: new Map(), blows: new Map(), live: new Map(), pending: 0,
+      tick: -1, mints: 0, removals: 0, primaries: 0, pendingPlating: 0,
+    };
+    for (const entity of state.entityList || state.entities?.values() || []) {
+      if (!isPiece(entity?.data)) continue;
+      const source = state.entities?.get(entity.data.collisionTearOffOf);
+      trackPiece(ledger, entity, source?.type === 'ship' || source?.type === 'drone');
+    }
+    Object.defineProperty(state, FRACTURE, { value: ledger, configurable: true });
+  }
+  return ledger;
 }
 
-// Atomic claim against the one shared live-piece budget (fh2 tk-shatter): a producer that
-// spawns N pieces at once either fits under livePieceCap or spawns none, and the claim is paid
-// into the same tick ledger every other piece producer reads. No second counter.
-export function tryClaimLivePieces(state, count) {
-  const n = Math.max(0, Math.trunc(finite(count)));
-  if (!state || !(n > 0)) return false;
-  const budget = livePieceBudget(state);
-  if (budget.count + n > PHYSICAL_BREAKUP_LAW.livePieceCap) return false;
-  recordLivePieces(state, budget, n);
-  return true;
+export function releaseFractureLedger(state) {
+  if (state) delete state[FRACTURE];
 }
 
-// Read-only twin of the claim: would this ring fit the shared cap right now? Callers that must
-// name a death before the shards spawn (the kill receipt's shatter marker) ask here instead of
-// claiming early — spawnShatterShards still owns the one claim.
+// Also see bodies materialized by the marker owner after sector entry.
+export function observeFracturePiece(state, entity) {
+  if (isPiece(entity?.data)) trackPiece(fractureLedger(state), entity);
+}
+
+export function retireFractureLife(state, entity) {
+  const ledger = state[FRACTURE];
+  if (!ledger || !entity) return;
+  if (!ledger.slams.size && !ledger.blows.size && !isPiece(entity.data)) return;
+  const key = lifeKey(entity.id, entity.occupantGeneration);
+  ledger.slams.delete(key);
+  ledger.blows.delete(key);
+  if (ledger.live.get(key)?.piece === entity) ledger.live.delete(key);
+}
+
+function availablePieces(state, ledger) {
+  // A corpse may still be awaiting the end-of-step destruction receipt. Only
+  // visit the bounded live set, never the world's entity list on a hot admission.
+  for (const [key, { piece }] of ledger.live) {
+    if (piece.alive === false || (state.entities && state.entities.get(piece.id) !== piece)) {
+      ledger.live.delete(key);
+    }
+  }
+  return PHYSICAL_BREAKUP_LAW.livePieceCap - ledger.live.size - ledger.pending;
+}
+
 export function livePiecesFit(state, count) {
-  const n = Math.max(0, Math.trunc(finite(count)));
-  if (!state || !(n > 0)) return false;
-  return livePieceBudget(state).count + n <= PHYSICAL_BREAKUP_LAW.livePieceCap;
+  return !!state && Number.isSafeInteger(count) && count > 0
+    && count <= availablePieces(state, fractureLedger(state));
+}
+
+function nativeWindow(state, ledger) {
+  const tick = finite(state.tick, finite(state.simTime));
+  if (ledger.tick !== tick) {
+    ledger.tick = tick;
+    ledger.mints = ledger.removals = 0;
+  }
+}
+
+// Budget a complete group before the source gives up mass, custody or its life.
+// The native owner still handles reuse and final disposal. Only a marker-bound
+// primary occupies the arena wreck pool. Loose children all pay the physical cap.
+export function reserveFracture(state, count, { removals = 0, primary = false, plating = false } = {}) {
+  if (!livePiecesFit(state, count)) return null;
+  const ledger = fractureLedger(state);
+  nativeWindow(state, ledger);
+  if (ledger.mints + count > SG02_SYNC_NATIVE_MINT_BUDGET
+      || ledger.removals + removals > SG02_SYNC_NATIVE_REMOVE_BUDGET) return null;
+  if (plating) {
+    let plates = ledger.pendingPlating;
+    for (const slot of ledger.live.values()) if (slot.plating) plates++;
+    if (plates + count > 20) return null;
+  }
+  if (primary) {
+    const pool = checkPoolCaps(state).wrecks;
+    if (pool && pool.count + ledger.primaries + 1 > pool.cap) return null;
+    ledger.primaries++;
+  }
+  ledger.pending += count;
+  if (plating) ledger.pendingPlating += count;
+  ledger.mints += count;
+  ledger.removals += removals;
+  const tick = ledger.tick;
+  let remaining = count;
+  let started = false;
+  function cancel() {
+    if (!remaining) return;
+    ledger.pending -= remaining;
+    if (plating) ledger.pendingPlating -= remaining;
+    if (ledger.tick === tick) {
+      ledger.mints -= remaining;
+      if (!started) ledger.removals -= removals;
+    }
+    if (!started && primary) ledger.primaries--;
+    remaining = 0;
+  }
+  function ready(n = 1) {
+    nativeWindow(state, ledger);
+    return ledger.tick === tick || ledger.mints + n <= SG02_SYNC_NATIVE_MINT_BUDGET;
+  }
+  function commit(helpers, specs, onCommit) {
+    if (state[FRACTURE] !== ledger || !remaining || !specs.length || specs.length > remaining
+        || !ready(specs.length)) return null;
+    const settle = group => {
+      started = true;
+      ledger.pending -= group.length;
+      if (plating) ledger.pendingPlating -= group.length;
+      remaining -= group.length;
+      if (ledger.tick !== tick) ledger.mints += group.length;
+      for (const piece of group) trackPiece(ledger, piece, plating);
+      const spawn = helpers.spawnLedger;
+      if (spawn) spawn.charge(group.length * spawn.chipUnits);
+      onCommit?.(group);
+    };
+    try {
+      const bodies = helpers.spawnEntityBatch(specs, settle);
+      if (!bodies) cancel();
+      return bodies;
+    } catch (error) {
+      cancel();
+      throw error;
+    } finally {
+      if (started && primary) ledger.primaries--;
+    }
+  }
+  return { commit, cancel, ready };
 }
 
 function plainSalvagePool(entity) {
@@ -238,7 +326,8 @@ export function restoreCollisionTearOffs(state) {
     }
     piece.alive = false;
   }
-  livePieceBudgets.delete(state);
+  releaseFractureLedger(state);
+  fractureLedger(state);
 }
 
 // FIGHT-13 — fresh capital debris is dangerous for its first seconds, then it is salvage.
@@ -294,7 +383,7 @@ function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
 }
 
-function breakupConsumed(entity) {
+export function breakupConsumed(entity) {
   const data = entity && entity.data;
   if (!data) return false;
   // Existing stamps also cover fragments loaded from before the lifetime flag existed.
@@ -333,28 +422,29 @@ export function isSlamFractureCandidate(target, closingSpeed) {
 // Stale notes past the freshness window can never satisfy consumePendingSlamIfFresh again, and
 // while they linger they only suppress the arena shard they were supposed to yield — so insert
 // time prunes them, keyed off the incoming note's own tick (deterministic, no wall clock).
-function pruneStalePendingSlams(nowTick) {
+function pruneStalePendingSlams(slams, nowTick) {
   // Deleting during Map iteration is spec-safe: a deleted entry is simply not visited again.
-  for (const [victimId, note] of pendingByVictimId) {
-    if (Math.abs(nowTick - note.tick) > PENDING_SLAM_MAX_AGE_TICKS) pendingByVictimId.delete(victimId);
+  for (const [victimId, note] of slams) {
+    if (Math.abs(nowTick - note.tick) > PENDING_SLAM_MAX_AGE_TICKS) slams.delete(victimId);
   }
 }
 
-export function notePendingSlam(target, slam = {}) {
+export function notePendingSlam(state, target, slam = {}) {
   const closingSpeed = Number(slam.closingSpeed);
   if (!isSlamFractureCandidate(target, closingSpeed)) return false;
   const tick = Math.max(0, Math.trunc(finite(slam.tick)));
-  pruneStalePendingSlams(tick);
-  if (pendingByVictimId.size >= PENDING_SLAM_KEY_CAP) {
-    const oldest = pendingByVictimId.keys().next();
-    if (oldest && !oldest.done) pendingByVictimId.delete(oldest.value);
+  const { slams } = fractureLedger(state);
+  pruneStalePendingSlams(slams, tick);
+  if (slams.size >= PENDING_SLAM_KEY_CAP) {
+    const oldest = slams.keys().next();
+    if (oldest && !oldest.done) slams.delete(oldest.value);
   }
   // Keep the material point, never the borrowed contact receipt. Some
   // collision producers only know the two centers, so use the struck face.
   const contact = slam.contact;
   const point = Number.isFinite(contact?.x) && Number.isFinite(contact.z)
     && Math.hypot(contact.x - target.pos?.x, contact.z - target.pos?.z) > 1e-4 ? contact : slam.striker;
-  pendingByVictimId.set(target.id, {
+  slams.set(lifeKey(target.id, target.occupantGeneration), {
     victimId: target.id,
     victimGeneration: target.occupantGeneration,
     rot: finite(target.rot),
@@ -377,8 +467,8 @@ export function notePendingSlam(target, slam = {}) {
   return true;
 }
 
-export function peekPendingSlam(victimId, tick) {
-  const note = victimId == null ? null : pendingByVictimId.get(victimId) || null;
+export function peekPendingSlam(state, victimId, tick) {
+  const note = victimId == null ? null : state[FRACTURE]?.slams.get(victimKey(state, victimId)) || null;
   if (!note || tick == null) return note;
   // A note past the freshness window can never satisfy consumePendingSlamIfFresh again, so it
   // must not keep suppressing the shard path that reads this peek. Read-only: the insert-time
@@ -388,52 +478,42 @@ export function peekPendingSlam(victimId, tick) {
   return Math.abs(now - then) <= PENDING_SLAM_MAX_AGE_TICKS ? note : null;
 }
 
-export function consumePendingSlam(victimId) {
-  if (victimId == null) return null;
-  const note = pendingByVictimId.get(victimId) || null;
-  pendingByVictimId.delete(victimId);
-  return note;
-}
-
-// Fresh-consume: a slam note is only good for the kill tick it was taken on
-// (±PENDING_SLAM_MAX_AGE_TICKS). When the victim survives or the kill arrives
-// later (stale note), drop the note and report null so the arena shard path
-// stops being suppressed — a stale note must never eat a shard.
-export function consumePendingSlamIfFresh(victimId, tick, maxAgeTicks = PENDING_SLAM_MAX_AGE_TICKS) {
-  if (victimId == null) return null;
-  const note = pendingByVictimId.get(victimId) || null;
-  pendingByVictimId.delete(victimId);
+function takeNote(state, notes, id, tick, maxAgeTicks) {
+  if (id == null || !notes?.size) return null;
+  const key = victimKey(state, id);
+  const note = notes.get(key);
   if (!note) return null;
-  const now = Math.max(0, Math.trunc(finite(tick, note.tick)));
-  const then = Math.max(0, Math.trunc(finite(note.tick)));
-  const maxAge = Math.max(0, Math.trunc(finite(maxAgeTicks, PENDING_SLAM_MAX_AGE_TICKS)));
-  return Math.abs(now - then) <= maxAge ? note : null;
+  notes.delete(key);
+  return Math.abs(Math.trunc(finite(tick, note.tick)) - note.tick) <= maxAgeTicks ? note : null;
 }
 
-export function clearPendingSlam(victimId) {
-  if (victimId != null) pendingByVictimId.delete(victimId);
+export function consumePendingSlamIfFresh(state, victimId, tick, maxAgeTicks = PENDING_SLAM_MAX_AGE_TICKS) {
+  return takeNote(state, state[FRACTURE]?.slams, victimId, tick, maxAgeTicks);
 }
 
-export function resetPendingSlams() {
-  pendingByVictimId.clear();
-  lethalBlowByVictimId.clear();
+export function clearPendingSlam(state, target) {
+  state[FRACTURE]?.slams.delete(lifeKey(target.id, target.occupantGeneration));
 }
 
 // Gun/bomb/mine overkill plumbing. damage.js clamps target.hull at zero, so the
 // kill receipt cannot tell a graze from a hull driven deep past zero — remember
 // the last authored blow's raw depth here (from `combat:damage` before/after)
 // and let the kill path below score it against the shared seam catalog.
-export function noteLethalBlow(targetId, blow = {}) {
+export function noteLethalBlow(state, targetId, blow = {}) {
   if (targetId == null) return false;
   const hullBefore = Number(blow.hullBefore);
   const hullMax = Number(blow.hullMax);
   const rawBlow = Number(blow.rawBlow);
   if (!(hullMax > 0) || !Number.isFinite(hullBefore) || !(rawBlow > 0)) return false;
-  if (lethalBlowByVictimId.size >= LETHAL_BLOW_KEY_CAP) {
-    const oldest = lethalBlowByVictimId.keys().next();
-    if (oldest && !oldest.done) lethalBlowByVictimId.delete(oldest.value);
+  const generation = state.entities?.get(targetId)?.occupantGeneration;
+  if (blow.targetGeneration != null && blow.targetGeneration !== generation) return false;
+  const { blows } = fractureLedger(state);
+  if (blows.size >= LETHAL_BLOW_KEY_CAP) {
+    const oldest = blows.keys().next();
+    if (oldest && !oldest.done) blows.delete(oldest.value);
   }
-  lethalBlowByVictimId.set(targetId, {
+  blows.set(lifeKey(targetId, generation), {
+    victimGeneration: generation,
     victimId: targetId,
     hullBefore,
     hullMax,
@@ -444,15 +524,8 @@ export function noteLethalBlow(targetId, blow = {}) {
   return true;
 }
 
-export function consumeLethalBlow(victimId, tick, maxAgeTicks = LETHAL_BLOW_MAX_AGE_TICKS) {
-  if (victimId == null) return null;
-  const blow = lethalBlowByVictimId.get(victimId) || null;
-  lethalBlowByVictimId.delete(victimId);
-  if (!blow) return null;
-  const now = Math.max(0, Math.trunc(finite(tick, blow.tick)));
-  const then = Math.max(0, Math.trunc(finite(blow.tick)));
-  const maxAge = Math.max(0, Math.trunc(finite(maxAgeTicks, LETHAL_BLOW_MAX_AGE_TICKS)));
-  return Math.abs(now - then) <= maxAge ? blow : null;
+export function consumeLethalBlow(state, victimId, tick, maxAgeTicks = LETHAL_BLOW_MAX_AGE_TICKS) {
+  return takeNote(state, state[FRACTURE]?.blows, victimId, tick, maxAgeTicks);
 }
 
 // Overkill fracture eligibility: hull driven deep past zero
@@ -474,7 +547,8 @@ export function overkillNoteForKill({ victim, blow } = {}) {
   // pieces has consumed its breakup and leaves the ordinary single wreck instead.
   if (!victim || victim.type !== 'ship') return null;
   if (breakupConsumed(victim)) return null;
-  if (!isOverkillFractureCandidate(blow)) return null;
+  if (!isOverkillFractureCandidate(blow) || (blow.victimGeneration != null
+      && blow.victimGeneration !== victim.occupantGeneration)) return null;
   return {
     victimId: victim.id,
     victimGeneration: victim.occupantGeneration,
@@ -637,17 +711,13 @@ function fractureSeat(state, note, pieces, impulses, capsuleReach) {
 export function spawnFracturePieces(ctx, note, options = {}) {
   const state = ctx && ctx.state;
   const helpers = ctx && ctx.helpers;
-  if (!state || !helpers || typeof helpers.spawnEntity !== 'function' || !note) return null;
+  if (!state || !helpers || typeof helpers.spawnEntityBatch !== 'function' || !note) return null;
   if (typeof state.rng !== 'function') return null;
   const victim = state.entities?.get(note.victimId);
   if (breakupConsumed(victim)
       || (note.victimGeneration != null && note.victimGeneration !== victim?.occupantGeneration)) return null;
 
-  const budget = livePieceBudget(state);
-  // A lethal split is atomic: mining falls back to the ordinary wreck if two pieces
-  // cannot fit. Spawning one here would leave that piece beside the fallback wreck.
-  if (budget.count + 2 > PHYSICAL_BREAKUP_LAW.livePieceCap) return null;
-
+  if (!livePiecesFit(state, 2)) return null;
   const classId = hullClassForMass(note.mass);
   // Keep one seeded draw even for a direct strike so moving an impact from
   // port to starboard cannot reroll subsequent drops or formation choices.
@@ -749,36 +819,33 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       spec.pos.z += z;
     }
   }
-  const remEntity = helpers.spawnEntity(remSpec);
-  if (!remEntity) return null;
-  const seamEntity = helpers.spawnEntity(seamSpec);
-  // If the spawn owner admitted the main body alone, it still carries the
-  // whole parent. Never ask mining to mint a second primary in this case.
-  if (!seamEntity) {
-    spendWreckMass(remEntity, remMass, -seamMass);
-    if (typeof options.bindAftermath === 'function') options.bindAftermath(remEntity);
-    recordLivePieces(state, budget, 1);
+  const admission = reserveFracture(state, 2, { removals: 1, primary: markerId != null });
+  if (!admission) return null;
+  const pair = admission.commit(helpers, [remSpec, seamSpec], ([main, offcut]) => {
     consumeBreakup(victim);
-    if (helpers.spawnLedger) helpers.spawnLedger.charge(helpers.spawnLedger.chipUnits);
-    return { seam: null, pieces: [remEntity], hullClass: classId };
-  }
-  // A split is atomic (two pieces or none) so it always lands; it pays its two chips into the
-  // tick's spawn ledger so the decoration and wave admissions behind it yield to it.
-  if (helpers.spawnLedger) helpers.spawnLedger.charge(2 * helpers.spawnLedger.chipUnits);
-
+    queuePhysicsImpulse(offcut, impulses[0]);
+    queuePhysicsImpulse(main, impulses[1]);
+  });
+  if (!pair) return null;
+  const [remEntity, seamEntity] = pair;
   const pieces = [seamEntity, remEntity];
-  recordLivePieces(state, budget, pieces.length);
-  consumeBreakup(victim);
-  queuePhysicsImpulse(seamEntity, impulses[0]);
-  queuePhysicsImpulse(remEntity, impulses[1]);
-
-  if (typeof options.bindAftermath === 'function') {
-    options.bindAftermath(remEntity);
-  }
+  // Marker adoption announces aftermathWreck:spawned. Keep it after both
+  // entity:spawned receipts, while holding the marker slot through publication.
+  options.bindAftermath?.(remEntity);
 
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('hull:fractured', {
       victimId: note.victimId,
+      [FRACTURE_PRESENTATION]: {
+        victimGeneration: note.victimGeneration ?? victim?.occupantGeneration ?? null,
+        tick: state.tick,
+        pos: { x: seat.x, z: seat.z },
+        rot: finite(note.rot),
+        vel: { x: note.vel.x, z: note.vel.z },
+        angVel: finite(note.angVel),
+        impulse: { x: jx, z: jz },
+        pieceGenerations: pieces.map(piece => piece.occupantGeneration ?? null),
+      },
       seamId: seam.id,
       hullClass: classId,
       closingSpeed: note.closingSpeed,
@@ -787,12 +854,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       pieceIds: pieces.map((piece) => piece.id),
       pieceCount: pieces.length,
     });
-    // The break voice. `hull:fractured` has no audioSystem subscriber of its own, so the seam
-    // splitting a hull was a silent event; this is the existing authored brittle-fracture recipe
-    // (audioSystem AUDIO_CUE_TO_RECIPE 'presentation.mining.fracture_break' ->
-    // sfx_mining_fracture_break) that a world-site structural break already uses - a hull tearing
-    // along a seam is that sound, not a combustion boom. No new recording, and the cue is world
-    // scoped: gain scales down with distance so a far-away kill is felt, not heard in the ear.
+    // The audio owner pairs this cue with the split so the sub plays once.
     ctx.bus.emit('audio:cue', {
       id: 'presentation.mining.fracture_break',
       position: { x: note.pos.x, z: note.pos.z },
@@ -832,7 +894,9 @@ function spendWreckMass(wreck, priorMass, spent) {
 // break, with an equal and opposite recoil queued on the native owner.
 export function shedArenaShard(state, helpers, parent, spec, speed) {
   const mass = finite(parent?.physicsBody?.mass, finite(parent?.mass));
-  if (!parent?.pos || !parent.vel || mass < 1.2 || !tryClaimLivePieces(state, 1)) return null;
+  if (!parent?.pos || !parent.vel || mass < 1.2 || !helpers.spawnEntityBatch) return null;
+  const admission = reserveFracture(state, 1);
+  if (!admission) return null;
   const spent = Math.min(mass * 0.35, mass - 0.4);
   const x = spec.pos.x - parent.pos.x, z = spec.pos.z - parent.pos.z;
   const radius = Math.max(1, Math.hypot(x, z));
@@ -841,18 +905,17 @@ export function shedArenaShard(state, helpers, parent, spec, speed) {
   spec.mass = spec.physicsBody.mass = spent;
   spec.vel = { x: parent.vel.x + dx, z: parent.vel.z + dz };
   spec.angVel = spin;
-  const shard = helpers.spawnEntity(spec);
-  if (!shard) return null;
-  spendWreckMass(parent, mass, spent);
-  queuePhysicsImpulse(parent, { x: -dx * spent, z: -dz * spent });
-  helpers.spawnLedger?.charge(helpers.spawnLedger.chipUnits);
-  return shard;
+  const group = admission.commit(helpers, [spec], () => {
+    spendWreckMass(parent, mass, spent);
+    queuePhysicsImpulse(parent, { x: -dx * spent, z: -dz * spent });
+  });
+  return group?.[0] ?? null;
 }
 
 export function spawnKillPlates(ctx, note, options = {}) {
   const state = ctx && ctx.state;
   const helpers = ctx && ctx.helpers;
-  if (!state || !helpers || typeof helpers.spawnEntity !== 'function' || !note) return null;
+  if (!state || !helpers || typeof helpers.spawnEntityBatch !== 'function' || !note) return null;
   if (typeof state.rng !== 'function') return null;
   const victim = state.entities?.get(note.victimId);
   if (!victim || victim.type !== 'ship') return null;
@@ -860,7 +923,8 @@ export function spawnKillPlates(ctx, note, options = {}) {
   const count = Math.max(1, Math.min(2, Math.trunc(finite(options.count, 1)) || 1));
   const victimMass = finite(remainder?.physicsBody?.mass, finite(remainder?.mass, note.mass));
   if (!remainder || victimMass < 0.4 * (count + 1)) return null;
-  if (!tryClaimLivePieces(state, count)) return null;
+  const admission = reserveFracture(state, count);
+  if (!admission) return null;
 
   const classId = hullClassForMass(note.mass);
   const seam = seamFor(classId, state.rng);
@@ -871,7 +935,7 @@ export function spawnKillPlates(ctx, note, options = {}) {
   const eachMass = Math.max(0.4, totalMass / count);
   const eachRadius = Math.max(2, victimRadius * Math.cbrt(eachMass / Math.max(victimMass, eachMass)));
   const capitalHot = victimMass >= CAPITAL_HOT_DEBRIS_LAW.victimMass;
-  const spawned = [];
+  const specs = [], impulses = [];
   let recoilX = 0, recoilZ = 0;
   for (let i = 0; i < count; i++) {
     const turn = count > 1 ? (i * Math.PI * 2) / count : 0;
@@ -894,24 +958,22 @@ export function spawnKillPlates(ctx, note, options = {}) {
       capitalHot,
     });
     spec.ttl = PHYSICAL_BREAKUP_LAW.tearOffLifetimeS;
-    const entity = helpers.spawnEntity(spec);
-    if (!entity) continue;
-    spawned.push(entity);
+    specs.push(spec);
     const tangent = finite(victim.angVel, finite(note.angVel)) * offsetDist;
     const x = eachMass * (d.x * FRACTURE_SPLIT_SPEED - d.z * tangent);
     const z = eachMass * (d.z * FRACTURE_SPLIT_SPEED + d.x * tangent);
-    queuePhysicsImpulse(entity, { x, z });
+    impulses.push({ x, z });
     recoilX -= x;
     recoilZ -= z;
   }
-  if (!spawned.length) return null;
-  // The plate comes out of the anonymous wreck. Leave the salvage record and
-  // its radius alone while paying for exactly the pieces that were admitted.
-  spendWreckMass(remainder, victimMass, eachMass * spawned.length);
-  if (Math.abs(recoilX) + Math.abs(recoilZ) > 1e-8) {
-    queuePhysicsImpulse(remainder, { x: recoilX, z: recoilZ });
-  }
-  if (helpers.spawnLedger) helpers.spawnLedger.charge(spawned.length * helpers.spawnLedger.chipUnits);
+  const spawned = admission.commit(helpers, specs, group => {
+    spendWreckMass(remainder, victimMass, eachMass * count);
+    for (let i = 0; i < count; i++) queuePhysicsImpulse(group[i], impulses[i]);
+    if (Math.abs(recoilX) + Math.abs(recoilZ) > 1e-8) {
+      queuePhysicsImpulse(remainder, { x: recoilX, z: recoilZ });
+    }
+  });
+  if (!spawned) return null;
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('hull:plateDropped', {
       victimId: note.victimId,
@@ -969,33 +1031,22 @@ function shatterShardSpec({ plan, shard, index, victimMass, victimAngVel, sector
   };
 }
 
-export function spawnShatterShards(ctx, { victim, plan } = {}) {
+export function spawnShatterShards(ctx, { victim, plan, admission } = {}) {
   const state = ctx && ctx.state;
   const helpers = ctx && ctx.helpers;
-  if (!state || !helpers || typeof helpers.spawnEntity !== 'function' || !victim || !plan) return null;
+  if (!state || !helpers || typeof helpers.spawnEntityBatch !== 'function' || !victim || !plan) return null;
   if (!Array.isArray(plan.shards) || plan.shards.length !== plan.count) return null;
-  // Atomic against the shared cap: the whole ring fits or no shard spawns.
-  if (!tryClaimLivePieces(state, plan.count)) return null;
+  const ring = admission ?? reserveFracture(state, plan.count, { removals: 1 });
+  if (!ring) return null;
   const sectorId = state.world && state.world.currentSectorId || null;
   const victimMass = Math.max(0.1, finite(victim.mass, 1));
   const killedAt = Number(state.simTime) || 0;
-  const spawned = [];
-  for (let i = 0; i < plan.shards.length; i++) {
-    const shard = plan.shards[i];
-    const entity = helpers.spawnEntity(shatterShardSpec({
-      plan, shard, index: i,
-      victimMass,
-      victimAngVel: victim.angVel,
-      sectorId,
-      killedAt,
-    }));
-    if (entity) {
-      entity.data.shatterOf = victim.id;
-      spawned.push(entity);
-    }
-  }
-  if (!spawned.length) return null;
-  if (helpers.spawnLedger) helpers.spawnLedger.charge(spawned.length * helpers.spawnLedger.chipUnits);
+  const specs = plan.shards.map((shard, index) => shatterShardSpec({
+    plan, shard, index, victimMass, victimAngVel: victim.angVel, sectorId, killedAt,
+  }));
+  const spawned = ring.commit(helpers, specs);
+  if (!spawned) return null;
+  for (const piece of spawned) piece.data.shatterOf = victim.id;
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('combat:shattered', {
       pos: { x: finite(victim.pos && victim.pos.x), z: finite(victim.pos && victim.pos.z) },
@@ -1078,17 +1129,14 @@ function tearOffSpec({ note, dir, speed, mass, radius, sectorId }) {
   };
 }
 
-export function spawnCollisionTearOff(ctx, note) {
+export function spawnCollisionTearOff(ctx, note, reserved = null) {
   const state = ctx && ctx.state;
   const helpers = ctx && ctx.helpers;
-  if (!state || !helpers || typeof helpers.spawnEntity !== 'function' || !note) return null;
+  if (!state || !helpers || typeof helpers.spawnEntityBatch !== 'function' || !note) return null;
   if (typeof state.rng !== 'function') return null;
   if (!note.pos || !Number.isFinite(note.pos.x) || !Number.isFinite(note.pos.z)) return null;
   const victim = state.entities?.get(note.victimId);
   if (breakupConsumed(victim) && !((note.dyingHullRupture || note.pressOutlet) && dyingRuptureMayShed(victim))) return null;
-  const budget = livePieceBudget(state);
-  const remaining = Math.max(0, PHYSICAL_BREAKUP_LAW.livePieceCap - budget.count);
-  if (remaining === 0) return null;
   // Ship receipts name a surface contact point; wreck receipts name the centre. Use
   // the source body's centre consistently when placing the separated physical chip.
   const spawnNote = victim?.pos
@@ -1111,14 +1159,15 @@ export function spawnCollisionTearOff(ctx, note) {
   const pieceCap = Math.max(1, Math.trunc(finite(note.pieceCap, TEAROFF_PIECE_CAP)));
   const wreckMass = victim?.type === 'wreck' && victim.alive !== false
     ? finite(victim.physicsBody?.mass, finite(victim.mass, victimMass)) : null;
-  const affordable = wreckMass == null ? remaining : Math.min(remaining, Math.floor((wreckMass - 0.4) / 0.4));
+  const affordable = wreckMass == null ? pieceCap : Math.floor((wreckMass - 0.4) / 0.4);
   if (affordable < 1) return null;
   const count = Math.min(affordable, pieceCap, Math.max(1, Math.trunc(finite(note.count, 1))));
+  const admission = reserved ?? reserveFracture(state, count, { plating: note.hullPlating });
+  if (!admission) return null;
   const sectorId = note.sectorId != null
     ? note.sectorId
     : (state.world && state.world.currentSectorId) || null;
 
-  const spawned = [];
   // The spawn ledger decides how many chips mint on this tick; the rest are fully built now
   // (the rng draws happen here, so the stream is the same) and minted by the deferred lane on
   // the next ticks. Owe, never drop: a pack dying in one tick spreads its chips over a few.
@@ -1169,27 +1218,24 @@ export function spawnCollisionTearOff(ctx, note) {
     chip.vel.x -= extraX / chipMass;
     chip.vel.z -= extraZ / chipMass;
   }
-  for (let i = 0; i < nowCount; i++) {
-    const entity = helpers.spawnEntity(chipSpecs[i]);
-    if (entity) spawned.push(entity);
-  }
-  if (!spawned.length) return null;
-  if (wreckMass != null) spendWreckMass(victim, wreckMass, chipMass);
-  if (count === 1 && victim?.alive && !victim.isPlayer && victim.id !== state.playerId) {
-    queuePhysicsImpulse(victim, { x: -extraX, z: -extraZ });
-  }
-  if (ledger) ledger.charge(spawned.length * ledger.chipUnits);
-  // Deferred chips still count against the live-piece cap the moment they are owed.
+  const spawned = admission.commit(helpers, chipSpecs.slice(0, nowCount), () => {
+    if (wreckMass != null) spendWreckMass(victim, wreckMass, chipMass);
+    if (count === 1 && victim?.alive && !victim.isPlayer && victim.id !== state.playerId) {
+      queuePhysicsImpulse(victim, { x: -extraX, z: -extraZ });
+    }
+    consumeBreakup(victim);
+  });
+  if (!spawned) return null;
   for (let i = nowCount; i < chipSpecs.length; i++) {
-    const chipSpec = chipSpecs[i];
-    budget.pending++;
-    helpers.deferEntitySpawnJob(() => {
-      budget.pending--;
-      helpers.spawnEntity(chipSpec);
-    }, ledger.chipUnits);
+    const chip = chipSpecs[i];
+    let paid = false;
+    const mint = () => {
+      if (!paid) admission.commit(helpers, [chip], () => { paid = true; });
+    };
+    mint.ready = admission.ready;
+    mint.cancel = admission.cancel;
+    if (helpers.deferEntitySpawnJob(mint, ledger.chipUnits) === false) admission.cancel();
   }
-  recordLivePieces(state, budget, spawned.length + chipSpecs.length - nowCount);
-  consumeBreakup(victim);
 
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('collision:tearOff', {

@@ -11,13 +11,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { makeEntity } from '../src/core/entity.js';
+import { core } from '../src/core/coreSystem.js';
 import { createGameState } from '../src/core/gameState.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { audio } from '../src/audio/audioSystem.js';
 import { WRECK_SPLIT_GAIN, WRECK_SPLIT_RECIPE } from '../src/audio/feelVerbCues.js';
 import { heroBeat } from '../src/systems/heroBeat.js';
-import { resetPendingSlams, spawnFracturePieces } from '../src/systems/hullFracture.js';
+import { spawnFracturePieces } from '../src/systems/hullFracture.js';
 
 const SUB = 'sfx_mining_fracture_sub';
 const NOISE = 'sfx_mining_fracture_noise';
@@ -39,16 +39,8 @@ function harness(seed = 231) {
   host.init({ state, bus, helpers: {} });
   host.play = (recipe, opts) => { played.push({ recipe, opts }); return { recipe }; };
   bus.on('hero:beat', (p) => beats.push(p));
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
   return { state, bus, host, played, beats, helpers };
 }
 
@@ -94,7 +86,6 @@ function fractureNote(victim) {
 }
 
 test('a medium hull split with its fracture cue plays the fracture sub once', () => {
-  resetPendingSlams();
   const h = harness();
   const victim = fractureVictim(h, { mass: 50, radius: 14 });
   const result = spawnFracturePieces({ state: h.state, bus: h.bus, helpers: h.helpers }, fractureNote(victim));
@@ -111,7 +102,6 @@ test('a medium hull split with its fracture cue plays the fracture sub once', ()
 });
 
 test('a light hull fracture keeps its one full break (no split receipt follows)', () => {
-  resetPendingSlams();
   const h = harness();
   const victim = fractureVictim(h, { mass: 12, radius: 6 });
   spawnFracturePieces({ state: h.state, bus: h.bus, helpers: h.helpers }, fractureNote(victim));

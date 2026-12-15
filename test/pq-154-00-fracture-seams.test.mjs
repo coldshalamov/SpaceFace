@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
@@ -15,7 +16,6 @@ import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import {
   fractureThresholdWU,
-  resetPendingSlams,
   spawnFracturePieces,
 } from '../src/systems/hullFracture.js';
 import { mining } from '../src/systems/mining.js';
@@ -88,7 +88,6 @@ function wreckingBallSpec() {
 }
 
 function boot(seed) {
-  resetPendingSlams();
   const sim = createSimulation({ seed, bus: createBus(), systems: [collisionConsequences, combat, mining] });
   const { state } = sim;
   state.mode = 'flight';
@@ -149,76 +148,80 @@ test('agy catalog classifies medium mass and picks a deterministic seam', () => 
 
 test('a wrecking-ball slam on a medium at closing ≥ 30 produces ≥ 2 pieces; same seed same seam', () => {
 
-  try {
-    assert.equal(hullClassForMass(MEDIUM_MASS), 'medium');
-    assert.ok(CLOSING >= fractureThresholdWU);
+  assert.equal(hullClassForMass(MEDIUM_MASS), 'medium');
+  assert.ok(CLOSING >= fractureThresholdWU);
 
-    const first = boot(SEED);
-    const fracturesA = slam(first, CLOSING);
-    const wrecksA = liveWrecks(first.state);
-    const seamA = fracturesA[0] && fracturesA[0].seamId;
-    const pieceCount = wrecksA.length;
+  const first = boot(SEED);
+  const fracturesA = slam(first, CLOSING);
+  const wrecksA = liveWrecks(first.state);
+  const seamA = fracturesA[0] && fracturesA[0].seamId;
+  const pieceCount = wrecksA.length;
 
-    console.log(
-      `PQ-154.00 slam pieces=${pieceCount} seam=${seamA} closing=${CLOSING} `
-      + `class=${hullClassForMass(MEDIUM_MASS)} threshold=${fractureThresholdWU}`,
-    );
+  console.log(
+    `PQ-154.00 slam pieces=${pieceCount} seam=${seamA} closing=${CLOSING} `
+    + `class=${hullClassForMass(MEDIUM_MASS)} threshold=${fractureThresholdWU}`,
+  );
 
-    assert.equal(first.medium.alive, false, 'the medium must die on the slam');
-    assert.equal(fracturesA.length, 1, 'one authored-seam fracture receipt');
-    assert.ok(pieceCount >= 2, `piece count ${pieceCount} must be ≥ 2`);
-    assert.equal(fracturesA[0].pieceCount, pieceCount);
-    assert.ok(seamA, 'slam must publish a seam id');
-    assert.match(String(seamA), /^medium_/);
+  assert.equal(first.medium.alive, false, 'the medium must die on the slam');
+  assert.equal(fracturesA.length, 1, 'one authored-seam fracture receipt');
+  assert.ok(pieceCount >= 2, `piece count ${pieceCount} must be ≥ 2`);
+  assert.equal(fracturesA[0].pieceCount, pieceCount);
+  const wire = projectBridgeEvent('hull:fractured', fracturesA[0]);
+  assert.equal(wire.dropped, false);
+  const event = structuredClone(wire.flat);
+  assert.equal(event.victimId, first.medium.id);
+  assert.equal(event.victimGeneration, first.medium.occupantGeneration);
+  assert.equal(event.tick, first.state.tick);
+  assert.deepEqual(event.pos, { x: 0, z: 0 });
+  assert.equal(event.rot, first.medium.rot);
+  assert.deepEqual(event.pieceGenerations, event.pieceIds.map(id => first.state.entities.get(id).occupantGeneration));
+  assert.ok(seamA, 'slam must publish a seam id');
+  assert.match(String(seamA), /^medium_/);
 
-    const inherited = wrecksA.every((wreck) => (
-      wreck.vel.x === first.medium.vel.x && wreck.vel.z === first.medium.vel.z
-      && wreck.angVel === 0.35
-    ));
-    assert.equal(inherited, true, 'pieces inherit victim vel/angVel at spawn');
+  const inherited = wrecksA.every((wreck) => (
+    wreck.vel.x === first.medium.vel.x && wreck.vel.z === first.medium.vel.z
+    && wreck.angVel === 0.35
+  ));
+  assert.equal(inherited, true, 'pieces inherit victim vel/angVel at spawn');
 
-    for (const wreck of wrecksA) {
-      const command = consumePhysicsCommand(wreck);
-      assert.ok(command && command.impulses && command.impulses.length >= 1,
-        'split impulse must go through queuePhysicsImpulse');
-    }
-
-    first.sim.dispose();
-
-    const second = boot(SEED);
-    const fracturesB = slam(second, CLOSING);
-    const wrecksB = liveWrecks(second.state);
-    assert.equal(wrecksB.length, pieceCount);
-    assert.equal(fracturesB[0] && fracturesB[0].seamId, seamA, 'same seed must pick the same seam');
-    second.sim.dispose();
-  } finally {
-    resetPendingSlams();
+  for (const wreck of wrecksA) {
+    const command = consumePhysicsCommand(wreck);
+    const sign = wreck.data.fracturePiece === 'seam' ? 1 : -1;
+    assert.equal(command.impulses[0].x, sign * event.impulse.x);
+    assert.equal(command.impulses[0].z, sign * event.impulse.z);
+    assert.ok(command && command.impulses && command.impulses.length >= 1,
+      'split impulse must go through queuePhysicsImpulse');
   }
+
+  first.sim.dispose();
+
+  const second = boot(SEED);
+  const fracturesB = slam(second, CLOSING);
+  const wrecksB = liveWrecks(second.state);
+  assert.equal(wrecksB.length, pieceCount);
+  assert.equal(fracturesB[0] && fracturesB[0].seamId, seamA, 'same seed must pick the same seam');
+  second.sim.dispose();
 });
 
 test('a sub-threshold player kill leaves one salvage wreck and pays for its loose plate', () => {
 
-  try {
-    const t = boot(SEED + 1);
-    const fractures = slam(t, fractureThresholdWU - 1);
-    const wrecks = liveWrecks(t.state);
-    assert.equal(t.medium.alive, false, 'the medium can still die below the fracture gate');
-    assert.equal(fractures.length, 0, 'closing < 30 must not split');
-    const salvage = wrecks.filter(body => !body.data.fracturePiece);
-    assert.equal(salvage.length, 1);
-    assert.ok(salvage[0].data.salvagePool, 'the main salvage hold stays on the wreck');
-    assert.equal(wrecks.filter(body => body.data.fracturePiece === 'seam').length, 1);
-    assert.ok(Math.abs(wrecks.reduce((sum, body) => sum + body.physicsBody.mass, 0) - t.medium.mass) < 1e-8);
-    let px = 0, pz = 0;
-    for (const body of wrecks) {
-      assert.equal(body.mass, body.physicsBody.mass);
-      for (const j of consumePhysicsCommand(body)?.impulses || []) { px += j.x; pz += j.z; }
-    }
-    assert.ok(Math.hypot(px, pz) < 1e-8, 'plate and wreck take opposite kicks');
-    t.sim.dispose();
-  } finally {
-    resetPendingSlams();
+  const t = boot(SEED + 1);
+  const fractures = slam(t, fractureThresholdWU - 1);
+  const wrecks = liveWrecks(t.state);
+  assert.equal(t.medium.alive, false, 'the medium can still die below the fracture gate');
+  assert.equal(fractures.length, 0, 'closing < 30 must not split');
+  const salvage = wrecks.filter(body => !body.data.fracturePiece);
+  assert.equal(salvage.length, 1);
+  assert.ok(salvage[0].data.salvagePool, 'the main salvage hold stays on the wreck');
+  assert.equal(wrecks.filter(body => body.data.fracturePiece === 'seam').length, 1);
+  assert.ok(Math.abs(wrecks.reduce((sum, body) => sum + body.physicsBody.mass, 0) - t.medium.mass) < 1e-8);
+  let px = 0, pz = 0;
+  for (const body of wrecks) {
+    assert.equal(body.mass, body.physicsBody.mass);
+    for (const j of consumePhysicsCommand(body)?.impulses || []) { px += j.x; pz += j.z; }
   }
+  assert.ok(Math.hypot(px, pz) < 1e-8, 'plate and wreck take opposite kicks');
+  t.sim.dispose();
 });
 
 test('a near-pilot fracture clears the immediate native sweep without changing the split', async () => {

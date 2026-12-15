@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createSimulation } from '../src/core/sim.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -46,24 +47,16 @@ test('VANQUISH-1 pooled kill explosions reuse resident entries and heavy is long
 });
 
 test('VANQUISH-1 rupture slabs keep victim momentum and spin as large hot wreckage', () => {
-  let nextId = 0;
+  const { state, helpers } = createSimulation({ seed: 1 });
   const victim = {
     id: 'wreck-1', type: 'wreck', pos: { x: 0, z: 0 }, vel: { x: 60, z: 0 }, angVel: 2,
     radius: 18, mass: 120, physicsBody: { mass: 120 }, data: {},
   };
-  const state = {
-    entities: new Map([[victim.id, victim]]),
-    rng: seededRng([0.2, 0.7, 0.4, 0.9, 0.3, 0.6, 0.8, 0.1]),
-    world: { currentSectorId: 'test-sector' },
-    tick: 60,
-    simTime: 1,
-  };
-  const helpers = {
-    spawnEntity(spec) {
-      spec.id = `piece-${++nextId}`;
-      return spec;
-    },
-  };
+  state.entities.set(victim.id, victim);
+  state.rng = seededRng([0.2, 0.7, 0.4, 0.9, 0.3, 0.6, 0.8, 0.1]);
+  state.world.currentSectorId = 'test-sector';
+  state.tick = 60;
+  state.simTime = 1;
   const pieces = spawnCollisionTearOff({ state, helpers, bus: { emit() {} } }, {
     victimId: victim.id,
     pos: victim.pos,

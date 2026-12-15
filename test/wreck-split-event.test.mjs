@@ -5,11 +5,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { makeEntity } from '../src/core/entity.js';
+import { core } from '../src/core/coreSystem.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
   PHYSICAL_BREAKUP_LAW,
-  resetPendingSlams,
   spawnFracturePieces,
 } from '../src/systems/hullFracture.js';
 
@@ -18,22 +17,12 @@ function harness(seed = 231) {
   state.mode = 'flight';
   state.simTime = 10;
   state.world.currentSectorId = 'test';
-  const spawned = [];
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      spawned.push(entity);
-      return entity;
-    },
-  };
   const bus = createBus();
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
   const splits = [];
   bus.on('wreck:split', (payload) => splits.push(payload));
-  return { state, helpers, bus, spawned, splits };
+  return { state, helpers, bus, splits };
 }
 
 function source(h, { type = 'ship', mass = 50, radius = 14, pos = { x: 80, z: -40 } } = {}) {
@@ -66,7 +55,6 @@ function note(entity) {
 }
 
 test('a medium hull splits once and names the split with its class and position', () => {
-  resetPendingSlams();
   const h = harness();
   const victim = source(h, { mass: 50 });
   const result = spawnFracturePieces(h, note(victim));
@@ -81,7 +69,6 @@ test('a medium hull splits once and names the split with its class and position'
 });
 
 test('a heavy hull names itself heavy', () => {
-  resetPendingSlams();
   const h = harness();
   const victim = source(h, { mass: 120, radius: 18 });
   assert.equal(spawnFracturePieces(h, note(victim)).pieces.length, 2);
@@ -90,7 +77,6 @@ test('a heavy hull names itself heavy', () => {
 });
 
 test('a small hull keeps the one-rupture death and emits nothing', () => {
-  resetPendingSlams();
   const h = harness();
   const victim = source(h, { mass: 12, radius: 6 });
   const result = spawnFracturePieces(h, note(victim));
@@ -100,7 +86,6 @@ test('a small hull keeps the one-rupture death and emits nothing', () => {
 });
 
 test('a split refused at the shared chunk cap emits nothing', () => {
-  resetPendingSlams();
   const h = harness();
   for (let i = 0; i < 31; i++) {
     h.helpers.spawnEntity({
@@ -118,7 +103,6 @@ test('the shared chunk cap stays one law at 32', () => {
 });
 
 test('a second call for the same victim cannot emit a second split', () => {
-  resetPendingSlams();
   const h = harness();
   const victim = source(h, { mass: 50 });
   assert.equal(spawnFracturePieces(h, note(victim)).pieces.length, 2);

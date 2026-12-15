@@ -16,7 +16,6 @@ import { witnessLineOfSight, segmentHitsProxy } from '../src/combat/lineOfSight.
 import { resolveCollisionConsequence } from '../src/combat/impulseKernel.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { aftermathForSector, aftermathWrecks } from '../src/systems/aftermathWrecks.js';
-import { resetPendingSlams } from '../src/systems/hullFracture.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 
@@ -62,7 +61,6 @@ function shipSpec(extra = {}) {
 }
 
 function boot(seed = SEED) {
-  resetPendingSlams();
   const sim = createSimulation({
     seed,
     systems: [aftermathWrecks, collisionConsequences, combat],
@@ -119,7 +117,6 @@ function killHaulerIntoWreck(ctx, extra = {}) {
 
 function dispose(ctx) {
   ctx.sim.dispose();
-  resetPendingSlams();
 }
 
 test('PQ-154 terrain seed 15430: a durable wreck materializes as a dynamic body with real mass', () => {

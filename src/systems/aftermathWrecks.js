@@ -17,7 +17,7 @@ import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
-import { peekPendingSlam, IMPACT_TEAROFF_LAW, spawnCollisionTearOff,
+import { breakupConsumed, peekPendingSlam, IMPACT_TEAROFF_LAW, reserveFracture, spawnCollisionTearOff,
   heldBreakupBody, keepBreakupBody, shedArenaShard } from './hullFracture.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
@@ -1476,9 +1476,9 @@ export const aftermathWrecks = {
 
   _shedChipsFromWreck(wreck, wreckIsA, payload, dp, state) {
     if (!wreck || wreck.alive === false || !wreck.data) return;
-    if (!isDynamicPhysicsBodyEntity(wreck)) return;
+    if (!isDynamicPhysicsBodyEntity(wreck) || breakupConsumed(wreck)) return;
     const data = wreck.data;
-    const count = (Number(data.impactChipCount) || 0) + (Number(data.impactChipPending) || 0);
+    const count = Number(data.impactChipCount) || 0;
     if (count >= IMPACT_TEAROFF_LAW.maxPerVictim) return;
     const mass = Math.max(0.1, Number(wreck.physicsBody && wreck.physicsBody.mass) || Number(wreck.mass) || 1);
     if (mass < IMPACT_TEAROFF_LAW.minVictimMass) return;
@@ -1506,25 +1506,25 @@ export const aftermathWrecks = {
       sectorId: (state.world && state.world.currentSectorId) || null,
     };
     const ctx = { state, helpers: this.helpers, bus: this.bus };
-    // Chip admission stays synchronous AND reserves its tally at admit time: a second impact
-    // on this wreck inside the same step must read the committed count/cooldown, not wait on
-    // the drain — the deferred mint would otherwise let same-step contacts over-spray past
-    // maxPerVictim and the cooldown that used to reject them instantly. The reservation rides
-    // its own field: breakupConsumed reads impactChipCount as a spent stamp, so stamping it
-    // before the mint would refuse this very spray.
-    data.impactChipPending = (Number(data.impactChipPending) || 0) + note.count;
+    // Reserve the group on contact. A deferred callback may see the id already
+    // occupied by another wreck, or be discarded on a hard sector exit.
+    const admission = reserveFracture(state, note.count);
+    if (!admission) return;
     data.lastImpactChipAt = now;
-    const finish = (spawned) => {
-      const got = spawned && spawned.length ? spawned.length : 0;
-      data.impactChipPending = Math.max(0, (Number(data.impactChipPending) || 0) - note.count);
-      // Reconcile the tally to the bodies actually minted; a no-mint also refunds the
-      // cooldown stamp so the wreck is not denied a spray it never received.
-      data.impactChipCount = (Number(data.impactChipCount) || 0) + got;
-      if (got === 0) data.lastImpactChipAt = lastAt;
+    const cancel = () => {
+      admission.cancel();
+      if (data.lastImpactChipAt === now) data.lastImpactChipAt = lastAt;
     };
-    const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
-    if (typeof deferJob === 'function') deferJob(() => finish(spawnCollisionTearOff(ctx, note)));
-    else finish(spawnCollisionTearOff(ctx, note));
+    const mint = () => {
+      if (state.entities.get(wreck.id) !== wreck || wreck.alive === false) return cancel();
+      const spawned = spawnCollisionTearOff(ctx, note, admission);
+      if (!spawned) return cancel();
+      data.impactChipCount = count + spawned.length;
+    };
+    mint.ready = () => admission.ready(note.count);
+    mint.cancel = cancel;
+    if (!this.helpers.deferEntitySpawnJob) mint();
+    else if (this.helpers.deferEntitySpawnJob(mint) === false) cancel();
   },
 
   // Per-tick scavenger behavior. Bounded: one slot per field, fields are few, and slots that are
@@ -2024,7 +2024,7 @@ export const aftermathWrecks = {
     if (this._cinderBodyDeferred(marker)) return null;
     // Fresh-window peek: a slam note whose kill never landed in-window must not suppress this
     // wreck or its companion shard (D168 — the tickless peek used to read stale notes as live).
-    if (skipIfFracture && peekPendingSlam(marker.victimId, this.state && this.state.tick)) return null;
+    if (skipIfFracture && peekPendingSlam(this.state, marker.victimId, this.state.tick)) return null;
     // Hand the marker to mining in this same kill emit. The remove sweep
     // would sever the live socket before a deferred body could accept it.
     if (skipIfFracture && heldBreakupBody(this.state, marker.victimId)) return null;

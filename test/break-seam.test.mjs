@@ -10,7 +10,7 @@ import { lootShards, isCivilianManifestPayload } from '../src/systems/lootShards
 import { cargo } from '../src/systems/cargo.js';
 import { mining } from '../src/systems/mining.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
-import { PHYSICAL_BREAKUP_LAW, livePiecesFit, notePendingSlam, resetPendingSlams } from '../src/systems/hullFracture.js';
+import { PHYSICAL_BREAKUP_LAW, livePiecesFit, notePendingSlam } from '../src/systems/hullFracture.js';
 
 test('new kills cannot evict the targeted companion shard when the marker ring rotates', t => {
   const manifest = { manifestId: 'cargo:42', lines: [{ commodityId: 'cmdty_ore_iron', qty: 7 }] };
@@ -45,7 +45,6 @@ test('an overfull legacy field folds mass and drift into the surviving pieces on
 });
 
 function slam(t, side, { anchor = null, count = 0, heading = 0, manifest = null } = {}) {
-  resetPendingSlams();
   const sim = createSimulation({ seed: 154, systems: [collisionConsequences, combat, tetherGameplay, ...(manifest ? [aftermathWrecks, lootShards, cargo] : []), mining] });
   t.after(() => sim.dispose());
   const { state, bus, helpers } = sim;
@@ -87,7 +86,7 @@ function slam(t, side, { anchor = null, count = 0, heading = 0, manifest = null 
   if (anchor || manifest) {
     // A held hull's own whip is recoil-protected. Kill it with an external
     // blow in the same tick as the pending slam, while it is still on line.
-    if (side) notePendingSlam(hull, { tick: state.tick, closingSpeed: 40, contact: impact });
+    if (side) notePendingSlam(state, hull, { tick: state.tick, closingSpeed: 40, contact: impact });
     sim.registry.get('combat').kill(hull, pilot.id);
   } else bus.emit('physics:impact', { consequenceKernelVersion: 1, tick: state.tick,
     aId: ball.id, bId: hull.id, causalActorId: pilot.id, impulse: 5000, dp: 5000,

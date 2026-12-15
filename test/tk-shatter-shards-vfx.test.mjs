@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { shatterFrozen } from '../src/combat/emergentPrimitives.js';
-import { createBus } from '../src/core/eventBus.js';
+import { createSimulation } from '../src/core/sim.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { spawnShatterShards } from '../src/systems/hullFracture.js';
 import { createFloorMarksSystem, FLOOR_MARK_KIND } from '../src/render/floorMarks.js';
@@ -12,9 +12,13 @@ import { FRAGMENT_FAMILY } from '../src/render/vfx/fragmentFamilies.js';
 
 function fixture(t, arenaId) {
   const scene = new THREE.Scene();
-  const bus = createBus();
+  const sim = createSimulation({ seed: 1 });
+  t.after(() => sim.dispose());
+  const { bus, state, helpers } = sim;
   const victim = { id: 1, pos: { x: 12, z: -6 }, vel: { x: 30, z: 0 }, mass: 16, radius: 12, hull: 100 };
-  const state = { tick: 1, simTime: 1, run: { arenaId }, world: {}, entityList: [victim] };
+  state.tick = state.simTime = 1;
+  state.run = { arenaId };
+  sim.spawn({ ...victim, type: 'ship' });
   const floor = createFloorMarksSystem(scene);
   floor.bindBus(bus, state);
   floor.setActive(arenaId === FOUNDRY_ARENA_ID);
@@ -29,7 +33,7 @@ function fixture(t, arenaId) {
   owner._subscribe();
   t.after(() => { bus.clear(); floor.dispose(); fragments.dispose(); });
   const impact = (damage) => spawnShatterShards({
-    state, bus, helpers: { spawnEntity: (spec) => spec },
+    state, bus, helpers,
   }, { victim, plan: shatterFrozen(victim, damage) });
   return { impact, floor, flashes, shards: fragments.families.crystal, fragments };
 }

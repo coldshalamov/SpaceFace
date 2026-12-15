@@ -72,6 +72,14 @@ Aim and lock: `AIM_ASSIST_CONE` 0.16, `AIM_ASSIST_RANGE` 700, mouse magnetism 1 
 
 Tumble and impact: `TUMBLE_IN_MIN_S` 0.11 to `TUMBLE_IN_MAX_S` 0.20 spin-up; recovery 0.55 to 2.40 s (`TUMBLE_RECOVERY_MIN_S`, `TUMBLE_RECOVERY_MAX_S`); `status_tumbling` lasts 360 ticks and blocks dash, tether and weapon actions. A tumbling hull bounces at restitution 0.6 (`TUMBLE_RESTITUTION` in `src/core/sg02DynamicBodyOwner.js`). `PROJECTILE_HULL_LAW` governs a loose hull knocking another; `ASSIST_CHAIN_MAX_HOPS` 3 and `ASSIST_CHAIN_WINDOW_S` 4 s (plus 2 s while tumbling) decide who is credited; `CHAIN_KILL_WINDOW_S` 6 s. Whip damage ceiling 45 (`WHIP_DAMAGE_MAX`). A carried body deals 0.5 damage (`HELD_BODY_OUTGOING_DAMAGE_SCALE`). `PILOT_BOSS_STRUCTURAL_CHUNK` 250 (a boss is never one-shot by contact). Live debris pieces are capped at 32 (`PHYSICAL_BREAKUP_LAW`).
 
+### Hull fracture
+
+`hullFracture.js` owns one ledger per simulation. A slam stays fresh for 12 ticks and a weapon, mine or bomb blow for two. Mining consumes both notes for the victim's ID and occupant generation on death. A fresh slam takes precedence.
+
+A producer reserves the entire group before spending mass or cargo. Reservations and live pieces share the 32 slots, including sleeping bodies. Ship impact plating has a 20-piece allowance within that limit. Tear-offs expire after 60 seconds of unattached life. A marker-bound primary also needs a wreck pool slot. Fracture admission budgets up to 12 native creations and eight removals per tick. The native physics owner retains control of actual body reuse and disposal.
+
+Core constructs a group before publishing any of its spawn events. A refused seam split leaves a whole salvage wreck. The single `hull:fractured` event identifies the victim and child lives, tick, seam, position, rotation, motion and the seam's impulse. The remainder receives the opposite impulse. Deferred chips pay for their slots once. A hard sector exit releases unminted reservations. Continue derives occupied slots from the surviving saved bodies and their new generations. No ledger is stored in the save.
+
 Dying hull (`DYING_WINDOW_LAW`): window from 0.35 s (mass 6) through 1.3 s (mass 80) and 2.2 s (mass 200) to 3.0 s (mass 600); fodder capped at 1.2 s. `DYING_FRAGMENTS`: 1, 1, 2, 3 slabs by tier. A hull falling below 0.55 of max (`HULL_VENT_BAND_HI`) starts venting.
 
 Statuses (`STATUS_DEFS`, ticks): tumbling 360, gravity mark 360, momentum sink 240, pinned 90 (mass x6), unmoored 90 (x0.3), ionized 24 (misfire 0.5, thrust 0.6), burning 120 (4 thermal every 30 ticks, spreads to flammable bodies within 30 WU of the hull edge, checked every 6 ticks, by `BURNING_SPREAD`), cryo lock 90, goo 240, overheated 60, scrambled 75.

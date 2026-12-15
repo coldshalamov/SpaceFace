@@ -16,7 +16,6 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { makeEntity } from '../src/core/entity.js';
 import { runSession } from '../src/systems/runSession.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
@@ -30,7 +29,6 @@ import { mining } from '../src/systems/mining.js';
 import {
   fractureThresholdWU,
   notePendingSlam,
-  resetPendingSlams,
 } from '../src/systems/hullFracture.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
@@ -42,7 +40,6 @@ const ARENA_FIELD_ID = `arena:${ARENA}`;
 const LEGACY_WRECK_RADIUS = 9;
 
 function boot(seed = 4242, ruleset = 'swarm') {
-  resetPendingSlams();
   const state = createGameState(seed);
   const raw = createBus();
   const emitted = [];
@@ -59,18 +56,10 @@ function boot(seed = 4242, ruleset = 'swarm') {
   };
   const budget = makeBudgetApi(state);
   const spawned = [];
-  const helpers = {
-    spawnBudget: budget,
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      spawned.push(entity);
-      return entity;
-    },
-  };
+  const ports = {};
+  Object.create(core).init({ state, bus, helpers: ports });
+  raw.on('entity:spawned', ({ entity }) => spawned.push(entity));
+  const helpers = { spawnBudget: budget, spawnEntity: ports.spawnEntity, spawnEntityBatch: ports.spawnEntityBatch };
   const player = {
     id: state.nextEntityId++, alive: true, type: 'ship', team: 1, radius: 16, mass: 58,
     pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, data: {},
@@ -174,11 +163,10 @@ test('live arena kills and projectile splits stay capped over 60000 ticks', () =
         pos: { x: tick % 1200, z: 50 }, vel: { x: 0, z: 0 }, radius: 12,
         mass: 16, hull: 40, hullMax: 40, data: { defId: 'ship_wasp', shipClass: 'wasp' } });
       killByGunfire(h, victim);
-      const shot = h.helpers.spawnEntity({ type: 'projectile', team: h.player.team, ownerId: h.player.id,
+      h.helpers.spawnEntity({ type: 'projectile', team: h.player.team, ownerId: h.player.id,
         pos: { x: 20, z: -5 }, vel: { x: 320, z: 0 }, ttl: 2.8125,
         data: { kind: 'missile', ownerId: h.player.id, weaponId: 'unique_nestbreaker_rack',
           damage: 49, damageType: 'explosive', projSpeed: 320, maxDistance: 900 } });
-      h.bus.emit('entity:spawned', { id: shot.id, type: shot.type, entity: shot });
     }
     // Model the ordinary lifetime sweep and compact dead rows as the core does.
     for (const e of h.state.entityList) {

@@ -14,6 +14,11 @@
 export const fractureThresholdWU = 30;
 export const FRACTURE_THRESHOLD_WU = fractureThresholdWU;
 
+// The same event carries the gameplay outcome and a presentation snapshot.
+// The bridge promotes this snapshot to wire fields without changing the
+// gameplay record that deterministic consumers already persist.
+export const FRACTURE_PRESENTATION = Symbol('fracturePresentation');
+
 // THE FIGHT packet A — gun/bomb overkill fracture shares the slam seam catalog.
 // A kill fractures without a slam note when the hull is driven deep past zero
 // (hull <= -0.5 * hullMax) or the killing blow itself is massive

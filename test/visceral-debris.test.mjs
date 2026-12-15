@@ -47,7 +47,7 @@ function split(t) {
   hull.rotation.set(victim.bank, 0, victim.pitch);
   tracker.updateCraftMicroMotion(victim, parent, state.simTime, dt);
   assert.ok(Math.abs(hull.rotation.z) > 0.3);
-  assert.ok(notePendingSlam(victim, { tick: state.tick, closingSpeed: 40, contact: { x: 8, z: 5 } }));
+  assert.ok(notePendingSlam(state, victim, { tick: state.tick, closingSpeed: 40, contact: { x: 8, z: 5 } }));
   fighters.kill(victim, state.playerId);
   bus.flush();
   sim.helpers.drainEntitySpawnJobs?.();

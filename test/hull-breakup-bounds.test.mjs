@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { makeEntity } from '../src/core/entity.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
-import { noteLethalBlow, restoreCollisionTearOffs, spawnCollisionTearOff, spawnFracturePieces } from '../src/systems/hullFracture.js';
+import { registerPool, POOL_CAPS } from '../src/core/poolCaps.js';
+import { createSimulation } from '../src/core/sim.js';
+import { save } from '../src/save/saveSystem.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { livePiecesFit, reserveFracture, noteLethalBlow, restoreCollisionTearOffs, spawnCollisionTearOff, spawnFracturePieces } from '../src/systems/hullFracture.js';
 import { mining } from '../src/systems/mining.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 
@@ -16,16 +19,10 @@ function harness(seed = 231) {
   state.mode = 'flight';
   state.simTime = 10;
   state.world.currentSectorId = 'test';
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
-  const ctx = { state, helpers, bus: createBus() };
+  const bus = createBus();
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
+  const ctx = { state, helpers, bus };
   const aftermath = Object.assign(Object.create(aftermathWrecks), ctx);
   return { ...ctx, aftermath };
 }
@@ -50,6 +47,7 @@ function note(entity, count = 2) {
 function impact(h, entity, deltaV = 40) {
   h.aftermath._shedChipsFromWreck(entity, true, { normal: { x: 1, z: 0 } },
     entity.physicsBody.mass * deltaV, h.state);
+  h.helpers.drainEntitySpawnJobs();
 }
 
 test('a loose body gets one physical breakup in its lifetime, including after cooldown', () => {
@@ -115,6 +113,7 @@ test('a field of original loose wrecks cannot bypass the shared live-fragment bu
 test('ship tear-offs and lethal hull splits share the loose-wreck budget atomically', () => {
   const h = harness();
   for (let i = 0; i < 15; i++) {
+    h.state.tick++;
     const ship = source(h, 'ship');
     assert.equal(spawnFracturePieces(h, note(ship)).pieces.length, 2);
   }
@@ -125,10 +124,13 @@ test('ship tear-offs and lethal hull splits share the loose-wreck budget atomica
   assert.equal(spawnFracturePieces(h, note(doomed)), null, 'one remaining slot cannot create half a lethal split');
   assert.equal(h.state.entityList.length, before);
   impact(h, source(h));
+  assert.equal(h.state.entityList.filter(e => e.data?.collisionTearOff).length, 1,
+    'two requested chips cannot spend the last slot');
+  impact(h, source(h), 20);
   assert.equal(h.state.entityList.filter((entity) => entity.data?.fracturePiece || entity.data?.collisionTearOff).length, 32);
   assert.equal(spawnCollisionTearOff(h, note(source(h, 'ship'))), null, 'ship plating cannot bypass loose-wreck saturation');
   doomed.alive = false;
-  noteLethalBlow(doomed.id, { hullBefore: 100, hullMax: 100, rawBlow: 500,
+  noteLethalBlow(h.state, doomed.id, { hullBefore: 100, hullMax: 100, rawBlow: 500,
     originKind: 'weapon', tick: h.state.tick });
   const miner = Object.assign(Object.create(mining), h, { registry: { get: () => null },
     _lootToPool: () => ({ cmdty_scrap_metal: 2 }) });
@@ -136,6 +138,103 @@ test('ship tear-offs and lethal hull splits share the loose-wreck budget atomica
   assert.equal(wreck.type, 'wreck', 'a saturated kill still leaves salvage through the production death owner');
   assert.equal(wreck.data.fracturePiece, undefined);
   assert.equal(wreck.data.salvagePool.cmdty_scrap_metal, 2);
+});
+
+test('both siblings and their slots exist before any spawn listener can try the same break', () => {
+  const h = harness();
+  const ship = source(h, 'ship');
+  const seen = [];
+  h.bus.on('entity:spawned', ({ entity }) => {
+    if (!entity.data?.fracturePiece) return;
+    seen.push(h.state.entityList.filter(e => e.data?.fracturePiece).length);
+    assert.ok(livePiecesFit(h.state, 30));
+    assert.equal(livePiecesFit(h.state, 31), false);
+    assert.equal(spawnFracturePieces(h, note(ship)), null);
+  });
+  assert.equal(spawnFracturePieces(h, note(ship)).pieces.length, 2);
+  assert.deepEqual(seen, [2, 2]);
+});
+
+test('the native and arena limits refuse a whole group before spending the primary', () => {
+  const h = harness();
+  const ship = source(h, 'ship');
+  const bound = [];
+  const opts = { markerId: 'valuable', salvagePool: { cmdty_precious: 9 }, bindAftermath: e => bound.push(e) };
+  let occupied = POOL_CAPS.wrecks.cap;
+  registerPool('wrecks', { count: () => occupied, evictOldest() { assert.fail('no eviction'); } }, h.state);
+  assert.equal(spawnFracturePieces(h, note(ship), opts), null);
+  occupied--;
+  for (const [count, removals] of [[11, 0], [1, 8]]) {
+    const held = reserveFracture(h.state, count, { removals });
+    assert.ok(held);
+    assert.equal(spawnFracturePieces(h, note(ship), opts), null);
+    assert.deepEqual(h.state.entityList, [ship]);
+    assert.equal(ship.data.physicalBreakup, undefined);
+    assert.equal(bound.length, 0);
+    held.cancel();
+  }
+  const split = spawnFracturePieces(h, note(ship), opts);
+  assert.deepEqual(bound, [split.pieces[1]]);
+  assert.equal(bound[0].data.salvagePool.cmdty_precious, 9);
+});
+
+test('a queued wreck impact holds capacity until mint, recycle or hard sector exit', () => {
+  const h = harness();
+  function queue(wreck) {
+    h.aftermath._shedChipsFromWreck(wreck, true, { normal: { x: 1, z: 0 } },
+      wreck.physicsBody.mass * 40, h.state);
+    assert.equal(livePiecesFit(h.state, 31), false);
+    assert.equal(h.helpers.pendingEntitySpawnJobs(), 1);
+  }
+  const spent = source(h, 'wreck', { parentType: 'ship' });
+  h.aftermath._shedChipsFromWreck(spent, true, { normal: { x: 1, z: 0 } },
+    spent.physicsBody.mass * 40, h.state);
+  assert.equal(h.helpers.pendingEntitySpawnJobs(), 0);
+  assert.ok(livePiecesFit(h.state, 32), 'a spent wreck cannot block a legitimate split before drain');
+  const wreck = source(h);
+  queue(wreck);
+  h.helpers.removeEntity(wreck.id, { immediate: true });
+  const next = source(h);
+  assert.equal(next.id, wreck.id);
+  h.helpers.drainEntitySpawnJobs();
+  assert.equal(next.mass, 800);
+  assert.ok(livePiecesFit(h.state, 32));
+  queue(next);
+  h.bus.emit('sector:exit', {});
+  assert.equal(h.helpers.pendingEntitySpawnJobs(), 0);
+  assert.ok(livePiecesFit(h.state, 32));
+  queue(next);
+  h.helpers.drainEntitySpawnJobs();
+  assert.ok(livePiecesFit(h.state, 30));
+  assert.equal(livePiecesFit(h.state, 31), false);
+});
+
+test('Continue re-derives slots from saved physical pieces and discards unsaved promises', t => {
+  const sim = createSimulation({ seed: 555, systems: [collisionConsequences, save] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.run = { kind: 'adventure' };
+  state.playerId = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player })).id;
+  const ship = source(sim, 'ship');
+  const { pieces } = spawnFracturePieces(sim, note(ship));
+  // Select these real pieces for the ordinary persistent-entity save route.
+  for (const piece of pieces) piece.flags.persistent = true;
+  const saver = sim.registry.get('save');
+  const envelope = JSON.parse(JSON.stringify(saver.serialize('fracture')));
+  const old = reserveFracture(state, 3);
+  assert.ok(old);
+  assert.equal(livePiecesFit(state, 28), false);
+  assert.ok(saver.loadEnvelope(envelope, 'fracture'));
+  const restored = state.entityList.filter(e => e.alive && e.data?.fracturePiece);
+  assert.equal(restored.length, 2);
+  assert.ok(livePiecesFit(state, 30));
+  assert.equal(livePiecesFit(state, 31), false);
+  assert.equal(old.commit(helpers, [{}]), null, 'pre-load callbacks cannot mint against a new world');
+  helpers.removeEntity(restored[0].id, { immediate: true });
+  assert.ok(livePiecesFit(state, 31));
+  assert.equal(livePiecesFit(state, 32), false);
 });
 
 test('transient plating expires through the normal lifetime owner and frees shared capacity', () => {

@@ -25,7 +25,7 @@ import { physics } from '../src/core/physics.js';
 import { weapons } from '../src/systems/weapons.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { resetPendingSlams, spawnFracturePieces } from '../src/systems/hullFracture.js';
+import { spawnFracturePieces } from '../src/systems/hullFracture.js';
 import { accumulateBossPlateTear, initBossArmorPlates } from '../src/combat/bossArmorPlates.js';
 import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import {
@@ -120,7 +120,6 @@ function boot(seed = 17) {
       try { weaponsHost.destroy?.(); } catch (_) { /* already down */ }
       try { combatHost.destroy?.(); } catch (_) { /* already down */ }
       bus.clear();
-      resetPendingSlams();
     },
   };
 }
@@ -139,12 +138,13 @@ function destroyShipIntoSeamPiece(h, x, z, mass = 32, radius = 14) {
 }
 
 test('plates from destroyed ships gather to six, circle the ship, and the seventh stays loose', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seams = [];
   const remainders = [];
   for (let i = 0; i < 7; i++) {
+    // Seven splits produce fourteen bodies, more than one native mint window.
+    h.state.tick++;
     const pieces = destroyShipIntoSeamPiece(h, 180 + i * 55, i % 2 ? 45 : -45);
     for (const piece of pieces) {
       if (piece.data.fracturePiece === 'seam') seams.push(piece);
@@ -181,7 +181,6 @@ test('plates from destroyed ships gather to six, circle the ship, and the sevent
 });
 
 test('a torn boss plate blocks a real enemy shot, then throws with player credit', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const killed = [];
@@ -301,7 +300,6 @@ test('a torn boss plate blocks a real enemy shot, then throws with player credit
 });
 
 test('death releases the hold and a pre-orbit save shape migrates to an empty hold', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const [seam] = destroyShipIntoSeamPiece(h, 220, 0).filter((p) => p.data.fracturePiece === 'seam');
@@ -322,7 +320,6 @@ test('death releases the hold and a pre-orbit save shape migrates to an empty ho
 });
 
 test('the next cast throw gesture releases plates held from an earlier cast, not the gathering cast', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const [seam] = destroyShipIntoSeamPiece(h, 220, 0).filter((p) => p.data.fracturePiece === 'seam');
@@ -369,7 +366,6 @@ function captureOneSeam(h, x = 220, z = 0, mass = 32, radius = 14) {
 }
 
 test('D2: repeated hits shatter an orbiting seam plate, burst chips, then the next shot reaches the hull', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seam = captureOneSeam(h);
@@ -406,7 +402,6 @@ test('D2: repeated hits shatter an orbiting seam plate, burst chips, then the ne
 });
 
 for (const release of [false, true]) test('a beam hits a caught plate until ' + (release ? 'cast clear' : 'burned through'), t => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seam = captureOneSeam(h);
@@ -444,7 +439,6 @@ for (const release of [false, true]) test('a beam hits a caught plate until ' + 
 });
 
 test('D4: a peek tap keeps the orbit and its charge; a held release throws it', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seam = captureOneSeam(h);
@@ -464,7 +458,6 @@ test('D4: a peek tap keeps the orbit and its charge; a held release throws it', 
 });
 
 test('D5: the held-mass cap refuses a plate past the budget, in words', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seams = [];
@@ -488,7 +481,6 @@ test('D5: the held-mass cap refuses a plate past the budget, in words', (t) => {
 });
 
 test('D6: a plate thrown from behind the ship never hits its own pilot', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seam = captureOneSeam(h);
@@ -517,7 +509,6 @@ test('D6: a plate thrown from behind the ship never hits its own pilot', (t) => 
 });
 
 test('D8: sector exit and save load mid-orbit release the hold and clear the stamps', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seam = captureOneSeam(h);
@@ -539,7 +530,6 @@ test('D8: sector exit and save load mid-orbit release the hold and clear the sta
 });
 
 test('D10: the ring shares one speed from the mean mass and never clusters', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const [light] = destroyShipIntoSeamPiece(h, 200, -30, 32, 14).filter((p) => p.data.fracturePiece === 'seam');
@@ -581,7 +571,6 @@ function gunKill(h, victimPos, mass, hull) {
 }
 
 test('D3: an ordinary gun kill drops a grabbable plate beside the wreck (two for a heavy)', (t) => {
-  resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const small = gunKill(h, { x: 300, z: 0 }, 20, 30);

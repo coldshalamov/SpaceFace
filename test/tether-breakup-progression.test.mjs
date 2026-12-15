@@ -11,7 +11,6 @@ import { test } from 'node:test';
 // the production consequence pipeline, from a contact Rapier actually measured.
 
 import { createBus } from '../src/core/eventBus.js';
-import { makeEntity } from '../src/core/entity.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import {
@@ -20,7 +19,6 @@ import {
 } from '../src/core/sg02DynamicBodyOwner.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { resetPendingSlams } from '../src/systems/hullFracture.js';
 
 const DT = 1 / 60;
 const SLAM_SPEED = 200;   // WU/s — saturates the 8→150 energy ramp (debrisCount 18 → 2 shards)
@@ -85,7 +83,6 @@ function nativePose(owner, entity) {
 }
 
 test('held tether + real contact authority: production shards spawn, translate, retire, re-admit', { timeout: 120000 }, async () => {
-  resetPendingSlams();
 
   const state = createGameState(90210);
   state.mode = 'flight';
@@ -106,16 +103,8 @@ test('held tether + real contact authority: production shards spawn, translate, 
   state.nextEntityId = 100; // shards mint 100+; scenario ids stay low and disjoint
 
   const bus = createBus();
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
 
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   let kernel = null;
@@ -269,7 +258,7 @@ test('held tether + real contact authority: production shards spawn, translate, 
     assert.ok(movedFacade > 0, 'shard facade poses advance under the authority');
     assert.ok(fragments(state).length <= 32,
       `fragment population stays inside the shared budget (${fragments(state).length})`);
-    assert.ok(consequences._tearOffLive.size <= 20, 'admission cap stays bounded');
+    assert.ok(fragments(state).filter(e => e.data.collisionTearOff).length <= 20, 'admission cap stays bounded');
     assert.ok(state.tick > tickBeforeBurst, 'simulation tick advanced across the burst');
 
     // Held-tether lifetime protection: retarget the held line onto a live shard —
@@ -352,7 +341,6 @@ test('held tether + real contact authority: production shards spawn, translate, 
     assert.ok(owner.diagnostics().tick > authorityTick0,
       'the native authority advanced across every phase');
   } finally {
-    resetPendingSlams();
     try { consequences.destroy(); } catch (_) {}
     try { kernel?.dispose?.(); } catch (_) {}
     try { bus.clear(); } catch (_) {}

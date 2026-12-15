@@ -12,6 +12,7 @@
 // nothing explains the rejection (adapter-fallback is always unintentional:
 // the adapter exists and still failed).
 
+import { FRACTURE_PRESENTATION } from '../../data/hullFractureSeams.js';
 import { CRYO_LEVEL_ID } from '../../data/cryoLevel.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS } from '../../features/shipbreakingYard/bridge.js';
@@ -200,6 +201,10 @@ export function flattenEventPayload(value, depth = 0, hits = null, path = '') {
 export const EVENT_BRIDGE_ADAPTERS = {
   ...SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS,
   ...SWARM_FORTIFY_EVENT_BRIDGE_ADAPTERS,
+  'hull:fractured': payload => {
+    const flat = flattenEventPayload({ ...payload, ...payload?.[FRACTURE_PRESENTATION] });
+    return flat === REJECT ? undefined : flat;
+  },
   'run:wavePlanned': projectSurvivalWavePlan,
   // Composed-encounter cast announcement carries groups[i].cast[j] (depth 4), which exceeded
   // EVENT_BRIDGE_DEPTH and was dropped at the worker->main bridge. Project its bounded display

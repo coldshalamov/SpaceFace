@@ -15,6 +15,7 @@ import test, { afterEach, beforeEach } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { core } from '../src/core/coreSystem.js';
 import { makeEntity } from '../src/core/entity.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -28,7 +29,6 @@ import { survivalWave } from '../src/systems/survivalWave.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { mining } from '../src/systems/mining.js';
 import { dyingHull } from '../src/systems/dyingHull.js';
-import { resetPendingSlams } from '../src/systems/hullFracture.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import {
   LIFECYCLE,
@@ -54,7 +54,6 @@ afterEach(() => {
 });
 
 function boot({ seed = 4242, withDying = true, rngSeed = seed } = {}) {
-  resetPendingSlams();
   const state = createGameState(seed);
   const raw = createBus();
   const emitted = [];
@@ -69,18 +68,10 @@ function boot({ seed = 4242, withDying = true, rngSeed = seed } = {}) {
   };
   const budget = makeBudgetApi(state);
   const spawned = [];
-  const helpers = {
-    spawnBudget: budget,
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      spawned.push(entity);
-      return entity;
-    },
-  };
+  const ports = {};
+  Object.create(core).init({ state, bus, helpers: ports });
+  raw.on('entity:spawned', ({ entity }) => spawned.push(entity));
+  const helpers = { spawnBudget: budget, spawnEntity: ports.spawnEntity, spawnEntityBatch: ports.spawnEntityBatch };
   const player = {
     id: state.nextEntityId++, alive: true, type: 'ship', team: 1, radius: 16, mass: 58,
     pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, data: {},

@@ -18,8 +18,7 @@ import { telekinesis } from '../src/systems/telekinesis.js';
 import { CRYO_LOCK_STATUS_ID } from '../src/combat/cryoLock.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences, isHeldOnPlayerLine } from '../src/systems/collisionConsequences.js';
-import { makeEntity } from '../src/core/entity.js';
-import { resetPendingSlams } from '../src/systems/hullFracture.js';
+import { core } from '../src/core/coreSystem.js';
 
 const DT = 1 / 60;
 
@@ -34,7 +33,6 @@ const L = (pressed, x, z) => ({ kind: 'left', pressed, x, z });
 const repeat = (id, n) => Array.from({ length: n }, () => id);
 
 function boot({ heldOnLine }) {
-  resetPendingSlams();
   const state = createGameState(17);
   const player = ship(1, 0, 0, 100, 10);
   const victim = ship(2, 100, 100);
@@ -49,16 +47,8 @@ function boot({ heldOnLine }) {
   state.input = { telekinesisEdges: [] };
   state.player.tether = { active: heldOnLine, targetId: heldOnLine ? victim.id : null };
   const bus = createBus();
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
   const kernel = createCombatKernel({ state, bus, helpers });
   const tk = Object.create(telekinesis);
   tk.init({ state, bus, helpers, registry: null, timeEffects: createTimeEffects(state) });
@@ -75,7 +65,6 @@ function boot({ heldOnLine }) {
     try { consequences.destroy(); } catch (_) {}
     tk.destroy?.();
     bus.clear();
-    resetPendingSlams();
   };
   return { state, bus, helpers, consequences, victim, player, step, shattered, cleanup };
 }

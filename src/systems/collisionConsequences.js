@@ -62,10 +62,12 @@ import {
   hotDebrisContactScale,
   holdAttachedPlatingLifetimes,
   isSlamFractureCandidate,
-  livePiecesFit,
+  observeFracturePiece,
+  retireFractureLife,
+  reserveFracture,
   noteLethalBlow,
   notePendingSlam,
-  resetPendingSlams,
+  releaseFractureLedger,
   restoreCollisionTearOffs,
   spawnCollisionTearOff,
   spawnShatterShards,
@@ -86,14 +88,8 @@ export function mawCollisionDamageAllowed(state, target, other, receipt) {
 }
 
 // ── FB-090 owner-local quiet latch ─────────────────────────────────────────────
-//: production default ON. Every piece of per-tick work here lives in two
-// collections that are populated ONLY by this system's own event handlers: physics:impact /
-// tether:whipImpact feed _pendingCraftContacts, and fracture consequences feed _tearOffLive.
-// When both are empty the tick is a proven no-op (the stranded-contact sweep iterates an empty
-// map, the tear-off sweep an empty set), so the latch just skips publishing them. Any impact
-// event refills a collection and the next tick runs live again — the handlers themselves are
-// the wake path; no player-distance heuristic, no shared scheduler flag.
-
+// Impact handlers refill the contact queue. Fracture lifetimes follow the
+// world's entity receipts, so there is no second debris sweep to wake here.
 function publishConsequenceQuiet(state, latched) {
   const rt = state.collisionConsequenceRuntime || (state.collisionConsequenceRuntime = {});
   rt.quietLatched = !!latched;
@@ -126,13 +122,9 @@ export const PILOT_KICK_MIN_IMPULSE = 140;
 export const PILOT_BOSS_STRUCTURAL_CHUNK = 250;
 const RESOLVE_PENDING_CRAFT_CONTACT_EVENT = 'collisionConsequences:resolvePendingCraftContact';
 
-// Physical tear-off admission: only a genuinely hard hit (the kernel's spall ladder crossing
-// ~half its authored count) sheds a real plating body, per victim at most every 2 s, and the
-// global live shard count stays bounded so a brawl cannot fill the field with free debris.
+// A hard hit can shed plating once in a hull's life.
 const TEAROFF_MIN_DEBRIS_COUNT = 10;
 const TEAROFF_SECOND_PIECE_COUNT = 14;
-const TEAROFF_COOLDOWN_TICKS = 120;
-const TEAROFF_LIVE_CAP = 20;
 
 // OVH-01c1 — the canonical Thump kick for juggernaut_shoulder_check: the medium concussion
 // cannon's authored impulsePerHit (read live so a data retune follows it).
@@ -221,6 +213,8 @@ export const collisionConsequences = {
       this._unsubs.push(this.bus.on('tether:whipImpact', (payload) => this._onWhipImpact(payload || {})));
       this._unsubs.push(this.bus.on(RESOLVE_PENDING_CRAFT_CONTACT_EVENT,
         (payload) => this._resolvePendingCraftContact(payload || {})));
+      this._unsubs.push(this.bus.on('entity:spawned', p => observeFracturePiece(this.state, p.entity)));
+      this._unsubs.push(this.bus.on('entity:destroyed', p => retireFractureLife(this.state, p.entity)));
       this._unsubs.push(this.bus.on('combat:damage', (payload) => this._onCombatDamage(payload || {})));
       const onRunRestored = () => {
         this._resetTransientState();
@@ -235,6 +229,7 @@ export const collisionConsequences = {
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
+    releaseFractureLedger(this.state);
     this._resetTransientState();
   },
 
@@ -250,20 +245,9 @@ export const collisionConsequences = {
       }
     }
     if (!state || state.mode !== 'flight') return;
-    // FB-090 quiet latch: the two work queues are filled exclusively by this owner's own event
-    // subscriptions (impacts defer craft contacts; fracture paths add live tear-off shards).
-    // Both empty ⇒ the sweeps below can only no-op, so skip them and publish the latch.
-    const hasQueuedWork = (this._pendingCraftContacts && this._pendingCraftContacts.size > 0)
-      || (this._tearOffLive && this._tearOffLive.size > 0);
+    const hasQueuedWork = this._pendingCraftContacts.size > 0;
     publishConsequenceQuiet(state, !hasQueuedWork);
-    if (!hasQueuedWork) return;
-    this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
-    if (this._tearOffLive && this._tearOffLive.size) {
-      for (const id of this._tearOffLive) {
-        const entity = entityById(state, id);
-        if (!entity || entity.alive === false) this._tearOffLive.delete(id);
-      }
-    }
+    if (hasQueuedWork) this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
   },
 
   _onImpact(payload) {
@@ -450,7 +434,8 @@ export const collisionConsequences = {
     const hullMax = Number(payload.before && payload.before.hullMax);
     const rawBlow = Number(payload.rawTotal ?? payload.amount ?? payload.applied ?? payload.hullDamage);
     if (!(hullMax > 0) || !(rawBlow > 0) || !Number.isFinite(hullBefore)) return;
-    noteLethalBlow(payload.targetId, {
+    noteLethalBlow(this.state, payload.targetId, {
+      targetGeneration: payload.targetGeneration,
       hullBefore,
       hullMax,
       rawBlow,
@@ -806,31 +791,32 @@ export const collisionConsequences = {
       _slamArg.tick = tick;
       _slamArg.contact = payload.pos;
       _slamArg.striker = other.pos;
-      notePendingSlam(target, _slamArg);
+      notePendingSlam(state, target, _slamArg);
     }
     // fh2 tk-shatter: a cryo-locked hull whose impact passes hull minus the margin bursts
     // into shards instead of splitting along a seam. Stamp the breakup consumed and drop the
     // slam note BEFORE any lethal routing below (the pilot kill flush, then this contact's
     // damage), so the kill's fracture lane refuses and no wreck:split names the kill. The
-    // shards themselves spawn after the damage routes, claimed against the shared cap there.
+    // admission spans damage routing so a nested death cannot steal part of the ring.
     // Admission reads the Line-protected damage, not the raw impact: a hull held on the
     // player's Line that the cap spares never plans a breakup it cannot die by.
     const shatterDamageEarly = mawCollisionDamageAllowed(state, target, other, receipt)
       ? lineProtectedImpactDamage(state, target, other, receipt,
           scaledImpactForHotDebris(receipt, other, state)) : 0;
-    let shatterPlan = null;
-    if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntity === 'function'
+    let shatterPlan = null, ring = null;
+    if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntityBatch === 'function'
       && hasActiveCryoLock(state, target, tick)) {
       shatterPlan = shatterFrozen(target, shatterDamageEarly);
       if (shatterPlan) {
+        ring = reserveFracture(state, shatterPlan.count, { removals: 1 });
         consumeBreakup(target);
-        clearPendingSlam(target.id);
+        clearPendingSlam(state, target);
       }
     }
     // The kill receipt is emitted by the damage routing below, before the shards spawn, so the
     // shatter marker rides the packet instead of the renderer pairing two events. It names the
     // ring only when the shared cap admits it now; a refused ring leaves an ordinary death.
-    const shatterWillSpawn = !!shatterPlan && livePiecesFit(state, shatterPlan.count);
+    const shatterWillSpawn = !!ring;
     // OVH-01c1 — a pilot kill lands in the ordinary kill slot: after the pending-slam note
     // arms the existing hull-burst fling, before the contact's own damage is routed.
     if (pilot.kill) {
@@ -872,8 +858,9 @@ export const collisionConsequences = {
     this._maybeLastStandRepair(entityById(state, state.playerId), receipt, damageResult);
     // The shard ring spawns only once the lethal hit is confirmed: a plan whose routed
     // packets the Line cap (or resistances) held survivable leaves the hull whole.
-    if (shatterPlan && target.alive === false) spawnShatterShards(this, { victim: target, plan: shatterPlan });
-    if (target.alive !== false) clearPendingSlam(target.id);
+    if (ring && target.alive === false) spawnShatterShards(this, { victim: target, plan: shatterPlan, admission: ring });
+    else ring?.cancel();
+    if (target.alive !== false) clearPendingSlam(state, target);
 
     // fields spread into the trace's own raw record — the arg object is never retained.
     _traceArg.actorId = receipt.provenance.actorId;
@@ -950,11 +937,8 @@ export const collisionConsequences = {
     if (!DAMAGEABLE_MOTION.has(target.type)) return;
     const debrisCount = Math.max(0, Number(receipt.debrisCount) || 0);
     if (debrisCount < TEAROFF_MIN_DEBRIS_COUNT) return;
-    const last = this._tearOffTickByVictim && this._tearOffTickByVictim.get(target.id);
-    if (Number.isFinite(last) && tick - last < TEAROFF_COOLDOWN_TICKS) return;
-    if ((this._tearOffLive ? this._tearOffLive.size : 0) >= TEAROFF_LIVE_CAP) return;
-    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
-    const shards = spawnCollisionTearOff(this, {
+    spawnCollisionTearOff(this, {
+      hullPlating: true,
       victimId: target.id,
       tick,
       pos: receipt.pos,
@@ -967,9 +951,6 @@ export const collisionConsequences = {
       closingSpeed: Number.isFinite(receipt.feelDeltaV) ? receipt.feelDeltaV : receipt.deltaV,
       count: debrisCount >= TEAROFF_SECOND_PIECE_COUNT ? 2 : 1,
     });
-    if (!shards || !shards.length) return;
-    this._tearOffTickByVictim.set(target.id, tick);
-    for (const shard of shards) this._tearOffLive.add(shard.id);
   },
 
   // Lure credit (fh2-u-weather-front): a kill by a stream rock credits the PLAYER only when
@@ -1387,9 +1368,6 @@ export const collisionConsequences = {
     this._lureEngagement = new Map();
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();
-    this._tearOffTickByVictim = new Map();
-    this._tearOffLive = new Set();
-    resetPendingSlams();
   },
 
 };

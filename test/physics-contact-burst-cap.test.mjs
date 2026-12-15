@@ -55,12 +55,10 @@ test('native moving chips share telemetry over ticks while the ship stays curren
 });
 
 import { spawnCollisionTearOff } from '../src/systems/hullFracture.js';
-import { createGameState } from '../src/core/gameState.js';
+import { createSimulation } from '../src/core/sim.js';
 
 test('native fracture chips pass through one another and still strike a ship', async () => {
-  const state = createGameState(42);
-  const helpers = { spawnEntity(spec) { const entity = makeEntity({ ...spec, id: state.nextEntityId++ });
-    state.entities.set(entity.id, entity); state.entityList.push(entity); return entity; } };
+  const { state, helpers } = createSimulation({ seed: 42 });
   const chips = spawnCollisionTearOff({ state, helpers }, { victimId: 999, pos: { x: 0, z: 0 },
     vel: { x: 0, z: 0 }, normal: { x: 1, z: 0 }, radius: 10, mass: 30, count: 2, closingSpeed: 30 });
   assert.equal(chips.length, 2);

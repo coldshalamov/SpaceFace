@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { makeEntity } from '../src/core/entity.js';
+import { core } from '../src/core/coreSystem.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { spawnCollisionTearOff, resetPendingSlams } from '../src/systems/hullFracture.js';
+import { spawnCollisionTearOff } from '../src/systems/hullFracture.js';
 
 function bootHarness(seed = 9017) {
   const state = createGameState(seed);
@@ -17,16 +17,8 @@ function bootHarness(seed = 9017) {
   state.tick = 500;
   state.world.currentSectorId = 'sector-test';
   const bus = createBus();
-  const helpers = {
-    spawnEntity(spec) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      entity.alive = true;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
+  const helpers = {};
+  Object.create(core).init({ state, bus, helpers });
   return { state, bus, helpers };
 }
 
@@ -81,7 +73,6 @@ function tearOffs(state) {
 describe('collision tear-off', { concurrency: false }, () => {
 
   it('a hard damaging hit sheds a physical plating shard with inherited momentum', () => {
-    resetPendingSlams();
     const h = bootHarness();
     const { consequences, applied } = bootSystem(h);
     const victim = makeShip(h, { vx: 30, vz: -8 });
@@ -109,12 +100,10 @@ describe('collision tear-off', { concurrency: false }, () => {
     } finally {
       consequences.destroy();
       h.bus.clear();
-      resetPendingSlams();
     }
   });
 
   it('soft contacts and lethal hits shed nothing', () => {
-    resetPendingSlams();
     const h = bootHarness();
     const { consequences } = bootSystem(h);
     const victim = makeShip(h);
@@ -141,12 +130,10 @@ describe('collision tear-off', { concurrency: false }, () => {
     } finally {
       consequences.destroy();
       h.bus.clear();
-      resetPendingSlams();
     }
   });
 
   it('one lifetime breakup and the live cap bound shard growth', () => {
-    resetPendingSlams();
     const h = bootHarness();
     const { consequences } = bootSystem(h);
     const victim = makeShip(h);
@@ -160,26 +147,20 @@ describe('collision tear-off', { concurrency: false }, () => {
       assert.equal(victimShards().length, 2, 'cooldown suppresses the immediate repeat');
       hardHit(consequences, victim, rammer, { tick: 500 + 121 });
       assert.equal(victimShards().length, 2, 'a later slam cannot break the same hull again');
-      // Cap: fill the live set to TEAROFF_LIVE_CAP and confirm admission refuses.
-      for (const shard of tearOffs(h.state)) shard.alive = true;
-      for (let i = 0; i < 20; i++) {
-        const fake = makeShip(h, { x: 200 + i });
-        consequences._tearOffLive.add(fake.id);
+      // Fill the ship plating allowance through real impacts across native windows.
+      for (let i = 0; i < 9; i++) {
+        h.state.tick++;
+        hardHit(consequences, makeShip(h, { x: 200 + i }), rammer, { tick: h.state.tick });
       }
+      assert.equal(tearOffs(h.state).length, 20);
       const fresh = makeShip(h, { x: 400 });
       hardHit(consequences, fresh, rammer, { tick: 500 + 121 });
       assert.equal(
         tearOffs(h.state).filter((s) => s.data.collisionTearOffOf === fresh.id).length, 0,
         'live cap refuses new shards',
       );
-      // Reap: killed shards leave the live set on the next update, reopening admission.
-      for (const id of consequences._tearOffLive) {
-        const e = h.state.entities.get(id);
-        if (e) e.alive = false;
-      }
-      h.state.tick = 700;
-      consequences.update(1 / 60, h.state);
-      assert.equal(consequences._tearOffLive.size, 0, 'dead shards reap out of the live set');
+      for (const shard of tearOffs(h.state)) h.helpers.removeEntity(shard.id, { immediate: true });
+      h.bus.flush();
       h.state.tick = 800;
       hardHit(consequences, fresh, rammer, { tick: 800 });
       assert.equal(
@@ -189,13 +170,11 @@ describe('collision tear-off', { concurrency: false }, () => {
     } finally {
       consequences.destroy();
       h.bus.clear();
-      resetPendingSlams();
     }
   });
 
   it('shard direction is deterministic for a seeded run', () => {
     const run = (seed) => {
-      resetPendingSlams();
       const h = bootHarness(seed);
       const spawned = spawnCollisionTearOff(
         { state: h.state, helpers: h.helpers, bus: h.bus },

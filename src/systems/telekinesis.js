@@ -44,7 +44,7 @@ import {
   telekinesisPlateBody, telekinesisOrbitAngularSpeed, telekinesisOrbitDesiredVelocity,
   telekinesisOrbitRingAngularSpeed, telekinesisOrbitRadiusFor,
 } from '../data/telekinesis.js';
-import { tryClaimLivePieces } from './hullFracture.js';
+import { reserveFracture } from './hullFracture.js';
 import { applyCryoLock } from '../combat/cryoLock.js';
 
 const LAST_CAST_IDS_MAX = 32;
@@ -593,8 +593,10 @@ export const telekinesis = {
   // sheds into. No budget, no burst (the plate is still gone; the hold still drops it).
   _shatterBurst(state, entry, body) {
     const helpers = this.helpers;
-    if (!helpers || typeof helpers.spawnEntity !== 'function') return;
-    if (!tryClaimLivePieces(state, 3)) return;
+    if (!helpers || typeof helpers.spawnEntityBatch !== 'function') return;
+    const admission = reserveFracture(state, 3, { removals: 1 });
+    if (!admission) return;
+    const specs = [];
     const px = body && body.pos ? Number(body.pos.x) || 0 : Number(entry.lastX) || 0;
     const pz = body && body.pos ? Number(body.pos.z) || 0 : Number(entry.lastZ) || 0;
     const vx = body && body.vel ? Number(body.vel.x) || 0 : Number(entry.lastVx) || 0;
@@ -606,7 +608,7 @@ export const telekinesis = {
     for (let i = 0; i < 3; i++) {
       const a = (Number(entry.angle) || 0) + (i * Math.PI * 2) / 3;
       const dx = Math.cos(a); const dz = Math.sin(a);
-      helpers.spawnEntity({
+      specs.push({
         type: 'wreck',
         pos: { x: px + dx * plateRadius, z: pz + dz * plateRadius },
         vel: { x: vx + dx * 18, z: vz + dz * 18 },
@@ -627,6 +629,7 @@ export const telekinesis = {
         },
       });
     }
+    admission.commit(helpers, specs);
   },
 
   _driveOrbit(state, tk, dt) {
