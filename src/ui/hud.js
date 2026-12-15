@@ -48,7 +48,7 @@ import {
 import { ownListener } from './kit/listeners.js';
 import { HUD_RATES } from './hudRates.js';
 import { createFrameTaskScheduler } from '../core/pacedSlice.js';
-import { seatPhoneTell } from './phoneTellSeat.js';
+import { seatPhoneTell, tellBlockerRect } from './phoneTellSeat.js';
 import { createDamageIndicators } from './damageIndicators.js';
 import { createKillFeed, killFeedSentence } from './killFeed.js';
 import { bindProgressionReceipts } from './progressionReceipts.js';
@@ -3641,23 +3641,6 @@ export function createHud(ctx, alerts) {
   const tellBlockerPool = [];
   const tellReservedScratch = [];
   const tellPhoneBlockers = [];
-  const tellAvoidPool = [];
-  // Avoid-rect rows are {x,y,w,h}; resolveDoctrineTellPlacement solves with {x,y,width,height}.
-  // Passing the raw rows put undefined width/height into that solver and produced a NaN seat
-  // (skipped by the transform writer, leaving the chip frozen at its previous spot).
-  function tellAvoidAt(index, row) {
-    let slot = tellAvoidPool[index];
-    if (!slot) slot = tellAvoidPool[index] = { x: 0, y: 0, width: 0, height: 0 };
-    const left = Number(row?.x ?? row?.left);
-    const top = Number(row?.y ?? row?.top);
-    const width = Number(row?.width ?? row?.w);
-    const height = Number(row?.height ?? row?.h);
-    slot.x = Number.isFinite(left) ? left : 0;
-    slot.y = Number.isFinite(top) ? top : 0;
-    slot.width = Number.isFinite(width) ? width : 0;
-    slot.height = Number.isFinite(height) ? height : 0;
-    return slot;
-  }
   function tellBlockerAt(index, left, top, width, height) {
     let slot = tellBlockerPool[index];
     if (!slot) slot = tellBlockerPool[index] = { x: 0, y: 0, width: 0, height: 0 };
@@ -3990,7 +3973,7 @@ export function createHud(ctx, alerts) {
         const avoid = tellPhoneAvoid.get();
         tellPhoneBlockers.length = 0;
         for (let i = 0; i < reserved.length; i++) tellPhoneBlockers.push(reserved[i]);
-        for (let i = 0; i < avoid.length; i++) tellPhoneBlockers.push(tellAvoidAt(i, avoid[i]));
+        for (let i = 0; i < avoid.length; i++) tellPhoneBlockers.push(tellBlockerRect(avoid[i]));
         const blockers = tellPhoneBlockers;
         const countPad = lead && lead.slot === slot && lead.count > 1 ? 28 : 0;
         const dims = countPad

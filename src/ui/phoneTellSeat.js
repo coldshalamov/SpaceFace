@@ -5,6 +5,17 @@
 
 export const TELL_COMPACT_SIZE = Object.freeze({ width: 84, height: 24 });
 
+/** Avoid-rect rows are {x,y,w,h}; the tell solver reads {x,y,width,height}. */
+export function tellBlockerRect(row) {
+  if (!row) return row;
+  return {
+    x: Number(row.x ?? row.left) || 0,
+    y: Number(row.y ?? row.top) || 0,
+    width: Number(row.width ?? row.w) || 0,
+    height: Number(row.height ?? row.h) || 0,
+  };
+}
+
 /** True when the chip rect {x,y,width,height} (centre-anchored placement) touches any rect. */
 export function placementHits(placement, rects, pad = 2) {
   if (!placement) return true;

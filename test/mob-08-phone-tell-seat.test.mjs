@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seatPhoneTell, placementHits, TELL_COMPACT_SIZE } from '../src/ui/phoneTellSeat.js';
+import { seatPhoneTell, placementHits, tellBlockerRect, TELL_COMPACT_SIZE } from '../src/ui/phoneTellSeat.js';
 
 const keys = [{ x: 600, y: 300, width: 200, height: 80 }];
 const at = (x, y) => (d) => ({ x, y, width: d.width, height: d.height });
@@ -22,4 +22,9 @@ test('a chip that would print on the keys shrinks to its kind word when that is 
 
 test('a chip with no clear seat at either size hides', () => {
   assert.equal(seatPhoneTell(at(650, 340), keys, { width: 240, height: 30 }), null);
+});
+
+test('avoid-rect rows {x,y,w,h} become solver blockers {x,y,width,height}', () => {
+  assert.deepEqual(tellBlockerRect({ x: 8, y: 44, w: 236, h: 57 }), { x: 8, y: 44, width: 236, height: 57 });
+  assert.deepEqual(tellBlockerRect({ x: 8, y: 44, width: 236, height: 57 }), { x: 8, y: 44, width: 236, height: 57 });
 });
