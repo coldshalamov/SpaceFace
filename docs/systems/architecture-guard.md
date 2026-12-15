@@ -44,6 +44,13 @@ the gate's `CONTRACTS` files in `scripts/fleet/gate.mjs`, and the owner-ruling c
 `test/f-aim-over-hud.test.mjs`, and the `test/pace-assist*.test.mjs` tests). GATE-17 and test
 triage never delete an allowed file.
 
+Both depths of `scripts/fleet/gate.mjs` run these contracts on a committed export. The stage
+table sets the time limit for each check and determines which passes a receipt must contain.
+Release requires every landing check on that same commit, even when the verified build is
+reusable. The cache key covers the Git objects in `BUNDLE_INPUTS` from
+`scripts/release-candidate.mjs` and the build toolchain. A cache hit still checks the bytes
+before and after the hardware player smoke. Only local passes advance the green ledger.
+
 `--record` rewrites the baseline from the current tree (including the count rows); use it only to
 establish or re-establish a baseline, never to hide growth.
 

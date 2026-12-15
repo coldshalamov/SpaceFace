@@ -9,7 +9,8 @@ The [build map](../build_map.md) explains the [production plan](../plans/first-h
 
 | Question | Existing tool | What it answers |
 |---|---|---|
-| Can this commit land? | `npm run gate` | Checks committed HEAD against the last green ancestor, runs focused contracts and the quick 47-A replay against its golden, runs the deletes stage (every job tagged since the base must have its listed deletions gone, and no test or manifest todo may name it), then verifies the retail bundle and flies both doors. Only the player boot takes game-lock. See `.devshots/fleet/gate-last.txt` for the verdict. Play stays pinned. |
+| Can this commit land? | The lead runs `npm run gate` per job. | Checks committed HEAD against its last green ancestor, runs contracts, compares the quick 47-A replay to its golden and checks deletions for jobs tagged since the base. No build, boot or game-lock. See `.devshots/fleet/gate-last.txt`. |
+| Can this batch ship? | The lead runs `npm run gate -- --release` per batch. | Repeats landing on the same commit, builds or reuses verified retail bytes, flies both doors on D3D11 under game-lock and rechecks the digest. Play stays pinned. At either depth `CI=true` writes the record under `.devshots/fleet/gate/artifacts/` only. |
 | Did the producer change its result? | `node scripts/test-kit/own-tree.mjs --own=src/file.js,test/file.test.mjs -- node --test test/file.test.mjs` with your exact paths | Behaviour with other dirty module imports served at HEAD. Raw filesystem reads still see the checkout. |
 | Where does a crowded tick go? | `node scripts/bench-sim-fight.mjs --scene=swarm12 --warm=120 --steps=420 --profile --tail` | Simulation time, allocation and burst breakdown. No renderer or frame-rate claim. |
 | Did a replay move? | `npm run -s check:sim` and the affected `node scripts/engine/behaviour-lock.mjs check` scenarios | Deterministic gameplay changes. Follow root instructions for recording. |

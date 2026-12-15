@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir, uptime } from 'node:os';
 import { join } from 'node:path';
@@ -674,7 +675,8 @@ function landingFixture(t) {
     '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=hooks', ...args,
   ], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   git('init', '--quiet', '--template=');
-  for (const dir of ['test', 'build', 'electron']) mkdirSync(join(root, dir));
+  for (const dir of ['test', 'build', 'electron', 'src', 'styles', 'design/program/engine', 'vendor/rapier3d-compat',
+    'assets/wreck-court']) mkdirSync(join(root, dir), { recursive: true });
   for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs']) {
     copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
   }
@@ -683,10 +685,20 @@ function landingFixture(t) {
     write(file, `export * from ${JSON.stringify(new URL('../' + file, import.meta.url).href)};`);
   }
   const gate = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts.gate;
-  write('package.json', JSON.stringify({ scripts: { gate, 'check:sim:quick': 'node quick.mjs' } }));
+  write('package.json', JSON.stringify({ scripts: { gate, 'check:sim:quick': 'node scripts/quick.mjs' } }));
   write('package-lock.json', '{}');
   write('electron/main.cjs', '// committed launcher');
-  write('revision', 'committed');
+  write('src/revision', 'committed');
+  write('src/game.js', 'version one');
+  for (const path of ['styles/kit.css', 'index.html', 'design/program/engine/fixture', 'vendor/fflate.module.js',
+    'vendor/rapier3d-compat/rapier.mjs', 'assets/wreck-court/variants.json', 'assets/large.bin',
+    'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
+  // Record the process itself, even if a future lock wrapper never invokes the probe.
+  const lock = 'scripts/fleet/game-lock.mjs';
+  write(lock, readFileSync(join(root, lock), 'utf8') + `
+    import { writeFileSync as markLock } from 'node:fs';
+    markLock(process.env.FIXTURE_ROOT + '/lock-spawned', 'yes');
+  `);
   write('test/47a.telemetry.save-v27.expected.json', JSON.stringify({
     seed: 47, sourceInputTape: 'test/47a.inputs.json', acceptanceCriteria: { authoritativeHash: 'a'.repeat(64) },
   }));
@@ -701,16 +713,19 @@ function landingFixture(t) {
     import assert from 'node:assert/strict';
     import { readFileSync, existsSync } from 'node:fs';
     test('${file}', () => {
-      assert.equal(readFileSync('revision', 'utf8'), 'committed');
+      assert.equal(readFileSync('src/revision', 'utf8'), 'committed');
+      assert.equal(existsSync('unrelated'), false);
+      assert.equal(existsSync('assets/large.bin'), process.env.FIXTURE_DEPTH === 'release');
+      assert.equal(existsSync('assets/wreck-court/variants.json'), true);
       assert.equal(existsSync('build/web'), false);
       assert.equal(process.env.SPACEFACE_GAME_LOCK_OWNER, undefined);
     });
   `);
-  write('quick.mjs', `
+  write('scripts/quick.mjs', `
     import { execFileSync } from 'node:child_process';
     import { readFileSync } from 'node:fs';
     import assert from 'node:assert/strict';
-    assert.equal(readFileSync('revision', 'utf8'), 'committed');
+    assert.equal(readFileSync('src/revision', 'utf8'), 'committed');
     assert.equal(process.env.SPACEFACE_GAME_LOCK_OWNER, undefined);
     const mode = process.env.GATE_FIXTURE;
     if (mode === 'fail') process.exit(17);
@@ -728,7 +743,8 @@ function landingFixture(t) {
     import { digestTree, RELEASE_BUILD_RECEIPT, RELEASE_RECEIPT_FILE } from './lib/releasePackaging.mjs';
     if (process.env.SPACEFACE_GAME_LOCK_OWNER || process.env.GATE_FIXTURE === 'reuse') process.exit(19);
     mkdirSync('build/web', { recursive: true });
-    writeFileSync('build/web/index.html', readFileSync('revision'));
+    writeFileSync('build/web/index.html', readFileSync('src/revision'));
+    writeFileSync('build/web/game.js', readFileSync('src/game.js'));
     const { digest } = await digestTree('build/web');
     writeFileSync('build/web/' + RELEASE_RECEIPT_FILE, JSON.stringify({ schema: RELEASE_BUILD_RECEIPT, output: { digest } }));
   `);
@@ -744,25 +760,29 @@ function landingFixture(t) {
     import assert from 'node:assert/strict';
     import { inheritedOwnerHoldsLock, GAME_LOCK_PATH } from './lib/gameLockOwnership.mjs';
     assert.ok(inheritedOwnerHoldsLock());
+    assert.equal(process.env.SPACEFACE_EVIDENCE_HARDWARE_GPU, '1');
+    assert.ok(process.argv.includes('--chromium-hardware'));
     assert.equal(GAME_LOCK_PATH, join(process.env.FIXTURE_ROOT, '.devshots', 'fleet', 'game.lock'));
     const webRoot = process.argv[2].slice('--root='.length);
     assert.equal(readFileSync(join(webRoot, 'index.html'), 'utf8'), 'committed');
     const dir = join('.devshots/play-route', process.argv[3].slice('--label='.length));
     mkdirSync(dir, { recursive: true });
-    const rows = ['TITLE', 'NO_DEV_HOOKS', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS'];
+    const rows = ['CHROMIUM_HARDWARE', 'TITLE', 'NO_DEV_HOOKS', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS'];
     for (const door of ['SWARM', 'SWARM_AGAIN', 'ADVENTURE']) {
       rows.push(door + '_FLIGHT', door + '_THRUST', door + '_CONTROL');
     }
     if (process.env.GATE_FIXTURE === 'partial') rows.pop();
     writeFileSync(join(dir, 'report.json'), JSON.stringify({
-      ok: true, scope: 'player-route', webRoot, sourceRoot: false, results: rows.map(name => ({ name, pass: true })),
+      ok: true, scope: 'player-route', webRoot, sourceRoot: false, chromiumHardware: true, chromiumSoftware: false,
+      results: rows.map(name => ({ name, pass: true })),
     }));
   `);
-  git('add', '--', 'scripts', 'test', 'electron', 'package.json', 'package-lock.json', 'revision', 'quick.mjs');
+  git('add', '--', 'scripts', 'test', 'electron', 'package.json', 'package-lock.json', 'src', 'styles',
+    'index.html', 'design', 'vendor', 'assets', 'server.js', 'vercel.json', 'unrelated');
   git('commit', '--quiet', '-m', 'Landing fixture');
   const commit = git('rev-parse', 'HEAD');
   write('build/player-release.json', 'keep Play pinned');
-  write('revision', 'dirty');
+  write('src/revision', 'dirty');
   write('scripts/release-candidate.mjs', 'throw Error("dirty export helper")');
   write('scripts/build-bundle.mjs', 'throw Error("dirty build")');
   write('scripts/probe-player-build.mjs', 'throw Error("dirty probe")');
@@ -771,13 +791,21 @@ function landingFixture(t) {
   write('test/input-ring.test.mjs', 'throw Error("dirty test")');
   const out = join(root, '.devshots', 'fleet');
   const receipt = id => join(out, 'gate', 'green', id + '.json');
-  function run(mode, expected = 1) {
-    const env = { ...process.env, GATE_FIXTURE: mode, FIXTURE_ROOT: root, SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN: '0' };
+  function run(mode, expected = 1, depth = 'landing') {
+    const env = { ...process.env, GATE_FIXTURE: mode, FIXTURE_ROOT: root, SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN: '0',
+      FIXTURE_DEPTH: depth, CI: String(mode === 'ci') };
     delete env.npm_execpath;
     delete env.SPACEFACE_GAME_LOCK_OWNER;
     delete env.NODE_TEST_CONTEXT;
-    const npm = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', 'npm run gate']] : ['npm', ['run', 'gate']];
-    const [command, args] = mode === 'clean' ? npm : [process.execPath, [join(scripts, 'gate.mjs')]];
+    const options = depth === 'release' ? ['--release'] : [];
+    const npmArgs = ['run', 'gate', ...(options.length ? ['--', ...options] : [])];
+    const npm = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', 'npm', ...npmArgs]] : ['npm', npmArgs];
+    const entry = join(scripts, 'gate.mjs');
+    const direct = mode === 'overrun'
+      ? ['--input-type=module', '-e', `import { runGate } from './scripts/fleet/gate.mjs';
+        process.exitCode = await runGate({ limits: { contracts: 1 } });`]
+      : [entry, ...options];
+    const [command, args] = mode === 'clean' ? npm : [process.execPath, direct];
     const child = spawnSync(command, args, {
       env, cwd: root, encoding: 'utf8', timeout: 60_000, windowsHide: true,
     });
@@ -790,7 +818,7 @@ function landingFixture(t) {
   return { run, commit, git, write, receipt, root };
 }
 
-test('landing verifies the committed export, reuses only verified bytes and leaves Play pinned', t => {
+test('landing checks the committed headless export without building or spawning game-lock', t => {
   const f = landingFixture(t);
   f.run('clean', 0);
   const result = JSON.parse(readFileSync(f.receipt(f.commit)));
@@ -798,11 +826,14 @@ test('landing verifies the committed export, reuses only verified bytes and leav
   assert.equal(result.parent, null);
   assert.equal(result.base, null);
   assert.equal(result.steps.find(step => step.name === 'sim-47a').sha256, 'a'.repeat(64));
-  assert.match(result.releaseDigest, /^[a-f0-9]{64}$/);
+  assert.equal(result.depth, 'landing');
+  assert.deepEqual(result.required, ['resolve', 'contracts', 'sim-47a', 'deletes']);
+  assert.ok(!existsSync(join(f.root, 'lock-spawned')));
+  assert.ok(!existsSync(join(f.root, 'build/gate-cache')));
+  assert.equal(result.releaseDigest, undefined);
   assert.match(result.gateDigest, /^[a-f0-9]{64}$/);
   assert.match(result.lockDigest, /^[a-f0-9]{64}$/);
   assert.equal(result.host.node, process.version);
-  assert.match(f.run('reuse', 0), /verified cache/);
 
   f.write('electron/main.cjs', '// new launcher');
   f.git('commit', '--quiet', '-m', 'Update launcher', '--', 'electron/main.cjs');
@@ -812,10 +843,64 @@ test('landing verifies the committed export, reuses only verified bytes and leav
   assert.equal(next.base, f.commit);
   assert.equal(next.steps[0].paths, 1);
   assert.notEqual(next.gateDigest, result.gateDigest);
+});
+
+test('release verifies the bytes, reuses a test-only commit and rebuilds after a src change', t => {
+  const f = landingFixture(t);
+  f.run('clean', 0, 'release');
+  const read = () => JSON.parse(readFileSync(f.receipt(f.git('rev-parse', 'HEAD'))));
+  const first = read();
+  assert.equal(first.depth, 'release');
+  assert.ok(existsSync(join(f.root, 'lock-spawned')));
+  assert.match(first.releaseDigest, /^[a-f0-9]{64}$/);
+  assert.ok(first.steps.every(step => step.commit === first.commit));
+  f.write('test/fixture.txt', 'only a test changed');
+  f.git('add', '--', 'test/fixture.txt');
+  f.git('commit', '--quiet', '-m', 'Test only', '--', 'test/fixture.txt');
+  assert.match(f.run('reuse', 0, 'release'), /verified cache/);
+  const reused = read();
+  assert.equal(reused.base, first.commit);
+  assert.equal(reused.releaseDigest, first.releaseDigest);
+  f.write('src/game.js', 'version two');
+  f.git('commit', '--quiet', '-m', 'Game change', '--', 'src/game.js');
+  f.run('next', 0, 'release');
+  const next = read();
+  assert.equal(next.steps.find(step => step.name === 'retail').reused, false);
+  assert.notEqual(next.releaseDigest, first.releaseDigest);
   f.write('build/gate-cache/web/index.html', 'unverified bytes');
-  assert.match(f.run('reuse'), /FAIL retail: Release bytes do not match/);
+  assert.match(f.run('reuse', 1, 'release'), /FAIL retail: Release bytes do not match/);
   assert.ok(!existsSync(f.receipt(next.commit)), 'failed rerun removes the previous pass');
   assert.ok(existsSync(f.receipt(f.commit)), 'prior green ancestor survives');
+});
+
+test('a release receipt cannot omit landing checks even with a matching required list and checksum', t => {
+  const f = landingFixture(t);
+  f.run('clean', 0, 'release');
+  const { checksum, ...record } = JSON.parse(readFileSync(f.receipt(f.commit)));
+  record.steps = record.steps.slice(record.required.indexOf('retail'));
+  record.required = record.steps.map(step => step.name);
+  record.checksum = createHash('sha256').update(JSON.stringify(record)).digest('hex');
+  writeFileSync(f.receipt(f.commit), JSON.stringify(record));
+  f.git('commit', '--quiet', '--allow-empty', '-m', 'Next candidate');
+  assert.match(f.run('base'), /FAIL resolve: Incomplete gate result/);
+});
+
+test('a stage overrun names the stage and cannot write a pass', t => {
+  const f = landingFixture(t);
+  assert.match(f.run('overrun'), /FAIL contracts: .*time limit/);
+  assert.ok(!existsSync(f.receipt(f.commit)));
+});
+
+test('CI=true writes an artifact without creating or retiring a green record', t => {
+  const f = landingFixture(t);
+  f.run('ci', 0);
+  assert.ok(!existsSync(f.receipt(f.commit)));
+  const artifact = join(f.root, '.devshots/fleet/gate/artifacts', f.commit + '.json');
+  assert.equal(JSON.parse(readFileSync(artifact)).verdict, 'PASS');
+  f.run('clean', 0);
+  const before = readFileSync(f.receipt(f.commit));
+  f.run('ci', 0);
+  assert.deepEqual(readFileSync(f.receipt(f.commit)), before);
 });
 
 test('the deletes stage checks every tagged commit since the green base, not only the tip', t => {
@@ -842,7 +927,7 @@ test('failed child, replay drift, incomplete report and moving HEAD cannot certi
   const f = landingFixture(t);
   assert.match(f.run('fail'), /FAIL sim-47a: .*exited with 17.*last completed: contracts/);
   assert.match(f.run('drift'), /FAIL sim-47a: 47-A expected a{64}, got b{64}/);
-  assert.match(f.run('partial'), /FAIL player-bundle: Missing or duplicate player check ADVENTURE_CONTROL/);
+  assert.match(f.run('partial', 1, 'release'), /FAIL player-bundle: Missing or duplicate player check ADVENTURE_CONTROL/);
   assert.match(f.run('move'), /HEAD moved/);
   assert.notEqual(f.git('rev-parse', 'HEAD'), f.commit);
   assert.ok(!existsSync(f.receipt(f.commit)));

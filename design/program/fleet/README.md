@@ -24,11 +24,17 @@ workers on the same files. The runner resumes a worker after a provider rate lim
 
 ## The gate
 
-On a quiet machine, `npm run gate` checks source syntax, import lint, Adventure boot through the
-real route, ten simulated seconds of the Swarm opening, and a deterministic 47-A replay. It prints
-one line per step, then `GATE PASS` or `GATE FAIL`. See `.devshots/fleet/gate-last.txt`.
-`npm run gate -- --quick` checks syntax, imports and Adventure boot. Run it after every batch;
-red means fix or revert before anything else lands.
+The lead runs `npm run gate` per landed job. It exports the headless inputs from committed HEAD,
+finds the last green ancestor, runs contracts, checks the quick 47-A replay against its golden
+and verifies deletions since that ancestor. Landing needs no build, game boot or game-lock.
+
+Per batch, `npm run gate -- --release` runs those checks on the same commit and verifies the
+retail bundle. Unchanged bundle inputs and toolchain allow reuse after a byte check. The gate
+flies Swarm, Play Again and Adventure on hardware D3D11 under game-lock, then checks the bundle
+digest again. Play stays pinned.
+
+See `.devshots/fleet/gate-last.txt` for stage times and the verdict. Each stage has its own time
+limit. With `CI=true` the record goes only to `.devshots/fleet/gate/artifacts/<commit>.json`.
 
 ## Starting an agent
 

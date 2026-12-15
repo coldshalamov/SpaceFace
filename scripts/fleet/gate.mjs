@@ -11,9 +11,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-// One retail boot of Swarm, Play Again and Adventure takes 3-5 min on the owner laptop on top of ~5 min of
-// export, contracts, replay and bundle; 8 min timed out a green candidate on 12-14. GATE_BUDGET_MIN overrides.
-const BUDGET_MS = (Number(process.env.GATE_BUDGET_MIN) || 15) * 60_000;
 const HASH = /^[a-f0-9]{64}$/;
 const CONTRACTS = [
   'save-mid-flight-read-only', 'drill-charge-save', 'run-reset-production-coverage',
@@ -27,7 +24,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function git(root, deadline, ...args) {
   const timeout = deadline - Date.now();
-  if (timeout <= 0) throw new Error('gate timed out');
+  if (timeout <= 0) throw new Error('stage time limit exceeded');
   return execFileSync('git', args, { cwd: root, timeout, windowsHide: true, encoding: 'utf8', maxBuffer: 32 << 20 });
 }
 
@@ -43,13 +40,15 @@ function readRecord(path) {
   return record;
 }
 
-function validateResult(record, commit) {
-  if (record?.commit !== commit || !HASH.test(record.releaseDigest) || !HASH.test(record.lockDigest)
+function validateResult(record, commit, depth = record?.depth) {
+  const required = checksFor(depth).map(([name]) => name);
+  const retail = record?.steps?.find(step => step.name === 'retail');
+  if (record?.commit !== commit || record.depth !== depth || !HASH.test(record.lockDigest)
       || !HASH.test(record.gateDigest) || !record.host?.node || !Object.hasOwn(record, 'parent')
-      || !Array.isArray(record.required) || !record.required.length || !Array.isArray(record.steps)
-      || !isDeepStrictEqual(record.steps.map(step => step.name), record.required)
-      || record.steps.some(step => step.outcome !== 'passed')
-      || record.steps.find(step => step.name === 'retail')?.releaseDigest !== record.releaseDigest) {
+      || !isDeepStrictEqual(record.required, required) || !Array.isArray(record.steps)
+      || !isDeepStrictEqual(record.steps.map(step => step.name), required)
+      || record.steps.some(step => step.outcome !== 'passed' || step.commit !== commit)
+      || (depth === 'release' && (!HASH.test(record.releaseDigest) || retail?.releaseDigest !== record.releaseDigest))) {
     throw new Error(`Incomplete gate result for ${commit}`);
   }
 }
@@ -57,15 +56,19 @@ function validateResult(record, commit) {
 function resolveInputs({ root, cleanRoot, commit, deadline, green }) {
   const readGit = (...args) => git(root, deadline, ...args);
   const parent = readGit('show', '-s', '--format=%P', commit).trim().split(' ')[0] || null;
-  const known = new Set(readdirSync(green));
+  const known = new Set(existsSync(green) ? readdirSync(green) : []);
   // Exclude HEAD itself. A repeat must select the same changed files as the first run.
-  const base = parent && known.size
-    ? readGit('rev-list', '--first-parent', parent).split(/\r?\n/).find(id => known.has(id + '.json')) || null
-    : null;
-  if (base) {
-    const previous = readRecord(join(green, base + '.json'));
-    validateResult(previous, base);
-    if (previous.verdict !== 'PASS') throw new Error(`Invalid green base ${base}`);
+  let base = null;
+  if (parent && known.size) {
+    for (const id of readGit('rev-list', '--first-parent', parent).split(/\r?\n/)) {
+      if (!known.has(id + '.json')) continue;
+      const previous = readRecord(join(green, id + '.json'));
+      if (!Object.hasOwn(previous, 'depth')) continue; // pre-depth receipts cannot certify this gate
+      validateResult(previous, id);
+      if (previous.verdict !== 'PASS') throw new Error(`Invalid green base ${id}`);
+      base = id;
+      break;
+    }
   }
   // Include both sides of a rename. With no base every foundation owner is affected.
   const changed = (base ? readGit('diff', '--name-only', '--no-renames', '-z', base, commit, '--')
@@ -137,15 +140,16 @@ async function replay({ cleanRoot, run }) {
 }
 
 const PLAYER_ROWS = [
-  'TITLE', 'NO_DEV_HOOKS', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS',
+  'CHROMIUM_HARDWARE', 'TITLE', 'NO_DEV_HOOKS', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS',
   ...['SWARM', 'SWARM_AGAIN', 'ADVENTURE'].flatMap(door => ['FLIGHT', 'THRUST', 'CONTROL'].map(key => door + '_' + key)),
 ];
 
 async function playerBundle({ cleanRoot, bundle, boot }) {
   const label = 'gate-' + randomUUID();
-  await boot('scripts/probe-player-build.mjs', [`--root=${bundle.webRoot}`, `--label=${label}`]);
+  await boot('scripts/probe-player-build.mjs', [`--root=${bundle.webRoot}`, `--label=${label}`, '--chromium-hardware']);
   const report = json(join(cleanRoot, '.devshots/play-route', label, 'report.json'));
   if (report.ok !== true || report.webRoot !== bundle.webRoot || report.sourceRoot !== false
+      || report.chromiumHardware !== true || report.chromiumSoftware !== false
       || report.scope !== 'player-route' || !Array.isArray(report.results) || report.results.some(row => row.pass !== true)) {
     throw new Error('Invalid player-bundle report or wrong retail root');
   }
@@ -156,9 +160,20 @@ async function playerBundle({ cleanRoot, bundle, boot }) {
 }
 
 // Keep one disposable, verified build. It is never an rc-* or the selected Play tree.
-// The cache attests only to the build. Every landing still has to pass the player route.
+// The cache attests only to the build. Every release still has to pass the player route.
 async function retail(context) {
-  const { root, cleanRoot, identity, build, env, log, run } = context;
+  const { root, cleanRoot, commit, deadline, build, env, log, run } = context;
+  const { BUNDLE_INPUTS } = await import('../release-candidate.mjs');
+  // ls-tree gives one object id per input root, including the locked dependencies.
+  // Include the installed tools too, in case node_modules changed under the same lockfile.
+  const tools = ['esbuild', 'rollup'].map(name => {
+    const path = join(root, 'node_modules', name, 'package.json');
+    return [name, existsSync(path) ? json(path).version : null];
+  });
+  const inputDigest = sha(JSON.stringify({
+    tree: git(root, deadline, 'ls-tree', '-z', commit, '--', ...BUNDLE_INPUTS),
+    node: process.version, os: process.platform, arch: process.arch, tools,
+  }));
   const { assertReleasePathSafe, renameReleasePathWithRetry, RELEASE_RECEIPT_FILE } = await import('../lib/releasePackaging.mjs');
   const { assertBundleBytes, webReleaseVerificationSteps } = await import('../deploy-web.mjs');
   const cache = join(root, 'build', 'gate-cache');
@@ -178,19 +193,19 @@ async function retail(context) {
         || !HASH.test(record.releaseDigest) || !HASH.test(record.receiptDigest)) {
       throw new Error('Incomplete gate bundle receipt');
     }
-    if (!isDeepStrictEqual(record.identity, identity)) record = null;
+    if (record.inputDigest !== inputDigest) record = null;
   }
   const reused = !!record;
   if (record) {
     await verify(record);
   } else {
-    const fresh = await build({ env, log });
+    const fresh = await build({ env, log, deadline });
     for (const { name, argv } of webReleaseVerificationSteps({ sourceRoot: cleanRoot, includeSmoke: false })) {
       await run({ name, args: argv });
     }
     await assertBundleBytes(fresh.webRoot, fresh.digest);
     record = {
-      schema: 'spaceface.gateBundle.v1', identity, outcome: 'passed', releaseDigest: fresh.digest,
+      schema: 'spaceface.gateBundle.v1', inputDigest, outcome: 'passed', releaseDigest: fresh.digest,
       receiptDigest: sha(readFileSync(join(fresh.webRoot, RELEASE_RECEIPT_FILE))),
     };
     const staged = join(dirname(cleanRoot), 'verified');
@@ -201,23 +216,34 @@ async function retail(context) {
     await renameReleasePathWithRetry(staged, cache);
   }
   context.bundle = { webRoot, verify: () => verify(record) };
-  return { releaseDigest: record.releaseDigest, reused };
+  return { inputDigest, releaseDigest: record.releaseDigest, reused };
 }
 
-// Slots contain executable [name, check] pairs. Absent work never earns a pass.
-// Owner selection receives changed paths (including deletions) from resolveInputs.
-const slots = { products: [], cases: [], lockset: [], smoke: [['player-bundle', playerBundle]] };
-const stages = [
-  ['resolve', resolveInputs], ...slots.products,
-  ['contracts', contracts], ...slots.cases,
-  ['sim-47a', replay], ...slots.lockset,
-  ['deletes', deletesStage],
-  ['retail', retail], ...slots.smoke,
-  ['bundle-digest', context => context.bundle.verify().then(() => ({}))],
-];
+// Release includes every landing check. Empty slots earn no pass. The bootstrap
+// owns export, cleanup and finalize on either side of the committed checks.
+const stages = {
+  export:          { depth: 'landing', ms: 480_000 },
+  resolve:         { depth: 'landing', ms: 60_000, check: resolveInputs },
+  products:        { depth: 'landing', ms: 180_000, check: null },
+  contracts:       { depth: 'landing', ms: 180_000, check: contracts },
+  cases:           { depth: 'landing', ms: 180_000, check: null },
+  'sim-47a':       { depth: 'landing', ms: 180_000, check: replay },
+  lockset:         { depth: 'landing', ms: 300_000, check: null },
+  deletes:         { depth: 'landing', ms: 300_000, check: deletesStage },
+  retail:          { depth: 'release', ms: 360_000, check: retail },
+  'player-bundle': { depth: 'release', ms: 540_000, check: playerBundle },
+  'bundle-digest': { depth: 'release', ms: 90_000, check: async ({ bundle }) => { await bundle.verify(); return {}; } },
+  cleanup:         { depth: 'landing', ms: 180_000 },
+  finalize:        { depth: 'landing', ms: 30_000 },
+};
+
+function checksFor(depth) {
+  if (depth !== 'landing' && depth !== 'release') throw new Error(`Invalid gate depth: ${depth}`);
+  return Object.entries(stages).filter(([, stage]) => stage.check && (depth === 'release' || stage.depth === depth));
+}
 
 export async function checkCandidate(context) {
-  const { cleanRoot, commit, root, deadline, out, progress } = context;
+  const { cleanRoot, commit, root, depth, out, progress } = context;
   const { runStep } = await import('../release-candidate.mjs');
   // npm and test-kit can pass loader hooks and a project directory down to children.
   // The export resolves installed packages upwards, without a checkout source overlay.
@@ -225,25 +251,29 @@ export async function checkCandidate(context) {
   for (const key of ['NODE_OPTIONS', 'NODE_PATH', 'NODE_TEST_CONTEXT', 'npm_config_local_prefix', 'npm_package_json', 'VERCEL_URL']) delete env[key];
   context.env = env;
   const steps = [];
-  for (const [name, check] of stages) {
-    progress.stage = name;
-    const start = Date.now();
-    if (start >= deadline) throw new Error('gate timed out');
+  const selected = checksFor(depth);
+  for (const [name, stage] of selected) {
+    const { start, deadline } = progress.begin(name, stage.ms);
+    context.deadline = deadline;
     const logPath = join(out, `gate-${name}.log`);
     const fd = openSync(logPath, 'w');
     context.log = bytes => writeSync(fd, bytes);
-    context.run = ({ name: label = name, command = process.execPath, args }) =>
-      runStep(label, [{ command, args, cwd: cleanRoot, env }], { deadline, capture: true, log: context.log });
-    context.boot = (script, args) => context.run({ args: ['scripts/fleet/game-lock.mjs', 'run', '--', 'node', script, ...args] });
+    context.run = ({ name: label = name, command = process.execPath, args, env: childEnv = env }) =>
+      runStep(label, [{ command, args, cwd: cleanRoot, env: childEnv }], { deadline, capture: true, log: context.log });
+    if (stage.depth === 'release') context.boot = (script, args) => context.run({
+      args: ['scripts/fleet/game-lock.mjs', 'run', '--', 'node', script, ...args],
+      env: { ...env, SPACEFACE_EVIDENCE_HARDWARE_GPU: '1' },
+    });
     try {
-      const result = await check(context);
-      if (Date.now() >= deadline) throw new Error('gate timed out');
+      const result = await stage.check(context);
+      if (name === 'resolve' || name === 'sim-47a' || name === 'retail') assertHead(root, commit, deadline);
+      progress.checkTime();
       if (name === 'resolve') {
         Object.assign(context, result);
         progress.emit(`Candidate ${commit} base ${result.identity.base || 'all'} (${result.changed.length} paths)`);
       }
       const ms = Date.now() - start;
-      steps.push({ name, outcome: 'passed', ms, ...(name === 'resolve' ? { paths: result.changed.length } : result) });
+      steps.push({ name, commit, outcome: 'passed', ms, ...(name === 'resolve' ? { paths: result.changed.length } : result) });
       progress.last = name;
       progress.emit(`PASS ${name} ${(ms / 1000).toFixed(1)}s${result.reused ? ' (verified cache)' : ''}`);
     } catch (error) {
@@ -252,10 +282,9 @@ export async function checkCandidate(context) {
     } finally {
       closeSync(fd);
     }
-    if (name === 'resolve' || name === 'sim-47a' || name === 'retail') assertHead(root, commit, deadline);
   }
-  const required = stages.map(([name]) => name);
-  return { ...context.identity, releaseDigest: steps.find(step => step.name === 'retail').releaseDigest, required, steps };
+  const required = selected.map(([name]) => name);
+  return { ...context.identity, depth, releaseDigest: steps.find(step => step.name === 'retail')?.releaseDigest, required, steps };
 }
 
 function assertHead(root, commit, deadline) {
@@ -263,50 +292,65 @@ function assertHead(root, commit, deadline) {
   if (current !== commit) throw new Error(`HEAD moved from ${commit} to ${current}`);
 }
 
-export async function runGate({ root = ROOT, budgetMs = BUDGET_MS } = {}) {
+export async function runGate({ root = ROOT, depth = 'landing', limits = {} } = {}) {
   const out = join(root, '.devshots', 'fleet');
   const green = join(out, 'gate', 'green');
-  mkdirSync(green, { recursive: true });
+  const ci = process.env.CI === 'true';
+  const records = ci ? join(out, 'gate', 'artifacts') : green;
+  mkdirSync(records, { recursive: true });
   const start = Date.now();
   const lines = [];
   const progress = {
-    stage: 'export', last: 'none',
+    last: 'none',
+    begin(name, ms = stages[name].ms) {
+      this.stage = name;
+      this.start = Date.now();
+      this.deadline = this.start + Math.min(ms, limits[name] ?? ms);
+      return this;
+    },
+    checkTime() {
+      if (Date.now() >= this.deadline) throw new Error(`${this.stage} exceeded its time limit`);
+    },
     emit(line) {
       console.log(line);
       lines.push(line);
       writeFileSync(join(out, 'gate-last.txt'), lines.join('\n') + '\n');
     },
   };
-  progress.emit('GATE RUNNING');
+  progress.emit(`GATE RUNNING ${depth}`);
   try {
-    const deadline = start + budgetMs;
+    const { deadline } = progress.begin('export');
     const commit = git(root, deadline, 'rev-parse', '--verify', 'HEAD^{commit}').trim();
     // Bootstrap from the same object as the verifier. A dirty release helper
     // (or one of its game imports) must not be able to supply a gate verdict.
     const source = git(root, deadline, 'show', commit + ':scripts/release-candidate.mjs');
     const { buildCommittedHead } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-    const destination = join(green, commit + '.json');
+    const destination = join(records, commit + '.json');
     let record;
     await buildCommittedHead({
-      projectRoot: root, revision: commit, buildTimeoutMs: deadline - Date.now(),
+      projectRoot: root, revision: commit, depth, buildTimeoutMs: deadline - Date.now(),
       async checks(exported) {
         if (exported.commit !== commit) throw new Error('Wrong committed export');
         // Under the build lock, retire any earlier pass before attempting a rerun.
         if (existsSync(destination)) renameSync(destination, join(dirname(exported.cleanRoot), 'previous.json'));
+        const gate = await exported.fromExport('fleet/gate.mjs');
+        progress.checkTime();
         progress.last = 'export';
         progress.emit(`PASS export ${((Date.now() - start) / 1000).toFixed(1)}s ${exported.commit}`);
-        const gate = await exported.fromExport('fleet/gate.mjs');
         record = await gate.checkCandidate({ ...exported, out, green, progress });
-        progress.stage = 'cleanup';
+        progress.begin('cleanup');
       },
     });
-    progress.stage = 'finalize';
-    validateResult(record, commit);
-    assertHead(root, commit, deadline);
+    progress.checkTime();
+    progress.emit(`PASS cleanup ${((Date.now() - progress.start) / 1000).toFixed(1)}s`);
+    progress.last = 'cleanup';
+    progress.begin('finalize');
+    validateResult(record, commit, depth);
+    assertHead(root, commit, progress.deadline);
+    progress.checkTime();
     const ms = Date.now() - start;
-    if (ms >= budgetMs) throw new Error('gate timed out');
     writeRecord(destination, { ...record, verdict: 'PASS', ms });
-    progress.emit(`GATE PASS ${record.commit} ${record.releaseDigest} ${(ms / 1000).toFixed(1)}s`);
+    progress.emit(`GATE PASS ${record.commit} ${depth} ${record.releaseDigest || ''} ${(ms / 1000).toFixed(1)}s`);
     return 0;
   } catch (error) {
     progress.emit(`FAIL ${progress.stage}: ${error.message} (last completed: ${progress.last})`);
@@ -316,10 +360,11 @@ export async function runGate({ root = ROOT, budgetMs = BUDGET_MS } = {}) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.length !== 2) {
-    console.error('Usage: npm run gate (all landing stages are required)');
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length && args[0] !== '--release')) {
+    console.error('Usage: npm run gate [-- --release]');
     process.exitCode = 2;
   } else {
-    process.exitCode = await runGate();
+    process.exitCode = await runGate({ depth: args.length ? 'release' : 'landing' });
   }
 }

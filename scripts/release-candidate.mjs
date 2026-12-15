@@ -14,6 +14,17 @@ const BUILD_LIMIT_MS = (Number(process.env.RC_BUILD_LIMIT_MIN) || 6) * 60_000;
 const VERIFY_LIMIT_MS = (Number(process.env.RC_VERIFY_LIMIT_MIN) || 15) * 60_000;
 const windows = process.platform === 'win32';
 
+// Keep the release archive and the cache key in sync. Tests and the smoke server
+// consume the bundle, but changing them cannot change its bytes.
+const common = ['src', 'scripts', 'styles', 'index.html', 'package.json', 'package-lock.json'];
+export const BUNDLE_INPUTS = [...common, 'assets', 'vendor'];
+const headless = ['test', 'design/program/engine', 'electron'];
+const gatePaths = {
+  // saveSyncGzip, rapierCompatRuntime and Wreck Court import these directly.
+  landing: [...headless, ...common, 'vendor/fflate.module.js', 'vendor/rapier3d-compat', 'assets/wreck-court/variants.json'],
+  release: [...headless, ...BUNDLE_INPUTS, 'server.js', 'vercel.json'],
+};
+
 function stopOwnedTree(child) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
   if (windows) {
@@ -83,12 +94,14 @@ export async function buildCommittedHead({
   buildTimeoutMs = BUILD_LIMIT_MS,
   // A landing owns the checks around buildCleanBundle in the same temporary export.
   checks,
+  depth,
   // Any committed revision, e.g. origin/master when this checkout carries unpublished commits.
   revision = 'HEAD',
 } = {}) {
   const root = resolve(projectRoot);
   const deadline = Date.now() + buildTimeoutMs;
   if (checks && publish) throw new Error('Landing checks cannot publish a candidate');
+  if (checks && !Object.hasOwn(gatePaths, depth)) throw new Error('Invalid gate depth');
   const commit = (await runStep('Resolve committed HEAD', [{ command: 'git', args: ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`], cwd: root }],
     { deadline, capture: true })).trim();
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Resolve committed HEAD: invalid Git object ID');
@@ -115,7 +128,7 @@ export async function buildCommittedHead({
     // the first zero record cannot close the pipe while Git is still writing.
     const tar = windows ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
     await runStep(`Export ${short}`, [
-      { command: 'git', args: ['archive', '--format=tar', commit], cwd: root },
+      { command: 'git', args: ['archive', '--format=tar', commit, ...(checks ? ['--', ...gatePaths[depth]] : [])], cwd: root },
       { command: tar, args: ['--ignore-zeros', '-xf', '-'], cwd: cleanRoot },
     ], { deadline, streamTar: true });
     if (checks) {
@@ -123,8 +136,8 @@ export async function buildCommittedHead({
       const { acquireReleaseBuildLock } = await fromExport('lib/releasePackaging.mjs');
       lock = await acquireReleaseBuildLock({ projectRoot: root, buildRoot });
       const { buildCleanBundle: build } = await fromExport('release-candidate.mjs');
-      return await checks({ root, commit, cleanRoot, deadline, fromExport,
-        build: options => build({ root, cleanRoot, deadline, ...options }) });
+      return await checks({ root, commit, cleanRoot, depth, fromExport,
+        build: options => build({ root, cleanRoot, ...options }) });
     }
     const { webRoot, digest } = await buildCleanBundle({ root, cleanRoot, deadline });
     if (!publish) return { commit, digest };
