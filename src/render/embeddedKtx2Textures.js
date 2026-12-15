@@ -361,7 +361,7 @@ function transferableSourceBytes(parser, bufferViewIndex) {
   }
   const bufferViews = parser.json && parser.json.bufferViews;
   const def = bufferViews && bufferViews[bufferViewIndex];
-  const plain = embeddedKtx2DirectSliceEnabled && def
+  const plain = def
     && Number.isInteger(def.buffer) && Number.isInteger(def.byteLength) && def.byteLength >= 0
     && !(def.extensions && Object.keys(def.extensions).length > 0);
   if (!plain) {
@@ -380,10 +380,6 @@ function transferableSourceBytes(parser, bufferViewIndex) {
     return buffer.slice(byteOffset, byteOffset + def.byteLength);
   });
 }
-
-let embeddedKtx2DirectSliceEnabled = true;
-/** Bench/proof toggle: false restores the bufferView-then-copy path. Production default ON. */
-export function setEmbeddedKtx2DirectSliceForBench(on) { embeddedKtx2DirectSliceEnabled = on !== false; }
 
 /** Stable callback for GLTFLoader.register(): the loader de-duplicates registrations by identity. */
 export function registerEmbeddedKtx2Textures(parser) {

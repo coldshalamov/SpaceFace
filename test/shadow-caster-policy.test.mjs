@@ -8,8 +8,6 @@ import {
   noteRealtimeShadowCasterPose,
   shouldNoteRealtimeShadowCasterPose,
   shadowCasterHasPose,
-  setShadowCasterPoseQuietSkipForBench,
-  getShadowCasterPoseQuietSkipForBench,
   SHADOW_TEXEL_WORLD_SIZE,
   syncShadowCasterPolicy,
 } from '../src/render/shadowCasterPolicy.js';
@@ -189,23 +187,7 @@ test('realtime caster pose invalidation covers silhouette rotation, scale, visib
   assert.equal(noteRealtimeShadowCasterPose(root, { visualRadius: 20 }), true,
     're-entering the caster band initializes a fresh rendered pose');
 });
-test('quiet-skip gate is on by default and restores always-note when bench-off', () => {
-  assert.equal(getShadowCasterPoseQuietSkipForBench(), true);
-  setShadowCasterPoseQuietSkipForBench(false);
-  assert.equal(getShadowCasterPoseQuietSkipForBench(), false);
-  assert.equal(
-    shouldNoteRealtimeShadowCasterPose(opaqueMesh(), {
-      poseApplied: false, visibilityChanged: false, policyRefreshed: false,
-    }),
-    true,
-    'bench-off always notes',
-  );
-  setShadowCasterPoseQuietSkipForBench(true);
-  assert.equal(getShadowCasterPoseQuietSkipForBench(), true);
-});
-
 test('quiet skip suppresses note on an unchanged cast-band root with a recorded pose', () => {
-  setShadowCasterPoseQuietSkipForBench(true);
   const root = new THREE.Group();
   root.add(opaqueMesh());
   syncShadowCasterPolicy(root, 'lod0', { allowCast: true });
@@ -242,7 +224,6 @@ test('quiet skip suppresses note on an unchanged cast-band root with a recorded 
 });
 
 test('quiet skip still notes before the first pose is recorded', () => {
-  setShadowCasterPoseQuietSkipForBench(true);
   const root = new THREE.Group();
   root.add(opaqueMesh());
   syncShadowCasterPolicy(root, 'lod0', { allowCast: true });

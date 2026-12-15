@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  createPresentationQueries,
-  setPresentationQueryZeroDirtyRetainForBench,
-  getPresentationQueryZeroDirtyRetainForBench,
-} from '../src/render/presentationQueries.js';
+import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 
 function entity(id, { x = 0, z = 0, radius = 4, flags = {} } = {}) {
@@ -39,7 +35,6 @@ function clearAllDirty(world) {
 }
 
 test('zero-dirty identical cull rect retains visible set without transitions', () => {
-  assert.equal(getPresentationQueryZeroDirtyRetainForBench(), true);
   const world = createPresentationWorld({ capacity: 16, cellSize: 64 });
   for (const value of [entity(1, { x: -8 }), entity(2, { x: 8 }), entity(3, { x: 200 })]) {
     world.allocateEntity(value, 1);
@@ -74,33 +69,3 @@ test('zero-dirty identical cull rect retains visible set without transitions', (
   assert.deepEqual(moved.hiddenSlots.map((s) => world.entityIds[s]), [2]);
 });
 
-test('bench toggle restores always-walk (transitions still correct)', () => {
-  setPresentationQueryZeroDirtyRetainForBench(false);
-  try {
-    const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
-    const ship = entity(9, { x: 0 });
-    world.allocateEntity(ship, 1);
-    bind(world, ship);
-    const queries = createPresentationQueries(world);
-    const options = {
-      bounds: { x: 0, z: 0, halfX: 40, halfZ: 40 },
-      origin: { x: 0, z: 0 },
-      playerId: null,
-    };
-    clearAllDirty(world);
-    const a = queries.query(options);
-    const aVisible = a.visibleSlots.map((s) => world.entityIds[s]);
-    const aNew = a.newlyVisibleCount;
-    clearAllDirty(world);
-    const b = queries.query(options);
-    assert.deepEqual(aVisible, [9]);
-    assert.deepEqual(b.visibleSlots.map((s) => world.entityIds[s]), [9]);
-    assert.equal(aNew, 1);
-    // Always-walk still reports newlyVisible=0 on the second identical frame
-    // (previousMarks seeded from visibleSlots). query() returns a retained result bag.
-    assert.equal(b.newlyVisibleCount, 0);
-    assert.equal(b.hiddenCount, 0);
-  } finally {
-    setPresentationQueryZeroDirtyRetainForBench(true);
-  }
-});

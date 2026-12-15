@@ -7,7 +7,7 @@
  * shield value change, shield contact, or collapse. Soft-GPU fps not claimed.
  *
  * Picture contract ON: latched bubbles are already hidden; shell clock only matters while
- * presentable. Bench toggle restores always-update for A/B.
+ * presentable. The latch is the shipped path.
  */
 
 import { setShieldShellClock } from './shieldShell.js';
@@ -19,17 +19,6 @@ import {
 
 /** Match renderer.js shouldPresentShieldBubble epsilon. */
 export const SHIELD_BUBBLE_PRESENTATION_EPSILON = 0.015;
-
-/** Bench A/B: production default ON. */
-let SHIELD_BUBBLE_QUIET_LATCH = true;
-
-export function setShieldBubbleQuietLatchForBench(enabled) {
-  SHIELD_BUBBLE_QUIET_LATCH = enabled !== false;
-}
-
-export function getShieldBubbleQuietLatchForBench() {
-  return SHIELD_BUBBLE_QUIET_LATCH !== false;
-}
 
 export function shouldPresentShieldBubble(shield, flash, hasContact = false, collapseTime = 0) {
   return Number(shield) > 0 && Boolean(hasContact);
@@ -195,7 +184,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   }
   const userData = shieldBubble.userData || (shieldBubble.userData = {});
 
-  if (SHIELD_BUBBLE_QUIET_LATCH && userData._sfShieldQuietLatched) {
+  if (userData._sfShieldQuietLatched) {
     if (
       entity.shield === userData._prevShield
       && (userData._collapseTimer || 0) <= 0
@@ -264,8 +253,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   if (shieldBubble.visible !== visible) shieldBubble.visible = visible;
 
   if (
-    SHIELD_BUBBLE_QUIET_LATCH
-    && !visible
+    !visible
     && flash <= SHIELD_BUBBLE_PRESENTATION_EPSILON
     && (userData._collapseTimer || 0) <= 0
     && !hasShieldContact(entity.id)

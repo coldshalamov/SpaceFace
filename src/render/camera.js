@@ -151,14 +151,7 @@ function resolvePlayerAnchorLocal(p, alpha, frameOrigin, presentedLocal, out) {
 // settle, eye+target are bit-identical and Three Object3D.lookAt still pays
 // updateWorldMatrix + Matrix4.lookAt + setFromRotationMatrix. Cache the base look quat and
 // restore it on unchanged eye/target; roll/shake still post-multiply after. Soft-GPU fps not claimed.
-let CHASE_LOOKAT_RETAIN = true;
-export function setChaseLookAtRetainForBench(enabled) {
-  CHASE_LOOKAT_RETAIN = enabled !== false;
-  return CHASE_LOOKAT_RETAIN;
-}
-export function getChaseLookAtRetainForBench() {
-  return CHASE_LOOKAT_RETAIN !== false;
-}
+// The retain is the shipped path: unchanged eye/target restore the cached quat.
 
 // Quiet chase drift used to miss lookAt retain every frame: eye/target floats creep
 // by ≪ chase distance, so bit-identical keys never matched in flight (#72 settled-only).
@@ -167,16 +160,7 @@ export function getChaseLookAtRetainForBench() {
 // drive Three lookAt on cell change. At typical chase distance (~100–300 WU) a one-cell
 // delay is sub-degree. Soft-GPU fps not claimed.
 const CHASE_LOOKAT_RETAIN_POS_QUANT_WU = 0.25;
-let CHASE_LOOKAT_RETAIN_POS_QUANTIZE = true;
-export function setChaseLookAtRetainPosQuantizeForBench(enabled) {
-  CHASE_LOOKAT_RETAIN_POS_QUANTIZE = enabled !== false;
-  return CHASE_LOOKAT_RETAIN_POS_QUANTIZE;
-}
-export function getChaseLookAtRetainPosQuantizeForBench() {
-  return CHASE_LOOKAT_RETAIN_POS_QUANTIZE !== false;
-}
 function quantizeChaseLookAtRetainPos(value) {
-  if (CHASE_LOOKAT_RETAIN_POS_QUANTIZE === false) return value;
   const q = CHASE_LOOKAT_RETAIN_POS_QUANT_WU;
   return Math.round(value / q) * q;
 }
@@ -196,7 +180,7 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
   const qEyeZ = quantizeChaseLookAtRetainPos(eyeZ);
   const qTx = quantizeChaseLookAtRetainPos(tx);
   const qTz = quantizeChaseLookAtRetainPos(tz);
-  if (CHASE_LOOKAT_RETAIN && cache && cache.baseQuat
+  if (cache && cache.baseQuat
       && qEyeX === cache.eyeX && qEyeY === cache.eyeY && qEyeZ === cache.eyeZ
       && qTx === cache.targetX && qTz === cache.targetZ) {
     cam.quaternion.copy(cache.baseQuat);

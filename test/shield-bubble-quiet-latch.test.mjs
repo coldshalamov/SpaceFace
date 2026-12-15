@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   updateEntityShieldBubblePresentation,
-  setShieldBubbleQuietLatchForBench,
-  getShieldBubbleQuietLatchForBench,
   shouldPresentShieldBubble,
   SHIELD_BUBBLE_PRESENTATION_EPSILON,
 } from '../src/render/weapons/shieldBubblePresentation.js';
@@ -47,7 +45,6 @@ test('shouldPresentShieldBubble idle charged shield stays hidden', () => {
 });
 
 test('quiet latch skips while shield/contact/collapse cold', () => {
-  setShieldBubbleQuietLatchForBench(true);
   const entity = { id: 42, shield: 80 };
   const bubble = makeBubble(80);
   const clock = armQuiet(entity, bubble);
@@ -61,7 +58,6 @@ test('quiet latch skips while shield/contact/collapse cold', () => {
 });
 
 test('shield value change wakes quiet latch', () => {
-  setShieldBubbleQuietLatchForBench(true);
   const entity = { id: 43, shield: 80 };
   const bubble = makeBubble(80);
   const clock = armQuiet(entity, bubble);
@@ -76,7 +72,6 @@ test('shield value change wakes quiet latch', () => {
 });
 
 test('shield regeneration alone stays invisible', () => {
-  setShieldBubbleQuietLatchForBench(true);
   const entity = { id: 430, shield: 50 };
   const bubble = makeBubble(40);
   updateEntityShieldBubblePresentation(entity, bubble, 10, 10, false, 1 / 60);
@@ -85,7 +80,6 @@ test('shield regeneration alone stays invisible', () => {
 });
 
 test('shield contact wakes quiet latch', () => {
-  setShieldBubbleQuietLatchForBench(true);
   clearShieldContacts();
   const entity = { id: 44, shield: 80 };
   const bubble = makeBubble(80);
@@ -99,19 +93,7 @@ test('shield contact wakes quiet latch', () => {
   clearShieldContacts();
 });
 
-test('bench toggle off restores always-update', () => {
-  setShieldBubbleQuietLatchForBench(false);
-  assert.equal(getShieldBubbleQuietLatchForBench(), false);
-  const entity = { id: 45, shield: 80 };
-  const bubble = makeBubble(80);
-  bubble.userData._sfShieldQuietLatched = true;
-  const skipped = updateEntityShieldBubblePresentation(entity, bubble, 2000, 200, false);
-  assert.equal(skipped, false, 'bench off must not skip');
-  setShieldBubbleQuietLatchForBench(true);
-});
-
 test('shield break starts collapse without presenting a sphere', () => {
-  setShieldBubbleQuietLatchForBench(true);
   const entity = { id: 46, shield: 80 };
   const bubble = makeBubble(80);
   const clock = armQuiet(entity, bubble);

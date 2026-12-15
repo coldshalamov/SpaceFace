@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  createPresentationQueries,
-  setPresentationQueryZeroDirtyRetainForBench,
-  setPresentationQueryPoseDirtyRetainForBench,
-  getPresentationQueryPoseDirtyRetainForBench,
-} from '../src/render/presentationQueries.js';
+import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import { createPresentationWorld, PRESENTATION_DIRTY } from '../src/render/presentationWorld.js';
 
 function entity(id, { x = 0, z = 0, radius = 4, flags = {} } = {}) {
@@ -28,7 +23,6 @@ function clearAllDirty(world) {
 }
 
 test('pose-dirty retain skips full walk when TRANSFORM dirties stay visible', () => {
-  assert.equal(getPresentationQueryPoseDirtyRetainForBench(), true);
   const world = createPresentationWorld({ capacity: 16, cellSize: 64 });
   for (const value of [entity(1, { x: -8 }), entity(2, { x: 8 }), entity(3, { x: 200 })]) {
     world.allocateEntity(value, 1);
@@ -104,37 +98,7 @@ test('pose-dirty retain fails open when a dirty root was not previously visible'
   assert.ok(entered.visibleSlots.map((s) => world.entityIds[s]).includes(2));
 });
 
-test('bench toggle disables pose-dirty retain (dirty forces full walk)', () => {
-  setPresentationQueryPoseDirtyRetainForBench(false);
-  try {
-    const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
-    const ship = entity(9, { x: 0 });
-    world.allocateEntity(ship, 1);
-    bind(world, ship);
-    const queries = createPresentationQueries(world);
-    const options = {
-      bounds: { x: 0, z: 0, halfX: 40, halfZ: 40 },
-      origin: { x: 0, z: 0 },
-      playerId: null,
-    };
-    clearAllDirty(world);
-    queries.query(options);
-    ship.rot += 0.1;
-    world.refreshVisibleEntity(world.getSlotForEntityId(9), ship);
-    // With pose-dirty retain off, dirtyCount>0 misses zero-dirty retain; full walk
-    // still yields the same visible set (no transitions).
-    const again = queries.query(options);
-    assert.deepEqual(again.visibleSlots.map((s) => world.entityIds[s]), [9]);
-    assert.equal(again.newlyVisibleCount, 0);
-    assert.equal(again.hiddenCount, 0);
-  } finally {
-    setPresentationQueryPoseDirtyRetainForBench(true);
-  }
-});
-
 test('zero-dirty retain still preferred when dirtyCount is 0', () => {
-  setPresentationQueryZeroDirtyRetainForBench(true);
-  setPresentationQueryPoseDirtyRetainForBench(true);
   const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
   const ship = entity(4, { x: 0 });
   world.allocateEntity(ship, 1);

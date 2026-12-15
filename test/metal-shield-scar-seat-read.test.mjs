@@ -19,7 +19,6 @@ import {
   noteShieldScarStrike,
 } from '../src/render/weapons/scarSeats.js';
 import {
-  setShieldBubbleQuietLatchForBench,
   updateEntityShieldBubblePresentation,
 } from '../src/render/weapons/shieldBubblePresentation.js';
 import {
@@ -151,7 +150,6 @@ test('seat heat cools and retires; clearing empties the book', () => {
 });
 
 test('held one-sided fire leaves a bright scar on the struck side (live producer)', () => {
-  setShieldBubbleQuietLatchForBench(true);
   const { bubble, workedW, controlW } = runOneSidedFire(9101, 9102, false);
   assert.ok(workedW > 0.3, `the worked side still burns hot (${workedW.toFixed(3)})`);
   assert.ok(workedW > controlW * 1.3,
@@ -171,7 +169,6 @@ test('held one-sided fire leaves a bright scar on the struck side (live producer
 });
 
 test('reduced motion keeps the scar legible without moving the shell clock', () => {
-  setShieldBubbleQuietLatchForBench(true);
   const { bubble, workedW, controlW } = runOneSidedFire(9201, 9202, true);
   assert.equal(bubble.material.uniforms.uShellTime.value, 7,
     'reduced motion holds the shell clock still');
@@ -182,7 +179,6 @@ test('reduced motion keeps the scar legible without moving the shell clock', () 
 });
 
 test('the fallback shield lane draws the same seated contacts', async () => {
-  setShieldBubbleQuietLatchForBench(true);
   const { createShieldBubble } = await import('../src/render/ships/shipKit.js');
   clearShieldContacts();
   const entity = { id: 9301, shield: 100, radius: 12 };
@@ -214,7 +210,6 @@ test('the fallback shield lane draws the same seated contacts', async () => {
 });
 
 test('an untouched bubble allocates no seat book and still quiet-latches', () => {
-  setShieldBubbleQuietLatchForBench(true);
   clearShieldContacts();
   const entity = { id: 9401, shield: 80 };
   const bubble = makeBubble(80);

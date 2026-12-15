@@ -277,9 +277,8 @@ test('extension-decoded bufferViews keep the parser bufferView path and its copy
   assert.equal(parser.cachedBufferView(0).byteLength, 5, 'the parser-cached bufferView is not detached');
 });
 
-test('real render package: KTX2 bytes handed to the transcoder are identical with the direct slice on and off', async () => {
+test('real render package: the direct slice hands the embedded KTX2 bytes to the transcoder', async () => {
   const { readFileSync } = await import('node:fs');
-  const { setEmbeddedKtx2DirectSliceForBench } = await import('../src/render/embeddedKtx2Textures.js');
   // This real package carries only embedded KTX2 images, so the Node fixture exercises this
   // plugin without requiring a browser image loader for an unrelated PNG/JPEG material.
   const glbUrl = new URL('../assets/ships/release/render-packages/ashline-dart/render.glb', import.meta.url);
@@ -287,47 +286,37 @@ test('real render package: KTX2 bytes handed to the transcoder are identical wit
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   await MeshoptDecoder.ready;
 
-  async function collect(on) {
-    setEmbeddedKtx2DirectSliceForBench(on);
-    // Identical image bytes already decoded this process dedupe to a shared source and skip the
-    // transcoder — reset so both passes observe a real parse.
-    resetImageSourceDedupeForTests();
-    const seen = [];
-    const ktx2Loader = {
-      parse(buffer, onLoad) {
-        seen.push(Buffer.from(buffer.slice(0)).toString('base64'));
-        structuredClone(buffer, { transfer: [buffer] });
-        onLoad(new THREE.CompressedTexture([], 4, 4));
-      },
-    };
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.register(registerEmbeddedKtx2Textures);
-    loader.setKTX2Loader(ktx2Loader);
-    const ab = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength);
-    await loader.parseAsync(ab, '');
-    return seen.sort();
-  }
-  try {
-    const off = await collect(false);
-    const on = await collect(true);
-    assert.ok(off.length > 0, 'the package carries embedded KTX2 images');
-    assert.deepEqual(on, off);
-  } finally {
-    setEmbeddedKtx2DirectSliceForBench(true);
+  resetImageSourceDedupeForTests();
+  const seen = [];
+  const ktx2Loader = {
+    parse(buffer, onLoad) {
+      seen.push(new Uint8Array(buffer.slice(0)));
+      structuredClone(buffer, { transfer: [buffer] });
+      onLoad(new THREE.CompressedTexture([], 4, 4));
+    },
+  };
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.register(registerEmbeddedKtx2Textures);
+  loader.setKTX2Loader(ktx2Loader);
+  const ab = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength);
+  await loader.parseAsync(ab, '');
+  assert.ok(seen.length > 0, 'the package carries embedded KTX2 images');
+  for (const bytes of seen) {
+    assert.deepEqual([...bytes.subarray(0, 12)],
+      [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a],
+      'each transcoder input starts with the KTX2 identifier');
   }
 });
 
 test('on the vendored loader (#168 in-place GLB body) the direct slice reads the fetched GLB and never materializes the body', async () => {
   const { readFileSync } = await import('node:fs');
-  const { setEmbeddedKtx2DirectSliceForBench } = await import('../src/render/embeddedKtx2Textures.js');
   const { GLTFLoader: VendoredGLTFLoader } = await import('../vendor/addons/loaders/GLTFLoader.js');
   const glb = readFileSync(new URL('../assets/ships/release/render-packages/ashline-dart/render.glb', import.meta.url));
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   await MeshoptDecoder.ready;
 
-  async function collect(Loader, on) {
-    setEmbeddedKtx2DirectSliceForBench(on);
+  async function collect(Loader) {
     resetImageSourceDedupeForTests();
     const seen = [];
     let parser = null;
@@ -345,13 +334,11 @@ test('on the vendored loader (#168 in-place GLB body) the direct slice reads the
     await loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
     return { seen: seen.sort(), binary: parser.extensions.KHR_binary_glTF };
   }
-  try {
-    const stockOff = await collect(GLTFLoader, false);
-    const vendoredOn = await collect(VendoredGLTFLoader, true);
-    assert.ok(stockOff.seen.length > 0);
-    assert.deepEqual(vendoredOn.seen, stockOff.seen);
-    assert.equal(vendoredOn.binary._body, null, 'the GLB body is never copied out');
-  } finally {
-    setEmbeddedKtx2DirectSliceForBench(true);
-  }
+  // The stock loader has no in-place GLB body, so the direct slice falls back to slicing
+  // the fetched buffer; both loaders must hand identical bytes to the transcoder.
+  const stock = await collect(GLTFLoader);
+  const vendored = await collect(VendoredGLTFLoader);
+  assert.ok(stock.seen.length > 0);
+  assert.deepEqual(vendored.seen, stock.seen);
+  assert.equal(vendored.binary._body, null, 'the GLB body is never copied out');
 });

@@ -8,28 +8,13 @@ const INVALID_SLOT = -1;
 // Quiet settled retain: when presentationWorld.dirtyCount is 0, layout/maxRadius are
 // unchanged, and the cull rectangle + origin + playerId are bit-identical, the visible
 // set cannot change — skip spatial collect / sort / exactVisible / hidden diff.
-// Soft-GPU fps not claimed. Bench toggle restores always-walk.
+// Soft-GPU fps not claimed.
 //
 // Pose-dirty retain: TRANSFORM-only dirties on already-visible roots cannot admit
 // newcomers (those are not in the prior visible set). Re-exactVisible the dirty slots;
 // hide any that left the cull; skip spatial collect when the retain key still matches.
 // BINDING/VISUAL/VISIBILITY dirties and dirties outside the prior visible set fail open.
-let PRESENTATION_QUERY_ZERO_DIRTY_RETAIN = true;
-let PRESENTATION_QUERY_POSE_DIRTY_RETAIN = true;
-export function setPresentationQueryZeroDirtyRetainForBench(enabled) {
-  PRESENTATION_QUERY_ZERO_DIRTY_RETAIN = enabled !== false;
-  return PRESENTATION_QUERY_ZERO_DIRTY_RETAIN;
-}
-export function getPresentationQueryZeroDirtyRetainForBench() {
-  return PRESENTATION_QUERY_ZERO_DIRTY_RETAIN !== false;
-}
-export function setPresentationQueryPoseDirtyRetainForBench(enabled) {
-  PRESENTATION_QUERY_POSE_DIRTY_RETAIN = enabled !== false;
-  return PRESENTATION_QUERY_POSE_DIRTY_RETAIN;
-}
-export function getPresentationQueryPoseDirtyRetainForBench() {
-  return PRESENTATION_QUERY_POSE_DIRTY_RETAIN !== false;
-}
+// Both retains are the shipped path.
 
 function finite(value) {
   return Number.isFinite(value) ? value : 0;
@@ -337,7 +322,7 @@ export function createPresentationQueries(world) {
         && retainCache.playerId === playerId
         && retainCache.contactSig === contactSig;
     const dirtyCountNow = world.dirtyCount | 0;
-    if (PRESENTATION_QUERY_ZERO_DIRTY_RETAIN && retainKeyMatches && dirtyCountNow === 0) {
+    if (retainKeyMatches && dirtyCountNow === 0) {
       newlyVisibleSlots.length = 0;
       newlyVisibleGenerations.length = 0;
       hiddenSlots.length = 0;
@@ -359,10 +344,7 @@ export function createPresentationQueries(world) {
     }
     // Pose-dirty retain: TRANSFORM-only dirties on already-visible roots. Newcomers are
     // never in the prior visible set, so they fail open to the full walk below.
-    if (PRESENTATION_QUERY_ZERO_DIRTY_RETAIN
-        && PRESENTATION_QUERY_POSE_DIRTY_RETAIN
-        && retainKeyMatches
-        && dirtyCountNow > 0) {
+    if (retainKeyMatches && dirtyCountNow > 0) {
       const dirtySlots = world.dirtySlots;
       const dirtyMasks = world.dirtyMasks;
       const nonTransform = PRESENTATION_DIRTY.ALL & ~PRESENTATION_DIRTY.TRANSFORM;
