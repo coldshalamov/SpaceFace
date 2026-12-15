@@ -4253,18 +4253,25 @@
   "owns": [
    "plans/first-hour/fh2-jobs.json",
    "plans/first-hour/catalog/built-but-off.md",
-   "plans/first-hour/README.md"
+   "plans/first-hour/README.md",
+   "scripts/fleet/fnd-next.mjs",
+   "scripts/fleet/fnd-packet.mjs",
+   "plans/first-hour/foundation/foundation.jobs.json",
+   "plans/first-hour/fh2-status.mjs",
+   "plans/first-hour/foundation/FOUNDATION.md",
+   "test/fh2-status-deletes.test.mjs"
   ],
   "deletes": [
-   "plans/first-hour/catalog/built-but-off.md"
+   "plans/first-hour/catalog/built-but-off.md",
+   "plans/first-hour/foundation/foundation.jobs.json"
   ],
   "check": "node plans/first-hour/fh2-status.mjs --json parses with zero GATE-10 lint errors, lists every foundation row and shows the four overstated rows open with supersededBy set; node scripts/test-kit/own-tree.mjs --own=plans/first-hour/fh2-jobs.json -- node --test test/fh2-status-deletes.test.mjs test/no-new-off-switches.test.mjs.",
   "dependsOn": [
    "GATE-10"
   ],
-  "minutes": 90,
+  "minutes": 120,
   "parallelSafe": true,
-  "worker": "deepseek",
+  "worker": "astra-high",
   "firmness": "direct",
   "sources": [
    "GATE-10:serialOn-handoff",
@@ -4277,7 +4284,10 @@
   ],
   "movesReplays": false,
   "leadNotes": [
-   "Imports plans/first-hour/foundation/foundation.jobs.json into fh2-jobs.json and deletes foundation.jobs.json in the same change. Report root AGENTS.md line refs to built-but-off.md for the director to repoint."
+   "Imports plans/first-hour/foundation/foundation.jobs.json into fh2-jobs.json and deletes foundation.jobs.json in the same change. Report root AGENTS.md line refs to built-but-off.md for the director to repoint.",
+   "Lead 12-14 21:45: the landing gate deletes stage reads only fh2-jobs.json, so today it verifies ZERO foundation jobs. This job closes that. In the SAME commit move scripts/fleet/fnd-next.mjs and scripts/fleet/fnd-packet.mjs to read the foundation rows from fh2-jobs.json (one shared reader; reuse fh2-status.mjs parsing if it fits) and delete foundation.jobs.json. Prove it: `node scripts/fleet/fnd-next.mjs 20` prints the same landed / running / ready / waiting sets before and after (paste both in the receipt), and `node scripts/fleet/fnd-packet.mjs <one open id> --dry-run` (add --dry-run if missing: print, write nothing) renders the same packet body.",
+   "Lead 12-14 21:45: every imported delete must pass landingDeletes.mjs deleteSyntaxProblem (a path, or path:symbol). A prose delete becomes the concrete paths/symbols it names; if it names none, move the prose into the row design and leave that delete out. For rows already landed (an [FND:id] tag in git log), each delete must be absent at HEAD (git grep); if one survives, re-open the row with a note instead of claiming it. Run the deletes stage over the imported rows (fh2-status --json lint / verifyCandidateDeletes) with zero errors and zero invalid entries.",
+   "Lead 12-14 21:45: keep each row id unchanged and record FND:<id> as its tag alias so landed tags still resolve. Keep verify, leadNotes, sources, movesReplays and plannedWave on each row. The director updates root AGENTS.md and the memory note; list every other file that names foundation.jobs.json in the receipt (git grep), and repoint those you own."
   ],
   "verify": {
    "ok": false,
