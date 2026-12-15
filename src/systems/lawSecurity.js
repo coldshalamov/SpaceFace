@@ -3141,21 +3141,11 @@ export const lawSecurity = {
 
   _reportStolenCargoPod(entity) {
     const state = this.state;
-    const isManifest = isCivilianManifestPayload(entity);
-    if ((!isJettisonedCargoPod(entity) && !isManifest)
-      || (entity.data && entity.data.freightCustodyPod)) return null;
-    const ownerId = cargoPodOwnerId(entity);
-    if (ownerId == null || sameLawEntityId(ownerId, state.playerId)) return null;
-    if (isOpeningRockCollateralLot(state, entity)) return null;
-    // A manifest pod is the dead victim's cargo. If the kill itself was already adjudicated a
-    // crime, the murder receipt already priced the scene — a second receipt would be double
-    // jeopardy. A lawful or unwitnessed kill leaves the pod an honest salvage claim instead.
-    // The ledger scan (not just the reportId probe) keeps the match alive when the victim
-    // entity has already been culled from state.entities.
-    if (isManifest && manifestKillAlreadyPriced(state, ownerId)) return null;
+    const ownerId = cargoPodTheftOwnerId(state, entity);
+    if (ownerId == null) return null;
     const pos = finiteLawPoint(entity.pos);
     if (!pos) return null;
-    const payloadStableId = cleanLawId(`${isManifest ? 'manifest' : 'jettisoned'}-${entity.id}`);
+    const payloadStableId = cargoPodTheftId(entity);
     const reportId = cleanLawId(`pod-theft:${payloadStableId}`);
     if (!payloadStableId || !reportId) return null;
     const causalTick = Number.isInteger(state.tick) && state.tick >= 0 ? state.tick : 0;
@@ -7936,6 +7926,33 @@ function manifestKillAlreadyPriced(state, ownerId) {
       && (sameLawEntityId(r.victimEntityId, ownerId) || r.victimStableId === `entity:${ownerId}`))));
 }
 
+function cargoPodTheftId(entity) {
+  return cleanLawId(`${isCivilianManifestPayload(entity) ? 'manifest' : 'jettisoned'}-${entity.id}`);
+}
+
+// The same title and collateral exemptions govern both taking a pod and reporting it.
+function cargoPodTheftOwnerId(state, entity) {
+  const isManifest = isCivilianManifestPayload(entity);
+  if ((!isManifest && !isJettisonedCargoPod(entity)) || entity.data.freightCustodyPod) return null;
+  const ownerId = cargoPodOwnerId(entity);
+  if (ownerId == null || sameLawEntityId(ownerId, state.playerId)) return null;
+  if (isOpeningRockCollateralLot(state, entity)) return null;
+  // A murder receipt already priced the victim's manifest, even after the hull was culled.
+  if (isManifest && manifestKillAlreadyPriced(state, ownerId)) return null;
+  return ownerId;
+}
+
+// Title does not disappear when nobody is watching. A previously adjudicated tow
+// or a recovery job for this exact lot can still unload through the ordinary scoop.
+export function unclaimedCargoPodOwnerId(state, entity, registry = null) {
+  const ownerId = cargoPodTheftOwnerId(state, entity);
+  if (ownerId == null) return null;
+  const id = cargoPodTheftId(entity);
+  if (readReportedIncident(state, `pod-theft:${id}`)?.accepted) return null;
+  if (state.missions?.active?.length && registry?.get?.('custodyConsequences')?.authorizesRecovery(id)) return null;
+  return ownerId;
+}
+
 // X-05 advisory read (onboarding's owner read): the owner a payload_theft charge would name if a
 // lawful eye saw the player lift this lot, else null. Mirrors `_reportStolenCargoPod` /
 // `_reportTitledClaimChip` plus reportIncident's jurisdiction gate, so "you're wanted" is never
@@ -7945,23 +7962,17 @@ function manifestKillAlreadyPriced(state, ownerId) {
 export function chargeableLotOwnerId(state, entity) {
   if (!state || !entity || entity.alive === false || !entity.pos || !entity.data) return null;
   const data = entity.data;
-  const isManifest = isCivilianManifestPayload(entity);
-  const isPod = isManifest || isJettisonedCargoPod(entity);
+  const isPod = entity.type === 'payload';
   let ownerId = null;
   if (isPod) {
-    if (data.freightCustodyPod) return null;
-    // A deliberate latch already paid for this lot. Its later scoop is
-    // collection of the same tow, even if another incident followed it.
-    if (!isManifest && readReportedIncident(state, `pod-theft:jettisoned-${entity.id}`)?.accepted) return null;
-    ownerId = cargoPodOwnerId(entity);
+    ownerId = unclaimedCargoPodOwnerId(state, entity);
   } else if (entity.type === 'pickup' && data.ownerId != null && data.npcMiningSource
     && data.npcMiningSource.minerWorldRecordId != null
     && String(data.ownerId) === String(data.npcMiningSource.minerWorldRecordId)) {
     ownerId = data.ownerId;
+    if (sameLawEntityId(ownerId, state.playerId) || isOpeningRockCollateralLot(state, entity)) return null;
   }
-  if (ownerId == null || sameLawEntityId(ownerId, state.playerId)) return null;
-  if (isOpeningRockCollateralLot(state, entity)) return null;
-  if (isManifest && manifestKillAlreadyPriced(state, ownerId)) return null;
+  if (ownerId == null) return null;
   const victim = isPod ? entity : entityById(state, ownerId);
   const jurisdiction = protectedStationAt(state, { pos: entity.pos })
     || ceresDistressJurisdiction(state, victim)

@@ -1,5 +1,5 @@
 import { pilotHas } from '../data/pilotTree.js';
-import { chargeableLotOwnerId } from './lawSecurity.js';
+import { unclaimedCargoPodOwnerId } from './lawSecurity.js';
 import { prospectorDeepYieldMult, prospectorYieldMult, prospectorBeamHeatScale, prospectorSeamRampCap } from '../data/pilotWork.js';
 import {applyFundedBeamRepair, beamRepairReserve, beamRepairScrap} from './beamRepairResources.js';
 import { isHeliosClaimCutter } from './heliosClaimOpening.js';
@@ -168,13 +168,6 @@ const BEAM_REFUSAL_TEXT = Object.freeze({
 const PICKUP_RADIUS = 2.2;      // wu collectible radius
 const PICKUP_COLLECT_PAD = 14;  // ship-radius pad for scoop contact (generous so flybys don't miss)
 
-function pilotScoopsFreight(state, player, dx, dz) {
-  const input = state.input;
-  if (!(Math.abs(input?.moveX || 0) > 0.05 || Math.abs(input?.moveZ || 0) > 0.05)) return false;
-  // Project only the pilot's motion. A pod moving toward a parked or
-  // departing ship must never count as that ship flying toward the pod.
-  return dx * (player.vel?.x || 0) + dz * (player.vel?.z || 0) < 0;
-}
 const PICKUP_TTL = 90;          // s before an uncollected pickup despawns
 // A crew cut rides the persistent entity list so a save/continue (or a sector regen) keeps the
 // titled chip for the working barge — which means every spilled chip is a serialized save row.
@@ -270,6 +263,7 @@ export const mining = {
     this.helpers = ctx.helpers;
     this.registry = ctx.registry;
     this._pickupScratch = [];
+    this._releasedCargo = null;
     this._mineableScratch = [];
     this._magnetImpulse = { x: 0, y: 0, z: 0 };
     this._tenderScratch = [];         // WF-05 beam-tender candidate gather (ship domain)
@@ -309,6 +303,14 @@ export const mining = {
     bus.on('entity:killed', (p) => { wakeQuiet(); this._onShipDestroyed(p); });
     // Combat loot drops → materialize as collectible pickups (shared pickup path).
     bus.on('loot:drop', (p) => { wakeQuiet(); this._onLootDrop(p); });
+    // Only a deliberate player cut issues tether:cut. Breaks and NPC handoffs do
+    // not. Match this body, never its neighbours or a later occupant of the id.
+    bus.on('tether:cut', (p) => {
+      if (p?.sourceId != null && p.sourceId !== this.state.playerId) return;
+      const body = this.state.entities.get(p?.targetId);
+      this._releasedCargo = body?.type === 'payload' ? body : null;
+      if (this._releasedCargo) wakeQuiet();
+    });
     // Collect ore/cargo pickups into the hold (physics emits this on contact; we also self-emit).
     bus.on('pickup:collected', (p) => { wakeQuiet(); this._onPickupCollected(p); });
     bus.on('dock:docked', (p) => { wakeQuiet(); this._onDocked(p); });
@@ -320,6 +322,7 @@ export const mining = {
     // mid-beam must not carry pulse credit or a lock target into the restored field).
     const resetMiningSession = () => {
       wakeQuiet();
+      this._releasedCargo = null;
       this._clearVentPulse();
       this._stopBeam();
       this._setLockTargetId(null);
@@ -1695,6 +1698,8 @@ export const mining = {
   },
 
   _updatePickups(dt, state) {
+    const releasedCargo = this._releasedCargo;
+    this._releasedCargo = null;
     const player = state.entities.get(state.playerId);
     if (!player) return;
     // Fitted tractor modules publish magnetRange through derived (ships.getDerivedStats);
@@ -1865,11 +1870,9 @@ export const mining = {
       const effectiveRadius = collectRadius + (e.radius || 0);
       if (dist <= effectiveRadius) {
         if (e.type === 'payload') {
-          // The scoop extends past the hull. Passing freight must not recruit
-          // an idle pilot into a theft. A deliberate run at the pod or an
-          // already claimed tow still goes through normal custody and law.
-          if (pickupData.jettisonedCargo && chargeableLotOwnerId(state, e) != null
-            && !pilotScoopsFreight(state, player, dx, dz)) continue;
+          // Flying past or inspecting another pilot's cargo is never consent.
+          // F can unload this tow on release even if no witness saw the latch.
+          if (e !== releasedCargo && unclaimedCargoPodOwnerId(state, e, this.registry) != null) continue;
           const collected = this._collectPayload(e, player);
           if (collected) this._diag.pickupsCollected++;
         } else {

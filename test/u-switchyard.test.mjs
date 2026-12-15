@@ -18,6 +18,7 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 import { world } from '../src/systems/world.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { mining } from '../src/systems/mining.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import {
@@ -65,6 +66,7 @@ const SYSTEM_ENTRIES = {
   physics: 'physics',
   collisionConsequences: 'collisionConsequences',
   combat,
+  tetherGameplay,
   lawSecurity,
   barkDirector,
   voiceArbiter,
@@ -82,6 +84,39 @@ const crewOf = (state) => state.entityList.filter((e) => e.data && e.data.switch
 const carById = (state, id) => carsOf(state).find((e) => e.data.switchyardCarId === id) || null;
 const ledgerOf = (state) => state.world.discovery[SECTOR].switchyard;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function takeSpilledPod(host, pod) {
+  const { state, player } = host;
+  player.pos = { x: pod.pos.x - 12, z: pod.pos.z };
+  player.vel = { x: 0, z: 0 };
+  player.rot = 0;
+  writeRealPathInput(state, { moveZ: 1 });
+  host.step(30);
+  assert.notEqual(pod.alive, false, 'passing through the spill cannot take titled cargo');
+  const input = writeRealPathInput(state);
+  player.pos = { x: pod.pos.x - 72, z: pod.pos.z };
+  player.vel = { x: 0, z: 0 };
+  host.step(2);
+  input.tetherMode = 'cursor';
+  input.aimIntentActive = true;
+  input.aimWorld = { ...pod.pos };
+  input.actions.tetherFire = true;
+  host.step(1);
+  input.actions.tetherFire = false;
+  host.step(1);
+  const denial = host.runtime.getSystem('tetherGameplay')._lastLatchDenial;
+  assert.equal(state.player.tether.targetId, pod.id,
+    'the pilot ropes the titled pod (' + (denial?.reason ?? state.player.tether.phase) + ', ' +
+    Math.round(dist(player.pos, pod.pos)) + ' m)');
+  player.pos = { x: pod.pos.x - 18, z: pod.pos.z };
+  host.step(2);
+  if (state.player.tether.active) {
+    input.actions.tetherFire = true;
+    host.step(1);
+    input.actions.tetherFire = false;
+  }
+  host.step(2);
+}
 
 // A real saver on a host, wired the way saveSystem wires itself: its
 // _callSerialize/_callDeserialize resolve systems through the registry.
@@ -265,25 +300,8 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.ok(dist(faultCrew.pos, target.pos) < 200,
       `crew reached the fault (dist ${dist(faultCrew.pos, target.pos).toFixed(1)})`);
 
-    // Robbery through the existing crime door: today an idle pilot parked on
-    // titled freight does not scoop it — a deliberate run with throttle and
-    // motion toward the pod does. Wake the pod into live physics, stage the
-    // ship behind it facing its drift, and throttle into it. The real scoop
-    // emits pickup:collected and lawSecurity judges the witnessed theft. No
-    // hand-emitted receipt.
     const lawBefore = events.law.length;
-    host.player.pos = { x: pod.pos.x, z: pod.pos.z };
-    host.player.vel = { x: 0, z: 0 };
-    host.step(2);
-    const podSpeed = Math.hypot(pod.vel.x, pod.vel.z) || 1;
-    const podDirX = pod.vel.x / podSpeed;
-    const podDirZ = pod.vel.z / podSpeed;
-    host.player.pos = { x: pod.pos.x - podDirX * 12, z: pod.pos.z - podDirZ * 12 };
-    host.player.vel = { x: 0, z: 0 };
-    host.player.rot = Math.atan2(podDirZ, podDirX);
-    writeRealPathInput(state, { moveZ: 1 });
-    host.step(30);
-    writeRealPathInput(state, {});
+    takeSpilledPod(host, pod);
     const receipt = events.law.slice(lawBefore).find((p) => p.kind === 'payload_theft');
     assert.ok(receipt, `law judged the scoop: ${JSON.stringify(events.law.slice(lawBefore))}`);
     assert.equal(receipt.accepted, true, 'witnessed theft accepted as a crime');
@@ -339,6 +357,11 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
       'real world save slice carries the discovery bucket');
     const savedLedger = savedWorld.discovery[SECTOR].switchyard;
     const savedAt = state.simTime;
+    const responderId = faultCrew.data.switchyardCrewId;
+    const responder = savedLedger.crew[responderId];
+    assert.ok(Number.isFinite(responder?.pos?.x) && Number.isFinite(responder?.pos?.z),
+      'the active repair crew has a saved position');
+    assert.ok(dist(responder.pos, faultCrew.pos) < 5, 'the save keeps progress along the repair flight');
     assert.equal(savedLedger.cars.main_car_0.state, 'derailed', 'save caught the yard mid-derail');
 
     // Re-rail arrives on schedule (derailedAt + reRailAfterS, crew tow).
@@ -388,12 +411,21 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     // derailed and drifts to its saved far pose; stage the pilot at the yard so
     // the crew ship runs at active flight range to reach the fault and re-rail it.
     if (savedLedger.cars.main_car_0.pos) {
-      host.player.pos = { ...savedLedger.cars.main_car_0.pos };
+      // Stay in sensor range without spawning the pilot inside the car being repaired.
+      const fault = savedLedger.cars.main_car_0.pos;
+      host.player.pos = { x: fault.x + 120, z: fault.z };
       host.player.vel = { x: 0, z: 0 };
     }
     const events2 = { rerailed: [] };
     host.bus.on('tethysSwitchyard:rerailed', (p) => events2.rerailed.push(p));
-    host.step(120);
+    const findResponder = () => crewOf(state2).find(e => e.data.switchyardCrewId === responderId);
+    host.step(1);
+    const restoredCrew = findResponder();
+    // The ledger records the exact spawn pose before contact resolution moves the hull.
+    assert.deepEqual(ledgerOf(state2).crew[responderId].pos, responder.pos);
+    assert.ok(restoredCrew && dist(restoredCrew.pos, responder.pos) <= restoredCrew.radius + 1,
+      'the assigned crew resumes within one hull radius of the saved position');
+    host.step(119);
     const reminted = carsOf(state2);
     assert.equal(reminted.length, SWITCHYARD_CARS.length, 'load remints the yard whole');
     assert.equal(new Set(reminted.map((e) => e.data.switchyardCarId)).size, SWITCHYARD_CARS.length, 'no duplicate bodies after load');
@@ -409,7 +441,7 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     host.step(60 * 160, {
       after: () => (ledgerOf(state2).cars.main_car_0.state === 'railed' ? false : undefined),
     });
-    assert.equal(ledgerOf(state2).cars.main_car_0.state, 'railed', 'restored car re-rails on schedule');
+    assert.equal(ledgerOf(state2).cars.main_car_0.state, 'railed', 'restored car re-rails on schedule ' + JSON.stringify({car: restored0.pos, pilot: host.player.pos, crew: findResponder()?.pos, duty: ledgerOf(state2).crew[responderId]}));
     assert.equal(events2.rerailed.length, 1);
 
     // Kill-respawn hull (item 4): a spur car killed outright remints whole.
@@ -812,23 +844,10 @@ test('a derailed freight car is never vacuumed; its spilled pod is still deliber
     const witness = crewOf(state).find((e) => e.data.intent && e.data.intent.switchyardFaultId === carId);
     assert.ok(witness && dist(witness.pos, car.pos) < 200, 'a crew ship reached the fault as witness');
 
-    // A deliberate run into the spilled owned pod still collects and is
-    // still judged as witnessed theft by the real law door.
     const collectedBefore = events.collected.length;
-    host.player.pos = { x: pod.pos.x, z: pod.pos.z };
-    host.player.vel = { x: 0, z: 0 };
-    host.step(2);
-    const podSpeed = Math.hypot(pod.vel.x, pod.vel.z) || 1;
-    const podDirX = pod.vel.x / podSpeed;
-    const podDirZ = pod.vel.z / podSpeed;
-    host.player.pos = { x: pod.pos.x - podDirX * 12, z: pod.pos.z - podDirZ * 12 };
-    host.player.vel = { x: 0, z: 0 };
-    host.player.rot = Math.atan2(podDirZ, podDirX);
-    writeRealPathInput(state, { moveZ: 1 });
-    host.step(30);
-    writeRealPathInput(state, {});
+    takeSpilledPod(host, pod);
     const podPickup = events.collected.slice(collectedBefore).find((p) => p.pickupId === pod.id);
-    assert.ok(podPickup, `the deliberate run collected the spilled pod (${JSON.stringify(events.collected.slice(collectedBefore))})`);
+    assert.ok(podPickup, `the deliberate tow collected the spilled pod (${JSON.stringify(events.collected.slice(collectedBefore))})`);
     const receipt = events.law.find((p) => p.kind === 'payload_theft');
     assert.ok(receipt, `law judged the scoop: ${JSON.stringify(events.law)}`);
     assert.equal(receipt.accepted, true, `witnessed theft accepted as a crime: ${JSON.stringify(receipt)}`);

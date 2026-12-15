@@ -2238,7 +2238,16 @@ export function normalizeSwitchyardRecord(raw) {
     const src = raw.crew && typeof raw.crew === 'object' ? raw.crew[crew.id] : null;
     if (!src || typeof src !== 'object') continue;
     if (src.mode === 'respond' && SWITCHYARD_CAR_BY_ID[src.targetCarId]) {
-      record.crew[crew.id] = { id: crew.id, mode: 'respond', targetCarId: src.targetCarId };
+      const row = record.crew[crew.id];
+      row.mode = 'respond';
+      row.targetCarId = src.targetCarId;
+      // Older ledgers only named the dispatch. They still launch from home.
+      const pos = switchyardFinitePoint(src.pos);
+      if (pos) {
+        row.pos = pos;
+        row.vel = switchyardFinitePoint(src.vel);
+        row.rot = Number.isFinite(src.rot) ? src.rot : 0;
+      }
     }
   }
   return record;

@@ -8,12 +8,15 @@ import assert from 'node:assert/strict';
 
 import { protectedStationAt } from '../src/ai/engagementAuthority.js';
 import { createSimulation } from '../src/core/sim.js';
+import { tickSelection } from '../src/combat/targetSelect.js';
+import { custodyConsequences } from '../src/systems/custodyConsequences.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../src/data/sectorActivityPockets.js';
 import { heat, INCIDENT_HEAT } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { mining } from '../src/systems/mining.js';
 import {
   JETTISONED_CARGO_PAYLOAD_TYPE,
+  lootShards,
   spawnJettisonedCargoPod,
 } from '../src/systems/lootShards.js';
 
@@ -31,8 +34,9 @@ function boot({
   stationId = 'station_tethys_customs',
   factionId = 'faction_scn',
   theftPos = THEFT_POS,
+  extraSystems = [],
 } = {}) {
-  const sim = createSimulation({ seed: SEED, systems: [lawSecurity, heat, mining] });
+  const sim = createSimulation({ seed: SEED, systems: [lawSecurity, heat, mining, ...extraSystems] });
   const { state, bus } = sim;
   state.mode = 'flight';
   state.tick = 40;
@@ -118,7 +122,7 @@ function latchPod(h, pod) {
   h.bus.emit('tether:latched', { targetId: pod.id, type: 'tether' });
 }
 
-test('a drifting titled pod cannot charge an idle pilot, steering into it still steals it', () => {
+test('a flyby does not take a titled pod, even while inspecting it and boosting towards it', () => {
   const h = boot();
   const owner = spawnHauler(h.sim);
   const pod = spawnPod(h, { ownerId: owner.id });
@@ -133,10 +137,80 @@ test('a drifting titled pod cannot charge an idle pilot, steering into it still 
   h.player.rot = Math.PI;
   h.player.vel.x = -20;
   h.state.input.moveZ = 1;
+  h.state.input.boost = true;
+  scoop._updatePickups(1 / 60, h.state);
+  h.state.input.selectEdges = [{ kind: 'shiftTab', x: pod.pos.x, z: pod.pos.z }];
+  tickSelection(h.state);
+  assert.equal(h.state.player.targetId, pod.id);
+  scoop._updatePickups(1 / 60, h.state);
+  assert.deepEqual(collections, []);
+  assert.equal(pod.alive, true);
+  assert.equal(pod.data.salvagePool[COMMODITY_ID], 4);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID] || 0, 0);
+  assert.equal(h.reports.length, 0);
+  assert.equal(h.state.player.heat, 0);
+});
+
+test('a passing civilian manifest keeps its Medical Supplies until the pilot takes that tow', () => {
+  const h = boot({ extraSystems: [lootShards] });
+  const owner = spawnHauler(h.sim);
+  owner.data.cargoManifest = {
+    manifestId: 'medical-haul', lines: [{ commodityId: 'cmdty_medical', qty: 5 }], totalQty: 5,
+  };
+  const pod = h.sim.registry.get('lootShards')._trySpawnCivilianManifestPayload({ id: owner.id }, owner);
+  h.player.pos.x = pod.pos.x + 20;
+  h.player.pos.z = pod.pos.z;
+  h.player.vel.x = -30;
+  h.state.input.moveZ = 1;
+  const scoop = h.sim.registry.get('mining');
+  scoop._updatePickups(1 / 60, h.state);
+  assert.equal(pod.data.salvagePool.cmdty_medical, 5);
+  assert.equal(h.state.player.cargo.items.cmdty_medical || 0, 0);
+  assert.equal(h.reports.length, 0);
+  latchPod(h, pod);
+  assert.equal(h.state.player.heat, THEFT_HEAT);
+  scoop._updatePickups(1 / 60, h.state);
+  assert.equal(h.state.player.cargo.items.cmdty_medical, 5);
+  assert.equal(h.state.player.heat, THEFT_HEAT, 'unloading a priced manifest does not charge twice');
+});
+
+test('a close player cut unloads only its own tow, even when no authority saw the latch', () => {
+  const h = boot({ stationPos: { x: 9000, z: 0 } });
+  const ownerId = spawnHauler(h.sim).id;
+  const pod = spawnPod(h, { ownerId });
+  const neighbour = spawnPod(h, { ownerId });
+  const scoop = h.sim.registry.get('mining');
+  const collections = [];
+  h.bus.on('pickup:collected', e => collections.push(e.pickupId));
+  latchPod(h, pod);
+  h.bus.emit('tether:cut', { targetId: neighbour.id, sourceId: ownerId });
+  scoop._updatePickups(1 / 60, h.state);
+  assert.deepEqual(collections, [], 'an NPC cut does not sign for the pilot');
+  h.bus.emit('tether:cut', { targetId: pod.id });
   scoop._updatePickups(1 / 60, h.state);
   assert.deepEqual(collections, [pod.id]);
-  assert.equal(h.reports.filter(r => r.accepted).length, 1);
-  assert.equal(h.state.player.heat, THEFT_HEAT);
+  assert.equal(neighbour.alive, true);
+  assert.equal(h.state.player.heat, 0);
+});
+
+test('authorized recovery still scoops the assigned lot and leaves adjacent property behind', () => {
+  const h = boot({ extraSystems: [custodyConsequences] });
+  const ownerId = spawnHauler(h.sim).id;
+  const pod = spawnPod(h, { ownerId });
+  const neighbour = spawnPod(h, { ownerId });
+  const manifestId = `jettisoned-${pod.id}`;
+  h.state.lawSecurity ??= {};
+  h.state.lawSecurity.composed = { work: {
+    key: 'work', kind: 'restitution', status: 'open', recovery: {
+      manifestId, lines: [{ commodityId: COMMODITY_ID, qty: 4, returnedQty: 0 }],
+    },
+  } };
+  h.state.missions.active.push({ source: 'custodyRecovery', status: 'active',
+    cause: { manifestId, fingerprint: 'work' }, params: { cmdtyId: COMMODITY_ID } });
+  h.sim.registry.get('mining')._updatePickups(1 / 60, h.state);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 4);
+  assert.equal(neighbour.alive, true);
+  assert.equal(h.state.player.heat, 0);
 });
 
 test('a deliberately latched pod can be unloaded at rest without charging twice', () => {

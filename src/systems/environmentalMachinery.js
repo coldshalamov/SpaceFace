@@ -2369,20 +2369,27 @@ export const environmentalMachinery = {
   },
 
   _ensureSwitchyardCrew(state, record, spec) {
+    const replacingLostShip = this._switchyardCrew.get(spec.id)?.alive === false;
     const existing = this._switchyardFindBody(spec.id, this._switchyardCrew);
     if (existing) return existing;
     const spawn = this._weatherHelpers && this._weatherHelpers.spawnEntity;
     if (typeof spawn !== 'function') return null;
     const yard = TETHYS_SWITCHYARD;
+    const row = record.crew[spec.id];
+    const fault = row.mode === 'respond' && record.cars[row.targetCarId];
+    // A rematerialized crew resumes its flight. A replacement for a destroyed
+    // ship or a job already completed off-sector still launches from home.
+    const resume = !replacingLostShip && fault && fault.state !== 'railed' && row.pos;
     let entity = null;
     try {
       const shipSpec = makeShipEntitySpec(yard.crewShipId, {
         team: 2,
         factionId: yard.crewFactionId,
-        pos: { x: spec.homeGlobal.x, z: spec.homeGlobal.z },
-        rot: 0,
+        pos: { ...(resume || spec.homeGlobal) },
+        rot: resume ? row.rot : 0,
         ai: { passive: true, archetype: 'civilian', roe: 'hold_fire' },
       });
+      if (resume && row.vel) shipSpec.vel = { ...row.vel };
       entity = spawn(shipSpec);
     } catch (_) {
       entity = null;
@@ -2871,12 +2878,21 @@ export const environmentalMachinery = {
         const targetRow = record.cars[crewRow.targetCarId];
         const targetEnt = this._switchyardCars.get(crewRow.targetCarId);
         if (targetRow && targetRow.state !== 'railed') {
+          // The world save carries this ledger, not the visit's crew entities.
+          crewRow.pos = { x: entity.pos.x, z: entity.pos.z };
+          crewRow.vel = { x: entity.vel.x, z: entity.vel.z };
+          crewRow.rot = entity.rot;
           const tp = targetEnt && targetEnt.pos ? targetEnt.pos : targetRow.pos;
           if (tp) { tx = tp.x; tz = tp.z; }
         } else {
           crewRow.mode = 'hold';
           crewRow.targetCarId = null;
         }
+      }
+      if (crewRow.mode !== 'respond' && crewRow.pos) {
+        delete crewRow.pos;
+        delete crewRow.vel;
+        delete crewRow.rot;
       }
       const dx = tx - (entity.pos && entity.pos.x || tx);
       const dz = tz - (entity.pos && entity.pos.z || tz);
