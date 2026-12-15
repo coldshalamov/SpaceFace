@@ -263,9 +263,9 @@ export function updateAdventureSenses(state, bus = null) {
   if (!state) return 0;
   if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return 0;
   // state.player is metadata (credits/tether/targetId) with no pos — the live ship entity
-  // is state.entities.get(state.playerId). The state.player fallback covers pure-test fixtures.
-  const player = (state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null)
-    || (state.player && state.player.pos ? state.player : null);
+  // is state.entities.get(state.playerId).
+  const player = state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
   if (!player || player.alive === false || !player.pos) return 0;
   const hostileForAI = updateAdventureSenses._hostileForAI || null;
   const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
