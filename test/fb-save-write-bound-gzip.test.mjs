@@ -3,14 +3,14 @@ import test from 'node:test';
 
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { createGameState } from '../src/core/gameState.js';
-import { save as saveDefinition } from '../src/save/saveSystem.js';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import {
   decodeSaveEnvelopeText,
   encodeSavePayload,
   encodeSavePayloadFinal,
-  handleSaveWorkerRequestAsync,
   isGzippedSaveText,
   restorePrepareSaveJsonAsync,
   SAVE_GZIP_FORMAT,
@@ -198,163 +198,40 @@ test('compressed and legacy plain generations both validate and restore through 
   assert.equal(prepared.result.ok, true);
 });
 
-// ── end-to-end load: a compressed primary restores and a compressed recovery promotes ─────────
-
-function vec(x = 0, z = 0) {
-  return {
-    x, y: 0, z,
-    set(nx, ny, nz) { this.x = nx; this.y = ny || 0; this.z = nz; return this; },
-    copy(other) { this.x = other.x || 0; this.y = other.y || 0; this.z = other.z || 0; return this; },
-  };
-}
-
-function memoryStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return [...values.keys()][index] ?? null; },
-    getItem(key) { return values.get(String(key)) ?? null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-  };
-}
-
-function loadHarness() {
-  const state = createGameState(4242);
-  state.mode = 'flight';
-  state.meta.playtimeS = 10_800;
-  state.simTime = 10_800;
-  state.tick = 648_000;
-  state.world.currentSectorId = 'sector_helios_prime';
-  const player = {
-    id: 1,
-    type: 'ship',
-    alive: true,
-    pos: vec(12, -4),
-    vel: vec(3, 1),
-    rot: 0.2,
-    prevRot: 0.2,
-    hull: 90,
-    hullMax: 100,
-    radius: 6,
-    team: 0,
-    factionId: 'faction_free',
-    flags: {},
-    data: { defId: 'ship_kestrel', weapons: [{ id: 'wpn_pulse_laser_s' }], fittings: [] },
-  };
-  state.playerId = player.id;
-  state.nextEntityId = 2;
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-
-  const events = [];
-  const save = Object.create(saveDefinition);
-  save.state = state;
-  save.bus = { emit(name, payload = {}) { events.push({ name, payload }); } };
-  save.registry = { get() { return null; } };
-  save.helpers = {
-    spawnEntity(spec) {
-      const id = state.nextEntityId++;
-      const spawned = {
-        ...spec,
-        id,
-        alive: spec.alive !== false,
-        pos: vec(spec.pos && spec.pos.x, spec.pos && spec.pos.z),
-        vel: vec(spec.vel && spec.vel.x, spec.vel && spec.vel.z),
-        prevPos: vec(spec.pos && spec.pos.x, spec.pos && spec.pos.z),
-        flags: { ...(spec.flags || {}) },
-        data: spec.data || {},
-      };
-      state.entities.set(id, spawned);
-      state.entityList.push(spawned);
-      return spawned;
-    },
-    getEntity(id) { return state.entities.get(id); },
-    player() { return state.entities.get(state.playerId); },
-  };
-  save._restoring = false;
-  save._pendingRunTransition = null;
-  save._restoreSequence = 0;
-  save._lastAutosaveAt = 0;
-  save._lastAutosavePlaytime = 0;
-  save._rollbackCaptureActive = false;
-  save._rollbackInProgress = false;
-
-  // The async restore lane runs the real worker protocol in-process.
-  const OriginalWorker = globalThis.Worker;
-  globalThis.Worker = class {};
-  let requestId = 0;
-  save._requestSaveWorker = (type, payload, onResult) => {
-    const id = ++requestId;
-    Promise.resolve()
-      .then(() => handleSaveWorkerRequestAsync({ id, type, payload }))
-      .then((response) => { if (response) onResult(response); });
-    return true;
-  };
-
-  const storage = memoryStorage();
-  const previousStorage = globalThis.localStorage;
-  globalThis.localStorage = storage;
-
-  return {
-    save,
-    state,
-    events,
-    storage,
-    restore() {
-      if (previousStorage === undefined) delete globalThis.localStorage;
-      else globalThis.localStorage = previousStorage;
-      if (OriginalWorker === undefined) delete globalThis.Worker;
-      else globalThis.Worker = OriginalWorker;
-    },
-  };
-}
-
-test('a compressed primary generation restores through load() via the async lane', async () => {
-  const h = loadHarness();
-  try {
-    h.state.player.credits = 7331;
-    const envelope = h.save.serialize('gzslot');
-    const encoded = await encodeSavePayloadFinal({ descriptor: envelope, data: envelope.data });
-    assert.equal(encoded.ok, true);
-    assert.equal(isGzippedSaveText(encoded.json), true, 'fixture expects CompressionStream in Node');
-    h.storage.setItem('sf.save.gzslot', encoded.json);
-
-    h.state.tick = 999_999;
-    h.state.simTime = 999_999;
-    h.state.meta.playtimeS = 1;
-    h.state.player.credits = 1;
-    const result = h.save.load('gzslot');
-    assert.equal(typeof result.then === 'function' || result === true, true,
-      'compressed load returns the async lane promise');
-    const ok = await result;
-    assert.equal(ok, true, JSON.stringify(h.events.filter((e) => e.name === 'save:error')));
-    assert.equal(h.state.tick, 648_000, 'the sim clock restores from the decoded envelope');
-    assert.equal(h.state.meta.playtimeS, 10_800);
-    assert.equal(h.state.player.credits, 7331);
-    assert.equal(h.state.save.currentSlot, 'gzslot');
-    assert.equal(h.events.some((event) => event.name === 'save:loaded'), true);
-    // The decoded envelope is cached so the sync lane can read the proven generation afterwards.
-    assert.equal(h.save._prepareEnvelopeString(encoded.json).ok, true);
-  } finally { h.restore(); }
+// Legacy gzip travels through Import. SFS owns both generations after that.
+test('a compressed import restores through the async lane and persists a playable slot', async t => {
+  const { save, state, events } = await campaignFlight(t);
+  state.player.credits = 7331;
+  state.meta.playtimeS = state.simTime = 10800;
+  state.tick = 648000;
+  const descriptor = save.serialize('quick');
+  const encoded = await encodeSavePayloadFinal({ descriptor, data: descriptor.data });
+  assert.ok(encoded.ok && isGzippedSaveText(encoded.json));
+  state.tick = state.simTime = state.meta.playtimeS = state.player.credits = 1;
+  assert.equal(await save.importString(encoded.json, 'quick'), true);
+  assert.equal(state.tick, 648000);
+  assert.equal(state.meta.playtimeS, 10800);
+  assert.equal(state.player.credits, 7331);
+  assert.equal(state.save.currentSlot, 'quick');
+  assert.ok(events.some(event => event.name === 'save:loaded'));
+  state.player.credits = 1;
+  assert.ok(await save.load('quick'));
+  assert.equal(state.player.credits, 7331);
 });
 
-test('a compressed recovery generation restores and promotes when the primary is corrupt', async () => {
-  const h = loadHarness();
-  try {
-    const envelope = h.save.serialize('gzslot');
-    const encoded = await encodeSavePayloadFinal({ descriptor: envelope, data: envelope.data });
-    assert.equal(encoded.ok, true);
-    h.storage.setItem('sf.save.gzslot', '{"fmt":"spaceface-save","version":1,"data":'); // torn write
-    h.storage.setItem('sf.recovery.gzslot', encoded.json);
-
-    const ok = await h.save.load('gzslot');
-    assert.equal(ok, true);
-    const recovered = h.events.find((event) => event.name === 'save:recovered');
-    assert.ok(recovered, 'corrupt primary must recover from the compressed backup');
-    assert.equal(recovered.payload.promoted, true);
-    assert.equal(h.state.save.currentSlot, 'gzslot');
-    assert.equal(h.storage.getItem('sf.save.gzslot'), encoded.json,
-      'promotion carries the compressed bytes forward as the new primary');
-  } finally { h.restore(); }
+test('the imported gzip generation survives a torn replacement without overwriting broken bytes', async t => {
+  const { save, state, root, store, events } = await campaignFlight(t);
+  const descriptor = save.serialize('quick');
+  const encoded = await encodeSavePayloadFinal({ descriptor, data: descriptor.data });
+  assert.ok(encoded.ok && isGzippedSaveText(encoded.json));
+  assert.ok(await save.importString(encoded.json, 'quick'));
+  state.player.credits = 1;
+  assert.ok(await save.saveAsync('quick'));
+  const [id] = await store.campaignIds();
+  await writeFile(join(root, 'campaigns', id, 'quick.sfs'), 'torn');
+  assert.equal(await save.load('quick'), true);
+  assert.equal(state.player.credits, descriptor.data.player.credits);
+  assert.equal(events.find(e => e.name === 'save:recovered').payload.promoted, false);
+  assert.equal(state.save.currentSlot, 'quick');
+  assert.equal(new TextDecoder().decode(await save.exportBrokenSlot('quick')), 'torn');
 });
