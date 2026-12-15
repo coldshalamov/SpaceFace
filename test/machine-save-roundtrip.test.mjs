@@ -49,14 +49,23 @@ async function readEnvelope(file) {
   const decoded = await decodeSaveEnvelopeText(raw);
   assert.equal(decoded.ok, true, `${file}: stored envelope must decode through the gzip-aware load lane`);
   const prepared = await restorePrepareSaveJsonAsync(raw, CURRENT_VERSION);
-  assert.equal(prepared.ok, true, `${file}: worker load preparation must accept the save`);
   return { raw, envelope: JSON.parse(decoded.text), prepared };
 }
 
 for (const fixture of FIXTURES) {
+  if (fixture.version < 26) {
+    test(`machine ${fixture.file} is refused before restore outside the supported window`, async () => {
+      const { envelope, prepared } = await readEnvelope(fixture.file);
+      assert.equal(envelope.version, fixture.version);
+      assert.equal(prepared.ok, false);
+      assert.equal(prepared.reason, 'older_version');
+    });
+    continue;
+  }
   test(`machine ${fixture.file} loads, re-saves, and reloads with ownership state intact`, async () => {
     const { envelope, prepared } = await readEnvelope(fixture.file);
     assert.equal(envelope.version, fixture.version);
+    assert.equal(prepared.ok, true);
     assert.equal(prepared.version, fixture.version);
     if (fixture.encoding === 'gzip') assert.equal(envelope.fmt, 'spaceface-save');
     else assert.equal(envelope.fmt, 'spaceface-save');
