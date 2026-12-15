@@ -42,7 +42,8 @@ import { fileURLToPath } from 'node:url';
 import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
 import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decideAfterExit, receiptIsDone, isZcodeBackend, zcodeConfigFor, isQuotaExhaustedText, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
-import { writeFallbackReceipt } from './fallback-receipt.mjs';
+import { receiptBlocksFailover, writeFallbackReceipt } from './fallback-receipt.mjs';
+import { clearFailoverForLandedReceipt, createEmberRateLimitScanner, decideEmberFailover, EMBER_END_FAILOVER_HITS, EMBER_FAILOVER_HITS, shouldResumeOnLimit } from './run-policy.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PACKETS = join(REPO, 'design', 'program', 'fleet', 'packets');
@@ -431,9 +432,17 @@ async function zcodeWaitForReset(waitMs, useNow, pollCards = true) {
   }
 }
 
-// RECEIPT.md ends a run only when its Result line says so; an early PARTIAL receipt keeps the retries going.
+// RECEIPT.md ends a run when its Result line says the job is done; an early PARTIAL receipt with
+// no Commit hash keeps the retries going. A receipt with ANY protocol Result plus a landed commit
+// hash (even PARTIAL) ends the job: failover and retry/resume must not start another attempt.
+function receiptTextNow() {
+  try { return readFileSync(join(runDir, 'RECEIPT.md'), 'utf8'); } catch { return ''; }
+}
 function receiptFinished() {
-  try { return receiptIsDone(readFileSync(join(runDir, 'RECEIPT.md'), 'utf8')); } catch { return false; }
+  return receiptIsDone(receiptTextNow());
+}
+function receiptHasLandedCommit() {
+  return receiptBlocksFailover(receiptTextNow());
 }
 
 function launch(resume) {
@@ -457,8 +466,8 @@ function launch(resume) {
 `);
   const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' || backend === 'muse11' });
   if (backend === 'codex' || backend === 'codexro' || backend === 'terra' || backend === 'astra') child.stdin.end(prompt); else child.stdin.end();
-  let limitHits = 0;
-  const onData = (d) => {
+  const limitScanner = createEmberRateLimitScanner();
+  const onData = (d, stderr = false) => {
     log.write(d); const t = d.toString(); tail = (tail + t).slice(-4000);
     if (isZcodeBackend(backend)) {
       // This run's own session id, straight from its event stream (the sessions-list
@@ -466,18 +475,27 @@ function launch(resume) {
       zScan = (zScan + t).slice(-4096);
       for (const m of zScan.matchAll(/"sessionId"\s*:\s*"(sess_[^"]+)"/g)) zSession = m[1];
     }
-    if (!closed && nextEmberRoute()) {
-      limitHits += (t.match(/rate_limit_error|Rate limit exceeded|quota exhausted|API error 429/gi) || []).length;
-      if (limitHits >= 3 && !receiptFinished()) {
-        closed = true; clearTimeout(timer); clearInterval(idleWatch);
-        log.write(`\n[fleet] ${backend} is rate limited (${limitHits} hits); handing the packet to ${nextEmberRoute()}\n`);
-        killWorkerTree(child);
-        finish(75, { failover: nextEmberRoute() });
+    if (nextEmberRoute()) {
+      limitScanner.push(t, { stderr });
+      if (!closed) {
+        const decision = decideEmberFailover({
+          hits: limitScanner.hits,
+          threshold: EMBER_FAILOVER_HITS,
+          nextRoute: nextEmberRoute(),
+          receiptText: receiptTextNow(),
+          receiptDone: receiptFinished(),
+        });
+        if (decision.action === 'failover') {
+          closed = true; clearTimeout(timer); clearInterval(idleWatch);
+          log.write(`\n[fleet] ${backend} is rate limited (${limitScanner.hits} hits); handing the packet to ${decision.route}\n`);
+          killWorkerTree(child);
+          finish(75, { failover: decision.route });
+        }
       }
     }
   };
-  child.stdout.on('data', onData);
-  child.stderr.on('data', onData);
+  child.stdout.on('data', (d) => onData(d, false));
+  child.stderr.on('data', (d) => onData(d, true));
   // Flash and Devin sometimes sit "waiting" forever after writing their receipt. Once the receipt
   // exists and the log has been silent for 3 minutes, end the worker so its slot frees up.
   let lastOutputAt = Date.now();
@@ -515,10 +533,12 @@ function launch(resume) {
     if (closed) return;
     closed = true;
     clearTimeout(timer);
+    limitScanner.end();
     if (isZcodeBackend(backend)) {
       // The process has exited, so no turn is running: now (and only now) decide whether to continue.
       if (!zSession) zSession = zcodeFindSession();
-      const receiptDone = receiptFinished();
+      // A landed commit (even on a PARTIAL receipt) finishes the job; never wait or resume.
+      const receiptDone = receiptFinished() || receiptHasLandedCommit();
       // Reset cards restore coding-plan allowances only; a Start Plan seat (zcode54)
       // waits for its own refill instead of burning a card that cannot help it.
       const cards = backend === 'zcode' && isQuotaExhaustedText(tail) ? zcodeBankedCards() : 0;
@@ -542,10 +562,19 @@ function launch(resume) {
 `); finish(c.code, { outOfCredits: true }); return; }
       if (c.code !== code) { finish(c.code); return; }
     }
-    if (nextEmberRoute() && /rate limit|429|quota exhausted|overloaded/i.test(tail) && !receiptFinished()) {
-      log.write(`\n[fleet] ${backend} ended rate limited; handing the packet to ${nextEmberRoute()}\n`);
-      finish(75, { failover: nextEmberRoute() });
-      return;
+    {
+      const decision = decideEmberFailover({
+        hits: limitScanner.hits,
+        threshold: EMBER_END_FAILOVER_HITS,
+        nextRoute: nextEmberRoute(),
+        receiptText: receiptTextNow(),
+        receiptDone: receiptFinished(),
+      });
+      if (decision.action === 'failover') {
+        log.write(`\n[fleet] ${backend} ended rate limited; handing the packet to ${decision.route}\n`);
+        finish(75, { failover: decision.route });
+        return;
+      }
     }
     const q = classifyQuotaOut({ tail, now: Date.now() });
     if (q.quotaOut) {
@@ -557,7 +586,7 @@ function launch(resume) {
     // 13:06 cut off nine deepseek runs at once). The session is on disk; resume it instead of ending the run.
     const limited = /rate limit|retryable"?\s*:\s*true|429|overloaded|try again|ECONNRESET|socket connection was closed|ECONNREFUSED/i.test(tail);
     const receiptDone = receiptFinished();
-    if (code !== 0 && limited && !receiptDone && attempt < MAX_ATTEMPTS && Date.now() + 120_000 < deadline) {
+    if (shouldResumeOnLimit({ exitCode: code, limited, receiptText: receiptTextNow(), receiptDone }) && attempt < MAX_ATTEMPTS && Date.now() + 120_000 < deadline) {
       const waitS = Math.min(300, 45 * attempt);
       log.write(`
 [fleet] rate limited; resuming in ${waitS}s
@@ -606,6 +635,10 @@ process.on('SIGTERM', () => userKill('SIGTERM'));
 
 function finish(code, extra = {}) {
   runEnded = true;
+  // Central guard: a receipt recording a landed commit (even PARTIAL) ends the job. Drop any
+  // requested failover so no second backend is spawned and EXIT.json does not claim one.
+  const droppedFailover = clearFailoverForLandedReceipt(extra, receiptTextNow());
+  if (droppedFailover) log.write(`\n[fleet] receipt records a landed commit; not handing the packet to ${droppedFailover}\n`);
   const after = gitStatus();
   const headAfter = gitHead();
   let commits = '';

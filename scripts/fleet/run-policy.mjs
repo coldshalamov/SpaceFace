@@ -1,0 +1,111 @@
+// Pure policy helpers for scripts/fleet/run.mjs:
+//  - when an Ember-family run may hand the packet to another route (receipt gates),
+//  - counting the backend CLI's own rate-limit error lines (never diff/grep/tool text),
+//  - the central finish() guard that keeps a landed receipt from spawning a second backend.
+import { receiptBlocksFailover, stripAnsi } from './fallback-receipt.mjs';
+import { receiptIsDone } from './zcode-policy.mjs';
+
+export const EMBER_FAILOVER_HITS = 3;
+export const EMBER_END_FAILOVER_HITS = 1;
+
+const RATE_LIMIT_PHRASE = /rate_limit_error|Rate limit exceeded|quota exhausted|API error 429|overloaded\b/i;
+// An "Error:" line only counts when its message starts with a rate-limit phrase, never a tool
+// error such as "Error: Command failed: ... API error 429" or "Error: File not found: ...".
+const RATE_LIMIT_ERROR_START = /^(?:model failed:\s*)?(?:rate_limit_error\b|Rate limit exceeded\b|quota exhausted\b|API error 429(?!\d))/i;
+
+/** One line of backend CLI output: is it the CLI's own rate-limit error/status line?
+ *  `stderr` allows the lowercase `error:` CLI prefix as well. Leading whitespace, diff lines
+ *  (+, -, @@), numbered grep output and arbitrary file text are never counted. */
+export function isEmberRateLimitLine(rawLine, { stderr = false } = {}) {
+  let line = String(rawLine ?? '').replace(/\r+$/g, '');
+  line = stripAnsi(line).replace(/\r/g, '');
+  if (!line || /^\s/.test(line)) return false;
+  // Unified diff lines and hunk headers are never CLI errors.
+  if (line.startsWith('+') || line.startsWith('-') || line.startsWith('@@')) return false;
+  // opencode retry status line, e.g. "! retrying (attempt 2): rate_limit_error: Rate limit exceeded..."
+  if (/^! retrying \(attempt \d+\):/i.test(line)) return RATE_LIMIT_PHRASE.test(line);
+  // CLI error line: upper-case "Error:" everywhere, lower-case "error:" on stderr.
+  if (line.startsWith('Error:') || (stderr && line.startsWith('error:'))) {
+    const rest = line.slice(line.indexOf(':') + 1).replace(/^\s+/, '');
+    return RATE_LIMIT_ERROR_START.test(rest);
+  }
+  // muse CLI failure line: "agent loop failed: model failed: API error 429 ... (rate_limit_error)"
+  if (/^(?:agent loop failed:|model failed:)/i.test(line)) return RATE_LIMIT_PHRASE.test(line);
+  // Structured CLI error event: a JSON object line whose type/error says error and carries a phrase.
+  if (line.startsWith('{')) {
+    try {
+      const obj = JSON.parse(line);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+      const kind = `${obj.type ?? ''} ${obj.event ?? ''} ${obj.subtype ?? ''} ${obj.level ?? ''}`.toLowerCase();
+      const errorField = obj.error;
+      const hasError = errorField !== undefined && errorField !== null && errorField !== false && errorField !== '' && errorField !== 0;
+      const errorish = kind.includes('error') || kind.includes('fail') || hasError;
+      return errorish && RATE_LIMIT_PHRASE.test(line);
+    } catch { return false; }
+  }
+  return false;
+}
+
+/** Stateful chunk-to-line scanner for stdout/stderr: buffers partial lines per stream,
+ *  strips ANSI and CRLF, and counts qualifying CLI rate-limit lines one hit each. */
+export function createEmberRateLimitScanner() {
+  let hits = 0;
+  const pending = { stdout: '', stderr: '' };
+  const scanLine = (raw, stderr) => {
+    if (isEmberRateLimitLine(raw, { stderr })) hits += 1;
+  };
+  const push = (chunk, { stderr = false } = {}) => {
+    const key = stderr ? 'stderr' : 'stdout';
+    pending[key] += String(chunk ?? '');
+    const parts = pending[key].split('\n');
+    pending[key] = parts.pop() ?? '';
+    for (const raw of parts) scanLine(raw, stderr);
+    return hits;
+  };
+  const end = () => {
+    for (const key of ['stdout', 'stderr']) {
+      if (!pending[key]) continue;
+      const raw = pending[key];
+      pending[key] = '';
+      scanLine(raw, key === 'stderr');
+    }
+    return hits;
+  };
+  return {
+    push,
+    end,
+    reset() { hits = 0; pending.stdout = ''; pending.stderr = ''; },
+    get hits() { return hits; },
+  };
+}
+
+/** Shared Ember failover decision. Returns { action: 'none' | 'stop' | 'failover', route? }.
+ *  A finished receipt or a receipt with a landed commit (even PARTIAL) stops the job: no second
+ *  backend is spawned. Otherwise failover fires at `threshold` scanner hits (3 mid-run, 1 at exit). */
+export function decideEmberFailover({ hits = 0, threshold = EMBER_FAILOVER_HITS, nextRoute = '', receiptText = '', receiptDone = false } = {}) {
+  if (!nextRoute) return { action: 'none', why: 'no next route' };
+  if (receiptDone || receiptIsDone(receiptText) || receiptBlocksFailover(receiptText)) {
+    return { action: 'stop', why: 'receipt ends the job' };
+  }
+  if (Number(hits) >= Number(threshold)) return { action: 'failover', route: nextRoute };
+  return { action: 'none', why: 'below threshold' };
+}
+
+/** Resume/retry guard for a rate-limited non-zero exit: false when a receipt records a finished
+ *  job or a landed commit (even PARTIAL), so no second attempt starts. */
+export function shouldResumeOnLimit({ exitCode = 0, limited = false, receiptText = '', receiptDone = false } = {}) {
+  if (exitCode === 0 || !limited) return false;
+  if (receiptDone || receiptIsDone(receiptText) || receiptBlocksFailover(receiptText)) return false;
+  return true;
+}
+
+/** Central finish() guard: when a failover was requested but RECEIPT.md records a landed
+ *  commit (even PARTIAL), remove extra.failover so no second backend child is spawned.
+ *  Mutates `extra` and returns the dropped route ('' when nothing was dropped). */
+export function clearFailoverForLandedReceipt(extra, receiptText) {
+  if (!extra || !extra.failover) return '';
+  if (!receiptBlocksFailover(receiptText)) return '';
+  const dropped = extra.failover;
+  delete extra.failover;
+  return dropped;
+}

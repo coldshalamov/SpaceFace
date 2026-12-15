@@ -3,7 +3,7 @@
 // dependsOn landed (including the gate's deletion checks), not running, and no owned file shared with a running
 // FND job or with a job already picked in this list. Order: guards and salvage first, then longest remaining chain.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { landingChecker, readFoundationJobs, reservations } from '../../plans/first-hour/fh2-status.mjs';
+import { dirtyFiles, landingChecker, packetChangesPaths, pathsOverlap, readFoundationJobs, reservations } from '../../plans/first-hour/fh2-status.mjs';
 const N = Number(process.argv[2] || 6);
 // Standalone LOAD and CAM packets already have their own dispatch ids.
 const jobs = readFoundationJobs().filter(j => !j.packetId && !j.absorbedInto);
@@ -16,8 +16,22 @@ const running = [...new Set(runs.filter((d) => d.startsWith("FND-") && !d.includ
   .map((d) => d.split(".")[0].replace(/^FND-/, "")))].filter((id) => byId.has(id));
 const qa = [".devshots/fleet/director-queue.txt", ".devshots/fleet/director-queue.add"].filter((f) => existsSync(f)).map((f) => readFileSync(f, "utf8")).join("\n");
 const queued = qa.split("\n").map((l) => l.split(" ")[0].replace(/^FND-/, "")).filter((id) => byId.has(id));
-const leased = new Set([...running, ...queued].flatMap(id => reservations(byId.get(id))));
-const overlaps = (a, b) => a === b || a.startsWith(b.endsWith('/') ? b : b + '/') || b.startsWith(a.endsWith('/') ? a : a + '/');
+// Leases are the union of the row's files and the dispatch packet's Changes: paths (fnd-packet adds
+// caller files there). A RUNNING row that leases a whole folder holds only its dirty files under
+// that folder plus its packet's exact named files, so it stops blocking every other job; a queued
+// job has no in-flight edits yet and, like a candidate, still leases its full folder.
+const dirty = dirtyFiles();
+const packetCache = new Map();
+const packetPathsOf = (job) => {
+  if (!packetCache.has(job.id)) packetCache.set(job.id, packetChangesPaths(job));
+  return packetCache.get(job.id);
+};
+const leaseFor = (job, narrowFolders) => reservations(job, { packetPaths: packetPathsOf(job), dirtyFiles: dirty, narrowFolders });
+const leased = new Set([
+  ...running.flatMap(id => leaseFor(byId.get(id), true)),
+  ...queued.flatMap(id => leaseFor(byId.get(id), false)),
+]);
+const overlaps = pathsOverlap;
 const chain = new Map();
 function rest(id) {
   if (chain.has(id)) return chain.get(id);
@@ -35,7 +49,7 @@ const ready = jobs.filter((j) => !held.has(j.id) && j.firmness !== 'vision' && !
 const pick = []; const mine = new Set();
 const blocked = [];
 for (const j of ready) {
-  const owns = reservations(j);
+  const owns = leaseFor(j, false);
   const clash = owns.find((p) => [...leased, ...mine].some((l) => overlaps(p, l)));
   if (clash) { blocked.push(`${j.id} (lease: ${clash})`); continue; }
   if (pick.length < N) { pick.push(j); owns.forEach((p) => mine.add(p)); }

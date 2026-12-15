@@ -18,6 +18,28 @@ export function receiptResult(text) {
   return m ? m[1].replace(/\s+/g, ' ').toUpperCase() : null;
 }
 
+/** The commit hash on a receipt's Commit: line (the protocol's second line), or null for
+ *  "none", a missing line, or a receipt with no Result. A hash mentioned in the body never
+ *  counts: only the Commit: line says the run landed work. */
+export function receiptCommitHash(text) {
+  const head = String(text || '').slice(0, 2000);
+  if (receiptResult(text) === null) return null;
+  const m = /^Commit:\s*(.+)$/im.exec(head);
+  if (!m) return null;
+  const value = m[1].replace(/\*\*/g, '').replace(/`/g, '').trim();
+  if (!value || /^none\b/i.test(value)) return null;
+  const hash = /(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])/i.exec(value);
+  return hash ? hash[0] : null;
+}
+
+/** A receipt that records landed work ends the job: the runner must neither fail the packet
+ *  over to another backend nor resume it, because a second attempt would redo the committed
+ *  work. Applies to a PARTIAL receipt as much as a DONE one: failover is only for attempts
+ *  that made no commit. */
+export function receiptBlocksFailover(text) {
+  return receiptResult(text) !== null && receiptCommitHash(text) !== null;
+}
+
 export function stripAnsi(text) {
   return String(text || '')
     .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')

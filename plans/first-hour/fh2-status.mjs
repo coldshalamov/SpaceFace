@@ -37,8 +37,116 @@ export function landingChecker(jobs) {
 }
 
 // Shared files and replay recordings both reserve a slot for one writer.
-export function reservations(job) {
-  return [...new Set([...(job.files || []).map(p => p.replace(/ \(.*$/, '')), ...(job.serialOn || [])])];
+// Lease paths are repo-relative, forward-slash, with no trailing slash; a folder lease still
+// overlaps everything under it (see pathsOverlap).
+const leaseNorm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+
+export function pathsOverlap(a, b) {
+  const x = leaseNorm(a), y = leaseNorm(b);
+  return x === y || x.startsWith(y + '/') || y.startsWith(x + '/');
+}
+
+// A lease entry naming a whole folder: a trailing slash, a glob, or a basename with no file
+// extension ("src", "test/", "src/systems", "design/program/engine/replays", ".github"). Exact
+// files carry an extension and are leased as themselves.
+export function isWideFolderPath(p) {
+  const raw = String(p).trim();
+  const s = leaseNorm(raw);
+  if (!s) return false;
+  if (/[\\/]$/.test(raw)) return true;
+  if (s.includes('*') || s.includes('?') || s.includes('[')) return true;
+  const base = s.split('/').pop();
+  return !base.includes('.') || (base.startsWith('.') && !base.slice(1).includes('.'));
+}
+
+const BARE_FOLDERS = new Set(['src', 'test', 'tests', 'scripts', 'design', 'plans', 'docs', 'tools', 'electron', 'vendor', 'assets', 'styles', 'public']);
+
+// The paths a packet's Changes: line names. fnd-packet adds caller files there that the job row's
+// files list omits, so a lease built from the row alone lets two jobs edit the same caller file.
+// The segment ends at a top-level ';' (fnd-packet's prose tail follows it); chunks split on
+// top-level commas only, so a parenthetical note never breaks a path in two.
+export function parsePacketChanges(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const start = lines.findIndex((l) => /^\s*Changes:/.test(l));
+  if (start < 0) return [];
+  let seg = lines[start].replace(/^\s*Changes:\s*/, '');
+  for (let i = start + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim()) break;
+    if (/^\s*(Budget|Number|Read first|Changes):/.test(l) || l.startsWith('#')) break;
+    seg += ' ' + l.trim();
+  }
+  seg = seg.replace(/`/g, '').replace(/\\/g, '/');
+  const chunks = [];
+  let depth = 0, cur = '';
+  for (const ch of seg) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth = Math.max(0, depth - 1);
+    if (ch === ';' && depth === 0) break;
+    if (ch === ',' && depth === 0) { chunks.push(cur); cur = ''; } else cur += ch;
+  }
+  chunks.push(cur);
+  const paths = [];
+  const push = (raw) => {
+    let p = leaseNorm(raw).replace(/\.+$/, '');
+    if (!p || p === '.devshots' || p.startsWith('.devshots/') || p.includes('://') || !/^[\w.\-\/*?[\]]+$/.test(p)) return;
+    if (!paths.includes(p)) paths.push(p);
+  };
+  for (const chunk of chunks) {
+    const body = chunk.replace(/\s*\(.*$/, '').replace(/^- /, '').trim();
+    if (!body) continue;
+    const slash = [...body.matchAll(/(?:[A-Za-z0-9_.\-]+\/)+[A-Za-z0-9_.\-\/*]*/g)].map((m) => m[0]);
+    for (const p of slash) push(p);
+    for (const m of body.matchAll(/[A-Za-z0-9_.\-]+\.(?:md|json|mjs|js|cjs|css|html|png|svg|glb|txt|ts|ps1|sh)\b/g)) {
+      if (!slash.some((s) => s.endsWith('/' + m[0]) || s === m[0])) push(m[0]);
+    }
+    if (!slash.length && BARE_FOLDERS.has(body)) push(body);
+  }
+  return paths;
+}
+
+// The dispatch packet for a job, when one exists: FND-<id>.md, or the row's standalone packetId.
+// readPacket(relPath) may be injected by tests; it returns the packet text or null.
+export function packetChangesPaths(job, options = {}) {
+  if (!job) return [];
+  const read = options.readPacket || ((rel) => {
+    const p = join(REPO, rel);
+    return existsSync(p) ? readFileSync(p, 'utf8') : null;
+  });
+  const rels = [];
+  if (job.packetId) rels.push(`design/program/fleet/packets/${String(job.packetId).replace(/\.md$/, '')}.md`);
+  if (job.id) rels.push(`design/program/fleet/packets/FND-${job.id}.md`);
+  for (const rel of [...new Set(rels)]) {
+    let text = null;
+    try { text = read(rel); } catch { /* unreadable counts as no packet */ }
+    if (text != null) return parsePacketChanges(text);
+  }
+  return [];
+}
+
+// One writer per leased path. options.packetPaths unions the dispatch packet's Changes: paths in
+// (caller files the row omits). options.narrowFolders is for a RUNNING job's lease: a folder entry
+// then holds only the dirty files under it plus the packet's exact named files, instead of blocking
+// every job for the whole folder. Exact file entries and serialOn tokens are never narrowed.
+export function reservations(job, options = {}) {
+  const packetPaths = (options.packetPaths || []).map((p) => leaseNorm(String(p).replace(/\s*\(.*$/, '')));
+  const dirty = (options.dirtyFiles || []).map((p) => leaseNorm(p)).filter(Boolean);
+  const narrow = !!options.narrowFolders;
+  const out = [];
+  const add = (p) => { const s = leaseNorm(p); if (s && !out.includes(s)) out.push(s); };
+  const addEntry = (raw) => {
+    const p = leaseNorm(String(raw).replace(/\s*\(.*$/, '').trim());
+    if (!p) return;
+    if (narrow && isWideFolderPath(p)) {
+      for (const d of dirty) if (d === p || d.startsWith(p + '/')) add(d);
+      return;
+    }
+    add(p);
+  };
+  for (const p of job?.files || []) addEntry(p);
+  for (const p of packetPaths) addEntry(p);
+  for (const s of job?.serialOn || []) add(s);
+  return out;
 }
 
 // Risk tier by the AGENTS.md table ("How much checking a job gets"); a brief may override with its own tier.
@@ -364,7 +472,7 @@ export function availableAssignments(groups, dirty) {
   return { ready: clipped, blocked: blocked.map(p => ({ ...p, part: p.id, id: owner.get(p.id) })) };
 }
 
-function dirtyFiles() {
+export function dirtyFiles() {
   const status = execFileSync('git', ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
     { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
   const dirty = [];
