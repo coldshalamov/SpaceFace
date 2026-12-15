@@ -64,10 +64,10 @@ export const DEFAULT_BINDINGS = {   // CLASSIC scheme (1.x) + the new verbs
   reverse:  ['KeyS', 'ArrowDown'],
   yawRight: ['KeyD', 'ArrowRight'],
   yawLeft:  ['KeyA', 'ArrowLeft'],
-  // G18-02: strafe leaves the letters — Q is the context wheel, E is interact. The verbs stay
-  // reachable as wheel latch slices and rebindable like every other action.
-  strafeLeft:  [],
-  strafeRight: [],
+  // G18-02: strafe left the letters (Q is the context wheel, E is interact) for the < > pair, a
+  // direct slide that also rides the wheel's latch slices and rebinds like every other action.
+  strafeLeft:  ['Comma'],
+  strafeRight: ['Period'],
   fire:     [],                 // LMB fires
   brake:    ['KeyX'],           // R17: X is full stop; S/Down commands governed reverse thrust
   autoFire: [],
@@ -85,9 +85,10 @@ export const PILOT_BINDINGS = {     // PILOT (default): keyboard flies, mouse fi
   reverse:  ['KeyS', 'ArrowDown'],
   yawRight: ['KeyD', 'ArrowRight'],  // yaw, including under thrust
   yawLeft:  ['KeyA', 'ArrowLeft'],
-  // G18-02: Q is the context wheel and E is interact — strafe moves to wheel latch slices.
-  strafeLeft:  [],
-  strafeRight: [],
+  // G18-02: Q is the context wheel and E is interact, so strafe sits on the < > pair (and the
+  // wheel's latch slices).
+  strafeLeft:  ['Comma'],
+  strafeRight: ['Period'],
   fire:     [],                      // LMB fires — the mouse is a weapon, not a rudder
   brake:    ['KeyX'],                // R17: X is full stop; S/Down commands governed reverse thrust
   autoFire: [],

@@ -57,11 +57,16 @@ test('the flight sheet drops keyless reel rows, teaches Tab once and never says 
   state.settings.controls.bindings = { reelIn: ['BracketLeft'], reelOut: ['BracketRight'] };
   const bound = controlSections(state).find((section) => section[0] === 'Flight')[1].map((row) => row[1]);
   assert.ok(bound.includes('reelIn') && bound.includes('reelOut'), 'a bound reel key brings its row back');
-  // A and D steer in the Pilot and Classic schemes: no keyless lateral-thruster rows there.
+  // A and D steer; the lateral thrusters keep a direct key of their own (the < > pair), so both
+  // schemes teach them, and a pilot who unbinds them gets no keyless row (fh2-x-phone-verbs).
   for (const scheme of ['pilot', 'classic']) {
     const st = { settings: { controls: {}, gameplay: { controlScheme: scheme } }, mode: 'flight', ui: {} };
-    const rows = controlSections(st).find((section) => section[0] === 'Flight')[1].map((row) => row[1]);
-    assert.equal(rows.includes('strafeLeft') || rows.includes('strafeRight'), false, `${scheme}: no keyless strafe rows`);
+    const rows = controlSections(st).find((section) => section[0] === 'Flight')[1];
+    const keyOf = (action) => rows.find((row) => row[1] === action);
+    assert.ok(keyOf('strafeLeft') && keyOf('strafeRight'), `${scheme}: the lateral thruster rows are taught`);
+    st.settings.controls.bindings = { strafeLeft: [], strafeRight: [] };
+    const unbound = controlSections(st).find((section) => section[0] === 'Flight')[1].map((row) => row[1]);
+    assert.equal(unbound.includes('strafeLeft') || unbound.includes('strafeRight'), false, `${scheme}: no keyless strafe rows`);
   }
 });
 

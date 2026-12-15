@@ -334,7 +334,7 @@ export function controlSections(state) {
       ['Throttle forward', 'forward'],
       ['Reverse thrust', 'reverse'],
       ...steerRows,
-      // A and D steer in the Pilot and Classic schemes, which leave the lateral thrusters keyless.
+      // A and D steer; the lateral thrusters sit on the < > pair (a rebind to none drops the rows).
       ...(bound('strafeLeft') ? [['Lateral thruster (left)', 'strafeLeft']] : []),
       ...(bound('strafeRight') ? [['Lateral thruster (right)', 'strafeRight']] : []),
       ['Brake / full stop', 'brake'],

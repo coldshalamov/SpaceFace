@@ -136,8 +136,10 @@ function codeLabel(code) {
 
 export function resolveDrillControlMap(state) {
   const unique = (...lists) => [...new Set(lists.flat().filter(Boolean))];
-  const left = unique(bindingCodes(state, 'yawLeft'), bindingCodes(state, 'strafeLeft'));
-  const right = unique(bindingCodes(state, 'yawRight'), bindingCodes(state, 'strafeRight'));
+  // The rover steps on a grid: its left and right are the turn keys. Flight's sideways slide (the
+  // < > pair) has no rover meaning and would only lengthen the Drive legend.
+  const left = unique(bindingCodes(state, 'yawLeft'));
+  const right = unique(bindingCodes(state, 'yawRight'));
   const up = bindingCodes(state, 'forward');
   const down = bindingCodes(state, 'reverse');
   const movement = unique(up, left, down, right);
