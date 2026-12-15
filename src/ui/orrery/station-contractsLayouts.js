@@ -77,6 +77,23 @@ ${TAB} .sx-ct__rows .sx-ct-row:has(> .sx-ct-row__rew) { display:grid !important;
 ${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__title { grid-column:1 !important; grid-row:1 !important; display:block !important; min-width:0; }
 ${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__rew { grid-column:2 !important; grid-row:1 !important; display:block !important;
   justify-self:end !important; text-align:right !important; margin:0 !important; white-space:nowrap !important; font-variant-numeric:tabular-nums !important; }
+/* The posted list and Yours share a column. Its continuation cue owns the gap
+   between them, so it never covers a payout. Keep the gap at the scroll end. */
+${DTAB} .sx-ct__hang > .sx-ct__board + .orr-extent--foot {
+  position:static !important; align-self:flex-end !important; flex:none !important;
+  margin:4px 0 0 !important; padding:0 !important; min-height:24px; }
+${DTAB} .sx-ct__hang > .sx-ct__board:not([data-overflow="1"]) + .orr-extent--foot { display:none !important; }
+${DTAB} .sx-ct__hang > .sx-ct__board[data-overflow="1"] + .orr-extent--foot + .sx-ct__yours {
+  margin-top:0 !important; padding-top:4px !important; }
+/* The chart reserves its caption band when laying out the SVG. Seat the
+   reading in that band, independent of the frame's height and old offsets. */
+@media (min-width:1101px) {
+  ${DTAB} .sx-dossier > .orr-ct-route:not(.is-tether) {
+    display:grid !important; grid-template-rows:minmax(0, 1fr) minmax(var(--orr-route-caption-height), auto); }
+  ${DTAB} .sx-dossier > .orr-ct-route:not(.is-tether) > .orr-route__caption {
+    position:static !important; grid-row:2; align-self:center; justify-content:center !important;
+    min-width:0; margin:0 !important; padding:4px 8px; text-align:center; white-space:normal !important; }
+}
 /* a tall desktop stage: the open job takes the stage's whole height. The card reaches the stage's foot and the
    route chart fills the card's right column, so no dead band sits under the job (the card stopped where the
    chart's fixed height ended, ~140px above the foot at 1920x1080). The reading column keeps its rows packed at
@@ -88,8 +105,6 @@ ${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__rew { grid-column:2 !important; gri
      route reading, so the job's height is one composed card, not a 430px hole under a key at mid-height. The row
      is never shorter than the key, so a job with long terms pushes the key down, never up over them. */
   ${DTAB} .sx-dossier > .sx-dossier__foot { grid-row:18 !important; align-self:end !important; }
-  /* the chart's route reading ("1 jump · to Tethys Junction") stands inside its glass, off the bottom edge */
-  ${DTAB} .sx-dossier > .orr-ct-route > .orr-route__caption { bottom:14px !important; }
 }
 /* a mid desktop (1101-1799 wide, so 1536x864, 1600x900 and 1680x1050 too): the chart's column was a 300-370px
    sliver beside a reading column with 150-200px of air at its right, so the full-height chart was a small dial
@@ -102,11 +117,11 @@ ${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__rew { grid-column:2 !important; gri
 }
 /* a short desktop stage (1101+ wide, 800 or less tall): the same whole-height card. Accept keeps the top of the
    chart's column and the chart (rows 4-18) takes the freed height under it, so no 100-140px dead band sits
-   under the card at 1366x768 or 1280x720. Its route reading hangs under its glass, inside the card. */
+   under the card at 1366x768 or 1280x720. Its route reading sits inside the glass. */
 @media (min-width:1101px) and (max-height:800px) {
   ${DTAB} .sx-ct__dossier > .sx-dossier { min-height:100% !important; grid-template-rows:repeat(17, auto) minmax(0, 1fr) !important; }
   ${DTAB} .sx-dossier > .orr-ct-route { grid-row:4 / 19 !important; height:auto !important; min-height:clamp(206px, calc(37vh - 34px), 266px);
-    align-self:stretch !important; margin-bottom:28px !important; }
+    align-self:stretch !important; margin-bottom:0 !important; }
 }
 /* 1300+ wide and short (1366x768): the chart's column was ~290px, so the taller glass held the same small dial.
    The card's halves share the width; the short reading (scales capped at 400px) fits its half whole. */

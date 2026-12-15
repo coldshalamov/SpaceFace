@@ -22,9 +22,10 @@ import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-route-orrery-style';
 const BONE = '236 230 216';
+const CAPTION_HEIGHT = 36;
 
 const CSS = `
-.orr-route { position:relative; width:100%; height:100%; min-height:200px; isolation:isolate; }
+.orr-route { position:relative; width:100%; height:100%; min-height:200px; isolation:isolate; --orr-route-caption-height:${CAPTION_HEIGHT}px; }
 /* a pool of shade under the instrument, no edge: its rest light survives a lit set behind it */
 .orr-route::before { content:""; position:absolute; z-index:-1; left:50%; top:50%; width:118%; height:118%; transform:translate(-50%, -50%); pointer-events:none;
   background:radial-gradient(closest-side, rgb(6 8 11 / .82), rgb(6 8 11 / .6) 55%, rgb(6 8 11 / 0)); }
@@ -235,7 +236,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     const dest = data.dest && SECTOR_BY_ID.get(data.dest) ? data.dest : null;
     const route = dest ? jumpRoute(data.origin, dest) : [];
     if (dest && !route.length) { standDown(); return; }
-    const key = `${W}x${H}|${data.origin}>${dest}|${data.destName}`;
+    const key = `${W}x${H}|${data.origin}>${dest}|${data.originName}|${data.destName}|${data.sameBerth}`;
     if (key === drawnKey) return;
     drawnKey = key;
     on = true;
@@ -255,7 +256,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     const routeDepth = dest ? (depth.get(dest) || 0) : 0;
     const rings = Math.max(1, Math.min(maxRings, Math.max(routeDepth, 1) + (routeDepth >= maxRings ? 0 : 1)));
     const pad = 34;
-    const capH = captionMode === 'tether' ? 0 : 26;
+    const capH = captionMode === 'tether' ? 0 : CAPTION_HEIGHT;
     const cx = W / 2;
     const cy = (H - capH) / 2;
     const R = Math.max(60, Math.min(W / 2 - pad, (H - capH) / 2 - pad + 14));
@@ -326,9 +327,14 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     // the names: every drawn sector is named, or it is not drawn. A name takes the first of the
     // places round its node that touches no other name, no node and not the beam.
     const nameBoxes = [];
-    const nodeR = (id) => (id === dest ? 7 : place.get(id).onRoute ? 5 : 2.2);
-    const nodeHalo = (id) => (id === dest ? 20 : id === data.origin ? 14 : 9);
-    const nodeBoxes = [...place].map(([id, p]) => { const k = nodeHalo(id); return { l: p.x - k, r: p.x + k, t: p.y - k, b: p.y + k, id, r0: nodeR(id) }; });
+    // A local beam has two markers but only one sector in the route map.
+    const destNode = local ? { ...endPoint, id: 'local-berth' } : { ...place.get(dest), id: dest };
+    const nodes = [...place];
+    if (local) nodes.push([destNode.id, destNode]);
+    const nodeBoxes = nodes.map(([id, p]) => {
+      const k = id === destNode.id ? 20 : id === data.origin ? 14 : 9;
+      return { l: p.x - k, r: p.x + k, t: p.y - k, b: p.y + k, id };
+    });
     let destBox = null;
     // Every name is 12px Archivo caps tracked .1em (the sheet above): ~9.6px a glyph, 13px a line.
     // The old 7.4/8.6 guesses under-measured, so two names placed "clear" of each other overlapped.
@@ -341,7 +347,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       for (let k = 1; k <= rings; k += 1) { const rr = ringR(k); if (dmin < rr + 4 && dmax > rr - 4) return true; }
       return false;
     };
-    function placeName(p, lines, { isDest = false, reserve = false, outside = false, preferOutside = false } = {}) {
+    function placeName(p, lines, { isDest = false, required = isDest, reserve = false, outside = false, preferOutside = false } = {}) {
       const sizes = lines.map((ln) => labelSize(ln.text, !!ln.small));
       const w = Math.max(...sizes.map((s) => s.w));
       const h = sizes.reduce((s, x) => s + x.h + 1, -1);
@@ -370,7 +376,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
         if (reserve) { nameBoxes.push(box); if (isDest) destBox = box; }
         return { box, anchor, ax, top: box.t, w, h };
       }
-      if (isDest || outside || preferOutside) {
+      if (required || outside || preferOutside) {
         // no room round the node: the name hangs outside the outer ring on the node's bearing, off a leader
         const rad = ((p.deg - 90) * Math.PI) / 180;
         const ux = Math.cos(rad); const uy = Math.sin(rad);
@@ -394,18 +400,29 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
           dist += 6;
         }
         // No clear air for a passing name: it is not drawn (and neither is its node) rather than
-        // printed over another name. The destination is always drawn.
-        if (!clear && !isDest) return null;
+        // printed over another name. The required berth names always draw.
+        if (!clear && !required) return null;
         const axc = anchor === 'middle' ? box.l + w / 2 : anchor === 'start' ? box.l : box.r;
         if (reserve) { nameBoxes.push(box); if (isDest) destBox = box; }
         // the leader lands on the word: at the point of the label's box (3px out) nearest its node
         const lx2 = Math.max(box.l - 3, Math.min(p.x, box.r + 3));
         const ly2 = Math.max(box.t - 3, Math.min(p.y, box.b + 3));
+        if (required) beamSegs.push([p, { x: lx2, y: ly2 }]);
         return { box, anchor, ax: axc, top: box.t, w, h, leader: { x1: p.x, y1: p.y, x2: lx2, y2: ly2 } };
       }
       return null;
     }
     const leaderD = (ld) => `M ${f(ld.x1)} ${f(ld.y1)} L ${f(ld.x2)} ${f(ld.y2)}`;
+    // A berth leader starts at the marker's rim, never inside the crosshair or amber bead.
+    function berthLeader(spot, rim, delay) {
+      const ld = spot?.leader;
+      if (!ld) return;
+      const dx = ld.x2 - ld.x1, dy = ld.y2 - ld.y1;
+      const length = Math.hypot(dx, dy);
+      if (length <= rim) return;
+      const line = { ...ld, x1: ld.x1 + dx * rim / length, y1: ld.y1 + dy * rim / length };
+      layer.appendChild(fade(svg('path', { d: leaderD(line), class: 'orr-core orr-route__leader orr-route__leader--dest', 'stroke-width': 1.5 }), delay));
+    }
     const textLines = (spot, lines) => {
       const g = svg('g', {});
       let y = spot.top;
@@ -424,17 +441,22 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     const below = !firstHop || firstHop.deg < 80 || firstHop.deg > 280 || (local && endPoint && endPoint.deg < 90);
     const hereName = String(data.originName || origin.name || '').toUpperCase();
     const hereLines = [{ text: hereName, cls: 'orr-route__name--live' }];
-    const hereSpot = placeName({ ...place.get(data.origin), id: data.origin, deg: below ? 180 : 0 }, hereLines, { reserve: true })
+    const hereSpot = placeName({ ...place.get(data.origin), id: data.origin, deg: below ? 180 : 0 }, hereLines, { reserve: true, required: local })
       || placeName({ ...place.get(data.origin), id: data.origin, deg: below ? 0 : 180 }, hereLines, { reserve: true });
-    // then the destination: the sector it lies in, and the berth under it
-    const destLines = dest && !local
-      ? [{ text: String(SECTOR_BY_ID.get(dest).name || dest).toUpperCase(), cls: 'orr-route__name--live' }]
-        .concat(data.destName && String(data.destName).toUpperCase() !== String(SECTOR_BY_ID.get(dest).name || '').toUpperCase()
-          ? [{ text: String(data.destName).toUpperCase(), cls: 'orr-route__name--berth', small: true }] : [])
-      : null;
+    // A return to the same berth already has its name. Reserve every other
+    // destination before choosing which neighbouring sectors can be labelled.
+    let destLines = null;
+    if (local && !data.sameBerth) {
+      destLines = [{ text: String(data.destName || 'THIS SECTOR').toUpperCase(), cls: 'orr-route__name--live' }];
+    } else if (dest && !local) {
+      const sectorName = String(SECTOR_BY_ID.get(dest).name || dest).toUpperCase();
+      destLines = [{ text: sectorName, cls: 'orr-route__name--live' }];
+      if (data.destName && String(data.destName).toUpperCase() !== sectorName) {
+        destLines.push({ text: String(data.destName).toUpperCase(), cls: 'orr-route__name--berth', small: true });
+      }
+    }
     // a destination on the rim hangs just outside its berth on a solid leader, never in a lane
-    const destSpot = destLines ? placeName({ ...place.get(dest), id: dest }, destLines, { isDest: true, reserve: true }) : null;
-    if (destSpot && destSpot.leader) beamSegs.push([{ x: destSpot.leader.x1, y: destSpot.leader.y1 }, { x: destSpot.leader.x2, y: destSpot.leader.y2 }]);
+    const destSpot = destLines ? placeName(destNode, destLines, { isDest: true, reserve: true }) : null;
     // then the rest, the route first, nearest ring first
     // a short host names only what it has room for: the route and the berth's own lane neighbours
     const compactNames = H < 340;
@@ -545,6 +567,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       svg('circle', { cx: f(cx), cy: f(cy), r: 3, class: 'orr-route__here-core' }),
       svg('path', { d: ticksD(cx, cy, 13, 4, { len: 4, inward: true }), class: 'orr-core orr-route__crosshair', 'stroke-width': 1.5 }),
     );
+    berthLeader(hereSpot, 15, 80);
     if (hereSpot) here.appendChild(textLines(hereSpot, hereLines));
     layer.appendChild(fade(here, 80));
     // the Hand's bead on the destination, the sector's name and the berth's beside it
@@ -556,21 +579,8 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
         svg('circle', { cx: f(endPoint.x), cy: f(endPoint.y), r: 3.8, class: 'orr-route__hand-bead' }),
       );
       beamG.appendChild(fade(hg, 520));
-      // the berth's leader starts at the marker's rim, never inside the amber
-      if (destSpot && destSpot.leader) {
-        const ld = destSpot.leader;
-        const ldx = ld.x2 - ld.x1; const ldy = ld.y2 - ld.y1;
-        const llen = Math.hypot(ldx, ldy) || 1;
-        const rim = (local ? 6 : 7) + 2;
-        const rimmed = { x1: ld.x1 + (ldx / llen) * rim, y1: ld.y1 + (ldy / llen) * rim, x2: ld.x2, y2: ld.y2 };
-        layer.appendChild(fade(svg('path', { d: leaderD(rimmed), class: 'orr-core orr-route__leader orr-route__leader--dest', 'stroke-width': 1.5 }), 540));
-      }
+      berthLeader(destSpot, local ? 8 : 9, 540);
       if (destSpot && destLines) layer.appendChild(fade(textLines(destSpot, destLines), 560));
-      if (local) {
-        const t = svg('text', { x: f(endPoint.x + 12), y: f(endPoint.y + 3), 'text-anchor': 'start', class: 'orr-route__name orr-route__name--live' });
-        t.textContent = String(data.destName || 'THIS SECTOR').toUpperCase();
-        layer.appendChild(fade(t, 560));
-      }
     }
 
     // the caption: how many jumps, and where the beam ends or passes
@@ -624,7 +634,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
 
   return {
     el: host,
-    /** @param {{ origin: string, dest?: string|null, originName?: string, destName?: string }} next */
+    /** @param {{ origin: string, dest?: string|null, originName?: string, destName?: string, sameBerth?: boolean }} next */
     set(next) {
       const changed = !!(data && next && next.dest && next.dest !== data.dest);
       swingFrom = changed && lastEnd && !reducedMotion() ? lastEnd.deg : null;

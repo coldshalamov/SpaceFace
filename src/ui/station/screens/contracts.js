@@ -1236,15 +1236,17 @@ export function createContractsScreen(ctx) {
     }
   }
 
-  /** Where the docked berth stands, so the route beam starts from the right sector. */
-  function originSectorId(state) {
-    const sid = state && state.ui && state.ui.dockedStationId;
-    return sectorOfStation(sid) || (state && state.world && state.world.currentSectorId) || null;
-  }
-
-  function destSectorIdOf(m) {
-    const params = (m && m.params) || {};
-    return m.destSectorId || params.destSectorId || sectorOfStation(m.destStationId || params.destStationId) || null;
+  /** Two berths in the same sector are still different stops. Compare station ids, not labels. */
+  function contractRoute(m, state) {
+    const from = state.ui?.dockedStationId || ctx.station?.id;
+    const to = m.destStationId || m.params?.destStationId;
+    return {
+      origin: sectorOfStation(from) || state.world?.currentSectorId || null,
+      originName: STATION_DEF.get(from)?.name || ctx.station?.name || 'This station',
+      dest: m.destSectorId || m.params?.destSectorId || sectorOfStation(to) || null,
+      destName: destName(m),
+      sameBerth: !!from && from === to,
+    };
   }
 
   /** The ORRERY instruments on a rendered dossier: the route beam, the words that resolve, the
@@ -1474,12 +1476,7 @@ export function createContractsScreen(ctx) {
       pulse: false, instant: !animate,
       onLayout: (g) => layTether(dossier, routeHost, g),
     });
-    routeInstrument.set({
-      origin: originSectorId(state),
-      originName: (ctx.station && ctx.station.name) || 'This station',
-      dest: destSectorIdOf(m),
-      destName: destName(m),
-    });
+    routeInstrument.set(contractRoute(m, state));
     // the consequences as instruments: the risk on a banded track, the standing as a bipolar Arc
     // Gauge — the loss half dim like a ghost, the gain half lit. The sentence stays for the ear.
     const risky = dossier.querySelector('.sx-dossier__risk');
