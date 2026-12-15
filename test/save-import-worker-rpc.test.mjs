@@ -1,3 +1,4 @@
+import { campaignStore } from './helpers/campaignStore.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
-test('a compressed production save import settles before its worker reply is cloned', async () => {
+test('a compressed production save import settles before its worker reply is cloned', async t => {
   installRealmFs({ readFileSync, resolve });
   const lane = createSimHost();
   try {
@@ -14,7 +15,9 @@ test('a compressed production save import settles before its worker reply is clo
     await lane.tick({ steps: 0, commands: [{ t: 'rpc', seq: 1, p: {
       id: 'boot', op: 'newGameBoot', payload: { opts: { seed: 4242 } },
     } }] });
-    const envelope = lane.host.registry.get('save').serialize('import-regression');
+    const owner = lane.host.registry.get('save');
+    owner.helpers.saveFileStore = (await campaignStore(t)).store;
+    const envelope = owner.serialize('import-regression');
     // Independent gzip fixture: the regression concerns the RPC, not the browser encoder.
     const json = JSON.stringify({ fmt: 'spaceface-save-gz', gz: 1, version: envelope.version,
       savedAt: envelope.savedAt, checksum: envelope.checksum,
