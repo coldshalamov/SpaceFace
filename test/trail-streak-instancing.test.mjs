@@ -186,8 +186,8 @@ const railDiagnostic = runProjectileTrailEmissionSelfCheck().rail;
 assert.equal(railDiagnostic.mode, 'energy-card');
 assert(railDiagnostic.width < 1.2,
   `rail diagnostics must report the energy-card width, got ${railDiagnostic.width}`);
-assert(railDiagnostic.length > 12,
-  `rail diagnostics must report the energy-card length, got ${railDiagnostic.length}`);
+assert(railDiagnostic.length >= 24,
+  `rail diagnostics must report the 24 WU spear or longer (e971458f22e), got ${railDiagnostic.length}`);
 
 const scene = new THREE.Scene();
 const pool = surfaces.initTrailStreakPool(scene, 96);

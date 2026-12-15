@@ -126,13 +126,12 @@ export function runProjectileTrailEmissionSelfCheck() {
   if (!railBolts || railBolts.live < 1) fail('rail energy card should be live');
   else {
     const width = railBolts.size.getY(0);
-    const length = Math.hypot(
-      railBolts.pos.getX(0) - railBolts.prev.getX(0),
-      railBolts.pos.getZ(0) - railBolts.prev.getZ(0),
-    );
+    // e971458f22e split the needle from the frame sweep (pos - prev). Check the
+    // capped head itself so neither a long sweep nor the pixel floor can mask a stub.
+    const length = Math.min(railBolts.size.getX(0), railBolts.limits.getY(0));
     railScale = { x: width, z: length };
     if (width >= 1.2) fail(`rail needle width must stay thin, got ${width}`);
-    if (length <= 12) fail(`rail needle length must stay long, got ${length}`);
+    if (!(length >= 24)) fail(`rail needle must reach at least 24 WU (e971458f22e), got ${length}`);
   }
 
   if (errors.length) throw new Error(`projectile trail emission self-check failed:\n${errors.join('\n')}`);
