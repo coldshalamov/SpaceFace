@@ -14,7 +14,8 @@ while true; do
   set -- $line
   max=$(cat .devshots/fleet/director-max.txt 2>/dev/null || echo 3)
   case "$1" in FND-*) if [ "$(active_fnd)" -ge "$max" ]; then sleep 60; continue; fi;; esac
-  if ls -d ".devshots/fleet/runs/$1."*/ >/dev/null 2>&1 && ! ls .devshots/fleet/runs/"$1".*/EXIT.json >/dev/null 2>&1; then
+  live=0; for d in .devshots/fleet/runs/"$1".*/; do [ -d "$d" ] && [ ! -f "$d/EXIT.json" ] && live=1; done
+  if [ "$live" = 1 ]; then
     echo "$(date +%H:%M:%S) skipped $1 (already running)"; take_adds; drop_head "$1"; continue
   fi
   out=".devshots/fleet/launch-$1-q.log"
