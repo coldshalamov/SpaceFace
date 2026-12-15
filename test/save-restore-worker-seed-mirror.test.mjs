@@ -2,11 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
+import { resolve } from 'node:path';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -17,7 +16,6 @@ import { pauseRunSeedOf } from '../src/ui/screens/pause.js';
 
 const SAVED_SEED = 4242, TITLE_SEED = 698239137;
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
-const { createGameServer } = createRequire(import.meta.url)('../scripts/lib/gameServer.cjs');
 
 async function publicExportFixture() {
   installRealmFs({ readFileSync, resolve });
@@ -34,19 +32,11 @@ async function publicExportFixture() {
   } finally { source.shutdown(); }
 }
 
-function finiteBrowserWorker(origin = null) {
-  // Same actual browser worker entrypoint and separate native realm as the existing
-  // whole-sim browser fixtures. Its own normal shutdown closes only this test port;
-  // no process/worker is killed or terminated.
+function finiteBrowserWorker() {
   const entry = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url).href;
   const script = `
-    import { parentPort, workerData } from 'node:worker_threads';
+    import { parentPort } from 'node:worker_threads';
     const pending = [];
-    if (workerData.origin) {
-      globalThis.location = new URL(workerData.origin);
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = (input, options) => originalFetch(new URL(input, location), options);
-    }
     globalThis.self = globalThis;
     globalThis.postMessage = (message, transfer) => {
       parentPort.postMessage(message, Array.isArray(transfer) ? transfer : []);
@@ -58,67 +48,18 @@ function finiteBrowserWorker(origin = null) {
     for (const data of pending.splice(0)) self.onmessage({ data });
   `;
   return new Worker(new URL(`data:text/javascript,${encodeURIComponent(script)}`), {
-    type: 'module', workerData: { origin },
+    type: 'module',
   });
 }
 
-test('default worker boot mirrors a save that only the returning browser has', { timeout: 15000 }, async () => {
-  const playerStoreDir = await mkdtemp(join(tmpdir(), 'sf-worker-boot-store-'));
-  const server = createGameServer({ root: process.cwd(), playerStoreDir });
-  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
-  const origin = `http://127.0.0.1:${server.address().port}`;
-  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const key = 'sf.save.3';
-  const raw = JSON.stringify({ fmt: 'spaceface-save', version: 14, savedAt: '2026-06-27T13:15:00Z' });
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: { length: 1, key: () => key, getItem: (name) => name === key ? raw : null },
-  });
-  const worker = finiteBrowserWorker(origin);
-  const state = createGameState(TITLE_SEED);
-  state.timeScale = 1;
-  const bus = createBus();
-  const synced = new Promise((ready) => bus.on('save:store-synced', ready));
-  const exit = new Promise((resolveExit) => worker.once('exit', resolveExit));
-  let lane;
-  try {
-    lane = createSimLaneRuntime({ state, registry: {}, bus,
-      flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local',
-      helpers: { scenarioContract },
-      channelFactory: () => ({ post: (message) => worker.postMessage(message),
-        onMessage: (handler) => worker.on('message', handler), terminate() {} }),
-    });
-    await lane.readyPromise;
-    lane.runner.setClockActive(true);
-    const result = await Promise.race([
-      synced,
-      new Promise((_, reject) => {
-        const timer = setTimeout(() => reject(new Error('worker did not publish store readiness')), 7000);
-        timer.unref();
-      }),
-    ]);
-    assert.equal(result.ok, true);
-    const response = await fetch(origin + '/__spaceface_player_store');
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).keys[key], raw, 'public-route boot persists the browser-only save');
-  } finally {
-    lane?.close();
-    await exit;
-    await new Promise((closed) => server.close(closed));
-    await rm(playerStoreDir, { recursive: true, force: true });
-    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
-    else delete globalThis.localStorage;
-  }
-});
-
-test('default worker Import and Load publish the canonical saved seed before the main Pause receipt', async () => {
+test('the default worker lists an existing campaign and publishes the restored seed to Pause on Import and Load', async t => {
+  const { request, seed } = await campaignStore(t);
+  const { host } = saveWriterHarness(t, { transport: request });
+  const link = host.connect({ kind: 'campaigns' });
+  t.after(() => link.close());
   const json = await publicExportFixture();
-  const previousStorage = globalThis.localStorage, rows = new Map();
-  globalThis.localStorage = {
-    get length() { return rows.size; }, key: i => [...rows.keys()][i] ?? null,
-    getItem: key => rows.get(String(key)) ?? null,
-    setItem: (key, value) => rows.set(String(key), String(value)), removeItem: key => rows.delete(String(key)),
-  };
+  const env = JSON.parse(gunzipSync(Buffer.from(JSON.parse(json).payload, 'base64')));
+  await seed('returning', 'quick', env);
   const worker = finiteBrowserWorker(), replies = [], state = createGameState(TITLE_SEED), bus = createBus();
   state.timeScale = 0;
   let receive, lane;
@@ -133,10 +74,15 @@ test('default worker Import and Load publish the canonical saved seed before the
     lane = createSimLaneRuntime({ state, registry: {}, bus,
       flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local',
       helpers: { scenarioContract },
-      channelFactory: () => ({ post: message => worker.postMessage(message),
+      channelFactory: () => ({ post: message => {
+        if (message.kind === 'init') worker.postMessage({ ...message, savePort: link.port }, [link.port]);
+        else worker.postMessage(message);
+      },
         onMessage: handler => { receive = handler; }, terminate() {} }),
     });
     await lane.readyPromise;
+    const cards = await laneRpc('saveList', {});
+    assert.ok(cards.result?.value?.['returning:quick'], JSON.stringify(cards));
     assert.equal((await laneRpc('newGameBoot', { opts: { seed: TITLE_SEED } })).ok, true);
     assert.equal(pauseRunSeedOf(state), TITLE_SEED, 'the title has a different genuine initial worker seed');
     const imported = await laneRpc('saveImport', { json, slot: 'seed-mirror' });
@@ -156,7 +102,5 @@ test('default worker Import and Load publish the canonical saved seed before the
   } finally {
     lane?.close();
     await exit;
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
   }
 });
