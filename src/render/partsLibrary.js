@@ -641,6 +641,25 @@ export function syncAuthoredInstancePools(scene, opts = {}) {
   return state ? syncSceneState(state, opts) : null;
 }
 
+// A held pose can still change fittings, damage or membership. An arrival
+// can replace a departure without changing the number of visible hulls.
+export function authoredInstanceWorkDue(scene, records) {
+  const state = scene && sceneStates.get(scene);
+  if (!records || (state?.pools.size && state.poolTopologyDirty)) return true;
+  let active = 0;
+  for (const record of records) {
+    const slots = state?.ownerSlots.get(record.mesh);
+    // This feed also updates rigid batches whose hulls have no pooled parts.
+    if (!slots) {
+      if (record.renderDirty) return true;
+      continue;
+    }
+    if (ownerChanged(state, record, slots, ownerHidden(record))) return true;
+    active++;
+  }
+  return active !== (state?.activeFrameOwners.size ?? 0);
+}
+
 /** Visit live slots owned by one boundary after pool sync. Eligibility is the visible authored
  * chain. Submission also requires a populated slot in a visible, attached source chunk. */
 export function visitAuthoredInstancePoolOwnerSlots(scene, owner, visit) {
@@ -18335,7 +18354,11 @@ function activatePackageSlotsTransaction(chunk, slots, options = {}) {
       if (notes && typeof notes.added === 'function') notes.added(chunk.mesh);
       published = true;
     }
-    for (const slot of liveSlots) slot.activateProxy = null;
+    for (const slot of liveSlots) {
+      slot.activateProxy = null;
+      // A frame can consume allocation dirt while the chunk is still detached.
+      slot.ownerState.dirty = true;
+    }
     return true;
   } catch (error) {
     if (published || chunk.mesh.parent === chunk.scene) {
@@ -18618,6 +18641,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
       state.ownerSlots.set(owner, ownerState);
     }
     ownerState.slots.add(slot);
+    ownerState.dirty = true;
     slot.ownerState = ownerState;
     proxy.userData = {
       ...(proxy.userData || {}),
@@ -18988,6 +19012,19 @@ function syncSceneState(state, opts = {}) {
   return stats;
 }
 
+function ownerHidden(record) {
+  return record.visible === false || record.viewCulled === true || !record.mesh.parent;
+}
+
+function ownerChanged(state, record, slots, hidden) {
+  const owner = record.mesh;
+  const data = owner.userData;
+  const damage = data.damageState;
+  return slots.dirty || record.renderDirty || slots.hidden !== hidden
+    || slots.damage !== damage || damage === 'damaged' || damage === 'critical'
+    || slots.rim !== data.powerPlowRim || !state.activeFrameOwners.has(owner);
+}
+
 function syncSceneStateFromFrame(state, context, stats) {
   const affectedChunks = state.affectedChunks;
   affectedChunks.clear();
@@ -18999,22 +19036,17 @@ function syncSceneStateFromFrame(state, context, stats) {
     const owner = record && record.mesh;
     const ownerState = owner && state.ownerSlots.get(owner);
     if (!owner || !ownerState) continue;
-    const hidden = record.visible === false || record.viewCulled === true || !owner.parent;
+    const hidden = ownerHidden(record);
     nextOwners.add(owner);
     // Sightline-duck: the owner root's y moved outside the pose path, so the frame record is
     // clean while every descendant matrixWorld changed. Track the applied depth per owner.
     const occluderSink = context.occluderSinks ? context.occluderSinks.get(owner) || 0 : 0;
     const occluderMoved = occluderSink !== (ownerState.occluderSink || 0);
     if (occluderMoved) ownerState.occluderSink = occluderSink;
-    const damage = owner.userData.damageState;
-    const needsSync = context.cameraDirty
-      || ownerState.damage !== damage || damage === 'damaged' || damage === 'critical'
-      || ownerState.rim !== owner.userData.powerPlowRim
-      || record.renderDirty === true
-      || ownerState.dirty
-      || ownerState.hidden !== hidden
-      || occluderMoved
-      || !state.activeFrameOwners.has(owner);
+    // Under a moving camera only an actual visibility transition changes
+    // a parked owner's submissions. Its world sphere is still current.
+    const needsSync = occluderMoved || ownerChanged(state, record, ownerState, hidden)
+      || (context.cameraDirty && !hidden && ownerState.inView !== isOwnerInCullContext(owner, context));
     if (!needsSync) {
       stats.matrixReuses += ownerState.submittedCount;
       continue;
@@ -19072,6 +19104,7 @@ function syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, hidde
   // to all fitted parts. Only local visibility and motion vary by leaf.
   if (!hidden) owner.updateWorldMatrix(true, false);
   const visible = !hidden && isOwnerInCullContext(owner, context);
+  ownerState.inView = visible;
   for (const slot of ownerState.slots) {
     if (!slot || slot.released) continue;
     stats.slotsVisited++;

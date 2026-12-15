@@ -13,6 +13,7 @@ import {
 } from '../src/render/rigidOpaqueBatch.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { setBackgroundIntake } from '../src/render/compilePresentSlice.js';
+import { beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame, endRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { warmScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
 import { createShadowDepthStagingSession } from '../src/render/residencyManager.js';
 import {
@@ -837,6 +838,30 @@ test('the first visible ship frame keeps direct draws and schedules one live bat
     assert.equal(b.layers.mask, 0);
     owner._syncAuthoredInstanceSubmission(100);
     assert.equal(tasks.length, 0, 'an active batch updates in place');
+
+    // The Kestrel has no pooled fittings. Its rigid batch still needs new
+    // transforms when the frame is held and the visible count stays flat.
+    owner._flightPose = {};
+    owner._frameShadowCastRadius = 100;
+    owner._entityFrame = createRenderEntityFrame();
+    const present = () => {
+      const frame = beginRenderEntityFrame(owner._entityFrame);
+      classifyRenderEntity(frame, state.entities.get(1), f.root);
+      endRenderEntityFrame(frame);
+      owner._prepareInstanceFeed(0, true);
+    };
+    present();
+    const batch = f.scene.children.find(child => child.isBatchedMesh);
+    const matrix = new THREE.Matrix4();
+    batch.getMatrixAt(0, matrix);
+    const x = matrix.elements[12];
+    f.root.position.x += 7;
+    // The rigid controller consumes the source leaves' world matrices.
+    f.root.updateMatrixWorld(true);
+    present();
+    batch.getMatrixAt(0, matrix);
+    assert.equal(matrix.elements[12], x + 7);
+    assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
   } finally {
     setBackgroundIntake(null);
     f.dispose();

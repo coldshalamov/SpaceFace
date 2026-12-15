@@ -238,6 +238,7 @@ import {
   retryFailedAuthoredAdmission,
   authoredAdmissionRetriableStatus,
   AUTHORED_ADMISSION_RETRY_MAX,
+  authoredInstanceWorkDue,
   syncAuthoredInstancePools,
   warmRenderPackageShipPool,
   poolWitnessPalettesForState,
@@ -1319,8 +1320,9 @@ const RENDER_STREAM_EVICT_RADIUS = residencyEvictRadius();
 // ship speeds this provides several seconds of runway, while current-sector objects farther away
 // remain dormant instead of replacing procedural placeholders during unrelated play.
 const RENDER_RESIDENCY_POLL_SECONDS = 0.25;
+const RESIDENCY_DISCOVERY_STEP = 64;
 // Zoom-open/focus-moved early triggers re-arm the poll, but during boost transit the
-// focus moves >80 wu every frame — the 0.25 s cadence would degenerate into a per-frame
+// focus can move a discovery step every frame — the 0.25 s cadence would degenerate into a per-frame
 // reconcile. An early poll only fires once the re-arm is at least half spent (≤8/s).
 const RENDER_RESIDENCY_EARLY_POLL_FLOOR_S = RENDER_RESIDENCY_POLL_SECONDS / 2;
 /** Hold-exempt discovery cadence: fast enough for the rescue set piece, slow enough to skip the scan. */
@@ -2613,6 +2615,40 @@ function tailActivityFrame() {
   this._activityFrameListLen = state.entityList?.length ?? -1;
   if (state.render) state.render.activityFrame = this._activityFrame;
 }
+
+function residencyViewChanged(owner, x, z, zoom) {
+  return zoom > owner._residencyPollZoom + 12
+    || Math.hypot(x - owner._residencyPollFocusX, z - owner._residencyPollFocusZ) >= RESIDENCY_DISCOVERY_STEP;
+}
+
+// A neighbour can approach a parked camera without a spawn event. Unbound
+// slots stay dirty, so reconsider only a new cell, appearance or occupant.
+function enqueueInboundMeshes(owner, world) {
+  if (!world?.dirtyCount || world.boundCount === world.activeCount
+      || !owner._meshes || !owner._meshBuildQueue || !owner._meshBuildQueuedIds) return;
+  const { dirtyCount, dirtySlots } = world;
+  for (let i = 0; i < dirtyCount; i++) {
+    const slot = dirtySlots[i];
+    if (world.meshRefs[slot] || world.doomed[slot]) continue;
+    const entry = world.visCache[slot];
+    const x = Math.floor(world.x[slot] / RESIDENCY_DISCOVERY_STEP);
+    const z = Math.floor(world.z[slot] / RESIDENCY_DISCOVERY_STEP);
+    if (entry.activityX === x && entry.activityZ === z
+        && entry.activityGeneration === world.slotGenerations[slot]
+        && entry.activityRevision === world.visualRevisions[slot]) continue;
+    entry.activityX = x;
+    entry.activityZ = z;
+    entry.activityGeneration = world.slotGenerations[slot];
+    entry.activityRevision = world.visualRevisions[slot];
+    const id = world.entityIds[slot];
+    if (owner._meshBuildQueuedIds.has(id) || owner._meshes.has(id)) continue;
+    const entity = resolveWorldPresentationEntity(owner.state, id);
+    if (entity && isEntityRenderRelevant(entity, owner.state)) {
+      enqueueMeshBuildCandidate(entity, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue);
+    }
+  }
+}
+
 function tailResidencyService(frameDt) { serviceRenderMeshResidency(this, frameDt); }
 function tailShipPitch(dt, t) { updateShipPitchPresentation(this.state, dt, t); }
 function tailCameraFollow(worldDt, frameAlpha, presented, cameraFrameDt) {
@@ -3862,12 +3898,9 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   const pollFocus = pollCamera.focus || {};
   const pollFocusX = Number(pollFocus.x) || 0;
   const pollFocusZ = Number(pollFocus.z) || 0;
-  const zoomOpened = Number.isFinite(owner._residencyPollZoom)
-    && pollZoom > owner._residencyPollZoom + 12;
-  const focusMoved = Number.isFinite(owner._residencyPollFocusX)
-    && Math.hypot(pollFocusX - owner._residencyPollFocusX, pollFocusZ - owner._residencyPollFocusZ) > 80;
   if (owner._renderResidencyPollS <= 0
-      || ((zoomOpened || focusMoved) && owner._renderResidencyPollS <= RENDER_RESIDENCY_EARLY_POLL_FLOOR_S)) {
+      || (owner._renderResidencyPollS <= RENDER_RESIDENCY_EARLY_POLL_FLOOR_S
+        && residencyViewChanged(owner, pollFocusX, pollFocusZ, pollZoom))) {
     owner._renderResidencyPollS = RENDER_RESIDENCY_POLL_SECONDS;
     owner._residencyPollZoom = pollZoom;
     owner._residencyPollFocusX = pollFocusX;
@@ -22186,11 +22219,17 @@ export const render = {
     if (mounted) return mounted.userData?.presentationOccupantGeneration === entity.occupantGeneration
       && !needsPacketCargoMesh(entity, mounted);
     if (this._meshBuildQueuedIds.has(entity.id)) return true;
-    // Speculative decode is file-deduped. Binding waits for a committed pose
-    // and generation in _bindPublishedPresentationMeshes.
-    const queued = enqueueSpawnedEntityMesh(this, entity, this.state);
+    // A worker receipt can carry a copy before the live row arrives. Leave
+    // unresolved identities to reconciliation, even inside the runway.
+    if (resolveWorldPresentationEntity(this.state, entity.id) !== entity) return false;
     kickSpawnedEntityDecode(this, entity);
-    return queued;
+    if (enqueueSpawnedEntityMesh(this, entity, this.state)) return true;
+    if (this.state.mode !== 'flight' || !this._meshBuildQueue
+        || !Number.isFinite(getLoadSession(this).paint.firstPlayableFrameAt)) return false;
+    // After reveal a resolved arrival changes only its own membership.
+    // Distant arrivals stay on the residency poll.
+    if (!isEntityRenderRelevant(entity, this.state)) return true;
+    return enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
   },
 
   _tryMountPreparedFlightStock(entity, previous = null) {
@@ -28059,12 +28098,14 @@ export const render = {
         const elapsed = now - task.servicedAt;
         const first = task.checkedAt === -Infinity;
         const mounted = task.meshes !== this._meshesVersion;
-        const jumped = this._leanResidencyCameraMoved();
+        const resumed = task.deferred && !load.holds.deferMeshStreaming;
+        task.deferred = load.holds.deferMeshStreaming;
+        const jumped = resumed || this._leanResidencyCameraMoved();
         task.checkedAt = now;
         task.meshes = this._meshesVersion;
         if (first || jumped || !this._activityFrame || this._activityFrameIndexVersion !== entityIndexVersion(state)
             || this._activityFrameListLen !== (state.entityList?.length ?? -1)
-            || (this._activityFrameTick !== state.tick && now - task.activityAt >= 250)) {
+            || (this._activityFrameTick !== state.tick && now - task.activityAt >= RENDER_RESIDENCY_POLL_SECONDS * 1000)) {
           task.activityAt = now;
           tryPresentedCall(this, 'activity-frame', tailActivityFrame);
         }
@@ -28080,11 +28121,17 @@ export const render = {
       }, { boundMs: 8, label: 'flight-residency' });
     }
     const now = performance.now();
-    // No background dispatch for a settled frame. Mounts, sector jumps,
-    // uploads and pending slices are signalled independently of the poll.
-    if (this._activityFrame && task.meshes === this._meshesVersion && now - task.checkedAt < 250
+    enqueueInboundMeshes(this, world);
+    // Keep periodic discovery for spawn-less neighbours and cache expiry.
+    // A deferred stream wakes on release, even on a held camera.
+    if (this._activityFrame && task.meshes === this._meshesVersion
+        && task.deferred === load.holds.deferMeshStreaming
+        && (task.deferred || now - task.checkedAt < RENDER_RESIDENCY_POLL_SECONDS * 1000)
+        && this._activityFrameIndexVersion === entityIndexVersion(state)
+        && this._activityFrameListLen === (state.entityList?.length ?? -1)
         && !this._leanResidencyCameraMoved() && !this._leanResidencyOwed()
-        && !this._residencyManager?.serviceOwed?.()) {
+        && !this._residencyManager?.serviceOwed?.()
+        && !(this._leanPassesOn() && manifestProofLedger().missPending())) {
       const urgency = this._residencyServiceUrgency();
       if (!urgency || (urgency === 1 && now - task.checkedAt < 33)) return;
     }
@@ -28136,11 +28183,7 @@ export const render = {
     const state = this.state;
     const camera = (state && state.camera) || {};
     const focus = camera.focus || {};
-    const zoom = tablePrefetchZoomFromState(state);
-    if (zoom > this._residencyPollZoom + 12) return true;
-    const x = Number(focus.x) || 0;
-    const z = Number(focus.z) || 0;
-    return Math.hypot(x - this._residencyPollFocusX, z - this._residencyPollFocusZ) > 80;
+    return residencyViewChanged(this, Number(focus.x) || 0, Number(focus.z) || 0, tablePrefetchZoomFromState(state));
   },
 
   // All published worlds use the same event-driven service, including
@@ -28447,7 +28490,7 @@ export const render = {
     const owners = this._entityFrame?.authored;
     if (live && (!pose || pose.dirty || this._cameraOccluderState?.sinksDirty
         || pose.ownerCount !== owners?.length || pose.shadowRadius !== shadowRadius
-        || owners?.some(row => row.renderDirty))) {
+        || authoredInstanceWorkDue(this.scene, owners))) {
       tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
       if (pose) {
         pose.ownerCount = owners?.length;

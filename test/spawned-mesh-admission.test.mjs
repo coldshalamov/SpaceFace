@@ -1,4 +1,10 @@
-import { stageLoadSession } from '../src/core/loadSession.js';
+import { core } from '../src/core/coreSystem.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { getLoadSession, stageLoadSession } from '../src/core/loadSession.js';
+import { setBackgroundIntake } from '../src/render/compilePresentSlice.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { spawnBatchNeedsMeshReconcile } from '../src/render/spawnReconcileGate.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -27,6 +33,62 @@ function stateFor(player = null) {
     render: {},
   };
 }
+
+test('flight batches admit resolved cargo once, then discover an inbound rock before the next poll', t => {
+  const state = createGameState(47);
+  const bus = createBus();
+  const helpers = {};
+  state.mode = 'flight';
+  state.world = { currentSectorId: 'helios', sectors: {} };
+  state.camera = stateFor().camera;
+  core.init({ state, bus, helpers, registry: null });
+  t.after(() => core.destroy());
+  const spawn = (type, x) => helpers.spawnEntity({
+    type, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, hull: 1, hullMax: 1, data: {},
+  });
+  state.playerId = spawn('ship', 0).id;
+  const load = getLoadSession(state);
+  load.paint.firstPlayableFrameAt = 1;
+  const world = createPresentationWorld();
+  const owner = Object.assign(Object.create(render), {
+    state, scene: new THREE.Scene(), _presentationWorld: world, _loadSession: load,
+    _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueuedIds: new Set(),
+  });
+  const batches = [];
+  bus.on('entity:spawnedBatch', payload => batches.push(spawnBatchNeedsMeshReconcile(
+    state, payload, undefined, entity => owner._admitSpawnedBody(entity),
+  )));
+  bus.beginSpawnedBatchWindow();
+  const pod = spawn('pickup', 12);
+  const rock = spawn('asteroid', 12000);
+  bus.endSpawnedBatchWindow();
+  assert.deepEqual(batches, [false]);
+  assert.equal(owner._admitSpawnedBody(pod), true);
+  assert.deepEqual(owner._meshBuildQueue, [pod.id]);
+  assert.equal(owner._admitSpawnedBody({ ...rock, id: -1, pos: pod.pos }), false,
+    'a receipt without a live row still requests repair');
+  owner._meshes.set(rock.id, new THREE.Group());
+  assert.equal(owner._admitSpawnedBody(rock), false, 'a different mounted occupant needs repair');
+  owner._meshes.clear();
+
+  // Hold the drain to inspect admission between frames.
+  const tasks = [];
+  setBackgroundIntake(run => { tasks.push(run); return true; });
+  t.after(() => setBackgroundIntake(null));
+  load.holds.deferMeshStreaming = true;
+  const { slot } = world.allocateEntity(rock);
+  const draw = () => owner._maintainPresentedWorld(1 / 60);
+  draw();
+  tasks.shift()();
+  assert.deepEqual(owner._meshBuildQueue, [pod.id]);
+  rock.pos.x = 90;
+  world.refreshVisibleEntity(slot, rock);
+  draw();
+  draw();
+  assert.deepEqual(owner._meshBuildQueue, [pod.id, rock.id]);
+  assert.equal(tasks.length, 1);
+  assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
+});
 
 test('spawned mesh admission accelerates only picture-owed contacts', () => {
   const state = stateFor();

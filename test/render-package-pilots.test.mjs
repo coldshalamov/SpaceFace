@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import * as RetailTHREE from '../vendor/three.module.js';
 import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
+import { render } from '../src/render/renderer.js';
+import { beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame, endRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { createUnreadyDrawableGuard, prepareMobileOpeningFirstPicture, retireScenePipelineReadinessPrograms } from '../src/render/pipelineReadiness.js';
 
 import {
@@ -1416,10 +1418,22 @@ test('package pool carries independent Forge navigation lights and moving damage
     const lights = batch(lamp), panels = batch(panel);
     assert.ok(lights?.instanceColor && panels?.instanceColor, 'both parts use the authored pool');
     assert.notEqual(lamp.material, peer.material);
-    const frame = frameId => syncAuthoredInstancePools(scene, {
-      entityFrame: { frameId, authored: [a, b].map(mesh => ({ mesh, renderDirty: false })) },
+    // The held camera has stopped moving. Drive the real feed gate with
+    // classified hulls so damage and repair must wake their own fittings.
+    const owner = Object.assign(Object.create(render), {
+      scene, state: window.SF.state, cam: { obj: null }, _flightPose: {},
+      _frameShadowCastRadius: 100, _authoredInstanceSyncOptions: {},
+      _entityFrame: createRenderEntityFrame(),
     });
-    frame(1);
+    const frame = () => {
+      const rows = beginRenderEntityFrame(owner._entityFrame);
+      classifyRenderEntity(rows, { id: 2201, type: 'ship' }, a);
+      classifyRenderEntity(rows, { id: 2202, type: 'ship' }, b);
+      endRenderEntityFrame(rows);
+      owner._prepareInstanceFeed(0, true);
+      assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
+    };
+    frame();
     assert.equal(lights.count, 2);
     const i = lamp.userData.spacefaceInstancePoolSlot, j = peer.userData.spacefaceInstancePoolSlot;
     const k = panel.userData.spacefaceInstancePoolSlot;
@@ -1434,7 +1448,7 @@ test('package pool carries independent Forge navigation lights and moving damage
     const priorMatrix = lights.instanceMatrix.version;
     const hit = hull => a.userData.updateDamageState({ id: 2201, hull, hullMax: 100, data: { _reducedFlash: true } }, 2);
     hit(5);
-    frame(2);
+    frame();
     assert.equal(lights.instanceColor.getZ(i), Math.fround(lamp.material.emissiveIntensity / lights.material.emissiveIntensity));
     assert.ok(lights.instanceColor.getZ(i) < otherGain);
     assert.equal(lights.instanceColor.getZ(j), otherGain, 'damage cannot dim the sister ship');
@@ -1444,7 +1458,7 @@ test('package pool carries independent Forge navigation lights and moving damage
     assert.equal(matrix.determinant(), 0, 'the shed plate no longer draws');
     hit(100);
     markPlowRim(a, 0.6);
-    frame(3);
+    frame();
     panels.getMatrixAt(k, matrix);
     assert.ok(matrix.determinant() > 0, 'repair brings back the same fitted part');
     assert.equal(panels.instanceColor.getX(k), Math.fround(1.6));
@@ -1498,10 +1512,21 @@ test('retained package pools refresh the far visibility boundary when zoom chang
     assert.equal(tinyChange.submittedInstanceSlots, 2, 'the outward-rounded boundary avoids premature culling');
     const expanded = sync(330);
     assert.equal(expanded.submittedInstanceSlots, 3, 'an expanded boundary brings the distant owner back');
-    assert.equal(expanded.ownersVisited, 3);
+    assert.equal(expanded.ownersVisited, 1, 'only the hull crossing the boundary needs its parts refreshed');
     const contracted = sync(20);
     assert.equal(contracted.submittedInstanceSlots, 2, 'a contracted boundary removes the distant owner');
-    assert.equal(contracted.ownersVisited, 3);
+    assert.equal(contracted.ownersVisited, 1, 'the two visible hulls keep their fitted matrices');
+    camera.position.z += 2;
+    const pan = sync(20);
+    assert.equal(pan.ownersVisited, 0, 'a pan within the same visible set reuses every stationary hull');
+    assert.equal(pan.submittedInstanceSlots, 2);
+    camera.lookAt(-1000, 0, 0);
+    assert.equal(sync(20).submittedInstanceSlots, 1, 'only the near hull overlaps the frustum padding');
+    camera.position.x = -500;
+    assert.equal(sync(20).submittedInstanceSlots, 0, 'moving beyond the padded hull clears its parts');
+    camera.position.x = 0;
+    camera.lookAt(1000, 0, 0);
+    assert.equal(sync(20).submittedInstanceSlots, 2, 'the first frame back restores both hulls');
   } finally {
     for (const child of [...scene.children]) scene.remove(child);
     invalidatePartsLibraryCaches(renderer);
