@@ -6,7 +6,10 @@ import assert from 'node:assert/strict';
 
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { save, slotCardFromEnvelopeData } from '../src/save/saveSystem.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { slotCardFromEnvelopeData } from '../src/save/saveSystem.js';
 import { bindDeleteHold, slotSummaryLines } from '../src/ui/screens/saveLoad.js';
 import { loadFailureLine } from '../src/ui/screens/saveNotices.js';
 
@@ -35,90 +38,32 @@ function makeData(credits, playtimeS) {
   };
 }
 
-function makeStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return Array.from(values.keys())[index] ?? null; },
-    getItem(key) { key = String(key); return values.has(key) ? values.get(key) : null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-    clear() { values.clear(); },
-  };
+async function savedFlight(t) {
+  const h = await campaignFlight(t);
+  h.state.player.credits = 4200;
+  h.state.meta.playtimeS = 900;
+  assert.ok(await h.save.saveAsync('quick'));
+  const [id] = await h.store.campaignIds();
+  return { ...h, id, handle: h.store.campaign(id) };
 }
 
-function installHarness(storage) {
-  const previousStorage = globalThis.localStorage;
-  const original = {
-    state: save.state, bus: save.bus, serializeData: save.serializeData,
-    restore: save._restore, hasPlayer: save._hasPlayerEntity,
-  };
-  const events = [];
-  globalThis.localStorage = storage;
-  save.state = {
-    meta: { playtimeS: 900, seed: 47, lastSavedAt: '' },
-    save: { currentSlot: 'quick' },
-    player: { credits: 4200, activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel', fittings: [] }] },
-    run: { kind: 'survival', phase: 'active', wave: 2 },
-    world: {
-      currentSectorId: 'sector_helios_prime',
-      sectors: { sector_helios_prime: { id: 'sector_helios_prime', name: 'Helios Prime' } },
-    },
-    nav: {}, missions: { active: [] }, story: { beatIndex: 0 }, ui: {}, mode: 'flight',
-    jump: { state: 'IDLE' },
-  };
-  save.bus = { emit(name, payload) { events.push({ name, payload }); } };
-  save._hasPlayerEntity = () => true;
-  return {
-    events,
-    setRunData(credits, playtimeS, wave) {
-      save.state.meta.playtimeS = playtimeS;
-      save.state.player.credits = credits;
-      save.state.run.wave = wave;
-      // A scored card needs the legacy run in its data. Campaign saves omit it.
-      save.serializeData = () => ({ ...makeData(credits, playtimeS), run: { ...save.state.run } });
-    },
-    restore() {
-      save.state = original.state;
-      save.bus = original.bus;
-      save.serializeData = original.serializeData;
-      save._restore = original.restore;
-      save._hasPlayerEntity = original.hasPlayer;
-      if (previousStorage === undefined) delete globalThis.localStorage;
-      else globalThis.localStorage = previousStorage;
-    },
-  };
-}
-
-test('real serialize stamps the header summary, the write rotates the last good copy, and the card lists it', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    h.setRunData(4200, 900, 2);
-    const env1 = save.serialize('quick');
-    assert.deepEqual(env1.summary, { round: 3, build: 'ship_kestrel', credits: 4200, minutes: 15 });
-    assert.equal(save._writeSlot('quick', env1).ok, true);
-    const firstRaw = storage.getItem('sf.save.quick');
-    assert.ok(firstRaw, 'the first save landed in the real store');
-    assert.equal(JSON.parse(firstRaw).summary.credits, 4200, 'the stored header carries the summary');
-
-    h.setRunData(9100, 1500, 4);
-    const env2 = save.serialize('quick');
-    assert.equal(save._writeSlot('quick', env2).ok, true);
-    assert.equal(storage.getItem('sf.recovery.quick'), firstRaw,
-      'the previous good generation rotated to the backup before the overwrite');
-    assert.equal(JSON.parse(storage.getItem('sf.save.quick')).summary.minutes, 25);
-
-    const card = save.listSlots().quick;
-    assert.ok(card, 'the slot still lists');
-    assert.equal(card.summary.credits, 9100);
-    assert.equal(card.round, 5);
-    assert.equal(card.minutes, 25);
-    const lines = slotSummaryLines(card);
-    assert.match(lines.detail, /Round 5/, 'the slot line names the round from the header summary');
-    assert.match(lines.detail, /25m played/, 'the slot line names the minutes played');
-    assert.match(lines.detail, /9,100 cr/, 'the slot line names the credits');
-  } finally { h.restore(); }
+test('Adventure header summary and rotation retain the previous flight without a Swarm round', async t => {
+  const { save, state, handle, id } = await savedFlight(t);
+  const first = await handle.read('quick');
+  assert.equal(first.header.card.summary.credits, 4200);
+  state.player.credits = 9100;
+  state.meta.playtimeS = 1500;
+  assert.ok(await save.saveAsync('quick'));
+  assert.deepEqual((await handle.readBackup('quick')).payload, first.payload);
+  assert.equal(JSON.parse(await save.exportSlotAsync('quick')).summary.minutes, 25);
+  const card = (await save.listSlots())[id + ':quick'];
+  assert.equal(card.summary.credits, 9100);
+  assert.equal(card.round, null);
+  assert.equal(card.minutes, 25);
+  const lines = slotSummaryLines(card);
+  assert.doesNotMatch(lines.detail, /Round/);
+  assert.match(lines.detail, /25m played/);
+  assert.match(lines.detail, /9,100 cr/);
 });
 
 test('an old envelope with no header summary still lists, deriving the card from its data', () => {
@@ -135,83 +80,38 @@ test('an old envelope with no header summary still lists, deriving the card from
   assert.doesNotThrow(() => slotSummaryLines({ ...card, summary: undefined }));
 });
 
-test('a newer-build save refuses the write and the rotation never touches it or its backup', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    h.setRunData(4200, 900, 2);
-    const good = save.serialize('quick');
-    save._writeSlot('quick', good);
-    const goodRaw = storage.getItem('sf.save.quick');
-    const newerData = makeData(1, 60);
-    const newer = {
-      fmt: 'spaceface-save', version: CURRENT_VERSION + 1, savedAt: '2027-01-01T00:00:00.000Z',
-      playtimeS: 60, slot: 'quick', checksum: fnv1a(JSON.stringify(newerData)), data: newerData,
-    };
-    const newerRaw = JSON.stringify(newer);
-    storage.setItem('sf.save.quick', newerRaw);
-
-    h.setRunData(5000, 960, 3);
-    const result = save._writeSlot('quick', save.serialize('quick'));
-    assert.equal(result.ok, false);
-    assert.equal(result.reason, 'newer_version');
-    assert.equal(storage.getItem('sf.save.quick'), newerRaw, 'the newer save was not overwritten');
-    assert.equal(storage.getItem('sf.recovery.quick'), null,
-      'no rotation ran: the newer bytes never became the backup');
-    assert.ok(goodRaw.length > 0);
-  } finally { h.restore(); }
+test('a newer-build file refuses a write or ordinary load but its older backup is playable', async t => {
+  const { save, state, handle, id, seed, events } = await savedFlight(t);
+  const first = await handle.read('quick');
+  const newer = save.serialize('quick');
+  newer.version = CURRENT_VERSION + 1;
+  await seed(id, 'quick', newer, 2);
+  const protectedBytes = await handle.raw('quick');
+  state.player.credits = 1;
+  assert.equal(await save.saveAsync('quick'), false);
+  assert.equal(events.at(-1).payload.reason, 'newer_version');
+  assert.deepEqual(await handle.raw('quick'), protectedBytes);
+  assert.equal(await save.load('quick'), false);
+  assert.equal(state.player.credits, 1);
+  assert.ok(await save.restoreBackup('quick'));
+  assert.equal(state.player.credits, 4200);
+  assert.deepEqual(await handle.raw('quick'), protectedBytes);
+  assert.deepEqual((await handle.readBackup('quick')).payload, first.payload);
 });
 
-test('Restore backup loads the previous good save over a corrupt primary, and the broken bytes export raw', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    h.setRunData(4200, 900, 2);
-    save._writeSlot('quick', save.serialize('quick'));
-    const firstRaw = storage.getItem('sf.save.quick');
-    h.setRunData(9100, 1500, 4);
-    save._writeSlot('quick', save.serialize('quick'));
-    assert.equal(storage.getItem('sf.recovery.quick'), firstRaw);
-
-    storage.setItem('sf.save.quick', '{corrupt-primary');
-    assert.equal(save.exportBrokenSlot('quick'), '{corrupt-primary',
-      'the broken primary exports exactly as stored, never the backup in its place');
-
-    let restored = null;
-    save._restore = (data, slot) => { restored = { credits: data.player.credits, slot }; };
-    assert.equal(save.restoreBackup('quick'), true);
-    assert.deepEqual(restored, { credits: 4200, slot: 'quick' },
-      'Restore backup loads the previous generation, not the corrupt primary');
-    assert.equal(storage.getItem('sf.save.quick'), firstRaw, 'the restored generation self-heals the primary');
-    const receipt = h.events.find((event) => event.name === 'save:recovered');
-    assert.equal(receipt?.payload.failedReason, 'manual_restore');
-    assert.equal(receipt?.payload.promoted, true);
-  } finally { h.restore(); }
-});
-
-test('a newer-build primary refuses the ordinary load but Restore backup still reaches the last good copy', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    h.setRunData(4200, 900, 2);
-    save._writeSlot('quick', save.serialize('quick'));
-    const goodRaw = storage.getItem('sf.save.quick');
-    h.setRunData(9100, 1500, 4);
-    save._writeSlot('quick', save.serialize('quick'));
-    const newerData = makeData(1, 60);
-    storage.setItem('sf.save.quick', JSON.stringify({
-      fmt: 'spaceface-save', version: CURRENT_VERSION + 1, savedAt: '2027-01-01T00:00:00.000Z',
-      playtimeS: 60, slot: 'quick', checksum: fnv1a(JSON.stringify(newerData)), data: newerData,
-    }));
-
-    let restored = null;
-    save._restore = (data) => { restored = data.player.credits; };
-    assert.equal(save.load('quick'), false, 'the ordinary load refuses a newer-build save');
-    assert.equal(restored, null);
-    assert.equal(save.restoreBackup('quick'), true, 'the explicit Restore reaches the backup the load refused');
-    assert.equal(restored, 4200);
-    assert.equal(storage.getItem('sf.save.quick'), goodRaw);
-  } finally { h.restore(); }
+test('Restore backup loads the previous good save and keeps broken bytes exportable', async t => {
+  const { save, state, root, id, events } = await savedFlight(t);
+  state.player.credits = 9100;
+  assert.ok(await save.saveAsync('quick'));
+  const broken = '{corrupt-primary';
+  await writeFile(join(root, 'campaigns', id, 'quick.sfs'), broken);
+  assert.ok(await save.restoreBackup('quick'));
+  assert.equal(state.player.credits, 4200);
+  assert.equal(state.save.currentSlot, 'quick');
+  assert.equal(new TextDecoder().decode(await save.exportBrokenSlot('quick')), broken);
+  const receipt = events.find(e => e.name === 'save:recovered');
+  assert.equal(receipt.payload.source, 'previous_generation');
+  assert.equal(receipt.payload.promoted, false);
 });
 
 test('Delete needs the full 1.2 s hold: taps and single Enter presses never fire', () => {
