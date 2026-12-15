@@ -846,7 +846,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 |---|---|---|---|
 | `src/core/gameState.js` | `createGameState()` — the schema (§3), all defaults | `createGameState` | data/saveVersion |
 | `src/core/eventBus.js` | `emit`/`on`/`off`, deferred-event queue, flush | `createBus`/`EventBus` | — |
-| `src/core/registry.js` | full browser manifest materialization and `step(dt)`; delegates worker callers to presentation | `createRegistry` | browser simulation systems |
+| `src/sim/schedule.js` | the one declaration of every system owner (binding, init/update order, modes, clocks, aliases); `src/runtime/nodeSystemFactoryTable.js` and `src/runtime/presentationRegistry.js` are generated from it by `scripts/generate-system-bindings.mjs` (`npm run generate`) — see [architecture guard](docs/systems/architecture-guard.md#system-bindings) | `SYSTEM_DECLARATIONS`, order and clock lists | — |
 | `src/runtime/presentationRegistry.js` | main-thread presentation lifecycle, facades and render phase for worker mode | `createPresentationRegistry` | presentation owners and read seams |
 | `src/core/loop.js` | rAF loop, fixed-timestep accumulator, render interp alpha | `startLoop` | registry, render |
 | `src/core/timeEffects.js` | per-state transient pause/slow-time arbiter; minimum named request; sole `state.timeScale` writer | `createTimeEffects` | — |
@@ -863,7 +863,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | File | Responsibility | Exports | Deps |
 |---|---|---|---|
 | `src/systems/input.js` | sample keyboard+mouse, mouse→world ray, write `state.input`; flight key ownership | `input` system | core/math, render(camera) |
-| `src/systems/flight.js` | thrust/drag/rotate, boost, strafe, handling penalty from cargo mass, sector inward accel | `flight` system | core, cargo(read) |
+| `src/systems/flightV3.js` | live flight owner for player and NPC ships: turns pilot/AI intent into force, torque and impulse commands through the physics authority, owns boost/dash and flight mode; pure helpers live in `src/core/flight/`; declared as `flightSlot` (registry name `flight`) in `src/sim/schedule.js` | `flightV3` system | core, `src/core/flight/`, ships, physics authority |
 | `src/systems/tacticalAI.js` | NPC tactical stack (the only AI backend after Q4 deleted `ai.js`) | `tacticalAI` system | core, `src/ai/`, aiPorts |
 | `src/systems/weapons.js` | fire gates (cooldown/energy/heat/lock/ammo), spawn projectile entities + beams, fire groups, lead/intercept | `weapons` system | core, ships(weapon defs), economy(ammo) |
 | `src/systems/combat.js` | damage pipeline (shield→armor→hull), regen, death/respawn/insurance, loot roll, scaleCombatant, beams, `combatants` derived index | `combat` system | core, factions, economy, ships |

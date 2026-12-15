@@ -163,19 +163,14 @@ for the local integrator, not permission to overwrite newer local work.
 
 ### 1. Registry and fixed simulation clock
 
-In `src/core/registry.js`, import from `../features/towjaw/index.js` and add
-`['towjaw', createTowjawSystem()]` inside `buildRegistrySystemLookup`, beside
-authored fight owners (capital boss entry around line 649). Construct a fresh
-system for each registry; its lifecycle state is closure-local. Add the matching
-fresh entry inside `getNodeSystemFactoryTable` in
-`src/runtime/nodeSystemFactoryTable.js` for the same Node production owner.
-
-In `src/runtime/authoritativeSystemManifest.js`:
-
-- Add `towjaw` to `PRODUCTION_INIT_ORDER` after combat helpers initialize.
-- Add it to `PRODUCTION_UPDATE_ORDER` after actions/fields and before physics;
-  between `ruud` and `physics` around line 108 is suitable.
-- Add it to `TABLE_CLOCK_IDS`. Do not add it to `CALENDAR_CLOCK_IDS`.
+Declare `towjaw` once in `src/sim/schedule.js` as an Adventure, 60 Hz table-clock owner bound to
+the `createTowjawSystem` factory in `src/features/towjaw/index.js`, with init after combat helpers
+initialize and its update slot between `ruud` and `physics`. Then run
+`node scripts/generate-system-bindings.mjs` (`npm run generate`) to regenerate
+`src/runtime/nodeSystemFactoryTable.js` and `src/runtime/presentationRegistry.js`;
+`src/runtime/authoritativeSystemManifest.js` re-exports the schedule's init, update and clock
+lists. Do not add it to `CALENDAR_CLOCK_IDS`. See
+[architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
 Default capability resolution already gives gameplay IDs `nodeSafe: true` and
 `phase: 'sim'`; no presentation-only override is needed. SelfRegistered director

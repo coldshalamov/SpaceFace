@@ -8,7 +8,7 @@
 // physically towing it away (masslineTetherable). Keeping it mounted = leaving it at its wedge.
 // The wrong choice is observed, not invented: a yard owner charging docking fees shows up as an
 // economy:chargeCredits receipt (the canonical credits intent event — gate tolls and the claim
-// charter already charge through it, src/core/registry.js, src/systems/claims.js) whose reason
+// charter already charge through it, src/systems/claims.js) whose reason
 // reads as a dock/toll/berth fee. This module only LISTENS; it never charges or grants credits.
 //
 // Invariants:

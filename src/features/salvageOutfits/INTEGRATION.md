@@ -11,50 +11,22 @@ have not been applied to shared files in this candidate. No other Pro commission
 
 ## 1. Register the owner and event adapter
 
-Add these imports to **both** `src/core/registry.js` and
-`src/runtime/nodeSystemFactoryTable.js`. The relative paths are the same in both files:
+Declare both owners once in `src/sim/schedule.js`: `salvageOutfits` (Adventure near clock, clone of
+the `salvageOutfits` export from `src/features/salvageOutfits/index.js`) and
+`salvageOutfitsPrompt` (presentation deck prompt, clone of the `salvageOutfitsPrompt` export from
+`src/features/salvageOutfits/integration.js`). Then run `node scripts/generate-system-bindings.mjs`
+(`npm run generate`) to regenerate `src/runtime/nodeSystemFactoryTable.js` and
+`src/runtime/presentationRegistry.js`; `src/runtime/authoritativeSystemManifest.js` re-exports the
+schedule's init, update, clock, capability and event-scope declarations. See
+[architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
-```js
-import { salvageOutfits } from '../features/salvageOutfits/index.js';
-import { salvageOutfitsPrompt } from '../features/salvageOutfits/integration.js';
-```
+The runtime inherits the normal gameplay capability; the prompt is an event-only deck prompt with
+no update slot. The feature runs after world/encounter admission and before `npcJobsRuntime`: real
+towing orders reach the job owner in the same fixed tick, and intake observes the current native
+line. The near clock matches the existing NPC work owner; this is not a calendar observer.
 
-In each file's system lookup, immediately after the existing `borrowedVoicePrompt` row, add:
-
-```js
-['salvageOutfits', salvageOutfits],
-['salvageOutfitsPrompt', salvageOutfitsPrompt],
-```
-
-In `src/runtime/authoritativeSystemManifest.js`, replace the corresponding subsequences with:
-
-```js
-// PRODUCTION_INIT_ORDER
-'sectorSim', 'towlineTable', 'towlineTablePrompt',
-'borrowedVoice', 'borrowedVoicePrompt',
-'salvageOutfits', 'salvageOutfitsPrompt', 'npcJobsRuntime', 'careerOrigins',
-
-// PRODUCTION_UPDATE_ORDER — the prompt adapter has no tick.
-'sectorSim', 'towlineTable', 'borrowedVoice', 'salvageOutfits',
-'npcJobsRuntime', 'missions', 'careerOrigins', 'careerLadders',
-
-// NEAR_CLOCK_IDS
-'towlineTable', 'borrowedVoice', 'salvageOutfits', 'npcJobsRuntime',
-```
-
-Add this entry next to `borrowedVoicePrompt` in `SYSTEM_CAPABILITIES`:
-
-```js
-salvageOutfitsPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
-```
-
-The runtime inherits the normal gameplay capability. Do not add the prompt to an update/clock
-array. The feature runs after world/encounter admission and before `npcJobsRuntime`: real towing
-orders reach the job owner in the same fixed tick, and intake observes the current native line.
-The near clock matches the existing NPC work owner; this is not a calendar observer.
-
-In `src/core/runReset.js`, add these entries to `FRESH_RUN_SYSTEMS` immediately after the
-existing `borrowedVoice`/`borrowedVoicePrompt` pair:
+In `src/core/runReset.js`, add these entries to `FRESH_RUN_SYSTEMS` immediately after the existing
+`borrowedVoice`/`borrowedVoicePrompt` pair:
 
 ```js
 'salvageOutfits', 'salvageOutfitsPrompt',

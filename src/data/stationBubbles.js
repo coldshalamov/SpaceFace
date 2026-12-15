@@ -163,7 +163,7 @@ export function createNoFireWatch(opts = {}) {
 // bark half is legible without rings: the watch below is headless and the
 // voice:surface floor already renders the alert channel. 'warn' is not a voice channel —
 // the arbiter demotes it to info, so the no-fire line lost to every real bark. Registered beside hazardHints in the BP-11 cluster
-// (see src/core/registry.js). Pure call-sequence state — nothing is saved; newGame rebuilds.
+// (see src/sim/schedule.js). Pure call-sequence state — nothing is saved; newGame rebuilds.
 
 export const noFireAdvisory = {
   name: 'noFireAdvisory',

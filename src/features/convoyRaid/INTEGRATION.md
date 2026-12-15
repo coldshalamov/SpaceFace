@@ -77,24 +77,16 @@ freight through the side fork changes the contract to theft.
 
 ### 1. Register one authoritative fixed-step system
 
-Create a fresh synchronous production owner for each registry:
-
-```js
-import { createConvoyRaidProductionSystem } from '../features/convoyRaid/production.js';
-const convoyRaid = createConvoyRaidProductionSystem();
-```
-
-Use the correct relative path in each owner below. `index.js` exports the pure
+Declare `convoyRaid` once in `src/sim/schedule.js` as an Adventure, 60 Hz table-clock
+owner bound to the synchronous `createConvoyRaidProductionSystem` factory in
+`src/features/convoyRaid/production.js` (update slot before `physics`, after flight,
+weapons and fields), then run `node scripts/generate-system-bindings.mjs`
+(`npm run generate`) to regenerate `src/runtime/nodeSystemFactoryTable.js` and
+`src/runtime/presentationRegistry.js`; `src/runtime/authoritativeSystemManifest.js`
+re-exports the schedule's init, update and clock lists. `index.js` exports the pure
 catalog/runtime/geometry/controller/view surfaces and an optional async production
-loader; the production manifest should use `production.js` synchronously.
-
-| Existing owner | Minimal change |
-| --- | --- |
-| `src/core/registry.js`, `buildRegistrySystemLookup` | Add the production import and `['convoyRaid', convoyRaid]`. |
-| `src/runtime/nodeSystemFactoryTable.js`, `getNodeSystemFactoryTable` | Add the same production import and lookup entry. |
-| `src/runtime/authoritativeSystemManifest.js`, `PRODUCTION_INIT_ORDER` | Add `convoyRaid` after `encounterDirector`. |
-| Same file, `PRODUCTION_UPDATE_ORDER` | Add `convoyRaid` immediately before `physics`, following `ruud`. This is after flight, weapons and fields. |
-| Same file, `TABLE_CLOCK_IDS` | Add `convoyRaid`: it is a 60 Hz table-clock owner. |
+loader; the production manifest must use `production.js` synchronously. See
+[architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
 The order is significant. Stock `flightV3` visits moving ships even with `ai:null`
 and otherwise applies neutral flight controls to the tug. SWITCHBACK replaces

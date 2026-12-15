@@ -257,7 +257,7 @@ import { createAlienEcologyState, ensureAlienEcologyState } from '../data/alienE
 import { handlePlayerHullEchoEvent } from '../world/playerHullEcho.js';
 import { ALIEN_SITES } from '../data/alienEcology.js';
 // Route planning core — shared with the worker-lane main-side facade
-// (src/core/registry.js). Pure functions; the handshake burn stays here.
+// (src/runtime/laneSystemFacades.js). Pure functions; the handshake burn stays here.
 import {
   DRIVE_TIERS,
   DEFAULT_DRIVE,

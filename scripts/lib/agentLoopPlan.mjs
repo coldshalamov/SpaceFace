@@ -60,7 +60,7 @@ export function planForFiles(paths) {
       obligations.push('UI fixture interactions do not prove live screen transitions, input routing, or persistence.');
     } else if (/flight|massline|tether|physics|combat|weapons/i.test(file) && file.startsWith('src/')) {
       add('sim', 'node scripts/agent-loop.mjs sim flight-fixed-input', 'Example only: select or author a scenario that exercises the changed owner; this is not universal gameplay coverage.');
-      obligations.push('Simulation changes: run npm run -s check:sim:quick through game-lock; the lead plays the landed batch once.');
+      obligations.push('Simulation changes: builders run npm run -s check:sim:quick directly, no game-lock; the lead plays the landed batch once.');
     } else if (/^(src\/runtime\/|src\/core\/|electron\/)|(^|\/)(main|boot|loop)\.[cm]?js$|^assets\//.test(file)) {
       add('wiring', 'Read docs/VALIDATION_WORKFLOW.md', 'Focused owner/import checks through own-tree; startup, registration, asset and shell changes are tested through the live producer in Node.');
       obligations.push('Test startup, registration and asset wiring through the live producer; builders boot nothing, the lead boots the landed batch once.');

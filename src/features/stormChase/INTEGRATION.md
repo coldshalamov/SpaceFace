@@ -78,14 +78,7 @@ EncounterDirector deliberately discards transient live dialog rows on Continue. 
 
 ### 1. Registry and fixed clock
 
-In `src/core/registry.js`, import `createStormChaseSystem` from `runtime.js` and add `['stormChase', createStormChaseSystem()]` beside the field/environmental machinery systems. Add the same import and fresh factory-table entry in `src/runtime/nodeSystemFactoryTable.js`, keeping the browser and authoritative worker/Node route consistent. Each registry receives its own system handle; the exported `stormChase` singleton remains a compatibility entry only.
-
-In `src/runtime/authoritativeSystemManifest.js`:
-
-- Add `stormChase` to `PRODUCTION_INIT_ORDER` after `fields`.
-- Add it to `PRODUCTION_UPDATE_ORDER` after `fields` and before `physics`, alongside `gyreSnare`.
-- Add it to **`TABLE_CLOCK_IDS`**. `NEAR_CLOCK_IDS` is the observer clock, and `CALENDAR_CLOCK_IDS` is too slow for forces.
-- The existing default node-safe simulation capability is appropriate; no DOM or Three.js is imported by runtime initialization.
+Declare `stormChase` once in `src/sim/schedule.js` as an Adventure, 60 Hz table-clock owner bound to the `createStormChaseSystem` factory in `src/features/stormChase/index.js`, with init after `fields` and its update slot after `fields` and before `physics`. Then run `node scripts/generate-system-bindings.mjs` (`npm run generate`) to regenerate `src/runtime/nodeSystemFactoryTable.js` and `src/runtime/presentationRegistry.js`; `src/runtime/authoritativeSystemManifest.js` re-exports the schedule's init, update, clock and capability declarations. `NEAR_CLOCK_IDS` is the observer clock, and `CALENDAR_CLOCK_IDS` is too slow for forces; the default Node-safe simulation capability is appropriate, and no DOM or Three.js is imported by runtime initialization. The exported `stormChase` singleton remains a compatibility entry only. See [architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
 The owner factory is state-scoped, so separate test/game states do not share an expedition. Initialization does not begin a course or spawn a storm.
 

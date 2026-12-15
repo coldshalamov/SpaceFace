@@ -14,43 +14,29 @@ register a feature into the unmodified master manifest.
 
 ## 1. Register the two systems
 
-In both `src/core/registry.js` and `src/runtime/nodeSystemFactoryTable.js`, import:
+Declare both owners once in `src/sim/schedule.js`: `salvageTender` (Adventure, 60 Hz table clock,
+bound to the `createSalvageTenderSystem` factory in `src/features/salvageTender/runtime.js`, update
+slot immediately before `physics`) and `salvageTenderPrompt` (presentation deck prompt, bound to
+the `createSalvageTenderPromptSystem` factory in `src/features/salvageTender/prompts.js`, no
+update slot). Then run `node scripts/generate-system-bindings.mjs` (`npm run generate`) to
+regenerate `src/runtime/nodeSystemFactoryTable.js` and `src/runtime/presentationRegistry.js`;
+`src/runtime/authoritativeSystemManifest.js` re-exports the schedule's init, update, clock and
+capability declarations. See [architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
-```js
-import { createSalvageTenderSystem } from '../features/salvageTender/runtime.js';
-import { createSalvageTenderPromptSystem } from '../features/salvageTender/prompts.js';
-```
+In `src/core/runReset.js`, add the same two names to `FRESH_RUN_SYSTEMS` beside the Towline pair.
+This explicit whitelist, not generic registry iteration, drives New Game. Both owners implement
+reset and destruction.
 
-Add these entries to the respective lookup maps, beside `towlineTable`:
-
-```js
-['salvageTender', createSalvageTenderSystem()],
-['salvageTenderPrompt', createSalvageTenderPromptSystem()],
-```
-
-In `src/runtime/authoritativeSystemManifest.js`:
-
-| Manifest list | Required insertion |
-| --- | --- |
-| `PRODUCTION_INIT_ORDER` | `salvageTender`, then `salvageTenderPrompt`, beside the existing `towlineTable` pair. This is after combat, cargo, economy and stationServices initialization. All system objects, including save, are already registered before init. |
-| `PRODUCTION_UPDATE_ORDER` | `salvageTender` **immediately before `physics`**, after the flight/control owners. It publishes this tick's bounded berth force. |
-| `TABLE_CLOCK_IDS` | `salvageTender`. It needs every physical fixed step. Do not put it on NEAR/CALENDAR. |
-| `SYSTEM_CAPABILITIES` | `salvageTenderPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' })`. It is event-only and has no update entry. |
-
-In `src/core/runReset.js`, add the same two names to `FRESH_RUN_SYSTEMS` beside the
-Towline pair. This explicit whitelist, not generic registry iteration, drives New
-Game. Both owners implement reset and destruction.
-
-In the browser registry's `TEARDOWN_DEPENDENCIES`, add:
+In `src/runtime/registryLifecycle.js`, add the release-before-renderer dependency:
 
 ```js
 Object.freeze(['salvageTender', 'render']),
 ```
 
-The runtime's destroy hook synchronously emits `salvageTender:reset` before removing
-its bodies. The presentation adapter releases its resources on that event. This
-dependency makes release-before-renderer-destroy explicit, independent of future
-manifest reordering. The main simulation owner stays DOM/renderer independent.
+The runtime's destroy hook synchronously emits `salvageTender:reset` before removing its bodies.
+The presentation adapter releases its resources on that event. This dependency makes
+release-before-renderer-destroy explicit, independent of future manifest reordering. The main
+simulation owner stays DOM/renderer-independent.
 
 ## 2. Save and Continue: the adapter already installs itself
 
@@ -141,7 +127,7 @@ import {
 ```
 
 Add `bus` to the `runRenderUpdatePhase` arguments. At its call in
-`src/core/registry.js`, pass `bus: ctx.bus`.
+`src/runtime/presentationRegistry.js`, pass `bus: ctx.bus`.
 
 Beside the early nonflight bomb cleanup:
 

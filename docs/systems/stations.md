@@ -29,7 +29,7 @@ docked. Swarm runs do not dock at stations; they use floor pads and their own be
 - A station whose resolved manifest has a `docking` block (`resolveCollisionProxyManifest`,
   `resolveDockAnchor` in `src/data/collisionProxyManifests.js`) docks at its berth anchor and needs a
   slow approach. Every other station docks by a plain radius band.
-- `dockingCorridor` (`src/systems/dockingCorridor.js`, registered in `src/core/registry.js`) runs
+- `dockingCorridor` (`src/systems/dockingCorridor.js`, declared in `src/sim/schedule.js`) runs
   just before physics. For manifest stations it classifies the ship against the corridor and capture
   volumes and queues a bounded assist impulse through `queuePhysicsImpulse`. It publishes
   `state.dockingCorridor` for the HUD and never seizes control.

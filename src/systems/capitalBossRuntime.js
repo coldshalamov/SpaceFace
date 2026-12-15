@@ -3,9 +3,9 @@ import { withLastArgument, observeLastArgument, isLastArgumentFight } from './la
 // Production construction of the capital boss encounter system (packet 09: Three Capitals).
 //
 // `createCapitalBossEncounters` requires two explicitly injected ports and refuses to run without
-// them. This module is the production wiring: the same singleton is registered by the browser
-// registry (src/core/registry.js) and the Node production-fidelity factory table
-// (src/runtime/nodeSystemFactoryTable.js), so every client drives the identical executable scores.
+// them. This module is the production wiring: the owner is declared once in src/sim/schedule.js
+// and bound into the generated Node production-fidelity table (src/runtime/nodeSystemFactoryTable.js)
+// and presentation registry (src/runtime/presentationRegistry.js), so every client drives the identical executable scores.
 //
 // Ownership rules preserved here:
 //   - observe() reads the LIVE capability view (helpers.getCombatCapabilities) — never a cached

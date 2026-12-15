@@ -6,12 +6,12 @@
 // mission owner's ordinary complete/fail paths.
 //
 // It lives outside `missions.js` so it can be unit-driven, but it is NOT a registered system: it
-// has no `update` of its own in UPDATE_ORDER, and `src/core/registry.js` is untouched. Every entry
+// has no `update` of its own in UPDATE_ORDER, and `src/sim/schedule.js` is untouched. Every entry
 // point is called by `missions`, which is where the ordering guarantee comes from.
 //
 // ─── THE ORDERING GUARANTEE (arbiter precondition 1: submit before you step) ─────────────────────
-// Registration order in `src/core/registry.js` is
-//   lawSecurity(170) < physics(177) < tetherGameplay(197) < heistFacilities(222) < missions(246).
+// Declaration order in `src/sim/schedule.js` is
+//   lawSecurity(300) < physics(380) < tetherGameplay(770) < heistFacilities(1200) < missions(2230).
 // Every candidate-producing event for tick T — a Rapier impact, a tether latch, a facility custody
 // receipt, an entity destruction — is therefore emitted BEFORE `missions.update` runs for tick T.
 // Submission always precedes `stepArbiter` within a tick, structurally rather than by convention.

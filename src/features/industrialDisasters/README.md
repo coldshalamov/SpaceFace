@@ -90,19 +90,16 @@ These are the concrete collector seams. Do not add a second feature clock or a s
 
 ### 1. Register the authoritative owner
 
-Registration is declared in `src/sim/schedule.js` (the `industrialDisasters` row, table clock for
-Adventure) and re-exported as the generated init/update/clock lists by
-`src/runtime/authoritativeSystemManifest.js`. The ID appears exactly once in each list: init after
-`asteroidSites`, update before `physics`.
+Registration is declared in `src/sim/schedule.js` (the `industrialDisasters` row: Adventure, table
+clock, bound to the `createIndustrialDisastersSystem` factory in
+`src/features/industrialDisasters/runtime.js`), and `src/runtime/nodeSystemFactoryTable.js` and
+`src/runtime/presentationRegistry.js` are generated from it by
+`scripts/generate-system-bindings.mjs` (`npm run generate`);
+`src/runtime/authoritativeSystemManifest.js` re-exports the schedule's init, update and clock lists.
+See [architecture guard](../../../docs/systems/architecture-guard.md#system-bindings). The ID
+appears exactly once in each list: init after `asteroidSites`, update before `physics`.
 
-`industrialDisasters` is node-safe and uses the manifest's ordinary sim capability. Import the
-`createIndustrialDisastersSystem` factory from `../features/industrialDisasters/runtime.js` in both lookup tables:
-
-- `src/core/registry.js`, `buildRegistrySystemLookup`.
-- `src/runtime/nodeSystemFactoryTable.js`, `getNodeSystemFactoryTable`.
-
-The entry is `['industrialDisasters', createIndustrialDisastersSystem()]` in
-`getNodeSystemFactoryTable`.
+`industrialDisasters` is node-safe and uses the manifest's ordinary sim capability.
 Keep the existing combat/physics, economy and faction owners. The feature's `destroy()` hook is
 compatible with the actual browser registry teardown. Add its ID before `world` in the canonical
 fresh-run reset list; `newGame()` clears the retained owner before world reconstruction. Both public

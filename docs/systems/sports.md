@@ -32,8 +32,9 @@ recognised from physical evidence, named, scored as style and credited to the en
 ### Kinetic League (`src/sports/kineticLeague/`)
 
 - `system.js` re-exports `createKineticLeague` from `live.js` (`createLiveKineticLeague`). It is
-  registered as `kineticLeague` in `src/core/registry.js` and `src/runtime/nodeSystemFactoryTable.js`,
-  and listed in `src/runtime/authoritativeSystemManifest.js` (flight mode only, Adventure event scope).
+  declared as `kineticLeague` in `src/sim/schedule.js` (table clock, Adventure mode and event
+  scope); the binding tables `src/runtime/nodeSystemFactoryTable.js` and
+  `src/runtime/presentationRegistry.js` are generated from it by `scripts/generate-system-bindings.mjs` (`npm run generate`).
 - `live.js` is the one live owner. It owns `state.kineticLeague` (career memory) and
   `state.physicsVenuePublic` (`{kind:'league', ...status()}` for the HUD). Methods: `beginMatch`
   (alias `enterMatch`), `retry`, `next`, `leave`, `status`, `serialize`, `deserialize`, `footprint`,

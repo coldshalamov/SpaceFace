@@ -1,8 +1,8 @@
-// Canonical deterministic starship flight dynamics for the XZ plane.
+// Older authored flight-profile and bank-pose helpers kept for compatibility callers.
 //
-// This module owns authored "space game" handling. It is intentionally not a raw rigid-body
-// solver: the pilot/controller sets desired yaw/thrust, this module integrates a stable ship
-// response, and collision systems resolve contacts separately. Banking is visual pose only.
+// Not the live flight owner: player and NPC flight are owned by src/systems/flightV3.js with
+// helpers in src/core/flight/. Compatibility modules and tests may still import these profile
+// and bank helpers, but editing this file does not change the live player flight step.
 import { writePhysicsControl } from './physicsAuthority.js';
 import { wrapAngle } from './rng.js';
 import { FLIGHT_TUNING } from '../data/flightTuning.js';

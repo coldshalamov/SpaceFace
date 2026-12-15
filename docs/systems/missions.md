@@ -12,7 +12,7 @@ A failed job usually turns into a new job rather than a dead end. A lost convoy 
 
 ## 2. How it works
 
-**Owner.** `src/systems/missions.js` exports the `missions` system (registered as `missions` in `src/core/registry.js`). Its methods are spread in from four op files in `src/systems/` that share `this`: `missionBoardOps`, `missionObjectiveOps`, `missionSpawningOps`, `missionStoryOps`. Constants and helpers live in `src/systems/missionShared.js`; pure data in `src/data/missionsData.js` (re-exported by `src/data/missions.js`).
+**Owner.** `src/systems/missions.js` exports the `missions` system (declared as `missions` in `src/sim/schedule.js`). Its methods are spread in from four op files in `src/systems/` that share `this`: `missionBoardOps`, `missionObjectiveOps`, `missionSpawningOps`, `missionStoryOps`. Constants and helpers live in `src/systems/missionShared.js`; pure data in `src/data/missionsData.js` (re-exported by `src/data/missions.js`).
 
 **State.** `state.missions` is `{ boards, active, completedLog, receipts, nextId, config }` plus optional ledgers (`starterJobStep`, `setPieceSettlements`, `yardContracts`, `tenderTally` and more). Only the missions system writes it. Missions never writes credits, cargo or standing.
 

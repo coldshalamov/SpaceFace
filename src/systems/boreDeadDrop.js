@@ -4,7 +4,7 @@
 //
 // lawSecurity pulls combat, and combat imports cargo, which imports this file, so this
 // module cannot import lawSecurity without closing that cycle while cargo is still
-// evaluating. The composition root (src/core/registry.js) hands the witness query in
+// evaluating. The composition root (src/runtime/nodeSystemFactoryTable.js) hands the witness query in
 // through setDeadDropWitnessSource instead; until it does, nobody has seen the mouth.
 // (A Node-only module import here would stop the browser build from loading.)
 

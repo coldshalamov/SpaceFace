@@ -89,22 +89,17 @@ All executable adapters in these examples are included. Apply the imports and
 calls in the existing owners; do not create a second simulation, renderer, save
 store, input handler, or economy writer.
 
-### 1. Both authoritative system lookups and the manifest
+### 1. System declaration and generated bindings
 
-In `src/core/registry.js` and `src/runtime/nodeSystemFactoryTable.js`, import
-`RIG_WORKSHOP_REGISTRY_ENTRY` from `../features/rigWorkshop/integration.js`
-(adjust the relative prefix for the importing file) and include the entry in
-each existing lookup's `entries` array. This covers both the browser registry
-and the production worker/Node owner table.
-
-In `src/runtime/authoritativeSystemManifest.js`:
-
-- Put `rigWorkshop` in `PRODUCTION_INIT_ORDER` after `combat` has installed its
-  helpers and before presentation mounting.
-- Put it immediately before `physics` in `PRODUCTION_UPDATE_ORDER`. It queues
-  this step's mover impulses and observes the previous completed native step.
-- Declare it in `TABLE_CLOCK_IDS` (60 Hz). It is a Node-safe simulation system;
-  its runtime does not import the view, DOM, audio implementation, or Three.
+Declare `rigWorkshop` once in `src/sim/schedule.js` as an Adventure, 60 Hz table-clock owner bound to
+the `createRigWorkshopSystem` factory in `src/features/rigWorkshop/integration.js`, with init after
+`combat` and its update slot immediately before `physics` (it queues this step's mover impulses and
+observes the previous completed native step); then run `node scripts/generate-system-bindings.mjs`
+(`npm run generate`) to regenerate `src/runtime/nodeSystemFactoryTable.js` and
+`src/runtime/presentationRegistry.js`. `src/runtime/authoritativeSystemManifest.js` re-exports the
+schedule lists. It is a Node-safe simulation system; its runtime does not import the view, DOM,
+audio implementation, or Three. See
+[architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
 The runtime exposes the ordinary `init(ctx)`, `update(dt, state)`, `newGame()`,
 `serialize()`, `deserialize(raw, { entityIdRemap })`, and `destroy()` contracts.

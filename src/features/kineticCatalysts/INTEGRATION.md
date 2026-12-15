@@ -215,17 +215,15 @@ never invokes the defId-only fit path that would mint a new identity.
 
 ### 2. Browser/worker registration and fixed-step order
 
-Add a fresh `createKineticCatalystsRuntime()` to both:
-
-- `src/core/registry.js` → `buildRegistrySystemLookup()`.
-- `src/runtime/nodeSystemFactoryTable.js` → production lookup table.
-
-In `src/runtime/authoritativeSystemManifest.js`, add `kineticCatalysts` to
-`PRODUCTION_INIT_ORDER` after its existing ships/fields dependencies, to
-`PRODUCTION_UPDATE_ORDER` **immediately before `physics`**, and to `TABLE_CLOCK_IDS`.
-It must run after fields/planet and existing force producers, on the fixed simulation
-clock. Default Node-safe gameplay capability is appropriate.
-No new animation loop, calendar owner, or renderer-dependent simulation registration.
+Declare `kineticCatalysts` once in `src/sim/schedule.js` as an Adventure, table-clock owner bound to
+the `createKineticCatalystsRuntime` factory in `src/features/kineticCatalysts/runtime.js`, with its
+update slot immediately before `physics` (after fields/planet and the existing force producers);
+then run `node scripts/generate-system-bindings.mjs` (`npm run generate`) to regenerate
+`src/runtime/nodeSystemFactoryTable.js` and `src/runtime/presentationRegistry.js`.
+`src/runtime/authoritativeSystemManifest.js` re-exports the schedule lists, and the default
+Node-safe gameplay capability is appropriate. No new animation loop, calendar owner, or
+renderer-dependent simulation registration. See
+[architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
 ### 3. Save capture and deferred restoration
 

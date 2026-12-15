@@ -25,38 +25,21 @@ the new owner or discover the new encounter module.
 
 ## 1. Register the simulation and browser owners
 
-In `src/core/registry.js`, import:
+Declare both owners once in `src/sim/schedule.js`: `shipbreakingYard` (Adventure, table clock,
+occupation capability, bound to the `createShipbreakingYard` factory in
+`src/features/shipbreakingYard/integration.js`) and `shipbreakingYardBrowser` (presentation platform
+owner with no update slot, bound to the `createShipbreakingYardBrowser` factory in
+`src/features/shipbreakingYard/browser.js`). Then run `node scripts/generate-system-bindings.mjs`
+(`npm run generate`) to regenerate `src/runtime/nodeSystemFactoryTable.js` and
+`src/runtime/presentationRegistry.js`; `src/runtime/authoritativeSystemManifest.js` re-exports the
+schedule's init, update, clock and capability declarations. Each construction returns a fresh
+owner; no registry shares mutable bindings. See
+[architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
 
-```js
-import { createShipbreakingYardSystemEntries } from '../features/shipbreakingYard/integration.js';
-import { createShipbreakingYardBrowserEntries } from '../features/shipbreakingYard/browser.js';
-```
-
-Spread both arrays into the existing `buildRegistrySystemLookup` Map entries:
-
-```js
-...createShipbreakingYardSystemEntries(),
-...createShipbreakingYardBrowserEntries(),
-```
-
-In `src/runtime/nodeSystemFactoryTable.js`, import and spread only
-`createShipbreakingYardSystemEntries()` in the production lookup. Do not import `browser.js`
-into the Node table. Each invocation returns a fresh owner; no registry shares mutable bindings.
-
-In `src/runtime/authoritativeSystemManifest.js`, import the following from
-`../features/shipbreakingYard/manifest.js` and insert them in the existing collections:
-
-| Existing collection | Addition and position |
-| --- | --- |
-| `PRODUCTION_INIT_ORDER` | `...SHIPBREAKING_YARD_INIT_IDS`, after `towlineTablePrompt`. |
-| `PRODUCTION_UPDATE_ORDER` | `...SHIPBREAKING_YARD_UPDATE_IDS`, after `towlineTable`. This observes settled physics/combat and precedes save. |
-| `TABLE_CLOCK_IDS` | `...SHIPBREAKING_YARD_TABLE_CLOCK_IDS`. Admission, damage and attachment transitions use the fixed simulation tick. |
-| `SYSTEM_CAPABILITIES` | `...SHIPBREAKING_YARD_CAPABILITIES`. |
-
-Do not add the browser adapter to simulation update order. It subscribes to events at init;
-the render hook below drives its GPU work. Its explicit `nodeSafe:false` classification keeps it
-on the main thread in diagnostic worker mode. A Node-safe prompt system would be excluded from
-the main registry in that mode even if its phase said `platform`.
+Do not give the browser adapter an update slot. It subscribes to events at init; the render hook
+below drives its GPU work. Its `nodeSafe: false` presentation capability keeps it on the main
+thread in diagnostic worker mode. A Node-safe prompt system would be excluded from the main
+registry in that mode even if its phase said `platform`.
 
 ## 2. Connect the existing save owner
 

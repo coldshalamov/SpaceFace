@@ -14,15 +14,13 @@ import { SOLSTICE } from '../data/solstice.js';
 import { saucerVelocity } from '../core/flight/saucerControl.js';
 import { queueSaucerVelocity } from '../core/physicsAuthority.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-// SpaceFace Flight V3 — production adapter.
-//
-// Drop-in intent: replace the registry's import of src/systems/flight.js with this
-// module after `rapier-dynamic` is the migrated default. This adapter never writes
+// SpaceFace Flight V3 — production flight owner, declared in src/sim/schedule.js as
+// `flightSlot` (registry name `flight`, alias `flightV3`). This adapter never writes
 // entity position, velocity, rotation or angular velocity. It writes force/torque/
 // impulse commands through the SG-02 physics authority membrane.
 //
 // The player boost/dash subsystem (resource energy, tap-vs-hold, hysteresis arming, dash impulse,
-// ship:boostStart/Stop + ship:dash events) is ported from src/systems/flight.js so the V3 swap does
+// ship:boostStart/Stop + ship:dash events) is ported from the retired legacy flight controller so the V3 swap does
 // not drop the dash mechanic, HUD boost bar, VFX/audio, or save parity. NPCs use only the boolean
 // intent.boost (no resource model), exactly as in the legacy controller — AI never used e.boost.
 
@@ -198,7 +196,7 @@ export const flightV3 = {
     this._clearAngularIntent();
     this._warnedBackend = false;
     // Boost gesture tracking (player only). `_prevBoost`/`_suppressBoostUntilRelease` mirror
-    // src/systems/flight.js so a held key does not re-boost immediately after a menu dismiss.
+    // the retired legacy controller so a held key does not re-boost immediately after a menu dismiss.
     this._prevBoost = false;
     this._suppressBoostUntilRelease = false;
     this._masslineSlingUntil = 0;
@@ -337,7 +335,7 @@ export const flightV3 = {
       this._stepCraft(player, raw, dt, state, true);
       // Emit boost start/stop on the TRUE transition. _stepCraft set flags.boosting to the
       // resource-gated value; re-deriving it from raw input would desync audio/VFX when energy
-      // cuts boost mid-hold (same fix as the legacy controller, src/systems/flight.js:95-101).
+      // cuts boost mid-hold (same fix as the retired legacy controller).
       const wasBoosting = player._wasBoosting || false;
       if (player.flags.boosting && !wasBoosting) emitBoostToggle(this.bus, 'ship:boostStart', player.id);
       else if (!player.flags.boosting && wasBoosting) emitBoostToggle(this.bus, 'ship:boostStop', player.id);
@@ -427,7 +425,7 @@ export const flightV3 = {
       input.boostPressed = false;
     }
 
-    // Player boost/dash subsystem (port of src/systems/flight.js:118-188). Runs before
+    // Player boost/dash subsystem (port of the retired legacy controller). Runs before
     // stepPropulsion so the resource-gated boost state feeds the propulsion kernel's thrust
     // scaling, and so the dash impulse is queued through physics authority this tick.
     // While the flight computer owns the boost key (autopilot cruise),
@@ -715,7 +713,7 @@ export const flightV3 = {
     runtime.previousBoost = !!input.boost;
     entity.flags = entity.flags || {};
     // Player: use the resource-gated boost flag. NPC: raw intent.boost (no resource model),
-    // matching the legacy controller (src/systems/flight.js:216 — AI never used e.boost).
+    // matching the retired legacy controller (AI never used e.boost).
     entity.flags.boosting = isPlayer ? boosting : !!input.boost;
     result.telemetry.mode = input.assistMode;
     entity._flightFrame = result.telemetry;
@@ -971,7 +969,7 @@ export const flightV3 = {
     }
     const mass = positive(e.physicsBody && e.physicsBody.mass, positive(e.mass, 1));
     // Rapier authority path: queue the impulse (mass-scaled so delta-v is `imp` units/s),
-    // matching src/systems/flight.js:176-179. The physics owner applies it next solve.
+    // matching the retired legacy controller. The physics owner applies it next solve.
     // A hurt drive scales the shove. Cryo lock scales it again. Neither rewrites velocity.
     const cryoScale = helmControlScaleFromCombat(state, e.id);
     const driveScale = this._driveAuthority && Number.isFinite(this._driveAuthority.forward)
@@ -1276,7 +1274,7 @@ export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, 
   return input;
 }
 
-// Idempotent boost-resource normalizer (port of src/systems/flight.js:306-329). Guarantees the
+// Idempotent boost-resource normalizer (port of the retired legacy controller). Guarantees the
 // player's `e.boost` block is well-formed every tick and after save load. Saves are validated
 // defensively by saveSystem, so this only repairs in-memory drift — it never rejects a save.
 /** Same cap-regen multiplier the gun capacitor uses. A dead reactor is 0.2, not a full dash tank. */

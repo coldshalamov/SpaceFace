@@ -85,10 +85,8 @@ The instance name is exactly `derelictExpedition`. `init` installs `helpers.dere
 
 The exact shared owners at the supplied base are:
 
-1. `src/core/registry.js`: import `createDerelictExpeditionSystem` and add `['derelictExpedition', createDerelictExpeditionSystem()]` to `buildRegistrySystemLookup`.
-2. `src/runtime/nodeSystemFactoryTable.js`: add the same factory-backed lookup entry in `getNodeSystemFactoryTable`, so the Node and whole-sim worker routes construct the production adapter.
-3. `src/runtime/authoritativeSystemManifest.js`: add the ID to `PRODUCTION_INIT_ORDER`, `PRODUCTION_UPDATE_ORDER`, and **exactly one** clock declaration, `TABLE_CLOCK_IDS`.
-4. `src/core/runReset.js`: add the ID to `FRESH_RUN_SYSTEMS` before `world`, alongside the durable salvage owners, so canonical New Game reset clears the ledger before world entry. The runtime also handles the existing `game:newGame` event; its reset is idempotent.
+1. `src/sim/schedule.js`: declare `derelictExpedition` as an Adventure, fixed table-clock owner bound to `createDerelictExpeditionSystem` from `src/features/derelictExpedition/runtime.js`, then run `node scripts/generate-system-bindings.mjs` (`npm run generate`) so `src/runtime/nodeSystemFactoryTable.js` and `src/runtime/presentationRegistry.js` regenerate from the declaration; `src/runtime/authoritativeSystemManifest.js` re-exports the schedule lists. See [architecture guard](../../../docs/systems/architecture-guard.md#system-bindings).
+2. `src/core/runReset.js`: add the ID to `FRESH_RUN_SYSTEMS` before `world`, alongside the durable salvage owners, so canonical New Game reset clears the ledger before world entry. The runtime also handles the existing `game:newGame` event; its reset is idempotent.
 
 Recommended init position is immediately before `encounterDirector`: `core`, `physics`, `actions`, `combat`, `economy`, and `world` are initialized by then, and the helper is installed before an invitation can fire. Recommended update position is immediately before `physics`, beside the other anchored machinery owners. This lets queued impulses participate in that fixed step's native solve; measured progress is based on the previous settled body observation. Do not put the feature on the 2 Hz calendar clock: its motor/dwell/force budget requires fixed table steps. The runtime ignores duplicate calls for the same `state.tick`, but that guard is not a second scheduling mechanism.
 
@@ -209,7 +207,7 @@ The instrument reuses ORRERY `--dp-*` tokens and the existing arc/tick helpers. 
 
 ### Whole-sim worker presentation
 
-The main-thread registry deliberately does not return live sim-owned objects in worker mode. At this base the exact seams are `src/core/registry.js::laneSystemFacade`, `scripts/lib/simReadModel.mjs::DOMAIN_MIRROR_KEYS` and its bounded domain projector, and the transport in `src/core/simLaneMain.js`.
+The main-thread registry deliberately does not return live sim-owned objects in worker mode. At this base the exact seams are `src/runtime/laneSystemFacades.js`, `src/sim/runtime/simReadModel.js::DOMAIN_MIRROR_KEYS` and its bounded domain projector, and the transport in `src/core/simLaneMain.js`.
 
 For that route, publish a bounded presentation-only projection from the worker and mirror it through the existing domain read model; expose a `derelictExpedition` facade whose `presentation()` returns that mirrored value. Pass the facade to this same HUD factory. Do not call `init` on a UI-side system or mutate a mirrored record to start a run. The invitation already executes in the authoritative director and calls its worker-local helper, so it does not need a new DOM command. If the local UI later exposes resume/abandon, route those through the existing allowlisted command channel and authoritative helper; the delivered HUD contains no such controls. Native meshes remain on the ordinary entity journal. This worker display hookup has not been exercised in the scoped VM candidate.
 
