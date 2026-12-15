@@ -67,7 +67,7 @@
     "tether:attached": 3
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "9d3b13834627844f975f54c75107865591e6abc0822350121346a39dd67938ac",
+    "authoritativeHash": "244d47f1bb49f614efdd2565f9b469e01805fd94816a34e43802d2b5dd18c84a",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
