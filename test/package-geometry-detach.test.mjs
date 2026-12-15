@@ -149,6 +149,17 @@ function stubRenderer() {
   return { initTexture() {}, properties: new Map() };
 }
 
+function nativeBufferOwners() {
+  const vendor = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const functionSource = name => {
+    const start = vendor.indexOf(`function ${name}(`);
+    return vendor.slice(start, vendor.indexOf('\n}\n', start) + 2);
+  };
+  return new Function(
+    `${functionSource('WebGLAttributes')}\n${functionSource('WebGLObjects')}\nreturn { WebGLAttributes, WebGLObjects };`,
+  )();
+}
+
 function freshLoader(loadGlb, residency = createAssetResidencyRegistry()) {
   resetPackageDetachManifestsForTests();
   return createRenderPackageLoader({ residency, loadGlb });
@@ -556,18 +567,11 @@ test('residency uploads refilled bytes when a shadow pass already visited the sa
   const loader = freshLoader(async () => (++decodes === 1 ? decoded : decodedFixture()));
   await loader.load(packageMetadata('fixture.shadow-refill'), { baseUrl: 'https://fixtures.test/' });
   try {
-    const vendor = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-    const functionSource = name => {
-      const start = vendor.indexOf(`function ${name}(`);
-      return vendor.slice(start, vendor.indexOf('\n}\n', start) + 2);
-    };
-    const { WebGLAttributes, WebGLObjects } = new Function(
-      `${functionSource('WebGLAttributes')}\n${functionSource('WebGLObjects')}\nreturn { WebGLAttributes, WebGLObjects };`,
-    )();
+    const { WebGLAttributes, WebGLObjects } = nativeBufferOwners();
     const gl = { ARRAY_BUFFER: 0x8892, FLOAT: 0x1406, createBuffer: () => ({}), bindBuffer() {},
       bufferData() {}, bufferSubData(_target, _offset, source) { assert.ok(source.byteLength > 0); } };
-    const attributes = WebGLAttributes(gl);
-    const info = { render: { frame: 0 } };
+    const info = { render: { frame: 0 }, spacefaceSubmission() {} };
+    const attributes = WebGLAttributes(gl, info);
     const objects = WebGLObjects(gl, { get: (_object, geometry) => geometry,
       update(geometry) { for (const attr of Object.values(geometry.attributes)) attributes.update(attr, gl.ARRAY_BUFFER); },
     }, attributes, { reset() {} }, info, { instancedMeshes: new Set() });
@@ -646,10 +650,10 @@ test('dormant instanced residency uploads a refilled attribute before sealing it
   loader.dispose();
 });
 
-test('real Wasp LOD0 armor flap survives a dormant pool refill and activation on the same renderer', async (t) => {
+async function releaseGeometryFixture(t, packageName) {
   resetPackageDetachManifestsForTests();
   t.after(() => resetPackageDetachManifestsForTests());
-  const renderUrl = new URL('../assets/ships/release/render-packages/wasp-scn-patrol/render.glb', import.meta.url);
+  const renderUrl = new URL(`../assets/ships/release/render-packages/${packageName}/render.glb`, import.meta.url);
   const bytes = readFileSync(renderUrl);
   const metadata = JSON.parse(readFileSync(new URL('render-package.json', renderUrl), 'utf8'));
   assert.equal(assertRenderResourceBindings(bytes, metadata), true);
@@ -677,6 +681,50 @@ test('real Wasp LOD0 armor flap survives a dormant pool refill and activation on
     return geometries;
   };
   const decoded = await decode(), geometries = resources(decoded.scene);
+  createPackageDetachManifest({ assetId: metadata.assetId, contentHash: metadata.contentHash, resources: geometries },
+    { redecode: decode, collectResources: resources });
+  return { decoded, geometries };
+}
+
+test('the shipped habitat pod retains shared normal buffers while sibling primitives retire and refill', async t => {
+  const { geometries } = await releaseGeometryFixture(t, 'habitat-pod');
+  const active = geometries[4], sibling = geometries[5], another = geometries[7];
+  const normal = active.getAttribute('normal');
+  assert.ok(normal.isInterleavedBufferAttribute);
+  assert.equal(normal.data, sibling.getAttribute('normal').data);
+  assert.equal(normal.data, another.getAttribute('normal').data);
+  const before = normal.data.array;
+  const { WebGLAttributes } = nativeBufferOwners();
+  const gl = { ARRAY_BUFFER: 0x8892, BYTE: 0x1400, FLOAT: 0x1406, createBuffer: () => ({}), bindBuffer() {},
+    bufferData() {}, bufferSubData(_target, _offset, source) { assert.ok(source.byteLength > 0); } };
+  const info = { spacefaceSubmission() {} };
+  const live = stubRenderer(), preview = stubRenderer();
+  const liveBuffers = WebGLAttributes(gl, info, live);
+  const previewBuffers = WebGLAttributes(gl, info, preview);
+  const submit = (buffers, geometry) => {
+    for (const attribute of Object.values(geometry.attributes)) buffers.update(attribute, gl.ARRAY_BUFFER);
+  };
+  submit(liveBuffers, active);
+  assert.equal(detachPackageGeometry(active, live), true);
+  assert.equal(active.getAttribute('uv').array.byteLength, 0, 'the private UVs still retire');
+  await rehydrateDetachedGeometries([active]);
+  const release = retainPackageGeometryCpu([active]);
+  try {
+    submit(previewBuffers, sibling);
+    assert.equal(detachPackageGeometry(sibling, preview), true);
+    assert.equal(sibling.getAttribute('uv').array.byteLength, 0);
+    assert.equal(isPackageGeometryDetached(active), false);
+    // A real update under the previous context must never see a resized VBO here.
+    submit(liveBuffers, active);
+    assert.equal(normal.data.array, before);
+    assert.equal(liveBuffers.get(normal).size, before.byteLength);
+    assert.equal(packageGeometryUploadDiagnostics([active]).rows[0].manifestShapeMatches, true,
+      'the pre-upload position split is expected, while the raw donor keeps its stride');
+  } finally { release(); }
+});
+
+test('real Wasp LOD0 armor flap survives a dormant pool refill and activation on the same renderer', async (t) => {
+  const { decoded, geometries } = await releaseGeometryFixture(t, 'wasp-scn-patrol');
   const flap = decoded.scene.getObjectByName('LOD0_HOOK_ARMOR_FLAP_Armor');
   assert.ok(flap, 'the authored LOD0 animator hook exists');
   const armorMeshes = flap.children.filter(node => node.isMesh);
@@ -688,8 +736,6 @@ test('real Wasp LOD0 armor flap survives a dormant pool refill and activation on
   assert.ok(originalUv?.count > 0);
   const uvBytes = originalUv.array.byteLength;
   assert.ok(uvBytes > 0);
-  createPackageDetachManifest({ assetId: 'sf.render.wasp-scn-patrol', contentHash: 'f'.repeat(64), resources: geometries },
-    { redecode: decode, collectResources: resources });
   assert.equal(armor.geometry.userData.spacefaceCpuDetach.ordinal, ordinal);
   let target = null, gpuVersion = 0, uploaded = 0;
   const renderer = { getRenderTarget: () => target, setRenderTarget: value => { target = value; },

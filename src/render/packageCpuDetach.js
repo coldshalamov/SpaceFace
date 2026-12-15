@@ -233,6 +233,29 @@ function deinterleaveKeptAttribute(geometry, name) {
   for (const [key, value] of Object.entries(geometry.attributes)) {
     if (value === position) geometry.setAttribute(key, attribute);
   }
+  return attribute;
+}
+
+// One glTF accessor may serve several independently admitted primitives. Three keys
+// uploads by BufferAttribute / InterleavedBuffer, not by a typed view's ArrayBuffer.
+// A geometry-local retirement must never empty a sibling's live record or CPU lease.
+function sharedGeometryRecords(geometries) {
+  const shared = new WeakSet();
+  if (geometries.length < 2) return shared;
+  const owners = new Map();
+  function visit(record, geometry) {
+    if (!record) return;
+    const owner = owners.get(record);
+    if (!owner) owners.set(record, geometry);
+    else if (owner !== geometry) shared.add(record);
+  }
+  for (const geometry of geometries) {
+    visit(geometry.index, geometry);
+    for (const attribute of Object.values(geometry.attributes)) {
+      visit(attribute?.isInterleavedBufferAttribute ? attribute.data : attribute, geometry);
+    }
+  }
+  return shared;
 }
 
 // Rehydrate pairing fingerprint (SPEC F2 §3.5): attribute identity is ordinal-paired only when
@@ -449,9 +472,7 @@ export function createPackageDetachManifest(loaded, options = {}) {
         sharedEntry: sharedImageSourceEntry(texture),
       };
     }),
-    // WeakSet for the same reason as freedPayloads (W139-N1): a strong Set would retain every
-    // "released" interleaved buffer against the manifests Map — phantom reclaim until rehydrate.
-    freedBuffers: new WeakSet(),
+    sharedGeometryRecords: null,
     totals: {
       detachedTextures: 0,
       detachedBytes: 0,
@@ -500,7 +521,13 @@ export function createPackageDetachManifest(loaded, options = {}) {
     // the first upload then builds the position VBO from the standalone array, and every later
     // bounds query (asteroidInstancePool culls, raycast early-outs) hits the cached fields once
     // the sibling buffers' arrays are released.
-    for (const name of GEOMETRY_CPU_KEEP_ATTRIBUTES) deinterleaveKeptAttribute(geometry, name);
+    for (const name of GEOMETRY_CPU_KEEP_ATTRIBUTES) {
+      const kept = deinterleaveKeptAttribute(geometry, name);
+      if (kept && name === 'position') {
+        entry.uploadPositionShape = { ...entry.fingerprint.bufferShapes.position,
+          length: kept.array.length, byteLength: kept.array.byteLength, stride: null, offset: null };
+      }
+    }
     if (!computePlainFloat32Bounds(geometry)) {
       try { geometry.computeBoundingSphere(); } catch (_) {}
       try { geometry.computeBoundingBox(); } catch (_) {}
@@ -510,6 +537,7 @@ export function createPackageDetachManifest(loaded, options = {}) {
       spacefaceCpuDetach: { ...mark, kind: 'geometry', ordinal },
     };
   });
+  manifest.sharedGeometryRecords = sharedGeometryRecords(geometries);
   return manifest;
 }
 
@@ -939,7 +967,7 @@ export function measureLivePackageCpuPayloads(cohorts) {
     for (const texture of cohort.textures || []) textures.add(texture);
   }
   for (const geometry of geometries) {
-    const detachable = !!geometryManifestEntry(geometry);
+    const owner = geometryManifestEntry(geometry);
     const attrs = geometry.attributes || {};
     const keptRecords = new Set([geometry.index]);
     for (const name of GEOMETRY_CPU_KEEP_ATTRIBUTES) {
@@ -949,7 +977,7 @@ export function measureLivePackageCpuPayloads(cohorts) {
     add(geometry.index?.array, false);
     for (const attribute of Object.values(attrs)) {
       const record = attribute?.isInterleavedBufferAttribute ? attribute.data : attribute;
-      add(record?.array, detachable && !keptRecords.has(record));
+      add(record?.array, owner && !keptRecords.has(record) && !owner.manifest.sharedGeometryRecords.has(record));
     }
   }
   for (const texture of textures) {
@@ -1097,15 +1125,13 @@ export function detachPackageGeometry(geometry, renderer) {
     const attribute = attrs[name];
     if (!attribute || attribute.isGLBufferAttribute === true) continue;
     const record = attribute.isInterleavedBufferAttribute === true ? attribute.data : attribute;
-    if (!record || keptRecords.has(record)) continue;
+    if (!record || keptRecords.has(record) || manifest.sharedGeometryRecords.has(record)) continue;
     entry.released.push({ name, record });
     if (seenRecords.has(record)) continue;
     seenRecords.add(record);
     entry.releasedRecords.push(watchReleasedBuffer(record));
     const array = record.array;
-    if (array && array.byteLength > 0 && !manifest.freedBuffers.has(record)) {
-      // Sibling interleaved attrs share one InterleavedBuffer — release its array once.
-      manifest.freedBuffers.add(record);
+    if (array && array.byteLength > 0) {
       freed += array.byteLength;
       record.array = new array.constructor(0);
     }
@@ -1891,7 +1917,6 @@ async function rehydrateManifest(manifest) {
   }
   manifest.detachedSources.clear();
   manifest.freedPayloads = new WeakSet(); // WeakSet has no clear() — re-mint
-  manifest.freedBuffers = new WeakSet();
   manifest.totals.restores += 1;
   manifest.totals.restoredTextures += restored;
   manifest.totals.restoredBytes += restoredBytes;
@@ -2033,7 +2058,12 @@ export function packageGeometryUploadDiagnostics(geometries, { limit = 24 } = {}
           ? Number(attribute?.offset) || 0 : null,
       };
     }
-    const markMatches = entry ? sameGeometryFingerprint(entry.fingerprint, current) : null;
+    // Diagnose the actual upload layout. Keep the raw accessor shape for donor checks.
+    const expected = entry?.uploadPositionShape ? {
+      ...entry.fingerprint,
+      bufferShapes: { ...entry.fingerprint.bufferShapes, position: entry.uploadPositionShape },
+    } : entry?.fingerprint;
+    const markMatches = entry ? sameGeometryFingerprint(expected, current) : null;
     return {
       uuid: geometry.uuid || null,
       name: geometry.name || null,
@@ -2045,7 +2075,7 @@ export function packageGeometryUploadDiagnostics(geometries, { limit = 24 } = {}
         geometryOrdinal: mark.ordinal ?? null,
       } : null,
       manifestShapeMatches: markMatches,
-      expected: entry ? geometryFingerprintEvidence(entry.fingerprint) : null,
+      expected: entry ? geometryFingerprintEvidence(expected) : null,
       current: geometryFingerprintEvidence(current),
       currentAttributes,
       indexVersion: Number(geometry.index?.version) || 0,

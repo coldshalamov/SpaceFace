@@ -1556,7 +1556,10 @@ try {
     // The launcher serves the shared player store; this static server does not, so its 404 is by design.
     if (msg.type() === 'error' && msg.location().url?.endsWith('/__spaceface_player_store')
       && /404/.test(msg.text())) return;
-    if (msg.type() === 'error') consoleErrors.push(`${msg.text()} @${msg.location().url}`);
+    // The renderer can catch a failed upload and still reach flight. Treat a
+    // native buffer size mismatch as a broken draw even when logged as a warning.
+    if (msg.type() === 'error' || (msg.type() === 'warning'
+      && /THREE\.WebGLAttributes: The size of the buffer attribute/.test(msg.text()))) consoleErrors.push(`${msg.text()} @${msg.location().url}`);
     if (msg.type() === 'warning' && /^\[(SpaceFace|boot|startup|render|load)\]/.test(msg.text()) && consoleWarnings.length < 40) {
       const row = { text: msg.text().slice(0, 300), args: null };
       consoleWarnings.push(row);
