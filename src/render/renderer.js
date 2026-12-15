@@ -261,7 +261,7 @@ import {
 } from './partsLibrary.js';
 import { entityIsMissionCritical, entityRequiresAuthoredPresentation,
   PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
-import { shipMayStepDown } from './wholeShipLodPolicy.js';
+import { resolvePresentedShipLod, shipMayStepDown } from './wholeShipLodPolicy.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
 import { wreckEcologyScavengerShipDefId } from '../systems/aftermathWrecks.js';
@@ -379,7 +379,7 @@ import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js'
 import { shieldBubbleGeometry, SHIELD_SHELL_GLSL } from './ships/shipKit.js';
 import { isAnimatedDamageState } from './ships/shipDamage.js';
 import { setShieldShellClock, shieldShellUniforms } from './weapons/shieldShell.js';
-import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, createShipLodState, shipLodSphereRadius } from './lod.js';
+import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius } from './lod.js';
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
 import {
   createOpeningAdmissionCohort,
@@ -23774,9 +23774,8 @@ export const render = {
           const shipTiered = shipFamily || inFileTiers;
           const protectedShip = shipTiered && (isPlayer || !shipMayStepDown(entity)
             || entityIsMissionCritical(entity, this.state));
-          if (shipTiered && !userData.shipLodSelection) userData.shipLodSelection = createShipLodState(userData.wholeShipLodActiveLevel);
           const desiredLod = shipTiered
-            ? userData.shipLodSelection.resolve(projectedPx, simNow, protectedShip)
+            ? resolvePresentedShipLod(userData, projectedPx, simNow, protectedShip)
             : resolvePresentedLodLevel(userData.lod, projectedPx, simNow, isPlayer, typeName);
           if (inFileTiers) userData.inFileShipTierLevel = desiredLod;
           // Retain: same hysteresis band ⇒ updateLod is a no-op for picture. Asteroid/station

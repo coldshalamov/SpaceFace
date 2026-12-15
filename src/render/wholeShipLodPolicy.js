@@ -5,7 +5,7 @@
 // upload every authored triangle for a speck. Hysteresis stays in lod.js; spawn uses a one-shot
 // projected-pixel pick without hysteresis.
 
-import { SHIP_LOD_THRESHOLDS } from './lod.js';
+import { createShipLodState, SHIP_LOD_THRESHOLDS } from './lod.js';
 
 // Runtime demotion is on for ordinary whole-ship families (DRAW-COST-1). The first rollout was
 // disabled in 9505170f18 after visible on-screen rebuilds: the selector demoted a presented body
@@ -28,6 +28,18 @@ export function shipMayStepDown(entity) {
 export function initialShipLodFromProjection(px, protectedBody = false) {
   if (protectedBody || !Number.isFinite(px) || px <= 0) return 'lod0';
   return selectSpawnLodLevel(px, SHIP_LOD_THRESHOLDS);
+}
+
+// A separate-file body must keep drawing the resident sibling until the new
+// one is ready. Embedded tiers are already resident. Pick their first visible
+// leaves from the actual view, then apply the same hysteresis to both paths.
+export function resolvePresentedShipLod(data, px, nowS, protectedBody) {
+  const selection = data.shipLodSelection ||= createShipLodState(
+    data.inFileShipTiers && !data.wholeShipLodFamilyInstalled
+      ? initialShipLodFromProjection(px, protectedBody)
+      : data.wholeShipLodActiveLevel,
+  );
+  return selection.resolve(px, nowS, protectedBody);
 }
 
 // Publish-time recheck for the initial pick: if the ship grew past the promote boundary while

@@ -7,6 +7,7 @@
 // on a threshold does not oscillate.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolvePresentedShipLod } from '../src/render/wholeShipLodPolicy.js';
 
 import { createShipLodState, projectedShipDiameterPx } from '../src/render/lod.js';
 import {
@@ -59,11 +60,18 @@ function presentedRoots(boundary) {
   );
 }
 
-// Mirror renderer.js: one shipLodSelection per boundary, re-resolved per presented sample.
+test('embedded hulls start in the visible band without a full-detail flash half a second later', () => {
+  const data = { inFileShipTiers: true };
+  assert.equal(resolvePresentedShipLod(data, 46, 0, false), 'lod2');
+  assert.equal(resolvePresentedShipLod(data, 48, 0.55, false), 'lod2');
+  assert.equal(resolvePresentedShipLod(data, 450, 0.56, false), 'lod0');
+  assert.equal(resolvePresentedShipLod(data, 46, 0.57, false), 'lod0', 'a later retreat still has dwell');
+  assert.equal(resolvePresentedShipLod({ inFileShipTiers: true }, 46, 0, true), 'lod0');
+  assert.equal(resolvePresentedShipLod({ inFileShipTiers: true }, Infinity, 0, false), 'lod0');
+});
+
 function drive(boundary, px, nowS) {
-  const selection = boundary.userData.shipLodSelection
-    || (boundary.userData.shipLodSelection = createShipLodState(boundary.userData.wholeShipLodActiveLevel));
-  const desired = selection.resolve(px, nowS, false);
+  const desired = resolvePresentedShipLod(boundary.userData, px, nowS, false);
   boundary.userData.updateLod(desired);
   assert.equal(presentedRoots(boundary).length, 1, `exactly one presented body at px=${px} t=${nowS}`);
   assert.equal(presentedRoots(boundary)[0].parent, boundary, 'presented body has the boundary as its one parent');
