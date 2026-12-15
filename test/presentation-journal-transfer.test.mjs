@@ -6,7 +6,7 @@ import {
   createPresentationJournal,
   createPresentationJournalRecord,
 } from '../src/core/presentationJournal.js';
-import { createSimHost, createSabJournalArena } from '../scripts/lib/simWorkerHost.mjs';
+import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 
 function recordAt(journal, sequence) {
@@ -91,14 +91,13 @@ function packedPlayerPose(reply, playerId) {
   return pose;
 }
 
-async function assertWorkerTransfersCompletedPoses(shared) {
+test('production worker transfers independent player poses with presentation ACK delayed', async () => {
   const worker = createSimHost();
   try {
     const scenarioContract = JSON.parse(readFileSync(
       new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8',
     ));
-    const sabArena = shared ? createSabJournalArena({ slotCount: 8, recordCap: 4096 }) : undefined;
-    await worker.init({ profile: 'production', seed: 4242, sabArena,
+    await worker.init({ profile: 'production', seed: 4242,
       viewport: { w: 1280, h: 720 }, scenarioContract });
     let directive = 0;
     const send = async (steps, ackJournalEnd, ...commands) => {
@@ -120,6 +119,7 @@ async function assertWorkerTransfersCompletedPoses(shared) {
     const bootAck = opening.journalEnd;
     let prior = { x: player.pos.x, z: player.pos.z };
     let previousEnd = bootAck;
+    let firstPack, firstCopy;
     for (let tick = 0; tick < 4; tick++) {
       const reply = await send(1, bootAck, ...(tick === 0 ? [
         { kind: 'domEvent', d: { type: 'keydown', code: 'KeyW', pressed: true, blocked: false } },
@@ -128,7 +128,12 @@ async function assertWorkerTransfersCompletedPoses(shared) {
         'the native production player actually moves this completed tick');
       const pose = packedPlayerPose(reply, player.id);
       assert.ok(pose, `completed tick ${reply.completedTick.tick} must carry its current player pose`);
-      assert.equal(reply.pack.sab, shared);
+      if (tick === 0) {
+        firstPack = reply.pack;
+        firstCopy = structuredClone(firstPack);
+      } else {
+        assert.deepEqual(firstPack, firstCopy, 'later ticks cannot overwrite retained columns');
+      }
       assert.equal(pose.tick, reply.completedTick.tick);
       assert.equal(reply.completedTick.simTime, state.simTime);
       assert.equal(pose.x, player.pos.x);
@@ -151,9 +156,4 @@ async function assertWorkerTransfersCompletedPoses(shared) {
   } finally {
     worker.shutdown();
   }
-}
-
-for (const shared of [false, true]) {
-  test(`production worker transfers every completed player pose with presentation ACK delayed (${shared ? 'SAB' : 'clone'})`,
-    () => assertWorkerTransfersCompletedPoses(shared));
-}
+});

@@ -3,7 +3,6 @@
 // completed steps, the current render roster and a read-only mirror to the
 // window. On failure, close the lane before asking presentation to recover.
 
-import { SAB_LANE_PROGRESS } from '../sim/runtime/simSabEnvelope.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import {
@@ -238,7 +237,7 @@ export function resolveSimLaneFlags(search) {
   const sabExplicit = sabParam === '1' || sabParam === 'true';
   const sabCapable = typeof globalThis !== 'undefined' && globalThis.crossOriginIsolated === true
     && typeof SharedArrayBuffer === 'function';
-  // The worker lane auto-arms the SAB journal wherever the realm can host it;
+  // The worker lane uses shared progress wherever the realm can host it;
   // ?simSab=0 keeps the transfer channel, unrecognized values decline to it.
   const sab = sabCapable && (sabExplicit || sabParam == null);
   if (sabExplicit && !sabCapable) {
@@ -1387,7 +1386,7 @@ function buildLane({
   // message moves the deadline without allocating a timer per publish. On SAB
   // sample the shared word at the same cadence, even behind the loading veil.
   function createLaneSupervisor() {
-    const header = initParts.sabArena?.header;
+    const progressWord = initParts.progressWord;
     let phase = null;
     let operation = null;
     let waitingRpc = null;
@@ -1421,7 +1420,7 @@ function buildLane({
       if (delta === 0) {
         // SAB can be sampled before the matching declaration arrives. Attach
         // the budget to that sample without restarting time on a duplicate.
-        if (header && declared > budget) {
+        if (progressWord && declared > budget) {
           waitingRpc = rpc;
           deadline += declared - budget;
           budget = declared;
@@ -1436,7 +1435,7 @@ function buildLane({
       deadline = nowMs() + budget;
       ping = null;
       // A transfer timer may still be asleep until the old native deadline.
-      if (!header && timer !== null && budget < previousBudget) {
+      if (!progressWord && timer !== null && budget < previousBudget) {
         cancel();
         arm(budget);
       }
@@ -1460,11 +1459,11 @@ function buildLane({
       operation = next;
       waitingRpc = null;
       if (state.render) state.render.laneLoading = mode === 'starting' || mode === 'operation';
-      if (header) progress = Atomics.load(header, SAB_LANE_PROGRESS) >>> 0;
+      if (progressWord) progress = Atomics.load(progressWord, 0) >>> 0;
       if (mode === 'held') return;
       budget = mode === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS;
       deadline = nowMs() + budget;
-      arm(header && mode !== 'starting' ? 250 : budget);
+      arm(progressWord && mode !== 'starting' ? 250 : budget);
     }
 
     function stalled() {
@@ -1477,11 +1476,11 @@ function buildLane({
       timer = null;
       sync();
       if (laneClosed || timer !== null || phase === 'held') return;
-      if (header) advance(Atomics.load(header, SAB_LANE_PROGRESS));
+      if (progressWord) advance(Atomics.load(progressWord, 0));
       if (ping !== null) return stalled();
       const remaining = deadline - nowMs();
       if (remaining > 0) {
-        arm(header ? Math.min(250, remaining) : remaining);
+        arm(progressWord ? Math.min(250, remaining) : remaining);
         return;
       }
       ping = ++serial;
@@ -1499,7 +1498,7 @@ function buildLane({
       sync();
       if (msg.kind === 'lanePong' && (ping === null || msg.id !== ping)) return;
       advance(msg.progress, msg);
-      if (header) advance(Atomics.load(header, SAB_LANE_PROGRESS));
+      if (progressWord) advance(Atomics.load(progressWord, 0));
       if (msg.kind === 'lanePong' && ping !== null) stalled();
     }
 
@@ -3305,7 +3304,7 @@ function buildLane({
       let fullRebuild = false;
       let rebuildGeneration = 0;
       let fullRebuildCount = 0;
-      // An unpaced SAB reply can arrive after prepareWithoutAdvance. Repair
+      // An unpaced reply can arrive after prepareWithoutAdvance. Repair
       // only its dirty covered rows before presentation consumes them.
       const absorb = (rec) => {
         const represented = completedRecordCount(rec);
@@ -3587,7 +3586,7 @@ function buildLane({
   };
 
   // ---- init directive --------------------------------------------------------------
-  // Production route: simWorkerChannel built the payload (tables, arena,
+  // Production route: simWorkerChannel built the payload (tables, progress word,
   // storage keys, settings snapshot, census bytes, the 47-A contract) and
   // posted init right after prepare at spawn, while the title was up. The
   // lane adopts that init — same seq, same parts — and only waits for its
@@ -3645,9 +3644,6 @@ function buildLane({
       if (initTransfer.length) channel.post(initPayload, initTransfer);
       else channel.post(initPayload);
     } catch (error) { failLane(String(error), 'init'); }
-  }
-  if (initParts.sabArena) {
-    journal.attachSabArena(initParts.sabArena);
   }
 
   function applyClosingStorage(msg) {

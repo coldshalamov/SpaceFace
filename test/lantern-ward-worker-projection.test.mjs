@@ -3,25 +3,28 @@ import assert from 'node:assert/strict';
 import { collectEntityVitals, entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
 import { createReadModel, applySpawnInfos, applyEntityVitals, applyDestroyIds,
   createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
-import { bindSabEnvelopeChannel, sabArenaTotalBytes, sabEnvelopePost, sabEnvelopeDrain,
-  SAB_ENV_KIND } from '../src/sim/runtime/simSabEnvelope.js';
-import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
+import { createSimEventRing, EVENT_KIND } from '../src/core/simEventRing.js';
+import { createLeanTurnPublisher } from '../src/core/leanTurnPublish.js';
+import { restoreLeanPayload } from '../src/core/simGameplayFactChannel.js';
 import { lanternWardHardwareSpec, LANTERN_WARD_RECORD_IDS as IDS } from '../src/data/lanternWardHardware.js';
 import { LANTERN_WARD_ID, LANTERN_WARD_SECTOR } from '../src/data/lanternWardLayout.js';
 import { lanternWardHailOffer, lanternWardDialogueFacts } from '../src/data/lanternWardHail.js';
 import { lanternWardVisualPose } from '../src/render/lanternWardVisuals.js';
 
-// Exercise both production envelope encodings, then the actual producer and receiver. These
-// cases qualify projection only; the ordinary renderer/flight route has separate visual proof.
-function transport(codec = null) {
-  const shape = { slotCount: 1, recordCap: 8 };
-  const sab = new SharedArrayBuffer(sabArenaTotalBytes(shape));
-  const channel = bindSabEnvelopeChannel({ ...shape, sab, header: new Int32Array(sab, 0, 16) }, codec);
-  return value => {
-    sabEnvelopePost(channel, 'reply', value, SAB_ENV_KIND.TICK_DONE);
-    let decoded;
-    assert.equal(sabEnvelopeDrain(channel, 'reply', message => { decoded = message; }), 1);
-    return decoded;
+// Spawn and vital records share the same encoding across the ring and its spill.
+function transport(capacity = 16384) {
+  const { producer, consumer } = createSimEventRing({ capacity });
+  const publisher = createLeanTurnPublisher(producer);
+  return rows => {
+    const vitals = Array.isArray(rows[0]);
+    const message = publisher.publish(vitals ? { entityVitals: rows } : { spawnInfos: rows }, false);
+    if (message?.spill) consumer.acceptSpill(message.spill);
+    return consumer.drainAll().map(record => {
+      assert.equal(record.kind, vitals ? EVENT_KIND.VITALS : EVENT_KIND.SPAWN);
+      if (!vitals) return restoreLeanPayload(record.payload).payload;
+      const { payload, envelope } = restoreLeanPayload(record.payload, ['entityId', 'occupantGeneration']);
+      return [envelope.entityId, payload];
+    });
   };
 }
 function hardware(role, id = 41, life = 11) {
@@ -38,9 +41,9 @@ function spawnInfo(entity) {
     x: entity.pos.x, z: entity.pos.z, data: entity.data, vitals: entityVitalsOf(entity) };
 }
 
-for (const [name, codec] of [['browser JSON', null], ['node V8', SAB_V8_CODEC]]) {
+for (const [name, capacity] of [['lean ring', 16384], ['lean spill', 256]]) {
   test(`Ward articulation and explicit cleared flags cross ${name} with scalar dirty detection`, () => {
-    const wire = transport(codec), model = createReadModel(), cradle = hardware('cradle');
+    const wire = transport(capacity), model = createReadModel(), cradle = hardware('cradle');
     applySpawnInfos(model, wire([spawnInfo(cradle)]));
     const row = model.entities.get(cradle.id), data = row.data, shadow = new Map();
     const state = { entityList: [cradle] };
@@ -159,7 +162,7 @@ test('bounded Ward domains keep Nessa Hail and saved causal history in step with
   let tick = 0;
   function land() {
     const updates = [];
-    for (let i = 0; i < 60; i++) updates.push(...wire(differ.diff(state, tick++).updates));
+    for (let i = 0; i < 60; i++) updates.push(...structuredClone(differ.diff(state, tick++).updates));
     for (const update of updates) {
       const segs = update.segs.length === 1 && update.segs[0].includes('.') ? update.segs[0].split('.') : update.segs;
       applyDomainPathUpdate(domains, { ...update, segs }, touched);

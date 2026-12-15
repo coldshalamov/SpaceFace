@@ -1,28 +1,8 @@
-// S1 Phase-B stage 8 — transport journal (main side).
-//
-// The worker's presentation journal packs each tick's record range into typed
-// columns that post over the wire. This facade re-materializes them into the
-// journal's reader surface (visitRange / hasRange / discardThrough / the
-// rebuild getters) so PresentationPublisher and PresentationRunner consume the
-// wire exactly as they consume the in-process ring.
-//
-// Retention mirrors the real journal's contract: segments free on
-// discardThrough, which the presentation ack path calls after a successful
-// render — the same call additionally reports the acked end so the lane can
-// piggyback it on the next tick directive (the worker frees ITS ring slots on
-// that number). Sequence integrity is end-to-end: records keep the worker's
-// sequence numbers, never locally re-minted, so ack/rebuild bookkeeping means
-// the same thing on both sides of the lane.
-
+// The page retains transferred rebuild columns and journal ranges assembled
+// from lean records until presentation acknowledges them or a rebuild replaces
+// them. A suspended reader must notice if its range was released.
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
-import { sabArenaTotalBytes } from '../sim/runtime/simSabEnvelope.js';
 
-// Layout constants mirror scripts/lib/simWorkerHost.mjs (SAB_JOURNAL_MAGIC /
-// SAB_SLOT_BUSY_BASE / per-slot column layout). Kept local so the main-side
-// graph never imports the host module — the wire descriptor is the contract.
-const SAB_HEADER_MAGIC = 0x53414a31;
-const SAB_SLOT_BUSY_BASE = 4;
-const SAB_HEADER_INTS = 16;
 const JOURNAL_SCALAR_STRIDE = 18;
 const KIND_BY_CODE = Object.freeze({
   1: PRESENTATION_JOURNAL_KINDS.SPAWN,
@@ -30,29 +10,6 @@ const KIND_BY_CODE = Object.freeze({
   3: PRESENTATION_JOURNAL_KINDS.TRANSFORM,
   4: PRESENTATION_JOURNAL_KINDS.VISUAL,
 });
-
-// Mirror of createSabJournalArena in scripts/lib/simWorkerHost.mjs — the main
-// realm mints the arena and ships its descriptor on the init directive; the
-// worker binds it for journal packs. Same magic/layout/slot accounting.
-// Layout v2: [header][journal slots][cmd envelope ring][reply envelope ring]
-// — the envelope tail lives in src/sim/runtime/simSabEnvelope.js.
-const SAB_LAYOUT_VERSION = 2;
-const SAB_HEADER_BYTES = 64;
-const SAB_SLOT_BYTES_PER_RECORD = 18 * 8 + 1 + 2;
-
-// The arena always carries the envelope rings: in a shared realm the reply ring is the
-// one worker->main reply path, drained by the presented frame (see simSabEnvelope.mjs).
-export function createLaneSabJournalArena({ slotCount = 8, recordCap = 4096 } = {}) {
-  if (typeof SharedArrayBuffer !== 'function') return null;
-  const slotBytes = recordCap * SAB_SLOT_BYTES_PER_RECORD;
-  const sab = new SharedArrayBuffer(sabArenaTotalBytes({ slotCount, recordCap }));
-  const header = new Int32Array(sab, 0, SAB_HEADER_INTS);
-  header[0] = SAB_HEADER_MAGIC;
-  header[1] = SAB_LAYOUT_VERSION;
-  header[2] = slotCount;
-  header[3] = recordCap;
-  return { sab, header, slotCount, recordCap, slotBytes };
-}
 
 export function createSimLaneJournal() {
   // Contiguous-by-construction segments [start, end) carrying the wire columns.
@@ -65,25 +22,17 @@ export function createSimLaneJournal() {
   let rebuildGeneration = 0;
   let ackHook = null;
   let rebuildHook = null;
-  let sabHeader = null;
-  let sabSlots = null;
-  const stats = { appliedPacks: 0, evictedPacks: 0, rebuildPacks: 0, releasedSabSlots: 0 };
+  const stats = { appliedPacks: 0, evictedPacks: 0, rebuildPacks: 0 };
 
-  function releaseSegment(seg) {
-    // Mark before freeing: a stepped visit suspended mid-segment must not keep
-    // reading columns a reclaimed SAB slot is about to overwrite.
-    seg.released = true;
-    // An SAB-backed pack posts its columns as shared memory; the arena slot is
-    // freed by flipping its busy bit (the worker claims free slots only).
-    if (seg.sab === true && sabHeader && Number.isSafeInteger(seg.sabSlot)) {
-      try { Atomics.store(sabHeader, SAB_SLOT_BUSY_BASE + seg.sabSlot, 0); stats.releasedSabSlots++; } catch (_) { /* arena ownership ended with the worker */ }
-    }
+  function releaseAll() {
+    for (const seg of segments) seg.released = true;
+    segments.length = 0;
   }
 
   function evictThrough(end) {
     let kept = 0;
     for (const seg of segments) {
-      if (seg.end <= end) { releaseSegment(seg); stats.evictedPacks++; continue; }
+      if (seg.end <= end) { seg.released = true; stats.evictedPacks++; continue; }
       segments[kept++] = seg;
     }
     segments.length = kept;
@@ -155,9 +104,7 @@ export function createSimLaneJournal() {
         const lo = Math.max(start, seg.start);
         const hi = Math.min(end, seg.end);
         for (let seq = lo; seq < hi; seq++) {
-          // Released while suspended (ack eviction or a rebuild pack): the SAB
-          // slot may already hold new columns. Bail like the in-process
-          // journal's not-retained throw — the caller converts it to a rebuild.
+          // An ack or rebuild invalidates a visit suspended between frames.
           if (seg.released) {
             throw new Error(`SimLaneJournal record ${seq} is not retained`);
           }
@@ -217,8 +164,7 @@ export function createSimLaneJournal() {
     isClosed: () => closed,
     close() {
       closed = true;
-      for (const seg of segments) releaseSegment(seg);
-      segments.length = 0;
+      releaseAll();
     },
     // ---- lane plumbing ----
     // Normal tick pack: append into the segment store. Caller guarantees the
@@ -230,7 +176,7 @@ export function createSimLaneJournal() {
       // A short pack must not apply: out-of-bounds reads mint undefined/NaN pose scalars
       // instead of tripping the not-retained rebuild path.
       const count = pack.count;
-      if (!pack.scalars || pack.scalars.length < count * 18
+      if (!pack.scalars || pack.scalars.length < count * JOURNAL_SCALAR_STRIDE
         || !pack.kinds || pack.kinds.length < count
         || !pack.typeIndex || pack.typeIndex.length < count) return false;
       const seg = {
@@ -240,8 +186,7 @@ export function createSimLaneJournal() {
         kinds: pack.kinds,
         typeIndex: pack.typeIndex,
         typeTable: pack.typeTable || [],
-        sab: pack.sab === true,
-        sabSlot: Number.isSafeInteger(pack.sabSlot) ? pack.sabSlot : null,
+        released: false,
       };
       segments.push(seg);
       if (pack.end > writeSequence) writeSequence = pack.end;
@@ -252,8 +197,7 @@ export function createSimLaneJournal() {
     // and after a rebuild directive; generation ticks so consumers clear.
     applyRebuildPack(rebuild) {
       if (!rebuild || !rebuild.pack) return false;
-      for (const seg of segments) releaseSegment(seg);
-      segments.length = 0;
+      releaseAll();
       lastRebuildStart = rebuild.start;
       lastRebuildEnd = rebuild.end;
       rebuildGeneration++;
@@ -261,43 +205,6 @@ export function createSimLaneJournal() {
       const ok = this.applyPack(rebuild.pack);
       stats.rebuildPacks++;
       return ok;
-    },
-    // Bind the shared arena descriptor shipped on init; pack columns arriving
-    // as SAB views index into it, and busy-bit release needs its header.
-    attachSabArena(desc) {
-      if (!desc || typeof SharedArrayBuffer !== 'function' || !(desc.sab instanceof SharedArrayBuffer)) {
-        sabHeader = null;
-        sabSlots = null;
-        return false;
-      }
-      const header = new Int32Array(desc.sab, 0, SAB_HEADER_INTS);
-      if (header[0] !== SAB_HEADER_MAGIC || header[1] !== SAB_LAYOUT_VERSION
-          || header[2] !== desc.slotCount || header[3] !== desc.recordCap) return false;
-      sabHeader = header;
-      // Mirror of bindSabJournalArena's per-slot column views — needed to
-      // re-view pack descriptors that arrive through the reply envelope ring.
-      const slotBytes = desc.recordCap * SAB_SLOT_BYTES_PER_RECORD;
-      sabSlots = [];
-      for (let s = 0; s < desc.slotCount; s++) {
-        const base = SAB_HEADER_BYTES + s * slotBytes;
-        sabSlots.push({
-          scalars: new Float64Array(desc.sab, base, desc.recordCap * 18),
-          kinds: new Uint8Array(desc.sab, base + desc.recordCap * 18 * 8, desc.recordCap),
-          typeIndex: new Uint16Array(desc.sab, base + desc.recordCap * (18 * 8 + 1), desc.recordCap),
-        });
-      }
-      return true;
-    },
-    // Column views for a SAB-descriptor pack (envelope reply decode). Mirror
-    // of sabSlotViewsFor in the host module.
-    sabPackViewsFor(sabSlot, count) {
-      if (!sabSlots || !Number.isSafeInteger(sabSlot) || sabSlot < 0 || sabSlot >= sabSlots.length) return null;
-      const v = sabSlots[sabSlot];
-      return {
-        scalars: v.scalars.subarray(0, count * 18),
-        kinds: v.kinds.subarray(0, count),
-        typeIndex: v.typeIndex.subarray(0, count),
-      };
     },
     onAck(cb) { ackHook = cb; },
     onRebuildRequest(cb) { rebuildHook = cb; },

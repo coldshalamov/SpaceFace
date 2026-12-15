@@ -12,7 +12,6 @@ import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { SAB_LANE_PROGRESS } from '../src/sim/runtime/simSabEnvelope.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 
 function fixture(t, mode = 'flight', sab = false) {
@@ -96,7 +95,7 @@ for (const sab of [false, true]) {
       return createSg02DynamicBodyOwner(options);
     };
     const f = timedFixture(t, sab);
-    publisher.bind(f.posts[0].sabArena);
+    publisher.bind(f.posts[0].progressWord);
     f.lane.runner.setClockActive(false);
     // Hold a menu command open so a short RPC and Launch ship together.
     if (sab) laneDomEvent({ type: 'keydown', code: 'KeyW' });
@@ -137,7 +136,7 @@ for (const sab of [false, true]) {
     f.reply();
     for (let progress = 1; progress <= 9; progress++) {
       f.dispatch(5000);
-      if (sab) Atomics.store(f.posts[0].sabArena.header, SAB_LANE_PROGRESS, progress);
+      if (sab) Atomics.store(f.posts[0].progressWord, 0, progress);
       else f.receive({ kind: 'laneProgress', progress });
     }
     f.dispatch(250);

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { Worker } from 'node:worker_threads';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -15,25 +14,10 @@ import {
 import { createTimeEffects, readLocalTimeEffectsSnapshot } from '../src/core/timeEffects.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
-import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
-import { createPresentationWorld } from '../src/render/presentationWorld.js';
-import {
-  laneDomEvent,
-  laneRpc,
-  laneSetMode,
-  laneWriteSetting,
-} from '../src/core/simLaneCommands.js';
-import { crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
-import { createSabJournalArena, SAB_JOURNAL_MAGIC } from '../scripts/lib/simWorkerHost.mjs';
-import { createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
-import { bindSabEnvelopeChannel, decodeReplyFromSab, encodeReplyForSab, sabEnvelopeDrain, sabEnvelopePost,
-  sabEnvelopePostReply, SAB_ENV_KIND, SAB_ENV_SEQ, SAB_ENV_STATUS, SAB_REPLY_SEQ_INDEX,
-  SAB_REPLY_FREE_INDEX, SAB_ENV_JSON_LEN, SAB_ENV_BIN_LEN } from '../src/sim/runtime/simSabEnvelope.js';
-import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
-import { getPromptDevice, setPromptDevice, getGamepadCaptureHandler, setGamepadCaptureHandler } from '../src/ui/bindings.js';
-import { queryAsteroidField } from '../src/world/asteroidField.js';
-import { resolveWorldPresentationEntity } from '../src/world/presentationSources.js';
-import { getLoadSession } from '../src/core/loadSession.js';
+import { laneDomEvent } from '../src/core/simLaneCommands.js';
+import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
+import { createSimEventRingBuffer, SimEventRingConsumer, EVENT_KIND } from '../src/core/simEventRing.js';
+import { LEAN_RECORD, restoreLeanPayload } from '../src/core/simGameplayFactChannel.js';
 
 function waitFor(predicate, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -50,105 +34,6 @@ function waitFor(predicate, timeoutMs = 30000) {
   });
 }
 
-function emptyPack(start = 0, end = 0) {
-  return {
-    count: 0,
-    scalars: new Float64Array(0),
-    kinds: new Uint8Array(0),
-    typeIndex: new Uint16Array(0),
-    typeTable: [],
-    spawnEntityIds: [],
-    start,
-    end,
-    sab: false,
-    sabSlot: null,
-  };
-}
-
-function journalPack(start, rows) {
-  const count = rows.length;
-  const scalars = new Float64Array(count * 18);
-  const kinds = new Uint8Array(count);
-  const typeIndex = new Uint16Array(count);
-  const typeTable = [];
-  const typeIds = new Map();
-  const spawnEntityIds = [];
-  rows.forEach((row, i) => {
-    const o = i * 18;
-    scalars[o] = row.tick;
-    scalars[o + 1] = start + i + 1;
-    scalars[o + 2] = row.entityId;
-    scalars[o + 3] = row.generation || 1;
-    scalars[o + 4] = row.revision || i + 1;
-    scalars[o + 5] = row.x || 0;
-    scalars[o + 7] = row.z || 0;
-    const type = row.type || '';
-    let typeId = typeIds.get(type);
-    if (typeId === undefined) {
-      typeId = typeTable.length;
-      typeTable.push(type);
-      typeIds.set(type, typeId);
-    }
-    typeIndex[i] = typeId;
-    kinds[i] = row.kind;
-    if (row.kind === 1) spawnEntityIds.push(row.entityId);
-  });
-  return {
-    count,
-    scalars,
-    kinds,
-    typeIndex,
-    typeTable,
-    spawnEntityIds,
-    start,
-    end: start + count,
-    sab: false,
-    sabSlot: null,
-  };
-}
-
-// A journal-only arena is deliberately smaller than the v2 envelope layout.
-// The worker still binds its SAB journal slots (the seam under test), while
-// bindSabEnvelopeChannel returns null and cannot start a parked command loop.
-function journalOnlySabArena({ slotCount = 12, recordCap = 8 } = {}) {
-  const slotBytes = recordCap * (18 * 8 + 1 + 2);
-  const sab = new SharedArrayBuffer(64 + slotCount * slotBytes);
-  const header = new Int32Array(sab, 0, 16);
-  header[0] = SAB_JOURNAL_MAGIC;
-  header[1] = 2;
-  header[2] = slotCount;
-  header[3] = recordCap;
-  return { sab, header, slotCount, recordCap, slotBytes };
-}
-
-function sabJournalPack(arena, slot, start, rows) {
-  assert.ok(rows.length <= arena.recordCap);
-  const source = journalPack(start, rows);
-  const base = 64 + slot * arena.slotBytes;
-  const scalars = new Float64Array(arena.sab, base, arena.recordCap * 18);
-  const kinds = new Uint8Array(arena.sab, base + arena.recordCap * 18 * 8, arena.recordCap);
-  const typeIndex = new Uint16Array(
-    arena.sab,
-    base + arena.recordCap * (18 * 8 + 1),
-    arena.recordCap,
-  );
-  scalars.fill(0);
-  kinds.fill(0);
-  typeIndex.fill(0);
-  scalars.set(source.scalars);
-  kinds.set(source.kinds);
-  typeIndex.set(source.typeIndex);
-  Atomics.store(arena.header, 4 + slot, 1);
-  return {
-    ...source,
-    scalars: scalars.subarray(0, source.scalars.length),
-    kinds: kinds.subarray(0, source.kinds.length),
-    typeIndex: typeIndex.subarray(0, source.typeIndex.length),
-    sab: true,
-    sabSlot: slot,
-  };
-}
-
 function makeFixture(t, { helpers, sab = false, onInputCommandSnapshot } = {}) {
   const posts = [];
   let receive = null;
@@ -161,7 +46,7 @@ function makeFixture(t, { helpers, sab = false, onInputCommandSnapshot } = {}) {
   };
   const lane = createSimLaneRuntime({
     state, registry: {}, bus,
-    flags: { lane: 'worker', warnings: [], sab, sabEnvelope: sab },
+    flags: { lane: 'worker', warnings: [], sab },
     // Explicit local mode exercises the browser protocol with a deterministic
     // channel while the default injected/manual path remains directive-driven.
     clockMode: 'worker-local',
@@ -178,7 +63,7 @@ function makeFixture(t, { helpers, sab = false, onInputCommandSnapshot } = {}) {
   return { lane, posts, state, receive, bus };
 }
 
-test('autonomous SAB replies coexist with ordered input bursts larger than the command ring', t => {
+test('worker-local shared transport keeps input bursts in order', t => {
   const f = makeFixture(t, { sab: true });
   f.state.mode = 'flight';
   f.lane.runner.setClockActive(true);
@@ -218,103 +103,109 @@ function makeWatchdogFixture(t) {
   };
 }
 
-function sendClockTick(fixture, clockSequence, commandSequence = 0, tick = clockSequence) {
-  fixture.receive({
-    kind: 'clockTick',
-    seq: `clock-${clockSequence}`,
-    clockSequence,
-    commandSequence,
-    stateTick: tick,
-    simTime: tick / 60,
-    clockAccumulator: 0.004,
-    journalStart: 0,
-    journalEnd: 0,
-    pack: emptyPack(),
-  });
-}
-
-
-
-test('SAB bounds JSON preparation and refuses a tail that cannot fit before serializing', () => {
-  const envelope = bindSabEnvelopeChannel(createSabJournalArena({ slotCount: 1, recordCap: 1 }));
-  envelope.layout.replyPayloadBytes = 16;
-  let serialized = false;
-  const oversized = { toJSON() { serialized = true; return {}; } };
-  assert.throws(() => sabEnvelopePost(envelope, 'reply', oversized, SAB_ENV_KIND.TICK_DONE, new Uint8Array(17)),
-    /binary tail 17 exceeds 16-byte cell/);
-  assert.equal(serialized, false);
-  const pack = { scalars: new Float64Array(2), kinds: new Uint8Array(1), typeIndex: new Uint16Array(1) };
-  assert.throws(() => encodeReplyForSab({ pack }, 16), /binary tail 19 exceeds 16-byte cell/);
-  const oversizedPack = { ...pack, scalars: {
-    byteLength: 32 * 1024 * 1024 + 1,
-    get buffer() { assert.fail('impossible tail must be rejected before reading its columns'); },
+test('ready and tick own their columns while live births, visuals and retirements survive scratch reuse', async t => {
+  const previousSelf = globalThis.self;
+  const posts = [];
+  const sent = [];
+  globalThis.self = { postMessage(message, transfer = []) {
+    const pack = message.initRebuild?.pack ?? message.pack;
+    if (pack?.count) sent.push(pack);
+    posts.push(structuredClone(message, { transfer }));
   } };
-  // The production reply ring is 512 cells x 64 KiB = 32 MiB (sized from the worst reply with headroom).
-  assert.throws(() => encodeReplyForSab({ pack: oversizedPack }), /exceeds 33554432-byte reply ring/);
-
-  const row = { x: '☀☀' };
-  assert.throws(() => sabEnvelopePost(envelope, 'reply', row, SAB_ENV_KIND.TICK_DONE, new Uint8Array(3)),
-    /exceeds 13-byte cell/);
-  assert.equal(sabEnvelopeDrain(envelope, 'reply', () => assert.fail('overflow marked a cell ready')), 0);
-  assert.equal(sabEnvelopePost(envelope, 'reply', row, SAB_ENV_KIND.TICK_DONE, new Uint8Array([3, 4])), 1);
-  assert.equal(sabEnvelopeDrain(envelope, 'reply', (value, _cell, tail) => {
-    assert.deepEqual(value, row);
-    assert.deepEqual(Array.from(tail), [3, 4]);
-  }), 1);
-});
-
-
-
-
-
-test('a full SAB reply journal reports exhaustion immediately and retains the complete FIFO', () => {
-  const envelope = bindSabEnvelopeChannel(createSabJournalArena({ slotCount: 1, recordCap: 1 }));
-  const count = envelope.reply.cells.length;
-  for (let i = 0; i < count; i++) sabEnvelopePostReply(envelope, { i }, SAB_ENV_KIND.TICK_DONE);
-  assert.throws(() => sabEnvelopePostReply(envelope, { i: count }, SAB_ENV_KIND.TICK_DONE), /ring full/);
-  assert.equal(envelope.reply.overflows, 1);
-  const delivered = [];
-  sabEnvelopeDrain(envelope, 'reply', msg => delivered.push(msg.i));
-  assert.deepEqual(delivered, Array.from({ length: count }, (_, i) => i));
-  assert.equal(sabEnvelopePostReply(envelope, { i: count }, SAB_ENV_KIND.TICK_DONE), count + 1);
-});
-
-test('SAB V8 replies hide incomplete spans and reject invalid continuations', () => {
-  const arena = createSabJournalArena({ slotCount: 1, recordCap: 1 });
-  const envelope = bindSabEnvelopeChannel(arena, SAB_V8_CODEC);
-  envelope.layout.replyPayloadBytes = 64;
-  const msg = { payload: 'x'.repeat(70), marker: 20n };
-  const bin = new Uint8Array([5, 15]);
-  assert.equal(sabEnvelopePostReply(envelope, msg, SAB_ENV_KIND.TICK_DONE, bin), 1);
-  const [primary, continuation] = envelope.reply.cells;
-  Atomics.store(primary.head, SAB_ENV_STATUS, 0);
-  assert.equal(sabEnvelopeDrain(envelope, 'reply', () => assert.fail('a continuation is not a reply')), 0);
-  Atomics.store(primary.head, SAB_ENV_STATUS, 1);
-  continuation.head[SAB_ENV_SEQ] = 9;
-  assert.throws(() => sabEnvelopeDrain(envelope, 'reply', () => assert.fail('a malformed span was delivered')),
-    /invalid reply continuation/);
-  assert.equal(Atomics.load(arena.header, SAB_REPLY_FREE_INDEX), 0);
-  assert.equal(primary.head[SAB_ENV_STATUS], 1);
-  assert.equal(continuation.head[SAB_ENV_STATUS], 2);
-  continuation.head[SAB_ENV_SEQ] = 1;
-  assert.equal(sabEnvelopeDrain(envelope, 'reply', (value, _cell, tail) => {
-    assert.deepEqual(value, msg);
-    assert.deepEqual(tail, bin);
-  }), 1);
-  assert.equal(Atomics.load(arena.header, SAB_REPLY_FREE_INDEX), 1);
-
-  const original = new Uint8Array([7, 11, 19]);
-  let retained;
-  sabEnvelopePostReply(envelope, original, SAB_ENV_KIND.TICK_DONE);
-  assert.equal(sabEnvelopeDrain(envelope, 'reply', (value) => { retained = value; }), 1);
-  for (const _ of envelope.reply.cells) {
-    sabEnvelopePostReply(envelope, new Uint8Array([2, 3, 5]), SAB_ENV_KIND.TICK_DONE);
-    assert.equal(sabEnvelopeDrain(envelope, 'reply', () => {}), 1);
+  let worker;
+  t.after(async () => {
+    if (worker?.simulation) await worker.dispatchDirective({ kind: 'shutdown' });
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  });
+  // The title normally starts empty. Give this worker a populated world
+  // before its first rebuild, keeping the production journal and both send paths.
+  const url = new URL('../src/core/wholeSimBrowserWorker.js?journal', import.meta.url);
+  const hook = registerHooks({ load(id, context, next) {
+    const loaded = next(id, context);
+    if (id === url.href) return { ...loaded, source: Buffer.from(loaded.source).toString()
+      .replace('laneSimulationService.js', 'laneSimulationService.js?journal')
+      + '\nexport { dispatchDirective, simulation, lean };' };
+    if (!id.endsWith('/laneSimulationService.js?journal')) return loaded;
+    return { ...loaded, source: Buffer.from(loaded.source).toString().replace(
+      'const initRebuild = rebuildJournalIfNeeded();', `
+      runtime.spawn({ type: 'asteroid', pos: { x: 34, z: 11 } });
+      runtime.spawn({ type: 'asteroid', pos: { x: 71, z: 12 } });
+      runtime.getHelpers().requestPresentationRebuild('populated-world');
+      const initRebuild = rebuildJournalIfNeeded();`) };
+  } });
+  try { worker = await import(url.href); } finally { hook.deregister(); }
+  const send = async data => {
+    await worker.dispatchDirective(data);
+    assert.equal(posts.find(p => p.kind === 'error')?.message, undefined);
+    return posts.at(-1);
+  };
+  const buffer = createSimEventRingBuffer({ capacity: 1024 });
+  const consumer = new SimEventRingConsumer(buffer);
+  const ready = await send({ kind: 'init', clockMode: 'worker-local', eventRing: buffer, seed: 4242,
+    scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
+  const { runtime, state, journal } = worker.simulation.host;
+  const helpers = runtime.getHelpers();
+  const rebuild = ready.initRebuild;
+  const page = createSimLaneJournal();
+  assert.equal(page.applyRebuildPack(rebuild), true);
+  assert.deepEqual(rebuild.spawnInfos.map(info => info.entityId), rebuild.pack.spawnEntityIds);
+  const visit = page.visitRangeSteps(rebuild.start, rebuild.end, {}, () => {}, 1);
+  assert.equal(visit.next().done, false);
+  const next = runtime.spawn({ type: 'asteroid', pos: { x: 98, z: 41 } });
+  helpers.requestPresentationRebuild('replacement');
+  const tick = await send({ kind: 'tick', tick: 1, steps: 0, commands: [], ackJournalEnd: rebuild.end });
+  assert.equal(tick.kind, 'tickDone');
+  assert.equal(tick.journalFullRebuild, true);
+  assert.equal(page.applyRebuildPack({ start: tick.journalStart, end: tick.journalEnd, pack: tick.pack }), true);
+  assert.throws(() => visit.next(), /not retained/);
+  assert.equal(page.hasRange(rebuild.start, rebuild.end), false);
+  assert.equal(page.getDiagnostics().retainedSegments, 1);
+  assert.equal(sent.length, 2);
+  for (const [i, { pack, spawnInfos }] of [rebuild, tick].entries()) {
+    assert.equal(pack.count, i + 2);
+    assert.deepEqual(spawnInfos.map(info => info.entityId), pack.spawnEntityIds);
+    for (const key of ['scalars', 'kinds', 'typeIndex']) {
+      assert.equal(sent[i][key].buffer.byteLength, 0, key + ' transferred');
+      assert.equal(pack[key].buffer.byteLength, pack.count * ({ scalars: 144, kinds: 1, typeIndex: 2 })[key]);
+    }
+    for (let j = 0; j < pack.count; j++) {
+      assert.equal(pack.scalars[j * 18 + 1], pack.start + j + 1);
+      assert.equal(pack.scalars[j * 18 + 2], spawnInfos[j].entityId);
+      assert.equal(pack.scalars[j * 18 + 5], spawnInfos[j].x);
+    }
   }
-  assert.deepEqual(retained, original, 'reusing a single cell cannot alter retained V8 typed arrays');
+  page.discardThrough(tick.journalEnd);
+  assert.equal(page.getPendingCount(), 0);
+  const retired = rebuild.spawnInfos[0].entityId;
+  const generation = journal.getActiveGeneration(retired);
+  const born = runtime.spawn({ type: 'ship', pos: { x: 22, z: 5 } });
+  state.playerId = next.id;
+  helpers.markEntityVisualChanged(next);
+  helpers.removeEntity(retired, { immediate: true });
+  const live = await send({ kind: 'clockCommand', commandSequence: 1, commands: [] });
+  assert.equal(live.kind, 'leanDurable');
+  assert.ok(live.spill?.count > 0 && live.spill.firstSeq > 0,
+    JSON.stringify({ ring: ready.leanTransport, first: live.spill?.firstSeq, count: live.spill?.count, end: live.ringSeqEnd }));
+  assert.equal('pack' in live, false);
+  const scratch = worker.lean.publisher.journalScratch;
+  const original = scratch.scalars;
+  runtime.spawn({ type: 'asteroid', pos: { x: 77, z: 88 } });
+  const later = await send({ kind: 'clockCommand', commandSequence: 2, commands: [] });
+  assert.equal(scratch.scalars, original);
+  assert.equal(later.ringSeqStart, live.ringSeqEnd);
+  assert.equal(journal.hasRange(tick.journalEnd, tick.journalEnd + 3), false, 'worker released the published range');
+  for (const message of [live, later]) if (message.spill) consumer.acceptSpill(message.spill);
+  const records = consumer.drainAll();
+  assert.deepEqual(records.map(r => r.seq), Array.from({ length: later.ringSeqEnd }, (_, i) => i));
+  const births = records.slice(0, live.ringSeqEnd).filter(r => r.kind === EVENT_KIND.SPAWN)
+    .map(r => restoreLeanPayload(r.payload));
+  assert.deepEqual(births.map(r => [r.payload.entityId, r.payload.x, r.envelope.jg]),
+    [[born.id, 22, journal.getActiveGeneration(born.id)], [next.id, 98, null]]);
+  const retirement = records.filter(r => r.type === LEAN_RECORD.RETIRED);
+  assert.deepEqual(retirement.map(r => [r.payload.ids, r.payload.generations]), [[[retired], [generation]]]);
+  assert.deepEqual(records.filter(r => r.type === LEAN_RECORD.VISUAL).map(r => r.payload.ids), [[next.id]]);
 });
-
-
 
 // Drive the worker's own handlers at controlled wake times. Only the world
 // step is synthetic so the same three ships stay in range across both runs.

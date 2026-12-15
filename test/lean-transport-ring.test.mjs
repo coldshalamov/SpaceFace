@@ -23,6 +23,22 @@ import { buildSimInitParts, buildSimInitPayload } from '../src/runtime/simWorker
 
 const MODULE_PATH = fileURLToPath(new URL('../src/core/simEventRing.js', import.meta.url));
 
+test('shared worker init allocates only the render table, event ring and progress word', t => {
+  const sizes = [];
+  const Shared = globalThis.SharedArrayBuffer;
+  t.after(() => { globalThis.SharedArrayBuffer = Shared; });
+  globalThis.SharedArrayBuffer = new Proxy(Shared, {
+    construct(target, args) {
+      sizes.push(args[0]);
+      return Reflect.construct(target, args);
+    },
+  });
+  const parts = buildSimInitParts({ sab: true, renderTableCapacity: 8, eventRingCapacity: 1024 });
+  const init = buildSimInitPayload({ parts, seq: 1, sab: true });
+  assert.equal(init.progressWord.buffer.byteLength, 4);
+  assert.deepEqual(sizes.sort(), [init.renderTable.buffer.byteLength, init.eventRing.byteLength, 4].sort());
+});
+
 // Literals shaped like the real emit sites.
 function spawnInfo(id) {
   return {

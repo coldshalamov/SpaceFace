@@ -147,8 +147,6 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
       else receive?.(delivered);
     } },
     nowNs: () => BigInt(Math.floor(now * 1e6)),
-    bindSabJournalArena: () => null,
-    sabFreePackSlot() {},
     // The eval'd adapter strips its imports; workerImports already binds every module name it
     // imports. Only the deterministic host seam and the runtime clock are replaced here.
     // The one fixed-step clock (src/core/clock.js); its wall reading is this harness's own clock.

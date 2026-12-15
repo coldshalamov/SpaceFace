@@ -6,8 +6,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createLaneSabJournalArena } from '../src/core/simLaneJournal.js';
-import { SAB_LANE_PROGRESS } from '../src/sim/runtime/simSabEnvelope.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
@@ -15,6 +13,7 @@ import { laneCommandSink } from '../src/core/simLaneCommands.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
+  buildSimInitParts,
   createBrowserChannel,
   SimWorkerHost,
 } from '../src/runtime/simWorkerChannel.js';
@@ -288,23 +287,23 @@ test('the real worker advances shared progress only for game work', { timeout: 1
     }
     assert.fail(`timed out waiting for ${label}`);
   };
-  const sabArena = createLaneSabJournalArena();
-  send({ kind: 'init', seq: 'prepare-test-init', sabArena, profile: 'production', clockMode: 'worker-local',
+  const { progressWord } = buildSimInitParts({ sab: true, renderTableCapacity: 8, eventRingCapacity: 1024 });
+  send({ kind: 'init', seq: 'prepare-test-init', progressWord, profile: 'production', clockMode: 'worker-local',
     timeScale: 0, seed: 4242, settings: {}, scenarioContract });
   await waitFor(() => posts.some((m) => m.kind === 'ready' || m.kind === 'error'), 'ready after init');
   const error = posts.find((m) => m.kind === 'error');
   assert.equal(error, undefined, error?.message);
-  const before = Atomics.load(sabArena.header, SAB_LANE_PROGRESS);
+  const before = Atomics.load(progressWord, 0);
   send({ kind: 'tick', seq: 'work', steps: 0, commands: [
     { t: 'rpc', seq: 1, p: { id: 'boot', op: 'newGameBoot', payload: { opts: { seed: 4242 } } } },
   ] });
   await waitFor(() => posts.some(m => m.seq === 'work'), 'boot RPC');
   assert.ok(posts.find(m => m.seq === 'work')?.rpcAcks?.[0]?.ok);
-  const booted = Atomics.load(sabArena.header, SAB_LANE_PROGRESS);
+  const booted = Atomics.load(progressWord, 0);
   assert.ok(booted > before, 'a completed RPC advances the shared word');
   send({ kind: 'tick', seq: 'steps', steps: 3, commands: [{ t: 'mode', seq: 2, p: { mode: 'flight' } }] });
   await waitFor(() => posts.some(m => m.seq === 'steps'), 'steps');
-  assert.equal(Atomics.load(sabArena.header, SAB_LANE_PROGRESS), booted + 3, 'each step advances the same sequence');
+  assert.equal(Atomics.load(progressWord, 0), booted + 3, 'each step advances the same sequence');
   assert.equal(posts.some(m => m.kind === 'laneProgress'), false, 'shared lanes do not post progress messages');
   send({ kind: 'shutdown', seq: 'prepare-test-bye' });
   await waitFor(() => posts.some((m) => m.seq === 'prepare-test-bye'), 'shutdown bye');

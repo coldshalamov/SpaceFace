@@ -83,7 +83,6 @@ import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalV
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../sim/runtime/ceresNinthMouthMirror.js';
 import { setLaneViewport, setLaneModalActive } from '../core/inputCapture.js';
 import { nowNs, realmMemoryUsage, installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../sim/runtime/simRealm.js';
-import { SAB_LANE_PROGRESS, sabArenaTotalBytes } from '../sim/runtime/simSabEnvelope.js';
 import { insertAsteroidFieldRock, isPromotedFieldRock, nativeFieldRockLife, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { insertFarActor, promoteFarActor } from '../world/farActorTable.js';
 import { dropDressingRow, insertDressingRow } from '../world/dressingTable.js';
@@ -91,10 +90,8 @@ import { armRacingGrid } from '../world/racingGridArrival.js';
 import { armAuxJournal, markAuxRowDirty } from '../world/auxRowJournal.js';
 
 // ---------------------------------------------------------------------------
-// Journal transport pack — the "byte-range" that crosses worker→main.
-// Layout mirrors createPresentationJournalRecord: 18 f64 scalars + kind code +
-// entityType string-table index. Structured clone of the three typed arrays is
-// the measured transport; SAB columns are the Phase-B upgrade path.
+// Journal columns mirror createPresentationJournalRecord: 18 f64 scalars,
+// kind code and entityType string-table index.
 // ---------------------------------------------------------------------------
 
 const JOURNAL_SCALAR_STRIDE = 18;
@@ -105,15 +102,26 @@ const KIND_CODES = Object.freeze({
   [PRESENTATION_JOURNAL_KINDS.VISUAL]: 4,
 });
 
-function packJournalRange(journal, start, end, scratch, arena = null, refreshVisualEntityId = null, visualEntities = null) {
+// Only synchronous lean publication lends scratch. Ready and explicit tick
+// replies own exact-size buffers that can be retained or transferred at once.
+function journalColumns(count, scratch) {
+  if (scratch?.kinds?.length >= count) return scratch;
+  const capacity = scratch ? Math.max(count, 16, (scratch.kinds?.length ?? 0) * 2) : count;
+  const columns = scratch ?? {};
+  columns.scalars = new Float64Array(capacity * JOURNAL_SCALAR_STRIDE);
+  columns.kinds = new Uint8Array(capacity);
+  columns.typeIndex = new Uint16Array(capacity);
+  return columns;
+}
+
+function packJournalRange(journal, start, end, scratch, columns = null, refreshVisualEntityId = null, visualEntities = null) {
   const count = Math.max(0, end - start);
-  const alloc = sabPackAlloc(arena, count);
-  const scalars = alloc ? alloc.scalars : new Float64Array(count * JOURNAL_SCALAR_STRIDE);
-  const kinds = alloc ? alloc.kinds : new Uint8Array(count);
-  const typeIndex = alloc ? alloc.typeIndex : new Uint16Array(count);
+  const { scalars, kinds, typeIndex } = journalColumns(count, columns);
   const typeTable = [];
-  const typeIds = new Map();
   const spawnEntityIds = [];
+  const pack = { count, scalars, kinds, typeIndex, typeTable, spawnEntityIds, start, end };
+  if (!count) return pack;
+  const typeIds = new Map();
   let refreshVisualEntity = false;
   let refreshWeaponPadIds = null;
   let i = 0;
@@ -166,33 +174,13 @@ function packJournalRange(journal, start, end, scratch, arena = null, refreshVis
   if (refreshWeaponPadIds) for (const id of refreshWeaponPadIds) {
     if (!spawnEntityIds.includes(id)) spawnEntityIds.push(id);
   }
-  return { count, scalars, kinds, typeIndex, typeTable, spawnEntityIds, start, end, sab: alloc != null, sabSlot: alloc ? alloc.slot : null };
+  return pack;
 }
-
-// ---------------------------------------------------------------------------
-// SAB journal arena (stage-7 item C — opt-in via --sab / SIM_SAB=1).
-// The main lane allocates one shared arena; the worker writes pack columns into
-// claimed slots and the reply's typed-array views post as shared memory instead
-// of cloned bytes. A slot stays busy until the main lane evicts the pack from
-// its retained map (discardThrough / rebuild clear) — packs can outlive their
-// reply, so eviction (not reply consume) is the release point. Any claim
-// failure (arena full, oversized pack, SAB unavailable) falls back to fresh
-// arrays + the normal transfer list — the wire shape is unchanged either way.
-// ---------------------------------------------------------------------------
-
-export const SAB_JOURNAL_MAGIC = 0x53414a31; // 'SAJ1'
-export const SAB_SLOT_BUSY_BASE = 4;         // Int32 header slots [4..4+slotCount)
-const SAB_HEADER_BYTES = 64;
-// Per slot: scalars f64x18/record, kinds u8/record, typeIndex u16/record.
-const SAB_SLOT_BYTES_PER_RECORD = 18 * 8 + 1 + 2;
-// Layout v2: [header][journal slots][cmd envelope ring][reply envelope ring]
-// — see src/sim/runtime/simSabEnvelope.js for the tail region.
-const SAB_LAYOUT_VERSION = 2;
 
 // One sequence for the worker lifetime, independent of ticks and restores.
 // A ping reads this sequence outside the directive chain without advancing it.
 export function createLaneProgressPublisher(now, post) {
-  let header = null;
+  let progressWord = null;
   let progress = 0;
   let nextPost = 0;
   // Declared native waits are per RPC, keyed by rpcId. One producer's
@@ -214,7 +202,7 @@ export function createLaneProgressPublisher(now, post) {
   }
   function complete(slice) {
     progress = (progress + 1) >>> 0;
-    if (header) Atomics.store(header, SAB_LANE_PROGRESS, progress);
+    if (progressWord) Atomics.store(progressWord, 0, progress);
     // The shared word only carries a sequence. Deliver wait boundaries on the
     // ping port on both transports, even inside the transfer coalescing window.
     const rpcId = slice?.rpcId;
@@ -239,97 +227,17 @@ export function createLaneProgressPublisher(now, post) {
       post({ kind: 'laneStage', progress, ...slice });
       return;
     }
-    if (header) return;
+    if (progressWord) return;
     const time = now();
     if (time < nextPost) return;
     nextPost = time + 250;
     post({ kind: 'laneProgress', progress, ...slice });
   }
   return {
-    bind(arena) { header = arena?.header ?? null; },
+    bind(word) { progressWord = word ?? null; },
     complete,
     pong(id) { return { kind: 'lanePong', id, progress }; },
   };
-}
-
-// SAB needs crossOriginIsolated in browsers (COOP/COEP — the dev server does
-// not send them today, so a renderer flip detects 'unavailable' and stays on
-// cloned arrays). Node worker_threads has no such gate: SharedArrayBuffer +
-// Atomics existing is sufficient.
-export function sabFeatureAvailable() {
-  return typeof SharedArrayBuffer === 'function' && typeof Atomics === 'object'
-    && (typeof globalThis.crossOriginIsolated === 'undefined' || globalThis.crossOriginIsolated === true);
-}
-
-export function createSabJournalArena({ slotCount = 8, recordCap = 4096 } = {}) {
-  const slotBytes = recordCap * SAB_SLOT_BYTES_PER_RECORD;
-  const sab = new SharedArrayBuffer(sabArenaTotalBytes({ slotCount, recordCap }));
-  const header = new Int32Array(sab, 0, 16);
-  header[0] = SAB_JOURNAL_MAGIC;
-  header[1] = SAB_LAYOUT_VERSION;
-  header[2] = slotCount;
-  header[3] = recordCap;
-  return { sab, header, slotCount, recordCap, slotBytes };
-}
-
-// Re-wrap an arena descriptor received over postMessage into per-slot column
-// views. Returns null on any shape mismatch — caller falls back to fresh arrays.
-export function bindSabJournalArena(desc) {
-  if (!desc || !(typeof SharedArrayBuffer === 'function' && desc.sab instanceof SharedArrayBuffer)) return null;
-  const { sab, slotCount, recordCap } = desc;
-  if (!(slotCount > 0) || !(recordCap > 0)) return null;
-  const header = new Int32Array(sab, 0, 16);
-  if (header[0] !== SAB_JOURNAL_MAGIC || header[1] !== SAB_LAYOUT_VERSION
-      || header[2] !== slotCount || header[3] !== recordCap) return null;
-  const slotBytes = recordCap * SAB_SLOT_BYTES_PER_RECORD;
-  const slots = [];
-  for (let s = 0; s < slotCount; s++) {
-    const base = SAB_HEADER_BYTES + s * slotBytes;
-    slots.push({
-      scalars: new Float64Array(sab, base, recordCap * 18),
-      kinds: new Uint8Array(sab, base + recordCap * 18 * 8, recordCap),
-      typeIndex: new Uint16Array(sab, base + recordCap * (18 * 8 + 1), recordCap),
-    });
-  }
-  return { sab, header, slotCount, recordCap, slots };
-}
-
-// Re-view a pack's columns over a journal slot — the main realm calls this
-// when a tickDone reply arrives with a SAB descriptor instead of arrays.
-export function sabSlotViewsFor(arena, sabSlot, count) {
-  if (!arena || !Number.isSafeInteger(sabSlot) || sabSlot < 0 || sabSlot >= arena.slotCount
-      || !(count > 0) || count > arena.recordCap) return null;
-  const v = arena.slots[sabSlot];
-  return {
-    scalars: v.scalars.subarray(0, count * 18),
-    kinds: v.kinds.subarray(0, count),
-    typeIndex: v.typeIndex.subarray(0, count),
-  };
-}
-
-// Claim a free slot and return count-length column views over it, or null.
-function sabPackAlloc(arena, count) {
-  if (!arena || count <= 0 || count > arena.recordCap) return null;
-  for (let s = 0; s < arena.slotCount; s++) {
-    if (Atomics.compareExchange(arena.header, SAB_SLOT_BUSY_BASE + s, 0, 1) === 0) {
-      const v = arena.slots[s];
-      return {
-        slot: s,
-        scalars: v.scalars.subarray(0, count * 18),
-        kinds: v.kinds.subarray(0, count),
-        typeIndex: v.typeIndex.subarray(0, count),
-      };
-    }
-  }
-  return null;
-}
-
-// Main-lane release: called when a SAB-backed pack is evicted from the retained
-// map. Safe on any pack shape — no-ops for array-backed packs.
-export function sabFreePackSlot(header, pack) {
-  if (header && pack && pack.sab === true && Number.isSafeInteger(pack.sabSlot)) {
-    Atomics.store(header, SAB_SLOT_BUSY_BASE + pack.sabSlot, 0);
-  }
 }
 
 // Versioned entity-info projection — the read-model payload a main-side resolver
@@ -2927,7 +2835,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     configureDomainMirroring(msg.domainMirroring || {});
     host.domainDiffer = createDomainDiffer({ probe: false,
       omitRoot: msg.combatDrawTransport ? 'masslineAcquisition' : undefined });
-    host.sabArena = bindSabJournalArena(msg.sabArena);
 
     const journalCapacity = Number.isSafeInteger(msg.journalCapacity) && msg.journalCapacity > 0
       ? msg.journalCapacity
@@ -3113,7 +3020,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
 
     const initRebuild = rebuildJournalIfNeeded();
     if (initRebuild && !initRebuild.failed && initRebuild.end > initRebuild.start) {
-      initRebuild.pack = packJournalRange(journal, initRebuild.start, initRebuild.end, host.scratch, host.sabArena);
+      initRebuild.pack = packJournalRange(journal, initRebuild.start, initRebuild.end, host.scratch);
       initRebuild.spawnInfos = [];
       for (const entityId of initRebuild.pack.spawnEntityIds) {
         const info = entityInfoBlock(host.state, entityId, host);
@@ -3385,7 +3292,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     turn.stepsExecuted = stepsExecuted;
   }
 
-  function projectSimulationTurn(turn) {
+  function projectSimulationTurn(turn, journalScratch = null) {
     const { msg, state, journal, workStart, arrivalNs, steps, drainNs, stepsStartNs,
       drain, stepsExecuted } = turn;
     const { scratch } = host;
@@ -3414,10 +3321,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const packStart = nowNs();
     let pack;
     try {
-      pack = journalStart < journalEnd
-        ? packJournalRange(journal, journalStart, journalEnd, scratch, host.sabArena,
-          state.playerId, state.entities)
-        : { count: 0, scalars: new Float64Array(0), kinds: new Uint8Array(0), typeIndex: new Uint16Array(0), typeTable: [], spawnEntityIds: [], start: journalStart, end: journalEnd, sab: false, sabSlot: null };
+      pack = packJournalRange(journal, journalStart, journalEnd, scratch, journalScratch,
+        state.playerId, state.entities);
     } catch (error) {
       const diag = journal.getDiagnostics ? journal.getDiagnostics() : {};
       throw new Error(`journal pack failed for (${journalStart}, ${journalEnd}] tick=${msg.tick}: ${error.message} ` +

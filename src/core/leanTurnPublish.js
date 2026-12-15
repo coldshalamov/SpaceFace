@@ -290,7 +290,9 @@ export function createLeanTurnPublisher(producer) {
     if (spill) message.spill = spill;
     return message;
   }
-  return { publish, boundaries, stats, producer };
+  // Projection borrows these columns only until publish has encoded pack.count
+  // rows. Neither the durable message nor a delayed spill retains their views.
+  return { publish, boundaries, stats, producer, journalScratch: {} };
 }
 
 export { LEAN_DURABLE_KIND };

@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { bindSabEnvelopeChannel } from '../src/sim/runtime/simSabEnvelope.js';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 test('ordinary game startup uses the worker simulation authority', () => {
@@ -29,7 +28,7 @@ test('an explicit shared-buffer request falls back outside an isolated context',
   assert.match(flags.warnings.join('\n'), /transfer channel/);
 });
 
-test('an isolated realm makes the shared reply ring the one reply transport, with no opt-in flag', t => {
+test('an isolated realm shares the lean event ring and one worker progress word', t => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
   Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: true });
   t.after(() => {
@@ -39,7 +38,7 @@ test('an isolated realm makes the shared reply ring the one reply transport, wit
   const flags = resolveSimLaneFlags('');
   assert.equal(flags.sab, true, 'an isolated realm arms shared memory by default');
   assert.equal('sabEnvelope' in flags, false,
-    'the reply ring is no longer an opt-in: shared memory always carries it (the simEnvelope flag is gone)');
+    'the old reply ring flag is gone');
   assert.equal(resolveSimLaneFlags('?simSab=0').sab, false, 'simSab=0 still selects the transfer fallback');
 
   const posts = [];
@@ -51,9 +50,10 @@ test('an isolated realm makes the shared reply ring the one reply transport, wit
   });
   t.after(() => lane.close());
   lane.readyPromise.catch(() => {});
-  assert.ok(posts[0].sabArena.sab instanceof SharedArrayBuffer);
-  assert.ok(bindSabEnvelopeChannel(posts[0].sabArena),
-    'production arena carries the reply ring: replies are pulled by the frame, never task-delivered');
+  assert.ok(posts[0].eventRing instanceof SharedArrayBuffer);
+  assert.ok(posts[0].progressWord.buffer instanceof SharedArrayBuffer);
+  assert.equal(posts[0].progressWord.buffer.byteLength, 4);
+  assert.equal('sabArena' in posts[0], false);
   // sabEnvelopeActive was the old reply-ring diagnostic; the lean transport is the one reply path now.
   assert.equal(lane.getDiagnostics().sabEnvelopeActive, undefined, 'the old reply-ring flag is gone');
 });

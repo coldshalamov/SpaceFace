@@ -4,7 +4,6 @@ import { writeBootMark } from '../core/loadSession.js';
 import { fetchBootText } from './bootFetch.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
-import { createLaneSabJournalArena } from '../core/simLaneJournal.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 // Pre-boot queue room for prepare + init + a shutdown that races boot.
@@ -12,7 +11,7 @@ export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
 
 // ---- init at title (fh2 …07) --------------------------------------------------------
 // The whole init payload is built here at spawn, while the title is still up:
-// the shared tables and the SAB arena are plain allocations, the storage keys
+// the shared tables and progress word are plain allocations, the storage keys
 // are a localStorage scan, the census bytes are one fetch, and the 47-A
 // contract is fetched in parallel. None of it needs the game graph
 // (registry, systems, renderer) — every import above is a leaf allocation
@@ -25,7 +24,7 @@ export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
 // settings:changed forward, so there is no second settings path.
 
 /**
- * Allocate the shared tables, event ring, SAB arena and pose port init ships.
+ * Allocate the shared tables, event ring, progress word and pose port init ships.
  * Fixtures call this with the production defaults (or explicit table/ring
  * capacities for a deterministic small case); only the production channel
  * asks for the separate picture/liveness port, so a fixture never mints one.
@@ -40,7 +39,8 @@ export function buildSimInitParts({
   const renderTableDescriptor = canShare ? createRenderTable({ capacity: renderTableCapacity }) : null;
   const leanRingBuffer = canShare
     ? createSimEventRingBuffer({ shared: true, capacity: eventRingCapacity }) : null;
-  const sabArena = sab === true ? createLaneSabJournalArena() : null;
+  const progressWord = sab && canShare
+    ? new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)) : null;
   const poseChannel = withPoseChannel === true && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
   return {
@@ -48,7 +48,7 @@ export function buildSimInitParts({
     leanRingBuffer,
     leanRingShared: canShare && leanRingBuffer instanceof SharedArrayBuffer,
     // Render-table/lean diagnostics on the lane read these back off the parts.
-    sabArena,
+    progressWord,
     poseChannel,
     extendedFlightTiming: extendedFlightTiming === true,
   };
@@ -137,7 +137,7 @@ export function buildSimInitPayload({
     scenarioContractHash: scenarioContractHash ?? null,
     modelTruthCensusUrl: modelTruthCensusUrl ?? null,
     modelTruthCensusBytes: modelTruthCensusBytes ?? null,
-    sabArena: parts?.sabArena ?? null,
+    progressWord: parts?.progressWord ?? null,
     ...(parts?.renderTableDescriptor ? { renderTable: parts.renderTableDescriptor } : {}),
     ...(clockMode === 'worker-local'
       ? { eventRing: parts?.leanRingShared ? parts.leanRingBuffer : { spillOnly: true } } : {}),

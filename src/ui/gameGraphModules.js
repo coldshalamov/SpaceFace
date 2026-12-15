@@ -10,7 +10,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../ai/contracts.js",
   "../core/runState.js",
   "../core/gameState.js",
-  "../sim/runtime/simSabEnvelope.js",
   "../runtime/combatDrawPacket.js",
   "../data/userContent.js",
   "../data/emergentPrimitives.js",

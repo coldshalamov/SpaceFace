@@ -1,20 +1,12 @@
 // Dedicated worker for the authoritative simulation. Directives share a
 // promise chain so a pending reload finishes before the next input applies.
 //
-// SAB: the arena descriptor rides the init directive (sabArena). Without
-// COOP/COEP headers crossOriginIsolated is false and SharedArrayBuffer is
-// undefined — the host's bindSabJournalArena degrades to the transfer channel
-// on its own, so no guard is needed here beyond the same SAB-transfer skip the
-// node adapter does.
-//
 // Live flight publishes latest-wins poses and ordered event records. The
 // message port carries controls, durable state and any event ring spill.
 
 import {
   createSimHost,
   createLaneProgressPublisher,
-  bindSabJournalArena,
-  sabFreePackSlot,
 } from '../runtime/laneSimulationService.js';
 import { nowNs } from '../sim/runtime/simRealm.js';
 import {
@@ -253,15 +245,8 @@ function leanDiagnostics() {
 // worker harness can drive the exact same format around an in-process host.
 export { buildLeanDurable, LEAN_REPLY_CARRIERS, writeLeanTurnRecords } from './leanTurnPublish.js';
 
-function localReleaseUnpublishedPack(pack) {
-  if (!pack || pack.sab !== true || !localClock.sabArena
-    || !Number.isSafeInteger(pack.sabSlot)) return;
-  try { sabFreePackSlot(localClock.sabArena.header, pack); } catch (_) { /* teardown is best-effort */ }
-}
-
 function publishLeanTurn(reply, detail) {
   const message = lean.publisher.publish(reply, detail);
-  localReleaseUnpublishedPack(reply.pack);
   if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
   // Ring and spill are a single sequence. Post the whole final turn
   // before the fatal error, so even exhaustion cannot split a kill claim.
@@ -710,8 +695,6 @@ let chain = Promise.resolve();
 let directiveDecodeFailed = false;
 
 function postErrorToMain(msg) {
-  // Errors always travel as a plain message: main no longer drains any reply ring, so a record
-  // posted there would never reach failLane.
   self.postMessage(msg);
 }
 
@@ -829,7 +812,6 @@ const localClock = {
   heartbeatSilenceMs: 0,
   shedEventCount: 0,
   shedInputPublishCount: 0,
-  sabArena: null,
   backpressured: false,
   backpressureEpisodes: 0,
   backpressureTotalMs: 0,
@@ -957,19 +939,14 @@ function resetLocalClockTiming() {
   fixedClock.resetPhase();
 }
 
-// Explicit, unclocked harness calls use the same message port as their
-// directives. They never enter the browser flight journal.
-function postTickLikeReply(outgoing) {
-  outgoing.sendNs = Number(nowNs());
-  const transfers = [];
-  if (outgoing.pack) {
-    for (const col of [outgoing.pack.scalars, outgoing.pack.kinds, outgoing.pack.typeIndex]) {
-      if (col?.byteLength && !(typeof SharedArrayBuffer === 'function' && col.buffer instanceof SharedArrayBuffer)) {
-        transfers.push(col.buffer);
-      }
-    }
+// Ready rebuilds and explicit ticks own their compact columns. Live turns
+// publish records synchronously and never send their scratch through here.
+function postJournalReply(outgoing, pack) {
+  if (pack?.count > 0) {
+    self.postMessage(outgoing, [pack.scalars.buffer, pack.kinds.buffer, pack.typeIndex.buffer]);
+  } else {
+    self.postMessage(outgoing);
   }
-  self.postMessage(outgoing, transfers);
 }
 
 // ---- PERF-02 windowed lane accounting --------------------------------------
@@ -1156,7 +1133,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
       && !simulation.continueAdmissionHeld() && !pendingContinuePicture) publishRenderRoster(simulation.host.state, simulation.host.journal);
   applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
   postFlightActionReceipts();
-  const reply = simulation.projectSimulationTurn(turn);
+  const reply = simulation.projectSimulationTurn(turn, lean.publisher.journalScratch);
   // Keep the input source generation with each domain update.
   for (const row of reply.domainUpdates || []) {
     const root = row.segs[0];
@@ -1523,7 +1500,7 @@ async function dispatchDirective(msg) {
         ? msg.combatDrawTransport : null;
       acceptDrawAdmission(msg);
       appendCombatActorRows = combatDrawTransport ? createRepresentativeCombatActorWriter() : null;
-      laneProgress.bind(msg.sabArena);
+      laneProgress.bind(msg.progressWord);
       const result = await simulation.init({ ...msg, combatDrawTransport });
       if (combatDrawTransport) result.combatDrawPackets = COMBAT_DRAW_PACKET_SCHEMA;
       localClock.enabled = msg.clockMode === 'worker-local';
@@ -1550,8 +1527,7 @@ async function dispatchDirective(msg) {
       localClock.deadlineMs = 0;
       // Only advertise a roster once its render table has bound successfully.
       if (msg.clockMode === 'worker-local') result.leanTransport = leanTransport;
-      self.postMessage({ kind: 'ready', seq: msg.seq, ...result });
-      localClock.sabArena = bindSabJournalArena(msg.sabArena);
+      postJournalReply({ kind: 'ready', seq: msg.seq, ...result }, result.initRebuild?.pack);
     } else if (msg.kind === 'clockControl') {
       await handleLocalClockControl(msg);
     } else if (msg.kind === 'clockCommand') {
@@ -1560,7 +1536,8 @@ async function dispatchDirective(msg) {
       const reply = await simulation.tick(msg);
       reply.kind = 'tickDone';
       reply.seq = msg.seq;
-      postTickLikeReply(reply);
+      reply.sendNs = Number(nowNs());
+      postJournalReply(reply, reply.pack);
     } else if (msg.kind === 'finalize') {
       const result = await simulation.finalize();
       self.postMessage({ kind: 'done', seq: msg.seq, ...result });
@@ -1679,7 +1656,7 @@ self.onmessageerror = () => {
   localClock.stopped = true;
   cancelLocalClockWake();
   // A lost directive has no sequence to acknowledge. Tell main on the same channel
-  // that carries boot and ready, even if the reply ring has not been armed.
+  // that carries boot and ready.
   try {
     self.postMessage({ kind: 'error', message: 'sim worker directive deserialization failed' });
   } finally {

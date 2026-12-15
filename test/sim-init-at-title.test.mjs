@@ -96,7 +96,7 @@ test('init is built at spawn with no game graph imported and carries channel-fet
         scenarioContractHash: init.scenarioContractHash,
         censusText: init.modelTruthCensusBytes ? new TextDecoder().decode(init.modelTruthCensusBytes) : null,
         censusUrl: init.modelTruthCensusUrl,
-        hasPoseTable: !!init.poseTable, hasSabArena: !!init.sabArena,
+        hasPoseTable: !!init.poseTable, progressBytes: init.progressWord?.buffer.byteLength,
         hasRenderTable: !!init.renderTable, hasGameplayFactChannel: !!init.gameplayFactChannel,
         hasEventRing: !!init.eventRing, hasPosePort: !!init.posePort,
         initialSharedStoreKeys: init.initialSharedStoreKeys,
@@ -126,7 +126,7 @@ test('init is built at spawn with no game graph imported and carries channel-fet
     'init carries the census bytes the channel fetched itself, before any main-thread census load');
   assert.equal(init.censusUrl, 'fake-census-url');
   assert.equal(init.hasPoseTable, false, 'the shared roster already owns the poses');
-  assert.equal(init.hasSabArena, true, 'SAB arena allocated by the channel');
+  assert.equal(init.progressBytes, 4, 'the title worker shares a single progress word');
   assert.equal(init.hasRenderTable, true, 'render table allocated by the channel');
   assert.equal(init.hasGameplayFactChannel, false, 'the ordered event ring owns all gameplay facts');
   assert.equal(init.hasEventRing, true);
@@ -197,7 +197,7 @@ test('a lane on the frame-zero channel adopts the posted init and tables; a post
     'the lane adopts the channel init instead of posting a second one');
   assert.equal(channel.simInitParts.renderTableDescriptor, init.renderTable,
     'the lane reads the very table the channel allocated and shipped');
-  assert.equal(channel.simInitParts.sabArena, null, 'sab opt-out rides the spawn flags, not a lane rebuild');
+  assert.equal(channel.simInitParts.progressWord, null, 'sab opt-out rides the spawn flags, not a lane rebuild');
 
   worker.emit({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
     leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
