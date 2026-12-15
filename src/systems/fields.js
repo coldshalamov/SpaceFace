@@ -2185,9 +2185,8 @@ export const fields = {
 
   // ── force application (the ONE kernel → membrane) ────────────────────────────────────────────
 
-  _collectFieldCandidates(field, state, out) {
-    const envelope = (field.kind === FIELD_KINDS.SHEET || field.kind === FIELD_KINDS.LANE)
-      ? Math.hypot(finite(field.radius, 0), finite(field.halfWidth, 0)) : finite(field.radius, 0);
+  _collectFieldCandidates(field, state, out, envelope = (field.kind === FIELD_KINDS.SHEET || field.kind === FIELD_KINDS.LANE)
+    ? Math.hypot(finite(field.radius, 0), finite(field.halfWidth, 0)) : finite(field.radius, 0)) {
     // One retained options record: the predicate reads the field being gathered from
     // `_gatherField`, so a step allocates neither the options object nor the closure.
     this._gatherField = field;

@@ -27,7 +27,7 @@ import { scalarHitToDamagePacket, npcCrossfireAdmits } from '../combat/damage.js
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
 import { Masks } from '../core/entity.js';
-import { queryStepColliders, queryStepCraft, queryStepStrikeCandidates, syncStepSpatialQuery } from '../core/spatialQuery.js';
+import { queryStepCandidates, STEP_MASK, syncStepSpatialQuery } from '../core/spatialQuery.js';
 import { discEntryFraction } from './spawnClearance.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
@@ -50,8 +50,6 @@ export const MINE_HANDLING_BLAST_WU = 80;
 // inf-mine-strike. The strike floor is the repo's standing "that was a throw" bar
 // (THROW_CREDIT_MIN_SPEED_WU in tumbleStates): a set-down below it is not a strike.
 export const MINE_STRIKE_MIN_SPEED = 25;
-/** Gather radius around a mine: a large rock's own radius plus one fixed step of travel. */
-export const MINE_STRIKE_QUERY_WU = 140;
 /** Sim seconds between strike band lines — one throw that clears a fence says it once. */
 export const MINE_STRIKE_LINE_GAP_S = 6;
 /**
@@ -59,7 +57,7 @@ export const MINE_STRIKE_LINE_GAP_S = 6;
  * (payload/pod) is deliberately not a striker: a pod's damage is a cargo-loss and law event
  * its own recovery owners keep, and a strike fuze must not fabricate one.
  */
-const STRIKE_TYPES = new Set(['asteroid', 'wreck', 'ship', 'drone']);
+const STRIKE_MASK = STEP_MASK.CRAFT | STEP_MASK.MASS | STEP_MASK.FOOTPRINT;
 const STRIKE_LINES = Object.freeze({
   throw: 'Your throw set off that mine',
   line: 'The mass on your line set off that mine',
@@ -239,9 +237,9 @@ export const mines = {
     if (state.mode !== 'flight') return;
     const list = liveMineList(state);
     if (!list.length) return;
-    syncStepSpatialQuery(state);
     const now = state.simTime || 0;
     const stepS = Number.isFinite(_dt) && _dt > 0 ? _dt : 1 / 60;
+    syncStepSpatialQuery(state, stepS);
     for (const mine of list) {
       if (!mine || !mine.alive || mine.type !== MINE_TYPE) continue;
       const data = mine.data || (mine.data = {});
@@ -410,8 +408,9 @@ export const mines = {
     const vx = finiteOr(mine.vel?.x, 0), vz = finiteOr(mine.vel?.z, 0);
     const travel = Math.hypot(vx, vz) * dt;
     const range = Math.max(finiteOr(data.triggerRadius, MINE_TRIGGER_RADIUS), expired ? MINE_HANDLING_BLAST_WU : 0);
-    const query = entityIndexMarked(state.entityIndex) ? queryStepColliders : queryStepStrikeCandidates;
-    const nearby = query(state, mine.pos, range + travel + 32, this._triggerScratch);
+    const mask = entityIndexMarked(state.entityIndex) ? STEP_MASK.COLLIDERS : STEP_MASK.ENTITIES;
+    const nearby = queryStepCandidates(state, mine.pos, Math.max(range, mine.radius) + travel,
+      this._triggerScratch, mask | STEP_MASK.FOOTPRINT, null, dt);
     let best = null, first = Infinity, nearest = Infinity;
     for (const body of nearby) {
       if (body === mine || body.alive === false || body.collides === false || !body.pos) continue;
@@ -470,7 +469,7 @@ export const mines = {
     let bestDistance = Infinity;
     const scratch = this._triggerScratch || (this._triggerScratch = []);
     const lane = state.entityIndex?.shipLike || state.entityList;
-    queryStepCraft(state, mine.pos, r, scratch);
+    queryStepCandidates(state, mine.pos, r, scratch, STEP_MASK.CRAFT);
     for (const e of scratch) {
       if (!e || !e.alive || e.id === mine.id || !e.pos) continue;
       if (playerOrdnance) {
@@ -529,7 +528,8 @@ export const mines = {
     const mvz = finiteOr(mine.vel && mine.vel.z, 0);
     const mineRadius = Number.isFinite(mine.radius) && mine.radius > 0 ? mine.radius : 6;
     const scratch = this._strikeScratch || (this._strikeScratch = []);
-    const candidates = queryStepStrikeCandidates(state, mine.pos, MINE_STRIKE_QUERY_WU, scratch);
+    const travel = Math.hypot(mvx, mvz) * stepS;
+    const candidates = queryStepCandidates(state, mine.pos, mineRadius + travel, scratch, STRIKE_MASK, null, stepS);
     let best = null;
     let bestGap = Infinity;
     let bestSpeed = 0;
@@ -537,7 +537,7 @@ export const mines = {
     for (let i = 0; i < candidates.length; i++) {
       const body = candidates[i];
       if (!body || body.alive === false || body === mine || body.id === mine.id || !body.pos) continue;
-      if (!STRIKE_TYPES.has(body.type) || body.id === playerId) continue;
+      if (body.id === playerId) continue;
       const rvx = finiteOr(body.vel && body.vel.x, 0) - mvx;
       const rvz = finiteOr(body.vel && body.vel.z, 0) - mvz;
       const speed = Math.hypot(rvx, rvz);

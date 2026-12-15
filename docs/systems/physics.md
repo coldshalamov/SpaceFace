@@ -63,6 +63,16 @@ and hit through `sweepProjectiles` (below).
 - `src/core/collisionProxySweep.js`, `src/core/planarProxyGeometry.js`,
   `src/core/convexHullQuery.js`: collider shape proxies (the `collisionProxyManifest` on a
   `physicsBody`, shared with measured skins).
+- `src/core/spatialQuery.js` owns the fixed-step candidate list. The prelude bins moving
+  centres once. Static colliders and solid dressing keep their own CSR bins until the sector,
+  spatial static roster or physical dressing revision changes. A broken Foundry panel leaves
+  cover before the next query, even within a sweep. Publish geometry changes through the
+  entity index or dressing table so the revision follows the change.
+- Fields, mines and projectile sweeps call `syncStepSpatialQuery` after motion. It updates
+  displacement and radius bounds, including the previous step of relative motion for mines.
+  `queryStepCandidates` merges both layers and later spawns in stable ID order. Masks select
+  eligible bodies before sorting. Field shape, fuse and exact hull contact stay with their
+  respective owners. The AI ship view uses the same `createCsrGrid` builder.
 - `src/core/crowdCore/loader.js` and `src/core/crowdCore/coreTransformTable.js`: the lane
   crowd core. It owns the entity transform columns and the projectile-flight kernel
   (`cc_fly_batch`, driven by `src/core/projectileFlight.js`); it does not integrate bodies.
@@ -133,7 +143,8 @@ The calm net (R11):
 - `COLLISION_CONSEQUENCE_PAIR_COOLDOWN_TICKS` = 12 per pair.
 
 Other:
-- `SWEEP_ADMIT_CELL` = 256 WU: the projectile sweep bins rocks and actors into this grid.
+- The step grid defaults to 160 WU. `SWEEP_ADMIT_CELL` = 256 WU applies only to admission
+  of dormant rocks and actors.
 - Tear-off plating: `TEAROFF_COOLDOWN_TICKS` = 120 per victim, admitted only when spall count reaches
   `TEAROFF_MIN_DEBRIS_COUNT` 10.
 - `PILOT_BOSS_STRUCTURAL_CHUNK` = 250: a pilot-collision kill on a boss takes at most this much hull in one hit.

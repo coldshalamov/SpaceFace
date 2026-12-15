@@ -1,4 +1,4 @@
-import { entityIndexMarked } from './entityIndexRead.js';
+import { entityIndexMarked, entityIndexReady } from './entityIndexRead.js';
 export function hasActiveSpatialHash(hash) {
   return !!(hash && typeof hash.queryRadius === 'function' &&
     hash.diagnostics && hash.diagnostics.activeBuckets > 0);
@@ -13,141 +13,165 @@ export function queryNearbyEntities(state, pos, radius, out, fallback) {
   return fallback || (state && state.entityList) || out;
 }
 
-import { createCsrGrid } from './csrGrid.js';
+import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 
 const STEP_QUERIES = new WeakMap();
 const NO_BODIES = Object.freeze([]);
-const CENTERS = 0;
-const COLLIDERS = 1;
-const STRIKE_FOOTPRINT = 2;
-const CRAFT_CENTERS = 3;
 
-export function buildStepSpatialQuery(state) {
-  let query = STEP_QUERIES.get(state);
-  if (!query) {
-    query = { grid: createCsrGrid(), rows: [], byOffset: [], spawned: new Set(), displaced: new Set(),
-      spawnedColliders: [], displacedColliders: [], wideRows: [], wide: new Uint8Array(0),
-      x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0) };
-    STEP_QUERIES.set(state, query);
-  }
-  const source = state.entityList || NO_BODIES;
-  const dressing = dressingStaticLayerFor(state).statics;
-  const size = source.length + dressing.length;
-  if (query.hits.length < size) {
-    const capacity = Math.max(size, query.hits.length * 2, 128);
-    query.x = new Float64Array(capacity);
-    query.z = new Float64Array(capacity);
-    query.hits = new Int32Array(capacity);
-    query.wide = new Uint8Array(capacity);
-  }
-  query.tick = state.tick;
-  query.source = source;
-  query.originX = state.world?.frameOrigin?.x ?? 0;
-  query.originZ = state.world?.frameOrigin?.z ?? 0;
-  query.rows.length = 0;
-  query.spawned.clear();
-  query.displaced.clear();
-  query.spawnedColliders.length = 0;
-  query.displacedColliders.length = 0;
-  query.dressing = dressing;
-  query.dressingChanged = false;
-  resetFootprint(query);
-  appendStepRows(query, source);
-  query.dressingStart = query.rows.length;
-  appendStepRows(query, dressing);
-  query.grid.build(query.x, query.z, query.rows.length);
-  return query;
+// Select a domain before ordering the results. Decorations participate in solid
+// sweeps only, never in entity queries (including field and mine membership).
+const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8;
+const ENTITIES = CRAFT | MASS | OTHER;
+const SOLID = 16, FOOTPRINT = 32;
+export const STEP_MASK = Object.freeze({
+  ENTITIES, CRAFT, MASS, FOOTPRINT,
+  COLLIDERS: ENTITIES | DRESSING | SOLID,
+});
+
+function createLayer() {
+  return {
+    grid: createCsrGrid(), rows: [], exceptions: [], exceptional: new Uint8Array(0),
+    x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
+    originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
+  };
 }
 
-function appendStepRows(query, source) {
-  const { rows, x, z, originX, originZ } = query;
-  for (let i = 0; i < source.length; i++) {
-    const body = source[i];
-    if (!body || body.alive === false || !body.pos || !hasFinitePose(body.pos)) continue;
-    const row = rows.length;
-    x[row] = body.pos.x - originX;
-    z[row] = body.pos.z - originZ;
-    rows.push(body);
-    if (Math.abs(x[row]) > 1e8 || Math.abs(z[row]) > 1e8) {
-      if (source !== query.dressing) query.displaced.add(body);
-      if (isSweepCollider(body)) query.displacedColliders.push(body);
-      continue;
-    }
-    noteColliderRadius(query, row, body);
-  }
+function resetBounds(layer) {
+  layer.exceptions.length = 0;
+  layer.maxRadius = layer.maxBodyRadius = layer.displacement = 0;
 }
 
 function hasFinitePose(pos) {
   return Number.isFinite(pos.x) && Number.isFinite(pos.z);
 }
 
-// A station on the far side of the sector must not widen every bolt sweep.
-// Keep exceptionally wide bodies in the center grid for field queries and
-// test their real footprint separately for contact queries.
-function resetFootprint(query) {
-  query.wideRows.length = 0;
-  query.maxRadius = query.maxBodyRadius = 0;
+function isSweepCollider(body) {
+  return body.collides && body.type !== 'projectile';
 }
 
-function noteColliderRadius(query, row, body) {
-  const r = body.radius;
-  const large = Number.isFinite(r) && r > query.grid.cellSize;
-  query.wide[row] = large ? 1 : 0;
-  if (large) query.wideRows.push(row);
-  else if (r > 0 && Number.isFinite(r)) {
-    if (r > query.maxBodyRadius) query.maxBodyRadius = r;
-    if (r > query.maxRadius && isSweepCollider(body)) query.maxRadius = r;
+// The grid holds one centre per row. Pad the cell window by the motion since
+// binning and the appropriate radius. A teleport or a giant station must not
+// turn every local gather into a sector walk, so visit those rows separately.
+function boundRow(layer, row, body, displacement) {
+  const radius = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 0;
+  const size = layer.grid.cellSize;
+  if (displacement > size || radius > size ||
+      Math.abs(layer.x[row]) > CSR_COORD_LIMIT || Math.abs(layer.z[row]) > CSR_COORD_LIMIT) {
+    layer.exceptional[row] = 1;
+    layer.exceptions.push(row);
+    return;
   }
+  layer.exceptional[row] = 0;
+  if (displacement > layer.displacement) layer.displacement = displacement;
+  if (radius > layer.maxBodyRadius) layer.maxBodyRadius = radius;
+  if (radius > layer.maxRadius && isSweepCollider(body)) layer.maxRadius = radius;
+}
+
+function binLayer(layer, source, origin, exclude) {
+  if (layer.hits.length < source.length) {
+    const capacity = Math.max(source.length, layer.hits.length * 2, 128);
+    layer.x = new Float64Array(capacity);
+    layer.z = new Float64Array(capacity);
+    layer.hits = new Int32Array(capacity);
+    layer.exceptional = new Uint8Array(capacity);
+  }
+  layer.originX = origin?.x ?? 0;
+  layer.originZ = origin?.z ?? 0;
+  resetBounds(layer);
+  const { rows, x, z } = layer;
+  let count = 0;
+  for (let i = 0; i < source.length; i++) {
+    const body = source[i];
+    if (!body?.pos || body.alive === false || exclude?.has(body) || !hasFinitePose(body.pos)) continue;
+    rows[count] = body;
+    x[count] = body.pos.x - layer.originX;
+    z[count] = body.pos.z - layer.originZ;
+    boundRow(layer, count++, body, 0);
+  }
+  rows.length = count;
+  layer.grid.build(x, z, count);
+}
+
+// Core publishes spatialStaticVersion on repair removal, reclassification
+// and geometry refresh. The dressing owner folds its own physical generation
+// into the same roster identity. Check it even between sweeps in one tick.
+function refreshCover(query, state, midStep) {
+  const index = entityIndexReady(state) ? state.entityIndex : null;
+  // Clearing the index empties its arrays in place. If no statics are added
+  // back, the version is unchanged, so the empty roster needs its own key.
+  const statics = index?.spatialStatics?.length ? index.spatialStatics : NO_BODIES;
+  const roster = dressingStaticLayerFor(state, statics, index?.spatialStaticVersion);
+  const sector = state.world?.currentSectorId;
+  const cover = query.cover;
+  if (cover.roster === roster && cover.sector === sector) return;
+  cover.roster = roster;
+  cover.sector = sector;
+  cover.members.clear();
+  for (let i = 0; i < statics.length; i++) cover.members.add(statics[i]);
+  if (midStep) {
+    // A released piece can become movable without a birth event. Give it the
+    // same single supplemental slot as a spawn until the next moving build.
+    for (let i = 0; i < cover.entityCount; i++) {
+      const body = cover.rows[i];
+      if (body.alive !== false && !cover.members.has(body) && state.entities?.get(body.id) === body) {
+        query.spawned.add(body);
+      }
+    }
+  }
+  binLayer(cover, roster.statics, state.world?.frameOrigin);
+  cover.entityCount = cover.rows.length;
+  while (cover.entityCount && !cover.members.has(cover.rows[cover.entityCount - 1])) cover.entityCount--;
+}
+
+export function buildStepSpatialQuery(state) {
+  let query = STEP_QUERIES.get(state);
+  if (!query) {
+    query = createLayer();
+    query.cover = createLayer();
+    query.cover.members = new Set();
+    query.spawned = new Set();
+    query.byOffset = [];
+    query.request = {};
+    STEP_QUERIES.set(state, query);
+  }
+  query.tick = state.tick;
+  query.source = state.entityList || NO_BODIES;
+  query.spawned.clear();
+  refreshCover(query, state, false);
+  binLayer(query, query.source, state.world?.frameOrigin, query.cover.members);
+  return query;
 }
 
 function stepSpatialQuery(state) {
   const query = STEP_QUERIES.get(state);
-  return query && query.tick === state.tick && query.source === (state.entityList || NO_BODIES)
-    ? query : buildStepSpatialQuery(state);
+  if (!query || query.tick !== state.tick || query.source !== (state.entityList || NO_BODIES)) {
+    return buildStepSpatialQuery(state);
+  }
+  refreshCover(query, state, true);
+  return query;
 }
 
 export function recordStepSpatialSpawn(state, body) {
   const query = STEP_QUERIES.get(state);
-  if (!query || query.tick !== state.tick || query.spawned.has(body)) return;
-  query.spawned.add(body);
-  if (isSweepCollider(body)) query.spawnedColliders.push(body);
+  if (query && query.tick === state.tick) query.spawned.add(body);
 }
 
-function staysInStepCell(query, row, pos) {
-  const { x, z, originX, originZ, grid } = query;
-  const size = grid.cellSize;
-  if (Math.abs(x[row]) > 1e8 || Math.abs(z[row]) > 1e8) return false;
-  const nx = pos.x - originX, nz = pos.z - originZ;
-  return (x[row] === nx || Math.floor(x[row] / size) === Math.floor(nx / size))
-    && (z[row] === nz || Math.floor(z[row] / size) === Math.floor(nz / size));
-}
-
-// The tick prelude owns the counting sort. Later phases reconcile only the exceptions
-// to those cells, while exact geometry always uses the entity's current pose.
-export function syncStepSpatialQuery(state) {
+// The prelude bins once. At the fields, mine and projectile phase boundaries
+// refresh only moving bounds. Mines also test the previous velocity segment.
+export function syncStepSpatialQuery(state, stepS = 0) {
   const query = stepSpatialQuery(state);
-  const { rows, displaced } = query;
-  const dressing = dressingStaticLayerFor(state).statics;
-  query.dressingChanged = query.dressing !== dressing;
-  displaced.clear();
-  query.displacedColliders.length = 0;
-  resetFootprint(query);
-  const count = query.dressingChanged ? query.dressingStart : rows.length;
-  for (let row = 0; row < count; row++) {
+  resetBounds(query);
+  const { rows, x, z, originX, originZ } = query;
+  for (let row = 0; row < rows.length; row++) {
     const body = rows[row];
     if (body.alive === false || !body.pos) continue;
-    if (!query.spawned.has(body) && !staysInStepCell(query, row, body.pos)) {
-      if (row < query.dressingStart) displaced.add(body);
-      if (isSweepCollider(body)) query.displacedColliders.push(body);
-      continue;
+    const dx = body.pos.x - originX - x[row], dz = body.pos.z - originZ - z[row];
+    let displacement = Math.max(Math.abs(dx), Math.abs(dz));
+    if (stepS && body.vel && body.type !== 'projectile') {
+      displacement += stepS * Math.max(Math.abs(body.vel.x || 0), Math.abs(body.vel.z || 0));
     }
-    noteColliderRadius(query, row, body);
-  }
-  if (query.dressingChanged) {
-    for (const body of dressing) {
-      if (isSweepCollider(body)) query.displacedColliders.push(body);
-    }
+    boundRow(query, row, body, displacement);
   }
 }
 
@@ -184,97 +208,83 @@ function orderBodies(out, slots) {
   return out;
 }
 
-function isSweepCollider(body) {
-  return body.collides && body.type !== 'projectile';
-}
-
-function appendStepCandidate(body, x, z, radius, kind, out) {
-  if (!body?.pos || body.alive === false || (kind === COLLIDERS && !isSweepCollider(body))) return;
-  if (kind === CRAFT_CENTERS && body.type !== 'ship' && body.type !== 'drone') return;
-  const dx = body.pos.x - x;
-  const dz = body.pos.z - z;
-  const reach = kind === CENTERS || kind === CRAFT_CENTERS ? radius : radius + (body.radius || 0);
-  if (kind === STRIKE_FOOTPRINT ? Math.max(Math.abs(dx), Math.abs(dz)) <= reach : dx * dx + dz * dz <= reach * reach) {
-    out.push(body);
-  }
-}
-
-function queryStepBodies(state, pos, radius, out, kind) {
-  out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) return out;
-  const query = stepSpatialQuery(state);
-  const { grid, rows, hits, originX, originZ, spawned, displaced } = query;
-  const colliders = kind === COLLIDERS;
-  const span = radius + (colliders ? query.maxRadius : kind === STRIKE_FOOTPRINT ? query.maxBodyRadius : 0);
-  const x = pos.x;
-  const z = pos.z;
-  const cx = x - originX;
-  const cz = z - originZ;
-  const count = grid.queryBounds(cx - span, cz - span, cx + span, cz + span, hits);
-  const extra = colliders || kind === STRIKE_FOOTPRINT ? query.wideRows.length : 0;
-  for (let i = 0; i < count + extra; i++) {
-    const row = i < count ? hits[i] : query.wideRows[i - count];
-    if (extra && i < count && query.wide[row]) continue;
-    const body = rows[row];
-    if (row >= query.dressingStart && (!colliders || query.dressingChanged)) continue;
-    if ((spawned.size && spawned.has(body)) || (displaced.size && displaced.has(body))) continue;
-    appendStepCandidate(body, x, z, radius, kind, out);
-  }
-  if (colliders) {
-    for (const body of query.displacedColliders) appendStepCandidate(body, x, z, radius, kind, out);
-    for (const body of query.spawnedColliders) appendStepCandidate(body, x, z, radius, kind, out);
+function appendCandidate(body, dressing, request, out) {
+  const { mask, x, z, radius, stepS } = request;
+  if (body.alive === false || !body.pos || ((mask & SOLID) && !isSweepCollider(body))) return;
+  const type = body.type;
+  const group = dressing ? DRESSING : type === 'ship' || type === 'drone' ? CRAFT
+    : type === 'asteroid' || type === 'wreck' ? MASS : OTHER;
+  if (!(mask & group)) return;
+  const reach = radius + ((mask & (SOLID | FOOTPRINT)) ? body.radius || 0 : 0);
+  if (request.box) {
+    const travelX = stepS && body.vel ? Math.abs(body.vel.x || 0) * stepS : 0;
+    const travelZ = stepS && body.vel ? Math.abs(body.vel.z || 0) * stepS : 0;
+    if (body.pos.x < request.left - reach - travelX || body.pos.x > request.right + reach + travelX ||
+        body.pos.z < request.top - reach - travelZ || body.pos.z > request.bottom + reach + travelZ) return;
   } else {
-    for (const body of displaced) appendStepCandidate(body, x, z, radius, kind, out);
-    for (const body of spawned) appendStepCandidate(body, x, z, radius, kind, out);
+    const dx = body.pos.x - x, dz = body.pos.z - z;
+    if (!(dx * dx + dz * dz <= reach * reach)) return;
+  }
+  out.push(body);
+}
+
+function gatherLayer(query, layer, request, out) {
+  if (!layer.rows.length) return;
+  const { grid, rows, hits, exceptions, exceptional, originX, originZ } = layer;
+  const { mask, radius, left, right, top, bottom } = request;
+  const pad = radius + layer.displacement +
+    (mask & SOLID ? layer.maxRadius : mask & FOOTPRINT ? layer.maxBodyRadius : 0);
+  const count = grid.queryBounds(left - originX - pad, top - originZ - pad,
+    right - originX + pad, bottom - originZ + pad, hits);
+  const cover = query.cover;
+  for (let i = 0; i < count + exceptions.length; i++) {
+    const row = i < count ? hits[i] : exceptions[i - count];
+    if (i < count && exceptional[row]) continue;
+    const body = rows[row];
+    if (layer !== cover && (query.spawned.has(body) || cover.members.has(body))) continue;
+    appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
+  }
+}
+
+// A point queries a disc. A segment queries its padded box, leaving the exact
+// time of contact to the proxy or mine owner. All routes share one stable order.
+export function queryStepCandidates(state, pos, radius, out, mask, end = null, stepS = 0) {
+  out.length = 0;
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return out;
+  const query = stepSpatialQuery(state);
+  const request = query.request;
+  request.mask = mask;
+  request.radius = radius;
+  request.stepS = stepS;
+  request.box = !!end || !!(mask & FOOTPRINT);
+  request.x = pos.x;
+  request.z = pos.z;
+  request.left = end ? Math.min(pos.x, end.x) : pos.x;
+  request.right = end ? Math.max(pos.x, end.x) : pos.x;
+  request.top = end ? Math.min(pos.z, end.z) : pos.z;
+  request.bottom = end ? Math.max(pos.z, end.z) : pos.z;
+  gatherLayer(query, query, request, out);
+  if (mask & (MASS | OTHER | DRESSING)) gatherLayer(query, query.cover, request, out);
+  for (const body of query.spawned) {
+    if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
   return out.length > 1 ? orderBodies(out, query.byOffset) : out;
 }
 
-export function queryStepField(state, pos, radius, radial, contains, out) {
-  out.length = 0;
-  const query = stepSpatialQuery(state);
-  const { grid, rows, originX, originZ, spawned, displaced } = query;
-  const r2 = radius * radius;
-  function add(body, insideCell) {
-    if (!body?.pos || body.alive === false) return;
-    if (!insideCell || !radial) {
-      const dx = body.pos.x - pos.x, dz = body.pos.z - pos.z;
-      const d2 = dx * dx + dz * dz;
-      if (radial ? !(d2 < r2) : d2 > r2 || !contains(body.pos.x, body.pos.z)) return;
-    }
-    out.push(body);
-  }
-  grid.visitCircleCells(pos.x - originX, pos.z - originZ, radius, (entries, start, end, inside) => {
-    for (let i = start; i < end; i++) {
-      const row = entries[i], body = rows[row];
-      if (row >= query.dressingStart || spawned.has(body) || displaced.has(body)) continue;
-      add(body, inside);
-    }
-  });
-  for (const body of displaced) add(body, false);
-  for (const body of spawned) add(body, false);
-  if (out.length > 1) out.sort(compareBodies);
-  return out;
-}
-
 export function queryStepRadius(state, pos, radius, out) {
-  return queryStepBodies(state, pos, radius, out, CENTERS);
+  return queryStepCandidates(state, pos, radius, out, ENTITIES);
 }
 
-// Hull fuses ignore passing shots. Filter them in the shared gather, before
-// the sort, instead of repeatedly sorting a volley for every nearby fuse.
 export function queryStepCraft(state, pos, radius, out) {
-  return queryStepBodies(state, pos, radius, out, CRAFT_CENTERS);
+  return queryStepCandidates(state, pos, radius, out, CRAFT);
 }
 
 export function queryStepColliders(state, pos, radius, out) {
-  return queryStepBodies(state, pos, radius, out, COLLIDERS);
+  return queryStepCandidates(state, pos, radius, out, STEP_MASK.COLLIDERS);
 }
 
 export function queryStepStrikeCandidates(state, pos, radius, out) {
-  // A mine tests a relative motion segment. Keep the old bucket footprint's
-  // conservative edge and body extents before the exact segment test.
-  return queryStepBodies(state, pos, radius + (state.spatialHash?.cell ?? 64), out, STRIKE_FOOTPRINT);
+  return queryStepCandidates(state, pos, radius + (state.spatialHash?.cell ?? 64), out, ENTITIES | FOOTPRINT);
 }
 
 function compareStableIds(left, right) {

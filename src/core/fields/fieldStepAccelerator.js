@@ -1,7 +1,7 @@
 // Shared spatial membership, cached body profiles, and zero-allocation force pass
 // for src/systems/fields.js. Keeps field priority and force arithmetic in the kernel.
 
-import { hasActiveSpatialHash, queryStepRadius, queryStepField } from '../spatialQuery.js';
+import { hasActiveSpatialHash, queryStepCandidates, STEP_MASK } from '../spatialQuery.js';
 import { nowNs } from '../simStepProfiler.js';
 import { entityIndexMarked } from '../entityIndexRead.js';
 import { FIELD_KINDS, FIELD_COUPLING, FIELD_MAX_ACCEL } from '../../data/fields.js';
@@ -147,7 +147,7 @@ function compareSlotsByDist(a, b) {
 }
 
 export function queryFieldBodies(state, center, radius, out) {
-  queryStepRadius(state, center, radius, out);
+  queryStepCandidates(state, center, radius, out, STEP_MASK.ENTITIES);
   if (!hasActiveSpatialHash(state.spatialHash)) return out;
   // Preserve the active-physics domain and the two legacy supplements. The grid
   // replaces their spatial lookups, while the classifier still owns who can wake.
@@ -316,7 +316,6 @@ function createFieldMeta() {
   return {
     field: null,
     env: 0,
-    envSq: 0,
     cx: 0,
     cz: 0,
     R: 0,
@@ -806,7 +805,6 @@ export function createFieldStepAccelerator() {
       const cz = finite(f.center.z, 0);
       fm.field = f;
       fm.env = env;
-      fm.envSq = isSlab ? (r * r + hw * hw + 1) : (env * env);
       fm.cx = cx;
       fm.cz = cz;
       fm.R = r;
@@ -905,7 +903,7 @@ export function createFieldStepAccelerator() {
         // Compact rocks present in field reach: delegate to queryPhysicalBodies so promotion
         // budget and promotion ordering stay bit-identical.
         compactScratch.length = 0;
-        const cands = sys._collectFieldCandidates(field, state, sys._queryOut);
+        const cands = sys._collectFieldCandidates(field, state, sys._queryOut, env);
         for (let i = 0, len = cands.length; i < len; i++) {
           const e = cands[i];
           if (isPin) sys._noteFamilyPin(field, e);
@@ -916,8 +914,7 @@ export function createFieldStepAccelerator() {
       }
     }
 
-    const raw = queryStepField(state, field.center, env, isRadialSimple,
-      (x, z) => fieldContainsPoint(field, x, z), rawScratch);
+    const raw = queryStepCandidates(state, field.center, env, rawScratch, STEP_MASK.ENTITIES);
     for (let i = 0; i < raw.length; i++) {
       const e = raw[i];
       const ex = e.pos.x;
@@ -925,6 +922,7 @@ export function createFieldStepAccelerator() {
       const dx = ex - fcx;
       const dz = ez - fcz;
       const distSq = dx * dx + dz * dz;
+      if (isRadialSimple ? !(distSq < R2) : !fieldContainsPoint(field, ex, ez)) continue;
       if (isPin) sys._noteFamilyPin(field, e, true);
       const slot = resolveSlot(e);
       if (!slot.forceable) continue;

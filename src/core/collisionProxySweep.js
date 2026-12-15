@@ -1,8 +1,15 @@
 import { physicsBodyNativeReady } from './physicsAuthority.js';
+import { queryStepCandidates, STEP_MASK } from './spatialQuery.js';
 // Projectile-disc narrow phase over the same resolved world primitives as Rapier/LOS.
 // This is a query only: the projectile owner retains filtering, ordering and damage receipts.
 import { sweepConvexHullInto } from './convexHullQuery.js';
 import { proxyScaleFor, proxyWorldPrimitives } from '../data/collisionProxyManifests.js';
+
+// Bound the whole flight segment, including the measured hull overhang. The
+// projectile owner still selects the earliest exact contact and resolves ties.
+export function queryProxySweepCandidates(state, start, end, radius, hullPadding, out) {
+  return queryStepCandidates(state, start, radius + hullPadding, out, STEP_MASK.COLLIDERS, end);
+}
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function circleEntry(sx, sz, dx, dz, cx, cz, r) {

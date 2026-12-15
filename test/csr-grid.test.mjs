@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { core } from '../src/core/coreSystem.js';
 import { createCsrGrid } from '../src/core/csrGrid.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
 import { mulberry32 } from '../src/core/rng.js';
+import { buildStepSpatialQuery, queryStepColliders, queryStepRadius, queryStepCandidates,
+  STEP_MASK, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
+import { queryProxySweepCandidates } from '../src/core/collisionProxySweep.js';
+import { createSimulation } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { flyProjectiles } from '../src/core/projectileFlight.js';
+import { dropDressingRow, insertDressingRow } from '../src/world/dressingTable.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
 
 test('CSR radius queries match a seeded brute-force scan', () => {
   const rng = mulberry32(1365);
@@ -59,3 +71,119 @@ test('CSR segment visits a briefly crossed cell in both directions', () => {
   const across = grid.walkSegment(-1e9, 150, 1e9, 150, out);
   assert.deepEqual(out.slice(0, across), Int32Array.of(0, 1));
 });
+
+test('a breached Foundry repair disappears from the step collider query in the same tick', () => {
+  const state = createGameState(2930);
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_helios_prime';
+  const ctx = { state, bus: createBus(), helpers: {}, registry: null };
+  core.init(ctx);
+  const arena = Object.assign(Object.create(survivalArena), {
+    state, ctx, _roomIds: [], _roomSolids: new Map(),
+  });
+  arena._materializeHall(planFoundryHall());
+  const panel = [...arena._hall.patches.values()]
+    .find(entity => entity.data.roomToyId === 'foundry_obstacle_44');
+  const cover = arena._hall.solids.get('foundry_obstacle_43');
+  assert.ok(panel && cover && panel !== cover);
+  const actor = ctx.helpers.spawnEntity({
+    type: 'ship', pos: { x: panel.pos.x, z: panel.pos.z + 120 }, vel: { x: 0, z: 0 },
+    radius: 8, mass: 20, hull: 100, hullMax: 100, collides: true, team: 1,
+  });
+
+  buildStepSpatialQuery(state);
+  const hits = () => queryStepColliders(state, panel.pos, 30, []);
+  assert.equal(hits().filter(body => body === panel).length, 1);
+  assert.ok(hits().includes(cover));
+  assert.equal(arena.breakCover(panel, actor.id, null), true);
+  const after = hits();
+  assert.equal(after.includes(panel), false);
+  assert.ok(after.includes(cover));
+});
+
+test('the two query layers keep ordered live hits across motion, birth and a dressing revision', t => {
+  const sim = createSimulation({ seed: 77, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const spawn = (type, x, radius, extra) => sim.spawn({
+    type, pos: { x, z: 0 }, radius, collides: true, ...extra,
+  });
+  const wall = spawn('station', 185, 14, { physicsBody: { dynamic: false } });
+  const prop = insertDressingRow(state, { pos: { x: 150, z: 0 }, radius: 9, collides: true });
+  const shot = spawn('projectile', -900, 1, { vel: { x: 64000, z: 0 }, ttl: 2, data: { kind: 'bullet' } });
+  const query = buildStepSpatialQuery(state);
+  assert.ok(query.cover.rows.includes(wall) && query.cover.rows.includes(prop));
+  assert.ok(!query.rows.includes(wall) && !query.rows.includes(prop));
+  const cover = query.cover.roster;
+  const buffer = query.hits;
+  const born = spawn('ship', 162, 5);
+  spawn('station', 166, 3, { physicsBody: { dynamic: false } });
+  flyProjectiles(state.entityIndex.projectiles, flightContext());
+  assert.ok(shot.pos.x > 160, 'the live projectile crossed several cells');
+  syncStepSpatialQuery(state);
+  const center = { x: 162, z: 0 };
+  const ordered = bodies => bodies.map(b => b.id).sort((a, b) => a - b);
+  const out = [];
+  for (const radius of [6, 36]) {
+    const expected = state.entityList.filter(e => Math.abs(e.pos.x - center.x) <= radius);
+    assert.deepEqual(queryStepRadius(state, center, radius, out).map(b => b.id), ordered(expected));
+    const solids = [...state.entityList, prop].filter(e => e.collides && e.type !== 'projectile'
+      && Math.abs(e.pos.x - center.x) <= e.radius + radius);
+    assert.deepEqual(queryStepColliders(state, center, radius, out).map(b => b.id), ordered(solids));
+    assert.deepEqual(queryStepCandidates(state, center, radius, out, STEP_MASK.CRAFT), [born]);
+  }
+  assert.notEqual(query.cover.roster, cover, 'a new static collider refreshed cover');
+  const revised = query.cover.roster;
+  sim.step();
+  assert.equal(query.hits, buffer);
+  assert.equal(query.cover.roster, revised);
+  assert.ok(queryStepColliders(state, center, 36, out).includes(prop));
+  dropDressingRow(state, prop.id);
+  assert.ok(!queryStepColliders(state, center, 36, out).includes(prop));
+  assert.notEqual(query.cover.roster, revised);
+});
+
+test('replacing the world with no static colliders releases the old wall', () => {
+  const state = createGameState(19), helpers = {};
+  state.mode = 'flight';
+  core.init({ state, helpers, bus: createBus(), registry: null });
+  const wall = helpers.spawnEntity({ type: 'station', collides: true, physicsBody: { dynamic: false },
+    pos: { x: 300, z: 40 }, radius: 10 });
+  core.preStep(1 / 60, state);
+  assert.deepEqual(queryStepColliders(state, wall.pos, 1, []), [wall]);
+  state.entityList = [];
+  state.entities.clear();
+  core.preStep(1 / 60, state);
+  assert.deepEqual(queryStepColliders(state, wall.pos, 1, []), []);
+});
+
+test('a long live sweep finds both hulls in ID order and hits the nearer hull first', t => {
+  const sim = createSimulation({ seed: 110, systems: [physics] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const hull = (x, z) => sim.spawn({ type: 'ship', team: 1, pos: { x, z }, radius: 10,
+    hull: 100, hullMax: 100, collides: true });
+  const far = hull(500, 0);
+  hull(0, 50);
+  hull(90_000, -90_000); // Force sparse cells without widening the sweep.
+  const shot = sim.spawn({ type: 'projectile', ownerId: 999, team: 0, pos: { x: -800, z: 0 },
+    vel: { x: 96000, z: 0 }, radius: 2, ttl: 2, collides: true, data: { kind: 'bullet', damage: 5 } });
+  const start = { ...shot.pos };
+  buildStepSpatialQuery(state);
+  const near = hull(-500, 0);
+  const hits = [];
+  sim.bus.on('projectile:hit', e => hits.push(e.targetId));
+  flyProjectiles(state.entityIndex.projectiles, flightContext());
+  assert.ok(shot.pos.x > far.pos.x);
+  const candidates = queryProxySweepCandidates(state, start, shot.pos, shot.radius, 0, []);
+  assert.deepEqual(candidates.map(b => b.id), [far.id, near.id]);
+  sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+  assert.deepEqual(hits, [near.id]);
+});
+
+function flightContext() {
+  return { steps: 1, substeps: 6, h: Math.fround(Math.fround(1 / 60) / 6), ox: 0, oz: 0,
+    consumeCommand: () => null, consumeContinuation: () => null, massOf: () => 1 };
+}

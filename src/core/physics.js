@@ -6,7 +6,7 @@ import {
   orchardRestoreContextCurrent, registerOrchardPoseReader, isCurrentOrchardPoseReader,
 } from './anvilOrchardNative.js';
 export { readOrchardNativePose } from './anvilOrchardNative.js';
-import { sweepCollisionProxyInto } from './collisionProxySweep.js';
+import { queryProxySweepCandidates, sweepCollisionProxyInto } from './collisionProxySweep.js';
 import { dedupWarn } from './warnDedup.js';
 import { reconcileMachineryBeforePhysics } from './machineryPresentation.js';
 import { reconcileLatchBeforePhysics } from './latchNineMaterialization.js';
@@ -1567,12 +1567,7 @@ export const physics = {
         }
         const ownerId = slot >= 0 ? projectileStore.owner[slot] : proj.ownerId;
         const end = limit;
-        const sweepRadius = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + radius;
-        const center = this._projectileQueryCenter || (this._projectileQueryCenter = { x: 0, z: 0 });
-        center.x = (start.x + end.x) * 0.5;
-        center.z = (start.z + end.z) * 0.5;
-        // The shared query includes offscreen colliders and solid dressing.
-        const candidates = queryStepColliders(state, center, sweepRadius + this._projectileHullPadding, out);
+        const candidates = queryProxySweepCandidates(state, start, end, radius, this._projectileHullPadding, out);
         extra.length = 0;
         if (hasDormant) this._admitProjectileSweepBodies(state, proj, start, end, extra);
         let bestTarget = this._bestProjectileTarget(
