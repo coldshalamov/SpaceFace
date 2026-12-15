@@ -1,4 +1,5 @@
 import { entityIndexReady } from '../core/entityIndexRead.js';
+import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { consumePlayerOrchardFeedReceipt, readPlayerOrchardFeed } from './planetRuntime.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardHistoryFitsTick, orchardPhase, orchardLotId } from '../data/anvilOrchard.js';
@@ -2398,6 +2399,7 @@ export const environmentalMachinery = {
     if (entity.data.ai) entity.data.ai.passive = true;
     else entity.data.ai = { passive: true, archetype: 'civilian', roe: 'hold_fire' };
     entity.homeSectorId = TETHYS_SWITCHYARD_SECTOR_ID;
+    syncEntitySectorMembership(state && state.entityIndex, entity);
     this._switchyardCrew.set(spec.id, entity);
     return entity;
   },
@@ -2561,7 +2563,7 @@ export const environmentalMachinery = {
     }
   },
 
-  _ensureSwitchyardTug(spec) {
+  _ensureSwitchyardTug(state, spec) {
     const existing = this._switchyardFindBody(spec.id, this._switchyardTugs);
     if (existing) return existing;
     const spawn = this._weatherHelpers && this._weatherHelpers.spawnEntity;
@@ -2591,6 +2593,7 @@ export const environmentalMachinery = {
     if (entity.data.ai) entity.data.ai.passive = true;
     else entity.data.ai = { passive: true, archetype: 'civilian', roe: 'hold_fire' };
     entity.homeSectorId = TETHYS_SWITCHYARD_SECTOR_ID;
+    syncEntitySectorMembership(state && state.entityIndex, entity);
     this._switchyardTugs.set(spec.id, entity);
     return entity;
   },
@@ -2605,7 +2608,7 @@ export const environmentalMachinery = {
     const mainBlocked = SWITCHYARD_CARS.some((spec) => spec.loopId === 'main'
       && record.cars[spec.id] && record.cars[spec.id].state !== 'railed');
     for (const spec of SWITCHYARD_TUGS) {
-      const entity = this._ensureSwitchyardTug(spec);
+      const entity = this._ensureSwitchyardTug(state, spec);
       if (!entity || entity.alive === false || !entity.data || !entity.pos) continue;
       let dir = Number(entity.data.switchyardTugDir);
       if (dir !== 1 && dir !== -1) dir = spec.dir;

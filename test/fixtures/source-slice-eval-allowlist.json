@@ -2,7 +2,6 @@
   "schema": "spaceface.sourceSliceEvalAllowlist.v1",
   "note": "Legacy test files that still evaluate a slice of source text with new Function(). This is a debt ledger, not a pattern to copy: convert one file to a real import or behaviour fixture and remove its row. The guard test fails on any unlisted offender and on a stale row, so the list only shrinks. new-game-embark-present was converted to the real scheduler contract and must never return here. package-geometry-detach extracts Three.js WebGLAttributes/WebGLObjects internals the public module does not export, so CPU-detach refill can prove GPU upload without a live GL context. swarm-menu-scene-warm pins an opening-census compile-lane closure inside renderer.js that is not an export; rewriting it would boot the cook. 2026-12-01 recorded debt: opening-cook-ledger executes the private cookLiveSceneGpu method in a synthetic environment, and swarm-glance-chrome pins two closure-local HUD helpers; both were landed after the audit and are listed here for conversion, not as a pattern to copy.",
   "files": [
-    "test/anvil-orchard-package-pose.test.mjs",
     "test/authored-entity-plan-budget.test.mjs",
     "test/authored-live-probe-contract.test.mjs",
     "test/charon-supply-observed-round.test.mjs",
@@ -18,25 +17,20 @@
     "test/opening-gpu-admission.test.mjs",
     "test/opening-loading-admission.test.mjs",
     "test/opening-loading-entry-lifetime.test.mjs",
-    "test/opening-player-compile-parentage.test.mjs",
     "test/package-geometry-detach.test.mjs",
     "test/playable-flight-readiness.test.mjs",
     "test/probe-command-budget.test.mjs",
-    "test/proteus-den-working-margin.test.mjs",
     "test/release-publish-retry.test.mjs",
     "test/render-hitch-attribution.test.mjs",
     "test/rope-scale-kessler-evidence.test.mjs",
     "test/serial-submit-ownership.test.mjs",
-    "test/shared-queue-concurrency.test.mjs",
     "test/startup-gpu-residency-owner-inactive.test.mjs",
     "test/startup-route-cancellation.test.mjs",
     "test/swarm-glance-chrome.test.mjs",
     "test/swarm-menu-scene-warm.test.mjs",
     "test/tethys-watch-overlook.test.mjs",
     "test/triton-field-lab-dressing.test.mjs",
-    "test/urgent-serial-pipeline-admission.test.mjs",
     "test/variance-adjustment-berth.test.mjs",
-    "test/whole-hulk-motion-alignment.test.mjs",
     "test/worker-continue-finalizer.test.mjs"
   ]
 }

@@ -40,6 +40,7 @@ export const ALLOWED_SECTOR_RESTAMP_FILES = new Map([
   ['src/systems/uniqueWrecks.js', 'authored-wreck bind stamps def.sectorId on live entity'],
   ['src/systems/aftermathWrecks.js', 'adopted mining-body wreck gets marker sector post-append'],
   ['src/systems/mothlight.js', 'tender bind stamps home sector on live entity'],
+  ['src/systems/environmentalMachinery.js', 'switchyard crew and tug ships are homed to Tethys after spawn, then funnel'],
   ['src/systems/palletJack.js', 'begin() stamps actor+cargo; escape restamps both to route endpoint'],
   ['src/world/asteroidField.js', 'promoted rock gets record homeSectorId post-spawn'],
   ['src/world/spillVultures.js', 'spill-vulture skiff stamps its spawn sector post-spawn, then funnels'],
