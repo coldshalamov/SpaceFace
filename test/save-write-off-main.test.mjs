@@ -3,24 +3,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { collectSimInitStorageKeys } from '../src/runtime/simWorkerChannel.js';
 import { fnv1a } from '../src/save/checksum.js';
-
-const fixture = (name) => readFileSync(new URL(`./fixtures/saves/${name}`, import.meta.url), 'utf8');
-const LADDER = new Map([
-  [1, 'frozen-v01.json'], [2, 'ladder-v02.json'], [3, 'ladder-v03.json'], [4, 'ladder-v04.json'],
-  [5, 'ladder-v05.json'], [6, 'ladder-v06.json'], [7, 'ladder-v07.json'], [8, 'ladder-v08.json'],
-  [9, 'ladder-v09.json'], [10, 'ladder-v10.json'], [11, 'machine/v11-primary.json'],
-  [12, 'frozen-v12.json'], [13, 'ladder-v13.json'], [14, 'machine/v14-primary.json'],
-  [15, 'continue-v15-free.json'], [16, 'continue-v16-free.json'], [17, 'continue-v17-free.json'],
-  [18, 'continue-v18-free.json'], [19, 'continue-v19-free.json'], [20, 'continue-v20-free.json'],
-  [21, 'continue-v21-free.json'], [22, 'continue-v22-free.json'], [23, 'continue-v23-free.json'],
-  [24, 'continue-v24-free.json'], [25, 'continue-v25-free.json'], [26, 'continue-v26-free.json'],
-  [27, 'continue-v27-free.json'], [28, 'ladder-v28.json'], [29, 'adventure-rig-v29.json'],
-  [30, 'ladder-v30.json'],
-]);
+import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js';
 import { campaignHost } from './helpers/campaignStore.mjs';
 import { decodeSfs } from '../src/save/store/sfsCodec.js';
 
-test('the campaign worker prepares every historical fixture and an 8 MB Adventure', async t => {
+const fixture = (name) => readFileSync(new URL(`./fixtures/save-migrations/${name}`, import.meta.url), 'utf8');
+const LADDER = new Map(Array.from(
+  { length: CURRENT_VERSION - OLDEST_SUPPORTED_SAVE_VERSION + 1 },
+  (_, i) => {
+    const version = OLDEST_SUPPORTED_SAVE_VERSION + i;
+    return [version, `v${version}.json`];
+  },
+));
+
+test('the campaign worker prepares every supported save fixture and an 8 MB Adventure', async t => {
   const { save, seed } = await campaignHost(t);
   for (const [version, name] of LADDER) {
     const slot = 'rung' + version;
@@ -30,7 +27,7 @@ test('the campaign worker prepares every historical fixture and an 8 MB Adventur
     assert.equal(prepared.ok, true, slot + ' ' + prepared.reason);
     assert.equal(prepared.version, version);
   }
-  const padded = JSON.parse(fixture(LADDER.get(30)));
+  const padded = JSON.parse(fixture(LADDER.get(CURRENT_VERSION)));
   padded.data.pad = 'x'.repeat(8 * 1024 * 1024);
   padded.checksum = fnv1a(JSON.stringify(padded.data));
   await seed('ladder', 'auto', padded);

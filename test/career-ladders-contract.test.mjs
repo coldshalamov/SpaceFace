@@ -10,7 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { save } from '../src/save/saveSystem.js';
-import { MIGRATIONS, CURRENT_VERSION } from '../src/save/migrations.js';
+import { MIGRATIONS, CURRENT_VERSION, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import {
   CAREER_LADDERS_SCHEMA_ID,
   CAREER_LADDERS_SCHEMA_VERSION,
@@ -373,30 +373,13 @@ test('reload mid-step preserves active step and receipts', () => {
   assert.deepEqual(system2.serialize().ladders.fixture_runner.stepId, 'step_b');
 });
 
-test('DEF-03: version=11 missing careerLadders defaults via deserialize (no v12 claim)', () => {
+test('DEF-03: missing careerLadders defaults via deserialize and no supported migration seeds it', () => {
   assert.ok(CURRENT_VERSION >= 11, 'careerLadders defaults must arrive through deserialize, not a migration seed');
-
-  const mig910 = MIGRATIONS.find((m) => m.from === 9 && m.to === 10);
-  assert.ok(mig910, 'v9→v10 origins migration still present');
-  const payload910 = {};
-  mig910.fn(payload910);
-  assert.ok(payload910.careerOrigins, 'origins still seeded on v9→v10');
-  assert.equal(
-    Object.prototype.hasOwnProperty.call(payload910, 'careerLadders'),
-    false,
-    'v9→v10 must not piggyback careerLadders as live seed',
-  );
-
-  const v11Data = { meta: { seed: 42 } };
-  let v = 11;
-  let guard = 0;
-  while (v < CURRENT_VERSION && guard++ < 64) {
-    const step = MIGRATIONS.find((m) => m.from === v);
-    if (!step) break;
-    step.fn(v11Data);
-    v = step.to;
-  }
-  assert.equal(Object.prototype.hasOwnProperty.call(v11Data, 'careerLadders'), false);
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some((m) => m.from === 9 && m.to === 10), false,
+    'pre-window v9→v10 origins migration is retired');
+  assert.equal(MIGRATIONS.some((m) => m.from === 10 && m.to === 11), false,
+    'pre-window v10→v11 records migration is retired');
 
   const state = createGameState(42);
   state.careers = {
@@ -415,7 +398,7 @@ test('DEF-03: version=11 missing careerLadders defaults via deserialize (no v12 
   assert.equal(data.careerLadders.schemaId, CAREER_LADDERS_SCHEMA_ID);
 
   // Later lanes legitimately bumped the schema (npcJobs, uiScreenMemory, provenance). The ladder
-  // contract is narrower: no migration may seed careerLadders — proven above by walking the chain.
+  // contract is narrower: no migration in the supported window may seed careerLadders.
   for (const m of MIGRATIONS) {
     const probe = {};
     m.fn(probe);

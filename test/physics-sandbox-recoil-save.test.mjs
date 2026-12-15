@@ -109,27 +109,24 @@ test('a mid-recoil gate resumes through its gate:<home>:<to> key', async () => {
   } finally { source.owner.dispose(); }
 });
 
-test('an envelope without the recoil row and a pre-v15 envelope both restore at rest', async () => {
+test('an envelope without the recoil row restores at rest and the pre-window v14→v15 step is retired', async () => {
+  assert.equal(MIGRATIONS.some(entry => entry.from === 14 && entry.to === 15), false,
+    'pre-window v14→v15 migration is retired; older saves are refused as older_version');
   const station = stationEntity(1, 'station_alpha', 500, -200);
   const source = await rig([station]);
   try {
     queuePhysicsImpulse(station, { x: 3e6, z: 0 });
     source.owner.step(DT);
     const payload = clone(source.system.serialize());
-    // A current-version envelope whose snapshot predates the row, and the same payload through
-    // the v14→v15 migration (which must leave the physics row untouched).
+    // A current-version envelope whose snapshot predates the row restores at rest.
     delete payload.anchoredRecoil;
-    const migrated = { physics: clone(payload) };
-    MIGRATIONS.find(entry => entry.from === 14).fn(migrated);
-    for (const physicsRow of [payload, migrated.physics]) {
-      const regrown = stationEntity(3, 'station_alpha', 500, -200);
-      const target = await rig([regrown]);
-      try {
-        restoreThrough(physicsRow, target, { entityIdRemap: new Map([['1', 3]]) });
-        assert.equal(regrown.physicsBody.anchorRecoil, undefined);
-        assert.equal(regrown.pos.x, 500); assert.equal(regrown.pos.z, -200);
-      } finally { target.owner.dispose(); }
-    }
+    const regrown = stationEntity(3, 'station_alpha', 500, -200);
+    const target = await rig([regrown]);
+    try {
+      restoreThrough(payload, target, { entityIdRemap: new Map([['1', 3]]) });
+      assert.equal(regrown.physicsBody.anchorRecoil, undefined);
+      assert.equal(regrown.pos.x, 500); assert.equal(regrown.pos.z, -200);
+    } finally { target.owner.dispose(); }
   } finally { source.owner.dispose(); }
 });
 

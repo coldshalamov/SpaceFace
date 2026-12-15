@@ -1,11 +1,12 @@
-// W2-A / O25 — Old saves are proven to load.
+// W2-A / O25 — Supported saves load, pre-window frozen saves are refused cleanly.
 //
-// Three frozen envelopes sit under test/fixtures/saves/ (recipe: build-frozen.mjs): the oldest
-// schema (v1), a mid-ladder schema (v12) and the current one, each carrying credits, hold cargo and
-// an accepted contract. Each goes through the real load path (parse -> checksum -> migrate ->
-// normalise -> restore) into a live sim, and the player's stuff must come out equal to the fixture.
-// The migration ladder itself must have exactly one step per version. Fixtures are frozen: when the
-// schema moves, ADD a fixture; never regenerate these.
+// Frozen envelopes sit under test/fixtures/saves/ (recipe: build-frozen.mjs): the oldest schemas
+// (v1, v12, v19) are now below the supported save window and must be refused as older_version; the
+// current one (v32) carries credits, hold cargo and an accepted contract and goes through the real
+// load path (parse -> checksum -> migrate -> normalise -> restore) into a live sim, with the
+// player's stuff coming out equal to the fixture. The migration ladder itself has exactly one step
+// per supported version. Fixtures are frozen: when the schema moves, ADD a fixture; never
+// regenerate these.
 // Run: node --test test/w2a-frozen-envelopes.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { save } from '../src/save/saveSystem.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { cargo } from '../src/systems/cargo.js';
@@ -26,11 +27,13 @@ import { missions } from '../src/systems/missions.js';
 import { world } from '../src/systems/world.js';
 
 const SYSTEMS = [spawnBudget, cargo, economy, factions, heat, encounterDirector, salvage, missions, world, save];
-const FIXTURES = [
+const PRE_WINDOW_FIXTURES = [
   { name: 'frozen-v01.json', version: 1 },
   { name: 'frozen-v12.json', version: 12 },
-  // The v19 capture stays here by name after the schema moves; a newer fixture is ADDED beside it.
   { name: 'frozen-v19.json', version: 19 },
+];
+const SUPPORTED_FIXTURES = [
+  { name: 'frozen-v32.json', version: 32 },
 ];
 
 const fixtureText = (name) => fs.readFileSync(new URL(`./fixtures/saves/${name}`, import.meta.url), 'utf8');
@@ -64,11 +67,35 @@ function liveSim() {
   return sim;
 }
 
-for (const { name, version } of FIXTURES) {
+for (const { name, version } of PRE_WINDOW_FIXTURES) {
+  test(`${name}: pre-window envelope is refused as older_version and leaves the live game untouched`, () => {
+    const text = fixtureText(name);
+    const frozen = JSON.parse(text);
+    assert.equal(frozen.version, version, 'the file is the version it claims');
+    assert.ok(version < OLDEST_SUPPORTED_SAVE_VERSION, `v${version} is below the supported window`);
+
+    const sim = liveSim();
+    try {
+      const saver = sim.registry.get('save');
+      const prepared = saver._prepareEnvelopeString(text);
+      assert.equal(prepared.ok, false, 'pre-window envelope is refused at prepare');
+      assert.equal(prepared.reason, 'older_version');
+
+      const errors = loadErrors(sim);
+      assert.equal(saver.loadEnvelope(frozen, 'frozen'), false, 'the load is refused');
+      assert.equal(errors[0] && errors[0].reason, 'older_version');
+      assert.equal(sim.state.player.credits, 1, 'the running game is untouched');
+    } finally { sim.dispose(); }
+  });
+}
+
+for (const { name, version } of SUPPORTED_FIXTURES) {
   test(`${name}: loads through the real path and restores credits, cargo and contracts as frozen`, () => {
     const text = fixtureText(name);
     const frozen = JSON.parse(text);
     assert.equal(frozen.version, version, 'the file is the version it claims');
+    assert.ok(version >= OLDEST_SUPPORTED_SAVE_VERSION && version <= CURRENT_VERSION,
+      'the fixture is inside the supported window');
     const want = {
       credits: frozen.data.player.credits,
       cargo: frozen.data.cargo.items,
@@ -94,7 +121,6 @@ for (const { name, version } of FIXTURES) {
       sim.state.missions.active.map((row) => ({ id: row.id, type: row.type, status: row.status })),
       want.contracts, 'active contracts');
     assert.equal(sim.state.meta.version, CURRENT_VERSION, 'the loaded run is on the current schema');
-    assert.ok(version <= CURRENT_VERSION);
 
     // And the loaded game plays on and saves again at the current version.
     sim.runTicks(60);
@@ -111,8 +137,8 @@ test('tripwire: a frozen fixture exists for the current schema (add one when the
     `no frozen-v${CURRENT_VERSION}.json: capture one with build-frozen.mjs --write (and keep the older files)`);
 });
 
-test('a hand-edited frozen fixture is refused, not loaded (the checksum guards the bytes)', () => {
-  const frozen = JSON.parse(fixtureText('frozen-v12.json'));
+test('a hand-edited supported frozen fixture is refused, not loaded (the checksum guards the bytes)', () => {
+  const frozen = JSON.parse(fixtureText(SUPPORTED_FIXTURES[0].name));
   frozen.data.player.credits += 1;
   const sim = liveSim();
   const errors = loadErrors(sim);
@@ -122,14 +148,18 @@ test('a hand-edited frozen fixture is refused, not loaded (the checksum guards t
   sim.dispose();
 });
 
-test('the migration ladder has exactly one step for every version 1..CURRENT-1', () => {
-  assert.ok(CURRENT_VERSION >= 19);
-  for (let v = 1; v < CURRENT_VERSION; v++) {
+test('the migration ladder has exactly one step for every supported version OLDEST..CURRENT-1', () => {
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.ok(CURRENT_VERSION >= OLDEST_SUPPORTED_SAVE_VERSION);
+  for (let v = OLDEST_SUPPORTED_SAVE_VERSION; v < CURRENT_VERSION; v++) {
     const steps = MIGRATIONS.filter((m) => m.from === v);
     assert.equal(steps.length, 1, `exactly one step leaves v${v}`);
     assert.equal(steps[0].to, v + 1, `the step from v${v} lands on v${v + 1}`);
     assert.equal(typeof steps[0].fn, 'function', `v${v}->v${v + 1} is runnable`);
   }
-  assert.equal(MIGRATIONS.length, CURRENT_VERSION - 1, 'and no step leaves the ladder or repeats');
+  assert.equal(MIGRATIONS.length, CURRENT_VERSION - OLDEST_SUPPORTED_SAVE_VERSION,
+    'and no step leaves the supported ladder or repeats');
   assert.equal(MIGRATIONS.filter((m) => m.from >= CURRENT_VERSION).length, 0, 'nothing migrates from current');
+  assert.equal(MIGRATIONS.filter((m) => m.from < OLDEST_SUPPORTED_SAVE_VERSION).length, 0,
+    'no pre-window step remains');
 });

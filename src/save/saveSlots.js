@@ -1,5 +1,6 @@
 import { adventureSaveIssue, compareOccupiedSlotNewestFirst, isSaveSlotId } from './saveSlotIdentity.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
+import { isSaveVersionSupported } from './saveVersionWindow.js';
 import { validSaveName } from './store/sfsCodec.js';
 
 export const AUTO_SLOTS = ['auto', 'auto-2', 'auto-3'];
@@ -21,7 +22,9 @@ export function slotName(id) {
 
 function headerCard(header) {
   const card = { ...header.card, savedAt: header.savedAt, playtimeS: header.playtime, version: header.schema };
-  const reason = header.schema > CURRENT_VERSION ? 'newer_version' : adventureSaveIssue(card) || card.reason;
+  const reason = header.schema > CURRENT_VERSION ? 'newer_version'
+    : !isSaveVersionSupported(header.schema) ? 'older_version'
+      : adventureSaveIssue(card) || card.reason;
   if (reason) card.reason = reason;
   card.round = null;
   if (card.summary) card.summary = { ...card.summary, round: null };
@@ -36,12 +39,15 @@ export async function listCampaignSlots(store, active) {
       const slot = campaignId + ':' + name;
       let card = damaged ? { reason: 'damaged', playtimeS: 0 } : headerCard(header);
       let earlier = recovery;
-      if (card.reason && card.reason !== 'newer_version' && backupHeader) {
-        const backup = headerCard(backupHeader);
-        if (!backup.reason) { card = backup; earlier = true; }
+      const backup = backupHeader ? headerCard(backupHeader) : null;
+      if (card.reason && card.reason !== 'newer_version' && backup && !backup.reason) {
+        card = backup; earlier = true;
       }
+      // Restore backup obeys the same window/content rule as a normal load: never offer
+      // a backup that would itself be refused as older_version or newer_version.
+      const backupUsable = !!backup && !backup.reason;
       cards[slot] = { ...card, slot, campaignId, active: campaignId === active,
-        generation: header?.generation, recoveryAvailable: !!hasBackup && !earlier,
+        generation: header?.generation, recoveryAvailable: !!hasBackup && !earlier && (!backupHeader || backupUsable),
         ...(earlier ? { integrity: 'recovery' } : {}) };
     }
     const autos = AUTO_SLOTS.map(name => cards[campaignId + ':' + name]).filter(Boolean)

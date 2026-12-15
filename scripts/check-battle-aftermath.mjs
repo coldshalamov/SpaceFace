@@ -264,8 +264,8 @@ function testPackageRegistryAndSchemaWiring() {
     'load restore hydrates aftermathWrecks');
 
   const migrationSrc = readFileSync(new URL('../src/save/migrations.js', import.meta.url), 'utf8');
-  assert.match(migrationSrc, /from:\s*7,\s*to:\s*8/,
-    'save migrations include v7 -> v8 aftermath seed');
+  assert.match(migrationSrc, /from:\s*26,\s*to:\s*27/,
+    'save migrations start at the supported window floor (v26 -> v27)');
 
   const systemSrc = readFileSync(new URL('../src/systems/aftermathWrecks.js', import.meta.url), 'utf8');
   assert.doesNotMatch(systemSrc, /Math\.random|Date\.now|performance\.now|setTimeout|setInterval/,

@@ -13,7 +13,7 @@ import {
   sectorGlobalOrigin,
 } from '../src/data/sectorCoordinates.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { WORLD_SITE_MANIFESTS } from '../src/data/worldSiteManifests.js';
 import {
   RECORD_KIND,
@@ -571,62 +571,22 @@ test('deserialize + enterSector rematerializes records once; no double sector-or
   assert.equal(live2.pos.x, globalPos.x);
 });
 
-test('v10→v11 migration is idempotent, seeds empty records, preserves careerOrigins, no double offset', () => {
+test('the pre-window v10→v11 world-records migration is retired; supported chain lands on current', () => {
   assert.ok(CURRENT_VERSION >= 11, `expected CURRENT_VERSION >= 11, got ${CURRENT_VERSION}`);
-  const ceresO = sectorGlobalOrigin(CERES);
-  const global = { x: ceresO.x + 15, z: ceresO.z - 9 };
-  const data = {
-    world: {
-      currentSectorId: CERES,
-      coordinateSchema: 'global_v1',
-      frameOrigin: { x: 4096, z: 0 },
-      frameOriginSeq: 2,
-      residentSectors: { [CERES]: { tier: 'FULL' } },
-      sectorContents: { [CERES]: { stations: [] } },
-    },
-    entities: {
-      player: { type: 'ship', pos: { x: global.x, z: global.z } },
-    },
-    careerOrigins: {
-      schemaId: 'spaceface.careerOrigins.v1',
-      schemaVersion: 1,
-      origins: { hauler: { stage: 1 } },
-    },
-    careerLadders: {
-      schemaId: 'spaceface.careerLadders.v1',
-      schemaVersion: 1,
-      ladders: { __meta: { schemaId: 'spaceface.careerLadders.v1', schemaVersion: 1 } },
-    },
-  };
-
-  const to = migrateChain(data, 10);
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some((m) => m.from === 10 && m.to === 11), false,
+    'pre-window v10→v11 world-records step is retired');
+  assert.ok(MIGRATIONS.every((m) => m.from >= OLDEST_SUPPORTED_SAVE_VERSION));
+  const data = {};
+  const to = migrateChain(data, OLDEST_SUPPORTED_SAVE_VERSION);
   assert.equal(to, CURRENT_VERSION);
-  assert.ok(data.world.records);
-  assert.equal(data.world.records.schemaId, WORLD_RECORDS_SCHEMA_ID);
-  assert.deepEqual(data.world.records.byId, {});
-  assert.equal('residentSectors' in data.world, false);
-  assert.equal('sectorContents' in data.world, false);
-  assert.deepEqual(data.world.frameOrigin, { x: 0, z: 0 });
-  assert.deepEqual(data.entities.player.pos, global);
-  assert.equal(data.careerOrigins.origins.hauler.stage, 1);
-  assert.equal(data.careerLadders.schemaId, 'spaceface.careerLadders.v1');
-
-  // Idempotent re-run of v10→v11.
-  const step = MIGRATIONS.find((m) => m.from === 10 && m.to === 11);
-  assert.ok(step);
-  const before = deepClone(data);
-  step.fn(data);
-  step.fn(data);
-  assert.deepEqual(data.entities.player.pos, before.entities.player.pos);
-  assert.deepEqual(data.world.records, before.world.records);
-  assert.equal(data.careerOrigins.origins.hauler.stage, 1);
+  assert.ok(data.player.practiceYard && typeof data.player.practiceYard === 'object');
 });
 
-test('absent records on old v9 payload migrate cleanly through chain to empty bag', () => {
+test('pre-window v9 payloads never enter the migration chain or receive records', () => {
   const data = {
     world: {
       currentSectorId: HELIOS,
-      // pre-v9 local pose will be offset by v8→v9; use stamped global_v1 to skip offset
       coordinateSchema: 'global_v1',
       frameOrigin: { x: 0, z: 0 },
       frameOriginSeq: 0,
@@ -635,11 +595,12 @@ test('absent records on old v9 payload migrate cleanly through chain to empty ba
       player: { type: 'ship', pos: { x: 1, z: 2 } },
     },
   };
+  const before = deepClone(data);
   const to = migrateChain(data, 9);
-  assert.equal(to, CURRENT_VERSION);
-  assert.ok(data.world.records);
-  assert.deepEqual(data.world.records.byId, {});
-  assert.ok(data.careerOrigins);
+  assert.equal(to, 9, 'no migration step runs from a pre-window version');
+  assert.deepEqual(data, before, 'a pre-window payload is not half-migrated');
+  assert.equal(MIGRATIONS.some((m) => m.from <= 9), false);
+  assert.equal('records' in data.world, false);
 });
 
 test('FULL→REDUCED strip captures durable combat records without killing structural anchors', () => {

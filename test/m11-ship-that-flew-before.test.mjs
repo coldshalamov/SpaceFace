@@ -5,7 +5,7 @@ import { world } from '../src/systems/world.js';
 import { cargo } from '../src/systems/cargo.js';
 import { physics } from '../src/core/physics.js';
 import { save } from '../src/save/saveSystem.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { ALIEN_SITES } from '../src/data/alienEcology.js';
 import { materializeAlienEcology, tickAlienEcology } from '../src/systems/alienEcology.js';
@@ -175,7 +175,7 @@ test('seed 4242: save payload and reload preserve history, binding and partial r
   } finally { a.sim.dispose(); b.sim.dispose(); }
 });
 
-test('seed 4242: no-loss profiles and migrated old saves never invent the personal hook', () => {
+test('seed 4242: no-loss profiles never invent the personal hook and the pre-window v16 migration is retired', () => {
   const h = boot();
   try {
     assert.equal(visit(h), undefined);
@@ -184,21 +184,18 @@ test('seed 4242: no-loss profiles and migrated old saves never invent the person
     tick(h);
     assert.equal(bearing(h), undefined);
     assert.equal(h.messages.some(text => /Your hull, lost/.test(text)), false);
+    assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+    assert.equal(MIGRATIONS.some(step => step.from === 16), false,
+      'pre-window v16→v17 migration is retired; older saves are refused as older_version');
     const old = { player: { credits: 9087 }, world: { records: {
       schemaId: 'spaceface.worldRecords.v1', schemaVersion: 2, byId: { prior: { name: 'keep me' } },
     }, discovery: { remembered: true } } };
-    const migration = MIGRATIONS.find(step => step.from === 16);
-    migration.fn(old);
-    const once = JSON.stringify(old);
-    migration.fn(old);
-    assert.equal(JSON.stringify(old), once);
-    assert.deepEqual(old.world.records.hullLosses, []);
+    assert.equal(Object.hasOwn(old.world.records, 'hullLosses'), false,
+      'a pre-window payload that is never migrated gains no invented hook');
     assert.equal(old.player.credits, 9087);
-    assert.equal(old.world.discovery.remembered, true);
     assert.deepEqual(old.world.records.byId, { prior: { name: 'keep me' } });
     const recorded = lose(h);
     const current = { world: { records: serializeRecordsBag(h.state.world.records) } };
-    migration.fn(current);
     assert.equal(normalizeRecordsBag(current.world.records).hullLosses[0].lossId, recorded.lossId);
   } finally { h.sim.dispose(); }
 });

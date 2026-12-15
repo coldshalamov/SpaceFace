@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
-import { CURRENT_VERSION, MIGRATIONS } from '../src/save/migrations.js';
+import { CURRENT_VERSION, MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { saveSectionTable } from '../src/save/registry.js';
 
 const ROOT_URL = new URL('../', import.meta.url);
@@ -196,7 +196,7 @@ function validateMigrations() {
   }
 
   const coverage = [];
-  for (let version = 1; version < CURRENT_VERSION; version++) {
+  for (let version = OLDEST_SUPPORTED_SAVE_VERSION; version < CURRENT_VERSION; version++) {
     const data = legacyFixture(version);
     const reached = applyMigrationChain(data, version, byFrom);
     assert.equal(reached, CURRENT_VERSION, `migration chain from v${version} should reach CURRENT_VERSION`);

@@ -1,6 +1,7 @@
-// Save migration chain: contiguous from the oldest supported version to CURRENT_VERSION
+// Save migration chain: contiguous from the oldest supported version (26) to CURRENT_VERSION
 // (asserted here and at module load in src/save/migrations.js), and a gap refuses the load
 // with the plain save:error card instead of loading half-migrated data — the slot is kept.
+// Saves below the supported window are refused as older_version before the chain runs.
 // Run: node --test test/save-migration-chain.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,11 +16,11 @@ import {
 } from '../src/save/migrations.js';
 import { runMigrations, save } from '../src/save/saveSystem.js';
 
-const frozenV1Raw = readFileSync(new URL('./fixtures/saves/frozen-v01.json', import.meta.url), 'utf8');
+const v26Raw = readFileSync(new URL('./fixtures/save-migrations/v26.json', import.meta.url), 'utf8');
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 test('the chain is contiguous from the oldest supported version to CURRENT_VERSION', () => {
-  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 1);
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
   assert.equal(migrationChainGap(), null);
   assert.equal(assertMigrationChainContiguous(), true);
   assert.equal(MIGRATIONS.length, CURRENT_VERSION - OLDEST_SUPPORTED_SAVE_VERSION);
@@ -30,13 +31,13 @@ test('the chain is contiguous from the oldest supported version to CURRENT_VERSI
     assert.equal(typeof steps[0].fn, 'function', `v${v}->v${v + 1} is runnable`);
   }
   // The same assertion names the first gap on a broken copy of the chain.
-  const missing = MIGRATIONS.filter((m) => m.from !== 5);
-  assert.equal(migrationChainGap(missing), 5);
-  assert.throws(() => assertMigrationChainContiguous(missing), /save migration chain gap at v5->v6/);
-  const duplicated = [...MIGRATIONS, MIGRATIONS.find((m) => m.from === 7)];
-  assert.equal(migrationChainGap(duplicated), 7);
-  const mistargeted = MIGRATIONS.map((m) => (m.from === 9 ? { ...m, to: 11 } : m));
-  assert.equal(migrationChainGap(mistargeted), 9);
+  const missing = MIGRATIONS.filter((m) => m.from !== 27);
+  assert.equal(migrationChainGap(missing), 27);
+  assert.throws(() => assertMigrationChainContiguous(missing), /save migration chain gap at v27->v28/);
+  const duplicated = [...MIGRATIONS, MIGRATIONS.find((m) => m.from === 28)];
+  assert.equal(migrationChainGap(duplicated), 28);
+  const mistargeted = MIGRATIONS.map((m) => (m.from === 29 ? { ...m, to: 31 } : m));
+  assert.equal(migrationChainGap(mistargeted), 29);
 });
 
 function harness(t, entries = {}) {
@@ -66,19 +67,20 @@ function harness(t, entries = {}) {
 }
 
 test('a gap in the chain refuses the load with a plain card event and keeps the slot', (t) => {
-  const { owner, bus, values } = harness(t, { 'sf.save.gapslot': frozenV1Raw });
+  const { owner, bus, values } = harness(t, { 'sf.save.gapslot': v26Raw });
   const errors = [];
   bus.on('save:error', (e) => errors.push(e));
 
   // Pull one step out of the live chain, exactly the accident the refusal exists for.
-  const index = MIGRATIONS.findIndex((m) => m.from === 3);
-  assert.ok(index >= 0, 'fixture assumption: a v3->v4 step exists to remove');
+  const index = MIGRATIONS.findIndex((m) => m.from === 27);
+  assert.ok(index >= 0, 'fixture assumption: a v27->v28 step exists to remove');
   const [removed] = MIGRATIONS.splice(index, 1);
   try {
-    const envelope = JSON.parse(frozenV1Raw);
+    const envelope = JSON.parse(v26Raw);
+    assert.equal(envelope.version, 26);
     assert.equal(runMigrations(clone(envelope.data), envelope.version), false,
       'runMigrations refuses instead of loading unmigrated data');
-    const prepared = save._prepareEnvelopeString(frozenV1Raw);
+    const prepared = save._prepareEnvelopeString(v26Raw);
     assert.equal(prepared.ok, false);
     assert.equal(prepared.reason, 'migration_failed');
 
@@ -86,12 +88,12 @@ test('a gap in the chain refuses the load with a plain card event and keeps the 
     assert.equal(errors.length, 1);
     assert.equal(errors[0].slot, 'gapslot');
     assert.equal(errors[0].reason, 'migration_failed');
-    assert.equal(values.get('sf.save.gapslot'), frozenV1Raw, 'the stored slot is kept byte-identical');
+    assert.equal(values.get('sf.save.gapslot'), v26Raw, 'the stored slot is kept byte-identical');
   } finally {
     MIGRATIONS.splice(index, 0, removed);
   }
   // With the step back, the same bytes migrate cleanly again.
-  assert.equal(runMigrations(clone(JSON.parse(frozenV1Raw).data), 1), true);
+  assert.equal(runMigrations(clone(JSON.parse(v26Raw).data), 26), true);
 });
 
 test('the cinderglass migrate owns its validation: a bad job refuses, never throws out of the runner', () => {
@@ -101,8 +103,8 @@ test('the cinderglass migrate owns its validation: a bad job refuses, never thro
   assert.equal(runMigrations({ world: clone(bad) }, CURRENT_VERSION), false);
   assert.equal(runMigrations({ world: {} }, CURRENT_VERSION), true);
 
-  // Through the real prepare lane: a sealed v1 envelope carrying the bad job is refused.
-  const envelope = JSON.parse(frozenV1Raw);
+  // Through the real prepare lane: a sealed v26 envelope carrying the bad job is refused.
+  const envelope = JSON.parse(v26Raw);
   envelope.data.world = { ...envelope.data.world, ...clone(bad) };
   envelope.checksum = fnv1a(JSON.stringify(envelope.data));
   const prepared = save._prepareEnvelopeString(JSON.stringify(envelope));

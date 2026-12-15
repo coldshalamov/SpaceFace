@@ -5,7 +5,7 @@ import { CURRENT_VERSION } from '../../data/saveVersion.js';
 import { AUTO_SLOTS, listCampaignSlots, slotAddress } from '../saveSlots.js';
 import { adventureSaveIssue, compareOccupiedSlotNewestFirst } from '../saveSlotIdentity.js';
 import { stampSlotCard } from '../slotStill.js';
-import { cardDataFromEnvelope, encodeSavePayload, preflightSaveImport,
+import { cardDataFromEnvelope, encodeSavePayload, preflightSaveImport, readSaveVersion,
   restorePrepareSaveJson, SAVE_WRITE_MAX_BYTES } from '../saveWorker.js';
 
 const encoder = new TextEncoder();
@@ -64,7 +64,8 @@ export async function campaignIo(store, request) {
   if (!['read', 'export', 'preview'].includes(op)) throw new Error('Invalid campaign operation');
   const entry = await (request.backup ? handle.readBackup(slot) : handle.read(slot));
   if (!entry) return { ok: false, reason: request.backup ? 'no_backup' : 'no_save' };
-  if (entry.header.schema > CURRENT_VERSION) return { ok: false, reason: 'newer_version' };
+  const versionRead = readSaveVersion(entry.header.schema, CURRENT_VERSION);
+  if (!versionRead.ok) return { ok: false, reason: versionRead.reason };
   if (request.savedAt && request.savedAt !== entry.header.savedAt) return { ok: false, reason: 'save_changed' };
   const text = decoder.decode(entry.payload);
   const verdict = restorePrepareSaveJson(text, CURRENT_VERSION);

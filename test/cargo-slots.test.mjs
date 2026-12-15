@@ -25,7 +25,7 @@ import {
   sortCargoBag,
   slotFitFor,
 } from '../src/systems/cargo.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 
 const ORDINARY = 'cmdty_ore_iron';      // stack 20
 const BULKY = 'cmdty_ice_water';        // stack 10
@@ -227,53 +227,24 @@ test('move reorders within the bound and sort consolidates by commodity', () => 
 });
 
 // ---------------------------------------------------------------------------
-// Part C — migration packs items → slots and never deletes cargo
+// Part C — the pre-window v23→v24 cargo-slot migration is retired
 // ---------------------------------------------------------------------------
 
-test('v23→v24 migration packs the hold, the salvage bay and parked hulls', () => {
-  const migration = MIGRATIONS.find((m) => m.from === 23 && m.to === 24);
-  assert.ok(migration, 'a 23→24 migration exists');
-  const data = {
-    cargo: {
-      items: { [ORDINARY]: 45, [BULKY]: 25, [PERSISTENT]: 2 },
-      capVolume: 250,
-      capMass: 60,
-      salvageBay: { items: { [ORDINARY]: 7 } },
-    },
-    player: {
-      ownedShips: [
-        { id: 'ship_a', cargo: { items: { [ORDINARY]: 3 } } },
-      ],
-    },
-  };
-  migration.fn(data);
-  assert.ok(Array.isArray(data.cargo.slots));
-  assert.equal(data.cargo.slotCount, 12);
-  assert.equal(totalUnits(data.cargo.slots, ORDINARY), 45);
-  assert.equal(totalUnits(data.cargo.slots, BULKY), 25);
-  assert.equal(totalUnits(data.cargo.slots, PERSISTENT), 2);
-  // 3 ordinary + 3 bulky... sorted ids: bulky 'cmdty_ice_water', specimen?, persistent
-  assert.ok(Array.isArray(data.cargo.salvageBay.slots));
-  assert.equal(totalUnits(data.cargo.salvageBay.slots, ORDINARY), 7);
-  assert.equal(totalUnits(data.player.ownedShips[0].cargo.slots, ORDINARY), 3);
-  // Re-runnable: a second pass must not repack or drop units.
-  const snapshot = JSON.stringify(data);
-  migration.fn(data);
-  assert.equal(JSON.stringify(data), snapshot);
+test('the pre-window v23→v24 cargo-slot migration is retired outside the supported save window', () => {
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some((m) => m.from === 23 && m.to === 24), false,
+    'v23→v24 no longer exists; pre-window saves are refused as older_version');
+  assert.ok(MIGRATIONS.every((m) => m.from >= OLDEST_SUPPORTED_SAVE_VERSION));
 });
 
-test('migration keeps an over-capacity legacy hold aboard as the over-cap tail', () => {
-  const migration = MIGRATIONS.find((m) => m.from === 23 && m.to === 24);
-  const data = {
-    cargo: { items: { [ORDINARY]: 500 }, capVolume: 40 },
-    player: {},
-  };
-  migration.fn(data);
+test('packing an over-capacity hold keeps every unit and reads as the over-cap tail', () => {
+  const slots = packItemsIntoSlots({ [ORDINARY]: 500 }, () => 20);
+  const cargo = { items: { [ORDINARY]: 500 }, slots, slotCount: slotCountForCargoCap(40) };
   // slotCountForCargoCap(40) = 8 slots → 160 units fit; the 500-unit hold keeps ALL units.
-  assert.equal(data.cargo.slotCount, 8);
-  assert.equal(totalUnits(data.cargo.slots, ORDINARY), 500);
+  assert.equal(cargo.slotCount, 8);
+  assert.equal(totalUnits(cargo.slots, ORDINARY), 500);
   const { state } = createHarness();
-  state.player.cargo = data.cargo;
+  state.player.cargo = { ...cargo, capVolume: 40 };
   assert.equal(slotFitFor(state, ORDINARY), 0, 'over-cap tail refuses new adds');
   assert.equal(removeCargo(state, ORDINARY, 500), 500);
   assert.equal(slotFitFor(state, ORDINARY), 160, 'drained to zero, the whole bound opens');

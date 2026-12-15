@@ -47,7 +47,13 @@ Sectors are charted or fogged. Jumping to a sector or scanning it files a chart 
 
 ### Saves
 
+The supported save-schema window is `SUPPORTED_SAVE_WINDOW` in `src/save/saveVersionWindow.js` (`oldest: 26` to `newest: CURRENT_VERSION`, currently 32; set at each Play release to cover what the owner may still hold). Each supported version has one pure `vN -> vN+1` migration in `src/save/migrations/` and one fixture in `test/fixtures/save-migrations/`; in-window saves migrate to current on load. A save below the floor, or one naming content that no longer exists (retired hulls, sectors or pilot-tree nodes), is refused cleanly with reason `older_version` and the plain message "Older version, can't be continued" — Load offers Delete and New game, and the world is never half-loaded. Restore backup follows the same rule: a backup outside the window or naming retired content is refused the same way, while an intact in-window backup still restores.
+
 `save:started` tells the page that a write has begun. Gameplay owners commit changes on their own ticks and events. The Weir releases captured ships on custody transfer, and the Tool Ledger records the first tow when the line attaches.
+
+Slot sections in `src/save/sectionTable.js` pair capture, validation and restore. The table fixes checksum order. Restore follows world dependencies, including feature rows that run at the start or before `save:loaded`. Both synchronous and paced loads validate the detached candidate before opening a restore session.
+
+Adventure's `entropyContinuation.v2` stores the next draw positions for session streams. Seed fields and private generators have separate bindings in `src/save/sectionRegistry.js`. Owners of additional private streams register a named capture, validator and restore on their session. Construction and load listeners use the incoming timeline's streams. The final adoption restores their positions again before flight resumes. A v1 section migrates using the seeds it stored. Missing private draw counts cannot be recovered, so those generators start from the incoming campaign seed.
 
 At capture, the encounter director projects the Nest visit and the Runaway Kiln's current motion into the save. A pending Nest kill stays pending until gameplay settles it. Shipjack refreshes assigned wing hulls only in the detached player record, including after a sliced inventory copy. World overlays current Bolus poses on the saved ecology flags. These reads leave the live encounter ledger, tow and rewards alone.
 

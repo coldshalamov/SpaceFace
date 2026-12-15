@@ -1,63 +1,37 @@
-// Fixture ladder: one committed save per released schema version in test/fixtures/saves/,
-// each loaded through the real chain (parse -> checksum -> migrate -> normalize, the
-// _prepareEnvelopeString lane) and checked for the same fixed set of fields. Real captures
-// are reused where they exist; the missing versions (ladder-vNN, recipe:
-// test/fixtures/saves/build-ladder.mjs) are the nearest older committed save migrated
-// forward once through the real ladder and re-sealed.
+// Fixture ladder: one committed save per supported schema version in
+// test/fixtures/save-migrations/ (26..CURRENT_VERSION), each loaded through the real chain
+// (parse -> checksum -> migrate -> normalize, the _prepareEnvelopeString lane) and checked
+// for the same fixed set of fields. Saves below the supported window are refused as
+// older_version ("Older version, can't be continued") before any migration runs.
 // Run: node --test test/save-fixture-ladder.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js';
 import { COORDINATE_SCHEMA } from '../src/core/coordinates.js';
 import { runMigrations, save } from '../src/save/saveSystem.js';
 
-// One fixture per released version, 1..CURRENT_VERSION. When CURRENT_VERSION moves, add the
-// new rung (build-ladder.mjs writes ladder-vNN for the versions with no real capture).
+// One fixture per supported version, OLDEST_SUPPORTED_SAVE_VERSION..CURRENT_VERSION. When
+// CURRENT_VERSION moves, add the new rung; when a Play release advances the floor, delete
+// the retired rung and its fixture.
 const LADDER = new Map([
-  [1, 'frozen-v01.json'],
-  [2, 'ladder-v02.json'],
-  [3, 'ladder-v03.json'],
-  [4, 'ladder-v04.json'],
-  [5, 'ladder-v05.json'],
-  [6, 'ladder-v06.json'],
-  [7, 'ladder-v07.json'],
-  [8, 'ladder-v08.json'],
-  [9, 'ladder-v09.json'],
-  [10, 'ladder-v10.json'],
-  [11, 'machine/v11-primary.json'],
-  [12, 'frozen-v12.json'],
-  [13, 'ladder-v13.json'],
-  [14, 'machine/v14-primary.json'],
-  [15, 'continue-v15-free.json'],
-  [16, 'continue-v16-free.json'],
-  [17, 'continue-v17-free.json'],
-  [18, 'continue-v18-free.json'],
-  [19, 'continue-v19-free.json'],
-  [20, 'continue-v20-free.json'],
-  [21, 'continue-v21-free.json'],
-  [22, 'continue-v22-free.json'],
-  [23, 'continue-v23-free.json'],
-  [24, 'continue-v24-free.json'],
-  [25, 'continue-v25-free.json'],
-  [26, 'continue-v26-free.json'],
-  [27, 'continue-v27-free.json'],
-  [28, 'ladder-v28.json'],
-  [29, 'adventure-rig-v29.json'],
-  [30, 'ladder-v30.json'],
-  [31, 'continue-v31-free.json'],
-  [32, 'continue-v32-free.json'],
+  [26, 'v26.json'],
+  [27, 'v27.json'],
+  [28, 'v28.json'],
+  [29, 'v29.json'],
+  [30, 'v30.json'],
+  [31, 'v31.json'],
+  [32, 'v32.json'],
 ]);
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const fixtureUrl = (name) => new URL(`./fixtures/save-migrations/${name}`, import.meta.url);
 
-// The fixed field set every rung must land on after migrating to CURRENT_VERSION. These are
-// the fields every era's serializer actually wrote (and every migration preserves): the
-// per-step seeded bags (aftermathWrecks, provenance, careerOrigins, sectorSim, npcJobs) are
-// absent from real captures born after their seeding step — the serializer omits empty bags
-// and their owners default them on restore — so the seeded shapes stay asserted on the
-// v1..v14 minimal shells in test/fb-migration-ladder.test.mjs, not here.
+// The fixed field set every rung must land on after migrating to CURRENT_VERSION: the fields
+// every serializer wrote and every migration preserves, with the restore lane defaulting or
+// lifting them onto the current schema.
 function assertLandedFields(data, envelope, version) {
   const at = `v${version}`;
   assert.equal(typeof data.player.credits, 'number', `${at}: credits`);
@@ -74,19 +48,21 @@ function assertLandedFields(data, envelope, version) {
   assert.equal(data.uiScreenMemory.v, 1, `${at}: uiScreenMemory`);
 }
 
-test('one committed save exists for every released version 1..CURRENT_VERSION', () => {
+test('one committed save exists for every supported version 26..CURRENT_VERSION', () => {
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
   assert.deepEqual([...LADDER.keys()],
-    Array.from({ length: CURRENT_VERSION }, (_, i) => i + 1),
-    'the ladder has exactly one rung per released version');
+    Array.from({ length: CURRENT_VERSION - OLDEST_SUPPORTED_SAVE_VERSION + 1 },
+      (_, i) => OLDEST_SUPPORTED_SAVE_VERSION + i),
+    'the ladder has exactly one rung per supported version');
   for (const [version, name] of LADDER) {
-    assert.ok(existsSync(new URL(`./fixtures/saves/${name}`, import.meta.url)),
-      `missing fixture for v${version}: test/fixtures/saves/${name}`);
+    assert.ok(existsSync(fixtureUrl(name)),
+      `missing fixture for v${version}: test/fixtures/save-migrations/${name}`);
   }
 });
 
-test('every released save version loads through the real chain and lands on the fixed fields', () => {
+test('every supported save version loads through the real chain and lands on the fixed fields', () => {
   for (const [version, name] of LADDER) {
-    const raw = readFileSync(new URL(`./fixtures/saves/${name}`, import.meta.url), 'utf8');
+    const raw = readFileSync(fixtureUrl(name), 'utf8');
     const envelope = JSON.parse(raw);
     assert.equal(envelope.fmt, 'spaceface-save', `v${version} (${name}): envelope format`);
     assert.equal(envelope.version, version, `v${version} (${name}): the file is the version it claims`);
@@ -101,4 +77,13 @@ test('every released save version loads through the real chain and lands on the 
     assert.equal(runMigrations(rerun, CURRENT_VERSION), true, `v${version}: re-run at current`);
     assert.deepEqual(rerun, prepared.data, `v${version}: re-running migrations must not mutate`);
   }
+});
+
+test('the pre-window v25 fixture is refused as older_version', () => {
+  const raw = readFileSync(fixtureUrl('v25.json'), 'utf8');
+  const envelope = JSON.parse(raw);
+  assert.equal(envelope.fmt, 'spaceface-save');
+  assert.equal(envelope.version, OLDEST_SUPPORTED_SAVE_VERSION - 1);
+  const prepared = save._prepareEnvelopeString(raw);
+  assert.deepEqual(prepared, { ok: false, reason: 'older_version' });
 });

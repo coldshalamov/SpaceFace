@@ -5,7 +5,7 @@ import { economy } from '../src/systems/economy.js';
 import { lossLedger } from '../src/systems/lossLedger.js';
 import { scanReveal } from '../src/systems/scanReveal.js';
 import { save } from '../src/save/saveSystem.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { debrisCacheFor } from '../src/data/scanReveal.js';
 import { normalizeSurveyMemory, legacySurveyMemory } from '../src/data/surveyCartography.js';
 
@@ -126,32 +126,28 @@ test('missing custody owner fails closed, then can retry without changing presen
   pulse(h); assert.equal(h.grants.length, 1);
 });
 
-test('v21 migration recovers strong read evidence, marks unknown eligibility honestly, and is idempotent', async t => {
-  const h = boot(t), paidId = loss(h, 'legacy-paid'); wreck(h); pulse(h); pulse(h, 1400);
-  const unknownId = loss(h, 'legacy-unknown'), unknown = wreck(h);
+test('pre-window v21 survey receipts are outside the supported window and refused as older_version', async t => {
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some(step => step.from === 21), false,
+    'the pre-window v21 survey migration is retired');
+  assert.ok(MIGRATIONS.every(step => step.from >= OLDEST_SUPPORTED_SAVE_VERSION));
+  const h = boot(t); loss(h, 'legacy-paid'); wreck(h); pulse(h); pulse(h, 1400);
   const envelope = snapshot(h), before = h.state.player.credits;
-  // Synthetic pre-receipt shape for a migration contract, not an archived historical fixture.
+  // Synthetic pre-receipt shape: a v21 envelope is now refused before any migration runs.
   delete envelope.data.signalInvestigation.wreckSurvey;
   for (const row of envelope.data.lossLedger.entries) delete row.surveyedAt;
   envelope.version = 21; delete envelope.checksum;
-  const migrate = MIGRATIONS.find(step => step.from === 21).fn, candidate = structuredClone(envelope.data);
-  migrate(candidate); const once = structuredClone(candidate); migrate(candidate); assert.deepEqual(candidate, once);
-  assert(Number.isFinite(candidate.lossLedger.entries.find(row => row.lossId === paidId).surveyedAt));
-  const oldUnknown = candidate.lossLedger.entries.find(row => row.lossId === unknownId);
-  assert.equal(oldUnknown.surveyRewardUnknown, true); assert.equal(oldUnknown.surveyedAt, undefined);
-  const cold = boot(t), investigated = []; cold.bus.on('scan:wreckInvestigated', row => investigated.push(row));
-  assert.equal(await cold.save.loadEnvelope(envelope), true); pulse(cold, 1400); pulse(cold);
-  assert.equal(cold.grants.length, 0); assert.equal(cold.state.player.credits, before);
-  const restoredUnknown = cold.state.entityList.find(e => e.data?.provenance?.lossId === unknown.data.provenance.lossId);
-  assert.match(restoredUnknown.data.scanRevealed.story, /hauler went dark/);
-  assert.equal(investigated.find(row => row.lossId === unknownId)?.paid, 0);
-  pulse(cold, 1400); assert.equal(restoredUnknown.data.scanRevealed.recognized, true);
-  assert.equal(cold.scan.serialize().legacyChartBonusesUnknown, true);
-  const fresh = loss(cold, 'new-after-legacy'); wreck(cold); pulse(cold);
-  assert.equal(cold.grants.filter(row => row.lossId === fresh).length, 1);
-  for (let i = 0; i < 4; i++) { loss(cold, `new-chart-${i}`); wreck(cold); pulse(cold); }
-  assert.equal(cold.grants.filter(row => row.reason === 'survey_chart_bonus').length, 0,
-    'unrecorded old tier history cannot pay again even after fresh bounties');
+  const prepared = h.save._prepareEnvelopeString(JSON.stringify(envelope));
+  assert.equal(prepared.ok, false);
+  assert.equal(prepared.reason, 'older_version');
+  assert.equal(h.state.player.credits, before, 'the running game is untouched');
+  const cold = boot(t), investigated = [];
+  const coldBefore = cold.state.player.credits;
+  cold.bus.on('scan:wreckInvestigated', row => investigated.push(row));
+  assert.equal(await cold.save.loadEnvelope(envelope), false);
+  pulse(cold, 1400); pulse(cold);
+  assert.equal(cold.grants.length, 0); assert.equal(cold.state.player.credits, coldBefore);
+  assert.equal(investigated.length, 0);
 });
 
 test('malformed or absent scan memory and New Game do not inherit outgoing recognition/milestones', async t => {
@@ -189,22 +185,9 @@ test('structural fixtures cannot turn rejected ship stories into generic cargo c
   assert.equal(caches.length, 0); assert.equal(h.grants.length, 0);
 });
 
-test('v21 sidecar receipts migrate without a duplicate top-level shelf or lost chart-tier knowledge', () => {
-  const migrate = MIGRATIONS.find(step => step.from === 21).fn;
-  const data = { signalInvestigation: { records: { live: { stage: 'known' } }, wreckSurvey: {
-    investigated: { paid: { at: 40, sectorId }, denied: { at: 41, sectorId, credited: false } },
-    milestones: { [sectorId + ':3']: { at: 30, count: 3 } },
-  } }, lossLedger: { entries: [{ lossId: 'paid' }, { lossId: 'denied' }, { lossId: 'unknown' }] },
-    worldPressure: { marker: 19 }, crew: { marker: 20 }, salvageTender: { marker: 21 } };
-  migrate(data); const once = structuredClone(data); migrate(data); assert.deepEqual(data, once);
-  assert.equal(data.scanReveal, undefined);
-  assert.equal(data.lossLedger.entries[0].surveyedAt, 40);
-  assert.equal(data.lossLedger.entries[1].surveyRewardUnknown, true);
-  assert.equal(data.lossLedger.entries[1].surveyedAt, undefined);
-  assert.equal(data.lossLedger.entries[2].surveyRewardUnknown, true);
-  assert.equal(data.signalInvestigation.wreckSurvey.legacyChartBonusesUnknown, undefined);
-  assert.deepEqual(data.signalInvestigation.records, { live: { stage: 'known' } });
-  assert.deepEqual([data.worldPressure.marker, data.crew.marker, data.salvageTender.marker], [19, 20, 21]);
+test('the pre-window v21 sidecar migration is not present in the supported migration ladder', () => {
+  assert.equal(MIGRATIONS.some(step => step.from === 21 && step.to === 22), false);
+  assert.equal(MIGRATIONS.some(step => step.from < OLDEST_SUPPORTED_SAVE_VERSION), false);
 });
 
 test('missing sidecar adoption never borrows a deep investigation from the outgoing live wrecks', t => {

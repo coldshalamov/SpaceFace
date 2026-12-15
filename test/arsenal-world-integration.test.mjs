@@ -6,7 +6,7 @@ import { environmentMaterials, addEnvironmentHeat } from '../src/systems/environ
 import { environmentSurfaceData } from '../src/data/environmentMaterials.js';
 import { save } from '../src/save/saveSystem.js';
 import { world } from '../src/systems/world.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { combat } from '../src/systems/combat.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
@@ -73,14 +73,11 @@ test('saving partial heat writes the durable resource record before world is ser
   } finally { sim.dispose(); }
 });
 
-test('v14 saves gain an empty reaction queue and an existing v15 queue survives repeated migration', () => {
-  const migrate = MIGRATIONS.find(row => row.from === 14 && row.to === 15).fn;
-  const old = { player: { credits: 123 } };
-  migrate(old);
-  assert.deepEqual(old.environmentMaterials, { reactions: [], blasts: [] });
-  const current = { environmentMaterials: { reactions: [{ id: 7 }], blasts: [{ sourceId: 9 }] } };
-  migrate(current); migrate(current);
-  assert.deepEqual(current.environmentMaterials, { reactions: [{ id: 7 }], blasts: [{ sourceId: 9 }] });
+test('the pre-window v14→v15 reaction-queue migration is retired outside the supported save window', () => {
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some(row => row.from === 14 && row.to === 15), false,
+    'v14→v15 no longer exists; pre-window saves are refused as older_version');
+  assert.ok(MIGRATIONS.every(row => row.from >= OLDEST_SUPPORTED_SAVE_VERSION));
 });
 
 test('a beam stops visually and physically at the first surface, not the nearest body center', () => {

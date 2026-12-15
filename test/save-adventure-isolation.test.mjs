@@ -158,13 +158,13 @@ test('a leaked profile clears on load and the earlier autosave is a separate Loa
   assert.deepEqual(await store.campaign('copy').raw('auto'), before);
 });
 
-test('an active run and a retired hull explain the refusal on the title and offer Delete in Load', async t => {
+test('an active run, a retired hull and pre-window saves refuse on the title and offer Delete in Load', async t => {
   const run = structuredClone(slots.auto);
   run.data.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 0 };
   const { h, save } = await fromCopies(t, { auto: JSON.parse(sealed(run)) });
   const cards = await save.listSlots();
   assert.equal(slotRowSubLine(cards['copy:3']), "Older version, can't be continued");
-  assert.equal(latestContinueSave(cards).slot, 'copy:quick');
+  assert.equal(latestContinueSave(cards), null, 'every seeded slot is unavailable');
   let failure;
   h.bus.on('save:error', payload => { failure = payload; });
   for (const [id, reason, words] of [['auto', 'swarm_run', /Autosave.*Swarm.*Adventure/],
@@ -178,17 +178,21 @@ test('an active run and a retired hull explain the refusal on the title and offe
     assert.deepEqual(stageActions(cards['copy:' + id], true, false, id).map(item => item.action), ['newGame', 'delete']);
     assert.equal(await save.deleteSlot('copy:' + id), true);
   }
-  for (const [slot, sector] of [['quick', 'sector_vesta_forge'], ['m2-seamless-world', 'sector_tethys_junction']]) {
-    assert.equal(await save.loadAsync('copy:' + slot), true);
-    assert.equal(h.state.world.currentSectorId, sector);
-    const ship = h.state.entities.get(h.state.playerId);
-    assert.equal(ship.data.defId, 'ship_kestrel');
-    assert.ok(ship.alive && ship.hull > 0 && Number.isFinite(ship.pos.x));
+  for (const slot of ['quick', 'm2-seamless-world']) {
+    const id = 'copy:' + slot;
+    assert.equal(cards[id].reason, 'older_version');
+    assert.equal(slotRowSubLine(cards[id]), "Older version, can't be continued");
+    assert.equal(await save.loadAsync(id), false);
+    assert.equal(failure.reason, 'older_version');
+    const plate = { setAttribute() {} };
+    assert.equal(presentTitleContinueLoadFailure(plate, failure), true);
+    assert.match(plate.textContent, /older version/i);
+    assert.deepEqual(stageActions(cards[id], true, false, id).map(item => item.action), ['newGame', 'delete']);
   }
 });
 
 test('deleting Auto from slot 2 keeps its exit autosave and leaves the manual save intact', async t => {
-  const { h, save, store } = await fromCopies(t, { 2: { ...slots.quick, slot: '2' } });
+  const { h, save, store } = await fromCopies(t, { 2: { ...slots.auto, slot: '2' } });
   const disk = store.campaign('copy');
   const before = await disk.raw('2');
   assert.equal(await save.loadAsync('copy:2'), true);
@@ -201,7 +205,7 @@ test('deleting Auto from slot 2 keeps its exit autosave and leaves the manual sa
   h.bus.emit('game:exitToMenu', { source: 'pause' });
   assert.equal(await save._activePacedSave?.promise, true);
   const exit = await restorePrepareSaveJsonAsync(new TextDecoder().decode((await disk.read('auto')).payload), CURRENT_VERSION);
-  assert.equal(exit.env.data.world.currentSectorId, 'sector_vesta_forge');
+  assert.equal(exit.env.data.world.currentSectorId, 'sector_ceres_belt');
   assert.equal(exit.env.data.meta.seed, h.state.meta.seed);
   assert.deepEqual(await disk.raw('2'), before);
   assert.equal(await save.loadAsync('2'), true);

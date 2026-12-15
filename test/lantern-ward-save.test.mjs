@@ -1,37 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { lanternWardHardwareSpec, LANTERN_WARD_HARDWARE_ROLES, lanternWardCanonicalAnchor } from '../src/data/lanternWardHardware.js';
 import { lanternWardActorSpec, LANTERN_WARD_ACTOR_ROLES } from '../src/world/lanternWardActors.js';
 import { captureEntityRecord, normalizeRecord, spawnSpecFromRecord, entityIsDurableCandidate,
   serializeRecordsBag, normalizeRecordsBag } from '../src/world/worldRecords.js';
 
-const migrate = MIGRATIONS.find(m => m.from === 22 && m.to === 23)?.fn;
-
-test('legacy Continue starts unvisited Ward history without replacing existing jobs or memorial records', () => {
+test('the pre-window v22→v23 Lantern Ward migration is retired outside the supported save window', () => {
   assert.ok(CURRENT_VERSION >= 23);
-  assert.equal(typeof migrate, 'function');
-  const old = { npcJobs: { byId: { 'old-hauler': { sectorId: 'sector_sump' } } },
-    missions: { completed: ['previous-story'] },
-    world: { records: { byId: { 'canonical-memorial': { lit: 24, missing: 25 } } } } };
-  const beforeWorld = structuredClone(old.world);
-  migrate(old);
-  assert.deepEqual(old.world, beforeWorld);
-  assert.deepEqual(old.npcJobs.byId, { 'old-hauler': { sectorId: 'sector_sump' } });
-  assert.equal(old.npcJobs.lanternWard, null);
-  assert.equal(old.missions.lanternWardReward, null);
-  assert.deepEqual(old.missions.completed, ['previous-story']);
-  const once = structuredClone(old); migrate(old); assert.deepEqual(old, once);
-});
-
-test('migration never resurrects supplied Ward history and tolerates malformed old envelopes', () => {
-  const ward = { missing: ['original-lamp'], paid: true };
-  const data = { npcJobs: { byId: {}, lanternWard: ward }, missions: { lanternWardReward: { settled: true } } };
-  const before = structuredClone(data); migrate(data); assert.deepEqual(data, before);
-  for (const value of [null, undefined, [], 'old-save']) assert.doesNotThrow(() => migrate(value));
-  const malformed = { npcJobs: [] }; migrate(malformed);
-  assert.deepEqual(malformed.npcJobs, { byId: {}, lanternWard: null });
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some(m => m.from === 22 && m.to === 23), false,
+    'v22→v23 no longer exists; pre-window saves are refused as older_version');
+  assert.ok(MIGRATIONS.every(m => m.from >= OLDEST_SUPPORTED_SAVE_VERSION));
 });
 
 test('world owner captures every finite body with its actual pose, damage and custody', () => {

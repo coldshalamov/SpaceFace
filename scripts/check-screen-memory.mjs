@@ -154,7 +154,7 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
   }
   if (CURRENT_VERSION < 13) fail('D/version', `CURRENT_VERSION is ${CURRENT_VERSION}; the new save key needs a bump`);
   const migrations = read('src/save/migrations.js');
-  if (!/from:\s*12,\s*to:\s*13/.test(migrations)) fail('D/migration', 'no v12 -> v13 migration step for the new save key');
+  if (!/from:\s*26,\s*to:\s*27/.test(migrations)) fail('D/migration', 'save migrations do not start at the supported window floor');
 
   // Report the pre-existing divergence without failing on it — it is not J4's to fix, but it is
   // exactly the class of defect this rule exists to prevent, and it should stay visible.

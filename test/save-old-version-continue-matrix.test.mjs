@@ -6,20 +6,20 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { isThrowArmPayload } from '../src/systems/masslineThrow.js';
 import { encodeSavePayloadFinal, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 // These are real SaveSystem captures, not current envelopes with a lowered version.
-// v15: 2e2f2d661afee3a1487557e680cb484ed26bc782 (native schema 3)
-// v16: 7c46b0ced576f82b9bb1b28347a9c16e597945fc (native schema 4)
-// v17: ffb7dff92b8be65fef65d231488881670c998ae0 (native schema 4)
-// v18: current producer at capture; regeneration/provenance is beside the fixtures.
-// v19+: test/fixtures/saves/build-frozen.mjs migrates the v18 capture through the real ladder.
-// Every committed capture stays in the matrix after a schema bump; CURRENT_VERSION is added if new.
+// Only captures inside the supported save window (26..CURRENT_VERSION) enter the Continue
+// matrix; older committed captures (v15..v25) remain beside them and are refused as
+// older_version before migration (asserted below). CURRENT_VERSION is added if new.
 const versions = [...new Set([
   ...readdirSync(new URL('./fixtures/saves/', import.meta.url)).flatMap(name => {
     const match = /^continue-v(\d+)-(?:free|tether)\.json$/.exec(name);
-    return match ? [Number(match[1])] : [];
+    if (!match) return [];
+    const version = Number(match[1]);
+    return version >= OLDEST_SUPPORTED_SAVE_VERSION && version <= CURRENT_VERSION ? [version] : [];
   }),
   CURRENT_VERSION,
 ])].sort((a, b) => a - b);
@@ -85,7 +85,7 @@ for (const version of versions) for (const attached of [false, true]) {
     for (const kind of ['native', 'scalar', 'missing']) {
       const raw = fixtureText(version, attached), captured = JSON.parse(raw);
       assert.equal(captured.version, version);
-      assert.equal(captured.data.physics.schema, version === 15 ? 3 : 4);
+      assert.equal(captured.data.physics.schema, 4);
       const envelope = await prepare(await withPhysics(raw, kind));
       const h = await session();
       try {
@@ -120,9 +120,9 @@ for (const version of versions) for (const attached of [false, true]) {
           const saved = physicsPayload.bodies[captured.data.entities.player.id];
           assert.equal(record._playerContactLastTick, saved.contactEpisode.lastTick);
           assert.equal(record._playerContactCumulativeDeltaV, 4, 'Continue cannot refill the recent contact budget');
-          // v1..v26 payloads (schema 3/4) load through normalizePhysicsSavePayload onto the one
-          // rebuild path: the contact budget above is donated, and the receipt says it was not a
-          // body-record (schema 5) load.
+          // Supported-window payloads (schema 4) load through normalizePhysicsSavePayload onto
+          // the one rebuild path: the contact budget above is donated, and the receipt says it
+          // was not a body-record (schema 5) load.
           assert.equal(h.state.physicsRuntime.nativeRestore.mode, 'scalar');
           assert.equal(h.state.physicsRuntime.nativeRestore.exact, false);
           assert.equal(h.state.physicsRuntime.nativeRestore.reason, 'legacy_native_schema');
@@ -161,17 +161,15 @@ for (const version of versions) for (const attached of [false, true]) {
 }
 
 
-test('v15 fixture loads through the migration ladder with an empty persistent delta', async () => {
-  const raw = fixtureText(15, false), captured = JSON.parse(raw);
-  assert.equal(captured.data.delta == null, true, 'pre-delta captures carry no delta owner payload');
-  assert.equal((captured.data.entities.persistent || []).every((row) => row.stableEntityKey == null), true,
-    'pre-delta persistent rows carry no stable identity keys');
-  const envelope = await prepare(raw);
-  const h = await session();
-  try {
-    assert.equal(h.saver.loadEnvelope(envelope, 'empty-delta-fixture'), true);
-    assert.ok(h.state.entities.get(h.state.playerId), 'the migrated session is playable');
-  } finally { h.dispose(); }
+test('pre-window Continue captures are refused as older_version before migration', async () => {
+  for (const version of [15, 25]) {
+    const raw = fixtureText(version, false), captured = JSON.parse(raw);
+    assert.equal(captured.version, version);
+    const result = await restorePrepareSaveJsonAsync(raw, CURRENT_VERSION);
+    assert.equal(result.ok, false, `v${version} is below the supported window`);
+    assert.equal(result.reason, 'older_version');
+    assert.equal(result.env, undefined, 'a refused capture never reaches the restore lane');
+  }
 });
 
 async function assertRejected(version, attached, hostile) {

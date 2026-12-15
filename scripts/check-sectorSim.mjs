@@ -6,16 +6,15 @@
 //      X yields the same result regardless of when (ADR §86-88, the headline invariant).
 //   3. Determinism — same seed reproduces; different seed differs (but still reproducible).
 //   4. deserialize re-seeds from the restored rngSeed (save-integrity continuation).
-//   5. v2→current migration round-trip — a v2 blob (no data.sectorSim) survives migration with sane defaults.
-//      This is the first real migration to ever run; the ADR flags the untested-migration path as the
-//      headline follow-up risk, so this gate closes it.
+//   5. supported-window migration round-trip — a v26 blob survives migration to current with sane
+//      defaults, and pre-window saves are outside the supported chain and refused before migration.
 //   6. Single-writer safety — sectorSim never directly writes player.credits / factions / world.sectors /
 //      automation; it affects them only via emitted intents / sanctioned method calls.
 //   7. Danger-overlay correctness — effectiveDanger reflects drift; the public resolver is read-only.
 import assert from 'node:assert/strict';
 import { sectorSim, effectiveDangerFor, effectiveSectorFor, effectiveDangerTierFor } from '../src/systems/sectorSim.js';
 import { createGameState } from '../src/core/gameState.js';
-import { MIGRATIONS, CURRENT_VERSION } from '../src/save/migrations.js';
+import { MIGRATIONS, CURRENT_VERSION, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { SECTORS, dangerIndex, dangerTier } from '../src/data/sectors.js';
 
 // Real mulberry32 + a real FNV-1a hash32 so per-sector substreams are genuinely independent (the
@@ -165,20 +164,23 @@ function checkDeserializeReseeds() {
 }
 
 // ------------------------------------------------------------------------------------------
-// 5: v2→current migration round-trip — the headline integrity gate (ADR's untested-migration risk).
+// 5: supported-window migration round-trip — a supported-floor blob survives migration to current.
 // ------------------------------------------------------------------------------------------
 function checkMigrationRoundTrip() {
-  assert.ok(CURRENT_VERSION >= 6, 'CURRENT_VERSION should retain the nav persistence migration floor');
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26, 'the supported save window starts at v26');
+  assert.equal(MIGRATIONS.some((m) => m.from < OLDEST_SUPPORTED_SAVE_VERSION), false,
+    'pre-window migration steps are deleted');
+  assert.equal(MIGRATIONS.length, CURRENT_VERSION - OLDEST_SUPPORTED_SAVE_VERSION,
+    'one migration step per supported version');
 
-  // A v2-era blob has no data.sectorSim at all.
-  const v2Data = {
-    meta: { version: 2, seed: 7 },
+  const v26Data = {
+    meta: { version: OLDEST_SUPPORTED_SAVE_VERSION, seed: 7 },
     player: { credits: 100 },
     cargo: { items: {} },
     economy: {}, factions: {}, world: {}, entities: {}, missions: {}, automation: {}, crafting: {},
+    sectorSim: { sectors: {}, meta: {} },
     settings: {},
   };
-  assert.ok(!('sectorSim' in v2Data), 'pre-migration v2 blob must not have a sectorSim key');
 
   const migrateFrom = (payload, fromVersion) => {
     let version = fromVersion;
@@ -192,25 +194,22 @@ function checkMigrationRoundTrip() {
     return version;
   };
 
-  // Run the full migration chain (migrations.js runs from-version → CURRENT_VERSION).
-  const data = JSON.parse(JSON.stringify(v2Data));
-  const ver = migrateFrom(data, 2);
+  // Run the full supported chain (migrations.js runs from-version -> CURRENT_VERSION).
+  const data = JSON.parse(JSON.stringify(v26Data));
+  const ver = migrateFrom(data, OLDEST_SUPPORTED_SAVE_VERSION);
   assert.equal(ver, CURRENT_VERSION, 'migration chain should advance to CURRENT_VERSION');
   assert.ok(data.sectorSim && typeof data.sectorSim === 'object',
-    'v2→current migration should seed an empty data.sectorSim object');
+    'supported migration preserves the empty data.sectorSim object');
   assert.ok(data.sectorSim.sectors && typeof data.sectorSim.sectors === 'object',
     'migrated sectorSim should have a sectors map');
   assert.ok(data.sectorSim.meta && typeof data.sectorSim.meta === 'object',
     'migrated sectorSim should have a meta object');
-  assert.deepEqual(data.nav, { route: null, autoTravel: false, waypoint: null },
-    'v2->current migration should seed an empty navigation intent object');
 
   // The migration must be idempotent (re-runnable, never throws).
-  const data2 = JSON.parse(JSON.stringify(v2Data));
-  migrateFrom(data2, 2);
-  migrateFrom(data2, 2);
+  const data2 = JSON.parse(JSON.stringify(v26Data));
+  migrateFrom(data2, OLDEST_SUPPORTED_SAVE_VERSION);
+  migrateFrom(data2, OLDEST_SUPPORTED_SAVE_VERSION);
   assert.deepEqual(data2.sectorSim, data.sectorSim, 'migration must be idempotent');
-  assert.deepEqual(data2.nav, data.nav, 'nav migration must be idempotent');
 
   // deserialize must accept the migrated blob without throwing and heal to full schema.
   const ctx = makeCtx(7);
@@ -346,7 +345,7 @@ const checks = [
   ['seed stability + determinism', checkSeedStabilityAndDeterminism],
   ['per-sector stream stability (ADR §86-88)', checkPerSectorStreamStability],
   ['deserialize re-seeds from rngSeed', checkDeserializeReseeds],
-  ['v2→current migration round-trip', checkMigrationRoundTrip],
+  ['v26→current migration round-trip', checkMigrationRoundTrip],
   ['single-writer safety', checkSingleWriterSafety],
   ['danger-overlay correctness', checkDangerOverlay],
   ['view boundary (current sector never drifted)', checkViewBoundary],

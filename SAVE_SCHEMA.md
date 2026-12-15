@@ -125,33 +125,8 @@ Current save version: `32`
 
 ## Migration Chain
 
-- v1 -> v2
-- v2 -> v3
-- v3 -> v4
-- v4 -> v5
-- v5 -> v6
-- v6 -> v7
-- v7 -> v8
-- v8 -> v9
-- v9 -> v10
-- v10 -> v11
-- v11 -> v12
-- v12 -> v13
-- v13 -> v14
-- v14 -> v15
-- v15 -> v16
-- v16 -> v17
-- v17 -> v18
-- v18 -> v19
-- v19 -> v20
-- v20 -> v21
-- v21 -> v22
-- v22 -> v23
-- v23 -> v24
-- v24 -> v25
-- v25 -> v26
-- v27 -> v28
 - v26 -> v27
+- v27 -> v28
 - v28 -> v29
 - v29 -> v30
 - v30 -> v31
@@ -159,31 +134,6 @@ Current save version: `32`
 
 ## Migration Coverage
 
-- v1 fixture migrates to v32
-- v2 fixture migrates to v32
-- v3 fixture migrates to v32
-- v4 fixture migrates to v32
-- v5 fixture migrates to v32
-- v6 fixture migrates to v32
-- v7 fixture migrates to v32
-- v8 fixture migrates to v32
-- v9 fixture migrates to v32
-- v10 fixture migrates to v32
-- v11 fixture migrates to v32
-- v12 fixture migrates to v32
-- v13 fixture migrates to v32
-- v14 fixture migrates to v32
-- v15 fixture migrates to v32
-- v16 fixture migrates to v32
-- v17 fixture migrates to v32
-- v18 fixture migrates to v32
-- v19 fixture migrates to v32
-- v20 fixture migrates to v32
-- v21 fixture migrates to v32
-- v22 fixture migrates to v32
-- v23 fixture migrates to v32
-- v24 fixture migrates to v32
-- v25 fixture migrates to v32
 - v26 fixture migrates to v32
 - v27 fixture migrates to v32
 - v28 fixture migrates to v32

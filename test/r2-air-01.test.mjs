@@ -5,7 +5,7 @@ import { livingHullWithScar } from '../src/core/livingHull.js';
 import { createSimulation } from '../src/core/sim.js';
 import { captureEntityRecord } from '../src/world/worldRecords.js';
 import { save } from '../src/save/saveSystem.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { uniqueWrecks } from '../src/systems/uniqueWrecks.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalResults } from '../src/systems/survivalResults.js';
@@ -163,14 +163,11 @@ test('AIR-01: the real sim places, dedupes, saves and restores one exact wreck',
   } finally { a.dispose(); b.dispose(); }
 });
 
-test('AIR-01: old wreck state migrates without inventing a ghost', () => {
-  const migration = MIGRATIONS.find((entry) => entry.from === 17 && entry.to === 18);
-  assert.ok(migration, 'the added saved wreck record has an explicit migration');
+test('AIR-01: the pre-window v17→v18 wreck migration is retired and old wreck state invents no ghost', () => {
+  assert.ok(OLDEST_SUPPORTED_SAVE_VERSION >= 26);
+  assert.equal(MIGRATIONS.some((entry) => entry.from === 17 && entry.to === 18), false,
+    'the pre-window wreck record migration is outside the supported save window');
   const data = { player: { uniqueWrecks: { schemaVersion: 2, bearings: {} } } };
-  migration.fn(data);
-  const once = structuredClone(data);
-  migration.fn(data);
-  assert.deepEqual(data, once, 'the migration is idempotent');
   const sim = galaxy();
   try {
     save._restorePlayer.call({ state: sim.state }, data.player);

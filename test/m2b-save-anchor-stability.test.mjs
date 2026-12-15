@@ -16,7 +16,7 @@ import {
 } from '../src/data/sectorCoordinates.js';
 import { COORDINATE_SCHEMA } from '../src/core/coordinates.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { createGameState } from '../src/core/gameState.js';
 import { world } from '../src/systems/world.js';
 
@@ -214,7 +214,7 @@ test('current-version save/Continue never double-adds an origin', () => {
     z: local.z + ceresO.z,
   };
 
-  // Already-global v10 payload (what a current-version Continue reloads).
+  // Already-global payload (what a current-version Continue reloads).
   const data = {
     world: {
       currentSectorId: CERES,
@@ -241,22 +241,13 @@ test('current-version save/Continue never double-adds an origin', () => {
   assert.deepEqual(data.entities.persistent[0].pos, before.entities.persistent[0].pos);
   assert.deepEqual(data.nav.waypoint.pos, before.nav.waypoint.pos);
 
-  // v8→v9 step itself must be re-runnable on a stamped global payload without re-offsetting.
-  const step89 = MIGRATIONS.find((m) => m.from === 8 && m.to === 9);
-  assert.ok(step89, 'missing v8→v9 migration step');
-  step89.fn(data);
-  assert.deepEqual(data.entities.player.pos, global);
-  assert.equal(data.world.coordinateSchema, COORDINATE_SCHEMA);
-  assert.deepEqual(data.world.frameOrigin, { x: 0, z: 0 });
-  assert.equal(data.world.frameOriginSeq, 0);
-
-  // v9→v10 is independent and must not touch spatial fields.
-  const step910 = MIGRATIONS.find((m) => m.from === 9 && m.to === 10);
-  assert.ok(step910, 'missing v9→v10 migration step');
-  const mid = deepClone(data);
-  step910.fn(data);
-  assert.deepEqual(data.entities.player.pos, mid.entities.player.pos);
-  assert.ok(data.careerOrigins && data.careerOrigins.schemaId === 'spaceface.careerOrigins.v1');
+  // The pre-window coordinate steps are retired: no migration below the supported window exists.
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some((m) => m.from === 8 && m.to === 9), false,
+    'pre-window v8→v9 step is retired');
+  assert.equal(MIGRATIONS.some((m) => m.from === 9 && m.to === 10), false,
+    'pre-window v9→v10 step is retired');
+  assert.ok(MIGRATIONS.every((m) => m.from >= OLDEST_SUPPORTED_SAVE_VERSION));
 });
 
 test('current-version serialize never persists frameOrigin or residency transients', () => {
@@ -320,9 +311,12 @@ function ceresGlobal(localX, localZ = 0) {
 
 // ── historical migrations composable / idempotent ───────────────────────────────────────────
 
-test('historical migrations remain composable and idempotent', () => {
-  // Minimal v1 envelope that gains every intermediate subtree through the chain.
-  const v1 = {
+test('supported-window migrations remain composable and keep spatial fields stable', () => {
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  // Minimal supported-window payload with global coordinates already stamped.
+  const v26 = {
+    meta: { seed: 42 },
+    player: { credits: 77, pilot: null },
     entities: {
       player: {
         type: 'ship',
@@ -336,7 +330,9 @@ test('historical migrations remain composable and idempotent', () => {
     },
     world: {
       currentSectorId: CERES,
-      // Intentionally sector-local (pre-v9); migration must add Ceres origin exactly once.
+      coordinateSchema: COORDINATE_SCHEMA,
+      frameOrigin: { x: 0, z: 0 },
+      frameOriginSeq: 0,
       scanPings: {
         [CERES]: [{ id: 'ping', pos: { x: 7, z: 8 }, kind: 'unknown' }],
       },
@@ -344,45 +340,28 @@ test('historical migrations remain composable and idempotent', () => {
     },
   };
 
-  const data = deepClone(v1);
-  const to = migrateChain(data, 1);
+  const data = deepClone(v26);
+  const to = migrateChain(data, OLDEST_SUPPORTED_SAVE_VERSION);
   assert.equal(to, CURRENT_VERSION);
-
-  // Every historical step contributed its required subtree.
-  assert.ok(data.crafting && data.crafting.queues);
-  assert.ok(data.sectorSim && data.sectorSim.sectors);
-  assert.ok(data.nav);
-  assert.ok(data.lossLedger);
-  assert.ok(data.aftermathWrecks);
-  assert.ok(data.careerOrigins && data.careerOrigins.origins);
+  assert.ok(data.player.practiceYard && typeof data.player.practiceYard === 'object');
   assert.equal(data.world.coordinateSchema, COORDINATE_SCHEMA);
   assert.deepEqual(data.world.frameOrigin, { x: 0, z: 0 });
   assert.equal(data.world.frameOriginSeq, 0);
-
-  const ceresO = FROZEN_STORY_ORIGINS[CERES];
-  assert.deepEqual(data.entities.player.pos, {
-    x: 15 + ceresO.x,
-    z: -9 + ceresO.z,
-  });
-  assert.deepEqual(data.entities.persistent[0].pos, {
-    x: 30 + ceresO.x,
-    z: 4 + ceresO.z,
-  });
-  assert.deepEqual(data.world.scanPings[CERES][0].pos, {
-    x: 7 + ceresO.x,
-    z: 8 + ceresO.z,
-  });
+  assert.deepEqual(data.entities.player.pos, v26.entities.player.pos);
+  assert.deepEqual(data.entities.persistent[0].pos, v26.entities.persistent[0].pos);
+  assert.deepEqual(data.world.scanPings[CERES][0].pos, v26.world.scanPings[CERES][0].pos);
+  assert.equal(data.player.credits, 77);
 
   // Re-running the full chain from CURRENT_VERSION is a pure no-op.
   const afterFirst = deepClone(data);
   assert.equal(migrateChain(data, CURRENT_VERSION), CURRENT_VERSION);
   assert.deepEqual(data, afterFirst);
 
-  // Each discrete step is safe to re-invoke (idempotent / composable).
+  // Each discrete supported step is safe to re-invoke (idempotent / composable).
   for (const step of MIGRATIONS) {
     const snapshot = deepClone(data);
     step.fn(data);
-    // Spatial surfaces must not re-offset; frame stays zeroed after v8→v9.
+    // Spatial surfaces must not re-offset.
     assert.deepEqual(data.entities.player.pos, snapshot.entities.player.pos, `step ${step.from}→${step.to} mutated player.pos`);
     assert.deepEqual(data.world.scanPings[CERES][0].pos, snapshot.world.scanPings[CERES][0].pos, `step ${step.from}→${step.to} mutated scan ping`);
     assert.equal(data.world.coordinateSchema, COORDINATE_SCHEMA);
@@ -390,29 +369,29 @@ test('historical migrations remain composable and idempotent', () => {
     assert.equal(data.world.frameOriginSeq, 0);
   }
 
-  // Two independent v1→current migrations of the same seed yield identical spatial results.
-  const a = deepClone(v1);
-  const b = deepClone(v1);
-  migrateChain(a, 1);
-  migrateChain(b, 1);
+  // Two independent supported-window migrations of the same seed yield identical spatial results.
+  const a = deepClone(v26);
+  const b = deepClone(v26);
+  migrateChain(a, OLDEST_SUPPORTED_SAVE_VERSION);
+  migrateChain(b, OLDEST_SUPPORTED_SAVE_VERSION);
   assert.deepEqual(a.entities.player.pos, b.entities.player.pos);
   assert.deepEqual(a.world.scanPings, b.world.scanPings);
   assert.equal(a.world.coordinateSchema, b.world.coordinateSchema);
   assert.deepEqual(a.world.frameOrigin, b.world.frameOrigin);
 
-  // Partial chain composition: v1→8 then v8→current equals v1→current.
-  const partial = deepClone(v1);
-  let v = 1;
-  while (v < 8) {
+  // Partial chain composition: v26→v28 then v28→current equals v26→current.
+  const partial = deepClone(v26);
+  let v = OLDEST_SUPPORTED_SAVE_VERSION;
+  while (v < 28) {
     const step = MIGRATIONS.find((m) => m.from === v);
     assert.ok(step, `missing migration from ${v}`);
     step.fn(partial);
     v = step.to;
   }
-  assert.equal(v, 8);
-  // Still sector-local before v9.
-  assert.deepEqual(partial.entities.player.pos, v1.entities.player.pos);
-  migrateChain(partial, 8);
+  assert.equal(v, 28);
+  assert.equal(partial.world.coordinateSchema, COORDINATE_SCHEMA);
+  assert.deepEqual(partial.entities.player.pos, v26.entities.player.pos);
+  migrateChain(partial, 28);
   assert.deepEqual(partial.entities.player.pos, a.entities.player.pos);
   assert.equal(partial.world.coordinateSchema, COORDINATE_SCHEMA);
 });

@@ -16,7 +16,6 @@ import {
   adventureXpForLevel,
   normalizeAdventurePilot,
 } from '../src/data/pilotAdventure.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { save } from '../src/save/saveSystem.js';
 
@@ -112,7 +111,7 @@ test('respec: docked, for a fee the economy takes, every point comes back', () =
   assert.equal(h.state.player.credits, 10);
 });
 
-test('save: the record round-trips through the player envelope; v25→v26 normalizes it', () => {
+test('save: the record round-trips through the player envelope; pre-window v25 is refused and normalization clamps strays', () => {
   const h = boot();
   h.bus.emit('pilot:xpEarned', { xp: 400 });
   h.bus.emit('pilot:nodeRequested', { nodeId: 'ghost_cloak' });
@@ -125,17 +124,11 @@ test('save: the record round-trips through the player envelope; v25→v26 normal
   assert.equal(pilotHas(g.state, 'ghost_cloak'), true);
 
   const decoded = loader._prepareEnvelopeString(readFileSync(new URL('./fixtures/saves/continue-v25-free.json', import.meta.url), 'utf8'));
-  assert.equal(decoded.ok, true);
-  assert.equal(decoded.version, 25, 'the fixture is the original v25 format');
-  loader._restoreMeta(decoded.data.meta);
-  assert.equal(g.state.meta.version, CURRENT_VERSION, 'Continue restores the current runtime version');
-  const step = MIGRATIONS.find((m) => m.from === 25 && m.to === 26);
-  const old = { player: { credits: 5 } };
-  step.fn(old);
-  assert.equal(Object.hasOwn(old.player, 'pilot'), false, 'a v25 save earned nothing: no record');
-  const stray = { player: { pilot: { xp: 250, nodes: ['gunner_drum', 'gunner_drum', 7], points: { gunner: 1, bad: -2 } } } };
-  step.fn(stray);
-  assert.deepEqual(stray.player.pilot, normalizeAdventurePilot({ xp: 250, nodes: ['gunner_drum'], points: { gunner: 1 } }));
+  assert.equal(decoded.ok, false, 'pre-window Continue capture is no longer loadable');
+  assert.equal(decoded.reason, 'older_version');
+  assert.ok(CURRENT_VERSION >= 26, 'the supported window starts at v26');
+  const stray = normalizeAdventurePilot({ xp: 250, nodes: ['gunner_drum', 'gunner_drum', 7], points: { gunner: 1, bad: -2 } });
+  assert.deepEqual(stray, normalizeAdventurePilot({ xp: 250, nodes: ['gunner_drum'], points: { gunner: 1 } }));
 });
 
 test('Building: the basic kit is open, advanced machines open by skill, old saves keep what they built', async () => {
@@ -152,14 +145,19 @@ test('Building: the basic kit is open, advanced machines open by skill, old save
   assert.equal(builderMachineLock(skilled, 'sm_mass_driver').nodeId, 'builder_yard_hand');
 
   assert.deepEqual(builderSkillsCovering(['sm_extractor', 'sm_charge_press']), ['builder_foundations', 'builder_tight_packing']);
-  const step = MIGRATIONS.find((m) => m.from === 25 && m.to === 26);
-  const save = { player: {}, sites: { byId: { site_1: { machines: [{ defId: 'sm_massline_core' }, { defId: 'sm_charge_press' }] } } } };
-  step.fn(save);
-  assert.deepEqual(save.player.pilot.nodes, ['builder_foundations', 'builder_tight_packing']);
-  assert.deepEqual(save.player.pilot.granted, ['builder_foundations', 'builder_tight_packing']);
-  assert.equal(save.player.pilot.banked, 0, 'granted free: no points owed');
-  assert.equal(save.player.pilot.level, 1);
-  const later = normalizeAdventurePilot({ ...save.player.pilot, xp: 200 });
+  assert.deepEqual(builderSkillsCovering(['sm_massline_core', 'sm_charge_press']), ['builder_foundations', 'builder_tight_packing']);
+  assert.deepEqual(builderSkillsCovering(['sm_deep_synthesizer']), ['builder_foundations', 'builder_tight_packing', 'builder_yard_hand']);
+  const granted = normalizeAdventurePilot({
+    xp: 0,
+    points: { builder: 2 },
+    nodes: ['builder_foundations', 'builder_tight_packing'],
+    granted: ['builder_foundations', 'builder_tight_packing'],
+  });
+  assert.deepEqual(granted.nodes, ['builder_foundations', 'builder_tight_packing']);
+  assert.deepEqual(granted.granted, ['builder_foundations', 'builder_tight_packing']);
+  assert.equal(granted.banked, 0, 'granted free: no points owed');
+  assert.equal(granted.level, 1);
+  const later = normalizeAdventurePilot({ ...granted, xp: 200 });
   assert.equal(later.banked, 1, 'the first earned point is still the player\'s to spend');
 });
 

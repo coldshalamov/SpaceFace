@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOrchardRecord, normalizeOrchardRecord, orchardLotId, orchardPhase, readOrchardSaveSection } from '../src/data/anvilOrchard.js';
-import { MIGRATIONS } from '../src/save/migrations.js';
+import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { createSimulation } from '../src/core/sim.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
@@ -59,13 +59,17 @@ test('forecast remainder derives from saved phase anchor without resetting warni
   assert.deepEqual(orchardPhase(clone(r), 10 + 720), { phase: 'gust', remainingTicks: 300 });
 });
 
-test('the optional Orchard section normalizes without replacing the shipped v14 material migration', () => {
-  const migrate = MIGRATIONS.find(m => m.from === 14 && m.to === 15).fn;
-  const d = { sites: { byId: {} } }; migrate(d); assert.equal(readOrchardSaveSection(d.sites), null);
+test('the optional Orchard section normalizes without an uncreated site and the pre-window v14→v15 step is retired', () => {
+  assert.equal(OLDEST_SUPPORTED_SAVE_VERSION, 26);
+  assert.equal(MIGRATIONS.some(m => m.from === 14 && m.to === 15), false,
+    'the pre-window v14→v15 material migration is retired');
+  assert.ok(MIGRATIONS.every(m => m.from >= OLDEST_SUPPORTED_SAVE_VERSION));
+  const d = { sites: { byId: {} } };
+  assert.equal(readOrchardSaveSection(d.sites), null);
   assert.equal(d.sites.anvilOrchard, undefined, 'old saves do not gain an uncreated optional site');
-  const first = clone(d); migrate(d); assert.deepEqual(d, first);
-  const current = { sites: { anvilOrchard: held(14) } }; migrate(current);
+  const current = { sites: { anvilOrchard: held(14) } };
   assert.equal(readOrchardSaveSection(current.sites).sockets[1].progress, 14);
+  assert.equal(normalizeOrchardRecord(held(14)).sockets[1].progress, 14);
 });
 
 test('real sites/save serialize → JSON → load preserves finite stock and partial opening', () => {

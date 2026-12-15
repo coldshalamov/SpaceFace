@@ -1,6 +1,7 @@
 import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { adventureSaveIssue } from './saveSlotIdentity.js';
+import { OLDEST_SUPPORTED_SAVE_VERSION } from './saveVersionWindow.js';
 import { isSafeSlotThumbnail } from './slotStill.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 
@@ -175,6 +176,7 @@ export function readSaveVersion(version, currentVersion = CURRENT_VERSION) {
   if (Number.isFinite(currentVersion) && version > currentVersion) return { ok: false, reason: 'newer_version' };
   const ver = version | 0;
   if (ver < 1 || ver !== version) return { ok: false, reason: 'bad_format' };
+  if (ver < OLDEST_SUPPORTED_SAVE_VERSION) return { ok: false, reason: 'older_version' };
   return { ok: true, version: ver };
 }
 
