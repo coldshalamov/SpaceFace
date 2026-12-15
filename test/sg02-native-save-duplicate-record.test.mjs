@@ -6,7 +6,7 @@ import { save } from '../src/save/saveSystem.js';
 
 const body = (x, recordId=null) => ({type:'ship',alive:true,radius:3,mass:24,pos:{x,y:0,z:0},vel:{x:0,y:0,z:0},rot:0,angVel:0,hull:100,hullMax:100,data:{defId:'ship_kestrel',...(recordId ? {worldRecordId:recordId} : {})},flags:{persistent:true},physicsBody:{schemaVersion:1,radius:3,mass:24,inertiaY:48,dynamic:true,shape:'ball',ccd:false,revision:0}});
 
-test('save keeps duplicate-record collapse and native remap rejects many saved bodies onto one carrier', async()=>{
+test('Continue keeps one physical carrier when two bodies name the same durable record', async()=>{
  const sim=createSimulation({seed:47,systems:[physics,save]});
  sim.state.mode='flight';
  const player=sim.spawn({...body(0),isPlayer:true});sim.state.playerId=player.id;
@@ -19,8 +19,11 @@ test('save keeps duplicate-record collapse and native remap rejects many saved b
   assert.equal(saver.loadEnvelope(envelope,'duplicate-record'),true);
   const carriers=sim.state.entityList.filter(e=>e.alive&&e.data?.worldRecordId==='record_duplicate');
   assert.equal(carriers.length,1,'newer save ownership still collapses duplicated durable records');
-  assert.deepEqual(sim.state.physicsRuntime.nativeRestore,{mode:'scalar',exact:false,reason:'identity_or_contract_changed'});
+  assert.deepEqual(sim.state.physicsRuntime.nativeRestore,{mode:'body-records',exact:true,reason:null});
   assert.equal(system._sg02.records.size,2);
+  const native=system._sg02.records.get(carriers[0].id);
+  assert.ok(native.body.isValid());
+  assert.equal(native.body.translation().x,carriers[0].pos.x,'the surviving carrier and its native body agree');
   assert.equal(sim.state.restoreEnvelopeRecordIds,undefined,'restore ownership deferral is closed');
  } finally {sim.dispose();}
 });
