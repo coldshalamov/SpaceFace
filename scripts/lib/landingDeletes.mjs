@@ -5,7 +5,7 @@
 // A tagged job is landed only while every delete is absent and every ratchet row holds.
 import { spawnSync } from 'node:child_process';
 
-const TAG_SOURCE = '\\[(?:fh2|FND):([^\\]]+)\\]';
+const TAG_SOURCE = '\\[([^\\]]+)\\]';
 const IDENT = '[A-Za-z_$][\\w$]*';
 const PATH_SEGMENT = '[A-Za-z0-9_.@+-]+';
 const PATH_RE = new RegExp(`^${PATH_SEGMENT}(?:/${PATH_SEGMENT})*$`);
@@ -22,8 +22,15 @@ const LINE_WORD_RE = /\blines?\s+\d+/i;
 export const DEFAULT_MANIFESTS = ['design/program/engine/replays/manifest.json'];
 export const JOBS_PATH = 'plans/first-hour/fh2-jobs.json';
 
-export function tagsInSubject(subject) {
-  return [...String(subject).matchAll(new RegExp(TAG_SOURCE, 'g'))].map((m) => m[1]);
+export function tagsInSubject(subject, aliases = new Map()) {
+  const tags = [];
+  for (const [, raw] of String(subject).matchAll(new RegExp(TAG_SOURCE, 'g'))) {
+    const id = raw.replace(/^(?:fh2|FND):/, '');
+    // Only explicitly registered packets may use a bare bracket or [fix:...] tag.
+    const tag = aliases.get(raw) ?? (id !== raw ? aliases.get(id) ?? id : null);
+    if (tag) tags.push(tag);
+  }
+  return tags;
 }
 
 export function isRevertSubject(subject) {
@@ -33,11 +40,16 @@ export function isRevertSubject(subject) {
 // Subjects arrive newest first, so the first sighting of a tag decides: a tag whose newest
 // commit is a Revert is not landed (the Revert subtracts the original landing); a later
 // re-landing commit (newer than the Revert) makes it landed again.
-export function landedTagsFromSubjects(subjects) {
+export function landedTagsFromSubjects(subjects, jobs = []) {
+  // Decide reverts by row even when the original and the revert use different aliases.
+  const aliases = new Map();
+  for (const job of jobs) {
+    for (const alias of job.tagAliases || []) aliases.set(alias, job.id);
+  }
   const decided = new Map();
   for (const subject of subjects) {
     const revert = isRevertSubject(subject);
-    for (const tag of tagsInSubject(subject)) {
+    for (const tag of tagsInSubject(subject, aliases)) {
       if (!decided.has(tag)) decided.set(tag, !revert);
     }
   }
@@ -124,6 +136,11 @@ export function deleteSyntaxProblem(spec) {
   }
   return { rule: 'delete-invalid', detail: `delete is not a repo path or path:symbol: ${spec}` };
 }
+
+// The one sentence the gate's deletes stage appends to any red result, so a failed
+// landing always names the three ways out instead of leaving the author to guess.
+export const DELETES_CLEAR_GUIDANCE = 'to clear this: finish the deletes, correct the job row, '
+  + 'or withdraw the claim with a commit whose subject starts with "Revert" and carries the same tag';
 
 function git(root, args, { deadline } = {}) {
   const timeout = deadline ? Math.max(1000, deadline - Date.now()) : undefined;
@@ -477,11 +494,11 @@ export function verifyCandidateDeletes({ root = process.cwd(), commit, base = nu
   }
   const log = gitOk(root, ['log', '--format=%s', range], options);
   const subjects = log.split(/\r?\n/).filter(Boolean);
-  const landedTags = landedTagsFromSubjects(subjects);
+  const jobs = readJobsFromTree({ root, commit, deadline });
+  const landedTags = landedTagsFromSubjects(subjects, jobs || []);
   if (!landedTags.size) {
     return { ok: true, commit, base, range, tags: [], verified: [], unmatchedTags: [], todos: [], failures: [] };
   }
-  const jobs = readJobsFromTree({ root, commit, deadline });
   if (!jobs) {
     return {
       ok: false, commit, base, range, tags: [...landedTags], verified: [], unmatchedTags: [...landedTags], todos: [],
