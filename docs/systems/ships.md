@@ -117,11 +117,14 @@ switched to unless it sits at the docked berth.
   Warden 1100/820/150/340,000; Colossus 1600/1100/300/420,000; Leviathan 3200/2600/600/720,000; Saucer
   2200/2600/520/1,500,000.
 - Tow class (empty fit, `towClassMassFor` in `src/systems/shipCapabilities.js`; cargo lowers the live
-  rating, the dry rating does not move): Hitch 34 t, Pelican 45, Wasp 46, Mule 44, Drifter 69, Hornet 86,
-  Ironback no Line load, Hawser 128, Bastion 132, Atlas 38, Ranger 52, Warden 193, Colossus 1,356,
+  rating, the hull's rated verdict does not move): Hitch 34 t, Pelican 45, Wasp 46, Mule 44, Drifter 69, Hornet 86,
+  Ironback no Line load, Hawser 284, Bastion 132, Atlas 38, Ranger 52, Warden 193, Colossus 1,356,
   Leviathan 2,228, Saucer 3,666. Every non-capital fit stays under 400 t. The capital XL-torch tier
   (Colossus, Leviathan) is rated on a 6 s under-way window — its spool is seconds long — and clears the
-  Great Tanker's 800 t tow door; the Saucer clears it on its own inertialess drive.
+  Great Tanker's 800 t tow door; the Saucer clears it on its own inertialess drive. The tug tier (any
+  hull whose authored role is `tug` — today only the Hawser) is rated on a 2.7 s under-way window, its
+  torch spool included, which puts the empty tug at 284 t: its authored yard doors (90–260 t) clear by
+  a small margin, and it still refuses the Tanker's 800 t door.
 - Research gates (`requiresTech`): Hornet `tech_strike_craft`, Ironback `tech_industrial_mining`, Hawser
   `tech_tractor_systems`, Bastion `tech_warship_license`, Atlas `tech_bulk_logistics`, Ranger
   `tech_long_range_survey`, Warden `tech_capital_weapons`, Colossus `tech_capital_hulls`, Leviathan

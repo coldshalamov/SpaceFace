@@ -51,6 +51,16 @@ export const CAPABILITY_LAW = Object.freeze({
   // must not out-accelerate the starter); only the tow bar changes, and only for this drive.
   towUnderWaySecondsCapital: 6,
   capitalTowPropulsionId: 'drive_torch_xl',
+  // Tug tier (ROUTE-TOW-2): the working tug's torch spools for 2.8 s before its force arrives,
+  // and the tug's whole job is that sustained pull — rating it on the 1.5 s sprint bar reads the
+  // pull as if it answered like a reaction drive, which is how the empty Hawser fell to 127.5 t
+  // against the 260 t door its yard work authored for it. The tug tier is solved over its own
+  // window instead: sixty world units a second inside 2.7 s, spool included, which puts the
+  // empty tug at ~284 t — its authored doors cleared by a small margin. Keyed by hull ROLE (the
+  // roleIdentity the derived block publishes), never by ship id, so any future tug hull takes the
+  // same bar and no other hull's rating moves. Flight accel is untouched; only the tow bar moves.
+  towUnderWaySecondsTug: 2.7,
+  tugTowRole: 'tug',
   // FEEL_CONTRACT B7's own reference swing: a 100 u line around an anchor heavy enough to be a
   // fixed point. Quoting the contract's geometry keeps the line-load number comparable to its bar.
   lineSwingRadiusWu: 100,
@@ -62,11 +72,21 @@ export const CAPABILITY_LAW = Object.freeze({
 
 const TOW_UNDER_WAY_ACCEL = CAPABILITY_LAW.towUnderWaySpeed / CAPABILITY_LAW.towUnderWaySeconds;
 
-/** The under-way bar this fit is rated against: the sprint bar, or the capital tier's for the XL torch. */
+/** The hull role the derived block publishes for this fit (the lattice identity), when it carries one. */
+function towRoleFor(derived) {
+  return (derived && derived.roleIdentity && derived.roleIdentity.role)
+    || (derived && derived.role)
+    || null;
+}
+
+/** The under-way bar this fit is rated against: the sprint bar, the capital tier's for the XL torch, the tug tier's for a tug hull. */
 function towUnderWayAccelFor(derived) {
   const propulsionId = derived && derived.propulsion && derived.propulsion.id;
   if (propulsionId === CAPABILITY_LAW.capitalTowPropulsionId) {
     return CAPABILITY_LAW.towUnderWaySpeed / CAPABILITY_LAW.towUnderWaySecondsCapital;
+  }
+  if (towRoleFor(derived) === CAPABILITY_LAW.tugTowRole) {
+    return CAPABILITY_LAW.towUnderWaySpeed / CAPABILITY_LAW.towUnderWaySecondsTug;
   }
   return TOW_UNDER_WAY_ACCEL;
 }
