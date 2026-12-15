@@ -94,9 +94,9 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `salvageTender` | `features/salvageTender/runtime.js` | 635 | 7 | 0 | `salvageTender:reset`×2, `salvageTender:close`×1, `salvageTender:cue`×1 |
 | `convoyRaid` | `features/convoyRaid/runtime.js` | 615 | 0 | 0 | — |
 | `towjaw` | `features/towjaw/runtime.js` | 652 | 0 | 5 | — |
-| `derelictExpedition` | `runtime/laneSystemFacades.js` | 597 | 1 | 4 | `lane:facadeMiss`×1 |
+| `derelictExpedition` | `runtime/laneSystemFacades.js` | 602 | 1 | 4 | `lane:facadeMiss`×1 |
 | `kineticCatalysts` | `features/kineticCatalysts/runtime.js` | 516 | 0 | 0 | — |
-| `physics` | `core/physics.js` | 2951 | 13 | 5 | `projectile:hit`×3, `dock:range`×2, `gate:range`×2 |
+| `physics` | `core/physics.js` | 2945 | 13 | 5 | `projectile:hit`×3, `dock:range`×2, `gate:range`×2 |
 | `reactiveMatter` | `systems/reactiveMatter.js` | 774 | 0 | 3 | — |
 | `latchNine` | `systems/latchNine.js` | 180 | 0 | 0 | — |
 | `combat` | `systems/combat.js` | 1908 | 20 | 10 | `economy:grantCredits`×3, `game:over`×2, `player:death`×2 |
@@ -254,7 +254,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `worldClock` | `systems/worldClock.js` | 270 | 8 | 0 | `audio:cue`×1, `calendar:festival`×1, `calendar:marketDay`×1 |
 | `worldPressure` | `systems/worldPressure.js` | 454 | 13 | 0 | `comms:log`×2, `sectorsim:impulse`×2, `news:publish`×1 |
 | `lineProgression` | `systems/lineProgression.js` | 214 | 2 | 4 | `line:classChanged`×1, `line:recordStamped`×1 |
-| `save` | `save/saveSystem.js` | 11623 | 70 | 31 | `save:error`×41, `mode:changed`×4, `save:envelopePrepared`×3 |
+| `save` | `save/saveSystem.js` | 11546 | 70 | 31 | `save:error`×41, `mode:changed`×4, `save:envelopePrepared`×3 |
 
 ## Render-phase order (every animation frame)
 
