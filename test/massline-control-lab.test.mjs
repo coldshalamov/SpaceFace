@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { observeMasslineOrbit } from '../src/combat/masslineOrbitTelemetry.js';
+import { observeMasslineOrbit } from '../src/testing/lab/masslineOrbitTelemetry.js';
 import {
   SIM_DT,
   LAB_DEFAULTS,

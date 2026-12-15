@@ -44,7 +44,7 @@ import { createHash } from 'node:crypto';
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
 import { canonicalStringify } from '../../src/core/simSnapshot.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../../src/core/physicsAuthority.js';
-import { observeMasslineOrbit } from '../../src/combat/masslineOrbitTelemetry.js';
+import { observeMasslineOrbit } from '../../src/testing/lab/masslineOrbitTelemetry.js';
 import {
   PURSUIT_SLOT_TUNING_V1,
   stepPursuitSlotAssist,

@@ -11,7 +11,6 @@
   "offlineOnly": {
     "src/ai/counterplay/index.js": "tool",
     "src/ai/index.js": "tool",
-    "src/combat/masslineOrbitTelemetry.js": "tool",
     "src/contracts/assetReleaseValidation.js": "tool",
     "src/contracts/assetValidation.js": "tool",
     "src/contracts/combatLabBuildCode.js": "test",
@@ -29,7 +28,6 @@
     "src/localization/fiveLocales.js": "test",
     "src/localization/gameLocalization.js": "tool",
     "src/observability/sessionSamplers.js": "tool",
-    "src/render/lookCostLedger.js": "test",
     "src/render/thruster/textures/encodePng.js": "tool",
     "src/render/thruster/textures/sample.js": "tool",
     "src/story/beatStandard.js": "tool",
@@ -58,6 +56,7 @@
     "src/testing/lab/index.js": "test",
     "src/testing/lab/inputTape.js": "tool",
     "src/testing/lab/liveRouteBridge.js": "tool",
+    "src/testing/lab/masslineOrbitTelemetry.js": "tool",
     "src/testing/lab/metricRegistry.js": "tool",
     "src/testing/lab/oracleEngine.js": "tool",
     "src/testing/lab/oracleKernel.js": "tool",

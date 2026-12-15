@@ -6,7 +6,7 @@ import { createAuthoritativeRuntime, bindRuntimeToState } from '../../runtime/cr
 import { loadModelTruthCensus } from '../../data/modelTruth.js';
 import { SIM_DT } from '../../core/sim.js';
 import { canonicalStringify } from '../../core/simSnapshot.js';
-import { observeMasslineOrbit } from '../../combat/masslineOrbitTelemetry.js';
+import { observeMasslineOrbit } from './masslineOrbitTelemetry.js';
 import {
   compileSimScenario,
   validateSimScenario,

@@ -13,7 +13,7 @@ import {
   MASSLINE_ORBIT_REASONS,
   observeMasslineOrbit,
   safeObservation,
-} from '../src/combat/masslineOrbitTelemetry.js';
+} from '../src/testing/lab/masslineOrbitTelemetry.js';
 
 // ---------------------------------------------------------------------------------------------
 // helpers

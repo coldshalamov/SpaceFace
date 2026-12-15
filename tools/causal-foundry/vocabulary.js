@@ -104,7 +104,7 @@ export const CAUSAL_ATOMS = Object.freeze([
     consequences: ['spring load', 'velocity bent toward the anchor'],
     observable: 'tension',
     evidence: 'orbit at rest 90: peak tension ~383; reel peak tension ~3429',
-    source: 'src/combat/masslineOrbitTelemetry.js',
+    source: 'src/testing/lab/masslineOrbitTelemetry.js',
   }),
   atom({
     id: 'massline.orbit',

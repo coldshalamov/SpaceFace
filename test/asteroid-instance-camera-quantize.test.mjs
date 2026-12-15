@@ -7,10 +7,10 @@ import {
   createAsteroidInstancePool,
   disposeAsteroidInstancePool,
   registerAsteroidBaseLeaf,
-  runAsteroidInstanceCameraDirtyMicrobench,
   setAsteroidInstanceCameraCullExactCompare,
   syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
+import { runAsteroidInstanceCameraDirtyMicrobench } from '../scripts/lib/renderProbes.mjs';
 
 test('asteroid camera cull quantize reuses static path under micro jitter', () => {
   setAsteroidInstanceCameraCullExactCompare(false);

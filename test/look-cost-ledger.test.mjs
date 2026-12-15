@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
-import { LOOK_COST_BUDGET, BASE_POST_PASS_COUNT, reservedAdditions } from '../src/render/lookCostLedger.js';
+import { LOOK_COST_BUDGET, BASE_POST_PASS_COUNT, reservedAdditions } from '../scripts/lib/lookCostLedger.mjs';
 import { createDockingCradleGeometry } from '../src/render/dockingCradle.js';
 import { createApronFloodGeometry } from '../src/render/apronFloodlights.js';
 import { countScene } from './helpers/sceneCost.mjs';
