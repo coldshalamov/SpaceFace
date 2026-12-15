@@ -75,6 +75,7 @@ import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32 } from '../core/rng.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { captureAndTransfer, admitCapturedVessel } from './shipControlTransfer.js';
+import { reconcileIllegalFittings as reconcileIllegalFittingsPass } from './shipFitRepair.js';
 import { settleOwnedVesselYardOperation } from '../shipjack/ownedOperations.js';
 import { componentAfterRemoval, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
 import { counted } from '../core/numberFormat.js';
@@ -2274,62 +2275,18 @@ export const ships = {
     return p.ownedShips[i] || null;
   },
 
-  /** PQ-176.02: a fitting the mount law now refuses (a launcher on a turret ring in an older save)
-   *  moves to inventory with its refusal sentence, so no hull carries a weapon that fires nothing. */
+  /** PQ-176.02 + SIM-29 load-time fit repair — the pass itself lives in shipFitRepair.js
+   *  (SHIPS-SPLIT-1); ships owns instance take/mint, derived-stat recompute and the refusal
+   *  sentence, passed explicitly. Same mutations, same events, same order. */
   reconcileIllegalFittings() {
-    const p = this.state && this.state.player;
-    if (!p || !Array.isArray(p.ownedShips)) return 0;
-    let moved = 0;
-    p.ownedShips.forEach((owned, shipIndex) => {
-      const shipDef = owned && SHIP_BY_ID.get(owned.defId);
-      if (!shipDef || !Array.isArray(owned.fittings)) return;
-      const slots = buildSlotList(shipDef);
-      let movedHere = 0;
-      let rehomedHere = 0;
-      owned.fittings.forEach((defId, slotIndex) => {
-        if (!defId) return;
-        const def = defById(defId);
-        const slot = slots[slotIndex];
-        if (def && slot && fits(slot, def)) return;
-        // SIM-29: a fit written before a hull recast renumbered its slots sits past the end
-        // of the slot list (SHIP-TRIAD-1 took the Mule from three cargo slots to one, moving
-        // utility 6->4 and thruster 7->5). That module was legally fitted when the save was
-        // written, so re-home it into the first compatible empty slot — instance follows —
-        // instead of stripping it to the hold and leaving the hull without its fitted plate.
-        // A module in a slot that still exists but now refuses it (mount law, size) keeps the
-        // inventory repair below.
-        if (!slot && def) {
-          const targetIndex = slots.findIndex((candidate, i) => !owned.fittings[i] && fits(candidate, def));
-          if (targetIndex >= 0) {
-            const inst = this._takeFittedInstance(owned, slotIndex);
-            owned.fittings[slotIndex] = null;
-            owned.fittings[targetIndex] = defId;
-            if (inst) {
-              if (!owned.fittedInstances || typeof owned.fittedInstances !== 'object') owned.fittedInstances = {};
-              owned.fittedInstances[targetIndex] = inst;
-            }
-            rehomedHere += 1;
-            return;
-          }
-        }
-        const inst = this._takeFittedInstance(owned, slotIndex);
-        owned.fittings[slotIndex] = null;
-        if (!Array.isArray(p.moduleInventory)) p.moduleInventory = [];
-        p.moduleInventory.push(inst ? { ...inst } : { instanceId: this.nextInstanceId(), defId });
-        movedHere += 1;
-        this.bus.emit('toast', {
-          text: (fitRefusalText(slot, def) || def.name + ' does not fit this slot') + ' It is in your inventory.',
-          kind: 'warn',
-          ttl: 6,
-        });
-        this.bus.emit('module:unequipped', { shipId: this.shipIdFor(shipIndex), slotIndex, defId });
-      });
-      if (movedHere || rehomedHere) {
-        moved += movedHere;
-        this.recomputeIfActive(shipIndex, owned.fittings);
-      }
+    return reconcileIllegalFittingsPass(this.state, {
+      bus: this.bus,
+      takeFittedInstance: (owned, slotIndex) => this._takeFittedInstance(owned, slotIndex),
+      nextInstanceId: () => this.nextInstanceId(),
+      shipIdFor: (shipIndex) => this.shipIdFor(shipIndex),
+      recomputeIfActive: (shipIndex, fittings) => this.recomputeIfActive(shipIndex, fittings),
+      fitRefusalText,
     });
-    return moved;
   },
 
   reconcileLivingHull({ announce = false } = {}) {
