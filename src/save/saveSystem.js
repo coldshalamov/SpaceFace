@@ -892,7 +892,9 @@ export const save = {
       starved: pickMap(bag.starved) || {},
       sectorSnap: pickMap(bag.sectorSnap),
       claimLegs: pickMap(bag.claimLegs),
-      dockLines: Array.isArray(bag.dockLines) ? bag.dockLines.slice(-12) : [],
+      // Older bulletins can carry nested details. The writer may encode
+      // them after flight resumes, so detach the bounded rows at capture.
+      dockLines: Array.isArray(bag.dockLines) ? clonePlain(bag.dockLines.slice(-12)) : [],
       lastDigest: Number.isFinite(bag.lastDigest) ? bag.lastDigest : null,
       legendDay: Number.isFinite(bag.legendDay) ? bag.legendDay : null,
     };
