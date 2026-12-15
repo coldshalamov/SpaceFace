@@ -421,22 +421,27 @@ test('a live Ratchet bench card pages its 8 choices three at a time: 6-8 answer,
 
     press('9');
     assert.equal(keys().care, '7');
+    offer(2);
+    assert.deepEqual(keys(), {
+      power: '6', care: '7', rigs: '8', close: '0',
+    }, 'TIDY-3F rule 2: a same-id re-offer keeps the page the player is on, not page 1');
+    assert.match(liveText(), /MORE · page 2 of 3/);
+    assert.match(liveText(), /6 Enable movers, 7 Repair · undo · name, 8 Choose machine/);
     press('7');
     assert.deepEqual(answers.map(({ choiceId }) => choiceId), ['care'], 'page 2 key 7 answers Repair');
     assert.equal(answers.at(-1).source, 'keyboard');
 
-    offer(2);
+    offer(3);
     assert.deepEqual(keys(), {
       edit: '6', couple: '7', release: '8', close: '0',
-    }, 'a re-offered card starts again on page 1');
+    }, 'TIDY-3F rule 2: only a new card starts on page 1');
     assert.match(liveText(), /MORE · page 1 of 3/);
 
-    offer(3);
     press('0');
     assert.equal(answers.at(-1).choiceId, 'close', 'the cancel choice still prints and answers 0 on every page');
     assert.equal(deck.hasDecision('rig-workshop:bench'), false);
 
-    // CONTROLLER-1 + TIDY-3E: the pad walks every choice with nav; the page follows the cursor so
+    // CONTROLLER-1 + TIDY-3F: the pad walks every choice with nav; the page follows the cursor so
     // the printed A slot and the announcement read the row the highlight is on.
     setPromptDevice('gamepad');
     offer(4);
@@ -689,4 +694,255 @@ test('a collapsed chip announces only its own raise key, not the visible card an
     deck.destroy();
     globalThis.document = previousDocument;
   }
+});
+
+// ── TIDY-3F: paging starts only past five keys, re-offers keep place, and the pad / buttons /
+//    blocked rows always match what is drawn. All cases drive the real deck through its public
+//    offerDecision / updateDecision / routeDigit / gamepadCapture routes (no hand-set fields). ──
+
+const deckChoiceButtons = (deck) => {
+  const buttons = [];
+  const visit = (node) => {
+    if (node.classList?.contains('sf-prompt__choice')) buttons.push(node);
+    for (const child of node.children || []) visit(child);
+  };
+  visit(deck.el);
+  return buttons;
+};
+
+const deckChoiceKeys = (deck) => deckChoiceButtons(deck)
+  .filter((btn) => btn.dataset?.choiceId)
+  .map((btn) => [btn.dataset.choiceId, btn.firstElementChild.textContent]);
+
+const deckMoreButton = (deck) => deckChoiceButtons(deck)
+  .find((btn) => btn.classList.contains('sf-prompt__choice--more'));
+
+test('TIDY-3F rule 1: five plain choices keep keys 6-9 and 0 unpaged; cancel on 0 pages above four', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const chosen = [];
+  try {
+    const choices = [
+      { id: 'scrap', label: 'Deliver scrap' },
+      { id: 'supply', label: 'Recover supply' },
+      { id: 'defend', label: 'Cover unload' },
+      { id: 'fuel', label: 'Refuel' },
+      { id: 'leave', label: 'Leave' },
+    ];
+    deck.offerDecision({
+      id: 'berth', headline: 'Breakwater Spur — co-op berth', choices,
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['scrap', '6'], ['supply', '7'], ['defend', '8'], ['fuel', '9'], ['leave', '0'],
+    ], 'TIDY-3F rule 1: five answerable choices with no cancel choice use 6, 7, 8, 9, 0 unpaged');
+    assert.equal(deckMoreButton(deck), undefined, 'no MORE row when every choice fits the five keys');
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
+    assert.deepEqual(chosen, [
+      { choiceId: 'fuel', source: 'keyboard' },
+      { choiceId: 'leave', source: 'keyboard' },
+    ], 'TIDY-3F rule 1: key 9 answers the fourth choice (not MORE) and key 0 answers the fifth');
+    assert.deepEqual(routeDigit([{ id: 'berth', headline: '', choices }], 'berth', '9'),
+      { type: 'choose', id: 'berth', choiceId: 'fuel' },
+      'TIDY-3F rule 1: routeDigit agrees that key 9 chooses on the unpaged five-choice card');
+
+    deck.clearAll();
+    const withCancel = [
+      { id: 'a', label: 'A' }, { id: 'b', label: 'B' },
+      { id: 'c', label: 'C' }, { id: 'd', label: 'D' },
+      { id: 'no', label: 'Cancel', cancel: true },
+    ];
+    deck.offerDecision({
+      id: 'four-cancel', headline: 'Four plus cancel', choices: withCancel,
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['a', '6'], ['b', '7'], ['c', '8'], ['d', '9'], ['no', '0'],
+    ], 'TIDY-3F rule 1: four non-cancel choices plus cancel stay unpaged with cancel on 0');
+    assert.equal(deckMoreButton(deck), undefined);
+
+    deck.clearAll();
+    const fiveAndCancel = [
+      { id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' },
+      { id: 'd', label: 'D' }, { id: 'e', label: 'E' },
+      { id: 'no', label: 'Cancel', cancel: true },
+    ];
+    deck.offerDecision({
+      id: 'five-cancel', headline: 'Five plus cancel', choices: fiveAndCancel,
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['a', '6'], ['b', '7'], ['c', '8'], ['no', '0'],
+    ], 'TIDY-3F rule 1: paging starts above four non-cancel choices when a cancel row owns 0');
+    assert.equal(deckMoreButton(deck).firstElementChild.textContent, '9', '9 becomes MORE on the paged card');
+    assert.deepEqual(routeDigit([{ id: 'five-cancel', choices: fiveAndCancel }], 'five-cancel', '9'),
+      { type: 'page', id: 'five-cancel' },
+      'TIDY-3F rule 1: routeDigit pages on 9 once the card overflows the five keys');
+  } finally { deck.destroy(); }
+});
+
+test('TIDY-3F rule 2 and 3: a same-id pad re-offer keeps page and highlight, accept fires that row', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const chosen = [];
+  const choiceButtons = () => deckChoiceButtons(deck).filter((btn) => btn.dataset?.choiceId);
+  const keys = () => Object.fromEntries(choiceButtons()
+    .map((btn) => [btn.dataset.choiceId, btn.firstElementChild.textContent]));
+  const highlighted = () => choiceButtons()
+    .find((btn) => btn.classList.contains('is-highlight'))?.dataset.choiceId;
+  const benchOptions = () => [
+    { id: 'edit', label: 'Build · six parts' },
+    { id: 'couple', label: 'Couple ship' },
+    { id: 'release', label: 'Release tow' },
+    { id: 'power', label: 'Enable movers' },
+    { id: 'care', label: 'Repair · undo · name' },
+    { id: 'rigs', label: 'Choose machine' },
+    { id: 'jobs', label: 'Outside jobs' },
+    { id: 'close', label: 'Take a test pull', cancel: true },
+  ];
+  const offer = (revision, options, detail = 'Mass unladen') => deck.offerDecision({
+    id: 'bench', headline: 'Little Mule · 6 real parts', detail, choices: options,
+    onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+  });
+  setPromptDevice('gamepad');
+  try {
+    offer(1, benchOptions());
+    deck.gamepadNav('down');
+    deck.gamepadNav('down');
+    deck.gamepadNav('down');
+    assert.deepEqual(keys(), { power: 'A', care: '', rigs: '', close: 'B' },
+      'pad nav to the fourth answerable choice flips the card to page 2');
+    assert.equal(highlighted(), 'power', 'the page-2 row owns the highlight');
+    offer(2, benchOptions(), 'Mass 18 t · stock 7');
+    assert.deepEqual(keys(), { power: 'A', care: '', rigs: '', close: 'B' },
+      'TIDY-3F rule 2: a same-id re-offer keeps the player on page 2');
+    assert.equal(highlighted(), 'power',
+      'TIDY-3F rule 2: a same-id re-offer keeps the highlighted choice by id');
+    assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+    assert.deepEqual(chosen.at(-1), { choiceId: 'power', source: 'gamepad' },
+      'TIDY-3F rule 2: accept after the re-offer fires the kept highlighted row');
+
+    // Same-id re-offer shrinks the card while the player is on its last page: the page clamps to
+    // the new last page and the vanished highlight lands on a drawn, answerable row.
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.equal(keys().jobs, 'A', 'keyboard MORE reaches page 3 and the pad prints A on its first row');
+    offer(3, benchOptions().slice(0, 5).concat({ id: 'close', label: 'Take a test pull', cancel: true }), 'shorter');
+    assert.deepEqual(keys(), { power: 'A', care: '', close: 'B' },
+      'TIDY-3F rule 2: the page clamps to the last page when a re-offer shrinks the card');
+    assert.equal(highlighted(), 'power',
+      'TIDY-3F rule 3: a vanished highlight lands on the shown page first drawn row');
+  } finally {
+    setPromptDevice('kbm');
+    deck.destroy();
+  }
+});
+
+test('TIDY-3F rule 3: press 9 then pad accept fires the first drawn row of the shown page', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const chosen = [];
+  const options = [
+    { id: 'edit', label: 'Build · six parts' },
+    { id: 'couple', label: 'Couple ship' },
+    { id: 'release', label: 'Release tow' },
+    { id: 'power', label: 'Enable movers' },
+    { id: 'care', label: 'Repair · undo · name' },
+    { id: 'rigs', label: 'Choose machine' },
+    { id: 'jobs', label: 'Outside jobs' },
+    { id: 'close', label: 'Take a test pull', cancel: true },
+  ];
+  setPromptDevice('gamepad');
+  try {
+    deck.offerDecision({
+      id: 'bench', headline: 'Little Mule · 6 real parts', choices: options,
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.deepEqual(Object.fromEntries(deckChoiceButtons(deck)
+      .filter((btn) => btn.dataset?.choiceId)
+      .map((btn) => [btn.dataset.choiceId, btn.firstElementChild.textContent])),
+    { power: 'A', care: '', rigs: '', close: 'B' },
+    '9 turns to page 2 and A prints on Enable movers (the first drawn row), not page 1');
+    assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+    assert.deepEqual(chosen.at(-1), { choiceId: 'power', source: 'gamepad' },
+      'TIDY-3F rule 3: pad accept with no prior highlight fires the shown page first row, never usable[0] from page 1');
+  } finally {
+    setPromptDevice('kbm');
+    deck.destroy();
+  }
+});
+
+test('TIDY-3F rule 4: updateDecision enabling a row draws its button and key, and a row moving off loses both', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const chosen = [];
+  const choices = (claimDisabled) => [
+    { id: 'claim', label: 'Claim lot', disabled: claimDisabled, reason: claimDisabled ? 'Not enough credits' : undefined },
+    { id: 'a', label: 'Inspect engine' },
+    { id: 'b', label: 'Inspect relay' },
+    { id: 'c', label: 'Inspect cradle' },
+    { id: 'd', label: 'Inspect hull' },
+    { id: 'e', label: 'Inspect drive' },
+    { id: 'leave', label: 'Leave open', cancel: true },
+  ];
+  try {
+    deck.offerDecision({
+      id: 'yard', headline: 'LARK · work ticket', detail: 'Condition 80% intact', choices: choices(true),
+      onChoose: (choiceId, source) => chosen.push({ choiceId, source }),
+    });
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['claim', ''], ['a', '6'], ['b', '7'], ['c', '8'], ['leave', '0'],
+    ], 'TIDY-3F rule 5: the disabled row is drawn greyed on page 1 without a key');
+    assert.equal(deck.updateDecision('yard', { detail: 'Condition 79% intact', choices: choices(false) }), true);
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['claim', '6'], ['a', '7'], ['b', '8'], ['leave', '0'],
+    ], 'TIDY-3F rule 4: updateDecision enabling a row on a card that stays paged draws its button with a key');
+    assert.equal(deckChoiceButtons(deck).some((btn) => btn.dataset?.choiceId === 'c'), false,
+      'TIDY-3F rule 4: Inspect cradle moved off page 1 and lost its button');
+    doc.dispatch('keydown', { key: '6', code: 'Digit6' });
+    assert.deepEqual(chosen.at(-1), { choiceId: 'claim', source: 'keyboard' },
+      'TIDY-3F rule 4: the newly drawn button key fires the enabled row');
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['c', '6'], ['d', '7'], ['e', '8'], ['leave', '0'],
+    ], 'TIDY-3F rule 4: the row that moved off page 1 is drawn with its key on page 2');
+  } finally { deck.destroy(); }
+});
+
+test('TIDY-3F rule 5: blocked rows stay visible greyed without a key on their assigned page', () => {
+  const doc = promptDeckDocument(1500, 900);
+  const state = { mode: 'flight', simTime: 10, ui: {} };
+  const deck = createPromptDeck({ document: doc, state });
+  const choices = [
+    { id: 'top', label: 'Blocked first', disabled: true, reason: 'No power' },
+    { id: 'a', label: 'A' },
+    { id: 'b', label: 'B' },
+    { id: 'c', label: 'C' },
+    { id: 'd', label: 'D' },
+    { id: 'bottom', label: 'Blocked second', disabled: true, title: 'Needs a free clamp' },
+    { id: 'e', label: 'E' },
+    { id: 'leave', label: 'Leave', cancel: true },
+  ];
+  const button = (id) => deckChoiceButtons(deck).find((btn) => btn.dataset?.choiceId === id);
+  try {
+    deck.offerDecision({ id: 'yard', headline: 'LARK · work ticket', choices });
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['top', ''], ['a', '6'], ['b', '7'], ['c', '8'], ['leave', '0'],
+    ], 'TIDY-3F rule 5: a blocked row with no answerable choice before it stays on page 1 greyed with no key');
+    assert.equal(button('top').disabled, true, 'the blocked row is a disabled button');
+    assert.equal(button('top').title, 'No power', 'the blocked row keeps its reason tooltip');
+    assert.match(button('top').getAttribute('aria-label'), /Unavailable/);
+    assert.equal(button('bottom'), undefined, 'a blocked row after page 1 answerable choices belongs to page 2');
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.deepEqual(deckChoiceKeys(deck), [
+      ['d', '6'], ['bottom', ''], ['e', '7'], ['leave', '0'],
+    ], 'TIDY-3F rule 5: the blocked row sits in authored order on the page of the answerable choice before it');
+    assert.equal(button('bottom').disabled, true, 'page 2 blocked row is drawn greyed');
+    assert.equal(button('bottom').title, 'Needs a free clamp', 'title maps to the reason tooltip');
+  } finally { deck.destroy(); }
 });

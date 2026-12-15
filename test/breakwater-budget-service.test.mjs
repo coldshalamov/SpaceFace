@@ -146,9 +146,9 @@ test('crowded co-op renders every action across two bounded menus with Leave and
  globalThis.document=doc;const deck=createPromptDeck({document:doc,state:h.s,bus:h.sim.bus});setPromptDeck(deck);
  const prompt=createBreakwaterSpurPromptSystem();prompt.init({state:h.s,bus:h.sim.bus});
  const buttons=()=>{const found=[];const walk=n=>{if(n.dataset?.choiceId)found.push(n);for(const c of n.children||[])walk(c);};walk(deck.el);return found;};
- // TIDY-3E: a card with more answerable non-cancel choices than keys 6-9 pages three at a time
- // on 6-8 with MORE on 9. Page until the target is on the glass, then press its printed key;
- // only a choice that never prints a key on any page falls back to the pointer path.
+ // TIDY-3F: a paged card shows three answerable choices at a time on 6-8 with MORE on 9 (five
+ // answerable choices stay unpaged on 6-9-0). Page until the target is on the glass, then press
+ // its printed key; only a choice that never prints a key on any page falls back to the pointer path.
  const click=id=>{let button=buttons().find(b=>b.dataset.choiceId===id);for(let page=0;page<3&&!button;page+=1){doc.dispatch('keydown',{key:'9'});button=buttons().find(b=>b.dataset.choiceId===id);}assert.ok(button,`rendered ${id}`);const k=button.firstElementChild.textContent;if(k){doc.dispatch('keydown',{key:k});}else{const t=button;t.closest||=()=>t;for(let n=t;n;n=n.parentNode)for(const fn of n.listeners?.click||[])fn({target:t,preventDefault(){},stopPropagation(){}});}};
  const ids=()=>buttons().map(b=>b.dataset.choiceId);
  try{
@@ -168,6 +168,24 @@ test('crowded co-op renders every action across two bounded menus with Leave and
  assert.equal(h.s.fuel.current,3);assert.equal(h.s.player.credits,1);
  assert.deepEqual(ids(),['repair:drive','repair:drum','job:scrap'],'refreshed main returns on page 1 and retains the later choices');
  click('close');assert.deepEqual(ids(),[]);assert.equal(h.s.breakwaterSpurOffer,null);
+ }finally{prompt.destroy();deck.destroy();setPromptDeck(null);globalThis.document=previous;h.close();}
+});
+
+test('five-choice co-op berth card keeps keys 6-9 and 0 unpaged (TIDY-3F rule 1)',async()=>{
+ const h=await berth(1000),previous=globalThis.document,doc=promptDeckDocument(900,900);
+ globalThis.document=doc;const deck=createPromptDeck({document:doc,state:h.s,bus:h.sim.bus});setPromptDeck(deck);
+ const prompt=createBreakwaterSpurPromptSystem();prompt.init({state:h.s,bus:h.sim.bus});
+ const buttons=()=>{const found=[];const walk=n=>{if(n.classList?.contains('sf-prompt__choice'))found.push(n);for(const c of n.children||[])walk(c);};walk(deck.el);return found;};
+ const keys=()=>buttons().filter(b=>b.dataset?.choiceId).map(b=>[b.dataset.choiceId,b.firstElementChild.textContent]);
+ try{
+  const row=h.s.world.breakwaterSpur;
+  h.player.hull=h.player.hullMax;row.coop.stock.repair=0;
+  h.owner._offer();
+  assert.deepEqual(keys(),[
+   ['job:scrap','6'],['job:supply','7'],['job:defend','8'],['service:fuel','9'],['close','0'],
+  ],'TIDY-3F rule 1: three jobs, one service and Leave fit 6-9 and 0 without paging');
+  assert.equal(buttons().some(b=>b.classList.contains('sf-prompt__choice--more')),false,'no MORE row on the five-choice berth card');
+  doc.dispatch('keydown',{key:'0'});assert.equal(h.s.breakwaterSpurOffer,null,'key 0 fires Leave from the unpaged five-choice card');
  }finally{prompt.destroy();deck.destroy();setPromptDeck(null);globalThis.document=previous;h.close();}
 });
 
