@@ -10,6 +10,7 @@
 
 import { wallNowMs } from './wallNow.js';
 import { createBootWorkMeter } from './bootWork.js';
+import { SF_DEV } from './devMode.js';
 
 /** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
@@ -162,6 +163,61 @@ export function createBootLedger(clock) {
 }
 
 export const bootLedger = createBootLedger(wallNowMs);
+
+// ---- The load report: the one record of load-stage timers that gave up ----
+//
+// A launch has no wall-clock ceiling; total load time is unbounded while work moves, and the one
+// exit for a launch that can never finish is the load stall watch. Stage timers survive only until
+// the job that replaces their stage (LOAD-16, LOAD-17, LOAD-19). Every timer that today lets its
+// stage finish without its work reports one row here: { stage, ms, pending }. A row never fails a
+// load; it is the receipt that names the stage which was skipped and the work still outstanding.
+// Dev builds log it; the test runner turns the throw on to prove a wedged stage is loud.
+const LOAD_REPORT_CAPACITY = 64;
+const timedOutStages = [];
+export const loadReport = Object.freeze({
+  /** Timed-out load stages, oldest first, capped so a wedged loop cannot grow the page forever. */
+  timedOutStages,
+});
+
+let throwOnLoadTimeout = false;
+/** Test-only loud mode: a timed-out stage throws instead of continuing. Never on in a shipped or
+ *  dev build (a slow but working load there must not become a crash). */
+export function setLoadTimeoutThrows(on) {
+  throwOnLoadTimeout = on === true;
+  return throwOnLoadTimeout;
+}
+export function loadTimeoutThrows() { return throwOnLoadTimeout; }
+
+function pendingUnitsText(pending) {
+  if (pending == null) return 'no named work';
+  if (typeof pending === 'string') return pending;
+  if (typeof pending === 'number') return `${pending} unit${pending === 1 ? '' : 's'}`;
+  if (Array.isArray(pending)) return `${pending.length} units`;
+  try { return JSON.stringify(pending); } catch (_) { return 'unnamed work'; }
+}
+
+/**
+ * Report one stage timer that expired with its work unfinished. `ms` is the timer's own budget.
+ * Returns the recorded row; throws only when a test has turned the loud mode on.
+ */
+export function noteLoadTimerExpired(stage, pending = null, ms = null) {
+  const row = { stage: String(stage || 'load-stage'), ms: Number.isFinite(ms) ? ms : null, pending };
+  timedOutStages.push(row);
+  if (timedOutStages.length > LOAD_REPORT_CAPACITY) timedOutStages.shift();
+  if (throwOnLoadTimeout) {
+    const error = new Error(`load stage ${row.stage} timed out with ${pendingUnitsText(pending)} still pending`);
+    error.code = 'LOAD_STAGE_TIMED_OUT';
+    error.stage = row.stage;
+    error.pending = pending;
+    throw error;
+  }
+  if (SF_DEV) {
+    try {
+      console.error(`[load] ${row.stage} gave up${row.ms === null ? '' : ` after ${row.ms} ms`} with ${pendingUnitsText(pending)} still pending`);
+    } catch (_) { /* a host without console must not fail the load */ }
+  }
+  return row;
+}
 
 // Names the stage-owning jobs write when they finish their own work. This job defines them and
 // writes the loading-step spans; each later stage job calls its own mark through writeBootMark.
@@ -362,6 +418,10 @@ export class LoadSession {
     this.roster = createRoster();
     this.census = createCensus();
     this.veil = createVeil();
+    // The one load report of the page (see noteLoadTimerExpired). Every session exposes it, so a
+    // probe reads `getLoadSession(state).report.timedOutStages` and a row raised before a renderer
+    // exists is never lost.
+    this.report = loadReport;
   }
 
   /** True while nothing has aborted or replaced this session. */

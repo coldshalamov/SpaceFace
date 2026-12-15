@@ -31,6 +31,7 @@ import {
   FORCED_FRAME_BUDGET_MS, PACED_FRAME_BUDGET_MS,
   forcedFrameSpend, noteForcedFrameSpend, notePacedFrameSpend, pacedFrameSpend,
 } from '../core/pacedSlice.js';
+import { noteLoadTimerExpired } from '../core/loadSession.js';
 
 /**
  * What a loader leg may spend of the one frame, by how soon the player needs its result.
@@ -9827,12 +9828,17 @@ export async function retryPendingExactTouch(touch, { renderer, isActive, timeou
   let lost = false;
   const onLost = () => { lost = true; };
   canvas?.addEventListener?.('webglcontextlost', onLost);
+  // One record per give-up: the stage that waited, its budget, and the wrappers still unlinking.
+  const timedOut = (pending) => {
+    noteLoadTimerExpired('exact-touch', pending, timeoutMs);
+    return { skipped: true, incomplete: true, readinessTimedOut: true, reason: 'pending-exact-program' };
+  };
   try {
     let attempted = false;
     for (;;) {
       if (lost || renderer?.getContext?.()?.isContextLost?.()) return { skipped: true, contextLost: true, reason: 'context-lost' };
       if (isActive && !isActive()) return { skipped: true, cancelled: true, reason: 'owner-inactive' };
-      if (attempted && now() >= deadline) return { skipped: true, incomplete: true, readinessTimedOut: true, reason: 'pending-exact-program' };
+      if (attempted && now() >= deadline) return timedOut('touch');
       attempted = true;
       const receipt = await touch();
       if (lost || renderer?.getContext?.()?.isContextLost?.()) return { skipped: true, contextLost: true, reason: 'context-lost' };
@@ -9852,7 +9858,7 @@ export async function retryPendingExactTouch(touch, { renderer, isActive, timeou
           if (ready !== true) allReady = false;
         }
         if (allReady) break;
-        if (now() >= deadline) return { skipped: true, incomplete: true, readinessTimedOut: true, reason: 'pending-exact-program' };
+        if (now() >= deadline) return timedOut(pending.length);
         await new Promise(resolve => setTimeout(resolve, 10));
       }
     }

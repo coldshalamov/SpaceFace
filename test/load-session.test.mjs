@@ -6,6 +6,8 @@ import {
   dropLoadSession,
   ensureLoadSession,
   getLoadSession,
+  loadReport,
+  noteLoadTimerExpired,
   replaceLoadSession,
 } from '../src/core/loadSession.js';
 
@@ -25,6 +27,18 @@ test('every session has the same shape, so reads stay monomorphic', () => {
   assert.equal(a.holds.firstFlightDeferred, true);
   assert.equal(b.kind, 'restore');
   assert.equal(b.keepGpu, true);
+});
+
+test('every session exposes the one load report, and a timed-out stage lands in it', () => {
+  const a = createLoadSession();
+  const b = createLoadSession({ kind: 'restore' });
+  assert.equal(a.report, loadReport);
+  assert.equal(b.report, loadReport);
+  const row = noteLoadTimerExpired('unit-stage', 2, 1500);
+  assert.deepEqual(row, { stage: 'unit-stage', ms: 1500, pending: 2 });
+  assert.equal(a.report.timedOutStages[a.report.timedOutStages.length - 1], row);
+  // An unnamed budget and unnamed work still record one readable row.
+  assert.deepEqual(noteLoadTimerExpired('another-stage'), { stage: 'another-stage', ms: null, pending: null });
 });
 
 test('getLoadSession finds the session from a state, a renderer and a render object', () => {

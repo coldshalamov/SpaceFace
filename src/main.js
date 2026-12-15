@@ -2,7 +2,7 @@
 // flight scene, and runs the loop. The skeleton bootstraps a playable scene directly; once the
 // save system is implemented it owns newGame() and this delegates to it.
 import * as THREE from 'three';
-import { getLoadSession, writeBootMark } from './core/loadSession.js';
+import { getLoadSession, noteLoadTimerExpired, writeBootMark } from './core/loadSession.js';
 import { defaultSettings } from './core/defaultSettings.js';
 import { createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
@@ -1860,6 +1860,8 @@ async function waitForAuthoredPartLibrary(state) {
   const generation = render?.admissionRunGeneration;
   const current = () => state?.render === render && render?.admissionRunGeneration === generation;
   let waiting = true;
+  const WAIT_MS = 25000;
+  const TIMED_OUT = Symbol('authored-library-timed-out');
   const prepare = async () => {
     const value = await Promise.resolve(render?.authoredPartLibraryReady).catch(() => null);
     if (isAuthoredPartLibraryUsable(value)) return true;
@@ -1868,9 +1870,10 @@ async function waitForAuthoredPartLibrary(state) {
   };
   // A stale bootstrap inventory does not invalidate already resident hulls.
   // Keep the retry inside one window, then admit the actual roster.
-  const usable = await raceDeadline(prepare().catch(() => false), 25000, false);
+  const usable = await raceDeadline(prepare().catch(() => false), WAIT_MS, TIMED_OUT);
   waiting = false;
-  if (usable) return true;
+  if (usable === TIMED_OUT) noteLoadTimerExpired('authored-library', { wait: 'prepare' }, WAIT_MS);
+  if (usable && usable !== TIMED_OUT) return true;
   if (!current() || typeof render?.prepareRequiredOpeningShipMeshes !== 'function') return false;
   console.info('[SpaceFace] ship library incomplete, preparing the opening roster from resident assets');
   return true;
@@ -1881,6 +1884,7 @@ async function waitForAuthoredPartLibrary(state) {
 // same handoff if it is still unresolved at the slow-load warning.
 async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, bus = null, transition = 'continue') {
   const started = nowMs();
+  const HANDOFF_MS = 25000;
   let readiness = authoredVisualReadiness(state);
   // The readiness scan is O(entityList) with per-entity status derives — cheap next to the
   // link/compile legs it waits on, and every frame it skips is veil time donated for nothing.
@@ -1891,7 +1895,9 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, b
     await nextFrame();
     if (isCurrent && !isCurrent()) return false;
     readiness = authoredVisualReadiness(state);
-    if (!readiness.pipelineReady && nowMs() - started > 25000) {
+    if (!readiness.pipelineReady && nowMs() - started > HANDOFF_MS) {
+      noteLoadTimerExpired('authored-visuals',
+        { pipelineReady: false, playerStatus: readiness.playerStatus }, HANDOFF_MS);
       console.info('[SpaceFace] handing remaining visual staging to the opening picture after 25s',
         state.render?.describeOpeningCast?.() ?? null);
       if (bus && typeof bus.emit === 'function') {

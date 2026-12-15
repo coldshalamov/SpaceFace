@@ -7,7 +7,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
-import { bootLedger, getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
+import { bootLedger, getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
 import {
   FLIGHT_CARD_FOOTER,
   FLIGHT_CARD_TITLE,
@@ -172,7 +172,14 @@ export function createRevealAdmission({
       let hard = 0;
       try { hard = Number(readHardPending()) || 0; } catch (_) { hard = 0; }
       if (hard > 0) { quietSince = null; return false; }
-      if (t - firstSeenAt >= drainCapMs) return true;
+      // The drain cap opens the veil with admissions still running (the Swarm 500 ms cap and the
+      // 3 s cap are one stage): report the units it gave up waiting for, then lift as today.
+      if (t - firstSeenAt >= drainCapMs) {
+        let outstanding = null;
+        try { outstanding = readPending(); } catch (_) { outstanding = null; }
+        noteLoadTimerExpired('reveal-drain', outstanding, drainCapMs);
+        return true;
+      }
       const total = readPending();
       if (total === null) return true;
       evaluate(total);

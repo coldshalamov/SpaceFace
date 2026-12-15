@@ -9,6 +9,7 @@
 // decoder and the compositor keep their GPU time. Once the shell is gone the yields are exactly
 // what they were — flight-time behavior is untouched.
 import { postTaskAtBackgroundPriorityBounded } from './backgroundPost.js';
+import { noteLoadTimerExpired } from './loadSession.js';
 
 // Work per compositor frame before handing off. During boot a ~6–7 ms
 // slice leaves the rest of every 60 Hz frame to the compositor. When the
@@ -105,8 +106,12 @@ export function whenStartupPictureRetired({ timeoutMs = 15000, pollMs = 150, hos
   return new Promise((resolve) => {
     const startedAt = clockNow();
     const timer = host.setInterval(() => {
-      if (pictureRetired() || clockNow() - startedAt >= timeoutMs) {
+      const retired = pictureRetired();
+      if (retired || clockNow() - startedAt >= timeoutMs) {
         host.clearInterval(timer);
+        // A timeout retires the startup picture without the picture's own verdict: report the stage
+        // that gave up waiting, then hand today's continuation.
+        if (!retired) noteLoadTimerExpired('startup-picture', { retired: false }, timeoutMs);
         resolve();
       }
     }, Math.max(16, pollMs));

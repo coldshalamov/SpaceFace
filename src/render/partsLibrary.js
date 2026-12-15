@@ -1,6 +1,6 @@
 export { isPackagedLiveWholeShipFile } from '../data/wholeShipVisualIdentity.js';
 import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
-import { getLoadSession } from '../core/loadSession.js';
+import { getLoadSession, noteLoadTimerExpired } from '../core/loadSession.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID,
@@ -9917,7 +9917,10 @@ export async function waitForAuthoredUpgradeQueueIdle(scene, options = {}) {
     }
     await yieldToMain();
   }
-  return { idle: false, waitedMs: now() - started, ...snapshot() };
+  // The window closed with work still queued or in flight: report it, then hand today's answer.
+  const stats = snapshot();
+  noteLoadTimerExpired('authored-upgrade-queue', { pending: stats.pending, inFlight: stats.inFlight }, timeoutMs);
+  return { idle: false, waitedMs: now() - started, ...stats };
 }
 
 function openingAssetRoot(entry, state, meshes) {
@@ -10054,6 +10057,7 @@ export async function waitForOpeningCompositionSettled(state, options = {}) {
   }
   const readiness = authoredCriticalVisualReadiness(state);
   const pending = (readiness && readiness.openingPending) || [];
+  noteLoadTimerExpired('opening-composition', { pending: pending.length }, timeoutMs);
   return {
     settled: false,
     reason: 'timeout',

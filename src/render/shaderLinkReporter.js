@@ -253,7 +253,13 @@ export async function prepareExactShaderProgram(renderer, program, { isActive, t
     if (status === 'invalid') throw new Error('exact shader program is unavailable');
     if (status === 'ready') return;
     const remainingMs = timeoutAt - nowMs();
-    if (remainingMs <= 0) throw new Error('exact shader program link timed out');
+    if (remainingMs <= 0) {
+      const error = new Error('exact shader program link timed out');
+      // The one marker that separates "gave up waiting" from "this program failed": the caller
+      // reports a timed-out link to the load report and still falls back.
+      error.code = 'SHADER_LINK_TIMEOUT';
+      throw error;
+    }
     // A pending driver link needs a real pause: scheduler.yield() can resume immediately
     // and keep the same render thread polling ahead of compositor and GPU tasks.
     await new Promise(resolve => setTimeout(resolve, Math.min(SHADER_LINK_POLL_MS, remainingMs)));

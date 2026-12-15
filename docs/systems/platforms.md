@@ -83,6 +83,8 @@ Isolated evidence launches on Windows use software WebGL unless `SPACEFACE_EVIDE
 (require-corp because WebKit honours only that). `vercel.json` sends the same two headers for the
 public web build. Isolation unlocks SharedArrayBuffer and the sim worker transport.
 
+**One stepper.** The simulation worker is the only clock owner (`clockOwner: 'worker-local'`); the presentation runner never advances simulation ticks, it only flushes controls and consumes completed ticks. Behind the loading veil the worker clock is held and the page queues at most eight explicit `stepOnce()` warm steps. The worker clock also pulls instant telekinesis edges (`isInstantTelekinesisEdge`).
+
 **Simulation recovery.** Each worker has one supervisor in `src/core/simLaneMain.js`.
 Boot and Launch share its 180-second startup window. After startup, ten seconds without a
 completed step or operation slice triggers a ping. A matching pong with unchanged progress,
@@ -92,6 +94,15 @@ RPCs and restores still need to make progress. The worker writes the counter in 
 command header word 12 or sends updates over the pose port at most four times a second.
 The loading screen watches graphics work separately. Retry preserves the selected game
 or save across worker replacement. Back clears that choice.
+
+**Load report.** One page-wide list records every load-stage timer that gave up with its work
+unfinished: `getLoadSession(state).report.timedOutStages`, one `{ stage, ms, pending }` row per
+timer. It covers the 25 s authored-library prepare race and visual hand-off, the 45 s opening
+stall reject, the 60 s shader-link deadline, the 20 s exact-touch retry, the 6 s and 8 s
+authored-queue settles, the 15 s startup-picture wake and the 500 ms / 3 s reveal drain caps. A row
+never fails a load; it names the stage that skipped its work so a probe can find it. Dev builds log
+one line per row; `setLoadTimeoutThrows(true)` (tests only) makes a timed-out stage throw instead of
+continuing. Each timer is deleted with the stage job that replaces it (LOAD-16, LOAD-17, LOAD-19).
 
 **Phone.** `src/systems/touch.js` `createTouch` builds a slim touch device and hands it to
 `enhanceMobileTouch` (`src/systems/mobile/bridge.js`). `shouldEnable` (`mobile/model.js`) turns the

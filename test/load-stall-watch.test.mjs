@@ -4,9 +4,12 @@ import test from 'node:test';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { beginBootWork, reportBootWork } from '../src/core/bootWork.js';
-import { getLoadSession, replaceLoadSession } from '../src/core/loadSession.js';
+import {
+  getLoadSession, loadReport, noteLoadTimerExpired, replaceLoadSession, setLoadTimeoutThrows,
+} from '../src/core/loadSession.js';
 import * as pipelineReadiness from '../src/render/pipelineReadiness.js';
-import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+import { retryPendingExactTouch } from '../src/render/residencyManager.js';
+import { createLoadingPresenter, createRevealAdmission, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
 
 const { LOAD_STALL_MS, createLoadStallWatch } = pipelineReadiness;
 // The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
@@ -69,6 +72,55 @@ test('hidden or inactive time does not count toward a stall', () => {
 
 test('LOAD_STALL_MS is the one wall constant: 90 s of watched time with no progress', () => {
   assert.equal(LOAD_STALL_MS, 90000);
+});
+
+// LOAD-5: every readiness timer that gives up reports one row to the one load report. The reveal
+// drain cap (the Swarm 500 ms and the 3 s cap are one stage) is the live timer a fake clock drives
+// end to end, and the row is read the way a probe reads it, from the live session.
+test('a wedged stage throws with its name when the loud mode is on (test/dev)', () => {
+  setLoadTimeoutThrows(true);
+  try {
+    let t = 0;
+    const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
+    assert.equal(reveal.settled(), false, 'work is still draining at the first poll');
+    t = 3000;
+    assert.throws(() => reveal.settled(), (error) => {
+      assert.equal(error.code, 'LOAD_STAGE_TIMED_OUT');
+      assert.equal(error.stage, 'reveal-drain');
+      assert.match(error.message, /reveal-drain/);
+      assert.match(error.message, /4 units/);
+      return true;
+    });
+  } finally { setLoadTimeoutThrows(false); }
+});
+
+test('a wedged stage records one timedOutStages row and the release load continues', () => {
+  const state = { mode: 'loading', render: {} };
+  replaceLoadSession(null, state, { generation: 11 });
+  const session = getLoadSession(state.render);
+  const before = session.report.timedOutStages.length;
+  let t = 0;
+  const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
+  assert.equal(reveal.settled(), false);
+  t = 3000;
+  assert.equal(reveal.settled(), true, 'the veil still lifts: release keeps today\'s continuation');
+  assert.deepEqual(session.report.timedOutStages.slice(before), [
+    { stage: 'reveal-drain', ms: 3000, pending: 4 },
+  ]);
+});
+
+test('the 20 s exact-touch timer reports the wrappers that never linked', async () => {
+  const before = loadReport.timedOutStages.length;
+  const program = { isReady: () => false };
+  const renderer = { getContext: () => ({ isContextLost: () => false }) };
+  const receipt = await retryPendingExactTouch(
+    () => ({ reason: 'pending-exact-program', pendingPrograms: [program] }),
+    { renderer, timeoutMs: 0 },
+  );
+  assert.equal(receipt.readinessTimedOut, true);
+  assert.deepEqual(loadReport.timedOutStages.slice(before), [
+    { stage: 'exact-touch', ms: 0, pending: 1 },
+  ]);
 });
 
 function presenterHarness(state = { mode: 'loading', render: {} }) {

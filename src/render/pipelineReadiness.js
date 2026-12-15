@@ -32,7 +32,7 @@ import {
 
 
 import { shouldStartHeavyAdmission } from './admissionSliceBudget.js';
-import { getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
+import { getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import { beginBootWork, reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
@@ -676,7 +676,12 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       progress: () => renderWorkProgressMark(render),
       canCount: () => !globalThis.document?.hidden && !gpuContextIsLost(state),
       stallMs: LOAD_STALL_MS / 2,
-      onStall: () => reject(new Error(`opening ${phase?.stage} stopped progressing`)),
+      onStall: () => {
+        // The one record of this wedge. The single-owner retry above may turn it into a ready
+        // picture; the row names the stage it gave up on and the work that was still pending.
+        noteLoadTimerExpired('opening-idle', { stage: phase?.stage || null }, LOAD_STALL_MS / 2);
+        reject(new Error(`opening ${phase?.stage} stopped progressing`));
+      },
     });
     watch.start();
   });
@@ -823,6 +828,9 @@ export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, opti
         // retirement. Recapture once. Never loop on a genuinely absent key.
         if (attempt || (error?.code !== OPENING_PLAN_INCOMPLETE && error?.code !== 'GPU_RESIDENCY_OWNER_INACTIVE')) {
           const picture = getLoadSession(render).picture;
+          // This is the branch that turns a stall into a ready picture. The 45 s idle watch already
+          // recorded its one row where the timer expired (noteLoadTimerExpired in prepareExactPicture),
+          // so a wedge is reported once, not again for the verdict that swallows it.
           noteOpeningFallback(render, picture.phase?.stage || 'opening', error, picture.phase?.startedAt);
           picture.owner = owner;
           picture.ready = true;
@@ -2128,6 +2136,12 @@ async function prepareOrFallBack(renderer, program, options, roots = []) {
     return null;
   } catch (error) {
     if (options.isActive?.() === false || error?.name === 'AbortError') throw error;
+    // A link that never finished is a stage timer giving up, not a failed program: report it, then
+    // keep today's continuation (the draws switch to Three's own program).
+    if (error?.code === 'SHADER_LINK_TIMEOUT') {
+      noteLoadTimerExpired('shader-link',
+        { program: program?.name || program?.cacheKey || null }, options.timeoutMs ?? 20000);
+    }
     return fallBackFromFailedProgram(renderer, program, roots, error);
   }
 }
