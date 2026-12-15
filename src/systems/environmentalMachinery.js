@@ -2759,6 +2759,10 @@ export const environmentalMachinery = {
       for (const row of rows) {
         const entity = this._switchyardCars.get(row.id);
         if (!entity || entity.alive === false) continue;
+        // The yard positions every car itself each tick, even while the pilot is far away,
+        // so a dormant car is never ballistic. Keep its last-exact clock current or activity
+        // promotion (a shot pins the car exact) adds a second ballistic catch-up drift on top.
+        if (entity.activity) entity.activity.lastExactT = simTime;
         if (row.state === 'railed') {
           // Hull poll tracks the ledger only. It never derails on its own:
           // inert hull loss (rock, mine, weather) is not an attack — derails

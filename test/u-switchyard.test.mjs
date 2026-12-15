@@ -31,7 +31,7 @@ import {
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { save } from '../src/save/saveSystem.js';
-import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
+import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
 import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { render } from '../src/render/renderer.js';
@@ -265,13 +265,25 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.ok(dist(faultCrew.pos, target.pos) < 200,
       `crew reached the fault (dist ${dist(faultCrew.pos, target.pos).toFixed(1)})`);
 
-    // Robbery through the existing crime door: a REAL scoop — the player flies
-    // onto the pod and the physics owner emits pickup:collected itself; the
-    // witnessed theft is judged by lawSecurity. No hand-emitted receipt.
+    // Robbery through the existing crime door: today an idle pilot parked on
+    // titled freight does not scoop it — a deliberate run with throttle and
+    // motion toward the pod does. Wake the pod into live physics, stage the
+    // ship behind it facing its drift, and throttle into it. The real scoop
+    // emits pickup:collected and lawSecurity judges the witnessed theft. No
+    // hand-emitted receipt.
     const lawBefore = events.law.length;
     host.player.pos = { x: pod.pos.x, z: pod.pos.z };
     host.player.vel = { x: 0, z: 0 };
+    host.step(2);
+    const podSpeed = Math.hypot(pod.vel.x, pod.vel.z) || 1;
+    const podDirX = pod.vel.x / podSpeed;
+    const podDirZ = pod.vel.z / podSpeed;
+    host.player.pos = { x: pod.pos.x - podDirX * 12, z: pod.pos.z - podDirZ * 12 };
+    host.player.vel = { x: 0, z: 0 };
+    host.player.rot = Math.atan2(podDirZ, podDirX);
+    writeRealPathInput(state, { moveZ: 1 });
     host.step(30);
+    writeRealPathInput(state, {});
     const receipt = events.law.slice(lawBefore).find((p) => p.kind === 'payload_theft');
     assert.ok(receipt, `law judged the scoop: ${JSON.stringify(events.law.slice(lawBefore))}`);
     assert.equal(receipt.accepted, true, 'witnessed theft accepted as a crime');
