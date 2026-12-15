@@ -4,6 +4,7 @@ import {createSimulation} from '../src/core/sim.js';
 import {encounterDirector} from '../src/systems/encounterDirector.js';
 import {world} from '../src/systems/world.js';
 import {save} from '../src/save/saveSystem.js';
+import {campaignStore} from './helpers/campaignStore.mjs';
 import {zonesForSector} from '../src/data/sectorZones.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
 const nativeSystems=new WeakMap();
@@ -218,20 +219,25 @@ test('save reads current native scalars after save:started listeners, not an ear
  assert.equal(state.simTime,1/60);assert.deepEqual(pose(bodies(state)[0]),expected);
 });
 
-test('actual paced save unfreeze retakes current native scalars at the serialization boundary',async t=>{
+test('paused standalone save seals current native scalars synchronously before flight advances',async t=>{
  const {state,body,saver}=fixture(t,[physics]);
+ saver.helpers.saveFileStore=(await campaignStore(t)).store;
  const native=await nativeFor(state);
+ native.step(1/60,1);state.tick=1;state.simTime=1/60;
  state.mode='paused';
- // Scheduling-only fixture: force one existing generator yield, then unfreeze there.
- // The real serializer, fallback recapture, encoder, storage and load remain unchanged.
- const originalSteps=saver._serializeDataSteps,originalYield=saver._restoreFrameYield;
- saver._serializeDataSteps=function*(){const it=originalSteps.call(this);const first=it.next();const until=performance.now()+25;while(performance.now()<until){};yield first.value;return yield*it;};
- let unfroze=false;
- saver._restoreFrameYield=async()=>{if(!unfroze){unfroze=true;state.mode='flight';native.step(1/60,1);state.tick=1;state.simTime=1/60;}else await originalYield.call(saver);};
- assert.equal(await saver.saveAsync('quick'),true);assert.equal(unfroze,true);
- const expected=pose(body);
- saver._serializeDataSteps=originalSteps;saver._restoreFrameYield=originalYield;
- assert.equal(await saver.load('quick'),true);assert.equal(state.simTime,1/60);
+ const held=Promise.withResolvers(),gate=Promise.withResolvers();const write=saver._writeSnapshot;let waiting=false;
+ saver._writeSnapshot=async function(...args){if(!waiting){waiting=true;held.resolve();await gate.promise;}return write.apply(this,args);};
+ const saving=saver.saveAsync('quick');
+ await held.promise;
+ const expected=pose(body),pausedTick=state.tick,pausedSimTime=state.simTime;
+ state.mode='flight';
+ native.step(1/60,2);state.tick=2;state.simTime=2/60;
+ assert.notDeepEqual(pose(body),expected);
+ gate.resolve();
+ assert.equal(await saving,true);
+ saver._writeSnapshot=write;
+ assert.equal(await saver.load('quick'),true);
+ assert.equal(state.tick,pausedTick);assert.equal(state.simTime,pausedSimTime);
  assert.deepEqual(pose(bodies(state)[0]),expected);
 });
 

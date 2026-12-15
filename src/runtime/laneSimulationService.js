@@ -2933,6 +2933,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (typeof onFlightCommit === 'function' && msg.combatDrawTransport) {
       const physicsSystem = runtime.getSystem('physics');
       const inputSystem = runtime.getSystem('input');
+      const saveSystem = runtime.getSystem('save');
       inputSystem?.setFlightActionContext?.(host.lifecycleGeneration);
       if (typeof onFlightSpawn === 'function') {
         host.bus.on('entity:spawned', (payload) => onFlightSpawn(state, payload?.entity ?? state.entities.get(payload?.id)));
@@ -2944,6 +2945,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         canStep: () => shouldSkipFullTickSystems(state) || physicsSystem.canStepAuthoritativeWorld(state),
         nativeCompleted: (tick) => physicsSystem.hasCompletedAuthoritativeStep(state, tick),
         onCommit: (tick) => inputSystem?.commitFlightActions?.(tick) ?? 0,
+        onBoundary: () => saveSystem?.finishSaveStep?.(),
         publish: (watermarks) => onFlightCommit(state, watermarks),
       });
     }
@@ -3033,6 +3035,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const arrivalNs = nowNs();
     host.liveStep?.publishLatest();
     if (msg.commands?.length) host.liveStep?.invalidatePublication();
+    host.registry.get('save')?.beginSaveStep?.();
 
     // Command drain + input application happen per directive even when steps === 0 —
     // the runner-level gate (timeScale<=0 skips advanceFixedTimestep) must not strand
@@ -3217,10 +3220,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   async function advanceSimulationTurn(turn) {
     const { state, journal, steps, workStart, workBudgetNs } = turn;
     let stepsExecuted = 0;
+    const saveSystem = host.registry.get('save');
+    // Paused and command-only turns still commit purchases and quit requests.
+    if (!steps || continueGate.held) saveSystem?.finishSaveStep?.();
     // Steps that share a service turn still run the same authored schedule.
     state.simCatchupIndex = 0;
     for (let s = 0; s < steps && !continueGate.held; s++) {
-      if (s > 0) reconcileLaneComponentSelection(state);
+      if (s > 0) {
+        saveSystem?.beginSaveStep?.();
+        reconcileLaneComponentSelection(state);
+      }
       let stepPhase = null;
       const eventBoundary = host.pendingEvents.length;
       try {
@@ -3228,6 +3237,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         else {
           stepPhase = host.runtime.step(SIM_DT, host.tickBoundary);
           if (stepPhase === 'gameplay') host.registry.get('input')?.commitFlightActions?.(state.tick);
+          saveSystem?.finishSaveStep?.();
         }
       } catch (error) {
         // Quarantine pending save jobs and events from the failed tick.

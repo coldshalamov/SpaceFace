@@ -4,8 +4,7 @@
 //   key      the envelope key it writes (data[key]); unique inside one registry.
 //   scope    "slot" (rides every save slot's data bag) or "profile" (player-wide, persisted by the
 //            profile store; capture loops over slots never visit it).
-//   phase    yield label(s) the time-sliced capture emits right after this section ('serialize:x',
-//            an array of labels, or null for none). The save stall fix slices the capture on these.
+//   phase    diagnostic label(s) reported by tools after the projection has been sealed.
 //   capture  (save, state) => value. Runs inside the capture loop, in table order.
 //   validate (value, save) => boolean, on the detached candidate before any live writes.
 //   restore  (save, value, session) => void or generator, in world dependency order.
@@ -30,7 +29,7 @@ export function createSaveSectionRegistry() {
   const tableCache = { get: (o) => (o == null ? ownerless : weakCache.get(o)), has: (o) => (o == null ? true : weakCache.has(o)), set: (o, v) => weakCache.set(o, v) };
   const weakCache = new WeakMap();
 
-  function register(def, { owner = null } = {}) {
+  function register(def, { owner = null, detached = false } = {}) {
     if (!def || typeof def !== 'object') throw new TypeError('registerSaveSection needs a section definition');
     const { key, version, scope, phase = null, capture, validate = validSection, restore, restoreAt = 'start', migrate, afterRestore, after = null, into = null } = def;
     if (typeof key !== 'string' || !key) throw new TypeError('save section key must be a non-empty string');
@@ -53,7 +52,7 @@ export function createSaveSectionRegistry() {
     }
     const entry = Object.freeze({
       key, version, scope, phase, capture, validate, restoreAt, restore: restore || null, migrate: migrate || null,
-      afterRestore: afterRestore || null, after, into, owner,
+      afterRestore: afterRestore || null, after, into, owner, detached,
     });
     sections.push(entry);
     revision++;
@@ -102,7 +101,20 @@ export function createSaveSectionRegistry() {
       && s.scope === 'slot' && (s.owner == null || s.owner === owner));
   }
 
-  return { register, table, nested, get size() { return sections.length; } };
+  // A revision pins both the checksum order and the nested adapters. A disposer
+  // invalidates the next projection without changing one already in progress.
+  function projection(owner) {
+    const rows = table('slot', owner);
+    const cache = tableCache.get(owner);
+    const previous = cache.get('projection');
+    if (previous?.revision === revision) return previous;
+    const children = Object.freeze(nested('world', owner));
+    const page = Object.freeze({ revision, rows, children });
+    cache.set('projection', page);
+    return page;
+  }
+
+  return { register, table, nested, projection, get size() { return sections.length; } };
 }
 
 const shared = createSaveSectionRegistry();
@@ -111,6 +123,7 @@ export function registerSaveSection(def, options) { return shared.register(def, 
 export function saveSectionTable(scope, owner) { return shared.table(scope, owner); }
 export function nestedSaveSections(host, owner) { return shared.nested(host, owner); }
 export const sharedSaveSectionRegistry = shared;
+export function saveProjection(owner) { return shared.projection(owner); }
 
 // Capture order is checksum order. Restore order follows world dependencies.
 function slotSections(save) {

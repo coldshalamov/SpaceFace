@@ -109,9 +109,10 @@ test('the production autosave queue cannot swallow a write to a live hull', asyn
   };
   assert.equal(save.requestAutosave('interval'), true);
   const error = /adv-auto tick 3: autosave capture changed state\.entities\[\d+\]\.hull/;
-  await assert.rejects(async () => {
-    while (tasks.length) await tasks.shift()();
-  }, error);
+  // The save owner catches serializer failures and publishes a failed write.
+  // finish must still report the original live mutation.
+  while (tasks.length) await tasks.shift()();
+  assert.equal(host.state.save.lastWriteFailure.reason, 'serialize_failed');
   assert.throws(() => guard.finish(), error);
 });
 

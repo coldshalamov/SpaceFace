@@ -187,8 +187,12 @@ test('broken calcite stays broken after the site is saved and continued', () => 
   assert.equal(bodies.length, grown.length, 'closing in promotes the calcite dressing to bodies');
   const broken = bodies.slice(0, 2);
   for (const body of broken) body.hull = 0;
-  captureClosedRefineryProps(world.state);
+  const live = world.state.world.alienEcology.sites[site.siteId];
+  const before = structuredClone(live);
   const saved = JSON.parse(JSON.stringify(serializeAlienEcologyState(world.state)));
+  assert.deepEqual(live, before, 'a save observes the broken props without retiring them');
+  captureClosedRefineryProps(world.state);
+  assert.deepEqual(live.brokenCalcite, saved.sites[site.siteId].brokenCalcite);
   const brokenKeys = Object.keys(saved.sites[site.siteId].brokenCalcite || {}).sort();
   assert.equal(brokenKeys.length, 2);
 

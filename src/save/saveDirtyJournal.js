@@ -25,6 +25,16 @@ function cloneBoundaryPayload(payload) {
   return out;
 }
 
+// Dirty facts are small plain records. Freeze the journal's copy once so
+// pending writes can pin a page without copying a second graph at capture.
+function freezeFact(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) freezeFact(child);
+  }
+  return value;
+}
+
 export function createSaveDirtyJournal(capacity = 256) {
   const size = Math.max(16, capacity | 0);
   const kinds = new Uint32Array(size);
@@ -35,22 +45,28 @@ export function createSaveDirtyJournal(capacity = 256) {
   let count = 0;
   let sequence = 0;
   let dropped = 0;
+  let generation = 0;
+  let page = null;
 
   function collectEntries() {
+    if (page && page.throughSequence === sequence && page.entries.length === count
+        && page.dropped === dropped) return page;
     const entries = [];
     for (let offset = 0; offset < count; offset++) {
       const index = (read + offset) % size;
       entries.push(Object.freeze({
         kind: kinds[index],
-        payload: cloneBoundaryPayload(payloads[index]),
+        payload: payloads[index],
         sequence: sequences[index],
       }));
     }
-    return Object.freeze({
+    page = Object.freeze({
+      generation,
       entries: Object.freeze(entries),
       throughSequence: sequence,
       dropped,
     });
+    return page;
   }
 
   function drain(visit) {
@@ -63,6 +79,7 @@ export function createSaveDirtyJournal(capacity = 256) {
       count--;
       n++;
     }
+    page = null;
     return n;
   }
 
@@ -76,6 +93,7 @@ export function createSaveDirtyJournal(capacity = 256) {
       count--;
       n++;
     }
+    if (n) page = null;
     return n;
   }
 
@@ -90,7 +108,7 @@ export function createSaveDirtyJournal(capacity = 256) {
       sequences[write] = sequence >>> 0;
       // Event payloads may be backed by mutable state objects. Copy the small dirty fact at record
       // time so a later sim tick cannot rewrite the meaning of this boundary.
-      payloads[write] = cloneBoundaryPayload(payload);
+      payloads[write] = freezeFact(cloneBoundaryPayload(payload));
       write = (write + 1) % size;
       count++;
       return true;
@@ -108,9 +126,11 @@ export function createSaveDirtyJournal(capacity = 256) {
     clear() { drain(() => {}); },
     reset() {
       drain(() => {});
+      generation++;
       sequence = 0;
       dropped = 0;
     },
+    get generation() { return generation; },
     get pending() { return count; },
     get dropped() { return dropped; },
     get sequence() { return sequence; },
@@ -127,12 +147,9 @@ export function shouldSerializeDuringPresent() {
 }
 
 export function captureSaveSnapshotBoundary(journal, state = null) {
-  const snapshot = journal && typeof journal.peek === 'function'
-    ? journal.peek()
-    : journal && typeof journal.snapshot === 'function'
-      ? journal.snapshot()
-    : { entries: [], throughSequence: 0, dropped: 0 };
+  const snapshot = journal?.peek?.() ?? { entries: [], throughSequence: 0, dropped: 0 };
   return Object.freeze({
+    generation: snapshot.generation,
     tick: state && Number.isInteger(state.tick) ? state.tick : null,
     simTime: state && Number.isFinite(state.simTime) ? state.simTime : null,
     entries: snapshot.entries,
@@ -143,5 +160,6 @@ export function captureSaveSnapshotBoundary(journal, state = null) {
 
 export function acknowledgeSaveSnapshotBoundary(journal, boundary) {
   if (!journal || typeof journal.acknowledgeThrough !== 'function' || !boundary) return 0;
+  if (boundary.generation !== journal.generation) return 0;
   return journal.acknowledgeThrough(boundary.throughSequence);
 }

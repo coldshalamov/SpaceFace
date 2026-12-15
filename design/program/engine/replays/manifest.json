@@ -338,11 +338,6 @@
    "reloadExact": {
     "todo": "LIFE-W10"
    },
-   "capturePurity": {
-    "todo": "LIFE-29",
-    "tick": 450,
-    "path": "state.entities[].data.itinerary.lanternWard"
-   },
    "custody": [
     "cargo"
    ],
@@ -442,11 +437,6 @@
    "reloadTicks": 60,
    "reloadExact": {
     "todo": "LIFE-W10"
-   },
-   "capturePurity": {
-    "todo": "LIFE-29",
-    "tick": 350,
-    "path": "state.entities[].data.itinerary.lanternWard"
    },
    "custody": [
     "cargo"

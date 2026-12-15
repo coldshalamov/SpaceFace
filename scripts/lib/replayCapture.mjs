@@ -70,12 +70,11 @@ export function watchReplayCaptures({ state, registry }, id) {
     }
   }
 
-  // Cold sections can span steps. Compare each synchronous slice with its
-  // own starting state so ordinary play between slices is never a write.
-  const slice = save._captureAutosaveSlice;
+  // Check the synchronous projection, independently of later I/O and receipts.
+  const seal = save._captureSnapshot;
   const rollback = save._captureRollbackSnapshot;
-  save._captureAutosaveSlice = function (job, capture) {
-    return checked('autosave', () => slice.call(this, job, capture));
+  save._captureSnapshot = function (slot, ...args) {
+    return checked(slot === 'auto' ? 'autosave' : slot, () => seal.call(this, slot, ...args));
   };
   save._captureRollbackSnapshot = function () {
     return checked('rollback', () => rollback.call(this));
@@ -84,7 +83,7 @@ export function watchReplayCaptures({ state, registry }, id) {
     serialize: (slot, known) => checked(slot, () => save.serialize(slot), known),
     // The save queue can catch errors. Still fail the replay at completion.
     finish() {
-      save._captureAutosaveSlice = slice;
+      save._captureSnapshot = seal;
       save._captureRollbackSnapshot = rollback;
       if (violation) throw violation;
       return todos;

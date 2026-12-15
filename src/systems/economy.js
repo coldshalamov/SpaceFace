@@ -840,19 +840,17 @@ const MARKET_ROLE_FROM_CODE = Object.freeze(['none', 'produce', 'consume']);
  * dentsFlat is null when empty else a flat [t0, q0, t1, q1, ...] pair list.
  * Rows saved before the quote-stamp fields existed (length 6) re-stamp on load.
  */
-// A prepared row already owns its storage. Refresh every persisted quote
-// and dent on the physical tick: prices can move without emitting a trade.
-function captureMarketRows(market, rows = []) {
-  let i = 0;
+function captureMarketRows(market) {
+  const rows = [];
   for (const cid in market) {
     const entry = market[cid];
-    const row = rows[i] || (rows[i] = new Array(10));
+    const row = new Array(10);
     row[0] = cid;
     row[1] = entry.equilibrium;
     row[2] = entry.baseEq;
     row[3] = MARKET_ROLE_CODE[entry.role] ?? 0;
     if (Array.isArray(entry.dents) && entry.dents.length) {
-      const flat = row[4] || (row[4] = []);
+      const flat = row[4] = [];
       let n = 0;
       for (const dent of entry.dents) {
         flat[n++] = Number(dent?.t) || 0;
@@ -865,9 +863,8 @@ function captureMarketRows(market, rows = []) {
     row[7] = entry.lastBuy || 0;
     row[8] = entry.lastSell || 0;
     row[9] = Number.isFinite(entry.stock) ? entry.stock : entry.equilibrium;
-    i++;
+    rows.push(row);
   }
-  rows.length = i;
   return rows;
 }
 
@@ -6083,30 +6080,15 @@ export const economy = {
 
 
 
-  *prepareAutosaveMarkets(markets) {
-    for (const [id, market] of Object.entries(this.state.economy.markets)) {
-      // Spread the thousands of row allocations across station turns. Only
-      // read the actual persisted values once, with the rest of the world.
-      const rows = markets[id] = [];
-      for (const cid in market) {
-        const row = new Array(10);
-        const count = market[cid].dents?.length;
-        if (count) row[4] = new Array(count * 2);
-        rows.push(row);
-      }
-      yield id;
-    }
-  },
-
   /** Serialize the persistent market anchors: rest levels, dents, demand, event windows. */
-  serialize(prepared = null) {
+  serialize() {
     // A save must not advance the sim or emit economy events. Prices are derived —
     // only the anchors a dent or demand refresh physically wrote travel.
     const econ = this.state.economy;
     const salvageIntakeState = ensureSalvageIntakeState(econ);
     const markets = {};
     for (const sid in econ.markets) {
-      markets[sid] = captureMarketRows(econ.markets[sid], prepared?.[sid]);
+      markets[sid] = captureMarketRows(econ.markets[sid]);
     }
     const data = {
       balanceVersion: BALANCE.version,

@@ -130,7 +130,7 @@ test('live Quick Save detaches the current flight before paced encoding and keep
   }
 });
 
-test('a paused save retakes the complete snapshot if flight advances and pauses again during capture', async t => {
+test('a paused standalone save seals its snapshot synchronously before flight advances', async t => {
   const { store } = await campaignStore(t);
   let run;
   try {
@@ -143,48 +143,43 @@ test('a paused save retakes the complete snapshot if flight advances and pauses 
     state.world.currentSectorId = 'sector_helios_prime';
     state.player.credits = 2302;
     state.mode = 'paused';
-    const originalSteps = owner._serializeDataSteps;
-    owner._serializeDataSteps = function* () {
-      const iterator = originalSteps.call(this);
-      // Let the player prefix serialize before the first frame hop.
-      let result = iterator.next();
-      while (!result.done && result.value !== 'serialize:player') result = iterator.next();
-      if (result.done) return result.value;
-      yield result.value;
-      return yield* iterator;
+    const bound = { tick: state.tick, simTime: state.simTime,
+      pos: { x: run.player.pos.x, z: run.player.pos.z },
+      vel: { x: run.player.vel.x, z: run.player.vel.z } };
+    const write = owner._writeSnapshot;
+    const held = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    let waiting = false;
+    owner._writeSnapshot = async function (...args) {
+      if (!waiting) {
+        waiting = true;
+        held.resolve();
+        await gate.promise;
+      }
+      return write.apply(this, args);
     };
-    let resume;
-    const originalYield = owner._restoreFrameYield;
-    owner._restoreFrameYield = () => {
-      owner._restoreFrameYield = originalYield;
-      return new Promise(resolve => { resume = resolve; });
-    };
-    const clock = globalThis.performance;
-    let time = 0;
-    let pending;
-    try {
-      globalThis.performance = { now: () => (time += 20) };
-      pending = owner.saveAsync('quick');
-    } finally {
-      globalThis.performance = clock;
-    }
-    assert.equal(typeof resume, 'function');
+    const pending = owner.saveAsync('quick');
+    await held.promise;
     state.mode = 'flight';
     state.player.credits = 4302;
     writeRealPathInput(state, { moveX: 1 });
     run.step(30);
+    assert.ok(state.tick > bound.tick, 'live flight advances while the paused standalone writer is held');
     state.mode = 'paused';
-    const { tick, simTime } = state;
-    resume();
+    gate.resolve();
     assert.equal(await pending, true);
+    owner._writeSnapshot = write;
 
     const { data } = JSON.parse(await owner.exportSlotAsync('quick'));
-    assert.equal(data.player.credits, 4302);
-    assert.equal(data.entities.tick, tick);
-    assert.equal(data.entities.simTime, simTime);
+    assert.equal(data.player.credits, 2302);
+    assert.equal(data.entities.tick, bound.tick);
+    assert.equal(data.entities.simTime, bound.simTime);
+    assert.deepEqual(data.entities.player.pos, bound.pos);
+    assert.deepEqual(data.entities.player.vel, bound.vel);
     const native = data.physics;
     const body = Object.values(native.bodies).find(row => row.isPlayer);
-    assert.deepEqual({ x: body.x, z: body.z }, data.entities.player.pos);
+    assert.deepEqual({ x: body.x, z: body.z }, bound.pos);
+    assert.deepEqual({ x: body.vx, z: body.vz }, bound.vel);
   } finally {
     run?.dispose();
   }

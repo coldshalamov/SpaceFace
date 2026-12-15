@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createDockIntent, dockIntentStatus } from '../src/core/dockIntent.js';
+import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { resetFreshRunSystems, FRESH_RUN_SYSTEMS } from '../src/core/runReset.js';
 import { commitDockedUiState } from '../src/ui/dockStateCommit.js';
@@ -162,10 +163,9 @@ test('canonical killed body persists destroyed, but a stale/unrelated kill does 
 test('real Save capture plan and sync/async section generator save only semantic fields', () => {
   const f = fixture();
   const registry = { get: name => name === 'latchNine' ? f.runtime : null };
-  const context = new Proxy({ state: f.state, registry, _callSerialize: save._callSerialize },
-    { get: (target, key) => key in target ? target[key] : () => ({}) });
-  const planned = save._saveCapturePlan.call(context).find(([key]) => key === 'latchNine')[1]();
-  const it = save._serializeDataSteps.call(context);
+  const context = Object.assign(Object.create(save), { state: createGameState(47), registry });
+  const planned = context._saveCapturePlan().find(([key]) => key === 'latchNine')[1]();
+  const it = context._serializeDataSteps();
   let result; do { result = it.next(); } while (!result.done);
   assert.deepEqual(result.value.latchNine, planned);
   assert.deepEqual(Object.keys(planned).sort(), ['cleanArrivals', 'destroyed', 'incidentIds', 'met']);

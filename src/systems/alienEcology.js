@@ -3632,9 +3632,9 @@ export function recordEvidence(state, id, sectorId = null) {
 
 // ── Persistence (world.serialize / deserialize fields) ──────────────────────────────────────
 export function serializeAlienEcologyState(state) {
-  captureClosedRefineryProps(state);
-  const ae = ensureAlienEcologyState(state);
+  const ae = ensureAlienEcologyState({ world: { alienEcology: { ...state.world?.alienEcology } } });
   const sites = JSON.parse(JSON.stringify(ae.sites));
+  captureClosedRefineryProps(state, sites);
   for (const rec of Object.values(sites)) {
     if (!rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
     // Absence and false already mean the same thing to the runtime readers. Write the
@@ -3648,7 +3648,7 @@ export function serializeAlienEcologyState(state) {
     schema: ae.schema,
     revelation: ae.revelation,
     machineProtocol: ae.machineProtocol,
-    taxonomy: { ...ae.taxonomy },
+    taxonomy: structuredClone(ae.taxonomy),
     sites,
     exposure: ae.exposure || 0,
     machineAccess: ae.machineAccess ? { ...ae.machineAccess } : {},
@@ -3658,7 +3658,7 @@ export function serializeAlienEcologyState(state) {
     wrenRecognized: ae.wrenRecognized === true,
     factionConsequences: JSON.parse(JSON.stringify(ae.factionConsequences || {})),
     // AE-170 (G05): the echo recorder's pulse log persists across saves.
-    echoLog: Array.isArray(ae.echoLog) ? ae.echoLog.slice(-32) : [],
+    echoLog: Array.isArray(ae.echoLog) ? structuredClone(ae.echoLog.slice(-32)) : [],
     heatTrial: noteHeatTrial(ae.heatTrial, null),
     ...(heatDerivative ? { heatDerivative } : {}),
     ...(surveyCopy ? { surveyCopy } : {}),

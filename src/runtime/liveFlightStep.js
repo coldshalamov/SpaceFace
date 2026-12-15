@@ -8,7 +8,7 @@ const KEEPALIVE = 2;
 const UNPUBLISHED = 3;
 
 export function createLiveFlightStep({
-  step, currentTick, canStep, nativeCompleted, onCommit, publish,
+  step, currentTick, canStep, nativeCompleted, onCommit, onBoundary, publish,
   extendedTiming = false,
   now = () => globalThis.performance?.now() ?? Date.now(),
 }) {
@@ -93,11 +93,13 @@ export function createLiveFlightStep({
     try {
       if (canStep && !canStep()) {
         watermarks.blockedPhysics++;
+        onBoundary?.(); // commands committed against the last complete world
         return 'blockedPhysics';
       }
       coherent = false;
       phase = step(dt, boundary);
       if (phase !== 'gameplay') {
+        onBoundary?.();
         if (phase === 'keepalive') recordTiming(startMs, KEEPALIVE);
         return phase;
       }
@@ -107,6 +109,7 @@ export function createLiveFlightStep({
         throw new Error(`Native physics did not complete gameplay step ${tick}`);
       }
       if (onCommit) watermarks.resolvedInputSequence = onCommit(tick);
+      onBoundary?.();
     } catch (error) {
       fault = error instanceof Error ? error : new Error(String(error));
       throw fault;

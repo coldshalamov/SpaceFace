@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { campaignHost } from './helpers/campaignStore.mjs';
+import { assertSaveCaptureDetached } from '../src/save/saveSystem.js';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { ensureCombatant } from '../src/combat/runtime.js';
 import { addEnvironmentHeat } from '../src/systems/environmentMaterials.js';
@@ -84,6 +86,7 @@ test('saving under tow projects hot rocks, an unstamped wreck and a refused conv
   const slot = dormant.data.asteroidSlotId;
 
   const envelope = registry.get('save').serialize('quick');
+  assertSaveCaptureDetached(state, envelope.data);
   assert.equal(JSON.stringify(world.serialize().records), JSON.stringify(envelope.data.world.records));
   assert.deepEqual(residentState(state), residents);
   assert.ok(!envelope.data.world.records.byId[refused.recordId]);
@@ -149,19 +152,20 @@ function flightState(state, body, rewards) {
   });
 }
 
-async function autosaveAfterCommand(host) {
+async function captureAfterCommand(host, command) {
   const save = host.registry.get('save'), tasks = [], starts = [];
-  host.bus.on('save:started', e => starts.push(e));
+  host.bus.on('save:started', event => starts.push(event));
   save._scheduleAutosaveWork = callback => tasks.push(callback);
-  assert.equal(save.requestAutosave('interval'), true);
-  const job = save._autosavePending;
-  assert.equal(save._autosaveCalm().ok, true, save._autosaveCalm().why);
-  // Drive the production queue to the end of its final synchronous capture.
-  // Encoding and storage run on the other side of this boundary.
-  while (tasks.length && job.capture?.captureEndedAtMs == null) await tasks.shift()();
-  assert.ok(job.capture?.captureEndedAtMs != null);
+  // Queue inside the real command drain. The snapshot must already exist
+  // when the command-only turn returns, without running a timer.
+  host.bus.on('ui:setCourse', () => save.requestAutosave('interval'));
+  await host.send(0, command);
+  const capture = save._activeAutosaveJob?.capture;
+  assert.equal(capture?.snapshotBoundary.tick, host.state.tick);
   assert.deepEqual(starts, [{ slot: 'auto', reason: 'interval', autosave: true }]);
-  return job.capture.data;
+  assert.equal(tasks.length, 1, 'only dispatch is deferred');
+  assertSaveCaptureDetached(host.state, capture.data);
+  return capture.data;
 }
 
 const flights = {
@@ -246,6 +250,56 @@ const flights = {
   },
 };
 
+test('F5 seals the first committed step after the command batch, before a delayed worker write', async t => {
+  const { h, save, workers } = await campaignHost(t, { seed: 71 });
+  const { state, registry, bus } = h;
+  const world = registry.get('world');
+  world.enterSector(flights.kiln.sector);
+  await h.step(2);
+  const body = await flights.kiln.prepare(h);
+  const inventory = state.player.moduleInventory;
+  inventory.push({ instanceId: 'm1', defId: 'module_shield_booster_s' });
+  const gate = Promise.withResolvers();
+  const write = save._writeSnapshot;
+  let sealed;
+  save._writeSnapshot = async function (descriptor, data, options) {
+    sealed = JSON.stringify(data);
+    await gate.promise;
+    return write.call(this, descriptor, data, options);
+  };
+  const completed = [];
+  bus.on('save:completed', event => completed.push(event));
+  const tick = state.tick;
+  await h.send(3,
+    { kind: 'busEmit', emit: 'game:save', payload: { slot: 'quick' } },
+    { kind: 'busEmit', emit: 'ui:setCourse',
+      payload: { pos: { x: body.pos.x, z: body.pos.z }, label: 'Intercept' } });
+  const writing = save._activePacedSave.promise;
+  assert.equal(state.tick, tick + 3);
+  const accepted = JSON.parse(sealed);
+  assert.equal(accepted.entities.tick, tick + 1);
+  assert.equal(accepted.nav.waypoint.label, 'Intercept');
+  assert.equal(accepted.player.tether.targetId, body.id);
+  assert.ok(Object.keys(accepted.combat.attachments.byId).length);
+  inventory.at(-1).defId = 'module_targeting_computer';
+  inventory.push({ instanceId: 'm2', defId: 'module_targeting_computer' });
+  body.hull -= 7;
+  const attachments = registry.get('combat').kernel.attachments;
+  const line = attachments.listForEntity(state.playerId, true).find(row => row.targetId === body.id);
+  assert.ok(attachments.breakAttachment(line, 'endpoint_lost', state.playerId).ok);
+  registry.get('tetherGameplay').update(1 / 60, state);
+  world.enterSector('sector_helios_prime');
+  assert.notEqual(state.world.currentSectorId, accepted.world.currentSectorId);
+  assert.notEqual(state.player.tether?.targetId, body.id);
+  assert.equal(completed.length, 0);
+  gate.resolve();
+  assert.equal(await writing, true);
+  const stored = JSON.parse(await save.exportSlotAsync('quick'));
+  assert.equal(JSON.stringify(stored.data) === sealed, true, 'all accepted bytes survive the delayed post');
+  assert.equal(completed.length, 1);
+  assert.equal(workers.length, 1);
+});
+
 async function runFlight(flight, autosave) {
   const host = await bootSimHost({ seed: 71 });
   try {
@@ -262,13 +316,16 @@ async function runFlight(flight, autosave) {
       bus.on(name, event => rewards.push([name, event]));
     }
     const body = await flight.prepare(host);
-    await host.send(0, { kind: 'busEmit', emit: 'ui:setCourse',
-      payload: { pos: { x: body.pos.x, z: body.pos.z }, label: 'Intercept' } });
-    if (autosave) flight.check(await autosaveAfterCommand(host), body, state);
+    const command = { kind: 'busEmit', emit: 'ui:setCourse',
+      payload: { pos: { x: body.pos.x, z: body.pos.z }, label: 'Intercept' } };
+    if (autosave) flight.check(await captureAfterCommand(host, command), body, state);
+    else await host.send(0, command);
     const capture = flightState(state, body, rewards);
     await host.step(1);
     assert.equal(state.tick, capture.tick + 1);
-    return { capture, next: flightState(state, body, rewards) };
+    const next = flightState(state, body, rewards);
+    await host.step(8);
+    return { capture, next, future: flightState(state, body, rewards) };
   } finally {
     host.dispose();
   }
@@ -280,5 +337,6 @@ for (const [name, flight] of Object.entries(flights)) {
     const saved = await runFlight(flight, true);
     assert.deepEqual(saved.capture, control.capture);
     assert.deepEqual(saved.next, control.next);
+    assert.deepEqual(saved.future, control.future);
   });
 }

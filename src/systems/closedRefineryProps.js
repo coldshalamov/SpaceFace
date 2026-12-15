@@ -33,13 +33,18 @@ export function registerClosedRefineryProp(state, row, record, key) {
   runtime.entries.set(key, { row, body: null, hull: 120 });
 }
 
-export function captureClosedRefineryProps(state) {
+// Project breaks that happened after the last reconciliation into the save's
+// own site record. Only the gameplay reconciliation retires live dressing.
+export function captureClosedRefineryProps(state, savedSites = null) {
   const runtime = runtimes.get(state);
   if (!runtime) return;
+  const record = savedSites ? savedSites[ALIEN_SITES.closed_refinery.siteId] : runtime.record;
+  if (!record) return;
   for (const [key, entry] of runtime.entries) {
     const body = entry.body;
     if (body && (body.hull <= 0 || body.data.destroyed === true)) {
-      (runtime.record.brokenCalcite ||= {})[key] = true;
+      (record.brokenCalcite ||= {})[key] = true;
+      if (savedSites) continue;
       replaceDressingEntry(state, body.id, null);
       entry.body = null;
     }

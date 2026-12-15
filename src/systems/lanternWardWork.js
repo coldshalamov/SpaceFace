@@ -14,7 +14,7 @@ import {
   LANTERN_WARD_RECORD_IDS as IDS, LANTERN_WARD_LAMP_SERIAL as SERIAL,
   LANTERN_WARD_PART_SERIAL as PART_SERIAL,
   LANTERN_WARD_HARDWARE_ROLES, lanternWardCanonicalAnchor,
-  lanternWardHardwareSpec, captureLanternWardHardware, isLanternWardHardwareEntity,
+  lanternWardHardwareSpec, isLanternWardHardwareEntity,
   isLanternWardWorkpieceEligible,
 } from '../data/lanternWardHardware.js';
 
@@ -758,12 +758,10 @@ export function clearLanternWardControls(owner) {
 }
 
 export function serializeLanternWard(owner) {
-  const w = ward(owner);
-  // Refresh renderer/work metadata on the same world-owned entity; ordinary
-  // world capture then persists the exact body recipe and custody once.
-  for (const role of LANTERN_WARD_HARDWARE_ROLES) {
-    const e = entityFor(owner, role); if (e) e.data.itinerary = captureLanternWardHardware(e);
-  }
+  // World records project the current hardware directly from the bodies.
+  // The NPC ledger owns only the work state, never the live itineraries.
+  const current = owner.state.npcJobs?.lanternWard;
+  const w = current?.version === 1 ? current : freshWard();
   const out = clone(w); delete out.lastStepTick; delete out.lastSector; return out;
 }
 

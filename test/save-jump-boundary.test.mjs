@@ -70,8 +70,8 @@ test('both write lanes refuse a jump in transit and save again after it settles'
 test('a refused F5 leaves the pending receipt of an earlier coherent save', async t => {
   const h = await boot(t);
   h.state.mode = 'paused';
-  // Pause at the host only after the earlier capture is coherent. A jump
-  // during capture itself correctly invalidates that snapshot (next case).
+  // Pause at the host only after the earlier capture is coherent. A jump after a
+  // paused standalone save seals its snapshot leaves those pre-jump values intact (next case).
   const writing = Promise.withResolvers(), resume = Promise.withResolvers();
   h.save.helpers.saveFileStore = createSaveFileStore(async op => {
     if (op.op === 'write') {
@@ -95,35 +95,36 @@ test('a refused F5 leaves the pending receipt of an earlier coherent save', asyn
   assert.equal(stored.data.player.credits, 5000);
 });
 
-test('a paced save cannot retake its snapshot after the player resumes and starts a jump', async t => {
+test('a paused standalone save seals pre-jump values even if the player resumes and starts a jump while the write is held', async t => {
   const h = await boot(t);
   h.state.mode = 'paused';
-  const steps = h.save._serializeDataSteps;
-  let resume;
-  h.save._serializeDataSteps = function* () {
-    // Trigger the production yield budget between two serialization regions.
-    yield 'first-region';
-    return yield* steps.call(this);
+  const pausedTick = h.state.tick;
+  const write = h.save._writeSnapshot;
+  const held = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  let waiting = false;
+  h.save._writeSnapshot = async function (...args) {
+    if (!waiting) {
+      waiting = true;
+      held.resolve();
+      await gate.promise;
+    }
+    return write.apply(this, args);
   };
-  h.save._restoreFrameYield = () => new Promise(resolve => { resume = resolve; });
-  const refused = [];
-  h.bus.on('save:error', p => refused.push(p.reason));
-  const clock = globalThis.performance;
-  let time = 0;
-  let saving;
-  try {
-    globalThis.performance = { now: () => (time += 20) };
-    saving = h.save.saveAsync('quick');
-  } finally {
-    globalThis.performance = clock;
-  }
-  assert.equal(typeof resume, 'function');
+  const saving = h.save.saveAsync('quick');
+  await held.promise;
   h.state.mode = 'flight';
   h.bus.emit('world:requestJump', { targetSectorId: 'sector_tethys_junction', via: 'gate' });
-  resume();
-  assert.equal(await saving, false);
-  assert.deepEqual(refused, ['jump_in_progress']);
-  assert.deepEqual(await h.save.listSlots(), {});
+  assert.equal(h.state.jump.state, 'CHARGING');
+  assert.equal(h.state.player.credits, 4820);
+  gate.resolve();
+  assert.equal(await saving, true);
+  h.save._writeSnapshot = write;
+  const stored = JSON.parse(await h.save.exportSlotAsync('quick'));
+  assert.equal(stored.data.entities.tick, pausedTick);
+  assert.equal(stored.data.world.currentSectorId, 'sector_helios_prime');
+  assert.equal(stored.data.world.jump.state, 'IDLE');
+  assert.equal(stored.data.player.credits, 5000);
 });
 
 test('a confirmed Ashfall ending still saves its committed return and drive fare', async t => {

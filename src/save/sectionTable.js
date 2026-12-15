@@ -2,9 +2,7 @@
 // checksum is insertion-order sensitive, so this order is the byte layout of every saved file: do not
 // reorder, and add new sections with registerSaveSection({ after: "<key>" }) beside their owner.
 //
-// Every capture lane reads this table: the synchronous serializeData, the time-sliced
-// _serializeDataSteps (which yields each section's `phase` label) and the chunked autosave plan.
-// A section whose phase is null is captured in the same turn as the section before it.
+// The save owner reads each section once before yielding. Phase labels are for tools.
 import { captureRunIds, validRunIds } from '../core/runIdentity.js';
 import { migrateEntropy, validateEntropy } from './sectionRegistry.js';
 import { serializeCombatState } from '../combat/persistence.js';
@@ -24,7 +22,7 @@ export function registerBaseSaveSections({ clonePlain }) {
   const chunked = name => (save, value) => save._callDeserializeChunked(name, value);
   const def = (key, phase, capture, restore = system(key), options = {}) => sharedSaveSectionRegistry.register({
     key, version: 1, scope: 'slot', phase, capture, restore, ...options,
-  });
+  }, { detached: true });
   // state.run is deliberately excluded from save data (PQ-133 ruling 2).
   def('meta', 'serialize:meta', (save, state) => save._serializeMeta(),
     (save, value) => save._restoreMeta(value));
@@ -51,7 +49,7 @@ export function registerBaseSaveSections({ clonePlain }) {
   // enterSector's salvage replan (and the survivorPod promotion listener) runs — otherwise a
   // stripped pod re-promotes as a live one.
   def('survivorPod', 'serialize:survivorPod', (save, state) => save._callSerialize('survivorPod') || {});
-  def('economy', 'serialize:economy', (save, state) => save._callSerialize('economy', save._preparedMarkets) || {},
+  def('economy', 'serialize:economy', (save, state) => save._callSerialize('economy') || {},
     chunked('economy'));
   def('economyContracts', 'serialize:economyContracts', (save, state) => save._callSerialize('economyContracts') || {});
   def('factions', 'serialize:factions', (save, state) => save._callSerialize('factions') || {});

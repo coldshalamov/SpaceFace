@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
+import { registerSaveSection, saveProjection } from '../src/save/registry.js';
 import { save } from '../src/save/saveSystem.js';
 import {
   freshCounterweightCircuitState, installCounterweightCircuitSaveAdapter,
@@ -71,6 +72,27 @@ test('production Counterweight adapter keeps the complete canonical autosave cap
     assert.deepEqual(f.events, []);
     assert.deepEqual(f.durableWrites, []);
   } finally { dispose(); }
+});
+
+test('one registry revision includes nested owners and detaches mutable adapter output before dispatch', () => {
+  const f = fixture();
+  const live = { rows: [{ value: 41 }] };
+  let reads = 0;
+  const release = registerSaveSection({
+    key: 'cargoNotes', scope: 'slot', version: 1, after: 'world', into: 'world',
+    capture() { reads++; return live; }, restore() {},
+  }, { owner: f.owner });
+  const pinned = saveProjection(f.owner);
+  assert.equal(saveProjection(f.owner), pinned);
+  try {
+    assert.equal(f.flush(), true);
+    live.rows[0].value++;
+    assert.equal(reads, 1);
+    assert.equal(f.encoded[0].world.cargoNotes.rows[0].value, 41);
+  } finally { release(); }
+  assert.ok(saveProjection(f.owner).revision > pinned.revision);
+  assert.ok(pinned.children.some(child => child.key === 'cargoNotes'));
+  assert.ok(!saveProjection(f.owner).children.some(child => child.key === 'cargoNotes'));
 });
 
 for (const [name, plan] of [
