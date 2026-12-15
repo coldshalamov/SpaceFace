@@ -5,7 +5,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { registerLaneRpcHandler } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
@@ -28,9 +28,7 @@ function storedSlot() {
     credits: 5000, shipName: 'ship_kestrel', label: 'Standing Run' };
   const envelope = { fmt: 'spaceface-save', version: CURRENT_VERSION, slot: 'quick',
     ...meta, checksum: fnv1a(JSON.stringify(data)), data };
-  return { meta, raw: JSON.stringify({ fmt: 'spaceface-save-gz', gz: 1,
-    version: envelope.version, savedAt: meta.savedAt, checksum: envelope.checksum,
-    payload: gzipSync(JSON.stringify(envelope)).toString('base64') }) };
+  return envelope;
 }
 
 let host;
@@ -90,20 +88,17 @@ function saveDom() {
   return doc;
 }
 
-function mount(t, { current = false } = {}) {
-  const keys = ['document', 'localStorage', 'matchMedia', 'Worker'];
+async function mount(t, { current = false } = {}) {
+  const { store, seed } = await campaignStore(t);
+  await seed('standing', 'quick', storedSlot());
+  const owner = host.host.registry.get('save');
+  owner.helpers.saveFileStore = store;
+  const keys = ['document', 'matchMedia', 'Worker'];
   const previous = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
-  const doc = saveDom(), slot = storedSlot();
-  const rows = new Map([['sf.save.quick', slot.raw], ['sf.save.index', JSON.stringify({ quick: slot.meta })]]);
-  Object.assign(globalThis, { document: doc, Worker: undefined,
-    matchMedia: () => ({ matches: true }),
-    localStorage: { getItem: key => rows.get(key) ?? null,
-      setItem: (key, value) => rows.set(key, String(value)),
-      removeItem: key => rows.delete(key), clear: () => rows.clear(),
-      get length() { return rows.size; }, key: i => [...rows.keys()][i] ?? null },
-  });
+  const doc = saveDom();
+  Object.assign(globalThis, { document: doc, Worker: undefined, matchMedia: () => ({ matches: true }) });
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = { mode: current ? 'flight' : 'menu', save: { currentSlot: current ? 'quick' : null },
+  const state = { mode: current ? 'flight' : 'menu', save: { currentSlot: current ? 'standing:quick' : null },
     player: { ownedShips: [{ defId: 'ship_kestrel', fittings: [] }], activeShipIndex: 0 },
     settings: { accessibility: { motionReduce: true } } };
   // The live run's houses, flat on state (the shape unwrapStandingBags reads for the current slot).
@@ -111,21 +106,27 @@ function mount(t, { current = false } = {}) {
   const ctx = { bus: createBus(), state };
   const defaultFacade = createLaneSystemFacade(ctx);
   ctx.registry = { get: defaultFacade };
-  const calls = [];
-  const off = registerLaneRpcHandler('savePeekCardData', args => {
-    const result = host.host.rpcHandlers.get('savePeekCardData')(args);
-    calls.push(result);
+  const calls = [], lists = [];
+  const connect = (op, requests) => registerLaneRpcHandler(op, args => {
+    const result = host.host.rpcHandlers.get(op)(args);
+    requests.push(result);
     return result;
   });
+  const off = connect('savePeekCardData', calls);
+  const offList = connect('saveList', lists);
   const root = doc.createElement('div');
   t.after(() => {
-    saveLoadScreen.dispose(); off();
+    saveLoadScreen.onHide(); saveLoadScreen.dispose(); off(); offList();
+    delete owner.helpers.saveFileStore;
     keys.forEach((key, i) => {
       if (previous[i]) Object.defineProperty(globalThis, key, previous[i]);
       else delete globalThis[key];
     });
   });
   saveLoadScreen.mount(root, ctx);
+  saveLoadScreen.onShow(ctx);
+  await lists.at(-1);
+  await new Promise(setImmediate);
   const standing = () => findAll(root, node => node.dataset?.portraitField === 'standing')[0] || null;
   const settle = async () => {
     const start = calls.length;
@@ -137,7 +138,7 @@ function mount(t, { current = false } = {}) {
 }
 
 test('the mounted Save screen paints STANDING (an unread cold slot reads "Record not read", then its reading)', async t => {
-  const card = mount(t);
+  const card = await mount(t);
   const node = card.standing();
   assert.ok(node, 'the mounted record has a STANDING node');
   assert.equal(node.textContent, 'Record not read', 'an unread record reads unread on STANDING too, never blank');
@@ -145,8 +146,8 @@ test('the mounted Save screen paints STANDING (an unread cold slot reads "Record
   assert.notEqual(card.standing().textContent.trim(), '', 'the settled STANDING row is never blank');
 });
 
-test('the mounted Save screen paints the current run\'s house and war on STANDING, full text in its title', t => {
-  const card = mount(t, { current: true });
+test('the mounted Save screen paints the current run\'s house and war on STANDING, full text in its title', async t => {
+  const card = await mount(t, { current: true });
   const node = card.standing();
   assert.ok(node, 'the mounted record has a STANDING node');
   assert.match(node.textContent, /Drift · /, 'the strongest house reads on the mounted card');
