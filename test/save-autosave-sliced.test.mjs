@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { economy } from '../src/systems/economy.js';
 import { SAVE_JOURNAL_EVENT } from '../src/save/saveDirtyJournal.js';
-import { decodeSaveEnvelopeText } from '../src/save/saveWorker.js';
-import { checkpointFlight, takeCheckpointTow } from './helpers/checkpoint-flight.mjs';
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { takeCheckpointTow } from './helpers/checkpoint-flight.mjs';
 
-function slicedFlight(t) {
-  const flight = checkpointFlight(t, [economy]);
+async function slicedFlight(t) {
+  const flight = await campaignFlight(t, [economy]);
   const { save, state, sim } = flight;
   const tasks = [];
   save._scheduleAutosaveWork = callback => tasks.push(callback);
@@ -25,9 +25,8 @@ function slicedFlight(t) {
   }
   async function finish() {
     while (tasks.length) await tasks.shift()();
-    assert.equal(await save._lastSaveDurability, true);
-    const raw = save._rawForBlobKey('sf.save.auto');
-    const stored = JSON.parse((await decodeSaveEnvelopeText(raw)).text);
+    assert.equal(state.save.lastWriteOk.slot, 'auto');
+    const stored = JSON.parse(await save.exportSlotAsync('auto'));
     const expected = save.serializeData();
     expected.meta.lastSavedAt = stored.data.meta.lastSavedAt;
     assert.equal(JSON.stringify(stored.data), JSON.stringify(expected), 'one tick in canonical key order');
@@ -37,7 +36,7 @@ function slicedFlight(t) {
 }
 
 test('the final tick owns drift, target state, playtime, journal and in-place quote repairs', async t => {
-  const h = slicedFlight(t);
+  const h = await slicedFlight(t);
   h.reachFinalTurn();
   const { state, save, capture, player, stock } = h;
   const cid = Object.keys(stock)[0];
@@ -60,7 +59,7 @@ test('the final tick owns drift, target state, playtime, journal and in-place qu
 });
 
 test('a sector crossing and a dock each discard pending station work', async t => {
-  const h = slicedFlight(t);
+  const h = await slicedFlight(t);
   h.reachFinalTurn();
   const first = h.capture.markets;
   h.state.world.currentSectorId = 'sector_ceres_belt';
