@@ -173,8 +173,6 @@
   ],
   "computedImports": {
     "scripts/bench-sim-fight.mjs :: specifier": [],
-    "scripts/build-archetype-table.mjs :: `${pathToFileURL(resolve(repoRoot, 'src/render/assetIndex.js')).href}`": ["src/render/assetIndex.js"],
-    "scripts/build-archetype-table.mjs :: pathToFileURL(resolve(repoRoot, 'src/render/contentManifest.js')).href": ["src/render/contentManifest.js"],
     "scripts/build-encounter-index.mjs :: pathToFileURL(join(ROOT, 'src/data/encounters.js')).href": ["src/data/encounters.js"],
     "scripts/build-encounter-index.mjs :: url": [],
     "scripts/capture-pq022-h3-performance.mjs :: pathToFileURL(path.join(ROOT, 'src/data/worldSiteAssetBindings.js')).href": ["src/data/worldSiteAssetBindings.js"],
