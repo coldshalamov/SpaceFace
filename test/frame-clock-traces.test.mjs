@@ -4,6 +4,9 @@ import { SIM_DT } from '../src/core/clock.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createPresentationRunner } from '../src/core/loop.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { getActivePoseFeed } from '../src/core/simPoseTable.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import {
@@ -38,7 +41,8 @@ function fakeReader() {
 function liveRunner(t, hz, cap = 0, renderPhase = null) {
   const parts = buildSimInitParts({ renderTableCapacity: 1 });
   const writer = createRenderTableWriter(parts.renderTableDescriptor);
-  const source = { entities: new Map() };
+  const ship = { id: 7, type: 'ship', alive: true, occupantGeneration: 3, pos: { x: 0, y: 0, z: 0 } };
+  const source = { entities: new Map([[ship.id, ship]]) };
   const state = {
     mode: 'flight', timeScale: 1, simTime: 0, tick: 0, world: {},
     settings: { video: { frameCap: cap, vsync: false }, controls: { mouse: {} } },
@@ -79,6 +83,7 @@ function liveRunner(t, hz, cap = 0, renderPhase = null) {
   return {
     state, writer, visibility,
     publish(tick, rate, deadlineMs, lifecycleGeneration = lane.runner.getLifecycleGeneration()) {
+      ship.pos.x = tick;
       writer.writeTick(source, tick, tick * SIM_DT, deadlineMs, null, { lifecycleGeneration, rate, stepCount: tick });
       writer.completeSteps(tick);
     },
@@ -178,6 +183,27 @@ for (const hz of [30, 60, 120]) {
     });
   }
 }
+
+test('a later publication during input cannot advance the ship beyond the frame chosen by the runner', t => {
+  resetWorldFrame();
+  const h = liveRunner(t, 60);
+  const world = createPresentationWorld({ capacity: 1 });
+  const fence = createDisplaySample();
+  t.after(() => fence.dispose());
+  for (let tick = 57; tick <= 60; tick++) h.publish(tick, 1, origin);
+  const frame = h.sample(0, () => {
+    for (let tick = 61; tick <= 72; tick++) h.publish(tick, 1, origin + (tick - 60) * interval);
+  });
+  const feed = getActivePoseFeed();
+  assert.equal(feed.snapshot.tick, 72);
+  world.applySharedPoseTable(feed.snapshot, true, feed.tableReader);
+  fence.publish(world, feed.snapshot.simTime, 1, feed);
+  fence.sample(frame.gameT, frame.bracket);
+  assert.equal(fence.pair.slotA.tick, 58);
+  assert.equal(fence.pair.slotB.tick, 59);
+  assert.ok(Math.abs(fence.presentedPose(7, {}, -1, undefined, undefined, 3).x - 58.5) < 1e-8);
+  assert.equal(fence.presentedTimeS, frame.gameT);
+});
 
 test('runner samples once before a new publish, carries cap skips and tolerates a repeated timestamp', t => {
   let vfxDt, feelDt, uiDt;
@@ -299,7 +325,7 @@ for (const transfer of [false, true]) {
       const { snapshot, advanced } = reader.read(now);
       assert.ok(advanced);
       assert.equal(reader.completedSteps(), tick);
-      const pair = reader.bracket((tick - 0.5) * SIM_DT, {}, snapshot);
+      const pair = reader.bracket((tick - 0.5) * SIM_DT);
       assert.equal(pair.slotA.tick, tick - 1);
       assert.equal(pair.slotB.tick, tick);
       assert.ok(Math.abs(pair.alpha - 0.5) < 1e-9);
@@ -321,6 +347,6 @@ for (const transfer of [false, true]) {
     writer.reset();
     step(19, true);
     const { snapshot } = reader.read(1000);
-    assert.equal(reader.bracket(0, {}, snapshot).slotA, snapshot, 'no cross-epoch interpolation');
+    assert.equal(reader.bracket(0).slotA, snapshot, 'no cross-epoch interpolation');
   });
 }

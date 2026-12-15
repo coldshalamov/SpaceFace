@@ -26054,11 +26054,11 @@ export const render = {
       if (this.state.render) this.state.render.interpolationAlpha = 1;
       return getWorldFrame();
     }
+    const worldFrame = getWorldFrame();
     if (this._snapshotFence) {
-      this._snapshotPresentationAlpha = this._snapshotFence.sample(getActivePoseFeed()?.displayTimeS);
+      this._snapshotPresentationAlpha = this._snapshotFence.sample(worldFrame.gameT, worldFrame.bracket);
       this._snapshotPresentationSequence = this._snapshotFence.sequence;
     }
-    const worldFrame = getWorldFrame();
     // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
     setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
     const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)

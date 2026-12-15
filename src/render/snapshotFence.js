@@ -1,7 +1,4 @@
-// A display sample holds references to the committed worker pair and to
-// render-side bindings. Main samples it at the presented moment the DisplayClock
-// (core/clock.js, owned by simLaneMain) picks for this frame; the worker's
-// free-running FixedStepClock owns the ticks themselves.
+// One frame record picks the two committed poses and the blend for every moving object.
 import { sampleRenderPose } from '../core/renderTable.js';
 export { poseSpanAlpha, resolveExtrapolationAlpha } from '../core/renderTable.js';
 
@@ -15,14 +12,14 @@ export function getLatestSnapshotFence() {
 // retains those sources; no scene-sized buffer is allocated or repacked.
 export function createDisplaySample() {
   const pair = {};
-  let boundary = null;
+  let boundary = null, accepted = null;
   const display = {
     world: null, allocation: 0, reader: null, pair, poseEpoch: -1, sequence: 0,
     simTime: 0, presentedTimeS: NaN, gapResets: 0, lastBytesPacked: 0,
     get leadTimeS() { return this.presentedTimeS; },
     get packCount() { return this.sequence; },
     dispose() {
-      this.world = this.reader = pair.slotA = pair.slotB = null;
+      this.world = this.reader = accepted = pair.slotA = pair.slotB = null;
       if (latestCreatedFence === this) latestCreatedFence = null;
     },
     latestSnapshot() { return this.world ? this : null; },
@@ -40,22 +37,24 @@ export function createDisplaySample() {
       this.simTime = Number.isFinite(simTime) ? simTime : 0;
       this.reader = snap ? feed.tableReader : null;
       // A new publication must not inherit either endpoint of the last draw.
-      pair.slotA = pair.slotB = snap;
+      accepted = pair.slotA = pair.slotB = snap;
       pair.alpha = 1;
       this.sequence++;
       return world.activeCount;
     },
-    sample(displayTimeS) {
-      const snap = pair.slotB;
-      if (!this.reader || !snap || !Number.isFinite(displayTimeS) || boundary === snap.writes) {
+    sample(gameT, selection = null) {
+      const snap = accepted;
+      if (!this.reader || !snap || !Number.isFinite(gameT) || boundary === snap.writes
+          || !this.reader.bracket(gameT, pair, selection) || !pair.slotB
+          || pair.slotB.epoch !== snap.epoch || pair.slotB.lifecycleGeneration !== snap.lifecycleGeneration) {
+        pair.slotA = pair.slotB = snap;
         this.presentedTimeS = this.simTime;
         pair.alpha = 1;
         return 1;
       }
       boundary = null;
-      this.reader.bracket(displayTimeS, pair, snap);
-      this.presentedTimeS = pair.alpha === 1 ? snap.simTime
-        : Math.max(pair.slotA.simTime, Math.min(snap.simTime, displayTimeS));
+      pair.alpha = Math.min(1, pair.alpha);
+      this.presentedTimeS = Math.max(pair.slotA.simTime, Math.min(pair.slotB.simTime, gameT));
       return pair.alpha;
     },
     presentedPose(id, out = {}, hint = -1, alpha = pair.alpha, generation, occupant) {

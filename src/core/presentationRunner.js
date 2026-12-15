@@ -331,7 +331,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     lineAcquisition: null,
     recordPictureSubmitted,
     // Called once the renderer has sampled its playout clock for this frame, before VFX reads bolts.
-    presentCombatOnDrawnClock: () => simulationRunner.presentCombatOnDrawnClock?.(),
     alpha: 0,
     lifecycleState,
     lifecycleGeneration,
@@ -1339,6 +1338,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     frameInput.worldState = state.mode === 'paused' ? 'paused' : held ? 'held' : 'running';
     setWorldClockPublishTarget(render);
     const record = beginWorldFrame(frameInput);
+    simulationRunner.retainFramePair?.(record.bracket);
     frameInput.carry = false;
     return record;
   }

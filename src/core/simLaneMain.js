@@ -35,11 +35,11 @@ import {
   pushLaneCommand,
 } from '../sim/runtime/simCommandChannel.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
-import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration, easedPacingScale } from './timeEffects.js';
+import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
 import { createSimLaneJournal } from './simLaneJournal.js';
 import { shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { recordWorkerStop } from './blackBox.js';
-import { DisplayClock } from './clock.js';
+import { getWorldFrame } from '../render/worldFrame.js';
 import {
   createPoseTableReader,
   setActivePoseFeed,
@@ -54,7 +54,6 @@ import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSi
 import {
   buildSimInitParts, buildSimInitPayload, SimWorkerHost, simInitTransferList,
 } from '../runtime/simWorkerChannel.js';
-import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
 import { createPointerRay } from './pointerRay.js';
@@ -84,7 +83,7 @@ import {
   LOOP_FIXED_DT,
   MAX_CATCHUP_STEPS,
 } from './simulationRunner.js';
-import { wallNowMs as nowMs } from './wallNow.js';
+import { wallNowMs as nowMs, epochNowMs, heartbeatClockKind } from './wallNow.js';
 import { probeWorkerEnvironment } from './bootCapability.js';
 
 
@@ -203,16 +202,6 @@ export function currentWindowFlightPicture(observation, admission, lifecycle, re
   return observation != null && observation.admissionGeneration === admission
     && observation.lifecycleGeneration === lifecycle
     && observation.epoch > retiredEpoch && observation.gameplayCommit > 0 ? observation : null;
-}
-
-function heartbeatClockKind() {
-  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function'
-    && Number.isFinite(performance.timeOrigin)) ? 'performance' : 'date';
-}
-
-function wallNowMs() {
-  return heartbeatClockKind() === 'performance'
-    ? performance.timeOrigin + performance.now() : Date.now();
 }
 
 function viewportSize(out = {}) {
@@ -707,8 +696,7 @@ function buildLane({
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
     };
   }
-  const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0, displayTimeS: NaN };
-  const displayClock = new DisplayClock();
+  const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0 };
   // The façade only needs the pose table laid over it when the table moved or something else
   // wrote the same rows since (a reply, a journal fold, a spawn, a lifecycle flip). A frame with
   // none of those (a 144 Hz display between ticks, the telekinesis freeze) does no pose work.
@@ -1099,25 +1087,19 @@ function buildLane({
     return combatFrameView.outcomeCoverage(coverage);
   }
 
-  // The fence has just sampled the ship pair. Use its exact moment for
-  // every bolt, combat actor and impact cue before the VFX update.
-  function presentCombatOnDrawnClock(fence = getLatestSnapshotFence()) {
-    if (!combatFrameView || !fence || state.mode !== 'flight') return;
-    if (!combatFrameView.presentOnClock(fence.presentedTimeS)) return;
-    if (combatDrawObservation && requiredOutcomes && state.render?.contextRecovery?.pending !== true
-        && requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) {
-      acknowledgeRequiredOutcomes();
-    }
-  }
-
-  function projectPoseFeed(now) {
+  function projectPoseFeed() {
     poseProjectionDeferred = false;
-    if (combatFrameView && !combatFrameView.presentOnClock(poseFeed.displayTimeS)) {
-      const displayTime = globalThis.performance?.timeOrigin + now;
-      combatFrameView.present(displayTime, state.mode === 'flight' ? state.timeScale : 0, true);
-    }
-    if (combatDrawObservation && state.render?.contextRecovery?.pending !== true) {
-      if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) acknowledgeRequiredOutcomes();
+    // Actors are copied into the scene during preparation. Present them with the
+    // projectiles before that copy, once, using the pair retained before input.
+    if (combatFrameView && combatDrawObservation && state.mode === 'flight') {
+      const frame = getWorldFrame();
+      const moment = frame.bracket.b != null && frame.lifecycleGeneration === lifecycleGeneration
+        ? frame.gameT : combatDrawObservation.simTime;
+      if (combatFrameView.presentOnClock(moment) && requiredOutcomes
+          && state.render?.contextRecovery?.pending !== true
+          && requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) {
+        acknowledgeRequiredOutcomes();
+      }
     }
     poseFacadeRows = 0;
     // Older workers can supply the render groups separately from their pose stream.
@@ -1158,11 +1140,6 @@ function buildLane({
     const wasActive = poseFeed.active;
     poseFeed.active = snapshot.valid === true && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
       && (!snapshot.combat || snapshot.combat.admissionGeneration === combatDrawAdmissionGeneration);
-    // Establish the one drawn time before actors, projectiles or the fence
-    // sample this pair, even when the frame is projected immediately.
-    poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight'
-      ? displayClock.timeOf(snapshot, wallNowMs(), workerClockRequested && state.timeScale > 0
-        ? easedPacingScale(state) : 0) : NaN;
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     const combatDraw = rosterFromTable
       ? combatFrameView && poseFeed.active && (advanced || !wasActive || held) && snapshot.combat
@@ -1245,7 +1222,7 @@ function buildLane({
       && state.mode === 'flight' && state.timeScale > 0 && !state.ui?.screenStack?.length
       && state.ui?.docked !== true && state.render?.contextRecovery?.pending !== true;
     if (poseProjectionDeferred) poseFacadeRows = 0;
-    else projectPoseFeed(now);
+    else projectPoseFeed();
     setActivePoseFeed(poseFeed);
   }
 
@@ -1733,8 +1710,6 @@ function buildLane({
   function postWorkerClockControl() {
     if (laneClosed || !ready) return;
     const continueAdmissionReady = readyContinuePicture();
-    displayClock.reset();
-    poseFeed.displayTimeS = NaN;
     supervisor.sync();
     channel.post({
       kind: 'clockControl',
@@ -2284,7 +2259,6 @@ function buildLane({
       if (Number.isFinite(d.simTime)) state.simTime = d.simTime;
     }
     if (Number.isSafeInteger(d.stateTick)) lastShippedTick = d.stateTick;
-    if (Number.isFinite(d.clockAccumulator)) state.accumulator = Math.max(0, d.clockAccumulator);
     if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') {
       const episodes = d.clockDiagnostics.shedEpisodes;
       if (Number.isSafeInteger(episodes) && episodes > observedPaceShedEpisodes) {
@@ -2379,12 +2353,7 @@ function buildLane({
   function drainLeanTransport(frameBoundary, budgetMs) {
     if (!leanActive || !lean || laneClosed) return;
     if (frameBoundary) leanFrameDrainAtMs = nowMs();
-    // Wire-health surface for the cutover acceptance probes: the lean consumer's own
-    // distributions, published once per presented frame at most (cheap object reuse in the
-    // consumer's diagnostics; the probe reads it, the game never does).
-    if (lean && frameBoundary) {
-      try { globalThis.__sfLeanWire = lean.diagnostics().wireHealth || null; } catch (_) { /* probe surface only */ }
-    }
+    // Transport distributions are computed on demand by getDiagnostics().
     const applyStarted = frameBoundary ? nowMs() : 0;
     try {
       const slot = lean.readTable();
@@ -3108,7 +3077,7 @@ function buildLane({
       supervisor.sync();
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
-      const sentAtMs = wallNowMs();
+      const sentAtMs = epochNowMs();
       const beat = { kind: 'laneHeartbeat', sentAtMs, clockKind: heartbeatClockKind() };
       if (sampleId != null) beat.motionSampleId = sampleId;
       try {
@@ -3148,7 +3117,7 @@ function buildLane({
     },
     readPictureForPresentation() {
       if (laneClosed || !ready || !currentDrawAdmission()) return null;
-      if (poseProjectionDeferred) projectPoseFeed(nowMs());
+      if (poseProjectionDeferred) projectPoseFeed();
       if (state.mode !== 'flight' || !(state.timeScale > 0)
           || (worldHoldPlateVisible() && !worldHoldPlateWillClearOnSubmit())
           || state.render?.contextRecovery?.pending === true) return null;
@@ -3158,9 +3127,8 @@ function buildLane({
     presentPendingWindowProjectiles() {
       combatFrameView?.presentPendingProjectiles();
     },
-    presentCombatOnDrawnClock() {
-      if (laneClosed || !ready || !currentDrawAdmission()) return;
-      presentCombatOnDrawnClock();
+    retainFramePair(selection) {
+      if (rosterFromTable && selection.b != null) renderTableReader.retainFramePair(selection);
     },
     onPictureSubmitted(receipt) {
       if (laneClosed || !ready || !currentDrawAdmission() || !receipt) return;
@@ -3169,9 +3137,7 @@ function buildLane({
     },
     interpolationAlpha() {
       assertLaneOpen();
-      const accumulator = Number.isFinite(state.accumulator) ? state.accumulator : 0;
-      const alpha = accumulator / LOOP_FIXED_DT;
-      return alpha < 0 ? 0 : (alpha > 1 ? 1 : alpha);
+      return getWorldFrame().bracket.alpha;
     },
     consumeLatestCompletedTick(out) {
       assertLaneOpen();
@@ -3406,7 +3372,7 @@ function buildLane({
           simTime: poseFeed.snapshot ? poseFeed.snapshot.simTime : null,
           // The worker's own clock at that write (its performance.now): world speed measured on the
           // worker, independent of when the main thread looks.
-          workerWallMs: poseFeed.snapshot ? poseFeed.snapshot.wallMs : null,
+          workerDeadlineMs: poseFeed.snapshot?.deadlineMs ?? null,
           playerPose: posePlayer,
           ageMs: poseFeedLastAdvanceAtMs >= 0 ? Math.max(0, nowMs() - poseFeedLastAdvanceAtMs) : null,
           transferArrivals: poseTransferArrivals,

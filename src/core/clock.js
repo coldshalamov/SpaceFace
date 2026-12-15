@@ -7,34 +7,6 @@
 export const TICKS_PER_SECOND = 60;
 export const SIM_DT = 1 / TICKS_PER_SECOND;
 
-// The newest publication starts a one-tick blend. Both realms stamp wall
-// time from their performance origins. Missing callbacks never build debt
-// here, and a late or repeated frame stops at the newest committed pose.
-export class DisplayClock {
-  reset() {
-    this.lastTime = -Infinity;
-    this.epoch = this.life = undefined;
-  }
-
-  constructor() { this.reset(); }
-
-  timeOf(snapshot, wallMs, scale = 1) {
-    if (!snapshot?.valid || !Number.isFinite(snapshot.simTime)) return NaN;
-    const { epoch, lifecycleGeneration, simTime, wallStampMs } = snapshot;
-    if (epoch !== this.epoch || lifecycleGeneration !== this.life || simTime < this.lastTime) {
-      this.reset();
-      this.epoch = epoch;
-      this.life = lifecycleGeneration;
-    }
-    const elapsed = (wallMs - wallStampMs) / 1000;
-    const lag = scale > 0 && Number.isFinite(elapsed)
-      ? Math.max(0, SIM_DT - Math.max(0, elapsed) * scale) : 0;
-    // A rate change during a tick must never rewind an already drawn pose.
-    this.lastTime = Math.max(this.lastTime, simTime - lag);
-    return this.lastTime;
-  }
-}
-
 // The one now(): the leaf wall clock (src/core/wallNow.js), re-exported under the clock module's
 // name. Pacing only; it never enters a step.
 export { wallNowMs as nowMs } from './wallNow.js';

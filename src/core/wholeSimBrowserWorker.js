@@ -4,6 +4,7 @@
 // Live flight publishes latest-wins poses and ordered event records. The
 // message port carries controls, durable state and any event ring spill.
 
+import { epochNowMs as localWallNowMs, heartbeatClockKind as localHeartbeatClockKind } from './wallNow.js';
 import {
   createSimHost,
   createLaneProgressPublisher,
@@ -142,7 +143,6 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
   const stamp = !restore && localClock.scheduledSteps > 0 ? fixedClock.stampFor(localClock.scheduledSteps) : null;
   const origin = globalThis.performance?.timeOrigin ?? 0;
   const now = combat?.monotonicMs ?? localNowMs();
-  localClock.wallStampMs = origin + now;
   localClock.rate = stamp?.rate ?? (localClock.active ? pacingRamp.value(now) : 0);
   const deadlineMs = origin + (stamp?.deadlineMs ?? now);
   renderTableWriter.writeTick(state, state.tick, state.simTime, deadlineMs, journal, localClock, restore, combat);
@@ -777,7 +777,6 @@ const localClock = {
   scale: 0,
   scheduledSteps: 0,
   rate: 0,
-  wallStampMs: 0,
   anchorMs: 0,
   deadlineMs: 0,
   wake: null,
@@ -839,16 +838,6 @@ const sessionStepTimingRequest = { sessionOnly: true };
 
 function localNowMs() {
   return clockNowMs();
-}
-
-function localHeartbeatClockKind() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    && Number.isFinite(performance.timeOrigin) ? 'performance' : 'date';
-}
-
-function localWallNowMs() {
-  return localHeartbeatClockKind() === 'performance'
-    ? performance.timeOrigin + performance.now() : Date.now();
 }
 
 function noteFrameHeartbeat(now, sentAtMs, frameGapMs) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DisplayClock } from '../src/core/clock.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 
@@ -58,8 +58,10 @@ test('a reused slot is dark until the replacement has its own publication', () =
 });
 
 test('telekinesis time dilation never borrows an uncommitted step', () => {
-  const clock = new DisplayClock(), { display, publish } = displayFixture();
-  let done = 0, last = 0, published = 0, phase = 0;
+  resetWorldFrame();
+  const { display, publish, reader } = displayFixture();
+  const history = {};
+  let done = 0, last = 0, phase = 0;
   publish([boat(0)], 0);
   for (let frame = 1; frame <= 360; frame++) {
     const rate = frame <= 180 ? 0.1 : 1;
@@ -67,11 +69,12 @@ test('telekinesis time dilation never borrows an uncommitted step', () => {
     phase += rate / 120;
     if (phase >= dt - 1e-12) {
       phase -= dt;
-      published = now;
       done++;
-      publish([boat(done)], done * dt);
+      publish([boat(done)], done * dt, 1, rate);
     }
-    display.sample(clock.timeOf({ valid: true, wallStampMs: published, simTime: done * dt }, now, rate));
+    const record = beginWorldFrame({ frame, wallNowMs: now, wallDt: 1 / 120,
+      history: reader.readFrameTicks(history) });
+    display.sample(record.gameT, record.bracket);
     const x = display.presentedPose(7).x;
     assert.ok(x >= last - 1e-8 && x <= done);
     last = x;

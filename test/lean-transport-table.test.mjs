@@ -75,14 +75,13 @@ for (const shared of [false, true]) {
     const state = makeState([player, docked, tumbling], 5);
     state.massline2 = { cloak: { active: false } };
     state.flightRuntime = { telemetry: { actuators: { reverse: 0.2 } } };
-    writer.writeTick(state, 5, 5 * DT, 1220, null, { rate: 0.88, wallStampMs: 1234.5 });
+    writer.writeTick(state, 5, 5 * DT, 1220, null, { rate: 0.88 });
 
     const out = reader.latest({});
     assert.equal(out.advanced, true);
     const slot = out.slot;
     assert.equal(slot.tick, 5);
     assert.equal(slot.simTime, 5 * DT);
-    assert.equal(slot.wallStampMs, 1234.5);
     assert.equal(slot.rate, 0.88);
     assert.equal(slot.deadlineMs, 1220);
     assert.equal(slot.rowCount, 3);

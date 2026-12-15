@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { displayFixture } from './helpers/displaySample.mjs';
-import { DisplayClock } from '../src/core/clock.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
@@ -86,8 +86,9 @@ function measure(hz, {
   measureFrom = 1.5,
 } = {}) {
   const fight = createFight({ tickOrigin, simOrigin });
-  const { display: fence, publish } = displayFixture();
-  const clock = new DisplayClock();
+  resetWorldFrame();
+  const { display: fence, publish, reader: poses } = displayFixture(null, 32, hz === 90);
+  const history = {};
   const writer = createCombatDrawPacketWriter(null, { capacity: 256 });
   const fill = createProjectileDrawWriter();
   const view = createCommittedCombatFrameView();
@@ -108,8 +109,8 @@ function measure(hz, {
   consumer.reset(1);
 
   let sequence = 0;
-  let completed = 0, delivered = 0, deliveredTime = simOrigin;
-  let nextDeadline = DT, deliveredWallMs = 0, publishedMs = 0;
+  let completed = 0, delivered = 0;
+  let nextDeadline = DT, publishedMs = 0;
   const records = [];
   const cover = () => {
     const shown = view.observation;
@@ -155,8 +156,6 @@ function measure(hz, {
     }
     if (!silent && delivered < completed) {
       delivered = completed;
-      deliveredTime = fight.state.simTime;
-      deliveredWallMs = publishedMs;
       const accepted = reader.read();
       assert.equal(view.applyAccepted(accepted, 2), true);
       feedCombatTable(view, accepted);
@@ -167,18 +166,12 @@ function measure(hz, {
         pos: { x: fight.shipX(id, t), y: 0, z: 0 } });
       publish([ship(PLAYER), ship(TARGET)], fight.state.simTime);
     }
-    const time = paused ? lastPresented : clock.timeOf({
-      valid: delivered > 0, wallStampMs: deliveredWallMs, simTime: deliveredTime,
-    }, WALL_ORIGIN_MS + wall * 1000);
-    if (delivered) {
-      view.presentOnClock(time);
-      fence.sample(time);
-    }
-    cover();
-    // The drawn-clock seam between prepareFrame and the VFX update.
+    const record = beginWorldFrame({ frame, wallNowMs: WALL_ORIGIN_MS + wall * 1000,
+      wallDt: frameDt, worldState: paused ? 'paused' : 'running', history: poses.readFrameTicks(history) });
+    if (!delivered) continue;
+    fence.sample(record.gameT, record.bracket);
     if (view.presentOnClock(fence.presentedTimeS)) cover();
 
-    if (!delivered) continue;
     const presented = fence.presentedTimeS;
     const lead = Number.isFinite(fence.leadTimeS) ? fence.leadTimeS : presented;
     if (presented < lastPresented - 1e-12 || lead < lastLead - 1e-12) stats.clockBackwards++;

@@ -347,13 +347,12 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
     const resumed = await wake(17);
     assert.equal(resumed.tick, paused + 1);
     const base = resumed.deadlineMs;
-    const late = await wake(250);
+    await wake(250);
     // A work-budget yield can split the four steps across several tasks.
     for (let i = 0; i < 3 && state.tick < paused + 5; i++) await wake(0);
     assert.equal(state.tick, paused + 5);
     const newest = reader.latest().slot;
     close(newest.deadlineMs, base + 250, 0.001);
-    assert.ok(late.wallStampMs >= late.deadlineMs);
     for (let i = 0; i < 3; i++) {
       const pair = reader.bracket(newest.simTime - (i + 0.5) * SIM_DT);
       close(pair.slotB.deadlineMs - pair.slotA.deadlineMs, SIM_DT * 1000, 0.001);

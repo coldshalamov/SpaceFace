@@ -168,7 +168,7 @@ const HEADER_BYTES = RENDER_HEADER_BYTES;
 // Float64 slot header cells.
 const S_TICK = 0;
 const S_SIM_TIME = 1;
-const S_WALL_MS = 2;
+// Header word 2 is reserved to keep the RTB2 layout stable.
 const S_ROW_COUNT = 3;
 const S_PUBLISH = 4;
 const S_EPOCH = 5;
@@ -606,8 +606,6 @@ export function createRenderTableWriter(descriptor, options = {}) {
       slots[base + S_SIM_TIME] = finiteOr(simTime, finiteOr(state.simTime));
       slots[base + S_DEADLINE_MS] = finiteOr(deadlineMs);
       slots[base + S_RATE] = finiteOr(clock?.rate, 1);
-      // DisplayClock still measures elapsed time from the actual publication.
-      slots[base + S_WALL_MS] = finiteOr(clock?.wallStampMs, finiteOr(deadlineMs));
       slots[base + S_ROW_COUNT] = count;
       slots[base + S_EPOCH] = epoch;
       slots[base + S_MEMBERSHIP] = membership;
@@ -784,7 +782,6 @@ function createSlotCopy() {
     slot: -1,
     tick: 0,
     simTime: 0,
-    wallStampMs: 0,
     rate: 0,
     deadlineMs: 0,
     rowCount: 0,
@@ -835,6 +832,7 @@ export function createRenderTableReader(descriptor, options = {}) {
   const pose = { snapshot: empty, previous: null, advanced: false };
   let displayedPublish = -1;
   let lastBracket = null;
+  const retained = {};
   // The displayed pair can outlive an intervening latest() call from the journal.
   const detached = [];
   const spare = [];
@@ -896,13 +894,11 @@ export function createRenderTableReader(descriptor, options = {}) {
     entry.rows.set(slots.subarray(base + SLOT_HEADER_F64, base + SLOT_HEADER_F64 + n));
     entry.tick = slots[base + S_TICK];
     entry.simTime = slots[base + S_SIM_TIME];
-    entry.wallStampMs = slots[base + S_WALL_MS];
     entry.rate = slots[base + S_RATE];
     entry.deadlineMs = slots[base + S_DEADLINE_MS];
     entry.epoch = slots[base + S_EPOCH];
     entry.membership = slots[base + S_MEMBERSHIP];
     entry.rowCount = entry.count = rowCount;
-    entry.wallMs = entry.wallStampMs;
     entry.writes = entry.seq = publish;
     entry.lifecycleGeneration = slots[base + S_LIFECYCLE];
     entry.journalEnd = slots[base + S_JOURNAL_END];
@@ -1122,24 +1118,36 @@ export function createRenderTableReader(descriptor, options = {}) {
    * consumer applies resolveExtrapolationAlpha per row; before the oldest readable tick it is
    * clamped to 0. One readable tick gives slotA === slotB, alpha 1, spanS 0.
    */
-  function bracket(renderTimeS, out = {}, accepted = null) {
+  function bracket(renderTimeS, out = {}, selection = null) {
     stats.reads++;
-    // Read the same pair accepted for actors and effects, in either transport.
-    // A writer can publish again during a draw. It cannot change these copies.
-    if (accepted) {
-      const b = accepted;
-      const a = b === pose.snapshot ? pose.previous : pose.snapshot;
-      const same = a?.valid && b?.valid && a.epoch === b.epoch
-        && a.lifecycleGeneration === b.lifecycleGeneration && a.simTime < b.simTime;
-      const span = same ? b.simTime - a.simTime : 0;
-      out.slotA = same ? a : b;
-      out.slotB = b;
-      out.spanS = span;
-      out.alpha = span && Number.isFinite(renderTimeS)
-        ? clamp01((renderTimeS - a.simTime) / span) : 1;
-      out.epoch = b?.epoch ?? 0;
+    // The frame host chose these exact publications before input and reply service.
+    // Do not retime a draw if the worker has since advanced or wrapped the ring.
+    if (selection) {
+      if (lastBracket?.selection === selection) {
+        out.slotA = lastBracket.slotA;
+        out.slotB = lastBracket.slotB;
+        out.spanS = lastBracket.spanS;
+        out.alpha = selection.alpha;
+        out.epoch = lastBracket.epoch;
+        out.extraS = 0;
+        out.torn = false;
+        return out;
+      }
+      const { publishA, publishB, timeA, timeB } = selection;
+      if (publishA == null || publishB == null || !acquire(publishA, publishB, timeA, timeB)) return null;
+      const slotA = cache[publishA % slotCount], slotB = cache[publishB % slotCount];
+      if (slotA.tick !== selection.a || slotB.tick !== selection.b || slotA.epoch !== slotB.epoch
+          || slotA.lifecycleGeneration !== slotB.lifecycleGeneration) return null;
+      out.slotA = slotA;
+      out.slotB = slotB;
+      out.spanS = timeB - timeA;
+      out.alpha = selection.alpha;
+      out.epoch = slotB.epoch;
       out.extraS = 0;
       out.torn = false;
+      lastBracket = { slotA, slotB, alpha: out.alpha, spanS: out.spanS, extraS: 0,
+        epoch: out.epoch, publishA, publishB, selection };
+      releaseDetached();
       return out;
     }
     let tore = false;
@@ -1265,6 +1273,9 @@ export function createRenderTableReader(descriptor, options = {}) {
 
   return {
     latest, acceptTransfer, readFrameTicks,
+    // Pin both private copies before input, journal reads or an intervening
+    // worker publication can recycle them. The fence reuses these at draw.
+    retainFramePair(selection) { bracket(null, retained, selection); },
     completedSteps: () => Atomics.load(header, H_PUBLISHED),
     matchesRestore(slot, receipt) {
       if (!slot?.valid || !receipt || slot.epoch !== receipt.tableEpoch || slot.publish !== receipt.tablePublish

@@ -26,7 +26,10 @@ function bracketAt(ticks, count, time) {
   const a = i + 1 < count ? ticks[i + 1] : b;
   const span = b.simTime - a.simTime;
   const alpha = span > 0 ? Math.max(0, Math.min(1, (time - a.simTime) / span)) : 1;
-  return Object.freeze({ a: a.tick, b: b.tick, alpha });
+  return Object.freeze({
+    a: a.tick, b: b.tick, alpha,
+    publishA: a.publish, publishB: b.publish, timeA: a.simTime, timeB: b.simTime,
+  });
 }
 
 /**
@@ -93,7 +96,10 @@ export function beginWorldFrame({
     const advance = step * rate * arrival;
     const predicted = prev.gameT + advance;
     const error = newest.simTime - DRAW_DELAY - predicted;
-    const slew = Math.max(-0.1 * advance, Math.min(0.1 * advance, error));
+    // A steady 60 Hz source is a staircase on a faster display. Spread phase
+    // correction across the arrival window instead of chasing every tick edge.
+    const correction = error * owed / ARRIVAL_WINDOW_TICKS;
+    const slew = Math.max(-0.1 * advance, Math.min(0.1 * advance, correction));
     gameT = Math.max(prev.gameT, oldest.simTime, Math.min(newest.simTime, predicted + slew));
   }
   if (cut || !running) arrival = 1;
