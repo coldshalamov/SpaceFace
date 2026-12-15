@@ -9,12 +9,18 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { sourceHash } from '../scripts/launch.mjs';
+import { ensurePlayerBundle, sourceHash } from '../scripts/launch.mjs';
 
 const FIXED_MTIME = new Date('2024-01-02T03:04:05.000Z');
 const LATER_MTIME = new Date('2024-06-07T08:09:10.000Z');
 const SOURCE_FILES = {
   'src/main.js': 'export const answer = 1;\n',
+  'package-lock.json': '{}\n',
+  'scripts/lib/playerDevModeStub.mjs': 'export const dev = false;\n',
+  'scripts/lib/retailFlightChunks.mjs': 'export const version = 1;\n',
+  'scripts/lib/staticCachePolicy.cjs': 'module.exports = {};\n',
+  'scripts/lib/renderPackageRuntimeTable.mjs': 'export const table = {};\n',
+  'scripts/lib/bootDietPrefixes.mjs': 'export const prefixes = [];\n',
   'src/lib/util.js': 'export const twice = (n) => n * 2;\n',
   'styles/app.css': 'body { margin: 0; }\n',
   'index.html': '<!doctype html><title>SpaceFace</title>\n',
@@ -112,3 +118,49 @@ test('a corrupt cache file falls back to a full hash with the cold stamp and rep
   assert.equal(repaired.value, cold.value);
   assert.deepEqual(sourceReads(root, repaired.reads), []);
 }));
+
+// Exercise the launcher's real cache decision on a tiny checkout. Only the costly
+// production bundle command is replaced. The receipt uses build-bundle's v2 shape.
+function playerFixture(t) {
+  const root = makeSourceTree();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const webRoot = path.join(root, 'build', 'web');
+  const receipt = path.join(webRoot, 'spaceface-release-build.json');
+  const stamp = path.join(root, 'build', 'player-build-stamp.json');
+  const publish = (digest) => {
+    mkdirSync(webRoot, { recursive: true });
+    writeFileSync(path.join(webRoot, 'index.html'), 'player');
+    writeFileSync(receipt, JSON.stringify({ schema: 'spaceface.releaseBuild.v2', output: { digest } }));
+  };
+  const launch = (build, dryBuild = false) => ensurePlayerBundle({ root, build, dryBuild, log() {} });
+  return { root, webRoot, receipt, stamp, publish, launch };
+}
+
+test('Play reuses the matching published receipt and rejects a different web build under the same source stamp', async t => {
+  const { root, webRoot, receipt, stamp, publish, launch } = playerFixture(t);
+  const first = 'a'.repeat(64);
+  const other = 'b'.repeat(64);
+  const unexpected = () => assert.fail('a warm launch must not rebuild');
+  assert.deepEqual(await launch(() => publish(first)), { webRoot, expectedDigest: first });
+  assert.equal(JSON.parse(realReadFileSync(stamp, 'utf8')).buildDigest, first);
+  assert.equal((await launch(unexpected)).expectedDigest, first);
+  publish(other);
+  assert.equal((await launch(unexpected, true)).expectedDigest, other, '--no-build still uses the supplied output');
+  assert.equal((await launch(() => publish(first))).expectedDigest, first);
+  writeFileSync(receipt, '{corrupt');
+  assert.equal((await launch(() => publish(first))).expectedDigest, first);
+  writeFileSync(path.join(root, 'scripts/lib/retailFlightChunks.mjs'), 'export const version = 20;');
+  assert.equal((await launch(() => publish(other))).expectedDigest, other);
+  assert.equal((await launch(unexpected)).expectedDigest, other);
+});
+
+test('an edit during packaging or a missing output receipt cannot mint a current Play stamp', async t => {
+  const { root, stamp, receipt, publish, launch } = playerFixture(t);
+  await assert.rejects(launch(() => {
+    publish('a'.repeat(64));
+    writeFileSync(path.join(root, 'src/main.js'), 'export const answer = 22;');
+  }), /inputs changed during the build/);
+  assert.equal(fs.existsSync(stamp), false);
+  await assert.rejects(launch(() => rmSync(receipt)), /complete bundle and receipt/);
+  assert.equal(fs.existsSync(stamp), false);
+});

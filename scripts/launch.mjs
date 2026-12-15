@@ -71,8 +71,6 @@ const {
 const { resolvePlayerSaveDir, SAVE_ROUTE } = require('./lib/saveFileHost.cjs');
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const BUNDLE_DIR = path.join(ROOT, 'build', 'web');
-const STAMP_PATH = path.join(ROOT, 'build', 'player-build-stamp.json');
 const PLAYER_PORT = 41788;
 const DEV_PORT = 8123;
 const START_TIMEOUT_MS = 120_000;
@@ -159,7 +157,13 @@ export function sourceInputs({ root = ROOT } = {}) {
   for (const file of [
     'index.html',
     'package.json',
+    'package-lock.json',
     'scripts/build-bundle.mjs',
+    'scripts/lib/bootDietPrefixes.mjs',
+    'scripts/lib/playerDevModeStub.mjs',
+    'scripts/lib/retailFlightChunks.mjs',
+    'scripts/lib/staticCachePolicy.cjs',
+    'scripts/lib/renderPackageRuntimeTable.mjs',
     'scripts/lib/releasePackaging.mjs',
     'scripts/lib/retailBundleAliases.mjs',
     'scripts/lib/vercelReleaseBase.mjs',
@@ -176,7 +180,6 @@ export function sourceInputs({ root = ROOT } = {}) {
 // player version is current. The cache remembers each file's content hash next to its size and
 // mtime, so a warm launch re-reads only files that changed; the stamp is still sha256 over the
 // sorted path/per-file-hash pairs, exactly what a cold hash over the same tree gives.
-const SOURCE_HASH_CACHE_PATH = path.join(ROOT, '.devshots', 'launch-hash-cache.json');
 
 function readSourceHashCache(cachePath) {
   try {
@@ -204,7 +207,7 @@ function cachedSourceHash(cached, stats) {
   return typeof cached.sha256 === 'string' && /^[a-f0-9]{64}$/.test(cached.sha256) ? cached.sha256 : null;
 }
 
-export function sourceHash({ root = ROOT, cachePath = SOURCE_HASH_CACHE_PATH } = {}) {
+export function sourceHash({ root = ROOT, cachePath = path.join(root, '.devshots', 'launch-hash-cache.json') } = {}) {
   const hash = createHash('sha256');
   const previous = readSourceHashCache(cachePath);
   const entries = {};
@@ -228,58 +231,74 @@ export function sourceHash({ root = ROOT, cachePath = SOURCE_HASH_CACHE_PATH } =
   return hash.digest('hex');
 }
 
-function playerStamp() {
-  try { return JSON.parse(readFileSync(STAMP_PATH, 'utf8')); }
+function playerStamp(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); }
   catch { return null; }
 }
 
-function playerBundlePresent() {
-  return existsSync(path.join(BUNDLE_DIR, 'index.html'));
-}
-
-// The commit-level fingerprints of the big copied trees. The content hash watches source files;
-// these catch an asset or vendor change that the source hash cannot see, without rebuilding for a
-// document-only commit.
-function gitTreeHash(tree) {
-  const result = spawnSync('git', ['rev-parse', `HEAD:${tree}`], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
-  return result.status === 0 ? String(result.stdout || '').trim() || null : null;
-}
-
-function inputTrees() {
-  return { assetsTree: gitTreeHash('assets'), vendorTree: gitTreeHash('vendor') };
-}
-
-export async function ensurePlayerBundle({ log = console.log, dryBuild = false } = {}) {
-  const stamp = playerStamp();
-  const trees = inputTrees();
-  const sameTrees = (!trees.assetsTree || stamp?.assetsTree === trees.assetsTree)
-    && (!trees.vendorTree || stamp?.vendorTree === trees.vendorTree);
-  if (playerBundlePresent() && stamp?.hash && stamp.hash === sourceHash() && sameTrees) {
-    log(`The player version is up to date (built ${stamp.builtAt || 'earlier'}).`);
-    return BUNDLE_DIR;
-  }
-  if (dryBuild) {
-    if (!playerBundlePresent()) {
-      throw new Error('no player version at build/web — run without --no-build to build it');
+// Resolve both large copied trees from one commit without reading their file bodies.
+// A checkout without Git can still launch the player version.
+function playerInputs(root) {
+  const result = spawnSync('git', ['ls-tree', 'HEAD', '--', 'assets', 'vendor'], { cwd: root, encoding: 'utf8', windowsHide: true });
+  const inputs = { hash: sourceHash({ root }) };
+  if (result.status === 0) {
+    for (const [, id, tree] of result.stdout.matchAll(/^040000 tree ([a-f0-9]+)\t(assets|vendor)$/gm)) {
+      inputs[tree + 'Tree'] = id;
     }
-    log('The player version is stale but --no-build was given; serving it as it is.');
-    return BUNDLE_DIR;
   }
-  log('Building the player version (a few minutes)…');
-  await new Promise((resolve, reject) => {
+  return inputs;
+}
+
+function samePlayerInputs(stamp, inputs, allowMissingGit = false) {
+  return stamp?.hash === inputs.hash
+    && (stamp.assetsTree === inputs.assetsTree || (allowMissingGit && !inputs.assetsTree))
+    && (stamp.vendorTree === inputs.vendorTree || (allowMissingGit && !inputs.vendorTree));
+}
+
+function buildPlayerBundle(root) {
+  return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['scripts/build-bundle.mjs'], {
-      cwd: ROOT, stdio: 'inherit', windowsHide: true,
+      cwd: root, stdio: 'inherit', windowsHide: true,
     });
     child.once('error', reject);
     child.once('exit', (code) => (code === 0
       ? resolve()
       : reject(new Error(`building the player version failed (exit ${code})`))));
   });
-  const hash = sourceHash();
-  mkdirSync(path.dirname(STAMP_PATH), { recursive: true });
-  writeFileSync(STAMP_PATH, `${JSON.stringify({ hash, ...trees, builtAt: new Date().toISOString() })}\n`, 'utf8');
+}
+
+export async function ensurePlayerBundle({ root = ROOT, log = console.log, dryBuild = false, build = buildPlayerBundle } = {}) {
+  const webRoot = path.join(root, 'build', 'web');
+  const stampFile = path.join(root, 'build', 'player-build-stamp.json');
+  const index = path.join(webRoot, 'index.html');
+  if (dryBuild) {
+    if (!existsSync(index)) throw new Error('no player version at build/web — run without --no-build to build it');
+    log('Serving the existing player version as requested by --no-build.');
+    return { webRoot, expectedDigest: readPlayerBundleDigest(webRoot) };
+  }
+  const inputs = playerInputs(root);
+  const stamp = playerStamp(stampFile);
+  // A standalone build can replace build/web while leaving the launcher's stamp behind.
+  // Reuse the same receipt identity the server handshake needs, never a scan of the assets.
+  if (existsSync(index) && stamp?.buildDigest && samePlayerInputs(stamp, inputs, true)) {
+    const expectedDigest = readPlayerBundleDigest(webRoot, { allowInvalid: true });
+    if (expectedDigest && expectedDigest === stamp.buildDigest) {
+      log(`The player version is up to date (built ${stamp.builtAt || 'earlier'}).`);
+      return { webRoot, expectedDigest };
+    }
+  }
+  log('Building the player version (a few minutes)…');
+  await build(root);
+  const expectedDigest = readPlayerBundleDigest(webRoot);
+  if (!expectedDigest || !existsSync(index)) throw new Error('The player build did not publish a complete bundle and receipt.');
+  const after = playerInputs(root);
+  if (!samePlayerInputs(inputs, after)) {
+    throw new Error('Player inputs changed during the build. Launch again to build the current version.');
+  }
+  const stampData = { ...inputs, buildDigest: expectedDigest, builtAt: new Date().toISOString() };
+  writeFileSync(stampFile, `${JSON.stringify(stampData)}\n`, 'utf8');
   log('The player version is ready.');
-  return BUNDLE_DIR;
+  return { webRoot, expectedDigest };
 }
 
 /** An explicit --web-root, or the desktop release selected by release rollback. */
@@ -354,13 +373,13 @@ function receiptDigest(text) {
   return null;
 }
 
-export function readPlayerBundleDigest(webRoot) {
+export function readPlayerBundleDigest(webRoot, { allowInvalid = false } = {}) {
   const file = path.join(webRoot, RELEASE_RECEIPT_FILE);
   let raw;
   try { raw = readFileSync(file, 'utf8'); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   const digest = receiptDigest(raw);
-  if (!digest) throw new Error(`Invalid player build receipt: ${file}`);
+  if (!digest && !allowInvalid) throw new Error(`Invalid player build receipt: ${file}`);
   return digest;
 }
 
@@ -850,11 +869,11 @@ export async function launch(options, { log = console.log, errorLog = console.er
     if (pair.legacy) log('Legacy web-only release. Using the checkout host. Saves from another version may be unavailable.');
     if (frozen) {
       webRoot = frozen;
+      expectedDigest = readPlayerBundleDigest(webRoot);
       log(`Serving the build at ${describePlayerWebRoot(webRoot, ROOT)}`);
     } else {
-      webRoot = await ensurePlayerBundle({ log, dryBuild: opts.noBuild });
+      ({ webRoot, expectedDigest } = await ensurePlayerBundle({ log, dryBuild: opts.noBuild }));
     }
-    expectedDigest = readPlayerBundleDigest(webRoot);
   }
 
   if (opts.smoke) {
