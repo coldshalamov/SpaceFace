@@ -4,13 +4,15 @@ import { createSimulation } from '../src/core/sim.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { combat } from '../src/systems/combat.js';
-import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { collisionConsequences, stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { lootShards, isCivilianManifestPayload } from '../src/systems/lootShards.js';
 import { cargo } from '../src/systems/cargo.js';
 import { mining } from '../src/systems/mining.js';
+import { telekinesis } from '../src/systems/telekinesis.js';
+import { telekinesisBox } from '../src/data/telekinesis.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
-import { PHYSICAL_BREAKUP_LAW, livePiecesFit, notePendingSlam } from '../src/systems/hullFracture.js';
+import { PHYSICAL_BREAKUP_LAW, livePiecesFit, reserveFracture, notePendingSlam } from '../src/systems/hullFracture.js';
 
 test('new kills cannot evict the targeted companion shard when the marker ring rotates', t => {
   const manifest = { manifestId: 'cargo:42', lines: [{ commodityId: 'cmdty_ore_iron', qty: 7 }] };
@@ -45,7 +47,7 @@ test('an overfull legacy field folds mass and drift into the surviving pieces on
 });
 
 function slam(t, side, { anchor = null, count = 0, heading = 0, manifest = null } = {}) {
-  const sim = createSimulation({ seed: 154, systems: [collisionConsequences, combat, tetherGameplay, ...(manifest ? [aftermathWrecks, lootShards, cargo] : []), mining] });
+  const sim = createSimulation({ seed: 154, systems: [collisionConsequences, combat, tetherGameplay, ...(manifest ? [aftermathWrecks, lootShards, cargo, telekinesis] : []), mining] });
   t.after(() => sim.dispose());
   const { state, bus, helpers } = sim;
   state.mode = 'flight';
@@ -207,4 +209,76 @@ test('when the pair cannot fit, the primary still carries the complete hull and 
     assert.equal(livePiecesFit(state, remaining + 1), false);
     assert.equal(state.entityList.filter(e => e.alive && e.data?.fracturePiece).length, count);
   }
+});
+
+function conserved(source, parts) {
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} vs ${b}`);
+  const sum = fn => parts.reduce((v, p) => v + fn(p), 0);
+  close(sum(p => p.mass), source.mass);
+  for (const k of ['x', 'z']) {
+    close(sum(p => p.mass * (p.pos[k] - source.pos[k])), 0);
+    close(sum(p => p.mass * p.vel[k]), source.mass * source.vel[k]);
+  }
+  close(sum(p => p.physicsBody.inertiaY * p.angVel + p.mass * (
+    (p.pos.x - source.pos.x) * (p.vel.z - source.vel.z) - (p.pos.z - source.pos.z) * (p.vel.x - source.vel.x)
+  )), source.physicsBody.inertiaY * source.angVel);
+}
+
+test('the final beam cut waits for every chunk and keeps the rock motion and throw credit', t => {
+  const sim = createSimulation({ seed: 71, systems: [mining] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, mass: 40, radius: 10 });
+  state.playerId = pilot.id;
+  const rock = sim.spawn({ type: 'asteroid', pos: { x: 100, z: 10 }, vel: { x: -8, z: 3 }, angVel: 0.42,
+    radius: 30, mass: 500, physicsBody: { mass: 500, radius: 30, inertiaY: 210000 }, hull: 1, hullMax: 50,
+    data: { typeId: 'ast_metallic', oreHP: 1, oreHPMax: 50, yieldU: 40 } });
+  stampPlayerThrow(state, rock);
+  const cut = () => sim.registry.get('mining').applyMining(rock.id, 4000, 1 / 60, pilot.id);
+  const full = reserveFracture(state, 11);
+  assert.equal(cut(), 0);
+  assert.ok(rock.alive && rock.hull === 1 && rock.data.oreHP === 1);
+  const chunks = () => state.entityList.filter(e => e.data?.isChunk);
+  assert.equal(chunks().length, 0);
+  full.cancel();
+  const observed = [];
+  sim.bus.on('entity:spawned', ({ entity }) => {
+    if (entity.data?.isChunk) observed.push([rock.alive, chunks().length]);
+  });
+  cut();
+  const parts = chunks();
+  assert.ok(parts.length >= 2 && parts.length <= 3);
+  assert.deepEqual(observed, parts.map(() => [false, parts.length]));
+  conserved(rock, parts);
+  assert.equal(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap - parts.length + 1), false);
+  for (const part of parts) {
+    assert.equal(part.data.lastThrowerId, pilot.id);
+    assert.equal(part.carry.expiresTick, rock.carry.expiresTick);
+  }
+});
+
+test('a shattered orbit rack saves the sealed shipment on exactly one lasting chip', async t => {
+  const { save } = await import('../src/save/saveSystem.js');
+  const manifest = { manifestId: 'cargo:orbital', ownerName: 'Ore Run', lines: [
+    { lotId: 'ore', commodityId: 'cmdty_ore_iron', qty: 7 },
+  ] };
+  const { sim, state, parts: [, rack], pilot } = slam(t, 1, { manifest });
+  const tk = sim.registry.get('telekinesis');
+  tk.update(1 / 60, state);
+  tk._catchBox(state, state.player.telekinesis, telekinesisBox({ x: -45, z: -45 }, { x: 45, z: 45 }));
+  assert.equal(rack.data.orbitHeld, true);
+  state.tick++;
+  const block = reserveFracture(state, 10);
+  sim.registry.get('combat').kill(rack, pilot.id);
+  assert.ok(rack.alive && rack.data.orbitHeld);
+  block.cancel();
+  sim.registry.get('combat').kill(rack, pilot.id);
+  assert.equal(rack.alive, false);
+  const rows = save._serializeEntities.call({ state }).persistent.filter(e => e.data?.manifestId === manifest.manifestId);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].data.salvageLots[0].qty, 7);
+  assert.equal(rows[0].data.ownerName, manifest.ownerName);
+  assert.equal(rows[0].homeSectorId, rack.homeSectorId);
+  assert.ok(!(rows[0].ttl > 0));
 });

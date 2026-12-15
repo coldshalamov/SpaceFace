@@ -146,18 +146,22 @@ test('reaction budget defers a crowd and reap clears old debris', () => {
     spawnReactiveBody(sim, { id: `c${i}`, modelId: 'volatile_canister', x: i * 3, z: 0, heat: 100 });
   }
   const first = stepReactiveMatter(sim, { contacts: [] });
-  assert.equal(first.reactions.length, REACTIVE_BUDGETS.maxReactionsPerTick);
-  assert.ok(sim.deferred.length > 0);
-  stepReactiveMatter(sim, { contacts: [] });
-  assert.equal(sim.reactionCount, 10);
-  const third = stepReactiveMatter(sim, { contacts: [] });
-  assert.equal(third.reactions.length, 0);
+  const groups = Math.floor(REACTIVE_BUDGETS.maxSpawnsPerTick / REACTIVE_BUDGETS.volatileDebris);
+  assert.equal(first.reactions.length, groups);
+  assert.equal(first.spawned.length, groups * REACTIVE_BUDGETS.volatileDebris);
+  assert.equal(sim.deferred.length, 10 - groups);
+  for (let i = 0; i < 4; i++) stepReactiveMatter(sim);
+  assert.equal(sim.reactionCount, 8, '24 debris slots fit eight complete bursts');
+  assert.equal(sim.deferred.length, 2);
   const debris = [...sim.bodies.values()].filter((body) => body.role === 'debris');
   assert.ok(debris.length > 0);
   for (const body of debris) body.age = REACTIVE_BUDGETS.reapAge;
   const removed = reapReactiveWorld(sim);
   assert.ok(removed.length > 0);
   assert.equal([...sim.bodies.values()].some((body) => body.role === 'debris'), false);
+  assert.equal(stepReactiveMatter(sim).spawned.length, 6, 'both deferred canisters burst after reap');
+  assert.equal(sim.reactionCount, 10);
+  assert.equal(stepReactiveMatter(sim).reactions.length, 0);
 });
 
 test('destroy rejects further spawns and the live reel uses the massline cap', () => {

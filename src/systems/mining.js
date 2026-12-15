@@ -35,7 +35,6 @@ import { entityIndexMarked, entityIndexLane, entityIndexVersion } from '../core/
 import { queryEntities, rowDistance, CORE_FLAGS } from '../core/coreQuery.js';
 import { collectDirtyIds, markDirty, DIRTY } from '../core/dirtyJournal.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
-import { markFieldRockAtRest } from './spawnClearance.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
@@ -85,7 +84,7 @@ import {
   KILL_BURST_VEL_INHERIT,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
-import { consumeLethalBlow, consumePendingSlamIfFresh, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
 import { victimVisualFor } from './aftermathWrecks.js';
 import {
   BEAM_BY_ID,
@@ -1225,7 +1224,10 @@ export const mining = {
     if (seam.onSeam) this._emitSeamHit(ast, d, state);
 
     const before = d.oreHP;
-    d.oreHP = Math.max(0, d.oreHP - dps * seam.speedMult * (1 + cutBonus) * dt);
+    const after = Math.max(0, before - dps * seam.speedMult * (1 + cutBonus) * dt);
+    // A blocked final cut leaves the rock and its last ore available to the next beam tick.
+    if (before > 0 && after === 0 && !d.isChunk && this._fractureAsteroid(ast, def, miner) === false) return 0;
+    d.oreHP = after;
     ast.hull = d.oreHP; // keep the hull alias in sync
     const lost = before - d.oreHP;
     if (lost <= 0) return 0;
@@ -1341,10 +1343,7 @@ export const mining = {
     if (releaseUnits > 0) this._releaseOre(ast, def, releaseUnits, miner, d._richLotSource, d, destroyed);
 
     if (destroyed) {
-      if (!d.isChunk) {
-        this._fractureAsteroid(ast, def, miner);
-        this._maybeExposeRichCore(ast, def, miner);
-      }
+      if (!d.isChunk) this._maybeExposeRichCore(ast, def, miner);
       this.bus.emit('asteroid:destroyed', { id: ast.id, typeId: d.typeId || (def && def.id), pos: { x: ast.pos.x, z: ast.pos.z } });
       d.respawnAt = state.simTime + ((def && def.respawnSec) || 90); // world reads this to repopulate
       ast.alive = false;
@@ -2012,7 +2011,7 @@ export const mining = {
   _onShipDestroyed(p) {
     if (!p) return;
     const isShip = p.type === 'ship' || p.victimClass === 'ship';
-    if (!isShip) return;
+    if (!isShip || p.shattered) return;
     const pos = p.pos || { x: 0, z: 0 };
     const aftermathOwner = this.registry && typeof this.registry.get === 'function'
       ? this.registry.get('aftermathWrecks')
@@ -2701,7 +2700,12 @@ export const mining = {
     const parentRadius = Math.max(1, ast.radius || (ast.data && ast.data.size) || 6);
     const parentHp = Math.max(1, ast.data.oreHPMax || ast.hullMax || ast.hull || 1);
     const parentYield = Math.max(1, ast.data.yieldU || this._defaultYield(def, parentHp));
-    const count = 2 + Math.floor(rng() * 2);
+    // Pick a stable cut for this rock so a contested slot cannot reroll its size.
+    const count = 2 + (hash32Local(this.state.meta?.seed, ast.id, parentHp) & 1);
+    const admission = reserveFracture(this.state, count, { removals: 1 });
+    if (!admission) return false;
+    const specs = [];
+    const mass = ast.physicsBody?.mass || ast.mass || 200;
     const parentSeams = Array.isArray(ast.data.seams) ? ast.data.seams : [];
     const seamCount = Math.max(1, parentSeams.length - 1);
     // Chunk 0 is the CORE CHUNK when the parent was big enough to leave one behind. It carries a
@@ -2726,7 +2730,7 @@ export const mining = {
         ? Math.max(4, Math.round(parentHp * BULK_CORE_YIELD_FRAC))
         : Math.max(4, Math.round(parentHp * ratio / count));
       const yieldU = isCore ? coreYield : Math.max(1, Math.round(parentYield * ratio / count));
-      const chunk = this.helpers.spawnEntity({
+      const chunk = {
         type: 'asteroid',
         pos: {
           x: ast.pos.x + Math.cos(ang) * dist,
@@ -2734,12 +2738,8 @@ export const mining = {
         },
         radius,
         physicsBody: { radius: asteroidColliderRadius(ast.data && ast.data.typeId, radius) },
-        // A core chunk is deliberately heavy — the sluggish tow IS the mechanic — but it is capped
-        // strictly below the parent the player was already able to tether, so this cannot put a load
-        // on the Massline that the parent could not. Lines still do not snap under haul.
-        mass: isCore
-          ? Math.max(40, (ast.mass || 200) * BULK_CORE_MASS_FRAC)
-          : Math.max(40, (ast.mass || 200) * ratio / count),
+        mass: isCore ? mass * BULK_CORE_MASS_FRAC
+          : hasCore ? mass * (1 - BULK_CORE_MASS_FRAC) / (count - 1) : mass / count,
         angVel: (rng() - 0.5) * (isCore ? 0.18 : 0.45),
         hull: oreHP,
         hullMax: oreHP,
@@ -2763,22 +2763,31 @@ export const mining = {
           ...(playerExtractedCore ? { extractedById: miner.id } : {}),
         },
         ...(playerExtractedCore ? { flags: { persistent: true } } : {}),
-      });
-      markFieldRockAtRest(chunk, { simTime: this.state.simTime });
+      };
+      specs.push(chunk);
       chunk.data.seams = inheritChunkSeams(parentSeams, seamCount, radius, i);
       if (ast.data.scanHighlightUntil != null && ast.data.scanHighlightUntil > this.state.simTime) {
         chunk.data.scanHighlightUntil = ast.data.scanHighlightUntil;
         chunk.data.scanOreGlyph = ast.data.scanOreGlyph;
       }
+    }
+    balanceFracture(ast, specs);
+    const chunks = admission.commit(this.helpers, specs, pieces => {
+      inheritFractureCredit(this.state, ast, pieces);
+      ast.alive = false;
+    });
+    if (!chunks) return false;
+    for (const chunk of chunks) {
       this.bus.emit('asteroid:chunked', {
         parentId: ast.id,
         chunkId: chunk.id,
         minerId: miner ? miner.id : null,
-        massU: yieldU,
-        bulkCore: isCore,
+        massU: chunk.data.yieldU,
+        bulkCore: chunk.data.bulkCore,
         commodityId: chunk.data.commodityId,
       });
     }
+    return true;
   },
 
   _maybeExposeRichCore(ast, def, miner) {

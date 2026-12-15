@@ -23,6 +23,8 @@ import { ADHESIVE, ADHESIVE_LINES } from '../data/reactiveMatter/adhesive.js';
 import { modelById } from '../data/reactiveMatter/models.js';
 import { refreshAdhesiveCoat, stepAdhesive } from '../matter/reactive/adhesive.js';
 import { stepReactiveMatter } from '../matter/reactive/step.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
+import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { removeCargo } from './cargo.js';
 import {
   addHitch,
@@ -122,11 +124,10 @@ class LiveMaterials {
   }
 }
 
-function spawnLiveEntity(state, spec, helpers = null) {
-  if (state.entities.has(spec.id)) return state.entities.get(spec.id);
+function materialSpec(state, spec, helpers) {
   const model = modelById(spec.modelId);
   const anchored = spec.anchored === true || model?.anchored === true;
-  const entitySpec = {
+  return {
     id: spec.id,
     type: anchored ? (helpers ? 'fx' : 'station')
       : (spec.isPlayer || spec.role === 'ship' || spec.role === 'traffic' ? 'ship' : (helpers ? 'payload' : 'asteroid')),
@@ -161,6 +162,11 @@ function spawnLiveEntity(state, spec, helpers = null) {
       },
     },
   };
+}
+
+function spawnLiveEntity(state, spec, helpers = null) {
+  if (state.entities.has(spec.id)) return state.entities.get(spec.id);
+  const entitySpec = materialSpec(state, spec, helpers);
   if (helpers?.spawnEntity) {
     if (entitySpec.id == null) delete entitySpec.id;
     return helpers.spawnEntity(entitySpec);
@@ -248,6 +254,8 @@ function syncHitches(world, state) {
         if (body) { body.mass = entity.mass; body.radius = entity.radius; }
       }
     }
+    const target = state.entities.get(attachment.targetId);
+    const lug = target && attachment.targetAnchorLocal && entityLocalPointToWorld(target, attachment.targetAnchorLocal);
     let hitch = world.hitches.get(id);
     if (!hitch) {
       hitch = addHitch(world, {
@@ -261,6 +269,10 @@ function syncHitches(world, state) {
       });
     }
     if (!hitch) continue;
+    if (lug) {
+      hitch.lugLocalX = lug.x - target.pos.x;
+      hitch.lugLocalZ = lug.z - target.pos.z;
+    }
     hitch.rest = attachment.restLength;
     if (attachment.state === 'cut' || attachment.state === 'broken') hitch.alive = false;
   }
@@ -417,29 +429,61 @@ function ensureCounterpart(world, entity) {
   return key;
 }
 
-function commitSpawns(state, live, world, spawned, helpers) {
-  for (let i = 0; i < spawned.length; i++) {
-    const body = world.bodies.get(spawned[i]);
-    if (!body || live.get(state, body.id)) continue;
-    const entity = spawnLiveEntity(state, {
-      id: helpers?.spawnEntity ? undefined : body.id,
-      key: body.id,
-      modelId: body.modelId,
-      x: body.x,
-      z: body.z,
-      vx: body.vx,
-      vz: body.vz,
-      mass: body.mass,
-      radius: body.radius,
-      runtime: true,
-      role: body.role,
-      parentId: body.parentId,
-      anchored: false,
-    }, helpers);
-    live.add(entity);
-    entity.data.reactiveMatter.phase = body.phase;
-    entity.data.reactiveMatter.parentId = body.parentId;
+// The material law proposes all siblings while it can still roll the split
+// back. Only the batch settlement changes the live collider or its custody.
+function publishSplit(system, parent, children, shellMass = 0, shellRadius = 0) {
+  const { state, _live: live, helpers } = system;
+  const source = parent && live.get(state, parent.id);
+  if (parent && !source) return false;
+  const admission = reserveFracture(state, children.length, { removals: source && !shellMass ? 1 : 0 });
+  if (!admission) return false;
+  const lab = helpers.reactiveMatterLab || !helpers.spawnEntity;
+  const specs = children.map(body => {
+    const spec = materialSpec(state, { ...body, id: lab ? body.id : undefined, key: body.id,
+      runtime: true, anchored: false }, lab ? null : helpers);
+    spec.data.reactiveMatter.phase = body.phase;
+    return spec;
+  });
+  let shell;
+  if (source) {
+    // A volatile canister keeps a spent shell at its centre. Include it in
+    // the inertia solve, but only the new debris needs fresh body slots.
+    if (shellMass) {
+      shell = { pos: { ...source.pos }, vel: source.vel, mass: shellMass, radius: shellRadius };
+      specs.push(shell);
+    }
+    balanceFracture(source, specs);
+    if (shell) specs.pop();
   }
+  // The headless material lab owns a string-keyed entity graph.
+  const host = lab ? {
+    spawnEntityBatch(rows, settle) {
+      const group = rows.map(row => makeEntity(row, state.transforms));
+      for (const e of group) { state.entities.set(e.id, e); state.entityList.push(e); }
+      settle(group);
+      return group;
+    },
+  } : helpers;
+  return !!admission.commit(host, specs, group => {
+    for (let i = 0; i < group.length; i++) {
+      const e = group[i];
+      live.add(e);
+      children[i].vx = e.vel.x;
+      children[i].vz = e.vel.z;
+    }
+    if (!source) return;
+    inheritFractureCredit(state, source, group);
+    source.data.reactiveMatter.phase = shell ? 'spent' : 'fractured';
+    source.mass = shellMass;
+    source.radius = shellRadius;
+    if (shell) {
+      source.angVel = shell.angVel;
+      syncDerivedPhysicsMass(source, shellMass, shell.physicsBody.inertiaY, shellRadius);
+    } else {
+      source.collides = false;
+      source.physicsBody = false;
+    }
+  });
 }
 
 function commitRetargets(state, live, world, result, owner, attachments) {
@@ -578,7 +622,8 @@ export const reactiveMatter = {
     this._contacts = [];
     this._deposits = [];
     this._contactSeen = new Map();
-    this._stepInput = { dt: 0, contacts: this._contacts };
+    this._stepInput = { dt: 0, contacts: this._contacts,
+      publishSplit: (parent, children, mass, radius) => publishSplit(this, parent, children, mass, radius) };
     this._off = [];
     if (ctx.bus && typeof ctx.bus.on === 'function') {
       this._off.push(ctx.bus.on('physics:impact', (payload) => {
@@ -666,7 +711,6 @@ export const reactiveMatter = {
       this.bus?.emit?.('toast', { text: notice.text, kind: notice.kind, ttl: 4 });
     }
     for (let i = 0; i < result.impulses.length; i++) queuePair(state, live, world, result.impulses[i], result.dt);
-    commitSpawns(state, live, world, result.spawned, this.helpers.reactiveMatterLab ? null : this.helpers);
     commitBodies(state, live, world);
     const attachments = result.retargets.length && this.registry ? getCombatKernel(this.ctx).attachments : null;
     commitRetargets(state, live, world, result, owner, attachments);
@@ -693,7 +737,6 @@ export const reactiveMatter = {
     if (kind && kind !== 'adventure' && kind !== 'campaign') return;
     const habitat = reactiveHabitatFor(sectorId);
     if (!habitat || this._sceneSector === sectorId) return;
-    this._sceneSector = sectorId;
     const live = this._live.sync(state);
     const world = ensureWorld(state);
     for (const row of habitat.bodies) {
@@ -708,9 +751,17 @@ export const reactiveMatter = {
       live.add(entity);
       if (saved) { entity.data.reactiveMatter.phase = saved.phase; entity.heat = saved.heat; }
     }
-    const fragments = [...world.bodies.values()].filter((body) => String(body.id).startsWith(`reactive:${sectorId}:`)
-      && (body.role === 'shard' || body.role === 'debris'));
-    commitSpawns(state, live, world, fragments.map((body) => body.id), this.helpers);
+    // Restore each family together. If this tick is full, retry only the
+    // missing families next tick without duplicating already live siblings.
+    const families = new Map();
+    for (const body of world.bodies.values()) {
+      if (!String(body.id).startsWith(`reactive:${sectorId}:`) || live.get(state, body.id)
+          || (body.role !== 'shard' && body.role !== 'debris')) continue;
+      if (!families.has(body.parentId)) families.set(body.parentId, []);
+      families.get(body.parentId).push(body);
+    }
+    for (const children of families.values()) if (!publishSplit(this, null, children)) return;
+    this._sceneSector = sectorId;
   },
 
   _clearLive() {

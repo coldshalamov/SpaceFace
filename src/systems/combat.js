@@ -962,12 +962,16 @@ export const combat = {
       return;
     }
     if (!t.alive) return;
+    if (d.orbitHeld && !lethal.shattered && this.registry?.get('telekinesis')?.shatterOrbitPlate(t) === false) {
+      t.hull = 1;
+      return;
+    }
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     const targetHostileToPlayer = lethal && typeof lethal.targetHostileToPlayer === 'boolean'
       ? lethal.targetHostileToPlayer
       : !!isHostileToPlayer(t, player && player.team, state);
     // The sweep can deliver the removal before the fireball, so keep the combat reason with the body.
-    if (t.type === 'station' || t.type === 'drone' || t.type === 'wreck') {
+    if (t.alive && (t.type === 'station' || t.type === 'drone' || t.type === 'wreck')) {
       this.helpers?.removeEntity?.(t.id, { reason: 'combat_killed' });
     }
     t.alive = false;

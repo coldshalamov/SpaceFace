@@ -183,6 +183,23 @@ test('near-lethal but sub-lethal impact still shatters the frozen hull (dies by 
   } finally { h.cleanup(); }
 });
 
+test('a refused cryo ring cannot promote a survivable collision to a kill', t => {
+  const h = boot(repeat(SWARM_RANK_MIND_ID, 3));
+  t.after(() => h.cleanup());
+  boxAndThrow(h);
+  for (let i = 0; i < PHYSICAL_BREAKUP_LAW.livePieceCap - 5; i++) {
+    h.helpers.spawnEntity({ type: 'wreck', pos: { x: 1000 + i * 10, z: 1000 }, radius: 3, mass: 2,
+      hull: 1, hullMax: 1, data: { fracturePiece: 'seam' } });
+  }
+  slamIntoAsteroid(h, 43);
+  const hit = h.packets.find(p => p.targetId === h.victim.id && p.packet?.source?.collisionPresentation);
+  assert.ok(hit?.packet.channels.kinetic > 80 && hit.packet.channels.kinetic < 100,
+    JSON.stringify(h.packets.map(p => [p.targetId, p.packet?.channels, p.packet?.source?.kind])));
+  assert.ok(h.victim.alive && h.victim.hull < 100 && h.victim.hull > 0, String(h.victim.hull));
+  assert.equal(h.shardsOf(2).length, 0);
+  assert.notEqual(h.victim.data.physicalBreakup, true);
+});
+
 test('a frozen body hit below the margin survives untouched by the shatter', () => {
   const h = boot(repeat(SWARM_RANK_MIND_ID, 3));
   try {

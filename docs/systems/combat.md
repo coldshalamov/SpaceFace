@@ -78,6 +78,8 @@ Tumble and impact: `TUMBLE_IN_MIN_S` 0.11 to `TUMBLE_IN_MAX_S` 0.20 spin-up; rec
 
 A producer reserves the entire group before spending mass or cargo. Reservations and live pieces share the 32 slots, including sleeping bodies. Ship impact plating has a 20-piece allowance within that limit. Tear-offs expire after 60 seconds of unattached life. A marker-bound primary also needs a wreck pool slot. Fracture admission budgets up to 12 native creations and eight removals per tick. The native physics owner retains control of actual body reuse and disposal.
 
+Mining reserves every chunk before spending the final cut. Brittle gates and volatile shells retry a refused group with the source intact. A frozen impact gets lethal shatter damage only when all six shards fit. An orbit plate needs space for all three chips before retirement. One persistent chip carries any uncut freight. Fragments share the source's mass, centre of mass, momentum and throw expiry.
+
 Core constructs a group before publishing any of its spawn events. A refused seam split leaves a whole salvage wreck. The single `hull:fractured` event identifies the victim and child lives, tick, seam, position, rotation, motion and the seam's impulse. The remainder receives the opposite impulse. Deferred chips pay for their slots once. A hard sector exit releases unminted reservations. Continue derives occupied slots from the surviving saved bodies and their new generations. No ledger is stored in the save.
 
 Dying hull (`DYING_WINDOW_LAW`): window from 0.35 s (mass 6) through 1.3 s (mass 80) and 2.2 s (mass 200) to 3.0 s (mass 600); fodder capped at 1.2 s. `DYING_FRAGMENTS`: 1, 1, 2, 3 slabs by tier. A hull falling below 0.55 of max (`HULL_VENT_BAND_HI`) starts venting.

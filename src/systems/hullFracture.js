@@ -9,6 +9,7 @@ import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '..
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
+import { holdImpulseProvenance, readAssistChain, readRecentImpulseProvenance, recordImpulseProvenance, stampAssistChain } from '../combat/impulseKernel.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
@@ -46,7 +47,8 @@ function victimKey(state, id) {
 }
 
 function isPiece(data) {
-  return data?.collisionTearOff === true || !!data?.fracturePiece || !!data?.arenaShardOf;
+  return data?.collisionTearOff === true || !!data?.fracturePiece || !!data?.arenaShardOf
+    || data?.bulkMassU != null && data.isChunk === true || !!data?.reactiveMatter?.parentId;
 }
 
 function trackPiece(ledger, entity, plating = false) {
@@ -185,6 +187,63 @@ export function reserveFracture(state, count, { removals = 0, primary = false, p
   return { commit, cancel, ready };
 }
 
+// Treat the separation velocities and spins as relative motion. Remove net
+// drift, then solve one rigid rotation for the angular momentum left over.
+// Each producer supplies the final masses, including any retained core.
+export function balanceFracture(source, specs) {
+  let mass = 0, x = 0, z = 0, vx = 0, vz = 0;
+  for (const p of specs) {
+    mass += p.mass;
+    x += p.mass * (p.pos.x - source.pos.x);
+    z += p.mass * (p.pos.z - source.pos.z);
+    vx += p.mass * finite(p.vel?.x);
+    vz += p.mass * finite(p.vel?.z);
+  }
+  let inertia = 0;
+  let angular = finite(source.angVel) * finite(source.physicsBody?.inertiaY, 0.5 * mass * source.radius ** 2);
+  for (const p of specs) {
+    p.pos.x -= x / mass;
+    p.pos.z -= z / mass;
+    const dx = p.pos.x - source.pos.x, dz = p.pos.z - source.pos.z;
+    p.vel = { x: finite(p.vel?.x) - vx / mass, z: finite(p.vel?.z) - vz / mass };
+    const body = p.physicsBody ||= {};
+    body.mass = p.mass;
+    body.inertiaY ??= 0.5 * p.mass * (body.radius ?? p.radius) ** 2;
+    p.angVel = finite(p.angVel);
+    inertia += body.inertiaY + p.mass * (dx * dx + dz * dz);
+    angular -= body.inertiaY * p.angVel + p.mass * (dx * p.vel.z - dz * p.vel.x);
+  }
+  const spin = angular / inertia;
+  for (const p of specs) {
+    p.vel.x += finite(source.vel?.x) - spin * (p.pos.z - source.pos.z);
+    p.vel.z += finite(source.vel?.z) + spin * (p.pos.x - source.pos.x);
+    p.angVel += spin;
+  }
+}
+
+// A split is neither a new throw nor an extra hop. Preserve the original
+// actor and expiry on each child before any spawn observer can hit it.
+export function inheritFractureCredit(state, source, pieces) {
+  if (!source) return;
+  const cause = readRecentImpulseProvenance(source, state.tick, undefined, true);
+  const chain = readAssistChain(source, state, { observeOnly: true });
+  for (const piece of pieces) {
+    for (const key of ['lastThrowerId', 'thrownByPlayerUntil', 'thrownByLineHead', 'thrownBy']) {
+      if (source.data?.[key] != null) piece.data[key] = source.data[key];
+    }
+    if (cause) {
+      recordImpulseProvenance(piece, cause);
+      if (cause.holdUntilTick != null) holdImpulseProvenance(piece, cause.holdUntilTick, state.tick);
+    }
+    if (chain) stampAssistChain(piece, chain);
+    if (source.carry && state.thrownCarryBodies?.get(source) === source.occupantGeneration
+        && state.tick < source.carry.expiresTick) {
+      piece.carry = { ...source.carry };
+      state.thrownCarryBodies.set(piece, piece.occupantGeneration);
+    }
+  }
+}
+
 function plainSalvagePool(entity) {
   const pool = entity?.data?.salvagePool;
   if (pool == null) return true;
@@ -241,6 +300,7 @@ function transientPlating(entity, protectedIds = null) {
   const data = entity?.data;
   return entity?.type === 'wreck' && data?.collisionTearOff === true
     && !data.fracturePiece && !data.markerId && !data.aftermath && !data.arenaShardOf
+    && !data.salvageLots?.some(row => row.qty > 0)
     && !data.cargo && !entity.cargo && !data.loot?.length && plainSalvagePool(entity)
     && !protectedIds?.has(entity.id);
 }
@@ -292,7 +352,7 @@ export function restoreCollisionTearOffs(state) {
   for (const entity of state.entityList || state.entities?.values() || []) {
     if (!entity || entity.alive === false) continue;
     if (transientPlating(entity, protectedIds) && !keepBreakupBody(state, entity)) pieces.push(entity);
-    else if (entity.data?.collisionTearOff === true || entity.data?.fracturePiece || entity.data?.arenaShardOf) durable.push(entity);
+    else if (isPiece(entity.data)) durable.push(entity);
   }
   const keep = Math.max(0, PHYSICAL_BREAKUP_LAW.livePieceCap - durable.length);
   const fallback = keep ? null : durable.find(e => e.type === 'wreck' && plainSalvagePool(e)
@@ -995,14 +1055,13 @@ export function spawnKillPlates(ctx, note, options = {}) {
 // with the contact damage it deals (15 percent of the shattering impact, authored by the
 // emergentPrimitives plan).
 
-function shatterShardSpec({ plan, shard, index, victimMass, victimAngVel, sectorId, killedAt }) {
-  const mass = victimMass / plan.count;
-  const tangent = finite(victimAngVel) * plan.ringRadius;
+function shatterShardSpec({ plan, shard, index, sectorId, killedAt }) {
+  const mass = plan.shardMass;
   return {
     type: 'wreck',
     pos: { x: shard.pos.x, z: shard.pos.z },
-    vel: { x: shard.vel.x - tangent * shard.dirZ, z: shard.vel.z + tangent * shard.dirX },
-    angVel: finite(victimAngVel) + ((index % 3) - 1) * 1.7,
+    vel: shard.vel,
+    angVel: ((index % 3) - 1) * 1.7,
     radius: plan.shardRadius,
     mass,
     hull: 1,
@@ -1040,14 +1099,16 @@ export function spawnShatterShards(ctx, { victim, plan, admission } = {}) {
   const ring = admission ?? reserveFracture(state, plan.count, { removals: 1 });
   if (!ring) return null;
   const sectorId = state.world && state.world.currentSectorId || null;
-  const victimMass = Math.max(0.1, finite(victim.mass, 1));
   const killedAt = Number(state.simTime) || 0;
   const specs = plan.shards.map((shard, index) => shatterShardSpec({
-    plan, shard, index, victimMass, victimAngVel: victim.angVel, sectorId, killedAt,
+    plan, shard, index, sectorId, killedAt,
   }));
-  const spawned = ring.commit(helpers, specs);
+  balanceFracture(victim, specs);
+  const spawned = ring.commit(helpers, specs, pieces => {
+    inheritFractureCredit(state, victim, pieces);
+    for (const piece of pieces) piece.data.shatterOf = victim.id;
+  });
   if (!spawned) return null;
-  for (const piece of spawned) piece.data.shatterOf = victim.id;
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('combat:shattered', {
       pos: { x: finite(victim.pos && victim.pos.x), z: finite(victim.pos && victim.pos.z) },

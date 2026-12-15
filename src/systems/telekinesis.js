@@ -44,7 +44,8 @@ import {
   telekinesisPlateBody, telekinesisOrbitAngularSpeed, telekinesisOrbitDesiredVelocity,
   telekinesisOrbitRingAngularSpeed, telekinesisOrbitRadiusFor,
 } from '../data/telekinesis.js';
-import { reserveFracture } from './hullFracture.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
+import { stampCargoIdentity } from './lootShards.js';
 import { applyCryoLock } from '../combat/cryoLock.js';
 
 const LAST_CAST_IDS_MAX = 32;
@@ -141,20 +142,6 @@ export const telekinesis = {
     }
     this._unsubs.push(this.bus.on('mode:changed', ({ mode } = {}) => {
       if (mode !== 'flight') this._hardReset(false);
-    }));
-    // A plate shot to pieces in orbit dies through the ordinary kill path (body removed
-    // before the next drive tick): mark its entry shattered here, with the kill receipt's
-    // pose, so the drive splice can burst it (D2) instead of silently dropping the id.
-    this._unsubs.push(this.bus.on('entity:killed', (p) => {
-      const tk = this.state && this.state.player && this.state.player.telekinesis;
-      if (!tk || !Array.isArray(tk.orbit) || !p || p.id == null) return;
-      const entry = tk.orbit.find((e) => e && e.id === p.id);
-      if (!entry || (p.occupantGeneration != null && entry.generation !== p.occupantGeneration)) return;
-      entry.shattered = true;
-      if (p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z)) {
-        entry.lastX = p.pos.x; entry.lastZ = p.pos.z;
-      }
-      if (Number.isFinite(p.mass)) entry.lastMass = Number(p.mass);
     }));
   },
 
@@ -579,39 +566,31 @@ export const telekinesis = {
       }
       tk.orbit.push({
         id: body.id, generation: body.occupantGeneration, angle, cast: tk.castSeq | 0,
-        lastX: Number(body.pos.x) || 0, lastZ: Number(body.pos.z) || 0,
-        lastVx: Number(body.vel && body.vel.x) || 0, lastVz: Number(body.vel && body.vel.z) || 0,
-        lastMass: plateMass, lastRadius: Number(body.radius) || 0,
-        lastHull: Number(body.hull) || 0,
       });
     }
     _bodies.length = 0;
   },
 
-  // A plate shot to pieces (D2): three small tear-off chips off its last slot, through the
-  // shared live-piece budget — the same bounded loose-debris population every other break
-  // sheds into. No budget, no burst (the plate is still gone; the hold still drops it).
-  _shatterBurst(state, entry, body) {
-    const helpers = this.helpers;
-    if (!helpers || typeof helpers.spawnEntityBatch !== 'function') return;
+  // The kill owner calls while the original life, cargo and throw are still live.
+  shatterOrbitPlate(body) {
+    const { state, helpers } = this;
+    const orbit = state.player.telekinesis?.orbit;
+    const entry = orbit?.find(row => row.id === body.id && row.generation === body.occupantGeneration);
+    if (!entry) return true;
     const admission = reserveFracture(state, 3, { removals: 1 });
-    if (!admission) return;
+    if (!admission) return false;
     const specs = [];
-    const px = body && body.pos ? Number(body.pos.x) || 0 : Number(entry.lastX) || 0;
-    const pz = body && body.pos ? Number(body.pos.z) || 0 : Number(entry.lastZ) || 0;
-    const vx = body && body.vel ? Number(body.vel.x) || 0 : Number(entry.lastVx) || 0;
-    const vz = body && body.vel ? Number(body.vel.z) || 0 : Number(entry.lastVz) || 0;
-    const plateMass = Math.max(0.4, body ? Number(body.mass) || 0 : Number(entry.lastMass) || 0);
-    const plateRadius = Math.max(2, body ? Number(body.radius) || 0 : Number(entry.lastRadius) || 0);
+    const { x: px, z: pz } = body.pos;
+    const plateRadius = Math.max(2, body.radius);
     const chipRadius = Math.max(1.6, plateRadius * 0.35);
-    const chipMass = Math.max(0.4, plateMass * 0.12);
+    const chipMass = (body.physicsBody?.mass || body.mass) / 3;
     for (let i = 0; i < 3; i++) {
       const a = (Number(entry.angle) || 0) + (i * Math.PI * 2) / 3;
       const dx = Math.cos(a); const dz = Math.sin(a);
       specs.push({
         type: 'wreck',
         pos: { x: px + dx * plateRadius, z: pz + dz * plateRadius },
-        vel: { x: vx + dx * 18, z: vz + dz * 18 },
+        vel: { x: dx * 18, z: dz * 18 },
         angVel: (i % 2 ? -1 : 1) * 1.4,
         radius: chipRadius,
         mass: chipMass,
@@ -629,7 +608,29 @@ export const telekinesis = {
         },
       });
     }
-    admission.commit(helpers, specs);
+    const data = body.data;
+    if (data.salvagePool) {
+      for (const spec of specs) spec.data.salvagePool = {};
+      specs[0].data.salvagePool = data.salvagePool;
+      specs[0].data.salvageTimeLeft = data.salvageTimeLeft ?? 6;
+    }
+    // An uncut sealed lot travels on one durable chip, including through Continue.
+    if (data.salvageLots?.some(lot => lot.qty > 0)) {
+      const rack = specs[0];
+      delete rack.ttl;
+      rack.flags = { persistent: true };
+      rack.homeSectorId = body.homeSectorId ?? data.homeSectorId;
+      Object.assign(rack.data, { salvageLots: data.salvageLots, manifestId: data.manifestId,
+        sourceVictimId: data.sourceVictimId, homeSectorId: rack.homeSectorId });
+      stampCargoIdentity(rack.data, data);
+    }
+    balanceFracture(body, specs);
+    return !!admission.commit(helpers, specs, pieces => {
+      inheritFractureCredit(state, body, pieces);
+      helpers.removeEntity(body.id, { reason: 'combat_killed' });
+      this._clearOrbitStamp(state, body);
+      orbit.splice(orbit.indexOf(entry), 1);
+    });
   },
 
   _driveOrbit(state, tk, dt) {
@@ -641,7 +642,7 @@ export const telekinesis = {
       kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
       provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
     };
-    // Drop dead/gone plates first (clearing the stamp, bursting a shot-to-pieces plate),
+    // Drop retired plates first,
     // then drive the survivors as ONE ring (D10): a single angular speed from the mean
     // mass, slots re-spaced toward even each tick, radius still reading mass.
     const alive = [];
@@ -651,9 +652,6 @@ export const telekinesis = {
       const hullDead = !!(body && Number.isFinite(body.hull) && body.hull <= 0);
       if (!body || body.alive === false || body.dead === true || body.removed === true || !body.pos || hullDead) {
         if (body) this._clearOrbitStamp(state, body);
-        if (entry.shattered === true || hullDead || (entry.lastHull | 0) <= 0 && entry.lastHull != null && Number(entry.lastHull) <= 0) {
-          this._shatterBurst(state, entry, body || null);
-        }
         tk.orbit.splice(i, 1);
         continue;
       }
@@ -695,11 +693,6 @@ export const telekinesis = {
         _orbitImpulseOptions.dt = stepDt;
         deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _orbitImpulseOptions);
       }
-      entry.lastX = Number(body.pos.x) || 0; entry.lastZ = Number(body.pos.z) || 0;
-      entry.lastVx = Number(body.vel && body.vel.x) || 0; entry.lastVz = Number(body.vel && body.vel.z) || 0;
-      entry.lastMass = mass;
-      entry.lastRadius = Number(body.radius) || 0;
-      entry.lastHull = Number(body.hull) || 0;
     }
   },
 
@@ -708,7 +701,7 @@ export const telekinesis = {
   _launchSalvo(state, tk, dir, aim, boxes, freezeKernel, salvo = []) {
     const pilot = state.entities.get(state.playerId);
     for (const entry of tk.orbit) {
-      if (!entry || entry.shattered || entry.cast >= tk.castSeq) continue;
+      if (!entry || entry.cast >= tk.castSeq) continue;
       const body = orbitBody(state, entry);
       if (!telekinesisPlateBody(body, state.playerId) || body.hull <= 0) continue;
       salvo.push(salvoMember(pilot, body, dir, true));

@@ -797,10 +797,8 @@ export const collisionConsequences = {
       notePendingSlam(state, target, _slamArg);
     }
     // fh2 tk-shatter: a cryo-locked hull whose impact passes hull minus the margin bursts
-    // into shards instead of splitting along a seam. Stamp the breakup consumed and drop the
-    // slam note BEFORE any lethal routing below (the pilot kill flush, then this contact's
-    // damage), so the kill's fracture lane refuses and no wreck:split names the kill. The
-    // admission spans damage routing so a nested death cannot steal part of the ring.
+    // into shards instead of splitting along a seam. Reserve before damage so a nested
+    // death cannot steal part of the ring. Only an admitted ring earns lethal damage.
     // Admission reads the Line-protected damage, not the raw impact: a hull held on the
     // player's Line that the cap spares never plans a breakup it cannot die by.
     const shatterDamageEarly = mawCollisionDamageAllowed(state, target, other, receipt)
@@ -812,8 +810,8 @@ export const collisionConsequences = {
       shatterPlan = shatterFrozen(target, shatterDamageEarly);
       if (shatterPlan) {
         ring = reserveFracture(state, shatterPlan.count, { removals: 1 });
-        consumeBreakup(target);
-        clearPendingSlam(state, target);
+        if (ring) clearPendingSlam(state, target);
+        else shatterPlan = null;
       }
     }
     // The kill receipt is emitted by the damage routing below, before the shards spawn, so the
@@ -861,8 +859,10 @@ export const collisionConsequences = {
     this._maybeLastStandRepair(entityById(state, state.playerId), receipt, damageResult);
     // The shard ring spawns only once the lethal hit is confirmed: a plan whose routed
     // packets the Line cap (or resistances) held survivable leaves the hull whole.
-    if (ring && target.alive === false) spawnShatterShards(this, { victim: target, plan: shatterPlan, admission: ring });
-    else ring?.cancel();
+    if (ring && target.alive === false) {
+      consumeBreakup(target);
+      spawnShatterShards(this, { victim: target, plan: shatterPlan, admission: ring });
+    } else ring?.cancel();
     if (target.alive !== false) clearPendingSlam(state, target);
 
     // fields spread into the trace's own raw record — the arg object is never retained.

@@ -48,14 +48,17 @@ function boot(seed = 17) {
   state.run = { ...state.run, ruleset: SWARM_RULESET };
   const bus = createBus();
   const helpers = {};
-  const ctx = { state, bus, helpers, registry: { get: () => null } };
+  const systems = new Map();
+  const ctx = { state, bus, helpers, registry: systems };
   core.init(ctx);
   const combatHost = Object.create(combat);
   combatHost.init(ctx);
   const weaponsHost = Object.create(weapons);
   weaponsHost.init(ctx);
-  const registry = { get: (id) => (id === 'combat' ? combatHost : null) };
+  const registry = systems;
+  registry.set('combat', combatHost);
   const tk = Object.create(telekinesis);
+  registry.set('telekinesis', tk);
   tk.init({ state, bus, helpers, registry, timeEffects: createTimeEffects(state) });
   const consequences = Object.create(collisionConsequences);
   consequences.init({ state, bus, helpers, registry });
@@ -390,7 +393,9 @@ test('D2: repeated hits shatter an orbiting seam plate, burst chips, then the ne
   assert.equal(h.tkState().orbit.length, 0, 'the shattered plate leaves the hold');
   assert.ok(h.state.entityList.some((e) => e.data?.label === 'Plate Shards'),
     'the shatter bursts small loose chips through the shared debris population');
-  assert.ok(h.state.entityList.filter((e) => e.data?.label === 'Plate Shards').length > chipsBefore);
+  const shards = h.state.entityList.filter(e => e.data?.plateShard);
+  assert.equal(shards.length, chipsBefore + 3);
+  assert.ok(Math.abs(shards.reduce((sum, p) => sum + p.mass, 0) - seam.mass) < 1e-6);
 
   const hullBefore = h.player.hull;
   h.bus.emit('projectile:hit', createImpactHit({

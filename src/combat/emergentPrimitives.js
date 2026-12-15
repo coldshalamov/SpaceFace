@@ -256,6 +256,7 @@ export function shatterFrozen(body, impactDamage) {
   }
   return {
     count: SHATTER_SHARD_COUNT,
+    shardMass: pos(body?.physicsBody?.mass, pos(body?.mass, 1)) / SHATTER_SHARD_COUNT,
     impactDamage: damage,
     damagePerShard: damage * SHATTER_DAMAGE_FRAC,
     ringRadius,

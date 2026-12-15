@@ -306,50 +306,50 @@ function canSpawn(world, count, out) {
   return true;
 }
 
-function detonateVolatile(world, body, depth, out) {
+function detonateVolatile(world, body, depth, out, publishSplit) {
   const radius = body.radius;
   const parentMass = body.mass;
   const parentVx = body.vx;
   const parentVz = body.vz;
   const n = BUDGET.volatileDebris;
   const spawned = [];
-  if (canSpawn(world, n, out) && world.rng) {
-    const piece = parentMass * BUDGET.volatileDebrisMassFraction;
-    const shell = parentMass - piece * n;
-    const spin = world.rng() * Math.PI * 2;
-    for (let i = 0; i < n; i++) {
-      const angle = spin + (i * Math.PI * 2) / n;
-      const dx = Math.cos(angle);
-      const dz = Math.sin(angle);
-      const id = `${body.id}:debris:${i}`;
-      const child = spawnReactiveBody(world, {
-        id,
-        modelId: 'reactive_debris',
-        x: body.x + dx * (radius + 1.2),
-        z: body.z + dz * (radius + 1.2),
-        vx: parentVx + dx * BUDGET.volatileDebrisSpeed,
-        vz: parentVz + dz * BUDGET.volatileDebrisSpeed,
-        mass: piece,
-        radius: 2.5,
-        runtime: true,
-        parentId: body.id,
-        generation: depth,
-        role: 'debris',
-      });
-      if (!child) break;
-      mintSalvage(world, `${id}:salvage`, child.id);
-      spawned.push(child);
-    }
-    if (spawned.length !== n) {
-      rollbackSpawn(world, spawned);
-    } else {
-      body.mass = shell;
-      body.radius = Math.max(0.8, radius * 0.45);
-      for (let i = 0; i < spawned.length; i++) {
-        out.spawned.push(spawned[i].id);
-        out.spawnedThisTick += 1;
-      }
-    }
+  if (!canSpawn(world, n, out) || !world.rng) return false;
+  const piece = parentMass * BUDGET.volatileDebrisMassFraction;
+  const shell = parentMass - piece * n;
+  const spin = world.rng() * Math.PI * 2;
+  for (let i = 0; i < n; i++) {
+    const angle = spin + (i * Math.PI * 2) / n;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    const id = `${body.id}:debris:${i}`;
+    const child = spawnReactiveBody(world, {
+      id,
+      modelId: 'reactive_debris',
+      x: body.x + dx * (radius + 1.2),
+      z: body.z + dz * (radius + 1.2),
+      vx: parentVx + dx * BUDGET.volatileDebrisSpeed,
+      vz: parentVz + dz * BUDGET.volatileDebrisSpeed,
+      mass: piece,
+      radius: 2.5,
+      runtime: true,
+      parentId: body.id,
+      generation: depth,
+      role: 'debris',
+    });
+    if (!child) break;
+    spawned.push(child);
+  }
+  const shellRadius = Math.max(0.8, radius * 0.45);
+  if (spawned.length !== n || (publishSplit && !publishSplit(body, spawned, shell, shellRadius))) {
+    rollbackSpawn(world, spawned);
+    return false;
+  }
+  body.mass = shell;
+  body.radius = shellRadius;
+  for (const child of spawned) {
+    mintSalvage(world, `${child.id}:salvage`, child.id);
+    out.spawned.push(child.id);
+    out.spawnedThisTick += 1;
   }
   body.phase = 'spent';
   body.integrity = 0;
@@ -407,9 +407,10 @@ function detonateVolatile(world, body, depth, out) {
     worldRadius: Math.max(2.5, BUDGET.volatileBlastRadius * 0.15),
     magnitude: used,
   });
+  return true;
 }
 
-function fractureBrittle(world, body, nx, nz, out) {
+function fractureBrittle(world, body, nx, nz, out, publishSplit) {
   const radius = body.radius > 0 ? body.radius : body.spawnRadius;
   const spread = body.shardSpread > 0 ? body.shardSpread : BUDGET.brittleOffsetFraction;
   const offset = radius * spread;
@@ -439,6 +440,10 @@ function fractureBrittle(world, body, nx, nz, out) {
       return false;
     }
     shards.push(child);
+  }
+  if (publishSplit && !publishSplit(body, shards, 0, 0)) {
+    rollbackSpawn(world, shards);
+    return false;
   }
   for (let i = 0; i < shards.length; i++) {
     out.spawned.push(shards[i].id);
@@ -537,7 +542,7 @@ function considerBrittle(world, bodies, contacts, out) {
   }
 }
 
-function drainQueue(world, out) {
+function drainQueue(world, out, publishSplit) {
   const reacted = new Set();
   let guard = 0;
   while (out.chain.length > 0 && guard < 64) {
@@ -552,8 +557,11 @@ function drainQueue(world, out) {
       continue;
     }
     if (item.cause === 'chain' && item.depth > BUDGET.maxChainDepth) continue;
-    detonateVolatile(world, body, item.depth, out);
     reacted.add(item.id);
+    if (!detonateVolatile(world, body, item.depth, out, publishSplit)) {
+      if (world.deferred.length < BUDGET.maxDeferred) world.deferred.push(item);
+      continue;
+    }
     out.reactionsThisTick += 1;
   }
   let brittleGuard = 0;
@@ -567,7 +575,10 @@ function drainQueue(world, out) {
       else out.droppedReactions += 1;
       continue;
     }
-    const broke = fractureBrittle(world, body, item.nx || 1, item.nz || 0, out);
+    if (reacted.has(item.id)) continue;
+    reacted.add(item.id);
+    const length = Math.hypot(item.nx, item.nz);
+    const broke = fractureBrittle(world, body, length ? item.nx / length : 1, length ? item.nz / length : 0, out, publishSplit);
     if (broke) out.reactionsThisTick += 1;
     else if (world.deferred.length < BUDGET.maxDeferred) world.deferred.push({ ...item, law: 'brittle' });
   }
@@ -577,7 +588,7 @@ function drainQueue(world, out) {
  * Advance material state by one fixed step. Positions and velocities are inputs;
  * impulses are outputs.
  * @param {object} world
- * @param {{ dt?: number, contacts?: object[] }} [input]
+ * @param {{ dt?: number, contacts?: object[], publishSplit?: Function }} [input]
  */
 export function stepReactiveMatter(world, input = {}) {
   if (!world || world.destroyed) throw new Error('reactive world is destroyed');
@@ -621,7 +632,7 @@ export function stepReactiveMatter(world, input = {}) {
   // The drain below is the first point where reactions can replace bodies.
   considerVolatile(world, bodies, contacts, out);
   considerBrittle(world, bodies, contacts, out);
-  drainQueue(world, out);
+  drainQueue(world, out, input.publishSplit);
   world.dissipatedImpulse += out.dissipatedImpulse;
 
   const reaped = reapReactiveWorld(world);

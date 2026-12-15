@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
+import { reserveFracture, livePiecesFit } from '../src/systems/hullFracture.js';
 import { physics } from '../src/core/physics.js';
 import { reactiveMatter, installReactiveEntity } from '../src/systems/reactiveMatter.js';
 import { consumeAnchoredPhysicsImpulse, consumePhysicsCommand, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
@@ -118,4 +119,26 @@ test('hull traffic cannot push a real material hit out of the contact queue', t 
   for (let i = 0; i < 150; i++) hit(rock);
   sim.runTicks(1);
   assert.equal(state.reactiveMatterWorld.bodies.get('can').phase, 'spent');
+});
+
+test('a full ledger defers the intact canister and gate with all their salvage', t => {
+  const f = fixture([reactiveMatter], 'sector_reactive_fixture');
+  t.after(() => f.sim.dispose());
+  const can = installReactiveEntity(f.state, { key: 'can', modelId: 'volatile_canister', x: 50 }, f.sim.helpers);
+  const gate = installReactiveEntity(f.state, { key: 'gate', modelId: 'cryo_gate', x: 200 }, f.sim.helpers);
+  const blocked = reserveFracture(f.state, 12);
+  for (const target of [can, gate]) f.sim.bus.emit('physics:impact', {
+    aId: f.player.id, bId: target.id, tick: f.state.tick, preSolveClosingSpeed: 80, normal: { x: 0, z: 1 },
+  });
+  f.system.update(1 / 60, f.state);
+  const world = f.state.reactiveMatterWorld;
+  assert.equal(world.terminal.size, 0);
+  assert.equal(world.salvage.size, 0);
+  assert.ok(can.collides && gate.collides);
+  blocked.cancel();
+  f.sim.runTicks(1);
+  assert.equal(world.terminal.get('can'), 'spent');
+  assert.equal(world.terminal.get('gate'), 'fractured');
+  assert.equal(world.salvage.size, 5);
+  assert.ok(livePiecesFit(f.state, 27) && !livePiecesFit(f.state, 28));
 });

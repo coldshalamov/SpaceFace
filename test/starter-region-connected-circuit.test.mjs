@@ -4,6 +4,7 @@ import test from 'node:test';
 import { MODULES } from '../src/data/modules.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { SHIPS } from '../src/data/ships.js';
+import { createSimulation } from '../src/core/sim.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { mining as miningSystem } from '../src/systems/mining.js';
@@ -242,33 +243,19 @@ test('native starter circuit earns a fit, changes the Helios work seam, and reca
       'the return leaves another distinct local action on the Helios board');
   });
 
-test('only a live Survival run suppresses player-workpiece persistence', () => {
+test('only a live Survival run suppresses player-workpiece persistence', (t) => {
   const fractureCore = (run) => {
-    const spawned = [];
-    const state = {
-      playerId: 7,
-      mode: 'flight',
-      run,
-      simTime: 1,
-      rng: () => 0.5,
-    };
-    const system = Object.assign(Object.create(miningSystem), {
-      state,
-      bus: { emit() {} },
-      helpers: {
-        spawnEntity(spec) {
-          const entity = { id: spawned.length + 1, ...spec, alive: true };
-          spawned.push(entity);
-          return entity;
-        },
-      },
-    });
-    const parent = {
-      id: 30, type: 'asteroid', pos: { x: 0, z: 0 }, radius: 40, mass: 500,
+    const sim = createSimulation({ seed: 4242, systems: [miningSystem] });
+    t.after(() => sim.dispose());
+    sim.state.playerId = 7;
+    sim.state.mode = 'flight';
+    sim.state.run = run;
+    const parent = sim.spawn({
+      type: 'asteroid', pos: { x: 0, z: 0 }, radius: 40, mass: 500,
       data: { typeId: 'ast_metallic', fieldId: 'arena', oreHPMax: 860, yieldU: 30, seams: [] },
-    };
-    system._fractureAsteroid(parent, { id: 'ast_metallic' }, { id: state.playerId });
-    return spawned.find((entity) => entity.data.bulkCore);
+    });
+    sim.registry.get('mining')._fractureAsteroid(parent, { id: 'ast_metallic' }, { id: sim.state.playerId });
+    return sim.state.entityList.find((entity) => entity.data?.bulkCore);
   };
 
   const activeCore = fractureCore({ kind: 'survival', phase: 'active' });
