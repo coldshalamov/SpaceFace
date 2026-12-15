@@ -169,6 +169,19 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     return query(x0, z0, x1, z1, out);
   }
 
+  // Membership in the last counting sort, independent of the caller's live
+  // pose columns. A sparse cell number indexes the occupied key, not the box.
+  function containsRow(row, x, z) {
+    if (row >= n) return false;
+    const c = cellOf[row];
+    if (Math.abs(x) > CSR_COORD_LIMIT || Math.abs(z) > CSR_COORD_LIMIT) return c < 0;
+    if (c < 0) return false;
+    const cx = Math.floor(x / cell) - minX;
+    const cz = Math.floor(z / cell) - minZ;
+    return cx >= 0 && cx < width && cz >= 0 && cz < height
+      && cz * width + cx === (sparse ? keys[c] : c);
+  }
+
   function axisInterval(origin, delta, lower, upper) {
     if (!delta) return origin >= lower && origin < upper ? [0, 1] : null;
     const first = (lower - origin) / delta;
@@ -227,6 +240,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
   return {
     cellSize: cell,
     build,
+    containsRow,
     queryRadius,
     queryBounds,
     walkSegment,

@@ -106,3 +106,54 @@ test('queryStepRadius matches the live reference over a dense id-ordered scene w
     assert.equal(new Set(got).size, got.length, `radius ${r} has no duplicates`);
   }
 });
+
+test('step queries reuse moving cells and keep exact ordered hits through crossings and roster changes', t => {
+  const state = createGameState(8), cell = 160;
+  const cohort = Array.from({ length: 96 }, (_, i) => ({
+    id: 96 - i, type: 'asteroid', alive: true, collides: true, radius: 2,
+    pos: { x: (i % 4 - 2) * cell + 30 + (i * 29 % 100), z: ((i >> 2) % 4 - 2) * cell + 30 + (i * 47 % 100) },
+  }));
+  state.entityList.push(...cohort);
+  const query = buildStepSpatialQuery(state);
+  const build = t.mock.method(query.grid, 'build');
+  function prelude() {
+    state.tick++;
+    buildStepSpatialQuery(state);
+  }
+  function assertExact(at = { x: 0, z: 0 }) {
+    for (const sample of [queryStepRadius, queryStepColliders]) {
+      for (const r of [24, 180, 460]) {
+        const expected = state.entityList.filter(e => (e.pos.x - at.x) ** 2 + (e.pos.z - at.z) ** 2
+          <= (r + (sample === queryStepColliders ? e.radius : 0)) ** 2).map(e => e.id).sort((a, b) => a - b);
+        assert.deepEqual(sample(state, at, r, []).map(e => e.id), expected);
+      }
+    }
+  }
+  for (let step = 0; step < 4; step++) {
+    for (const body of cohort) body.pos.x += 3;
+    prelude();
+    assertExact();
+  }
+  assert.equal(build.mock.callCount(), 0, 'same-cell motion needs no counting sort');
+
+  const [fast, teleported] = cohort;
+  fast.pos.x += cell * 3;
+  prelude();
+  assertExact(fast.pos);
+  teleported.pos = { x: 42000, z: -31000 };
+  syncStepSpatialQuery(state);
+  assertExact(teleported.pos);
+  assertExact(fast.pos);
+  state.entityList.pop();
+  prelude();
+  assertExact();
+  state.entityList.unshift({ ...cohort.at(-1), id: 5000, pos: { x: 14, z: -22 } });
+  prelude();
+  assertExact();
+  // The distant row now forces sparse cell keys on a fresh build.
+  prelude();
+  assertExact(teleported.pos);
+  fast.pos.x -= cell + 25;
+  syncStepSpatialQuery(state);
+  assertExact(fast.pos);
+});

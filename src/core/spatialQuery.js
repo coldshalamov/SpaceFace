@@ -18,6 +18,9 @@ import { dressingStaticLayerFor } from '../world/solidDressing.js';
 
 const STEP_QUERIES = new WeakMap();
 const NO_BODIES = Object.freeze([]);
+// Each changed slot joins the existing per-query exception list until the
+// next counting sort. Bound that extra work even in a dense projectile wave.
+const MAX_RELOCATED_ROWS = 8;
 
 // Select a domain before ordering the results. Decorations participate in solid
 // sweeps only, never in entity queries (including field and mine membership).
@@ -31,7 +34,7 @@ export const STEP_MASK = Object.freeze({
 
 function createLayer() {
   return {
-    grid: createCsrGrid(), rows: [], exceptions: [], exceptional: new Uint8Array(0),
+    grid: createCsrGrid(), rows: [], exceptions: [], relocated: [], exceptional: new Uint8Array(0),
     x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
     originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
   };
@@ -68,8 +71,24 @@ function boundRow(layer, row, body, displacement) {
   if (radius > layer.maxRadius && isSweepCollider(body)) layer.maxRadius = radius;
 }
 
+function includeRelocatedRows(layer) {
+  for (let i = 0; i < layer.relocated.length; i++) {
+    const row = layer.relocated[i];
+    if (layer.exceptional[row]) continue;
+    layer.exceptional[row] = 1;
+    layer.exceptions.push(row);
+  }
+}
+
 function binLayer(layer, source, origin, exclude) {
+  const { grid, rows, relocated } = layer;
+  // Cover is already revision-gated. Moving slots can keep their cell across
+  // ticks even if the body occupying a slot changed. Refit live poses, radii
+  // and membership in the same walk, without a second roster comparison.
+  let rebuild = !exclude || grid.count === 0;
+  relocated.length = 0;
   if (layer.hits.length < source.length) {
+    rebuild = true;
     const capacity = Math.max(source.length, layer.hits.length * 2, 128);
     layer.x = new Float64Array(capacity);
     layer.z = new Float64Array(capacity);
@@ -79,7 +98,7 @@ function binLayer(layer, source, origin, exclude) {
   layer.originX = origin?.x ?? 0;
   layer.originZ = origin?.z ?? 0;
   resetBounds(layer);
-  const { rows, x, z } = layer;
+  const { x, z } = layer;
   let count = 0;
   for (let i = 0; i < source.length; i++) {
     const body = source[i];
@@ -87,10 +106,17 @@ function binLayer(layer, source, origin, exclude) {
     rows[count] = body;
     x[count] = body.pos.x - layer.originX;
     z[count] = body.pos.z - layer.originZ;
+    if (!rebuild && !grid.containsRow(count, x[count], z[count])) {
+      if (relocated.length === MAX_RELOCATED_ROWS) rebuild = true;
+      else relocated.push(count);
+    }
     boundRow(layer, count++, body, 0);
   }
   rows.length = count;
-  layer.grid.build(x, z, count);
+  if (rebuild || grid.count - count > MAX_RELOCATED_ROWS) {
+    relocated.length = 0;
+    grid.build(x, z, count);
+  } else includeRelocatedRows(layer);
 }
 
 // Core publishes spatialStaticVersion on repair removal, reclassification
@@ -173,6 +199,7 @@ export function syncStepSpatialQuery(state, stepS = 0) {
     }
     boundRow(query, row, body, displacement);
   }
+  includeRelocatedRows(query);
 }
 
 function compareBodies(a, b) {
@@ -239,7 +266,7 @@ function gatherLayer(query, layer, request, out) {
   const cover = query.cover;
   for (let i = 0; i < count + exceptions.length; i++) {
     const row = i < count ? hits[i] : exceptions[i - count];
-    if (i < count && exceptional[row]) continue;
+    if (i < count && (row >= rows.length || exceptional[row])) continue;
     const body = rows[row];
     if (layer !== cover && (query.spawned.has(body) || cover.members.has(body))) continue;
     appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
