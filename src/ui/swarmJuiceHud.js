@@ -17,6 +17,7 @@
 import { ensureStyle } from './kit/style.js';
 import { claimCalloutVoice, resetCalloutVoice } from './calloutVoice.js';
 import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
+import { subjectHullScreenRect } from './masslineHud.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
@@ -49,38 +50,18 @@ const IMPACT_POPUP_LIFE_S = IMPACT_CHAIN.wordEndS - IMPACT_CHAIN.wordS;
 const SCORE_HEIGHT = 26;
 const WORD_HEIGHT = 41;
 const IMPACT_GAP = 8;
-// The flight warning holds its place. A score normally rises above the
-// contact, the word sits below it. Clear the warning before seating the word
-// against the resulting score rows. Only reverse the search near the bottom.
-function impactTop(p, scores, warning, height) {
-  const score = p.kind === 'score';
-  const h = score ? SCORE_HEIGHT : WORD_HEIGHT;
-  const start = p.lineY + (score ? -h : IMPACT_GAP);
-  const nearWarning = warning && Math.abs(p.entry.x - warning.x) < p.halfWidth + warning.width / 2;
-  if (score && !nearWarning) return start;
-  let below = !score;
-  for (let pass = 0; pass < 2; pass++, below = !below) {
-    let y = start;
-    // Each move clears one more blocker in the same direction.
-    for (let i = -1; i < (score ? 0 : scores.length); i++) {
-      let top, bottom;
-      if (i === -1) {
-        if (!nearWarning) continue;
-        top = warning.y - warning.height / 2;
-        bottom = warning.y + warning.height / 2;
-      } else {
-        const s = scores[i];
-        if (s.kind !== 'score' || s.node.hidden
-          || Math.abs(p.entry.x - s.entry.x) >= p.halfWidth + s.halfWidth) continue;
-        top = s.y;
-        bottom = top + SCORE_HEIGHT;
-      }
-      if (y >= bottom + IMPACT_GAP || y + h + IMPACT_GAP <= top) continue;
-      y = below ? Math.ceil(bottom + IMPACT_GAP) : Math.floor(top - h - IMPACT_GAP);
-      i = -2;
-    }
-    if (y >= 0 && y + h <= height || pass === 1) return y;
+// Start at the projected contact. Only a blocked label needs a search. Each vertical
+// step clears one more row, including adjacent plates such as the XP rail and round.
+function impactTop(x, y, half, h, blocks, down, limit) {
+  for (let i = 0; i < blocks.length; i++) {
+    const r = blocks[i];
+    if (x + half + IMPACT_GAP <= r.left || x - half >= r.right + IMPACT_GAP
+      || y + h + IMPACT_GAP <= r.top || y >= r.bottom + IMPACT_GAP) continue;
+    y = down ? Math.ceil(r.bottom + IMPACT_GAP) : Math.floor(r.top - h - IMPACT_GAP);
+    if (!Number.isFinite(y) || y < IMPACT_GAP || y > limit) return NaN;
+    i = -1;
   }
+  return y;
 }
 
 const CALL_TTL_S = 1.25;
@@ -361,6 +342,8 @@ export const swarmJuiceHud = {
     this.state = ctx.state;
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || null;
+    this.registry = ctx.registry;
+    this._impactBlocks = [];
     this._dom = null;
     this._resetModel();
     this._unsubs = [];
@@ -413,6 +396,7 @@ export const swarmJuiceHud = {
       this._dom.root.parentNode.removeChild(this._dom.root);
     }
     this._dom = null;
+    this.registry = null;
   },
 
   newGame() {
@@ -930,7 +914,7 @@ export const swarmJuiceHud = {
     }
     this._impactPending.length = keep;
     const project = this.helpers?.worldToScreen;
-    if (!project) return;
+    if (!project || !this._popups.length) return;
     for (const p of this._popups) {
       _world.x = p.pos.x; _world.z = p.pos.z;
       const screen = project(_world, _screen);
@@ -946,20 +930,62 @@ export const swarmJuiceHud = {
         p.node.style.opacity = String(opacity);
       }
     }
+    // The HUD already measured the round/chain, gauges, radar and other live controls.
+    // Never force a second layout or mutate the shared snapshot from this paint pass.
+    const blocks = this._impactBlocks;
+    blocks.length = 0;
+    const panels = this.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.();
+    if (panels) blocks.push(...panels);
     const warning = flightWarningByState.get(this.state)?.placement;
-    const height = this._dom.root.ownerDocument?.defaultView?.innerHeight || Infinity;
+    if (warning) blocks.push({
+      left: warning.x - warning.width / 2, right: warning.x + warning.width / 2,
+      top: warning.y - warning.height / 2, bottom: warning.y + warning.height / 2,
+    });
+    const hull = subjectHullScreenRect(this.state.entities?.get?.(this.state.playerId), project);
+    if (hull) blocks.push({ left: hull.x, right: hull.x + hull.w, top: hull.y, bottom: hull.y + hull.h });
+    const view = this._dom?.root?.ownerDocument?.defaultView;
+    const width = view?.innerWidth || Infinity;
+    const height = view?.innerHeight || Infinity;
     let word = null;
     for (const p of this._popups) {
       if (p.node.hidden) continue;
-      if (p.kind === 'score') this._placeImpact(p, warning, height);
+      if (p.kind === 'score') this._placeImpact(p, blocks, width, height);
       else word = p;
     }
-    if (word) this._placeImpact(word, warning, height);
+    if (word) this._placeImpact(word, blocks, width, height);
+    blocks.length = 0;
   },
 
-  _placeImpact(p, warning, height) {
-    const x = Math.round(p.entry.x);
-    const y = impactTop(p, this._popups, warning, height);
+  _placeImpact(p, blocks, width, height) {
+    const score = p.kind === 'score';
+    const h = score ? SCORE_HEIGHT : WORD_HEIGHT;
+    const half = Math.min(Math.ceil(p.halfWidth), width / 2 - IMPACT_GAP);
+    const inset = half + IMPACT_GAP;
+    const limit = height - h - IMPACT_GAP;
+    const atX = Math.max(inset, Math.min(width - inset, Math.round(p.entry.x)));
+    const atY = Math.max(IMPACT_GAP, Math.min(limit, p.lineY + (score ? -h : IMPACT_GAP)));
+    let x = atX, y = atY, best = Infinity;
+    // Prefer staying above/below the hit. At a deep corner panel a small sidestep
+    // can keep the number much closer. Favour the previous seat on a close call.
+    for (let i = -1; i < blocks.length * 2; i++) {
+      const r = blocks[i >> 1];
+      const cx = i < 0 ? atX : (i & 1) ? Math.ceil(r.right + inset) : Math.floor(r.left - inset);
+      const dx = Math.abs(cx - atX);
+      if (cx < inset || cx > width - inset || dx >= best) continue;
+      for (let pass = 0; pass < 2; pass++) {
+        const cy = impactTop(cx, atY, half, h, blocks, pass ? score : !score, limit);
+        if (!Number.isFinite(cy)) continue;
+        const drift = Number.isFinite(p.x) ? Math.min(24, (Math.abs(cx - p.x) + Math.abs(cy - p.y)) / 2) : 0;
+        // A word belongs beneath its scores. Reverse it only if that saves a full row.
+        const cost = dx + Math.abs(cy - atY) + drift + (!score && cy < atY ? h : 0);
+        if (cost < best) { x = cx; y = cy; best = cost; }
+        if (cy === atY) break;
+      }
+      if (x === atX && y === atY && best < Infinity) break;
+    }
+    p.left = x - half; p.right = x + half;
+    p.top = y; p.bottom = y + h;
+    blocks.push(p);
     if (p.x === x && p.y === y) return;
     p.x = x; p.y = y;
     p.node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;

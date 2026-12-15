@@ -21,7 +21,7 @@ function makeElement() {
   };
 }
 
-function flight(t, kind) {
+function flight(t, kind, { panels = [], view } = {}) {
   const state = createGameState(4);
   state.mode = 'flight';
   state.run = kind === 'survival'
@@ -33,6 +33,7 @@ function flight(t, kind) {
   const bus = createBus();
   const ctx = {
     state, bus,
+    registry: { get: key => key === 'ui' ? { hud: { getFlightTextObstacles: () => panels } } : null },
     helpers: { worldToScreen: ({ x, z }) => ({ x: 400 + x, y: 300 + z, onScreen: true }) },
   };
   const stopTicks = [];
@@ -45,7 +46,11 @@ function flight(t, kind) {
   const hero = Object.create(heroBeat);
   const hud = Object.create(swarmJuiceHud);
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: makeElement, body: makeElement(), head: makeElement(), getElementById() { return null; } };
+  globalThis.document = {
+    defaultView: view,
+    createElement: () => ({ ...makeElement(), ownerDocument: globalThis.document }),
+    body: makeElement(), head: makeElement(), getElementById() { return null; },
+  };
   combatSystem.init(ctx);
   juice.init(ctx);
   hero.init(ctx);
@@ -158,6 +163,49 @@ test('a Swarm impact at the near edge of a hull clears both nearby scores throug
     assert.ok(Math.abs(top(scores[0]) - top(scores[1])) >= 26);
     assert.ok(scores.every(score => top(score) + 26 + 8 <= top(word)), `scores clear the stencil on tick ${tick}`);
   }
+});
+
+test('a Swarm wipe and its rising scores clear the round, gauges, pilot and each other', t => {
+  const view = { innerWidth: 1280, innerHeight: 720 };
+  const panels = Object.freeze([
+    { owner: 'swarm-callout', left: 104, top: 15, right: 1150, bottom: 24 },
+    { owner: 'swarm-callout', left: 490, top: 28, right: 790, bottom: 118 },
+    { owner: 'orrery', left: 20, top: 469, right: 685, bottom: 689 },
+    { owner: 'radar', left: 948, top: 510, right: 1264, bottom: 696 },
+  ]);
+  const { state, bus, step, visible } = flight(t, 'survival', { panels, view });
+  const pilot = state.entities.get(state.playerId);
+  pilot.pos = { x: 88, z: 86 };
+  pilot.radius = 22;
+  step(60);
+  // Screen positions from Round 2: two scores under the plate and one at the hotkeys.
+  for (const [x, y, count] of [[516, 706, 1], [526, 61, 1], [572, 66, 3]]) {
+    bus.emit('swarm:broodKills', { count, score: 100, cause: 'direct', pos: { x: x - 400, z: y - 300 } });
+  }
+  step(63);
+  assert.deepEqual(visible().map(p => p.text), ['+100', '+100', '+100']);
+  const previous = new Map();
+  for (const tick of [64, 73, 89, 105]) {
+    step(tick);
+    const shown = visible();
+    assert.deepEqual(shown.map(p => p.text), ['+100', '+100', '+100', 'SWARM WIPE']);
+    const occupied = [...panels, { left: 466, top: 364, right: 510, bottom: 408 }];
+    for (const p of shown) {
+      const [, x, y] = /translate\((-?\d+)px, (-?\d+)px/.exec(p.node.style.transform).map(Number);
+      const box = { left: x - p.halfWidth, right: x + p.halfWidth, top: y, bottom: y + (p.kind === 'score' ? 26 : 41) };
+      assert.ok(box.left >= 0 && box.right <= view.innerWidth && box.top >= 0 && box.bottom <= view.innerHeight);
+      for (const r of occupied) {
+        assert.ok(box.left >= r.right || box.right <= r.left || box.top >= r.bottom || box.bottom <= r.top,
+          `${p.text} clears the other flight surfaces at tick ${tick}`);
+      }
+      const last = previous.get(p);
+      if (last) assert.ok(Math.hypot(x - last.x, y - last.y) <= 22, 'a steady impact does not jump between seats');
+      previous.set(p, { x, y });
+      occupied.push(box);
+    }
+  }
+  step(113);
+  assert.deepEqual(visible(), []);
 });
 
 test('the plough producer stops at contact and an Adventure hero gets one stencil after 60 ms', (t) => {
