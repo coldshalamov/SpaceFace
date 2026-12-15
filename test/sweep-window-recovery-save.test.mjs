@@ -26,9 +26,13 @@ test('native Eris catch-up keeps beam danger and Save receipts honest', async ()
     const tick=()=>r.step(1/60),keys=new Map();
     const key=(code,pressed)=>{if(keys.get(code)===pressed)return;keys.set(code,pressed);domKeyEvent(input,{code,pressed,blocked:false,repeat:false});};
     const steer=runner=>{
-      const p=s.entities.get(s.playerId),dx=runner.pos.x+80-p.pos.x,dz=runner.pos.z-p.pos.z,range=Math.hypot(dx,dz);
+      // Approach from the outside of the beam. Stop short of the moving
+      // runner instead of accelerating through the hull we are escorting.
+      const p=s.entities.get(s.playerId),dx=runner.pos.x+140-p.pos.x,dz=runner.pos.z-p.pos.z,range=Math.hypot(dx,dz);
+      const closing=(dx*p.vel.x+dz*p.vel.z)/Math.max(1,range);
+      const brake=closing>0 && closing*closing/90>range-38;
       const error=Math.atan2(Math.sin(Math.atan2(dz,dx)-p.rot),Math.cos(Math.atan2(dz,dx)-p.rot)),turn=error*2-(p.angVel||0)*0.5;
-      key('KeyW',range>45&&Math.abs(error)<0.6);key('KeyA',turn<-.15);key('KeyD',turn>.15);key('Digit0',range<45&&Math.hypot(p.vel.x,p.vel.z)>12);
+      key('KeyW',!brake&&range>45&&Math.abs(error)<0.6);key('KeyA',turn<-.15);key('KeyD',turn>.15);key('Digit0',brake||(range<45&&Math.hypot(p.vel.x,p.vel.z)>12));
     };
     const roundtrip=(name,envelope)=>{
       const body=gzipSync(JSON.stringify(envelope));
