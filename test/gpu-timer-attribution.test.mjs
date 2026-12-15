@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { createGpuTimers } from '../src/render/gpuTimers.js';
@@ -236,17 +235,6 @@ test('bounded drain reports and terminates an unavailable delayed result', async
     [report.terminals.at(-1).displayFrameId, report.terminals.at(-1).renderFrameId, report.terminals.at(-1).simTick],
     [34, 55, 89],
   );
-});
-
-test('renderer and bloom end only the query instance whose begin succeeded', async () => {
-  const [renderer, bloom] = await Promise.all([
-    readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/render/post/spaceRenderGraph.js', import.meta.url), 'utf8'),
-  ]);
-  assert.match(renderer, /const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu\.begin\('drawPreparedFrame', gpuOrigin\)/);
-  assert.match(renderer, /if \(gpuQueryBegan\) gpu\.end\(\)/);
-  assert.match(bloom, /const gpuQueryBegan = !!\(useGpu && gpu\.begin\(label, gpuOrigin\)\)/);
-  assert.match(bloom, /if \(gpuQueryBegan\) gpu\.end\(\)/);
 });
 
 test('fixed High graph gets pass timers even after an adaptive profile armed the governor', (t) => {

@@ -103,6 +103,21 @@ test('graph queries attribute the single world draw, shadow, AO, bloom and compo
   ordinary.checkRestored();
 });
 
+test('a declined timing query leaves the same picture and closes no other query', () => {
+  const observed = fixture({ ao: true, shadows: true });
+  const ordinary = fixture({ ao: true, shadows: true });
+  const attempts = [];
+  const denied = {
+    begin(name) { attempts.push(name); return false; },
+    end() { assert.fail('only a successfully opened query may end'); },
+  };
+  observed.graph.render(observed.scene, observed.camera, {}, denied, observed.origin);
+  ordinary.graph.render(ordinary.scene, ordinary.camera);
+  assert.ok(attempts.includes('graphScene') && attempts.includes('graphBloom'));
+  assert.deepEqual(observed.events, ordinary.events);
+  observed.checkRestored();
+});
+
 test('a rejected batch is replaced before AO and composite read the accepted world draw', () => {
   const { graph, scene, camera, timers, origin, events, checkRestored } = fixture({ ao: true, shadows: true });
   let direct = false;

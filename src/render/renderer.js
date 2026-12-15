@@ -410,6 +410,7 @@ import {
 } from './adaptiveQuality.js';
 import { displayPixelRatio, normalizeWorldResolution, worldContentScale } from './worldResolution.js';
 import { publishWorldRaster } from './worldRaster.js';
+import { SF_DEV } from '../core/devMode.js';
 import { createGpuTimers } from './gpuTimers.js';
 import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
@@ -7417,6 +7418,20 @@ export const POST_PROCESS_ROUTE = Object.freeze({
   GRAPH: 'renderGraph',
 });
 
+// Timing is an observer. Both builds submit the same graph, but only a
+// development context needs driver queries around each pass. Gameplay never
+// depends on the extension or a completed query.
+function createPassProfiler(renderer) {
+  try {
+    const timers = createGpuTimers(renderer.getContext?.());
+    timers.setEnabled(true);
+    return timers;
+  } catch (error) {
+    console.warn('[render] GPU profiling unavailable:', error);
+    return null;
+  }
+}
+
 export function selectGpuDrawTimingPolicy(owner, route) {
   if (route !== POST_PROCESS_ROUTE.GRAPH || !owner._renderGraph) return 'frame-total';
   return 'graph-passes';
@@ -9688,17 +9703,7 @@ export const render = {
               restoringContext: true,
             });
             this._lostEnvMap = null;
-            // Fresh GPU timer set bound to the restored context.
-            try {
-              const glRestored = this.renderer.getContext && this.renderer.getContext();
-              this._gpuTimers = createGpuTimers(glRestored);
-              this._gpuTimers.setEnabled(true);
-              state.render.gpuTimers = this._gpuTimers;
-            } catch (timerErr) {
-              if (typeof console !== 'undefined') console.warn('[render] gpu timers recreate failed:', timerErr);
-              this._gpuTimers = null;
-              state.render.gpuTimers = null;
-            }
+            this._gpuTimers = state.render.gpuTimers = SF_DEV ? createPassProfiler(this.renderer) : null;
             // Re-apply post uniforms directly. Emitting a generic settings:changed event here used to
             // call onResize(), whose space-background rebuild disposed the complete old-context graph
             // after the NEW context was active. Canvas dimensions/settings did not change, so retain
@@ -10340,17 +10345,7 @@ export const render = {
     // LOD projector viewport (CSS px); onResize refreshes it. Initialize from drawSize so the first
     // frame before onResize has sane values.
     { const dpr = renderer.getPixelRatio() || 1; this.viewport = { width: drawSize.x / dpr, height: drawSize.y / dpr }; }
-    // Session GPU timings are available on contexts that expose timer queries.
-    try {
-      const gl = renderer.getContext && renderer.getContext();
-      this._gpuTimers = createGpuTimers(gl);
-      this._gpuTimers.setEnabled(true);
-      state.render.gpuTimers = this._gpuTimers;
-    } catch (err) {
-      console.warn('[render] gpu timers unavailable:', err);
-      this._gpuTimers = null;
-      state.render.gpuTimers = null;
-    }
+    this._gpuTimers = state.render.gpuTimers = SF_DEV ? createPassProfiler(renderer) : null;
     this._postNativeFallbackReason = null;
     this._postFrameOptions = { time: 0 };
     const drawCensus = createDrawCensus({

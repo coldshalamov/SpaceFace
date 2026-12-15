@@ -35,7 +35,6 @@ function makeOwner(order, { contextLost = false } = {}) {
     _assetResidency: {
       releaseOwner: () => { order.push('release-residency'); },
     },
-    _adaptive: { setEnabled: (enabled) => order.push(`adaptive:${enabled}`) },
     _dynamicBuffers: {
       epoch: 4,
       disarm: () => order.push('dynamic-disarm'),
@@ -71,7 +70,6 @@ function makeOwner(order, { contextLost = false } = {}) {
     },
     spaceBg: disposable('space-background', order),
     collisionDebug: disposable('collision-debug', order),
-    bloom: disposable('bloom', order),
     _renderGraph: disposable('render-graph', order),
     _envMap: disposable('environment-map', order),
     _gpuTimers: disposable('gpu-timers', order),
@@ -100,7 +98,6 @@ test('renderer resource disposal is ordered, exact-once, and clears generation r
   assert.equal(result, true);
   assert.deepEqual(order, [
     'cancel',
-    'adaptive:false',
     'entity-isolation-restore',
     'material-isolation-restore',
     'dynamic-disarm',
@@ -113,7 +110,6 @@ test('renderer resource disposal is ordered, exact-once, and clears generation r
     'space-background',
     'parallax',
     'collision-debug',
-    'bloom',
     'render-graph',
     'environment-map',
     'gpu-timers',
@@ -148,7 +144,6 @@ test('context-loss disposal abandons old-context GPU resources while still clear
 
   assert.deepEqual(order, [
     'cancel',
-    'adaptive:false',
     'entity-isolation-restore',
     'material-isolation-restore',
     'dynamic-disarm',
@@ -181,16 +176,14 @@ test('hazards and Bolus roots retire before their renderer and abandon lost-cont
       lightGroup: { children: [], parent: null, removeFromParent() { order.push('bolus-light-detach'); } },
       lights: [],
     };
-    owner._marrowSpot = {
-      removeFromParent() { order.push('spot-detach'); },
-      target: { removeFromParent() { order.push('spot-target-detach'); } },
-      ...disposable('spot-dispose', order),
-    };
+    // The scene light registry owns the target and GPU resources. This handle
+    // must unregister its source even after context loss.
+    owner._marrowSpot = disposable('release-marrow-source', order);
     assert.equal(disposeRendererOwnedResources(owner), true);
-    for (const label of ['bolus-detach', 'spot-detach', 'spot-target-detach']) {
+    for (const label of ['bolus-detach', 'bolus-light-detach', 'release-marrow-source']) {
       assert.ok(order.indexOf(label) >= 0 && order.indexOf(label) < order.indexOf('webgl-renderer'));
     }
-    for (const label of ['hazard-geometry', 'bolus-geometry', 'spot-dispose']) {
+    for (const label of ['hazard-geometry', 'bolus-geometry']) {
       assert.equal(order.filter((value) => value === label).length, contextLost ? 0 : 1);
     }
     assert.equal(owner._bolusView, null);
@@ -202,7 +195,7 @@ test('a fresh renderer generation can be destroyed after the prior one without s
   const fields = [
     '_rendererLifecycle', '_rendererResourcesDisposed', '_contextRestoreReceipt', '_meshes',
     '_hazardVisuals', '_dynamicBuffers', '_contextLost', 'state', 'scene', 'renderer', 'cam',
-    'spaceBg', 'collisionDebug', 'bloom', '_renderGraph', '_envMap', '_gpuTimers', 'diag',
+    'spaceBg', 'collisionDebug', '_renderGraph', '_envMap', '_gpuTimers', 'diag',
     '_glInstrumentation', '_domInstrumentation', '_helperBindings',
   ];
   const saved = new Map(fields.map((key) => [key, {
