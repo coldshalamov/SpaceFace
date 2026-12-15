@@ -384,7 +384,7 @@
         "offer": "Keep the spindle sealed and burn out of the wreck field.",
         "active": "Concord marks you noncompliant while Kessler keeps the private channel open.",
         "reminder": "The tug is still painting you. Leave with the spindle before they bracket the drive.",
-        "fail": "The recovery cordon pins the Kestrel and repossesses the spindle.",
+        "fail": "The recovery cordon pins the Hitch and repossesses the spindle.",
         "abandon": "You cut the job loose; the spindle remains in the disputed debris ledger.",
         "complete": "You escape with the evidence intact.",
         "aftermath": "Contract 47-A stays open, Concord issues a recovery warrant, and the manifest remains unreconciled."

@@ -597,7 +597,7 @@ function buildHud(doc) {
     loading = import('./flightCluster.js').then((mod) => {
       if (disposed) return;
       if (!mod || typeof mod.createFlightCluster !== 'function') throw new Error('no cluster');
-      cluster = mod.createFlightCluster({ shipId: 'ship_kestrel', name: 'Hitch', classLine: 'Kestrel class · starter', groups: DEMO_GROUPS, restSlot: '6', layout: 'visor' });
+      cluster = mod.createFlightCluster({ shipId: 'ship_kestrel', name: 'Hitch', groups: DEMO_GROUPS, restSlot: '6', layout: 'visor' });
       cluster.el.setAttribute('aria-hidden', 'true');
       cluster.el.setAttribute('inert', '');
       frame.appendChild(cluster.el);

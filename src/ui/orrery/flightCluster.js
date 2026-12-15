@@ -29,6 +29,7 @@ import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
 import { HEAT_AMBER_BAND as HEAT_HOT_FRAC } from '../weaponHeat.js';
 import { dpIcon } from '../deckplate/icons.js';
+import { SHIPS } from '../../data/ships.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
 // held, firing, running, armed to detonate) so the HUD can skip the slow ordnance read while the
@@ -44,6 +45,18 @@ export function flightClusterLive(el) {
 
 const STYLE_ID = 'sf-orrery-cluster-style';
 const ICON_ROOT = new URL('../../../assets/ui/kit/icons/48/', import.meta.url).href;
+const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
+// Hull identity defaults come from the ship catalog, matching how the HUD callers build them.
+function defaultShipName(shipId) {
+  const def = SHIP_BY_ID.get(shipId);
+  return def && def.name ? def.name : 'Hull';
+}
+function defaultClassLine(shipId) {
+  const def = SHIP_BY_ID.get(shipId);
+  const role = def && def.role ? def.role : 'hull';
+  const tier = def && Number.isFinite(def.tier) ? def.tier : 0;
+  return `${role} · tier ${tier}`;
+}
 
 const W = 648;
 const H = 502;
@@ -354,8 +367,10 @@ const q1000 = (n) => Math.round(n * 1000) / 1000;
  * @param {object} o
  * @param {{name:string, icon:string, slots:{key:string,name:string,icon:string}[]}[]} o.groups
  */
-export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null, name = 'Hitch', classLine = 'Kestrel class · starter', groups = [], restSlot = null, onActivateSocket = null, onOpenMore = null, layout = 'orrery' } = {}) {
+export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null, name = null, classLine = null, groups = [], restSlot = null, onActivateSocket = null, onOpenMore = null, layout = 'orrery' } = {}) {
   ensureStyle(globalThis.document, STYLE_ID, CSS);
+  if (name == null) name = defaultShipName(shipId);
+  if (classLine == null) classLine = defaultClassLine(shipId);
   const visor = layout === 'visor';
   const root = el('section', visor ? 'orr-cluster orr-cluster--visor' : 'orr-cluster');
   const liveness = { live: false };

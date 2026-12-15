@@ -157,7 +157,7 @@ export const MAERA_VOICE_REGISTER = register('contact_maera_vols', 'Captain Maer
 // line rides it through rate/pitch shaping, exactly like the faction registers.
 export const INSTRUCTOR_LINES = Object.freeze([
   'Papers say one weight. Your scale says another.',
-  'The Kestrel is armed: fire the Pulse Laser S, then let the heat clear.',
+  'The Hitch is armed: fire the Pulse Laser S, then let the heat clear.',
 ]);
 
 export const MECHANIC_LINES = Object.freeze([
