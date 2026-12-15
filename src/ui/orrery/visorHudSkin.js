@@ -103,15 +103,19 @@ ${VISOR_TOKENS}  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-smok
 }
 
 /* Unified tactical minimap frame for both Adventure and Swarm, matched to the visor gauges beside it. */
+${S} {
+  --visor-chart-height:clamp(164px, 14.6vw, 232px);
+  --visor-chart-bottom:clamp(14px, 3.2vh, 30px);
+}
 ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) {
   --visor-chart-width:min(clamp(276px, 24.8vw, 412px), calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .32));
   width:var(--visor-chart-width); align-items:flex-end; transform:none; z-index:14;
   right:calc(clamp(12px,1.2vw,20px) + var(--sf-safe-inset-x, 0px));
-  bottom:clamp(14px,3.2vh,30px);
+  bottom:var(--visor-chart-bottom);
 }
 ${S} #hud .sf-radar-wrap--chart { --sf-kit-radar-rim:0px; width:var(--visor-chart-width); min-height:0; gap:0; padding:0; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar {
-  display:block; position:relative; width:100% !important; height:clamp(164px, 14.6vw, 232px) !important; max-width:none; max-height:none;
+  display:block; position:relative; width:100% !important; height:var(--visor-chart-height) !important; max-width:none; max-height:none;
   border:0; border-radius:0; background:none; box-shadow:none; cursor:pointer;
   overflow:visible; animation:sf-visor-chart-in 170ms ease-out both;
 }
@@ -508,8 +512,29 @@ ${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
 
 /* The deck owns choice routing, focus and expiry. The visor finish does not intercept any of them. */
 @media (min-width:1100px) and (min-height:580px) {
-  ${S} #sf-prompt-deck { right:calc(20px + var(--sf-safe-inset-x, 0px));
-    top:calc(31px + var(--sf-utility-chip-h, 46px) + var(--sf-safe-inset-top, 0px)); width:clamp(334px, 24.4vw, 405px); max-height:min(51vh, 480px); }
+  /* A decision takes the space above the chart immediately, including the exit animation.
+     Keep the live target mounted so its current readings return with the column. */
+  :root:not([data-sf-mobile-flight="1"]) ${S}[data-sf-prompt-open="1"] #hud .sf-rightdock > :is(.sf-target, #sf-sector-law, .sf-overview) {
+    display:none !important;
+  }
+  ${S} #sf-prompt-deck {
+    --visor-prompt-top:calc(31px + var(--sf-utility-chip-h, 46px) + var(--sf-safe-inset-top, 0px));
+    /* Reserve the chart, its button row and the gaps on either side of the plate. */
+    --visor-prompt-room:min(51vh, 480px, calc(100dvh - var(--visor-prompt-top) - var(--visor-chart-height)
+      - var(--visor-chart-bottom) - var(--sf-utility-chip-h, 46px) - 18px));
+    right:calc(20px + var(--sf-safe-inset-x, 0px)); top:var(--visor-prompt-top);
+    width:clamp(334px, 24.4vw, 405px); max-height:var(--visor-prompt-room);
+  }
+  ${S} #sf-prompt-deck .sf-prompt[data-deck-id^="encounter:"] {
+    display:flex; flex-direction:column; max-height:calc(var(--visor-prompt-room) - 4px);
+  }
+  ${S} #sf-prompt-deck [data-deck-id^="encounter:"] :is(.sf-prompt__head,.sf-prompt__headline,.sf-prompt__choices) {
+    flex:none;
+  }
+  ${S} #sf-prompt-deck [data-deck-id^="encounter:"] .sf-prompt__detail {
+    flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    scrollbar-width:thin; scrollbar-color:var(--visor-ice) transparent;
+  }
   /* Give the yard room for the whole decision above the chart. Only the description
      scrolls on shorter displays, leaving all four controls together. */
   ${S} #sf-prompt-deck:has(.sf-prompt[data-deck-id="shipbreaking-yard:decision"]) {

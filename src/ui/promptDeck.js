@@ -411,7 +411,7 @@ export function createPromptDeck(ctx = {}) {
       deckSeat = null;
     }
   }
-  // The visor skin moves its utility row aside while a prompt card is up. <body> carries that as
+  // The visor gives the deck priority above the chart while a prompt is up. <body> carries that as
   // one attribute, written here on the deck's own changes: the body-level :has() rule that used to
   // read it made the browser re-scan the whole document on every HUD text write.
   let promptOpenMirror = false;
@@ -449,9 +449,6 @@ export function createPromptDeck(ctx = {}) {
   // In-flight exits, id → { timer, nodes }: a leaving frame/chip unmounts on its own timer, and a
   // re-offer of the same id kills the pair synchronously — two cards for one id never coexist.
   const leaving = new Map();
-  // Layout-pass measurement signature ('' = never). An unchanged ladder re-measures nothing, so a
-  // per-second updateDecision forces no synchronous layout.
-  let layoutSig = '';
 
   function fenced() {
     return !!(state && state.ui && state.ui.fulfillmentBlackoutActive === true);
@@ -804,18 +801,6 @@ export function createPromptDeck(ctx = {}) {
     const full = line.slice(0, currentFullSlots);
     const chips = line.slice(currentFullSlots);
 
-    // Measurement is reads-only and must run BEFORE the mount writes below; the signature skips it
-    // entirely when line, deck visibility, law-panel presence/hiddenness and viewport are unchanged.
-    const lawPanel = doc.getElementById('sf-sector-law');
-    const sig = line.join('|') + '#' + (root.hidden ? 'h' : 'v')
-      + '#' + (lawPanel ? (lawPanel.hidden ? 'x' : 'l') : '-')
-      + '#' + (view ? view.innerWidth + 'x' + view.innerHeight : '');
-    let clamp = null;
-    if (sig !== layoutSig) {
-      layoutSig = sig;
-      clamp = measureClamp(lawPanel);
-    }
-
     // Global keycap walk: visible choices claim digits in display order (a cancel choice always
     // takes '0'; its siblings take 6-9; an over-long card pages three at a time on 6-8 with MORE
     // on 9), chips claim the rest. routeDigit() reads this same layout, so what is printed is
@@ -863,21 +848,8 @@ export function createPromptDeck(ctx = {}) {
 
     reconcileMounted(desired);
     setDeckHidden(root.childElementCount === 0);
-    if (clamp != null) root.style.maxHeight = clamp;
     syncChoiceHighlight();
     syncClaim();
-  }
-
-  /** Clamp reads for the law panel — reads only, no DOM writes. Null leaves the previous clamp
-   *  standing (panel off-screen or measurement unavailable). */
-  function measureClamp(lawPanel) {
-    // Clamp the ladder above the sector-law panel when it is on screen — the right column is the
-    // HUD's reserved composition (approved resting frame) and the deck may not enter it.
-    if (!lawPanel || !lawPanel.getBoundingClientRect) return null;
-    const lawTop = lawPanel.getBoundingClientRect().top;
-    if (!Number.isFinite(lawTop) || lawTop <= 0) return null;
-    const deckTop = root.getBoundingClientRect().top;
-    return `${Math.max(200, Math.floor(lawTop - deckTop - 10))}px`;
   }
 
   /** Order-preserving mount: a node moves only when it is not already the next expected child —

@@ -4,6 +4,7 @@
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
+import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
 import { createAftermathChoicePrompt } from '../src/ui/aftermathChoicePrompt.js';
 import { createRecoveryEncounterPrompt } from '../src/ui/recoveryEncounterPrompt.js';
 import { createPirateParleyPrompt } from '../src/ui/pirateParleyPrompt.js';
@@ -126,6 +127,57 @@ test('mounted 900 px deck gives Scan Return the full card, routes Digit1, and ke
   } finally {
     deck.destroy();
     globalThis.document = previousDocument;
+  }
+});
+
+test('1280×720 encounter takes the target column without measuring the law panel or clipping the reply list', () => {
+  const doc = promptDeckDocument(1280, 720);
+  const state = { mode: 'flight', simTime: 20, ui: {} };
+  const bus = createBus();
+  const dock = doc.createElement('div');
+  dock.className = 'sf-rightdock';
+  const law = doc.createElement('div');
+  law.id = 'sf-sector-law';
+  let reads = 0;
+  law.getBoundingClientRect = () => { reads++; return { top: 279 }; };
+  const target = doc.createElement('div');
+  target.className = 'sf-target';
+  target.textContent = 'Silicate Asteroid';
+  dock.append(law, target);
+  doc.body.appendChild(dock);
+  const deck = createPromptDeck({ document: doc, state, bus });
+  deck.el.getBoundingClientRect = () => ({ top: 79 });
+  const encounter = createEncounterChoicePrompt({ state, bus });
+  const answers = [];
+  bus.on('encounter:choose', payload => answers.push(payload));
+  const options = [
+    { id: 'take', label: 'Take the lot' }, { id: 'bargain', label: 'Bargain' }, { id: 'leave', label: 'Leave it' },
+  ];
+  try {
+    for (let i = 0; i < options.length; i++) {
+      bus.emit('encounter:choiceOffered', {
+        encounterId: 'civilian-core', title: 'SCOOP ON THE CIVILIAN CORE', deadlineAt: 73,
+        detail: 'VAEL: The scoop is the whole lot, civilian core has room to bargain.', options,
+      });
+      assert.equal(doc.body.getAttribute('data-sf-prompt-open'), '1');
+      assert.equal(reads, 0, 'the displaced law panel cannot impose its old 200px ceiling');
+      assert.ok(!deck.el.style.maxHeight, 'the visor controls available space on every resize');
+      const card = deck.el.querySelector('.sf-prompt');
+      const buttons = card.querySelector('.sf-prompt__choices').children;
+      assert.deepEqual(buttons.map(btn => [btn.dataset.choiceId, btn.firstElementChild.textContent]),
+        [['take', '6'], ['bargain', '7'], ['leave', '8']]);
+      const button = buttons[i];
+      button.closest = selector => selector === '[data-choice-id]' ? button : null;
+      for (const handler of card.listeners.click) handler({ target: button });
+      assert.equal(answers.length, i + 1, 'each delegated click submits once');
+      assert.equal(answers[i].choiceId, options[i].id);
+      assert.equal(answers[i].source, 'click');
+      assert.equal(doc.body.getAttribute('data-sf-prompt-open'), null, 'release the column immediately with reduced motion');
+      assert.equal(dock.querySelector('.sf-target'), target, 'the current target stays mounted');
+    }
+  } finally {
+    encounter.destroy();
+    deck.destroy();
   }
 });
 
