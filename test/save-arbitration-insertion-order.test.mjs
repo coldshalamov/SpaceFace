@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { save } from '../src/save/saveSystem.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { selectLatestOccupiedSlot, save } from '../src/save/saveSystem.js';
 import { latestOccupiedSlot } from '../src/ui/screens/saveLoad.js';
 
 const TIED_AT = '2026-07-12T00:10:00.000Z';
@@ -154,44 +155,10 @@ function envelope(slot, { savedAt = TIED_AT, playtimeS = 100 } = {}) {
   };
 }
 
-function memoryStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return Array.from(values.keys())[index] ?? null; },
-    getItem(key) { return values.has(key) ? values.get(key) : null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-    clear() { values.clear(); },
-  };
-}
-
-test('live latest-slot resolution ignores storage insertion order', () => {
-  const previous = globalThis.localStorage;
-  const orders = [
-    ['alpha', 'mid', 'zebra'],
-    ['zebra', 'mid', 'alpha'],
-    ['mid', 'zebra', 'alpha'],
-  ];
-  try {
-    const selected = orders.map((order) => {
-      const storage = memoryStorage();
-      globalThis.localStorage = storage;
-      for (const slot of order) {
-        storage.setItem('sf.save.' + slot, JSON.stringify(envelope(slot)));
-      }
-      return save._latestSlot();
-    });
-    const winner = selected[0];
-    const mismatch = selected.findIndex((slot) => slot !== winner);
-    if (mismatch !== -1) {
-      const divergent = [...new Set(selected.filter((slot) => slot != null))].sort()[0];
-      assert.fail(
-        `storage scan: permutation ${mismatch} selected ${selected[mismatch]} but permutation 0 selected ${winner}; first divergent key: ${divergent}`,
-      );
-    }
-    assert.equal(winner, 'zebra');
-  } finally {
-    globalThis.localStorage = previous;
+test('live latest-slot resolution ignores storage insertion order', async t => {
+  for (const order of [['alpha', 'mid', 'zebra'], ['zebra', 'mid', 'alpha'], ['mid', 'zebra', 'alpha']]) {
+    const { save, seed } = await campaignFlight(t);
+    for (const slot of order) await seed('tied', slot, envelope(slot));
+    assert.equal(selectLatestOccupiedSlot(await save.listSlots()), 'tied:zebra');
   }
 });
