@@ -1181,7 +1181,7 @@ async function bootBody(handoff = null) {
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
   loadingPresenter, preparedOpeningRoom, workerIsUsable, onOpeningRoomFailure,
 }) {
-  // The dynamic authority's bring-up (Rapier WASM compile + world construction) is pure CPU
+  // The dynamic authority's world construction (the channel already compiled Rapier) is CPU
   // work with no dependency on authored assets or the GPU cook. Kicked at scenePrepared it
   // overlaps the whole readiness chain instead of sitting as a serial stage at the end;
   // waitForPhysics below still gates flight on the same promise.
@@ -2103,7 +2103,8 @@ let simWorkerContractPromise = null;
 const pageSimHost = prepareSimLaneHost(globalThis, () => {
   const laneFlags = resolveSimLaneFlags();
 
-  // Fetch once for both worker init and the page helpers.
+  // Fetch once for both worker init and the page helpers. The channel starts
+  // the page's physics compiles alongside the worker, including on Retry.
   simWorkerContractPromise = loadScenarioContract(
     new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
   simWorkerContractPromise.catch(() => {});

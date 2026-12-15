@@ -10,7 +10,15 @@
 // Failed attempts are retried; an HTTP error status is not (asking again returns the same answer).
 // The last error is thrown: a stall is a DOMException named TimeoutError, an HTTP error carries
 // `status`.
-export async function fetchBootText(url, { init = {}, idleMs = 30_000, attempts = 3, label = String(url) } = {}) {
+export function fetchBootText(url, options) {
+  return fetchBoot(url, false, options);
+}
+
+export function fetchBootBytes(url, options) {
+  return fetchBoot(url, true, options);
+}
+
+async function fetchBoot(url, binary, { init = {}, idleMs = 30_000, attempts = 3, label = String(url) } = {}) {
   let lastError = null;
   for (let attempt = 0; attempt < attempts; attempt++) {
     const controller = new AbortController();
@@ -37,15 +45,18 @@ export async function fetchBootText(url, { init = {}, idleMs = 30_000, attempts 
       }
       arm();
       reader = response.body && typeof response.body.getReader === 'function' ? response.body.getReader() : null;
-      if (!reader) return await watched(response.text());
-      const decoder = new TextDecoder();
+      if (!reader) return await watched(binary ? response.arrayBuffer() : response.text());
+      const decoder = binary ? null : new TextDecoder();
+      const chunks = binary ? [] : null;
       let text = '';
       for (;;) {
         const { done, value } = await watched(reader.read());
         if (done) break;
         arm();
-        text += decoder.decode(value, { stream: true });
+        if (binary) chunks.push(value);
+        else text += decoder.decode(value, { stream: true });
       }
+      if (binary) return new Blob(chunks).arrayBuffer();
       return text + decoder.decode();
     } catch (error) {
       if (error && Number.isInteger(error.status)) throw error;

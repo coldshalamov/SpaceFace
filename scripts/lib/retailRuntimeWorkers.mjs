@@ -2,9 +2,18 @@ import { existsSync } from 'node:fs';
 import { readFile, mkdir, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { RUNTIME_WORKERS } from '../../src/core/runtimeWorkerUrls.js';
+import { PHYSICS_ASSETS, verifyPhysicsBytes } from '../../src/core/physicsModules.js';
 
 // Syntax floor, not a claim that every device meeting it has enough GPU memory.
 export const RETAIL_BROWSER_TARGETS = Object.freeze(['chrome110', 'safari16']);
+
+// Validate the staged files themselves before promotion. A copy receipt
+// alone cannot detect a source binary out of step with its bindings.
+export async function validateRetailPhysicsAssets(outdir) {
+  for (const asset of Object.values(PHYSICS_ASSETS)) {
+    await verifyPhysicsBytes(asset, await readFile(join(outdir, asset.destination)));
+  }
+}
 
 /**
  * Runtime-worker emission is two shapes, keyed on spec.type:

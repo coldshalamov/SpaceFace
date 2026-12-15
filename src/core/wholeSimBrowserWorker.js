@@ -9,6 +9,9 @@ import {
   createLaneProgressPublisher,
 } from '../runtime/laneSimulationService.js';
 import { nowNs } from '../sim/runtime/simRealm.js';
+import { PHYSICS_BUILD } from './physicsModules.js';
+import { preloadLaneCore } from './crowdCore/loader.js';
+import { loadRapierCompatRuntime } from './rapierCompatRuntime.js';
 import {
   PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS,
@@ -1463,6 +1466,20 @@ async function handleLocalClockCommand(msg) {
   scheduleLocalClock();
 }
 
+async function initializePhysicsModules(modules) {
+  // Direct Node fixtures have no page and load the pinned files in this realm.
+  if (!modules && import.meta.url.startsWith('file:')) return;
+  if (modules?.build !== PHYSICS_BUILD || !(modules.rapier instanceof WebAssembly.Module)
+    || !(modules.crowd instanceof WebAssembly.Module)) {
+    throw new Error('Missing or incompatible simulation physics modules');
+  }
+  const [core] = await Promise.all([
+    preloadLaneCore(modules.crowd),
+    loadRapierCompatRuntime({ compiledModule: modules.rapier }),
+  ]);
+  if (!core) throw new Error('Worker crowd core unavailable');
+}
+
 async function dispatchDirective(msg) {
   if (directiveDecodeFailed) return true;
   // Claim the realm before the first await. Even a failed init may have
@@ -1483,6 +1500,7 @@ async function dispatchDirective(msg) {
       self.postMessage({ kind: 'prepared', seq: msg.seq });
     } else if (msg.kind === 'init') {
       initClaimed = true;
+      await initializePhysicsModules(msg.physicsModules);
       // Simulation publishes authored source strings; locale selection belongs to the main
       // presentation owner. Optional keyed catalogs must not delay this realm's init.
       // The bytes ride the init zero-copy when the main thread already downloaded them —
@@ -1565,6 +1583,10 @@ async function dispatchDirective(msg) {
     // failed before the worker installed its port handler.
     if (msg?.kind === 'init') {
       closePosePort(msg.posePort);
+      if (!simulation) {
+        msg.savePort?.close();
+        msg.playerProfile?.port?.close();
+      }
       pendingSavePort?.close();
       pendingSavePort = undefined;
       simulation?.shutdown();
@@ -1682,4 +1704,4 @@ self.onmessageerror = () => {
   }
 };
 
-self.postMessage({ kind: 'boot', workerDataPresent: false });
+self.postMessage({ kind: 'boot', workerDataPresent: false, physicsBuild: PHYSICS_BUILD });

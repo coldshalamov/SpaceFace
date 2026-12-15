@@ -1,0 +1,55 @@
+// Run the actual browser entry. A worker that reads/compiles a second copy
+// instead of instantiating the posted modules must fail this test.
+import assert from 'node:assert/strict';
+import { parentPort, threadId } from 'node:worker_threads';
+import { laneCore } from '../../src/core/crowdCore/loader.js';
+import { loadRapierCompatRuntime, rapierRawWasmExports } from '../../src/core/rapierCompatRuntime.js';
+
+WebAssembly.compile = () => { throw new Error('worker recompiled physics'); };
+const instantiate = WebAssembly.instantiate;
+let instances = 0;
+WebAssembly.instantiate = (module, imports) => {
+  assert.ok(module instanceof WebAssembly.Module);
+  instances++;
+  return instantiate(module, imports);
+};
+
+async function firstStep() {
+  const core = laneCore();
+  const R = await loadRapierCompatRuntime();
+  const rapier = rapierRawWasmExports(R).memory;
+  assert.equal(instances, 2);
+  for (const memory of [rapier, core.memory]) assert.ok(memory.buffer instanceof ArrayBuffer);
+  const world = new R.World({ x: 0, y: 0, z: 0 });
+  const a = world.createRigidBody(R.RigidBodyDesc.dynamic().setLinvel(1, 0, 0));
+  const b = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(1.9, 0, 0));
+  const ca = world.createCollider(R.ColliderDesc.ball(1), a);
+  const cb = world.createCollider(R.ColliderDesc.ball(1), b);
+  world.step();
+  let contacts = 0;
+  world.contactPair(ca, cb, manifold => { contacts += manifold.numContacts(); });
+  const slot = core.xfAlloc(123);
+  const { pos, vel } = core.transformColumns();
+  vel.x[slot] = 6;
+  core.addShip(slot, 1, 1, 1);
+  core.step(1 / 60);
+  const sample = {
+    bodies: world.bodies.len(), contacts, translation: a.translation(),
+    slot, x: pos.x[slot], sizes: [rapier.buffer.byteLength, core.memory.buffer.byteLength],
+  };
+  world.free();
+  // Dirty both memories irreversibly before this realm exits. The next
+  // worker must still start at the original sizes with the original columns.
+  rapier.grow(1);
+  core.memory.grow(1);
+  return sample;
+}
+
+globalThis.self = globalThis;
+self.postMessage = (msg, transfer) => {
+  if (msg.kind === 'ready') {
+    firstStep().then(sample => parentPort.postMessage({ ...msg, sample, threadId }, transfer));
+  } else parentPort.postMessage(msg, transfer);
+};
+parentPort.on('message', data => self.onmessage({ data }));
+await import('../../src/core/wholeSimBrowserWorker.js');

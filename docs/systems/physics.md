@@ -34,7 +34,16 @@ development yardstick, not a second ordinary body solver. Projectiles are the
 one exception to "everything is a Rapier body": they fly in `src/core/projectileFlight.js`
 and hit through `sweepProjectiles` (below).
 
-**Worker lifetime.** The simulation worker loads its private crowd instance before it
+**Compiled physics.** At title startup the page fetches the Rapier and crowd Wasm files
+while the worker graph loads. `src/core/physicsModules.js` pins their SHA-256 digests and
+keeps one compile promise per asset URL and digest. Retail copies both files to the
+release root and checks them before promotion. Node reads the same bytes locally.
+Run `node scripts/engine/build-rapier-bulk.mjs --extract` to reproduce the Rapier glue
+and binary from the pinned npm package. Update the crowd digest when rebuilding that core.
+
+**Worker lifetime.** The channel checks the worker's physics build before sending both
+compiled modules in the init message by structured clone. Only code crosses the boundary.
+Each worker instantiates Rapier under the CSP bridge and loads its private crowd instance before it
 creates game state. One transform table owns those columns until shutdown. Clearing a
 roster retires its vectors before reusing slots. The page mirror uses ordinary arrays.
 Rapier worlds, body records, query epochs and bolt columns stay in their worker, even

@@ -8,24 +8,16 @@
 // capability-limited constructor that accepts only that inert getter and rejects all other source.
 
 import { perfNow } from './perfRuntime.js';
+import { compilePhysicsAsset, PHYSICS_ASSETS } from './physicsModules.js';
 import { captureOrchardRapierBaseline, installOrchardMutationObservation, quiesceOrchardMutationObservation } from './anvilOrchardCollarQuery.js';
 
-// The vendored bundle loads first: it is the npm 0.19.3 bundle byte for byte (same wasm bytes, so
-// replays cannot move) plus one documented export of its wasm instance exports, which
-// src/core/rapierBatchIO.js needs for wrapper-free batch body I/O. A relative literal also works on
-// the worker route (no import maps) and lets bundlers inline exactly one Rapier copy. The package
-// specifier is computed so bundlers never inline a second copy; it is only a last-resort fallback.
-const RAPIER_PACKAGE_SPECIFIER = ['@dimforge', 'rapier3d-compat'].join('/');
-const DEFAULT_RAPIER_IMPORT = async () => {
-  try { return await import('../../vendor/rapier3d-compat/rapier.mjs'); }
-  catch (_) { return import(/* @vite-ignore */ RAPIER_PACKAGE_SPECIFIER); }
-};
+// A literal relative import also works in module workers without an import map.
+const DEFAULT_RAPIER_IMPORT = () => import('../../vendor/rapier3d-compat/rapier.mjs');
 const ORCHARD_BASELINES = new WeakMap();
 export function orchardRapierBaseline(runtime) { return ORCHARD_BASELINES.get(runtime) || null; }
 
 // Raw wasm exports per loaded runtime, keyed by both the RAPIER namespace and its World class
-// (rapierBatchIO resolves a world through world.constructor). Only the vendored bundle exposes
-// them; a package-loaded runtime has none and batch I/O reports itself unavailable.
+// (rapierBatchIO resolves a world through world.constructor).
 const RAW_WASM_EXPORTS = new WeakMap();
 function registerRawWasmExports(module, RAPIER) {
   const getter = module && (module.__spacefaceRawWasmExports || RAPIER?.__spacefaceRawWasmExports);
@@ -41,7 +33,6 @@ export function rapierRawWasmExports(runtimeOrWorldClass) {
   return RAW_WASM_EXPORTS.get(runtimeOrWorldClass) || null;
 }
 
-const RAPIER_COMPAT_INIT_WARNING = 'using deprecated parameters for the initialization function';
 const RAPIER_GLOBAL_GETTER_SOURCE = 'return this';
 
 let rapierRuntimePromise = null;
@@ -65,6 +56,7 @@ const RAPIER_INIT_FAILURE_DECAY_MS = RAPIER_INIT_BACKOFF_CAP_MS;
 export function loadRapierCompatRuntime({
   importModule = DEFAULT_RAPIER_IMPORT,
   globalObject = globalThis,
+  compiledModule,
 } = {}) {
   if (!rapierRuntimePromise) {
     const now = perfNow();
@@ -80,7 +72,7 @@ export function loadRapierCompatRuntime({
         `Rapier runtime init in failure backoff (${rapierRuntimeFailures} consecutive failures)${cause}`,
       ));
     }
-    rapierRuntimePromise = initializeRapierCompatRuntime({ importModule, globalObject }).then(
+    rapierRuntimePromise = initializeRapierCompatRuntime({ importModule, globalObject, compiledModule }).then(
       (runtime) => {
         rapierRuntimeFailures = 0;
         rapierRuntimeBlockedUntil = 0;
@@ -152,14 +144,20 @@ export async function withRapierCspFunctionBridge(
   }
 }
 
-async function initializeRapierCompatRuntime({ importModule, globalObject }) {
+async function initializeRapierCompatRuntime({ importModule, globalObject, compiledModule }) {
   if (typeof importModule !== 'function') throw new TypeError('Rapier runtime importer must be callable');
+  const module = await importModule();
+  const RAPIER = module?.default || module;
+  const wasm = compiledModule ?? (importModule === DEFAULT_RAPIER_IMPORT
+    ? await compilePhysicsAsset(PHYSICS_ASSETS.rapier) : undefined);
   return withRapierCspFunctionBridge(async () => {
-    const module = await importModule();
-    const RAPIER = module?.default || module;
-    await runRapierInitWithFilteredWarning(RAPIER);
+    const { init } = module;
+    if (typeof init === 'function') await init(wasm);
+    else if (importModule !== DEFAULT_RAPIER_IMPORT) await module.default?.init?.(wasm);
+    else throw new Error('Missing Rapier module initializer');
     registerRawWasmExports(module, RAPIER);
     if (importModule === DEFAULT_RAPIER_IMPORT) {
+      if (RAPIER.version() !== '0.19.3' || !rapierRawWasmExports(RAPIER)) throw new Error('Incompatible Rapier runtime');
       try {
         if (installOrchardMutationObservation(RAPIER)) {
           ORCHARD_BASELINES.set(RAPIER, captureOrchardRapierBaseline(RAPIER));
@@ -179,23 +177,4 @@ async function initializeRapierCompatRuntime({ importModule, globalObject }) {
 
 function isElectronRenderer(globalObject) {
   return /\bElectron\/\d/i.test(String(globalObject?.navigator?.userAgent || ''));
-}
-
-async function runRapierInitWithFilteredWarning(RAPIER) {
-  if (!RAPIER || typeof RAPIER.init !== 'function') return;
-  if (typeof console === 'undefined' || typeof console.warn !== 'function') {
-    await RAPIER.init();
-    return;
-  }
-  const originalWarn = console.warn;
-  console.warn = (...args) => {
-    const text = args.map(String).join(' ');
-    if (text.includes(RAPIER_COMPAT_INIT_WARNING)) return;
-    originalWarn.apply(console, args);
-  };
-  try {
-    await RAPIER.init();
-  } finally {
-    console.warn = originalWarn;
-  }
 }

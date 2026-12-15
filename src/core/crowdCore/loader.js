@@ -7,6 +7,8 @@
 // Transform slots are allocated here (xfAlloc/xfFree), then handed to a family add. A family row
 // never owns the transform slot.
 
+import { compilePhysicsAsset, PHYSICS_ASSETS } from '../physicsModules.js';
+
 export const FAMILY_SHIP = 0;
 export const FAMILY_ROCK = 1;
 export const FAMILY_BULLET = 2;
@@ -22,36 +24,15 @@ export const DEATH_LIMIT_END = 4;
 export const NO_FAMILY = 255;
 const XF_COLUMNS = 10;
 
-export async function readWasmBytes() {
-  const WASM_URL = new URL('./crowd_core.wasm', import.meta.url);
-  if (typeof process !== 'undefined' && process.versions && process.versions.node) {
-    const spec = 'node:fs/promises';
-    const fs = await import(/* @vite-ignore */ spec);
-    return fs.readFile(WASM_URL);
-  }
-  const res = await fetch(WASM_URL);
-  return new Uint8Array(await res.arrayBuffer());
-}
-
 const DEFAULTS = {
   maxXf: 16384, maxShips: 128, maxRocks: 512, maxBullets: 4096, maxPickups: 1024, maxHits: 4096,
   maxCellEntries: 65536, originX: -2000, originZ: -2000, cell: 100, cols: 40, rows: 40,
 };
 
-// The committed module is compiled once per lane (per JS realm: the sim worker, or the main thread
-// when the sim runs there); every instance after that is a cheap instantiate of the cached module.
-let compiled = null;
-export function compileCrowdCore() {
-  if (!compiled) {
-    compiled = readWasmBytes().then((b) => WebAssembly.compile(b));
-    compiled.catch(() => { compiled = null; }); // a failed read may retry on the next call
-  }
-  return compiled;
-}
-
-export async function loadCrowdCore(config = {}, bytes = null) {
+export async function loadCrowdCore(config = {}, compiledModule) {
   const cfg = { ...DEFAULTS, ...config };
-  const module = bytes ? await WebAssembly.compile(bytes) : await compileCrowdCore();
+  const module = compiledModule ?? await compilePhysicsAsset(PHYSICS_ASSETS.crowd);
+  if (!(module instanceof WebAssembly.Module)) throw new TypeError('Expected compiled crowd module');
   const instance = await WebAssembly.instantiate(module, {});
   const x = instance.exports;
   x.cc_init(cfg.maxXf, cfg.maxShips, cfg.maxRocks, cfg.maxBullets, cfg.maxPickups, cfg.maxHits,
@@ -146,12 +127,11 @@ let laneInstance = null;
 let lanePromise = null;
 
 /**
- * Load the lane core once. Resolves to the core, or null when the wasm cannot load (every user
- * then runs its JS twin, which is bit-equal). Never rejects.
+ * Load the lane core once. Worker init requires a live core before creating game state.
  */
-export function preloadLaneCore() {
+export function preloadLaneCore(compiledModule) {
   if (!lanePromise) {
-    lanePromise = loadCrowdCore(LANE_CORE_CONFIG)
+    lanePromise = loadCrowdCore(LANE_CORE_CONFIG, compiledModule)
       .then((core) => { laneInstance = core; return core; }, () => null);
   }
   return lanePromise;

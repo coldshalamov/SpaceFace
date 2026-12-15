@@ -28,7 +28,7 @@ import {
 import { BOOT_DIET_TITLE_BANNED_PREFIXES } from './lib/bootDietPrefixes.mjs';
 import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAliases.mjs';
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
-import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
+import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, validateRetailPhysicsAssets, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
 import { assertWorkerRealm, linkFlightChunks, wavePlugin } from './lib/retailFlightChunks.mjs';
 import { playerDevModeStubSource, foldDevFlagImports } from './lib/playerDevModeStub.mjs';
 
@@ -155,7 +155,7 @@ async function bundleScripts(write) {
     sourcemap: false,         // ship without sourcemaps (smaller; dev uses raw modules)
     target: [...RETAIL_BROWSER_TARGETS], // Include Safari rather than assuming Chromium syntax
     platform: 'browser',
-    // Resolve bare specifiers to npm packages (Rapier ships ESM in node_modules).
+    // Resolve bare specifiers to npm packages. Rapier imports its vendored glue directly.
     // The exact bare `three` specifier is redirected to the same vendor core the import map uses.
     mainFields: ['browser', 'module', 'main'],
     conditions: ['browser', 'import'],
@@ -217,6 +217,7 @@ async function packageRelease(result) {
   // byte-for-byte while preventing gigabytes of non-runtime production files from entering retail.
   await mkdir(OUT, { recursive: true });
   await copyReleaseRuntimeTrees({ root: ROOT, webRoot: OUT });
+  await validateRetailPhysicsAssets(OUT);
   await runNodeGate('scripts/check-render-package-instance-plan.mjs', [
     '--package-dir', join(OUT, 'assets', 'ships', 'release', 'render-packages'),
   ]);

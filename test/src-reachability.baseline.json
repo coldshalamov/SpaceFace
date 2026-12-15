@@ -257,8 +257,6 @@
     "scripts/ui-bench-eval.mjs :: pathToFileURL(ROOT + 'scripts/lib/benchServer.mjs').href": ["scripts/lib/benchServer.mjs"],
     "scripts/ui-bench-eval.mjs :: pathToFileURL(ROOT + 'scripts/lib/load-playwright.mjs').href": ["scripts/lib/load-playwright.mjs"],
     "scripts/ui-bench-eval.mjs :: pathToFileURL(ROOT + 'scripts/lib/uiBenchCatalog.mjs').href": ["scripts/lib/uiBenchCatalog.mjs"],
-    "src/core/crowdCore/loader.js :: spec": [],
-    "src/core/rapierCompatRuntime.js :: RAPIER_PACKAGE_SPECIFIER": [],
     "src/data/modelTruth.js :: fsSpecifier": [],
     "src/ui/bootStartupFailure.js :: url": [],
     "test/again-finished-world-combat-picture.test.mjs :: url.href": [],

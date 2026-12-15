@@ -2,12 +2,13 @@
 //
 //   node scripts/engine/build-rapier-bulk.mjs --verify
 //       Checks, with no network and no toolchain, that vendor/rapier3d-compat/rapier.mjs is the npm
-//       0.19.3 bundle plus exactly the one export edit pinned in engine/rapier-bulk/pins.json, and
-//       that its embedded wasm is the pinned bit-exact target.
+//       0.19.3 glue with the edits below and that the separate wasm is its bit-exact payload.
+//   node scripts/engine/build-rapier-bulk.mjs --extract
+//       Recreate both vendor files from the pinned local npm package.
 //   node scripts/engine/build-rapier-bulk.mjs --source <rapier.js checkout outside the repo>
 //       Not available yet: the source, its crates and its build tools are downloads the owner has
 //       not approved (pins.json lists them). This script never fetches anything.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -16,14 +17,23 @@ export const pins = JSON.parse(readFileSync(root + 'engine/rapier-bulk/pins.json
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-// The one SpaceFace edit, applied to an upstream bundle's text. A source build reuses this.
+// Keep wasm-bindgen's xA and its import table intact. Replace only the compat
+// decoder/entry point and export the raw instance for batch I/O.
 export function applyExportEdit(bundleText) {
   const { anchor, replacement } = pins.vendoredBundle.edit;
   const at = bundleText.indexOf(anchor);
   if (at < 0 || bundleText.indexOf(anchor, at + 1) >= 0) {
     throw new Error(`export edit anchor ${JSON.stringify(anchor)} must occur exactly once in the bundle`);
   }
-  return bundleText.slice(0, at) + replacement + bundleText.slice(at + anchor.length);
+  const start = bundleText.indexOf('function lg(');
+  const end = bundleText.indexOf('function Zg()', start);
+  if (start < 0 || end <= start || end >= at || !bundleText.slice(start, end).includes('yield xA(Lg.toByteArray(')) {
+    throw new Error('unexpected Rapier compat decoder');
+  }
+  return bundleText.slice(0, start)
+    + 'function dg(module){if(!(module instanceof WebAssembly.Module))throw new TypeError("Expected compiled Rapier module");return xA({module_or_path:module})}'
+    + bundleText.slice(end, at).replace('tg["-".charCodeAt(0)]=62,tg["_".charCodeAt(0)]=63;', '')
+    + replacement + bundleText.slice(at + anchor.length);
 }
 
 // The compat bundle inlines its wasm as one base64 string literal.
@@ -53,16 +63,18 @@ export function wasmProducers(wasm) {
 }
 
 // Returns a list of failures (empty when the vendored bundle is exactly as pinned).
-export function verifyVendored({ npmPath = root + pins.npmBundle.file, vendoredPath = root + pins.vendoredBundle.file } = {}) {
+export function verifyVendored({ npmPath = root + pins.npmBundle.file, vendoredPath = root + pins.vendoredBundle.file,
+  wasmPath = root + pins.embeddedWasm.file } = {}) {
   const failures = [];
   const npmBytes = readFileSync(npmPath);
   const vendoredBytes = readFileSync(vendoredPath);
   if (sha256(npmBytes) !== pins.npmBundle.sha256) failures.push(`npm bundle sha256 ${sha256(npmBytes)} is not the pinned 0.19.3 bundle`);
   if (sha256(vendoredBytes) !== pins.vendoredBundle.sha256) failures.push(`vendored bundle sha256 ${sha256(vendoredBytes)} differs from pins.json`);
   if (applyExportEdit(npmBytes.toString('utf8')) !== vendoredBytes.toString('utf8')) {
-    failures.push('vendored bundle is not the npm bundle plus exactly the pinned export edit');
+    failures.push('vendored glue differs from the pinned npm extraction');
   }
-  const wasm = embeddedWasm(vendoredBytes.toString('utf8'));
+  const wasm = embeddedWasm(npmBytes.toString('utf8'));
+  if (!readFileSync(wasmPath).equals(wasm)) failures.push('Rapier wasm asset differs from the embedded npm bytes');
   if (wasm.length !== pins.embeddedWasm.bytes || sha256(wasm) !== pins.embeddedWasm.sha256) {
     failures.push(`embedded wasm (${wasm.length} bytes, ${sha256(wasm)}) is not the pinned target`);
   }
@@ -73,10 +85,19 @@ export function verifyVendored({ npmPath = root + pins.npmBundle.file, vendoredP
 }
 
 function main(argv) {
-  if (argv.includes('--verify')) {
+  if (argv.includes('--extract')) {
+    const npm = readFileSync(root + pins.npmBundle.file, 'utf8');
+    if (sha256(npm) !== pins.npmBundle.sha256) throw new Error('unrecognized Rapier npm bundle');
+    const glue = applyExportEdit(npm);
+    const wasm = embeddedWasm(npm);
+    if (sha256(wasm) !== pins.embeddedWasm.sha256) throw new Error('Rapier wasm pin mismatch');
+    writeFileSync(root + pins.vendoredBundle.file, glue);
+    writeFileSync(root + pins.embeddedWasm.file, wasm);
+  }
+  if (argv.includes('--verify') || argv.includes('--extract')) {
     const failures = verifyVendored();
     if (failures.length) { for (const f of failures) console.error('FAIL', f); return 1; }
-    console.log(`vendored rapier3d-compat ${pins.upstream.version}: npm bundle + one export edit; wasm ${pins.embeddedWasm.sha256.slice(0, 12)} (wasm-bindgen ${pins.toolchain.wasmBindgen})`);
+    console.log(`vendored rapier3d-compat ${pins.upstream.version}: extracted glue and wasm ${pins.embeddedWasm.sha256.slice(0, 12)} (wasm-bindgen ${pins.toolchain.wasmBindgen})`);
     return 0;
   }
   console.error([

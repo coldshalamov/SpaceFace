@@ -8,6 +8,7 @@ import {
   computeRenderPackageContentHash,
 } from '../../src/contracts/renderPackage.js';
 import { assetIndexEntries } from '../../src/render/assetIndex.js';
+import { PHYSICS_ASSETS } from '../../src/core/physicsModules.js';
 import { buildRuntimeTableForRenderGlb, sealMotionBankRef } from './renderPackageRuntimeTable.mjs';
 
 export const RELEASE_BUILD_RECEIPT = 'spaceface.releaseBuild.v2';
@@ -42,10 +43,8 @@ const RELEASE_GAMEPLAY_BACKENDS = Object.freeze({
 });
 
 export const RELEASE_COPY_MAPPINGS = Object.freeze([
-  // The crowd-core module worker resolves its committed Wasm beside the bundle root
-  // (`new URL('./crowd_core.wasm', import.meta.url)`); esbuild emits the importing chunk but
-  // does not copy that URL asset, so retail must ship it explicitly.
-  Object.freeze({ source: 'src/core/crowdCore/crowd_core.wasm', destination: 'crowd_core.wasm' }),
+  // The page fetches both Wasm assets at the release root, outside esbuild's graph.
+  ...Object.values(PHYSICS_ASSETS),
   // The web show build ships only what a player can reach. Style sheets carry two authoring
   // scripts; neither is fetched by any shipped route.
   Object.freeze({

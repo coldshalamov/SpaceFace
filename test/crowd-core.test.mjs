@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCrowdCore, FLAG_LIMITED, DEATH_HIT } from '../src/core/crowdCore/loader.js';
+import { compilePhysicsAsset, PHYSICS_ASSETS } from '../src/core/physicsModules.js';
 import { CoreTransformTable } from '../src/core/crowdCore/coreTransformTable.js';
 import { TransformTable, ColumnVec3 } from '../src/core/transformTable.js';
 import { physics } from '../src/core/physics.js';
@@ -19,6 +20,18 @@ function mulberry32(a) {
   };
 }
 const same = Object.is; // All inputs are finite. Preserve the sign of zero.
+
+test('Node and a cloned crowd module each instantiate fresh transform storage', async () => {
+  const code = compilePhysicsAsset(PHYSICS_ASSETS.crowd);
+  assert.equal(compilePhysicsAsset(PHYSICS_ASSETS.crowd), code);
+  const a = await loadCrowdCore();
+  const b = await loadCrowdCore({}, structuredClone(await code));
+  assert.notEqual(a.memory, b.memory);
+  const slot = a.xfAlloc(47);
+  a.transformColumns().pos.x[slot] = 42;
+  assert.equal(b.xfAlloc(47), slot);
+  assert.equal(b.transformColumns().pos.x[slot], 0);
+});
 
 // maskOf() from physics.js for the types used here
 const CATEGORY = { ship: Masks.SHIP, asteroid: Masks.ASTEROID, station: Masks.STATION, drone: Masks.DRONE };

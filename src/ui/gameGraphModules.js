@@ -25,6 +25,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../combat/geometry.js",
   "../runtime/combatLineFrames.js",
   "../data/vfxProfiles.js",
+  "../core/physicsModules.js",
   "../core/crowdCore/loader.js",
   "../core/projectileStore.js",
   "../core/projectileFlight.js",

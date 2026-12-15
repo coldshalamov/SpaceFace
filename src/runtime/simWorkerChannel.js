@@ -1,5 +1,6 @@
 // One page host owns the early worker, its adopted lane and any replacement.
 import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+import { compilePhysicsAsset, PHYSICS_ASSETS, PHYSICS_BUILD } from '../core/physicsModules.js';
 import { writeBootMark } from '../core/loadSession.js';
 import { fetchBootText } from './bootFetch.js';
 import { createRenderTable } from '../core/renderTable.js';
@@ -7,6 +8,19 @@ import { createSimEventRingBuffer } from '../core/simEventRing.js';
 
 // Pre-boot queue room for prepare + init + a shutdown that races boot.
 export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
+
+// Resolve against the page's release, never a worker or split chunk directory.
+// Each URL and digest owns one compile promise across title, Retry and later runs.
+export async function compilePhysicsModules({
+  production = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__ === true,
+  moduleUrl = import.meta.url, documentBase, releaseBase,
+} = {}) {
+  const compile = asset => compilePhysicsAsset(asset, runtimeAssetUrl(
+    production ? asset.destination : asset.source, moduleUrl, { production, documentBase, releaseBase },
+  ));
+  const [rapier, crowd] = await Promise.all([compile(PHYSICS_ASSETS.rapier), compile(PHYSICS_ASSETS.crowd)]);
+  return { build: PHYSICS_BUILD, rapier, crowd };
+}
 
 // ---- init at title (fh2 …07) --------------------------------------------------------
 // The whole init payload is built here at spawn, while the title is still up:
@@ -160,7 +174,7 @@ class WorkerChannel {
   earlyMessage = null;
   earlyError = null;
 
-  constructor({ WorkerImpl = globalThis.Worker, url, adapter, saveHost } = {}) {
+  constructor({ WorkerImpl = globalThis.Worker, url, adapter, saveHost, physicsModules } = {}) {
     this.saveHost = saveHost;
     this.adapter = adapter;
     try {
@@ -172,6 +186,17 @@ class WorkerChannel {
         this.unsubscribeError = adapter.onError?.(error => this.fail(error));
       } else {
         const worker = this.raw = new WorkerImpl(url ?? runtimeWorkerUrl('simLane', import.meta.url), { type: 'module' });
+        // Start while the worker graph evaluates. Node hosts use the same files locally.
+        const code = physicsModules ?? (import.meta.url.startsWith('file:') ? null : compilePhysicsModules());
+        if (code) {
+          this.loadingPhysics = true;
+          code.then(modules => {
+            if (this.terminated) return;
+            this.physicsModules = modules;
+            this.loadingPhysics = false;
+            if (this.pendingBoot) this.receive(this.pendingBoot);
+          }).catch(error => this.fail(error));
+        }
         worker.onmessage = event => this.receive(event.data);
         worker.onerror = event => {
           if (this.errors.size) event?.preventDefault?.();
@@ -241,6 +266,8 @@ class WorkerChannel {
     }
     if (this.adapter) return this.adapter.post(msg, transfer);
     if (this.booted) {
+      // Compiled modules are cloned. Only the ports and census are transferable.
+      if (msg.kind === 'init' && this.physicsModules) msg = { ...msg, physicsModules: this.physicsModules };
       // Attach at the single handoff shared by speculative init and Retry.
       // A failed save worker must not prevent the simulation from starting.
       if (msg.kind === 'init' && this.saveHost && !this.closed) {
@@ -276,6 +303,15 @@ class WorkerChannel {
       }
     }
     if (msg?.kind === 'boot' && !this.booted) {
+      if (this.loadingPhysics) {
+        this.pendingBoot = msg;
+        return;
+      }
+      this.pendingBoot = null;
+      if (this.physicsModules && msg.physicsBuild !== this.physicsModules.build) {
+        this.fail(new Error('Incompatible simulation worker physics build'));
+        return;
+      }
       this.booted = true;
       try {
         for (const item of this.preBoot.splice(0)) this.post(item.msg, item.transfer);
