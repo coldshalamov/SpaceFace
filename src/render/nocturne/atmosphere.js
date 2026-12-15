@@ -364,8 +364,6 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   const priorCameraQuaternion = new THREE.Quaternion();
   const worldPosition = new THREE.Vector3(), targetPosition = new THREE.Vector3(), direction = new THREE.Vector3();
   const cameraQuaternion = new THREE.Quaternion();
-  const clearColor = new THREE.Color();
-  const previousViewport = new THREE.Vector4(), previousScissor = new THREE.Vector4();
   // Snapshots permit cheap source-change rejection without strings, traversal or temporary arrays.
   const snapshot = new Float64Array(NOCTURNE_MEDIA_CAP * 12 + NOCTURNE_SCATTER_LIGHT_CAP * 16);
   snapshot.fill(NaN);
@@ -553,16 +551,12 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     uniforms.tHistoryDepth.value = historyValid ? read.textures[1] : emptyTexture;
     const previousTarget = renderer.getRenderTarget();
     const previousAutoClear = renderer.autoClear;
-    renderer.getViewport(previousViewport);
-    renderer.getScissor(previousScissor);
-    const previousScissorTest = renderer.getScissorTest();
-    const previousAlpha = renderer.getClearAlpha();
-    renderer.getClearColor(clearColor);
     try {
       renderer.autoClear = false;
+      // The target already owns a full-size physical viewport and scissor. A
+      // canvas setViewport here applies devicePixelRatio a second time and
+      // restoring the canvas rectangle over the parent target clips its pass.
       renderer.setRenderTarget(write);
-      renderer.setViewport(0, 0, lowW, lowH);
-      renderer.setScissorTest(false);
       renderer.render(scene, quadCamera);
       output = write.texture; outputDepth = write.textures[1];
       active = true;
@@ -578,10 +572,6 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     } finally {
       renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
-      renderer.setViewport(previousViewport);
-      renderer.setScissor(previousScissor);
-      renderer.setScissorTest(previousScissorTest);
-      renderer.setClearColor(clearColor, previousAlpha);
       uniforms.tDepth.value = emptyTexture;
       uniforms.tHistory.value = emptyTexture;
       uniforms.tHistoryDepth.value = emptyTexture;

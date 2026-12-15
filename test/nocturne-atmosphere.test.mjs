@@ -49,6 +49,37 @@ function setup(options) {
   return { renderer, pass, camera, depth, medium, light };
 }
 
+test('resized atmosphere uses target pixels and leaves the parent view intact at fractional display scale', () => {
+  const { renderer, pass, camera, depth } = setup();
+  const parent = new THREE.WebGLRenderTarget(1001, 601);
+  parent.viewport.set(10, 20, 960, 540);
+  parent.scissorTest = true;
+  renderer.setRenderTarget(parent);
+  renderer.getPixelRatio = () => 1.25;
+  // These are canvas state setters. The native target bind already selects
+  // the viewport, scissor and test flag in physical pixels.
+  renderer.setViewport = renderer.setScissor = renderer.setScissorTest =
+    () => assert.fail('a private pass changed the canvas rectangle');
+  const draw = renderer.render;
+  renderer.render = function (scene) {
+    const target = renderer.getRenderTarget();
+    assert.notEqual(target, parent);
+    assert.deepEqual(target.viewport.toArray(), [0, 0, target.width, target.height]);
+    assert.equal(target.scissorTest, false);
+    draw.call(this, scene);
+  };
+  for (const [w, h] of [[1001, 601], [1280, 720]]) {
+    pass.setSize(w, h);
+    pass.render(depth, camera);
+    assert.equal(renderer.getRenderTarget(), parent);
+    assert.deepEqual(parent.viewport.toArray(), [10, 20, 960, 540]);
+  }
+  assert.equal(renderer.draws.length, 2);
+  pass.dispose();
+  parent.dispose();
+  depth.dispose();
+});
+
 test('Beer-Lambert attenuation composes over adjacent segments and vacuum is exactly clear', () => {
   assert.equal(beerLambertTransmittance(0, 1e9), 1);
   assert.equal(beerLambertTransmittance(0.3, 0), 1);
