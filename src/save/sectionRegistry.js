@@ -51,7 +51,7 @@ const bindings = [
   },
   {
     name: 'weapons',
-    validate: value => uint(value?.seed0) && uint(value.draws),
+    validate: value => value?.stream === 'weapons' && uint(value.seed0) && uint(value.draws),
     capture({ state }) {
       const row = state.weaponsEntropy;
       return row ? { seed0: row.seed0, draws: row.draws, stream: 'weapons' } : null;
@@ -80,6 +80,7 @@ const bindings = [
   stream('world.rng', save => save.state.world, 'rng'),
 ];
 
+const schemaStreams = new Map(bindings.map(row => [row.name, row]));
 const sessionStreams = new WeakMap();
 
 // Owners with closure-private state register on the run, never on a global
@@ -102,7 +103,7 @@ export function registerSessionStream(state, binding) {
 function streamsFor(state) {
   let streams = sessionStreams.get(state);
   if (!streams) {
-    streams = new Map(bindings.map(row => [row.name, row]));
+    streams = new Map(schemaStreams);
     sessionStreams.set(state, streams);
   }
   return streams;
@@ -112,7 +113,12 @@ export function captureEntropy(save) {
   const entropy = { schema: SCHEMA, covered: [], uncovered: [] };
   for (const row of streamsFor(save.state).values()) {
     const value = row.capture(save);
-    if (value !== null && !row.validate(value)) {
+    const missing = value === null && (
+      (row.name === 'weapons' && system(save, 'weapons')) ||
+      (row.name === 'terrainAnchors._rng' && system(save, 'terrainAnchors')) ||
+      (row.name === 'sectorSim.rng' && system(save, 'sectorSim'))
+    );
+    if (missing || (value !== null && !row.validate(value))) {
       entropy.uncovered.push(row.name);
       continue;
     }
@@ -153,18 +159,16 @@ export function migrateEntropy(old, data) {
 
 export function validateEntropy(value, save) {
   if (value?.schema !== SCHEMA || !value.core || !Array.isArray(value.uncovered) || value.uncovered.length) return false;
-  const streams = streamsFor(save.state);
-  if (!Array.isArray(value.covered) || value.covered.length !== streams.size) return false;
-  for (const name of value.covered) {
-    const row = streams.get(name);
-    if (value[name] === null && (
-      (name === 'weapons' && system(save, 'weapons')) ||
-      (name === 'terrainAnchors._rng' && system(save, 'terrainAnchors')) ||
-      (name === 'sectorSim.rng' && system(save, 'sectorSim'))
-    )) return false;
+  // The outgoing run cannot dictate the incoming manifest. Only consult a
+  // registered extension's validator when the envelope actually names it.
+  if (!Array.isArray(value.covered) || Object.keys(value).length !== value.covered.length + 3) return false;
+  const covered = new Set(value.covered);
+  if (covered.size !== value.covered.length || bindings.some(row => !covered.has(row.name))) return false;
+  for (const name of covered) {
+    const row = schemaStreams.get(name) ?? sessionStreams.get(save?.state)?.get(name);
     if (!row || !Object.hasOwn(value, name) || (value[name] !== null && !row.validate(value[name]))) return false;
   }
-  return new Set(value.covered).size === streams.size;
+  return true;
 }
 
 export function restoreEntropy(save, entropy) {

@@ -40,7 +40,7 @@ test('an Adventure envelope and the autosave plan resume the actual next draws o
   assert.deepEqual(entropy.uncovered, []);
   assert.ok(entropy['sectorSim.rng'].draws > 0);
   for (const key of ['weapons', 'terrainAnchors._rng', 'sectorSim.rng']) {
-    const bad = { ...entropy, [key]: null };
+    const bad = { ...entropy, [key]: { ...entropy[key], draws: -1 } };
     assert.equal(prepareSaveSections(owner, { entropy: bad }).reason, 'invalid_entropy');
   }
   assert.deepEqual(owner._saveCapturePlan().find(([key]) => key === 'entropy')[1](), entropy);
@@ -48,6 +48,21 @@ test('an Adventure envelope and the autosave plan resume the actual next draws o
   assert.equal((await h.reload(envelope, 'quick')).ok, true);
   assert.deepEqual(owner._serializeEntropy(), entropy);
   assert.deepEqual(Array.from({ length: 16 }, draws), next);
+});
+
+test('detached prepare validates the incoming manifest even with a different outgoing run', () => {
+  const entropy = save._serializeEntropy.call({ state: { rng: mulberry32(7) } });
+  assert.equal(prepareSaveSections(save, { entropy }).ok, true);
+  const owner = { state: {}, registry: new Map([['weapons', {}], ['sectorSim', {}], ['terrainAnchors', {}]]) };
+  registerSessionStream(owner.state, { name: 'outgoing', capture: () => null, validate: () => true, restore() {} });
+  assert.equal(prepareSaveSections(owner, { entropy }).ok, true);
+  assert.deepEqual(save._serializeEntropy.call(owner).uncovered, ['weapons', 'sectorSim.rng', 'terrainAnchors._rng']);
+  for (const bad of [
+    { ...entropy, covered: [...entropy.covered, 'core'] },
+    { ...entropy, covered: [...entropy.covered, 'unknown'], unknown: 1 },
+    { ...entropy, weapons: { stream: 'other', seed0: 1, draws: 0 } },
+    { ...entropy, core: { ...entropy.core, draws: 2 ** 32 } },
+  ]) assert.equal(prepareSaveSections(save, { entropy: bad }).reason, 'invalid_entropy');
 });
 
 test('v1 migration recovers stored seeds and derives missing streams from the incoming campaign', () => {
