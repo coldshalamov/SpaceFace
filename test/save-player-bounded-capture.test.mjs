@@ -6,45 +6,12 @@ import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 import {
   decodeSaveEnvelopeText,
-  encodeSavePayload,
-  handleSaveWorkerRequest,
 } from '../src/save/saveWorker.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
 import { retryToClean } from './helpers/retryToClean.mjs';
 
 const HARD_SLICE_MS = 12;
-
-function createBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(name, callback) {
-      const list = handlers.get(name) || [];
-      list.push(callback);
-      handlers.set(name, list);
-      return () => this.off(name, callback);
-    },
-    off(name, callback) {
-      handlers.set(name, (handlers.get(name) || []).filter((entry) => entry !== callback));
-    },
-    emit(name, payload) {
-      events.push({ name, payload });
-      for (const callback of [...(handlers.get(name) || [])]) callback(payload);
-    },
-  };
-}
-
-function createStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return [...values.keys()][index] ?? null; },
-    getItem(key) { return values.get(String(key)) ?? null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-    values,
-  };
-}
 
 function playerEntity() {
   return {
@@ -108,188 +75,54 @@ function costlyModule(index) {
   return entry;
 }
 
-function installHarness({ state = makeState(), storage = createStorage() } = {}) {
-  const priorStorage = globalThis.localStorage;
-  const original = {
-    state: save.state,
-    bus: save.bus,
-    helpers: save.helpers,
-    registry: save.registry,
-    schedule: save._scheduleAutosaveWork,
-    saveClient: save._saveClient,
-    pending: save._autosavePending,
-    inFlight: save._autosaveInFlight,
-    generation: save._autosaveGeneration,
-    requestId: save._saveWorkerRequestId,
-    runEpoch: save._runEpoch,
-    activeRequests: save._activeSaveRequests,
-    activeJob: save._activeAutosaveJob,
-    activeTransaction: save._activeAutosaveTransaction,
-    lastAt: save._lastAutosaveAt,
-    lastPlaytime: save._lastAutosavePlaytime,
-    restoring: save._restoring,
-    restoreSequence: save._restoreSequence,
-    playerDead: save._playerDead,
-    playerCollectionRevision: save._playerCollectionRevision,
-  };
-  const bus = createBus();
+async function installHarness(t, count) {
+  const h = await campaignFlight(t);
+  h.state.player.ownedShips = makeState().player.ownedShips;
+  h.state.player.moduleInventory = Array.from({ length: count }, (_, index) => costlyModule(index));
   const tasks = [];
-  const workerTasks = [];
-  const encodeSessions = new Map();
-  globalThis.localStorage = storage;
-  save.init({ state, bus, helpers: {}, registry: { get: () => null } });
-  save._scheduleAutosaveWork = (callback) => {
-    tasks.push(callback);
-    return tasks.length;
-  };
-  save._saveClient = { openRequest() {
-    let terminated = false;
-    const worker = {
-      onmessage: null,
-      onerror: null,
-      postMessage(input) {
-        const message = structuredClone(input);
-        workerTasks.push(() => {
-          if (terminated) return;
-          const { id, type, payload = {} } = message;
-          if (type === 'encode_begin') {
-            encodeSessions.set(id, { descriptor: payload.descriptor || {}, data: {} });
-            return;
-          }
-          if (type === 'encode_player_begin') {
-            const session = encodeSessions.get(id);
-            session.data.player = {
-              ...(payload.base || {}),
-              ownedShips: new Array(payload.ownedShipsLength || 0),
-              moduleInventory: new Array(payload.moduleInventoryLength || 0),
-            };
-            return;
-          }
-          if (type === 'encode_player_part') {
-            const session = encodeSessions.get(id);
-            const target = session.data.player[payload.collection];
-            for (let offset = 0; offset < payload.items.length; offset += 1) {
-              target[payload.start + offset] = payload.items[offset];
-            }
-            return;
-          }
-          if (type === 'encode_part') {
-            encodeSessions.get(id).data[payload.key] = payload.value;
-            return;
-          }
-          if (type === 'encode_finish') {
-            const session = encodeSessions.get(id);
-            encodeSessions.delete(id);
-            const encoded = encodeSavePayload(session);
-            worker.onmessage?.({ data: { id, type: 'encoded', ...encoded, workerCpuMs: 0 } });
-            return;
-          }
-          const response = handleSaveWorkerRequest(message);
-          if (response) worker.onmessage?.({ data: response });
-        });
-      },
-      close() { terminated = true; },
-    };
-    return worker;
+  h.save._scheduleAutosaveWork = fn => tasks.push(fn);
+  return { ...h, step: () => tasks.shift()(), async drain() {
+    while (tasks.length) await tasks.shift()();
   } };
-
-  return {
-    state,
-    bus,
-    storage,
-    drain(limit = 5000) {
-      let turns = 0;
-      while ((tasks.length || workerTasks.length) && turns++ < limit) {
-        if (tasks.length) tasks.shift()();
-        if (workerTasks.length) workerTasks.shift()();
-      }
-      assert.ok(turns < limit, 'autosave task graph must settle');
-    },
-    step() {
-      if (tasks.length) tasks.shift()();
-      if (workerTasks.length) workerTasks.shift()();
-    },
-    restore() {
-      Object.assign(save, {
-        state: original.state,
-        bus: original.bus,
-        helpers: original.helpers,
-        registry: original.registry,
-        _scheduleAutosaveWork: original.schedule,
-        _saveClient: original.saveClient,
-        _autosavePending: original.pending,
-        _autosaveInFlight: original.inFlight,
-        _autosaveGeneration: original.generation,
-        _saveWorkerRequestId: original.requestId,
-        _runEpoch: original.runEpoch,
-        _activeSaveRequests: original.activeRequests,
-        _activeAutosaveJob: original.activeJob,
-        _activeAutosaveTransaction: original.activeTransaction,
-        _lastAutosaveAt: original.lastAt,
-        _lastAutosavePlaytime: original.lastPlaytime,
-        _restoring: original.restoring,
-        _restoreSequence: original.restoreSequence,
-        _playerDead: original.playerDead,
-        _playerCollectionRevision: original.playerCollectionRevision,
-      });
-      if (priorStorage === undefined) delete globalThis.localStorage;
-      else globalThis.localStorage = priorStorage;
-    },
-  };
 }
 
-test('large player collections are captured and posted in bounded autosave slices', async () => {
+test('large player collections are captured and posted in bounded autosave slices', async t => {
   // D48 retry-to-clean: a host preemption/GC pause inside one measured task may spike a single
   // sample. The raw 12ms bound is unchanged — an attempt passes only when every sample honours it.
   await retryToClean(async () => {
-    const state = makeState();
-    state.player.moduleInventory = Array.from({ length: 5000 }, (_, index) => costlyModule(index));
-    const harness = installHarness({ state });
-    try {
-      assert.equal(save.requestAutosave('player_budget_regression', { force: true }), true);
-      harness.drain();
-      await save._lastSaveDurability; // 0ac8af7b63: save:completed rides the durability promise
-      const completed = harness.bus.events.find((entry) => entry.name === 'save:completed');
-      assert.ok(completed, 'the rich autosave must complete');
-      const playerSlices = completed.payload.blockingSamples.filter(({ phase }) => (
-        phase === 'capture_player' || phase === 'encode_player_dispatch'
-      ));
-      assert.ok(playerSlices.length > 2,
-        `the rich player must span multiple bounded tasks, got ${JSON.stringify(playerSlices)}`);
-      assert.ok(playerSlices.every(({ ms }) => ms <= HARD_SLICE_MS),
-        `every player capture/dispatch slice must stay within ${HARD_SLICE_MS}ms: ${JSON.stringify(playerSlices)}`);
-      assert.equal(completed.payload.observedHardLimitMet, true,
-        `autosave exceeded its hard slice: ${JSON.stringify(completed.payload.blockingSamples)}`);
-      const stored = JSON.parse(harness.storage.getItem('sf.save.auto'));
-      assert.equal(stored.data.player.moduleInventory.length, 5000);
-      assert.equal(stored.data.player.ownedShips.length, 1);
-    } finally {
-      harness.restore();
-    }
+    const { save, events, drain } = await installHarness(t, 5000);
+    assert.ok(save.requestAutosave('player_budget_regression', { force: true }));
+    await drain();
+    const completed = events.find(entry => entry.name === 'save:completed');
+    assert.ok(completed, 'the rich autosave must complete');
+    const playerSlices = completed.payload.blockingSamples.filter(({ phase }) => (
+      phase === 'capture_player' || phase === 'encode_player_dispatch'
+    ));
+    assert.ok(playerSlices.length > 2,
+      `the rich player must span multiple bounded tasks, got ${JSON.stringify(playerSlices)}`);
+    assert.ok(playerSlices.every(({ ms }) => ms <= HARD_SLICE_MS),
+      `every player capture/dispatch slice must stay within ${HARD_SLICE_MS}ms: ${JSON.stringify(playerSlices)}`);
+    assert.equal(completed.payload.observedHardLimitMet, true,
+      `autosave exceeded its hard slice: ${JSON.stringify(completed.payload.blockingSamples)}`);
+    const stored = JSON.parse(await save.exportSlotAsync('auto'));
+    assert.equal(stored.data.player.moduleInventory.length, 5000);
+    assert.equal(stored.data.player.ownedShips.length, 1);
   }, { label: 'large player collection capture/dispatch slices' });
 });
 
-test('a collection mutation between player batches restarts to one coherent latest snapshot', async () => {
-  const state = makeState();
-  state.player.moduleInventory = Array.from({ length: 1000 }, (_, index) => costlyModule(index));
-  const harness = installHarness({ state });
-  try {
-    assert.equal(save.requestAutosave('player_mutation_regression', { force: true }), true);
-    harness.step();
-    harness.step();
-    const granted = { instanceId: 'module-after-capture-start', defId: 'module_targeting_computer' };
-    state.player.moduleInventory.push(granted);
-    harness.bus.emit('module:granted', { defId: granted.defId, instanceId: granted.instanceId });
-    harness.drain();
-    await save._lastSaveDurability; // 0ac8af7b63: save:completed rides the durability promise
-    const completed = harness.bus.events.find((entry) => entry.name === 'save:completed');
-    assert.ok(completed, 'a revised player capture must still complete');
-    const stored = JSON.parse(harness.storage.getItem('sf.save.auto'));
-    assert.equal(stored.data.player.moduleInventory.length, 1001);
-    assert.deepEqual(stored.data.player.moduleInventory.at(-1), granted);
-  } finally {
-    harness.restore();
-  }
+test('a collection mutation between player batches restarts to one coherent latest snapshot', async t => {
+  const { save, events, bus, step, drain, state } = await installHarness(t, 1000);
+  assert.ok(save.requestAutosave('player_mutation_regression', { force: true }));
+  await step();
+  await step();
+  const granted = { instanceId: 'module-after-capture-start', defId: 'module_targeting_computer' };
+  state.player.moduleInventory.push(granted);
+  bus.emit('module:granted', { defId: granted.defId, instanceId: granted.instanceId });
+  await drain();
+  assert.ok(events.some(entry => entry.name === 'save:completed'));
+  const stored = JSON.parse(await save.exportSlotAsync('auto'));
+  assert.equal(stored.data.player.moduleInventory.length, 1001);
+  assert.deepEqual(stored.data.player.moduleInventory.at(-1), granted);
 });
 
 test('production bundled worker source reconstructs chunked player arrays in the v14 shape', async () => {
@@ -372,36 +205,17 @@ test('rich player data round-trips through the v14 player serializer without sha
   }
 });
 
-test('quota rejection preserves the last good slot and emits an observable warning payload', () => {
-  const state = makeState();
-  const storage = createStorage();
-  const harness = installHarness({ state, storage });
-  try {
-    const previous = JSON.stringify(save.serialize('quick'));
-    storage.values.set('sf.save.quick', previous);
-    const normalSetItem = storage.setItem.bind(storage);
-    storage.setItem = (key, value) => {
-      if (key === 'sf.save.quick') {
-        const error = new Error('synthetic quota');
-        error.name = 'QuotaExceededError';
-        throw error;
-      }
-      normalSetItem(key, value);
-    };
-    const originalConsoleError = console.error;
-    console.error = () => {};
-    try {
-      assert.equal(save.save('quick', { reason: 'quota_regression' }), false);
-    } finally {
-      console.error = originalConsoleError;
-    }
-    assert.equal(storage.getItem('sf.save.quick'), previous);
-    const warning = harness.bus.events.find((entry) => (
-      entry.name === 'save:error' && entry.payload.reason === 'quota'
-    ));
-    assert.ok(warning, 'quota failure must be emitted for the UI warning route');
-    assert.equal(harness.bus.events.some((entry) => entry.name === 'save:completed'), false);
-  } finally {
-    harness.restore();
-  }
+test('quota rejection preserves the last good slot and emits an observable warning payload', async t => {
+  const { save, events, request } = await campaignFlight(t);
+  assert.ok(await save.saveAsync('quick'));
+  const previous = await save.exportBrokenSlot('quick');
+  events.length = 0;
+  save.helpers.saveFileStore = createSaveFileStore(op => {
+    if (op.op === 'write') throw new Error('synthetic quota');
+    return request(op);
+  });
+  assert.equal(await save.saveAsync('quick', { reason: 'quota_regression' }), false);
+  assert.deepEqual(await save.exportBrokenSlot('quick'), previous);
+  assert.ok(events.some(e => e.name === 'save:error' && e.payload.reason === 'quota'));
+  assert.ok(!events.some(e => e.name === 'save:completed'));
 });
