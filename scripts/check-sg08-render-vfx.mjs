@@ -221,7 +221,9 @@ function makeHarness(overrides = {}) {
   assert.equal(inspect.presentation.last.particlesRequested, 80, 'renderer VFX should see the normalized particle budget');
   assert.equal(inspect.presentation.last.particlesSpawned, 80, 'high-quality renderer VFX should spend the cue particle budget');
   assert.equal(inspect.liveParticles, 80, 'semantic cue particles should enter the renderer particle pool');
-  assert(inspect.liveSprites >= 2, 'shield semantic cue should add renderer sprite punctuation');
+  // c418b8475f0 (2026-11-23, "Swarm fights no longer draw rings around ships...") removed the
+  // shield echo ring: _spawnPresentationSprite downgrades SPR_FRESNEL to one compact SPR_FLASH.
+  assert.equal(inspect.liveSprites, 1, 'shield semantic cue should add exactly one compact flash sprite (c418b8475f0 removed the echo ring)');
   assert.equal(inspect.activeLights, 1, 'semantic cue light budget should activate a renderer event light');
   assert.equal(inspect.presentation.last.lightsActivated, 1, 'renderer VFX should account activated semantic lights');
 }
