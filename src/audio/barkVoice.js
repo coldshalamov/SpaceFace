@@ -500,7 +500,10 @@ class VoiceBiquad {
   }
 }
 
-function mulberry32(seed) {
+// Unsigned-state mulberry variant: state advances with >>> 0 and seed 0 is kept
+// (the canonical core/rng.js mulberry32 maps seed 0 to 1), so bark voices are
+// unchanged. Name says how this copy differs.
+function mulberry32UnsignedZeroSeed(seed) {
   let a = seed >>> 0;
   return function next() {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -534,7 +537,7 @@ export function renderBarkUtterancePcm(resolved, options = {}) {
   if (!resolved || !resolved.speech) return out;
   const f0 = Number(resolved.speech.f0);
   if (!(f0 > 0)) return out;
-  const rng = mulberry32((resolved.hash || 0) ^ BARK_VOICE_SEED);
+  const rng = mulberry32UnsignedZeroSeed((resolved.hash || 0) ^ BARK_VOICE_SEED);
   const formants = (resolved.speech.formants || []).map((hz) => new VoiceBiquad('bp', hz, 8, sr));
   const radio = resolved.radio || {};
   const radioLo = new VoiceBiquad('hp', radio.bandpassLo || 300, 0.7, sr);

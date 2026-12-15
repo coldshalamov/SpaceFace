@@ -101,7 +101,10 @@ export function fragmentBandRect(family, band) {
 // so nothing in this file touches Math.random.
 // ---------------------------------------------------------------------------------------------
 
-function mulberry32(seed) {
+// Unsigned-state mulberry variant: state advances with >>> 0 and seed 0 is kept
+// (the canonical core/rng.js mulberry32 maps seed 0 to 1), so the authored
+// fragment geometry is unchanged. Name says how this copy differs.
+function mulberry32UnsignedZeroSeed(seed) {
   let a = seed >>> 0;
   return function next() {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -425,7 +428,7 @@ function buildMetalPlate(detail) {
   const ridgeZ = 0.09;
   const ridgeH = 0.062;
   const ridgeW = 0.34;
-  const rand = mulberry32(0x5f1a27);
+  const rand = mulberry32UnsignedZeroSeed(0x5f1a27);
   const sink = createSink(FRAGMENT_FAMILY.METAL, { x: halfX * 2.4, y: 0.3, z: halfZ * 2.4 });
 
   // tent crease: piecewise linear so the two halves stay genuinely non-coplanar
@@ -511,7 +514,7 @@ function buildStoneBlock(detail) {
   const halfX = 0.44;
   const halfZ = 0.40;
   const T = 0.26;
-  const rand = mulberry32(0x2c7b41);
+  const rand = mulberry32UnsignedZeroSeed(0x2c7b41);
   const sink = createSink(FRAGMENT_FAMILY.STONE, { x: halfX * 2.4, y: T * 2.4, z: halfZ * 2.4 });
 
   const rim = [];

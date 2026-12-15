@@ -51,7 +51,10 @@ function hashString(text) {
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h >>> 0;
 }
-function mulberry32(seed) {
+// Zero-seed mulberry variant: identical draw arithmetic to the canonical
+// core/rng.js mulberry32, but seed 0 is kept instead of mapped to 1, so the
+// wear sheets are unchanged. Name says how this copy differs.
+function mulberry32ZeroSeed(seed) {
   let a = seed >>> 0;
   return () => {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -63,7 +66,7 @@ function mulberry32(seed) {
 
 /** The placed marks of one class, in normalised sheet units. Seeded by class id only. */
 export function wearPlanFor(classId) {
-  const rng = mulberry32(hashString(`sf-wear:${classId}`));
+  const rng = mulberry32ZeroSeed(hashString(`sf-wear:${classId}`));
   const range = (lo, hi) => lo + (hi - lo) * rng();
   // Seam lines across u at hull panel breaks: eight, spread over the hull with a seeded jitter.
   const seams = [];

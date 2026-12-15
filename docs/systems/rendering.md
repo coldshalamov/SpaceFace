@@ -1,5 +1,22 @@
 # Rendering
 
+## Presentation randomness
+
+Seeded presentation noise draws from the one canonical
+[mulberry32](../../src/core/rng.js) in `src/core/rng.js`. The canvas-texture,
+planet and deep-field background builders import it, and the thruster texture
+sampler (`src/render/thruster/textures/sample.js`) re-exports it.
+
+Three presentation streams predate that copy and deliberately keep their own
+arithmetic under names that say so, because switching them to canonical would
+change what the player sees or hears: `mulberry32ZeroSeed` in the illustrated
+stencil and wear builders (seed 0 is kept rather than mapped to 1),
+`mulberry32UnsignedZeroSeed` in the bark voice and fragment-family builders
+(unsigned `>>> 0` state, seed 0 kept), and `mulberry32PreAdvanced` in the
+station bar contacts (state starts advanced by the mulberry constant and mixes
+in place). The simulation fallbacks in asteroid motion, mining and salvage are
+separate again and are not presentation code.
+
 ## Flight arrivals and fitted parts
 
 After the first playable frame, [the renderer](../../src/render/renderer.js) checks

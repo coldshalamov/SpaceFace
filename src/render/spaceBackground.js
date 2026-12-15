@@ -24,6 +24,7 @@
 //  * Repeat periods per layer are staggered (~golden ratio) so the combined pattern never aligns;
 //    each layer's visual repeat distance is >= ~25 screens of flight.
 import * as THREE from 'three';
+import { mulberry32 } from '../core/rng.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { ENCLOSED_SKY_ARENA_IDS } from '../data/combatLabSetups.js';
 import { withSectorLandmark } from './sectorLandmarkBackground.js';
@@ -187,17 +188,9 @@ const STRUCTURE_BAKE_HEIGHT = { low: 256, mid: 384, high: 512 };
 const PREPARE_JUMP_SKY = Object.freeze({ prepareOnly: true });
 
 // ----------------------------------------------------------------------------
-// Seeded PRNG (mulberry32) + string hash — ~15 lines, no deps.
+// Seeded PRNG: the canonical mulberry32 (core/rng.js, imported above). The string
+// hash below stays local — it hashes text, unlike core hash32 which hashes args.
 // ----------------------------------------------------------------------------
-function mulberry32(seed) {
-  let a = (seed >>> 0) || 1;
-  return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 function hash32(str) {
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {

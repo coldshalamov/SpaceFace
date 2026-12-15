@@ -28,7 +28,10 @@ export const STENCIL_STYLE_IDS = Object.freeze([
 // SHIP_DECALS paint rack. `reach_tag` is the raider crews' spray: the Foundry grin and a tally.
 export const NPC_STENCIL_STYLE_IDS = Object.freeze(['reach_tag']);
 
-function mulberry32(seed) {
+// Zero-seed mulberry variant: identical draw arithmetic to the canonical
+// core/rng.js mulberry32, but seed 0 is kept instead of mapped to 1, so the
+// stencil sheets are unchanged. Name says how this copy differs.
+function mulberry32ZeroSeed(seed) {
   let a = seed >>> 0;
   return () => {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -158,7 +161,7 @@ function stencilText(ctx, str, u, v, capPx, {
   ctx.globalAlpha = 1;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   const left = align === 'center' ? -w / 2 : (align === 'right' ? -w : 0);
-  bridgeCut(ctx, left, 0, w, capPx, mulberry32((str.length * 7919 + Math.round(x * 13 + y * 7)) >>> 0));
+  bridgeCut(ctx, left, 0, w, capPx, mulberry32ZeroSeed((str.length * 7919 + Math.round(x * 13 + y * 7)) >>> 0));
   ctx.restore();
   return { x, y, w };
 }
@@ -343,7 +346,7 @@ function drawHitchGhost(ctx) {
 /** Thirteen tally strokes along the aft starboard rail — the boat has a history. */
 function drawHitchTallies(ctx) {
   const bone = '#e8e2d2';
-  killTally(ctx, 0.20, 0.625, 13, bone, mulberry32(0x7a11e5), 0.94);
+  killTally(ctx, 0.20, 0.625, 13, bone, mulberry32ZeroSeed(0x7a11e5), 0.94);
 }
 
 /** Concord patrol registry: crisp white serials, an inspection roundel, no-step chevrons. */
@@ -657,7 +660,7 @@ function drawCivilLivery(ctx, livery, personalitySpec) {
     ctx.save();
     ctx.translate(px(0.32), px(0.22));
     ctx.scale(0.35, 0.35);
-    personalitySpec.draw(ctx, mulberry32(personalitySpec.seed));
+    personalitySpec.draw(ctx, mulberry32ZeroSeed(personalitySpec.seed));
     ctx.restore();
   }
   paintOver(ctx);
@@ -732,7 +735,7 @@ export function composeDeedPanel(ctx, id) {
   if (!spec || typeof document === 'undefined') return;
   const scratch = document.createElement('canvas');
   scratch.width = SHEET; scratch.height = SHEET;
-  spec.draw(scratch.getContext('2d'), mulberry32(spec.seed));
+  spec.draw(scratch.getContext('2d'), mulberry32ZeroSeed(spec.seed));
   const s = DEED_SOURCE, d = HITCH_PANELS.deed;
   ctx.save();
   ctx.beginPath();
@@ -751,7 +754,7 @@ function paintSheet(sheet) {
   ctx.clearRect(0, 0, SHEET, SHEET);
   paintOver(ctx);
   if (spec && !personal) {
-    spec.draw(ctx, mulberry32(spec.seed));
+    spec.draw(ctx, mulberry32ZeroSeed(spec.seed));
     return;
   }
   if (spec) composeDeedPanel(ctx, sheet.baseId);

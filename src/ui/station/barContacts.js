@@ -297,7 +297,7 @@ function barStationInfo(stationId, state) {
   return found;
 }
 
-/* ── deterministic RNG (FNV-1a hash + mulberry32 PRNG) ──────────── */
+/* ── deterministic RNG (FNV-1a hash + pre-advanced mulberry variant) ──────────── */
 
 function fnvHash(s) {
   let h = 2166136261 >>> 0;
@@ -308,7 +308,12 @@ function fnvHash(s) {
   return h;
 }
 
-function mulberry32(seed) {
+// Pre-advanced mulberry variant: the state starts at seed + the mulberry
+// constant and each draw mixes that state in place, instead of advancing by
+// the constant per draw as the canonical core/rng.js mulberry32 does. The
+// stream differs from canonical for every seed, so the seeded bar-contact
+// lists are unchanged. Name says how this copy differs.
+function mulberry32PreAdvanced(seed) {
   let t = (seed >>> 0) + 0x6d2b79f5;
   return function next() {
     t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -457,7 +462,7 @@ export function generateContacts(stationId, state = {}, opts = {}) {
   const info = barStationInfo(stationId, state);
   if (stationId === BORROWED_SUN.stationId && !info) return [];
   const seed = fnvHash('bar_contacts_' + stationId);
-  const rng  = mulberry32(seed);
+  const rng  = mulberry32PreAdvanced(seed);
   let count = 2 + Math.floor(rng() * 3); // 2-4 contacts
   // PULSE-TIME: the world calendar's bar pressure — the post-shift swell and festival crowds —
   // visibly fills the room. At shift end the floor crews come off-watch together; a festival
