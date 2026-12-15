@@ -27,7 +27,9 @@ function harness() {
     getPixelRatio: () => ratio,
     setPixelRatio(value) { ratio = value; },
     getDrawingBufferSize(out) { return out.set(canvas.width, canvas.height); },
-    setSize(w, h) {
+    getSize(out) { return out.set(canvas.width / ratio, canvas.height / ratio); },
+    setDrawingBufferSize(w, h, nextRatio) {
+      ratio = nextRatio;
       sizes.push([w, h]);
       canvas.width = w * ratio;
       canvas.height = h * ratio;
@@ -43,10 +45,37 @@ function harness() {
     _contextRecovery: { generation: 0 },
     _authoredPreparationEpoch: 0,
     cam: { onResize() {} },
-    bloom: { setSize(w, h) { postSizes.push([w, h]); }, setContentScale() {}, render() {} },
+    _renderGraph: { setSize(w, h) { postSizes.push([w, h]); }, setOptions() {}, render() { return true; } },
   });
   return { owner, renderer, canvas, sizes, postSizes };
 }
+
+test('window resizes preserve the complete flight picture until one replacement draw', () => {
+  const previous = globalThis.window;
+  const { owner, canvas, sizes } = harness();
+  try {
+    globalThis.window = { innerWidth: 420, innerHeight: 720, devicePixelRatio: 1 };
+    owner._queueWindowResize();
+    window.innerWidth = 488;
+    window.innerHeight = 866;
+    owner._queueWindowResize();
+    assert.deepEqual(sizes, []);
+    assert.equal(canvas.picture, 'last complete world');
+    // Stop at the first presentation consumer, after the real resize and before scene traversal.
+    const reachedRows = new Error('reached rows');
+    owner._readPresentedPicture = () => 0;
+    owner._bindPresentedRows = () => { throw reachedRows; };
+    assert.throws(() => owner._preparePresentedFrame(0, 1 / 60), error => error === reachedRows);
+    assert.deepEqual(sizes, [[488, 866]]);
+    assert.deepEqual(owner._projectionViewport, { width: 488, height: 866 });
+    assert.deepEqual(canvas.style, {}, 'the stylesheet must track the viewport during a stall');
+    assert.equal(owner._windowResizePending, false);
+    owner.state.mode = 'menu';
+    window.innerWidth = 520;
+    owner._queueWindowResize();
+    assert.deepEqual(sizes.at(-1), [520, 866]);
+  } finally { globalThis.window = previous; }
+});
 
 test('a skipped or lost world draw gives no fresh submission credit', () => {
   const { owner, renderer } = harness();
@@ -435,7 +464,8 @@ test('rotation back during refill uses the latest viewport without clearing earl
     release();
     await pending;
     owner._renderPostRoute('bloom', scene, new THREE.PerspectiveCamera());
-    assert.deepEqual(sizes, [[390, 664]]);
+    assert.deepEqual(sizes, [], 'returning to the current size must not clear the buffer');
+    assert.deepEqual([canvas.width, canvas.height], [390, 664]);
     assert.equal(owner._drawBufferAspectClass, 'port');
   });
 });

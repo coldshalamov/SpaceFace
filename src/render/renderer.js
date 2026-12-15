@@ -16641,7 +16641,8 @@ export const render = {
       this._meshReconcileDirty = true;
     });
 
-    this._resizeHandler = () => this.onResize();
+    this._windowResizePending = false;
+    this._resizeHandler = () => this._queueWindowResize();
     lifecycle.listenResize(window, this._resizeHandler);
     // Apply persisted video and post settings to the graph.
     this._syncPostOptions();
@@ -25916,6 +25917,7 @@ export const render = {
     // Even a lost context must consume and acknowledge the journal once.
     const presentationTs = this._readPresentedPicture(frameDt, presentationFrame);
     if (this._contextLost) return false;
+    if (this._windowResizePending) this.onResize();
     this._bindPresentedRows();
     if (this._frameMembrane) tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
 
@@ -27507,11 +27509,6 @@ export const render = {
         || (aspectChanging && needsRefill(orientationResources)))) {
       // Preserve the last complete picture while the guard protects released hulls. Resizing
       // now clears that picture, then presents a scene with those hulls deliberately hidden.
-      const canvas = this.renderer.domElement;
-      if (canvas?.style && typeof window !== 'undefined') {
-        canvas.style.width = `${window.innerWidth}px`;
-        canvas.style.height = `${window.innerHeight}px`;
-      }
       if (!this._orientationResizePending) {
         const renderer = this.renderer, generation = this._rendererGeneration;
         const contextGeneration = this._contextRecovery?.generation || 0;
@@ -27586,7 +27583,15 @@ export const render = {
     return viewport;
   },
 
+  _queueWindowResize() {
+    // Keep the previous image until its replacement frame. A drag can send
+    // several resizes between draws. Menus and loading may have no flight frame.
+    if (this.state?.mode === 'flight') this._windowResizePending = true;
+    else this.onResize();
+  },
+
   onResize() {
+    this._windowResizePending = false;
     // CSS changes immediately, even while an orientation resize retains the old GPU buffer.
     this._syncProjectionViewport();
     const before = authoredBoundaryPreparationSignature(
@@ -27967,13 +27972,8 @@ function applyRendererSize(renderer, state) {
     // attributes clears the drawing buffer, so settings unrelated to size leave it alone.
     renderer.setDrawingBufferSize(width, height, pixelRatio);
   }
-  const style = renderer.domElement?.style;
-  if (style) {
-    const cssWidth = `${width}px`;
-    const cssHeight = `${height}px`;
-    if (style.width !== cssWidth) style.width = cssWidth;
-    if (style.height !== cssHeight) style.height = cssHeight;
-  }
+  // #gl-canvas owns its CSS extent (100vw by 100vh). Inline pixel sizes leave
+  // a stale top-left rectangle when the compositor grows ahead of a busy frame.
   const drawSize = renderer.getDrawingBufferSize(_drawSize);
   // Publish the raster the scene is drawn at, for everything that sizes screen-space pixels.
   const scale = worldContentScale(drawSize.x, drawSize.y, state.settings?.video?.resolution);
