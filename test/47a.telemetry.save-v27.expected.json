@@ -43,18 +43,18 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 27,
+    "audio:cue": 26,
     "camera:shake": 0,
     "combat:damage": 23,
     "combat:fire": 17,
     "economy:tick": 2,
-    "presentation:audioCue": 9,
+    "presentation:audioCue": 8,
     "presentation:cameraCue": 1,
     "presentation:caption": 2,
-    "presentation:cue": 35,
-    "presentation:cueApplied": 35,
+    "presentation:cue": 34,
+    "presentation:cueApplied": 34,
     "presentation:uiCue": 2,
-    "presentation:vfxCue": 38,
+    "presentation:vfxCue": 37,
     "projectile:hit": 17,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
@@ -64,10 +64,10 @@
     "ship:boostStart": 1,
     "ship:boostStop": 1,
     "ship:thrust": 218,
-    "tether:attached": 3
+    "tether:attached": 2
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "244d47f1bb49f614efdd2565f9b469e01805fd94816a34e43802d2b5dd18c84a",
+    "authoritativeHash": "55c60672180cb3c4c109991a9c55b55ca6fb1eb65c6fde8e8bed5f19c777cc2b",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
