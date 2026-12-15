@@ -31,6 +31,7 @@
 // Pure: no THREE, no DOM, no clock reads. Probes read only the state they are handed.
 
 import { entityIndexReady } from '../../core/entityIndexRead.js';
+import { noteWorldLayer } from '../worldFrame.js';
 
 export const VFX_WAKE_PHASE_FRAME = 'frame';
 export const VFX_WAKE_PHASE_AFTER = 'after';
@@ -176,9 +177,74 @@ export function buildVfxWakeTable(deps = {}) {
     npcJobsRevision: { kind: 'change', read: npcJobsRevisionProbe },
     mode: { kind: 'change', read: modeProbe },
     membership: { kind: 'change', read: indexMembershipEpoch },
+    // Table-membership wakes (FND:FX-8): the presented socket table and projectile sample are
+    // built for the current presented frame before the registry runs.
+    shipDrive: { kind: 'while', read: (_state, host) => !!(host && typeof host._energyWakeActive === 'function' && host._energyWakeActive()) },
+    energyLine: { kind: 'while', read: (_state, host) => !!(host && typeof host._energyLineRelevant === 'function' && host._energyLineRelevant()) },
+    presentedTrailWork: { kind: 'while', read: (_state, host) => !!(host && host._presentedSockets && host._presentedSockets.anyTrailWork) },
+    presentedPlayerShip: { kind: 'while', read: (_state, host) => !!(host && host._presentedSockets && host._presentedSockets.anyPlayerShip) },
+    projectileSample: { kind: 'while', read: (_state, host) => !!(host && typeof host._projectileSampleCount === 'function' && host._projectileSampleCount() > 0) },
   };
   const tetherReleaseEvents = ['tether:releaseRated', 'tether:released', 'tether:attached', 'tether:broken'];
   const updaters = [
+    {
+      // Frame emitters that previously ran behind quiet latches are now wake-registry entries
+      // woken by presented table membership (FND:FX-8).
+      id: 'trails',
+      wakeWhile: ['presentedTrailWork'],
+      run: (host, dt) => {
+        const live = host._emitTrails(dt) ? 1 : 0;
+        sub(host).trails = live;
+        return live;
+      },
+      idle: (host) => !(host._presentedSockets && host._presentedSockets.anyTrailWork),
+    },
+    {
+      id: 'engineFeelPuffs',
+      wakeWhile: ['presentedPlayerShip'],
+      run: (host, dt) => { host._updateEngineFeelPuffs(dt); return true; },
+      idle: (host) => !(host._presentedSockets && host._presentedSockets.anyPlayerShip),
+    },
+    {
+      id: 'ribbons',
+      wakeWhile: ['presentedTrailWork'],
+      run: (host, dt) => {
+        const live = host._updateRibbonTrails(dt) ? 1 : 0;
+        sub(host).ribbons = live;
+        return live;
+      },
+      idle: (host) => !(host._ribbonTrails && host._ribbonTrails.size > 0),
+    },
+    {
+      id: 'projectileTrails',
+      wakeWhile: ['projectileSample'],
+      run: (host, dt) => {
+        const active = typeof host._projectileSampleCount === 'function' && host._projectileSampleCount() > 0;
+        if (active) {
+          // Every frame, by the frame's own delta. The old 45 Hz whole-step cadence advanced the
+          // wakes 22/44/67 ms against 33/50/67 ms frames: the trails pumped while the bolts moved smoothly.
+          host._emitProjectileTrails(dt);
+          noteWorldLayer('projectile-trails', dt);
+          host._projectileTrailsWereRelevant = true;
+          sub(host).projectileTrails = 1;
+          return 1;
+        }
+        host._projectileTrailsWereRelevant = false;
+        sub(host).projectileTrails = 0;
+        return 0;
+      },
+      idle: (host) => !(typeof host._projectileSampleCount === 'function' && host._projectileSampleCount() > 0),
+    },
+    {
+      id: 'seekerTells',
+      wakeWhile: ['projectileSample'],
+      run: (host, dt) => {
+        const live = host._emitSeekerTells(dt) ? 1 : 0;
+        sub(host).seekerTell = live;
+        return live;
+      },
+      idle: (host) => !(typeof host._projectileSampleCount === 'function' && host._projectileSampleCount() > 0),
+    },
     {
       id: 'miningBeam',
       wakeOn: ['mining:start', 'mining:stop', 'mining:tick'],
@@ -518,6 +584,18 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host, live) => !live && host._seamMarkersQuietHidden === true,
     },
     {
+      // Production/legacy energy presentation, woken by the socket table (any thrusting hull)
+      // or a live energy Massline attachment; sleeps again once the plume and jets are cold.
+      id: 'energy',
+      wakeWhile: ['shipDrive', 'energyLine'],
+      run: (host, dt) => {
+        const live = host._updateEnergy(dt) ? 1 : 0;
+        sub(host).energy = live;
+        return live;
+      },
+      idle: (host) => !(typeof host._energyLiveForWake === 'function' && host._energyLiveForWake()),
+    },
+    {
       // The npc-job live cue owner (npcJobSignatureVfx.js): a queued ore intake whose signature
       // cadence did not run this frame is delivered once after the frame — held frames included.
       id: 'npcJobLiveIntakes',
@@ -671,13 +749,13 @@ export function createVfxWakeRegistry(table) {
   }
 
   // Presence and change sources are read once per frame for every updater that names them.
-  function evaluateSources(phase, state) {
+  function evaluateSources(phase, state, host) {
     const members = phase.members;
     for (let i = 0; i < members.length; i++) members[i].held = false;
     const probes = phase.probes;
     for (let i = 0; i < probes.length; i++) {
       const probe = probes[i];
-      const value = probe.read(state);
+      const value = probe.read(state, host);
       const dependents = probe.dependents;
       if (probe.kind === 'while') {
         if (!value) continue;
@@ -699,7 +777,7 @@ export function createVfxWakeRegistry(table) {
   function run(host, dt, phaseName = VFX_WAKE_PHASE_FRAME) {
     const phase = phaseOf(phaseName);
     if (phaseName === VFX_WAKE_PHASE_FRAME) stats.frames++;
-    evaluateSources(phase, host && host.state);
+    evaluateSources(phase, host && host.state, host);
     const awake = phase.awake;
     let ran = 0;
     phase.running = true;

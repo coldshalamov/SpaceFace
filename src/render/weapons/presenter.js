@@ -266,6 +266,16 @@ export class WeaponVfxPresenter {
     this._presenterQuietIndexVersion = -1;
     this._presenterQuietFieldsRef = null;
     this._presenterQuietFieldsLen = -1;
+    // Frame projectile sample (FND:FX-8): _syncBolts is the frame's one projectile walk. Every live
+    // projectile gets a reused row with its interpolated position, recipe and ribbon visibility;
+    // trail and seeker-tell emitters read this instead of scanning candidate lanes themselves.
+    this.projectileSample = {
+      frame: 0,
+      version: 0,
+      count: 0,
+      rows: [],
+      spare: [],
+    };
   }
 
   attachGraph(graph) {
@@ -559,6 +569,7 @@ export class WeaponVfxPresenter {
     // an old lens over reused scene coordinates. No simulation fields or damage history change.
     if (this.state?.render) this.state.render.projectilePressure = false;
     this.bolts.beginFrame();
+    this._publishProjectileSample(0);
     this.bolts.commit();
     this.discharges.clear();
     this.heavyImpacts.clear();
@@ -579,6 +590,18 @@ export class WeaponVfxPresenter {
     this._presenterQuietEmpty = false;
   }
 
+  _publishProjectileSample(count) {
+    const sample = this.projectileSample;
+    while (sample.rows.length > count) {
+      const row = sample.rows.pop();
+      row.entity = row.recipe = null;
+      sample.spare.push(row);
+    }
+    sample.frame++;
+    sample.version++;
+    sample.count = count;
+  }
+
   update(dt, context = {}) {
     this.state = context.state || this.state;
     this.helpers = context.helpers || this.helpers;
@@ -588,7 +611,10 @@ export class WeaponVfxPresenter {
     this._contextExceptionalSpeed = context.exceptionalSpeed;
     // Composite quiet latch: skip residual when every weapon surface is idle.
     // Soft-GPU fps not claimed.
-    if (this._presenterQuietEmpty && !this._presenterQuietMaybeAwake()) return;
+    if (this._presenterQuietEmpty && !this._presenterQuietMaybeAwake()) {
+      this._publishProjectileSample(0);
+      return;
+    }
     this._presenterQuietEmpty = false;
     const camera = context.camera;
     const alpha = Number.isFinite(context.interpolationAlpha) ? context.interpolationAlpha : 1;
@@ -625,18 +651,8 @@ export class WeaponVfxPresenter {
     if (this._presenterAllQuiet(entities)) this._presenterQuietLatch();
   }
 
-  _presenterProjectileEntities() {
-    if (Array.isArray(this.state && this.state.weaponVfxProjectiles)) {
-      return this.state.weaponVfxProjectiles;
-    }
-    const index = this.state && this.state.entityIndex;
-    if (entityIndexMarked(index) && Array.isArray(index.projectiles)) {
-      return index.projectiles;
-    }
-    return (this.state && this.state.entityList) || [];
-  }
-
-  _presenterAllQuiet(entities = this._presenterProjectileEntities()) {
+  _presenterAllQuiet(entities) {
+    entities = entities || [];
     if (this.discharges.activeCount > 0) return false;
     if (this.scorches.live > 0 || (this.scorches.mesh && this.scorches.mesh.count > 0)) return false;
     if (this.distortion.live > 0 || (this.distortion.mesh && this.distortion.mesh.count > 0)) return false;
@@ -733,6 +749,9 @@ export class WeaponVfxPresenter {
     const firerGenerationNext = this._boltFirerGenerationNext;
     firerRadiusNext.clear();
     firerGenerationNext.clear();
+    const sample = this.projectileSample;
+    let count = 0;
+    const sampleRows = sample.rows;
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
@@ -757,7 +776,26 @@ export class WeaponVfxPresenter {
         _ribbonLookAt,
         from,
       );
-      if (!entity.terminal && recipeUsesRibbonWake(recipe)) {
+      const ribbon = !entity.terminal && recipeUsesRibbonWake(recipe);
+      const sampleIndex = count++;
+      let sampleRow = sampleRows[sampleIndex];
+      if (!sampleRow) sampleRow = sampleRows[sampleIndex] = sample.spare.pop() || {};
+      sampleRow.entity = entity;
+      sampleRow.id = entity.id;
+      sampleRow.life = entity.occupantGeneration ?? 0;
+      sampleRow.recipe = recipe;
+      sampleRow.x = currX;
+      sampleRow.y = y;
+      sampleRow.z = currZ;
+      sampleRow.lx = currLocal.x;
+      sampleRow.lz = currLocal.z;
+      sampleRow.onFrame = onFrame;
+      sampleRow.terminal = !!entity.terminal;
+      sampleRow.ribbon = ribbon;
+      sampleRow.ribbonVisible = ribbon && onFrame;
+      sampleRow.ownerId = entity.ownerId;
+      sampleRow.ownerGeneration = entity.ownerGeneration ?? null;
+      if (ribbon) {
         _seen.add(entity.id);
         if (onFrame) {
           const occupantGeneration = entity.occupantGeneration ?? 0;
@@ -888,6 +926,7 @@ export class WeaponVfxPresenter {
     for (const [entityId] of this.ribbons.byEntity) {
       if (!_seen.has(entityId)) this.ribbons.release(entityId);
     }
+    this._publishProjectileSample(count);
     this.bolts.commit();
   }
 

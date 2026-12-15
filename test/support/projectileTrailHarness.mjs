@@ -182,11 +182,14 @@ export function assertProjectileTrailSleepContracts() {
 }
 
 function _assertProjectileTrailWiringGuards() {
-  if (typeof vfx._projectileTrailsRelevant !== 'function') {
-    throw new Error('vfx must gate projectile trails with _projectileTrailsRelevant()');
-  }
   if (typeof vfx._emitProjectileTrails !== 'function') {
     throw new Error('vfx must emit projectile trails from _emitProjectileTrails()');
+  }
+  if (typeof vfx._projectileTrailsRelevant === 'function') {
+    throw new Error('projectile trails must read the presenter projectile sample, not the legacy candidate latch');
+  }
+  if (typeof vfx._ensurePresentedSockets !== 'function') {
+    throw new Error('vfx must build the presented socket table for trails/plume');
   }
   console.log('ok    projectile trail wiring guards');
 }

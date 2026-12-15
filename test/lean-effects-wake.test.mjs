@@ -208,25 +208,24 @@ test('shared probes are supersets of the old relevance reads', () => {
 
 // ---- 2. completeness --------------------------------------------------------------------------------
 
-test('every sub-updater the legacy branch calls is registered in the wake table', () => {
+test('the wake table registers every frame updater and has no legacy branch oracle', () => {
   const src = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const start = src.indexOf('    if (this._wakeRegistry) {\n      // Lean: only awake updaters run');
-  assert.ok(start > 0, 'lean branch present in vfx.update');
-  const elseAt = src.indexOf('    } else {\n', start);
-  const end = src.indexOf('\n    }\n', elseAt + 12);
-  const legacy = src.slice(elseAt, end);
-  const called = new Set([...legacy.matchAll(/this\.(_[A-Za-z0-9]+)\(/g)].map((m) => m[1]));
+  assert.ok(!/if \(this\._wakeRegistry\) \{[\s\S]{0,200}?else \{/.test(src),
+    'the dead legacy updater branch is deleted: init always builds the wake registry');
+  assert.ok(/this\._wakeRegistry\.run\(this, dt\)/.test(src), 'vfx.update runs the wake registry');
   const table = buildVfxWakeTable();
   const registered = table.updaters.map((u) => [u.run, u.active, u.inactive]
     .filter(Boolean).map((f) => f.toString()).join('\n')).join('\n');
-  const missing = [...called].filter((name) => !registered.includes(`host.${name}(`));
-  assert.deepEqual(missing, [], `legacy calls without a registered updater: ${missing.join(', ')}`);
-  assert.ok(called.size >= 34, `found ${called.size} legacy calls`);
-  // The world selection sigil is deleted (owner: no rings round things): neither path writes a row for it.
-  assert.ok(!/selectionSigil/.test(legacy), 'no selection sigil row on the legacy path');
-  assert.ok(!buildVfxWakeTable().updaters.some((u) => u.id === 'selectionSigil'), 'no selection sigil updater');
+  const missing = [...new Set(Object.values(UPDATER_METHODS))]
+    .filter((name) => !registered.includes(`host.${name}(`));
+  assert.deepEqual(missing, [], `updaters without a registered entry: ${missing.join(', ')}`);
+  assert.ok(Object.keys(UPDATER_METHODS).length >= 34);
+  for (const id of ['trails', 'engineFeelPuffs', 'ribbons', 'projectileTrails', 'seekerTells', 'energy']) {
+    assert.ok(table.updaters.some((u) => u.id === id), `${id} is a wake-registry entry`);
+  }
   const ids = table.updaters.map((u) => u.id);
   assert.equal(new Set(ids).size, ids.length, 'ids are unique');
+  assert.ok(!table.updaters.some((u) => u.id === 'selectionSigil'), 'no selection sigil updater');
   // The table builds into a registry without throwing (every source name resolves).
   createVfxWakeRegistry(table);
 });

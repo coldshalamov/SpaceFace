@@ -1,0 +1,249 @@
+// FND:FX-8 — one presented socket table and one presenter projectile sample per frame.
+// Drives the real vfx.update path: one table build per presented frame, plume/trails/seeker
+// read the shared rows/sample, and a ship resolves its engine profile once (spawn / loadout).
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+
+import { createBus } from '../src/core/eventBus.js';
+import { vfx } from '../src/render/vfx.js';
+import { createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
+
+const DT = 1 / 60;
+
+function texture() {
+  return new THREE.DataTexture(new Uint8Array(4), 1, 1);
+}
+
+function makeShip(id, { throttle = 0, x = 0, z = 0, view = null } = {}) {
+  return {
+    id,
+    type: 'ship',
+    alive: true,
+    pos: { x, z },
+    vel: { x: 0, z: 0 },
+    rot: 0,
+    radius: 8,
+    maxSpeed: 120,
+    hull: 100,
+    hullMax: 100,
+    flags: {},
+    data: { defId: 'ship_kestrel' },
+    _flightFrame: { throttle, maxSpeed: 120 },
+    ...(view ? { view } : null),
+  };
+}
+
+function makeHarness() {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const player = makeShip(1, { throttle: 1 });
+  const index = {
+    __spacefaceEntityIndexV1: true,
+    ready: true,
+    version: 1,
+    classifiableVersion: 1,
+    laneEpoch: 0,
+    laneVersions: Object.create(null),
+    stations: [], wrecks: [], asteroids: [], shipLike: [player], radarContacts: [player],
+    pickups: [], payloads: [], projectiles: [], charges: [],
+  };
+  const state = {
+    playerId: 1,
+    tick: 1,
+    entities: new Map([[1, player]]),
+    entityList: [player],
+    entityIndex: index,
+    mode: 'flight',
+    simTime: 1,
+    player: { targetId: null, tether: { active: false } },
+    ui: { radarRange: 4000 },
+    input: { moveZ: 1, turnIntent: 0 },
+    combat: { statusNextPendingSeq: 0, attachments: { byId: {} } },
+    npcJobs: { revision: 0, byId: {} },
+    world: { currentSectorId: 'sx', activeSector: { hazards: [] } },
+    fields: { active: [] },
+    settings: {
+      video: {
+        particleQuality: 'high', motionReduce: false, engineTrails: true,
+        energyMaterials: false, bloom: false,
+      },
+      accessibility: { flashReduce: false },
+    },
+    render: {
+      scene, camera, interpolationAlpha: 1, viewport: { width: 1280, height: 720 },
+      meshes: new Map(),
+    },
+  };
+  const bus = createBus();
+  const system = Object.create(vfx);
+  const textures = [texture(), texture(), texture(), texture(), texture()];
+  system.init({
+    state, bus,
+    helpers: {
+      player: () => player,
+      socketWorldPose: (id, name) => (name === 'SOCKET_Weapon_Front'
+        ? { x: 2, y: 0.4, z: 0, forwardX: 1, forwardY: 0, forwardZ: 0 }
+        : null),
+    },
+    vfxTextures: {
+      flipbookTextures: {
+        fire: textures[0], smoke: textures[1], ring: textures[2],
+        spark: textures[3], wisp: textures[4],
+      },
+      owns: () => true,
+    },
+  });
+  return { system, state, bus, player, index, scene };
+}
+
+function advance(o, frames = 1) {
+  for (let i = 0; i < frames; i++) {
+    o.state.simTime += DT;
+    o.state.tick++;
+    o.system.update(DT);
+  }
+}
+
+test('presented socket table builds once per update and exposes socket poses', () => {
+  const o = makeHarness();
+  try {
+    const table = o.system._presentedSockets;
+    assert.ok(table && typeof table.rowFor === 'function');
+    assert.equal(table.builds, 0);
+    advance(o, 3);
+    assert.equal(table.builds, 3, 'exactly one table build per presented frame');
+    assert.equal(table.rows.length, 1);
+    const row = table.rowFor(o.player.id);
+    assert.ok(row && row.entity === o.player && row.alive);
+    assert.equal(row.life, o.player.occupantGeneration ?? 0);
+    assert.ok(row.plume.count >= 1, 'engine socket pose present');
+    assert.equal(row.plume.poses[0].x, o.player.pos.x - o.player.radius * 0.85);
+    assert.equal(row.plume.poses[0].ax, 1);
+    assert.deepEqual(Object.keys(row.rcs).sort(), [
+      'rcs-bow-port', 'rcs-bow-starboard', 'rcs-stern-port', 'rcs-stern-starboard',
+      'retro-port', 'retro-starboard',
+    ]);
+    assert.equal(typeof row.throttle, 'number');
+    assert.ok(row.drive && Number.isFinite(row.drive.drive));
+    assert.ok(Array.isArray(row.damage));
+    assert.equal(typeof table.anyTrailWork, 'boolean');
+  } finally {
+    o.system.destroy?.();
+  }
+});
+
+test('a spawned ship resolves its engine profile once and refreshes on life/loadout change', () => {
+  const o = makeHarness();
+  try {
+    let profileCalls = 0;
+    const originalProfile = o.system._engineProfileIdFor;
+    o.system._engineProfileIdFor = function countedProfile(entity) {
+      profileCalls += 1;
+      return originalProfile.call(this, entity);
+    };
+    advance(o, 4);
+    assert.equal(profileCalls, 1, 'player profile resolved once across frames');
+
+    const npc = makeShip(2, { throttle: 0.4, x: 80, z: 20 });
+    o.state.entities.set(npc.id, npc);
+    o.state.entityList.push(npc);
+    o.index.shipLike.push(npc);
+    o.index.radarContacts.push(npc);
+    o.index.version++;
+    o.index.classifiableVersion++;
+    advance(o, 1);
+    assert.equal(profileCalls, 2, 'new ship resolves at spawn');
+    advance(o, 5);
+    assert.equal(profileCalls, 2, 'no per-frame profile resolution after spawn');
+
+    npc.occupantGeneration = 7;
+    advance(o, 1);
+    assert.equal(profileCalls, 3, 'new occupant life resolves once');
+    advance(o, 4);
+    assert.equal(profileCalls, 3);
+
+    o.bus.emit('ship:appearanceChanged', { id: npc.id });
+    advance(o, 1);
+    assert.equal(profileCalls, 4, 'loadout/appearance change resolves once');
+    advance(o, 4);
+    assert.equal(profileCalls, 4);
+  } finally {
+    o.system.destroy?.();
+  }
+});
+
+test('plume, trails and seeker tell read the frame tables, not their own ship/projectile walks', () => {
+  const o = makeHarness();
+  try {
+    let wakeSocketReads = 0;
+    const originalWake = o.system._wakeTrailSocketWorldPose;
+    o.system._wakeTrailSocketWorldPose = function countedWake(entity) {
+      wakeSocketReads += 1;
+      return originalWake.call(this, entity);
+    };
+    let driveReads = 0;
+    const originalDrive = o.system._engineDriveFor;
+    o.system._engineDriveFor = function countedDrive(entity, out) {
+      driveReads += 1;
+      return originalDrive.call(this, entity, out);
+    };
+    const projectile = {
+      id: 40,
+      type: 'projectile',
+      alive: true,
+      pos: { x: 40, z: 10 },
+      prevPos: { x: 38, z: 10 },
+      vel: { x: 260, z: 0 },
+      rot: 0,
+      radius: 1,
+      ownerId: 1,
+      data: { weaponId: 'wpn_autocannon_m', kind: 'bullet', damageType: 'kinetic' },
+    };
+    o.state.entities.set(projectile.id, projectile);
+    o.state.entityList.push(projectile);
+    o.index.projectiles.push(projectile);
+    o.index.version++;
+    o.index.classifiableVersion++;
+
+    wakeSocketReads = 0;
+    driveReads = 0;
+    advance(o, 1);
+    const table = o.system._presentedSockets;
+    assert.equal(table.rows.length, 1);
+    assert.ok(driveReads <= table.rows.length + 1,
+      `drive resolved in the table once per ship (plus any direct fallback), got ${driveReads}`);
+    assert.equal(wakeSocketReads, table.rows.length,
+      'wake socket read once per ship in the table, never re-read by ribbons/trails');
+
+    const presenter = o.system._weaponPresenter;
+    const sample = presenter.projectileSample;
+    assert.equal(sample.count, 1, 'presenter _syncBolts recorded the live projectile');
+    const sampleRow = sample.rows[0];
+    assert.equal(sampleRow.entity, projectile);
+    assert.equal(sampleRow.id, 40);
+    assert.ok(sampleRow.recipe && typeof sampleRow.recipe.flight === 'object');
+    assert.equal(sampleRow.x, 40);
+    assert.equal(sampleRow.z, 10);
+    assert.equal(sampleRow.ribbon, !!sampleRow.recipe.flight.ribbon);
+    assert.equal(sampleRow.onFrame, true);
+    assert.equal(o.system._projectileSampleCount(), 1);
+    assert.equal(o.system._projectileTrailDiag.candidates, 1,
+      'projectile trail diag counts the presenter sample rows');
+
+    // Trail/seeker emitters are wake-registry entries keyed on table/sample membership.
+    const registry = o.system._wakeRegistry;
+    for (const id of ['trails', 'ribbons', 'projectileTrails', 'seekerTells', 'energy']) {
+      assert.equal(registry.has(id), true, `${id} registered`);
+    }
+    assert.equal(registry.isAwake('projectileTrails'), true);
+    assert.equal(registry.isAwake('seekerTells'), true);
+
+    // The shared table module is standalone too.
+    const standalone = createPresentedSockets();
+    assert.deepEqual(standalone.rows, []);
+    assert.equal(standalone.rowFor(1), null);
+  } finally {
+    o.system.destroy?.();
+  }
+});

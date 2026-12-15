@@ -25,6 +25,7 @@ import { BombDetonationVfx } from './vfx/bombDetonationVfx.js';
 import { createDoctrineTellMethods } from './vfx/doctrineTellVfx.js';
 import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js';
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
+import { createPresentedSockets, buildPresentedSockets } from './vfx/presentedSockets.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
 import { hash32 } from '../core/rng.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
@@ -1483,8 +1484,10 @@ export const vfx = {
     this._ambientFixtureReads = null;
     this._ambientFixtureClock = 0;
     this._subs = [];
-    this._trailCandidates = [];
-    this._ribbonCandidates = [];
+    this._presentedSockets = createPresentedSockets();
+    this._presentedDamageRows = [];
+    this._damageVentingTimer = 0;
+    this._inVfxFrame = false;
     this._trailCacheDirty = true;
     this._trailListRef = null;
     this._trailListLength = -1;
@@ -1830,19 +1833,10 @@ export const vfx = {
     this._lawHeatQuietEmpty = false;
     this._lawHeatQuietSeq = -1;
     this._lawHeatWakeSeq = 0;
-    this._projectileCandidates = [];
     this._projectileCacheDirty = true;
-    this._projectileListRef = null;
-    this._projectileListLength = -1;
     this._projectileTrailDiag = emptyProjectileTrailDiag();
     this._projectileTrailPlanScratch = createProjectileTrailSpawnPlanScratch();
     this._projectileTrailsWereRelevant = false;
-    // Quiet settled flight: empty projectile bag still paid indexedTypeScan +
-    // entityIndexVersion + candidate cache check + resetProjectileTrailDiag
-    // every tick. Latch after first empty observe; wake on entityIndexVersion
-    // or _projectileCacheDirty. Soft-GPU fps not claimed.
-    this._projectileTrailsQuietEmpty = false;
-    this._projectileTrailsQuietIndexVersion = -1;
     // Quiet settled flight: overlay quartet (wanted ring / customs weir /
     // route ribbon / payload release ghost) still paid four truth readers +
     // mesh hide writes every tick while all inactive. Latch after first
@@ -1891,13 +1885,6 @@ export const vfx = {
     // entityIndexVersion bump). Soft-GPU fps not claimed.
     this._tumbleBodyQuietEmpty = false;
     this._tumbleBodyQuietEpoch = -1;
-    // Quiet settled flight: _emitTrails walked all shipLike candidates through
-    // _engineDriveFor every emit tick even when every drive was below the idle
-    // band. Latch after first empty emit; wake on cheap throttle/speed/actuator
-    // proxy (+ entityIndexVersion). Soft-GPU fps not claimed. Shared with empty
-    // _updateRibbonTrails when the ribbon map is empty.
-    this._trailEmitQuietIdle = false;
-    this._trailEmitQuietIndexVersion = -1;
     // Quiet settled flight: massline swing-trace still paid tether resolve +
     // a11y + writeMasslineSwingTraceGeometry every tick with no live latch and
     // empty fade/count. Latch after first empty publish; cheap tether.active
@@ -1909,10 +1896,6 @@ export const vfx = {
     // fps not claimed. (vm-drop gas-quiet-empty-latch)
     this._gasQuietEmpty = false;
     this._energyPlumeWasRelevant = false;
-    // Quiet settled flight: _hideEnergyPlumes used to re-run plasma/retro/fleet.reset
-    // every idle tick (fleet walks ships + family plume/rcs and clears the #100
-    // asleep latch). Latch after the first hide; clear on plume/massline wake.
-    this._energyQuietHidden = false;
     this._doctrineTells = [];
     for (let i = 0; i < DOCTRINE_TELL_POOL; i++) {
       this._doctrineTells.push({
@@ -2203,9 +2186,9 @@ export const vfx = {
     this._tumbleVfxCd?.clear?.();
     this._tumbleTrailCd?.clear?.();
     this._statusAttachedCd?.clear?.();
-    this._trailCandidates = null;
-    this._ribbonCandidates = null;
-    this._projectileCandidates = null;
+    this._presentedSockets?.clear?.();
+    this._presentedSockets = null;
+    this._presentedDamageRows = null;
     this._spr = null;
     this._doctrineTells = null;
     this._stationSideEventSlots = null;
@@ -2919,12 +2902,12 @@ export const vfx = {
     // WF-12 law/heat telegraph — authoritative scan + heat observation only (GDX-A25).
     add('player:scannedByPatrol', (p) => this._onLawHeatScan(p));
     add('heat:changed', (p) => this._onLawHeatChanged(p));
-    add('sector:enter', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('sector:enter', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1;  this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
     add('sector:exit', () => { this._resetRibbonTrails(); this._clearStationSideEvents(); this._resetMomentumSinkPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); });
     add('game:new', () => { this._markEntityCacheDirty(); this._resetRibbonTrails(); this._releaseDoctrineTells(); });
-    add('game:newGame', () => { this._markEntityCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('game:newGame', () => { this._markEntityCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1;  this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
     add('save:restoring', () => this._resetRibbonTrails());
-    add('save:loaded', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('save:loaded', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1;  this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
     add('world:playerRelocated', () => this._resetRibbonTrails());
     add('settings:changed', (p) => {
       if (!p || p.section !== 'video') return;
@@ -3680,55 +3663,118 @@ export const vfx = {
 
   _markEntityCacheDirtyIfTrailType(p) {
     const t = p && p.type;
-    if (!t || t === 'ship' || t === 'drone') this._markEntityCacheDirty();
+    if (!t || t === 'ship' || t === 'drone') { this._markEntityCacheDirty(); this._presentedSockets && (this._presentedSockets.memberEpoch++); }
     if (t === 'projectile') this._markProjectileCacheDirty();
   },
 
-  _refreshTrailCandidates() {
-    const list = indexedShipLikeScan(this.state);
-    // Index membership can churn in place at a stable length (swap-remove + append), so the
-    // version watch catches same-length changes that the ref/length pair would miss. The
-    // cache is ship/drone-only, so it latches the shipLike lane — projectile/pickup churn
-    // no longer re-sorts two arrays every frame. -1 (index unready) acts like the old
-    // null: constant sentinel, ref+length legs carry the entityList fallback path.
-    const version = entityIndexLaneVersion(this.state, VFX_TRAIL_LANES);
-    if (!this._trailCacheDirty && this._trailListRef === list
-      && this._trailListLength === list.length && this._trailListVersion === version) return;
-    this._trailCandidates.length = 0;
-    this._ribbonCandidates.length = 0;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || (e.type !== 'ship' && e.type !== 'drone')) continue;
-      this._trailCandidates.push(e);
-      // The player's velocity wake is part of ordinary-route feedback regardless of hull radius;
-      // large NPCs retain it as a fleet-scale motion cue.
-      if (e.id === this.state.playerId || (e.radius || 0) >= 22) this._ribbonCandidates.push(e);
+  _buildPresentedSockets(dt = 0) {
+    if (!this._presentedSockets) this._presentedSockets = createPresentedSockets();
+    return buildPresentedSockets(this._presentedSockets, this, this.state, dt);
+  },
+
+  _ensurePresentedSockets() {
+    const table = this._presentedSockets || (this._presentedSockets = createPresentedSockets());
+    if (this._inVfxFrame && table.frame === this._vfxFrameSeq) return table;
+    return this._buildPresentedSockets(0);
+  },
+
+  _representativeForRow(entity) {
+    const actor = representativeActorForId(this.state, entity.id);
+    return actor && actor.view && actor.view.root
+      && actor.occupantGeneration === entity.occupantGeneration ? actor : null;
+  },
+
+  _collectPresentedDamageSockets(table, dt) {
+    if (!this._damagedPortVfx || !this.state) {
+      table.damageRows.length = 0;
+      table.damageCount = 0;
+      return;
     }
-    this._trailListRef = list;
-    this._trailListLength = list.length;
-    this._trailListVersion = version;
-    this._trailCacheDirty = false;
+    this._damageVentingTimer = (this._damageVentingTimer || 0) + dt;
+    if (this._damageVentingTimer < 0.14) {
+      this._presentedDamageRows.length = 0;
+      table.damageRows.length = 0;
+      table.damageCount = 0;
+      return;
+    }
+    this._damageVentingTimer = 0;
+    const rows = this._damagedPortVfx.collect(this.state, this._damagedPortVfxRows);
+    this._presentedDamageRows.length = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const entry = rows[i];
+      const shipRow = table.byId.get(entry.entityId);
+      if (!shipRow || !shipRow.alive || !shipRow.entity || shipRow.entity.alive === false) continue;
+      shipRow.damage.push(entry);
+      this._presentedDamageRows.push(entry);
+    }
+    table.damageRows.length = 0;
+    for (let i = 0; i < this._presentedDamageRows.length; i++) table.damageRows.push(this._presentedDamageRows[i]);
+    table.damageCount = table.damageRows.length;
+  },
+
+  _presentedRowFor(entity) {
+    const table = this._presentedSockets;
+    if (!table || !entity || entity.id == null) return null;
+    const row = table.rowFor(entity.id);
+    return row && row.entity === entity && row.life === (entity.occupantGeneration ?? 0) && row.alive ? row : null;
+  },
+
+  _profileIdForRow(entity) {
+    const row = this._presentedRowFor(entity);
+    if (row && row.profileId) return row.profileId;
+    return this._engineProfileIdFor(entity);
+  },
+
+  _factionRgbForRow(entity, out) {
+    const row = this._presentedRowFor(entity);
+    if (row && row.look && row.look.factionRgb) {
+      const rgb = row.look.factionRgb;
+      out.r = rgb.r; out.g = rgb.g; out.b = rgb.b; out.warmth = rgb.warmth;
+      return out;
+    }
+    return this._factionThrusterRgbInto(entity, out);
+  },
+
+  _engineColorForRow(entity) {
+    const row = this._presentedRowFor(entity);
+    if (row && row.look && row.look.engineHex) return row.look.engineHex;
+    return this._engineColor(entity);
+  },
+
+  _projectileSampleCount() {
+    const presenter = this._weaponPresenter;
+    return presenter && presenter.projectileSample ? presenter.projectileSample.count : 0;
+  },
+
+  _projectileSampleRows() {
+    const presenter = this._weaponPresenter;
+    const sample = presenter && presenter.projectileSample;
+    return sample && sample.count > 0 ? sample.rows : EMPTY_TRAIL_SOCKETS;
   },
 
   _invalidateTrailSocket(id) {
-    if (id == null) {
-      for (const e of this._trailCandidates) {
-        if (e && e.view) {
-          delete e.view.__vfxTrailSocket;
-          delete e.view.__vfxTrailSockets;
-          delete e.view.__vfxRcsSockets;
-          delete e.view.__vfxSocketPose;
-        }
+    const clearView = (e) => {
+      if (!e) return;
+      if (e.view) {
+        delete e.view.__vfxTrailSocket;
+        delete e.view.__vfxTrailSockets;
+        delete e.view.__vfxRcsSockets;
+        delete e.view.__vfxSocketPose;
+        delete e.view.__vfxPresentedLook;
       }
+      const table = this._presentedSockets;
+      const row = table && e.id != null ? table.rowFor(e.id) : null;
+      if (row) {
+        delete row.__vfxPresentedLook;
+        row.look = null;
+      }
+    };
+    if (id == null) {
+      const table = this._presentedSockets;
+      if (table) for (let i = 0; i < table.rows.length; i++) clearView(table.rows[i].entity);
       return;
     }
-    const e = this._ent(id);
-    if (e && e.view) {
-      delete e.view.__vfxTrailSocket;
-      delete e.view.__vfxTrailSockets;
-      delete e.view.__vfxRcsSockets;
-      delete e.view.__vfxSocketPose;
-    }
+    clearView(this._ent(id));
   },
 
   // Per-view socket world-pose memo. A cached entry stays valid while the
@@ -9482,21 +9528,26 @@ export const vfx = {
     if (!gas || !state || !state.entities || !state.entities.get) return false;
     const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const slot = engineWashSlot(now);
-    // Candidates: ships whose plume is actually working. `_engineDriveFor` is the same read the
-    // nozzles draw with, so the wash can never burn harder than the bell it belongs to.
-    const ships = indexedShipLikeScan(state);
+    // Candidates: ships whose plume is actually working, read from the frame's presented socket
+    // table (one drive read per hull was already taken there; no second ship scan here).
+    const table = typeof this._ensurePresentedSockets === 'function'
+      ? this._ensurePresentedSockets()
+      : buildPresentedSockets(createPresentedSockets(), this, state, 0);
+    const rows = table.rows;
     const candidates = this._engineWashCandidates || (this._engineWashCandidates = []);
     const drives = this._engineWashDrives || (this._engineWashDrives = new Float64Array(8));
     candidates.length = 0;
-    for (const e of ships) {
-      if (!e || (e.type !== 'ship' && e.type !== 'drone') || e.alive === false
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const e = row && row.entity;
+      if (!e || (e.type !== 'ship' && e.type !== 'drone') || e.alive === false || !row.alive
         || !e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
       if (e.id === state.playerId) {
         if ((state.ui && state.ui.docked === true) || e.flags?.docked) continue;
       } else if (e.flags?.docked || !npcPropulsionVisible(state, e, this._scene)) continue;
-      const drive = this._engineDriveFor(e, this._engineWashDriveScratch ||= {}).drive;
+      const drive = row.driveValue;
       if (!(drive > 0.3)) continue; // below the resolver's own floor: skip the surface walk too
-      drives[candidates.length] = drive; // copy now: the drive read refills one shared scratch
+      drives[candidates.length] = drive;
       candidates.push(e);
       if (candidates.length >= 8) break;
     }
@@ -11083,7 +11134,8 @@ export const vfx = {
     if (!entity || !this._usesProductionThruster(entity)) return presented;
     const cf = Math.cos(entity.rot || 0);
     const sf = Math.sin(entity.rot || 0);
-    const socket = this._trailSocketWorldPose(entity);
+    const row = this._presentedRowFor(entity);
+    const socket = row && row.wake.present ? row.wake : null;
     const exhaustX = socket ? socket.forwardX : -cf;
     const exhaustZ = socket ? socket.forwardZ : -sf;
     const bx = (socket ? socket.x : entity.pos.x - cf * (entity.radius + 2))
@@ -11093,7 +11145,7 @@ export const vfx = {
     const reduced = this._isReduced();
     // Aft-directed ignition flare along the exhaust axis instead of a boost ring (owner 2026-11-23).
     this._spawnSprite(SPR_FLASH, bx, 0, bz, 0.22, 2.4, 12,
-      reduced ? 0.28 : 0.55, 0.0, this._engineColor(entity),
+      reduced ? 0.28 : 0.55, 0.0, this._engineColorForRow(entity),
       exhaustX * 12, exhaustZ * 12, 2.6, Math.atan2(exhaustZ, exhaustX));
     return presented;
   },
@@ -11373,7 +11425,7 @@ export const vfx = {
   _tintOverflowJet(e, slot) {
     const rgb = this._factionRgbScratch;
     if (!rgb || !slot || typeof slot.paint !== 'function') return;
-    this._factionThrusterRgbInto(e, rgb);
+    this._factionRgbForRow(e, rgb);
     slot.paint(rgb.r, rgb.g, rgb.b);
   },
 
@@ -11392,7 +11444,8 @@ export const vfx = {
     let oz;
     let aftX;
     let aftZ;
-    const sock = this._trailSocketWorldPose(e);
+    const row = this._presentedRowFor(e);
+    const sock = row && row.wake.present ? row.wake : null;
     if (sock) {
       ox = sock.x;
       oz = sock.z;
@@ -11888,9 +11941,11 @@ export const vfx = {
     beginPresentedAnchorFrame();
     // Opens this frame's shared hull drive rows (_engineDriveFor); closed again before the draw.
     this._driveFrame = this._driveFrameSeq = (this._driveFrameSeq | 0) + 1;
+    this._inVfxFrame = true;
     try {
       this._updateFrame(frameDt);
     } finally {
+      this._inVfxFrame = false;
       this._driveFrame = 0;
       endPresentedAnchorFrame();
     }
@@ -11994,99 +12049,16 @@ export const vfx = {
       context.exceptionalSpeed = this._exceptionalSpeed;
       this._weaponPresenter.update(dt, context);
     }
+    // One shared socket table per presented frame, built after the renderer posed the hulls and
+    // after the weapon presenter recorded the frame's projectile sample.
+    this._buildPresentedSockets(dt);
     this._updateDamageVenting(dt);
     this._playerLineHardware().update(this.helpers?.player?.() || this._ent(this.state.playerId));
     const sub = this._vfxSubsystemLast;
-    sub.trails = this._emitTrails(dt) ? 1 : 0;
-    this._updateEngineFeelPuffs(dt);
-    sub.ribbons = this._updateRibbonTrails(dt) ? 1 : 0;
-    if (this._projectileTrailsRelevant()) {
-      this._projectileTrailsWereRelevant = true;
-      // Every frame, by the frame's own delta. The old 45 Hz whole-step cadence advanced the wakes
-      // 22/44/67 ms against 33/50/67 ms frames: the trails pumped while the bolts moved smoothly.
-      this._emitProjectileTrails(dt);
-      noteWorldLayer('projectile-trails', dt);
-      sub.projectileTrails = 1;
-    } else {
-      this._projectileTrailsWereRelevant = false;
-      // Diag reset owned by `_projectileTrailsRelevant` on first empty observe
-      // (quiet latch). Soft-GPU fps not claimed.
-      sub.projectileTrails = 0;
-    }
-    // Seeker tell (inf-seeker-tell): guided rounds wear a pursuit lamp so a furball names which
-    // tracers are hunting you. Reads the same cached projectile candidates the trails lane uses.
-    sub.seekerTell = this._emitSeekerTells(dt) ? 1 : 0;
-    if (this._wakeRegistry) {
-      // Lean: only awake updaters run, in this same order (vfx/vfxWakeRegistry.js).
-      this._wakeRegistry.run(this, dt);
-    } else {
-      if (this._miningBeamActive()) {
-        this._updateMiningBeam(dt);
-        sub.miningBeam = 1;
-      } else {
-        sub.miningBeam = 0;
-      }
-      if (this._tetherCableActive()) {
-        this._updateTetherCable(dt);
-        sub.tetherCable = 1;
-      } else {
-        sub.tetherCable = 0;
-      }
-      sub.swingTrace = this._updateMasslineSwingTrace(dt) ? 1 : 0;
-      sub.brood = this._updateBroodPresentation(dt) ? 1 : 0;
-      sub.masslineChainReadout = this._updateMasslineChainReadout(dt) ? 1 : 0;
-      sub.monofilamentBlade = this._updateMonofilamentBlade() ? 1 : 0;
-      sub.dockingCradle = this._updateDockingCradle(dt) ? 1 : 0;
-      sub.dockApproachBeacons = this._updateDockApproach() ? 1 : 0;
-      sub.freightLane = this._updateFreightLane() ? 1 : 0;
-      // inf-storm-crossing: sustained hull static while a hazard storm works the hull.
-      sub.stormRead = this._updateStormRead(dt) ? 1 : 0;
-      // inf-storm-body: the hazard zones' own skin, density keyed to live intensity.
-      sub.stormZones = this._updateStormZones() ? 1 : 0;
-      sub.apronFlood = this._updateApronFlood() ? 1 : 0;
-      sub.salvageLamp = this._updateSalvageLamp(dt) ? 1 : 0;
-      sub.engineWash = this._updateEngineWash() ? 1 : 0;
-      // inf-hull-dust-wake: the hull combs the drift sheet's dust in cruise, shearing downwind.
-      sub.hullDustWake = this._updateHullDustWake() ? 1 : 0;
-      // inf-gate-emergence: the far gate's rebound after a gate arrival.
-      sub.gateEmergence = this._updateGateEmergence() ? 1 : 0;
-      sub.apexFlare = this._updateApexFlare(dt) ? 1 : 0;
-      // Massline UVP: continuous tumble thrash puffs + spin ribbons while status_tumbling / drifting.
-      this._updateTumbleBodyLanguageVfx(dt);
-      this._updateEnvironmentMaterialVfx(dt);
-      this._updateStatusAttachedVfx(dt);
-      // M1 doctrine telegraphs — sustain FLYBY/TETHER/CHARGE cues across the pre-fire window.
-      if (this._doctrineTellActive > 0) this._updateDoctrineTells(dt);
-      if (this._arcPreviewActive()) {
-        this._updateArcPreview(dt);
-        sub.arcPreview = 1;
-      } else {
-        sub.arcPreview = 0;
-      }
-      this._runOverlayQuartet();
-      if (this._masslineReleaseArcActive()) {
-        sub.masslineReleaseArc = this._updateMasslineReleaseArc(dt) ? 1 : 0;
-      } else {
-        sub.masslineReleaseArc = 0;
-      }
-      sub.masslineLatchRim = this._updateMasslineLatchRim(dt) ? 1 : 0;
-      this._updatePowerPreview(dt);
-      if (this._stationSideEventsRelevant()) {
-        // Movers are posed every frame (the old 12 Hz pose writes stepped them along their paths).
-        sub.stationSideEvents = this._updateStationSideEvents(dt) > 0 ? 1 : 0;
-      } else {
-        sub.stationSideEvents = 0;
-      }
-      sub.ceresJobActions = this._updateCeresJobActionVfx(dt) > 0 ? 1 : 0;
-      this._updateStationOperationVfx();
-      this._updateStationNightLights();
-      this._updateBeaconLampLife();
-      // WF-12 law/heat telegraph — scan sweep / suspicion / WANTED flip (shared event-light pool).
-      sub.lawHeatTelegraph = this._updateLawHeatTelegraph(dt) > 0 ? 1 : 0;
-      // "The Working Light" — civilian hulls showing what job they are on.
-      sub.npcJobSignatures = this._syncNpcJobSignatures(dt) ? 1 : 0;
-      this._runSeamMarkers(dt);
-    }
+    // Lean: only awake updaters run, in registration order (vfx/vfxWakeRegistry.js). Trails,
+    // ribbons, projectile trails, seeker tells and energy are registry entries woken by the
+    // presented socket/projectile tables; no legacy branch exists.
+    this._wakeRegistry.run(this, dt);
     // Loot magnet — drops being vacuumed in read as light flying at you.
     if (this._lootMagnetRelevant()) {
       // Drops flying at the ship trail every frame.
@@ -12150,7 +12122,6 @@ export const vfx = {
     // The sim ledger owns travel, attachments and expiry. Keep the presenter awake through its
     // short retirement even after the final mechanism has left the ledger.
     this._emergentPayloads?.update(dt, this.state);
-    sub.energy = this._updateEnergy(dt) ? 1 : 0;
     this._presentOverflowJets(dt);
     // PQ-013 planetary skim — band scroll + reentry sheath pool; slept when no site is registered
     // (dormant sectors cost one boolean read; the sheath slots exist only after first relevance).
@@ -12555,24 +12526,23 @@ export const vfx = {
     this._damageVentingTimer = 0;
   },
 
-  _updateDamageVenting(dt) {
+  _updateDamageVenting(_dt) {
     if (!this._damagedPortVfx || !this.state) return 0;
-    this._damageVentingTimer = (this._damageVentingTimer || 0) + dt;
-    if (this._damageVentingTimer < 0.14) return 0;
-    this._damageVentingTimer = 0;
-
-    const state = this.state;
-    const rows = this._damagedPortVfx.collect(state, this._damagedPortVfxRows);
+    const table = this._ensurePresentedSockets();
+    const rows = table.damageRows;
     if (!rows.length) return 0;
+    const state = this.state;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
     const drawSq = drawWu * drawWu;
     let emitted = 0;
     for (const row of rows) {
-      const body = this._ent(row.entityId);
-      if (player?.pos && body?.pos) {
-        const dx = body.pos.x - player.pos.x;
-        const dz = body.pos.z - player.pos.z;
+      const shipRow = table.rowFor(row.entityId);
+      const body = shipRow && shipRow.alive ? shipRow.entity : null;
+      if (!body) continue;
+      if (player?.pos && body.pos) {
+        const dx = shipRow.x - player.pos.x;
+        const dz = shipRow.z - player.pos.z;
         if (dx * dx + dz * dz > drawSq) continue;
       }
       const point = row.contactPoint;
@@ -13062,88 +13032,6 @@ export const vfx = {
     return resolveBloomRadianceScale(video);
   },
 
-  // Cheap wake while `_energyQuietHidden`: input / actuators / throttle / boost /
-  // speed-proxy only — no full `_engineDriveFor` trail walk. Conservative: may
-  // false-wake into the full relevant path (hide latch still early-returns); must
-  // not miss a real thrust/coast wake. Soft-GPU fps not claimed.
-  _energyQuietMaybeAwake() {
-    if (ceresWorkfleetPropulsionAwake(this.state) || latchNinePropulsionAwake(this.state)) return true;
-    const energy = this._energy;
-    if (energy && (
-      energy.plumeDrive > 0.02
-      || energy.boostBlend > 0.02
-      || (energy.rcsSystem && energy.rcsSystem.pool.activeImpulseCount > 0)
-      || this._energyJetsFading(energy)
-    )) return true;
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (player && player.alive && player.type === 'ship' && !isCeresWorkfleetPropulsion(player) && this._usesProductionThruster(player)) {
-      const actuators = this._actuatorsFor(player);
-      if (actuators && (
-        Math.abs(actuators.lateral || 0) > 0.001
-        || Math.abs(actuators.yaw || 0) > 0.001
-        || (actuators.reverse || 0) > 0.001
-      )) return true;
-      const inp = this.state.input;
-      if (inp) {
-        if (Number.isFinite(inp.turnIntent) && Math.abs(inp.turnIntent) > 0.2) return true;
-        if (Number.isFinite(inp.moveZ) && inp.moveZ > 0.05) return true;
-      }
-      if (player.flags && player.flags.boosting) return true;
-      const frame = player._flightFrame || {};
-      if ((Number.isFinite(frame.throttle) && frame.throttle > 0.03)
-        || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)) {
-        return true;
-      }
-      // Coast wake: same speedDrive thresholds full relevant uses (0.15 / brake band).
-      const vx = player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0;
-      const vz = player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0;
-      if (vx !== 0 || vz !== 0) {
-        const speed = Math.hypot(vx, vz);
-        const maxFromEntity = Number.isFinite(player.maxSpeed) ? player.maxSpeed : 0;
-        const maxFromFrame = Number.isFinite(frame.maxSpeed) ? frame.maxSpeed : 0;
-        const maxSpeed = Math.max(1, maxFromEntity || maxFromFrame || 120);
-        const speedDrive = Math.min(1, speed / Math.max(40, maxSpeed * 0.75));
-        if (speedDrive > 0.15 || speedDrive * 0.40 > 0.03) return true;
-      }
-    }
-    const list = this._trailCandidates;
-    if (list) {
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
-        if (player && e.id === player.id) continue;
-        if (e.flags && e.flags.docked) continue;
-        if (e.flags && e.flags.boosting) return true;
-        const frame = e._flightFrame || {};
-        if ((Number.isFinite(frame.throttle) && frame.throttle > 0.03)
-          || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)
-          || (Number.isFinite(e.presentationThrottle) && e.presentationThrottle > 0.03)
-          || (Number.isFinite(e.remoteEngineThrottle) && e.remoteEngineThrottle > 0.03)) {
-          return true;
-        }
-        const actuators = this._actuatorsFor(e);
-        if (actuators && (
-          Math.abs(actuators.lateral || 0) > 0.001
-          || Math.abs(actuators.yaw || 0) > 0.001
-          || (actuators.reverse || 0) > 0.001
-          || (actuators.main || 0) > 0.03
-        )) return true;
-        const vx = e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0;
-        const vz = e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0;
-        if (vx !== 0 || vz !== 0) {
-          const speed = Math.hypot(vx, vz);
-          const maxFromEntity = Number.isFinite(e.maxSpeed) ? e.maxSpeed : 0;
-          const maxFromFrame = Number.isFinite(frame.maxSpeed) ? frame.maxSpeed : 0;
-          const maxSpeed = Math.max(1, maxFromEntity || maxFromFrame || 120);
-          const speedDrive = Math.min(1, speed / Math.max(40, maxSpeed * 0.75));
-          // Matches `_engineDriveFor` idle band: drive ≈ speedDrive*0.40 when throttle/boost idle.
-          if (speedDrive * 0.40 > 0.03) return true;
-        }
-      }
-    }
-    return false;
-  },
-
   // A released jet is still tapering away: keep the energy path awake until it has run out by
   // itself. Without this the sleep gate below (commanded drive already 0) calls
   // `plasmaStream.reset()` / `retroVolume.reset()` a frame after the release - a hard hide in the
@@ -13156,57 +13044,41 @@ export const vfx = {
     return !!(retro && typeof retro.isFading === 'function' && retro.isFading());
   },
 
-  _energyPlumeRelevant() {
-    if (!this._productionThrusterEnabled()) return false;
+  // Shared wake predicate for the energy entry: table membership (any hull thrusting/steering)
+  // plus the owners that have their own out-of-table motion (Ceres/Latch batches, tapering jets,
+  // live impulses). The wake registry holds the entry awake while this is true.
+  _energyWakeActive() {
+    const table = this._presentedSockets;
+    if (table && table.anyThrusting) {
+      // A hull whose only activity is Ceres workfleet propulsion is excluded from generic energy.
+      let anyGeneric = false;
+      const rows = table.rows;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || !row.activity || !row.entity || row.entity.alive === false) continue;
+        if (row.entity.type !== 'ship' && row.entity.type !== 'drone') continue;
+        if (isCeresWorkfleetPropulsion(row.entity)) continue;
+        anyGeneric = true;
+        break;
+      }
+      if (anyGeneric) return true;
+    }
     if (ceresWorkfleetPropulsionAwake(this.state) || latchNinePropulsionAwake(this.state)) return true;
     const energy = this._energy;
-    if (energy && (
+    return !!(energy && (
       energy.plumeDrive > 0.02
       || energy.boostBlend > 0.02
-      || (energy.rcsSystem && energy.rcsSystem.pool.activeImpulseCount > 0)
+      || (energy.rcsSystem && energy.rcsSystem.pool && energy.rcsSystem.pool.activeImpulseCount > 0)
       || this._energyJetsFading(energy)
-    )) return true;
-    // Activity-gated, never "alive ship = awake": the idle-sleep invariant requires the energy
-    // subsystem to do zero work when no ship is thrusting (master semantics, fleet-extended).
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (player && player.alive && player.type === 'ship' && !isCeresWorkfleetPropulsion(player) && this._usesProductionThruster(player)) {
-      const actuators = this._actuatorsFor(player);
-      if (actuators && (
-        Math.abs(actuators.lateral || 0) > 0.001
-        || Math.abs(actuators.yaw || 0) > 0.001
-        || (actuators.reverse || 0) > 0.001
-      )) return true;
-      const turn = this.state.input && Number.isFinite(this.state.input.turnIntent)
-        ? Math.abs(this.state.input.turnIntent)
-        : 0;
-      // Holding forward thrust must keep the nozzle path awake even when the speed governor has
-      // temporarily zeroed applied main force (common right after boost / at the speed ceiling).
-      const pilotForward = this.state.input && Number.isFinite(this.state.input.moveZ)
-        ? this.state.input.moveZ
-        : 0;
-      const driveInfo = this._engineDriveFor(player);
-      if (driveInfo.drive > 0.03 || driveInfo.boost > 0 || turn > 0.2 || pilotForward > 0.05 || driveInfo.speedDrive > 0.15 || driveInfo.brake > 0.1) {
-        return true;
-      }
-    }
-    // NPC fleet wake: any tracked candidate under thrust keeps production awake. The candidate
-    // list is already refreshed by _emitTrails earlier in the frame, so this adds no spatial
-    // pass and no allocation; idle ships (drive ~0, no boost) do not wake the subsystem.
-    const list = this._trailCandidates;
-    if (list) {
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
-        if (player && e.id === player.id) continue;
-        if (e.flags && e.flags.docked) continue;
-        const d = this._engineDriveFor(e);
-        if (d.drive > 0.03 || d.boost > 0) return true;
-      }
-    }
-    return false;
+    ));
   },
 
-  _energyMasslineRelevant() {
+  _energyLiveForWake() {
+    if (this._energyWakeActive()) return true;
+    return !!(this._energy && this._energy.ribbon && this._energy.ribbon.visible);
+  },
+
+  _masslineAttachmentActive() {
     const player = this.state.entities && this.state.entities.get(this.state.playerId);
     if (!player || !player.alive) return false;
     const attachments = this.state.combat
@@ -13223,6 +13095,10 @@ export const vfx = {
       if (other && other.alive) return true;
     }
     return false;
+  },
+
+  _energyLineRelevant() {
+    return this._energyMaterialsEnabled() && this._masslineAttachmentActive();
   },
 
   _publishVfxSubsystemDiag() {
@@ -13247,20 +13123,12 @@ export const vfx = {
       this._disposeEnergy();
       return false;
     }
-    // Quiet-hidden residual after #103: consecutive idle ticks still paid full
-    // `_energyPlumeRelevant` (player `_engineDriveFor` + trail-candidate walk). Cheap
-    // maybe-awake first; false-wake falls through to full relevant (hide latch holds).
-    if (this._energyQuietHidden) {
-      const masslineWake = legacyEnergyMaterialsEnabled && this._energyMasslineRelevant();
-      if (!masslineWake && !(productionThrusterEnabled && this._energyQuietMaybeAwake())) {
-        return false;
-      }
-    }
+    this._ensurePresentedSockets();
     // The production Hitch exhaust is the ship's primary propulsion feedback. It follows the
     // Engine trails setting and must not disappear because a legacy profile disabled the older
     // HDR-energy-material experiment. That legacy toggle continues to own only the Massline volume.
-    const plumeRelevant = productionThrusterEnabled && this._energyPlumeRelevant();
-    const masslineRelevant = legacyEnergyMaterialsEnabled && this._energyMasslineRelevant();
+    const plumeRelevant = productionThrusterEnabled && this._energyWakeActive();
+    const masslineRelevant = legacyEnergyMaterialsEnabled && this._masslineAttachmentActive();
     if (!plumeRelevant && !masslineRelevant) {
       if (this._energy) {
         this._hideEnergyPlumes(0);
@@ -13272,10 +13140,6 @@ export const vfx = {
     if (!this._energy) return false;
     let active = false;
     if (plumeRelevant) {
-      // Full display-rate pose/drive sample. Cadence here used to leave the jet one frame
-      // behind the hull at high speed (~8u lag at SPD 255 / 30 Hz), which read as a doubled,
-      // flickering thruster. The continuous plume is a few instanced cards — cheap enough.
-      this._energyQuietHidden = false;
       this._energyPlumeWasRelevant = true;
       this._updateEnergyPlume(dt);
       active = true;
@@ -13284,9 +13148,6 @@ export const vfx = {
       this._hideEnergyPlumes(0);
     }
     if (masslineRelevant) {
-      // Massline can wake energy while plumes stay quiet — drop the hide latch so a
-      // later quiet hide still publishes one cold reset.
-      this._energyQuietHidden = false;
       this._updateEnergyMassline(dt);
       active = true;
     } else if (this._energy.ribbon) {
@@ -13793,8 +13654,6 @@ export const vfx = {
 
   _initEnergy() {
     if (!this._scene) return;
-    // Fresh systems are not yet cold-published; allow the next hide to reset once.
-    this._energyQuietHidden = false;
     const textures = this._vfxTextures?.thrusterTextures ?? loadKestrelThrusterTextures();
     const fleet = new FamilyProductionFleet(THREE, {
       textures,
@@ -13809,7 +13668,7 @@ export const vfx = {
     });
     fleet.attachToScene(this._scene);
     const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    const profileId = this._engineProfileIdFor(player);
+    const profileId = this._profileIdForRow(player);
     const pack = resolveThrusterRecipes(profileId);
     this._productionEngineProfileId = pack.profileId;
 
@@ -13914,6 +13773,10 @@ export const vfx = {
       this._releasePlayerPlumeEventLight();
       return;
     }
+    const table = this._ensurePresentedSockets();
+    const player = this.state.entities?.get(this.state.playerId);
+    const playerRow = player ? table.rowFor(player.id) : null;
+    const playerShipRow = playerRow && playerRow.entity === player && playerRow.alive ? playerRow : null;
     const a11y = this._productionThrusterA11y;
     const video = this.state.settings && this.state.settings.video || {};
     const accessibility = this.state.settings && this.state.settings.accessibility || {};
@@ -13931,14 +13794,13 @@ export const vfx = {
       // Only the retained fleet table can prove that this is the exact current player rather than
       // an aggregate/fallback family sample. Keep old single-plume harnesses visual-only.
       this._releasePlayerPlumeEventLight();
-      const player = this.state.entities && this.state.entities.get(this.state.playerId);
       if (!player || !player.alive) {
         this._hideEnergyPlumes(0);
         energy.plumeDrive = 0;
         energy.boostBlend = 0;
         return;
       }
-      const driveInfo = this._engineDriveFor(player);
+      const driveInfo = playerShipRow ? playerShipRow.drive : this._engineDriveFor(player);
       const socketCount = this._writeProductionPlumeSockets(player);
       if (energy.plasmaStream) {
         const cam = this.state.render && this.state.render.camera;
@@ -13997,10 +13859,7 @@ export const vfx = {
     fleetA11y.reducedFlash = a11y.reducedFlash;
     fleet.beginFrame(fleetA11y);
 
-    const player = this.state.entities?.get(this.state.playerId);
-    const rgb = this._factionRgbScratch;
-    this._refreshTrailCandidates();
-    const list = this._trailCandidates;
+    const rows = table.rows;
     const ctx = this._trailContext();
     const screenChecks = this._trailScreenChecks();
     // Existing plumes get first claim on their slots and screen tests. Use the
@@ -14008,21 +13867,23 @@ export const vfx = {
     for (let phase = 0; phase < 2; phase++) {
       const retain = phase === 0;
       if (!retain) fleet.beginAdmitPhase();
-      for (let i = -1; i < list.length; i++) {
+      for (let i = -1; i < rows.length; i++) {
         const hero = i === -1;
-        const e = hero ? player : list[i];
-        if (!e?.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
+        const row = hero ? playerShipRow : rows[i];
+        if (!row || !row.alive) continue;
+        const e = row.entity;
+        if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
         if (!hero && (player?.id === e.id || e.flags?.docked)) continue;
         if (fleet.hadEntity(e.id) !== retain || fleet.hasEntity(e.id)) continue;
         if (!hero && (!npcPropulsionVisible(this.state, e, this._scene)
           || this._resolveTrailTier(e, ctx, screenChecks) === TRAIL_TIER.SKIP)) continue;
-        const profileId = this._engineProfileIdFor(e);
+        const profileId = row.profileId;
         const ship = retain
           ? fleet.retainShip(e.id, profileId, hero, e.occupantGeneration)
           : fleet.admitShip(e.id, profileId, hero, e.occupantGeneration);
         if (!ship) continue;
         const socketCount = this._writeProductionPlumeSockets(e, !hero);
-        const driveInfo = this._engineDriveFor(e);
+        const driveInfo = row.drive;
         fleet.setShipDrive(ship, driveInfo);
         if (hero && energy.plasmaStream) {
           // The hero stream owns the exhaust. The slot still drives the RCS family.
@@ -14038,8 +13899,8 @@ export const vfx = {
           energy.plumeSystem = fleet.familyPlume(profileId);
           energy.rcsSystem = fleet.playerRcsSystem();
         } else fleet.setShipSpin(ship, e.angVel);
-        this._factionThrusterRgbInto(e, rgb);
-        fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b, rgb.warmth);
+        const rgb = row.look && row.look.factionRgb;
+        if (rgb) fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b, rgb.warmth);
       }
     }
     const diag = fleet.endFrame(dt);
@@ -14047,8 +13908,8 @@ export const vfx = {
     this._productionOwnedCount = diag.shipsActive;
     energy.plumeDrive = latchActive > 0 || ceresActive > 0 || diag && (diag.shipsActive - (diag.idleShips || 0)) > 0 ? 1 : 0;
     // Player drive snapshot for sleep/relevance heuristics.
-    if (player && player.alive) {
-      const pd = this._engineDriveFor(player);
+    if (playerShipRow && player && player.alive) {
+      const pd = playerShipRow.drive;
       energy.plumeDrive = Math.max(energy.plumeDrive, pd.drive);
       energy.boostBlend = pd.boost;
     }
@@ -14104,7 +13965,9 @@ export const vfx = {
     if (intensity <= 0.02) return release();
     const rgb = this._plumeCoreRgbScratch
       || (this._plumeCoreRgbScratch = { r: 0.38, g: 0.78, b: 1 });
-    enginePlumeCoreRgbInto(getEngineProfileBase(this._engineProfileIdFor(player)), rgb);
+    const row = this._presentedRowFor(player);
+    const profile = row && row.look ? row.look.profile : getEngineProfileBase(this._profileIdForRow(player));
+    enginePlumeCoreRgbInto(profile, rgb);
     // CX-050 / CX-086: when flying low over a deck (e.g. Swarm Foundry floor at y = -24), extend
     // the heat-coloured plume light range so it visibly lands on and lights the deck below.
     let range = 10.5 * (0.5 + 0.5 * norm);
@@ -14200,6 +14063,24 @@ export const vfx = {
       const actor = representativeActorForId(this.state, player.id);
       if (actor?.view?.root && actor.occupantGeneration === player.occupantGeneration) player = actor;
     }
+    // Shared socket table fast path (FND:FX-8): copy the row's already-read engine poses into the
+    // retained writer scratch; only direct harness calls without a table fall back to socket reads.
+    const table = this._presentedSockets;
+    if (table && player && player.id != null) {
+      const row = table.rowFor(player.id);
+      if (row && row.alive && row.plume && row.plume.count > 0) {
+        const count = Math.min(this._productionPlumeSockets.length, row.plume.count);
+        this._productionPlumeSocketView.length = count;
+        for (let i = 0; i < count; i++) {
+          const src = row.plume.poses[i];
+          const out = this._productionPlumeSockets[i];
+          this._productionPlumeSocketView[i] = out;
+          out.x = src.x; out.y = src.y; out.z = src.z;
+          out.ax = src.ax; out.ay = src.ay; out.az = src.az;
+        }
+        return count;
+      }
+    }
     viaBodyQuery ||= !player?.view?.root;
     const queried = viaBodyQuery && typeof this._queryBodySockets === 'function'
       ? this._queryBodySockets(player, BODY_SOCKET_ROLES.PLUME) : null;
@@ -14278,16 +14159,17 @@ export const vfx = {
   _updateProductionRcs(player, dt, a11y) {
     const energy = this._energy;
     if (!energy) return;
+    this._ensurePresentedSockets();
     let playerRcsSystem = null;
     if (isCeresWorkfleetPropulsion(player)) {
       this._energy?.retroVolume?.reset();
       this._energy?.rcsSystem?.reset();
     } else {
-      const actuators = this._actuatorsFor(player);
-      const alloc = player ? this._allocateShipThrusters(player, actuators) : null;
+      const acts = this._actuatorsFor(player);
+      const alloc = player ? this._allocateShipThrusters(player, acts) : null;
       // Retro is a sustained bow jet and does not need the impulse RCS system. Lighting it only
       // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
-      this._updateRetroVolume(player, actuators, dt, a11y, alloc);
+      this._updateRetroVolume(player, acts, dt, a11y, alloc);
       // Player RCS rides the active family system (corner quads from least-squares allocation).
       const rcsSystem = (energy.fleet && energy.fleet.playerRcsSystem()) || energy.rcsSystem;
       if (rcsSystem) {
@@ -14297,6 +14179,7 @@ export const vfx = {
         // player can be absent between death and respawn while the family system still reports
         // actuators for it (_actuatorsFor treats a null entity as the player) — no pose, no firing.
         if (alloc && player && energy.rcsCooldown <= 0 && alloc.rcsPeak > THRUSTER_DEADBAND) {
+          const playerRow = this._presentedRowFor(player);
           let fired = 0;
           for (let i = 0; i < alloc.litCount && fired < this._rcsOrigins.length; i++) {
             const jet = alloc.firings[i];
@@ -14307,8 +14190,11 @@ export const vfx = {
               || jet.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
             const origin = this._rcsOrigins[fired];
             const axis = this._rcsAxes[fired];
-            const authoredSocket = thrusterSocketFor(this, player, jet.role);
-            if (!this._writeRcsSocketPose(authoredSocket, origin, axis, socketViewFor(authoredSocket, player))) {
+            const pose = playerRow ? playerRow.rcs[jet.role] : null;
+            if (pose && pose.present) {
+              origin[0] = pose.x; origin[1] = pose.y; origin[2] = pose.z;
+              axis[0] = pose.ax; axis[1] = pose.ay; axis[2] = pose.az;
+            } else {
               const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
               origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
               axis[0] = jet.dirX; axis[1] = 0; axis[2] = jet.dirZ;
@@ -14349,7 +14235,8 @@ export const vfx = {
   _updateEnemyAllocatedThrusters(player, dt, a11y, alreadyUpdatedRcs) {
     const energy = this._energy;
     const fleet = energy && energy.fleet;
-    const list = this._trailCandidates;
+    const table = this._ensurePresentedSockets();
+    const list = table.rows;
     if (!fleet || !list || !list.length) return;
     const cds = this._enemyRcsCooldowns || (this._enemyRcsCooldowns = new Map());
     const rcsInterval = a11y && a11y.reducedMotion ? 0.22 : 0.13;
@@ -14358,8 +14245,9 @@ export const vfx = {
     const frameDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
 
     for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
+      const row = list[i];
+      const e = row && row.entity;
+      if (!e || !row.alive || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
       if (player && e.id === player.id) continue;
       if (e.flags && e.flags.docked) continue;
       if (!npcPropulsionVisible(this.state, e, this._scene)) continue;
@@ -14388,12 +14276,11 @@ export const vfx = {
         const prevCd = cds.get(e.id) || 0;
         const nextCd = prevCd - frameDt;
         if (nextCd <= 0) {
-          const profileId = this._engineProfileIdFor(e);
+          const profileId = row.profileId;
           const famRcs = typeof fleet.familyRcs === 'function' ? fleet.familyRcs(profileId) : null;
           if (famRcs) {
             // A hostile's control jets burn the same warm trim as its drive (fh2-x-read-the-enemy-2).
-            const tint = this._factionRgbScratch;
-            this._factionThrusterRgbInto(e, tint);
+            const tint = row.look ? row.look.factionRgb : null;
             let fired = 0;
             for (let j = 0; j < alloc.litCount && fired < this._rcsOrigins.length; j++) {
               const f = alloc.firings[j];
@@ -14403,8 +14290,11 @@ export const vfx = {
                 || f.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
               const origin = this._rcsOrigins[fired];
               const axis = this._rcsAxes[fired];
-              const authoredSocket = thrusterSocketFor(this, e, f.role);
-              if (!this._writeRcsSocketPose(authoredSocket, origin, axis, socketViewFor(authoredSocket, e))) {
+              const pose = row.rcs[f.role];
+              if (pose && pose.present) {
+                origin[0] = pose.x; origin[1] = pose.y; origin[2] = pose.z;
+                axis[0] = pose.ax; axis[1] = pose.ay; axis[2] = pose.az;
+              } else {
                 const local = this._toLocalXZ(f.x, f.z, this._spawnLocalXZ);
                 origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
                 axis[0] = f.dirX; axis[1] = 0; axis[2] = f.dirZ;
@@ -14440,7 +14330,7 @@ export const vfx = {
       return;
     }
     if (typeof volume.configure === 'function') {
-      volume.configure(this._engineProfileIdFor(player), player.radius);
+      volume.configure(this._profileIdForRow(player), player.radius);
     }
 
     const pose = this._rcsPoseScratch;
@@ -14488,11 +14378,21 @@ export const vfx = {
         if (!(jet.activation > THRUSTER_DEADBAND)) continue;
         const retroRole = jet.role === THRUSTER_ROLES.RETRO_PORT ? 'reverse-left' : 'reverse-right';
         const sock = this._retroSockets[view.length];
-        const authoredSocket = thrusterSocketFor(this, player, retroRole === 'reverse-left'
-          ? BODY_SOCKET_ROLES.RETRO_PORT : BODY_SOCKET_ROLES.RETRO_STARBOARD);
+        const row = this._presentedRowFor(player);
+        const roleKey = retroRole === 'reverse-left'
+          ? BODY_SOCKET_ROLES.RETRO_PORT : BODY_SOCKET_ROLES.RETRO_STARBOARD;
+        const tablePose = row ? row.rcs[roleKey] : null;
         let usedAuthored = false;
-        if (authoredSocket) {
-          usedAuthored = this._writeRetroSocketPose(authoredSocket, sock, socketViewFor(authoredSocket, player));
+        if (tablePose && tablePose.present) {
+          sock.x = tablePose.x; sock.y = tablePose.y; sock.z = tablePose.z;
+          sock.ax = tablePose.ax; sock.ay = tablePose.ay; sock.az = tablePose.az;
+          sock.retroIris = tablePose.retroIris;
+          usedAuthored = true;
+        } else if (!row) {
+          const authoredSocket = thrusterSocketFor(this, player, roleKey);
+          if (authoredSocket) {
+            usedAuthored = this._writeRetroSocketPose(authoredSocket, sock, socketViewFor(authoredSocket, player));
+          }
         }
         if (!usedAuthored) {
           const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
@@ -14523,9 +14423,17 @@ export const vfx = {
         for (let i = 0; i < this._retroHeldCount; i++) {
           const held = this._retroHeldSockets[i];
           const sock = this._retroSockets[i];
-          const mounted = thrusterSocketFor(this, player, held.role === 'reverse-left'
-            ? BODY_SOCKET_ROLES.RETRO_PORT : BODY_SOCKET_ROLES.RETRO_STARBOARD);
-          if (!this._writeRetroSocketPose(mounted, sock, socketViewFor(mounted, player))) {
+          const row = this._presentedRowFor(player);
+          const roleKey = held.role === 'reverse-left'
+            ? BODY_SOCKET_ROLES.RETRO_PORT : BODY_SOCKET_ROLES.RETRO_STARBOARD;
+          const tablePose = row ? row.rcs[roleKey] : null;
+          const mounted = !row ? thrusterSocketFor(this, player, roleKey) : null;
+          const usedTable = tablePose && tablePose.present;
+          if (usedTable) {
+            sock.x = tablePose.x; sock.y = tablePose.y; sock.z = tablePose.z;
+            sock.ax = tablePose.ax; sock.ay = tablePose.ay; sock.az = tablePose.az;
+            sock.retroIris = tablePose.retroIris;
+          } else if (!(mounted && this._writeRetroSocketPose(mounted, sock, socketViewFor(mounted, player)))) {
             sock.x = shipLocal.x + held.lx * cf - held.lz * sf;
             sock.y = held.ly || 0;
             sock.z = shipLocal.z + held.lx * sf + held.lz * cf;
@@ -14588,13 +14496,9 @@ export const vfx = {
   },
 
   _hideEnergyPlumes() {
-    // Already cold after a prior quiet hide: skip plasma/retro/fleet.reset churn.
-    // Wake paths (_updateEnergy maybe-awake / plume/massline relevant) clear _energyQuietHidden.
-    if (this._energyQuietHidden) return;
     this._releasePlayerPlumeEventLight();
     const energy = this._energy;
     if (!energy) {
-      this._energyQuietHidden = true;
       return;
     }
     if (energy.ceresWorkfleet) energy.ceresWorkfleet.reset();
@@ -14611,11 +14515,9 @@ export const vfx = {
     energy.rcsCooldown = 0;
     // Production plume is hidden — never leave sticky ownership suppressing fallback trails.
     this._clearProductionOwnership();
-    this._energyQuietHidden = true;
   },
 
   _resetEnergyForBoundary() {
-    this._energyQuietHidden = false;
     this._hideEnergyPlumes();
     this._energyPlumeWasRelevant = false;
     if (this._energy && this._energy.ribbon) this._energy.ribbon.visible = false;
@@ -14711,7 +14613,6 @@ export const vfx = {
     disposeEnergyVolumeMaterials(this._energy.ribbon);
     if (this._energy.ribbonGeo) this._energy.ribbonGeo.dispose();
     this._energy = null;
-    this._energyQuietHidden = false;
     this._clearProductionOwnership();
   },
 
@@ -15221,7 +15122,8 @@ export const vfx = {
 
   // Approximate commanded throttle for the plume: forward input, forward speed, or boost blend.
   _throttleFor(player) {
-    return this._engineDriveFor(player).drive;
+    const row = this._presentedRowFor(player);
+    return row ? row.driveValue : this._engineDriveFor(player).drive;
   },
 
   // -------------------------------------------------------------------------
@@ -15796,62 +15698,6 @@ export const vfx = {
     if (perf && typeof perf.recordVfxTrails === 'function') perf.recordVfxTrails(this._trailBudgetDiag);
   },
 
-  _refreshProjectileCandidates() {
-    const list = indexedTypeScan(this.state, 'projectiles');
-    const version = vfxMembershipVersion(this.state, VFX_PROJECTILE_LANES);
-    if (!this._projectileCacheDirty && this._projectileListRef === list
-      && this._projectileListLength === list.length
-      && this._projectileListVersion === version) return;
-    this._projectileCandidates.length = 0;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || !e.alive || e.type !== 'projectile') continue;
-      this._projectileCandidates.push(e);
-    }
-    this._projectileListRef = list;
-    this._projectileListLength = list.length;
-    this._projectileListVersion = version;
-    this._projectileCacheDirty = false;
-  },
-
-  // Cheap dirty wake for quiet projectile-trails empty latch —
-  // entityIndexVersion or explicit projectile cache dirty. No index (version
-  // null) refuses the latch so entityList fallback stays truthful.
-  // Soft-GPU fps not claimed.
-  _projectileTrailsQuietMaybeAwake() {
-    if (this._projectileCacheDirty) return true;
-    const version = vfxMembershipVersion(this.state, VFX_PROJECTILE_LANES);
-    if (version == null) return true;
-    return version !== this._projectileTrailsQuietIndexVersion;
-  },
-
-  _projectileTrailsRelevant() {
-    // Quiet settled flight: empty projectiles still paid indexedTypeScan +
-    // version/ref cache check + resetProjectileTrailDiag every tick. Latch
-    // after first empty observe; wake on entityIndexVersion / cache dirty.
-    // Soft-GPU fps not claimed.
-    if (this._projectileTrailsQuietEmpty) {
-      if (!this._projectileTrailsQuietMaybeAwake()) return false;
-      this._projectileTrailsQuietEmpty = false;
-    }
-    this._refreshProjectileCandidates();
-    if (this._projectileCandidates.length > 0) {
-      this._projectileTrailsQuietEmpty = false;
-      return true;
-    }
-    // First empty observe — zero diag once, then latch.
-    resetProjectileTrailDiag(this._projectileTrailDiag);
-    const version = vfxMembershipVersion(this.state, VFX_PROJECTILE_LANES);
-    if (version != null) {
-      this._projectileTrailsQuietEmpty = true;
-      this._projectileTrailsQuietIndexVersion = version;
-    } else {
-      this._projectileTrailsQuietEmpty = false;
-      this._projectileTrailsQuietIndexVersion = -1;
-    }
-    return false;
-  },
-
   _recordProjectileTrailClass(diag, cls, kind) {
     const totals = diag.byClass[cls] || diag.byClass.other;
     totals[kind]++;
@@ -15996,10 +15842,7 @@ export const vfx = {
 
   _emitSeekerTells(dt) {
     if (!this._scene) return false;
-    if (this._projectileTrailsQuietEmpty && !this._seekerTellNext?.size
-      && !this._projectileTrailsQuietMaybeAwake()) return false;
-    this._refreshProjectileCandidates();
-    const list = this._projectileCandidates;
+    const list = this._projectileSampleRows();
     if (!list.length) {
       this._clearSeekerTells();
       return false;
@@ -16017,17 +15860,20 @@ export const vfx = {
     const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
     const sizes = this._seekerTellSizesScratch || (this._seekerTellSizesScratch = {});
     let retained = 0, anyLit = false;
-    // Existing indexed candidates only; no second entity census. The two bounded passes admit
-    // player-seeking rounds first, and allocate a cadence record only once per projectile life.
+    // The weapon presenter's frame projectile sample is the only projectile walk; its two bounded
+    // passes admit player-seeking rounds first and allocate a record once per projectile life.
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < list.length; i++) {
-      const e = list[i];
+      const sample = list[i];
+      const e = sample && sample.entity;
       if (!e || !e.alive || e.type !== 'projectile' || !e.pos || this._ent(e.id) !== e) continue;
       const data = e.data;
       const read = seekerTellOfProjectile(data);
       if (!read) continue;
       const huntsYou = seekerTellHuntsPlayer(data, state.playerId, player.occupantGeneration);
       if (huntsYou !== (pass === 0)) continue;
-      const dx = px - e.pos.x, dz = pz - e.pos.z;
+      const ex = sample.x;
+      const ez = sample.z;
+      const dx = px - ex, dz = pz - ez;
       if (dx * dx + dz * dz > range2) continue;
       if (retained++ >= SEEKER_TELL_MAX_ACTIVE) continue;
       let entry = next.get(e.id);
@@ -16051,7 +15897,7 @@ export const vfx = {
       let sprite = entry.sprite;
       if (!sprite || !sprite.alive || sprite.admissionSerial !== entry.serial) {
         seekerTellSizes(e.radius, sizes);
-        sprite = this._spawnSprite(SPR_FLASH, e.pos.x, 0.35, e.pos.z,
+        sprite = this._spawnSprite(SPR_FLASH, ex, 0.35, ez,
           SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1),
           sizes.size0, sizes.size1, huntsYou ? SEEKER_TELL_GAIN_YOU : SEEKER_TELL_GAIN_OTHER, 0,
           huntsYou ? SEEKER_TELL_COLOR_YOU : SEEKER_TELL_COLOR_OTHER, 0, 0, 1, 0);
@@ -16060,8 +15906,8 @@ export const vfx = {
         entry.serial = sprite.admissionSerial;
         entry.slot = this._activeSprites[this._liveSpriteCount - 1];
       }
-      // Attach to the current projectile pose, not a launch-time position or extrapolated aim.
-      const local = this._toLocalXZ(e.pos.x, e.pos.z, this._spawnLocalXZ);
+      // Attach to the current presented projectile pose.
+      const local = this._toLocalXZ(ex, ez, this._spawnLocalXZ);
       sprite.x = local.x; sprite.z = local.z;
       if (flashReduced) sprite.age = 0;
       anyLit = true;
@@ -16088,8 +15934,7 @@ export const vfx = {
   _emitProjectileTrails(dt) {
     if (!this._scene) return false;
     resetProjectileTrailDiag(this._projectileTrailDiag);
-    this._refreshProjectileCandidates();
-    const list = this._projectileCandidates;
+    const list = this._projectileSampleRows();
     const diag = this._projectileTrailDiag;
     diag.candidates = list.length;
     if (!list.length) return false;
@@ -16105,18 +15950,18 @@ export const vfx = {
 
     let anySpawned = false;
     for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || !e.alive || e.type !== 'projectile') continue;
+      const sample = list[i];
+      const e = sample && sample.entity;
+      const recipe = sample && sample.recipe;
+      if (!e || !recipe || !e.alive || e.type !== 'projectile') continue;
       const bodyRec = this._stepShotBody(e, dt);
       if (bodyRec && (bodyRec.reset || bodyRec.stopped)) continue;
-      const data = e.data || EMPTY_PROJECTILE_DATA;
-      const recipe = resolveWeaponRecipe(data.weaponId, data);
-      if (recipeUsesRibbonWake(recipe)) continue;
+      if (recipeUsesRibbonWake(recipe) || sample.ribbon) continue;
       const plan = buildProjectileTrailSpawnPlan(recipe.trail, e, burst, this._projectileTrailPlanScratch);
       if (plan.skip) continue;
       // Trails are frame dressing. The round keeps flying; the wake is only
       // painted while the body is on the glass.
-      if (!this._projectileTrailOnFrame(e)) continue;
+      if (!sample.onFrame) continue;
       if (plan.mode === 'propelled') {
         // Smoke is time-cadenced (20 Hz), not frame-cadenced: a 30 Hz present must not halve
         // the wake density. The accumulator rides the projectile body record, so it dies with
@@ -16130,109 +15975,15 @@ export const vfx = {
   },
 
   // per-frame engine-trail emission for every thrusting ship/drone (steady-state, pooled)
-  // Cheap wake while `_trailEmitQuietIdle`: input / actuators / throttle / boost /
-  // speed-proxy only — no full `_engineDriveFor` walk. Conservative: may
-  // false-wake into one emit walk (re-latches); must not miss a real
-  // thrust/coast wake. Soft-GPU fps not claimed.
-  _trailEmitQuietMaybeAwake() {
-    const state = this.state;
-    if (!state) return true;
-    if (state.mode && state.mode !== 'flight') return true;
-    const version = vfxMembershipVersion(state, VFX_TRAIL_LANES);
-    if (version !== this._trailEmitQuietIndexVersion) return true;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (player && player.alive && (player.type === 'ship' || player.type === 'drone')) {
-      if (player.flags && player.flags.boosting) return true;
-      const actuators = this._actuatorsFor(player);
-      if (actuators && (
-        Math.abs(actuators.lateral || 0) > 0.001
-        || Math.abs(actuators.yaw || 0) > 0.001
-        || (actuators.reverse || 0) > 0.001
-        || (actuators.main || 0) > 0.03
-      )) return true;
-      const inp = state.input;
-      if (inp) {
-        if (Number.isFinite(inp.turnIntent) && Math.abs(inp.turnIntent) > 0.2) return true;
-        if (Number.isFinite(inp.moveZ) && inp.moveZ > 0.05) return true;
-      }
-      const frame = player._flightFrame || {};
-      if ((Number.isFinite(frame.throttle) && frame.throttle > 0.03)
-        || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)) {
-        return true;
-      }
-      const vx = player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0;
-      const vz = player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0;
-      if (vx !== 0 || vz !== 0) {
-        const speed = Math.hypot(vx, vz);
-        const maxFromEntity = Number.isFinite(player.maxSpeed) ? player.maxSpeed : 0;
-        const maxFromFrame = Number.isFinite(frame.maxSpeed) ? frame.maxSpeed : 0;
-        const maxSpeed = Math.max(1, maxFromEntity || maxFromFrame || 120);
-        const speedDrive = Math.min(1, speed / Math.max(40, maxSpeed * 0.75));
-        // Idle emit band is drive < 0.055 ≈ speedDrive*0.40 when throttle/boost idle.
-        if (speedDrive * 0.40 >= 0.055) return true;
-      }
-    }
-    const list = this._trailCandidates;
-    if (!list || !list.length) return false;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || !e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
-      if (player && e.id === player.id) continue;
-      if (e.flags && e.flags.docked) continue;
-      if (e.flags && e.flags.boosting) return true;
-      const frame = e._flightFrame || {};
-      if ((Number.isFinite(frame.throttle) && frame.throttle > 0.03)
-        || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)
-        || (Number.isFinite(e.presentationThrottle) && e.presentationThrottle > 0.03)
-        || (Number.isFinite(e.remoteEngineThrottle) && e.remoteEngineThrottle > 0.03)) {
-        return true;
-      }
-      const actuators = this._actuatorsFor(e);
-      if (actuators && (
-        Math.abs(actuators.lateral || 0) > 0.001
-        || Math.abs(actuators.yaw || 0) > 0.001
-        || (actuators.reverse || 0) > 0.001
-        || (actuators.main || 0) > 0.03
-      )) return true;
-      const vx = e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0;
-      const vz = e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0;
-      if (vx !== 0 || vz !== 0) {
-        const speed = Math.hypot(vx, vz);
-        const maxFromEntity = Number.isFinite(e.maxSpeed) ? e.maxSpeed : 0;
-        const maxFromFrame = Number.isFinite(frame.maxSpeed) ? frame.maxSpeed : 0;
-        const maxSpeed = Math.max(1, maxFromEntity || maxFromFrame || 120);
-        const speedDrive = Math.min(1, speed / Math.max(40, maxSpeed * 0.75));
-        if (speedDrive * 0.40 >= 0.055) return true;
-      }
-    }
-    return false;
-  },
-
   _emitTrails(dt) {
-    // Leaving flight clears the quiet latch; do not require mode==='flight' to
-    // emit (harnesses and pre-flight ticks still walk candidates).
-    if (this.state && this.state.mode && this.state.mode !== 'flight') {
-      this._trailEmitQuietIdle = false;
-    }
     this._trailAcc = (this._trailAcc || 0) + dt;
     // emit at ~60 Hz cadence (one trail particle per ship per ~16ms)
     if (this._trailAcc < 0.016) return false;
-    // Quiet idle residual: consecutive emit ticks still walked all shipLike
-    // candidates through `_engineDriveFor` with every drive below the idle band.
-    // Latch after first empty emit (no engine trail / no damage smoke this tick);
-    // wake on cheap maybe-awake. Soft-GPU fps not claimed.
-    if (this._trailEmitQuietIdle) {
-      this._refreshTrailCandidates();
-      if (!this._trailEmitQuietMaybeAwake()) {
-        this._trailAcc = 0;
-        return false;
-      }
-    }
     const step = this._trailAcc; this._trailAcc = 0;
     this._trailFrameIndex++;
     resetTrailBudgetDiag(this._trailBudgetDiag);
-    this._refreshTrailCandidates();
-    const list = this._trailCandidates;
+    const table = this._ensurePresentedSockets();
+    const list = table.rows;
     const ctx = this._trailContext();
     // Damage-emission budget for this tick: only the DAMAGE_EMIT_CAP damaged hulls nearest the
     // camera may smoke/spark/burn (see _damageEmitAllows); the rest stay silent this tick.
@@ -16243,8 +15994,9 @@ export const vfx = {
     this._trailBudgetDiag.trailCandidates = list.length;
 
     for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
+      const row = list[i];
+      const e = row && row.entity;
+      if (!e || !row.alive || !e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
       if (e.flags && e.flags.docked) continue;
 
       // A hull beyond the table's draw range trails nothing and smokes nothing: reject it before
@@ -16254,7 +16006,7 @@ export const vfx = {
         this._trailBudgetDiag.trailEmittersSkipped++;
         continue;
       }
-      const driveInfo = this._engineDriveFor(e);
+      const driveInfo = row.drive;
       const braking = !!(driveInfo.retroOnly || (driveInfo.reverse > 0.05));
       if (driveInfo.drive < 0.055 && !braking) {
         // OVH-06b: a wounded body smokes even at rest (the ladder is hull truth, not throttle).
@@ -16303,12 +16055,6 @@ export const vfx = {
       }
     }
     this._publishTrailBudgetDiag();
-    if (!anyBusy) {
-      this._trailEmitQuietIdle = true;
-      this._trailEmitQuietIndexVersion = vfxMembershipVersion(this.state, VFX_TRAIL_LANES);
-    } else {
-      this._trailEmitQuietIdle = false;
-    }
     return true;
   },
 
@@ -16324,7 +16070,10 @@ export const vfx = {
   _updateEngineFeelPuffs(dt) {
     const state = this.state;
     const player = state && state.entities && state.entities.get(state.playerId);
-    const live = !!(this._scene && player && player.alive && player.type === 'ship'
+    const table = this._ensurePresentedSockets();
+    const playerRow = player ? table.rowFor(player.id) : null;
+    const row = playerRow && playerRow.entity === player && playerRow.alive ? playerRow : null;
+    const live = !!(this._scene && player && player.alive && player.type === 'ship' && row
       && !(player.flags && player.flags.docked)
       && !(state.mode && state.mode !== 'flight')
       && !isCeresWorkfleetPropulsion(player));
@@ -16333,7 +16082,7 @@ export const vfx = {
       this._engineFeelNextTurnPuffS = 0;
       return;
     }
-    const drive = this._engineDriveFor(player);
+    const drive = row.drive;
     const throttle = drive.throttle;
     const prev = this._engineFeelPrevThrottle || 0;
     this._engineFeelPrevThrottle = throttle;
@@ -16348,7 +16097,7 @@ export const vfx = {
     const sf = Math.sin(rot);
     if (prev <= 0.03 && throttle > 0.03 && drive.speed < 5) {
       // Ignition cough — anchored at the same stern socket the boost ring reads, one spent puff.
-      const socket = this._trailSocketWorldPose(player);
+      const socket = row.wake.present ? row.wake : null;
       const exhaustX = socket ? socket.forwardX : -cf;
       const exhaustZ = socket ? socket.forwardZ : -sf;
       const bx = (socket ? socket.x : player.pos.x - cf * (player.radius || 6))
@@ -16360,7 +16109,7 @@ export const vfx = {
         1.4, Math.atan2(exhaustZ, exhaustX));
     }
     const angVel = Number.isFinite(player.angVel) ? player.angVel : 0;
-    const profile = resolvePropulsionProfile(player, state);
+    const profile = row.look ? row.look.propulsion : resolvePropulsionProfile(player, state);
     const maxYaw = profile && Number.isFinite(profile.maxYawRate) ? profile.maxYawRate : 0;
     if (maxYaw > 0 && Math.abs(angVel) > TURN_PUFF_YAW_FRACTION * maxYaw) {
       if (now >= (this._engineFeelNextTurnPuffS || 0)) {
@@ -16374,7 +16123,7 @@ export const vfx = {
         const ox = player.pos.x + rx * side * radius * 0.85;
         const oz = player.pos.z + rz * side * radius * 0.85;
         this._spawnSprite(SPR_PUFF, ox, 0.05, oz, 0.45, 0.5, 1.9,
-          0.45, 0.0, this._engineColor(player), rx * side * 6, rz * side * 6,
+          0.45, 0.0, row.look ? row.look.engineHex : this._engineColor(player), rx * side * 6, rz * side * 6,
           1.3, Math.atan2(rz * side, rx * side));
       }
     } else {
@@ -16463,15 +16212,7 @@ export const vfx = {
       return false;
     }
     this._ribbonTrailsEnabledLast = true;
-    // Share `_trailEmitQuietIdle`: when no ribbon owners are live and emit is
-    // quiet-latched, skip the candidate drive/tier walk. Retiring wakes still
-    // need the loop while `_ribbonTrails.size > 0`. Soft-GPU fps not claimed.
-    if (this._trailEmitQuietIdle
-      && this._ribbonTrails.size === 0
-      && !this._trailEmitQuietMaybeAwake()) {
-      return false;
-    }
-    this._refreshTrailCandidates();
+    const table = this._ensurePresentedSockets();
     const state = this.state;
     const ctx = this._trailContext();
     const screenChecks = this._trailScreenChecks();
@@ -16484,9 +16225,12 @@ export const vfx = {
     const reserveTargetOwner = !!(targetEntity && targetEntity.alive
       && (targetEntity.type === 'ship' || targetEntity.type === 'drone')
       && (targetEntity.radius || 0) >= 22);
-    for (let i = 0; i < this._ribbonCandidates.length; i++) {
-      const e = this._ribbonCandidates[i];
-      if (!e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
+    const rows = table.rows;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const e = row && row.entity;
+      if (!e || !row.alive || !e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
+      if (e.id !== state.playerId && (e.radius || 0) < 22) continue;
       const isPlayer = e.id === state.playerId;
       // Player history wake is the unified plasma stream — never the solid ribbon snake.
       if (isPlayer) {
@@ -16503,7 +16247,7 @@ export const vfx = {
         continue;
       }
       if (isCeresWorkfleetPropulsion(e)) {this._retireRibbonTrail(e.id, true);continue;}
-      const driveInfo = this._engineDriveFor(e);
+      const driveInfo = row.drive;
       const speed = Math.hypot((e.vel && e.vel.x) || 0, (e.vel && e.vel.z) || 0);
       if (speed < 4 && driveInfo.drive < 0.04) {
         // INF-047: a stopped hull stops EARNING history; the committed wake stays where it
@@ -16546,7 +16290,7 @@ export const vfx = {
       const anchorRot = presentedAnchorRot(e, anchorAlpha);
       const cf = Math.cos(anchorRot), sf = Math.sin(anchorRot);
       const back = (e.radius || 14) * 0.88;
-      const sock = this._wakeTrailSocketWorldPose(e);
+      const sock = row.wake.present ? row.wake : null;
       const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch());
       const txG = sock ? sock.x : anchor.x - cf * back;
       const tzG = sock ? sock.z : anchor.z - sf * back;
@@ -16595,7 +16339,8 @@ export const vfx = {
     // Dispose dead/non-candidate entities; a replacement object retaining the same id is reset by
     // follow's owner-identity check before it can inherit the previous hull's wake.
     for (const [id, trail] of this._ribbonTrails) {
-      const e = state.entities.get(id);
+      const row = table.rowFor(id);
+      const e = row && row.alive ? row.entity : null;
       const eligible = e && e.alive
         && (e.type === 'ship' || e.type === 'drone')
         && (e.id === state.playerId || (e.radius || 0) >= 22);
@@ -16622,8 +16367,9 @@ export const vfx = {
     const ids = this._damageRankIds || (this._damageRankIds = new Array(DAMAGE_EMIT_CAP));
     let count = 0;
     for (let i = 0; i < candidates.length; i++) {
-      const e = candidates[i];
-      if (!e || !e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
+      const item = candidates[i];
+      const e = item && item.entity ? item.entity : item;
+      if (!e || !e.alive || !(item.alive !== false) || (e.type !== 'ship' && e.type !== 'drone')) continue;
       if (e.flags && e.flags.docked) continue;
       if (!e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
       if (!(bodyDamageTier(e.hull, e.hullMax) > 0)) continue;
@@ -16662,8 +16408,8 @@ export const vfx = {
       && this._damageEmitRankFrame === this._trailFrameIndex) {
       return this._damageEmitAllowedIds.has(e.id);
     }
-    if (!Array.isArray(this._trailCandidates) || !this.state || !this.state.entities) return true;
-    this._refreshTrailCandidates();
+    if (!this.state || !this.state.entities) return true;
+    const table = this._ensurePresentedSockets();
     const camera = this.state.render && this.state.render.camera;
     const camPos = camera && camera.position;
     let camX = camPos && Number.isFinite(camPos.x) ? camPos.x : 0;
@@ -16672,7 +16418,7 @@ export const vfx = {
       const player = this.state.entities.get(this.state.playerId);
       if (player && player.pos) { camX = player.pos.x || 0; camZ = player.pos.z || 0; }
     }
-    return this._refreshDamageEmitRanking(this._trailCandidates, camX, camZ).has(e.id);
+    return this._refreshDamageEmitRanking(table.rows, camX, camZ).has(e.id);
   },
 
   _emitDamageSmoke(e, frac, dt) {

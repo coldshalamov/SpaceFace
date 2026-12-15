@@ -609,8 +609,8 @@ test('NPC cables pulse overload from the break authority\'s one load envelope', 
 });
 
 // The GPU-aged effects pool keeps the accessibility profile and the
-// particle-quality preset, because both act at spawn time and the pool only replaces the ageing.
-test('the GPU effects pool keeps reduced-motion and particle-quality scaling', () => {
+// selected cover budget. The GPU buffers stay resident across preset changes.
+test('the GPU effects pool respects reduced motion and the selected screen coverage budget', () => {
   const run = (video) => {
     const player = {
       id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 190, z: 0 }, rot: 0,
@@ -629,16 +629,18 @@ test('the GPU effects pool keeps reduced-motion and particle-quality scaling', (
     system.init({ state, bus: createBus(), helpers: { player: () => player } });
     for (let k = 0; k < 60; k++) {
       state.simTime += 1 / 60;
+      player.pos.x += player.vel.x / 60;
       system._updateHullDustWake();
     }
-    const { spawned, capacity } = system._leanEffects.families.shard;
+    const { spawned } = system._leanEffects.families.shard;
+    const { coverBudget } = system._leanEffects;
     system.destroy();
-    return { spawned, capacity };
+    return { spawned, coverBudget };
   };
-  const high = run({ particleQuality: 'high', motionReduce: false });
-  const low = run({ particleQuality: 'low', motionReduce: false });
-  const reduced = run({ particleQuality: 'high', motionReduce: true });
-  assert.ok(low.capacity < high.capacity, 'the quality preset scales the GPU pool');
+  const high = run({ qualityPreset: 'high', motionReduce: false });
+  const low = run({ qualityPreset: 'low', motionReduce: false });
+  const reduced = run({ qualityPreset: 'high', motionReduce: true });
+  assert.ok(low.coverBudget > 0 && low.coverBudget < high.coverBudget, 'the preset scales screen coverage');
   assert.ok(reduced.spawned < high.spawned, 'reduced motion thins the wake');
   assert.ok(high.spawned > 0 && low.spawned > 0 && reduced.spawned > 0, 'the wake remains visible');
 });
