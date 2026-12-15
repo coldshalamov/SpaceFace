@@ -6,6 +6,7 @@ import { tmpdir, uptime } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { fixFor } from '../scripts/fleet/precheck.mjs';
 
 function tempRoot(t) {
   const root = mkdtempSync(join(tmpdir(), 'spaceface fleet gate test '));
@@ -805,9 +806,9 @@ function landingFixture(t) {
   write('test/input-ring.test.mjs', 'throw Error("dirty test")');
   const out = join(root, '.devshots', 'fleet');
   const receipt = id => join(out, 'gate', 'green', id + '.json');
-  function run(mode, expected = 1, depth = 'landing', extra = []) {
+  function run(mode, expected = 1, depth = 'landing', extra = [], extraEnv = {}) {
     const env = { ...process.env, GATE_FIXTURE: mode, FIXTURE_ROOT: root, SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN: '0',
-      FIXTURE_DEPTH: depth, CI: String(mode === 'ci') };
+      FIXTURE_DEPTH: depth, CI: String(mode === 'ci'), ...extraEnv };
     delete env.npm_execpath;
     delete env.SPACEFACE_GAME_LOCK_OWNER;
     delete env.NODE_TEST_CONTEXT;
@@ -879,12 +880,86 @@ test('a green from the empty products slot still bounds the whole first batch', 
   const current = f.git('rev-parse', 'HEAD');
   const { checksum, ...record } = JSON.parse(readFileSync(f.receipt(current)));
   assert.equal(record.steps.find(step => step.name === 'deletes').range, earlier + '..' + current);
-  record.required = record.required.filter(name => name !== 'products');
-  record.steps = record.steps.filter(step => step.name !== 'products');
+  // A previous receipt is judged by its own stages (GATE-3G), so a tamper that drops
+  // an always-present stage must fail even when the checksum is recomputed.
+  record.required = record.required.filter(name => name !== 'deletes');
+  record.steps = record.steps.filter(step => step.name !== 'deletes');
   record.checksum = createHash('sha256').update(JSON.stringify(record)).digest('hex');
   writeFileSync(f.receipt(current), JSON.stringify(record));
   f.git('commit', '--quiet', '--allow-empty', '-m', 'Next batch');
   assert.match(f.run('incomplete'), /FAIL resolve: Incomplete gate result/);
+});
+
+test('a candidate that fills an empty stage slot resolves against an older green receipt that lacks it (GATE-3G)', t => {
+  const f = landingFixture(t);
+  f.run('clean', 0);
+  const before = JSON.parse(readFileSync(f.receipt(f.commit)));
+  assert.ok(!before.required.includes('cases'), 'the fixture gate starts with an empty cases slot');
+  const gatePath = 'scripts/fleet/gate.mjs';
+  const source = readFileSync(join(f.root, gatePath), 'utf8');
+  const filled = source.replace(/(cases:\s*\{[^}\n]*?)check: null/, '$1check: async () => ({})');
+  assert.notEqual(filled, source, 'the fixture gate has an empty cases slot to fill');
+  f.write(gatePath, filled);
+  f.git('commit', '--quiet', '-m', 'Fill the cases stage', '--', gatePath);
+  const summary = f.run('filled', 0);
+  assert.match(summary, /GATE PASS/);
+  const next = JSON.parse(readFileSync(f.receipt(f.git('rev-parse', 'HEAD'))));
+  assert.equal(next.base, f.commit, 'the older receipt without cases is still a valid green base');
+  assert.ok(next.required.includes('cases'));
+  assert.equal(next.steps.find(step => step.name === 'cases').outcome, 'passed');
+});
+
+test('a products step that exceeds its own deadline fails naming that step; precheck says the machine was busy, never --tighten (GATE-3G)', t => {
+  assert.equal(fixFor({ 2: 'Generated products: exceeded the available time limit (see x)' }),
+    'the machine was busy: rerun precheck');
+  assert.equal(fixFor({ 2: 'products exceeded its time limit (see x)' },
+    'check-arch FAIL [largeFiles] src/x.js: count 10 exceeds ratchet 9'), 'the machine was busy: rerun precheck');
+  assert.match(fixFor({ 2: 'Architecture: node exited with 1 (see x)' },
+    'check-arch FAIL [largeFiles] src/x.js: count 10 exceeds ratchet 9'), /--tighten/);
+  assert.doesNotMatch(fixFor({ 2: 'Architecture: node exited with 1 (see x)' },
+    'check-arch: scripts/engine/ratchets.json missing'), /--tighten/);
+  const f = landingFixture(t);
+  copyFileSync(new URL('../scripts/fleet/precheck.mjs', import.meta.url),
+    join(f.root, 'scripts/fleet/precheck.mjs'));
+  const gatePath = 'scripts/fleet/gate.mjs';
+  const source = readFileSync(join(f.root, gatePath), 'utf8');
+  const anchor = 'generated: 150_000';
+  assert.ok(source.includes(anchor), 'fixture gate carries the generated products deadline');
+  f.write(gatePath, source.replace(anchor, 'generated: 250'));
+  f.git('commit', '--quiet', '-m', 'Short generated products deadline', '--', gatePath);
+  const slow = { GATE_FIXTURE_PRODUCTS_DELAY_MS: '1000' };
+  const summary = f.run('slow', 1, 'landing', [], slow);
+  assert.match(summary, /FAIL products: Generated products: exceeded the available time limit/);
+  assert.ok(!existsSync(f.receipt(f.git('rev-parse', 'HEAD'))));
+  const pre = spawnSync(process.execPath,
+    [join(f.root, 'scripts/fleet/precheck.mjs'), '--commit=HEAD'],
+    { cwd: f.root, env: { ...process.env, ...slow }, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
+  assert.notEqual(pre.status, 0, pre.stdout + pre.stderr);
+  assert.match(pre.stdout, /\[precheck\] FAIL/);
+  assert.match(pre.stdout, /Fix: the machine was busy: rerun precheck/);
+  assert.doesNotMatch(pre.stdout, /--tighten/);
+});
+
+test('check-arch --export-commit reads file contents from the commit, not a dirty file in the tree (GATE-3G)', async (t) => {
+  const root = tempRoot(t);
+  const git = (...args) => execFileSync('git', [
+    '-c', 'user.name=Gate Test', '-c', 'user.email=gate@example.invalid',
+    '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args,
+  ], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
+  git('init', '--quiet', '--template=');
+  mkdirSync(join(root, 'src'), { recursive: true });
+  const lines = n => Array.from({ length: n }, (_, i) => `// line ${i + 1}`).join('\n') + '\n';
+  writeFileSync(join(root, 'src', 'big.js'), lines(4000));
+  git('add', '--', 'src/big.js');
+  git('commit', '--quiet', '-m', 'Committed giant');
+  const commit = git('rev-parse', 'HEAD');
+  writeFileSync(join(root, 'src', 'big.js'), lines(4700));
+  const { collectCurrent, evaluateRatchets } = await import('../scripts/engine/check-arch.mjs');
+  const ratchet = { rows: { largeFiles: { kind: 'count', counts: { 'src/big.js': 4000 } } } };
+  const current = collectCurrent(ratchet, { root, commit, exportFiles: new Set(['src/big.js']) });
+  assert.deepEqual(current.rows.largeFiles.counts, { 'src/big.js': 4000 },
+    'the committed bytes are measured, never the 4700-line dirty file on disk');
+  assert.equal(evaluateRatchets(current, ratchet).ok, true);
 });
 
 test('release verifies the bytes, reuses a test-only commit and rebuilds after a src change', t => {

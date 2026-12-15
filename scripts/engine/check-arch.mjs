@@ -1115,6 +1115,35 @@ function listAllTrackedFiles({ root = ROOT, commit } = {}) {
   return new Set(out.split('\n').map((s) => s.trim()).filter((s) => s !== ''));
 }
 
+// Contents of tracked files at one commit, read through Git (never the working tree).
+// --export-commit uses this so another agent's uncommitted edits cannot look like ours.
+function readCommittedContents({ root = ROOT, commit, files }) {
+  const contents = new Map();
+  if (!files.length) return contents;
+  const input = files.map((file) => `${commit}:${file}\n`).join('');
+  const batch = spawnSync('git', ['cat-file', '--batch'], {
+    cwd: root, input, windowsHide: true, maxBuffer: 256 << 20,
+  });
+  if (batch.error) throw batch.error;
+  if (batch.status !== 0) {
+    throw new Error(`git cat-file --batch at ${commit} failed: ${`${batch.stderr || ''}`.trim()}`);
+  }
+  const out = batch.stdout;
+  let at = 0;
+  for (const file of files) {
+    const eol = out.indexOf(0x0a, at);
+    if (eol < 0) break;
+    const header = out.toString('utf8', at, eol);
+    at = eol + 1;
+    const [oid, type, size] = header.split(' ');
+    const length = Number(size);
+    if (!/^[a-f0-9]+$/i.test(oid || '') || type !== 'blob' || !Number.isFinite(length) || at + length > out.length) continue;
+    contents.set(file, out.toString('utf8', at, at + length));
+    at += length + 1;
+  }
+  return contents;
+}
+
 // Clock and pump rows folded from the one-world-clock scan and the one-frame-loop allow-list.
 // Each row is a shrink-only per-file count under rows; baselines live in ratchets.json.
 export const CLOCK_ROW_IDS = [
@@ -1425,8 +1454,16 @@ function measureRows(ratchet, options = {}) {
       if (!measure) throw new Error(`check-arch: count row '${rowId}' has no measurer`);
       measurements[rowId] = measure(row, options);
     } else if (row.kind === 'absent') {
-      trackedFiles ??= listAllTrackedFiles();
+      trackedFiles ??= listAllTrackedFiles(options);
       const readFile = (file) => {
+        if (options.commit) {
+          if (!trackedFiles.has(file)) return null;
+          try {
+            return execFileSync('git', ['show', `${options.commit}:${file}`], { cwd: options.root ?? ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+          } catch {
+            return null;
+          }
+        }
         const full = path.join(ROOT, file);
         if (fs.existsSync(full)) return fs.readFileSync(full, 'utf8');
         if (!trackedFiles.has(file)) return null;
@@ -1436,24 +1473,36 @@ function measureRows(ratchet, options = {}) {
           return null;
         }
       };
-      const hasPath = (file) => trackedFiles.has(file) || fs.existsSync(path.join(ROOT, file));
+      const hasPath = (file) => options.commit
+        ? trackedFiles.has(file)
+        : trackedFiles.has(file) || fs.existsSync(path.join(ROOT, file));
       measurements[rowId] = { present: findPresentAbsentEntries(row.entries || [], { hasPath, readFile }) };
     }
   }
   return measurements;
 }
 
-// Single pass: every src file is read from disk exactly once per run. Row measurements use
-// the ratchet's row definitions (their allow-lists and absent entries).
+// Single pass: every src file is read exactly once per run. With --export-commit every
+// file comes from that commit's Git blobs, never the working tree; otherwise from disk.
+// Row measurements use the ratchet's row definitions (their allow-lists and absent entries).
 export function collectCurrent(ratchet = null, options = {}) {
   const allFiles = options.exportFiles ? [...options.exportFiles].filter(file => file.startsWith('src/')) : listSrcFiles();
+  const committed = options.commit
+    ? readCommittedContents({ root: options.root ?? ROOT, commit: options.commit, files: allFiles })
+    : null;
   const threeDomHits = {};
   const coreContents = new Map();
   const sources = new Map();
   for (const file of allFiles) {
-    // A file deleted but not yet committed is still in `git ls-files`; skip it.
-    if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
-    const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    let content;
+    if (committed) {
+      if (!committed.has(file)) continue;
+      content = committed.get(file);
+    } else {
+      // A file deleted but not yet committed is still in `git ls-files`; skip it.
+      if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
+      content = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    }
     if (isSourceFile(file)) sources.set(file, content);
     if (isSimFile(file)) {
       const scan = scanFile(file, content);

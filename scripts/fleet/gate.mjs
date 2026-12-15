@@ -46,8 +46,8 @@ function readRecord(path) {
   return record;
 }
 
-export function validateResult(record, commit, depth = record?.depth, beforeProducts = false, until = null) {
-  let required = checksFor(depth).map(([name]) => name).filter(name => !beforeProducts || name !== 'products');
+export function validateResult(record, commit, depth = record?.depth, until = null) {
+  let required = checksFor(depth).map(([name]) => name);
   if (until !== null) {
     const index = required.indexOf(until);
     if (index < 0) throw new Error(`Invalid --until stage for ${depth} gate: ${until}`);
@@ -65,6 +65,25 @@ export function validateResult(record, commit, depth = record?.depth, beforeProd
   }
 }
 
+// A previous green receipt is judged by its own definition: it was checksummed and
+// validated when written, so a later candidate filling an empty stage slot must not
+// rewrite what the older receipt had to pass. Always-present stages guard against a
+// receipt that dropped its core checks.
+const PREVIOUS_REQUIRED_STAGES = ['resolve', 'deletes'];
+
+export function validatePreviousReceipt(record, commit) {
+  const required = record?.required;
+  const steps = record?.steps;
+  if (record?.commit !== commit || !Object.hasOwn(record ?? {}, 'depth')
+      || !Array.isArray(required) || !Array.isArray(steps)
+      || !isDeepStrictEqual(steps.map(step => step.name), required)
+      || steps.some(step => step.outcome !== 'passed' || step.commit !== commit)
+      || PREVIOUS_REQUIRED_STAGES.some(name => !required.includes(name))
+      || record.verdict !== 'PASS') {
+    throw new Error(`Incomplete gate result for ${commit}`);
+  }
+}
+
 function resolveInputs({ root, cleanRoot, commit, deadline, green }) {
   const readGit = (...args) => git(root, deadline, ...args);
   const parent = readGit('show', '-s', '--format=%P', commit).trim().split(' ')[0] || null;
@@ -76,12 +95,9 @@ function resolveInputs({ root, cleanRoot, commit, deadline, green }) {
       if (!known.has(id + '.json')) continue;
       const previous = readRecord(join(green, id + '.json'));
       if (!Object.hasOwn(previous, 'depth')) continue; // pre-depth receipts cannot certify this gate
-      // Keep the whole first batch in the deletion range. Only a revision whose own
-      // gate had an empty products slot can supply a pre-products green boundary.
-      const beforeProducts = !previous.required?.includes('products')
-        && /^\s*products:\s*\{[^}\n]*check:\s*null\s*\}/m.test(readGit('show', id + ':scripts/fleet/gate.mjs'));
-      validateResult(previous, id, previous.depth, beforeProducts);
-      if (previous.verdict !== 'PASS') throw new Error(`Invalid green base ${id}`);
+      // Keep the whole first batch in the deletion range; the receipt is judged by the
+      // stages its own commit wrote and passed, not by this candidate's stage table.
+      validatePreviousReceipt(previous, id);
       base = id;
       break;
     }
@@ -253,19 +269,29 @@ async function retail(context) {
   return { inputDigest, releaseDigest: record.releaseDigest, reused };
 }
 
+// Measured once on this machine at HEAD (2026-12-15): generated --check 74 s,
+// check-arch --export-commit 61 s, source reachability 41 s. Each product check
+// gets about twice its measured time; the stage is their sum so one slow check
+// cannot starve the next.
+export const PRODUCT_STEP_MS = { generated: 150_000, architecture: 125_000, reachability: 85_000 };
+const PRODUCT_STAGE_MS = PRODUCT_STEP_MS.generated + PRODUCT_STEP_MS.architecture + PRODUCT_STEP_MS.reachability;
+
 // Release includes every landing check. Empty slots earn no pass. The bootstrap
 // owns export, cleanup and finalize on either side of the committed checks.
-async function checkSource({ run, commit }) {
-  await run({ name: 'Generated products', args: ['scripts/generated.mjs', '--check'] });
-  await run({ name: 'Architecture', args: ['scripts/engine/check-arch.mjs', '--export-commit=' + commit] });
-  await run({ name: 'Source reachability', args: ['scripts/check-src-reachability.mjs', '--commit=' + commit] });
+async function checkSource({ run, commit, deadline: stageDeadline = Infinity }) {
+  const step = (name, args, ms) => run({
+    name, args, deadline: Math.min(Date.now() + ms, stageDeadline),
+  });
+  await step('Generated products', ['scripts/generated.mjs', '--check'], PRODUCT_STEP_MS.generated);
+  await step('Architecture', ['scripts/engine/check-arch.mjs', '--export-commit=' + commit], PRODUCT_STEP_MS.architecture);
+  await step('Source reachability', ['scripts/check-src-reachability.mjs', '--commit=' + commit], PRODUCT_STEP_MS.reachability);
   return {};
 }
 
 const stages = {
   export:          { depth: 'landing', ms: 480_000 },
   resolve:         { depth: 'landing', ms: 60_000, check: resolveInputs },
-  products:        { depth: 'landing', ms: 180_000, check: checkSource },
+  products:        { depth: 'landing', ms: PRODUCT_STAGE_MS, check: checkSource },
   contracts:       { depth: 'landing', ms: 180_000, check: contracts },
   cases:           { depth: 'landing', ms: 180_000, check: null },
   'sim-47a':       { depth: 'landing', ms: 180_000, check: replay },
@@ -318,8 +344,8 @@ export async function checkCandidate(context) {
     const logPath = join(runDir, `${name}.log`);
     const fd = openSync(logPath, 'w');
     context.log = bytes => writeSync(fd, bytes);
-    context.run = ({ name: label = name, command = process.execPath, args, env: childEnv = env }) =>
-      runStep(label, [{ command, args, cwd: cleanRoot, env: childEnv }], { deadline, capture: true, log: context.log });
+    context.run = ({ name: label = name, command = process.execPath, args, env: childEnv = env, deadline: stepDeadline = deadline }) =>
+      runStep(label, [{ command, args, cwd: cleanRoot, env: childEnv }], { deadline: stepDeadline, capture: true, log: context.log });
     if (stage.depth === 'release') context.boot = (script, args) => context.run({
       args: ['scripts/fleet/game-lock.mjs', 'run', '--', 'node', script, ...args],
       env: { ...env, SPACEFACE_EVIDENCE_HARDWARE_GPU: '1' },
@@ -435,7 +461,9 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {}, unt
     // module that ran the stages also supplies validateResult, so a working-tree
     // gate.mjs mid-edit can neither add a required stage nor drop one.
     if (!exportedGate?.validateResult) throw new Error('Exported gate module unavailable for finalize');
-    exportedGate.validateResult(record, commit, depth, false, until);
+    // Older exported gates still take the removed beforeProducts slot before `until`.
+    if (exportedGate.validatePreviousReceipt) exportedGate.validateResult(record, commit, depth, until);
+    else exportedGate.validateResult(record, commit, depth, false, until);
     progress.checkTime();
     const ms = Date.now() - start;
     if (!until) writeRecord(destination, { ...record, verdict: 'PASS', ms });

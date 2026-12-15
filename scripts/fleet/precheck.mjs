@@ -64,13 +64,19 @@ function readLockOwner(ownerPath) {
   }
 }
 
-function fixFor(failLine) {
+export function fixFor(failLine, productsLog = '') {
   const detail = failLine?.[2] || '';
+  if (/exceeded (?:the available|its) time limit/.test(detail)) {
+    return 'the machine was busy: rerun precheck';
+  }
   if (/already active|still active|still initializing|waiting for gate/.test(detail)) {
     return 'wait for the running gate to finish, or retry with: node scripts/fleet/precheck.mjs --wait-min=N';
   }
   if (/Architecture:/.test(detail)) {
-    return 'fix the ratchet growth, then lower baselines with: node scripts/engine/check-arch.mjs --tighten';
+    if (/check-arch FAIL/.test(productsLog)) {
+      return 'fix the ratchet growth, then lower baselines with: node scripts/engine/check-arch.mjs --tighten';
+    }
+    return 'fix the Architecture failure in the products log, then rerun precheck';
   }
   if (/Source reachability:/.test(detail)) {
     return 'remove the unreachable module or restore its importer, then commit again';
@@ -235,14 +241,16 @@ export function runPrecheck({ root = ROOT, commit: ref, waitMin = DEFAULT_WAIT_M
   const runMatch = /^GATE RUN ([a-f0-9]{7,64}-\d+)\r?$/m.exec(gateOutput);
   const runId = runMatch?.[1] || (Number.isSafeInteger(result.pid) ? `${commit.slice(0, 12)}-${result.pid}` : null);
   const logPath = runId ? join(root, '.devshots', 'fleet', 'gate-runs', runId, 'products.log') : null;
+  let productsLog = '';
   if (logPath && existsSync(logPath)) {
-    for (const line of readFileSync(logPath, 'utf8').split(/\r?\n/)) {
+    productsLog = readFileSync(logPath, 'utf8');
+    for (const line of productsLog.split(/\r?\n/)) {
       if (line.startsWith('[generated]')) say(line);
     }
   }
   const failures = steps.filter(step => !step.ok).length;
   const ok = result.status === 0 && !result.error && failures === 0;
-  if (!ok) say(`  Fix: ${fixFor(failLine)}`);
+  if (!ok) say(`  Fix: ${fixFor(failLine, productsLog)}`);
   say(ok ? `[precheck] PASS ${commit}` : `[precheck] FAIL ${commit}`);
   return { ok, commit, requested: wanted, steps, failures, lines, gateOutput };
 }
