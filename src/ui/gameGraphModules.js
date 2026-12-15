@@ -425,6 +425,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../systems/impoundGrudge.js",
   "../combat/hullScars.js",
   "../systems/shipControlTransfer.js",
+  "../systems/shipFitRepair.js",
   "../shipjack/ownedOperations.js",
   "../data/portraits.js",
   "../data/localPortraits.js",
