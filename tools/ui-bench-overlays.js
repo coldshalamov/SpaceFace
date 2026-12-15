@@ -410,6 +410,30 @@ KINDS.set('prompt-tow', async (B) => {
   return card ? 'tow prompt up' : 'tow prompt did not open';
 });
 
+KINDS.set('prompt-recovery', async (B) => {
+  await stage(B);
+  flownBefore(B);
+  const { createPromptDeck } = await import('../src/ui/promptDeck.js');
+  const { createRecoveryEncounterPrompt } = await import('../src/ui/recoveryEncounterPrompt.js');
+  const deck = createPromptDeck(B.ctx);
+  const prompt = createRecoveryEncounterPrompt({ state: B.state, bus: B.bus });
+  // The no-survivor decision readout recoveryEncounter emits (publicReadout): RESCUE is
+  // disabled, cancel BLACK BOX must print/answer 0, and STRIP must keep its old key 7.
+  B.bus.emit('recovery:decisionReady', {
+    recoveryId: 'recovery:bench-wreck', phase: 'decision', sectorId: B.state.world?.currentSectorId || 'sector_ceres_belt',
+    entityId: 2, pos: { x: 0, z: 0 }, classification: 'freighter', condition: 'no_life_signs',
+    conditionLabel: 'DISABLED FREIGHTER', ownership: 'unclaimed', legalStatus: 'salvage',
+    hasSurvivor: false, poweredSurprise: null, hazard: null, hazardRemaining_s: null,
+    stabilization: 1, stabilizationMode: 'station_keeping', stabilizeRequired_s: 6,
+    retryReason: null, committedChoice: null, towClear_wu: 260,
+  });
+  await raf();
+  B.release(() => { prompt.destroy(); deck.destroy(); });
+  const card = document.querySelector('#sf-prompt-deck .sf-prompt');
+  if (card) B.el(card);
+  return card ? 'wreck recovery prompt up' : 'wreck recovery prompt did not open';
+});
+
 KINDS.set('first-use', async (B) => {
   // A first-use hint anchored to a body in the world (one anchored only to the pilot is a receipt).
   B.bus.emit('hud:firstUse', { text: 'LATCH · F', verbId: 'latch', entityId: 14 });

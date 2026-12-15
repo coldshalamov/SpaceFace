@@ -1,4 +1,3 @@
-import { promptAnswerKey } from '../src/data/inputContexts.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialRecoveryWire, restore } from './ceres-reacquire-harness.mjs';
@@ -206,7 +205,7 @@ test('mounted Prompt Deck keyboard opens valves, switches anchor, returns from c
   const deck = createPromptDeck({ document: doc, state: h.state, bus: h.sim.bus }); setPromptDeck(deck);
   const prompt = createCeresWinchingPrompt({ state: h.state, bus: h.sim.bus });
   const buttons = () => { const found=[]; const walk=n=>{if(n.dataset?.choiceId)found.push(n);for(const c of n.children||[])walk(c);};walk(deck.el);return found; };
-  const press = id => { prompt.frame(); const index=buttons().filter(b=>!b.disabled).findIndex(b=>b.dataset.choiceId===id); assert.ok(index>=0, `rendered ${id}`); doc.dispatch('keydown', {key:promptAnswerKey(index)}); prompt.frame(); };
+  const press = id => { prompt.frame(); const button=buttons().find(b=>!b.disabled&&b.dataset.choiceId===id); assert.ok(button, `rendered ${id}`); const key=button.firstElementChild?.textContent; assert.ok(key, `${id} prints an answer key`); doc.dispatch('keydown', {key}); prompt.frame(); };
   try {
     press('anchor:0'); assert.equal(h.state.npcJobs.ceresAnchorSwing.anchorIndex, 0);
     press('in'); assert.equal(h.state.npcJobs.ceresAnchorSwing.command, 'in');

@@ -163,6 +163,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'flight-first-use', screen: 'flight', overlay: 'first-use', backdrop: 'world' },
   { id: 'popup-inspection', screen: 'flight', overlay: 'prompt-inspection', backdrop: 'world' },
   { id: 'popup-tow', screen: 'flight', overlay: 'prompt-tow', backdrop: 'world' },
+  { id: 'popup-recovery', screen: 'flight', overlay: 'prompt-recovery', backdrop: 'world' },
   { id: 'flight-focus-loss', screen: 'flight', overlay: 'focus-loss', backdrop: 'world' },
   { id: 'flight-world-hold', screen: 'flight', overlay: 'world-hold', backdrop: 'world' },
   { id: 'station-trade-cleared', screen: 'station', tab: 'market', overlay: 'trade-cleared', backdrop: 'shell' },

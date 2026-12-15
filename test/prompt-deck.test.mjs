@@ -6,6 +6,8 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createAftermathChoicePrompt } from '../src/ui/aftermathChoicePrompt.js';
 import { createRecoveryEncounterPrompt } from '../src/ui/recoveryEncounterPrompt.js';
+import { createPirateParleyPrompt } from '../src/ui/pirateParleyPrompt.js';
+import { promptAnswerKey } from '../src/data/inputContexts.js';
 import { createCounterweightCircuitPromptSystem, CIRCUIT_PROMPT_ID } from '../src/features/counterweightCircuit/prompts.js';
 import { createRigWorkshopPresentation } from '../src/features/rigWorkshop/presentation.js';
 import assert from 'node:assert/strict';
@@ -134,6 +136,9 @@ test('Escape is never consumed by the deck: it does not choose a cancel choice a
     assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }],
       'Escape in flight is left for ui/input.js to open Pause and does not choose the cancel choice');
     assert.equal(deck.hasDecision('custody'), true);
+    doc.dispatch('keydown', { key: '7', code: 'Digit7' });
+    assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }],
+      'the cancel choice old key 7 stays empty and does nothing');
     doc.dispatch('keydown', { key: '0', code: 'Digit0' });
     assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }, { id: 'decline', source: 'keyboard' }],
       'the cancel choice answers on the last answer key, 0');
@@ -397,5 +402,149 @@ test('a live Ratchet bench card puts the cancel choice on 0 and other choices on
   } finally {
     workshop.destroy();
     deck.destroy();
+  }
+});
+
+const liveCardState = () => {
+  const hailer = { id: 'raider-1', factionId: 'faction_reach', data: { callsign: 'CUTLASS-7' } };
+  return {
+    mode: 'flight', simTime: 10, ui: {},
+    world: { currentSectorId: 'sector_tethys_junction' },
+    playerId: 1,
+    player: { cargo: { items: { cmdty_refined_metals: 12 } } },
+    entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 } }], [hailer.id, hailer]]),
+  };
+};
+
+const liveCardButtons = (deck) => {
+  const buttons = [];
+  const visit = (node) => {
+    if (node.classList?.contains('sf-prompt__choice')) buttons.push(node);
+    for (const child of node.children || []) visit(child);
+  };
+  visit(deck.el);
+  return buttons;
+};
+
+const printedKeys = (buttons) => buttons.map((btn) => btn.firstElementChild.textContent);
+
+// Pre-TIDY-3B key walk (git show 3bb93b6a1a9^:src/ui/promptDeck.js): every usable choice
+// takes the next answer slot 0..4 in order (keys 6-9, 0); disabled choices take none.
+const preTidyKeys = (choices) => {
+  let slot = 0;
+  return choices.map((choice) => {
+    if (choice.disabled) return '';
+    const key = promptAnswerKey(slot);
+    slot += 1;
+    return key;
+  });
+};
+
+test('the live wreck recovery card keeps non-cancel keys, gives cancel 0 and leaves its old key dead', () => {
+  const previousDocument = globalThis.document;
+  const doc = promptDeckDocument(1500, 900);
+  globalThis.document = doc;
+  const state = liveCardState();
+  const bus = createBus();
+  const deck = createPromptDeck({ document: doc, state, bus });
+  const recovery = createRecoveryEncounterPrompt({ state, bus, document: doc });
+  const chosen = [];
+  bus.on('recovery:choose', (payload) => chosen.push(payload));
+  const readout = (hasSurvivor) => ({
+    recoveryId: 'recovery:test-wreck', phase: 'decision', sectorId: state.world.currentSectorId,
+    entityId: 2, pos: { x: 0, z: 0 }, classification: 'freighter',
+    condition: hasSurvivor ? 'intact_hull' : 'no_life_signs',
+    conditionLabel: 'DISABLED FREIGHTER', ownership: 'unclaimed', legalStatus: 'salvage',
+    hasSurvivor, poweredSurprise: null, hazard: null, hazardRemaining_s: null,
+    stabilization: 1, stabilizationMode: 'station_keeping', stabilizeRequired_s: 6,
+    retryReason: null, committedChoice: null, towClear_wu: 260,
+  });
+  try {
+    bus.emit('recovery:decisionReady', readout(false));
+    let buttons = liveCardButtons(deck);
+    assert.deepEqual(buttons.map((b) => b.lastElementChild.textContent), ['RESCUE', 'BLACK BOX', 'STRIP']);
+    // Pre-TIDY-3B (RESCUE disabled): BLACK BOX 6, STRIP 7. Now cancel BLACK BOX is 0,
+    // STRIP keeps 7, and BLACK BOX's old key 6 stays empty.
+    const noSurvivorChoices = [
+      { id: 'rescue', disabled: true }, { id: 'blackbox', cancel: true }, { id: 'strip' },
+    ];
+    assert.deepEqual(preTidyKeys(noSurvivorChoices), ['', '6', '7']);
+    assert.deepEqual(printedKeys(buttons), ['', '0', '7']);
+    doc.dispatch('keydown', { key: '6', code: 'Digit6' });
+    assert.deepEqual(chosen, [], "the cancel choice's old key 6 does nothing");
+    assert.equal(deck.hasDecision('recovery'), true);
+    doc.dispatch('keydown', { key: '7', code: 'Digit7' });
+    assert.deepEqual(chosen.map((p) => p.choice), ['strip'], 'STRIP keeps the key it had before TIDY-3B');
+    chosen.length = 0;
+    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
+    assert.deepEqual(chosen.map((p) => p.choice), ['blackbox'], 'the cancel choice answers 0');
+    const liveText = doc.getElementById('sf-prompt-deck-live').textContent;
+    assert.match(liveText, /0 BLACK BOX/, 'the screen-reader announcement reads the printed key');
+    assert.match(liveText, /7 STRIP/);
+    assert.doesNotMatch(liveText, /1 RESCUE|2 BLACK BOX|3 STRIP/);
+
+    chosen.length = 0;
+    bus.emit('recovery:decisionReady', readout(true));
+    buttons = liveCardButtons(deck);
+    const withSurvivorChoices = [
+      { id: 'rescue' }, { id: 'blackbox', cancel: true }, { id: 'strip' },
+    ];
+    assert.deepEqual(preTidyKeys(withSurvivorChoices), ['6', '7', '8']);
+    assert.deepEqual(printedKeys(buttons), ['6', '0', '8'],
+      'RESCUE keeps 6, cancel BLACK BOX is 0, STRIP keeps 8');
+    doc.dispatch('keydown', { key: '7', code: 'Digit7' });
+    assert.deepEqual(chosen, [], "the cancel choice's old key 7 does nothing");
+    doc.dispatch('keydown', { key: '8', code: 'Digit8' });
+    assert.deepEqual(chosen.map((p) => p.choice), ['strip']);
+    doc.dispatch('keydown', { key: '6', code: 'Digit6' });
+    assert.deepEqual(chosen.map((p) => p.choice), ['strip', 'rescue']);
+    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
+    assert.deepEqual(chosen.map((p) => p.choice), ['strip', 'rescue', 'blackbox']);
+    const liveWithSurvivor = doc.getElementById('sf-prompt-deck-live').textContent;
+    assert.match(liveWithSurvivor, /6 RESCUE, 0 BLACK BOX, 8 STRIP/);
+  } finally {
+    recovery.destroy();
+    deck.destroy();
+    globalThis.document = previousDocument;
+  }
+});
+
+test('the live pirate toll card keeps COMPLY on 6 and RUN on 8, puts cancel REFUSE on 0 and leaves 7 dead', () => {
+  const previousDocument = globalThis.document;
+  const doc = promptDeckDocument(1500, 900);
+  globalThis.document = doc;
+  const state = liveCardState();
+  const bus = createBus();
+  const deck = createPromptDeck({ document: doc, state, bus });
+  const parley = createPirateParleyPrompt({ state, bus });
+  const chosen = [];
+  bus.on('pirateParley:choose', (payload) => chosen.push(payload));
+  const demand = {
+    squadId: 'sq-toll', hailerId: 'raider-1', memberIds: ['raider-1'], doctrineId: 'toll',
+    factionId: 'faction_reach', phase: 'demand', startedAt: 5, demandAt: 10, deadlineAt: 18,
+    demand: { kind: 'cargo', commodityId: 'cmdty_refined_metals', amount: 3, qty: 3 },
+    choice: null, escapeRadius: 1200, tithe: { kind: 'cargo' }, recognized: false, grudged: false,
+  };
+  try {
+    bus.emit('pirateParley:demand', demand);
+    const buttons = liveCardButtons(deck);
+    assert.deepEqual(buttons.map((b) => b.lastElementChild.textContent), ['COMPLY', 'REFUSE', 'RUN 1.2 KM']);
+    const choices = [{ id: 'comply' }, { id: 'refuse', cancel: true }, { id: 'run' }];
+    assert.deepEqual(preTidyKeys(choices), ['6', '7', '8']);
+    assert.deepEqual(printedKeys(buttons), ['6', '0', '8']);
+    doc.dispatch('keydown', { key: '7', code: 'Digit7' });
+    assert.deepEqual(chosen, [], "the cancel choice's old key 7 does nothing");
+    assert.equal(deck.hasDecision('pirateParley'), true);
+    doc.dispatch('keydown', { key: '6', code: 'Digit6' });
+    assert.equal(chosen.at(-1).choice, 'comply');
+    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
+    assert.equal(chosen.at(-1).choice, 'refuse');
+    doc.dispatch('keydown', { key: '8', code: 'Digit8' });
+    assert.equal(chosen.at(-1).choice, 'run');
+    assert.deepEqual(chosen.map((p) => p.choice), ['comply', 'refuse', 'run']);
+  } finally {
+    parley.destroy();
+    deck.destroy();
+    globalThis.document = previousDocument;
   }
 });

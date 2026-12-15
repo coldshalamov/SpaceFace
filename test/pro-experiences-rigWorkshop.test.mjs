@@ -7,7 +7,8 @@ import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { economy } from '../src/systems/economy.js';
 import * as THREE from 'three';
-import { routeDigit, planSlotClaim } from '../src/ui/promptDeck.js';
+import { createPromptDeck, routeDigit, planSlotClaim } from '../src/ui/promptDeck.js';
+import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 import { authoredPrewarmRequestsForEntities, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
@@ -130,6 +131,8 @@ test('workshop decisions use the existing prompt deck slots, disable invalid edi
   assert.deepEqual(routeDigit([...entries.values()], spec.id, 'Digit0'), {
     type: 'choose', id: spec.id, choiceId: 'cancel',
   }, 'the cancel choice answers on the last answer key, 0');
+  assert.equal(routeDigit([...entries.values()], spec.id, 'Digit6'), null,
+    "the cancel choice's old key 6 stays empty and does nothing");
   assert.deepEqual(planSlotClaim([...entries.values()], spec.id), {
     slots: [1], answers: ['Keep the original rig'],
   });
@@ -1366,4 +1369,62 @@ test('complete loss keeps the rig identity and a new keel costs stock only after
     assert.equal(rig.partIds.length, 1);
     assert.equal(h.w.stock, stock - 1);
   } finally { system.destroy(); h.close(); }
+});
+
+test('the live Ratchet bench card keeps pre-TIDY-3B keys on its non-cancel choices and puts cancel on 0', async () => {
+  const h = await nativeFixture();
+  const previousDocument = globalThis.document;
+  const doc = promptDeckDocument(1500, 900);
+  globalThis.document = doc;
+  h.state.ui ||= {};
+  h.state.mode = 'flight';
+  const deck = createPromptDeck({ document: doc, state: h.state, bus: h.bus });
+  const presentation = createRigWorkshopPresentation({ state: h.state, bus: h.bus, getDeck: () => deck });
+  const system = createRigWorkshopSystem();
+  const chosen = [];
+  h.bus.on('rigWorkshop:choose', (intent) => chosen.push(intent));
+  const buttons = () => {
+    const rendered = [];
+    const visit = (node) => {
+      if (node.classList?.contains('sf-prompt__choice')) rendered.push(node);
+      for (const child of node.children || []) visit(child);
+    };
+    visit(deck.el);
+    return rendered;
+  };
+  try {
+    delete h.state.rigWorkshop;
+    system.init(h.sim.registry.ctx);
+    assert.equal(system.discover(), true);
+    const bench = { ...system.workshop.bench.pos };
+    h.player.pos.x = bench.x;
+    h.player.pos.z = bench.z;
+    system.update(DT);
+    assert.equal(system._page, 'bench');
+    assert.equal(deck.hasDecision('rig-workshop:rig-workshop'), true);
+    let rendered = buttons();
+    assert.deepEqual(rendered.map((b) => b.lastElementChild.textContent), [
+      'Build · six parts', 'Couple ship', 'Release tow', 'Enable movers',
+      'Repair · undo · name', 'Choose machine', 'Outside jobs', 'Take a test pull',
+    ]);
+    // Pre-TIDY-3B walk: 6, 7, 8, 9, 0 then overflow. Cancel now owns 0, so the first four
+    // non-cancel choices keep 6-9; Repair's old 0 is the cancel key (five answer keys total)
+    // and the other overflow choices remain keyless; a printed key never means two things.
+    assert.deepEqual(rendered.map((b) => b.firstElementChild.textContent),
+      ['6', '7', '8', '9', '', '', '', '0']);
+    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
+    assert.equal(chosen.at(-1)?.choiceId, 'power', 'key 9 still answers the fourth non-cancel choice');
+    rendered = buttons();
+    assert.deepEqual(rendered.map((b) => b.firstElementChild.textContent),
+      ['6', '7', '8', '9', '', '', '', '0'], 'the re-offered bench card keeps the same keys');
+    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
+    assert.equal(chosen.at(-1)?.choiceId, 'close', 'the cancel choice prints and answers 0');
+    assert.equal(deck.hasDecision('rig-workshop:rig-workshop'), false, 'cancel closes the bench card');
+  } finally {
+    presentation.destroy();
+    deck.destroy();
+    system.destroy();
+    globalThis.document = previousDocument;
+    h.close();
+  }
 });

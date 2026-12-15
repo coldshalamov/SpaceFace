@@ -82,52 +82,78 @@ const ANSWER_SLOT_COUNT = 5;
 const CANCEL_ANSWER_SLOT = 4; // the last answer key, '0'
 
 /** One keycap layout for the whole deck, shared by the printed keycaps and routeDigit().
- *  Digits are GLOBAL display-line slots (keys 6-9, 0). A visible card's cancel choice always
- *  takes the last answer key ('0'); its other choices take 6-9 in order. A card with no cancel
- *  choice keeps the plain sequential 6-9-0 walk. Collapsed chips claim the remaining keys in
- *  order. Returns Map<entryId, { choiceSlots: number[], chipSlot: number }>. */
+ *  Keys are assigned straight down the line exactly as before TIDY-3B: a card's choices walk
+ *  slots 0..4 (keys 6-9, 0) in order, and collapsed chips continue that walk. The one
+ *  exception is a visible card's cancel choice: it always prints and answers 0 (slot 4), and
+ *  its old slot stays empty, so every other choice and chip keeps the key it had before
+ *  TIDY-3B. Overflow past the five answer keys prints no key. If another choice already owned
+ *  key 0, the cancel choice keeps 0 and that choice overflows without a key: a printed key
+ *  never means two things. Returns Map<entryId, { choiceSlots: number[], chipSlot: number }>. */
 function assignDisplaySlots(line, fullSlots = FULL_SLOTS) {
   const visibleSlots = Math.max(1, Math.min(FULL_SLOTS, Math.floor(Number(fullSlots) || FULL_SLOTS)));
   const plan = new Map();
-  const used = new Set();
-  let nextSlot = 0;
-  const takeSlot = (limit = ANSWER_SLOT_COUNT) => {
-    while (nextSlot < limit && used.has(nextSlot)) nextSlot += 1;
-    if (nextSlot >= limit) return -1;
-    const slot = nextSlot;
-    used.add(slot);
-    nextSlot += 1;
+  const visible = line.slice(0, visibleSlots);
+  const choicesByEntry = visible.map((entry) => (entry && Array.isArray(entry.choices) ? entry.choices : []));
+  // Pre-TIDY-3B walk: every non-disabled choice on the visible line takes the next slot in order.
+  let ordinal = 0;
+  const oldSlots = choicesByEntry.map((choices) => choices.map((choice) => {
+    if (!choice || choice.disabled) return -1;
+    const slot = ordinal;
+    ordinal += 1;
     return slot;
-  };
-  for (let lineIndex = 0; lineIndex < line.length; lineIndex += 1) {
-    const entry = line[lineIndex];
-    if (lineIndex < visibleSlots) {
-      const choices = Array.isArray(entry && entry.choices) ? entry.choices : [];
-      const slots = new Array(choices.length).fill(-1);
-      const cancelIndex = choices.findIndex((choice) => choice && !choice.disabled && choice.cancel === true);
-      if (cancelIndex >= 0 && !used.has(CANCEL_ANSWER_SLOT)) {
-        used.add(CANCEL_ANSWER_SLOT);
-        slots[cancelIndex] = CANCEL_ANSWER_SLOT;
-        for (let i = 0; i < choices.length; i += 1) {
-          const choice = choices[i];
-          if (i === cancelIndex || !choice || choice.disabled) continue;
-          const slot = takeSlot(CANCEL_ANSWER_SLOT);
-          if (slot < 0) break;
-          slots[i] = slot;
-        }
-      } else {
-        for (let i = 0; i < choices.length; i += 1) {
-          const choice = choices[i];
-          if (!choice || choice.disabled) continue;
-          const slot = takeSlot(ANSWER_SLOT_COUNT);
-          if (slot < 0) break;
-          slots[i] = slot;
-        }
-      }
-      plan.set(entry.id, { choiceSlots: slots, chipSlot: -1 });
-    } else {
-      plan.set(entry.id, { choiceSlots: [], chipSlot: takeSlot(ANSWER_SLOT_COUNT) });
+  }));
+  const used = new Set();
+  const reserved = new Set();
+  const slotsByEntry = oldSlots.map((slots) => new Array(slots.length).fill(-1));
+  let cancelTaken = false;
+  for (let f = 0; f < visible.length; f += 1) {
+    const choices = choicesByEntry[f];
+    const cancelIndex = choices.findIndex((choice) => choice && !choice.disabled && choice.cancel === true);
+    if (cancelIndex >= 0 && !cancelTaken) {
+      cancelTaken = true;
+      used.add(CANCEL_ANSWER_SLOT);
+      slotsByEntry[f][cancelIndex] = CANCEL_ANSWER_SLOT;
+      const oldSlot = oldSlots[f][cancelIndex];
+      if (oldSlot >= 0 && oldSlot < ANSWER_SLOT_COUNT && oldSlot !== CANCEL_ANSWER_SLOT) reserved.add(oldSlot);
     }
+  }
+  for (let f = 0; f < visible.length; f += 1) {
+    const choices = choicesByEntry[f];
+    for (let i = 0; i < choices.length; i += 1) {
+      const choice = choices[i];
+      if (!choice || choice.disabled) continue;
+      if (slotsByEntry[f][i] === CANCEL_ANSWER_SLOT) continue;
+      const oldSlot = oldSlots[f][i];
+      if (choice.cancel === true) {
+        // Only one visible card can hold key 0; a second cancel keeps its old key if still free.
+        if (oldSlot >= 0 && oldSlot < ANSWER_SLOT_COUNT && !used.has(oldSlot) && !reserved.has(oldSlot)) {
+          used.add(oldSlot);
+          slotsByEntry[f][i] = oldSlot;
+        }
+        continue;
+      }
+      if (oldSlot < 0 || oldSlot >= ANSWER_SLOT_COUNT) continue;
+      if (used.has(oldSlot) || reserved.has(oldSlot)) continue;
+      used.add(oldSlot);
+      slotsByEntry[f][i] = oldSlot;
+    }
+  }
+  for (let f = 0; f < visible.length; f += 1) {
+    plan.set(visible[f].id, { choiceSlots: slotsByEntry[f], chipSlot: -1 });
+  }
+  // Collapsed chips continue the old walk after the visible choices' count. They never take a
+  // cancel choice's emptied old slot and never claim slot 0 while a cancel holds it.
+  let nextOld = ordinal;
+  for (let lineIndex = visibleSlots; lineIndex < line.length; lineIndex += 1) {
+    const entry = line[lineIndex];
+    const oldSlot = nextOld;
+    nextOld += 1;
+    let slot = -1;
+    if (oldSlot >= 0 && oldSlot < ANSWER_SLOT_COUNT && !used.has(oldSlot) && !reserved.has(oldSlot)) {
+      used.add(oldSlot);
+      slot = oldSlot;
+    }
+    plan.set(entry.id, { choiceSlots: [], chipSlot: slot });
   }
   return plan;
 }
@@ -1008,7 +1034,18 @@ export function createPromptDeck(ctx = {}) {
 
   function announce(entry) {
     const spec = entry.spec;
-    const choiceText = (spec.choices || []).map((c, i) => `${i + 1} ${c.label}`).join(', ');
+    const choices = spec.choices || [];
+    const slots = entry.choiceSlots && entry.choiceSlots.length === choices.length
+      ? entry.choiceSlots
+      : (assignDisplaySlots([{ id: spec.id, choices }], 1).get(spec.id)?.choiceSlots || []);
+    const pad = getPromptDevice() === 'gamepad';
+    const firstUsable = choices.findIndex((c) => !c.disabled);
+    const choiceText = choices.map((c, i) => {
+      const key = c.disabled ? ''
+        : (pad ? (i === firstUsable ? 'A' : (c.cancel ? 'B' : ''))
+          : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
+      return `${key ? `${key} ` : ''}${c.label}`;
+    }).join(', ');
     // Skip empty fields rather than punctuating them — a sender-less offer used to announce
     // ". HEADLINE. ..." with a leading dot.
     const text = [spec.sender, spec.headline, spec.detail].filter(Boolean).join('. ')
