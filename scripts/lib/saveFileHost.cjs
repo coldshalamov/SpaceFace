@@ -8,6 +8,7 @@ const { setTimeout: wait } = require('node:timers/promises');
 const { acquireStoreWriter } = require('./storeWriter.cjs');
 const { createSaveHandler, SAVE_ROUTE } = require('../../src/save/store/saveFileStore.js');
 const { MAX_SFS_BYTES } = require('../../src/save/store/sfsCodec.js');
+const STORAGE_KEYS = require('../../src/save/storageKeys.json');
 
 // Keep reports and user-selected overrides at their established locations.
 // Neither shell writes saves to the legacy diagnostics directory.
@@ -68,7 +69,7 @@ async function legacyFiles(legacyDir, recoveredDir) {
       if (!entry.isFile()) continue;
       if (recovered ? !/(recover|helios).*\.(json|sav|sfs)$/i.test(name)
         : !/^sf\.(?:(?:save|recovery)\.[A-Za-z0-9._-]+|settings\.profile\.v1)\.json$/.test(name)
-          || name === 'sf.save.index.json') continue;
+          || name === `${STORAGE_KEYS.indexKey}.json`) continue;
       const file = path.join(dir, name);
       const stat = await fs.lstat(file);
       if (!stat.isFile() || stat.size > MAX_SFS_BYTES) continue;
