@@ -1,8 +1,7 @@
 <!-- LIFETIME: SUPERSEDED by design/program/ENGINE_PLAN.md (2026-12-04). Reference only. -->
 # Speed checklist (lead, 2026-12-04)
 
-The only active performance plan. Every earlier performance plan (10_ENGINE, 14_PERF_PLAN, 21/22/23/27, CX-001/2/3,
-19_PERFORMANCE_EXECUTION_GUIDE) is reference only. They each built a new path beside the old one and stopped; this
+The only active performance plan. Every earlier performance plan and program page is retired to git history. They each built a new path beside the old one and stopped; this
 list finishes them.
 
 **Rules.** A line is **done only when the old path is deleted** and nothing imports it. No measure-first stages, no

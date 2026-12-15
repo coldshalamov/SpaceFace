@@ -4,7 +4,7 @@
 // Read-only diagnostic tool. Boots all 25 Adventure sectors headlessly (no browser,
 // no GPU, no game-lock needed), resolves every entity/dressing/rock cast member to its
 // compiled render package, measures true deduplicated VRAM per sector, and reports
-// current graphics-backend drift against design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md.
+// current graphics-backend drift against design/program/engine/TARGET.md.
 //
 // Usage:
 //   node scripts/audit-sector-cast.mjs

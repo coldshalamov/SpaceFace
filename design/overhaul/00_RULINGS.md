@@ -203,7 +203,7 @@ Authority, highest first:
   blocker, or leaving work behind without finishing it."
 - **Ruling:** the root `AGENTS.md` is the only rulebook. Every review-before-landing step, hold,
   parked state, lane, claim and ordering rule in this folder and elsewhere is void, including the
-  Codex-review steps written in `11_ORDER_OF_WORK.md` and the older rows of `12_PIPELINE.md`. Work
+  Codex-review steps and older pipeline rows in the retired program pages (git history). Work
   is reviewed after it lands and fixed forward.
 
 ### R14 — Built the way a game released today would be

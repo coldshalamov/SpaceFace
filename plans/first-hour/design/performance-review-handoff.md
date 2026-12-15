@@ -509,8 +509,8 @@ requires one reading before and after.
 
 ### 5.8 Stale references
 
-- `build_map.md:3` calls itself "the plan of work" and `:288` names `design/overhaul/23_BACKEND_PROGRAM.md`
-  (2026-11-29) the "plan of record for performance". That list is ranked cheapest first, the
+- `build_map.md:3` calls itself "the plan of work" and `:288` names the retired backend-program page
+  (2026-11-29, now in git history) the "plan of record for performance". That list is ranked cheapest first, the
   simulation step is one row, and it predates the row-based brain, the bolt table and the one render
   table. `plans/first-hour/README.md` says it replaces every older queue. **Change:** re-point
   `build_map.md` at `plans/first-hour/README.md`, or retire the performance pointer.

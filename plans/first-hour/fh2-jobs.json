@@ -7,7 +7,7 @@
     {"id":"foundation-sim","scope":"foundation","direction":"Use one world journal, query and simulation step for every actor.","parts":["SIM-1","SIM-27","SIM-4","SIM-5","SIM-6","SIM-11","SIM-22","SIM-15","SIM-26","SIM-3","SIM-14","SIM-7","SIM-17","SIM-18","SIM-19","SIM-8","SIM-9","SIM-10","SIM-23","SIM-20","SIM-16","SIM-2","SIM-24","SIM-21","SIM-25","SIM-12","SIM-13","SIM-28","SIM-30","SIM-29","SIM-31"]},
     {"id":"foundation-struct","scope":"foundation","direction":"Consolidate ownership, documentation and the work list. Remove obsolete paths.","parts":["STRUCT-20","STRUCT-14","STRUCT-15","STRUCT-18","STRUCT-16","STRUCT-12","STRUCT-3","STRUCT-4","STRUCT-9","STRUCT-8","STRUCT-10","STRUCT-1","STRUCT-2","STRUCT-5","STRUCT-6","STRUCT-7","STRUCT-29","STRUCT-30","STRUCT-32","STRUCT-22","STRUCT-17","STRUCT-26","STRUCT-21","STRUCT-25","STRUCT-33","STRUCT-19","STRUCT-34","STRUCT-31","STRUCT-35","STRUCT-36"]},
     {"id":"foundation-load","scope":"foundation","direction":"Prepare each place behind one loading promise and track its residency in one ledger.","parts":["LOAD-5","LOAD-6","LOAD-10","LOAD-7","LOAD-9","LOAD-12","LOAD-15","LOAD-11","LOAD-8","LOAD-16","LOAD-17","LOAD-14","LOAD-25","LOAD-20","LOAD-32","LOAD-13","LOAD-27","LOAD-18","LOAD-21","LOAD-33","LOAD-19","LOAD-26","LOAD-22","LOAD-23","LOAD-28","LOAD-34","LOAD-30","LOAD-35","LOAD-36","LOAD-24","LOAD-37","LOAD-31","LOAD-1","LOAD-2","LOAD-3","LOAD-4","LOAD-5B"]},
-    {"id":"foundation-fx","scope":"foundation","direction":"Share the graphics context and schedule HUD, effects and audio from the displayed frame.","parts":["FX-17","FX-2","FX-1","FX-14","FX-16","FX-3","FX-15","FX-8","FX-9","FX-10","FX-11","FX-21","FX-12","FX-18","FX-13","FX-22","FX-19","FX-4","FX-20","FX-5","FX-7","FX-6","FX-23","FX-25","FX-24"]},
+    {"id":"foundation-fx","scope":"foundation","direction":"Share the graphics context and schedule HUD, effects and audio from the displayed frame.","parts":["FX-17","FX-2","FX-1","FX-14","FX-16","FX-3","FX-15","FX-8","FX-9","FX-10","FX-11","FX-21","FX-12","FX-18","FX-13","FX-22","FX-19","FX-4","FX-20","FX-5","FX-7","FX-6","FX-23","FX-25","FX-24","FX-26"]},
     {"id":"foundation-save","scope":"foundation","direction":"Keep verified saves and racing results durable across runs and upgrades.","parts":["SAVE-S1","SAVE-S2","SAVE-S3","SAVE-S4","SAVE-S5","SAVE-S6"]},
     {"id":"foundation-content","scope":"foundation","direction":"Add a ship, power or arena through its definition and validator.","parts":["CONTENT-1","CONTENT-2","CONTENT-3"]},
     {"id":"foundation-cam","scope":"foundation","direction":"Keep the ship readable and steady through flight and loading.","parts":["CAM-1","CAM-2"]},
@@ -41558,6 +41558,49 @@
   ],
   "tagAliases": [
     "FND:FX-25"
+  ]
+},
+{
+  "id": "FX-26",
+  "title": "Every kill fact has one gameplay receipt and one painted explosion",
+  "wave": 50,
+  "phase": "effects",
+  "design": "Salvaged from the retired backend program (R1). Count kills at the three places a kill is met: the worker's emitted entity:killed facts, the gameplay listeners that receive each kill once (combat outcome, rewards, kill feed), and the explosion requests the VFX presenter paints for ship kills. Drive the real worker lane and the real presentation presenter on a recorded Swarm round and an Adventure skirmish; every emitted kill has exactly one listener receipt and exactly one explosion, with no dropped or doubled kills. Counts are reported beside each other; a mismatch fails.",
+  "deletes": [],
+  "check": "node --test test/kill-facts-conservation.test.mjs (new; drives the real worker lane and the real explosion presenter); both doors print worker kills = listener receipts = painted explosions; node scripts/engine/world-stills.mjs still shows one explosion per ship death.",
+  "dependsOn": [
+    "FX-24"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "salvage:backend-program R1"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Salvaged from the retired backend program R1's three-way kill count by STRUCT-5."
+  ],
+  "verify": {
+    "ok": true,
+    "problems": "",
+    "fix": ""
+  },
+  "plannedWave": 18,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "deepseek",
+  "budgetMin": 60,
+  "files": [
+    "src/combat/killCausality.js",
+    "src/core/simLaneMain.js",
+    "src/render/vfx.js",
+    "test/kill-facts-conservation.test.mjs"
+  ],
+  "serialOn": [
+    "src/render/vfx.js"
+  ],
+  "tagAliases": [
+    "FND:FX-26"
   ]
 },
 {

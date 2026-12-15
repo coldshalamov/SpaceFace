@@ -2248,7 +2248,7 @@
     "memory/owner-combat-verbs-tumble-vanquish-2026-11-30.md",
     "design/overhaul/31_WEAPONS_AND_STATUS.md:2.1",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:19",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:After show"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § After show)"
    ],
    "area": "sim",
    "kind": "feature",
@@ -4308,7 +4308,7 @@
    "title": "Guns gimbal up to 110 degrees toward cursor while latched to an ANCHOR",
    "player": "You orbit a boulder on the rope and pour fire inward at your tether point.",
    "sources": [
-    "design/overhaul/11_ORDER_OF_WORK.md:§1 orbit-fire",
+    "plans/first-hour/fh2-jobs.json (archived: order of work §1 orbit-fire)",
     "design/overhaul/03_COMBAT.md:§2.3"
    ],
    "area": "physics",
@@ -5268,7 +5268,7 @@
    "player": "Round one starts empty and you spend scrap by flying across lit pads.",
    "sources": [
     "design/overhaul/04_SWARM.md:§2,§5",
-    "design/overhaul/11_ORDER_OF_WORK.md:T11"
+    "plans/first-hour/fh2-jobs.json (archived: order of work § T11)"
    ],
    "area": "economy",
    "kind": "rebuild",
@@ -5726,8 +5726,8 @@
    "sources": [
     "design/overhaul/04_SWARM.md:§10",
     "design/overhaul/03_COMBAT.md:§9A",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:L",
-    "design/overhaul/29_MATURITY_MAP.md:6",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § L)",
+    "plans/first-hour/fh2-jobs.json (archived: maturity map § 6)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:20"
    ],
    "area": "content",
@@ -6324,7 +6324,7 @@
    "sources": [
     "design/overhaul/06_PROGRESSION_AND_ECONOMY.md:§5.5",
     "design/overhaul/00_RULINGS.md:R22",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:Deferred",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § Deferred)",
     "memory/owner-brief-2-2026-11-20.md:R22",
     "build_map.md:Chunk F 5 L623",
     "build_map.md:CX-176 L209"
@@ -9182,7 +9182,7 @@
    "title": "Name every undrawn solid: capped list with id, def, distance, gate",
    "player": "Nothing that should be on screen goes missing, and when one does the gate says which body and which rule hid it.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A2",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A2)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:S2"
    ],
    "area": "render",
@@ -9213,8 +9213,8 @@
    "title": "Widen the stowaway deadline lane to closure speed x2 s plus radius",
    "player": "Fast arrivals (stowaway Wasps, boss escorts) are already drawn when they reach you, never popping in at the edge.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A2",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A1"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A2)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A1)"
    ],
    "area": "render",
    "kind": "fix",
@@ -9247,7 +9247,7 @@
    "title": "Make program-not-linked and submit-pending counted gate assertions at zero",
    "player": "The gate fails the build if any draw is refused or any shader compiles on glass, so pop-in cannot creep back.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A3",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A3)",
     "design/overhaul/28_PERFORMANCE_TARGETS.md:table"
    ],
    "area": "render",
@@ -9281,7 +9281,7 @@
    "title": "Door-route capture of Swarm rounds 1-3 for the gate",
    "player": "The gate sees what a new player sees in the first three rounds, not only round 6.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A4"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A4)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -9309,8 +9309,8 @@
    "title": "Find and fix the dark see-through ghost asteroids beside solid ones",
    "player": "Every rock in the arena reads as solid stone; no glassy navy or black untextured blobs.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A5",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A9"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A5)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A9)"
    ],
    "area": "render",
    "kind": "fix",
@@ -9340,7 +9340,7 @@
    "title": "Give flat white diamond pickups a body and light that belong in the world",
    "player": "Drops look like cartridges and chips with weight, not stickers.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A6"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A6)"
    ],
    "area": "render",
    "kind": "polish",
@@ -9370,8 +9370,8 @@
    "title": "Merge the ten may-I-draw gates into one residency owner and delete the dead ones",
    "player": "No more four systems that can each hide the same object; one verdict explains every missing draw.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A7",
-    "design/overhaul/27_DUPLICATE_SYSTEMS.md:1"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A7)",
+    "design/program/engine/INVARIANTS.md (archived: duplicate systems § 1)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -9407,7 +9407,7 @@
    "title": "Fold the ship-stock warmers behind one stock owner",
    "player": "Round stock and Again reload use one path, so nothing is late or double-warmed.",
    "sources": [
-    "design/overhaul/27_DUPLICATE_SYSTEMS.md:2"
+    "design/program/engine/INVARIANTS.md (archived: duplicate systems § 2)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -9438,7 +9438,7 @@
    "title": "Make precompile.js the one shader warm set; the two small warms only feed lists",
    "player": "One owned compile set, programsOnGlass stays zero.",
    "sources": [
-    "design/overhaul/27_DUPLICATE_SYSTEMS.md:3"
+    "design/program/engine/INVARIANTS.md (archived: duplicate systems § 3)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -9471,8 +9471,8 @@
    "title": "Cut the batchers over to the one instance layer, category by category",
    "player": "Hundreds of bodies draw in a handful of calls with no hierarchy walk.",
    "sources": [
-    "design/overhaul/27_DUPLICATE_SYSTEMS.md:4",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:I6"
+    "design/program/engine/INVARIANTS.md (archived: duplicate systems § 4)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § I6)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -9504,7 +9504,7 @@
    "title": "Reduce sim-to-picture feeds to snapshotFence plus presentationWorld",
    "player": "One feed from sim to render; no re-bind passes or whole-scene matrix walks.",
    "sources": [
-    "design/overhaul/27_DUPLICATE_SYSTEMS.md:5"
+    "design/program/engine/INVARIANTS.md (archived: duplicate systems § 5)"
    ],
    "area": "engine",
    "kind": "rebuild",
@@ -9537,8 +9537,8 @@
    "title": "Break vfx.js (18.6k lines, 61 files in vfx/) into the one effects system with data recipes",
    "player": "Effects cost less and stay consistent; one fire vocabulary, one impact grammar.",
    "sources": [
-    "design/overhaul/27_DUPLICATE_SYSTEMS.md:6",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:I6"
+    "design/program/engine/INVARIANTS.md (archived: duplicate systems § 6)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § I6)"
    ],
    "area": "vfx",
    "kind": "rebuild",
@@ -9570,8 +9570,8 @@
    "title": "Run the visibility census in Helios and fix station, traffic and freight pop-in",
    "player": "Arriving at the harbour shows station, ships and freight already drawn, nothing late.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:A8",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:E4"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § A8)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § E4)"
    ],
    "area": "render",
    "kind": "fix",
@@ -9602,7 +9602,7 @@
    "title": "Cut HUD browser style/layout/paint to change-only writes and a marker canvas",
    "player": "The HUD stops costing ~6 ms a frame, so rounds hold frame pace.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:B4"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § B4)"
    ],
    "area": "ui",
    "kind": "rebuild",
@@ -9634,7 +9634,7 @@
    "title": "Bring the sim step under the 16.7 ms slot at swarm12 and Adventure",
    "player": "The world keeps pace in a heavy fight; no shed steps, no slow-motion feel.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:B5",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § B5)",
     "design/overhaul/28_PERFORMANCE_TARGETS.md:table",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:22"
    ],
@@ -9672,7 +9672,7 @@
    "title": "Profile and remove the 1-2 s early-fight freeze after the veil lifts",
    "player": "The first ten seconds of a round are as smooth as the last.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:B6"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § B6)"
    ],
    "area": "engine",
    "kind": "fix",
@@ -9703,10 +9703,10 @@
    "title": "Drop detached texture records and CPU copies after upload; census the biggest buckets",
    "player": "Memory stays flat so long sessions never page and stall.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:B7",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § B7)",
     "design/overhaul/28_PERFORMANCE_TARGETS.md:memory peak",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 6",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:3.5"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 6)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § 3.5)"
    ],
    "area": "render",
    "kind": "fix",
@@ -9740,9 +9740,9 @@
    "title": "Remove the 351 ms sim step and 300-820 ms frames around minute 7 of Adventure",
    "player": "Adventure flying stays smooth after the first minutes; geometry cache stops rebuilding.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:B8",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:5",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.6"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § B8)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § 5)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.6)"
    ],
    "area": "sim",
    "kind": "fix",
@@ -9778,7 +9778,7 @@
    "title": "60-minute soak of each mode with the hitch recorder",
    "player": "Neither mode degrades or leaks during a long session.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:B9"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § B9)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -9805,7 +9805,7 @@
    "title": "Emitted kills equal counted kills equal shown kills; death burst never precedes the killing bolt",
    "player": "Every kill you see is counted and pays, and the explosion lands after the shot that did it.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:B10"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § B10)"
    ],
    "area": "sim",
    "kind": "fix",
@@ -9835,7 +9835,7 @@
    "title": "Persist the GPU shader program cache across launches",
    "player": "The second launch is the fast one.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:C2",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § C2)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:11"
    ],
    "area": "boot",
@@ -9867,8 +9867,8 @@
    "title": "Cut the 20-27 s cold Swarm launch from the title without risking smoothness",
    "player": "Pressing Swarm from a cold title starts quickly enough to do live without talking over it.",
    "sources": [
-    "design/overhaul/30_SHOW_RUN_SHEET.md:5",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:C1",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § 5)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § C1)",
     "design/overhaul/00_RULINGS.md:R27"
    ],
    "area": "boot",
@@ -9901,7 +9901,7 @@
    "title": "Verify the loading movie plays only from memory and never hitches on the owner preset",
    "player": "The loading picture is smooth every time.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:C3",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § C3)",
     "design/overhaul/00_RULINGS.md:R25"
    ],
    "area": "boot",
@@ -9929,7 +9929,7 @@
    "title": "Rounds 1-6 composed so something is thrown or knocked every ten seconds; boss does not stall the pilot",
    "player": "Every ten seconds the room does something you set in motion.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D2",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D2)",
     "design/overhaul/00_RULINGS.md:R19"
    ],
    "area": "content",
@@ -9962,8 +9962,8 @@
    "title": "Teaching card and berth autopilot proven in three clean runs each",
    "player": "The first rope lesson and the dock berth both work every time.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D3",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 10"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D3)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 10)"
    ],
    "area": "ui",
    "kind": "finish",
@@ -9996,8 +9996,8 @@
    "title": "Make a kill by the room (2.5x) read on screen when it happens",
    "player": "You see the bonus when the room does the killing, so throwing becomes the habit.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D5",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 4"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D5)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 4)"
    ],
    "area": "ui",
    "kind": "polish",
@@ -10025,7 +10025,7 @@
    "title": "Shove, Bomb and Pin reworks accepted at real frame rate",
    "player": "The powers do what their words say and hold the frame.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D6",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D6)",
     "design/overhaul/00_RULINGS.md:R17"
    ],
    "area": "sim",
@@ -10058,9 +10058,9 @@
    "title": "Keep the player ship and small hostiles findable in a 50-body fight",
    "player": "You never lose your ship or a 30 px Wasp in a busy room.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D7",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D10",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:G3"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D7)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D10)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § G3)"
    ],
    "area": "render",
    "kind": "polish",
@@ -10091,8 +10091,8 @@
    "title": "Run Over, Again, next run five times with no leak, stall or stale state",
    "player": "Again is as fast and clean on the fifth run as the first.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D8",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 8"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D8)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 8)"
    ],
    "area": "engine",
    "kind": "fix",
@@ -10124,8 +10124,8 @@
    "title": "Teaching order: shoot first, then the Line on something big",
    "player": "A new player learns the gun, then discovers the rope on a rock, not a tiny Wasp.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:D10",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:5"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § D10)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § 5)"
    ],
    "area": "content",
    "kind": "fix",
@@ -10155,8 +10155,8 @@
    "title": "Drive dock to first job to undock to hail the cutter end to end",
    "player": "New Game reaches a paid job and the first hail with no stuck prompt.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:E1",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 10",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § E1)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 10)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:3"
    ],
    "area": "content",
@@ -10191,8 +10191,8 @@
    "title": "Fix the dark wedge that hides the stars at cruise boost",
    "player": "Boost keeps the stars visible and speed reads right.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:E3",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:K7",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § E3)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § K7)",
     "build_map.md:Chunk M 7 L816"
    ],
    "area": "render",
@@ -10229,8 +10229,8 @@
    "title": "Make the Helios planet backdrop read as a world, not a corner sticker; calm Hitch hull stripes",
    "player": "The harbour opening shows a real planet and clean hulls.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:E5",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:G3"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § E5)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § G3)"
    ],
    "area": "art",
    "kind": "polish",
@@ -10260,7 +10260,7 @@
    "player": "The first haul road ambush teaches the throw: loose rocks, a warning, a 3-4 Wasp pack.",
    "sources": [
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:10",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 11"
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 11)"
    ],
    "area": "content",
    "kind": "finish",
@@ -10291,8 +10291,8 @@
    "title": "Every first-hour screen right at 1920x1080, 1536x864, 1280x720 and phone",
    "player": "No overlaps or cut rows at any show size.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:F1",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:F2"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § F1)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § F2)"
    ],
    "area": "ui",
    "kind": "fix",
@@ -10322,8 +10322,8 @@
    "title": "Alt-Tab auto-pauses and no key stays held after focus returns",
    "player": "Tabbing away never leaves the ship flying or a key stuck.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:F3",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.5"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § F3)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.5)"
    ],
    "area": "ui",
    "kind": "fix",
@@ -10358,7 +10358,7 @@
    "title": "Controller walk of the first hour: title, Swarm, Again, Adventure first job, with glyphs and rumble",
    "player": "A pad player never touches the keyboard and sees pad glyphs everywhere.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:F4",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § F4)",
     "design/overhaul/32_MOBILE_AND_CONTROLLER.md:Controller",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:44"
    ],
@@ -10394,7 +10394,7 @@
    "title": "Keep banned jargon and x10 distance units out of every screen",
    "player": "Every word on screen is plain English with real metres and kilometres.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:F5",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § F5)",
     "design/overhaul/00_RULINGS.md:R18"
    ],
    "area": "ui",
@@ -10426,7 +10426,7 @@
    "title": "Remove shield bubble, Bruiser sphere and canister rim rings; fix FLYBY/INCOMING text overlap",
    "player": "Combat reads cleanly with no rings and no colliding labels.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:F8",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § F8)",
     "design/overhaul/00_RULINGS.md:R-selection exception"
    ],
    "area": "ui",
@@ -10491,7 +10491,7 @@
    "title": "Settings defaults sane on the owner laptop; nothing adapts at runtime",
    "player": "Launching with defaults gives a smooth 30 fps picture that never changes mid-play.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:F6",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § F6)",
     "design/overhaul/28_PERFORMANCE_TARGETS.md:Today",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:S3"
    ],
@@ -10524,8 +10524,8 @@
    "title": "Finish the arena look: no flat blocks, no overexposed beige slabs, no hard floor edge; pull spiral and chevron bolts read 3D",
    "player": "The Foundry looks like the loading art promises.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:G3",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:G1"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § G3)",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § G1)"
    ],
    "area": "art",
    "kind": "polish",
@@ -10558,10 +10558,10 @@
    "title": "Ship the baked Foundry light grid and delete the runtime bake",
    "player": "No lit-shader recompiles or light solves on arena entry.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:G1",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § G1)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:53",
-    "design/overhaul/14_PERF_PLAN.md:G4",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.4"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § G4)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.4)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -10597,7 +10597,7 @@
    "title": "Fix the save/restore stall and make autosave crash-safe",
    "player": "Saving never hitches, and a crash never costs a run.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:H1"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § H1)"
    ],
    "area": "save",
    "kind": "fix",
@@ -10631,7 +10631,7 @@
    "title": "Pre-commit check: generated ship manifests never land without their asset bytes",
    "player": "No more manifest-without-bytes commits that break the build.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:H2"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § H2)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -10658,7 +10658,7 @@
    "title": "Real rigid-body floor gravity for loose bodies in bounded halls",
    "player": "Blasted rock and wrecks fall and pile on the Foundry floor; ships hover.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:K2",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § K2)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:8",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:9",
     "design/overhaul/00_RULINGS.md:R26"
@@ -10720,7 +10720,7 @@
    "title": "Optic lattice arena: authored crystal, fake refraction, spent look, real absorber stone",
    "player": "The helios fuse room reads as glass and light, not white octahedra on navy rocks.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:K3"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § K3)"
    ],
    "area": "art",
    "kind": "polish",
@@ -10748,7 +10748,7 @@
    "title": "Make the Law hold only near the freight corridor",
    "player": "Round 19 The Law does not freeze for 38 s waiting on freight.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:After show"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § After show)"
    ],
    "area": "content",
    "kind": "fix",
@@ -10777,9 +10777,9 @@
    "title": "Every other Swarm arena commits: interiors get hall plus gravity, open rooms get a physical edge",
    "player": "Each arena has an identity: closed machine hall or open space with a rim.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:L",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § L)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:20",
-    "design/overhaul/29_MATURITY_MAP.md:5",
+    "plans/first-hour/fh2-jobs.json (archived: maturity map § 5)",
     "design/overhaul/00_RULINGS.md:R26"
    ],
    "area": "content",
@@ -10809,7 +10809,7 @@
    "title": "Madame Kiln portrait and voice for round start, clear, boss and Run Over",
    "player": "The room has a character who talks to you.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:L"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § L)"
    ],
    "area": "audio",
    "kind": "content",
@@ -10837,7 +10837,7 @@
    "title": "First travel flies through the gate with a sector vista on arrival; a real pirate on the first haul lane",
    "player": "The first jump is an event with a view, and the first lane has a real threat.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:L",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § L)",
     "design/overhaul/00_RULINGS.md:R2"
    ],
    "area": "content",
@@ -10868,8 +10868,8 @@
    "title": "Title attract: the engine fighting behind the menu",
    "player": "The title already shows everything having mass.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:K6",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 1"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § K6)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 1)"
    ],
    "area": "ui",
    "kind": "polish",
@@ -10898,7 +10898,7 @@
    "title": "Set the music level and give every first-hour beat a cue",
    "player": "Sound lands where beats land, with no silent beats and no too-loud music.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:K8",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § K8)",
     "design/overhaul/00_RULINGS.md:R8"
    ],
    "area": "audio",
@@ -10932,7 +10932,7 @@
    "title": "Verify parallax dust and speed reading at cruise",
    "player": "You feel speed, not only read it off the dial.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:K7"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § K7)"
    ],
    "area": "render",
    "kind": "polish",
@@ -10962,7 +10962,7 @@
    "player": "A fast machine runs 60 fps with the same game.",
    "sources": [
     "design/overhaul/28_PERFORMANCE_TARGETS.md:Later",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:Deferred"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § Deferred)"
    ],
    "area": "engine",
    "kind": "feature",
@@ -11021,7 +11021,7 @@
    "title": "Keep heavy-fight adaptive pace on unless measured harmful; delete docs saying otherwise",
    "player": "Heavy fights ease frame cost without a visible hitch.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:I4",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § I4)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:52"
    ],
    "area": "engine",
@@ -11049,7 +11049,7 @@
    "title": "Give the other 12 hulls a designed feel like the Balanced/Light/Juggernaut trio",
    "player": "Every hull has a point: ram, nimble, tank, tow.",
    "sources": [
-    "design/overhaul/29_MATURITY_MAP.md:1",
+    "plans/first-hour/fh2-jobs.json (archived: maturity map § 1)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:29",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:31"
    ],
@@ -11079,7 +11079,7 @@
    "title": "Per-family feel pass: kick, pierce, burn, chain, pull each a distinct verb",
    "player": "Each gun class plays differently and tells you what it does.",
    "sources": [
-    "design/overhaul/29_MATURITY_MAP.md:3",
+    "plans/first-hour/fh2-jobs.json (archived: maturity map § 3)",
     "design/overhaul/31_WEAPONS_AND_STATUS.md:1",
     "design/overhaul/00_RULINGS.md:R5"
    ],
@@ -11142,7 +11142,7 @@
    "player": "Electric weapons visibly jolt and slow ships.",
    "sources": [
     "design/overhaul/31_WEAPONS_AND_STATUS.md:3.1",
-    "design/overhaul/29_MATURITY_MAP.md:4"
+    "plans/first-hour/fh2-jobs.json (archived: maturity map § 4)"
    ],
    "area": "sim",
    "kind": "feature",
@@ -11380,7 +11380,7 @@
    "sources": [
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:25",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:48",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:3"
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § 3)"
    ],
    "area": "content",
    "kind": "finish",
@@ -12079,7 +12079,7 @@
    "sources": [
     "design/overhaul/00_RULINGS.md:R1",
     "design/overhaul/00_RULINGS.md:R7",
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:Deferred"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § Deferred)"
    ],
    "area": "economy",
    "kind": "feature",
@@ -12141,8 +12141,8 @@
    "title": "Cut a release candidate from the played commit and pass the boot-diet gate",
    "player": "Play launches a verified build, not a rebuild from a dirty tree.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:J4",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:1"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § J4)",
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § 1)"
    ],
    "area": "boot",
    "kind": "fix",
@@ -12202,7 +12202,7 @@
    "title": "Delete worker-picture leftovers, partsLibrary dead paths and assetLoader leftovers",
    "player": "Smaller, clearer repo.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:I5"
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § I5)"
    ],
    "area": "tools",
    "kind": "delete",
@@ -12326,9 +12326,9 @@
    "title": "Tumble: end-over-end bowling ball with RCS recovery reads on frames",
    "player": "Knocked enemies spin into their friends and fight themselves level.",
    "sources": [
-    "design/overhaul/25_FIRST_HOUR_PLAN.md:K9",
+    "plans/first-hour/fh2-jobs.json (archived: first-hour plan § K9)",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:17",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 6"
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 6)"
    ],
    "area": "physics",
    "kind": "polish",
@@ -12358,7 +12358,7 @@
    "sources": [
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:29",
     "design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md:30",
-    "design/overhaul/30_SHOW_RUN_SHEET.md:Beat 2"
+    "plans/first-hour/fh2-jobs.json (archived: show run sheet § Beat 2)"
    ],
    "area": "ui",
    "kind": "finish",
@@ -12387,8 +12387,8 @@
    "title": "Mission updates flush once per mission per tick, not per emit",
    "player": "The sim holds its step budget in Adventure; mission bookkeeping never causes a late tick.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:1",
-    "design/overhaul/14_PERF_PLAN.md:R6"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 1)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R6)"
    ],
    "area": "sim",
    "kind": "rebuild",
@@ -12418,8 +12418,8 @@
    "title": "Queue and coalesce toast, comms and audio-cue emits once per tick",
    "player": "Dense fights stop paying per-event fan-out; cues and toasts still land the same frame.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R6",
-    "design/overhaul/14_PERF_HANDOFF.md:1"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R6)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 1)"
    ],
    "area": "sim",
    "kind": "rebuild",
@@ -12452,7 +12452,7 @@
    "title": "Economy credit grants and charges drain once per tick through one owner",
    "player": "Pay-outs and charges land in one ordered step and never double-count.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R6"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R6)"
    ],
    "area": "economy",
    "kind": "rebuild",
@@ -12482,7 +12482,7 @@
    "title": "Time-slice planning, sensing, law, news and ambient directors on the frame task scheduler",
    "player": "Background systems stop landing on the same tick as a big fight.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R6"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R6)"
    ],
    "area": "sim",
    "kind": "rebuild",
@@ -12514,7 +12514,7 @@
    "title": "Classify the 516 unknown event emit sites before trusting them as cold",
    "player": "Hidden hot emitters are found and fixed instead of guessed at.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R6"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R6)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -12543,8 +12543,8 @@
    "title": "Freeze matrices on every static composed creation (257 sites)",
    "player": "Busy scenes stop spending milliseconds re-walking props that never move.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:2",
-    "design/overhaul/14_PERF_PLAN.md:R4"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 2)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R4)"
    ],
    "area": "render",
    "kind": "finish",
@@ -12576,7 +12576,7 @@
    "title": "Freeze static children of moving ships (turrets, lamps, decals)",
    "player": "Crowds of ships cost less to walk each frame with no visual change.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R4"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R4)"
    ],
    "area": "render",
    "kind": "finish",
@@ -12606,8 +12606,8 @@
    "title": "Replace 513 per-object Material allocations with shared material caches",
    "player": "Fewer shader programs and compile hitches when new ships and props appear.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R4",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R16"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R4)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R16)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -12639,7 +12639,7 @@
    "title": "Early-out whole-scene per-frame hooks when nothing changed (stars, blinkers, shimmer)",
    "player": "Quiet scenes cost almost nothing per frame.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R4"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R4)"
    ],
    "area": "render",
    "kind": "finish",
@@ -12669,9 +12669,9 @@
    "title": "Zero measureText, querySelector and getBoundingClientRect reads in the steady flight frame",
    "player": "The HUD stops causing forced layouts, so frames land on time.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:3",
-    "design/overhaul/14_PERF_PLAN.md:R1",
-    "design/overhaul/14_PERF_PLAN.md:R2"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 3)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R1)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R2)"
    ],
    "area": "ui",
    "kind": "finish",
@@ -12704,8 +12704,8 @@
    "title": "Drive every HUD sub-update from the one frame loop with skip counters",
    "player": "HUD updates stay smooth and in step with the world at any frame rate.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R3",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R8"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R3)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R8)"
    ],
    "area": "ui",
    "kind": "rebuild",
@@ -12736,9 +12736,9 @@
    "title": "Cut the HUD native style/layout/paint cost to about 2 ms with fewer live DOM nodes",
    "player": "The HUD stops being the largest single frame cost.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:HUD-NATIVE-1",
-    "design/overhaul/23_BACKEND_PROGRAM.md:W3",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:measured"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § HUD-NATIVE-1)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § W3)",
+    "design/program/engine/TARGET.md (archived: one owner plan § measured)"
    ],
    "area": "ui",
    "kind": "rebuild",
@@ -12767,7 +12767,7 @@
    "title": "Remove per-frame allocation: entity view scratch, closures in loops, Set/Map rebuilds, spreads, JSON.stringify",
    "player": "Fewer GC pauses mid-fight.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:R5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R5)"
    ],
    "area": "render",
    "kind": "finish",
@@ -12798,8 +12798,8 @@
    "title": "Persist composed-ship static batches so boot and eviction never re-merge geometry",
    "player": "Fewer seconds at boot and no re-merge hitches when a ship returns.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:B1",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 3"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B1)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 3)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -12830,9 +12830,9 @@
    "title": "Cook every static prop, rock, wreck, station and hull into flat pre-merged LOD archetypes",
    "player": "Sectors spawn their props instantly from resident buffers with no main-thread merge.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 3",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Phase 3",
-    "design/overhaul/14_PERF_PLAN.md:B2"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 3)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Phase 3)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B2)"
    ],
    "area": "art",
    "kind": "rebuild",
@@ -12863,8 +12863,8 @@
    "title": "Worker-side flat buffer unpack feeding BufferGeometry by zero-copy transfer",
    "player": "Loading a package never blocks the glass thread.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:B2",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 3"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B2)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 3)"
    ],
    "area": "engine",
    "kind": "rebuild",
@@ -12894,8 +12894,8 @@
    "title": "Cache transcoded KTX2 GPU payloads by content hash",
    "player": "Second boot decodes textures from cache instead of Basis workers.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:5",
-    "design/overhaul/14_PERF_PLAN.md:B3"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 5)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B3)"
    ],
    "area": "boot",
    "kind": "feature",
@@ -12923,7 +12923,7 @@
    "title": "Verify package hashes once at install, not on every fetch in packaged builds",
    "player": "Packaged Play boots faster with no per-fetch hashing.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:B4"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B4)"
    ],
    "area": "boot",
    "kind": "finish",
@@ -12950,7 +12950,7 @@
    "title": "Bake procedural canvas textures to KTX2 at build time",
    "player": "No main-thread noise generation at boot.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:B5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B5)"
    ],
    "area": "boot",
    "kind": "finish",
@@ -12978,8 +12978,8 @@
    "title": "Bake sfHullPosition into the GLB and cache scenario prop batches by group hash",
    "player": "Package loads skip per-vertex decode and re-merge.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:B6",
-    "design/overhaul/14_PERF_HANDOFF.md:6"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B6)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 6)"
    ],
    "area": "render",
    "kind": "finish",
@@ -13007,8 +13007,8 @@
    "title": "Rock families, painted planet atlases and deep-sky plates load as KTX2",
    "player": "Four to six times less VRAM for rocks, planets and sky, with cheaper uploads.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:4",
-    "design/overhaul/14_PERF_PLAN.md:B7"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 4)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B7)"
    ],
    "area": "art",
    "kind": "finish",
@@ -13040,7 +13040,7 @@
    "title": "Remove about 700 no-cache module revalidations and movie buffer stalls at the server and packaging layer",
    "player": "Title arrives faster with no stutter in the intro movie.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:B8"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § B8)"
    ],
    "area": "boot",
    "kind": "fix",
@@ -13070,9 +13070,9 @@
    "title": "Right-size the 98 oversize package textures with per-axis non-square budgets and a build check",
    "player": "Less VRAM on small props, no visible loss.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:7",
-    "design/overhaul/14_PERF_PLAN.md:G2",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 7)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § G2)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 5)"
    ],
    "area": "art",
    "kind": "content",
@@ -13102,8 +13102,8 @@
    "title": "Decimate wreck-cathedral and other triangle-spike far props to LOD1 density",
    "player": "Wreck fields stop costing far more than their size on screen.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:G3",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § G3)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 5)"
    ],
    "area": "art",
    "kind": "content",
@@ -13132,8 +13132,8 @@
    "title": "Generate lod1 and lod2 for the 40 crowd bodies lacking them and extend LOD swapping to traffic and faction hulls",
    "player": "Distant ships, pods, drones and wrecks cost fewer triangles with no pop.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:G5",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § G5)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 5)"
    ],
    "area": "art",
    "kind": "content",
@@ -13164,7 +13164,7 @@
    "title": "Foundry re-entry after death keeps merged sets and restores shadows on machinery",
    "player": "Again after a death shows the full arena with no unmerged fallback or lost shadows.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:ruling 4"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § ruling 4)"
    ],
    "area": "render",
    "kind": "fix",
@@ -13195,7 +13195,7 @@
    "title": "Eliminate the 20-32 live shader compiles in Foundry play (lamps, keyed rocks, enemy hulls, beacons, plates, brood shards)",
    "player": "No shader stutters mid-fight from first appearances.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:ruling 5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § ruling 5)"
    ],
    "area": "render",
    "kind": "fix",
@@ -13226,7 +13226,7 @@
    "title": "Repair build-render-package-pilots --check parts-rack stale descriptor",
    "player": "The asset gate passes again.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:repair"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § repair)"
    ],
    "area": "tools",
    "kind": "fix",
@@ -13253,10 +13253,10 @@
    "title": "Archive or delete the 1.88 GB of unreferenced GLBs and teach the unreferenced-asset script directory-scanned packs",
    "player": "The repo and shipped build shed dead art.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:not on list",
-    "design/overhaul/14_PERF_PLAN.md:G",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 5",
-    "design/overhaul/24_FINISH_PROGRAM.md:F0.3"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § not on list)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § G)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 5)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F0.3)"
    ],
    "area": "tools",
    "kind": "delete",
@@ -13286,8 +13286,8 @@
    "title": "Integrate or archive the unintegrated art packs (7,094 of 10,598 asset files unnamed)",
    "player": "Art that exists shows up in a place or leaves the build.",
    "sources": [
-    "design/overhaul/24_FINISH_PROGRAM.md:F0.3",
-    "design/overhaul/24_FINISH_PROGRAM.md:F0.3a"
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F0.3)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F0.3a)"
    ],
    "area": "art",
    "kind": "content",
@@ -13312,8 +13312,8 @@
    "title": "Turn landed perf work into one attributed old-vs-new fps figure on the quiet machine",
    "player": "The owner sees one honest before/after number for the show build.",
    "sources": [
-    "design/overhaul/14_PERF_HANDOFF.md:8",
-    "design/overhaul/14_PERF_PLAN.md:PERF-AB"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf handoff § 8)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § PERF-AB)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -13342,8 +13342,8 @@
    "title": "Berth autopilot brakes, parks, docks, enters the station and undocks every time",
    "player": "The Adventure opening never dead-ends at the berth.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:Phase 2",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:C"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § Phase 2)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § C)"
    ],
    "area": "sim",
    "kind": "fix",
@@ -13371,8 +13371,8 @@
    "title": "One teaching card at a time with contextual retirement and no repeats",
    "player": "Swarm teaches each verb once, never three times at once.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:Phase 2",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:E"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § Phase 2)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § E)"
    ],
    "area": "ui",
    "kind": "fix",
@@ -13402,8 +13402,8 @@
    "title": "Death and Again are instant and reliable; Run Over reads clean",
    "player": "Dying is one beat and the next run starts in seconds.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:Phase 2",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.1",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § Phase 2)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.1)",
     "build_map.md:CX-024 L93",
     "build_map.md:Chunk C"
    ],
@@ -13441,8 +13441,8 @@
    "title": "Reproduce and fix the hunter-career income drop (223 to 31 cr/min) and markets authority mismatch",
    "player": "Combat income in Adventure pays what the economy promises.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:Active evidence",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:4.9"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § Active evidence)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 4.9)"
    ],
    "area": "economy",
    "kind": "fix",
@@ -13472,8 +13472,8 @@
    "title": "First job is obvious, pays what the board said and leads to the next",
    "player": "The player takes a job and sees the same number paid.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:F.2",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.7"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § F.2)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.7)"
    ],
    "area": "economy",
    "kind": "finish",
@@ -13502,7 +13502,7 @@
    "title": "Mining places usable material in the hold; stacking, jettison and recovery are understandable",
    "player": "Mining yields cargo the player can see, sell and drop.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:F.3"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § F.3)"
    ],
    "area": "sim",
    "kind": "finish",
@@ -13527,8 +13527,8 @@
    "title": "Market, contracts, shipworks, bar, ledger, factions, repairs and refuel all work truthfully",
    "player": "Every station button does real work or is gone.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:F.4",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:3 gate"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § F.4)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § 3 gate)"
    ],
    "area": "ui",
    "kind": "finish",
@@ -13556,7 +13556,7 @@
    "title": "Prices, shortages, events, scan payouts, bounties, tolls and customs form one coherent economy",
    "player": "Trading and work have readable, consistent rewards.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:F.5"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § F.5)"
    ],
    "area": "economy",
    "kind": "feature",
@@ -13584,8 +13584,8 @@
    "title": "Labor-to-capital progression: work, savings, equipment, deployment, risk and consequence",
    "player": "Adventure becomes a persistent space life instead of a sparse shell.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:F.6",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:Phase 4"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § F.6)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § Phase 4)"
    ],
    "area": "economy",
    "kind": "feature",
@@ -13613,8 +13613,8 @@
    "title": "Off-screen persistence: rock regrowth, traffic, population, faction pressure, law, wrecks and claims continue while away",
    "player": "The world feels like it existed while the player was gone.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:G.2",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:G.3"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § G.2)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § G.3)"
    ],
    "area": "sim",
    "kind": "feature",
@@ -13646,7 +13646,7 @@
    "title": "Survivor pods, rescue, evidence, deeds, rumors and witnessed actions matter where already promised",
    "player": "Deeds are remembered by the world.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:G.5"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § G.5)"
    ],
    "area": "content",
    "kind": "feature",
@@ -13671,7 +13671,7 @@
    "title": "Stable data contracts and validators for arenas, waves, groups, jobs, stations, sectors and plants",
    "player": "New sectors and encounters are laid out as composition, not code.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:L"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § L)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -13700,9 +13700,9 @@
    "title": "Hit recognition and attack tells: body flash, sparks, scorch, directional feedback and doctrine tells on every enemy",
    "player": "Every hit and every enemy attack reads in the frame it happens.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:D",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.4",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § D)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.4)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)"
    ],
    "area": "vfx",
    "kind": "polish",
@@ -13735,9 +13735,9 @@
    "title": "Composed enemy groups and real bosses at rounds 5, 10 and 25, each with one telegraphed attack",
    "player": "Rounds are episodes of distinct kinds, with bosses worth fighting.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:D",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.9",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § D)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.9)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)"
    ],
    "area": "content",
    "kind": "feature",
@@ -13767,8 +13767,8 @@
    "title": "Swarm rounds 11 to 30: composed groups, boss variety, rewards and shops",
    "player": "Runs have a long shape worth replaying.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:Phase 4",
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.5"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § Phase 4)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.5)"
    ],
    "area": "content",
    "kind": "content",
@@ -13795,7 +13795,7 @@
    "title": "Refit and Run Over screens explain death, choices and the next action",
    "player": "A death teaches and offers a clear next step.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:E.4"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § E.4)"
    ],
    "area": "ui",
    "kind": "polish",
@@ -13822,7 +13822,7 @@
    "title": "Pilot tree offers only live effects with honest refusals",
    "player": "No upgrade card promises something that does nothing.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:E.5"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § E.5)"
    ],
    "area": "economy",
    "kind": "fix",
@@ -13849,8 +13849,8 @@
    "title": "Plain-words pass across the first hours: no codenames, wrong units or duplicated copy",
    "player": "The game speaks in one voice.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:H.6",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:3 gate 5"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § H.6)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § 3 gate 5)"
    ],
    "area": "ui",
    "kind": "polish",
@@ -13879,9 +13879,9 @@
    "title": "Reduced motion, flash reduction, focus behaviour and screen-reader support honoured everywhere",
    "player": "Players with sensitivities can finish the first hour comfortably.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:H.5",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:I.6",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.10"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § H.5)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § I.6)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.10)"
    ],
    "area": "ui",
    "kind": "polish",
@@ -13911,8 +13911,8 @@
    "title": "Finish sector identity: arrival plates, skies, residents, one-offs and ambient activity",
    "player": "Each sector reads as its own place on arrival.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:G.1",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:I.5"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § G.1)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § I.5)"
    ],
    "area": "content",
    "kind": "content",
@@ -13943,8 +13943,8 @@
    "title": "Prove paused save/load worker transport, raw vs compressed generations, quota failure, rollback and corrupted-save refusal",
    "player": "Saves are boringly reliable.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:J.1",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:J.2"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § J.1)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § J.2)"
    ],
    "area": "save",
    "kind": "fix",
@@ -13973,8 +13973,8 @@
    "title": "Repair red shipping-path tests and delete tests that pin process, wording or old rules",
    "player": "Test failures mean real bugs.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:J.4",
-    "design/overhaul/24_FINISH_PROGRAM.md:F0.2"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § J.4)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F0.2)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -14002,8 +14002,8 @@
    "title": "Audio pass: cues for hits, warnings, rope, powers, docking, death, rewards; ducking; no repetition fatigue",
    "player": "No silence where a beat lands and no noise pile-up.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:K",
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.7"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § K)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.7)"
    ],
    "area": "audio",
    "kind": "polish",
@@ -14034,8 +14034,8 @@
    "title": "Promote the 219 unique KTX2 textures to a shared content-addressed bank on disk",
    "player": "Smaller download and one copy of each texture.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Phase 1",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 1"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Phase 1)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 1)"
    ],
    "area": "art",
    "kind": "rebuild",
@@ -14062,8 +14062,8 @@
    "title": "Closed catalog of 8-10 canonical shader programs, precompiled once and pinned",
    "player": "No shader link ever happens mid-flight.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 4",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Phase 2"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 4)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Phase 2)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -14096,8 +14096,8 @@
    "title": "Delete programBinaryCache.js and the 512-specimen programCanon discovery",
    "player": "One less dead system in the shader path.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Phase 2",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 6"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Phase 2)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 6)"
    ],
    "area": "engine",
    "kind": "delete",
@@ -14128,10 +14128,10 @@
    "title": "Delete the legacy admission stack: upgrade-queue throttle, slice and decode budgets, 200 ms scratch hold, startup residency",
    "player": "Ships appear when they are drawn; one readiness owner.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 6",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Phase 5",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.7",
-    "design/overhaul/24_FINISH_PROGRAM.md:F0.4"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 6)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Phase 5)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.7)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F0.4)"
    ],
    "area": "engine",
    "kind": "delete",
@@ -14167,8 +14167,8 @@
    "title": "Delete the silent unready-draw guard and fail-open timers; draw only resident things",
    "player": "No invisible solid ships; no fail-open compile bricks.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 6",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:3.7"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 6)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § 3.7)"
    ],
    "area": "render",
    "kind": "delete",
@@ -14199,8 +14199,8 @@
    "title": "Delete octahedron and procedural stand-in swap machinery",
    "player": "No placeholder ever shows on glass.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 6",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.3"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 6)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.3)"
    ],
    "area": "render",
    "kind": "delete",
@@ -14231,7 +14231,7 @@
    "title": "Per-sector authoring budget check: at most 55 packages and 100 MB deduplicated VRAM",
    "player": "New content cannot silently blow a sector budget.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 5"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 5)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -14258,8 +14258,8 @@
    "title": "Spawners may only create archetypes declared in the sector cast manifest",
    "player": "Nothing spawns that cannot be drawn on time.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 2",
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:C3"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 2)",
+    "design/program/engine/TARGET.md (archived: unified systems § C3)"
    ],
    "area": "engine",
    "kind": "feature",
@@ -14290,7 +14290,7 @@
    "title": "Fly-through gate: zero mid-flight decodes, shader links, unready refusals, stand-ins and invisible solid actors",
    "player": "A single command proves nothing pops in.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Phase 5"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Phase 5)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -14319,7 +14319,7 @@
    "title": "Fix the Ceres gate arrival tail: gate ring and two runway ships bind late",
    "player": "Arriving at a gate shows everything at once.",
    "sources": [
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:6 follow-up"
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § 6 follow-up)"
    ],
    "area": "render",
    "kind": "fix",
@@ -14348,8 +14348,8 @@
    "title": "Merge the player ship by material and share enemy materials with per-instance parameters",
    "player": "Fewer draw calls per ship; hit flash still per part.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:R15",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:draw levers"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R15)",
+    "design/program/engine/TARGET.md (archived: one owner plan § draw levers)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -14379,8 +14379,8 @@
    "title": "Collapse 4,623 tint-only duplicate material slots per hull family, share texture sets, emit enemy LOD1",
    "player": "Far fewer programs and draws, same look.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:R16",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:chain 3"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R16)",
+    "design/program/engine/TARGET.md (archived: one owner plan § chain 3)"
    ],
    "area": "art",
    "kind": "content",
@@ -14411,9 +14411,9 @@
    "title": "Compact render world fed by one committed simulation picture; prepared bindings per package",
    "player": "Picture is on time and in step with controls.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:Dec 3 decision",
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:S5",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R17"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § Dec 3 decision)",
+    "design/program/engine/TARGET.md (archived: unified systems § S5)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R17)"
    ],
    "area": "engine",
    "kind": "rebuild",
@@ -14448,9 +14448,9 @@
    "title": "Delete the pose table, combat draw packets, reply envelope, journal and mirror once the one feed owns drawing",
    "player": "One transport, no stale-pose bugs.",
    "sources": [
-    "design/overhaul/21_ONE_OWNER_PLAN.md:deletion ledger",
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:S2",
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:2"
+    "design/program/engine/TARGET.md (archived: one owner plan § deletion ledger)",
+    "design/program/engine/TARGET.md (archived: unified systems § S2)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 2)"
    ],
    "area": "engine",
    "kind": "delete",
@@ -14485,8 +14485,8 @@
    "title": "Retained draw commands for the Foundry rigid family across color, normal and shadow passes",
    "player": "Fewer submissions per frame in the arena every Swarm round uses.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:3",
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:table row 1"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 3)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § table row 1)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -14519,9 +14519,9 @@
    "title": "Compare a WebGPU render-bundle path on one frozen crowded frame; port only on a clear sustained win",
    "player": "Possible large cut in draw cost for later builds.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:backend",
-    "design/overhaul/23_BACKEND_PROGRAM.md:W1",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:chain 6"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § backend)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § W1)",
+    "design/program/engine/TARGET.md (archived: one owner plan § chain 6)"
    ],
    "area": "render",
    "kind": "tooling",
@@ -14548,7 +14548,7 @@
    "title": "GPU culling and indirect draws for instanced opaque families",
    "player": "Huge crowds on modest GPUs.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:escalation"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § escalation)"
    ],
    "area": "render",
    "kind": "feature",
@@ -14577,9 +14577,9 @@
    "title": "Settle hits through one ordered owner: projectile hit, damage, kill and consequences in the authoritative step",
    "player": "A kill no longer costs a 76 ms tick.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:1",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:7 owners",
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:S1"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 1)",
+    "design/program/engine/TARGET.md (archived: one owner plan § 7 owners)",
+    "design/program/engine/TARGET.md (archived: unified systems § S1)"
    ],
    "area": "sim",
    "kind": "rebuild",
@@ -14613,7 +14613,7 @@
    "title": "Native physics bodies registered by life with born, retired and mutation commands",
    "player": "No full body re-sync every step.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:1"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 1)"
    ],
    "area": "physics",
    "kind": "rebuild",
@@ -14645,8 +14645,8 @@
    "title": "Shared spatial candidate sets and cached decisions for AI sensing and maneuver",
    "player": "Crowd AI cost stops scaling with every pair of ships.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:1",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:7 owners"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 1)",
+    "design/program/engine/TARGET.md (archived: one owner plan § 7 owners)"
    ],
    "area": "ai",
    "kind": "rebuild",
@@ -14680,7 +14680,7 @@
    "title": "Economy, mission and news re-evaluation and inactive-sector folding run on their own cadence off the input-to-impact span",
    "player": "Background world work never stalls a fight.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:1"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 1)"
    ],
    "area": "sim",
    "kind": "rebuild",
@@ -14710,7 +14710,7 @@
    "title": "Input captured at real time, bound to the displayed camera, ordered taps preserved",
    "player": "Controls respond immediately even when the picture is late.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:2"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 2)"
    ],
    "area": "sim",
    "kind": "rebuild",
@@ -14742,7 +14742,7 @@
    "title": "Distinguish source revocation, silent worker exit and GPU loss, with a visible recovery state",
    "player": "A crash shows a clear restart instead of a frozen window.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:2"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 2)"
    ],
    "area": "engine",
    "kind": "fix",
@@ -14773,8 +14773,8 @@
    "title": "Per-pass GPU timer queries and a frozen-frame composite for attribution",
    "player": "GPU cost is measured by pass, not guessed.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:3",
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:tools table"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 3)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § tools table)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -14805,8 +14805,8 @@
    "title": "Forecast encounter prep: schedule mandatory and optional asset work by deadline, never changing quality",
    "player": "The next wave is ready before it spawns.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:governor",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § governor)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)"
    ],
    "area": "engine",
    "kind": "feature",
@@ -14838,9 +14838,9 @@
    "title": "Heavy-fight slow motion as one input to the world time scale, with soft onset and recovery",
    "player": "Big fights get the deliberate adrenaline slowdown the owner asked for.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:Adaptive Combat Pace",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.11",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:1"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § Adaptive Combat Pace)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.11)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 1)"
    ],
    "area": "sim",
    "kind": "feature",
@@ -14870,7 +14870,7 @@
    "title": "Profile and fix menu and station screens: open and close latency, long lists, cached DOM geometry",
    "player": "Screens open instantly even with long lists.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 5)"
    ],
    "area": "ui",
    "kind": "polish",
@@ -14898,9 +14898,9 @@
    "title": "Measure launch stages to player control and cut duplicate parsing and requests",
    "player": "Boot to title and first control are fast and explained.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:6",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:B.1",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:4.4"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 6)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § B.1)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 4.4)"
    ],
    "area": "boot",
    "kind": "tooling",
@@ -14932,7 +14932,7 @@
    "title": "Stage the new sector fully off the activation boundary and keep the old scene until ready",
    "player": "Travel never shows a black or missing view.",
    "sources": [
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:6"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 6)"
    ],
    "area": "render",
    "kind": "fix",
@@ -14962,8 +14962,8 @@
    "title": "Memory budget under 2 GB total in a round-6 fight; free CPU copies and bound pools",
    "player": "No GPU process exits or paging hitches in long sessions.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:T7",
-    "design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md:7"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § T7)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: performance execution guide § 7)"
    ],
    "area": "engine",
    "kind": "fix",
@@ -14994,8 +14994,8 @@
    "title": "Long-session soak: 60 minutes of Swarm and Adventure with the hitch recorder; fix leaks",
    "player": "The game survives a long play session.",
    "sources": [
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.8",
-    "design/overhaul/14_PERF_PLAN.md:R5"
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.8)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § R5)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -15025,9 +15025,9 @@
    "title": "Player ship is the best-lit object: warm rim key, readable engine glow, contact shadow, no marker",
    "player": "You find your ship in half a second in a crowded fight.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.3",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.4"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.3)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.4)"
    ],
    "area": "render",
    "kind": "polish",
@@ -15057,8 +15057,8 @@
    "title": "Finish Bomb and Pin power looks as force made visible, without rings",
    "player": "Powers read as physical force.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:1",
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 1)",
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)",
     "build_map.md:CX-052 L96",
     "build_map.md:Chunk H 2 L674",
     "build_map.md:CX-154 L118"
@@ -15099,8 +15099,8 @@
    "title": "Gun impact looks on every surface without whiteout",
    "player": "Shots visibly hit hulls, rocks and floor.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8",
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:I.2"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)",
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § I.2)"
    ],
    "area": "vfx",
    "kind": "polish",
@@ -15130,8 +15130,8 @@
    "title": "Look pass on the eight non-Foundry arenas and their runtime lights without relinks on entry",
    "player": "Later rounds feel like different places.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8",
-    "design/overhaul/24_FINISH_PROGRAM.md:F3"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F3)"
    ],
    "area": "render",
    "kind": "content",
@@ -15161,8 +15161,8 @@
    "title": "Bench shots and judgement for every first-hour popup and overlay at 1920x1080, 1280x720 and phone",
    "player": "Every small card is looked at and fixed.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.10",
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.2"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.10)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.2)"
    ],
    "area": "ui",
    "kind": "polish",
@@ -15191,7 +15191,7 @@
    "title": "Fix the cargo bag third slot row half-cut at 1280x720 and redo the 720p and phone pass",
    "player": "Screens read at show sizes.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.10"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.10)"
    ],
    "area": "ui",
    "kind": "fix",
@@ -15216,8 +15216,8 @@
    "title": "Adventure first beat: \"Latch the loose rock\" must not read ALREADY HELD for a pilot holding a payload",
    "player": "The first beat always advances.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.6",
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.5"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.6)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.5)"
    ],
    "area": "sim",
    "kind": "fix",
@@ -15245,7 +15245,7 @@
    "title": "Collision consequences and cruise-through mites: decide one feel for both doors",
    "player": "Rams and bumps mean the same thing in Swarm and Adventure.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.9"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.9)"
    ],
    "area": "sim",
    "kind": "polish",
@@ -15272,8 +15272,8 @@
    "title": "Room kills visibly pay more than gun kills",
    "player": "The physics game is rewarded in the number.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.8"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.8)"
    ],
    "area": "economy",
    "kind": "polish",
@@ -15300,8 +15300,8 @@
    "title": "Loading view shows the live arena warming behind it rather than a bar",
    "player": "The wait looks like the game.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8",
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.2"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.2)"
    ],
    "area": "ui",
    "kind": "feature",
@@ -15329,8 +15329,8 @@
    "title": "Dump every hull, enemy and gun stat, judge against the mass and damage laws, fix outliers with tests",
    "player": "Heavier ships feel heavier; no wacky guns.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:D6",
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.4"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § D6)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.4)"
    ],
    "area": "content",
    "kind": "tooling",
@@ -15358,8 +15358,8 @@
    "title": "Zero late bodies and blink class: no body held again after being shown",
    "player": "Nothing flickers out and back.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:3.3",
-    "design/overhaul/23_BACKEND_PROGRAM.md:status"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 3.3)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § status)"
    ],
    "area": "render",
    "kind": "fix",
@@ -15389,7 +15389,7 @@
    "title": "Parallel shader compile behind the veil with KHR_parallel_shader_compile and compileAsync",
    "player": "The load wall shrinks and no links land on glass.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:4.4"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 4.4)"
    ],
    "area": "render",
    "kind": "finish",
@@ -15419,8 +15419,8 @@
    "title": "Harness that shows each owner complaint as a number and keeps it in check:backend",
    "player": "Regressions cannot return silently.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:D2",
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.3"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § D2)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.3)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -15449,8 +15449,8 @@
    "title": "One GPU effect system driven by facts and anchored to the presented table; effects as data",
    "player": "Every effect shares one clock and cost.",
    "sources": [
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:S6",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R18"
+    "design/program/engine/TARGET.md (archived: unified systems § S6)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R18)"
    ],
    "area": "vfx",
    "kind": "rebuild",
@@ -15481,8 +15481,8 @@
    "title": "One merged post stack (bloom, grade, tonemap) at native resolution",
    "player": "Fewer fullscreen passes; same image.",
    "sources": [
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:S7",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R19"
+    "design/program/engine/TARGET.md (archived: unified systems § S7)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R19)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -15514,7 +15514,7 @@
    "title": "Ordered fact stream: effects, HUD and audio subscribe, nobody polls",
    "player": "No event is lost or delivered late.",
    "sources": [
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:C2"
+    "design/program/engine/TARGET.md (archived: unified systems § C2)"
    ],
    "area": "engine",
    "kind": "rebuild",
@@ -15545,9 +15545,9 @@
    "title": "Named scopes, per-frame budgets and after-veil work audit on every system",
    "player": "Every change quotes its own before and after.",
    "sources": [
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:S10",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R4",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R21"
+    "design/program/engine/TARGET.md (archived: unified systems § S10)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R4)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R21)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -15578,7 +15578,7 @@
    "title": "One key shows live per-system perf lines for the owner",
    "player": "The owner can report what he sees with numbers.",
    "sources": [
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.12"
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.12)"
    ],
    "area": "ui",
    "kind": "tooling",
@@ -15607,8 +15607,8 @@
    "title": "Bind on change: no per-frame re-walks for hit flash, rebinding or residency servicing",
    "player": "Entity bookkeeping stops costing 3 ms per frame.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:R7",
-    "design/overhaul/23_BACKEND_PROGRAM.md:T3"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R7)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § T3)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -15639,8 +15639,8 @@
    "title": "Stowaway leak and sim step: staggered AI cohorts and one ordered consequence phase",
    "player": "World pace stays 0.99 or better in the worst ten seconds.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:R9",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:#5"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R9)",
+    "design/program/engine/TARGET.md (archived: one owner plan § #5)"
    ],
    "area": "sim",
    "kind": "fix",
@@ -15672,7 +15672,7 @@
    "title": "Intermittent on-screen program compile (three STANDARD uv programs about 15 s into a run)",
    "player": "No shader hitch early in a run.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:2026-11-30 06:30"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § 2026-11-30 06:30)"
    ],
    "area": "render",
    "kind": "fix",
@@ -15701,7 +15701,7 @@
    "title": "Fold check-game-playable into check:backend",
    "player": "Loading and shader changes cannot land without the New Game gate.",
    "sources": [
-    "design/overhaul/23_BACKEND_PROGRAM.md:rule added"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § rule added)"
    ],
    "area": "tools",
    "kind": "tooling",
@@ -15729,8 +15729,8 @@
    "title": "Rocks, pickups, chips, bolts, debris and wrecks on the instance layer with no runtime merges",
    "player": "Sectors draw thousands of props in a few calls.",
    "sources": [
-    "design/overhaul/21_ONE_OWNER_PLAN.md:draw levers",
-    "design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md:Pillar 3"
+    "design/program/engine/TARGET.md (archived: one owner plan § draw levers)",
+    "design/program/engine/TARGET.md (archived: zero-pop-in residency § Pillar 3)"
    ],
    "area": "render",
    "kind": "rebuild",
@@ -15762,7 +15762,7 @@
    "title": "Build static batches once per assembly behind the veil and keep them for the run",
    "player": "No merged-geometry rebuild during flight.",
    "sources": [
-    "design/overhaul/21_ONE_OWNER_PLAN.md:deletion ledger"
+    "design/program/engine/TARGET.md (archived: one owner plan § deletion ledger)"
    ],
    "area": "render",
    "kind": "fix",
@@ -15791,9 +15791,9 @@
    "title": "One preset data table for Low, Balanced, High and Phone; governors stay deleted",
    "player": "Same look every session.",
    "sources": [
-    "design/overhaul/21_ONE_OWNER_PLAN.md:#2",
-    "design/overhaul/23_BACKEND_PROGRAM.md:R10",
-    "design/overhaul/22_UNIFIED_SYSTEMS.md:S9"
+    "design/program/engine/TARGET.md (archived: one owner plan § #2)",
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: backend program § R10)",
+    "design/program/engine/TARGET.md (archived: unified systems § S9)"
    ],
    "area": "render",
    "kind": "finish",
@@ -15822,8 +15822,8 @@
    "title": "Merged far mesh per station baked at cook time",
    "player": "Distant stations cost one draw.",
    "sources": [
-    "design/overhaul/14_PERF_PLAN.md:G",
-    "design/overhaul/21_ONE_OWNER_PLAN.md:draw levers"
+    "plans/first-hour/PERFORMANCE-PLAN.md (archived: perf plan § G)",
+    "design/program/engine/TARGET.md (archived: one owner plan § draw levers)"
    ],
    "area": "art",
    "kind": "content",
@@ -15852,7 +15852,7 @@
    "title": "Remove rings, halos and whiteout clouds; hazards use honest colours",
    "player": "Effects show matter, not UI noise.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:I.1"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § I.1)"
    ],
    "area": "vfx",
    "kind": "polish",
@@ -15881,8 +15881,8 @@
    "title": "Controller, touch and keyboard parity through the first hour; no focus traps",
    "player": "Every control works on every device.",
    "sources": [
-    "design/overhaul/17_AGENTIC_CAMPAIGN.md:C.1",
-    "design/overhaul/24_FINISH_PROGRAM.md:F1.6"
+    "plans/first-hour/fh2-jobs.json (archived: stage-one campaign § C.1)",
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F1.6)"
    ],
    "area": "ui",
    "kind": "finish",
@@ -15913,7 +15913,7 @@
    "title": "Autosave at meaningful moments, crash-safe saves, recovery on next launch, saved error report",
    "player": "A crash never costs progress.",
    "sources": [
-    "design/overhaul/24_FINISH_PROGRAM.md:F2.6"
+    "plans/first-hour/fh2-jobs.json (archived: finish program § F2.6)"
    ],
    "area": "save",
    "kind": "finish",
@@ -15944,7 +15944,7 @@
    "title": "Ship weight read: thruster stretch, engine glow and audio low-pass scale with load",
    "player": "A heavy fight feels like an adrenaline rush without text.",
    "sources": [
-    "design/overhaul/20_POLISH_PASS_HANDOFF.md:8"
+    "plans/first-hour/fh2-jobs.json (archived: polish pass handoff § 8)"
    ],
    "area": "vfx",
    "kind": "polish",
@@ -20274,7 +20274,7 @@
    "area": "tools",
    "kind": "tooling",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "src/data/arsenalIdentity.js exists; no census check",
    "files": [
@@ -22075,7 +22075,7 @@
    "area": "sim",
    "kind": "feature",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "wrecks-01 job; aftermathWrecks.js exists",
    "files": [
@@ -22640,7 +22640,7 @@
    "area": "content",
    "kind": "polish",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "F11-TEXT jobs; text-formatter jobs",
    "files": [
@@ -22737,7 +22737,7 @@
    "area": "ui",
    "kind": "finish",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "settings-from-schema, controls-rebind jobs",
    "files": [
@@ -22917,7 +22917,7 @@
    "area": "ui",
    "kind": "polish",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "markerCanvas.js exists; glyph sheet in design only",
    "files": [
@@ -23005,7 +23005,7 @@
    "area": "ui",
    "kind": "feature",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "unbuilt",
    "evidence": "no portrait comms card found",
    "files": [
@@ -23231,7 +23231,7 @@
    "area": "vfx",
    "kind": "feature",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "creditChipBatch.js exists; ropeSing, hotArrival, release ghost not found",
    "files": [
@@ -23665,7 +23665,7 @@
    "area": "render",
    "kind": "polish",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "dust P1-P7 done; six items open",
    "files": [
@@ -23718,7 +23718,7 @@
    "area": "art",
    "kind": "art",
    "firstHour": false,
-   "firstHourWhy": "Not named by Show checklist rows 1-10 or 25_FIRST_HOUR_PLAN critical path; later build-out",
+   "firstHourWhy": "Not named by Show checklist rows 1-10 or the first-hour plan critical path; later build-out",
    "state": "partial",
    "evidence": "asset-review script exists",
    "files": [

@@ -5,10 +5,9 @@ The **current performance page** is [`plans/first-hour/PERFORMANCE-PLAN.md`](../
 the target (60 fps on the default Balanced preset, full world speed, on the reference laptop's retail build), the gates
 that read it and the dated readings, each labelled retail, source or headless. The runtime architecture is
 [`design/program/engine/TARGET.md`](../program/engine/TARGET.md) and the playable-flight acceptance
-[`design/overhaul/10_ENGINE.md`](../overhaul/10_ENGINE.md). The asset-residency architecture is
-[`design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md`](../overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md).
-[`14_PERF_PLAN.md`](../overhaul/14_PERF_PLAN.md) and [`14_PERF_HANDOFF.md`](../overhaul/14_PERF_HANDOFF.md) are the
-November 22 measurement record.
+[`design/overhaul/10_ENGINE.md`](../overhaul/10_ENGINE.md). The asset-residency architecture is in
+[`design/program/engine/TARGET.md`](../program/engine/TARGET.md). The November 22 measurement record
+and earlier performance programs live in git history; the current dated readings are on the performance plan.
 
 Everything in this folder is a dated record, not a target. Where a page here quotes a different frame-rate target
 (the 11-07 [`DEMO_PERF_LEDGER.md`](./DEMO_PERF_LEDGER.md) accepts a locked 30 fps; [`PERF_BUDGET.md`](./PERF_BUDGET.md)

@@ -24,7 +24,7 @@ Use the matching tool before writing a new one. Add a fixture or scenario to its
 
 | Task or symptom | Start here |
 |---|---|
-| Flight response, freezes, hitches, frame rate, sim cost | Target, gates and dated readings: [`plans/first-hour/PERFORMANCE-PLAN.md`](../plans/first-hour/PERFORMANCE-PLAN.md); architecture: [`design/overhaul/10_ENGINE.md`](../design/overhaul/10_ENGINE.md); asset residency: [`design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md`](../design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md) |
+| Flight response, freezes, hitches, frame rate, sim cost | Target, gates and dated readings: [`plans/first-hour/PERFORMANCE-PLAN.md`](../plans/first-hour/PERFORMANCE-PLAN.md); architecture: [`design/overhaul/10_ENGINE.md`](../design/overhaul/10_ENGINE.md); asset residency: [`design/program/engine/TARGET.md`](../design/program/engine/TARGET.md) |
 | Combat, Swarm, AI, or physics rules | the named design page ([`design/overhaul/03_COMBAT.md`](../design/overhaul/03_COMBAT.md), [`04_SWARM.md`](../design/overhaul/04_SWARM.md)) and [`design/game/11–15`](../design/game/README.md)
 | Adventure, jobs, economy, progression | [`design/overhaul/05_ADVENTURE.md`](../design/overhaul/05_ADVENTURE.md), [`06_PROGRESSION_AND_ECONOMY.md`](../design/overhaul/06_PROGRESSION_AND_ECONOMY.md) and [`design/game/13`, `17`](../design/game/README.md) |
 | Look, light, VFX | [`design/overhaul/07_LOOK_AND_LIGHT.md`](../design/overhaul/07_LOOK_AND_LIGHT.md) |

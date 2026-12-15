@@ -1,8 +1,7 @@
 # SpaceFace Full Solo Alpha — execution ledger
 
 > **HISTORY (2026-11-27).** Superseded as an authority by the 2026-11-18/20 rulings
-> ([`design/overhaul/00_RULINGS.md`](../overhaul/00_RULINGS.md)) and
-> [`design/overhaul/17_AGENTIC_CAMPAIGN.md`](../overhaul/17_AGENTIC_CAMPAIGN.md); retained as
+> ([`design/overhaul/00_RULINGS.md`](../overhaul/00_RULINGS.md)); retained as
 > the M0–M6 scope record. Its "24-region galaxy" framing predates the current 25-sector world.
 
 

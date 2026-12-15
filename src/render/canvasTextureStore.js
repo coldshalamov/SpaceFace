@@ -1,5 +1,5 @@
-// Persistent layer for the procedural canvas textures (campaign B5,
-// design/overhaul/14_PERF_PLAN.md). canvasTextures.js synthesises deterministic seeded
+// Persistent layer for the procedural canvas textures (campaign B5; see the dated readings in
+// plans/first-hour/PERFORMANCE-PLAN.md). canvasTextures.js synthesises deterministic seeded
 // textures on the main thread — its header measures ~49 MB + 12.3 MB of scratch allocations
 // for one 1024px fbm pass — and visualFactory keeps every texture alive precisely because
 // generation is the costly part. This module persists the built canvases as lossless PNG
