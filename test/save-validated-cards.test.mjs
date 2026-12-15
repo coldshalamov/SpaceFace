@@ -16,12 +16,12 @@ import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
-const LEGACY = readFileSync(new URL('./fixtures/fb-save-v01.json', import.meta.url), 'utf8');
+const LEGACY = readFileSync(new URL('./fixtures/saves/continue-v26-free.json', import.meta.url), 'utf8');
 const WHEN = '2026-10-15T10:00:00.000Z';
 
 function currentEnvelope() {
   const prepared = save._prepareEnvelopeString(LEGACY);
-  assert.equal(prepared.ok, true, 'the existing v1 fixture is playable through real migrations');
+  assert.equal(prepared.ok, true, 'the supported v26 fixture is playable through real migrations');
   return { fmt: 'spaceface-save', version: CURRENT_VERSION,
     savedAt: WHEN, playtimeS: 3600, data: prepared.data,
     checksum: fnv1a(JSON.stringify(prepared.data)) };
