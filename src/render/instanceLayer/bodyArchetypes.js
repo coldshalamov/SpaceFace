@@ -63,15 +63,42 @@ function fittingKey(row, key) {
 // The first duplicate can arrive well after the opening picture. Compile
 // both layouts of an eligible finish while the cast is still behind the
 // veil. Only the real carriers allocate instance streams and draw them.
-export function crowdProgramLayouts(roots, { foundry, packages, seen = new Set() } = {}) {
+export function crowdProgramLayouts(roots, options) {
+  const steps = crowdProgramLayoutSteps(roots, options);
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+
+export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new Set(), nodesPerSlice = 64 } = {}) {
   const draws = [];
   const untinted = [];
-  const finishes = [];
+  const lastGeometry = new Map();
+  let delivered = false;
+  function dispose() {
+    for (const draw of draws) {
+      if (!draw.isBatchedMesh) draw.material.dispose();
+      draw.dispose?.();
+    }
+  }
+  function mint(draw) {
+    const material = createSurfaceMaterial(draw.material);
+    const single = new THREE.InstancedMesh(draw.geometry, material, 0);
+    const batch = new THREE.BatchedMesh(1, 0, 0, material);
+    // compile() reads the attribute layout. Never addGeometry or copy a
+    // station's vertices just to bind its multi-draw program.
+    batch.geometry.attributes = { ...draw.geometry.attributes };
+    draws.push(single, batch);
+  }
   const visit = leaf => {
     const source = leaf.material;
     if (!leaf.isMesh || leaf.isInstancedMesh || leaf.isBatchedMesh || leaf.isSkinnedMesh
-        || !leaf.geometry?.attributes.position || !source?.isMeshStandardMaterial
-        || surfaceKey(source) === null) return;
+        || !leaf.geometry?.attributes.position || !source?.isMeshStandardMaterial) return;
+    // Repeated copies of the same rigid mesh have identical shader axes.
+    // A yield can publish new attributes or paint, so only shortcut within a slice.
+    if (lastGeometry.get(source) === leaf.geometry) return;
+    lastGeometry.set(source, leaf.geometry);
+    if (surfaceKey(source) === null) return;
     const key = canonicalProgramSpecimenSignature(source, leaf);
     if (seen.has(key)) return;
     seen.add(key);
@@ -83,36 +110,45 @@ export function crowdProgramLayouts(roots, { foundry, packages, seen = new Set()
       canonicalizeAuthoredProgramState(draw);
       draws.push(draw);
     }
-    finishes.push(draw);
+    mint(draw);
     if (foundry && retainedFoundryBodyLightOwnerKey(source.onBeforeCompile) === undefined) {
       untinted.push(new THREE.Mesh(draw.geometry, draw.material));
     }
   };
-  for (const root of roots) root?.traverse?.(visit);
-  const release = foundry?.tintExemplars?.(untinted);
-  if (release) finishes.push(...untinted);
   try {
-    for (const draw of finishes) {
-      const material = createSurfaceMaterial(draw.material);
-      const single = new THREE.InstancedMesh(draw.geometry, material, 0);
-      const batch = new THREE.BatchedMesh(1, 0, 0, material);
-      // compile() reads the attribute layout. Never addGeometry or copy a
-      // station's vertices just to bind its multi-draw program.
-      batch.geometry.attributes = { ...draw.geometry.attributes };
-      draws.push(single, batch);
-    }
-  } finally {
-    release?.();
-  }
-  return {
-    draws,
-    dispose() {
-      for (const draw of draws) {
-        if (!draw.isBatchedMesh) draw.material.dispose();
-        draw.dispose?.();
+    const stack = Array.from(roots).reverse();
+    let visited = 0, start = 0;
+    while (stack.length) {
+      const leaf = stack.pop();
+      if (!leaf) continue;
+      visit(leaf);
+      const children = leaf.children;
+      for (let i = (children?.length || 0) - 1; i >= 0; --i) stack.push(children[i]);
+      // Copying a shader hook and building a pair costs more than visiting a node.
+      if (++visited >= nodesPerSlice || draws.length - start >= 8) {
+        visited = 0;
+        start = draws.length;
+        lastGeometry.clear();
+        if (stack.length || untinted.length) yield;
       }
-    },
-  };
+    }
+    // Release Foundry's borrowed tint before every suspension, including cancellation.
+    for (let i = 0; i < untinted.length; i += 4) {
+      const group = untinted.slice(i, i + 4);
+      const release = foundry?.tintExemplars?.(group);
+      if (!release) break;
+      try {
+        for (const draw of group) mint(draw);
+      } finally {
+        release();
+      }
+      if (i + 4 < untinted.length) yield;
+    }
+    delivered = true;
+    return { draws, dispose };
+  } finally {
+    if (!delivered) dispose();
+  }
 }
 
 function hardwareRoot(root) {

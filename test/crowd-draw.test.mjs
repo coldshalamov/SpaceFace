@@ -26,7 +26,7 @@ import { createScrapClearFlight, SCRAP_FLIGHT_CAP } from '../src/render/scrapCle
 import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame, classifyRenderEntity, beginRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createCrowdDraw, crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { createCrowdDraw, crowdProgramLayouts, crowdProgramLayoutSteps } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
@@ -659,4 +659,58 @@ test('DRAW-8 keeps stationary wreck poses resident and rewrites only a translate
   const changedDirect = draw();
   holds.graphPublicationFrozen = false;
   assert.deepEqual(changed.parts, changedDirect.parts, 'fracture and replacement LOD keep their poses and shadows');
+});
+
+test('sliced crowd prewarming keeps distinct UV layouts and releases only temporary meshes', () => {
+  const material = new THREE.MeshStandardMaterial({ color: 0x557799 });
+  const geometry = new THREE.BoxGeometry(1, 2, 3);
+  const altGeometry = geometry.clone();
+  altGeometry.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(altGeometry.attributes.uv.count * 2), 2));
+  const roots = [];
+  for (let i = 0; i < 2; i++) {
+    const inner = new THREE.Group();
+    inner.add(new THREE.Mesh(geometry, material));
+    const outer = new THREE.Group();
+    outer.add(inner);
+    roots.push(outer);
+  }
+  const alt = new THREE.Group();
+  alt.add(new THREE.Mesh(altGeometry, material));
+  roots.push(alt);
+  const disposed = [];
+  geometry.addEventListener('dispose', () => disposed.push('geometry'));
+  altGeometry.addEventListener('dispose', () => disposed.push('altGeometry'));
+  material.addEventListener('dispose', () => disposed.push('material'));
+  const iterator = crowdProgramLayoutSteps(roots, { nodesPerSlice: 1 });
+  let yields = 0, step;
+  while (!(step = iterator.next()).done) yields++;
+  assert.ok(yields > 0, 'planning yields at least one slice');
+  const planned = step.value;
+  const singles = planned.draws.filter(draw => draw.isInstancedMesh);
+  const batches = planned.draws.filter(draw => draw.isBatchedMesh);
+  const layout = draw => draw.geometry.attributes.uv1 ? 'uv1' : 'uv';
+  assert.equal(singles.length, 2, 'duplicate compatible roots collapse to one InstancedMesh per layout');
+  assert.equal(batches.length, 2, 'duplicate compatible roots collapse to one BatchedMesh per layout');
+  assert.deepEqual(singles.map(layout).sort(), ['uv', 'uv1']);
+  assert.deepEqual(batches.map(layout).sort(), ['uv', 'uv1']);
+  planned.dispose();
+  assert.deepEqual(disposed, [], 'disposal keeps original geometries and material');
+  assert.equal(roots[0].children[0].children[0].geometry, geometry);
+  assert.equal(roots[2].children[0].geometry, altGeometry);
+  assert.equal(roots[0].children[0].children[0].material, material);
+  let releases = 0;
+  const clone = material.clone;
+  material.clone = function () {
+    const copy = clone.call(this);
+    copy.addEventListener('dispose', () => ++releases);
+    return copy;
+  };
+  const interrupted = crowdProgramLayoutSteps([roots[0].children[0].children[0], alt], { nodesPerSlice: 1 });
+  assert.equal(interrupted.next().done, false);
+  interrupted.return();
+  assert.equal(releases, 1, 'a superseded pass releases the material shared by its first pair');
+  assert.deepEqual(disposed, [], 'a superseded pass never disposes a borrowed source');
+  material.dispose();
+  geometry.dispose();
+  altGeometry.dispose();
 });

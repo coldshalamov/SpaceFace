@@ -3,8 +3,8 @@ import {
   bindEnvironmentToStandardMaterials,
   bindEnvironmentToStandardMaterialsSteps,
   collectAdmissionUnitsPaced,
-  collectFirstFlightEffectRoots,
-  collectFirstFlightLayerDrawables,
+  collectFirstFlightEffectRootsSteps,
+  collectFirstFlightLayerDrawablesSteps,
   prepareStartupGpuResidency,
   retryPendingExactTouch,
   yieldToBrowser,
@@ -36,13 +36,13 @@ import {
 } from '../core/loadSession.js';
 import {
   asteroidFirstFlightCookKey,
-  collectFirstFlightCookEntities,
+  collectFirstFlightCookEntitiesSteps,
   collectPreparedAuthoredCompileRoots,
 } from './partsLibrary.js';
 import {
   openingLoadPolicy,
 } from './openingLoadPolicy.js';
-import { crowdProgramLayouts } from './instanceLayer/bodyArchetypes.js';
+import { crowdProgramLayoutSteps } from './instanceLayer/bodyArchetypes.js';
 import {
   collectAsteroidInstancePoolRoots,
   registerAsteroidBaseLeaf,
@@ -59,6 +59,20 @@ import {
   GOVERNOR_RESIDENCY_BYTE_CEILING,
 } from './resourceGovernor.js';
 
+// Each collector keeps its own traversal cursor. Use the cook's existing
+// slice clock across collectors, and retire partial layouts on supersession.
+async function collectSteps(steps, pace, active) {
+  try {
+    while (active()) {
+      const step = steps.next();
+      if (step.done) return step.value;
+      await pace();
+    }
+  } finally {
+    steps.return();
+  }
+}
+
 // GPU preparation belongs to the active LoadSession. Actor construction and
 // camera choice stay with the renderer. A cook retains no copies of the world.
 export function createFlightCook(owner, {
@@ -68,20 +82,23 @@ export function createFlightCook(owner, {
   createOpeningSpecimenCohort,
 }) {
   const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies }) => {
-    const restore = armAdmissionShadows({
-      renderer, light: owner._shadowDepthLight(), enabled: owner._shadowDepthEnabled(),
-    });
-    let crowd;
+    let crowd, restore;
     try {
+      if (bodies?.length) {
+        crowd = await collectSteps(crowdProgramLayoutSteps(bodies, { foundry: owner._foundrySet }), yieldToMain, isActive);
+        if (!isActive()) return { skipped: true, reason: 'superseded' };
+      }
+      restore = armAdmissionShadows({
+        renderer, light: owner._shadowDepthLight(), enabled: owner._shadowDepthEnabled(),
+      });
       syncVisiblePointLightBudget(scene, state.settings?.video);
-      if (bodies) crowd = crowdProgramLayouts(bodies, { foundry: owner._foundrySet });
       const layouts = roots.concat(crowd?.draws || []);
       if (state.run?.kind === 'adventure') layouts.push(retainedWormholePipeline(renderer));
       return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts,
         { isActive, upload, leavesOnly, yieldToMain });
     } finally {
       crowd?.dispose();
-      restore();
+      restore?.();
     }
   };
 
@@ -177,7 +194,8 @@ export function createFlightCook(owner, {
     const ids = load.roster.liveSectorFirstFlightIds;
     const entities = ids?.size
       ? Array.from(ids, id => resolveWorldPresentationEntity(state, id)).filter(Boolean)
-      : collectFirstFlightCookEntities(state);
+      : await collectSteps(collectFirstFlightCookEntitiesSteps(state), pace, active);
+    if (!active()) return superseded;
     const bodies = new Set();
     for (const entity of entities) {
       if (!entity || (entity.type === 'wreck' && !survival)) continue;
@@ -190,10 +208,13 @@ export function createFlightCook(owner, {
     try {
       if (warm) {
         state.render.warmupLiveFlightEffects?.();
-        const effects = collectFirstFlightEffectRoots(scene);
+        const effects = await collectSteps(collectFirstFlightEffectRootsSteps(scene), pace, active);
+        if (!active()) return superseded;
         const vfx = state.render.collectVfxGpuResidencyRoots?.() || [];
         for (const root of effects) resources.add(root);
-        for (const root of collectFirstFlightLayerDrawables([...effects, ...vfx])) resources.add(root);
+        const layers = await collectSteps(collectFirstFlightLayerDrawablesSteps([...effects, ...vfx]), pace, active);
+        if (!active()) return superseded;
+        for (const root of layers) resources.add(root);
         for (const root of collectPreparedAuthoredCompileRoots(scene)) resources.add(root);
         const roster = owner._earlyCrucibleWarm || owner._beginCrucibleBoundedRosterWarm({
           yieldToMain: pace, decodeDeadline: true, profile: survival ? 'crucible' : 'opening',
