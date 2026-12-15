@@ -2174,6 +2174,9 @@ export const ui = {
       if (this.hud) {
         if (hudVisible) {
           if (!this._hudVisibleLast && this.hud.forceRefresh) {
+            // Title, loading and dock time cannot make a second cold HUD job
+            // starved enough to run past the first visible frame's budget.
+            this.hud.frameTasks?.rebaseDeadlines();
             this.hud.forceRefresh();
             // Moment 3 (Task B §2.3): the HUD arrives on undock — only when the HUD was hidden by
             // the dock, not by a pause screen or a menu.

@@ -808,3 +808,36 @@ test('real HUD coalesces accepted receipt bursts into one paint and ignores refu
     if(previousRaf===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=previousRaf;
   }
 });
+
+test('a long menu does not spend a second HUD job past budget, but a visible stall still does', () => {
+  const fx = mountHudFixture();
+  const owner = { state: fx.state, hud: fx.hud };
+  const frame = () => uiRoot.frame.call(owner, 1 / 60, fx.state);
+  const tasks = fx.hud.frameTasks;
+  const runs = name => tasks.stats().tasks.find(task => task.name === name).runs;
+  const heavy = tasks.register('expensive-refresh', () => { fx.clock.now += 9; }, { priority: 10, hz: 1 });
+  try {
+    fx.state.mode = 'menu';
+    frame();
+    fx.clock.now += 30_000;
+    fx.state.mode = 'flight';
+    frame();
+    assert.ok(!owner._fe);
+    assert.equal(runs('expensive-refresh'), 1, 'the first visible frame still services requests');
+    assert.equal(runs('target-card'), 0, 'time in the menu earns no starvation override');
+
+    fx.clock.now += 16;
+    frame();
+    assert.equal(runs('target-card'), 1, 'the deferred refresh survives and runs before its usual interval');
+
+    fx.clock.now += 1_000;
+    heavy.request();
+    tasks.request('target-card');
+    frame();
+    assert.equal(runs('expensive-refresh'), 2);
+    assert.equal(runs('target-card'), 2, 'a genuine flight delay retains the overdue override');
+  } finally {
+    fx.hud.destroy();
+    fx.restore();
+  }
+});

@@ -181,6 +181,13 @@ export function createFrameTaskScheduler(options = {}) {
     return !!task;
   }
 
+  // A suspended group had no deadlines while hidden. Keep explicit refresh requests
+  // and the actual run times used by callbacks that integrate elapsed seconds.
+  function rebaseDeadlines() {
+    const t = now();
+    for (const task of tasks) task.lastRunAt = t;
+  }
+
   function execute(task, startedAt) {
     const elapsedSeconds = Math.max(0, (startedAt - task.lastActualAt) / 1000);
     const lateMs = Math.max(0, startedAt - task.lastRunAt - task.intervalMs);
@@ -286,7 +293,7 @@ export function createFrameTaskScheduler(options = {}) {
     }
   }
 
-  const scheduler = Object.freeze({ register, unregister, request, run, stats, resetStats });
+  const scheduler = Object.freeze({ register, unregister, request, rebaseDeadlines, run, stats, resetStats });
   if (typeof options.name === 'string' && options.name) registries.set(options.name, scheduler);
   return scheduler;
 }
