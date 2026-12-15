@@ -440,6 +440,11 @@ function publishBarkDirectorQuiet(state, latched) {
   rt.quietLatched = !!latched;
 }
 
+function barkMembership(state) {
+  const version = entityIndexLaneVersion(state, BARK_QUIET_LANES);
+  return version === -1 ? entityIndexVersion(state) : version;
+}
+
 function isBarkQuietWakeCandidate(entity) {
   if (!entity || entity.alive === false) return false;
   return entity.type === 'ship' || entity.type === 'drone';
@@ -818,8 +823,8 @@ export const barkDirector = {
       for(const pending of record.pending)if(pending.status==='submitted')pending.status='queued';
       record.safeSince=null;this._voiceBusyUntil=0;this._stuntDangerUntil=0;
       if (this._bodyNearMisses) this._bodyNearMisses.clear();
-      // A restored clock can rewind: the radio's ten-minute line memory is session memory, not
-      // a save fact, so it starts clean rather than muting lines whose stamp is in the future.
+      // Fresh clocks have no previous radio. Continue installs its own ledger
+      // after spawn notifications and before the first scheduled call.
       clearRadioMemory(this.state);
       // Keep real pauses on Continue. Only a rewind can put a deadline more than
       // its full cooldown ahead of the restored clock.
@@ -945,7 +950,6 @@ export const barkDirector = {
       this._subscribe('entity:spawned', this._onEntitySpawnedBark, { presentation: true });
       this._subscribe('entity:spawned', this._onCounterHintSpawn, { presentation: true });
       this._subscribe('ai:flee', this._onFlee);
-      this._subscribe('save:loaded', this._onStuntLoad);
       this._subscribe('ai:reinforcementScheduled', this._onReinforcement);
       this._subscribe('combat:outcome', this._onCombatOutcome);
       this._subscribe('ai:telegraph', this._onAttackTelegraph);
@@ -1105,8 +1109,6 @@ export const barkDirector = {
     this._orchardEncounter?.reset();
     if (this.state) {
       this.state.barkDirector = freshState();
-      // Ephemeral absolute-simTime deadlines must not carry into the fresh clock — the
-      // save-load path already runs this same reset for near-miss bodies and voice/danger.
       this._onStuntLoad?.();
     }
     this._npcCounterplayAt = null;
@@ -1130,6 +1132,99 @@ export const barkDirector = {
     this._laneHornDockAt = null;
     this._laneHornGrudges = null;
     this.noteBarkWake();
+  },
+
+  // The save owner clones this projection. Keep choices and deadlines, never
+  // callbacks, diagnostic histories or the worker's membership/census caches.
+  serialize() {
+    const own = this.state.barkDirector ?? freshState();
+    const radio = this.state.barkDirectorRuntime ?? {};
+    const quiet = this._barkQuiet;
+    const quietSinceTick = quiet && quiet.membership === barkMembership(this.state)
+      && quiet.wakeSeq === this._barkWakeSeq ? quiet.armedTick : null;
+    const entities = Object.create(null);
+    for (const [id, row] of Object.entries(own.entities)) {
+      if (!row) continue;
+      entities[id] = { voiceSeed: row.voiceSeed ?? id, said: row.said, lastSituation: row.lastSituation,
+        lastSpokenAt: Number.isFinite(row.lastSpokenAt) ? row.lastSpokenAt : null };
+    }
+    return {
+      entities, ambientBySector: own.ambientBySector, postCombatSilenceUntil: own.postCombatSilenceUntil,
+      recentLines: own.recentLines, hullRecognition: own.hullRecognition,
+      stuntRecognition: own.stuntRecognition, cargoSpill: own.cargoSpill,
+      voiceLedger: (radio.voiceLedger ?? []).map(({ t, text }) => ({ t, text })),
+      speakerSpokeAt: radio.speakerSpokeAt ?? {}, eventSpokeAt: radio.eventSpokeAt ?? {},
+      lastAttackTelegraphAt: radio.lastAttackTelegraphAt ?? null,
+      voiceBusyUntil: this._voiceBusyUntil, stuntDangerUntil: this._stuntDangerUntil,
+      laneHornBarkAt: this._laneHornBarkAt ?? null, laneHornDockAt: [...(this._laneHornDockAt ?? [])],
+      stationPaAt: [...(this._stationPaAt ?? [])], adriftConfessionAt: [...(this._adriftConfessionAt ?? [])],
+      counterplayAt: this._npcCounterplayAt ?? null, engagement: this._npcCounterplayEngagement ?? 0,
+      spokenAt: this._npcCounterplaySpokenAt ?? null, pressing: this._npcCounterplayPressing,
+      censusTick: this._npcCounterplayCensusTick, quietSinceTick,
+      laneHornGrudges: [...(this._laneHornGrudges ?? [])],
+    };
+  },
+
+  deserialize(data, remap) {
+    const state = this.state;
+    const d = data ?? {};
+    const mapped = id => remap?.get(String(id));
+    const own = state.barkDirector = freshState();
+    for (const key of ['ambientBySector', 'recentLines', 'hullRecognition', 'stuntRecognition', 'cargoSpill']) {
+      if (d[key] && typeof d[key] === 'object' && !Array.isArray(d[key])) own[key] = d[key];
+    }
+    own.postCombatSilenceUntil = Number.isFinite(d.postCombatSilenceUntil) ? d.postCombatSilenceUntil : 0;
+    ensureState(state);
+    // An unbound numeric id could now belong to a different hull.
+    for (const [id, row] of Object.entries(d.entities ?? {})) {
+      const next = mapped(id);
+      if (next != null && row) own.entities[next] = { ...row, entityId: next, history: [] };
+    }
+    for (const rec of Object.values(own.ambientBySector)) {
+      if (rec?.lastEntityId != null) rec.lastEntityId = mapped(rec.lastEntityId) ?? null;
+    }
+    for (const queued of own.stuntRecognition.pending) {
+      const id = mapped(queued.speakerId);
+      queued.speakerId = id ?? null;
+      if (id != null) queued.speakerLife = observerProfile(state, state.entities.get(id))?.lifeId;
+      if (queued.status === 'submitted') queued.status = 'queued';
+    }
+    const speakerSpokeAt = Object.create(null);
+    for (const [key, at] of Object.entries(d.speakerSpokeAt ?? {})) {
+      if (!key.startsWith('entity:')) speakerSpokeAt[key] = at;
+      else {
+        const id = mapped(key.slice(7));
+        if (id != null) speakerSpokeAt['entity:' + id] = at;
+      }
+    }
+    state.barkDirectorRuntime = {
+      voiceLedger: Array.isArray(d.voiceLedger) ? d.voiceLedger : [],
+      speakerSpokeAt, eventSpokeAt: Object.assign(Object.create(null), d.eventSpokeAt),
+      lastAttackTelegraphAt: d.lastAttackTelegraphAt ?? null,
+    };
+    this._voiceBusyUntil = d.voiceBusyUntil ?? 0;
+    this._stuntDangerUntil = d.stuntDangerUntil ?? 0;
+    this._laneHornBarkAt = d.laneHornBarkAt ?? null;
+    this._laneHornDockAt = new Map(d.laneHornDockAt);
+    this._stationPaAt = new Map(d.stationPaAt);
+    const hullTimes = rows => {
+      const times = new Map();
+      for (const [id, at] of rows ?? []) {
+        const next = mapped(id);
+        if (next != null) times.set(next, at);
+      }
+      return times;
+    };
+    this._adriftConfessionAt = hullTimes(d.adriftConfessionAt);
+    this._laneHornGrudges = hullTimes(d.laneHornGrudges);
+    this._npcCounterplayAt = d.counterplayAt ?? null;
+    this._npcCounterplayEngagement = d.engagement ?? 0;
+    this._npcCounterplaySpokenAt = d.spokenAt ?? null;
+    this._npcCounterplayPressing = d.pressing ?? false;
+    this._npcCounterplayCensusTick = d.censusTick ?? null;
+    this._bodyNearMisses.clear();
+    this._barkQuiet = Number.isInteger(d.quietSinceTick) && d.quietSinceTick <= state.tick
+      ? { armedTick: d.quietSinceTick, membership: barkMembership(state), wakeSeq: this._barkWakeSeq } : null;
   },
 
   /** External wake when bark-relevant activity is stamped without a membership bump. */
@@ -1161,8 +1256,7 @@ export const barkDirector = {
     // census stays quiet; wake on membership, ship/drone spawn, combat/stunt/
     // body-near-miss cues, or 0.5 s rescan. Soft-GPU fps not claimed. Fresh
     // radio residual after #152 flybyFocus.
-    const laneVersion = entityIndexLaneVersion(state, BARK_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = barkMembership(state);
     const wakeSeq = this._barkWakeSeq | 0;
     const quiet = this._barkQuiet;
     const nearMissBusy = !!(this._bodyNearMisses && this._bodyNearMisses.size);
@@ -1206,8 +1300,7 @@ export const barkDirector = {
     const nearMissBusyAfter = !!(this._bodyNearMisses && this._bodyNearMisses.size);
     const stuntBusyAfter = barkPendingStuntBusy(state);
     if (!spoke && !nearMissBusyAfter && !stuntBusyAfter) {
-      const laneVersionAfter = entityIndexLaneVersion(state, BARK_QUIET_LANES);
-      const membershipAfter = laneVersionAfter === -1 ? entityIndexVersion(state) : laneVersionAfter;
+      const membershipAfter = barkMembership(state);
       if (membershipAfter != null) {
         this._barkQuiet = {
           membership: membershipAfter,
@@ -1377,7 +1470,7 @@ export const barkDirector = {
 
     const factionId = factionFor(entity);
     const seed = state.meta && state.meta.seed;
-    const index = hash32(seed == null ? 0 : seed, 'barkDirector', entityId, situation);
+    const index = hash32(seed == null ? 0 : seed, 'barkDirector', rec.voiceSeed ?? entityId, situation);
     // Recognition moments reference real history first: a faction whose hulls the player broke,
     // or whose named captains remember them, speaks the fact instead of a first-contact line.
     const identity = (situation === 'scan' || situation === 'warn' || situation === 'taunt')
@@ -1790,7 +1883,7 @@ export const barkDirector = {
     if (rec.said[situation]) return false;
     const factionId = factionFor(entity);
     const seed = state.meta && state.meta.seed;
-    const index = hash32(seed == null ? 0 : seed, 'barkDirector', entityId, situation);
+    const index = hash32(seed == null ? 0 : seed, 'barkDirector', rec.voiceSeed ?? entityId, situation);
     const text = pickBarkText(own, factionId, situation, index, (i) => lineFor(factionId, i),
       (candidate) => lineSpokenWithin(barkDirectorRuntime(state), candidate, Number(state.simTime) || 0));
     const voice = this.helpers && this.helpers.voice;
@@ -4325,9 +4418,7 @@ function currentSectorId(state) {
 const BARK_RECENT_LINES = 4;
 
 // ── CX-061 radio memory ─────────────────────────────────────────────────────────────────────
-// Ephemeral by design: the ten-minute line memory and the speaker/event clocks live in
-// state.barkDirectorRuntime, which the save system does not write. A restore starts with an
-// empty radio; a stale stamp from the future can never mute a line.
+// Accepted lines and cooldown stamps cross Continue. Refusal diagnostics stay local.
 const BARK_VOICE_LEDGER_MAX = 512;
 const BARK_RADIO_REFUSALS_MAX = 24;
 const BARK_RADIO_STAMPS_MAX = 128;
@@ -4378,7 +4469,7 @@ function eventSpokenWithin(rt, key, now) {
 }
 
 function telegraphWithinLull(rt, now) {
-  const at = Number(rt.lastAttackTelegraphAt);
+  const at = rt.lastAttackTelegraphAt;
   return Number.isFinite(at) && now >= at && now - at < BARK_TELEGRAPH_LULL_S;
 }
 

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { fieldAffectsBody } from '../src/core/fields/fieldKernel.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
-import { resetLineageIds } from '../src/combat/attackLineage.js';
 import { CRYO_LOCK_STATUS_ID } from '../src/combat/cryoLock.js';
 import { fields } from '../src/systems/fields.js';
 
@@ -34,7 +33,6 @@ function spawnCraft(sim, overrides = {}) {
 }
 
 function bootOrbitScenario() {
-  resetLineageIds(1);
   const sim = createSimulation({ seed: 1330601, bus: createBus(), systems: [fields] });
   const { state } = sim;
   state.mode = 'flight';

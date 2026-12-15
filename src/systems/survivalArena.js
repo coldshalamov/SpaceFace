@@ -1886,7 +1886,7 @@ export const survivalArena = {
     if (!runtime || runtime.immunityTags?.includes('thermal_immune')) return false;
     const shock = resolveThermalShock({
       ...bodySnapshot(target), statuses: [lock.statusId, BURNING_STATUS_ID],
-    }, { lineage: createCryoRoomLineage(state.tick), sourcePos: parcel.pos });
+    }, { lineage: createCryoRoomLineage(state.tick, state), sourcePos: parcel.pos });
     if (!shock?.ok) return false;
     this._spendCryoShock(target, runtime, kernel, shock, state.tick);
     return true;
@@ -1898,7 +1898,7 @@ export const survivalArena = {
     if (!room || !ctx || !ctx.state || ctx.state !== state) return;
     this._syncCryoProps(state);
     const bodies = liveArenaBodies(state);
-    const lineage = createCryoRoomLineage(Number.isInteger(state && state.tick) ? state.tick : 0);
+    const lineage = createCryoRoomLineage(state?.tick, state);
     const kernel = getCombatKernel(ctx);
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     for (let i = 0; i < bodies.length; i++) {

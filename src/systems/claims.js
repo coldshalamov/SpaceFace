@@ -46,6 +46,7 @@
 // PERSISTENCE: serialize()/deserialize() capture state.claims (bodies + spec state + meta +
 // migration receipt) with a specVersion stamp; older saves default bodies to spec:null and run the
 // F6-owned legacy-outpost migration exactly once (see _migrateLegacyOutposts).
+import { runIds } from '../core/runIdentity.js';
 import {
   BODY_MODULES, BODY_MODULE_BY_ID, BODY_SLOTS_BY_SIZE, CLAIM_COST,
   BODY_SPECIALIZATIONS, BODY_SPECIALIZATION_BY_ID, claimModuleUnlockStatus,
@@ -303,8 +304,6 @@ const OUTPOST_TO_SPEC = {
   outpost_habhub: 'spec_relay',
 };
 
-let _nextClaimId = 1;
-
 function fmtCr(value) {
   return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
 }
@@ -425,7 +424,7 @@ export const claims = {
     this.bus.emit('economy:chargeCredits', { amount: claimCost, reason: 'claim_body' });
     const size = poi.size || 'M';
     const body = {
-      id: 'claim_' + (_nextClaimId++),
+      id: 'claim_' + runIds(this.state).claim++,
       sectorId: this.state.world && this.state.world.currentSectorId,
       poiId: poi.id,
       name: poi.name || 'Claimed Body',
@@ -2329,7 +2328,7 @@ export const claims = {
         : hasPosition ? outpost.pos
         : { x: origin.x + 900, z: origin.z + 600 };
       const size = poi?.size || 'M';
-      const body = { id: 'claim_' + _nextClaimId++, sectorId: outpost.sectorId,
+      const body = { id: 'claim_' + runIds(this.state).claim++, sectorId: outpost.sectorId,
         poiId: poi?.id || `retired_refinery_${outpost.id}`, name: poi?.name || outpost.name || 'Re-chartered Refinery',
         size, slots: BODY_SLOTS_BY_SIZE[size] || 3, modules: [specialization.requiresModule],
         linkedStationId: null, x: pos.x, z: pos.z, claimedAt: state.simTime || 0, owned: true,
@@ -2394,7 +2393,7 @@ export const claims = {
       if (a.outposts.some((x) => x.id === o.id)) { receipt.kept += 1; continue; }
       const size = poi.size || 'M';
       const body = {
-        id: 'claim_' + (_nextClaimId++),
+        id: 'claim_' + runIds(this.state).claim++,
         sectorId: o.sectorId,
         poiId: poi.id,
         name: poi.name || 'Reclaimed Outpost',
@@ -3385,9 +3384,7 @@ export const claims = {
   },
 
   // Serialization (save system delegates via serialize/deserialize). state.claims is plain JSON.
-  // Bodies (including spec state) deep-copy so the snapshot can't alias live buffers. The
-  // module-level _nextClaimId counter is NOT serialized — deserialize re-derives it from the
-  // highest restored claim id, which is robust to saves made before serialization existed.
+  // The slot keeps the next number separately so retiring the last claim cannot rewind it.
   serialize() {
     const claims = this.state.claims || { bodies: [] };
     const out = {
@@ -3411,7 +3408,6 @@ export const claims = {
   *deserializeChunked(data) {
     if (!data || typeof data !== 'object') {
       this.state.claims = { bodies: [], specVersion: 1 };
-      _nextClaimId = 1;
       return;
     }
     const bodies = (Array.isArray(data.bodies) ? data.bodies : [])
@@ -3484,13 +3480,11 @@ export const claims = {
       this.state.claims.legendaryHeads = JSON.parse(JSON.stringify(data.legendaryHeads));
       this._ensureLegendaryHeads();
     }
-    // Re-derive _nextClaimId past any restored claim id so the next claim() can't collide. (We
-    // don't trust a serialized counter even if one is present — deriving from the bodies is the
-    // source of truth and survives legacy/partial saves.)
-    _nextClaimId = 1;
-    for (const b of this.state.claims.bodies) {
-      const m = /^claim_(\d+)$/.exec(b && b.id || '');
-      if (m) _nextClaimId = Math.max(_nextClaimId, (parseInt(m[1], 10) || 0) + 1);
+    // Direct section imports also need a floor before legacy outposts become claims.
+    const ids = runIds(this.state);
+    for (const b of bodies) {
+      const m = /^claim_(\d+)$/.exec(b.id);
+      if (m && Number.isSafeInteger(+m[1])) ids.claim = Math.max(ids.claim, +m[1] + 1);
     }
     yield 'claims-id-rescan';
     // Saves older than specVersion 1 may still carry abstract automation outposts — the F6 path.
@@ -3503,6 +3497,6 @@ export const claims = {
 
   newGame() {
     this.state.claims = { bodies: [], specVersion: 1 };
-    _nextClaimId = 1;
+    runIds(this.state).claim = 1;
   },
 };

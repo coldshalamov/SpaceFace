@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
-import { createLineage, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage } from '../src/combat/attackLineage.js';
 import { handlePayloadSectorTransition, spawnPayloadEntity } from '../src/combat/industrialBeam.js';
 import { createSurfaceContactReceipt } from '../src/core/surfaceContact.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
@@ -160,7 +160,6 @@ function putShip(harness, spec) {
 }
 
 test('defect 1: pierce re-hit protection stops a second paid hit on the same target', () => {
-  resetLineageIds(1);
   const spec = compile([['mod_piercing_core', 1]]);
   const runtime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const harness = makeHarness();
@@ -180,7 +179,6 @@ test('defect 1: pierce re-hit protection stops a second paid hit on the same tar
 });
 
 test('defect 2: Forked Core split has a production caller that spawns two weaker children', () => {
-  resetLineageIds(1);
   const spec = compile([['mod_forked_core', 1]]);
   const runtime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const harness = makeHarness();
@@ -207,7 +205,6 @@ test('defect 2: Forked Core split has a production caller that spawns two weaker
 });
 
 test('defect 3: Smart Bank steering receives live hostiles from the weapons hit bridge', () => {
-  resetLineageIds(1);
   const spec = compile([['mod_bank_shot', 1], ['mod_smart_bank', 1]]);
   const runtime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const harness = makeHarness();
@@ -246,7 +243,6 @@ test('defect 3: Smart Bank steering receives live hostiles from the weapons hit 
 });
 
 test('defect 4: Tether Capacitor scale is applied to the event payload and hop packet', () => {
-  resetLineageIds(1);
   const spec = compile([['mod_tether_capacitor', 1], ['mod_relay_arc', 1]]);
   const runtime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const hops = [];
@@ -278,7 +274,6 @@ test('defect 4: Tether Capacitor scale is applied to the event payload and hop p
   assert.equal(channelSum(hopToAnchor.packet), 12);
   assert.equal(projectile.data.damagePacket.channels.energy, 8, 'projectile packet must stay unscaled');
 
-  resetLineageIds(1);
   const directRuntime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const direct = makeHarness();
   const tethered = putShip(direct, { id: 'anchor-ship', pos: { x: 3, z: 0 }, team: 1 });

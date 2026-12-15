@@ -2,6 +2,7 @@
 // Promote into entityList for mine / ram / tether, NPC mining picks, and a
 // projectile that actually reaches the rock — including one that has left the frame.
 
+import { runIds } from '../core/runIdentity.js';
 import { allocateEntityId, makeEntity, clearEntityRuntime } from '../core/entity.js';
 import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
@@ -26,7 +27,6 @@ export const PROJECTILE_FIELD_PROMOTION_LIMIT = 8;
 const nativeFieldLives = new WeakMap();
 const promotedFieldRocks = new WeakMap();
 const fieldCollisionBounds = new WeakMap();
-let nextFieldLife = 0;
 
 export function isPromotedFieldRock(entity) {
   return promotedFieldRocks.has(entity);
@@ -37,12 +37,7 @@ export function promotedFieldRockSourceLife(entity) {
 }
 
 export function nativeFieldRockLife(row) {
-  let life = nativeFieldLives.get(row);
-  if (!life) {
-    life = ++nextFieldLife;
-    nativeFieldLives.set(row, life);
-  }
-  return life;
+  return nativeFieldLives.get(row) ?? 0;
 }
 
 export function fieldRockPresentationLife(row) {
@@ -222,7 +217,8 @@ export function insertAsteroidFieldRock(state, spec = {}) {
     homeSectorId: spec.homeSectorId || (spec.data && spec.data.homeSectorId) || null,
     data: spec.data && typeof spec.data === 'object' ? spec.data : {},
   };
-  nativeFieldRockLife(rec);
+  const life = state.rebuildingRockLife == null ? runIds(state).rock++ : state.rebuildingRockLife++;
+  nativeFieldLives.set(rec, life);
   field.rocks.push(rec);
   field.byId.set(id, rec);
   gridAdd(field, rec);

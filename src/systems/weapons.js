@@ -2350,6 +2350,7 @@ export const weapons = {
     if (!this._attackMetrics) this._attackMetrics = emptyAttackMetrics();
     const tick = state && Number.isInteger(state.tick) ? state.tick : 0;
     const lineage = createLineage({
+      state,
       spec,
       sourceEntityId: e.id,
       sourceWeaponSlot: Number.isInteger(w.slotIndex) ? w.slotIndex : 0,

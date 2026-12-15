@@ -614,6 +614,7 @@ function onHit(state, slot, target, sys) {
       if (compiled.ok) {
         syncProcWorldTick(world.procWorld, state.tick | 0);
         lineage = createLineage({
+          state,
           spec: compiled.spec,
           world: world.procWorld,
           createdTick: state.tick | 0,
@@ -873,6 +874,7 @@ export function noteEmergentEnergyHit(state, target, amount, attackerId, sys) {
   try {
     syncProcWorldTick(world.procWorld, state.tick | 0);
     const lineage = createLineage({
+      state,
       spec: compiled.spec,
       world: world.procWorld,
       createdTick: state.tick | 0,

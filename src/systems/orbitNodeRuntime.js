@@ -302,6 +302,7 @@ export function syncOrbitRuntime(fieldsSys, state) {
     const pose = hostPose(hostEntity);
     if (!hostHasNodes(world, hostEntity.id)) {
       const parent = createLineage({
+        state,
         spec,
         createdTick: tick,
         sourceEntityId: hostEntity.id,

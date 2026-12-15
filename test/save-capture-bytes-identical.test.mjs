@@ -13,6 +13,7 @@ for (const name of Object.keys(expected)) {
     const want = expected[name], got = actual[name];
     const keys = [...want.keys];
     keys.splice(keys.indexOf('world') + 1, 0, 'drill');
+    keys.splice(keys.indexOf('entropy'), 0, 'runIds', 'barkDirector');
     assert.deepEqual(got.keys, keys, 'envelope key order (the checksum order)');
     assert.equal(got.planSha256, got.sha256, 'chunked autosave matches synchronous capture');
     assert.equal(got.stepsSha256, got.sha256, 'time-sliced capture matches synchronous capture');

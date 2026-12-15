@@ -55,7 +55,7 @@ function prepare(envelope) {
 test('a v31 save that bought the cut Rope nodes gets every point back on load', () => {
   const envelope = oldSave('continue-v31-free.json');
   assert.equal(envelope.version, 31, 'a save written after v29, which never ran the live-table rebuild');
-  assert.equal(CURRENT_VERSION, 32);
+  assert.ok(CURRENT_VERSION >= 32);
   const prepared = prepare(envelope);
   assert.equal(prepared.version, 31);
   assert.deepEqual(prepared.data.player.pilot, EXPECTED_PILOT);

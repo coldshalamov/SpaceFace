@@ -256,6 +256,7 @@ test('two identical reloads cannot establish their own baseline or hide a differ
     point => { point.ev.n++; },
     point => { point.pop.n++; },
     point => { point.entropy = 'different'; },
+    point => { point.births = 'different'; },
   ]) {
     const bug = trafficReload();
     change(bug.window.at[1]);

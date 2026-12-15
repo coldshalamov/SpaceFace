@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
-import { createLineage, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage } from '../src/combat/attackLineage.js';
 import { createBus } from '../src/core/eventBus.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import {
@@ -102,7 +102,6 @@ test('NEGATIVE: spec STATUS tags without family do not classify as reaction or f
 });
 
 test('chain hop stamps CHAIN tags and routes the emitted projectile:hit to chain', () => {
-  resetLineageIds(1);
   const spec = compile(PULSE, [['mod_relay_arc', 1]]);
   assert.deepEqual(causalKindsFromSpec(spec), ['CHAIN']);
   assert.deepEqual(causalKindsFromAttackSpec(spec), ['CHAIN']);

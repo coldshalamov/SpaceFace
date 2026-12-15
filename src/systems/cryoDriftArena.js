@@ -218,7 +218,7 @@ export function cryoZoneAt(room, pos, friendly = false) {
   return zone;
 }
 
-export function createCryoRoomLineage(tick = 0) {
+export function createCryoRoomLineage(tick = 0, state) {
   const spec = {
     digest: 'cryo_drift_room',
     constraints: {
@@ -232,7 +232,7 @@ export function createCryoRoomLineage(tick = 0) {
     trajectory: {},
     propagation: {},
   };
-  return createLineage({ spec, createdTick: Number.isInteger(tick) ? tick : 0, sourceEntityId: CRYO_ARENA_ID });
+  return createLineage({ state, spec, createdTick: Number.isInteger(tick) ? tick : 0, sourceEntityId: CRYO_ARENA_ID });
 }
 
 /**

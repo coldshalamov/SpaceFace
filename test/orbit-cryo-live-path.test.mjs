@@ -21,7 +21,6 @@ import {
   countOrbitNodes,
   orbitNodePose,
 } from '../src/combat/orbitNodes.js';
-import { resetLineageIds } from '../src/combat/attackLineage.js';
 import { STATUS_DEFS } from '../src/data/combatDefs.js';
 import { fields } from '../src/systems/fields.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -30,7 +29,6 @@ import { countLiveOrbitNodes } from '../src/systems/orbitNodeRuntime.js';
 const DT = SIM_DT;
 
 function bootFields() {
-  resetLineageIds(1);
   const sim = createSimulation({
     seed: 13306,
     bus: createBus(),

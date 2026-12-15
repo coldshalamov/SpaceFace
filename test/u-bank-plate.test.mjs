@@ -20,7 +20,7 @@ import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { generateDrillField, tileIndex, DRILL_CONST } from '../src/systems/drill.js';
 import { hash32 } from '../src/core/rng.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
-import { createLineage, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage } from '../src/combat/attackLineage.js';
 import { reflectVelocity } from '../src/core/surfaceContact.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { SITE_MACHINE_BY_ID, bankPlateFacingOffset } from '../src/data/sites.js';
@@ -66,7 +66,6 @@ function compileBankShot() {
 // A live flight fixture: a real claimed rock (drill pocket open), a Bank Plate installed
 // through the owner API, and the weapons/physics/combat systems that fire and bank shots.
 function makeFixture(t) {
-  resetLineageIds(1);
   const sim = createSimulation({
     seed: 4242,
     systems: [asteroidSites, weapons, physics, combat],
@@ -127,7 +126,7 @@ function makeFixture(t) {
   function fireBankShot(owner, vdir, hitPoint) {
     const def = WEAPONS.find((w) => w.id === 'wpn_pulse_laser_s');
     const spec = compileBankShot();
-    const runtime = createLineage({ spec, createdTick: state.tick, sourceEntityId: owner.id });
+    const runtime = createLineage({ state, spec, createdTick: state.tick, sourceEntityId: owner.id });
     const dirRad = Math.atan2(vdir.z, vdir.x);
     if (owner.pos && typeof owner.pos.set === 'function') {
       owner.pos.set(hitPoint.x - vdir.x * 90, 0, hitPoint.z - vdir.z * 90);

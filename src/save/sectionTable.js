@@ -5,6 +5,7 @@
 // Every capture lane reads this table: the synchronous serializeData, the time-sliced
 // _serializeDataSteps (which yields each section's `phase` label) and the chunked autosave plan.
 // A section whose phase is null is captured in the same turn as the section before it.
+import { captureRunIds, validRunIds } from '../core/runIdentity.js';
 import { migrateEntropy, validateEntropy } from './sectionRegistry.js';
 import { serializeCombatState } from '../combat/persistence.js';
 import { captureIndustrialDisasters, restoreIndustrialDisasters } from '../features/industrialDisasters/saveAdapter.js';
@@ -301,6 +302,15 @@ export function registerBaseSaveSections({ clonePlain }) {
   // PQ-183.01 watch list: pinned refs are UI-owned player state, same persistence lane.
   def('uiWatchlist', 'serialize:uiWatchlist', (save, state) => save._serializeWatchlist(),
     (save, value) => save._restoreWatchlist(value));
+  def('runIds', null, (save, state) => captureRunIds(state),
+    (save, value) => { save.state.runIds = { ...value }; }, { validate: validRunIds });
+  def('barkDirector', null, save => save._callSerialize('barkDirector') ?? null,
+    (save, value, s) => save._callDeserialize('barkDirector', clonePlain(value), s.entityIdRemap), {
+      validate: value => value === null || (Array.isArray(value?.voiceLedger)
+        && value.voiceLedger.every(row => Number.isFinite(row?.t) && typeof row.text === 'string')
+        && ['laneHornDockAt', 'stationPaAt', 'adriftConfessionAt', 'laneHornGrudges'].every(key =>
+          Array.isArray(value[key]) && value[key].every(pair => Array.isArray(pair) && pair.length === 2))),
+    });
   // Worker autosave must include continuation; omitting it reseeds on Continue.
   def('entropy', 'serialize:entropy', (save, state) => save._serializeEntropy(),
     (save, value) => save._restoreEntropy(value), { version: 2, migrate: migrateEntropy, validate: validateEntropy });

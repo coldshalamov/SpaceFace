@@ -6,7 +6,7 @@ import { WEAPONS } from '../src/data/weapons.js';
 import { emergentWeaponDef } from '../src/data/emergentPrimitives.js';
 import { swarmCatalogOffers } from '../src/data/swarmCatalog.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
-import { createLineage, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage } from '../src/combat/attackLineage.js';
 import { resolveLiveAttackHit } from '../src/combat/attackHit.js';
 
 test('a fitted arc caster chains to exactly its authored extra hulls, seed 4242', () => {
@@ -28,8 +28,7 @@ test('a fitted arc caster chains to exactly its authored extra hulls, seed 4242'
   assert.equal(compiled.spec.propagation.chain.count, def.emergentChain.count);
   assert.ok(compiled.spec.triggers.some((row) => row.action === 'chain_if_eligible'));
 
-  resetLineageIds(4242);
-  const runtime = createLineage({ spec: compiled.spec, createdTick: 10, sourceEntityId: 'player' });
+  const runtime = createLineage({ lineageId: 4242, spec: compiled.spec, createdTick: 10, sourceEntityId: 'player' });
   const first = { id: 'hit', type: 'ship', pos: { x: 0, z: 0 }, alive: true, faction: 'hostile' };
   const field = [
     { id: 'h1', type: 'ship', pos: { x: 20, z: 0 }, alive: true, faction: 'hostile', score: 0, statuses: [], valid: true },

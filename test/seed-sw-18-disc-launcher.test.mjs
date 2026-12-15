@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
-import { createLineage, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage } from '../src/combat/attackLineage.js';
 import { weapons } from '../src/systems/weapons.js';
 import { consumeProjectileContinuation } from '../src/core/physicsAuthority.js';
 
@@ -45,8 +45,7 @@ function fixture() {
     _attackLive: new Map(),
     _attackQueryScratch: [],
   };
-  resetLineageIds(SEED);
-  const runtime = createLineage({ spec, createdTick: 5, sourceEntityId: 'player' });
+  const runtime = createLineage({ lineageId: SEED, spec, createdTick: 5, sourceEntityId: 'player' });
   const projectile = {
     id: 'disc1', type: 'projectile', alive: true,
     pos: { x: 36, z: 0 }, vel: { x: 300, z: 0 }, radius: 2, rot: 0,

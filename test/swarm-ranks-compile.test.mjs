@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
-import { createLineage, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage } from '../src/combat/attackLineage.js';
 import { collectAttackModifiers } from '../src/combat/adventureAttackReaders.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { getPilotCard, isPilotCardEligible, eligiblePilotCards } from '../src/data/pilotTree.js';
@@ -43,8 +43,7 @@ test('two Bounce ranks bounce twice, and each bounce announces itself with the s
     _attackLive: new Map(),
     _attackQueryScratch: [],
   };
-  resetLineageIds(7);
-  const runtime = createLineage({ spec, createdTick: 5, sourceEntityId: 'player' });
+  const runtime = createLineage({ lineageId: 7, spec, createdTick: 5, sourceEntityId: 'player' });
   const projectile = {
     id: 'b1', type: 'projectile', alive: true, pos: { x: 36, z: 0 }, vel: { x: 300, z: 0 }, radius: 2, rot: 0,
     ownerId: 'player', team: 'player',

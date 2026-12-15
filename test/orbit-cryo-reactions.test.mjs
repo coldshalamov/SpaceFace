@@ -11,7 +11,6 @@ import {
   PROC_COSTS,
   createLineage,
   lineageMetrics,
-  resetLineageIds,
 } from '../src/combat/attackLineage.js';
 import {
   CRYO_LOCK_CONTROL_SCALE,
@@ -86,7 +85,6 @@ test('new traits validate and compile without disturbing a bare Pulse Laser', ()
 });
 
 test('orbit nodes are bounded by the shared proc budget', () => {
-  resetLineageIds(1);
   const spec = compile('wpn_pulse_laser_s', [['mod_cryo_gyros', 1]]);
   const parent = lineageFor(spec);
   const world = createOrbitWorld();
@@ -121,9 +119,8 @@ test('orbit nodes are bounded by the shared proc budget', () => {
 });
 
 test('orbit node cap refuses a third family beyond the hard bound', () => {
-  resetLineageIds(20);
   const spec = compile('wpn_pulse_laser_s', [['mod_cryo_gyros', 1]]);
-  const parent = lineageFor(spec);
+  const parent = lineageFor(spec, { lineageId: 20 });
   parent.budget.remaining = 500;
   parent.budget.initial = 500;
   const world = createOrbitWorld({ cap: 2 });
@@ -189,9 +186,8 @@ test('NEGATIVE: a Cryo Lock that zeroes velocity fails the momentum invariant', 
 });
 
 test('presented orbit pass applies Cryo Lock without stealing velocity; ignored ring does not', () => {
-  resetLineageIds(3);
   const spec = compile('wpn_pulse_laser_s', [['mod_cryo_gyros', 1]]);
-  const parent = lineageFor(spec);
+  const parent = lineageFor(spec, { lineageId: 3 });
   const world = createOrbitWorld();
   const host = { id: 'player', x: 0, z: 0, vx: 40, vz: 0 };
   trySpawnOrbitNodes(world, parent, spec, host, { tick: 10, simTime: 0 });
@@ -218,9 +214,8 @@ test('presented orbit pass applies Cryo Lock without stealing velocity; ignored 
 });
 
 test('orbit contact order is score / distance / id, not insertion order', () => {
-  resetLineageIds(4);
   const spec = compile('wpn_pulse_laser_s', [['mod_cryo_gyros', 1]]);
-  const parent = lineageFor(spec);
+  const parent = lineageFor(spec, { lineageId: 4 });
   const world = createOrbitWorld();
   const host = { id: 'player', x: 0, z: 0, vx: 40, vz: 0 };
   trySpawnOrbitNodes(world, parent, spec, host, { tick: 10, simTime: 0 });
@@ -270,26 +265,23 @@ test('Thermal Shock reacts off Cryo Lock + Burning, consumes freeze, does not ze
 });
 
 test('Thermal Shock order is score / distance / id across shuffled insertion', () => {
-  resetLineageIds(8);
   const spec = compile('wpn_pulse_laser_s');
-  const lineage = lineageFor(spec);
+  const lineage = lineageFor(spec, { lineageId: 8 });
   const bodies = [
     { id: 'z', pos: { x: 4, z: 0 }, vx: 1, vz: 0, score: 0, statuses: [CRYO_LOCK_STATUS_ID, BURNING_STATUS_ID] },
     { id: 'm', pos: { x: 2, z: 0 }, vx: 1, vz: 0, score: 5, statuses: [CRYO_LOCK_STATUS_ID, BURNING_STATUS_ID] },
     { id: 'a', pos: { x: 2, z: 0 }, vx: 1, vz: 0, score: 5, statuses: [CRYO_LOCK_STATUS_ID, BURNING_STATUS_ID] },
   ];
   const forward = resolveThermalShockField(bodies, { sourcePos: { x: 0, z: 0 }, lineage });
-  resetLineageIds(8);
-  const lineage2 = lineageFor(spec);
+  const lineage2 = lineageFor(spec, { lineageId: 8 });
   const reversed = resolveThermalShockField(bodies.slice().reverse(), { sourcePos: { x: 0, z: 0 }, lineage: lineage2 });
   assert.deepEqual(forward.shocks.map((row) => row.targetId), reversed.shocks.map((row) => row.targetId));
   assert.deepEqual(forward.shocks.map((row) => row.targetId), ['a', 'm', 'z']);
 });
 
 test('Thermal Shock pays the shared reaction proc and stops when it cannot', () => {
-  resetLineageIds(9);
   const spec = compile('wpn_pulse_laser_s');
-  const lineage = lineageFor(spec);
+  const lineage = lineageFor(spec, { lineageId: 9 });
   lineage.budget.remaining = PROC_COSTS.statusReactionChild;
   lineage.budget.initial = PROC_COSTS.statusReactionChild;
   const bodies = [
@@ -316,9 +308,8 @@ test('Cryo Lock is a real status in the combat catalog', () => {
 });
 
 test('untraited weapons and unfielded ships do nothing in the orbit kernel', () => {
-  resetLineageIds(11);
   const spec = compile('wpn_pulse_laser_s');
-  const parent = lineageFor(spec);
+  const parent = lineageFor(spec, { lineageId: 11 });
   const world = createOrbitWorld();
   const host = { id: 'player', x: 0, z: 0, vx: 40, vz: 0 };
   const spawn = trySpawnOrbitNodes(world, parent, spec, host, { tick: 10, simTime: 10 });

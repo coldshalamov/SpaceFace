@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { VESTA_DERELICT_SALVAGE_SOURCE as SOURCE } from '../src/data/sectorZones.js';
+import { claims } from '../src/systems/claims.js';
 import { salvage } from '../src/systems/salvage.js';
 
 const SCRAP = 'cmdty_scrap_metal';
@@ -145,4 +146,19 @@ test('the ordinary release path still clears claim and stamp together', (t) => {
   assert.equal(released.source.workId, null);
   assert.equal(ctx.wreck.data.salvorClaimedBy, undefined);
   assert.equal(poolTotal(released.source.remainingPool), 8, 'release does not touch the pool');
+});
+test('staking in another run cannot rewind a claim id after its body leaves this run', t => {
+  const first = createSimulation({ seed: 4242, systems: [claims] });
+  const second = createSimulation({ seed: 4242, systems: [claims] });
+  t.after(() => { first.dispose(); second.dispose(); });
+  function stake(sim, id) {
+    sim.state.player.credits = 1000000;
+    assert.equal(sim.registry.get('claims').claim({ id, name: id, size: 'M' }), true);
+    return sim.state.claims.bodies.at(-1).id;
+  }
+  assert.equal(stake(first, 'moon'), 'claim_1');
+  assert.equal(stake(first, 'retired'), 'claim_2');
+  first.state.claims.bodies.pop();
+  assert.equal(stake(second, 'moon'), 'claim_1');
+  assert.equal(stake(first, 'next'), 'claim_3');
 });

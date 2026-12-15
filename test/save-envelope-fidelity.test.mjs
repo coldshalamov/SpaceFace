@@ -14,6 +14,11 @@
 //   4. Continuation sanity — the restored sim ticks cleanly and stays finite.
 // Run: node --test test/save-envelope-fidelity.test.mjs
 import test from 'node:test';
+import { Worker } from 'node:worker_threads';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { fnv1a } from '../src/save/checksum.js';
+import { flight, beforeSave, afterSave, births } from './fixtures/run-continuation.mjs';
 import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
@@ -162,4 +167,53 @@ test('a save with a hostile NaN payload in player vitals is audited, not silentl
   assert.ok(faults.some((f) => f.includes('vitals.hull')), `the audit must name the NaN field: ${faults.join('; ')}`);
   assert.equal(JSON.stringify(envelope.vitals), undefined, 'sanity: stringify path left untouched');
   sim.dispose();
+});
+
+test('a fresh worker continues the next births and the next scheduled hail after the highest ids disappear', async () => {
+  const sim = flight();
+  let straight, continuationSlot;
+  try {
+    const gone = beforeSave(sim);
+    continuationSlot = JSON.stringify(sim.registry.get('save').serialize('quick'));
+    const malformed = JSON.parse(continuationSlot);
+    malformed.data.barkDirector.voiceLedger = [null];
+    malformed.checksum = fnv1a(JSON.stringify(malformed.data));
+    assert.equal(sim.registry.get('save')._prepareEnvelope(malformed).reason, 'invalid_barkDirector');
+    straight = afterSave(sim);
+    assert.deepEqual(straight.next, { claim: 'claim_2', lineage: 2, module: 'mi_2', rock: gone.rock + 1 });
+    assert.equal(straight.call.t, 1321 / 60, 'the second pilot waits out the first hail');
+  } finally {
+    sim.dispose();
+  }
+  const worker = new Worker(new URL('./fixtures/run-continuation.mjs', import.meta.url), {
+    workerData: { continuationSlot },
+  });
+  const [restored] = await once(worker, 'message');
+  assert.deepEqual(restored, straight);
+});
+
+test('v32 migrates above deleted ids still named by receipts, including a BigInt beyond 2^53', () => {
+  const slot = JSON.parse(readFileSync(new URL('./fixtures/save-migrations/v32.json', import.meta.url), 'utf8'));
+  slot.data.claims.bodies = [];
+  slot.data.player.moduleInventory = [];
+  slot.data.claims.meta = { retired: { claim_27: { instanceId: 'mi_9007199254740999' } } };
+  slot.data.entities.player.data.attackRuntime = { lineageId: 42, rootAttackId: 44 };
+  slot.data.entities.player.data.fieldRockOrigin = { life: 90000 };
+  slot.data.player.credits = 1000000;
+  slot.checksum = fnv1a(JSON.stringify(slot.data));
+  const sim = flight();
+  try {
+    const saver = sim.registry.get('save');
+    assert.equal(saver.loadEnvelope(slot, 'quick'), true);
+    assert.deepEqual(births(sim, 'legacy'), {
+      claim: 'claim_28', lineage: 45, module: 'mi_9007199254741000', rock: 90001,
+    });
+    const disk = JSON.parse(JSON.stringify(saver.serialize('quick')));
+    assert.equal(disk.data.runIds.module, '9007199254741001');
+    disk.data.runIds.module = 9007199254741000;
+    disk.checksum = fnv1a(JSON.stringify(disk.data));
+    assert.equal(saver._prepareEnvelope(disk).reason, 'invalid_runIds');
+  } finally {
+    sim.dispose();
+  }
 });

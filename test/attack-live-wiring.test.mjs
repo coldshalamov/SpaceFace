@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
-import { createLineage, lineageMetrics, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage, lineageMetrics } from '../src/combat/attackLineage.js';
 import { resolvePayload } from '../src/combat/attackPayload.js';
 import { createSurfaceContactReceipt } from '../src/core/surfaceContact.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -39,7 +39,7 @@ function forkedPulseFixture(t) {
   const spec = compile(pulseDef().id, [['mod_forked_core', 1]]);
   const launch = (forked = false) => {
     const def = pulseDef();
-    const runtime = forked ? createLineage({ spec, createdTick: state.tick, sourceEntityId: player.id }) : null;
+    const runtime = forked ? createLineage({ state, spec, createdTick: state.tick, sourceEntityId: player.id }) : null;
     owner._spawnProjectile(player, { ...def, defId: def.id }, def, 0, target, false, state,
       runtime ? { spec, liveRuntime: runtime } : {});
     return { projectile: state.entityIndex.projectiles.at(-1), runtime };
@@ -132,7 +132,6 @@ function plateReceipt(overrides = {}) {
 }
 
 test('Bank Shot reflects the SAME body off a physics receipt and keeps travelling', () => {
-  resetLineageIds(1);
   const spec = compile('wpn_pulse_laser_s', [['mod_bank_shot', 1]]);
   const runtime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const body = {
@@ -176,7 +175,6 @@ test('Bank Shot reflects the SAME body off a physics receipt and keeps travellin
 });
 
 test('chain hops eligible targets in score/distance/id order and spends the budget', () => {
-  resetLineageIds(1);
   const spec = compile('wpn_pulse_laser_s', [['mod_relay_arc', 1]]);
   const runtime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const projectile = {
@@ -210,7 +208,6 @@ test('chain hops eligible targets in score/distance/id order and spends the budg
   assert.ok(metrics.consumed > 0, 'chain hops spend the shared proc budget');
   assert.ok(metrics.remaining < metrics.initial);
 
-  resetLineageIds(1);
   const runtime2 = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const shuffled = [
     { id: 'e', pos: { x: 30, z: 0 }, score: 0, statuses: [], valid: true },
@@ -260,7 +257,6 @@ test('untraited Pulse Laser projectile data is identical with or without the liv
 });
 
 test('NEGATIVE: chain order is not insertion order', () => {
-  resetLineageIds(1);
   const spec = compile('wpn_pulse_laser_s', [['mod_relay_arc', 1]]);
   const runtime = createLineage({ spec, createdTick: 10, sourceEntityId: 'player' });
   const first = { id: 'a', type: 'ship', pos: { x: 0, z: 0 }, alive: true };

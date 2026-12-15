@@ -1,11 +1,12 @@
 {
-  "saveVersion": 32,
+  "saveVersion": 33,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
     "archive": 1,
     "automation": 1,
     "bandRadio": 1,
+    "barkDirector": 1,
     "bombs": 1,
     "borrowedSun": 1,
     "borrowedVoice": 1,
@@ -80,6 +81,7 @@
     "rigWorkshop": 1,
     "rubric": 1,
     "ruckus": 1,
+    "runIds": 1,
     "ruud": 1,
     "sableVenn": 1,
     "salvage": 1,
@@ -154,6 +156,9 @@
     ],
     "bandRadio": [
       "bandRadio: object"
+    ],
+    "barkDirector": [
+      "barkDirector: null"
     ],
     "bombs": [
       "bombs: object"
@@ -591,6 +596,13 @@
     ],
     "ruckus": [
       "ruckus: object"
+    ],
+    "runIds": [
+      "runIds.claim: number",
+      "runIds.lineage: number",
+      "runIds.module: string",
+      "runIds.rock: number",
+      "runIds: object"
     ],
     "ruud": [
       "ruud: object"

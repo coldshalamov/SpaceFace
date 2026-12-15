@@ -65,6 +65,7 @@ import { boundSlotThumbnail } from './slotStill.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
+import { RESTORED_ROCK_LIFE_BASE } from '../core/runIdentity.js';
 import { dropAsteroidFieldStableKeys } from '../world/asteroidField.js';
 import { stableEntityKeyOf, legacyStableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import {
@@ -3251,6 +3252,7 @@ export const save = {
       this._restoreSimClock(data);
       // Construction must not use the outgoing run's RNG positions.
       restore('entropy');
+      restore('runIds');
 
       // 2. Drop live-run mission runtime before restore events fire. entity:destroyed/sector:enter
       // listeners must not fail or spawn targets for missions from the pre-load game.
@@ -3437,6 +3439,7 @@ export const save = {
       // recipe epoch; a later ordinary promotion may reconcile that cache normally.
       const worldSys = this.registry.get('world');
       const sectorId = state.world.currentSectorId;
+      state.rebuildingRockLife = RESTORED_ROCK_LIFE_BASE;
       // Continue used to call enterSector while the main menu was still the live mode. The renderer
       // then took the in-flight sector-prewarm path instead of the loading compile path, and the
       // prewarm finally-hook could stampede authored upgrades after flight had already started.
@@ -3481,6 +3484,8 @@ export const save = {
           yield 'residency-drained';
         }
       }
+
+      delete state.rebuildingRockLife;
 
       // The frame is runtime-only. Derive it from the restored global player pose before any
       // persistent actor or physics body can be created at an unnecessarily large local offset.
@@ -3726,6 +3731,8 @@ export const save = {
       restore('shipLedger');
       yield 'ship-ledger-restored';
       this._reportRestoreProgress(0.24, 'Priming the flight deck');
+      // Spawn notifications have drained. Rebind speakers before load listeners can speak.
+      restore('barkDirector');
       yield* extensions('pre-loaded');
       yield 'pre-loaded';
       // A mature save's save:loaded reconcile (economy reseed, traffic relink, navigation
@@ -3913,6 +3920,7 @@ export const save = {
 
   _closeRestoreSession(s, restoreError) {
     const { state, timeEffects, restoreSource, slot } = s;
+    delete state.rebuildingRockLife;
     this.registry?.get?.('world')?.finishResourceBodyRestore?.();
     let drainedRunTransition = null;
     let hadPendingRunTransition = false;

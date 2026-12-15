@@ -8,7 +8,7 @@ import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
 import { weapons } from '../src/systems/weapons.js';
 import { emitVolley } from '../src/combat/attackPropagation.js';
-import { createLineage, resetLineageIds } from '../src/combat/attackLineage.js';
+import { createLineage } from '../src/combat/attackLineage.js';
 
 const SEED = 4242;
 const DEF = WEAPONS.find((d) => d.id === 'wpn_plasma_cone_s');
@@ -26,8 +26,7 @@ test('one trigger emits at least five thermal bolts inside a short cone', () => 
   const spec = weapons._attackSpecFor.call(host, w, DEF, state, owner);
   assert.ok(spec.emitter.rootCount >= 5, `rootCount ${spec.emitter.rootCount}`);
   assert.equal(spec.emitter.spreadDeg, 44);
-  resetLineageIds(SEED);
-  const volley = emitVolley(spec, createLineage({ spec, createdTick: 5, sourceEntityId: 'player' }));
+  const volley = emitVolley(spec, createLineage({ lineageId: SEED, spec, createdTick: 5, sourceEntityId: 'player' }));
   assert.ok(volley.emitted.length >= 5, `emitted ${volley.emitted.length} (suppressed: ${JSON.stringify(volley.suppressed)})`);
   // A cone, not a line: the outer bolts sit within ±spreadDeg/2 of the aim line.
   const offsets = volley.emitted.map((r) => r.offsetDeg);

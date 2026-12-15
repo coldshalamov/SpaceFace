@@ -10,7 +10,6 @@ import {
   createLineage,
   createProcWorld,
   lineageMetrics,
-  resetLineageIds,
   tryConsumeProc,
   trySpawnDescendant,
 } from '../src/combat/attackLineage.js';
@@ -34,7 +33,6 @@ function lineageFor(spec, overrides = {}) {
 }
 
 test('shared proc budget is refused when exhausted and the suppression is measurable', () => {
-  resetLineageIds(1);
   const spec = compile('wpn_pulse_laser_s', [['mod_forked_core', 1]]);
   const runtime = lineageFor(spec);
   runtime.budget.remaining = 2;
@@ -53,9 +51,8 @@ test('shared proc budget is refused when exhausted and the suppression is measur
 });
 
 test('split children are bounded by the shared budget and do not inherit split', () => {
-  resetLineageIds(7);
   const spec = compile('wpn_pulse_laser_s', [['mod_forked_core', 1]]);
-  const parent = lineageFor(spec);
+  const parent = lineageFor(spec, { lineageId: 7 });
   parent.budget.remaining = 3;
 
   const split = trySplit(parent, spec, { tick: 10, targetId: 'a' });

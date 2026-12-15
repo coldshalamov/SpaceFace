@@ -22,7 +22,6 @@ import {
   createLineage,
   hasVisited,
   recordTargetHit,
-  resetLineageIds,
 } from '../src/combat/attackLineage.js';
 import { tryBounce } from '../src/combat/attackPropagation.js';
 import { selectChainTarget, tryChain } from '../src/combat/attackChain.js';
@@ -60,7 +59,6 @@ function field(overrides = {}) {
 }
 
 function hopSequence(spec, candidates, opts = {}) {
-  resetLineageIds(1);
   const runtime = lineageFor(spec);
   if (opts.bounceFirst) {
     const bounced = tryBounce(runtime);
@@ -92,8 +90,7 @@ function hopSequence(spec, candidates, opts = {}) {
 
 function runDistribution(spec, opts = {}) {
   const candidates = opts.targets || field();
-  resetLineageIds(3);
-  const runtime = lineageFor(spec);
+  const runtime = lineageFor(spec, { lineageId: 3 });
   if (opts.bounceFirst) {
     const bounced = tryBounce(runtime);
     assert.equal(bounced.ok, true, JSON.stringify(bounced));

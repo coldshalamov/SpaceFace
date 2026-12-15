@@ -45,4 +45,5 @@
 // v32: the Rope only lets go (owner ruling 2026-12-13) — the cut Line nodes Sweet Spot, Whip
 //      Snap and Hurricane and the Slingshot evolution leave player.pilot and their points come
 //      back to the bank (fix:rope-ruling).
-export const CURRENT_VERSION = 32;
+// v33: next claim, attack, module and field lives plus scheduled radio continuation.
+export const CURRENT_VERSION = 33;

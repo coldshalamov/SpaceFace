@@ -1883,11 +1883,7 @@ function checkSaveDelegatesCraftingHooks() {
   assert.deepEqual(state.crafting.queues, {}, 'missing legacy crafting payload should clear live crafting queues');
 }
 
-// Claims (claimed bases + their modules) were previously NOT serialized — a documented TODO that
-// meant a player's bases vanished on reload. Now claims.serialize()/deserialize() capture state.claims
-// and the save system delegates to them. The module-level _nextClaimId counter is NOT serialized —
-// deserialize re-derives it from the highest restored claim id, which is robust to legacy saves and
-// direct edits. Guards the wiring end-to-end.
+// Claims own the bodies. The run owns the next number, even after a body disappears.
 function checkClaimsSerializeAndReload() {
   const state = makeSaveState();
   const systems = {
@@ -1897,7 +1893,6 @@ function checkClaimsSerializeAndReload() {
     missions: { serialize: () => ({ boards: {}, active: [], completedLog: [], nextId: 1, story: { beatIndex: 0 } }) },
     automation: { serialize: () => ({}) },
     crafting: { serialize: () => ({}) },
-    sectorSim: { serialize: () => ({}) },
     claims,
   };
 
@@ -1914,7 +1909,7 @@ function checkClaimsSerializeAndReload() {
     x: 100, z: -50, claimedAt: 500,
   });
 
-  // Serialize captures the body (no counter — it's re-derived on load).
+  // A direct claims import still rebases from the bodies below.
   const data = save.serializeData();
   assert.ok(data.claims && Array.isArray(data.claims.bodies), 'save should include a claims.bodies array');
   assert.equal(data.claims.bodies.length, 1, 'save should capture the claimed body');
@@ -1943,6 +1938,7 @@ function checkClaimsSerializeAndReload() {
   claims.bus = { emit() {} };
   claims.claim({ id: 'poi_new', name: 'New', size: 'M', pos: { x: 0, z: 0 } });
   const newId = state.claims.bodies[state.claims.bodies.length - 1].id;
+  assert.equal(save.serializeData().runIds.claim, 9, 'the envelope retains the next claim number');
   assert.ok(newId && /^claim_(\d+)$/.test(newId) && parseInt(newId.slice(6), 10) >= 8,
     'next claim id (' + newId + ') must be > the highest restored id (claim_7) — no collision');
 }

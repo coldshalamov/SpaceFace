@@ -137,7 +137,7 @@ test('the pre-window v25 fixture is refused as older_version with the plain UI a
 test('a v32 save naming a retired ship is refused as older_version with the plain UI and Delete', () => {
   const raw = fixtureRaw('retired-ship');
   const envelope = JSON.parse(raw);
-  assert.equal(envelope.version, CURRENT_VERSION);
+  assert.equal(envelope.version, 32);
 
   const prepared = save._prepareEnvelopeString(raw);
   assert.equal(prepared.ok, false, 'retired ship save is refused');
@@ -156,7 +156,7 @@ test('a v32 save naming a retired ship is refused as older_version with the plai
 test('v32 saves naming a retired sector or retired pilot node are refused as older_version', () => {
   for (const name of ['retired-sector', 'retired-node']) {
     const raw = fixtureRaw(name);
-    assert.equal(JSON.parse(raw).version, CURRENT_VERSION, `${name} is a current-version save`);
+    assert.equal(JSON.parse(raw).version, 32);
     const prepared = save._prepareEnvelopeString(raw);
     assert.equal(prepared.ok, false, `${name} is refused`);
     assert.equal(prepared.reason, 'older_version', `${name} reports older_version`);
@@ -172,7 +172,7 @@ test('restore backup obeys the supported window: v25 backup refused as older_ver
 
   const primary = await campaignIo(store, { op: 'read', campaignId, slot });
   assert.equal(primary.ok, true, `v32 primary reads: ${primary.reason || ''}`);
-  assert.equal(primary.version, CURRENT_VERSION);
+  assert.equal(primary.version, 32);
 
   const backup = await campaignIo(store, { op: 'read', campaignId, slot, backup: true });
   assert.equal(backup.ok, false, 'the v25 backup is refused');

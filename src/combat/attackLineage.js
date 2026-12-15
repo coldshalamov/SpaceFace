@@ -1,6 +1,7 @@
 // Attack lineage + shared proc budget (PQ-133 / CRU-021).
 // Pure kernel: no bus, DOM, physics, or Three.js. Containment lives here as callable refusals.
 
+import { runIds } from '../core/runIdentity.js';
 import { canonicalize, stableStringify } from './trace.js';
 
 export const PROC_COSTS = Object.freeze({
@@ -22,18 +23,6 @@ export const DEFAULT_CONSTRAINTS = Object.freeze({
   activeFamilyCap: 24,
   descendantsPerTickMax: 24,
 });
-
-let nextLineageId = 1;
-
-export function resetLineageIds(start = 1) {
-  nextLineageId = Number.isInteger(start) && start > 0 ? start : 1;
-}
-
-export function allocateLineageId() {
-  const id = nextLineageId;
-  nextLineageId += 1;
-  return id;
-}
 
 export function createProcWorld(options = {}) {
   const max = Number.isInteger(options.descendantsPerTickMax) && options.descendantsPerTickMax > 0
@@ -125,7 +114,8 @@ export function createLineage(options = {}) {
     throw new TypeError('createLineage requires spec');
   }
   const budget = options.budget || createSharedBudget(spec, options.world);
-  const lineageId = options.lineageId != null ? options.lineageId : allocateLineageId();
+  // Live roots share the run. Standalone kernel callers own their proc world.
+  const lineageId = options.lineageId ?? runIds(options.state ?? budget.world).lineage++;
   const rootAttackId = options.rootAttackId != null ? options.rootAttackId : lineageId;
   const generation = Number.isInteger(options.generation) ? options.generation : 0;
   const inheritKind = options.inheritKind || null;

@@ -1,3 +1,4 @@
+import { runIds } from '../core/runIdentity.js';
 import { receiveCinderglassPod } from '../features/cinderglassJob/ownerSeams.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 // Cargo system (ARCHITECTURE §0.6 single-writer, §0.12/§0.13 cargo shape, spec 02-mining-ores-cargo).
@@ -422,7 +423,6 @@ function jettisonRefusalText(state) {
 // runtimes cannot cross-talk and disposed states do not stay alive through this module.
 const stateBindings = new WeakMap();
 const ownerBindings = new WeakMap();
-let _moduleSeq = 0n;
 
 function detachBinding(binding) {
   if (!binding) return;
@@ -481,21 +481,20 @@ function busForState(state) {
   return binding && binding.bus && typeof binding.bus.emit === 'function' ? binding.bus : null;
 }
 
-function nextLooseModuleInstanceId(state) {
-  // Continue may restore legacy mi_N inventory into a fresh process. Rebase before every allocation
-  // so the process-local fast path can never mint an ID already present in restored save data.
-  let rebased = _moduleSeq;
-  const inventory = state && state.player && state.player.moduleInventory;
-  if (Array.isArray(inventory)) {
-    for (const item of inventory) {
-      const match = /^mi_(\d+)$/.exec(item && item.instanceId);
-      if (!match) continue;
-      const sequence = BigInt(match[1]);
-      if (sequence > rebased) rebased = sequence;
-    }
+function collectLooseModules(state, defId, count) {
+  if (!Array.isArray(state.player.moduleInventory)) state.player.moduleInventory = [];
+  const inventory = state.player.moduleInventory;
+  const ids = runIds(state);
+  let next = BigInt(ids.module);
+  // Inventory-only imports can bring their own ids. Rebase once per pickup batch.
+  for (const item of inventory) {
+    const match = /^mi_(\d+)$/.exec(item?.instanceId);
+    if (!match) continue;
+    const number = BigInt(match[1]);
+    if (number >= next) next = number + 1n;
   }
-  _moduleSeq = rebased + 1n;
-  return `mi_${_moduleSeq}`;
+  for (let i = 0; i < count; i++) inventory.push({ instanceId: 'mi_' + next++, defId });
+  ids.module = String(next);
 }
 
 function emitChanged(state, cargo) {
@@ -1148,10 +1147,7 @@ export const cargo = {
       } else if (kind === 'module') {
         // physics only hands us a commodityId → treat it as the module defId; mint a deterministic instanceId.
         const count = typeof commodityId === 'string' && commodityId.length > 0 ? qty : 0;
-        if (count > 0 && !Array.isArray(state.player.moduleInventory)) state.player.moduleInventory = [];
-        for (let i = 0; i < count; i++) {
-          state.player.moduleInventory.push({ instanceId: nextLooseModuleInstanceId(state), defId: commodityId });
-        }
+        if (count > 0) collectLooseModules(state, commodityId, count);
         payload.acceptedAmount = count;
         payload.rejectedAmount = Math.max(0, qty - count);
         if (qty <= 0 || count <= 0) payload.invalidAmount = true;
