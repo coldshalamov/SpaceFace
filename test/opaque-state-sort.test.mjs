@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { createOpaqueStateSort, markWideReceiver, opaqueSortStats, resetOpaqueSortStats, __test } from '../src/render/opaqueStateSort.js';
+import { createOpaqueStateSort, createTransparentStateSort, markWideReceiver, opaqueSortStats, resetOpaqueSortStats, __test } from '../src/render/opaqueStateSort.js';
 import { installDeepFieldPresentation } from '../src/render/deepFieldPresentation.js';
 import { SpaceBackground } from '../src/render/spaceBackground.js';
 
@@ -13,6 +14,67 @@ let nextId = 1;
 const mat = (extra = {}) => ({ id: nextId++, colorWrite: true, depthTest: true, depthWrite: true,
   stencilWrite: false, depthFunc: 3 /* LessEqualDepth */, ...extra });
 const item = (name, material, z = 0, renderOrder = 0) => ({ name, material, z, renderOrder });
+
+// Exercise the shipped list's row recycling and dispatch without creating a GL context.
+function nativeFrames(renderer) {
+  const source = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('function painterSortStable('), source.indexOf('function WebGLRenderLists()'));
+  const list = new Function(body + '\nreturn WebGLRenderList();')();
+  const opaque = createOpaqueStateSort(renderer), transparent = createTransparentStateSort(renderer);
+  return rows => {
+    list.init();
+    for (const [id, material, z = 0, groupOrder = 0, renderOrder = 0] of rows) {
+      list.push({ id, renderOrder }, {}, material, groupOrder, z, null);
+    }
+    list.finish();
+    list.sort(opaque, transparent);
+    return list;
+  };
+}
+
+test('native opaque rows keep exact live order through ties, joined barriers, removals and program changes', () => {
+  const a = mat(), b = mat(), mask = mat({ colorWrite: false });
+  const programs = new Map([[a, 7], [b, 3]]);
+  const frame = nativeFrames(rendererWith(programs));
+  const order = rows => frame(rows).opaque.map(row => row.id);
+  const first = [[1, a, 9], [2, b], [3, a, 1], [4, mask], [5, a], [6, b]];
+  assert.deepEqual(order(first), [2, 3, 1, 4, 6, 5]);
+  assert.deepEqual(order(first), [2, 3, 1, 4, 6, 5]);
+  first[0][2] = 1;
+  assert.deepEqual(order(first), [2, 1, 3, 4, 6, 5], 'equal depths recover current traversal order');
+  const joined = [[10, a, 3], [11, a, 3], [12, b, 3], [13, a, 3], [14, b, 2], [15, a, 4]];
+  assert.deepEqual(order(joined), [14, 12, 10, 11, 13, 15], 'both previous runs occupied rank zero');
+  programs.set(a, 1);
+  assert.deepEqual(order(joined), [10, 11, 13, 15, 14, 12]);
+  assert.deepEqual(order([[16, b], [17, a], [18, mask], [19, a]]), [17, 16, 18, 19]);
+});
+
+test('native transparent queues read each additive program once and keep alpha depth and group order live', () => {
+  const alpha = mat({ transparent: true, depthWrite: false });
+  const a = mat({ ...alpha, id: 101, blending: THREE.AdditiveBlending });
+  const b = mat({ ...a, id: 102 });
+  const glassA = mat({ ...a, id: 103, transmission: 1 });
+  const glassB = mat({ ...b, id: 104, transmission: 1 });
+  const programs = new Map([[a, 7], [b, 3], [glassA, 7], [glassB, 3]]);
+  let lookups = 0;
+  const renderer = { properties: { get(material) {
+    assert.notEqual(material, alpha, 'alpha needs only depth');
+    lookups++;
+    return { currentProgram: { id: programs.get(material) } };
+  } } };
+  const frame = nativeFrames(renderer);
+  const rows = [[11, a], [12, b, 9], [13, alpha, 4], [14, alpha, 9], [15, a, 88],
+    [16, b, 0, -1], [17, alpha, 19, 0, 1], [18, glassA, 12], [19, glassB, 3]];
+  const first = frame(rows);
+  assert.deepEqual(first.transparent.map(row => row.id), [16, 14, 13, 12, 11, 15, 17]);
+  assert.deepEqual(first.transmissive.map(row => row.id), [19, 18]);
+  assert.equal(lookups, 6);
+  renderer.properties = rendererWith(new Map([[a, 1], [b, 3]])).properties;
+  rows[2][2] = 10;
+  assert.deepEqual(frame(rows).transparent.map(row => row.id), [16, 13, 14, 11, 15, 12, 17]);
+  b.depthWrite = true;
+  assert.deepEqual(frame(rows).transparent.map(row => row.id), [16, 13, 12, 14, 11, 15, 17]);
+});
 
 test('ordinary opaque draws group by program, then material, then front-to-back', () => {
   const a = mat(); const b = mat(); const c = mat();

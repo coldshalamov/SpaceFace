@@ -73,8 +73,7 @@ function byState(a, b) {
 // bind). A material switch is one adjacent pair whose material ids differ. Distinct lit-world
 // materials are built-in lit materials (the classes the flight program table binds lit surface
 // programs to: standard, physical, lambert, phong, toon); distinct effect materials are
-// ShaderMaterial/RawShaderMaterial or any unlit material. The transparent comparator is pairwise
-// and never sees the list, so it is not counted here.
+// ShaderMaterial/RawShaderMaterial or any unlit material. Only the opaque queue is counted here.
 // Module-level because the renderer creates the sorter; the host reads the shared object.
 // `passes` tags the same counts by the active render target (canvas, world colour, depth, shadow),
 // so shadow/depth/colour passes are not collapsed into one undifferentiated sum.
@@ -171,7 +170,6 @@ function programIdFor(props, material) {
 }
 
 export function createOpaqueStateSort(renderer) {
-  const props = renderer && renderer.properties;
   const readRenderTarget = renderer && typeof renderer.getRenderTarget === 'function'
     ? renderer.getRenderTarget : null;
   const scratch = [];
@@ -189,35 +187,58 @@ export function createOpaqueStateSort(renderer) {
       }
       return;
     }
+    // Three recycles the same render items by traversal slot. Their last ranks are
+    // hints only. Never reuse a key, a material, or membership across views.
     scratch.length = n;
+    let free = 0;
+    let ordered = true;
     for (let i = 0; i < n; i++) {
       const item = list[start + i];
+      let rank = item.__sfOrder;
       item.__sfOrder = i;
-      const data = item.material.userData;
-      item.__sfWide = data?.sfWideReceiver ? (data.sfWideUnderlay ? 2 : 1) : 0;
-      // One material can draw as several program variants (instanced bucket and direct leaf):
-      // keep each variant's draws together so they do not ping-pong between programs.
-      item.__sfMaterialKey = (item.materialVariant | 0) * 0x1000000 + (item.material.id & 0xffffff);
-      scratch[i] = item;
+      if (!(rank >= 0 && rank < n) || scratch[rank]) {
+        // A new row, a shorter segment, or two old segments joined at a removed barrier.
+        while (scratch[free]) free++;
+        rank = free++;
+        ordered = false;
+      }
+      // The second arrival of each adjacent pair checks it, including this
+      // view's traversal tie-break. No extra validation walk on stable views.
+      if (ordered && (
+        (rank > 0 && scratch[rank - 1] && byState(scratch[rank - 1], item) > 0)
+        || (rank + 1 < n && scratch[rank + 1] && byState(item, scratch[rank + 1]) > 0)
+      )) ordered = false;
+      scratch[rank] = item;
     }
-    scratch.sort(byState);
+    if (!ordered) scratch.sort(byState);
     const offset = sky ? start - 1 : start;
-    for (let i = 0; i < n; i++) list[offset + i] = scratch[i];
+    for (let i = 0; i < n; i++) {
+      const item = scratch[i];
+      item.__sfOrder = i;
+      list[offset + i] = item;
+      scratch[i] = undefined;
+    }
     if (sky) list[end - 1] = sky;
-    scratch.length = 0;
   }
   function opaqueStateSort(list) {
     // An unpatched three (node tests resolve node_modules/three) calls this as a comparator:
     // answer "equal", which is exactly the old traversal-order behaviour.
     if (!Array.isArray(list)) return 0;
+    const props = renderer?.properties;
     let start = 0;
     const n = list.length;
     for (let i = 0; i < n; i++) {
       const item = list[i];
-      item.__sfProgramKey = programIdFor(props, item.material);
-      if (isBarrier(item.material)) {
+      const material = item.material;
+      item.__sfProgramKey = programIdFor(props, material);
+      if (isBarrier(material)) {
         sortRange(list, start, i);
         start = i + 1;
+      } else {
+        const data = material.userData;
+        item.__sfWide = data?.sfWideReceiver ? (data.sfWideUnderlay ? 2 : 1) : 0;
+        // A shared material may draw both an instanced bucket and a direct leaf.
+        item.__sfMaterialKey = (item.materialVariant | 0) * 0x1000000 + (material.id & 0xffffff);
       }
     }
     sortRange(list, start, n);
@@ -277,23 +298,32 @@ export function createOpaqueStateSort(renderer) {
  * surfaces while coalescing purely commutative AdditiveBlending (depthWrite:false) draws at the
  * same (groupOrder, renderOrder) by shader program and material. Strictly transitive weak order.
  */
+function transparentKey(props, material) {
+  return isCommutativeAdditive(material) ? programIdFor(props, material) : null;
+}
+
+function byTransparentState(a, b, keyA = a.__sfProgramKey, keyB = b.__sfProgramKey) {
+  if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
+  if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
+  if (keyA === null) return keyB === null ? (b.z - a.z) || (a.id - b.id) : -1;
+  if (keyB === null) return 1;
+  return (keyA - keyB) || ((a.material.id | 0) - (b.material.id | 0)) || (a.id - b.id);
+}
+
 export function createTransparentStateSort(renderer) {
-  const props = renderer && renderer.properties;
-  return function transparentStateSort(a, b) {
-    if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
-    if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
-    const addA = isCommutativeAdditive(a.material) ? 1 : 0;
-    const addB = isCommutativeAdditive(b.material) ? 1 : 0;
-    if (addA !== addB) return addA - addB;
-    if (addA === 1) {
-      const progDiff = programIdFor(props, a.material) - programIdFor(props, b.material);
-      if (progDiff !== 0) return progDiff;
-      const matDiff = (a.material.id | 0) - (b.material.id | 0);
-      if (matDiff !== 0) return matDiff;
-      return a.id - b.id;
+  function transparentStateSort(list, b) {
+    const props = renderer?.properties;
+    // Unpatched Three calls a pairwise comparator and supplies no queue.
+    if (!Array.isArray(list)) return byTransparentState(list, b,
+      transparentKey(props, list.material), transparentKey(props, b.material));
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      item.__sfProgramKey = transparentKey(props, item.material);
     }
-    return (b.z - a.z) || (a.id - b.id);
-  };
+    list.sort(byTransparentState);
+  }
+  transparentStateSort.sortsWholeList = true;
+  return transparentStateSort;
 }
 
 export const __test = { isBarrier, isCommutativeAdditive, isLitWorldMaterial };

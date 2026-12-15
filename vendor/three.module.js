@@ -9152,18 +9152,20 @@ function WebGLRenderList() {
 
 	}
 
+	function sortQueue( queue, customSort, fallback ) {
+
+		if ( queue.length < 2 ) return;
+		// SpaceFace prepares state keys once per row, before comparing the queue.
+		if ( customSort && customSort.sortsWholeList === true ) customSort( queue );
+		else queue.sort( customSort || fallback );
+
+	}
+
 	function sort( customOpaqueSort, customTransparentSort ) {
 
-		// SpaceFace: a sorter flagged sortsWholeList reorders the list itself (segmented state sort,
-		// src/render/opaqueStateSort.js) instead of acting as an Array#sort comparator.
-		if ( opaque.length > 1 ) {
-
-			if ( customOpaqueSort && customOpaqueSort.sortsWholeList === true ) customOpaqueSort( opaque );
-			else opaque.sort( customOpaqueSort || painterSortStable );
-
-		}
-		if ( transmissive.length > 1 ) transmissive.sort( customTransparentSort || reversePainterSortStable );
-		if ( transparent.length > 1 ) transparent.sort( customTransparentSort || reversePainterSortStable );
+		sortQueue( opaque, customOpaqueSort, painterSortStable );
+		sortQueue( transmissive, customTransparentSort, reversePainterSortStable );
+		sortQueue( transparent, customTransparentSort, reversePainterSortStable );
 
 	}
 
