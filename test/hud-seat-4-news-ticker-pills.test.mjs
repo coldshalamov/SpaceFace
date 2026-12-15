@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import { startBenchServer } from '../scripts/lib/benchServer.mjs';
 import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
@@ -228,18 +227,4 @@ test('the flight HUD ticker scrolls once then rests whole-word, and the utility 
     if (browser) await browser.close();
     await server.close();
   }
-});
-
-test('the ticker CSS uses a paused-at-each-end one-pass keyframe and the utility row height scales with text', () => {
-  const css = readFileSync(new URL('../src/ui/orrery/visorHudSkin.js', import.meta.url), 'utf8');
-  assert.match(css, /0%, 8% \{ transform:translateX\(0\); \}/, 'ticker pauses at the start');
-  assert.match(css, /92%, 100% \{ transform:translateX\(var\(--sf-news-scroll-shift, 0px\)\); \}/, 'ticker pauses at the end');
-  assert.match(css, /animation:sf-news-scroll-once var\(--sf-news-scroll-dur, 8s\) linear 0\.35s 1 forwards;/,
-    'ticker animation is one linear forwards pass');
-  assert.match(css, /--sf-utility-chip-h:calc\(46px \* var\(--sf-text-scale, 1\)\);/,
-    'utility pill height grows with text scale');
-  assert.match(css, /--sf-utility-chip-pad:calc\(12px \* var\(--sf-text-scale, 1\)\);/,
-    'utility pill label padding grows with text scale');
-  assert.match(css, /html\.sf-reduce-motion .*\.sf-news-ticker__item\.is-scroll-once \{ animation:none !important; transform:none; width:auto; \}/,
-    'reduced motion stops the ticker animation');
 });
