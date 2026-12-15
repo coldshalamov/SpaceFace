@@ -415,6 +415,9 @@
    "golden": "test/47a.telemetry.save-v27.expected.json",
    "reloadAt": 600,
    "reloadTicks": 60,
+   "reloadExact": {
+    "todo": "LIFE-W10"
+   },
    "covers": "Adventure opening 47-A golden + save/reload@600",
    "mustHappen": {
     "scenario:loaded": 1,
