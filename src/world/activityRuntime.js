@@ -3,6 +3,7 @@
 // Visibility never equals death; pins and physics-reach decide fidelity.
 
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
@@ -796,14 +797,7 @@ function pushActivityIds(runtime, entity, stamp) {
   else if (stamp.presentationTier === PRESENTATION_TIER.R1_RUNWAY) runtime.runwayIds.add(id);
 }
 
-/**
- * Sanctioned membership for the rescan is the entity-index classifiableVersion:
- * every membership move except bare projectile churn. When it is unchanged no
- * new classifiable ids exist — live projectiles reach the visit through the
- * projectiles lane, not this walk — and the incremental classifier must not
- * rescan the fat list just to prove that. A missing index cannot skip — raw
- * entityList edits have no cheap change signal.
- */
+// On a discovery pass, an unchanged classifiable version narrows the search to projectiles.
 export function skipUnstampedRescan(membershipVersion, lastMembershipVersion) {
   return Number.isFinite(membershipVersion)
     && membershipVersion === lastMembershipVersion;
@@ -1408,6 +1402,8 @@ function newActivityOwner() {
     dirtyIds: new Set(),
     dirtyEntities: new Set(),
     lastMembership: null,
+    sourceIndex: null,
+    sourceEpoch: null,
     lastListLength: -1,
     lastTick: -1,
     stats: { evaluated: 0, settled: 0, spawns: 0, despawns: 0 },
@@ -1792,14 +1788,16 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   }
   owner.pending.clear();
 
-  // Foreign spawns that bypassed the queue (raw list pushes, fallback harnesses): only
-  // when membership accounting moved do we scan for bodies with no record yet.
+  // Core sends every admission and retirement above. Its regular list operations preserve
+  // laneEpoch, while repairing the index after a foreign write changes it. A rebuilt
+  // roster needs discovery even when a departing body and a new one kept the same count.
   const membershipNow = entityIndexVersion(state);
-  // No entity index means no cheap change signal (raw lists, presentation-mirror
-  // oracles): scan for record-less bodies every boundary pass, as the old full
-  // visit discovered them. With an index, version/length movement is the signal.
-  if (membershipNow !== owner.lastMembership || list.length !== owner.lastListLength
-    || (boundary && membershipNow == null)) {
+  const membershipChanged = membershipNow !== owner.lastMembership || list.length !== owner.lastListLength;
+  const index = state.entityIndex;
+  const covered = membershipChanged && canWriteWorld && owner.records.size === list.length
+    && index && index === owner.sourceIndex && index.laneEpoch === owner.sourceEpoch
+    && entityIndexFresh(state);
+  if ((membershipChanged && !covered) || (boundary && membershipNow == null)) {
     const candidates = membershipNow !== owner.lastMembership
       && skipUnstampedRescan(entityIndexClassifiableVersion(state), runtime.classifiedClassifiableMembership)
       ? changedProjectiles(state, list) : list;
@@ -1822,6 +1820,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     }
   }
   owner.lastMembership = membershipNow;
+  owner.sourceIndex = index;
+  owner.sourceEpoch = index?.laneEpoch;
   owner.lastListLength = list.length;
 
   // Liveness + settle sweep over the published records (the active lists' union).
@@ -1876,6 +1876,8 @@ function seedActivityOwner(state, runtime, owner) {
   owner.sectorId = state.world ? state.world.currentSectorId : undefined;
   owner.listRef = state.entityList || null;
   owner.lastMembership = entityIndexVersion(state);
+  owner.sourceIndex = state.entityIndex;
+  owner.sourceEpoch = state.entityIndex?.laneEpoch;
   owner.lastListLength = (state.entityList || []).length;
   owner.lastTick = state.tick | 0;
   classifyWorld(state, runtime, owner);

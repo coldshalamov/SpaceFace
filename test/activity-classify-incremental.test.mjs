@@ -5,10 +5,11 @@ import { createImpactHit } from '../src/combat/damage.js';
 import { appendCombatTrace } from '../src/combat/trace.js';
 import { combat } from '../src/systems/combat.js';
 import { core } from '../src/core/coreSystem.js';
+import { makeEntity } from '../src/core/entity.js';
 import { setEntityType } from '../src/core/entityQuery.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { ensureActivityClassified, getActivityOwnerEntities, requestActivityReclassify } from '../src/world/activityRuntime.js';
+import { ensureActivityClassified, getActivityOwnerEntities, requestActivityReclassify, setUnstampedClassifyScanProfile } from '../src/world/activityRuntime.js';
 
 // fh2-perf-classify: after one seed pass the activity owner maintains tier buckets by
 // event — spawn/retire/type queues from core, pin fact changes, due wakes, and movement
@@ -288,4 +289,41 @@ test('same-step activity requests retain one wake, expose late changes and never
   ensureActivityClassified(state);
   assert.equal(runtime.changedIds.filter(id => id === rock.id).length, 1);
   assert.notEqual(bucketOf(runtime, rock.id), 'dormant');
+});
+
+test('core spawns and retirements reach physics and AI without a second membership scan', () => {
+  const { state, ctx, spawn } = setup();
+  const runtime = ensureActivityClassified(state);
+  const counters = { scans: 0, visits: 0, candidates: 0 };
+  setUnstampedClassifyScanProfile(counters);
+  try {
+    const shot = spawn('projectile', 40);
+    ensureActivityClassified(state);
+    assert.ok(runtime.physicsDynamics.includes(shot), 'projectile admitted to physics');
+    const hull = spawn('ship', 150, { data: { ai: { passive: false } } });
+    ensureActivityClassified(state);
+    assert.ok(getActivityOwnerEntities(state, 'ai').includes(hull), 'hull admitted to AI view');
+    ctx.helpers.removeEntity(hull.id, { immediate: true, reason: 'test-retire' });
+    ensureActivityClassified(state);
+    assert.ok(!getActivityOwnerEntities(state, 'ai').includes(hull), 'retired hull left AI view');
+    assert.equal(bucketOf(runtime, hull.id), null, 'retired hull left tier buckets');
+    assert.equal(counters.scans, 0, 'no unstamped membership discovery scan');
+
+    // A foreign loader can bypass the queues. Core rebuilds its lanes on the next prelude,
+    // and the classifier must discover the replacement even when the size matches again.
+    assert.equal(state.entityList.pop(), shot);
+    state.entities.delete(shot.id);
+    core.preStep(1 / 60, state);
+    const replacement = makeEntity({ id: 9001, type: 'projectile', radius: 1, collides: true,
+      pos: { x: 36, z: 0 }, vel: { x: 40, z: 0 } });
+    state.entityList.push(replacement);
+    state.entities.set(replacement.id, replacement);
+    core.preStep(1 / 60, state);
+    ensureActivityClassified(state);
+    assert.equal(counters.scans, 1);
+    assert.ok(runtime.physicsDynamics.includes(replacement));
+    assert.ok(!runtime.physicsDynamics.includes(shot));
+  } finally {
+    setUnstampedClassifyScanProfile(null);
+  }
 });
