@@ -50,6 +50,7 @@ test('a populated save round-trips every persisted field at the current save ver
   const state = createGameState(4242);
   state.mode = 'flight';
   state.player.credits = 4321;
+  state.worldNews = { markers: [{ id: 'news-4242', sectorId: 'sector_helios_prime' }] };
   state.player.cargo = { items: { ore_iron: 4 }, capVolume: 40, capMass: 40, usedMass: 8 };
   state.meta.playtimeS = 90;
   const spec = makeShipEntitySpec('ship_kestrel', {
