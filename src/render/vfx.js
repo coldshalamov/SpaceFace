@@ -476,6 +476,7 @@ import {
   berthFloodEnvelope,
   berthFloodPreset,
   createBerthSplatGeometry,
+  createBerthSplatTexture,
   selectBerthFixtures,
   StationBerthLightLayer,
   writeBerthSplatGeometry,
@@ -9111,6 +9112,7 @@ export const vfx = {
   _initBerthSplat() {
     if (!this._scene) return;
     const scratch = createBerthSplatGeometry();
+    const falloff = createBerthSplatTexture();
     const geo = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(scratch.positions, 3);
     const color = new THREE.BufferAttribute(scratch.colors, 3);
@@ -9118,10 +9120,12 @@ export const vfx = {
     color.usage = THREE.DynamicDrawUsage;
     geo.setAttribute('position', position);
     geo.setAttribute('color', color);
+    geo.setAttribute('uv', new THREE.BufferAttribute(scratch.uvs, 2));
     geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
     geo.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(1.1, 1.1, 1.1),
+      map: falloff,
       vertexColors: true,
       transparent: true,
       opacity: 0,
@@ -9132,6 +9136,7 @@ export const vfx = {
       forceSinglePass: true,
       toneMapped: false,
     });
+    mat.addEventListener('dispose', () => falloff.dispose());
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'sf-berth-splat';
     mesh.frustumCulled = false;

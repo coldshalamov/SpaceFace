@@ -11,8 +11,7 @@
 //                        vfxColorLightDirector.js. Yards and outlaws use sodium.
 //                        The lens is a solid fixture on the station.
 //   one deck pool        ONE soft elliptical splat under each lit mast, written into a
-//                        single shared mesh (the apronFloodlights fan-quad contract:
-//                        bright centre vertex, dark corners, additive). The old sodium
+//                        single shared mesh with an additive radial mask. The old sodium
 //                        rig cards in apronFloodlights.js are deleted for stations that
 //                        carry these fixtures — the modelled mast replaces the card.
 //   nearest first        at most BERTH_FLOOD_MAX_LIVE fixtures are lit, nearest the
@@ -43,12 +42,12 @@ export const BERTH_FLOOD_RANGE_WU = 600;
 /** Census cadence for finding fixture nodes on station roots (seconds, world clock). */
 export const BERTH_FLOOD_CENSUS_S = 1;
 
-/** Deck splat geometry: one fan quad per lit fixture, centre vertex bright, corners dark. */
+/** Deck splat geometry: one UV-mapped quad per lit fixture. */
 export const BERTH_SPLAT_RADIUS_X_WU = 28;
 export const BERTH_SPLAT_RADIUS_Z_WU = 18;
 export const BERTH_SPLAT_Y = 0.6;
-export const BERTH_SPLAT_VERTICES_PER_QUAD = 5;
-export const BERTH_SPLAT_INDICES_PER_QUAD = 12;
+export const BERTH_SPLAT_VERTICES_PER_QUAD = 4;
+export const BERTH_SPLAT_INDICES_PER_QUAD = 6;
 export const BERTH_SPLAT_CAP = 16;
 function isWorkingApron(ownerClass) {
   return ownerClass === 'yard' || ownerClass === 'outlaw';
@@ -300,30 +299,47 @@ export function berthEvictionCandidate(liveNearestFirst, incomingPriority) {
   return liveNearestFirst[liveNearestFirst.length - 1].key || null;
 }
 
-/** Scratch buffers for the shared splat mesh — same fan-quad contract as apronFloodlights. */
+// A centre vertex interpolates four flat wedges with visible diagonal seams.
+// The shared Basic shader samples this mask in UV space, so the same round
+// profile stretches to the fixture's ellipse without changing its peak tint.
+export function createBerthSplatTexture() {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; ++y) {
+    const v = (2 * y + 1) / size - 1;
+    for (let x = 0; x < size; ++x) {
+      const u = (2 * x + 1) / size - 1;
+      const t = Math.max(0, 1 - u * u - v * v);
+      data[(y * size + x) * 4 + 3] = Math.round(255 * t * t * t);
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.name = 'sf-berth-falloff';
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Positions and tint change with the fixtures. UVs and topology stay resident. */
 export function createBerthSplatGeometry(capacity = BERTH_SPLAT_CAP) {
   const cap = Math.max(1, Math.trunc(finite(capacity, BERTH_SPLAT_CAP)));
   const positions = new Float32Array(cap * BERTH_SPLAT_VERTICES_PER_QUAD * 3);
   const colors = new Float32Array(positions.length);
+  const uvs = new Float32Array(cap * BERTH_SPLAT_VERTICES_PER_QUAD * 2);
   const indices = new Uint16Array(cap * BERTH_SPLAT_INDICES_PER_QUAD);
   for (let q = 0; q < cap; q++) {
-    const firstVertex = q * BERTH_SPLAT_VERTICES_PER_QUAD;
-    const firstIndex = q * BERTH_SPLAT_INDICES_PER_QUAD;
-    for (let corner = 0; corner < 4; corner++) {
-      const offset = firstIndex + corner * 3;
-      indices[offset] = firstVertex + corner;
-      indices[offset + 1] = firstVertex + (corner + 1) % 4;
-      indices[offset + 2] = firstVertex + 4;
-    }
+    const i = q * BERTH_SPLAT_VERTICES_PER_QUAD;
+    uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * 2);
+    indices.set([i, i + 1, i + 2, i, i + 2, i + 3], q * BERTH_SPLAT_INDICES_PER_QUAD);
   }
-  return { positions, colors, indices, indexCount: 0, quadCapacity: cap };
+  return { positions, colors, uvs, indices, indexCount: 0, quadCapacity: cap };
 }
 
 /**
  * Write one soft elliptical pool per lit fixture into the shared splat pool. `lit` rows
  * are { x, z, level } in frame-local XZ (the adapter's mesh lives in scene space, so no
- * global→local conversion happens here). Corners fade to zero; the centre carries
- * level × gain. Returns the pool total in indices.
+ * global→local conversion happens here). The mask fades level × gain to zero
+ * at the rim. Returns the pool total in indices.
  */
 export function writeBerthSplatGeometry(out, lit, opts = {}) {
   if (!out) return out;
@@ -352,12 +368,10 @@ export function writeBerthSplatGeometry(out, lit, opts = {}) {
     p[o + 3] = x + rx; p[o + 4] = y; p[o + 5] = z - rz;
     p[o + 6] = x + rx; p[o + 7] = y; p[o + 8] = z + rz;
     p[o + 9] = x - rx; p[o + 10] = y; p[o + 11] = z + rz;
-    p[o + 12] = x; p[o + 13] = y; p[o + 14] = z;
     for (let v = 0; v < BERTH_SPLAT_VERTICES_PER_QUAD; v++) {
-      const value = v < 4 ? 0 : bright;
-      c[o + v * 3] = cr * value;
-      c[o + v * 3 + 1] = cg * value;
-      c[o + v * 3 + 2] = cb * value;
+      c[o + v * 3] = cr * bright;
+      c[o + v * 3 + 1] = cg * bright;
+      c[o + v * 3 + 2] = cb * bright;
     }
     emitted += 1;
   }
@@ -544,7 +558,7 @@ export class StationBerthLightLayer {
     out.length = 0;
     for (const slot of this.slots.values()) {
       // SHIFT-24: one lip per station per read; modelled fixtures seat their deck pool
-      // centre on it so the splat's bright centre grazes the docking lip. Work-mast
+      // midway along the approach from the actual lens to the docking lip. Work-mast
       // pools keep their plate-fitted seat (poolRadius was measured inside that plate).
       const lip = berthLipPoint(slot.entity);
       for (const fixture of (slot.byBerth.size ? slot.byBerth.values() : slot.masts)) {
@@ -559,8 +573,8 @@ export class StationBerthLightLayer {
           berth: fixture.berth,
           ownerClass: slot.ownerClass,
           deckY: slot.apron ? slot.apron.y + 0.16 : undefined,
-          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : lip && (lip.x + this._world.x) * 0.5,
-          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : lip && (lip.z + this._world.z) * 0.5,
+          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : lip ? (lip.x + this._world.x) * 0.5 : undefined,
+          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : lip ? (lip.z + this._world.z) * 0.5 : undefined,
           poolRadius: fixture.mount?.poolRadius,
           x: this._world.x,
           y: this._world.y,

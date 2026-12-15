@@ -185,24 +185,25 @@ test('the census binds floodlamp lenses per berth and reports frame-local reads'
   assert.equal(layer.hasBerthFixtures('st_helios'), false);
 });
 
-test('the deck splat pool is one soft ellipse per lit fixture, dark at the corners', () => {
+test('the deck splat pool gives every lit fixture a complete mask and uniform tint', () => {
   const out = createBerthSplatGeometry();
   writeBerthSplatGeometry(out, [
     { x: 100, z: 50, level: 1 }, { x: -40, z: 20, level: 0.5 }, { x: 0, z: 0, level: 0 },
   ], { gain: 1 });
   assert.equal(out.indexCount, 2 * BERTH_SPLAT_INDICES_PER_QUAD, 'level-0 fixtures lay no pool');
-  // Fixture 0 centre vertex (vertex 4) carries the full tint; corners are dark.
   const c = out.colors;
-  const centre = 4 * 3;
-  assert.ok(c[centre] > 0.7 && c[centre] > c[centre + 1] && c[centre + 1] > c[centre + 2],
-    'the pool centre is warm berth light, red dominant');
-  assert.deepEqual([c[0], c[1], c[2]], [0, 0, 0], 'corner vertex fades to zero');
-  const centrePos = [out.positions[12], out.positions[13], out.positions[14]];
-  assert.deepEqual(centrePos, [100, out.positions[13], 50], 'the pool centres under the mast');
+  assert.ok(c[0] > 0.7 && c[0] > c[1] && c[1] > c[2], 'the peak retains the warm berth tint');
+  for (let i = 1; i < BERTH_SPLAT_VERTICES_PER_QUAD; i++) {
+    assert.deepEqual(c.slice(i * 3, i * 3 + 3), c.slice(0, 3), 'no planar wedge in the tint');
+  }
+  for (const offset of [0, 8]) {
+    assert.deepEqual([...out.uvs.slice(offset, offset + 8)], [0, 0, 1, 0, 1, 1, 0, 1]);
+  }
+  const p = out.positions;
+  assert.deepEqual([(p[0] + p[6]) / 2, (p[2] + p[8]) / 2], [100, 50], 'the pool centres under the mast');
   const silent = createBerthSplatGeometry();
   writeBerthSplatGeometry(silent, [{ x: 0, z: 0, level: 1 }], { gain: 0 });
   assert.equal(silent.indexCount, 0, 'accessibility gain zero lays no pools');
-  assert.equal(BERTH_SPLAT_VERTICES_PER_QUAD, 5);
 });
 
 function berthLightHost(station) {
@@ -241,7 +242,21 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   const { host, player } = berthLightHost(station);
 
   assert.equal(host._syncStationBerthLights(100, 1), true);
+  const { geometry, material } = host._berthSplat.mesh;
+  const mask = material.map;
+  assert.ok(material.transparent && material.blending === THREE.AdditiveBlending);
+  assert.equal(geometry.attributes.uv.array, host._berthSplat.scratch.uvs);
+  const { data, width } = mask.image;
+  const alpha = (x, y) => data[4 * (y * width + x) + 3];
+  const mid = width / 2;
+  assert.equal(alpha(mid, mid), 255, 'the lamp keeps its peak');
+  assert.equal(alpha(0, mid), 0, 'no hard edge at the sides');
+  assert.equal(alpha(0, 0), 0, 'no light in the square corners');
+  const midway = alpha(mid + 15, mid);
+  assert.ok(midway > 0 && midway < 255);
+  assert.ok(Math.abs(midway - alpha(mid + 11, mid + 10)) <= 2, 'same radius along the axis and diagonal');
   for (let t = 100.1; t <= 100.41; t += 0.1) host._syncStationBerthLights(t, 1); // past the 0.4 s ramp-in
+  assert.equal(host._berthSplat.mesh.material.map, mask, 'all fixtures and frames share one mask');
   const held = host._lights.filter((s) => s.active && s.sustainedKey?.startsWith('berth-flood:'));
   assert.equal(held.length, 4, 'four nearest berths hold pooled lights');
   for (const slot of held) {
@@ -266,6 +281,11 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   assert.equal(host._lights.some((s) => s.sustainedKey?.startsWith('berth-flood:')), false,
     'berth lights retire once out of range');
   assert.equal(host._berthSplat.mesh.visible, false);
+  let released = false;
+  mask.addEventListener('dispose', () => { released = true; });
+  material.dispose();
+  assert.ok(released, 'the mask retires with the shared splat material');
+  geometry.dispose();
 });
 
 test('combat keeps its slots and a refused dock light ramps from darkness when admitted', () => {
@@ -361,8 +381,8 @@ test('yard and outlaw docks light sodium masts and pools while the sim pose is h
     }
     const { scratch } = host._berthSplat;
     assert.equal(scratch.indexCount, 2 * BERTH_SPLAT_INDICES_PER_QUAD);
-    assert.ok(Math.abs(scratch.colors[13] / scratch.colors[12] - 0x9a / 255) < 1e-6);
-    assert.ok(scratch.positions[13] > 1, 'the orange pool sits above the apron plate');
+    assert.ok(Math.abs(scratch.colors[1] / scratch.colors[0] - 0x9a / 255) < 1e-6);
+    assert.ok(scratch.positions[1] > 1, 'the orange pool sits above the apron plate');
     player.pos.x = 5000;
     beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
     host._updateApronFlood();

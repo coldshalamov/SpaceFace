@@ -1,4 +1,4 @@
-// SHIFT-23/24 — berth mouth breaks the guide pattern; brightest deck pool grazes the lip.
+// SHIFT-23/24 — berth mouth breaks the guide pattern; brightest deck pool follows the approach.
 //
 // 23: the dockingCorridor owner publishes mouthRadius on the presentation row and
 // distCenter on the public readout (additive, presentation-only), and
@@ -106,7 +106,7 @@ function fakeHeliosStation(fixturePos) {
   };
 }
 
-test('SHIFT-24 census seats the splat bright centre on the docking lip', () => {
+test('a modelled lens lights the approach halfway from the mast to the docking lip', () => {
   const station = fakeHeliosStation({ x: 40, y: 18, z: -30 });
   const manifest = resolveCollisionProxyManifest(station);
   assert.ok(manifest && manifest.docking, 'fake station resolves the helios docking manifest');
@@ -122,19 +122,17 @@ test('SHIFT-24 census seats the splat bright centre on the docking lip', () => {
     assert.equal(reads.length, 1, 'one modelled fixture read, no new lights');
     const [read] = reads;
     assert.deepEqual([read.x, read.y, read.z], [40, 18, -30], 'the light seat stays on the mast');
-    assert.ok(Math.abs(read.poolX - lip.x) < 1e-9, `pool centre x grazes the lip (${read.poolX} vs ${lip.x})`);
-    assert.ok(Math.abs(read.poolZ - lip.z) < 1e-9, `pool centre z grazes the lip (${read.poolZ} vs ${lip.z})`);
+    assert.ok(Math.abs(read.poolX - (lip.x + read.x) / 2) < 1e-9, `pool centre x follows the approach (${read.poolX} vs ${lip.x})`);
+    assert.ok(Math.abs(read.poolZ - (lip.z + read.z) / 2) < 1e-9, `pool centre z follows the approach (${read.poolZ} vs ${lip.z})`);
 
     const out = createBerthSplatGeometry();
     writeBerthSplatGeometry(out, reads.map((r) => ({ ...r, level: 1 })), { gain: 1 });
     assert.ok(out.indexCount > 0, 'a deck pool is written');
-    // Centre vertex (vertex 4) is the bright one; it sits on the lip.
-    assert.ok(Math.abs(out.positions[12] - lip.x) < 1e-3, 'splat centre x is on the lip (float32)');
-    assert.ok(Math.abs(out.positions[14] - lip.z) < 1e-3, 'splat centre z is on the lip (float32)');
-    assert.ok(out.colors[12] > 0, 'the centre carries the pool brightness');
-    assert.deepEqual([out.colors[0], out.colors[1], out.colors[2]], [0, 0, 0], 'corners stay dark');
-    const centreDist = Math.hypot(out.positions[12] - lip.x, out.positions[14] - lip.z);
-    assert.ok(centreDist < 1, `bright centre near lip (dist ${centreDist})`);
+    // The radial mask peaks midway between opposite corners.
+    const p = out.positions;
+    const centreDist = Math.hypot((p[0] + p[6]) / 2 - read.poolX, (p[2] + p[8]) / 2 - read.poolZ);
+    assert.ok(centreDist < 1e-3, `bright centre on approach (dist ${centreDist})`);
+    assert.ok(out.colors[0] > 0, 'the pool carries the fixture brightness');
   } finally {
     layer.dispose();
   }
@@ -159,7 +157,8 @@ test('SHIFT-24 a station with no docking truth keeps its fixture-centred pool', 
     assert.equal(reads[0].poolZ, undefined);
     const out = createBerthSplatGeometry();
     writeBerthSplatGeometry(out, reads.map((r) => ({ ...r, level: 1 })), { gain: 1 });
-    assert.deepEqual([out.positions[12], out.positions[14]], [10, 20], 'pool centres under the mast as before');
+    const p = out.positions;
+    assert.deepEqual([(p[0] + p[6]) / 2, (p[2] + p[8]) / 2], [10, 20], 'pool centres under the mast as before');
   } finally {
     layer.dispose();
   }
