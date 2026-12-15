@@ -320,7 +320,7 @@ const declarations = [
   system(170, 'swarmElites', table(SWARM), { events: SWARM, cap: RUN }),
   system(140, 'swarmDrops', table(SWARM), { events: SWARM }),
   system(2330, 'heat', table(ADVENTURE)),
-  system(2340, 'traffic', near(ADVENTURE, 6, 2), { events: ADVENTURE }),
+  system(2340, 'traffic', scans(near(ADVENTURE, 6, 2), ['maintenance', 60, 2]), { events: ADVENTURE }),
   system(2360, 'drill', calendar(ADVENTURE, 39)),
   system(2370, 'claims', calendar(ADVENTURE, 40)),
   system(1160, 'chronicler', table(ALL), { factory: 'createChronicler', args: 'campaignOptions' }),

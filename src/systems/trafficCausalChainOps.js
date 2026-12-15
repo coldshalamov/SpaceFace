@@ -3148,7 +3148,6 @@ export const trafficCausalChainOps = {
     this._releaseCeresDisabledHaulerControls(previousTraffic && previousTraffic.ceresDisabledHaulerIncident);
     this._resetCeresDisabledHaulerRuntime();
     this._ensureState();
-    this._nextDepotDispatchAt = 0;
     this._depotWatchRequested = new Set();
     yield 'traffic-releases';
     const winnow = normalizeWinnowRecovery(data?.vestaWinnowRecovery);
@@ -3236,7 +3235,6 @@ export const trafficCausalChainOps = {
   },
 
   newGame() {
-    this._nextDepotDispatchAt = 0;
     this._trafficRadioNextAt = Object.create(null);
     this._trafficRadioSeq = 0;
     this._depotWatchRequested = new Set();

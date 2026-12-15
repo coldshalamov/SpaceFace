@@ -4500,7 +4500,7 @@ export const traffic = {
     }
   },
 
-  update(dt, state) {
+  update(dt, state, scans) {
     if (state.mode !== 'flight' || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')
       || raceLeaseActive(state) || isRacingCorridorSession(state)) {
       cancelAnvilSpillRendezvous(state);
@@ -4514,8 +4514,10 @@ export const traffic = {
     if (state.world && state.world.currentSectorId === 'sector_pallas_drift') {
       stepPallasWorkLoop(state, dt, this);
     }
-    if ((state.simTime || 0) >= (this._nextDepotDispatchAt || 0)) {
-      this._nextDepotDispatchAt = (state.simTime || 0) + 1;
+    // Depot and claim-convoy maintenance: one declared 60-tick scan (src/sim/schedule.js)
+    // instead of a private timer on state.simTime. Non-production rigs pass no scans and keep
+    // running it every update they receive.
+    if ((scans?.maintenance ?? dt) > 0) {
       this._maintainClaimDepotTraffic();
       this._maintainClaimConvoys();
     }

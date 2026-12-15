@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameState} from '../src/core/gameState.js';
 import {createBus} from '../src/core/eventBus.js';
+import {createSimulation} from '../src/core/sim.js';
+import {SYSTEM_SCHEDULE,systemScans} from '../src/sim/schedule.js';
 import {traffic as base} from '../src/systems/traffic.js';
 import {save as saveDefinition} from '../src/save/saveSystem.js';
 
@@ -55,4 +57,40 @@ test('save rejection before the destructive boundary preserves live traffic owne
   assert.equal(save._restorePreparedEnvelope({data:{}},'unavailable-rollback'),false);
   assert.equal(restores,0);assert.deepEqual(owner._active,[old.id]);assert.equal(old.alive,true);
   owner._cleanup();assert.equal(old.alive,false,'preserved outgoing world retains ordinary cleanup ownership');
+});
+
+test('depot and convoy maintenance runs on the declared 60-tick traffic scan, not a private timer',t=>{
+  const row=SYSTEM_SCHEDULE.find(r=>r.id==='traffic');
+  const scan=systemScans('traffic').find(s=>s.key==='maintenance');
+  assert.ok(scan,'schedule declares the traffic maintenance scan');
+  assert.equal(scan.period,60);
+  assert.equal(scan.phase%row.period,row.phase,'maintenance lands on a tick traffic is dispatched');
+  const sim=createSimulation({state:createGameState(49),systems:[base],runtimeConfig:{profileId:'production'}});
+  t.after(()=>sim.dispose());
+  const state=sim.state;state.mode='flight';
+  const owner=sim.registry.get('traffic');
+  const depot=[],convoy=[];
+  owner._maintainClaimDepotTraffic=function(){depot.push(state.tick);};
+  owner._maintainClaimConvoys=function(){convoy.push(state.tick);};
+  sim.runTicks(130);
+  assert.deepEqual(convoy,depot,'depot and convoy maintenance share the one scan tick');
+  assert.ok(depot.includes(62)&&depot.includes(122),'maintenance fires each 60-tick scan: '+JSON.stringify(depot));
+  assert.deepEqual(depot.filter(tick=>tick>2&&tick<62),[],'no fires between scan ticks');
+  assert.deepEqual(depot.filter(tick=>tick>62&&tick<122),[],'no fires between scan ticks');
+  assert.equal(depot.length,4,'boot tick, tick 2 phase, then every 60 ticks: '+JSON.stringify(depot));
+});
+
+test('a restore resets the schedule scan clock so the next traffic tick maintains',t=>{
+  const sim=createSimulation({state:createGameState(50),systems:[base],runtimeConfig:{profileId:'production'}});
+  t.after(()=>sim.dispose());
+  const state=sim.state;state.mode='flight';
+  const owner=sim.registry.get('traffic');
+  const depot=[];
+  owner._maintainClaimDepotTraffic=function(){depot.push(state.tick);};
+  owner._maintainClaimConvoys=function(){};
+  sim.runTicks(30);
+  assert.deepEqual(depot,[1,2],'boot and first scan fire; no private timer in between');
+  sim.bus.emit('save:loaded',{});
+  sim.runTicks(8);
+  assert.deepEqual(depot,[1,2,32],'first traffic tick after restore keeps maintenance ownership');
 });
