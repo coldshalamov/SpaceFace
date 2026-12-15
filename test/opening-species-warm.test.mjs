@@ -42,6 +42,8 @@ const {
 const { installVisualOverrides } = await import('../src/render/visualOverrides.js');
 const { makeRescueCastSpecs } = await import('../src/onboarding/rescueOpening.js');
 const { render: renderSystem, warmHullFilesForSpecs, disposeRendererOwnedResources } = await import('../src/render/renderer.js');
+const { openingWarmShipSpecsForState } = await import('../src/render/load/warmShared.js');
+const { createFlightCook } = await import('../src/render/flightCook.js');
 const { scriptedOnboardingRosterRows } = await import('../src/render/scriptedOnboardingRoster.js');
 const { authoredPrewarmRequestsForEntities } = await import('../src/render/partsLibrary.js');
 const { SURVIVAL_ARENAS } = await import('../src/data/survivalArenas.js');
@@ -236,19 +238,38 @@ test('survival warm rechecks the player mesh before kicking a late exemplar admi
     'a live mesh appearing during the paced build cancels the duplicate player warm kick');
 });
 
-test('the explicit optional opening cook retains the intro species profile', () => {
-  const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
-  const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
-  assert.ok(cookStart > 0 && beginDef > cookStart);
-  const block = RENDERER_SOURCE.slice(cookStart, beginDef);
-  // The warm must not be survival-gated: warmFirstFlightFx alone arms it so the normal
-  // New Game / Continue cook compiles intro species behind the shell.
-  assert.match(block, /if \(warmFirstFlightFx && !cookOverBudget\(\)\)/);
-  assert.doesNotMatch(block, /warmFirstFlightFx && survivalCook && !cookOverBudget/);
-  assert.match(block, /profile:\s*survivalCook \? 'crucible' : 'opening'/);
-  // The warm root still joins the buffer census and the compile batch.
-  assert.match(block, /addFirstFlightBufferRoot\(crucibleWarmRoot\)/);
-  assert.match(block, /if \(crucibleWarmRoot\) cookCompileRoots\.push\(crucibleWarmRoot\)/);
+test('the explicit optional opening cook retains the intro species profile', async () => {
+  const state = { mode: 'loading', render: stageLoadSession({}), entityList: [], entities: new Map() };
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  let finished = false;
+  const owner = {
+    _meshes: new Map(), _rosterPrewarmRoots: [], _bakeEnv() {},
+    _beginCrucibleBoundedRosterWarm(options) {
+      assert.equal(options.profile, 'opening');
+      return { root };
+    },
+    _finishCrucibleBoundedRosterWarm(roster) {
+      assert.equal(roster.root, root);
+      finished = true;
+    },
+  };
+  const { cook } = createFlightCook(owner, {
+    state, scene, renderer: {},
+    captureLiveSectorCookStale: () => () => finished,
+    createOpeningSpecimenCohort: () => ({ dispose() {} }),
+  });
+  // Stop at the GPU boundary after exercising the same optional roster path as a live cook.
+  await cook({ holdLeftoverFx: true, warmFirstFlightFx: true });
+  assert.ok(finished);
+  assert.equal(root.parent, scene);
+  assert.deepEqual(owner._rosterPrewarmRoots, [root]);
+  const block = cook.toString();
+  assert.match(block, /resources\.add\(roster\.root\)/);
+  assert.match(block, /const roots = \[\.\.\.resources\]/);
+  assert.match(block, /prepareStartupGpuResidency\(renderer, options\.skipBuffers \? roots : \[scene, \.\.\.roots\]/);
+  assert.match(block, /const tableRoots = .*roots/);
+  assert.match(block, /await run\(tableRoots,/);
 });
 
 test('ordinary opening keeps its live/embark hull set and releases the warm after first paint', () => {
@@ -272,17 +293,10 @@ test('ordinary opening keeps its live/embark hull set and releases the warm afte
   ], 'fixed intro hulls and the selected starter remain warm');
   assert.deepEqual(roster, scriptedOnboardingRosterRows(),
     'scripted onboarding hulls remain warm without enumerating sector recipes');
-  const embarkStart = RENDERER_SOURCE.indexOf('_prefetchEmbarkVisuals(payload)');
-  const embarkEnd = RENDERER_SOURCE.indexOf('_admitSurvivalRosterPrewarm(payload, options = {})', embarkStart);
-  const embark = RENDERER_SOURCE.slice(embarkStart, embarkEnd);
+  const embark = renderSystem._prefetchEmbarkVisuals.toString();
   assert.doesNotMatch(embark, /saveEnvelope|sectorLoadRequests|loadSector/);
 
-  const helperStart = RENDERER_SOURCE.indexOf('function openingWarmShipSpecsForState(state)');
-  const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
-  const finishDef = RENDERER_SOURCE.indexOf('_finishCrucibleBoundedRosterWarm(warm, options = {})');
-  const releaseDef = RENDERER_SOURCE.indexOf('_releaseOrdinaryOpeningWarm(reason =');
-  assert.ok(helperStart > 0 && beginDef > helperStart && releaseDef > beginDef && finishDef > releaseDef);
-  const helper = RENDERER_SOURCE.slice(helperStart, beginDef);
+  const helper = openingWarmShipSpecsForState.toString();
   assert.match(helper, /collectFirstFlightCookEntities\(state\)/,
     'the ordinary warm follows the same live first-flight source as the opening cook');
   assert.match(helper, /cruciblePlayerShipExemplarSpec\(state\)/,
@@ -292,14 +306,11 @@ test('ordinary opening keeps its live/embark hull set and releases the warm afte
   assert.match(helper, /scriptedOnboardingRosterRows\(\)/,
     'the _prefetchEmbarkVisuals onboarding roster remains covered');
 
-  const begin = RENDERER_SOURCE.slice(beginDef, finishDef);
+  const begin = renderSystem._beginCrucibleBoundedRosterWarm.toString();
   assert.match(begin, /const openingHullFiles = profile === 'opening'/);
   assert.match(begin, /profile === 'opening'\s*\n\s*\? openingHullFiles/,
     'ordinary opening uses its explicit set instead of the generic catalog fallback');
-  const finish = RENDERER_SOURCE.slice(
-    finishDef,
-    RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef),
-  );
+  const finish = renderSystem._finishCrucibleBoundedRosterWarmCore.toString();
   assert.match(finish, /launchPackageKeys\(warm, state\)/,
     'settled ordinary records use the same opening keep filter');
   const paintRelease = RENDERER_SOURCE.indexOf('export function applyFirstPlayablePaintRelease(owner)');
@@ -331,10 +342,7 @@ test('opening hulls include faction primaries and only reachable LOD siblings', 
 });
 
 test('the bounded warm decodes the rescue intro packaged bodies explicitly', () => {
-  const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
-  const finishDef = RENDERER_SOURCE.indexOf('_finishCrucibleBoundedRosterWarm(warm, options = {})');
-  assert.ok(beginDef > 0 && finishDef > beginDef);
-  const block = RENDERER_SOURCE.slice(beginDef, finishDef);
+  const block = renderSystem._beginCrucibleBoundedRosterWarm.toString();
   assert.match(block, /places\/place_47a_rescue_capsule\.glb/);
   assert.match(block, /places\/place_lane_beacon\.glb/);
   assert.match(block, /PQ_193_05_DRONE_PACKAGED_FILE/);
@@ -344,12 +352,10 @@ test('the bounded warm decodes the rescue intro packaged bodies explicitly', () 
   assert.match(block, /profile === 'crucible'\s*\?\s*swarmRosterShipExemplarSpecs/);
   // finish() must still wait on the rock-surface library so the PBR reskin recompiles behind
   // the shell rather than mid-flight.
-  const releaseDef = RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef);
-  assert.ok(releaseDef > finishDef);
-  const finishBlock = RENDERER_SOURCE.slice(finishDef, releaseDef);
+  const finishBlock = renderSystem._finishCrucibleBoundedRosterWarmCore.toString();
   assert.match(finishBlock, /rockSurfaceLibraryReady/);
   assert.match(finishBlock, /root\.add\(holder\)/);
-  assert.match(block, /await this\._finishCrucibleBoundedRosterWarm\(warm,[\s\S]*await this\._compileMenuAdventureOpeningWarm\(warm\)/,
+  assert.match(renderSystem._beginMenuAdventureOpeningWarm.toString(), /await this\._finishCrucibleBoundedRosterWarm\(warm,[\s\S]*await this\._compileMenuAdventureOpeningWarm\(warm\)/,
     'the menu compiles the scoped holders after they have been attached');
 });
 
@@ -404,11 +410,11 @@ test('wreck and asteroid exemplar helpers still cover the intro bodies', () => {
 });
 
 test('opening warm compiles the exact double-sided hulk program keys instead of minting hulks', () => {
-  const src = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const src = renderSystem._beginCrucibleBoundedRosterWarm.toString();
   assert.match(src, /warmHullFilesForSpecs\(warm\.shipSpecs\)/);
   assert.match(src, /const hulkShipSpecs = profile === 'opening' \? \[\] : shipSpecs;/);
   assert.match(src, /if \(profile === 'opening'\) this\._warmOpeningHulkProgramKeys\(\);/);
-  const body = src.slice(src.indexOf('  _warmOpeningHulkProgramKeys() {'));
+  const body = renderSystem._warmOpeningHulkProgramKeys.toString();
   assert.match(body, /material\.side = THREE\.DoubleSide;/);
   assert.match(body, /installIllustratedSurface\(material\);/);
   // Trimmed to the one key that linked post-lift (lt12-lt14): no batched or depth-twin variants.
@@ -769,10 +775,17 @@ test('explicit contextLost teardown abandons candidate handles even before owner
 });
 
 test('a present Continue save suppresses the fixed harbour opening warm', () => {
-  assert.match(RENDERER_SOURCE, /menuContinueSavePresent === true\) return;/,
-    'the title does not decode or compile the wrong fixed opening cast when Continue exists');
-  assert.match(RENDERER_SOURCE, /save's speculative envelope already enumerates and decodes its own sector/,
-    'the saved-sector envelope warm remains the owner of Continue visual preparation');
+  const state = { mode: 'menu', menuContinueSavePresent: true };
+  const loads = [];
+  const owner = Object.assign(Object.create(renderSystem), {
+    state, scene: {}, renderer: {},
+    _beginCrucibleBoundedRosterWarm() { assert.fail('Continue warmed the fixed harbour cast'); },
+    _sectorArchetypeBank: { loadSector(...args) { loads.push(args); } },
+  });
+  owner._beginMenuAdventureOpeningWarm();
+  owner._prefetchSaveEnvelopeVisuals({ slot: 1, data: { world: { currentSectorId: 'saved-sector' } } });
+  assert.deepEqual(loads, [['saved-sector', { owner: 'continue', state }]]);
+  assert.match(RENDERER_SOURCE, /onBus\('save:envelopePrepared', \(p\) => this\._prefetchSaveEnvelopeVisuals\(p\)/);
   assert.match(RENDERER_SOURCE, /ui:titleContinueSave/,
     'late save-index validation retires a warm that started before the title knew Continue existed');
 });

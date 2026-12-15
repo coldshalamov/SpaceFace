@@ -121,10 +121,8 @@ test('one subject per measured effect family; families that do not link post-lif
 });
 
 test('the effect warm runs under loading only and builds the narrow subset, not the full live-flight warmup', async () => {
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /if \(profile === 'opening'\) this\._touchOpeningEffectFamilyUnderShell\(\);/);
-  const a = renderer.indexOf('  _touchOpeningEffectFamilyUnderShell() {');
-  const body = renderer.slice(a, renderer.indexOf('  _parkBoundedWarmRoots() {', a));
+  assert.match(render._beginCrucibleBoundedRosterWarm.toString(), /if \(profile === 'opening'\) this\._touchOpeningEffectFamilyUnderShell\(\);/);
+  const body = render._touchOpeningEffectFamilyUnderShell.toString();
   assert.match(body, /if \(!loading\(\) \|\| Date\.now\(\) - startedAt > 90000\) return stop\('shell-released'\);/);
   assert.match(body, /warmupOpeningEffectSubset\(\{ plumeMaterialRe: OPENING_EFFECT_PLUME_DRIVE_RE \}\)/);
   assert.doesNotMatch(body, /warmupLiveFlightEffects\(/);
@@ -199,9 +197,7 @@ test('the opening effect warm runs only where the opening cook is not awaited (#
   assert.equal(openingEffectWarmAllowed({ gpu: { software: false, tier: 'discrete' }, renderer: khr }), false);
   assert.equal(openingEffectWarmAllowed({ gpu: null, renderer: khr }), false);
   assert.equal(openingEffectWarmAllowed(), false);
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const a = renderer.indexOf('  _touchOpeningEffectFamilyUnderShell() {');
-  const body = renderer.slice(a, renderer.indexOf('  _parkBoundedWarmRoots() {', a));
+  const body = render._touchOpeningEffectFamilyUnderShell.toString();
   const gate = body.indexOf('if (!openingEffectWarmAllowed({ gpu: state.render && state.render.gpu, renderer: this.renderer })) {');
   assert.ok(gate > 0, 'gate present');
   // The gate returns before the warm marks itself active, builds the subset or schedules a sweep.

@@ -224,7 +224,7 @@ test('opening warm release fence survives a settle during census and drains resi
 });
 
 test('the warm roots are parked after the last pass that draws them and before the census', () => {
-  const postOpening = RENDERER_SOURCE.indexOf("'live.postOpeningPipelines', postStarted");
+  const postOpening = RENDERER_SOURCE.indexOf('await state.render.preparePostOpeningPipelines();');
   const park = RENDERER_SOURCE.indexOf('this._parkBoundedWarmRoots()', postOpening);
   const census = RENDERER_SOURCE.indexOf("'live.firstFramePoolCensus'", postOpening);
   assert.ok(postOpening > 0 && park > postOpening, 'park follows the post-opening touches');

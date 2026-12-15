@@ -28,6 +28,7 @@ const DRAFT_SOURCE = readFileSync(
 const PARTS_SOURCE = readFileSync(
   new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8',
 );
+const { openingWarmShipSpecsForState } = await import('../src/render/load/warmShared.js');
 const { render, launchPackageKeys, warmHullFilesForSpecs, withFoundryStowawayReserve } = await import('../src/render/renderer.js');
 const { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } = await import('../src/render/wholeShipLodPolicy.js');
 const { representativeCombatRecipeForEntity } = await import('../src/runtime/representativeCombatActors.js');
@@ -202,9 +203,7 @@ test('a swarm launch decodes the run hulls and never the freight catalog', () =>
     }
   }
 
-  const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
-  const finishDef = RENDERER_SOURCE.indexOf('_finishCrucibleBoundedRosterWarm(warm, options = {})');
-  const beginBlock = RENDERER_SOURCE.slice(beginDef, finishDef);
+  const beginBlock = render._beginCrucibleBoundedRosterWarm.toString();
   assert.match(beginBlock, /warmHullFilesForSpecs\(shipSpecs\)/,
     'the scoped file set resolves through the same selection path a live spawn uses');
   assert.match(beginBlock, /warm\.launchHullFiles = launchHullFiles/,
@@ -219,9 +218,9 @@ test('a swarm launch decodes the run hulls and never the freight catalog', () =>
     'ordinary opening derives hull files from the real first-flight/startup cast');
   assert.match(beginBlock, /profile === 'opening'\s*\n\s*\? openingHullFiles/,
     'ordinary opening keeps its explicit set even when Crucible scoping is absent');
-  assert.match(RENDERER_SOURCE, /function openingWarmShipSpecsForState\(state\)[\s\S]*collectFirstFlightCookEntities\(state\)/,
+  assert.match(openingWarmShipSpecsForState.toString(), /collectFirstFlightCookEntities\(state\)/,
     'the opening keep set follows the live first-flight cook');
-  assert.match(RENDERER_SOURCE, /function openingWarmShipSpecsForState\(state\)[\s\S]*scriptedOnboardingRosterRows\(\)/,
+  assert.match(openingWarmShipSpecsForState.toString(), /scriptedOnboardingRosterRows\(\)/,
     'the opening keep set retains the embark-prefetched onboarding bodies');
 
 });

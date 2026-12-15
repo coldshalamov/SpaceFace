@@ -38,15 +38,6 @@ import { disposePresentedSceneMatrices, presentedCastersDirty, updatePresentedSc
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
-/** Wait for the title's next presented frame (or 100 ms if the tab never paints). */
-function nextPresentedFrame() {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => { if (done) return; done = true; resolve(); };
-    if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(finish);
-    setTimeout(finish, 100);
-  });
-}
 // Sliced residency passes: while one is in flight the service keeps a 30 Hz drain.
 /** LEAN PASSES C2: the most the loading shell waits on the load-proof ledger (lean only). */
 const LEAN_MANIFEST_PROOF_WAIT_MS = 4000;
@@ -170,8 +161,8 @@ import {
   loadFoundryIblTexture,
   resolveIblSource,
 } from './foundryEnvironment.js';
-import { asteroidLeafResources, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
-import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
+import { asteroidLeafResources, asteroidPoolWarmResources, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
+import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
   compileScenePipelinesForRenderTarget,
@@ -244,7 +235,6 @@ import {
   poolWitnessPalettesForState,
   swarmRosterShipExemplarSpecs,
   createFoundryFlightPreparationEntity,
-  describeFoundryFlightStock,
   reconcileFoundryFlightBoundaries,
   stageFoundryFlightBoundary,
   takeFoundryFlightBoundary,
@@ -259,29 +249,19 @@ import {
   buildPlacePropRootSteps,
   disposeDetachedObject,
   disposeDetachedObjectSteps,
-  spawnableShipArchetypePrewarmUrls,
   residentAuthoredRecordForFile,
   residentWholeShipStandInRecord,
-  wholeShipVisualForEntity,
-  tradeHubOverlayFileForEntity,
-  resolve19305CensusAEntityPackagedFile,
   resolvePlaceFileForEntity,
-  authoredPayloadFileForEntity,
-  authoredPayloadSlotForEntity,
-  PQ_193_05_WRECK_PACKAGED_FILES,
-  PQ_193_05_DRONE_PACKAGED_FILE,
   PQ_193_05_GATE_PACKAGED_FILE,
-  OPENING_DOCK_HULK_DEBRIS_PLACE_FILE_BY_ID,
   PART_LIBRARY_CONTRACT,
   REGULAR_HULL_FILES,
   queuePacedDetachedTeardown,
   bindAuthoredPartsRuntime,
   exactTargetSkipBackedByInstancePool,
 } from './partsLibrary.js';
-import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation,
+import { entityIsMissionCritical, entityRequiresAuthoredPresentation,
   PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
-import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, shipMayStepDown } from './wholeShipLodPolicy.js';
-import { scriptedOnboardingRosterRows } from './scriptedOnboardingRoster.js';
+import { shipMayStepDown } from './wholeShipLodPolicy.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
 import { wreckEcologyScavengerShipDefId } from '../systems/aftermathWrecks.js';
@@ -357,8 +337,7 @@ import {
   FIRST_ADVENTURE_TRAFFIC_KEY,
 } from '../runtime/adventureTrafficRecipes.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
-import { planFoundryGeologyReserve } from '../runtime/foundryVisualReservePlan.js';
-import { FOUNDRY_ARENA_ID, survivalArenaById } from '../data/survivalArenas.js';
+import { FOUNDRY_ARENA_ID } from '../data/survivalArenas.js';
 import { circuitFor } from '../systems/survivalCircuit.js';
 import { combatCargoRecipeForEntity } from '../runtime/combatCargoRecipes.js';
 import {
@@ -368,7 +347,6 @@ import {
   collectMeshPresentationEntitiesChunked,
   warmNearbyLedgerRows,
   warmNearbyLedgerRowsSteps,
-  collectWaveHullDecodeKeys,
   enemyHullDecodeKey,
   enemySpawnFactionId,
   shipDefHullDecodeKey,
@@ -376,7 +354,6 @@ import {
   isPresentationLedgerRow,
   ledgerAwarePos,
   makeWaveHullDecodeStub,
-  noteWaveHullRunwayKeys,
   requestDecodeRunwayPromote,
   resolveWorldPresentationEntity as resolveStructuralPresentationEntity,
 } from '../world/presentationSources.js';
@@ -419,7 +396,6 @@ import {
   resetPostRenderTargetSampleCounter,
 } from './postTelemetry.js';
 import {
-  createLateCombatPipelineWarmupGroup,
   createProgramCensus,
   invalidatePrecompileState,
   manifestProofContextFor,
@@ -524,7 +500,7 @@ import {
   shouldRunEntityClosures,
   viewHalfExtents,
 } from './entityViewSyncBand.js';
-import { countShadowReceivers, createShadowReceiverTally, noteShadowPolicyChanged } from './shadowReceiverTally.js';
+import { createShadowReceiverTally, noteShadowPolicyChanged } from './shadowReceiverTally.js';
 import {
   applyBoundMeshVisibility,
   applyEntityMeshVisibility,
@@ -542,7 +518,7 @@ import {
   planarRangeWU,
   survivalDefersArenaDressingJob,
 } from './authoredUpgradePolicy.js';
-import { createRetainedRigidOpaqueBatchController, buildRigidOpaqueBatchSpecimens, clearRigidOpaqueBatchWarmedKeys, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
+import { createRetainedRigidOpaqueBatchController, buildRigidOpaqueBatchSpecimens, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { scheduleRealtimeShadowRefresh } from './shadowPresentCadence.js';
 import {
   armCallbackAfterPresent,
@@ -833,13 +809,28 @@ import {
   DEPOT_PATROL_ZONE_RADIUS_WU,
 } from '../systems/claimsReadModel.js';
 import { uniqueWreckById } from '../data/uniqueWrecks.js';
+import { warmPaths } from './load/warmPaths.js';
+import {
+  cruciblePlayerShipExemplarSpec,
+  foundryCourse,
+  normalizeWarmHullFile,
+  openingWarmShipSpecsForState,
+  packagedDecodeFileForEntity,
+  requestAuthoredUpgrade,
+  stampCanonicalSurfaceProgramKeys,
+  swarmWarmOutcomeClaims,
+  warmHullFilesForSpecs,
+  warmKillHulkDecode,
+  warmPackagedEntityDecode,
+  warmSaveEnvelopeEntityDecode,
+} from './load/warmShared.js';
+export { warmHullFilesForSpecs };
 import { rendererFoundrySet } from './rendererFoundrySet.js';
 import { rendererShadows } from './rendererShadows.js';
 import {
   _shadowLocalXZ,
   arenaSectorForEntry,
   SECTOR_KEY_OFFSET,
-  UNMEASURED_SHADOW_NOTE_NODE_MAX,
   closeCookStepsIter,
   stormWarn,
   laneWarn,
@@ -5856,114 +5847,6 @@ function* kickDecodeRunwayAssetsSteps(owner, entities) {
 }
 
 /**
- * The packaged file a non-ship decodes for its authored body, or null when the entity has no
- * packaged presentation: wrecks resolve through wreckPackagedFile (hulk then aftermath piece),
- * payload/beacon/explicit-prop entities through packagedPropSpec.
- */
-function packagedDecodeFileForEntity(entity) {
-  if (!entity || entity.alive === false) return null;
-  try {
-    if (hasExplicitAuthoredPayloadPresentation(entity)) {
-      return { file: authoredPayloadFileForEntity(entity), slot: authoredPayloadSlotForEntity(entity) };
-    }
-    if (entity.type === 'wreck') {
-      const file = wreckPackagedFile(entity);
-      return file ? { file, slot: 'place' } : null;
-    }
-    const spec = packagedPropSpec(entity);
-    if (spec && spec.file) return { file: spec.file, slot: spec.slot || 'place' };
-    // Deployables and mid-flight dressing materializations (drones, gate stations, claim
-    // outposts, site relays, POIs) never emit entity:spawned and resolve no packaged prop —
-    // without the census/place resolvers they decode cold at admission and pop in.
-    const censusFile = resolve19305CensusAEntityPackagedFile(entity);
-    if (censusFile) return { file: censusFile, slot: 'place' };
-    // resolvePlaceFileForEntity self-gates (no explicit authored mapping → null), so any
-    // type may claim a packaged file — authored-geology asteroids, anomaly rows, and
-    // dressing materializations all decode through the runway rather than cold at wrap.
-    const placeFile = resolvePlaceFileForEntity(entity);
-    if (placeFile) return { file: placeFile, slot: 'place' };
-    return null;
-  } catch (_) {
-    return null;
-  }
-}
-
-function warmPackagedEntityDecode(owner, entity, resolvedOverride = null, admissionVisible = false, sectorIdOverride) {
-  const state = owner && owner.state;
-  const renderer = owner && owner.renderer;
-  if (!state || !renderer || !entity) return Promise.resolve();
-  const files = owner._decodeRunwayPackagedFiles || (owner._decodeRunwayPackagedFiles = new Set());
-  const resolved = resolvedOverride || packagedDecodeFileForEntity(entity);
-  // A trade hub's authored gate loads TWO place files — the hub base and its faction overlay
-  // (authoredUpgradeAssetRequests already decodes both at queue time). Without the overlay
-  // here the envelope/census warms cover only the base and the gate still waits on it.
-  let overlayResolved = null;
-  try {
-    const overlayFile = entity && tradeHubOverlayFileForEntity(entity);
-    if (overlayFile && (!resolved || resolved.file !== overlayFile)) {
-      overlayResolved = { file: overlayFile, slot: 'place' };
-    }
-  } catch (_) { overlayResolved = null; }
-  if (!resolved || !resolved.file) return Promise.resolve();
-  if (overlayResolved) {
-    const overlayKey = `${overlayResolved.slot}::${overlayResolved.file}`;
-    if (!files.has(overlayKey)) {
-      files.add(overlayKey);
-      const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-        || 'assets/ships/release/parts/';
-      const overlaySectorId = sectorIdOverride !== undefined
-        ? sectorIdOverride
-        : (state.world && state.world.currentSectorId) || null;
-      Promise.resolve(loadAuthoredPart(`${releaseRoot}${overlayResolved.file}`, {
-        renderer,
-        slot: overlayResolved.slot,
-        optional: true,
-        residencyRole: 'packaged-decode-runway',
-        sectorId: overlaySectorId,
-        admissionVisible,
-      })).catch(() => {}).finally(() => {
-        files.delete(overlayKey);
-      });
-    }
-  }
-  const key = `${resolved.slot}::${resolved.file}`;
-  const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-    || 'assets/ships/release/parts/';
-  const sectorId = sectorIdOverride !== undefined
-    ? sectorIdOverride
-    : (state.world && state.world.currentSectorId) || null;
-  if (files.has(key)) {
-    // The in-flight decode was posted at this lane's class; a glass-visible re-request joins it
-    // so loadAuthoredPart's deadlineJoin re-grades the shared task's remaining tail visible.
-    if (admissionVisible === true) {
-      Promise.resolve(loadAuthoredPart(`${releaseRoot}${resolved.file}`, {
-        renderer,
-        slot: resolved.slot,
-        optional: true,
-        residencyRole: 'packaged-decode-runway',
-        sectorId,
-        admissionVisible: true,
-      })).catch(() => {});
-    }
-    return Promise.resolve();
-  }
-  files.add(key);
-  // The key only dedupes the in-flight window — it is deleted on settle so a transient
-  // failure or a later eviction never poisons re-warm for the rest of the session
-  // (loadAuthoredPart's own cache/residency dedupe still suppresses concurrent duplicates).
-  return Promise.resolve(loadAuthoredPart(`${releaseRoot}${resolved.file}`, {
-    renderer,
-    slot: resolved.slot,
-    optional: true,
-    residencyRole: 'packaged-decode-runway',
-    sectorId,
-    admissionVisible,
-  })).catch(() => {}).finally(() => {
-    files.delete(key);
-  });
-}
-
-/**
  * entity:spawned decode kick — the spawn event beats the 0.25 s residency poll and the poll's
  * 2-per-poll cap. Ships decode their authored plan; packaged-body entities decode their file.
  * Shares the poll's pending set so a kicked entity is not also started by the next poll, and
@@ -6076,75 +5959,6 @@ const ECOLOGY_WASP_WARM_ENTITY = Object.freeze({
 });
 
 /**
- * A kill wreck is the victim's own whole-ship GLB — decoded under the 'place' slot, which the
- * hull's 'hull'-slot decode never produces. Every runway-decoded ship is killable, so warm its
- * resolved hulk file alongside the hull plan; file dedupe keeps the extra work to one 'place'
- * decode per unique hull family per sector. Survival rosters already cover their own hulks via
- * hulkExemplarSpecsForShips — this is the open-world/ambient coverage.
- */
-function warmKillHulkDecode(owner, entity, sectorIdOverride) {
-  const state = owner && owner.state;
-  const renderer = owner && owner.renderer;
-  if (!state || !renderer || !entity || entity.type !== 'ship') return;
-  const files = owner._decodeRunwayHulkFiles || (owner._decodeRunwayHulkFiles = new Set());
-  let file = null;
-  try { file = (wholeShipVisualForEntity(entity, { requiredWholeShip: true }) || {}).file; }
-  catch (_) { file = null; }
-  const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-    || 'assets/ships/release/parts/';
-  const warmFile = (warmFilePath) => {
-    if (!warmFilePath || files.has(warmFilePath)) return;
-    files.add(warmFilePath);
-    loadAuthoredPart(`${releaseRoot}${warmFilePath}`, {
-      renderer,
-      slot: 'place',
-      optional: true,
-      residencyRole: 'kill-hulk-decode-runway',
-      sectorId: sectorIdOverride !== undefined
-        ? sectorIdOverride
-        : (state.world && state.world.currentSectorId) || null,
-    }).catch(() => {}).finally(() => {
-      files.delete(warmFilePath);
-    });
-  };
-  warmFile(file);
-  // Overkill fractures tear the hull into authored fragment GLBs on 'place'-slot pieces —
-  // slam kills are always on-glass at focal distance, so a hull that carries a fragment
-  // table warms those files alongside its whole-ship hulk.
-  const defId = entity.data && entity.data.defId;
-  for (const fragmentFile of fractureFragmentFilesForDef(defId) || []) {
-    warmFile(fragmentFile);
-  }
-}
-
-/**
- * Continue-route decode runway: the restored save's serialized entities name every ship,
- * station, and packaged body the sector will rematerialize. Warming their authored files the
- * moment the envelope resolves overlaps the whole chunked restore — by the time each spawn
- * fires its ordinary kick, the GLB is already decoded or in flight. Records are durable
- * specs (id space differs from live ids, so the entity-id dedupe does not apply); the
- * loader's url::slot dedupe keeps repeated records to one decode per file.
- */
-function warmSaveEnvelopeEntityDecode(owner, entity, sectorIdOverride) {
-  const renderer = owner && owner.renderer;
-  if (!renderer || !entity || entity.alive === false || entity.isPlayer === true) return;
-  // Stations ride the packaged lane: authoredPreloadPlanForEntity only plans ships, so the
-  // ship branch would warm nothing for them while packagedDecodeFileForEntity resolves
-  // their census/place file.
-  if (entity.type === 'ship') {
-    Promise.resolve(preloadAuthoredAssetsForEntity(renderer, entity, {
-      residencyRole: 'save-envelope-decode-runway',
-      sectorId: sectorIdOverride !== undefined ? sectorIdOverride : null,
-    })).catch(() => {});
-    warmKillHulkDecode(owner, entity, sectorIdOverride);
-    return;
-  }
-  if (packagedDecodeFileForEntity(entity)) {
-    Promise.resolve(warmPackagedEntityDecode(owner, entity, null, false, sectorIdOverride)).catch(() => {});
-  }
-}
-
-/**
  * Sector rotation rotates residency but these Sets persist — clear them with the sector so a
  * re-entry re-warms files the eviction released (contrast: _waveHullDecodePending clears on
  * run:ended). The entity-id prefetch set goes too: ids recycle across sectors.
@@ -6154,40 +5968,6 @@ function clearDecodeRunwayDedupe(owner) {
   if (owner._decodeRunwayPackagedFiles) owner._decodeRunwayPackagedFiles.clear();
   if (owner._decodeRunwayHulkFiles) owner._decodeRunwayHulkFiles.clear();
   if (owner._decodeRunwayPrefetchIds) owner._decodeRunwayPrefetchIds.clear();
-}
-
-/**
- * Lane C Choice B — on run:wavePlanned, decode the wave's real hull keys before
- * materialize. Soft-GPU still skips pipeline precompile; this only warms the
- * authored GLB library via preloadAuthoredAssetsForEntity (same helper kickDecode
- * uses). Works in loading (wave 1 plans during the shell) and in flight.
- */
-function kickWaveHullDecodeAssets(owner, hullKeys) {
-  const state = owner && owner.state;
-  const renderer = owner && owner.renderer;
-  if (!state || !renderer || !renderer.domElement) return 0;
-  if (state.mode !== 'flight' && state.mode !== 'loading') return 0;
-  const pending = owner._waveHullDecodePending || (owner._waveHullDecodePending = new Set());
-  const list = Array.isArray(hullKeys) ? hullKeys : [];
-  // Distinct hull keys per wave plan stay small — a mutator-heavy roster still keeps
-  // unique (shipId|faction) files near a dozen; decode the whole set in one burst —
-  // the deadline class absorbs it — rather than letting keys past the cap pop at combat spawn.
-  let started = 0;
-  for (let i = 0; i < list.length && started < 12; i++) {
-    const key = list[i];
-    if (!key || typeof key.key !== 'string' || pending.has(key.key)) continue;
-    const stub = makeWaveHullDecodeStub(key);
-    if (!stub) continue;
-    pending.add(key.key);
-    started += 1;
-    Promise.resolve(preloadAuthoredAssetsForEntity(renderer, stub, {
-      residencyRole: 'wave-hull-decode-runway',
-      sectorId: (state.world && state.world.currentSectorId) || null,
-    })).catch(() => {}).finally(() => {
-      pending.delete(key.key);
-    });
-  }
-  return started;
 }
 
 function captureObjectHome(object) {
@@ -7280,42 +7060,6 @@ const SHADOW_DEPTH_LEDGER_MAX_SKIPS = 2;
 // synchronous arm body (the async leg settle reads `slice`/`unstagedByRoot`,
 // never `entries`), so sharing is safe.
 const _depthStageEntriesScratch = [];
-// Swarm warm coverage stays claimed only on a terminal outcome: the kick
-// demonstrably produced the warmed family ('authored*', a semantic fallback, a
-// settled procedural body) or proved the request itself terminally malformed —
-// 'invalid-upgrade-request' means a retry resolves identically. 'unavailable' is
-// NOT claimed: loadPart resolves null for every swallowed class (transient
-// decode/fetch failures and the warm's own deadline killing its consumers mint
-// the same verdict as a genuinely missing GLB), so claiming it pins coverage on
-// an archetype that never warmed for the whole run. Releasing it re-kicks at
-// the bounded retry cadence instead — the boundary vocabulary already treats
-// 'unavailable' as retry-eligible (AUTHORED_ADMISSION_RETRY_MAX), and a truly
-// absent file's re-kick is a fast fetch failure, not a decode. Every other
-// settle — refusal classes, lifecycle aborts, stall verdicts, statuses minted
-// after this list — means the row never warmed, so it releases toward a bounded
-// re-warm instead of pinning coverage on the in-round compose the warm exists
-// to pre-pay.
-const SWARM_WARM_CLAIMED_OUTCOMES = new Set([
-  'completed',
-  'shell-ready',
-  'procedural-settled',
-  'invalid-upgrade-request',
-  // The terminal authoredAssetState values a successful packaged upgrade resolves
-  // with — the only 'authored*' strings that mean the boundary really warmed. The
-  // prefix class also captured transient/cancelled/failure states minted under the
-  // same vocabulary ('awaiting-authored-admission', 'authored-upgrade-request-threw')
-  // whose coverage must release toward a re-warm.
-  'authored',
-  'authored-prepared',
-  'authored-with-cleanup-error',
-]);
-const swarmWarmOutcomeClaims = (status) => {
-  if (status === true) return true;
-  if (typeof status !== 'string') return false;
-  return SWARM_WARM_CLAIMED_OUTCOMES.has(status)
-    || status.startsWith('same-semantic-fallback');
-};
-
 // Absolute cap on how long a warm root's warmBuilding flag waits on queued
 // attach/upgrade jobs. A job that never settles (hung decode/lease) wedges the
 // flag: the ~14k-node hidden subtree can never park and pays its
@@ -7324,9 +7068,6 @@ const swarmWarmOutcomeClaims = (status) => {
 // releases and a late-settling attach drops silently via
 // boundaryBelongsToScene — the documented trade, confined to the hang.
 const WARM_BUILDING_SETTLE_DEADLINE_MS = 30000;
-// Park-only route: no cook compile pass consumes late warm attaches, so only a short settle.
-const UNCLAIMED_WARM_SETTLE_DEADLINE_MS = 1500;
-
 // Nearest ancestor that owns a shadow-caster policy record (same userData key as
 // shadowCasterPolicy.js), else the direct scene child — the granularity the arm's
 // per-root collect/restore machinery works at.
@@ -7593,14 +7334,6 @@ function noteShadowMeshRemoved(owner, root, measuredReceivers = null) {
   if (owner) owner._shadowReceiversDirty = true;
 }
 
-function stampCanonicalSurfaceProgramKeys(root) {
-  if (!root) return root;
-  canonicalizeObjectSurfaceProgramKeys(root);
-  if (!root.userData) root.userData = {};
-  root.userData.spacefaceProgramKeyCanonicalized = true;
-  return root;
-}
-
 export { assertCompleteAppearanceAdmission };
 
 function appearanceAdmissionHasUnreadyPipeline(value) {
@@ -7649,100 +7382,6 @@ export function preparePipelineSubjectResidency(tracker, subject, admissionOptio
     unSliced: urgent === true && admissionOptions.menuSliced !== true,
     ...(admissionOptions.menuSliced === true ? { menuSliced: true } : {}),
   });
-}
-
-function requestAuthoredUpgrade(mesh, renderer, scene, options = {}) {
-  const request = mesh && mesh.userData && mesh.userData.requestAuthoredUpgrade;
-  if (typeof request !== 'function') return Promise.resolve({ status: 'no-authored-upgrade' });
-  try {
-    return Promise.resolve(request(renderer, scene, options)).then((result) => {
-      // Compose clones packed-ORM materials after the first bind. Re-stamp family keys
-      // so the upgraded hull compiles one program instead of one UUID per paint.
-      stampCanonicalSurfaceProgramKeys(mesh);
-      // The committed authored body replaced the meshes the bind-time flash warm saw. Re-warm
-      // the new hierarchy here, off the combat path, so its first hit clones nothing.
-      warmAuthoredHullHitFlash(mesh);
-      return result;
-    });
-  } catch (error) {
-    stormWarn('authoredUpgradeRequest', '[render] authored asset upgrade request failed', error);
-    return Promise.resolve({ status: 'authored-upgrade-request-threw', error });
-  }
-}
-
-function warmAuthoredHullHitFlash(mesh) {
-  const data = mesh && mesh.userData;
-  if (!data || (data.presentationEntityType !== 'ship' && data.presentationEntityType !== 'drone')) return;
-  try { warmHullHitFlash(mesh); } catch (_) { /* the flash re-warms on its own first hit */ }
-}
-
-function foundryCourse(run) {
-  return run?.ruleset === SWARM_RULESET && run.arenaId === FOUNDRY_ARENA_ID && run.telemetry?.circuit == null;
-}
-
-function swarmRosterWarmWave(run) {
-  if (!Number.isInteger(run?.wave)) return null;
-  // The opening equipment screen holds the counter one below the launch
-  // wave. A checkpoint carries its actual entry wave in telemetry.
-  const checkpoint = run.telemetry?.startWave;
-  return Math.max(1, run.wave, Number.isInteger(checkpoint) ? checkpoint : 1);
-}
-
-/**
- * PQ-210.00 — the survival player hull as a warm exemplar. The player entity spawns at the
- * flight transition (its mesh mounts after the first-paint mesh-defer release), so no live
- * boundary exists for any cook-time settle to admit. The authored selection is still fully
- * determined by state.player.ownedShips[activeShipIndex] — the same source bootstrapScene
- * reads — so an exemplar built from that record composes the identical whole-ship file and
- * program family behind the shell. Once the live mesh exists, its own boundary already owns
- * that compose; warming a second exemplar duplicates the same whole-ship pipeline admission.
- */
-function crucibleLivePlayerShipHasMeshBoundary(state) {
-  const live = playerEntityForRenderState(state);
-  return !!(live && live.type === 'ship' && live.data && live.data.defId
-    && (live.mesh || state?.render?.meshes?.get?.(live.id)));
-}
-
-function cruciblePlayerShipExemplarSpec(state) {
-  const live = playerEntityForRenderState(state);
-  if (live && live.type === 'ship' && live.data && live.data.defId) {
-    if (crucibleLivePlayerShipHasMeshBoundary(state)) return null;
-    return {
-      ...live,
-      id: 'crucible-warm:ship:player',
-      pos: { x: 0, y: 0, z: 0 },
-      prevPos: { x: 0, y: 0, z: 0 },
-      vel: { x: 0, y: 0, z: 0 },
-    };
-  }
-  const owned = state && state.player && Array.isArray(state.player.ownedShips)
-    ? state.player.ownedShips[state.player.activeShipIndex]
-    : null;
-  const defId = owned && owned.defId;
-  if (!defId) return null;
-  return {
-    id: 'crucible-warm:ship:player',
-    type: 'ship',
-    team: 0,
-    isPlayer: true,
-    factionId: 'faction_free',
-    radius: 8,
-    pos: { x: 0, y: 0, z: 0 },
-    prevPos: { x: 0, y: 0, z: 0 },
-    vel: { x: 0, y: 0, z: 0 },
-    rot: 0,
-    alive: true,
-    flags: {},
-    data: {
-      defId,
-      factionId: 'faction_free',
-      team: 0,
-      lootTableId: null,
-      fittings: Array.isArray(owned.fittings) ? owned.fittings : [],
-      appearance: owned.appearance || null,
-      livingHull: owned.livingHull || null,
-    },
-  };
 }
 
 // Prepare the live directional-shadow camera before asteroid visibility consumes its frustum.
@@ -8547,17 +8186,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   return true;
 }
 
-/** The loading cook's bounded warm roots (see render._parkBoundedWarmRoots). */
-function isBoundedWarmRoot(root) {
-  const tag = root && root.userData && root.userData.rosterPrewarm;
-  return tag === 'bounded-cook' || tag === 'opening-species-warm' || tag === 'deferred-warm'
-    // Per-exemplar warm boundaries (the launch cohort mounts one per hull/hulk spec as a direct
-    // scene child). They exist only to link programs and upload buffers; PERF-HOT-03 measured
-    // nine invisible kestrel admission kits — 351 meshes, ~353k triangles, all off camera —
-    // still resident from t≈60 s through the Armory because no park sweep recognised their tag.
-    || (root.userData.rosterPrewarmExemplar === true);
-}
-
 // Count-zero twins link the instanced colour and depth programs without drawing.
 function mountPoolTwin(parent, seen, geometry, material, name, flags) {
   if (!geometry || !material) return false;
@@ -8593,45 +8221,6 @@ export function mountWarmPackageGeometry(record, holder, slot, seen, instance) {
   }
 }
 
-function normalizeWarmHullFile(file) {
-  return String(file || '').replace(/\\/g, '/').split(/[?#]/, 1)[0].replace(/^.*\/parts\//, '');
-}
-
-/**
- * The whole-ship files a scoped ship-exemplar cohort can actually resolve — each spec's live
- * selection (hostile id -> silhouette -> assetRef -> trafficRole -> defId, faction kits included)
- * plus the LOD2 stand-in and any LOD1 an ordinary hostile can select. Keys are normalized
- * 'wholeships/x.glb' paths matching the explicit decode list's
- * file strings and finish()'s normalizeFile(url) output.
- */
-export function warmHullFilesForSpecs(specs) {
-  const files = new Set();
-  for (const spec of specs || []) {
-    let visual = null;
-    try { visual = wholeShipVisualForEntity(spec); }
-    catch (_) { visual = null; }
-    if (!visual || !visual.file) continue;
-    files.add(normalizeWarmHullFile(visual.file));
-    const family = visual.lodFamily;
-    // The cold stand-in can use LOD2. LOD1 is only selected by the ordinary hostile controller.
-    const siblings = WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true
-      && shipMayStepDown(spec)
-      ? [family && family.lod1, family && family.lod2]
-      : [family && family.lod2];
-    for (const sibling of siblings) {
-      if (sibling) files.add(normalizeWarmHullFile(sibling));
-    }
-  }
-  return files;
-}
-
-// Ordinary Adventure has a smaller, deterministic opening cast than the Crucible roster.  Keep
-// the bounded warm's hull set on the same sources that own that picture: the current first-flight
-// cook entities, the two fixed embark flyby bodies, the starter/player hull, and the scripted
-// onboarding roster that _prefetchEmbarkVisuals warms during the embark dwell.  The generic
-// spawnable catalog is intentionally excluded here; it belongs to the explicit Crucible/Swarm
-// roster warm and the armory dwell, not an ordinary opening.
-// Reuse this cast for both the file inventory and the exact livery of each body.
 // Live actors take priority over speculative stock. This includes a late
 // starter swap, a restored tow, and an arena installed after the title warm.
 export function launchPackageKeys(warm, state) {
@@ -8659,59 +8248,6 @@ export function launchPackageKeys(warm, state) {
   for (const file of warm.launchHullFiles || []) keys.add(authoredPartCacheKey(partRoot + file, 'hull'));
   for (const key of warm.requestKeys || []) keys.add(key);
   return keys;
-}
-
-function openingWarmShipSpecsForState(state) {
-  const specs = [];
-  try {
-    specs.push(...collectFirstFlightCookEntities(state));
-  } catch (_) {
-    // The opening warm is best-effort; the live first-flight cook remains authoritative when a
-    // partially prepared state cannot be enumerated yet.
-  }
-  const playerSpec = cruciblePlayerShipExemplarSpec(state);
-  if (playerSpec) specs.push(playerSpec);
-  specs.push(
-    {
-      id: 'opening-warm:ship:kestrel',
-      type: 'ship',
-      alive: true,
-      factionId: 'faction_free',
-      data: { defId: 'ship_kestrel' },
-    },
-    {
-      id: 'opening-warm:ship:wasp',
-      type: 'ship',
-      alive: true,
-      factionId: 'faction_reavers',
-      data: { defId: 'ship_wasp' },
-    },
-    {
-      id: 'opening-warm:ship:mule',
-      type: 'ship',
-      alive: true,
-      factionId: 'faction_free',
-      data: { defId: 'ship_mule' },
-    },
-    {
-      id: 'opening-warm:ship:hawser',
-      type: 'ship',
-      alive: true,
-      factionId: 'faction_free',
-      data: { defId: 'ship_hawser' },
-    },
-  );
-  for (const row of scriptedOnboardingRosterRows()) {
-    if (!row || typeof row.archetype !== 'string' || !row.archetype) continue;
-    specs.push({
-      id: `opening-warm:roster:${row.archetype}`,
-      type: 'ship',
-      alive: true,
-      factionId: row.factionId || null,
-      data: { lootTableId: row.archetype },
-    });
-  }
-  return specs;
 }
 
 const PRESENTATION_TEXTURE_KEYS = Object.freeze([
@@ -17195,31 +16731,7 @@ export const render = {
     if (specs.length) this._admitSurvivalRosterPrewarm({ specs }, { scope: 'wave' });
   },
 
-  _kickWaveHullDecodeRunway(payload) {
-    const plan = payload && payload.plan;
-    const keys = collectWaveHullDecodeKeys(plan);
-    noteWaveHullRunwayKeys(this.state, keys);
-    return kickWaveHullDecodeAssets(this, keys);
-  },
-
-  // The save system's envelope prepare names the saved sector: the sector loader decodes its
-  // whole closed stack (hulls, stations, gates, fields, traffic) during the menu dwell, the same
-  // load a jump charge starts. Only the saved player's hull is warmed by hand: it is the one body
-  // the first frame must show and it is not in any sector's stack.
-  _prefetchSaveEnvelopeVisuals(payload) {
-    const data = payload && payload.data;
-    if (!data || !this.renderer) return;
-    const entities = data.entities;
-    const savedSectorId = data.world && data.world.currentSectorId != null
-      ? String(data.world.currentSectorId) : null;
-    const bank = this._sectorArchetypeBank;
-    if (bank && savedSectorId) if (savedSectorId !== String(this.state?.world?.currentSectorId || '')) bank.loadSector(savedSectorId, { owner: 'continue', state: this.state });
-    // Serialized records carry the live `isPlayer` flag the warm skips, so strip it for the
-    // file-level decode (the spawned entity still takes the authored-hero path, onto a warm cache).
-    if (entities && entities.player && typeof entities.player === 'object') {
-      warmSaveEnvelopeEntityDecode(this, Object.assign({}, entities.player, { isPlayer: false }), savedSectorId);
-    }
-  },
+  ...warmPaths,
 
   // Shared stub-lane driver for the envelope and embark speculation arms: place/packaged
   // stubs decode through warmPackagedEntityDecode, ship stubs through the authored preload,
@@ -17244,281 +16756,6 @@ export const render = {
         sectorId,
       })).catch(() => {});
       warmKillHulkDecode(this, stub, sectorId);
-    }
-  },
-
-  // New-game menu dwell warms only the fixed launch cast. Sector recipe stubs have no live poses,
-  // so this optional speculation cannot apply the opening-composition selector faithfully; the
-  // materialized launch and FlightReadySet own actual opening membership. Save/Continue and sector
-  // arrival keep their separate full-enumeration warmers, while distant places stream on demand.
-  _prefetchEmbarkVisuals(payload) {
-    const { state, renderer } = this;
-    if (!payload || !renderer) return;
-    const sectorId = typeof payload.sectorId === 'string' && payload.sectorId
-      ? payload.sectorId
-      : null;
-    if (!sectorId) return;
-    const seed = Number.isFinite(payload.seed) ? payload.seed : null;
-    const arenaOnly = payload.swarmArenaOnly === true;
-    // A title forecast can still own a Swarm lease when New Game emits its first
-    // selection. Only explicit arena selections can retarget its menu work.
-    if (!arenaOnly) {
-      this._menuSwarmSpec = null;
-      if (this._menuSwarmSceneWarm) this._discardMenuSwarmSceneWarm();
-    } else if (state?.mode === 'menu') {
-      this._menuSwarmSpec = { sectorId, seed };
-      if (this._titleSwarmLoad) this._armMenuSwarmSceneWarm(this._menuSwarmSpec);
-    }
-    const stage = arenaOnly && state?.mode === 'menu' && state.ui?.screenStack?.at(-1) === 'crucible'
-      ? state.ui.stageRequest : null;
-    // Sector alone is ambiguous: Lagrange and the Foundry both live in Helios Prime.
-    const selectedArena = typeof payload.arenaId === 'string' ? payload.arenaId : null;
-    // Every emitter path (seed keystrokes, starter re-picks, onShow, sandbox card hover)
-    // re-posts the full enumeration + ~60–100 warm requests; a same-signature arm inside the
-    // re-pin window is pure repeat work. 2 s preserves spaced re-arms whose real purpose is
-    // re-pinning evicted warms while collapsing gesture-burst duplicates.
-    const sig = `${sectorId}|${seed == null ? '' : seed}|${typeof payload.shipDefId === 'string' ? payload.shipDefId : ''}|${arenaOnly}|${selectedArena ?? ''}`;
-    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    const latch = this._embarkSpecLatch || (this._embarkSpecLatch = { sig: null, at: -Infinity });
-    if (latch.sig === sig && now - latch.at < 2000) return;
-    latch.sig = sig;
-    latch.at = now;
-    latch.arenaId = selectedArena;
-    // The opening scene's cast is compile-constant: wasp/mule hulls via the ship lane, the
-    // carrier hulk + evidence spindle through their packaged-prop resolution (a wreck-typed
-    // stub would take the hash-picked residue table instead of the authored slice files).
-    const shipStubs = arenaOnly ? [] : [
-      { type: 'ship', factionId: 'faction_reavers', data: { defId: 'ship_wasp' } },
-      { type: 'ship', factionId: 'faction_free', data: { defId: 'ship_mule' } },
-    ];
-    const placeStubs = arenaOnly ? [] : [
-      { type: 'payload', alive: true, data: { packagedPropFile: 'pods/pod_47a_evidence_spindle.glb', packagedPropSlot: 'pod' } },
-      { type: 'payload', alive: true, data: { packagedPropFile: 'places/place_dead_hulk.glb', packagedPropSlot: 'place' } },
-    ];
-    // The picked starter hull is the one body the first frame must show.
-    if (typeof payload.shipDefId === 'string' && payload.shipDefId) {
-      shipStubs.push({ type: 'ship', data: { defId: payload.shipDefId } });
-    }
-    // Keep the scripted onboarding cohort (raid raider + claims patrol); its faction resolution
-    // matches makeEnemySpawnSpec. Ordinary sector membership is admitted after materialization.
-    const roster = arenaOnly ? [] : scriptedOnboardingRosterRows();
-    this._warmSectorRecipeStubs(placeStubs, shipStubs, roster, sectorId);
-
-    if (!stage || selectedArena !== FOUNDRY_ARENA_ID || sectorId !== survivalArenaById(FOUNDRY_ARENA_ID)?.sectorId) return;
-    const generation = this._rendererGeneration;
-    const admission = state.render?.admissionRunGeneration;
-    const context = state.contextRestoreSeq;
-    const attempts = this._embarkGeologyWarmAttempts ??= new WeakMap();
-    const previous = attempts.get(stage);
-    if (previous && previous.renderer === renderer && previous.generation === generation
-        && previous.admission === admission && previous.context === context) return;
-    const attempt = { renderer, generation, admission, context };
-    attempts.set(stage, attempt);
-    const active = () => this.state === state && this.renderer === renderer
-      && this._rendererGeneration === generation && this._rendererResourcesDisposed !== true
-      && this._contextLost !== true && state.contextRestoreSeq === context
-      && state.render?.admissionRunGeneration === admission && state.mode === 'menu'
-      && state.ui?.stageRequest === stage && state.ui.screenStack?.at(-1) === 'crucible'
-      && latch.arenaId === FOUNDRY_ARENA_ID && attempts.get(stage) === attempt;
-    const releaseRoot = PART_LIBRARY_CONTRACT.releaseRoot;
-    const warmGeology = async () => {
-      let complete = false;
-      try {
-        // The reserve always asks for these recipe families. Give the selected starter the
-        // first turn, then let one optional decode at a time share the setup's visible frames.
-        for (const { exemplar } of planFoundryGeologyReserve()) {
-          await nextPresentedFrame();
-          if (!active()) return;
-          await loadAuthoredPart(`${releaseRoot}places/${exemplar.data.placeId}.glb`, {
-            renderer, slot: 'place', optional: true, decodeOnly: true,
-            residencyRole: 'swarm-embark-geology-warm',
-            isResidencyOwnerActive: active,
-          });
-        }
-        complete = active();
-      } finally {
-        if (!complete && attempts.get(stage) === attempt) attempts.delete(stage);
-      }
-    };
-    observePipelineAdmission(warmGeology());
-  },
-
-  // Admit upcoming hulls and their weapons through production composition.
-  // Hidden roots retain linked variants until run:ended.
-  _admitSurvivalRosterPrewarm(payload, options = {}) {
-    const specs = payload && payload.specs;
-    // The ordinary opening cook owns generic intro families. This event requests only
-    // its two scripted hulls and weapons, not the survival catalog or another generic warm.
-    const wave = options.scope === 'wave';
-    const includeGenericWarm = !wave && options.scope !== 'onboarding';
-    const state = this.state;
-    if (!Array.isArray(specs) || !this.vf || !this.scene || !this.renderer) return;
-    const compilePipelines = (subject) => (
-      state && state.render && typeof state.render.compileObjectPipelines === 'function'
-        ? state.render.compileObjectPipelines(subject, {
-          explicit: true,
-          // Survival's hidden exemplars are load-time precompile work, not optional ambient
-          // warm-up: without the opening hold their final lighting/environment variants can
-          // still link after the veil even though the exemplar was mounted during loading.
-          openingRequired: state.mode === 'loading' && options.scope !== 'onboarding',
-        })
-        : Promise.resolve({ skipped: true })
-    );
-    // The ruleset also spawns wrecks: every kill lands one, and the packaged body is picked by
-    // hashId(id) across the whole variant table. The renderer owns that family (there is no
-    // enemyId), so the wreck exemplars are minted here through the same production build.
-    // New Game's onboarding scope still needs the packaged wreck family: the opening's aftermath
-    // wreck (wreck_PackagedBody) is the first owner of the shared forge-v1 double-sided program and
-    // otherwise links it after lift (~220-490 ms). Its exemplars build here behind the veil, the
-    // same way the survival scope does; the generic combat/asteroid catalog stays out.
-    const exemplarSpecs = includeGenericWarm ? specs.concat(
-      wreckVisualExemplarSpecs(),
-      combatSpawnableExemplarSpecs(),
-      // Asteroid field records promote into entities on approach; one real build per canonical
-      // type warms the leaf + detail material family the promotion can ever draw.
-      asteroidVisualExemplarSpecs(),
-    ) : specs.concat(wave ? hulkExemplarSpecsForShips(specs, 'runway:hulk:')
-      : wreckVisualExemplarSpecs('onboarding-roster-prewarm:wreck:'));
-    // A re-emit with nothing new must queue zero census-hold work — the same
-    // dedupe the per-spec ledger gives inside the drain, applied at mint time:
-    // every exemplar/weapon already ledgered and the leaf + catalog legs already
-    // attempted means there is genuinely nothing for a drain to do.
-    let needsWork = includeGenericWarm
-      && (!this._rosterPrewarmLeafWarmed || !this._rosterPrewarmCatalogAttempted);
-    if (!needsWork) {
-      for (const spec of exemplarSpecs) {
-        if (!spec || spec.id == null || spec.type === 'fx' || spec.type === 'projectile') continue;
-        if (!this._rosterPrewarmIds.has(spec.id)
-            && !(this._meshes && this._meshes.has(spec.id))) { needsWork = true; break; }
-      }
-    }
-    if (!needsWork) {
-      for (const spec of specs) {
-        const weapons = spec && spec.data && spec.data.weapons;
-        if (!Array.isArray(weapons)) continue;
-        for (const w of weapons) {
-          const weaponId = w && (w.defId || w.id);
-          if (typeof weaponId === 'string' && weaponId.length > 0
-              && !(this._rosterPrewarmWeaponIds && this._rosterPrewarmWeaponIds.has(weaponId))) {
-            needsWork = true;
-            break;
-          }
-        }
-        if (needsWork) break;
-      }
-    }
-    if (!needsWork) return;
-    // The cohort used to mount inside one emit task — ~40-60 whole-boundary
-    // vf.build+scene.add runs plus a synchronous countShadowReceivers per mount
-    // froze the loading shell's rAF. It now drives as a paced drain that yields
-    // between ~8ms slices, with the drain itself in _rosterPrewarmPending so the
-    // cook's shell hold still covers the full cohort.
-    if (this._rosterPrewarmCohortDrain) {
-      // A drain is in flight: fold the emit's payload into the pending spec
-      // map instead of queuing a second serial drain. Coverage dedupes at
-      // push, the consume-time merge dedupes the 3-family exemplar concat
-      // across emits, and the drive re-drains ONCE per burst — a same-payload
-      // re-emit costs a few map writes, never another full-universe walk.
-      const specQueue = this._rosterPrewarmSpecQueue
-        || (this._rosterPrewarmSpecQueue = new Map());
-      // null cannot be a spec id. Retain the full-scope tail independently: a caller
-      // can need its catalog even when every hull is covered, or its spec list is empty.
-      if (includeGenericWarm) specQueue.set(null, { compilePipelines, exemplarSpecs, includeGenericWarm: true });
-      // Onboarding's wreck tail must survive a fold even when every payload hull is covered.
-      else if (!wave) specQueue.set('onboarding-roster-prewarm:wreck-tail', { compilePipelines, exemplarSpecs, includeGenericWarm: false });
-      for (const spec of specs) {
-        if (!spec || spec.id == null || spec.type === 'fx' || spec.type === 'projectile') continue;
-        if (specQueue.has(spec.id)) continue;
-        if (this._rosterPrewarmIds.has(spec.id)
-            || (this._meshes && this._meshes.has(spec.id))) {
-          // A covered hull is a no-row unless it still owns a never-warmed
-          // weapon id — the consume's weapon pass scans mergedSpecs for those.
-          const weapons = spec.data && spec.data.weapons;
-          const newWeapon = Array.isArray(weapons) && weapons.some((w) => {
-            const weaponId = w && (w.defId || w.id);
-            return typeof weaponId === 'string' && weaponId.length > 0
-              && !(this._rosterPrewarmWeaponIds && this._rosterPrewarmWeaponIds.has(weaponId));
-          });
-          if (!newWeapon) continue;
-        }
-        specQueue.set(spec.id, { spec, compilePipelines, exemplarSpecs, includeGenericWarm });
-      }
-      return;
-    }
-    // The drive chain covers this mint plus every tail-folded re-emit under one
-    // pending entry — the census hold sees queued specs too. runSeq pins the
-    // run epoch: a mid-drive release bumps it and both the loop and the drain's
-    // per-spec walk bail instead of re-mounting exemplars into the next run's
-    // ledgers.
-    const runSeq = this._rosterPrewarmRunSeq | 0;
-    const drive = (async () => {
-      for (let emit = { specs, compilePipelines, exemplarSpecs, includeGenericWarm }; emit;) {
-        const list = emit.exemplarSpecs || emit.specs;
-        try {
-          await this._drainRosterPrewarmCohort(list, emit.specs, emit.compilePipelines, runSeq, emit.includeGenericWarm);
-        } catch (error) {
-          stormWarn('survival-roster-prewarm-drain-failed', '[render] survival roster prewarm drain failed', error);
-        }
-        if ((this._rosterPrewarmRunSeq | 0) !== runSeq) break;
-        // Consume the coalesced spec map as ONE merged emit: payload specs
-        // dedupe by id at push and the exemplar concats union by spec id
-        // here (coverage re-verify), so a burst re-drains a single pass
-        // instead of a serial pass per queued emit.
-        const specQueue = this._rosterPrewarmSpecQueue;
-        if (!specQueue || specQueue.size === 0) break;
-        const mergedSpecs = [];
-        const mergedExemplars = [];
-        const seenExemplarIds = new Set();
-        let mergedCompile = compilePipelines;
-        let mergedGenericWarm = false;
-        for (const [id, row] of specQueue) {
-          specQueue.delete(id);
-          if (!row) continue;
-          if (row.spec) mergedSpecs.push(row.spec);
-          mergedGenericWarm ||= row.includeGenericWarm === true;
-          mergedCompile = row.compilePipelines || mergedCompile;
-          for (const exemplar of row.exemplarSpecs || []) {
-            const key = exemplar && exemplar.id;
-            if (key == null || seenExemplarIds.has(key)) continue;
-            seenExemplarIds.add(key);
-            if (this._rosterPrewarmIds.has(key)
-                || (this._meshes && this._meshes.has(key))) continue;
-            mergedExemplars.push(exemplar);
-          }
-        }
-        if (mergedSpecs.length === 0 && mergedExemplars.length === 0
-            && !(mergedGenericWarm && (!this._rosterPrewarmLeafWarmed || !this._rosterPrewarmCatalogAttempted))) break;
-        // Payload hulls warm ahead of the deduped family tail — a late
-        // emit's front-row wave no longer waits behind the first emit's
-        // exemplar concat. Coverage/order semantics otherwise unchanged.
-        const mergedIds = new Set();
-        for (const spec of mergedSpecs) if (spec && spec.id != null) mergedIds.add(spec.id);
-        emit = {
-          specs: mergedSpecs,
-          compilePipelines: mergedCompile,
-          includeGenericWarm: mergedGenericWarm,
-          exemplarSpecs: mergedSpecs.concat(
-            mergedExemplars.filter((e) => !(e && mergedIds.has(e.id))),
-          ),
-        };
-      }
-      // The stamp clear is synchronous with the last consume, so an emit
-      // either lands in the map above or finds a null stamp and mints its
-      // own drive — nothing strands on an exited chain. Identity-guard the
-      // clear: a stale drive's settle must not wipe a newer drive's stamp
-      // (the run-epoch machinery already retired its work — but an unguarded
-      // null would let the next emit mint a concurrent third drive).
-      if (this._rosterPrewarmCohortDrain === drive) this._rosterPrewarmCohortDrain = null;
-    })();
-    this._rosterPrewarmCohortDrain = drive;
-    const drain = drive.catch((error) => {
-      stormWarn('survival-roster-prewarm-drive-failed', '[render] survival roster prewarm drive failed', error);
-    });
-    if (this._rosterPrewarmPending) {
-      this._rosterPrewarmPending.add(drain);
-      observePipelineAdmission(drain.finally(() => {
-        if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(drain);
-      }));
     }
   },
 
@@ -17987,766 +17224,6 @@ export const render = {
   },
 
   /**
-   * PQ-210.00 — the bounded form of the roster warm, built on the live cook path with no bus
-   * event and no contract sweep. The receipt (design/program/roadmap/receipts/
-   * PQ-210.00-REPORT.md) measured the wired emitter as a launch regression because the part
-   * catalog decoded ~140 files and promoted ~4000 pool roots; this instead warms the authored
-   * surface the sector already paid to decode — the preload plan retains exactly the spawnable
-   * archetype hulls plus the place/part files live entities resolve — plus the few packaged
-   * bodies a round can mint without an entity plan (wreck variants by hashId, custody pod,
-   * drone, gate, hulk/debris dressing). Procedural families (pickups, mines, projectiles, the
-   * ship fallback a hostile draws while its package composes) come from real vf.build
-   * exemplars.
-   *
-   * Two profiles share the machinery: 'crucible' (survival arena cook) adds the wave roster's
-   * enemy hull exemplars and the player hull that only spawns at the flight transition;
-   * 'opening' (ordinary New Game / Continue) covers the scripted-intro species manifest —
-   * the rescue cast's drone/wreck/payload/beacon plus lane freighters — without the roster
-   * ship compose jobs the 20 s shell could not settle before flight (jobs that drain late
-   * would link inside measured frames, recreating the very defect this pass removes).
-   *
-   * Two phases because decodes settle late: begin() mounts exemplars and starts the explicit
-   * decodes before the buffer census; finish() runs just before the cook snapshots compile
-   * roots so records decoded DURING the cook (the upgrade queue still held pending jobs when
-   * its idle wait timed out) are instantiated into the root in time for the compile batch and
-   * the end-of-cook scene residency census. One package plan supplies direct and instanced
-   * specimens and promotes missing pool chunks. The hidden Crucible root stays for the run and
-   * releases through _releaseSurvivalRosterPrewarm; an ordinary opening root releases after the
-   * first playable picture through _releaseOrdinaryOpeningWarm.
-   */
-  _beginCrucibleBoundedRosterWarm(options = {}) {
-    const { renderer, scene, state } = this;
-    if (!renderer || !scene || !this.vf) return null;
-    const profile = options.profile === 'opening' ? 'opening' : 'crucible';
-    const specPrefix = profile === 'opening' ? 'opening-warm:' : 'crucible-warm:';
-    const warm = {
-      root: new THREE.Group(),
-      decodes: [],
-      pendingAttachments: [],
-      boundaryKicks: [],
-      building: true,
-      profile,
-      // The opening root may reach first paint while finish() is still walking decoded records.
-      // Keep the lifecycle state on the warm so the settle arm cannot tear down its scene root
-      // before the census has installed the residency owner and completed its last async yield.
-      censusActive: false,
-      censusSettled: false,
-      censusFinished: false,
-      residencyHookInstalled: false,
-      residencyReleased: false,
-      packageInstances: [],
-      warmPackageResidency: null,
-    };
-    const root = warm.root;
-    root.name = profile === 'opening' ? 'SF_OpeningSpeciesWarm' : 'SF_CrucibleBoundedWarm';
-    root.visible = false;
-    root.userData.rosterPrewarm = profile === 'opening' ? 'opening-species-warm' : 'bounded-cook';
-    // Still building: _parkBoundedWarmRoots must skip this root — parked boundaries
-    // fail boundaryBelongsToScene, so a queued attach/upgrade job would drop silently.
-    root.userData.warmBuilding = true;
-    root.userData.warmCensusManaged = true;
-    root.userData.warmCensusActive = false;
-    root.userData.warmCensusSettled = false;
-    root.userData.warmCensusFinished = false;
-    root.userData.warmResidencyHookInstalled = false;
-    // Mount immediately: queue-lane boundary requests refuse detached roots
-    // (boundaryBelongsToScene), and the ship kicks below run through that check. The caller
-    // re-adds the root after begin() returns — re-adding to the same parent is a no-op.
-    if (root.parent !== scene) {
-      scene.add(root);
-      this._noteShadowMeshAdded?.(root);
-    }
-    const sectorId = (state && state.world && state.world.currentSectorId) || null;
-    // The '-decode-runway' suffix rides both classifiers: WARM_PURPOSE_RESIDENCY_ROLE
-    // ('runway') keeps the soft-lease/evict-last warm accounting, and the deadline regex
-    // promotes every posted decode ahead of ambient warm inside the shared decode budget.
-    const decodeRole = options.decodeDeadline === true
-      ? 'crucible-roster-decode-runway'
-      : 'crucible-roster-warm';
-    const track = (promise, label = 'warm') => this._trackRosterPrewarm(promise, label);
-
-    // Hoisted so the outer catch can reach it (it was block-scoped inside the try).
-    let teardownWarm = null;
-    try {
-    // The procedural hulls a hostile draws while its authored package composes — Group:ship
-    // linked inside the fight when a wave spawn presented before its boundary resolved. One
-    // exemplar per swarm-roster enemy carries that enemy's (defId, silhouette, factionId) so
-    // the built fallback is the same program family the live spawn draws — a generic kestrel
-    // misses the drone_swarm/bruiser_armor/dreadnought families entirely. Opening profile
-    // skips this block: the scripted intro spawns no roster ships, and sixteen whole-ship
-    // compose jobs queued behind the live entities' upgrades could not settle inside the
-    // 20 s shell — their late drain would link inside measured frames instead.
-    // Swarm forecasts three rounds of actual ship and wreck compositions. The full
-    // manifest stays decoded. Alternate schedules and restores keep their full set.
-    const liveRuleset = survivalRunHoldsArena(state) ? state.run.ruleset : SWARM_RULESET;
-    const swarmScoped = liveRuleset === SWARM_RULESET;
-    warm.swarmScoped = swarmScoped;
-    const waveBase = swarmScoped ? swarmRosterWarmWave(state?.run) ?? 1 : 1;
-    // The scope rides the warm so an adopt site can tell a same-ruleset staged
-    // warm minted for another wave (door-staged at wave 1, adopted by a wave-N
-    // restore) apart from one minted for this launch.
-    warm.waveBase = waveBase;
-    warm.courseWindow = profile === 'crucible' && swarmScoped && waveBase === 1
-      && (!survivalRunHoldsArena(state) || foundryCourse(state.run));
-    const shipSpecs = profile === 'crucible' ? swarmRosterShipExemplarSpecs(`${specPrefix}ship:`, {
-      enemyIds: warm.courseWindow ? swarmOpeningFamilies(waveBase, FOUNDRY_ARENA_ID) : null,
-    }) : [];
-    warm.shipSpecs = profile === 'opening' ? openingWarmShipSpecsForState(state) : shipSpecs;
-    warm.broodBodies = [];
-    if (profile === 'crucible' && swarmScoped) {
-      // The ledger ref-counts coverage (id -> owner count): a second begin unions into
-      // the same rows instead of replacing them, so a still-live earlier warm keeps its
-      // claim and a failed begin unmarks only what it stamped on top.
-      const covered = this._swarmWarmCoveredEnemyIds || (this._swarmWarmCoveredEnemyIds = new Map());
-      // Mark post-resolution like the deferred lane: only ids that produced a
-      // ship spec earn a row — an eligible id with no resolvable spec would
-      // mint a permanent claim with no kick and no settle to release it.
-      const markedIds = new Set();
-      for (const spec of shipSpecs) {
-        const enemyId = spec && spec.data && spec.data.lootTableId;
-        if (enemyId != null) markedIds.add(enemyId);
-      }
-      for (const enemyId of markedIds) covered.set(enemyId, (covered.get(enemyId) || 0) + 1);
-      // Keep the stamped list on the warm so a throwing begin can unmark exactly
-      // the rows it counted.
-      warm.coveredEnemyIds = markedIds;
-      // The marks landed on THIS Map instance — late async settles decrement it,
-      // not whatever map a later run mints.
-      warm.coveredMap = covered;
-    }
-    const unmarkWarmCoverage = (enemyId) => {
-      // Idempotent per warm: the coverage ledger ref-counts, and a ship kick's
-      // failure plus its derived hulk kick's failure release the row only once.
-      const coveredNow = warm.coveredMap;
-      const failedCoverage = warm.failedCoverageMarks
-        || (warm.failedCoverageMarks = new Set());
-      if (enemyId == null || !coveredNow || failedCoverage.has(enemyId)) return;
-      failedCoverage.add(enemyId);
-      const count = coveredNow.get(enemyId) || 0;
-      if (count > 1) coveredNow.set(enemyId, count - 1);
-      else coveredNow.delete(enemyId);
-    };
-    // A kick that settles a retriable outcome never warmed the family — release
-    // the coverage row so the next armory dwell retries the archetype instead
-    // of its first live spawn paying the in-round compose + program link.
-    const unmarkOnRetriableOutcome = (result, enemyId) => {
-      const status = result && typeof result === 'object' ? result.status : result;
-      if (!swarmWarmOutcomeClaims(status)) {
-        unmarkWarmCoverage(enemyId);
-      }
-    };
-    // The player hull joins the set: its live entity only spawns at the flight transition,
-    // so without an exemplar its authored compose (the GLTFKit_ship_wasp cluster) runs inside
-    // the round. The enemy roster never reaches the defId-resolved wasp file — hostiles map
-    // to ashline_dart/ashline_lode via lootTableId — so the player record needs its own row.
-    // (Opening profile skips it too: the ordinary route's player entity already exists at the
-    // cook and its own boundary runs the same compose through the _meshes kick below.)
-    if (profile === 'crucible') {
-      const playerShipSpec = cruciblePlayerShipExemplarSpec(state);
-      if (playerShipSpec) {
-        shipSpecs.push(playerShipSpec);
-        warm.playerSpecDefId = playerShipSpec.data && playerShipSpec.data.defId;
-      }
-    }
-    // Shared teardown for a failed begin or a failed build continuation: unmark
-    // the coverage rows this warm stamped (the deferred lane treats them as
-    // already-warmed and would never rebuild what a failed begin dropped), drop
-    // both building latches, and detach the root — a stranded mounted root with
-    // warmBuilding stuck is skipped by every park sweep forever and its decode
-    // leases stay pinned live for the run. The ledger ref-counts coverage rows
-    // (id -> owner count), so only drop a row this warm held the last claim on.
-    const unmarkBeginCoverage = () => {
-      // The mints landed on THIS run's captured map — decrement it, never the
-      // live ledger a superseding run may have minted afresh.
-      const coveredNow = warm.coveredMap;
-      if (warm.coveredEnemyIds && coveredNow) {
-        const failedMarks = warm.failedCoverageMarks;
-        // coveredEnemyIds is a Set (swarmEligibleEnemyIds) — iterate it directly.
-        for (const enemyId of warm.coveredEnemyIds) {
-          // A per-spec failure already returned this warm's claim — skipping it
-          // here keeps a co-claiming warm's row intact instead of decrementing
-          // twice into its claim.
-          if (failedMarks && failedMarks.has(enemyId)) continue;
-          const count = coveredNow.get(enemyId) || 0;
-          if (count > 1) coveredNow.set(enemyId, count - 1);
-          else coveredNow.delete(enemyId);
-        }
-      }
-    };
-    teardownWarm = () => {
-      unmarkBeginCoverage();
-      warm.building = false;
-      root.userData.warmBuilding = false;
-      const prewarmRoots = this._rosterPrewarmRoots;
-      const prewarmIndex = Array.isArray(prewarmRoots) ? prewarmRoots.indexOf(root) : -1;
-      if (prewarmIndex >= 0) prewarmRoots.splice(prewarmIndex, 1);
-      // A continuation failure lands after callers stored the warm — leave no
-      // handle pointing at a dead root behind.
-      if (this._earlyCrucibleWarm === warm) {
-        this._earlyCrucibleWarm = null;
-        }
-      try {
-        const wasMounted = !!root.parent;
-        if (root.parent) root.parent.remove(root);
-        if (this._contextLost === true) {
-          if (wasMounted) this._noteShadowMeshRemoved?.(root);
-          // Same flag as the sibling teardowns: the inline note settles the
-          // tally, so a root that ever re-queued can't be double-counted.
-          if (root.userData) root.userData.sfDespawnNoted = true;
-          return;
-        }
-        // An installed authored disposer keeps its own teardown contract; the
-        // plain disposeObject fallback rides the bounded drain which settles
-        // the receiver note from its own measured walk. Unmounted roots ride
-        // the same paced lane — a fat composed tree released before its first
-        // mount used to pay the atomic O(subtree) teardown inline; the
-        // pre-stamped sfDespawnNoted just tells the drain its measured note
-        // nets to nothing (never mounted = never counted).
-        if (!disposePreparedAuthoredBoundary(root)) {
-          if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
-          if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
-          this._warmDisposeQueue.push(root);
-        } else if (wasMounted) {
-          this._noteShadowMeshRemoved?.(root);
-        }
-      } catch (_) { /* teardown is best-effort */ }
-    };
-    // The exemplar build loops used to run as one synchronous ~120-250 ms block
-    // inside the launch path — the same class the deferred lane's buildReady
-    // continuation already slices. begin() keeps its synchronous shell contract
-    // (callers only need the mounted root and the coverage ledger); the builds
-    // pace on the shared ledger exactly like the deferred lane, and finish()
-    // joins warm.buildsReady inside a bounded wait ahead of the decode snapshot
-    // so kicks minted during builds still land in the allSettled.
-    const buildNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
-    const buildYieldStep = typeof options.yieldToMain === 'function'
-      ? options.yieldToMain : yieldToBrowser;
-    const buildExemplars = async () => {
-      const run = state?.run;
-      const retireToken = run?.retireToken;
-      const admission = state?.render?.admissionRunGeneration;
-      const context = state?.contextRestoreSeq;
-      const canReuseOpeningStock = profile === 'crucible' && swarmScoped && waveBase === 1
-        && state?.mode === 'loading' && run?.arenaId === FOUNDRY_ARENA_ID && run?.telemetry?.circuit == null;
-      const buildStartedAt = buildNow();
-      let buildSliceAt = buildStartedAt;
-      let buildLastDebitAt = buildStartedAt;
-      const paceIfDue = async () => {
-        if (state?.mode === 'menu') await waitForBootInputIdle({ isActive: () => state?.mode === 'menu' });
-        const buildTick = buildNow();
-        if (buildTick - buildSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
-        notePacedFrameSpend(buildTick - buildLastDebitAt);
-        await buildYieldStep();
-        buildSliceAt = buildNow();
-        buildLastDebitAt = buildSliceAt;
-      };
-      try {
-        const lateCombatWarm = createLateCombatPipelineWarmupGroup();
-        lateCombatWarm.visible = false;
-        root.add(lateCombatWarm);
-        // Procedural spawnables: pickups (gem / credit chip / custody-pod canister), mines and
-        // vector mines — the same exemplar spec table the dormant roster path used. Wreck
-        // exemplars ride along too: every kill mints a wreck entity and its procedural shell
-        // draws until (or instead of) the authored body attaches.
-        for (const spec of combatSpawnableExemplarSpecs(`${specPrefix}spawnable:`)
-          .concat(wreckVisualExemplarSpecs(`${specPrefix}wreck:`))) {
-          if (warm.courseWindow && (spec.data?.distressBeacon || spec.data?.rescueExit)) continue;
-          await paceIfDue();
-          try {
-            const mesh = this.vf.build(spec);
-            if (!mesh) continue;
-            mesh.visible = false;
-            root.add(mesh);
-            if (spec.data?.broodRemain || mesh.userData?.broodRemainKind) warm.broodBodies.push(mesh);
-            if (spec.type === 'pickup' && this._crowdDraw) {
-              try { this._crowdDraw.warm(mesh); } catch (error) {
-                stormWarn('credit-chip-batch-warm-failed', '[render] credit chip batch warm failed', error);
-              }
-            }
-            // Packaged bodies (the custody pod's capsule) attach through the boundary hook once a
-            // renderer exists; calling it here mounts the authored body inside the warm root, and
-            // finish() awaits the attach ahead of the compile batch.
-            if (typeof mesh.userData?.requestAuthoredUpgrade === 'function') {
-              warm.pendingAttachments.push(track(mesh.userData.requestAuthoredUpgrade(renderer, scene, {
-                residencyRole: decodeRole,
-                sectorId,
-                isResidencyOwnerActive: () => warm.building === true,
-              }), `attach:${spec && spec.id}`));
-            }
-          } catch (error) {
-            stormWarn('crucible-warm-spawnable-build-failed', '[render] crucible warm spawnable build failed', spec && spec.id, error);
-          }
-        }
-        for (const spec of shipSpecs) {
-          await paceIfDue();
-          try {
-            const ship = this.vf.build(spec);
-            if (!ship) {
-              // A build that yields no boundary dispatches no kick — its coverage
-              // mark would pin for the whole run with no settle to release it
-              // (the deferred lane skips ledger-marked ids forever). Same
-              // release the catch below pays.
-              unmarkWarmCoverage(spec && spec.data && spec.data.lootTableId);
-              continue;
-            }
-            ship.visible = false;
-            root.add(ship);
-            warmHullHitFlash(ship);
-            // Whole-ship exemplars build a zero-draw substrate: the fallback above warms nothing
-            // for them. Kick the boundary through the production upgrade queue so the composed
-            // clone compiles and uploads behind the shell — a live spawn's identical compose then
-            // finds the record's program family already linked. upgradeJobKey keeps each exemplar
-            // job distinct from both its siblings and the live entity's later request.
-            if (typeof ship.userData?.requestAuthoredUpgrade === 'function') {
-              const enemyId = spec.data?.lootTableId;
-              // The player exemplar's spec is minted before the live flight entity mounts.
-              // If that live boundary exists by the time the paced build reaches the player row,
-              // its own admission already owns the same whole-ship compose; re-check here rather
-              // than trusting the stale spec-time decision.
-              if (spec.isPlayer === true && crucibleLivePlayerShipHasMeshBoundary(this.state)) continue;
-              // An exact reusable stock body has already passed the final attached draw.
-              // Keep this exemplar's fallback and the separate hulk warm.
-              if (canReuseOpeningStock && enemyId != null && !spec.isPlayer && warm.building
-                  && this.state === state && this.renderer === renderer && this.scene === scene
-                  && this._contextLost !== true && state.mode === 'loading' && state.run === run
-                  && run.retireToken === retireToken && state.contextRestoreSeq === context
-                  && state.render?.admissionRunGeneration === admission
-                  && describeFoundryFlightStock(spec, renderer, scene, state).reusable > 0) continue;
-              const entry = { id: spec.id, boundary: ship, result: undefined };
-              warm.boundaryKicks.push(entry);
-              const kickShip = (attempt) => track(requestAuthoredUpgrade(ship, renderer, scene, {
-                residencyRole: decodeRole,
-                foundryRosterWitness: profile === 'crucible' && spec.data?.swarmCharacter != null,
-                sectorId,
-                upgradeJobKey: `${specPrefix}job:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`,
-                isResidencyOwnerActive: () => warm.building === true,
-              }), `ship:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`);
-              const kick = kickShip(0);
-              kick.then((result) => {
-                entry.result = result;
-                unmarkOnRetriableOutcome(result, enemyId);
-                this._noteBodyFamilyWarmed(spec, result);
-                // A retriable settle landing after finish()'s collect census still earns
-                // the same bounded strike — otherwise the released row stays unwarmed
-                // until the next dwell. The park latch (userData.warmBuilding) is the
-                // window: while it stands the settle arm re-arms on pushes, and once it
-                // drains the root can park so no re-kick is possible anyway.
-                const lateStatus = result && typeof result === 'object' ? result.status : result;
-                if (root.userData && root.userData.warmBuilding === true
-                    && !swarmWarmOutcomeClaims(lateStatus)) {
-                  this._mintWarmReKick(warm, { entry, enemyId, kick: kickShip });
-                }
-              });
-              warm.pendingAttachments.push(kick);
-              // Retriable outcomes get one same-window re-kick inside finish() —
-              // the deferred lane's two-strike contract, which this launch warm
-              // predates (its kicks used to release with no retry).
-              (warm.retriableKicks || (warm.retriableKicks = []))
-                .push({ entry, enemyId, kick: kickShip });
-            } else {
-              // A built boundary carrying no upgrade hook dispatches no kick —
-              // same never-settles mark leak as the !ship branch above.
-              unmarkWarmCoverage(spec && spec.data && spec.data.lootTableId);
-            }
-          } catch (error) {
-            stormWarn('crucible-warm-ship-build-failed', '[render] crucible warm ship build failed', spec && spec.id, error);
-            // A failed exemplar must not stay coverage-claimed: decrement the row its spec
-            // stamped (once — a shared hulk file's failure doesn't double-decrement the
-            // same warm's claim) so a later deferred warm retries the archetype instead of
-            // its first live spawn paying the in-round compose + program link.
-            unmarkWarmCoverage(spec && spec.data && spec.data.lootTableId);
-          }
-        }
-        // A kill's dead hulk is the victim's own authored hull under the 'place' slot — a second
-        // blueprint the live hull's 'hull' decode never produces, dead-material clones the live
-        // program sweep never sees. One exemplar per roster ship runs the real attach → deaden →
-        // fit → pipeline path so the first mid-round kill finds blueprint, programs and buffers
-        // already resident instead of linking inside the fight (the +4 wreck_PackagedBody links).
-        // Opening: no whole-hulk minting (it cost ~4.7 s of load and still missed keys when
-        // the freighter wasn't in the opening cast); _warmOpeningHulkProgramKeys compiles
-        // the exact double-sided hulk programs instead.
-        const hulkShipSpecs = profile === 'opening' ? [] : shipSpecs;
-        for (const spec of hulkExemplarSpecsForShips(hulkShipSpecs, `${specPrefix}hulk:`)) {
-          await paceIfDue();
-          try {
-            const hulk = this.vf.build(spec);
-            if (!hulk) {
-              unmarkWarmCoverage(spec && spec.data
-                && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId);
-              continue;
-            }
-            hulk.visible = false;
-            root.add(hulk);
-            // Same boundary hook the live kill triggers — attachPackagedBody's admission stages
-            // the packaged group detached, preps its pipelines, then mounts under the warm root.
-            if (typeof hulk.userData?.requestAuthoredUpgrade === 'function') {
-              const hulkEnemyId = spec && spec.data
-                && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId;
-              const kickHulk = (attempt) => track(
-                hulk.userData.requestAuthoredUpgrade(renderer, scene, {
-                  residencyRole: decodeRole,
-                  sectorId,
-                  isResidencyOwnerActive: () => warm.building === true,
-                }),
-                `hulk:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`,
-              );
-              const hulkEntry = { id: `hulk:${spec.id}`, boundary: hulk, result: undefined };
-              const hulkKick = kickHulk(0);
-              hulkKick.then((result) => {
-                hulkEntry.result = result;
-                unmarkOnRetriableOutcome(result, hulkEnemyId);
-                const lateStatus = result && typeof result === 'object' ? result.status : result;
-                if (root.userData && root.userData.warmBuilding === true
-                    && !swarmWarmOutcomeClaims(lateStatus)) {
-                  this._mintWarmReKick(warm, { entry: hulkEntry, enemyId: hulkEnemyId, kick: kickHulk });
-                }
-              });
-              warm.pendingAttachments.push(hulkKick);
-              (warm.retriableKicks || (warm.retriableKicks = []))
-                .push({ entry: hulkEntry, enemyId: hulkEnemyId, kick: kickHulk });
-            } else {
-              unmarkWarmCoverage(spec && spec.data
-                && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId);
-            }
-          } catch (error) {
-            stormWarn('crucible-warm-hulk-build-failed', '[render] crucible warm hulk build failed', spec && spec.id, error);
-            // Same per-spec unmark as the ship exemplars — a roster hulk's authored attach
-            // would otherwise stay claimed-and-unwarmed until the first in-round kill.
-            unmarkWarmCoverage(spec && spec.data
-              && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId);
-          }
-        }
-        // One hidden bolt per weapon id — same exemplar shape the roster path used — so a gun the
-        // roster fields mid-round never links its tracer program inside the fight.
-        for (const weapon of WEAPONS) {
-          await paceIfDue();
-          if (!weapon || !weapon.id) continue;
-          try {
-            const mesh = this.vf.build({
-              id: `${specPrefix}projectile:${weapon.id}`, type: 'projectile', team: 0,
-              radius: weapon.size === 'L' ? 1.1 : weapon.size === 'M' ? 0.85 : 0.65,
-              pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
-              rot: 0, flags: {},
-              data: {
-                weaponId: weapon.id,
-                damageType: weapon.damageType || 'energy',
-                kind: weapon.tracking === 'homing' || /missile|torpedo/i.test(weapon.id) ? 'missile' : 'bullet',
-              },
-            });
-            if (mesh) { mesh.visible = false; root.add(mesh); }
-          } catch (error) {
-            stormWarn('crucible-warm-projectile-build-failed', '[render] crucible warm projectile build failed', weapon.id, error);
-          }
-        }
-      } catch (error) {
-        stormWarn('crucible-roster-warm-builds-failed', '[render] crucible roster warm builds failed', error);
-        teardownWarm();
-        return false;
-      } finally {
-        notePacedFrameSpend(buildNow() - buildLastDebitAt);
-      }
-      return true;
-    };
-    // Invoked, not awaited — the first ~4 ms slice still runs inside begin()
-    // synchronously, matching the pre-sliced shape; the tail paces over yields
-    // and finish() joins it inside the bounded decode wait.
-    warm.buildsReady = buildExemplars().catch((error) => {
-      stormWarn('crucible-roster-warm-builds-failed', '[render] crucible roster warm builds failed', error);
-      teardownWarm();
-      return false;
-    });
-    // Approach-triggered authored upgrades: place/poi/wr: component boundaries only start their
-    // compose on first render — under the shell nothing renders them, so they composed at +22 s
-    // inside the fight (the wr:world_site_*/GLTFKit_place_* link cluster). Every meshable arena
-    // entity already passed isEntityAuthoredUpgradeRelevant during loading; kick any boundary
-    // still awaiting admission now and the queue drain + post-opening pipeline steps compose and
-    // compile it behind the shell instead.
-    try {
-      for (const [, mesh] of this._meshes || []) {
-        const data = mesh && mesh.userData;
-        if (!data || typeof data.requestAuthoredUpgrade !== 'function') continue;
-        if (data.authoredAssetState !== 'awaiting-authored-admission') continue;
-        try {
-          // The module wrapper re-stamps canonical surface program keys on the composed clone —
-          // calling the boundary hook raw would skip that dedupe.
-          const kick = requestAuthoredUpgrade(mesh, renderer, scene, {
-            residencyRole: decodeRole,
-            sectorId,
-          });
-          // Backstop for boundaries mounted after the pre-drain kick: finish() awaits these
-          // completions (budget-guarded) so a late mount still composes before the batch.
-          if (kick) warm.pendingAttachments.push(track(kick, `kick:${mesh.name || 'mesh'}`));
-        } catch (_) { /* a refused request leaves the live trigger armed */ }
-      }
-    } catch (error) {
-      stormWarn('crucible-warm-boundary-kick-failed', '[render] crucible warm boundary kick failed', error);
-    }
-    // World-site fixtures mint a fresh MeshBasicMaterial per socket on first approach — the
-    // additive/transparent/no-tonemap program family is identical across them, so one exemplar
-    // mesh links the variant every beacon/pin/dressing fixture will draw.
-    try {
-      const fixture = new THREE.Mesh(
-        new THREE.PlaneGeometry(1, 1),
-        new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.5,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          toneMapped: false,
-        }),
-      );
-      fixture.name = 'SF_CrucibleWarm_SiteFixture';
-      fixture.visible = false;
-      root.add(fixture);
-    } catch (error) {
-      stormWarn('crucible-warm-site-fixture-build-failed', '[render] crucible warm site fixture build failed', error);
-    }
-    // Swarm circuit holds materialize a procedural beacon ring only when the event starts.
-    // One radius-independent exemplar links its illustrated emissive band behind the veil.
-    try {
-      const circuit = this.vf && typeof this.vf.build === 'function' ? this.vf.build({
-        id: `${specPrefix}circuit-zone`, type: 'beacon', team: 0, radius: 8,
-        pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
-        rot: 0, flags: {},
-        data: { circuitMark: true, ringRadius: 120 },
-      }) : null;
-      if (circuit) { circuit.visible = false; root.add(circuit); }
-    } catch (error) {
-      stormWarn('crucible-warm-circuit-zone-build-failed', '[render] crucible warm circuit zone build failed', error);
-    }
-    // Explicit decodes: the bodies that materialize mid-round without an entity plan entry.
-    // Slot choice matters — the authored cache keys on url::slot and a mismatched slot decodes
-    // a second blueprint whose materials the production attach never reuses. These resolve
-    // through finish()'s await — a cache hit where the sector preload already decoded them,
-    // and the bounded substitute for the swept catalog where not.
-    const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-      || 'assets/ships/release/parts/';
-    // The whole-ship decode list follows the same eligibility as the profile's opening picture.
-    // Swarm covers the whole course. Adventure carries its first-flight and embark cast.
-    const scopedHullFiles = profile === 'crucible' && swarmScoped === true
-      ? warmHullFilesForSpecs(shipSpecs)
-      : null;
-    const openingHullFiles = profile === 'opening' ? warmHullFilesForSpecs(warm.shipSpecs) : null;
-    // An empty Crucible-scoped set means selection resolution produced nothing usable — fall back
-    // to the full catalog. Opening keeps its (possibly empty) explicit set so it never expands the
-    // entire spawnable catalog while the live first-flight cook remains authoritative.
-    const launchHullFiles = profile === 'opening'
-      ? openingHullFiles
-      : scopedHullFiles && scopedHullFiles.size > 0 ? scopedHullFiles : null;
-    warm.launchHullFiles = launchHullFiles;
-    // Deferred place props are part of the arena's first fight, not optional scenery. The
-    // post-picture specimen lane can start too late to hold the veil, so decode the bounded
-    // place files the sector can actually mount into the crucible census itself. This mirrors
-    // the first-picture specimen census: explicit geology rows cover rocks materialized at the
-    // loading seam; the entity scan covers props already present when the warm begins.
-    const cruciblePlaceFiles = [];
-    const seenCruciblePlaceFiles = new Set();
-    if (profile === 'crucible' && swarmScoped === true) {
-      const normalizeCruciblePlaceFile = (file) => {
-        const path = String(file || '').replaceAll(String.fromCharCode(92), '/');
-        return path.startsWith('./') ? path.slice(2) : path;
-      };
-      const addCruciblePlaceFile = (file) => {
-        const normalized = normalizeCruciblePlaceFile(file);
-        if (!normalized || seenCruciblePlaceFiles.has(normalized)) return;
-        seenCruciblePlaceFiles.add(normalized);
-        cruciblePlaceFiles.push(normalized);
-      };
-      const scanWarmEntity = (entity) => {
-        if (!entity || entity.alive === false) return;
-        try { addCruciblePlaceFile(resolvePlaceFileForEntity(entity)); } catch (_) { /* best-effort census */ }
-      };
-      if (state.entities && typeof state.entities.values === 'function') {
-        for (const entity of state.entities.values()) scanWarmEntity(entity);
-      }
-      for (const entity of state.entityList || []) scanWarmEntity(entity);
-      const geoSector = (state.world && state.world.sectors
-          && state.world.sectors[state.world.currentSectorId])
-        || (state.world && state.world.currentSector) || null;
-      const geoSeed = state.meta && state.meta.seed;
-      for (const fdef of (geoSector && geoSector.fields) || []) {
-        const def = fdef && ASTEROIDS.find((a) => a && a.id === fdef.type);
-        if (!def || !def.authoredPlaceId) continue;
-        const substance = rockSubstanceForSlot(geoSeed, fdef.id, 0);
-        if (!ROCK_PLACE_SUBSTANCES.includes(substance)) continue;
-        const [szLo, szHi] = def.sizeRange || [6, 14];
-        const classes = new Set();
-        if (szLo < 14) classes.add('pebble');
-        if (szLo < 24 && szHi >= 14) classes.add('boulder');
-        if (szHi >= 24) classes.add('monolith');
-        for (const sizeClass of classes) addCruciblePlaceFile(`places/place_rock_${substance}_${sizeClass}.glb`);
-      }
-    }
-    const explicitFiles = [
-      ...PQ_193_05_WRECK_PACKAGED_FILES.map((file) => ({ file, slot: 'place' })),
-      { file: PQ_193_05_DRONE_PACKAGED_FILE, slot: 'place' },
-      // The scripted rescue intro's packaged bodies — packagedPropSpec maps a
-      // distressBeacon/rescuePriority payload to the capsule and a rescueExit beacon to the
-      // lane buoy. Custody drops mint the same capsule under survival, so both profiles
-      // decode it. Decoding ahead of the boundary kicks lets finish() instantiate the
-      // records into the warm root in the same cook.
-      { file: 'places/place_47a_rescue_capsule.glb', slot: 'place' },
-      { file: 'places/place_lane_beacon.glb', slot: 'place' },
-      // The Adventure opening's harbour landmark and taught latch rock. At the title these
-      // decode during dwell; at the cook they are already cache witnesses instead of new work.
-      ...(profile === 'opening' ? [
-        { file: 'places/place_station_trade_hub.glb', slot: 'place' },
-        { file: 'places/place_rock_metallic_ore_boulder.glb', slot: 'place' },
-      ] : []),
-      ...cruciblePlaceFiles.slice(0, 14).map((file) => ({ file, slot: 'place' })),
-      // Swarm's arena gates are room toys; the world transit ring belongs to campaign scenes.
-      ...(profile === 'crucible' && swarmScoped ? [] : [{ file: PQ_193_05_GATE_PACKAGED_FILE, slot: 'place' }]),
-      // Gun bodies mount when a fitted ship first appears, not when its hull package decodes.
-      // The closed weapon kit is six bounded files; instantiate them in the same warm census so
-      // railgun/pulse/turret material families never wait for the first trigger pull or spawn.
-      ...(PART_LIBRARY_CONTRACT.slots.weapon || []).map((file) => ({ file, slot: 'weapon' })),
-      // authoredPayloadSlotForEntity: 'pod' for the custody capsule, 'place' for the spindle.
-      { file: 'pods/pod_cargo_container.glb', slot: 'pod' },
-      // Shipbreaking and dock interiors are campaign reserves. A live arena prop
-      // still enters through cruciblePlaceFiles or its own boundary request.
-      ...(warm.courseWindow ? [] : [
-        { file: 'places/place_breakaway_sp07.glb', slot: 'place' },
-        ...Object.values(OPENING_DOCK_HULK_DEBRIS_PLACE_FILE_BY_ID).map((file) => ({ file, slot: 'place' })),
-      ]),
-      ...(launchHullFiles ? [...launchHullFiles] : spawnableShipArchetypePrewarmUrls())
-        .map((file) => ({ file, slot: 'hull' })),
-    ];
-    const cruciblePlaceDecodePromises = new Map();
-    const requests = warm.requestKeys = new Set();
-    for (const { file, slot } of explicitFiles) {
-      const key = authoredPartCacheKey(releaseRoot + file, slot);
-      if (requests.has(key)) continue;
-      requests.add(key);
-      const rawDecodePromise = loadAuthoredPart(releaseRoot + file, {
-        renderer,
-        slot,
-        optional: true,
-        residencyRole: decodeRole,
-        sectorId,
-        isResidencyOwnerActive: () => warm.building === true,
-      });
-      const decodePromise = track(rawDecodePromise, `decode:${file}`);
-      warm.decodes.push(decodePromise);
-      if (slot === 'place') cruciblePlaceDecodePromises.set(file, decodePromise);
-    }
-    // The deferred-mount specimen lane in the first-picture path can still be composing when
-    // the veil becomes ready; until it calls compileObjectPipelines there is no opening-required
-    // work for the veil to wait on. Run the same production root build here, at crucible-begin
-    // time, for the bounded Swarm place set. The compile is then registered as opening work
-    // instead of becoming a +90 s duplicate link (the measured COLLISION_HULL family).
-    if (profile === 'crucible' && swarmScoped === true && cruciblePlaceFiles.length > 0
-        && typeof buildPlacePropRootSteps === 'function') {
-      const placeSpecimenTask = (async () => {
-        const compileFlights = [];
-        for (const placeFile of cruciblePlaceFiles.slice(0, 14)) {
-          if (warm.building !== true) break;
-          const decodePromise = cruciblePlaceDecodePromises.get(placeFile);
-          if (!decodePromise) continue;
-          const record = await decodePromise.catch(() => null);
-          if (!record || warm.building !== true) continue;
-          const placeId = String(placeFile).replace(/^places\//, '').replace(/\.glb$/, '');
-          const sizeMatch = /_((?:pebble)|(?:boulder)|(?:monolith))$/.exec(placeId);
-          const radius = sizeMatch && ROCK_SIZE_CLASSES[sizeMatch[1]]
-            ? ROCK_SIZE_CLASSES[sizeMatch[1]].radius : 24;
-          const entity = {
-            id: `warm:crucible-place:${placeId}`,
-            type: placeId.startsWith('place_rock_') ? 'asteroid' : 'place',
-            team: 0,
-            radius,
-            placeTargetRadius: radius,
-            data: {
-              placeId,
-              placeTargetRadius: radius,
-              authoredGeologySkin: placeId.startsWith('place_rock_'),
-            },
-          };
-          const specimen = new THREE.Group();
-          specimen.name = 'SF_CruciblePlacePropSpecimenWarm';
-          let builtRoot = null;
-          try {
-            const sourceGeometries = [record].flatMap((source) => (source.primitives || [])
-              .map((primitive) => primitive.geometry));
-            const releaseCpu = retainPackageGeometryCpu(sourceGeometries);
-            try {
-              await rehydrateDetachedGeometries(sourceGeometries);
-              const steps = buildPlacePropRootSteps(entity, record, scene, specimen,
-                { layoutEntity: entity });
-              for (;;) {
-                const step = steps.next();
-                if (step.done) { builtRoot = step.value && step.value.root || null; break; }
-                if (warm.building !== true) break;
-                await yieldToBrowser();
-              }
-              try { steps.return?.(); } catch (_) { /* generator teardown is best-effort */ }
-            } finally {
-              try { releaseCpu(); } catch (_) { /* CPU release is best-effort */ }
-            }
-          } catch (_) { /* specimen construction is best-effort */ }
-          if (!builtRoot || builtRoot.isObject3D !== true) continue;
-          if (builtRoot !== specimen && !builtRoot.parent) specimen.add(builtRoot);
-          const warmRoot = builtRoot.parent === specimen ? specimen : builtRoot;
-          try { optimizeStaticBatchesForRoot(warmRoot); } catch (_) { /* static merge is best-effort */ }
-          try { canonicalizeObjectSurfaceProgramKeys(warmRoot); } catch (_) { /* key canonicalization is best-effort */ }
-          const exactPairs = [];
-          const seenPairs = new Set();
-          warmRoot.traverse((object) => {
-            if (!object || !object.isMesh || !object.geometry || !object.material
-                || Array.isArray(object.material)) return;
-            const pairKey = `${object.geometry.uuid}:${object.material.uuid}`;
-            if (seenPairs.has(pairKey)) return;
-            seenPairs.add(pairKey);
-            exactPairs.push({
-              geometry: object.geometry,
-              material: object.material,
-              castShadow: object.castShadow === true,
-              receiveShadow: object.receiveShadow === true,
-            });
-          });
-          if (typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
-            compileFlights.push(Promise.resolve(this._runKeyedAsteroidSpecimenWarm(exactPairs, {
-              isActive: () => warm.building === true,
-              compileActive: () => warm.building === true,
-            })).catch(() => { /* instanced specimen warm is best-effort */ }));
-          }
-          warmRoot.traverse((node) => { if (node && node.visible === false) node.visible = true; });
-          specimen.position.set(0, -1e9, 0);
-          specimen.updateMatrixWorld(true);
-          scene.add(specimen);
-          compileFlights.push(Promise.resolve(state.render.compileObjectPipelines(warmRoot, {
-            explicit: true,
-            joinOutstanding: true,
-            openingRequired: state.mode === 'loading',
-            debugBy: 'crucible-place-prop-specimen',
-            isActive: () => warm.building === true,
-          })).catch(() => { /* specimen compile is best-effort */ })
-            .finally(() => {
-              try { scene.remove(specimen); } catch (_) { /* detach is best-effort */ }
-              try {
-                if (!queuePacedDetachedTeardown(specimen, disposeDetachedObjectSteps(specimen, state))) {
-                  disposeDetachedObject(specimen, state);
-                }
-              } catch (_) { /* specimen teardown is best-effort */ }
-            }));
-        }
-        await Promise.allSettled(compileFlights);
-      })();
-      warm.pendingAttachments.push(track(placeSpecimenTask, 'crucible-place-specimens'));
-    }
-    } catch (error) {
-      stormWarn('crucible-roster-warm-begin-failed', '[render] crucible roster warm begin failed', error);
-      if (teardownWarm) teardownWarm();
-      else { warm.building = false; root.userData.warmBuilding = false; }
-      return null;
-    }
-    if (profile === 'opening') this._touchOpeningBargeFamilyUnderShell(root, warm);
-    if (profile === 'opening') this._touchOpeningEffectFamilyUnderShell();
-    if (profile === 'opening') this._warmOpeningHulkProgramKeys();
-    return warm;
-  },
-
-  /**
    * A lane freighter killed just after the veil lifts publishes its 'place'-slot hulk; its
    * double-sided Forge hull surface (illustrated surface v19, layers 8388688/150531) is the one
    * program that still linked in flight (lt12-lt14 master: 212-2114 ms, lift+1.6..9.8 s; the
@@ -18976,77 +17453,6 @@ export const render = {
   },
 
   /**
-   * Crucible launches stage the survival run at game:scenePrepared, while the route is still
-   * inside the loading shell — well before prepareLiveSectorBeforeFlight's cook. Beginning the
-   * bounded warm here starts its explicit GLB decodes and queues its boundary kicks during the
-   * ordinary loading window (the upgrade queue's readable-ship lane passes the first-flight
-   * hold; the rest drain the moment prepare lifts the publication holds). The cook's finish()
-   * then measures an instantiate instead of a decode wait. Never sim work: exemplars build
-   * through visualFactory and kicks go through the real requestAuthoredUpgrade path, exactly
-   * as the cook-time begin() does.
-   */
-  _beginEarlyCrucibleRosterWarm() {
-    const { scene, state } = this;
-    if (!scene || !state) return;
-    // New Game and Continue never use the title's Swarm load: its lease goes (the decoded files
-    // stay cached for the next Swarm door); a Swarm launch joins it.
-    if (!survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) {
-      this._cancelTitleSwarmLoad();
-      this._menuSwarmSpec = null;
-    }
-    if (this._menuSwarmSceneWarm?.building === true) {
-      // A scene/rock warm still decoding when the veil takes the screen would ride into the
-      // cook as extra hidden roots and pending admissions; its finished programs are already
-      // in the driver cache, so stop the remainder here instead of charging the launch for it.
-      this._discardMenuSwarmSceneWarm(this._menuSwarmSceneWarm);
-    }
-    // A Swarm launch has no use for the title's Adventure opening warm. Drop it before the staged
-    // Swarm warm is adopted (that branch returns early), so its census never rides into the Swarm
-    // veil and its root never reaches the Swarm censuses.
-    if (survivalRunHoldsArena(state)) this._discardMenuAdventureOpeningWarm();
-    const staged = this._earlyCrucibleWarm;
-    if (staged) {
-      // A door-staged warm belongs to THIS launch when the staged run is the survival one —
-      // the roster profile is fixed, so its decodes and kicks stay valid. A launch that is
-      // not the Crucible leaves it orphaned: discard it now so its hidden root never reaches
-      // the ordinary cook's censuses.
-      if (!survivalRunHoldsArena(state)) {
-        // A door-staged crucible warm belongs to no launch the player took. Adventure instead
-        // claims its own title-staged opening warm; the cook finishes it through the same
-        // bounded census as a warm begun inside the loading window.
-        this._discardEarlyCrucibleWarm();
-        const openingWarm = this._menuAdventureOpeningWarm;
-        this._menuAdventureOpeningWarm = null;
-        if (openingWarm && openingWarm.root) {
-          this._earlyCrucibleWarm = openingWarm;
-            }
-      } else if (state.run.ruleset !== SWARM_RULESET || (staged.courseWindow && !foundryCourse(state.run))) {
-        // Staged for the default ruleset's cast; another ruleset can field the whole roster.
-        this._discardEarlyCrucibleWarm();
-      } else if (staged.swarmScoped === true
-          && !(Number.isInteger(staged.waveBase) && staged.waveBase === swarmRosterWarmWave(state.run))) {
-        // A swarm-scoped warm only serves the run whose wave it was minted for.
-        this._discardEarlyCrucibleWarm();
-      } else {
-        // The title's program cache already linked this run's cast: the launch owns it now.
-        staged.menuStaged = false;
-        this._topUpEarlyCrucibleWarmPlayerSpec(staged);
-        return;
-      }
-    }
-    if (!survivalRunHoldsArena(state) && !this._earlyCrucibleWarm && this._menuAdventureOpeningWarm?.root) {
-      const openingWarm = this._menuAdventureOpeningWarm;
-      this._menuAdventureOpeningWarm = null;
-      this._earlyCrucibleWarm = openingWarm;
-    }
-    if (state.mode !== 'loading' || !survivalRunHoldsArena(state)) return;
-    // The same-sector recook keeps its resident scene and linked programs: nothing to compile.
-    if (this._sessionLiveSectorCookedId != null
-        && this._sessionLiveSectorCookedId === state.world?.currentSectorId && this._contextLost !== true) return;
-    this._stageSwarmProgramCache(yieldToBrowser);
-  },
-
-  /**
    * The program cache for a Swarm run: the run's cast is instantiated into a hidden root and every
    * program it needs is linked through parallel compile (polled, never read synchronously) on the
    * dwell the player is already in — the title, then the Armory — so the veil finds them in the
@@ -19091,60 +17497,6 @@ export const render = {
       this._earlyCrucibleWarm = null;
       return null;
     }
-  },
-
-  /**
-   * The Crucible door/draft screens open while the player is still deciding — the roster is
-   * already fixed at that point (fixed 'crucible' profile), so the warm's GLB decodes and
-   * boundary kicks can spend the menu dwell instead of the launch window. The run itself is
-   * not staged yet: the warm reads only the profile and the player's owned hull, exactly what
-   * the door already knows. Nothing sim-side is touched — exemplars and kicks go through the
-   * same visualFactory/requestAuthoredUpgrade path the cook uses.
-   */
-  /**
-   * Adventure's opening uses the same bounded species warm as its cook, but the title starts
-   * the decodes during menu dwell. The Swarm stock keeps its lead; once that lead is staged,
-   * both doors' remaining work rides the same shared decode/admission lanes rather than posting
-   * duplicate launch-time work.
-   */
-  _beginMenuAdventureOpeningWarm() {
-    const { scene, state } = this;
-    // A handle whose root was released elsewhere (detached and gone from the prewarm roots) is
-    // dead: drop it and warm again rather than let the next New Game claim a disposed root.
-    const held = this._menuAdventureOpeningWarm;
-    if (held && (!held.root || (!held.root.parent && !(this._rosterPrewarmRoots || []).includes(held.root)))) {
-      this._menuAdventureOpeningWarm = null;
-    }
-    if (!scene || !state || state.mode !== 'menu' || this._menuAdventureOpeningWarm) return;
-    // A Continue save already has its own envelope-driven sector warm. The fixed harbour
-    // opening cast is the wrong working set for that click and only competes with it.
-    if (state.menuContinueSavePresent === true) return;
-    const warm = this._beginCrucibleBoundedRosterWarm({
-      yieldToMain: () => (this._dwellYield ? this._dwellYield('adventure') : yieldToBrowser()),
-      profile: 'opening',
-    });
-    if (!warm || !warm.root) return;
-    if (warm.root.parent !== scene) {
-      scene.add(warm.root);
-      this._noteShadowMeshAdded?.(warm.root);
-    }
-    this._rosterPrewarmRoots.push(warm.root);
-    this._menuAdventureOpeningWarm = warm;
-    warm.menuCensusPromise = (async () => {
-      try {
-        await this._finishCrucibleBoundedRosterWarm(warm, {
-          yieldToMain: () => (this._dwellYield ? this._dwellYield('adventure') : yieldToBrowser()),
-          // Menu dwell owns this budget; the launch joins the same promise instead of
-          // starting a second instantiation pass.
-          budgetRemainingMs: () => 60000,
-        });
-        if (this.state === state && state.mode === 'menu' && warm.root.parent === scene) {
-          await this._compileMenuAdventureOpeningWarm(warm);
-        }
-      } catch (error) {
-        stormWarn('menu-adventure-opening-census-failed', '[render] menu Adventure opening census failed', error);
-      }
-    })();
   },
 
   async _compileMenuAdventureOpeningWarm(warm) {
@@ -19212,34 +17564,6 @@ export const render = {
       return;
     }
     disposeRoot();
-  },
-
-  _beginMenuCrucibleRosterWarm() {
-    const { scene, state } = this;
-    if (!scene || !state) return;
-    // A live survival run already carries its load; mid-run draft/refit screens share the
-    // crucible screen ids, so both guards are needed, not just the screen name.
-    if (state.mode === 'flight' || survivalRunHoldsArena(state)) return;
-    // The door's cast is one RUNWAY load of the run's manifest (the launch joins and promotes it);
-    // the same dwell also warms the picked arena's sector scene (LOAD-03): the authored bodies,
-    // traffic hulls and instanced rock families the first survival cook otherwise links behind the
-    // veil. The remembered door press names the room, its sector and its authored seed.
-    if (this._earlyCrucibleWarm) return;
-    try {
-      this._warmTitleSwarmRun();
-      this._stageSwarmProgramCache(() => (this._dwellYield ? this._dwellYield('roster') : yieldToBrowser()), { menu: true });
-      if (!this._menuSwarmSpec) {
-        const forecast = doorSwarmRoundForecast();
-        if (forecast && forecast.sectorId) {
-          this._menuSwarmSpec = {
-            sectorId: forecast.sectorId, seed: forecast.seed,
-          };
-        }
-      }
-      this._armMenuSwarmSceneWarm(this._menuSwarmSpec);
-    } catch (error) {
-      stormWarn('menu-crucible-roster-warm-begin-failed', '[render] menu swarm door warm failed', error);
-    }
   },
 
   /**
@@ -19354,45 +17678,6 @@ export const render = {
         this._noteShadowMeshRemoved?.(root);
       }
     } catch (_) { /* teardown is best-effort */ }
-  },
-
-  // The title owns shared arena rock programs and post resources only. The
-  // actual sector cast belongs to its live bank with the player's approach.
-  _beginMenuSwarmSceneWarm(spec) {
-    const { renderer, scene, state } = this;
-    if (!renderer || !scene || !state || !this.vf) return null;
-    const sectorId = spec && typeof spec.sectorId === 'string' && spec.sectorId
-      ? spec.sectorId : null;
-    if (!sectorId) return null;
-    // A live run owns its scene: mid-run crucible screens share the door ids, so the menu
-    // cohort refuses to mint behind flight the same way the roster warm refuses.
-    if (state.mode !== 'menu' || survivalRunHoldsArena(state) || this._contextLost === true) return null;
-    const warm = {
-      root: new THREE.Group(),
-      sectorId,
-      building: true,
-    };
-    const root = warm.root;
-    root.name = 'SF_MenuSwarmSceneWarm';
-    root.visible = false;
-    root.userData.rosterPrewarm = 'menu-swarm-scene-warm';
-    // Building latch: the parked-root sweep skips boundaries still admitting, and every
-    // queued admission resolves its owner through warm.building.
-    root.userData.warmBuilding = true;
-    scene.add(root);
-    this._noteShadowMeshAdded?.(root);
-    // Same ownership lane as the roster/leaf warms: bare→PBR reskin sweeps, the cook's
-    // census visit and the run-end release all reach it through this list.
-    this._rosterPrewarmRoots.push(root);
-    this._menuSwarmSceneWarm = warm;
-    const run = Promise.resolve()
-      .then(() => this._runMenuSwarmSceneWarm(warm, spec))
-      .catch((error) => {
-        stormWarn('menu-swarm-scene-warm-failed', '[render] menu swarm scene warm failed', error);
-        try { this._discardMenuSwarmSceneWarm(warm); } catch (_) { /* best-effort */ }
-      });
-    observePipelineAdmission(run);
-    return warm;
   },
 
   async _runMenuSwarmSceneWarm(warm, spec) {
@@ -19625,101 +17910,6 @@ export const render = {
         this._noteShadowMeshRemoved?.(root);
       }
     } catch (_) { /* teardown is best-effort */ }
-  },
-
-  /**
-   * Ordinary Adventure's opening warm only owns the loading picture. Once that picture has
-   * appeared, release its root and residency lease instead of retaining it until a survival
-   * `run:ended` (ordinary Adventure does not emit that event on menu return). Crucible and other
-   * bounded roots remain in the shared roster list for their existing run-end release.
-   *
-   * The helper is intentionally gated by the first-playable stamp and the warm's settle flag:
-   * shared authored package owners may still be attaching while the first paint latch fires, and
-   * disposing that root early would turn a late attach into a cold live boundary. The settle arm
-   * calls this again after `warmBuilding` drops.
-   */
-  _releaseOrdinaryOpeningWarm(reason = 'opening-first-playable') {
-    const state = this.state;
-    const render = state && state.render;
-    if (!state || state.mode !== 'flight' || !render
-        || !Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt)) {
-      return { released: 0, pending: 0 };
-    }
-    const roots = Array.isArray(this._rosterPrewarmRoots) ? this._rosterPrewarmRoots : [];
-    let released = 0;
-    let pending = 0;
-    for (let index = roots.length - 1; index >= 0; index--) {
-      const root = roots[index];
-      if (!root || root.userData?.rosterPrewarm !== 'opening-species-warm') continue;
-      if (root.userData && root.userData.warmBuilding === true) {
-        pending += 1;
-        continue;
-      }
-      // A managed opening warm has an async finish/census owner. Its first-paint release can
-      // happen while that owner is still awaiting decoded records, so require both lifecycle
-      // latches before detaching. Roots created by older/skip paths without the managed marker
-      // retain the original best-effort release behavior.
-      if (root.userData && root.userData.warmCensusManaged === true
-          && (root.userData.warmCensusActive === true
-            || root.userData.warmCensusSettled !== true
-            || root.userData.warmCensusFinished !== true
-            || root.userData.warmResidencyHookInstalled !== true)) {
-        pending += 1;
-        continue;
-      }
-      roots.splice(index, 1);
-      const parked = render.parkedWarmRoots;
-      if (Array.isArray(parked)) {
-        const parkedIndex = parked.indexOf(root);
-        if (parkedIndex >= 0) parked.splice(parkedIndex, 1);
-      }
-      if (this._earlyCrucibleWarm && this._earlyCrucibleWarm.root === root) {
-        this._earlyCrucibleWarm = null;
-        }
-      try {
-        const wasMounted = !!root.parent;
-        if (root.parent) {
-          root.parent.remove(root);
-          // The ordinary warm can still be mounted when the settle arm wins the race with the
-          // first-paint park. A parked root was already counted out by _parkBoundedWarmRoots.
-          if (this._contextLost === true) {
-            this._noteShadowMeshRemoved?.(root);
-            if (root.userData) root.userData.sfDespawnNoted = true;
-          }
-        }
-        // A lost context already owns these buffers; detach only, matching the existing
-        // survival-roster release contract. Live contexts use the authored disposer when one
-        // exists, otherwise the paced warm teardown queue owns the subtree walk.
-        if (this._contextLost === true) {
-          released += 1;
-          continue;
-        }
-        if (!disposePreparedAuthoredBoundary(root)) {
-          if (!this._warmDisposeQueue) {
-            this._warmDisposeQueue = [];
-            this._warmDisposeHead = 0;
-          }
-          if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
-          this._warmDisposeQueue.push(root);
-        } else if (wasMounted) {
-          this._noteShadowMeshRemoved?.(root);
-        }
-        released += 1;
-      } catch (error) {
-        stormWarn('ordinary-opening-warm-release-failed',
-          '[render] ordinary opening warm release failed', reason, error);
-      }
-    }
-    if (released > 0) {
-      // Active touch sessions own their snapshot; only drop the renderer's cache reference.
-      this._touchDrawableCensus = null;
-      render.openingWarmReleased = {
-        reason,
-        released,
-        pending,
-      };
-    }
-    return { released, pending };
   },
 
   // Park-safety: the root flag may drop only once every queued attach/upgrade
@@ -21055,202 +19245,6 @@ export const render = {
     const schedule = this._rendererLifecycle
       ? this._rendererLifecycle.setTimeout : setTimeout;
     schedule(() => { void step(); }, 0);
-  },
-
-  /**
-   * Park-only / late present leg: nothing will ever claim or finish the early opening warm
-   * (only the live cook does), so its root would stay mounted with warmBuilding === true for
-   * the whole run and _parkBoundedWarmRoots() would skip it. Mirror the cook's over-budget
-   * path — claim it, drop `building`, arm the bounded settle (short deadline: no compile pass
-   * will consume late attaches on this route) — then park once the settle lands and the
-   * loading shell no longer owns the picture (the barge-family touch reads the root under it).
-   */
-  _settleAndParkUnclaimedOpeningWarm() {
-    const invocationToken = Symbol('opening-warm-park');
-    this._openingWarmParkInvocationToken = invocationToken;
-    const state = this.state;
-    const world = state && state.world;
-    const render = state && state.render;
-    const nativeRenderer = this.renderer;
-    const renderer = render && render.renderer;
-    const context = state && state.contextRestoreSeq;
-    const generation = render ? render.admissionRunGeneration : undefined;
-    const warmRoots = this._rosterPrewarmRoots;
-    const warm = this._earlyCrucibleWarm || null;
-    const warmRoot = warm && warm.root;
-    const warmOwner = warm;
-    const current = () => this.state === state
-      && this._openingWarmParkInvocationToken === invocationToken
-      && (!state || state.world === world)
-      && (!state || state.render === render)
-      && this.renderer === nativeRenderer
-      && (!render || render.renderer === renderer)
-      && (!state || state.contextRestoreSeq === context)
-      && (!render || render.admissionRunGeneration === generation)
-      && this._rosterPrewarmRoots === warmRoots
-      && (!warmRoot || (Array.isArray(warmRoots) && warmRoots.includes(warmRoot)))
-      // The early slot is cleared below. A later warm claiming it means this callback is stale.
-      && (!warmOwner || !this._earlyCrucibleWarm || this._earlyCrucibleWarm === warmOwner);
-    const parkWhenReleased = (attempt = 0) => {
-      if (!current()) return;
-      if (state && state.mode === 'loading') {
-        if (attempt >= 240) return;
-        setTimeout(() => parkWhenReleased(attempt + 1), 250);
-        return;
-      }
-      if (!current()) return;
-      try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
-    };
-    if (warm && warm.root) {
-      this._earlyCrucibleWarm = null;
-      warm.building = false;
-      if (!Number.isFinite(warm.settleDeadlineAt)) warm.settleDeadlineAt = Date.now() + UNCLAIMED_WARM_SETTLE_DEADLINE_MS;
-      this._armCrucibleWarmBuildingSettle(warm, () => parkWhenReleased());
-    }
-    parkWhenReleased();
-  },
-
-  _parkBoundedWarmRoots() {
-    let roots = 0;
-    let nodes = 0;
-    // The detach+measure runs inside presented flight frames — debit the paced
-    // ledger per root so sibling slicers see the spend mid-walk, and break to a
-    // deferred continuation once the ledger is spent rather than paying every
-    // root's subtree traverse inside one task.
-    const parkNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
-    const parkStartedAt = parkNow();
-    let lastDebitAt = parkStartedAt;
-    for (const root of this._rosterPrewarmRoots || []) {
-      // Still-building or still-censused roots keep their mount: a parked boundary fails
-      // boundaryBelongsToScene and its queued attach/upgrade jobs drop silently. The census latch
-      // stays active after attachments settle so first paint cannot detach the root while the
-      // decoded-record pass is still appending authored package instances.
-      if (!isBoundedWarmRoot(root) || !root.parent
-          || (root.userData && (root.userData.warmBuilding === true
-            || root.userData.warmCensusActive === true))) continue;
-      try {
-        // One walk feeds both the diagnostic node count and the receiver tally's
-        // exact settle — the tally's own recount would re-traverse the same subtree.
-        const measure = { nodes: 0 };
-        const receivers = countShadowReceivers(root, measure, UNMEASURED_SHADOW_NOTE_NODE_MAX);
-        nodes += measure.nodes;
-        root.parent.remove(root);
-        // A cap-aborted walk (-1) must not settle as a receiver count — let the
-        // note's unmeasured path land it on the paced recount.
-        this._noteShadowMeshRemoved?.(root, receivers < 0 ? null : receivers);
-        roots += 1;
-        // Diagnostics only: probes audit which program keys the warm compiled; parked roots are
-        // off the scene graph, so they are published here instead of found by a scene walk.
-        const render = this.state && this.state.render;
-        if (render) {
-          if (!Array.isArray(render.parkedWarmRoots)) render.parkedWarmRoots = [];
-          if (!render.parkedWarmRoots.includes(root)) render.parkedWarmRoots.push(root);
-        }
-      } catch (error) {
-        laneWarn(this, 'warmRootPark', '[render] bounded warm root park failed', root.name, error);
-      }
-      const debitAt = parkNow();
-      notePacedFrameSpend(debitAt - lastDebitAt);
-      lastDebitAt = debitAt;
-      // Roots are independent and the loop skips anything already detached, so a
-      // spent ledger defers the tail one macrotask instead of paying it here.
-      if (roots >= 1 && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
-        if (this._warmRootParkContinuation !== true) {
-          this._warmRootParkContinuation = true;
-          setTimeout(() => {
-            this._warmRootParkContinuation = false;
-            // Same gate every synchronous call site carries: a mode flip inside
-            // the macrotask gap (death -> reload, warp) must not detach roots a
-            // live cook's coverage sweeps expect mounted.
-            if (this.state && this.state.mode === 'loading') return;
-            try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
-          }, 0);
-        }
-        break;
-      }
-    }
-    return { roots, nodes };
-  },
-
-  _releaseSurvivalRosterPrewarm(reason) {
-    this._touchDrawableCensus = null;
-    this._foundryDeferredReserve = null;
-    this._foundryCalmEffectWarm = null;
-    // Keep proven idle flight stock across run_ended so Again reuses it immediately;
-    // menu exit, context loss, renderer teardown and sector/scope changes still clear it.
-    if (reason !== 'run_ended') clearFoundryFlightBoundaries(this.renderer, this.state);
-    const roots = Array.isArray(this._rosterPrewarmRoots) ? this._rosterPrewarmRoots : [];
-    this._rosterPrewarmRoots = [];
-    if (this.state && this.state.render) this.state.render.parkedWarmRoots = [];
-    if (this._rosterPrewarmIds) this._rosterPrewarmIds.clear();
-    if (this._rosterPrewarmWeaponIds) this._rosterPrewarmWeaponIds.clear();
-    if (this._rosterPrewarmPending) this._rosterPrewarmPending.clear();
-    clearRigidOpaqueBatchWarmedKeys();
-    // Queued re-emits and the in-flight stamp die with the run: a fresh run
-    // mints its own drive rather than consuming emits under the old chain.
-    // The seq bump also retires a still-running async drive — the drain's
-    // per-spec epoch check bails instead of mounting exemplars into the new
-    // run's roots/ids ledgers.
-    this._rosterPrewarmSpecQueue = new Map();
-    this._rosterPrewarmCohortDrain = null;
-    this._rosterPrewarmRunSeq = (this._rosterPrewarmRunSeq | 0) + 1;
-    if (this._rosterPartCatalogRoot) {
-      const catalog = this._rosterPartCatalogRoot;
-      this._rosterPartCatalogRoot = null;
-      try {
-        const catalogMounted = !!catalog.parent;
-        if (catalog.parent) catalog.parent.remove(catalog);
-        // The catalog accumulated receiveShadow parts while mounted — settle
-        // the tally exactly like the sibling warm roots do: measured note via
-        // the bounded drain (authored disposer first if one was installed).
-        if (this._contextLost === true) {
-          if (catalogMounted) this._noteShadowMeshRemoved?.(catalog);
-          if (catalog.userData) catalog.userData.sfDespawnNoted = true;
-        } else if (!disposePreparedAuthoredBoundary(catalog)) {
-          if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
-          if (!catalogMounted && catalog.userData) catalog.userData.sfDespawnNoted = true;
-          this._warmDisposeQueue.push(catalog);
-        } else if (catalogMounted) {
-          this._noteShadowMeshRemoved?.(catalog);
-        }
-      } catch (error) {
-        stormWarn('roster-part-catalog-release-failed', '[render] roster part catalog release failed', reason, error);
-      }
-    }
-    for (const root of roots) {
-      if (!root) continue;
-      try {
-        const wasMounted = !!root.parent;
-        if (wasMounted) {
-          root.parent.remove(root);
-          // Queued corpses settle the tally from the teardown's own measured
-          // walk; a contextLost corpse never queues, so it notes inline — and
-          // flags the mesh so the drain can't double-count it.
-          if (this._contextLost === true) {
-            this._noteShadowMeshRemoved?.(root);
-            if (root.userData) root.userData.sfDespawnNoted = true;
-          }
-        }
-        // A lost context already owns those buffers: detach the root but never invoke the
-        // old context's disposers (the same abandon contract the rest of teardown obeys).
-        if (this._contextLost === true) continue;
-        // Whole composed warm trees pace across the despawn drain's parked
-        // per-corpse iterators instead of paying an atomic teardown inside the
-        // run:ended emit — never-mounted roots ride the same lane with
-        // sfDespawnNoted pre-stamped (no mount-time note to settle), so the
-        // paced contract covers them instead of the inline O(subtree) walk.
-        if (!disposePreparedAuthoredBoundary(root)) {
-          if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
-          if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
-          this._warmDisposeQueue.push(root);
-        } else if (wasMounted) {
-          this._noteShadowMeshRemoved?.(root);
-        }
-      } catch (error) {
-        stormWarn('survival-roster-prewarm-release-failed', '[render] survival roster prewarm release failed', reason, error);
-      }
-    }
   },
 
   _normalizePostVideo(vd = {}) {

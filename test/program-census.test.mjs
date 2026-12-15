@@ -42,13 +42,14 @@ test('the load-complete stamp is taken once, and a renderer with no program list
 });
 
 import { readFileSync } from 'node:fs';
+const warmSource = readFileSync(new URL('../src/render/load/warmPaths.js', import.meta.url), 'utf8');
 const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
 test('the program cache is staged on the title dwell and at launch, and the census is read at first paint and run end', () => {
-  const menu = rendererSource.slice(rendererSource.indexOf('_beginMenuCrucibleRosterWarm() {'));
+  const menu = warmSource.slice(warmSource.indexOf('_beginMenuCrucibleRosterWarm() {'));
   assert.match(menu.slice(0, 1800), /_stageSwarmProgramCache\([\s\S]{0,160}_dwellYield\('roster'\)[\s\S]{0,40}menu: true/,
     'the title lane links the cast on the dwell runner, one slice per tick');
-  const launch = rendererSource.slice(rendererSource.indexOf('_beginEarlyCrucibleRosterWarm() {'));
+  const launch = warmSource.slice(warmSource.indexOf('_beginEarlyCrucibleRosterWarm() {'));
   assert.match(launch.slice(0, 7000), /this\._stageSwarmProgramCache\(yieldToBrowser\)/,
     'a launch with no staged cache stages one before the cook');
   assert.match(rendererSource, /_programCensusNote\?\.\('first-playable'\)[\s\S]{0,80}loadComplete\(\)/);

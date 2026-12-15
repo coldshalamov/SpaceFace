@@ -9,11 +9,11 @@ import {
   collectWaveHullDecodeKeys,
   entityMatchesWaveHullRunway,
   makeWaveHullDecodeStub,
-  noteWaveHullRunwayKeys,
 } from '../src/world/presentationSources.js';
 import {
   holdFirstFlightStreaming,
   isEntityMeshExpected,
+  render,
 } from '../src/render/renderer.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 
@@ -56,9 +56,8 @@ test('wave-planned hull keys cover schedule enemies with silhouette-aware decode
   assert.notDeepEqual(preload.hull, bare.hull);
 });
 
-test('noteWaveHullRunwayKeys stamps planned keys and holds swarm-spawn wasps mesh-expected', () => {
+test('the renderer stamps planned keys and holds swarm-spawn wasps mesh-expected', () => {
   const plan = swarmPlan(1);
-  const keys = collectWaveHullDecodeKeys(plan);
   const state = {
     mode: 'flight',
     simTime: 1,
@@ -89,7 +88,7 @@ test('noteWaveHullRunwayKeys stamps planned keys and holds swarm-spawn wasps mes
   state.entityList = [player, wasp];
 
   assert.equal(holdFirstFlightStreaming(state), true);
-  noteWaveHullRunwayKeys(state, keys);
+  render._kickWaveHullDecodeRunway.call({ state }, { wave: 1, plan, tick: 0 });
   assert.equal(entityMatchesWaveHullRunway(wasp, state), true);
   assert.equal(isEntityMeshExpected(wasp, state), true,
     'planned swarm spawn wasp is owed a mesh under the hold');
@@ -119,8 +118,9 @@ test('renderer wires run:wavePlanned to wave-hull decode runway (source contract
   const fs = await import('node:fs/promises');
   const src = await fs.readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   assert.match(src, /onBus\('run:wavePlanned'/);
-  assert.match(src, /_kickWaveHullDecodeRunway/);
-  assert.match(src, /kickWaveHullDecodeAssets/);
-  assert.match(src, /collectWaveHullDecodeKeys/);
+  assert.match(src, /this\._kickWaveHullDecodeRunway\(p\)/);
+  const runway = render._kickWaveHullDecodeRunway.toString();
+  assert.match(runway, /kickWaveHullDecodeAssets\(this, keys\)/);
+  assert.match(runway, /collectWaveHullDecodeKeys\(plan\)/);
   assert.doesNotMatch(src, /onBus\('run:wavePlanned'[\s\S]{0,200}_admitSurvivalRosterPrewarm/);
 });

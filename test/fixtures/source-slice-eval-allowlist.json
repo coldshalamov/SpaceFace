@@ -11,7 +11,6 @@
     "test/io-coldburn-return.test.mjs",
     "test/live-sector-cook-owner-runtime.test.mjs",
     "test/load-finalizer-bounded-waits.test.mjs",
-    "test/lspr-assign-race.test.mjs",
     "test/opening-cook-ledger.test.mjs",
     "test/opening-final-composition-window.test.mjs",
     "test/opening-gpu-admission.test.mjs",

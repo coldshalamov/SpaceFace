@@ -6,59 +6,9 @@ import { waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
 import * as THREE from 'three';
 import { render, createRendererLifecycleBindings } from '../src/render/renderer.js';
 import { getLoadSession } from '../src/core/loadSession.js';
-// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
-globalThis.getLoadSession = getLoadSession;
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const rendererSource = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-
-function extractObjectMethod(source, name) {
-  const start = source.indexOf(`  ${name}(`);
-  assert.ok(start >= 0, `${name} exists in extracted renderer candidate`);
-  const open = source.indexOf('{', start);
-  assert.ok(open >= 0, `${name} has a body`);
-  let depth = 0;
-  let quote = null;
-  let comment = null;
-  for (let index = open; index < source.length; index += 1) {
-    const char = source[index];
-    const next = source[index + 1];
-    if (comment === 'line') {
-      if (char === '\n') comment = null;
-      continue;
-    }
-    if (comment === 'block') {
-      if (char === '*' && next === '/') {
-        comment = null;
-        index += 1;
-      }
-      continue;
-    }
-    if (quote) {
-      if (char === '\\') index += 1;
-      else if (char === quote) quote = null;
-      continue;
-    }
-    if ((char === '/' && next === '/') || (char === '/' && next === '*')) {
-      comment = next === '/' ? 'line' : 'block';
-      index += 1;
-      continue;
-    }
-    if (char === '\'' || char === '"' || char === '`') {
-      quote = char;
-      continue;
-    }
-    if (char === '{') depth += 1;
-    if (char === '}' && --depth === 0) return source.slice(start, index + 1);
-  }
-  assert.fail(`${name} body is balanced`);
-}
-
-function extractedRendererMethod(name) {
-  if (name === '_touchOpeningBargeFamilyUnderShell') return render[name];
-  const methodSource = extractObjectMethod(rendererSource, name);
-  return new Function(`return ({ ${methodSource}\n});`)()[name];
-}
 
 function authoredSubject(materialName) {
   const leaf = { material: { name: materialName } };
@@ -153,7 +103,7 @@ test('an awaited cook (hardware route) still runs the full present leg', async (
 });
 
 test('the opening warm touches only the barge family under the shell', async () => {
-  assert.match(rendererSource, /if \(profile === 'opening'\) this\._touchOpeningBargeFamilyUnderShell\(root, warm\);/);
+  assert.match(render._beginCrucibleBoundedRosterWarm.toString(), /if \(profile === 'opening'\) this\._touchOpeningBargeFamilyUnderShell\(root, warm\);/);
   assert.match(rendererSource, /\^\(Forge_ore_barge\|Forge_massline_express_liner_ceramic\)/);
   assert.match(rendererSource, /legOptions\.parkOnly === true/);
   // Park-only claims and settles the unclaimed opening warm so it can actually park.
@@ -162,7 +112,7 @@ test('the opening warm touches only the barge family under the shell', async () 
 });
 
 test('opening barge touch ignores a root removed before its first callback', async () => {
-  const touchOpeningBarge = extractedRendererMethod('_touchOpeningBargeFamilyUnderShell');
+  const touchOpeningBarge = render._touchOpeningBargeFamilyUnderShell;
   const root = { children: [authoredSubject('Forge_ore_barge_paint')] };
   const state = {
     mode: 'loading',
@@ -184,7 +134,7 @@ test('opening barge touch ignores a root removed before its first callback', asy
 });
 
 test('opening barge touch drops its receipt after world/render supersession during await', async () => {
-  const touchOpeningBarge = extractedRendererMethod('_touchOpeningBargeFamilyUnderShell');
+  const touchOpeningBarge = render._touchOpeningBargeFamilyUnderShell;
   const root = { children: [authoredSubject('Forge_ore_barge_glass')] };
   const state = {
     mode: 'loading',
@@ -215,7 +165,7 @@ test('opening barge touch drops its receipt after world/render supersession duri
 });
 
 test('stale opening warm parking callback exits after owner supersession', () => {
-  const settleAndPark = extractedRendererMethod('_settleAndParkUnclaimedOpeningWarm');
+  const settleAndPark = render._settleAndParkUnclaimedOpeningWarm;
   const originalSetTimeout = globalThis.setTimeout;
   const timers = [];
   globalThis.setTimeout = (callback, delay) => {
@@ -246,7 +196,7 @@ test('stale opening warm parking callback exits after owner supersession', () =>
 });
 
 test('obsolete opening warm parking token cannot park after B clears the transient warm slot', () => {
-  const settleAndPark = extractedRendererMethod('_settleAndParkUnclaimedOpeningWarm');
+  const settleAndPark = render._settleAndParkUnclaimedOpeningWarm;
   const originalSetTimeout = globalThis.setTimeout;
   const timers = [];
   globalThis.setTimeout = (callback, delay) => {
@@ -286,7 +236,7 @@ test('obsolete opening warm parking token cannot park after B clears the transie
 });
 
 test('opening warm parking gives up at the loading retry budget', () => {
-  const settleAndPark = extractedRendererMethod('_settleAndParkUnclaimedOpeningWarm');
+  const settleAndPark = render._settleAndParkUnclaimedOpeningWarm;
   const originalSetTimeout = globalThis.setTimeout;
   const timers = [];
   globalThis.setTimeout = (callback, delay) => {
@@ -339,7 +289,7 @@ test('park-only without a renderer leg still assigns LSPR and never mints accept
 });
 
 test('opening barge touch is one pass after the warm settles and skips only already-linked sections under a covering live cook', async () => {
-  const touchOpeningBarge = extractedRendererMethod('_touchOpeningBargeFamilyUnderShell');
+  const touchOpeningBarge = render._touchOpeningBargeFamilyUnderShell;
   const late = authoredSubject('Forge_ore_barge_glows');
   const root = { children: [authoredSubject('Forge_ore_barge_paint')] };
   const state = { mode: 'loading', world: {}, contextRestoreSeq: 1, render: { renderer: {}, admissionRunGeneration: 9 } };
