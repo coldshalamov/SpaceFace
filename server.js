@@ -114,7 +114,9 @@ const server = createGameServer({
   // otherwise — see scripts/lib/gameServer.cjs. No browser-only route here; the two hosts
   // must not drift.
   extraRoutes: [
-    createSaveFileHost(saveRoot, { temporary: !playerStoreDir }).route,
+    createSaveFileHost(saveRoot, { temporary: !playerStoreDir, legacyDir: playerStoreDir,
+      recoveredDir: playerStoreDir && !process.env.SPACEFACE_PLAYER_STORE_DIR?.trim()
+        ? join(require('node:os').homedir(), 'Documents', 'SpaceFace') : null }).route,
     ...(!playerWebRoot ? [{
       test: (method, url) => method === 'POST' && url.startsWith('/__shot'),
       stateChanging: true,

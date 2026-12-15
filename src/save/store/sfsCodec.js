@@ -13,7 +13,7 @@ export function validSaveName(name) {
 
 export function saveFolder({ kind, campaignId }) {
   if (kind === 'campaign' && validSaveName(campaignId)) return 'campaigns/' + campaignId;
-  if ((kind === 'profile' || kind === 'swarm') && campaignId === null) return kind;
+  if ((kind === 'profile' || kind === 'swarm' || kind === 'quarantine') && campaignId === null) return kind;
   throw new Error('Invalid save scope');
 }
 

@@ -217,7 +217,12 @@ if (launchConfig.isolatedEvidence) {
 
 const saveHome = !launchConfig.isolatedEvidence && process.env.SPACEFACE_PLAYER_STORE_DIR?.trim()
   ? playerStoreDir : app.getPath('userData');
-const saveFiles = createSaveFileHost(path.join(saveHome, 'saves'), { temporary: launchConfig.isolatedEvidence });
+const saveFiles = createSaveFileHost(path.join(saveHome, 'saves'), {
+  temporary: launchConfig.isolatedEvidence,
+  legacyDir: playerStoreDir || evidencePlayerStoreDir,
+  recoveredDir: launchConfig.isolatedEvidence ? path.join(saveHome, 'Documents', 'SpaceFace')
+    : process.env.SPACEFACE_PLAYER_STORE_DIR?.trim() ? null : path.join(app.getPath('documents'), 'SpaceFace'),
+});
 ipcMain.handle('spaceface:save-file', async (event, request) => {
   const frame = event.senderFrame;
   if (!frame || frame !== event.sender.mainFrame

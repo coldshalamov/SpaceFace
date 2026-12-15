@@ -54,6 +54,8 @@ async function incumbent(backend, folder, slot) {
 // Both hosts perform the compare inside their writer lock, after staging the new file.
 export function createSaveHandler(backend) {
   return async function handle({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
+    if (op === 'legacy' && kind === 'profile' && campaignId === null)
+      return backend.legacy ? backend.legacy() : [];
     if (op === 'campaignIds' && kind === 'campaign' && campaignId === null)
       return (await backend.campaignIds()).filter(validSaveName).sort();
     const folder = saveFolder({ kind, campaignId });
@@ -119,7 +121,7 @@ function httpTransport(fetch) {
     // The same loopback origin can serve a disposable store or a player launch.
     send.temporary = response.headers.get('X-SFS-Temporary') === '1';
     if (response.status === 204) return null;
-    if (request.op === 'list' || request.op === 'campaignIds') return response.json();
+    if (request.op === 'list' || request.op === 'campaignIds' || request.op === 'legacy') return response.json();
     return { recovery: response.headers.get('X-SFS-Recovery') === '1', bytes: new Uint8Array(await response.arrayBuffer()) };
   }
   return send;
@@ -223,6 +225,8 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
     });
   }
   return Object.freeze({
+    legacy: () => readPlayerRecord(request({ op: 'legacy', kind: 'profile', campaignId: null })),
+    quarantine: () => handle('quarantine'),
     profile: () => handle('profile'),
     swarm: () => handle('swarm'),
     campaignIds: () => request({ op: 'campaignIds', kind: 'campaign', campaignId: null }),

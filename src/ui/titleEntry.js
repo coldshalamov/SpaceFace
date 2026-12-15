@@ -21,6 +21,7 @@ import { createBus } from '../core/eventBus.js';
 import { listCampaignSlots } from '../save/saveSlots.js';
 import { readTitleSettings } from '../save/store/playerProfile.js';
 import { createSaveFileStore } from '../save/store/saveFileStore.js';
+import { importOnce } from '../save/store/importOnce.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 import { bootstrapProfileSettingsBeforeRegistry } from '../core/graphicsProfileBootstrap.js';
@@ -106,6 +107,9 @@ export async function mountTitle({ document: doc = document, window: win = windo
 
   const state = createTitleState();
   const files = createSaveFileStore();
+  // The very first settings read and Continue list must see the imported files.
+  try { await importOnce(files); }
+  catch (error) { console.warn('[save] Legacy import incomplete, will retry on launch', error); }
   bootstrapProfileSettingsBeforeRegistry(state, await readTitleSettings(files.profile()));
   bootMark('title-state-created');
   await ensureLocaleReady(state.settings?.locale || startupLocale);

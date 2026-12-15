@@ -202,6 +202,16 @@ The title reads settings before the first picture. The page hands that generatio
 a snapshot and a private player port. Changes and quit receipts use that same port in order.
 Racing uses its existing two-field view and sends finishes on the player port.
 A failed read protects the unread file from replacement.
+
+Before the first title read, `src/save/store/importOnce.js` imports the old `player-saves/`
+files, recovered SpaceFace saves in Documents, localStorage and published IndexedDB
+generations. It checks pointer hashes and validates each envelope through the load code.
+The campaign ID comes from the original identity or seed and creation time. Earlier
+autosaves fill the rotation newest first. Rejected files stay in `quarantine/` outside
+Continue and Load. The profile marker records completed sources and flight fingerprints
+after writes succeed. A later browser can supply its own history without restoring
+a deleted mirror. The racing profile tracks imported bests and ghosts per origin.
+
 Gamepad and touch settings live in the profile (`settings.controls.gamepad` and
 `settings.accessibility.haptics`).
 

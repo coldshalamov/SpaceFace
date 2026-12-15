@@ -56,7 +56,31 @@ async function syncDirectory(dir) {
   } catch { /* the file itself was flushed before either rename */ }
 }
 
-function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
+// Only the launcher chooses these directories. Never accept a path from IPC or
+// the loopback route, follow links, or return unrelated files from Documents.
+async function legacyFiles(legacyDir, recoveredDir) {
+  const rows = [];
+  for (const dir of [legacyDir, recoveredDir]) {
+    if (!dir || !(await statOrNull(dir))?.isDirectory()) continue;
+    const recovered = dir === recoveredDir;
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const name = entry.name;
+      if (!entry.isFile()) continue;
+      if (recovered ? !/(recover|helios).*\.(json|sav|sfs)$/i.test(name)
+        : !/^sf\.(?:(?:save|recovery)\.[A-Za-z0-9._-]+|settings\.profile\.v1)\.json$/.test(name)
+          || name === 'sf.save.index.json') continue;
+      const file = path.join(dir, name);
+      const stat = await fs.lstat(file);
+      if (!stat.isFile() || stat.size > MAX_SFS_BYTES) continue;
+      const raw = await fs.readFile(file, 'utf8');
+      if (recovered && !/"fmt"\s*:\s*"spaceface-save(?:-gz)?"/.test(raw.slice(0, 256))) continue;
+      rows.push([recovered ? 'recovered' : name.slice(0, -5), raw]);
+    }
+  }
+  return rows;
+}
+
+function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, recoveredDir } = {}) {
   if (!root || !path.isAbsolute(root)) throw new Error('Invalid saves root');
 
   // Reject links at every user-selected component, including an existing slot.
@@ -87,6 +111,7 @@ function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
   }
 
   const request = createSaveHandler({
+    legacy: () => legacyFiles(legacyDir, recoveredDir),
     async campaignIds() {
       const dir = await directory('campaigns');
       if (!dir) return [];
@@ -174,7 +199,7 @@ function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
         }
         if (message.op === 'write') message.bytes = Buffer.concat(chunks);
         const result = await request(message);
-        if (message.op === 'list' || message.op === 'campaignIds') {
+        if (message.op === 'list' || message.op === 'campaignIds' || message.op === 'legacy') {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(result));
         } else if (result?.bytes) {

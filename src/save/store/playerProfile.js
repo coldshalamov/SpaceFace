@@ -86,7 +86,7 @@ export function installPlayerProfile({ port, rows }) {
 
 export function publishRace(key, value) { active?.publishRace?.(key, value); }
 
-function splitCrucible(raw) {
+export function splitCrucible(raw) {
   // One atomic wallet and purchase ledger. Imports and gameplay see a single bag.
   const bag = JSON.parse(raw);
   const meta = {};

@@ -1,0 +1,51 @@
+{
+  "env-1-auto-v26": {
+    "version": 26,
+    "savedAt": "2026-12-13T20:13:16.571Z",
+    "playtimeS": 726,
+    "slot": "auto",
+    "seed": 1987801208,
+    "ship": "ship_kestrel",
+    "sector": "sector_helios_prime",
+    "credits": 5000
+  },
+  "sf.save.auto": {
+    "version": 32,
+    "savedAt": "2026-12-14T04:10:29.497Z",
+    "playtimeS": 153,
+    "slot": "auto",
+    "seed": 3119504061,
+    "ship": "ship_wasp",
+    "sector": "sector_ceres_belt",
+    "credits": 5404
+  },
+  "sf.recovery.auto": {
+    "version": 32,
+    "savedAt": "2026-12-14T04:09:34.953Z",
+    "playtimeS": 107,
+    "slot": "auto",
+    "seed": 3119504061,
+    "ship": "ship_wasp",
+    "sector": "sector_ceres_belt",
+    "credits": 5404
+  },
+  "sf.recovery.index": {
+    "version": 32,
+    "savedAt": "2026-12-14T04:08:55.794Z",
+    "playtimeS": 77,
+    "slot": "auto",
+    "seed": 3119504061,
+    "ship": "ship_wasp",
+    "sector": "sector_ceres_belt",
+    "credits": 4954
+  },
+  "sf.save.3": {
+    "version": 14,
+    "savedAt": "2026-06-27T13:15:00.000Z",
+    "playtimeS": 3660,
+    "slot": "3",
+    "seed": 47,
+    "sector": "sector_helios_prime",
+    "credits": 12345
+  }
+}
