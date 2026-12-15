@@ -302,9 +302,7 @@ export const survivalRun = {
   _writeSwarmResume(run) {
     if (!isSwarmRuleset(run && run.ruleset)) return;
     // Only a run that has flown a round leaves a slot. The opening stop (round 0, or a checkpoint
-    // start parked one below its first round) resumes to exactly what PLAY gives — and the sim
-    // worker's boot rehearsal, a throwaway checkpoint fight, was leaving "Resume round 3" on a
-    // brand-new player's Swarm door.
+    // start parked one below its first round) resumes to exactly what PLAY gives.
     const tele = run.telemetry;
     const startWave = tele && Number.isInteger(tele.startWave) && tele.startWave > 1 ? tele.startWave : 1;
     if (!Number.isInteger(run.wave) || run.wave < startWave) return;
@@ -377,11 +375,9 @@ export const survivalRun = {
     const run0 = liveSurvivalRun(this.state);
     // A fresh Swarm launch (PLAY, a checkpoint start — anything that did not press Resume)
     // retires the previous run's slot up front: quitting the new run in round 1 must not
-    // resurrect "Resume round N" for a run the player already replaced. The boot rehearsal
-    // flies this same route; its marker keeps the throwaway fight off a real player's slot.
+    // resurrect "Resume round N" for a run the player already replaced.
     if (run0 && isSwarmRuleset(run0.ruleset)
-      && !(payload && payload.swarmResumed === true)
-      && !(payload && payload.bootRehearsal === true)) {
+      && !(payload && payload.swarmResumed === true)) {
       try { clearSwarmResume(); } catch { /* best-effort — a store failure must not stall a start */ }
     }
     const queued = takeQueuedChallenge();

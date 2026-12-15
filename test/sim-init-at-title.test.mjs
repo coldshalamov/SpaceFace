@@ -89,7 +89,7 @@ test('init is built at spawn with no game graph imported and carries channel-fet
       kinds: delivered.map((m) => m.kind),
       init: init ? {
         seq: init.seq, seed: init.seed, settings: init.settings,
-        profile: init.profile, bootRehearsal: init.bootRehearsal,
+        profile: init.profile,
         scenarioContract: init.scenarioContract,
         scenarioContractHash: init.scenarioContractHash,
         censusText: init.modelTruthCensusBytes ? new TextDecoder().decode(init.modelTruthCensusBytes) : null,
@@ -118,7 +118,6 @@ test('init is built at spawn with no game graph imported and carries channel-fet
   assert.equal(init.seed, 42);
   assert.deepEqual(init.settings, { gameplay: { physicsBackend: 'rapier-dynamic' } });
   assert.equal(init.profile, 'production');
-  assert.equal(init.bootRehearsal, true);
   assert.deepEqual(init.scenarioContract, { scenario: 'contract-doc' });
   assert.equal(init.scenarioContractHash, 'abc');
   assert.equal(init.censusText, '{"rows":[]}',

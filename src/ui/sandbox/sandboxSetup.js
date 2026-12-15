@@ -209,9 +209,6 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       }
       if (overrides.openingLesson === true) out.openingLesson = true;
       if (overrides.practice === true) out.practice = true;
-      // The boot rehearsal's marker — rides beside the setup like the stake and lands on
-      // run:beginRequested, where it must stop a fresh start from clearing a real resume slot.
-      if (overrides.bootRehearsal === true) out.bootRehearsal = true;
       if (typeof overrides.dailyDateKey === 'string') out.dailyDateKey = overrides.dailyDateKey;
       if (typeof overrides.weeklyMutatorId === 'string') out.weeklyMutatorId = overrides.weeklyMutatorId;
       if (Array.isArray(overrides.challengeMutators)) {
@@ -433,10 +430,7 @@ function gameNewOptionsForSandboxConfig(config) {
       zeroScrapOpening: config.zeroScrapOpening,
       retryOpeningEquipment: config.retryOpeningEquipment,
       swarmResume: config.swarmResume,
-      // The boot rehearsal's marker must ride the serialized setup too — the worker lane never
-      // reads this module's pendingConfig.
-      bootRehearsal: config.bootRehearsal,
-      // Same for the new-pilot stamp: decided before the launch bump, carried so the
+      // The new-pilot stamp: decided before the launch bump, carried so the
       // worker lane reads the same answer the main thread staged.
       newPilot: config.newPilot,
     });
@@ -1469,7 +1463,6 @@ export function applySandboxSetup(ctx, config) {
           resume: launchRuleset === SWARM_RULESET && cfg.swarmResume && typeof cfg.swarmResume === 'object'
             ? cfg.swarmResume
             : undefined,
-          bootRehearsal: cfg.bootRehearsal === true ? true : undefined,
         });
         // The purse is the difficulty you bought at the door: it lands in the run wallet
         // through the wallet's own award seam, BEFORE the opening armory can spend it — and only

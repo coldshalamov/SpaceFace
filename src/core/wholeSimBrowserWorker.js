@@ -25,8 +25,6 @@ import { FlightStepClock } from './flightPacing.js';
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
-import { rehearseSimWorkload } from '../sim/runtime/simRehearsal.js';
-import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
 import { createPoseTableWriter } from './simPoseTable.js';
 import { createRenderTable, createRenderTableWriter } from './renderTable.js';
 import { needsRoomPose } from './entityQuery.js';
@@ -157,7 +155,7 @@ function onSimStep(state, journal) {
   if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
   if (localClock.scheduledSteps > 0) localClock.scheduledSteps--;
   // The step boundary stamps events after projection finishes merging impacts.
-  if (lean.publisher) lean.publisher.boundaries.push(host.pendingEvents.length, state.tick);
+  if (lean.publisher) lean.publisher.boundaries.push(simulation.host.pendingEvents.length, state.tick);
 }
 
 // A failed structured clone stops the clock. Recover that last turn's save
@@ -190,7 +188,7 @@ function configureLeanTransport(msg, result = null) {
     try {
       const table = msg.renderTable ?? createRenderTable({ transfer: true });
       renderTableWriter = createRenderTableWriter(table, {
-        actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, vitals: host.tableVitals,
+        actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, vitals: simulation.host.tableVitals,
         include: needsRoomPose, archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
@@ -377,7 +375,7 @@ function foundryWaveFor(state, coverageTick) {
 
 function foundryStreamHintFor(state, wavePlan, coverageTick) {
   if (!wavePlan) return null;
-  const stock = host.registry?.get('survivalWave')?.readNextSwarmReinforcementStock(state.run) ?? null;
+  const stock = simulation.host.registry?.get('survivalWave')?.readNextSwarmReinforcementStock(state.run) ?? null;
   if (!stock && !foundryWave.streamHint) return null;
   if (stock !== foundryWave.streamStock) {
     const previous = foundryWave.streamHint;
@@ -560,11 +558,11 @@ function releaseRequiredCombatOutcomes(credit) {
 }
 
 function postFlightActionReceipts() {
-  const records = peekFlightActionReceipts();
+  const records = simulation.peekFlightActionReceipts();
   if (!records) { retryInputReceiptPost = false; return; }
   try {
     (posePort || self).postMessage({ kind: 'flightActionReceipts', records });
-    acknowledgeFlightActions(records.at(-1).sequence);
+    simulation.acknowledgeFlightActions(records.at(-1).sequence);
     retryInputReceiptPost = false;
   } catch {
     retryInputReceiptPost = true;
@@ -572,7 +570,7 @@ function postFlightActionReceipts() {
   }
 }
 
-function publishCombatDraw(state, commits, stagedAdmission = null, journal = host.journal, restore = null) {
+function publishCombatDraw(state, commits, stagedAdmission = null, journal = simulation.host.journal, restore = null) {
   ensureCombatDrawWorld(state, stagedAdmission);
   const coverage = { epoch: combatDrawEpoch, coverageTick: state.tick, gameplayCommit: commits.gameplay };
   const sequence = combatSequence + 1;
@@ -622,7 +620,7 @@ function publishAttachedPicture(state, commits, coverage) {
 }
 
 function postContinuePicture() {
-  if (pendingContinuePicture.admission !== requestedDrawAdmission || !continueAdmissionHeld()) {
+  if (pendingContinuePicture.admission !== requestedDrawAdmission || !simulation.continueAdmissionHeld()) {
     pendingContinuePicture = null;
     return;
   }
@@ -639,7 +637,7 @@ function publishRestorePicture(state, identity, journal) {
   resetLocalClockTiming();
   const receipt = { kind: 'continuePictureStaged', ...identity };
   const packetSequence = publishCombatDraw(state, {
-    gameplay: 0, physics: 0, resolvedInputSequence: flightStepDiagnostics()?.resolvedInputSequence ?? 0,
+    gameplay: 0, physics: 0, resolvedInputSequence: simulation.flightStepDiagnostics()?.resolvedInputSequence ?? 0,
   }, identity.admission, journal, receipt);
   if (!packetSequence) throw new Error('Continue picture publication rejected');
   continueAdmissionDisposition = null;
@@ -649,7 +647,7 @@ function publishRestorePicture(state, identity, journal) {
     throw new Error('Continue roster publication rejected');
   }
   postPoseTableTransfer();
-  const ilexArkMotionFrame = host.registry.get('ilexArk')?.readRestoredCarrierVaultMotionFrame();
+  const ilexArkMotionFrame = simulation.host.registry.get('ilexArk')?.readRestoredCarrierVaultMotionFrame();
   // The held picture can reach the renderer before the compatibility vitals reply.
   if (ilexArkMotionFrame) receipt.ilexArkMotionFrame = ilexArkMotionFrame;
   pendingContinuePicture = receipt;
@@ -660,9 +658,9 @@ function publishRestorePicture(state, identity, journal) {
 function applyContinueAdmissionReady(receipt, source, allowOpen) {
   if (receipt == null) return;
   // A repeated readiness token is harmless and must not replace the acceptance receipt.
-  if (!continueAdmissionHeld() && continueAdmissionDisposition?.status === 'accepted'
+  if (!simulation.continueAdmissionHeld() && continueAdmissionDisposition?.status === 'accepted'
       && continueAdmissionDisposition.admission === receipt.admission) return;
-  const decision = resolveContinueAdmission(receipt, requestedDrawAdmission, allowOpen);
+  const decision = simulation.resolveContinueAdmission(receipt, requestedDrawAdmission, allowOpen);
   if (decision.status === 'accepted') {
     localClock.active = true;
     fixedClock.accumulator = 0;
@@ -671,30 +669,29 @@ function applyContinueAdmissionReady(receipt, source, allowOpen) {
   continueAdmissionDisposition = {
     ...decision, source, admission: receipt.admission, requestedAdmission: requestedDrawAdmission,
     lifecycleGeneration: localClock.lifecycleGeneration, clockActive: localClock.active,
-    clockScale: localClock.scale, effectiveScale: effectiveTimeScale(),
+    clockScale: localClock.scale, effectiveScale: simulation.effectiveTimeScale(),
   };
 }
 
-const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable, reclaimLaneStorage,
-  applyPresentationTimeEffects, effectiveTimeScale, flightStepDiagnostics, releaseFlightControls,
-  peekFlightActionReceipts, acknowledgeFlightActions,
-  continueAdmissionHeld, resolveContinueAdmission,
-  openSimulationTurn, advanceSimulationTurn, projectSimulationTurn } = createSimHost({
-  onAsyncSaveReady: requestAsyncSaveReply,
-  onStep: onSimStep,
-  onOperationSlice: laneProgress.complete,
-  onFlightCommit: (state, commits) => publishCombatDraw(state, commits),
-  onWorldPrepared: ensureCombatDrawWorld,
-  onRestorePicture: publishRestorePicture,
-  onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
-  onFlightOutcome: captureRequiredCombatOutcome,
-  onWavePlanned: captureFoundryWave,
-  poseTableOwnsTransforms: () => (renderTableWriter !== null || poseWriter !== null) && !localClock.stopped,
-});
+// Module evaluation and prepare own no game state. Only init installs a storage relay
+// and constructs the single simulation for this worker.
+let simulation = null;
+function createWorkerSimulation() {
+  return createSimHost({
+    onAsyncSaveReady: requestAsyncSaveReply,
+    onStep: onSimStep,
+    onOperationSlice: laneProgress.complete,
+    onFlightCommit: (state, commits) => publishCombatDraw(state, commits),
+    onWorldPrepared: ensureCombatDrawWorld,
+    onRestorePicture: publishRestorePicture,
+    onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
+    onFlightOutcome: captureRequiredCombatOutcome,
+    onWavePlanned: captureFoundryWave,
+    poseTableOwnsTransforms: () => (renderTableWriter !== null || poseWriter !== null) && !localClock.stopped,
+  });
+}
 
 let chain = Promise.resolve();
-let rehearsed = false;
-let rehearsalReceipt = null;
 let directiveDecodeFailed = false;
 
 function postErrorToMain(msg) {
@@ -739,7 +736,7 @@ function advanceInputContext(generation) {
   localClock.rejectedContextInputs = (localClock.rejectedContextInputs || 0)
     + localClock.pendingCommands.discardFlightInput();
   localClock.lifecycleGeneration = generation;
-  releaseFlightControls('input-context-changed', generation);
+  simulation.releaseFlightControls('input-context-changed', generation);
   postFlightActionReceipts();
 }
 // FREEZE lane (2026-11-23): the hand's own stream — held-key repeats, mouse and pad motion, the
@@ -1027,7 +1024,7 @@ function localPerfRotate(now) {
   if (now - localPerf.windowStartMs < LOCAL_PERF_WINDOW_MS) return;
   const start = localPerf.marks;
   const end = localPerfMark();
-  const flight = flightStepDiagnostics({ fromMs: localPerf.windowStartMs, toMs: now });
+  const flight = simulation.flightStepDiagnostics({ fromMs: localPerf.windowStartMs, toMs: now });
   localPerf.lastWindow = {
     index: ++localPerf.windowIndex,
     timeOriginMs: Number.isFinite(globalThis.performance?.timeOrigin) ? globalThis.performance.timeOrigin : 0,
@@ -1083,7 +1080,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   const hasExplicitSteps = continueAdmissionReady == null && Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   if (hasExplicitSteps) {
     steps = Math.min(LOCAL_MAX_STEPS, explicitSteps);
-  } else if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
+  } else if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !simulation.continueAdmissionHeld()) {
     accrueLocalClockElapsed(elapsedMs, now);
     // Both worker transports use the shared four-step, bounded-debt clock.
     const taken = fixedClock.takeSteps({ capTicks: LOCAL_MAX_STEPS });
@@ -1133,18 +1130,18 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     generation: localClock.lifecycleGeneration,
     admissionGeneration: requestedDrawAdmission,
   };
-  const turn = await openSimulationTurn(directive);
+  const turn = await simulation.openSimulationTurn(directive);
   if (ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   localClock.scheduledSteps = hasExplicitSteps ? 0 : steps;
-  await advanceSimulationTurn(turn);
+  await simulation.advanceSimulationTurn(turn);
   localClock.scheduledSteps = 0;
   // A dock repair or fitting can complete on a turn with no physics step.
   // Refresh the gauges once on that command. Never overwrite a sealed restore.
-  if (host.tableVitals && commandsNeedDetail && startCount === localClock.stepCount
-      && !continueAdmissionHeld() && !pendingContinuePicture) publishRenderRoster(host.state, host.journal);
+  if (simulation.host.tableVitals && commandsNeedDetail && startCount === localClock.stepCount
+      && !simulation.continueAdmissionHeld() && !pendingContinuePicture) publishRenderRoster(simulation.host.state, simulation.host.journal);
   applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
   postFlightActionReceipts();
-  const reply = projectSimulationTurn(turn);
+  const reply = simulation.projectSimulationTurn(turn);
   // Keep the input source generation with each domain update.
   for (const row of reply.domainUpdates || []) {
     const root = row.segs[0];
@@ -1168,19 +1165,19 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   renderTableWriter?.completeSteps(localClock.stepCount);
   if (executed < steps) {
     const deferred = steps - executed;
-    if (!hasExplicitSteps && !continueAdmissionHeld()) {
+    if (!hasExplicitSteps && !simulation.continueAdmissionHeld()) {
       fixedClock.accumulator += deferred * LOCAL_FIXED_DT;
       localClock.budgetDeferredStepCount += deferred;
     }
   }
-  if (continueAdmissionHeld()) resetLocalClockTiming();
-  if (!hasExplicitSteps && !force && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
+  if (simulation.continueAdmissionHeld()) resetLocalClockTiming();
+  if (!hasExplicitSteps && !force && localClock.active && localClock.scale > 0 && !simulation.continueAdmissionHeld()) {
     noteLocalLongGap(elapsedMs, now);
   }
   localClock.lastWorkMs = Number.isFinite(reply.workMs) ? reply.workMs : 0;
   refreshLocalClockScale();
   localPerfSample(reply, elapsedMs, !force && !hasExplicitSteps);
-  // Only advance the watermark after tick() returns. A thrown authoritative
+  // Only advance the watermark after the turn completes. A thrown authoritative
   // batch must never look consumed to the main lane.
   if (commandSequence > localClock.appliedCommandSequence) {
     localClock.appliedCommandSequence = commandSequence;
@@ -1218,7 +1215,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     heartbeatSilenceMs: Math.round(localClock.heartbeatSilenceMs || 0),
     owedTicks: localPerfRound(fixedClock.owedTicks),
     perfWindow: localPerf.lastWindow,
-    flightStep: flightStepDiagnostics(sessionStepTimingRequest),
+    flightStep: simulation.flightStepDiagnostics(sessionStepTimingRequest),
     wakeLateP99Ms: timingPercentile(wakeLateTiming, 0.99),
     continueAdmission: continueAdmissionDisposition,
     requiredOutcomes: combatDrawTransport ? { ...requiredOutcomes.getStats(),
@@ -1237,13 +1234,13 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
 
 function requestAsyncSaveReply() {
   if (!localClock.enabled || localClock.stopped || localClock.saveReplyQueued
-    || (localClock.active && localClock.scale > 0 && !continueAdmissionHeld())) return;
+    || (localClock.active && localClock.scale > 0 && !simulation.continueAdmissionHeld())) return;
   const generation = localClock.lifecycleGeneration;
   localClock.saveReplyQueued = true;
   let published = false;
   chain = chain.then(async () => {
     if (localClock.stopped || generation !== localClock.lifecycleGeneration
-      || (localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) || !hasPendingDurable()) return;
+      || (localClock.active && localClock.scale > 0 && !simulation.continueAdmissionHeld()) || !simulation.hasPendingDurable()) return;
     // Force a reply, never a simulation step. The existing reply/ACK coalescer owns ordering.
     await runLocalClockTick(true);
     published = true;
@@ -1251,9 +1248,9 @@ function requestAsyncSaveReply() {
     postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
   }).finally(() => {
     localClock.saveReplyQueued = false;
-    // Another async save may have settled after tick() drained its payload but before
+    // Another async save may have settled after the turn drained its payload but before
     // publication finished. Recheck actual queued data; an empty ACK never re-arms this.
-    if (published && generation === localClock.lifecycleGeneration && hasPendingDurable()) requestAsyncSaveReply();
+    if (published && generation === localClock.lifecycleGeneration && simulation.hasPendingDurable()) requestAsyncSaveReply();
   });
 }
 
@@ -1301,7 +1298,7 @@ function postLocalClockWake(wake) {
 
 function scheduleLocalClock() {
   if (!localClock.enabled || localClock.stopped || !localClock.active
-    || localClock.scale <= 0 || localClock.wake !== null || continueAdmissionHeld()) return;
+    || localClock.scale <= 0 || localClock.wake !== null || simulation.continueAdmissionHeld()) return;
   const now = localNowMs();
   // Include authoritative work since the last batch began. If that work itself left a whole
   // tick owed, yield to one new task promptly instead of waiting another fixed interval.
@@ -1326,7 +1323,7 @@ function scheduleLocalClock() {
     }
   }
   // A timed effect can expire before its slow pace would owe another fixed step.
-  const holdDeadline = nextTimeEffectDeadline(host.state);
+  const holdDeadline = nextTimeEffectDeadline(simulation.host.state);
   delayMs = Math.min(delayMs, Math.max(0, Math.ceil(holdDeadline - now)));
   // Owed ticks can use a worker task to avoid nested timer delay. The task has a
   // timer fallback and yields regularly so incoming commands can still run.
@@ -1382,11 +1379,11 @@ function releaseWorkerTimeHold(deadline) {
 }
 
 function expireWorkerTimeHolds(now) {
-  expireTimeEffectHolds(host.state, now, releaseWorkerTimeHold);
+  expireTimeEffectHolds(simulation.host.state, now, releaseWorkerTimeHold);
 }
 
 function refreshLocalClockScale(fallback, deadline) {
-  const authoritative = effectiveTimeScale();
+  const authoritative = simulation.effectiveTimeScale();
   const next = Number.isFinite(authoritative) ? authoritative
     : Number.isFinite(fallback) ? Math.max(0, fallback) : localClock.scale;
   if (next === localClock.scale) return;
@@ -1394,14 +1391,14 @@ function refreshLocalClockScale(fallback, deadline) {
     // Close the elapsed interval at the previous rate before starting the new one.
     // A live ramp keeps its owed steps, deadline, and heartbeat history.
     const now = Math.max(localClock.anchorMs, deadline ?? localNowMs());
-    if (localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
+    if (localClock.active && localClock.anchorMs > 0 && !simulation.continueAdmissionHeld()) {
       accrueLocalClockElapsed(now - localClock.anchorMs, now);
     }
     if ((next < 1 || localClock.scale < 1) && localClock.wake?.dueAtMs > now) {
       cancelLocalClockWake();
     }
     localClock.anchorMs = now;
-    pacingRamp.retarget(next, readTimeEaseMs(host.state), now);
+    pacingRamp.retarget(next, readTimeEaseMs(simulation.host.state), now);
   } else {
     resetLocalClockTiming();
     pacingRamp.reset(next);
@@ -1413,7 +1410,7 @@ async function handleLocalClockControl(msg) {
   if (!localClock.enabled || localClock.stopped) return;
   if (Number.isSafeInteger(msg.lifecycleGeneration) && msg.lifecycleGeneration < localClock.lifecycleGeneration) return;
   const wasAdvancingInSameLife = msg.lifecycleGeneration === localClock.lifecycleGeneration
-    && localClock.active && localClock.scale > 0 && !continueAdmissionHeld();
+    && localClock.active && localClock.scale > 0 && !simulation.continueAdmissionHeld();
   acceptDrawAdmission(msg);
   localClock.generation = Number.isSafeInteger(msg.generation) ? msg.generation : localClock.generation + 1;
   advanceInputContext(msg.lifecycleGeneration);
@@ -1435,7 +1432,7 @@ function applyWorkerTimeEffects(msg) {
   const now = localNowMs();
   expireWorkerTimeHolds(now);
   if (msg.timeEffectsSnapshot) {
-    applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
+    simulation.applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
     expireWorkerTimeHolds(now);
   }
   refreshLocalClockScale(msg.timeScale);
@@ -1464,10 +1461,10 @@ async function handleLocalClockCommand(msg) {
   // Almost-frozen time (telekinesis): a fire or cancel edge must be read by the sim this frame,
   // not after a ~555 ms tick interval. Close the elapsed interval at the eased rate, raise the
   // owed time to exactly one tick, and drop the sleeping wake so the tick runs now.
-  if (localClock.active && localClock.scale > 0 && !continueAdmissionHeld() && Array.isArray(msg.commands)
+  if (localClock.active && localClock.scale > 0 && !simulation.continueAdmissionHeld() && Array.isArray(msg.commands)
       && msg.commands.some(commandIsInstantTelekinesisEdge)) {
     const now = localNowMs();
-    if (nextTimeEffectDeadline(host.state) === Infinity
+    if (nextTimeEffectDeadline(simulation.host.state) === Infinity
       && pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
       if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
       localClock.anchorMs = now;
@@ -1481,57 +1478,35 @@ async function handleLocalClockCommand(msg) {
   // projection and input batch pay a second zero-step whole-host pack. Paused
   // or inactive clocks still flush immediately so menus, load/boot RPCs, and
   // lifecycle transitions cannot wait on a timer that is intentionally off.
-  if (!localClock.active || localClock.scale <= 0 || continueAdmissionHeld() || explicitSteps > 0
+  if (!localClock.active || localClock.scale <= 0 || simulation.continueAdmissionHeld() || explicitSteps > 0
       || localClock.pendingCommands.length >= LOCAL_PENDING_COMMAND_LIMIT || msg.continueAdmissionReady != null) {
     await runLocalClockTick(true, explicitSteps, msg.continueAdmissionReady);
   }
   scheduleLocalClock();
 }
 
-// Boot rehearsal: before the real game exists, a throwaway Swarm fight runs a few seconds in
-// its own host so the combat paths are compiled and optimised before the player's first
-// fight instead of inside it. Once per worker — a `prepare` at spawn runs it (the payload
-// carries the same bootRehearsal request as init), and the init that
-// follows then skips it. A real browser worker only (node fixtures drive this module
-// through a stub self). Returns the receipt, or null when it did not run here.
-async function runBootRehearsalOnce(msg) {
-  if (rehearsed || msg.bootRehearsal !== true
-    || typeof WorkerGlobalScope === 'undefined') return rehearsalReceipt;
-  rehearsed = true;
-  rehearsalReceipt = await rehearseSimWorkload(createSimHost, { scenarioContract: msg.scenarioContract || null });
-  // The rehearsal ran in this realm: give storage and the Crucible record runtime back clean.
-  reclaimLaneStorage();
-  try { resetCrucibleRuntime(); } catch (_) { /* nothing to reset */ }
-  return rehearsalReceipt;
-}
-
 async function dispatchDirective(msg) {
   if (directiveDecodeFailed) return true;
   try {
     if (msg.kind === 'prepare') {
-      // Spawn-time rehearsal: the fight runs now, while the title is still
-      // streaming in, so init (and Launch behind it) never waits on it.
-      await runBootRehearsalOnce(msg);
+      self.postMessage({ kind: 'prepared', seq: msg.seq });
     } else if (msg.kind === 'init') {
+      if (simulation) throw new Error('sim worker already initialized');
       // Simulation publishes authored source strings; locale selection belongs to the main
       // presentation owner. Optional keyed catalogs must not delay this realm's init.
       // The bytes ride the init zero-copy when the main thread already downloaded them —
       // the network fetch is only the fallback (a restart, a node fixture, a hiccup-free path).
       if (msg.modelTruthCensusBytes) installModelTruthCensusBytes(msg.modelTruthCensusBytes);
       else await loadModelTruthCensus(msg.modelTruthCensusUrl);
-      // The spawn-time prepare already ran the boot rehearsal; this is the
-      // once-per-worker fallback for a worker spawned without one. The
-      // receipt rides the ready reply either way.
-      const bootRehearsal = await runBootRehearsalOnce(msg);
+      simulation = createWorkerSimulation();
       combatDrawTransport = msg.clockMode === 'worker-local'
         && ['shared', 'transfer'].includes(msg.combatDrawTransport)
         ? msg.combatDrawTransport : null;
       acceptDrawAdmission(msg);
       appendCombatActorRows = combatDrawTransport ? createRepresentativeCombatActorWriter() : null;
       laneProgress.bind(msg.sabArena);
-      const result = await init({ ...msg, combatDrawTransport });
+      const result = await simulation.init({ ...msg, combatDrawTransport });
       if (combatDrawTransport) result.combatDrawPackets = COMBAT_DRAW_PACKET_SCHEMA;
-      if (bootRehearsal) result.bootRehearsal = bootRehearsal;
       localClock.enabled = msg.clockMode === 'worker-local';
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
       localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
@@ -1563,12 +1538,12 @@ async function dispatchDirective(msg) {
     } else if (msg.kind === 'clockCommand') {
       await handleLocalClockCommand(msg);
     } else if (msg.kind === 'tick') {
-      const reply = await tick(msg);
+      const reply = await simulation.tick(msg);
       reply.kind = 'tickDone';
       reply.seq = msg.seq;
       postTickLikeReply(reply);
     } else if (msg.kind === 'finalize') {
-      const result = await finalize();
+      const result = await simulation.finalize();
       self.postMessage({ kind: 'done', seq: msg.seq, ...result });
     } else if (msg.kind === 'shutdown') {
       retireStagedCombatPicture('shutdown');
@@ -1586,9 +1561,9 @@ async function dispatchDirective(msg) {
       cancelLocalClockWake();
       closeLocalClockWakeChannel();
       localClock.deadlineMs = 0;
-      shutdown();
+      simulation?.shutdown();
       const retainedStorage = takeQueuedLeanStorageOps();
-      const pendingStorage = drainStorageOps();
+      const pendingStorage = simulation?.drainStorageOps() ?? [];
       const storageOps = retainedStorage.length ? retainedStorage.concat(pendingStorage || []) : pendingStorage;
       self.postMessage({ kind: 'bye', seq: msg.seq, storageOps });
       return true;
@@ -1638,7 +1613,7 @@ self.onmessage = (event) => {
     const budgetMs = localClock.extendedFlightTiming ? 120_000 : 60_000;
     const valid = Number.isFinite(fromMs) && Number.isFinite(toMs) && fromMs >= 0
       && fromMs < toMs && toMs - fromMs <= budgetMs && toMs <= localNowMs() + 1_000;
-    self.postMessage({ kind: 'laneFlightTiming', seq: msg.seq, timing: valid ? flightStepDiagnostics({ fromMs, toMs }) : null });
+    self.postMessage({ kind: 'laneFlightTiming', seq: msg.seq, timing: valid && simulation ? simulation.flightStepDiagnostics({ fromMs, toMs }) : null });
     return;
   }
   if (msg.kind === 'laneHeartbeat') {

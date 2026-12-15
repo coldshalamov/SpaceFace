@@ -16,10 +16,9 @@ import {
   writeBootMark,
 } from '../src/core/loadSession.js';
 
-// The brief's eight literals, spelled out so a typo in the exported constant cannot pass.
+// The brief's seven literals, spelled out so a typo in the exported constant cannot pass.
 const BOOT_MARK_LITERALS = Object.freeze([
   'sf:boot:worker-evaluated',
-  'sf:boot:sim-rehearsal',
   'sf:boot:sim-init',
   'sf:boot:new-game-boot',
   'sf:boot:content-fetched',
@@ -214,7 +213,7 @@ test('every admission handle and door word names a kind and a plain label', () =
   }
 });
 
-test('begin and end write the stage marks, and writeBootMark accepts only its eight names', () => {
+test('begin and end write the stage marks, and writeBootMark accepts only its seven names', () => {
   const recorded = [];
   const originalMark = globalThis.performance.mark;
   try {

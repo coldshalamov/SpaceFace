@@ -107,7 +107,7 @@ export function applyKineticTurretShotPresentation(entities, shot) {
   if (Number.isSafeInteger(shot.ammoRemaining) && shot.ammoRemaining >= 0) mark.ammo = shot.ammoRemaining;
 }
 
-// Cold boot includes rehearsal. After ready, every deadline measures silence
+// After ready, every deadline measures silence
 // since the last completed slice, including across a save's tick reset.
 const START_SILENCE_MS = 180_000;
 const WORK_SILENCE_MS = 10_000;
@@ -1635,7 +1635,7 @@ export function createSimLaneRuntime({
 
   function onChannelMessage(msg, releasingHeldReply = false) {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.kind === 'boot') return;
+    if (msg.kind === 'boot' || msg.kind === 'prepared') return;
     if (channelTerminated) return;
     if (laneClosed) {
       if (laneError || msg.kind === 'error') return;
@@ -1719,8 +1719,6 @@ export function createSimLaneRuntime({
     pending.delete(msg.seq);
     try {
       if (msg.kind === 'ready') {
-        // The worker's boot rehearsal receipt (how long, how many steps), for the lane probes.
-        if (msg.bootRehearsal && typeof window !== 'undefined') window.__SF_BOOT_REHEARSAL__ = msg.bootRehearsal;
         transferRoster = msg.leanTransport?.transferRoster === true;
         if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
@@ -3748,8 +3746,6 @@ export function createSimLaneRuntime({
       generation: lifecycleGeneration,
       admissionGeneration: drawAdmissionGeneration(),
       clockMode: 'worker-local',
-      // The worker compiles its combat paths in a throwaway fight before the real game (behind boot).
-      bootRehearsal: true,
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
       timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
       seed: (state.meta && Number.isSafeInteger(state.meta.seed) ? state.meta.seed : 1) >>> 0,

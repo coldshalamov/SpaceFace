@@ -3619,12 +3619,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     async finalize() { return handleFinalize(); },
     shutdown() { handleShutdown(); },
     drainStorageOps,
-    /** Take the realm's storage back after another host (the boot rehearsal) ran in this realm:
-     * its writes are cleared from the staged snapshot and this host's write relay is reinstalled. */
-    reclaimLaneStorage() {
-      stageLaneStorage({});
-      installLaneStorage(globalThis, { onWrite: onLaneStorageWrite });
-    },
     hasPendingDurable() { return pendingStorageOps.length > 0 || host.pendingEvents.length > 0; },
     flightStepDiagnostics(window) { return host.liveStep?.diagnostics(window) ?? null; },
     releaseFlightControls(reason, context) {

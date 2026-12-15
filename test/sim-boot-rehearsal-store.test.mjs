@@ -1,9 +1,3 @@
-// The sim worker's boot rehearsal must never reach the player's shared save store. Its storage
-// writes land in the worker's lane shim (cleared before the real init), but the save stack also
-// mirrors sf.save.* keys to the loopback store over the network, and nothing clears that: the
-// rehearsal's checkpoint opening (a throwaway Swarm fight started at round 3) reached a brand-new
-// player's title as "Resume round 3". The rehearsal now holds the store shut for its whole life,
-// including its save system's async boot sync.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -32,44 +26,41 @@ function stubStoreNetwork() {
   };
 }
 
-test('a held store reads as absent: nothing is fetched from it or mirrored to it until released', async () => {
+test('preparing twice leaves the store untouched and only init installs the write relay', { timeout: 90_000 }, async t => {
   const net = stubStoreNetwork();
-  try {
-    const store = await import('../src/save/sharedPlayerStore.js');
-    store.resetSharedPlayerStoreMemoForTests();
-    const release = store.holdSharedPlayerStore();
-    assert.equal(store.sharedPlayerStoreAvailable(), false);
-    assert.equal(await store.pushSharedPlayerStore({ 'sf.save.crucible_meta': '{"resume":{"wave":2}}' }), false);
-    assert.deepEqual(await store.fetchSharedPlayerStore(), { keys: null, status: 'absent' });
-    assert.deepEqual(net.traffic, [], 'no request reached the player store while held');
-    release();
-    release(); // idempotent: a double release cannot open a hold someone else still owns
-    assert.equal(store.sharedPlayerStoreAvailable(), true);
-    assert.equal(await store.pushSharedPlayerStore({ 'sf.save.crucible_meta': '{}' }), true);
-    assert.equal(net.traffic.filter((r) => r.method === 'PUT').length, 1, 'the store works again once released');
-  } finally {
-    net.restore();
-  }
-});
-
-test('the boot rehearsal fights without touching the player store, then the store opens for the real game', async () => {
-  const net = stubStoreNetwork();
-  try {
-    const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
-    const { rehearseSimWorkload } = await import('../src/sim/runtime/simRehearsal.js');
-    const { sharedPlayerStoreAvailable } = await import('../src/save/sharedPlayerStore.js');
-    const real = createSimHost(); // the worker builds its host at module load, before the rehearsal
-    try {
-      const receipt = await rehearseSimWorkload(createSimHost, { scenarioContract, steps: 60, budgetMs: 20000 });
-      assert.equal(receipt.ok, true, JSON.stringify(receipt));
-      // Let any async tail of the rehearsal host's save stack run before counting.
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      assert.deepEqual(net.traffic, [], `the rehearsal reached the player store: ${JSON.stringify(net.traffic)}`);
-      assert.equal(sharedPlayerStoreAvailable(), true, 'the rehearsal released its hold for the real game');
-    } finally {
-      real.shutdown();
-    }
-  } finally {
-    net.restore();
-  }
+  t.after(net.restore);
+  const posts = [];
+  let resolveReply;
+  globalThis.self = globalThis;
+  globalThis.postMessage = message => {
+    posts.push(message);
+    if (message.seq != null || message.kind === 'error') resolveReply(message);
+  };
+  let seq = 0;
+  const send = async directive => {
+    const reply = new Promise(resolve => { resolveReply = resolve; });
+    self.onmessage({ data: { ...directive, seq: ++seq } });
+    const result = await reply;
+    assert.notEqual(result.kind, 'error', result.stack || result.message);
+    return result;
+  };
+  await import('../src/core/wholeSimBrowserWorker.js');
+  await send({ kind: 'prepare' });
+  await send({ kind: 'prepare' });
+  await new Promise(setImmediate);
+  assert.deepEqual(posts.map(m => m.kind), ['boot', 'prepared', 'prepared']);
+  assert.equal(typeof globalThis.localStorage, 'undefined', 'no lane storage shim before init');
+  assert.deepEqual(net.traffic, []);
+  const ready = await send({ kind: 'init', profile: 'production', timeScale: 0, seed: 4242, scenarioContract,
+    initialSharedStoreKeys: { 'sf.settings': '{}' } });
+  assert.equal(ready.kind, 'ready');
+  assert.equal(localStorage.getItem('sf.settings'), '{}');
+  localStorage.setItem('sf.after.init', 'y');
+  const bye = await send({ kind: 'shutdown' });
+  assert.equal(bye.kind, 'bye');
+  assert.deepEqual(bye.storageOps.filter(op => op.key === 'sf.after.init'),
+    [{ op: 'set', key: 'sf.after.init', value: 'y' }]);
+  const { pushSharedPlayerStore } = await import('../src/save/sharedPlayerStore.js');
+  assert.equal(await pushSharedPlayerStore({ 'sf.save.crucible_meta': '{}' }), true);
+  assert.ok(net.traffic.some(row => row.method === 'PUT' && row.keys.includes('sf.save.crucible_meta')));
 });

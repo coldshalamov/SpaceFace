@@ -65,9 +65,7 @@ function dropRig() {
 }
 
 test('the opening stop leaves no slot: nothing is resumable before a round is flown', () => {
-  // Rewritten rule: a slot for a run that never flew a round resumed to exactly what PLAY gives,
-  // and the sim worker's boot rehearsal (a throwaway checkpoint fight) left "Resume round 3" on
-  // a brand-new player's Swarm door. Only a cleared round stamps the slot now.
+  // Only a cleared round stamps the slot.
   const storage = memoryStorage();
   useCrucibleMetaStorage(storage);
   clearSwarmResume(storage);
@@ -203,14 +201,13 @@ test('a fresh launch retires the old slot — quitting the new run revives nothi
   assert.ok(swarmResumeFor(loadCrucibleMeta(storage)), 'a resumed start keeps its own slot');
   dropRig();
 
-  // The boot rehearsal flies the same fresh route — marked, it leaves a real slot alone.
+  // A checkpoint start that did not press Resume is a fresh launch too: it retires the old slot.
   const rig2 = makeRig();
   rig2.bus.emit('run:beginRequested', {
     kind: 'survival', ruleset: 'swarm', seed: 73311, arenaId: ARENA, startWave: 3,
-    bootRehearsal: true,
   });
-  assert.ok(swarmResumeFor(loadCrucibleMeta(storage)),
-    'the boot rehearsal\'s throwaway start does not clear a real player\'s slot');
+  assert.equal(swarmResumeFor(loadCrucibleMeta(storage)), null,
+    'a non-resume checkpoint start clears the old slot');
   dropRig();
 });
 

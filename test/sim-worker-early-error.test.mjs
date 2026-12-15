@@ -1,4 +1,4 @@
-// A sim worker that fails during startup (boot rehearsal or init) posts a
+// A sim worker that fails during startup (init) posts a
 // plain kind:'error' message. When that arrives before the lane adopts the
 // frame-zero channel, the error must reach the lane at once instead of
 // vanishing into the 180-second startup ceiling in main.js.
@@ -61,7 +61,7 @@ test('production channel replays the first pre-adoption kind:error to the lane, 
   const channel = rig.startProduction();
   const worker = rig.workers[0];
   worker.emit({ kind: 'boot', workerDataPresent: false });
-  const first = { kind: 'error', seq: 'sim-init-title', message: 'rehearsal exploded', stack: 'Error: rehearsal exploded' };
+  const first = { kind: 'error', seq: 'sim-init-title', message: 'init exploded', stack: 'Error: init exploded' };
   worker.emit(first);
   worker.emit({ kind: 'error', seq: 'sim-init-title', message: 'second failure', stack: null });
 

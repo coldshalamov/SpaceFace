@@ -71,7 +71,7 @@ test('from run 2 the door asks for the card, and the card launch carries the pic
   assert.equal(loadCrucibleMeta().runsStarted, 2);
 });
 
-test('an old save that already played counts as started, and a boot rehearsal never counts', () => {
+test('an old save that already played counts as started, and every launch counts once', () => {
   memoryStorage();
   const meta = loadCrucibleMeta();
   meta.records.lifetime = { ...(meta.records.lifetime || {}), runs: 3, deepestWave: 4 };
@@ -80,8 +80,8 @@ test('an old save that already played counts as started, and a boot rehearsal ne
   assert.equal(swarmDoorRoute(), 'card');
   memoryStorage();
   const setup = swarmPlaySetup();
-  requestCrucibleRun(recordingBus(), { ...setup, bootRehearsal: true }, 'swarm');
-  assert.equal(swarmRunsStarted(), 0);
+  assert.equal(requestCrucibleRun(recordingBus(), setup, 'swarm'), true);
+  assert.equal(swarmRunsStarted(), 1);
 });
 
 test('the worker settling a run against its boot-time copy cannot send the pilot back to the one-press launch', () => {

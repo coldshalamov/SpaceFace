@@ -507,10 +507,8 @@ export const runSession = {
       seed: next.seed,
       phase: next.phase,
       openingLesson: request && request.openingLesson === true,
-      // A fresh Swarm launch retires the old resume slot (survivalRun owns the clear) — the
-      // boot rehearsal's marker keeps its throwaway start from clearing a real player's.
+      // A fresh Swarm launch retires the old resume slot (survivalRun owns the clear).
       swarmResumed: resume != null,
-      bootRehearsal: request && request.bootRehearsal === true,
     });
   },
 

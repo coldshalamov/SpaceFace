@@ -39,6 +39,22 @@ for (const match of workerSource.matchAll(/import\s+([\s\S]*?)\s+from\s+['"]([^'
   if (lead && !lead.startsWith('*')) workerImports[lead] = namespace.default;
 }
 
+test('closing the title after prepare needs no simulation or storage relay', async () => {
+  const posts = [];
+  const context = vm.createContext({
+    ...workerImports,
+    performance,
+    self: { postMessage: msg => posts.push(structuredClone(msg)) },
+    createSimHost: () => assert.fail('a cancelled launch must not construct a host'),
+  });
+  vm.runInContext(adapterSource, context);
+  context.self.onmessage({ data: { kind: 'prepare', seq: 1 } });
+  context.self.onmessage({ data: { kind: 'shutdown', seq: 2 } });
+  await context.fixture.settled();
+  assert.deepEqual(posts.map(msg => msg.kind), ['boot', 'prepared', 'bye']);
+  assert.deepEqual(posts.at(-1).storageOps, []);
+});
+
 function packAt(start, tick, records) {
   const scalars = new Float64Array(records.length * 18);
   const kinds = new Uint8Array(records.length);
@@ -170,7 +186,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
       return {
         host,
         init: async () => ({}), finalize: async () => ({}), shutdown() {},
-        drainStorageOps: () => [], hasPendingDurable: () => false, reclaimLaneStorage() {},
+        drainStorageOps: () => [], hasPendingDurable: () => false,
         applyPresentationTimeEffects() {}, effectiveTimeScale: () => ownerScale,
         flightStepDiagnostics: () => null, releaseFlightControls() {},
         peekFlightActionReceipts: () => null, acknowledgeFlightActions() {},

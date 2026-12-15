@@ -8,6 +8,7 @@
 // built without either reuses the live singleton, else this module's
 // browser channel.
 import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+import { writeBootMark } from '../core/loadSession.js';
 import { fetchBootText } from './bootFetch.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
@@ -22,7 +23,7 @@ export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
 // The whole init payload is built here at spawn, while the title is still up:
 // the shared tables and the SAB arena are plain allocations, the storage keys
 // are a localStorage scan, the census bytes are one fetch, and the 47-A
-// contract already rides the prepare kick. None of it needs the game graph
+// contract is fetched in parallel. None of it needs the game graph
 // (registry, systems, renderer) — every import above is a leaf allocation
 // module both realms already load. createSimLaneRuntime adopts these parts
 // (channel.simInitParts) instead of allocating them at bootBody time, and a
@@ -112,7 +113,7 @@ function simInitDiagnostics() {
  */
 export function buildSimInitPayload({
   parts, seq, generation = 0, admissionGeneration = 0,
-  profile = 'production', clockMode = 'worker-local', bootRehearsal = true,
+  profile = 'production', clockMode = 'worker-local',
   timeScale = 0, timeEffectsSnapshot = null, seed = 1, settings = {},
   initialSharedStoreKeys = null, initialRacingStorage = {},
   domainMirroring = null, viewport = null, shipInputSnapshots = false,
@@ -127,7 +128,6 @@ export function buildSimInitPayload({
     admissionGeneration,
     profile,
     clockMode,
-    bootRehearsal,
     timeScale: Number.isFinite(timeScale) ? timeScale : 0,
     timeEffectsSnapshot: timeEffectsSnapshot ?? null,
     seed: (Number(seed) >>> 0) || 1,
@@ -196,7 +196,7 @@ export function createBrowserChannel({ WorkerImpl, url } = {}) {
   // After construction returns, close() completes, pending init rejects and
   // the channel terminates — boot fails fast.
   let bufferedError = null;
-  // The same gap for a kind:'error' message (a rehearsal or init exception
+  // The same gap for a kind:'error' message (an init exception
   // inside the worker): buffered while no message handler is registered and
   // replayed deferred to the first registrant, so the lane fails at once
   // instead of waiting out the startup ceiling.
@@ -230,6 +230,7 @@ export function createBrowserChannel({ WorkerImpl, url } = {}) {
         }
       }
     }
+    if (msg?.kind === 'prepared') writeBootMark('sf:boot:worker-evaluated');
     if (msg?.kind === 'error' && messageHandlers.length === 0 && bufferedErrorMessage === null) {
       bufferedErrorMessage = msg;
     }
@@ -295,27 +296,10 @@ export function getSimWorkerChannel() {
   return liveSimWorkerChannel;
 }
 
-/**
- * Spawn the simulation worker (once) and return its channel. The first
- * message is `prepare`, sent at spawn while the game graph is still
- * streaming in behind the mounted title; the worker runs its boot
- * rehearsal on it then, so init never waits on the rehearsal. The worker's
- * own `boot` message stays its ready handshake. A second call returns the
- * same channel. terminate() clears the singleton, so a true teardown may
- * spawn afresh.
- *
- * The prepare fields mirror the init payload's rehearsal gate as traced in
- * simLaneMain's initPayload: profile 'production' and bootRehearsal true
- * (the lane's workerClockMode is 'worker-local'). The rehearsal host needs
- * the scenario contract on its init (a browser realm cannot read it off
- * disk), so when a contractPromise is given the prepare posts only once it
- * resolves — still before the init bootBody sends, because bootBody awaits
- * that same promise first. bootBody's init remains the fallback rehearsal
- * path if prepare never posts.
- */
+/** Start evaluating the worker immediately. Prepare needs no game data.
+ * Only init waits for the scenario, census and racing profile. */
 export function startSimWorker({
-  channelFactory, WorkerImpl, url,
-  profile = 'production', bootRehearsal = true, scenarioContract = null, contractPromise = null,
+  channelFactory, WorkerImpl, url, contractPromise = null,
   initFields = null, censusUrl = null, censusFetchText = null,
 } = {}) {
   if (liveSimWorkerChannel) return liveSimWorkerChannel;
@@ -328,31 +312,11 @@ export function startSimWorker({
     if (liveSimWorkerChannel === channel) liveSimWorkerChannel = null;
     terminateChannel?.();
   };
-  let preparePosted = false;
-  const postPrepare = (contract) => {
-    const msg = {
-      kind: 'prepare', profile, bootRehearsal,
-      scenarioContract: contract?.document ?? scenarioContract ?? null,
-    };
-    if (contract?.path != null) msg.scenarioContractPath = contract.path;
-    if (contract?.sha256 != null) msg.scenarioContractHash = contract.sha256;
-    channel.post(msg);
-    preparePosted = true;
-  };
-  if (contractPromise && typeof contractPromise.then === 'function') {
-    // A late post into a terminated channel is a teardown already decided;
-    // a rejected contract fails bootBody at its own await before any init.
-    contractPromise.then((contract) => {
-      try { postPrepare(contract); } catch (_) { /* channel already gone */ }
-    }, () => {});
-  } else {
-    try {
-      postPrepare(null);
-    } catch (error) {
-      if (liveSimWorkerChannel === channel) liveSimWorkerChannel = null;
-      try { terminateChannel?.(); } catch (_) { /* already failing */ }
-      throw error;
-    }
+  try {
+    channel.post({ kind: 'prepare' });
+  } catch (error) {
+    try { channel.terminate(); } catch (_) { /* preserve the post error */ }
+    throw error;
   }
   // Init at title: when the caller supplies the spawn-time fields (main.js at
   // module evaluation), allocate the parts now, fetch the census bytes in
@@ -362,7 +326,7 @@ export function startSimWorker({
   // so a ready that lands before the lane registers is buffered here and
   // replayed to the first registrant (deferred to a microtask, like the
   // buffered-error replay, so the lane's pending-init entry exists by then).
-  // The first pre-adoption kind:'error' (a rehearsal or init exception in
+  // The first pre-adoption kind:'error' (an init exception in
   // the worker) rides the same deferred replay, so the lane fails at once
   // instead of the title waiting out the startup ceiling.
   // A census fetch failure posts init without bytes: the worker falls back
@@ -417,16 +381,10 @@ export function startSimWorker({
         return new TextEncoder().encode(String(text)).buffer;
       } catch (_) { return null; }
     })();
-    const contractForInit = contractPromise && typeof contractPromise.then === 'function'
-      ? contractPromise.then((contract) => contract, () => null)
-      : Promise.resolve(null);
-    Promise.allSettled([contractForInit, censusPromise, initFields.initialRacingStorage])
+    Promise.allSettled([contractPromise, censusPromise, initFields.initialRacingStorage])
       .then(([contractSettled, censusSettled, racing]) => {
       if (liveSimWorkerChannel !== channel) return;
       const contract = contractSettled.status === 'fulfilled' ? contractSettled.value : null;
-      try {
-        if (!preparePosted) postPrepare(contract);
-      } catch (_) { return; }
       const censusBytes = censusSettled.status === 'fulfilled' ? censusSettled.value : null;
       const { sab: _sab, extendedFlightTiming: _eft, withPoseChannel: _wpc, ...initFieldValues } = initFields;
       const payload = buildSimInitPayload({

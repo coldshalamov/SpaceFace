@@ -253,12 +253,7 @@ async function bootBody(handoff = null) {
     }
     const modelTruthCensusUrl = runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
     const runtimeDataReady = loadModelTruthCensus(modelTruthCensusUrl);
-    // Kick the scenario-contract fetch+hash at boot top: it is consumed only at helpers
-    // construction below, so the fetch RTT overlaps everything in between instead of
-    // serializing ahead of registry init.
-    // The spawn at module evaluation already kicked this fetch so the
-    // worker's prepare can carry the contract its rehearsal host needs;
-    // reuse that one promise (bootBody is its only other consumer).
+    // Share the scenario fetch with worker init when the title started it.
     const contractPromise = simWorkerContractPromise ?? loadScenarioContract(
       new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
     // Belt: a rejection surfacing before the real await below still counts as handled (a boot
@@ -2162,18 +2157,8 @@ async function sha256Hex(text) {
 // guard underneath as the second line of defence.
 const boot = createSingleFlightEntry(bootBody);
 export function bootGameRuntime(handoff) { return boot(handoff); }
-// Spawn at main module evaluation (adapted site): the title chunk owns
-// mountTitle and streams this module in behind the already-mounted title,
-// so the first point main.js itself can start the simulation worker is as
-// this module evaluates — before boot() runs and before bootBody builds the
-// lane. The prepare sent here (once the contract fetch kicked here
-// resolves) starts the worker's boot rehearsal at spawn, and the init the
-// channel posts right behind it (once its own census fetch lands) builds the
-// worker runtime under the title — bootBody's lane adopts both. Launch waits
-// out only what remains of the spawn-time budget. bootBody adopts this one
-// channel (ctx.simWorkerChannel). Node-side imports have no Worker and
-// spawn nothing; a failed spawn leaves the lane's own construction attempt
-// to fail boot honestly, exactly as before.
+// Start worker imports while the title streams the game graph. The lane adopts
+// the same channel and init reply when bootBody runs.
 // Load in parallel with the contract and census. Only init needs the racing bytes.
 const racingProfile = (() => {
   if (typeof window === 'undefined') return null;
@@ -2187,12 +2172,7 @@ const simWorkerChannel = (() => {
     if (typeof Worker === 'undefined') return null;
     const laneFlags = resolveSimLaneFlags();
 
-    // The prepare gate fields mirror simLaneMain's init payload (profile
-    // 'production', bootRehearsal for the worker-local clock). Kick the
-    // scenario-contract fetch here: the rehearsal host needs the contract
-    // document on its init and a browser realm cannot read it off disk, so
-    // prepare posts once this resolves — before the init bootBody sends,
-    // which awaits the same promise. bootBody reuses it below.
+    // Fetch once for both worker init and the page helpers.
     simWorkerContractPromise = loadScenarioContract(
       new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
     simWorkerContractPromise.catch(() => {});
@@ -2209,7 +2189,7 @@ const simWorkerChannel = (() => {
     const initSettingsProbe = { settings: defaultSettings() };
     bootstrapProfileSettingsBeforeRegistry(initSettingsProbe);
     return startSimWorker({
-      profile: 'production', bootRehearsal: true, contractPromise: simWorkerContractPromise,
+      contractPromise: simWorkerContractPromise,
       censusUrl: runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url),
       initFields: {
         seed: (Date.now() & 0x7fffffff) >>> 0,

@@ -1670,6 +1670,13 @@ try {
             sample: Array.isArray(census.solidUndrawn) ? census.solidUndrawn.slice(0, 8) : [],
           } : null;
         }).catch(() => null);
+        // Isolate the first visible combat steps from loading work and steady-state cadence.
+        const reveal = swarmLaunchEvidence.reveal.atMs;
+        const opening = await page.evaluate(start => window.__SF_LANE_FLIGHT_TIMING__?.(start, start + 600), reveal);
+        swarmLaunchEvidence.firstCombat = opening;
+        record('SWARM_FIRST_COMBAT', opening?.completeStepSamples > 0 && !opening.fault && !opening.unpublishedSteps,
+          opening ? `${opening.completeStepSamples} steps in 600 ms, max ${opening.completeStepMsMax} ms, ${opening.unpublishedSteps} unpublished`
+            : 'Worker timing unavailable');
       }
       const state = await page.evaluate(readFlightState);
       if (swarmArena) await recordSwarmArenaFlight(state);

@@ -223,7 +223,6 @@ export function noteLoadTimerExpired(stage, pending = null, ms = null) {
 // writes the loading-step spans; each later stage job calls its own mark through writeBootMark.
 export const BOOT_MARK_NAMES = Object.freeze([
   'sf:boot:worker-evaluated',
-  'sf:boot:sim-rehearsal',
   'sf:boot:sim-init',
   'sf:boot:new-game-boot',
   'sf:boot:content-fetched',

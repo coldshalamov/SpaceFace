@@ -6,7 +6,6 @@ import {
   SHARED_STORE_BOOT_FETCH_MS,
   SHARED_STORE_TIMEOUT_MS,
   fetchSharedPlayerStore,
-  holdSharedPlayerStore,
   resetSharedPlayerStoreMemoForTests,
 } from '../src/save/sharedPlayerStore.js';
 
@@ -176,7 +175,7 @@ test('absent and error boot fetches do not retry, and a second timeout does not 
   assert.equal(gets, 2, 'a second timeout must not start another retry');
 });
 
-test('the late retry is skipped when the store is held absent at fire time', async t => {
+test('the late retry is skipped when the store is unavailable at fire time', async t => {
   let gets = 0;
   const h = installHarness(t, (url, options = {}) => {
     gets += 1;
@@ -185,22 +184,22 @@ test('the late retry is skipped when the store is held absent at fire time', asy
     });
   });
   const done = save._syncSharedPlayerStore();
-  const release = holdSharedPlayerStore();
   await eventually(() => h.controllers.length === 1, 'boot fetch did not start');
+  globalThis.location = { protocol: 'file:' };
   h.controllers[0].controller.abort();
   await done;
   await tick();
   assert.equal(gets, 1);
-  release();
 });
 
 test('fetchSharedPlayerStore returns typed ok, absent, timeout and error results', async t => {
   const h = installHarness(t, () => Promise.resolve({ ok: true, status: 200, json: async () => ({ keys: { 'sf.save.quick': 'x' } }) }));
   assert.deepEqual(await fetchSharedPlayerStore(), { keys: { 'sf.save.quick': 'x' }, status: 'ok' });
 
-  const release = holdSharedPlayerStore();
+  const location = globalThis.location;
+  globalThis.location = { protocol: 'file:' };
   assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'absent' });
-  release();
+  globalThis.location = location;
 
   globalThis.fetch = (url, options = {}) => new Promise((_, reject) => {
     options.signal.addEventListener('abort', () => reject(timeoutError()), { once: true });

@@ -2,11 +2,10 @@
 // Boots N fresh browser profiles in a row against ONE game server (so the loopback player store
 // persists between launches, as the Electron Documents drawer does for the owner), and on each:
 //   1. reads the title's Swarm door (a brand-new player must not be offered a resume),
-//   2. presses SWARM, samples the pilot's position from the press to a few seconds into flight,
+//   2. presses SWARM and Launch round 1, samples the pilot's position into flight,
 //   3. asserts the pilot starts at the run's spawn with hostiles in view, not at (0,0).
 // Read-only observer: it presses public buttons and reads window.SF, nothing else.
-//   node scripts/fleet/game-lock.mjs run -- node scripts/probe-first-play.mjs [--launches=2] [--no-rehearsal]
-// --no-rehearsal strips the worker's boot rehearsal from the init directive (diagnosis only).
+//   node scripts/fleet/game-lock.mjs run -- node scripts/probe-first-play.mjs [--launches=2]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,8 +21,7 @@ const arg = (name, fallback) => {
   return hit ? hit.slice(name.length + 3) : fallback;
 };
 const LAUNCHES = Math.max(1, Number(arg('launches', 2)) || 2);
-const NO_REHEARSAL = process.argv.includes('--no-rehearsal');
-const OUT = path.join(ROOT, '.devshots', 'demo', 'wave2', 'engine-first-play', NO_REHEARSAL ? 'no-rehearsal' : 'default');
+const OUT = path.join(ROOT, '.devshots', 'demo', 'wave2', 'engine-first-play', 'default');
 // The pilot must open within this distance of the nearest hostile hull (the arena is a few
 // hundred metres across; the bug put the pilot ~2.9 km from the Foundry at the origin).
 const HOSTILE_IN_VIEW_WU = 900;
@@ -32,7 +30,7 @@ const WATCH_MS = Math.max(1000, Number(arg('watch', 10000)) || 10000);
 
 const server = await startBenchServer();
 const { chromium } = await loadPlaywright();
-const report = { noRehearsal: NO_REHEARSAL, launches: [], steps: [] };
+const report = { launches: [], steps: [] };
 const step = (name, ok, detail) => {
   report.steps.push({ name, ok, detail });
   console.log(`${ok ? 'ok ' : 'XX '} ${name} — ${detail}`);
@@ -76,21 +74,15 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     page.on('pageerror', (e) => step(`${tag} page error`, false, String(e.message || e).slice(0, 300)));
-    await page.addInitScript(({ noRehearsal, near }) => {
+    await page.addInitScript(({ near }) => {
       window.HOSTILE_IN_VIEW_WU_PAGE = near;
-      if (!noRehearsal) return;
-      const post = Worker.prototype.postMessage;
-      Worker.prototype.postMessage = function patched(msg, ...rest) {
-        if (msg && msg.kind === 'init' && msg.bootRehearsal === true) msg = { ...msg, bootRehearsal: false };
-        return post.call(this, msg, ...rest);
-      };
-    }, { noRehearsal: NO_REHEARSAL, near: HOSTILE_IN_VIEW_WU });
+    }, { near: HOSTILE_IN_VIEW_WU });
     await bootToMenu(page, server.baseUrl, step);
     const door = await page.evaluate(() => {
       const b = document.querySelector('#screens button[data-action="swarm"]');
-      return { text: b ? b.innerText.replace(/\s+/g, ' ').trim() : null, rehearsal: window.__SF_BOOT_REHEARSAL__ || null };
+      return { text: b ? b.innerText.replace(/\s+/g, ' ').trim() : null };
     });
-    step(`${tag} swarm door`, !/resume/i.test(door.text || ''), `"${door.text}" · rehearsal ${door.rehearsal ? `${Math.round(door.rehearsal.ms)} ms ok=${door.rehearsal.ok}` : 'off'}`);
+    step(`${tag} swarm door`, !/resume/i.test(door.text || ''), `"${door.text}"`);
 
     await page.evaluate((src) => {
       const read = new Function(`return (${src})();`);
@@ -133,6 +125,7 @@ try {
       }, 150);
     }, readPilot.toString());
     await page.locator('#screens button[data-action="swarm"]:visible').click({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: 60_000 });
     await waitForPageCondition(page, () => window.SF?.state?.mode === 'flight' && window.SF?.state?.run?.phase === 'active',
       null, { timeout: 240_000 });
     await waitBootOverlayGone(page, 60_000).catch(() => {});
