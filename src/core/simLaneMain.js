@@ -3,6 +3,7 @@
 // completed steps, the current render roster and a read-only mirror to the
 // window. On failure, close the lane before asking presentation to recover.
 
+import { SAB_LANE_PROGRESS } from '../sim/runtime/simSabEnvelope.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
@@ -108,13 +109,11 @@ export function applyKineticTurretShotPresentation(entities, shot) {
   if (Number.isSafeInteger(shot.ammoRemaining) && shot.ammoRemaining >= 0) mark.ammo = shot.ammoRemaining;
 }
 
-// A tick directive has this much responsive main-thread time to come back. Timers and worker
-// messages use different task sources: yielding one timer turn does not prove that WebKit had
-// a chance to dispatch a queued reply after a cold-start GL/DOM task.
-const LANE_STALL_MS = 5000;
-const LANE_WATCHDOG_SAMPLE_MS = 100;
-const LANE_PROGRESS_TIMEOUT_MS = 3000;
-const LANE_OPERATION_TIMEOUT_MS = 30000;
+// Cold boot includes rehearsal. After ready, every deadline measures silence
+// since the last completed slice, including across a save's tick reset.
+const START_SILENCE_MS = 180_000;
+const WORK_SILENCE_MS = 10_000;
+const PING_GRACE_MS = 1_000;
 // close() waits this long for the worker's 'bye' reply — the last carrier of
 // drainStorageOps() durable writes — before terminating the channel anyway.
 // terminate() on a real Worker discards its queued outbound messages, so the
@@ -833,10 +832,10 @@ export function createSimLaneRuntime({
   // ---- worker channel -------------------------------------------------------------
   const tokenCounter = { value: 0 };
   const pending = new Map();            // seq -> { kind, resolve, reject }
-  const pendingRpcs = new Map();        // rpc id -> { resolve, reject, promise, timer }
-  const operationTimers = new Set();    // posted requests only, not queued menu RPCs
+  const pendingRpcs = new Map();
+  const postedRpcs = new Map(); // queued menu RPCs only become operations at dispatch
   let pendingRestore = null;
-  let stallWatchdogTimer = null;
+  let queuedOperation = null;
   let shutdownByeTimer = null;          // bounded wait for the 'bye' reply before terminate()
   let channelTerminated = false;
   // Worker-local clock commands are not stored in `inFlight`: their replies
@@ -914,6 +913,7 @@ export function createSimLaneRuntime({
   let requiredOutcomeAdmissionRefusals = 0;
   if (poseChannel) {
     poseChannel.port1.onmessage = ({ data }) => {
+      if (data?.kind === 'laneProgress' || data?.kind === 'lanePong') supervisor.receive(data);
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
       if (data?.kind === 'combatDrawPacket') receiveCombatDrawTransfer(data);
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
@@ -923,10 +923,6 @@ export function createSimLaneRuntime({
   }
   const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0, displayTimeS: NaN };
   const displayClock = new DisplayClock();
-  function completedSteps() {
-    return rosterFromTable ? renderTableReader.completedSteps()
-      : Math.max(poseFeed.snapshot?.steps || 0, workerClockLastDiagnostics?.steps || 0);
-  }
   // The façade only needs the pose table laid over it when the table moved or something else
   // wrote the same rows since (a reply, a journal fold, a spawn, a lifecycle flip). A frame with
   // none of those (a 144 Hz display between ticks, the telekinesis freeze) does no pose work.
@@ -1422,8 +1418,7 @@ export function createSimLaneRuntime({
     if (poseFeed.active) {
       poseFeedFrames++;
       if (advanced) poseFeedLastAdvanceAtMs = now;
-      // The table carries the worker's applied-command watermark, so a lagging reply stream
-      // cannot make the command watchdog declare a live worker dead.
+      // The table can release an input fence before its detailed reply arrives.
       if (snapshot.appliedCommandSequence > workerClockLastAppliedCommandSequence) {
         releaseWorkerClockCommand(snapshot.appliedCommandSequence);
       }
@@ -1487,6 +1482,110 @@ export function createSimLaneRuntime({
     };
   }
 
+  // One timer and one confirmation in flight per worker. A transfer progress
+  // message moves the deadline without allocating a timer per publish. On SAB
+  // sample the shared word at the same cadence, even behind the loading veil.
+  function createLaneSupervisor() {
+    const header = initParts.sabArena?.header;
+    let phase = null;
+    let operation = null;
+    let progress = 0;
+    let deadline = 0;
+    let timer = null;
+    let ping = null;
+    let serial = 0;
+
+    function cancel() {
+      if (timer !== null) clearTimeout(timer);
+      timer = ping = null;
+    }
+
+    function arm(delay) {
+      timer = setTimeout(check, delay);
+      timer?.unref?.();
+    }
+
+    function advance(sequence) {
+      // Signed difference handles the Int32 wrap and rejects stale transfers.
+      if (!Number.isInteger(sequence) || ((sequence - progress) | 0) <= 0) return;
+      progress = sequence >>> 0;
+      deadline = nowMs() + (phase === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS);
+      ping = null;
+    }
+
+    function sync() {
+      if (laneClosed) return;
+      // On a held clock, a missing menu command ACK can prevent a load or
+      // RPC from ever shipping. Supervise that fence until dispatch resumes.
+      const next = !ready ? null : pendingRestore
+        ?? (postedRpcs.size ? postedRpcs.values().next().value : queuedOperation);
+      const admission = currentContinue();
+      const running = workerClockRequested && expectsFlightSteps() && state.timeScale > 0
+        && !state.render?.contextRecovery?.simPaused && !globalThis.document?.hidden
+        && (!admission || admission.started || admission.uncoveredFrame > 0);
+      const mode = !ready ? 'starting' : next ? 'operation'
+        : running || workerClockCommandFlight?.explicitStep ? 'running' : 'held';
+      if (mode === phase && next === operation) return;
+      cancel();
+      phase = mode;
+      operation = next;
+      if (state.render) state.render.laneLoading = mode === 'starting' || mode === 'operation';
+      if (header) progress = Atomics.load(header, SAB_LANE_PROGRESS) >>> 0;
+      if (mode === 'held') return;
+      const budget = mode === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS;
+      deadline = nowMs() + budget;
+      arm(header && mode !== 'starting' ? 250 : budget);
+    }
+
+    function stalled() {
+      const name = operation?.name ?? 'flight';
+      failLane(phase === 'starting' ? 'sim worker took too long to start'
+        : `sim worker ${name} made no progress for ${WORK_SILENCE_MS}ms`, phase);
+    }
+
+    function check() {
+      timer = null;
+      sync();
+      if (laneClosed || timer !== null || phase === 'held') return;
+      if (header) advance(Atomics.load(header, SAB_LANE_PROGRESS));
+      if (ping !== null) return stalled();
+      const remaining = deadline - nowMs();
+      if (remaining > 0) {
+        arm(header ? Math.min(250, remaining) : remaining);
+        return;
+      }
+      ping = ++serial;
+      arm(PING_GRACE_MS);
+      const message = { kind: 'lanePing', id: ping };
+      try {
+        // Before ready the worker has not necessarily bound the pose port.
+        if (ready && poseChannel) poseChannel.port1.postMessage(message);
+        else channel.post(message);
+      } catch (error) { failLane(String(error), 'lane-ping'); }
+    }
+
+    function receive(msg) {
+      if (laneClosed) return;
+      sync();
+      if (msg.kind === 'lanePong' && (ping === null || msg.id !== ping)) return;
+      advance(msg.progress);
+      if (header) advance(Atomics.load(header, SAB_LANE_PROGRESS));
+      if (msg.kind === 'lanePong' && ping !== null) stalled();
+    }
+
+    return {
+      sync, receive,
+      stop() {
+        cancel();
+        if (state.render) delete state.render.laneLoading;
+        operation = null;
+        phase = laneError ? 'failed' : 'closed';
+      },
+      snapshot: () => ({ phase, progress, operationId: operation?.id, ping }),
+    };
+  }
+  const supervisor = createLaneSupervisor();
+
   function failLane(message, site) {
     if (laneClosed) return;
     laneError = String(message).slice(0, 240);
@@ -1506,13 +1605,6 @@ export function createSimLaneRuntime({
     }
   }
 
-  channel.onMessage((msg) => { onChannelMessage(msg); });
-  if (typeof channel.onError === 'function') {
-    channel.onError((error) => {
-      failLane(`sim worker error: ${(error && error.message) || error || 'unknown'}`, 'worker-error');
-    });
-  }
-
   function onChannelMessage(msg, releasingHeldReply = false) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.kind === 'boot') return;
@@ -1526,6 +1618,14 @@ export function createSimLaneRuntime({
       } else {
         applyClosingStorage(msg);
       }
+      return;
+    }
+    if (msg.kind === 'laneProgress' || msg.kind === 'lanePong') {
+      supervisor.receive(msg);
+      return;
+    }
+    if (msg.kind === 'bye' || msg.kind === 'terminated') {
+      failLane('sim worker channel is terminated', 'worker-terminated');
       return;
     }
     if (msg.kind === 'poseTable') {
@@ -1563,7 +1663,7 @@ export function createSimLaneRuntime({
         openFreeze.workerLive = { ...sample, receivedAtMs: nowMs() };
         // The direct heartbeat sample is deliberately outside the delayed pose/reply stream. A
         // matching lifecycle fence plus the worker's cumulative applied-command watermark is
-        // enough to release that command's watchdog even when its clock reply is still stale;
+        // enough to release the command fence even when its clock reply is still stale.
         // never trust a sample from another lifecycle to clear a live command flight.
         if (msg.lifecycleGeneration === lifecycleGeneration
             && Number.isSafeInteger(msg.appliedCommandSequence)) {
@@ -1655,6 +1755,7 @@ export function createSimLaneRuntime({
         }
         startLeanTransport(msg);
         ready = true;
+        supervisor.sync();
         tracked.resolve?.(msg);
         if (workerClockRequested) {
           postWorkerClockControl();
@@ -1801,79 +1902,26 @@ export function createSimLaneRuntime({
   }
 
 
-  function cancelCommandWatchdog() {
-    if (stallWatchdogTimer !== null) {
-      clearTimeout(stallWatchdogTimer);
-      stallWatchdogTimer = null;
-    }
-  }
-
   function releaseWorkerClockCommand(appliedCommandSequence) {
     const flight = workerClockCommandFlight;
     if (!flight || !Number.isSafeInteger(appliedCommandSequence)
       || appliedCommandSequence < flight.commandSequence) return false;
-    cancelCommandWatchdog();
-    // An older ACK releases only the watched fence. Keep a newer live batch's
-    // original sent-time budget instead of declaring all controls complete.
+    // Keep the newer command fence until the cumulative ACK covers it.
     const latest = workerClockLatestCommandFlight;
     if (latest && appliedCommandSequence < latest.commandSequence) {
       workerClockCommandFlight = latest;
-      watchFlight(latest);
+      supervisor.sync();
       return false;
     }
     workerClockCommandFlight = null;
     workerClockLatestCommandFlight = null;
     workerClockCommandInFlight = false;
     workerClockCommandInFlightSequence = 0;
+    supervisor.sync();
     return true;
   }
 
-  function resetProgressWatchdog() {
-    lastHeartbeatFrameAt = null;
-    stalledAtStep = -1;
-    stalledMs = 0;
-  }
-
-  // A command ACK only means the worker dispatched game:load. The restore runs
-  // on later turns and can stop both stepping and command dispatch. RPCs also
-  // have their own replies. Input, camera and heartbeat traffic never renew them.
-  function watchOperation(name) {
-    resetProgressWatchdog();
-    cancelCommandWatchdog();
-    const timer = setTimeout(() => {
-      failLane(`sim worker ${name} did not reply within ${LANE_OPERATION_TIMEOUT_MS}ms`, 'operation-timeout');
-    }, LANE_OPERATION_TIMEOUT_MS);
-    operationTimers.add(timer);
-    return timer;
-  }
-
-  function finishOperation(timer) {
-    if (!operationTimers.delete(timer)) return;
-    clearTimeout(timer);
-    if (operationTimers.size || !workerClockCommandFlight) return;
-    // Input can arrive during a load. Preserve the actual ACK fences and give
-    // any still outstanding command its normal dispatch budget from here.
-    const now = nowMs();
-    for (const flight of [workerClockCommandFlight, workerClockLatestCommandFlight]) {
-      if (!flight) continue;
-      flight.watchFromMs = now;
-      flight.mainThreadDelayedMs = 0;
-    }
-    watchFlight(workerClockCommandFlight);
-  }
-
-  function finishRestore() {
-    if (!pendingRestore) return;
-    const { timer } = pendingRestore;
-    pendingRestore = null;
-    finishOperation(timer);
-  }
-
-  function matchesRestoreReply(type, payload) {
-    // The worker's deferred-restore catch only has the 'latest' alias, even
-    // for an F9 or numbered load. It cannot attach the named slot's admission.
-    if (type === 'save:error' && payload?.continueAdmission == null
-        && payload?.slot === 'latest' && payload.reason === 'load_failed') return true;
+  function matchesRestoreReply(payload) {
     if (pendingRestore.admission != null) return payload?.continueAdmission === pendingRestore.admission;
     // Untagged hosts identify the load by slot. A concurrent write can fail
     // for that same slot without settling the restore.
@@ -1887,7 +1935,7 @@ export function createSimLaneRuntime({
     const continueAdmissionReady = readyContinuePicture();
     displayClock.reset();
     poseFeed.displayTimeS = NaN;
-    resetProgressWatchdog();
+    supervisor.sync();
     channel.post({
       kind: 'clockControl',
       seq: nextToken(),
@@ -1932,6 +1980,9 @@ export function createSimLaneRuntime({
         d = { ...d, payload: { ...d.payload, continueAdmission: admission } };
       }
     }
+    if (d.kind === 'rpc' || (d.kind === 'busEmit' && d.emit === 'game:load')) {
+      queuedOperation ??= { id: d.id ?? d.payload?.continueAdmission, name: 'queued ' + (d.op ?? 'restore') };
+    }
     if (d.kind === 'rpc') {
       let resolveRpc;
       let rejectRpc;
@@ -1945,7 +1996,6 @@ export function createSimLaneRuntime({
         resolve: resolveRpc,
         reject: rejectRpc,
         promise: rpcPromise,
-        timer: null,
       });
       pushLaneCommand(envelopeRing, d);
       flushDirectives();
@@ -2232,7 +2282,10 @@ export function createSimLaneRuntime({
         // uncaptured receipt paints from this reliable copy: late beats never.
         p = reliableImpactCuePayload(ev, p);
         if (pendingRestore && (ev.t === 'save:restoreCommitted' || ev.t === 'save:error')
-            && matchesRestoreReply(ev.t, p)) finishRestore();
+            && matchesRestoreReply(p)) {
+          pendingRestore = null;
+          supervisor.sync();
+        }
         if (ev.t === 'save:store-synced') {
           // Main-owned achievement mirrors must honor the worker's definitive boot probe
           // before synchronous store-synced listeners can schedule another mirror.
@@ -2408,7 +2461,8 @@ export function createSimLaneRuntime({
         const tracked = ack && pendingRpcs.get(ack.id);
         if (!tracked) continue;
         pendingRpcs.delete(ack.id);
-        finishOperation(tracked.timer);
+        postedRpcs.delete(ack.id);
+        supervisor.sync();
         if (ack.ok === false) {
           const error = new Error(ack.reason || `lane rpc ${ack.op || ''} failed`);
           if (typeof ack.code === 'string') error.code = ack.code;
@@ -2498,8 +2552,7 @@ export function createSimLaneRuntime({
   function receiveLeanDurable(msg) {
     if (!leanActive || !lean) return;
     lean.receiveDurable(msg);
-    // The worker applied these commands: a lagging drain must not let the watchdog call it dead
-    // (the pose table's watermark does the same for the legacy path).
+    // Release applied commands before the detailed event drain.
     const applied = Number.isSafeInteger(msg.clockDiagnostics?.appliedCommandSequence)
       ? msg.clockDiagnostics.appliedCommandSequence
       : (Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0);
@@ -2689,9 +2742,6 @@ export function createSimLaneRuntime({
   let openReplyLag = null;
   if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') window.__SF_FREEZE_LOG__ = freezeEpisodes;
   let motionSampleId = 0;
-  let stalledAtStep = -1;
-  let stalledMs = 0;
-  let lastHeartbeatFrameAt = null;
   // -1 is "no reply applied yet": 0 is a valid early timestamp (page boot, or a
   // mocked clock) and must not read as "never applied".
   let lastAppliedAtMs = -1;
@@ -2735,51 +2785,6 @@ export function createSimLaneRuntime({
 
 
   
-  function isCurrentFlight(flight) {
-    if (!flight) return false;
-    return flight.kind === 'clockCommand' && workerClockCommandFlight === flight;
-  }
-
-  function commandResponsiveMs(flight, now) {
-    return operationTimers.size ? 0 : Math.max(0, now - flight.watchFromMs - flight.mainThreadDelayedMs);
-  }
-
-  function watchFlight(flight, delayMs = LANE_WATCHDOG_SAMPLE_MS, confirm = false) {
-    if (operationTimers.size) return;
-    const dueMs = nowMs() + delayMs;
-    const timer = setTimeout(() => {
-      // A stale confirmation can run after an ACK has already admitted a new
-      // command. Only the timer that is still current may clear the shared
-      // handle; otherwise teardown would lose the replacement's watchdog.
-      if (stallWatchdogTimer === timer) stallWatchdogTimer = null;
-      if (laneClosed || !isCurrentFlight(flight)) return;
-      const observedMs = nowMs();
-      // A delayed watchdog callback documents unavailable dispatch time. Neither it nor a
-      // worker message can run during that interval; do not charge it to worker silence.
-      flight.mainThreadDelayedMs += Math.max(0, observedMs - dueMs);
-      const latest = flight.kind === 'clockCommand' ? workerClockLatestCommandFlight : null;
-      if (latest && latest !== flight) {
-        latest.mainThreadDelayedMs += Math.max(0, observedMs - Math.max(dueMs, latest.sentMs));
-      }
-      if (laneClosed || !isCurrentFlight(flight)) return;
-      const remainingMs = LANE_STALL_MS - commandResponsiveMs(flight, observedMs);
-      if (remainingMs <= 0) {
-        if (confirm) {
-          const kind = flight.kind === 'clockCommand' ? 'clock command' : 'tick directive';
-          const sequence = flight.kind === 'clockCommand'
-            ? `commandSequence ${flight.commandSequence}, seq ${flight.seq}`
-            : `seq ${flight.seq}`;
-          failLane(`sim worker ${kind} stalled >${LANE_STALL_MS}ms (${sequence})`);
-        } else {
-          watchFlight(flight, 0, true);
-        }
-      } else {
-        watchFlight(flight, Math.min(LANE_WATCHDOG_SAMPLE_MS, remainingMs));
-      }
-    }, delayMs);
-    stallWatchdogTimer = timer;
-  }
-
   function appendGamepadFrame() {
     if (state.render?.contextRecovery?.simPaused === true) return;
     // The reducer retains this physical sample and advances held controls on sim
@@ -2945,7 +2950,7 @@ export function createSimLaneRuntime({
   }
 
   function expectsFlightSteps() {
-    return state.mode === 'flight' && !operationTimers.size
+    return state.mode === 'flight' && !pendingRestore && !postedRpcs.size
       && !shouldSkipFullTickSystems(state) && !state.render?.loadSession?.veil?.holdsSim;
   }
 
@@ -3021,6 +3026,7 @@ export function createSimLaneRuntime({
     const advancingFlight = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
     const releasingFlight = blurReleasePending && state.mode === 'flight';
     if (workerClockCommandInFlight && !advancingFlight && !releasingFlight) {
+      if (queuedOperation) supervisor.sync();
       return;
     }
     envelopeRing.sealWrites();
@@ -3055,6 +3061,7 @@ export function createSimLaneRuntime({
     // changed camera up within a frame anyway.
     if (hasCameraChange) appendCameraFrame(cameraFrame);
     const commands = envelopeRing.drain();
+    queuedOperation = null;
     const commandSequence = ++workerClockCommandSequence;
     for (const { t, p } of commands) {
       if (['mode', 'settings', 'nav', 'rpc', 'spawn', 'remove', 'promote', 'ui'].includes(t)
@@ -3062,14 +3069,12 @@ export function createSimLaneRuntime({
         compatibilityBarrierCommandSequence = commandSequence;
       }
       if (t === 'rpc') {
-        const request = pendingRpcs.get(p.id);
-        if (request) request.timer = watchOperation(`RPC ${p.op}`);
+        if (pendingRpcs.has(p.id)) postedRpcs.set(p.id, { id: p.id, name: `RPC ${p.op}` });
       } else if (t === 'bus' && p.emit === 'game:load') {
-        const timer = watchOperation('restore');
-        finishRestore();
-        pendingRestore = { admission: p.payload?.continueAdmission, slot: p.payload?.slot || 'latest', timer };
+        const admission = p.payload?.continueAdmission;
+        pendingRestore = { id: admission ?? commandSequence, name: 'restore', admission, slot: p.payload?.slot || 'latest' };
       } else if (pendingRestore && t === 'bus' && (p.emit === 'game:exitToMenu' || p.emit === 'game:new')) {
-        finishRestore();
+        pendingRestore = null;
       }
     }
     const msg = {
@@ -3108,23 +3113,16 @@ export function createSimLaneRuntime({
       seq: msg.seq,
       commandSequence,
       sentMs,
-      watchFromMs: sentMs,
-      mainThreadDelayedMs: 0,
+      explicitStep: msg.steps > 0,
       ops: Array.isArray(msg.commands)
         ? msg.commands.slice(0, 12).map((command) => command?.t || '?') : [],
     };
     workerClockLatestCommandFlight = commandFlight;
     postedDirectives++;
-    // Local-clock commands are RPC-like transport boundaries even though the
-    // worker reply is unsolicited. Watch them with the same responsive-dispatch
-    // budget as directive-driven tick replies.
-    // New input must not renew a dead worker's timer. Keep the watched fence
-    // until genuine cumulative ACK progress permits its budget to hand off.
-    if (!workerClockCommandFlight) {
-      workerClockCommandFlight = commandFlight;
-      watchFlight(commandFlight);
-    }
-    channel.post(msg);
+    workerClockCommandFlight ??= commandFlight;
+    supervisor.sync();
+    try { channel.post(msg); }
+    catch (error) { failLane(String(error), 'clock-command'); }
   }
 
   let coalescedPointerEvents = 0;
@@ -3376,28 +3374,12 @@ export function createSimLaneRuntime({
     },
     /** presentationRunner: one call per animation-frame callback, presented or not. */
     noteAnimationFrame() { animationFrameAtMs = nowMs(); },
-    heartbeat(frameAt = nowMs()) {
+    heartbeat() {
       if (laneClosed || !ready) return;
-      const frameGap = lastHeartbeatFrameAt === null ? 0 : frameAt - lastHeartbeatFrameAt;
-      lastHeartbeatFrameAt = frameAt;
+      supervisor.sync();
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
       const sentAtMs = wallNowMs();
-      if (workerClockRequested) {
-        const scale = state.timeScale > 0 ? easedPacingScale(state) : 0;
-        const completed = completedSteps();
-        // Charge only visible flight with no worker progress. A slow
-        // callback contributes at most one watchdog sample.
-        const waiting = scale > 0 && expectsFlightSteps()
-          && !state.render?.contextRecovery?.simPaused && !globalThis.document?.hidden;
-        stalledMs = waiting && stalledAtStep === completed
-          ? stalledMs + Math.max(0, Math.min(frameGap, LANE_WATCHDOG_SAMPLE_MS)) : 0;
-        stalledAtStep = waiting ? completed : -1;
-        if (stalledMs >= LANE_PROGRESS_TIMEOUT_MS) {
-          failLane(`sim worker stopped at step ${completed} for ${LANE_PROGRESS_TIMEOUT_MS}ms`, 'heartbeat');
-          return;
-        }
-      }
       const beat = { kind: 'laneHeartbeat', sentAtMs, clockKind: heartbeatClockKind() };
       if (sampleId != null) beat.motionSampleId = sampleId;
       try {
@@ -3580,7 +3562,8 @@ export function createSimLaneRuntime({
       if (!workerClockRequested) resetFlightPictureHold();
       workerClockGeneration++;
       if (ready) {
-        postWorkerClockControl();
+        try { postWorkerClockControl(); }
+        catch (error) { failLane(String(error), 'clock-control'); return false; }
         flushDirectives();
       }
       return workerClockRequested;
@@ -3647,10 +3630,7 @@ export function createSimLaneRuntime({
         workerClockLive: openFreeze?.workerLive ?? null,
         workerClockCommandWallMs: workerClockCommandFlight
           ? Math.max(0, nowMs() - workerClockCommandFlight.sentMs) : null,
-        workerClockCommandMainThreadDelayedMs: workerClockCommandFlight
-          ? workerClockCommandFlight.mainThreadDelayedMs : null,
-        workerClockCommandResponsiveMs: workerClockCommandFlight
-          ? commandResponsiveMs(workerClockCommandFlight, nowMs()) : null,
+        supervisor: supervisor.snapshot(),
         domainProfile: resolved.domainProfile || 'station',
         domainProfileRequested: resolved.domainProfileRequested,
         laneReady: ready,
@@ -3771,7 +3751,12 @@ export function createSimLaneRuntime({
   const readyPromise = new Promise((resolve, reject) => {
     pending.set(initSeq, { kind: 'init', resolve, reject });
   });
-  if (!adoptedInitSeq) {
+  supervisor.sync();
+  channel.onMessage(msg => onChannelMessage(msg));
+  channel.onError?.((error) => {
+    failLane(`sim worker error: ${error?.message || error || 'unknown'}`, 'worker-error');
+  });
+  if (!adoptedInitSeq && !laneClosed) {
     // Seed the worker's boot reconciliation from the browser's durable storage.
     const { initialSharedStoreKeys } = collectSimInitStorageKeys();
     const initialRacingStorage = racingSnapshot();
@@ -3804,8 +3789,10 @@ export function createSimLaneRuntime({
       sab: resolved.sab,
     });
     const initTransfer = simInitTransferList(initPayload, initParts);
-    if (initTransfer.length) channel.post(initPayload, initTransfer);
-    else channel.post(initPayload);
+    try {
+      if (initTransfer.length) channel.post(initPayload, initTransfer);
+      else channel.post(initPayload);
+    } catch (error) { failLane(String(error), 'init'); }
   }
   if (initParts.sabArena) {
     journal.attachSabArena(initParts.sabArena);
@@ -3844,9 +3831,9 @@ export function createSimLaneRuntime({
     }
     laneClosed = true;
     clearLanePendingTarget(state);
-    cancelCommandWatchdog();
-    for (const timer of operationTimers) clearTimeout(timer);
-    operationTimers.clear();
+    supervisor.stop();
+    postedRpcs.clear();
+    queuedOperation = null;
     pendingRestore = null;
     if (freezeSampler !== null) {
       clearTimeout(freezeSampler);

@@ -86,6 +86,17 @@ test('captured public venue course survives tracked-mission Continue and reaches
   });
   try {
     worker.on('message', message => receive?.(message));
+    // Ask the worker directly so even slices coalesced between progress
+    // messages count. No flight steps run during these paused save RPCs.
+    const progress = id => new Promise(resolve => {
+      function answer(message) {
+        if (message.kind !== 'lanePong' || message.id !== id) return;
+        worker.off('message', answer);
+        resolve(message.progress);
+      }
+      worker.on('message', answer);
+      worker.postMessage({ kind: 'lanePing', id });
+    });
     lane = createSimLaneRuntime({ state, registry: {}, bus,
       flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local', helpers: { scenarioContract },
       channelFactory: () => ({ post: message => worker.postMessage(message),
@@ -95,8 +106,15 @@ test('captured public venue course survives tracked-mission Continue and reaches
     assert.equal((await laneRpc('newGameBoot', { opts: { seed: 123 } })).ok, true);
     assert.equal((await laneRpc('saveImport', { json, slot: 'venue-course' })).ok, true);
     const imported = snapshot();
-    assert.equal((await laneRpc('saveLoad', { slot: 'venue-course' })).ok, true);
+    // Import applies the envelope. Continue must read an actual saved slot.
+    const write = await laneRpc('saveWrite', { slot: 'quick' });
+    assert.equal(write.result.ok, true, JSON.stringify(write.result));
+    const beforeRestore = await progress(1);
+    const load = await laneRpc('saveLoad', { slot: 'quick' });
+    assert.equal(load.result.ok, true, JSON.stringify(load.result));
     const continued = snapshot();
+    assert.ok(await progress(2) > beforeRestore + 1, 'the restore publishes slices before the final RPC acknowledgement');
+    assert.ok(lane.getDiagnostics().supervisor.progress > 0, 'the transfer lane received worker progress');
     assert.ok(receipts.length > 0, 'a restored-save receipt crosses the actual browser-worker transport');
     t.diagnostic(JSON.stringify({ captured: expected.waypoint?.label, native: native.waypoint?.label,
       imported: imported.nav?.waypoint?.label, continued: continued.nav?.waypoint?.label,

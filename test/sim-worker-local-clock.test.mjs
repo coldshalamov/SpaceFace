@@ -201,6 +201,7 @@ function makeWatchdogFixture(t) {
     else delete globalThis.performance;
   });
   const fixture = makeFixture(t);
+  fixture.state.mode = 'flight';
   return {
     ...fixture,
     advanceWall(ms) { clock += ms; },
@@ -382,47 +383,23 @@ test('a production transferable worker acknowledges its combat packet schema at 
 
 
 
-test('a silent worker-local command closes after five seconds of responsive dispatch', async (t) => {
+test('worker-local flight watches completed work even if the page was blocked', t => {
   const f = makeWatchdogFixture(t);
   f.lane.runner.setClockActive(true);
-  // Continuous viewport samples wait for a frame. A key edge dispatches now.
   laneDomEvent({ type: 'keydown', code: 'KeyW', key: 'w', repeat: false });
-  const command = f.posts.at(-1);
-  assert.equal(command.kind, 'clockCommand');
   assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
-
-  for (let i = 0; i < 49; i++) f.dispatch();
-  assert.equal(f.lane.runner.isClosed(), false);
-  f.dispatch();
-  t.mock.timers.tick(0);
-
-  assert.equal(f.lane.runner.isClosed(), true);
-  assert.match(f.lane.getDiagnostics().error, new RegExp(
-    `clock command stalled >5000ms.*commandSequence ${command.commandSequence}`,
-  ));
-  assert.equal(f.lane.getDiagnostics().closeCauseMessage, f.lane.getDiagnostics().error);
-  assert.equal(f.lane.getDiagnostics().closeCauseSite, f.lane.getDiagnostics().errorSite);
-  assert.throws(() => f.lane.runner.stepOnce(), /clock command stalled >5000ms/);
-});
-
-test('local command watchdog excludes a blocked main-thread interval', async (t) => {
-  const f = makeWatchdogFixture(t);
-  f.lane.runner.setClockActive(true);
-  // Continuous viewport samples wait for a frame. A key edge dispatches now.
-  laneDomEvent({ type: 'keydown', code: 'KeyW', key: 'w', repeat: false });
   f.advanceWall(15000);
-  t.mock.timers.tick(100);
-  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
-
-  // Dispatch was unavailable for 14.9 s; only the 100 ms timer turn counts
-  // toward the worker's responsive silence budget.
+  f.dispatch(10000);
+  assert.equal(f.lane.runner.isClosed(), false, 'a delayed timer cannot prove the worker is dead');
+  const ping = f.posts.at(-1);
+  assert.equal(ping.kind, 'lanePing');
+  f.receive({ kind: 'lanePong', id: ping.id, progress: 0 });
   const diagnostics = f.lane.getDiagnostics();
-  assert.equal(diagnostics.workerClockCommandMainThreadDelayedMs, 14900);
-  assert.equal(diagnostics.workerClockCommandResponsiveMs, 100);
-  assert.equal(f.lane.runner.isClosed(), false);
-  f.dispatch();
-  f.dispatch();
-  assert.equal(f.lane.runner.isClosed(), false);
+  assert.equal(f.lane.runner.isClosed(), true);
+  assert.match(diagnostics.error, /flight made no progress/);
+  assert.equal(diagnostics.closeCauseMessage, diagnostics.error);
+  assert.equal(diagnostics.closeCauseSite, diagnostics.errorSite);
+  assert.throws(() => f.lane.runner.stepOnce(), /flight made no progress/);
 });
 
 test('active worker-local commands wait for the next timer tick', { timeout: 60000 }, async () => {

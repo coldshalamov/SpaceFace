@@ -1,4 +1,4 @@
-import { SIM_WORKER_UNAVAILABLE_CODE } from './simLaneLaunchWait.js';
+import { SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT } from './simLaneLaunchWait.js';
 
 const installed = new WeakMap();
 
@@ -10,10 +10,14 @@ export function matchesLaunchGeneration(payload, currentGeneration) {
 
 // Remember the player's public launch intent, rather than rebuilding a failed partial world.
 // Registered before the save owner so even an immediate load failure has a retry target.
-export function installGameStartRecovery(bus, { retryPreparedRun, currentGeneration, workerRestart, guard } = {}) {
+export function installGameStartRecovery(bus, {
+  retryPreparedRun, currentGeneration, workerRestart, guard, workerContinue, failRestore, flightCheckpoint,
+} = {}) {
   installed.get(bus)?.();
   let intent = null;
   let failure = null;
+  let enteredFlight = false;
+  let laneFailure = null;
   // A payload that cannot be cloned must not throw inside the bus listener — the retry
   // would die with the exception and the failure latch would stay set forever.
   const cloneIntent = (payload) => {
@@ -22,33 +26,72 @@ export function installGameStartRecovery(bus, { retryPreparedRun, currentGenerat
   const remember = (event) => (payload = {}) => {
     intent = { event, payload: cloneIntent(payload) };
     failure = null;
+    enteredFlight = false;
+    // A worker can die before the title hands over its queued press.
+    if (laneFailure) queueMicrotask(reportLaneFailure);
   };
+  function reportLaneFailure() {
+    if (!intent || failure || !laneFailure) return;
+    bus.emit('game:startFailed', {
+      code: SIM_WORKER_UNAVAILABLE_CODE, stage: laneFailure.site || 'sim-worker-ready',
+      error: laneFailure.error, retryable: true, transitionGeneration: currentGeneration?.(),
+      text: enteredFlight ? 'The flight simulation stopped. Retry to reconnect or return to the menu.'
+        : SIM_WORKER_UNAVAILABLE_TEXT,
+    });
+  }
   const unsubs = [
     bus.on('game:new', remember('game:new')),
     bus.on('game:load', remember('game:load')),
+    bus.on('ui:loadingHidden', payload => {
+      if (payload?.mode === 'flight') enteredFlight = true;
+    }),
+    bus.on('sim:laneFailed', (payload) => {
+      laneFailure = payload ?? {};
+      reportLaneFailure();
+    }),
+    bus.on('save:error', payload => {
+      if (payload?.continueAdmission == null || failure || laneFailure) return;
+      const token = workerContinue?.take(payload);
+      if (token) failRestore(payload, token);
+    }),
     bus.on('game:startFailed', (payload) => {
       if (!intent || failure || !matchesLaunchGeneration(payload, currentGeneration?.())) return;
       failure = payload ?? {};
-      guard?.cancelPendingLaunch();
+      if (laneFailure) guard?.begin('failed-lane');
+      else guard?.cancelPendingLaunch();
     }),
-    bus.on('game:retryStart', () => {
-      if (!failure || !intent) return;
+    bus.on('game:retryStart', (request) => {
+      // The loading card also offers Retry before the starting deadline.
+      if (request?.source === 'worker-wait' && intent && !failure) {
+        failure = { code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready' };
+      }
+      if (!failure || !intent || (failure.code === SIM_WORKER_UNAVAILABLE_CODE && failure.retryable === false)) return;
       const failed = failure;
       failure = null;
       // Decide before synchronous game:new dispatch clears the failure. The old
       // worker cannot answer a second wait and a plain reload loses the setup.
-      if (intent.event === 'game:new' && failed.code === SIM_WORKER_UNAVAILABLE_CODE && workerRestart) {
+      if ((laneFailure || failed.code === SIM_WORKER_UNAVAILABLE_CODE) && workerRestart) {
         const retry = intent;
-        if (workerRestart.restart({ newGame: retry.payload }, () => {
-          if (intent === retry) failure = failed;
-        })) return;
+        const checkpoint = (enteredFlight && flightCheckpoint?.()) || (retry.event === 'game:new'
+          ? { newGame: retry.payload } : { load: retry.payload });
+        const unavailable = () => {
+          if (intent !== retry) return;
+          bus.emit('game:startFailed', {
+            ...failed, code: SIM_WORKER_UNAVAILABLE_CODE, retryable: false,
+            text: 'SpaceFace could not restart this flight. Go back to the menu and launch again.',
+          });
+        };
+        if (!workerRestart.restart(checkpoint, unavailable)) unavailable();
+        return;
       }
       if (intent.event === 'game:new' && retryPreparedRun?.() === true) return;
       bus.emit(intent.event, cloneIntent(intent.payload));
     }),
     bus.on('game:exitToMenu', () => {
       intent = failure = null;
-      workerRestart?.cancelReload();
+      workerRestart?.cancelReload?.();
+      if (laneFailure) workerRestart?.backToMenu?.();
+      else if (workerRestart?.pending) workerRestart.clear();
     }),
   ];
   const dispose = () => {
@@ -57,6 +100,7 @@ export function installGameStartRecovery(bus, { retryPreparedRun, currentGenerat
     for (const unsub of unsubs) unsub();
     intent = failure = null;
   };
+  dispose.hasIntent = () => intent !== null;
   installed.set(bus, dispose);
   return dispose;
 }
@@ -96,6 +140,11 @@ export function createWorkerRestartSession(view) {
         catch (error) { reloading = false; onReloadError(error); }
       }, 100);
       return true;
+    },
+    backToMenu() {
+      this.clear();
+      // The closed worker cannot service a second launch in this document.
+      view.location.reload();
     },
     cancelReload() {
       if (!reloading) return;

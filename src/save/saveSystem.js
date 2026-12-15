@@ -505,7 +505,7 @@ export const save = {
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
       // The painted defer path swallows a promise (nextPaint().then(restore).catch), so the
       // worker-pool restore lane can take it; the immediate fallback keeps the sync contract.
-      if (typeof defer === 'function' && defer(() => load(true)) === true) return;
+      if (typeof defer === 'function' && defer(() => load(true), p) === true) return;
       load(false);
     });
     // A screen that knows which slot the player is about to load names it here so the
@@ -7942,6 +7942,7 @@ export const save = {
     } catch (error) {
       restoreError = error;
     }
+    this.helpers?.onOperationSlice?.();
     return this._closeRestoreSession(s, restoreError);
   },
 
@@ -7965,6 +7966,8 @@ export const save = {
   // mirrors post between slices in every realm (main lane and sim worker).
   // Exactly one mechanism resumes the slice — no rAF/timer race.
   _restoreFrameYield() {
+    // This task boundary also serves save RPCs, including rollback capture.
+    this.helpers?.onOperationSlice?.();
     return new Promise((resolve) => postRestoreTask(resolve));
   },
 

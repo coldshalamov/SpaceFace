@@ -15,6 +15,7 @@ import {
   bindSabJournalArena,
   sabFreePackSlot,
 } from '../runtime/laneSimulationService.js';
+import { SAB_LANE_PROGRESS } from '../sim/runtime/simSabEnvelope.js';
 import { nowNs } from '../sim/runtime/simRealm.js';
 import {
   FixedStepClock, PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
@@ -58,6 +59,29 @@ import { writeCommittedCombatFrame } from '../runtime/committedCombatFrame.js';
 // Transfer fallback only. Shared workers publish the roster in the render table.
 let poseWriter = null;
 let posePort = null;
+
+// One sequence for the lifetime of the worker, independent of world ticks,
+// command watermarks and save restores. Pings read it outside the directive
+// chain so an unresolved RPC can answer without pretending to advance.
+let progressHeader = null;
+let laneProgress = 0;
+let nextProgressPost = 0;
+function completeLaneSlice() {
+  laneProgress = (laneProgress + 1) >>> 0;
+  if (progressHeader) {
+    Atomics.store(progressHeader, SAB_LANE_PROGRESS, laneProgress);
+    return;
+  }
+  const now = localNowMs();
+  if (now < nextProgressPost) return;
+  nextProgressPost = now + 250;
+  (posePort || self).postMessage({ kind: 'laneProgress', progress: laneProgress });
+}
+
+function answerLanePing(msg, port) {
+  port.postMessage({ kind: 'lanePong', id: msg.id, progress: laneProgress });
+}
+
 let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
 let poseTransferRetry = null;
@@ -136,6 +160,7 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
 
 function onSimStep(state, journal) {
   localClock.stepCount++;
+  completeLaneSlice();
   // A flight commit has already sealed this exact step, including its reliable
   // outcome watermark. Non-flight steps still publish their own roster.
   if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
@@ -665,6 +690,7 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
   openSimulationTurn, advanceSimulationTurn, projectSimulationTurn } = createSimHost({
   onAsyncSaveReady: requestAsyncSaveReply,
   onStep: onSimStep,
+  onOperationSlice: completeLaneSlice,
   onFlightCommit: (state, commits) => publishCombatDraw(state, commits),
   onWorldPrepared: ensureCombatDrawWorld,
   onRestorePicture: publishRestorePicture,
@@ -1505,6 +1531,7 @@ async function dispatchDirective(msg) {
         ? msg.combatDrawTransport : null;
       acceptDrawAdmission(msg);
       appendCombatActorRows = combatDrawTransport ? createRepresentativeCombatActorWriter() : null;
+      progressHeader = msg.sabArena?.header ?? null;
       const result = await init({ ...msg, combatDrawTransport });
       if (combatDrawTransport) result.combatDrawPackets = COMBAT_DRAW_PACKET_SCHEMA;
       if (bootRehearsal) result.bootRehearsal = bootRehearsal;
@@ -1516,10 +1543,11 @@ async function dispatchDirective(msg) {
         : localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
       recycledRoster = poseTransferRetry = null;
       poseTransferInFlight = 0;
-      if (msg.posePort && (combatDrawTransport || (poseWriter && !poseWriter.shared))) {
+      if (msg.posePort) {
         posePort = msg.posePort;
         posePort.onmessage = (event) => {
-          if (event?.data?.kind === 'requiredOutcomeAck') releaseRequiredCombatOutcomes(event.data);
+          if (event?.data?.kind === 'lanePing') answerLanePing(event.data, posePort);
+          else if (event?.data?.kind === 'requiredOutcomeAck') releaseRequiredCombatOutcomes(event.data);
           else if (event?.data) releasePoseTableTransfer(event.data);
         };
       }
@@ -1583,6 +1611,10 @@ self.onmessage = (event) => {
   if (directiveDecodeFailed) return;
   const msg = event && event.data;
   if (!msg || typeof msg !== 'object') return;
+  if (msg.kind === 'lanePing') {
+    answerLanePing(msg, self);
+    return;
+  }
   if (msg.kind === 'attachCombatPicture') {
     attachCombatPictureSource(msg);
     return;

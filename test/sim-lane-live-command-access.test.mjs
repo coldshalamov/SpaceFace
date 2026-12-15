@@ -8,12 +8,11 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneDomEvent, laneRpc } from '../src/core/simLaneCommands.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
-import { presentWorkerRestartFailure } from '../src/ui/bootStartupFailure.js';
-import { createRuntimeFailurePresenter } from '../src/ui/runtimeFailurePresenter.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { fakeDom } from './helpers/fake-dom.mjs';
+import { SAB_LANE_PROGRESS } from '../src/sim/runtime/simSabEnvelope.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 
-function fixture(t, mode = 'flight') {
+function fixture(t, mode = 'flight', sab = false) {
   const posts = [], bus = createBus();
   const guard = createRunTransitionGuard();
   let receive;
@@ -28,7 +27,7 @@ function fixture(t, mode = 'flight') {
         return token.generation;
       },
     },
-    flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local',
+    flags: { lane: 'worker', warnings: [], sab }, clockMode: 'worker-local',
     channelFactory: () => ({ post: message => posts.push(structuredClone(message)),
       onMessage: handler => { receive = handler; }, terminate() {} }),
   });
@@ -37,14 +36,19 @@ function fixture(t, mode = 'flight') {
   receive({ kind: 'ready', seq: posts[0].seq, leanTransport: worker.ready, combatDrawPackets: COMBAT_DRAW_PACKET_SCHEMA });
   lane.runner.setClockActive(true);
   const commands = () => posts.filter(p => p.kind === 'clockCommand');
-  return { state, bus, lane, posts, commands,
+  return { state, bus, lane, posts, commands, receive,
+    pong(progress) {
+      const ping = posts.at(-1);
+      assert.equal(ping.kind, 'lanePing');
+      receive({ kind: 'lanePong', id: ping.id, progress });
+    },
     reply(fields = {}) {
       worker.publish({ commandSequence: commands().at(-1)?.commandSequence, stateTick: 0, ...fields }, { deliver: receive });
     },
   };
 }
 
-function timedFixture(t) {
+function timedFixture(t, sab = false) {
   let clock = 0;
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
   Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => clock } });
@@ -53,7 +57,7 @@ function timedFixture(t) {
     if (descriptor) Object.defineProperty(globalThis, 'performance', descriptor);
     else delete globalThis.performance;
   });
-  const f = fixture(t);
+  const f = fixture(t, 'flight', sab);
   return { ...f,
     heartbeatFor(ms) {
       for (const end = clock + ms; clock < end;) {
@@ -63,26 +67,34 @@ function timedFixture(t) {
       }
     },
     dispatch(ms = 100) { clock += ms; t.mock.timers.tick(ms); },
-    unavailable(ms) { clock += ms; },
-    runDue(ms = 100) { t.mock.timers.tick(ms); },
   };
 }
 
-function watchRecovery(f) {
-  const document = fakeDom();
-  document.body = document.head.appendChild(document.createElement('body'));
-  const presenter = createRuntimeFailurePresenter({ document });
-  const failures = [];
-  f.bus.on('sim:laneFailed', failure => {
-    failures.push(failure);
-    presentWorkerRestartFailure({ presenter, session: { restart: () => true }, failure });
+for (const sab of [false, true]) {
+  test(`F9 progresses for 45 seconds, then holds for picture admission (${sab ? 'shared' : 'transfer'})`, t => {
+    const f = timedFixture(t, sab);
+    f.bus.emit('game:load', { slot: 'quick' });
+    const { continueAdmission } = f.commands()[0].commands[0].p.payload;
+    assert.equal(f.lane.getDiagnostics().supervisor.operationId, continueAdmission);
+    f.reply();
+    for (let progress = 1; progress <= 9; progress++) {
+      f.dispatch(5000);
+      if (sab) Atomics.store(f.posts[0].sabArena.header, SAB_LANE_PROGRESS, progress);
+      else f.receive({ kind: 'laneProgress', progress });
+    }
+    f.dispatch(250);
+    assert.equal(f.lane.getDiagnostics().supervisor.progress, 9);
+    f.reply({ events: [{ t: 'save:restoreCommitted', p: { slot: 'quick', continueAdmission,
+      restoredMotion: { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, tick: 0, simTime: 0 } } }] });
+    assert.equal(f.lane.getDiagnostics().supervisor.phase, 'held');
+    f.heartbeatFor(15000);
+    assert.equal(f.lane.runner.isClosed(), false);
+    assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
   });
-  return { failures, plate: () => document.getElementById('runtime-reconnecting')?.textContent };
 }
 
-test('F9 can restore for six seconds in flight, then a real three-second stall reconnects', t => {
+test('unrelated receipts and command ACKs do not discharge F9 or renew progress', t => {
   const f = timedFixture(t);
-  const recovery = watchRecovery(f);
   f.lane.runner.heartbeat(0);
   f.heartbeatFor(2700);
   f.bus.emit('game:load', { slot: 'quick' });
@@ -97,34 +109,32 @@ test('F9 can restore for six seconds in flight, then a real three-second stall r
     { t: 'save:restoreCommitted', p: { slot: 'quick', continueAdmission: load.continueAdmission - 1 } },
   ] });
   f.heartbeatFor(4000);
-  assert.deepEqual(recovery.failures, []);
-  assert.equal(recovery.plate(), undefined);
-  assert.equal(f.lane.runner.isClosed(), false);
-
-  f.reply({ events: [{ t: 'save:restoreCommitted', p: { slot: 'quick', continueAdmission: load.continueAdmission,
-    restoredMotion: { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, tick: 0, simTime: 0 } } }] });
-  f.lane.runner.heartbeat();
-  f.heartbeatFor(2900);
-  assert.equal(f.lane.runner.isClosed(), false);
-  f.heartbeatFor(100);
-  assert.deepEqual(recovery.failures, [{ error: 'sim worker stopped at step 0 for 3000ms', site: 'heartbeat' }]);
-  assert.equal(recovery.plate(), 'Reconnecting the ship');
+  assert.equal(f.lane.getDiagnostics().supervisor.phase, 'operation');
+  f.heartbeatFor(3900);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  f.dispatch(100);
+  f.pong(0);
+  assert.match(f.lane.getDiagnostics().error, /restore made no progress for 10000ms/);
 });
 
-test('a missing restore reply uses its own deadline even with an unacknowledged input and load', t => {
+test('a stalled restore fails after one deadline plus ping even with unacknowledged input', t => {
   const f = timedFixture(t);
-  const recovery = watchRecovery(f);
+  installGameStartRecovery(f.bus);
+  const failures = [];
+  f.bus.on('game:startFailed', event => failures.push(event));
   laneDomEvent({ type: 'keydown', code: 'KeyW' });
   f.bus.emit('game:load', { slot: '2' });
   f.heartbeatFor(6000);
-  assert.deepEqual(recovery.failures, []);
   f.lane.runner.setClockActive(false);
-  f.dispatch(23999);
+  f.dispatch(3999);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  f.dispatch(1);
+  assert.equal(f.posts.at(-1).kind, 'lanePing');
+  f.dispatch(999);
   assert.equal(f.lane.runner.isClosed(), false);
   f.dispatch(1);
-  assert.equal(recovery.failures.length, 1);
-  assert.match(recovery.failures[0].error, /restore.*30000ms/);
-  assert.equal(recovery.plate(), 'Reconnecting the ship');
+  assert.equal(failures.length, 1);
+  assert.match(failures[0].error, /restore made no progress for 10000ms/);
 });
 
 test('a rejected load, deferred restore exception or exit to menu retires its timeout', t => {
@@ -135,7 +145,10 @@ test('a rejected load, deferred restore exception or exit to menu retires its ti
   f.dispatch(31000);
   assert.equal(f.lane.runner.isClosed(), false);
   f.bus.emit('game:load', { slot: 'quick' });
-  f.reply({ events: [{ t: 'save:error', p: { slot: 'latest', reason: 'load_failed', error: 'restore threw' } }] });
+  const retry = f.commands().at(-1).commands[0].p.payload;
+  f.reply({ events: [{ t: 'save:error', p: { slot: 'quick', continueAdmission: retry.continueAdmission,
+    reason: 'load_failed', error: 'restore threw' } }] });
+  assert.equal(f.lane.getDiagnostics().supervisor.phase, 'held');
   f.dispatch(31000);
   assert.equal(f.lane.runner.isClosed(), false);
   f.bus.emit('game:load', { slot: 'auto' });
@@ -145,37 +158,49 @@ test('a rejected load, deferred restore exception or exit to menu retires its ti
   assert.equal(f.lane.runner.isClosed(), false);
 });
 
+test('Continue waiting behind a silent menu command gets a deadline before dispatch', t => {
+  const f = timedFixture(t);
+  f.lane.runner.setClockActive(false);
+  laneDomEvent({ type: 'keydown', code: 'KeyW' });
+  f.bus.emit('game:load', { slot: 'quick' });
+  assert.equal(f.commands().length, 1);
+  assert.equal(f.lane.getDiagnostics().supervisor.phase, 'operation');
+  f.dispatch(10000);
+  f.pong(0);
+  assert.match(f.lane.getDiagnostics().error, /queued restore/);
+});
+
 test('a queued RPC gets its own reply deadline when it ships', async t => {
   const f = timedFixture(t);
   f.lane.runner.setClockActive(false);
   const first = laneRpc('saveLoad', { slot: 'quick' });
   const second = laneRpc('physicsPrep', {});
   assert.equal(f.commands().length, 1);
-  f.dispatch(20000);
+  f.dispatch(9000);
   f.reply({ rpcAcks: [{ id: f.commands()[0].commands[0].p.id, ok: true, result: { ok: true, result: true } }] });
   await first;
   assert.equal(f.commands().length, 2);
-  f.dispatch(10000);
+  f.dispatch(9999);
   assert.equal(f.lane.runner.isClosed(), false);
   f.reply(); // A command watermark cannot substitute for the missing RPC result.
-  f.dispatch(20000);
-  await assert.rejects(second, /RPC physicsPrep.*30000ms/);
+  f.dispatch(1);
+  f.pong(0);
+  await assert.rejects(second, /RPC physicsPrep.*10000ms/);
 });
 
-test('an input posted during restore keeps its own five-second ACK budget after the load replies', t => {
+test('a paused lane owes no steps, but a posted restore still owes real progress', t => {
   const f = timedFixture(t);
+  f.state.mode = 'paused';
+  f.lane.runner.heartbeat();
+  f.dispatch(20000);
+  assert.equal(f.lane.getDiagnostics().supervisor.phase, 'held');
   f.bus.emit('game:load', { slot: 'quick' });
-  const load = f.commands()[0];
-  const { continueAdmission } = load.commands[0].p.payload;
-  laneDomEvent({ type: 'keydown', code: 'KeyW' });
-  f.heartbeatFor(6000);
-  f.reply({ commandSequence: load.commandSequence,
-    events: [{ t: 'save:error', p: { slot: 'quick', reason: 'read_failed', continueAdmission } }] });
-  for (let i = 0; i < 49; i++) f.dispatch();
-  assert.equal(f.lane.runner.isClosed(), false);
-  f.dispatch();
-  f.runDue(0);
-  assert.match(f.lane.getDiagnostics().error, /clock command stalled >5000ms.*commandSequence 2/);
+  f.receive({ kind: 'laneProgress', progress: 7 });
+  f.dispatch(9000);
+  f.receive({ kind: 'laneProgress', progress: 7 });
+  f.dispatch(1000);
+  f.pong(7);
+  assert.equal(f.lane.runner.isClosed(), true);
 });
 
 test('a sector RPC and the following sector admission hold suspend stepping until flight is released', async t => {
@@ -189,12 +214,13 @@ test('a sector RPC and the following sector admission hold suspend stepping unti
   session.armSectorAdmission(f.state, 1);
   f.reply({ rpcAcks: [{ id, ok: true, result: true }] });
   await request;
-  f.heartbeatFor(4000);
+  f.heartbeatFor(14000);
   assert.equal(f.lane.runner.isClosed(), false);
   session.abort();
   f.lane.runner.heartbeat();
-  f.heartbeatFor(3000);
-  assert.match(f.lane.getDiagnostics().error, /stopped at step 0 for 3000ms/);
+  f.dispatch(10000);
+  f.pong(0);
+  assert.match(f.lane.getDiagnostics().error, /flight made no progress/);
 });
 
 test('advancing flight sends readiness and key release in order without inventing an ACK', t => {
@@ -234,14 +260,15 @@ test('native focus loss releases the advancing worker without waiting on an olde
 test('new live sends never renew a silent worker watchdog', t => {
   const f = timedFixture(t);
   laneDomEvent({ type: 'keydown', code: 'KeyW' });
-  for (let i = 0; i < 49; i++) {
+  for (let i = 0; i < 99; i++) {
     f.dispatch();
     laneDomEvent({ type: 'keyup', code: 'KeyW' });
   }
   assert.equal(f.lane.runner.isClosed(), false);
-  f.dispatch(); f.runDue(0);
+  f.dispatch();
+  f.pong(0);
   assert.equal(f.lane.runner.isClosed(), true);
-  assert.match(f.lane.getDiagnostics().error, /clock command stalled >5000ms.*commandSequence 1/);
+  assert.match(f.lane.getDiagnostics().error, /flight made no progress/);
 });
 
 test('clock commands send the time-effects snapshot only when it changes, across hold and release', t => {

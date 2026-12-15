@@ -85,7 +85,7 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
   } };
   const track = new Function(
     'installWorkerContinueTransition', 'state', 'bus', 'runTransitionGuard', 'helpers',
-    ...Object.keys(deps), `${failure}\n${bootWiring}\nreturn trackWorkerContinue;`,
+    ...Object.keys(deps), `${failure}\n${bootWiring}\nreturn trackWorkerContinue.track;`,
   )(
     installWorkerContinueTransition, state, bus, guard, helpers, ...Object.values(deps),
   );

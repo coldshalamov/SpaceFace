@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createBrowserChannel } from '../src/runtime/simWorkerChannel.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { laneRpc } from '../src/core/simLaneCommands.js';
 
 async function fixture(t) {
@@ -36,33 +38,70 @@ async function fixture(t) {
   lane.runner.stepOnce();
   const firstFlight = posts.at(-1);
   return {
-    lane, state, posts, firstFlight, receive: onMessage,
+    lane, state, bus, posts, firstFlight, receive: onMessage,
     resumeSignals,
     advanceWall: (ms) => { clock += ms; },
     dispatch: (ms = 100) => { clock += ms; t.mock.timers.tick(ms); },
   };
 }
 
-test('a genuinely wedged worker still closes after five seconds of responsive browser dispatch', async (t) => {
+test('a missed step gets one ping and a silent worker fails once after grace', async t => {
   const f = await fixture(t);
-  for (let i = 0; i < 49; i++) f.dispatch();
+  const failures = [];
+  f.bus.on('sim:laneFailed', event => failures.push(event));
+  f.dispatch(9999);
+  assert.equal(f.posts.at(-1), f.firstFlight);
+  f.dispatch(1);
+  assert.equal(f.posts.at(-1).kind, 'lanePing');
+  f.dispatch(999);
   assert.equal(f.lane.runner.isClosed(), false);
-  f.dispatch();
-  t.mock.timers.tick(0);
-  assert.equal(f.lane.runner.isClosed(), true);
-  assert.throws(() => f.lane.runner.stepOnce(), /clock command stalled >5000ms/);
+  f.dispatch(1);
+  assert.equal(f.lane.getDiagnostics().supervisor.phase, 'failed');
+  assert.throws(() => f.lane.runner.stepOnce(), /flight made no progress/);
+  f.dispatch(20000);
+  assert.equal(failures.length, 1);
 });
 
-test('a blocked interval postpones but cannot forgive a worker that remains wedged after dispatch resumes', async (t) => {
+test('a delayed dispatch takes a fresh progress sample and ignores stale confirmations', async t => {
   const f = await fixture(t);
   f.advanceWall(15000);
-  t.mock.timers.tick(100);
-  for (let i = 0; i < 48; i++) f.dispatch();
+  f.dispatch(10000);
+  const ping = f.posts.at(-1);
+  assert.equal(ping.kind, 'lanePing');
+  f.receive({ kind: 'lanePong', id: ping.id, progress: 9 });
+  f.dispatch(1000);
   assert.equal(f.lane.runner.isClosed(), false);
-  f.dispatch();
-  t.mock.timers.tick(0);
+  f.dispatch(9000);
+  const next = f.posts.at(-1);
+  assert.notEqual(next.id, ping.id);
+  f.receive({ kind: 'lanePong', id: ping.id, progress: 9 });
+  assert.equal(f.lane.runner.isClosed(), false);
+  f.receive({ kind: 'lanePong', id: next.id, progress: 9 });
   assert.equal(f.lane.runner.isClosed(), true);
 });
+
+for (const [event, payload] of [['game:load', { slot: 'quick', source: 'continue' }],
+  ['game:new', { starter: 'wasp', seed: 47 }]]) {
+  test(`terminated browser channel fails immediately and Retry retains ${event}`, async t => {
+    const bus = createBus(), failures = [], restarts = [];
+    const channel = createBrowserChannel({ WorkerImpl: class { terminate() {} }, url: 'fixture' });
+    installGameStartRecovery(bus, { workerRestart: { restart(checkpoint) { restarts.push(checkpoint); return true; } } });
+    bus.on('game:startFailed', e => failures.push(e));
+    const lane = createSimLaneRuntime({ state: { entities: new Map(), entityList: [], settings: {},
+      meta: { seed: 1 }, tick: 0, simTime: 0, accumulator: 0, timeScale: 1, ui: { screenStack: [] } },
+      bus, registry: {}, channel, flags: { lane: 'worker', warnings: [], sab: false } });
+    t.after(() => lane.close());
+    bus.emit(event, structuredClone(payload));
+    const rejected = assert.rejects(lane.readyPromise, /terminated/);
+    channel.terminate();
+    assert.equal(lane.runner.isClosed(), true);
+    assert.equal(failures.length, 1);
+    bus.emit('game:retryStart');
+    bus.emit('game:retryStart');
+    assert.deepEqual(restarts, [event === 'game:new' ? { newGame: payload } : { load: payload }]);
+    await rejected;
+  });
+}
 
 test('closing the lane cancels the pending watchdog callback', async (t) => {
   const f = await fixture(t);

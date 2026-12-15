@@ -1573,7 +1573,7 @@ export function createContinueAdmissionGate() {
   };
 }
 
-export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlightSpawn, onFlightOutcome, onWavePlanned, onWorldPrepared, onRestorePicture, poseTableOwnsTransforms } = {}) {
+export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFlightCommit, onFlightSpawn, onFlightOutcome, onWavePlanned, onWorldPrepared, onRestorePicture, poseTableOwnsTransforms } = {}) {
   const continueGate = createContinueAdmissionGate();
   // The save system's synchronous localStorage contract runs against a staged
   // snapshot in worker realms (browser worker, node worker_threads): main
@@ -2856,13 +2856,14 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     const helpers = {
       // The main presentation owner admits restored flight after its visual/physics gates.
       deferFlightAdmission: true,
+      onOperationSlice,
       // The sim realm's real deferred restore (main.js's helper is main-only):
       // a forwarded game:load resumes in a separate task as the chunked async
       // lane, so the command drain that carried it finishes first and the
       // loading-card progress seed paints before the restore starts. The
       // continue gate holds stepping while it runs. Failures ride the same
       // save:error receipt the main-lane helper emits.
-      deferLoadedGameRestore: (restore) => {
+      deferLoadedGameRestore: (restore, request) => {
         bus.emit('game:loadingProgress', {
           id: 'restoring-save',
           progress: 0.05,
@@ -2875,8 +2876,10 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
             .then(restore)
             .catch((error) => {
               console.error('[SpaceFace] deferred save restore failed', error);
+              // receiptAdmission matches this slot before it releases the
+              // failed attempt for Retry. A generic alias strands named loads.
               bus.emit('save:error', {
-                slot: 'latest',
+                slot: request?.slot || 'latest',
                 reason: 'load_failed',
                 error: error && error.message ? error.message : String(error),
               });
@@ -3186,6 +3189,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     });
     // Async rpc ops (physicsPrep, newGame) resolve inside this directive window —
     // still before the tick steps, preserving drain-before-step ordering.
+    if (onOperationSlice) for (let i = 0; i < drain.rpcAcks.length; i++) onOperationSlice();
     for (const pending of drain.pendingRpcs) {
       try {
         const result = await pending.promise;
@@ -3199,6 +3203,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         });
         host.lastRpcAck = { op: pending.op, ok: false, reason: String((e && e.message) || e) };
       }
+      onOperationSlice?.();
     }
     host.lastInputSeq = drain.inputSeq || 0;
     host.lastInputWallMs = drain.inputWallMs || 0;

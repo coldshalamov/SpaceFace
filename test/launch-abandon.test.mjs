@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { createWorkerRestartSession, installGameStartRecovery } from '../src/core/gameStartRecovery.js';
-import { waitForSimLaneLaunch, SIM_WORKER_UNAVAILABLE_CODE } from '../src/core/simLaneLaunchWait.js';
+import { observeSimLaneReady, SIM_WORKER_UNAVAILABLE_CODE } from '../src/core/simLaneLaunchWait.js';
 
 test('a failed wait releases its claim and a superseded failure cannot retry a second launch', async () => {
   const bus = createBus(), guard = createRunTransitionGuard();
@@ -16,7 +16,7 @@ test('a failed wait releases its claim and a superseded failure cannot retry a s
     assert.ok(token);
     const ready = Promise.withResolvers();
     waits.push({ token, ready, setup });
-    guard.bindWorkerWait(token, waitForSimLaneLaunch({
+    guard.bindWorkerWait(token, observeSimLaneReady({
       readyPromise: ready.promise, onReady: () => starts.push(token), onFail: assert.fail,
     }));
   });
@@ -39,6 +39,32 @@ test('a failed wait releases its claim and a superseded failure cannot retry a s
   assert.equal(guard.commit(waits[1].token, assert.fail), false);
 });
 
+test('Retry during the worker wait carries the selected Continue into the next boot', () => {
+  const bus = createBus();
+  const checkpoints = [];
+  installGameStartRecovery(bus, { workerRestart: {
+    restart(checkpoint) { checkpoints.push(checkpoint); return true; },
+  } });
+  const load = { slot: 'quick', earlierAutosave: true };
+  bus.emit('game:load', load);
+  bus.emit('game:retryStart', { source: 'worker-wait' });
+  assert.deepEqual(checkpoints, [{ load }]);
+});
+
+test('Back after a recovered Continue fails discards the tab checkpoint', () => {
+  const bus = createBus(), tab = new Map();
+  const view = { sessionStorage: {
+    getItem: key => tab.get(key), setItem: (key, value) => tab.set(key, value), removeItem: key => tab.delete(key),
+  }, setTimeout() {} };
+  createWorkerRestartSession(view).restart({ load: { slot: 'quick', earlierAutosave: true } });
+  const workerRestart = createWorkerRestartSession(view);
+  installGameStartRecovery(bus, { workerRestart });
+  bus.emit('game:load', workerRestart.pending.checkpoint.load);
+  bus.emit('game:startFailed', { code: 'SAVE_LOAD_FAILED' });
+  bus.emit('game:exitToMenu');
+  assert.equal(createWorkerRestartSession(view).pending, null);
+});
+
 test('dead lane retries preserve the selected setup in the tab and Back cancels a queued restart', () => {
   const bus = createBus(), tab = new Map();
   let restart, reloads = 0, launches = 0;
@@ -55,7 +81,7 @@ test('dead lane retries preserve the selected setup in the tab and Back cancels 
   const setup = { starter: 'wasp', crucibleSetup: { arenaId: 'cryo', seed: 51 } };
   bus.emit('game:new', setup);
   setup.crucibleSetup.seed = 99;
-  waitForSimLaneLaunch({
+  observeSimLaneReady({
     isClosed: () => true, onReady: assert.fail,
     onFail: () => bus.emit('game:startFailed', { code: SIM_WORKER_UNAVAILABLE_CODE }),
   });

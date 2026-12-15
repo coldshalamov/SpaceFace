@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 
 test('tagged Continue finalizes once, after its native restore commits', () => {
@@ -9,16 +10,16 @@ test('tagged Continue finalizes once, after its native restore commits', () => {
   const guard = createRunTransitionGuard();
   const finalized = [];
   const failures = [];
-  const track = installWorkerContinueTransition(bus, {
+  const workerContinue = installWorkerContinueTransition(bus, {
     workerActive: () => true,
     isCurrent: guard.isCurrent,
     finalize: (payload, token) => finalized.push({ payload, token }),
-    fail: (payload) => failures.push(payload),
   });
+  installGameStartRecovery(bus, { workerContinue, failRestore: payload => failures.push(payload) });
   const previous = guard.begin('load');
-  track(previous);
+  workerContinue.track(previous);
   const current = guard.begin('load');
-  track(current);
+  workerContinue.track(current);
   const commit = { slot: 'quick', continueAdmission: current.generation, restoredMotion: { tick: 30 } };
   bus.emit('save:loaded', commit);
   bus.emit('save:loaded', { slot: 'quick' });
@@ -38,18 +39,17 @@ test('untagged worker imports finalize at commit even after a successful tagged 
   const guard = createRunTransitionGuard();
   const finalized = [];
   let workerActive = false;
-  const track = installWorkerContinueTransition(bus, {
+  const workerContinue = installWorkerContinueTransition(bus, {
     workerActive: () => workerActive,
     isCurrent: guard.isCurrent,
     finalize: (payload, token) => finalized.push({ payload, token }),
-    fail: () => assert.fail('no tagged Continue owns this route'),
   });
   const imported = { slot: '1', restoredMotion: { tick: 80 } };
   bus.emit('save:restoreCommitted', imported);
   assert.deepEqual(finalized, [], 'main-lane saves have their own finalizer');
   workerActive = true;
   const token = guard.begin('load');
-  track(token);
+  workerContinue.track(token);
   const quick = { slot: 'quick', continueAdmission: token.generation, restoredMotion: { tick: 30 } };
   bus.emit('save:restoreCommitted', imported);
   assert.deepEqual(finalized, []);
@@ -66,18 +66,21 @@ test('a failure retires its pending Continue before a reentrant route can start'
   const guard = createRunTransitionGuard();
   const finalized = [];
   const failures = [];
-  const track = installWorkerContinueTransition(bus, {
+  const workerContinue = installWorkerContinueTransition(bus, {
     workerActive: () => true,
     isCurrent: guard.isCurrent,
     finalize: (payload, token) => finalized.push({ payload, token }),
-    fail(payload, token) {
+  });
+  installGameStartRecovery(bus, {
+    workerContinue,
+    failRestore(payload, token) {
       failures.push({ payload, token });
       bus.emit('save:restoreCommitted', payload);
       guard.begin('exit-to-menu');
     },
   });
   const current = guard.begin('load');
-  track(current);
+  workerContinue.track(current);
   const fault = { slot: 'quick', continueAdmission: current.generation, reason: 'load_failed', error: 'native owner superseded' };
   bus.emit('save:loaded', fault);
   bus.emit('save:error', fault);

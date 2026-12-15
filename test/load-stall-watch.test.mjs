@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { beginBootWork, reportBootWork } from '../src/core/bootWork.js';
 import { getLoadSession, replaceLoadSession } from '../src/core/loadSession.js';
@@ -84,6 +85,27 @@ function presenterHarness(state = { mode: 'loading', render: {} }) {
   const presenter = createLoadingPresenter({ document, bus, state, stall: { ...clock } });
   return { bus, clock, failures, overlay, presenter, state };
 }
+
+test('the renderer cannot expire the worker startup window', async t => {
+  const { bus, clock, failures, presenter, state } = presenterHarness();
+  Object.assign(state, { entities: new Map(), entityList: [], settings: {}, meta: { seed: 1 },
+    tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } });
+  let receive, init;
+  const lane = createSimLaneRuntime({ state, bus, registry: {},
+    flags: { lane: 'worker', warnings: [], sab: false },
+    channelFactory: () => ({ post(msg) { init = msg; }, onMessage(cb) { receive = cb; }, terminate() {} }),
+  });
+  t.after(() => { lane.close(); presenter.destroy(); });
+  bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: 0.08 });
+  clock.advance(LOAD_STALL_MS + 10000);
+  assert.deepEqual(failures, []);
+  receive({ kind: 'ready', seq: init.seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  await lane.readyPromise;
+  bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: 0.78 });
+  clock.advance(LOAD_STALL_MS + 5000);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].stage, 'render-pipelines');
+});
 
 test('a stalled launch shows the startup error exactly once', () => {
   const { bus, clock, failures, presenter } = presenterHarness();

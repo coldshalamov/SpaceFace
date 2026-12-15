@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
-import { waitForSimLaneLaunch } from '../src/core/simLaneLaunchWait.js';
+import { observeSimLaneReady } from '../src/core/simLaneLaunchWait.js';
 import { runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
 
 function intentHarness() {
@@ -10,7 +10,7 @@ function intentHarness() {
   function press(options, worker, picture = Promise.resolve(true)) {
     const token = guard.claimNewGame(options);
     if (!token) return null;
-    const cancel = waitForSimLaneLaunch({
+    const cancel = observeSimLaneReady({
       readyPromise: worker,
       onFail(reason) {
         guard.releaseLaunch(token);

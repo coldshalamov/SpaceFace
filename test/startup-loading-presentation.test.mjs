@@ -1379,20 +1379,21 @@ test('a current worker Continue failure offers Retry and Back before the loading
   const f = fixture('menu');
   f.overlay.classList.add('hidden');
   f.overlay.style.display = 'none';
-  installGameStartRecovery(f.bus);
   const guard = createRunTransitionGuard();
   const loads = [];
-  const track = installWorkerContinueTransition(f.bus, {
+  const workerContinue = installWorkerContinueTransition(f.bus, {
     workerActive: () => true,
     isCurrent: guard.isCurrent,
     finalize: () => assert.fail('failed native restore cannot finalize'),
-    fail: (payload) => f.bus.emit('game:startFailed', payload),
+  });
+  installGameStartRecovery(f.bus, {
+    workerContinue, failRestore: (payload) => f.bus.emit('game:startFailed', payload),
   });
   f.bus.on('game:load', (payload) => {
     loads.push(payload);
     const token = guard.begin('load');
     f.state.render.admissionRunGeneration = token.generation;
-    track(token);
+    workerContinue.track(token);
   });
   const presenter = await makePresenter(f);
   try {
@@ -1581,19 +1582,42 @@ test('armory rule: a refused skip repeats every 500 ms and the review still reso
   } finally { f.presenter.destroy(); }
 });
 
-test('the worker-unavailable failure pane says the opening did not finish and Retry re-launches', async () => {
+test('when the worker restart cannot be saved, Retry explains the failure and leaves Back usable', async () => {
+  const f = fixture();
+  let returned = false;
+  installGameStartRecovery(f.bus, { workerRestart: {
+    restart: () => false, cancelReload() {}, backToMenu() { returned = true; },
+  } });
+  const presenter = await makePresenter(f);
+  try {
+    f.bus.emit('game:load', { slot: 'quick' });
+    f.bus.emit('sim:laneFailed', { error: 'terminated', site: 'worker-error' });
+    f.overlay.querySelector('[data-startup-failure]').querySelectorAll('button')[0].dispatch('click');
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.match(pane.querySelector('.sf-state__fills').textContent, /could not restart/);
+    const buttons = pane.querySelectorAll('button');
+    assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].textContent, 'Back to menu');
+    buttons[0].dispatch('click');
+    assert.equal(returned, true);
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
+test('the worker-unavailable failure pane names the visible Retry action and re-launches', async () => {
   const f = fixture();
   const presenter = await makePresenter(f);
   try {
     f.state.mode = 'menu';
     f.bus.emit('game:startFailed', {
       code: 'SIM_WORKER_UNAVAILABLE', stage: 'sim-worker-ready', error: 'The sim worker did not answer (timeout).',
-      text: 'The opening did not finish loading. Try Launch again.',
+      text: 'The simulation stopped. Retry to load this flight again.',
     });
     const pane = f.overlay.querySelector('[data-startup-failure]');
     assert.ok(pane);
     assert.equal(pane.querySelector('.sf-state__fills').textContent,
-      'The opening did not finish loading. Try Launch again.');
+      'The simulation stopped. Retry to load this flight again.');
     const buttons = pane.querySelectorAll('button');
     assert.equal(buttons[0].textContent, 'Retry');
     buttons[0].dispatch('click');

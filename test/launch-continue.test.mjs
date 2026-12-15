@@ -5,6 +5,7 @@ import { restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { session } from './helpers/continueFlight.mjs';
 import { createBus } from '../src/core/eventBus.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 
 const raw = readFileSync(new URL('./fixtures/saves/continue-v27-tether.json', import.meta.url), 'utf8');
@@ -73,9 +74,11 @@ for (const outcome of ['complete', 'superseded', 'lost pilot']) {
 
 test('exit disarms late worker success or failure before the next Continue', () => {
   const bus = createBus(), actions = [];
-  const track = installWorkerContinueTransition(bus, {
+  const { track, take } = installWorkerContinueTransition(bus, {
     workerActive: () => true, isCurrent: () => true,
-    finalize: e => actions.push(e.slot), fail: () => actions.push('failed'),
+    finalize: e => actions.push(e.slot),
+  });
+  installGameStartRecovery(bus, { workerContinue: { take }, failRestore: () => actions.push('failed'),
   });
   track({ generation: 1 });
   bus.emit('game:exitToMenu');

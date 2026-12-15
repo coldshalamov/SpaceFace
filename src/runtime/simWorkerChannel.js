@@ -263,9 +263,13 @@ export function createBrowserChannel({ WorkerImpl, url } = {}) {
       }
     },
     terminate() {
+      if (workerTerminated) return;
       workerTerminated = true;
       preBootMessages.length = 0;
       try { worker.terminate(); } catch (_) {}
+      // A planned shutdown has already closed its lane. Unexpected termination
+      // must also settle a pending init or restore, even with no frames running.
+      notifyError(new Error('sim worker channel is terminated'));
     },
     raw: worker,
   };

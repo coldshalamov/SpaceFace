@@ -1,6 +1,6 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { waitForSimLaneLaunch } from '../src/core/simLaneLaunchWait.js';
+import { observeSimLaneReady } from '../src/core/simLaneLaunchWait.js';
 import { describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -192,19 +192,67 @@ test('an injected simulation channel still receives init immediately without a b
   await lane.readyPromise;
 });
 
-test('a worker that boots but never answers ends in the "taking too long" pane, never a page-thread simulation', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const silentWorkerReady = new Promise(() => {}); // alive, silent: no 'ready' ever comes
-  const results = [];
-  waitForSimLaneLaunch({
-    readyPromise: silentWorkerReady, isClosed: () => false, timeoutMs: 180_000,
-    onReady: () => results.push('ready'), onFail: (why) => results.push(why),
+test('a silent worker fails in the lane at 180 s plus a 1000 ms ping grace, and a late ready is ignored', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
+  const posts = [];
+  let receive = null;
+  let terminated = false;
+  const lane = createSimLaneRuntime({
+    state: { entities: new Map(), entityList: [], settings: {}, meta: { seed: 1 },
+      tick: 0, simTime: 0, accumulator: 0, timeScale: 1, ui: { screenStack: [] } },
+    registry: {}, bus: createBus(),
+    flags: { lane: 'worker', warnings: [], sab: false },
+    channel: {
+      post(message) { posts.push(message); },
+      onMessage(handler) { receive = handler; },
+      terminate() { terminated = true; },
+    },
   });
+  t.after(() => lane.close());
+  const init = posts.find((message) => message.kind === 'init');
+  assert.ok(init, 'the injected channel receives init');
+  let readyError = null;
+  lane.readyPromise.catch((error) => { readyError = error; });
+  const results = [];
+  observeSimLaneReady({
+    readyPromise: lane.readyPromise,
+    isClosed: lane.runner.isClosed,
+    onReady: () => results.push('ready'),
+    onFail: (why) => results.push(why),
+  });
+
   t.mock.timers.tick(179_999);
+  await Promise.resolve();
   assert.deepEqual(results, [], 'a slow worker still gets its full three minutes');
+  assert.equal(posts.some((message) => message.kind === 'lanePing'), false,
+    'no ping before the starting budget ends');
   t.mock.timers.tick(1);
-  assert.deepEqual(results, ['timeout']);
-  const spec = describeBootFailure(new Error('sim worker took too long to start'));
+  assert.equal(posts.filter((message) => message.kind === 'lanePing').length, 1,
+    'the lane pings the silent worker once at 180 s');
+  await Promise.resolve();
+  assert.deepEqual(results, [], 'the ping grace is still open');
+  t.mock.timers.tick(999);
+  await Promise.resolve();
+  assert.deepEqual(results, [], 'the full 1000 ms grace is allowed');
+  t.mock.timers.tick(1);
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual(results, ['failed'], 'a silent worker fails the launch after the grace');
+  assert.ok(readyError instanceof Error, 'the lane ready promise rejects');
+  assert.match(readyError.message, /sim worker took too long to start/);
+  assert.equal(lane.getDiagnostics().closed, true, 'the silent lane closes');
+  t.mock.timers.tick(500);
+  assert.equal(terminated, true, 'the dead channel is terminated');
+
+  // A late ready after the failure cannot resurrect the closed lane.
+  assert.equal(typeof receive, 'function');
+  receive({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
+    leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
+  await Promise.resolve();
+  assert.deepEqual(results, ['failed'], 'a late ready cannot start a launch under the failure pane');
+  assert.equal(lane.getDiagnostics().closed, true);
+
+  const spec = describeBootFailure(readyError);
   assert.equal(spec.headline, 'The simulation is taking too long to start');
   assert.equal(spec.verbLabel, 'Restart');
 });

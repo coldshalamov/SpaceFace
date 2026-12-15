@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { createLaneSabJournalArena } from '../src/core/simLaneJournal.js';
+import { SAB_LANE_PROGRESS } from '../src/sim/runtime/simSabEnvelope.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
@@ -16,7 +18,7 @@ import {
   startSimWorker,
 } from '../src/runtime/simWorkerChannel.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { waitForSimLaneLaunch } from '../src/core/simLaneLaunchWait.js';
+import { observeSimLaneReady } from '../src/core/simLaneLaunchWait.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -183,56 +185,75 @@ test('a lane built on the frame-zero channel sends init after prepare and spawns
   lane.close();
 });
 
-test('launch gate opens on the ready reply before the 6 s timer; still times out when the worker never answers', async () => {
+test('launch gate opens on the ready reply alone; the lane owns the startup ceiling', async () => {
   // The live wiring in main.js gates Launch on the ready promise alone:
-  // no spawn-time rehearsal timer sits between the reply and the press.
+  // no spawn-time rehearsal timer sits between the reply and the press, and
+  // the lane itself owns the starting ceiling (main schedules no timer).
   const main = read('src/main.js');
   assert.doesNotMatch(main, /waitForSimWorkerRehearsalBudget|SIM_WORKER_PREPARE_BUDGET_MS/,
     'main no longer waits out a spawn-time budget at Launch');
   assert.match(main, /readyPromise: simLaneReadyPromise,/,
     'main hands the real launch gate the ready reply alone');
 
-  // Ready path, through the real launch gate on a fake clock: the reply
-  // opens the gate at once. The only timer scheduled is the ceiling
-  // (180 s, as in main) — never fired, and no 6 s timer exists.
-  const timers = [];
-  let proceeded = false;
-  let failed = null;
-  waitForSimLaneLaunch({
+  // Ready path: the reply opens the gate at once; the observer owns no timer.
+  const ready = [];
+  observeSimLaneReady({
     readyPromise: Promise.resolve({ ok: true }),
     isClosed: () => false,
-    timeoutMs: 180_000,
-    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-    clearTimer: () => {},
-    onReady: () => { proceeded = true; },
-    onFail: (why) => { failed = why; },
+    onReady: () => ready.push('ready'),
+    onFail: (why) => ready.push(`fail:${why}`),
   });
   for (let i = 0; i < 6; i++) await Promise.resolve();
-  assert.equal(proceeded, true, 'the Launch proceeds on the ready reply, before any timer');
-  assert.equal(failed, null, 'a ready reply never fails the gate');
-  assert.deepEqual(timers.map((x) => x.ms), [180_000],
-    'only the failure-ceiling timer is scheduled — no 6 s rehearsal wait');
+  assert.deepEqual(ready, ['ready'], 'the Launch proceeds on the ready reply');
 
-  // Never-answer path: the same gate still times out, and only then fails.
-  const silentTimers = [];
-  let proceededSilent = false;
-  let failedSilent = null;
-  waitForSimLaneLaunch({
-    readyPromise: new Promise(() => {}),
+  // Failure path: the lane rejects its ready promise after the starting
+  // ceiling; the observer fails once and never launches underneath it.
+  const failed = [];
+  let launched = false;
+  observeSimLaneReady({
+    readyPromise: Promise.reject(new Error('sim worker took too long to start')),
     isClosed: () => false,
-    timeoutMs: 180_000,
-    setTimer: (fn, ms) => { silentTimers.push({ fn, ms }); return silentTimers.length; },
-    clearTimer: () => {},
-    onReady: () => { proceededSilent = true; },
-    onFail: (why) => { failedSilent = why; },
+    onReady: () => { launched = true; },
+    onFail: (why) => { failed.push(why); },
   });
   for (let i = 0; i < 6; i++) await Promise.resolve();
-  assert.equal(proceededSilent, false, 'a silent worker never opens the gate');
-  assert.equal(failedSilent, null, 'the gate has not failed before its ceiling');
-  assert.equal(silentTimers.length, 1, 'the ceiling timer is the one failure path');
-  silentTimers[0].fn();
-  assert.equal(failedSilent, 'timeout', 'a worker that never answers times out');
-  assert.equal(proceededSilent, false, 'the timeout does not launch underneath the failure');
+  assert.deepEqual(failed, ['failed'], 'a rejected ready promise fails the gate once');
+  assert.equal(launched, false, 'a failed wait never launches');
+
+  // A ready reply that is not ok fails the gate rather than launching.
+  const notOk = [];
+  observeSimLaneReady({
+    readyPromise: Promise.resolve({ ok: false }),
+    isClosed: () => false,
+    onReady: () => notOk.push('ready'),
+    onFail: (why) => notOk.push(why),
+  });
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+  assert.deepEqual(notOk, ['failed'], 'a non-ok ready reply fails the gate');
+
+  // A closed lane fails at once without waiting for the promise.
+  const closed = [];
+  observeSimLaneReady({
+    readyPromise: new Promise(() => {}),
+    isClosed: () => true,
+    onReady: () => closed.push('ready'),
+    onFail: (why) => closed.push(why),
+  });
+  assert.deepEqual(closed, ['closed'], 'a closed lane fails the wait at once');
+
+  // A cancelled wait drops a late ready reply.
+  const cancelled = [];
+  let resolveLate;
+  const cancel = observeSimLaneReady({
+    readyPromise: new Promise((resolve) => { resolveLate = resolve; }),
+    isClosed: () => false,
+    onReady: () => cancelled.push('ready'),
+    onFail: (why) => cancelled.push(why),
+  });
+  cancel();
+  resolveLate({ ok: true });
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+  assert.deepEqual(cancelled, [], 'a cancelled wait ignores the late ready reply');
 });
 
 test('the worker rehearses on prepare before init, and init skips the second rehearsal', { timeout: 120_000 }, async (t) => {
@@ -265,8 +286,8 @@ test('the worker rehearses on prepare before init, and init skips the second reh
       }
       if (moduleUrl.endsWith('simRehearsal.js')) {
         const source = Buffer.from(loaded.source).toString();
-        const anchor = 'export async function rehearseSimWorkload(createSimHost, { scenarioContract = null, steps = 360, budgetMs = 6000 } = {}) {';
-        assert.ok(source.includes(anchor), 'the rehearsal entry exists');
+        const anchor = source.match(/^export async function rehearseSimWorkload\(.*\) \{$/m)?.[0];
+        assert.ok(anchor, 'the rehearsal entry exists');
         return { ...loaded, source: source.replace(anchor, `${anchor}\n  globalThis.__sfRehearsalCalls++;`) };
       }
       return loaded;
@@ -312,7 +333,8 @@ test('the worker rehearses on prepare before init, and init skips the second reh
   await waitFor(() => globalThis.__sfRehearsalCalls === 1, 'rehearsal to start on prepare');
   await waitFor(() => globalThis.__sfRehearsalDone === 1, 'rehearsal to finish on prepare');
   assert.equal(posts.some((m) => m.kind === 'ready'), false, 'the rehearsal completes before any init');
-  send({ kind: 'init', seq: 'prepare-test-init', profile: 'production', clockMode: 'worker-local',
+  const sabArena = createLaneSabJournalArena();
+  send({ kind: 'init', seq: 'prepare-test-init', sabArena, profile: 'production', clockMode: 'worker-local',
     bootRehearsal: true, timeScale: 0, seed: 4242, settings: {}, scenarioContract });
   await waitFor(() => posts.some((m) => m.kind === 'ready' || m.kind === 'error'), 'ready after init');
   const error = posts.find((m) => m.kind === 'error');
@@ -321,6 +343,18 @@ test('the worker rehearses on prepare before init, and init skips the second reh
   assert.equal(globalThis.__sfRehearsalCalls, 1, 'init skipped the second rehearsal');
   assert.equal(ready.bootRehearsal?.ok, true, JSON.stringify(ready.bootRehearsal));
   assert.ok(ready.bootRehearsal.steps > 0, 'the prepare rehearsal receipt rides the ready reply');
+  const before = Atomics.load(sabArena.header, SAB_LANE_PROGRESS);
+  send({ kind: 'tick', seq: 'work', steps: 0, commands: [
+    { t: 'rpc', seq: 1, p: { id: 'boot', op: 'newGameBoot', payload: { opts: { seed: 4242 } } } },
+  ] });
+  await waitFor(() => posts.some(m => m.seq === 'work'), 'boot RPC');
+  assert.ok(posts.find(m => m.seq === 'work')?.rpcAcks?.[0]?.ok);
+  const booted = Atomics.load(sabArena.header, SAB_LANE_PROGRESS);
+  assert.ok(booted > before, 'a completed RPC advances the shared word');
+  send({ kind: 'tick', seq: 'steps', steps: 3, commands: [{ t: 'mode', seq: 2, p: { mode: 'flight' } }] });
+  await waitFor(() => posts.some(m => m.seq === 'steps'), 'steps');
+  assert.equal(Atomics.load(sabArena.header, SAB_LANE_PROGRESS), booted + 3, 'each step advances the same sequence');
+  assert.equal(posts.some(m => m.kind === 'laneProgress'), false, 'shared lanes do not post progress messages');
   send({ kind: 'shutdown', seq: 'prepare-test-bye' });
   await waitFor(() => posts.some((m) => m.seq === 'prepare-test-bye'), 'shutdown bye');
 });

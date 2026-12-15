@@ -58,7 +58,7 @@ import {
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
 import {
-  SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT, waitForSimLaneLaunch, simLaneQuitShortcut,
+  observeSimLaneReady, simLaneQuitShortcut,
 } from './core/simLaneLaunchWait.js';
 import { requestQuit, canQuit } from './ui/quitGame.js';
 import { applyAccessibility } from './ui/accessibility.js';
@@ -303,11 +303,6 @@ async function bootBody(handoff = null) {
     // game was ready); under the title chunk the title is showing and nothing may cover it.
     const emitBootProgress = (payload) => { if (!handoff || handoff.veilUp()) bus.emit('game:loadingProgress', payload); };
     let retryPreparedOpeningRoom = null;
-    installGameStartRecovery(bus, {
-      guard: runTransitionGuard, workerRestart,
-      currentGeneration: () => state.render?.admissionRunGeneration,
-      retryPreparedRun: () => retryPreparedOpeningRoom?.() === true,
-    });
     const recoverySlot = trackWorkerRecoverySlot(bus);
     const trackWorkerContinue = installWorkerContinueTransition(bus, {
       workerActive: () => !!laneCommandSink(),
@@ -317,7 +312,14 @@ async function bootBody(handoff = null) {
         Promise.resolve(helpers.finalizeLoadedGame({ ...payload, transitionToken }))
           .catch((error) => console.error('[SpaceFace] lane finalizeLoadedGame failed', error));
       },
-      fail(payload, transitionToken) {
+    });
+    const startRecovery = installGameStartRecovery(bus, {
+      guard: runTransitionGuard, workerRestart,
+      workerContinue: trackWorkerContinue,
+      currentGeneration: () => state.render?.admissionRunGeneration,
+      retryPreparedRun: () => retryPreparedOpeningRoom?.() === true,
+      flightCheckpoint: () => workerRecoveryCheckpoint(state, recoverySlot()),
+      failRestore(payload, transitionToken) {
         const originalMessage = payload.originalMessage ?? payload.error ?? payload.message ?? payload.reason;
         const error = new Error(originalMessage || 'The saved flight could not be restored.');
         failGameStart(state, bus, error, payload.text || 'The saved flight could not be restored.',
@@ -428,26 +430,27 @@ async function bootBody(handoff = null) {
     // that merely hangs gets the honest card (Retry and Quit from the first second) and, after
     // the ceiling, a plain "taking too long" pane.
     if (!simLaneRuntime) throw new Error('sim worker could not be created in this browser');
-    const restartSimWorker = () => { try { window.location.reload(); } catch (_) { /* no window */ } };
+    const restartSimWorker = () => {
+      if (startRecovery.hasIntent()) bus.emit('game:retryStart', { source: 'worker-wait' });
+      else window.location.reload();
+    };
     loadingPresenter.setWorkerWait({
       onRetry: restartSimWorker,
       onQuit: canQuit() ? () => requestQuit() : null,
     });
-    let simWorkerCeilingTimer = null;
     let simLaneReadyOk = false;
-    const simLaneReadyPromise = Promise.race([
-      simLaneRuntime.readyPromise,
-      new Promise((_, reject) => {
-        simWorkerCeilingTimer = setTimeout(
-          () => reject(new Error('sim worker took too long to start')), SIM_WORKER_START_CEILING_MS);
-      }),
-    ]).then(
-      () => { clearTimeout(simWorkerCeilingTimer); simLaneReadyOk = true; loadingPresenter.setWorkerWait(null); bootMark('sim-worker-ready', ctx.simLane); return { ok: true }; },
+    const simLaneReadyPromise = simLaneRuntime.readyPromise.then(
+      () => {
+        simLaneReadyOk = true;
+        loadingPresenter.setWorkerWait(null);
+        bootMark('sim-worker-ready', ctx.simLane);
+        return { ok: true };
+      },
       (error) => {
-        clearTimeout(simWorkerCeilingTimer);
         loadingPresenter.setWorkerWait(null);
         bootMark('sim-worker-ready', 'failed');
-        showBootError(error, workerRestart);
+        // A press already owns the Retry/Back pane through sim:laneFailed.
+        if (!startRecovery.hasIntent()) showBootError(error, workerRestart);
         return { ok: false, error };
       },
     );
@@ -594,7 +597,7 @@ async function bootBody(handoff = null) {
     };
     helpers.reserveWorkerContinueTransition = () => {
       const token = reserveLoadedGameTransition();
-      trackWorkerContinue(token);
+      trackWorkerContinue.track(token);
       return token.generation;
     };
     helpers.beginLoadedGameTransition = () => {
@@ -755,26 +758,11 @@ async function bootBody(handoff = null) {
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
         if (!runTransitionGuard.isCurrent(token)) return;
-        const cancelWait = waitForSimLaneLaunch({
-          // Launch gates on the ready reply alone: it already follows the
-          // worker's rehearsal and initialisation. The timeout below stays
-          // only as the failure path for a worker that never answers.
+        const cancelWait = observeSimLaneReady({
           readyPromise: simLaneReadyPromise,
-          timeoutMs: SIM_WORKER_START_CEILING_MS,
           isClosed: simLaneRuntime.runner.isClosed,
           onReady: () => startNewGameTransition(token),
-          onFail: (reason) => {
-            if (!runTransitionGuard.isCurrent(token)) return;
-            runTransitionGuard.releaseLaunch(token);
-            console.error('[SpaceFace] sim worker not ready at launch:', reason);
-            // game:startFailed is what arms Retry (gameStartRecovery) and raises the pane.
-            bus.emit('game:startFailed', {
-              transitionGeneration: token.generation,
-              code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready', retryable: true,
-              error: 'The sim worker did not answer (' + reason + ').',
-              text: reason === 'timeout' ? SIM_WORKER_SLOW_TEXT : SIM_WORKER_UNAVAILABLE_TEXT,
-            });
-          },
+          onFail: () => runTransitionGuard.releaseLaunch(token),
         });
         runTransitionGuard.bindWorkerWait(token, cancelWait);
       };
@@ -820,6 +808,7 @@ async function bootBody(handoff = null) {
       } else if (state.mode === 'flight' && !veil?.holdsSim) finishWorkerRestart();
     };
     bus.on('ui:loadingHidden', finishPresentedRecovery);
+    bus.on('game:exitToMenu', () => { resumingCheckpoint = false; });
     const recoverWorkerFailure = (failure) => {
       if (workerFailureHandled || workerRestart.reloading) return;
       workerFailureHandled = true;
@@ -834,14 +823,10 @@ async function bootBody(handoff = null) {
       closeFailedRuntime();
       failurePresenter.show(failure);
     };
-    bus.on('game:startFailed', (failure) => {
-      if (resumingCheckpoint) queueMicrotask(() => recoverWorkerFailure(failure));
-      else if (!simLaneRuntime.runner.isClosed()) swarmLaunchCheckpoint = null;
-    });
-    bus.on('save:error', (failure) => {
-      if (resumingCheckpoint && failure?.slot === workerRestart.pending?.checkpoint?.slot) {
-        queueMicrotask(() => recoverWorkerFailure(failure));
-      }
+    bus.on('game:startFailed', () => {
+      // Let Retry present the recovered flight before retiring its budget.
+      if (resumingCheckpoint) failurePresenter.setReconnecting('worker', false);
+      if (!simLaneRuntime.runner.isClosed()) swarmLaunchCheckpoint = null;
     });
     const slowFrameOffer = installSlowFrameOffer({ state, bus });
     if (slowFrameOffer) registerToastAction(SLOW_OFFER_ACTION_ID, () => slowFrameOffer.accept());
@@ -885,7 +870,9 @@ async function bootBody(handoff = null) {
     // existing load-error screen with the reason instead of hanging behind the dead source.
     bus.on('sim:laneFailed', ({ error, site } = {}) => {
       const message = error || 'The flight simulation stopped responding.';
-      if (simLaneReadyOk) queueMicrotask(() => recoverWorkerFailure({ message, site, tick: state.tick, simTime: state.simTime }));
+      if (simLaneReadyOk && !startRecovery.hasIntent()) {
+        queueMicrotask(() => recoverWorkerFailure({ message, site, tick: state.tick, simTime: state.simTime }));
+      }
       failPendingHardAdmissionGates(state.render, new Error('simulation lane failed: ' + message));
     });
     setTitleHandOverSink((items) => {
@@ -928,10 +915,8 @@ async function bootBody(handoff = null) {
         finishPresentedRecovery();
       },
       onGraphicsRecoveryChanged: (held) => failurePresenter.setReconnecting('graphics', held),
-      onSimulationFailure: (failure) => {
-        if (simLaneReadyOk && simLaneRuntime.runner.isClosed()) recoverWorkerFailure(failure);
-        else if (!recoveryBoot) recoverRuntimeFailure(failure);
-      },
+      // failLane already signalled recovery. The stopped loop must not
+      // overwrite the player's Retry/Back choice with an automatic reload.
       onPresentationFailure: recoverRuntimeFailure,
     });
     ctx.simStep = () => loopController.stepOnce();
@@ -1243,9 +1228,9 @@ async function bootBody(handoff = null) {
       const { ok } = await simLaneReadyPromise;
       if (!ok || workerFailureHandled) return;
       const checkpoint = recoveryBoot.checkpoint;
-      if (checkpoint?.slot) {
+      if (checkpoint?.load || checkpoint?.slot) {
         resumingCheckpoint = true;
-        bus.emit('game:load', { slot: checkpoint.slot });
+        bus.emit('game:load', checkpoint.load ?? { slot: checkpoint.slot });
       } else if (checkpoint?.newGame && typeof checkpoint.newGame === 'object') {
         if (checkpoint.newGame.crucibleSetup && !uiSys?.screenManager?.hasScreen('crucibleDraft')) {
           await uiSys?._screenRegistrationPromise;
@@ -1268,12 +1253,6 @@ async function bootBody(handoff = null) {
     showBootError(err, workerRestart);
   }
 }
-
-// How long the game waits for a sim worker that is still alive but silent before it says so.
-// A worker that errors or closes fails at once; this ceiling only bounds a silent hang (R27: a
-// slow load is fine, an endless card is not).
-const SIM_WORKER_START_CEILING_MS = 180_000;
-const SIM_WORKER_SLOW_TEXT = 'The simulation is taking too long to start. Restart to try again.';
 
 // Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {

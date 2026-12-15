@@ -856,7 +856,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (realStallWatch || disposed) return;
     foregroundGauge = mod.createLoadForegroundGauge();
     const stallCanCount = () => visible() && !disposed && !startupFailure && !openingArmoryReview?.mounted
-      && foregroundGauge.foreground() && !mod.loadContextRecovering(state);
+      // Starting and posted operations already have a worker progress deadline.
+      && !state?.render?.laneLoading && foregroundGauge.foreground() && !mod.loadContextRecovering(state);
     realStallWatch = mod.createLoadStallWatch({
       now,
       ...stall,
@@ -1347,7 +1348,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return { code, stage, message, text };
   }
   function showStartupFailure(payload = {}) {
-    if (disposed || startupFailure || !eventMatchesCurrentGeneration(payload)) return false;
+    if (disposed || !eventMatchesCurrentGeneration(payload)) return false;
+    const backOnly = payload.code === 'SIM_WORKER_UNAVAILABLE' && payload.retryable === false;
+    if (backOnly) clearStartupFailure();
+    if (startupFailure) return false;
     finishOpeningArmoryReview(false);
     coverWorld(false);
     releaseHoldNow();
@@ -1369,9 +1373,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (lockup?.style) lockup.style.display = 'none';
     const pane = dataState('error', {
       code: 'LOADING_INTERRUPTED',
-      headline: 'Startup could not finish',
+      headline: startupFailure.code === 'SIM_WORKER_UNAVAILABLE' ? 'Flight interrupted' : 'Startup could not finish',
       fills: startupFailure.text || 'Retry to load this flight again, or return to the menu.',
-      verb: { label: 'Retry', onActivate: () => {
+      verb: backOnly ? { label: 'Back to menu' } : { label: 'Retry', onActivate: () => {
         if (failurePane === pane) bus.emit('game:retryStart', { source: 'startup-failure-overlay' });
       } },
     });
@@ -1386,10 +1390,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     pane.setAttribute('data-startup-code', startupFailure.code);
     pane.setAttribute('data-startup-diagnostic', startupFailure.message);
     const body = pane.querySelector?.('.sf-state__body');
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'sf-state__verb';
-    back.textContent = 'Back to menu';
+    const back = backOnly ? pane.sfStateVerb : document.createElement('button');
+    if (!backOnly) {
+      back.type = 'button';
+      back.className = 'sf-state__verb';
+      back.textContent = 'Back to menu';
+      body?.appendChild(back);
+    }
     back.setAttribute('data-sf-verb', 'back-to-menu');
     back.addEventListener('click', () => {
       if (failurePane !== pane) return;
@@ -1397,7 +1404,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       bus.emit('ui:closeAll', {});
       bus.emit('ui:pushScreen', { id: 'mainMenu', source: 'startup-failure-overlay' });
     });
-    body?.appendChild(back);
     failurePane = pane;
     overlay.appendChild(pane);
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
@@ -1516,6 +1522,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       resetDestination();
     }),
     bus.on('save:error', (payload = {}) => {
+      // Tagged worker restores settle through gameStartRecovery, which owns
+      // the token and emits game:startFailed once for the matching attempt.
+      if (payload.continueAdmission != null) return;
       if (startupFailure || !eventMatchesCurrentGeneration(payload)) return;
       const loadingRoute = state?.mode === 'loading'
         || (activeStage && !activeStage.id?.startsWith('boot-'));

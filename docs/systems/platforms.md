@@ -68,6 +68,16 @@ Isolated evidence launches on Windows use software WebGL unless `SPACEFACE_EVIDE
 (require-corp because WebKit honours only that). `vercel.json` sends the same two headers for the
 public web build. Isolation unlocks SharedArrayBuffer and the sim worker transport.
 
+**Simulation recovery.** Each worker has one supervisor in `src/core/simLaneMain.js`.
+Boot and Launch share its 180-second startup window. After startup, ten seconds without a
+completed step or operation slice triggers a ping. A matching pong with unchanged progress,
+or a second without a reply, ends the lane. Termination ends it immediately. Pause, the
+loading veil and restore admission can hold flight without spending that deadline. Posted
+RPCs and restores still need to make progress. The worker writes the counter in shared
+command header word 12 or sends updates over the pose port at most four times a second.
+The loading screen watches graphics work separately. Retry preserves the selected game
+or save across worker replacement. Back clears that choice.
+
 **Phone.** `src/systems/touch.js` `createTouch` builds a slim touch device and hands it to
 `enhanceMobileTouch` (`src/systems/mobile/bridge.js`). `shouldEnable` (`mobile/model.js`) turns the
 deck on for a coarse pointer with touch points and a short side of at least 280 px, unless
