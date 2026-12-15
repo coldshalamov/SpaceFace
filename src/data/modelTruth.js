@@ -139,7 +139,8 @@ export async function installModelTruthCensusBytes(bytes, digest) {
   }
   if (digest !== CENSUS_SHA256) throw new Error('Incompatible model truth census digest');
   if (!(bytes instanceof SharedArrayBuffer)) throw new Error('Missing shared model truth census');
-  installCensusJson(new TextDecoder().decode(bytes));
+  // Browsers refuse shared memory in TextDecoder.decode (Node accepts it): decode a private copy.
+  installCensusJson(new TextDecoder().decode(new Uint8Array(bytes).slice()));
   return CENSUS_SHA256;
 }
 
@@ -171,7 +172,8 @@ export function loadModelTruthCensus(assetUrl = null) {
     if (digest !== CENSUS_SHA256) throw new Error('Incompatible model truth census digest');
     const bytes = new SharedArrayBuffer(response.byteLength);
     new Uint8Array(bytes).set(new Uint8Array(response));
-    installCensusJson(new TextDecoder().decode(bytes));
+    // Decode the private download, never the shared copy: browsers reject shared views in TextDecoder.
+    installCensusJson(new TextDecoder().decode(response));
     censusRelease = Object.freeze({ bytes, digest });
     return census;
   })();

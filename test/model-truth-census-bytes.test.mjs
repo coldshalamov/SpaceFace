@@ -5,6 +5,17 @@ import { isMainThread } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { buildSimInitPayload, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 
+// Browsers reject shared memory in TextDecoder.decode; Node accepts it. Hold the page and every
+// worker this file starts to the browser rule, so a shared-buffer decode fails here, not only in Chromium.
+const NodeTextDecoder = globalThis.TextDecoder;
+globalThis.TextDecoder = class BrowserTextDecoder extends NodeTextDecoder {
+  decode(input, options) {
+    const buffer = ArrayBuffer.isView(input) ? input.buffer : input;
+    if (buffer instanceof SharedArrayBuffer) throw new TypeError('The provided ArrayBufferView value must not be shared.');
+    return super.decode(input, options);
+  }
+};
+
 // Import the real reader without Node's eager filesystem install. In a worker this must
 // happen before the simulation graph loads, or its queries could pass on a local copy.
 async function browserReader() {
