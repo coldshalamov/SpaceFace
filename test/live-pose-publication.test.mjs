@@ -8,13 +8,15 @@ import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { render } from '../src/render/renderer.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
-import { createRenderTable, createRenderTableWriter, createRenderTableReader } from '../src/core/renderTable.js';
+import { createRenderTable, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
-import { setActivePoseFeed } from '../src/core/simPoseTable.js';
 import { notePacedFrameSpend } from '../src/render/decodeTasks.js';
 import { applyEntityMeshVisibility, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
@@ -154,16 +156,54 @@ test('live completed poses publish even after background admission spends its fr
   assert.equal(snapshot.lastBytesPacked, 0);
 });
 
+function productionPoseLane(t, { transfer = false } = {}) {
+  const posts = [];
+  let receive = null;
+  const state = {
+    entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, mode: 'flight',
+    render: {}, meta: { seed: 1 }, input: {}, ui: { screenStack: [] }, tick: 0, simTime: 0, accumulator: 0,
+    timeScale: 1, world: { currentSectorId: 'test' }, playerId: 0,
+  };
+  let parts;
+  if (transfer) {
+    const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
+    Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
+    try { parts = buildSimInitParts(); } finally {
+      if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
+      else delete globalThis.crossOriginIsolated;
+    }
+  } else {
+    parts = buildSimInitParts();
+  }
+  const lane = createSimLaneRuntime({
+    state, registry: {}, bus: createBus(),
+    flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
+    clockMode: 'worker-local',
+    channelFactory: () => ({
+      simInitParts: parts,
+      post(msg) { posts.push(msg); },
+      onMessage(handler) { receive = handler; },
+      terminate() {},
+    }),
+  });
+  t.after(() => lane.close());
+  receive({
+    kind: 'ready', seq: posts[0].seq,
+    leanTransport: {
+      enabled: true, ringMode: transfer ? 'spill' : 'ring',
+      renderTable: true, renderRoster: true, transferRoster: transfer,
+    },
+  });
+  return { lane, parts, receive };
+}
+
 for (const transfer of [false, true]) {
   test(`live ${transfer ? 'posted' : 'shared'} hull, root and anchor sample the same commit without repacking`, t => {
     const { owner, world, present } = fixture(1);
     const rock = world.entityRefs[0];
-    const table = createRenderTable({ capacity: 4, transfer });
+    const { lane, parts, receive } = productionPoseLane(t, { transfer });
+    const table = transfer ? createRenderTable({ capacity: 16, transfer: true }) : parts.renderTableDescriptor;
     const writer = createRenderTableWriter(table);
-    const reader = createRenderTableReader(transfer ? null : table, { transfer });
-    const feed = { active: true, tableReader: reader };
-    setActivePoseFeed(feed);
-    t.after(() => setActivePoseFeed(null));
     const rows = owner.state.entities = new Map([[rock.id, rock]]);
     owner._frameMembrane = { origin: { x: 1, y: 1, z: 2 } };
     const mesh = new THREE.Group();
@@ -174,8 +214,12 @@ for (const transfer of [false, true]) {
       rock.bank = n / 100;
       rock.rot = n / 20;
       writer.writeTick({ entities: rows }, tick, tick * DT, tick);
-      if (transfer) assert.equal(reader.acceptTransfer(writer.takeTransfer()), true);
-      feed.snapshot = reader.read(tick).snapshot;
+      if (transfer) {
+        const buffer = writer.takeTransfer();
+        assert.ok(buffer);
+        receive({ kind: 'poseTable', sequence: tick, buffer });
+      }
+      lane.runner.prepareWithoutAdvance();
       present(tick);
     };
     const draw = time => {
@@ -210,15 +254,16 @@ for (const transfer of [false, true]) {
   });
 }
 
-test('a repeated pose table reapplies only after journal writes or a new world', t => {
+test('a repeated RTB2 roster reapplies only after journal writes or a new world', t => {
   const world = createPresentationWorld();
   const row = { entityId: 1, generation: 1, x: 0, y: 0, z: 0, rot: 0 };
   world.allocateRecord(row, { id: 1 });
+  const { lane, parts } = productionPoseLane(t);
+  const writer = createRenderTableWriter(parts.renderTableDescriptor);
+  const entity = { id: 1, alive: true, occupantGeneration: 1, pos: { x: 10, y: 0, z: 0 }, rot: 0 };
+  writer.writeTick({ entities: new Map([[1, entity]]) }, 1, DT, 0);
+  lane.runner.prepareWithoutAdvance();
   const owner = Object.assign(Object.create(render), { _presentationWorld: world });
-  const snapshot = { writes: 1, count: 1, simTime: DT,
-    rows: new Float64Array([1, 1, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) };
-  setActivePoseFeed({ active: true, snapshot });
-  t.after(() => setActivePoseFeed(null));
   const apply = t.mock.method(world, 'applySharedPoseTable');
   const slot = world.getSlotForEntityId(1);
 

@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { POSE_ROW, POSE_ROW_STRIDE, createPoseTableWriter } from '../src/core/simPoseTable.js';
+import {
+  RENDER_ROW, RENDER_ROW_STRIDE, createRenderTableReader, createRenderTableWriter,
+} from '../src/core/renderTable.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
@@ -13,26 +16,30 @@ function physicsQuat(axis, angle) {
   return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...axis).normalize(), angle);
 }
 
-test('the pose table carries a free body attitude; a planar body carries none', () => {
-  assert.equal(POSE_ROW_STRIDE, 16);
-  const writer = createPoseTableWriter(null, { capacity: 8 });
+test('the RTB2 render table carries a free body attitude; a planar body carries none', () => {
+  assert.equal(RENDER_ROW_STRIDE, 49);
+  const parts = buildSimInitParts();
+  assert.ok(parts.renderTableDescriptor, 'production init owns the RTB2 table');
+  const writer = createRenderTableWriter(parts.renderTableDescriptor);
+  const reader = createRenderTableReader(parts.renderTableDescriptor);
   const q = physicsQuat([1, 0, 1], 0.9);
   const rock = { id: 5, alive: true, occupantGeneration: 1, pos: { x: 10, y: -14, z: 20 }, vel: { x: 1, y: 0, z: 0 }, rot: 0.3,
     quat: { x: q.x, y: q.y, z: q.z, w: q.w } };
   const ship = { id: 6, alive: true, occupantGeneration: 1, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 1 };
   const state = { tick: 1, simTime: 1 / 60, entityList: [rock, ship], entities: new Map([[5, rock], [6, ship]]), playerId: 0 };
-  const journal = { getActiveGeneration: () => 1 };
-  writer.write(state, journal, {});
-  const buffer = writer.takeTransfer();
-  assert.ok(buffer, 'a transferable table');
-  const HEADER_BYTES = 16 * 4 + 18 * 8; // Int32 header + Float64 header (simPoseTable.js)
-  const rows = new Float64Array(buffer, HEADER_BYTES, 2 * POSE_ROW_STRIDE);
-  const rockRow = rows[POSE_ROW.ID] === 5 ? 0 : POSE_ROW_STRIDE;
-  const shipRow = rockRow === 0 ? POSE_ROW_STRIDE : 0;
-  assert.equal(rows[rockRow + POSE_ROW.ID], 5);
-  assert.equal(rows[rockRow + POSE_ROW.Y], -14);
-  assert.ok(Math.abs(rows[rockRow + POSE_ROW.QX] - q.x) < 1e-12 && Math.abs(rows[rockRow + POSE_ROW.QW] - q.w) < 1e-12);
-  assert.equal(rows[shipRow + POSE_ROW.QW], 0);
+  writer.writeTick(state, 1, 1 / 60, 0);
+  const { snapshot } = reader.read(0);
+  assert.equal(snapshot.rowCount, 2);
+  const rockRow = snapshot.rows[RENDER_ROW.ID] === 5 ? 0 : RENDER_ROW_STRIDE;
+  const shipRow = rockRow === 0 ? RENDER_ROW_STRIDE : 0;
+  assert.equal(snapshot.rows[rockRow + RENDER_ROW.ID], 5);
+  assert.equal(snapshot.rows[rockRow + RENDER_ROW.Y], -14);
+  assert.ok(Math.abs(snapshot.rows[rockRow + RENDER_ROW.QX] - q.x) < 1e-12
+    && Math.abs(snapshot.rows[rockRow + RENDER_ROW.QY] - q.y) < 1e-12
+    && Math.abs(snapshot.rows[rockRow + RENDER_ROW.QZ] - q.z) < 1e-12
+    && Math.abs(snapshot.rows[rockRow + RENDER_ROW.QW] - q.w) < 1e-12);
+  assert.equal(snapshot.rows[shipRow + RENDER_ROW.ID], 6);
+  assert.equal(snapshot.rows[shipRow + RENDER_ROW.QW], 0);
 });
 
 test('a free body draws its height and whole attitude, blended between packs', () => {

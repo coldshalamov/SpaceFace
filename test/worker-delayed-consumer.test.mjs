@@ -7,30 +7,7 @@ import { FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MA
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
-import { createPoseTableWriter } from '../src/core/simPoseTable.js';
-import {
-  COMBAT_DRAW_PACKET_SCHEMA,
-  createCombatDrawPacketWriter,
-  createSharedCombatDrawPacket,
-} from '../src/runtime/combatDrawPacket.js';
-import {
-  postCombatPictureTransfer, rejectCombatPictureSource, stageCombatPictureSource,
-} from '../src/runtime/combatPicturePublisher.js';
-import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
-import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
-import { createRepresentativeCombatActorWriter } from '../src/runtime/representativeCombatActors.js';
-import { createAdventurePlacePictureCollector } from '../src/runtime/adventurePlacePicture.js';
-import { createAdventureFieldPictureCollector } from '../src/runtime/adventureFieldPicture.js';
-import { createAdventureFarPictureCollector } from '../src/runtime/adventureFarPicture.js';
-import { createCombatLineAcquisitionWriter } from '../src/runtime/combatLineFrames.js';
-import {
-  stampCapturedImpactCue,
-  createRequiredCombatOutcomeProducer,
-  isRequiredCombatOutcome,
-} from '../src/runtime/requiredCombatOutcomes.js';
-import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../src/runtime/combatBeamFrames.js';
-import { writeCommittedCombatFrame } from '../src/runtime/committedCombatFrame.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 // Execute the production browser adapter and main transport with a deterministic scheduler.
 // Only the authoritative host is replaced: these checks isolate transport pressure from physics
 // cost, browser scheduling and hardware. No alternate clock/coalescer implementation is used.
@@ -87,7 +64,8 @@ function info(id, generation = 1, hull = 100) {
 
 async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   journalLimit = workerImports.MAX_UNREAD_EVENT_RECORDS, holdReplies = false,
-  stepCostMs = 0, wakeDelays = [], onWake, eventFor = id => ({ t: 'fixture:one-shot', p: { id } }) } = {}) {
+  stepCostMs = 0, wakeDelays = [], onWake, eventRingCapacity, renderTableCapacity,
+  eventFor = id => ({ t: 'fixture:one-shot', p: { id } }) } = {}) {
   let now = 1000;
   let nextTimer = 0;
   let tick = 0;
@@ -105,12 +83,14 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   const appliedCommands = [];
   const timerDelays = [];
   const posts = [];
+  const spillTransfers = [];
   const heldAcks = [];
   const replies = [];
   const seenEvents = [];
   const seenImpacts = [];
   const state = createGameState(4242);
   const bus = createBus();
+  const parts = buildSimInitParts({ eventRingCapacity, renderTableCapacity });
   bus.on('fixture:one-shot', event => seenEvents.push(event.id));
   bus.on('physics:impact', event => seenImpacts.push(event.id));
   const context = vm.createContext({
@@ -125,38 +105,39 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
       return key;
     },
     clearTimeout(key) { timers.delete(key); },
-    self: { postMessage(reply) {
-      posts.push(structuredClone(reply));
-      if (holdReplies && (reply.kind === 'leanDurable' || reply.kind === 'error')) replies.push(structuredClone(reply));
-      else receive?.(structuredClone(reply));
+    self: { postMessage(reply, transfer = []) {
+      // A real worker boundary transfers listed buffers: the sender's view is detached and the
+      // receiver gets a structured clone owning the bytes. Spills must take that transferable path.
+      const spillBytes = reply?.spill?.bytes ?? null;
+      if (spillBytes && !transfer.includes(spillBytes)) {
+        throw new Error('worker posted a spill without transferring its buffer');
+      }
+      const delivered = structuredClone(reply, { transfer });
+      if (spillBytes) {
+        const detached = spillBytes.byteLength === 0;
+        if (!detached) throw new Error('worker spill buffer was copied instead of transferred');
+        spillTransfers.push({
+          kind: reply.kind,
+          sequence: reply.sequence,
+          epoch: reply.spill.epoch,
+          firstSeq: reply.spill.firstSeq,
+          count: reply.spill.count,
+          bytes: delivered.spill.bytes.byteLength,
+          sourceDetached: detached,
+        });
+      }
+      posts.push(structuredClone(delivered));
+      if (holdReplies && (reply.kind === 'leanDurable' || reply.kind === 'error')) replies.push(delivered);
+      else receive?.(delivered);
     } },
     nowNs: () => BigInt(Math.floor(now * 1e6)),
     bindSabJournalArena: () => null,
     sabFreePackSlot() {},
-    // The eval'd adapter strips its imports; inject the real module bindings it expects.
+    // The eval'd adapter strips its imports; workerImports already binds every module name it
+    // imports. Only the deterministic host seam and the runtime clock are replaced here.
     // The one fixed-step clock (src/core/clock.js); its wall reading is this harness's own clock.
     FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
     clockNowMs: () => now,
-    createPoseTableWriter,
-    COMBAT_DRAW_PACKET_SCHEMA,
-    createCombatDrawPacketWriter,
-    createSharedCombatDrawPacket,
-    postCombatPictureTransfer,
-    rejectCombatPictureSource,
-    stageCombatPictureSource,
-    createProjectileDrawWriter,
-    SWARM_RULESET,
-    planSwarmTerrainStock,
-    createRepresentativeCombatActorWriter,
-    createAdventurePlacePictureCollector,
-    createAdventureFieldPictureCollector,
-    createAdventureFarPictureCollector,
-    createCombatLineAcquisitionWriter,
-    stampCapturedImpactCue,
-    createRequiredCombatOutcomeProducer,
-    isRequiredCombatOutcome,
-    ACTIVE_COMBAT_BEAM_CAPACITY,
-    writeCommittedCombatFrame,
     loadModelTruthCensus: async () => {},
     createSimHost: () => {
       const host = { state: { tick: 0 } };
@@ -226,6 +207,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     // cannot be laundered into a passing one by delivery.
     pumpScheduler: { nowMs: () => now, timeOriginMs: 0 },
     channelFactory: () => ({
+      simInitParts: parts,
       post(message) {
         if (message.kind === 'clockAck') {
           if (holdAcks) { heldAcks.push(message); return; }
@@ -242,7 +224,8 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   await settle();
   t.after(async () => { lane.close(); await settle(); });
   return {
-    state, lane, posts, seenEvents, seenImpacts, batches, appliedCommands, timerDelays, clock: context.fixture.clock,
+    state, lane, posts, spillTransfers, seenEvents, seenImpacts, batches, appliedCommands, timerDelays,
+    clock: context.fixture.clock,
     send, settle,
     now: () => now,
     skip(ms) { now += Math.max(0, ms); },
@@ -367,6 +350,50 @@ test('an exhausted event journal reports once after the entire final FIFO turn, 
   assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
   assert.equal(f.lane.getDiagnostics().journalOverflows, 1);
   assert.equal(f.lane.runner.isClosed(), true);
+});
+
+test('ring overflow crosses the worker boundary as a transferred spill and replays every event in FIFO order', async t => {
+  const f = await fixture(t, {
+    bodies: 0, eventsPerTick: 24, eventRingCapacity: 1024, holdReplies: true,
+  });
+  await f.until(200);
+  const generated = f.generatedEvents();
+  assert.ok(f.clock.stepCount >= 2, 'the held run stepped');
+  assert.ok(generated >= 2 * 24, `the held run generated events across ticks (${generated})`);
+  const spillPosts = f.posts.filter(m => m.spill);
+  assert.ok(spillPosts.length > 0,
+    'the ring overflowed and the worker posted transferable spills while replies were held');
+  assert.ok(spillPosts.every(m => m.spill.count > 0 && m.spill.bytes.byteLength > 0));
+  assert.ok(f.spillTransfers.length > 0);
+  assert.ok(f.spillTransfers.every(s => s.sourceDetached && s.bytes > 0 && s.count > 0),
+    'every spill crossed the boundary by transfer, detaching the sender buffer');
+  const producerRings = f.posts.map(m => m.clockDiagnostics?.lean?.ring).filter(Boolean);
+  assert.ok(producerRings.length > 0, 'detail replies carry producer diagnostics');
+  const producerRing = producerRings.reduce((a, b) => (b.spilledTotal > a.spilledTotal ? b : a));
+  assert.equal(producerRing.capacity, 1024);
+  assert.ok(producerRing.ringBytesWritten > 0, 'records filled the ring before it overflowed');
+  assert.ok(producerRing.spilledTotal > 0, 'producer diagnostics count the overflow spill');
+  assert.equal(producerRing.encodeFailures, 0);
+
+  await f.pause();
+  f.deliverReplies();
+  await f.settle();
+  assert.deepEqual(f.seenEvents, Array.from({ length: generated }, (_, i) => i + 1),
+    'every event reached the bus exactly once in FIFO order');
+  const diag = f.lane.getDiagnostics();
+  assert.equal(diag.error, null);
+  assert.equal(diag.journalOverflows, 0);
+  assert.ok(diag.lean.transport.spills > 0, 'the lane accepted the ordered spills');
+  const ring = diag.lean.transport.ring;
+  assert.ok(ring.producerSpilled > 0);
+  assert.equal(ring.producerSpilled,
+    f.spillTransfers.reduce((sum, s) => sum + s.count, 0), 'every spilled record crossed on a transfer');
+  assert.equal(ring.recordsBehind, 0);
+  assert.equal(ring.tornReads, 0);
+  assert.equal(ring.decodeFailures, 0);
+  assert.equal(ring.duplicateDrops, 0);
+  assert.equal(ring.staleSpillDrops, 0);
+  assert.equal(ring.epochSkippedRecords, 0);
 });
 
 test('continuous production heartbeats keep worker congestion as honest catch-up debt', async t => {

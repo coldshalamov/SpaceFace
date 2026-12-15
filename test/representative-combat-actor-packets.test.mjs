@@ -27,7 +27,7 @@ import { representativeActorForId, syncRepresentativeCombatActors } from '../src
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { hasExplicitAuthoredGeologyPresentation } from '../src/core/presentationAdmission.js';
-import { createPoseTableReader, createPoseTableWriter } from '../src/core/simPoseTable.js';
+import { createRenderTableReader, createRenderTableWriter, RENDER_ROW, RENDER_ROW_STRIDE } from '../src/core/renderTable.js';
 import { ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { fieldRockPresentationLife, insertAsteroidFieldRock, promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { collectMeshPresentationEntities, presentationCollectRadius } from '../src/world/presentationSources.js';
@@ -62,6 +62,7 @@ import { createSpectrumModel } from '../src/systems/spectrum/model.js';
 import { bindSpectrumWorld, clearSpectrumBodies, materializeSpectrum } from '../src/systems/spectrum/live.js';
 import { FIRST_ADVENTURE_STATION_KEY } from '../src/runtime/adventureStationRecipes.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import {
   COMBAT_DRAW_ROW as ROW, COMBAT_DRAW_PACKET_SCHEMA,
   createCombatDrawPacketReader, createCombatDrawPacketWriter, createSharedCombatDrawPacket,
@@ -905,7 +906,7 @@ test('the original v17 Continue crate selects the generic sealed tow recipe with
   assert.equal(representativeCombatRecipeForEntity({ ...crate, physicsBody: { ...crate.physicsBody, dynamic: false } }), undefined);
 });
 
-test('ordinary Helios live geology and actual fractured pieces draw with the same art and skip compatibility poses', (t) => {
+test('ordinary Helios live geology and actual fractured pieces draw with the same art and share the RTB2 actor roster', (t) => {
   const state = createGameState(19);
   const bus = createBus(), helpers = {};
   core.init({ state, bus, helpers, registry: null });
@@ -966,14 +967,34 @@ test('ordinary Helios live geology and actual fractured pieces draw with the sam
   }
   assert.ok(fragments.every((source) => view.byId.get(source.id).data.tetherPayload));
   assert.ok(fragments.every((source) => view.byId.get(source.id).data.materialFragment));
-  const poseWriter = createPoseTableWriter(null, { capacity: 32 });
-  const poseReader = createPoseTableReader();
+  const parts = buildSimInitParts({ renderTableCapacity: sources.length + 2 });
+  assert.ok(parts.renderTableDescriptor, 'the shared RTB2 render table is allocated');
+  const tableWriter = createRenderTableWriter(parts.renderTableDescriptor, { actors: append });
+  const tableReader = createRenderTableReader(parts.renderTableDescriptor);
   const journal = { getActiveGeneration: () => 1, activePoseEntities: () => state.entityList };
-  poseWriter.write(state, journal, { omitPose: append.coversPose });
-  poseReader.acceptTransfer(poseWriter.takeTransfer());
-  const { snapshot } = poseReader.read();
-  assert.equal(snapshot.omittedCount, sources.length);
-  assert.equal(snapshot.count, 1, 'the retired parent still supplies its compatibility death tail');
+  const combat = {
+    epoch: 1, sequence: 1, admissionGeneration: 1, gameplayCommit: state.tick, physicsCommit: state.tick,
+    resolvedInputSequence: 0, outcomeSequence: 0, timeOrigin: 0, monotonicMs: 0, stepCount: state.tick,
+  };
+  tableWriter.writeTick(state, state.tick, state.simTime, 0, journal, null, null, combat);
+  assert.equal(combat.published, true);
+  const { snapshot } = tableReader.read();
+  for (const source of sources) {
+    const row = tableReader.rowOf(snapshot, source.id);
+    assert.ok(row >= 0, `${source.data.fieldId}: ${source.data.substance} is in the RTB2 roster`);
+    const o = row * RENDER_ROW_STRIDE;
+    const recipe = representativeCombatRecipeForEntity(source);
+    assert.ok(recipe, `${source.id} has an authored actor recipe`);
+    assert.equal(snapshot.rows[o + RENDER_ROW.VISUAL_KEY], recipe.key);
+    assert.ok(append.coversPose(source));
+  }
+  const parentRow = tableReader.rowOf(snapshot, parent.id);
+  assert.ok(parentRow >= 0, 'the retired parent still has its compatibility row in the RTB2 roster');
+  const parentOffset = parentRow * RENDER_ROW_STRIDE;
+  assert.equal(snapshot.rows[parentOffset + RENDER_ROW.OCCUPANT], parent.occupantGeneration);
+  assert.equal(snapshot.rows[parentOffset + RENDER_ROW.X], parent.pos.x);
+  assert.equal(snapshot.rows[parentOffset + RENDER_ROW.Z], parent.pos.z);
+  assert.equal(snapshot.rows[parentOffset + RENDER_ROW.VISUAL_KEY], 0);
 });
 
 test('Adventure field packets match the native camera and player runway across a rebase', () => {
@@ -1306,7 +1327,7 @@ test('the native Borrowed Sun preserves its exact authored berth across visit ph
   assert.equal(keys.size, BORROWED_SUN_BERTHS.length);
 });
 
-test('Helios entry draws the four authored work hulls without structural pose rows', (t) => {
+test('Helios entry draws the four authored work hulls as RTB2 actor rows without structural pose rows', (t) => {
   const state = createGameState(19);
   const bus = createBus(), helpers = {};
   core.init({ state, bus, helpers, registry: null });
@@ -1362,13 +1383,28 @@ test('Helios entry draws the four authored work hulls without structural pose ro
     assert.equal(drawn.data.itinerary, undefined);
     assert.ok(append.coversPose(source));
   }
-  const poseWriter = createPoseTableWriter(null, { capacity: 64 });
-  const poseReader = createPoseTableReader();
+  const parts = buildSimInitParts({ renderTableCapacity: 32 });
+  assert.ok(parts.renderTableDescriptor, 'the shared RTB2 render table is allocated');
+  const tableWriter = createRenderTableWriter(parts.renderTableDescriptor, { actors: append });
+  const tableReader = createRenderTableReader(parts.renderTableDescriptor);
   const journal = { getActiveGeneration: () => 1, activePoseEntities: () => sources };
-  poseWriter.write(state, journal, { omitPose: append.coversPose });
-  poseReader.acceptTransfer(poseWriter.takeTransfer());
-  assert.equal(poseReader.read().snapshot.omittedCount, 4);
-  assert.equal(poseReader.read().snapshot.count, 0);
+  const combat = {
+    epoch: 1, sequence: 1, admissionGeneration: 1, gameplayCommit: state.tick, physicsCommit: state.tick,
+    resolvedInputSequence: 0, outcomeSequence: 0, timeOrigin: 0, monotonicMs: 0, stepCount: state.tick,
+  };
+  tableWriter.writeTick(state, state.tick, state.simTime, 0, journal, null, null, combat);
+  assert.equal(combat.published, true);
+  const { snapshot } = tableReader.read();
+  assert.equal(snapshot.rowCount, 4);
+  for (const source of sources) {
+    const row = tableReader.rowOf(snapshot, source.id);
+    assert.ok(row >= 0, `${source.data.activityActorSlotId} is in the RTB2 roster`);
+    const o = row * RENDER_ROW_STRIDE;
+    const recipe = representativeCombatRecipeForEntity(source);
+    assert.ok(recipe, `${source.id} has an authored actor recipe`);
+    assert.equal(snapshot.rows[o + RENDER_ROW.VISUAL_KEY], recipe.key);
+    assert.ok(append.coversPose(source));
+  }
 
   const [named, refit, retired] = sources;
   named.data.name = 'Named contact';

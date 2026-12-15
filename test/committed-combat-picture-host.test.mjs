@@ -2,16 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createPresentationRunner } from '../src/core/loop.js';
+import {
+  RENDER_ROW, RENDER_ROW_STRIDE, createRenderTable, createRenderTableReader, createRenderTableWriter,
+} from '../src/core/renderTable.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
-import { weaponDrawKey } from '../src/render/weapons/recipes.js';
-import {
-  COMBAT_DRAW_ROW as ROW, createCombatDrawPacketWriter, createSharedCombatDrawPacket,
-} from '../src/runtime/combatDrawPacket.js';
-import {
-  createCommittedCombatFrameReceiver, createCommittedCombatFrameView, createCommittedCombatPictureHost,
-  writeCommittedCombatFrame,
-} from '../src/runtime/committedCombatFrame.js';
-import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+import { createCommittedCombatFrameView, createCommittedCombatPictureHost } from '../src/runtime/committedCombatFrame.js';
+import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 
 function packet(lifecycleGeneration = 0) {
   return {
@@ -24,56 +21,99 @@ function packet(lifecycleGeneration = 0) {
 test('committed readers retain the first actor and projectile across both transports', () => {
   for (const shared of [false, true]) {
     const coverage = packet();
-    const state = { playerId: coverage.playerId, simTime: coverage.coverageTick / 60 };
-    const layout = { capacity: 2 };
-    const descriptor = shared ? createSharedCombatDrawPacket(layout.capacity, layout) : null;
-    const writer = createCombatDrawPacketWriter(descriptor, layout);
+    const actorEntity = {
+      id: 7, alive: true, type: 'ship', occupantGeneration: 1,
+      pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, data: {},
+    };
+    const projectile = {
+      id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 7, radius: 0.5, team: 1,
+      pos: { x: 2, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
+    };
+    const state = {
+      playerId: coverage.playerId, tick: coverage.coverageTick, simTime: coverage.coverageTick / 60,
+      entities: new Map([[actorEntity.id, actorEntity], [projectile.id, projectile]]),
+      entityList: [actorEntity, projectile],
+      entityIndex: { ready: true, projectiles: [projectile] },
+    };
+    const descriptor = shared
+      ? buildSimInitParts({ renderTableCapacity: 2 }).renderTableDescriptor
+      : createRenderTable({ transfer: true, capacity: 2 });
+    assert.ok(descriptor, `${shared ? 'shared' : 'transfer'} render table allocated`);
+    const journal = { activePoseEntities: () => state.entityList, getActiveGeneration: () => 1 };
+    const clock = { lifecycleGeneration: coverage.lifecycleGeneration };
+    let actorKey = 1_000_000_000;
+    // A refused actor fill aborts the RTB2 publication (counted write error) and leaves the
+    // previously accepted slot and picture in place.
+    const actorWriter = {
+      begin() {},
+      writeActor(_state, entity, rows, at, R) {
+        if (actorKey === 999_999) throw new Error('unknown actor visual key');
+        if (entity.id !== 7) return false;
+        rows[at + R.BIRTH_GENERATION] = 1;
+        rows[at + R.BIRTH_TICK] = 20;
+        rows[at + R.VISUAL_KEY] = actorKey;
+        return true;
+      },
+      playerRecipe: () => null,
+      confirmPublication() {},
+    };
+    const fillProjectiles = createProjectileDrawWriter();
+    let includeProjectiles = true;
+    const writer = createRenderTableWriter(descriptor, {
+      actors: actorWriter,
+      groups: {
+        projectiles: (s, columns) => includeProjectiles ? fillProjectiles(s, columns) : { rowCount: 0 },
+      },
+    });
+    const reader = shared
+      ? createRenderTableReader(descriptor)
+      : createRenderTableReader(null, { transfer: true });
     const view = createCommittedCombatFrameView();
-    const receiver = createCommittedCombatFrameReceiver(view, () => coverage.admissionGeneration);
-    if (descriptor) assert.ok(receiver.bindShared({ ...coverage, descriptor: structuredClone(descriptor) }));
+    view.setTableFed(true);
+    const directView = createCommittedCombatFrameView();
+    directView.setTableFed(true);
+    function feedTable(target, snapshot) {
+      const worldEpoch = snapshot.combat?.epoch ?? snapshot.epoch;
+      target.projectiles.applyTable(snapshot, worldEpoch);
+      target.beams.applyTable(snapshot);
+      target.line.applyTable(snapshot, worldEpoch);
+    }
+    let sequence = 0;
 
-    function publish(actorKey, tableFed = false) {
-      const writeRow = (rows, offset, id, key) => {
-        rows.fill(0, offset, offset + ROW.STRIDE);
-        rows[offset + ROW.ID] = id;
-        rows[offset + ROW.BIRTH_GENERATION] = 1;
-        rows[offset + ROW.BIRTH_TICK] = 20;
-        rows[offset + ROW.VISUAL_KEY] = key;
+    function publish(key, tableFed = false) {
+      actorKey = key;
+      includeProjectiles = !tableFed;
+      state.entityList = tableFed ? [actorEntity] : [actorEntity, projectile];
+      state.tick = coverage.coverageTick;
+      state.simTime = coverage.coverageTick / 60;
+      const combat = {
+        epoch: coverage.epoch, sequence: ++sequence,
+        admissionGeneration: coverage.admissionGeneration,
+        gameplayCommit: coverage.gameplayCommit, physicsCommit: coverage.physicsCommit,
+        resolvedInputSequence: coverage.resolvedInputSequence, outcomeSequence: coverage.outcomeSequence,
+        timeOrigin: coverage.timeOrigin, monotonicMs: coverage.monotonicMs, stepCount: coverage.coverageTick,
       };
-      function appendCombatActorRows(_state, { rows }, start) {
-        writeRow(rows, start * ROW.STRIDE, 7, actorKey);
-        return 1;
-      }
-      appendCombatActorRows.confirmPublication = () => {};
-      assert.ok(writeCommittedCombatFrame(writer, state, coverage, {
-        ...coverage, outcomes: { sequenceForCoverage: () => 5 },
-        fillProjectileRows: tableFed ? null : (_state, { rows }) => {
-          writeRow(rows, 0, 24, weaponDrawKey('wpn_pulse_laser_s'));
-          return { rowCount: 1 };
-        },
-        appendCombatActorRows, fillAcquisition: () => ({}),
-      }));
-      if (!descriptor) {
+      writer.writeTick(state, coverage.coverageTick, state.simTime, coverage.monotonicMs,
+        journal, clock, null, combat);
+      if (!shared) {
         const envelope = writer.takeTransfer();
-        const moved = structuredClone(envelope, { transfer: [envelope.buffer] });
-        assert.ok(writer.returnCredit(receiver.acceptTransfer({ ...coverage, ...moved })));
+        if (envelope) assert.ok(reader.acceptTransfer(envelope));
       }
-      return receiver.read();
+      return reader.read().snapshot;
     }
 
     const first = publish(1_000_000_000);
-    assert.equal(view.applyAccepted(first, coverage.admissionGeneration), true);
-    feedCombatTable(view, first);
+    assert.equal(view.applyAccepted(first.combat, coverage.admissionGeneration), true);
+    feedTable(view, first);
     assert.deepEqual(view.actors.entities.map(actor => actor.id), [7]);
     assert.deepEqual(view.projectiles.entities.map(bolt => bolt.id), [24]);
 
-    const directView = createCommittedCombatFrameView();
     const reversed = first.rows.slice();
-    reversed.copyWithin(0, ROW.STRIDE, 2 * ROW.STRIDE);
-    reversed.set(first.rows.subarray(0, ROW.STRIDE), ROW.STRIDE);
-    const reorderedFrame = { ...first, rows: reversed };
+    reversed.copyWithin(0, RENDER_ROW_STRIDE, 2 * RENDER_ROW_STRIDE);
+    reversed.set(first.rows.subarray(0, RENDER_ROW_STRIDE), RENDER_ROW_STRIDE);
+    const reorderedFrame = { ...first.combat, rows: reversed };
     assert.equal(directView.applyAccepted(reorderedFrame, coverage.admissionGeneration), true);
-    feedCombatTable(directView, reorderedFrame);
+    feedTable(directView, first);
     assert.deepEqual(directView.actors.entities.map(actor => actor.id), [7]);
     assert.deepEqual(directView.projectiles.entities.map(bolt => bolt.id), [24]);
 
@@ -82,13 +122,13 @@ test('committed readers retain the first actor and projectile across both transp
     coverage.physicsCommit++;
     coverage.monotonicMs++;
     assert.equal(publish(999_999), first, 'an unknown key does not replace an accepted frame');
-    assert.equal(receiver.getStats().invalid, 1);
+    assert.equal(writer.getStats().writeErrors, 1);
     if (shared) {
       view.setTableFed(true);
       const actorOnly = publish(1_000_000_000, true);
-      assert.equal(actorOnly.rowCount, 1);
-      assert.equal(actorOnly.rows[ROW.ID], 7);
-      assert.ok(view.applyAccepted(actorOnly, coverage.admissionGeneration));
+      assert.equal(actorOnly.combat.rowCount, 1);
+      assert.equal(actorOnly.rows[RENDER_ROW.ID], 7);
+      assert.ok(view.applyAccepted(actorOnly.combat, coverage.admissionGeneration));
       assert.deepEqual(view.projectiles.entities.map(bolt => bolt.id), [24], 'the table remains the sole bolt owner');
     }
   }

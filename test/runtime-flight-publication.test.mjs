@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  createRenderTable, createRenderTableReader, createRenderTableWriter,
+} from '../src/core/renderTable.js';
 import { createLiveFlightStep } from '../src/runtime/liveFlightStep.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
   COMBAT_DRAW_ROW,
-  createCombatDrawPacketReader,
   createCombatDrawPacketWriter,
   createSharedCombatDrawPacket,
 } from '../src/runtime/combatDrawPacket.js';
@@ -13,10 +15,15 @@ import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombat
 import {
   createProjectileDrawView,
   createProjectileDrawWriter,
-  PROJECTILE_DRAW_SCOPE,
 } from '../src/runtime/projectileDrawFrames.js';
 import { resolveWeaponRecipe, weaponDrawRecipe } from '../src/render/weapons/recipes.js';
-import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+
+function feedRenderTable(view, snapshot) {
+  const worldEpoch = snapshot.combat?.epoch ?? snapshot.epoch;
+  view.projectiles.applyTable(snapshot, worldEpoch);
+  view.beams.applyTable(snapshot);
+  view.line.applyTable(snapshot, worldEpoch);
+}
 
 test('publication failure retries one coherent step without reapplying its gameplay', () => {
   let tick = 0;
@@ -175,20 +182,21 @@ test('the transferable draw sample brings a projectile and its authored recipe i
     id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 2, radius: 0.5, team: 1,
     pos: { x: 2, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
   };
-  const state = { tick: 50, entityIndex: { ready: true, projectiles: [projectile] } };
-  const writer = createCombatDrawPacketWriter(null, { capacity: 4, attachmentCapacity: 0, cueCapacity: 0 });
-  const fill = createProjectileDrawWriter();
-  const reader = createCombatDrawPacketReader();
+  const state = {
+    tick: 50, playerId: 2, entities: new Map(), entityList: [],
+    entityIndex: { ready: true, projectiles: [projectile] },
+  };
+  const table = createRenderTable({ transfer: true, capacity: 4 });
+  const writer = createRenderTableWriter(table, { groups: { projectiles: createProjectileDrawWriter() } });
+  const reader = createRenderTableReader(null, { transfer: true });
   const display = createProjectileDrawView();
   function displayLatest() {
-    assert.ok(writer.write({
-      schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1, scope: PROJECTILE_DRAW_SCOPE,
-      coverageTick: state.tick, gameplayCommit: state.tick, physicsCommit: state.tick, simTime: state.tick / 60,
-      timeOrigin: 0, monotonicMs: 100, resolvedInputSequence: 0, outcomeSequence: 0, playerId: 2,
-    }, (columns) => fill(state, columns)));
-    const transfer = writer.takeTransfer();
-    assert.ok(writer.returnCredit(reader.acceptTransfer(transfer)));
-    display.apply(reader.read());
+    writer.writeTick(state, state.tick, state.tick / 60, 100);
+    assert.equal(writer.getStats().writeErrors, 0);
+    assert.equal(writer.getStats().groupErrors, 0);
+    assert.ok(reader.acceptTransfer(writer.takeTransfer()));
+    const { snapshot } = reader.read();
+    assert.ok(display.applyTable(snapshot, snapshot.epoch));
   }
   displayLatest();
   assert.equal(weaponDrawRecipe(display.entities[0].weaponDrawKey), resolveWeaponRecipe(projectile.data.weaponId, projectile.data));
@@ -219,59 +227,93 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
     id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 2, radius: 0.5, team: 1,
     pos: { x: 2, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
   };
-  const state = { tick: 50, entityIndex: { ready: true, projectiles: [projectile] } };
-  const writer = createCombatDrawPacketWriter(null, { capacity: 4 });
+  const actorEntity = {
+    id: 7, alive: true, type: 'ship', occupantGeneration: 1,
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, data: {},
+  };
+  const state = {
+    tick: 50, playerId: 2, simTime: 50 / 60,
+    entities: new Map([[actorEntity.id, actorEntity], [projectile.id, projectile]]),
+    entityList: [actorEntity, projectile],
+    entityIndex: { ready: true, projectiles: [projectile] },
+  };
+  const table = createRenderTable({ transfer: true, capacity: 4 });
   const fill = createProjectileDrawWriter();
+  const journal = { activePoseEntities: () => state.entityList, getActiveGeneration: () => 1 };
+  let refuseActorPacket = false;
+  // The RTB2 writer publishes a tick atomically: a refused actor fill publishes no slot and counts a
+  // write error, so the accepted picture and its bolts stay untouched.
+  const actors = {
+    begin() {},
+    writeActor(_state, entity, rows, at, R) {
+      if (refuseActorPacket) throw new Error('refused actor packet');
+      if (entity.id !== 7) return false;
+      rows[at + R.BIRTH_GENERATION] = 1;
+      rows[at + R.BIRTH_TICK] = 50;
+      rows[at + R.VISUAL_KEY] = 1_000_000_000;
+      return true;
+    },
+    playerRecipe: () => null,
+    confirmPublication() {},
+  };
+  const writer = createRenderTableWriter(table, { actors, groups: { projectiles: fill } });
+  const reader = createRenderTableReader(null, { transfer: true });
   const display = createCommittedCombatFrameView();
-  const reader = display.createReader(() => 2);
+  display.setTableFed(true);
+  let sequence = 0;
+  let lastSnapshot = null;
 
   function publish(options = {}) {
-    assert.ok(writer.write({
-      schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: options.version ?? 1,
-      scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2,
-      coverageTick: state.tick, gameplayCommit: state.tick, physicsCommit: state.tick, simTime: state.tick / 60,
-      timeOrigin: 1, monotonicMs: state.tick * 1000 / 60,
-      resolvedInputSequence: state.tick, outcomeSequence: state.tick, playerId: 2,
-    }, (columns) => {
-      const counts = fill(state, columns);
-      if (options.handback) columns.rows[COMBAT_DRAW_ROW.FLAGS] = 1024;
-      if (options.unknownVisual) columns.rows[COMBAT_DRAW_ROW.VISUAL_KEY] = 999_999;
-      return counts;
-    }));
+    state.simTime = state.tick / 60;
+    refuseActorPacket = Boolean(options.handback || options.unknownVisual || (options.version ?? 1) !== 1);
+    const combat = {
+      epoch: 1, sequence: ++sequence, admissionGeneration: 2,
+      gameplayCommit: state.tick, physicsCommit: state.tick,
+      resolvedInputSequence: state.tick, outcomeSequence: state.tick,
+      stepCount: state.tick, timeOrigin: 1, monotonicMs: state.tick * 1000 / 60,
+    };
+    writer.writeTick(state, state.tick, state.simTime, 0, journal, { lifecycleGeneration: 0 }, null, combat);
+    refuseActorPacket = false;
     const transfer = writer.takeTransfer();
-    if (options.apparentTick) new Float64Array(transfer.buffer)[12] = options.apparentTick;
-    assert.ok(writer.returnCredit(reader.acceptTransfer(transfer)));
-    return reader.read();
+    if (transfer) assert.ok(reader.acceptTransfer(transfer));
+    lastSnapshot = reader.read().snapshot;
+    return lastSnapshot.combat;
   }
 
   const first = publish();
+  const firstSnapshot = lastSnapshot;
   assert.equal(display.applyAccepted(first, 2), true);
-  feedCombatTable(display, first);
+  feedRenderTable(display, firstSnapshot);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
-  const injected = { ...first, sequence: first.sequence + 1, coverageTick: 51, simTime: 51 / 60, rows: first.rows.slice() };
+  const injected = {
+    scope: REPRESENTATIVE_COMBAT_SCOPE, epoch: first.epoch, sequence: first.sequence + 1,
+    coverageTick: 51, simTime: 51 / 60,
+    rows: firstSnapshot.projectiles.slice(), rowCount: firstSnapshot.projectileCount,
+    beams: new Float64Array(0), beamCount: 0, attachments: new Float64Array(0), attachmentCount: 0,
+  };
   injected.rows[COMBAT_DRAW_ROW.VISUAL_KEY] = 999_999;
   assert.equal(display.projectiles.apply(injected), undefined, 'direct input still checks its visual keys');
   assert.equal(display.projectiles.newestTimeS, 50 / 60);
   state.tick++;
-  assert.equal(publish({ handback: true, apparentTick: 200 }), first);
+  assert.equal(publish({ handback: true }), first);
   state.tick++;
-  assert.equal(publish({ version: 2, apparentTick: 200 }), first);
+  assert.equal(publish({ version: 2 }), first);
   state.tick++;
   assert.equal(publish({ unknownVisual: true }), first);
-  assert.equal(reader.getStats().invalid, 3);
+  assert.equal(writer.getStats().writeErrors, 3);
   for (const tick of [54, 55, 56]) {
     state.tick = tick;
     projectile.pos.x += 2;
     assert.equal(publish().coverageTick, tick);
   }
-  assert.equal(first.coverageTick, 56, 'the wire reader reused its first frame object');
+  assert.equal(lastSnapshot.combat.coverageTick, 56, 'the reader advanced to the newest publication');
   assert.equal(display.observation.coverageTick, 50);
   assert.equal(display.observation.outcomeSequence, 50);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
 
-  const next = reader.read();
-  assert.equal(display.applyAccepted(next, 2), true);
-  feedCombatTable(display, next);
+  const nextSnapshot = reader.read().snapshot;
+  assert.equal(display.applyAccepted(nextSnapshot.combat, 2), true);
+  feedRenderTable(display, nextSnapshot);
   assert.equal(display.observation.coverageTick, 56);
   assert.equal(display.projectiles.entities[0].pos.x, 8);
 });
@@ -281,30 +323,45 @@ test('parked window defers a dense projectile sample and restores exact position
     id: 100 + index, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 2, radius: 0.5, team: 1,
     pos: { x: index, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
   }));
-  const state = { tick: 50, entityIndex: { ready: true, projectiles } };
-  const writer = createCombatDrawPacketWriter(null, { capacity: 64 });
+  const state = {
+    tick: 50, playerId: 2, simTime: 50 / 60, entities: new Map(), entityList: [],
+    entityIndex: { ready: true, projectiles },
+  };
+  const table = createRenderTable({ transfer: true, capacity: 64 });
   const fill = createProjectileDrawWriter();
+  const actors = {
+    begin() {},
+    writeActor: () => false,
+    playerRecipe: () => null,
+    confirmPublication() {},
+  };
+  const writer = createRenderTableWriter(table, { actors, groups: { projectiles: fill } });
+  const reader = createRenderTableReader(null, { transfer: true });
   const baseline = createCommittedCombatFrameView();
   const parked = createCommittedCombatFrameView();
-  const reader = baseline.createReader(() => 2);
+  baseline.setTableFed(true);
+  parked.setTableFed(true);
   const positions = view => view.projectiles.entities.map(({ pos }) => pos.x);
+  let sequence = 0;
   function accept(tick) {
     state.tick = tick;
     for (const projectile of projectiles) projectile.pos.x += 2;
-    assert.ok(writer.write({
-      schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
-      scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2,
-      coverageTick: tick, gameplayCommit: tick, physicsCommit: tick, simTime: tick / 60,
-      timeOrigin: 1, monotonicMs: tick * 1000 / 60, playerId: 2,
-      resolvedInputSequence: tick, outcomeSequence: tick,
-    }, columns => fill(state, columns)));
-    assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-    const frame = reader.read();
-    assert.equal(baseline.applyAccepted(frame, 2), true);
-    assert.equal(parked.applyAccepted(frame, 2), true);
-    feedCombatTable(baseline, frame);
-    feedCombatTable(parked, frame);
-    return frame.timeOrigin + frame.monotonicMs;
+    const combat = {
+      epoch: 1, sequence: ++sequence, admissionGeneration: 2,
+      gameplayCommit: tick, physicsCommit: tick, resolvedInputSequence: tick,
+      outcomeSequence: tick, stepCount: tick,
+      timeOrigin: 1, monotonicMs: tick * 1000 / 60,
+    };
+    writer.writeTick(state, tick, tick / 60, 0, null, { lifecycleGeneration: 0 }, null, combat);
+    assert.equal(writer.getStats().writeErrors, 0);
+    assert.equal(writer.getStats().groupErrors, 0);
+    assert.ok(reader.acceptTransfer(writer.takeTransfer()));
+    const snapshot = reader.read().snapshot;
+    assert.equal(baseline.applyAccepted(snapshot.combat, 2), true);
+    assert.equal(parked.applyAccepted(snapshot.combat, 2), true);
+    feedRenderTable(baseline, snapshot);
+    feedRenderTable(parked, snapshot);
+    return snapshot.combat.timeOrigin + snapshot.combat.monotonicMs;
   }
   accept(50);
   const sampledAt = accept(51);

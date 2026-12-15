@@ -16,28 +16,28 @@ import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { createPoseTableWriter } from '../src/core/simPoseTable.js';
+import { createRenderTable, createRenderTableWriter } from '../src/core/renderTable.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
+import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
 import {
-  COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter, createSharedCombatDrawPacket,
-} from '../src/runtime/combatDrawPacket.js';
-import {
-  REPRESENTATIVE_COMBAT_SCOPE, createRepresentativeCombatActorWriter,
+  createRepresentativeCombatActorWriter, makeSwarmStockVisualSpec,
 } from '../src/runtime/representativeCombatActors.js';
+import { fillCombatBeamRows } from '../src/runtime/combatBeamFrames.js';
+import { fillCommittedLine } from '../src/runtime/combatLineFrames.js';
+import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
+import { SHIPPED_WEAPONS } from '../src/data/weapons.js';
 import { defaultShipAppearance } from '../src/core/shipAppearance.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import {
   clearWorldHoldPlate, submitWorldHoldPicture, worldHoldPlateVisible, worldHoldPlateWillClearOnSubmit,
 } from '../src/render/focusPausePlate.js';
-import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
-import { bindSabEnvelopeChannel, SAB_ENV_KIND, SAB_ENV_STATUS, sabEnvelopePostReply } from '../src/sim/runtime/simSabEnvelope.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A proxy on state.entityList counts every `length` write: a refill always writes
 // length (the `length = 0` clear plus each push), a skipped reconcile writes nothing.
-function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = false, transport = {} } = {}) {
+function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = false, transport = {},
+  initParts = null, leanTransport = null } = {}) {
   const posts = [];
   let receive = null;
   const lengthWrites = [];
@@ -60,6 +60,7 @@ function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = 
     flags: { lane: 'worker', warnings: [], sab: sabEnvelope, sabEnvelope },
     clockMode: 'worker-local',
     channelFactory: () => ({
+      ...(initParts ? { simInitParts: initParts } : {}),
       terminate() {},
       ...transport,
       post(msg) { posts.push(msg); transport.post?.(msg); },
@@ -70,7 +71,9 @@ function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = 
   t.after(() => {
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
   });
-  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false }, combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
+  receive({ kind: 'ready', seq: posts[0].seq,
+    leanTransport: leanTransport ?? { enabled: true, ringMode: 'spill', renderTable: false },
+    combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
   const diag = () => lane.getDiagnostics();
   const pump = () => lane.runner.prepareWithoutAdvance();
   // Any reply may park mid-mirror when the host is contended (node --test runs
@@ -80,7 +83,7 @@ function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = 
     while (diag().replySlices.open && guard++ < 4000) pump();
   };
   return {
-    posts, lane, state, bus, lengthWrites,
+    posts, lane, state, bus, lengthWrites, initParts,
     pump, finish, diag,
     receive: (msg) => receive(msg),
   };
@@ -108,16 +111,8 @@ test('transfer picture hold follows only the accepted current-lifecycle compatib
     else delete globalThis.document;
   });
 
-  const pose = createPoseTableWriter();
-  const player = { id: 1, occupantGeneration: 41, pos: { x: 10, y: 0, z: 0 } };
-  const source = { playerId: player.id, entityList: [player], tick: 1, simTime: 1 / 60 };
-  function writePose(lifecycleGeneration) {
-    assert.equal(pose.write(source, { getActiveGeneration: () => 1 }, { lifecycleGeneration }), 1);
-    return { kind: 'poseTable', sequence: pose.getStats().writes, buffer: pose.takeTransfer() };
-  }
-
   h.lane.runner.setClockActive(true);
-  const first = writePose(0);
+  const first = h.publishPose({ tick: 1, lifecycleGeneration: 0 });
   h.receive(first);
   h.pump();
   assert.equal(worldHoldPlateVisible(), false, 'the initial accepted sample is fresh');
@@ -136,9 +131,7 @@ test('transfer picture hold follows only the accepted current-lifecycle compatib
   assert.equal(worldHoldPlateVisible(), true, 'duplicates and malformed transfers cannot refresh the old picture');
 
   now = 310;
-  source.tick = 2;
-  source.simTime = 2 / 60;
-  h.receive(writePose(0));
+  h.receive(h.publishPose({ tick: 2, lifecycleGeneration: 0 }));
   h.pump();
   assert.equal(worldHoldPlateWillClearOnSubmit(), true, 'the new accepted picture clears on its first submit');
   assert.equal(worldHoldPlateVisible(), true, 'the cover stays until that submit succeeds');
@@ -154,51 +147,115 @@ test('transfer picture hold follows only the accepted current-lifecycle compatib
   h.pump();
   assert.equal(worldHoldPlateVisible(), false, 'a resumed lifecycle starts with a new deadline');
   now = 1101;
-  h.receive(writePose(0));
+  h.receive(h.publishPose({ tick: 3, lifecycleGeneration: 0 }));
   h.pump();
   assert.equal(worldHoldPlateVisible(), true, 'an accepted transfer from the old lifecycle cannot satisfy the new one');
   now = 1102;
-  h.receive(writePose(1));
+  h.receive(h.publishPose({ tick: 4, lifecycleGeneration: 1 }));
   h.pump();
   assert.equal(worldHoldPlateWillClearOnSubmit(), true);
 });
 
-test('a flight picture source closes on lifecycle or admission change', (t) => {
-  const h = makeLane(t, { combatDraw: true });
-  const sourceMessages = () => h.posts.filter(message => /^(attach|detach)CombatPicture$/.test(message.kind));
-  t.after(() => {
-    for (const message of h.posts) if (message.kind === 'attachCombatPicture') message.port.close();
+test('shared RTB2 publishes births, retirements, shot, beam and rope together and retires on admission change', (t) => {
+  const parts = buildSimInitParts();
+  const h = makeLane(t, {
+    combatDraw: true, initParts: parts,
+    leanTransport: { enabled: true, ringMode: 'ring', renderTable: true, renderRoster: true, transferRoster: false },
   });
-  const runner = h.lane.runner;
-  assert.equal(runner.openCombatPictureSource(), null, 'boot has no admitted scene');
-  h.state.render.admissionRunGeneration = 7;
-  h.pump();
-  const first = runner.openCombatPictureSource();
-  assert.equal(first.detached, false);
-  assert.deepEqual(sourceMessages().at(-1), {
-    kind: 'attachCombatPicture', port: sourceMessages().at(-1).port, token: first.token,
-    admissionGeneration: 7, lifecycleGeneration: 0,
+  const beamWeapon = SHIPPED_WEAPONS.find((def) => def.id === 'wpn_beam_laser_m')?.id ?? SHIPPED_WEAPONS[0].id;
+  const actors = createRepresentativeCombatActorWriter();
+  const writer = createRenderTableWriter(parts.renderTableDescriptor, {
+    actors,
+    groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
   });
-  runner.setLifecycleGeneration(1);
-  assert.equal(first.detached, true);
-  assert.deepEqual(sourceMessages().at(-1), { kind: 'detachCombatPicture', token: first.token });
-  const next = runner.openCombatPictureSource();
-  assert.equal(next.lifecycleGeneration, 1);
-  assert.equal(next.detached, false);
-  first.close();
-  assert.equal(sourceMessages().at(-1).token, next.token, 'a stale lease cannot detach its replacement');
-  const replacement = runner.openCombatPictureSource();
-  assert.equal(next.detached, true);
-  assert.equal(replacement.detached, false);
-  const replacementMessages = sourceMessages().length;
-  next.close();
-  next.close();
-  assert.equal(sourceMessages().length, replacementMessages);
-  assert.equal(replacement.detached, false);
-  h.state.render.admissionRunGeneration = 8;
+  const player = {
+    ...makeShipEntitySpec('ship_kestrel', {
+      isPlayer: true, factionId: 'faction_free', appearance: defaultShipAppearance('ship_kestrel'),
+      fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules),
+    }),
+    id: 1, occupantGeneration: 41, alive: true, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0,
+  };
+  const target = {
+    ...makeSwarmStockVisualSpec('wasp_swarmer'),
+    id: 2, occupantGeneration: 42, alive: true, pos: { x: 17, y: 0, z: -2 }, vel: { x: -4, y: 0, z: 1 }, rot: 0,
+  };
+  const bolt = {
+    id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 1, radius: 0.5, team: 1,
+    pos: { x: 2, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, rot: 0, data: { weaponId: 'wp_pulse_pistol' },
+  };
+  const link = {
+    id: 'att_000123', state: 'active', ownerId: 1, ownerGeneration: 41, targetId: 2, targetGeneration: 42,
+    sourceAnchorLocal: { x: 0, z: 0 }, targetAnchorLocal: { x: 0, z: 0 },
+  };
+  const state = h.state;
+  state.playerId = 1;
+  state.entities = new Map([[1, player], [2, target]]);
+  state.entityList = [player, target];
+  state.entityIndex = { ready: true, projectiles: [bolt] };
+  state.player = { tether: { active: true, targetId: 2, attachmentId: link.id, phase: 'loaded', restLength: 30, strain: 0, load: 0, reelStrength: 1, strainGlow: 0 } };
+  state.combat = {
+    attachments: { byId: { [link.id]: link } },
+    beams: [{ ownerId: 1, sourceLife: 41, beamBurst: 2, weaponId: beamWeapon, beamKey: '1:0',
+      from: { x: player.pos.x, z: player.pos.z }, to: { x: target.pos.x, z: target.pos.z } }],
+  };
+  state.render.admissionRunGeneration = 7;
   h.pump();
-  assert.equal(replacement.detached, true);
-  assert.deepEqual(sourceMessages().at(-1), { kind: 'detachCombatPicture', token: replacement.token });
+  const publish = (tick, sequence, epoch, admissionGeneration) => {
+    state.tick = tick;
+    state.simTime = tick / 60;
+    const combat = {
+      epoch, sequence, admissionGeneration, gameplayCommit: tick, physicsCommit: tick,
+      resolvedInputSequence: 0, stepCount: tick, timeOrigin: 0, monotonicMs: tick * 1000 / 60, outcomeSequence: 0,
+    };
+    writer.writeTick(state, tick, state.simTime, 0, null,
+      { lifecycleGeneration: h.lane.runner.getLifecycleGeneration(), stepCount: tick, appliedCommandSequence: 1 },
+      null, combat);
+    h.pump();
+  };
+  publish(10, 1, 1, 7);
+  const actorsView = state.render.combatActors;
+  assert.equal(actorsView.active, true, 'shared RTB2 activates the committed combat picture');
+  assert.equal(actorsView.entities.get(1)?.occupantGeneration, 41, 'birth of the player actor');
+  assert.equal(actorsView.entities.get(2)?.occupantGeneration, 42, 'birth of the target actor');
+  assert.equal(state.weaponVfxProjectiles.some((row) => row.id === 24), true, 'shot from the RTB2 projectile group');
+  assert.equal(state.render.combatBeams.beams.length, 1, 'beam from the RTB2 beam group');
+  assert.equal(state.render.combatBeams.beams[0].weaponId, beamWeapon);
+  assert.equal(state.render.combatLine.managed, true);
+  assert.equal(state.render.combatLine.tether?.targetGeneration, 42, 'rope from the RTB2 tether group');
+
+  // Retirement: the target leaves the roster; a new actor arrives on the next tick.
+  state.entities.delete(2);
+  state.entityList = [player];
+  state.player.tether = { active: false };
+  state.combat.beams = [];
+  publish(11, 2, 1, 7);
+  assert.equal(actorsView.removedAt(2, 42)?.generation, 42, 'retired actor leaves the picture');
+  assert.equal(state.render.combatBeams.beams.length, 0);
+  assert.equal(state.render.combatLine.tether, null);
+  const replacement = { ...target, id: 3, occupantGeneration: 43, pos: { x: 30, y: 0, z: 4 } };
+  state.entities.set(3, replacement);
+  state.entityList = [player, replacement];
+  link.targetId = 3;
+  link.targetGeneration = 43;
+  state.player.tether = { active: true, targetId: 3, attachmentId: link.id, phase: 'loaded', restLength: 30, strain: 0, load: 0, reelStrength: 1, strainGlow: 0 };
+  state.combat.beams = [{ ownerId: 1, sourceLife: 41, beamBurst: 3, weaponId: beamWeapon, beamKey: '1:0',
+    from: { x: player.pos.x, z: player.pos.z }, to: { x: replacement.pos.x, z: replacement.pos.z } }];
+  publish(12, 3, 1, 7);
+  assert.equal(actorsView.entities.get(3)?.occupantGeneration, 43, 'new birth on the shared roster');
+  assert.equal(state.render.combatLine.tether?.targetGeneration, 43);
+  assert.equal(state.render.combatBeams.beams.length, 1);
+
+  // Admission change retires the old picture; the new epoch's table frame is accepted whole.
+  state.render.admissionRunGeneration = 8;
+  h.pump();
+  assert.equal(actorsView.active, false, 'admission change clears the committed picture');
+  assert.equal(state.render.combatLine.managed, false);
+  assert.equal(state.render.combatBeams.active, false);
+  publish(13, 1, 2, 8);
+  assert.equal(actorsView.active, true, 'the new admission publishes its own shared frame');
+  assert.equal(actorsView.entities.get(3)?.occupantGeneration, 43);
+  assert.equal(state.render.combatLine.tether?.targetGeneration, 43);
+  assert.equal(state.render.combatBeams.beams.length, 1);
 });
 
 test('the native window releases player outcomes only after its recovered context draws the matching packet', (t) => {
@@ -286,15 +343,24 @@ const pack = (start, records) => {
 };
 
 function acceptedActorFixture(t, shared) {
-  const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
-  Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: shared });
-  let harness;
-  try {
-    harness = makeLane(t, { combatDraw: true, sabEnvelope: shared });
-  } finally {
-    if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
-    else delete globalThis.crossOriginIsolated;
+  let parts;
+  if (shared) {
+    parts = buildSimInitParts();
+  } else {
+    const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
+    Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
+    try { parts = buildSimInitParts(); } finally {
+      if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
+      else delete globalThis.crossOriginIsolated;
+    }
   }
+  const harness = makeLane(t, {
+    combatDraw: true, sabEnvelope: shared, initParts: parts,
+    leanTransport: {
+      enabled: true, ringMode: shared ? 'ring' : 'spill',
+      renderTable: true, renderRoster: true, transferRoster: !shared,
+    },
+  });
   const { posts, receive, lane, pump, finish } = harness;
   const actor = {
     ...makeShipEntitySpec('ship_kestrel', {
@@ -303,59 +369,25 @@ function acceptedActorFixture(t, shared) {
     }),
     id: 1, occupantGeneration: 41, alive: true,
     flags: { boosting: true }, pitch: 0, bank: 0, vel: { x: 3, y: 0, z: 0 },
+    pos: { x: 10, y: 0, z: 0 }, rot: 0, hull: 100, hullMax: 100, shield: 50, shieldMax: 50,
   };
-  const source = { playerId: 1, entityList: [actor], entities: new Map([[1, actor]]) };
-  const poseDescriptor = posts[0].poseTable;
-  assert.equal(Boolean(poseDescriptor), shared);
-  const pose = createPoseTableWriter(poseDescriptor, { capacity: 2 });
-  function publishLegacy(tick, x, { omit = false, lifecycleGeneration = 0, pitch = 0 } = {}) {
+  const source = { playerId: 1, entityList: [actor], entities: new Map([[1, actor]]), tick: 1, simTime: 1 / 60 };
+  const table = shared ? parts.renderTableDescriptor : createRenderTable({ transfer: true, capacity: 64 });
+  const writer = createRenderTableWriter(table);
+  let transferSequence = 0;
+  function publishPose({ tick = 1, x = 10, pitch = 0, lifecycleGeneration = 0 } = {}) {
     source.tick = tick;
     source.simTime = tick / 60;
     actor.pos.x = x;
-    actor.vel.x = 0;
-    const committedPitch = actor.pitch;
     actor.pitch = pitch;
-    pose.write(source, { getActiveGeneration: () => 1 }, { lifecycleGeneration, omitPose: () => omit });
-    actor.pitch = committedPitch;
-    if (!shared) receive({ kind: 'poseTable', buffer: pose.takeTransfer() });
+    writer.writeTick(source, tick, source.simTime, 0, null,
+      { lifecycleGeneration, stepCount: tick, appliedCommandSequence: 0 });
+    actor.pitch = 0;
+    if (shared) return { kind: 'poseTable', sequence: writer.getStats().writes };
+    const buffer = writer.takeTransfer();
+    assert.ok(buffer, 'a transferable RTB2 roster buffer');
+    return { kind: 'poseTable', sequence: ++transferSequence, buffer };
   }
-
-  function combatPublisher(epoch, admissionGeneration) {
-    const draw = shared ? createSharedCombatDrawPacket(2, { attachmentCapacity: 0, cueCapacity: 0 }) : null;
-    const writer = createCombatDrawPacketWriter(draw, { capacity: 2, attachmentCapacity: 0, cueCapacity: 0 });
-    const append = createRepresentativeCombatActorWriter();
-    if (shared) receive({ kind: 'combatDrawShared', epoch, admissionGeneration, descriptor: draw });
-    function deliver(admission = admissionGeneration) {
-      const message = writer.takeTransfer();
-      assert.ok(message);
-      receive({ kind: 'combatDrawPacket', ...message, admissionGeneration: admission });
-      assert.equal(writer.returnCredit(posts.at(-1)), true);
-    }
-    function publish(tick, x, {
-      delivery = true, admission = admissionGeneration,
-      lifecycleGeneration = lane.runner.getLifecycleGeneration(), commit = tick,
-      includeActor = true,
-    } = {}) {
-      source.tick = tick;
-      source.simTime = tick / 60;
-      actor.pos.x = x;
-      actor.vel.x = 3;
-      const sequence = writer.write({
-        epoch, schema: COMBAT_DRAW_PACKET_SCHEMA, scope: REPRESENTATIVE_COMBAT_SCOPE,
-        contentVersion: 1, admissionGeneration: admission, lifecycleGeneration, coverageTick: tick,
-        gameplayCommit: commit, physicsCommit: commit, simTime: source.simTime,
-        timeOrigin: performance.timeOrigin, monotonicMs: performance.now(),
-        resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
-      }, columns => ({ rowCount: includeActor ? append(source, columns) : 0 }));
-      assert.ok(sequence);
-      append.confirmPublication();
-      if (!shared && delivery) deliver(admission);
-      return sequence;
-    }
-    publish.deliver = deliver;
-    return publish;
-  }
-
   function reply(seq, data) {
     if (shared) lane.runner.noteAnimationFrame();
     receive(clockReply(seq, data));
@@ -365,7 +397,7 @@ function acceptedActorFixture(t, shared) {
     }
     pump();
   }
-  return { ...harness, actor, combatPublisher, publishLegacy, reply };
+  return { ...harness, actor, source, writer, publishPose, reply };
 }
 
 // replyOnFrame (2026-11-22): while a real animation-frame loop is running, a reply that arrives

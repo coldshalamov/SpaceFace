@@ -5,6 +5,8 @@
 // replies, and per frame the real presentationPublisher + active display sample consume the
 // lane's completed-tick journal range exactly as presentationRunner/renderer do in flight
 // (publisher.consume(frame, { atomic: true }) is renderer's LIVE_POSE_PUBLICATION).
+// Poses and the display fence read the production shared RTB2 render table
+// (buildSimInitParts -> createRenderTableReader); no separate picture port is involved.
 //
 //   node --expose-gc scripts/engine/main-lane-bench.mjs --scene=swarm6 [--steps=600] [--warm=240] [--out=<file>]
 //
@@ -14,7 +16,7 @@
 //   mainApply      lane delivery + prepareWithoutAdvance drain (reply fold, reconcile,
 //                  event replay inside simLaneMain/leanTransport)
 //   publisher      consumeLatestCompletedTick + presentationPublisher.consume
-//   poseFeed       presentationWorld.applySharedPoseTable (facade pose rows)
+//   poseFeed       presentationWorld.applySharedPoseTable (accepted RTB2 snapshot rows)
 //   fence          bind the accepted display pair and select its time
 //   mainLaneTotal  mainApply + publisher + poseFeed + fence
 // plus bytes allocated per frame (60-tick heap windows after a forced GC; needs
@@ -61,7 +63,8 @@ const { createLeanWorkerHarness } = await import('../test-kit/leanWorkerHarness.
 const { createPresentationWorld } = await import('../../src/render/presentationWorld.js');
 const { createPresentationPublisher } = await import('../../src/render/presentationPublisher.js');
 const { createDisplaySample } = await import('../../src/render/snapshotFence.js');
-const { getActivePoseFeed } = await import('../../src/core/simPoseTable.js');
+const { buildSimInitParts } = await import('../../src/runtime/simWorkerChannel.js');
+const { createRenderTableReader } = await import('../../src/core/renderTable.js');
 const { SWARM_RULESET } = await import('../../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } =
   await import('../../src/ui/crucibleLaunch.js');
@@ -83,6 +86,15 @@ optsBus.on('game:new', (payload) => { swarmOpts = structuredClone(payload); });
   }
 }
 
+// Production init parts: the shared RTB2 render table + event ring. The lane
+// adopts these exact parts and posts the init payload built by
+// buildSimInitPayload; the bench reads the same render table descriptor through
+// its own accepted reader. No separate picture/liveness port is minted.
+const initParts = buildSimInitParts();
+if (!initParts.renderTableDescriptor) {
+  throw new Error('main-lane bench requires a shared RTB2 render table (SharedArrayBuffer unavailable)');
+}
+
 // --- real worker host behind the lean harness, consumed by the real lane (the
 // sim-worker-presentation-vitals / d210 fixture shape, with delivery queued so
 // publish time and main-apply time stay separately timed).
@@ -93,6 +105,7 @@ const mainState = createGameState(seed);
 let leanH = null;
 let lane = null;
 let deliver = null;
+let initPosted = null;
 const queuedMessages = [];
 let pendingWorkerOps = 0;
 const opWaiters = [];
@@ -116,6 +129,7 @@ function deliverQueued() {
 }
 
 const channelFactory = () => ({
+  simInitParts: initParts,
   onMessage(fn) { deliver = fn; },
   terminate() { worker.shutdown(); },
   post(message) {
@@ -123,6 +137,7 @@ const channelFactory = () => ({
     const msg = structuredClone(message);
     const isInit = msg.kind === 'init';
     if (isInit) {
+      initPosted = msg;
       leanH = createLeanWorkerHarness({ init: msg, host: worker.host });
       stepHook.fn = leanH.onStep;
     }
@@ -158,11 +173,18 @@ lane = createSimLaneRuntime({
 });
 if (!lane) throw new Error('sim lane runtime refused (worker lane required)');
 await lane.readyPromise;
+if (!initPosted?.renderTable) {
+  throw new Error('main-lane bench init did not carry the shared render table');
+}
+if (leanH?.ready?.renderRoster !== true) {
+  throw new Error('lean worker harness did not bind the shared render roster');
+}
 
 // Presentation consumers, wired as renderer/presentationRunner wire them.
 const world = createPresentationWorld();
 const publisher = createPresentationPublisher(world, mainState, { journal: lane.journal });
 const fence = createDisplaySample();
+const tableReader = createRenderTableReader(initParts.renderTableDescriptor);
 let fenceEpoch = 0;
 let pendingJournalStart = 0;
 let pendingJournalEnd = 0;
@@ -239,19 +261,22 @@ function presentFrame() {
   }
   let poseMs = 0;
   let poseApplied = 0;
-  const feed = getActivePoseFeed();
-  const poseFeedActive = feed?.active === true && !!feed.snapshot;
+  const snapshot = tableReader.read(now()).snapshot;
+  const poseFeedActive = snapshot.valid === true;
+  const simTime = poseFeedActive && Number.isFinite(snapshot.simTime)
+    ? snapshot.simTime : Number(mainState.simTime) || 0;
   if (poseFeedActive) {
     presentDebug.poseFeedActiveFrames++;
     const q0 = now();
-    const retire = feed.snapshot.writes !== lastPoseRetireWrites;
-    poseApplied = world.applySharedPoseTable(feed.snapshot, retire, feed.tableReader) || 0;
-    if (retire) lastPoseRetireWrites = feed.snapshot.writes;
+    const retire = snapshot.writes !== lastPoseRetireWrites;
+    poseApplied = world.applySharedPoseTable(snapshot, retire, tableReader) || 0;
+    if (retire) lastPoseRetireWrites = snapshot.writes;
     poseMs = now() - q0;
   }
+  const feed = { active: poseFeedActive, snapshot, tableReader, displayTimeS: simTime };
   const f0 = now();
-  const packed = fence.publish(world, feed?.active ? feed.snapshot.simTime : Number(mainState.simTime) || 0, fenceEpoch, feed);
-  fence.sample(feed?.displayTimeS);
+  const packed = fence.publish(world, simTime, fenceEpoch, feed);
+  fence.sample(feed.displayTimeS);
   const fenceMs = now() - f0;
   return { publisherMs, poseMs, fenceMs, poseApplied, packed, publication };
 }
@@ -358,13 +383,17 @@ try {
       }
     }
   }
-  // Steady flight journals structural records only (poses ride the pose
-  // table), so a measured span can legitimately apply zero records on quiet
-  // frames; the bar is that the publisher applied the run's records at all.
+  // Steady flight journals structural records only (poses ride the accepted
+  // RTB2 snapshot feed), so a measured span can legitimately apply zero
+  // records on quiet frames; the bar is that the publisher applied the run's
+  // records at all and the render table actually produced an accepted snapshot.
   if (publisher.getDiagnostics().appliedRecords === 0 && world.getDiagnostics?.().active === 0) {
     throw new Error('publisher never applied a journal record: '
       + JSON.stringify({ presentDebug, publisher: publisher.getDiagnostics(),
         journalSeq: lane.journal.getWriteSequence?.(), world: world.getDiagnostics?.() }));
+  }
+  if (presentDebug.poseFeedActiveFrames === 0) {
+    throw new Error('render table reader never produced an accepted RTB2 snapshot');
   }
 
   const gcNote = hasGc ? 'forced-gc 60-tick windows' : 'no --expose-gc: heap delta over measured span';
@@ -389,14 +418,14 @@ try {
     mainLaneTotal: stats(rows.mainLaneTotal),
     laneTruth: Object.fromEntries(Object.entries(truthRows).map(([k, v]) => [k, stats(v)])),
     presentation: presentDebug,
-    poseFeedNote: 'pose-table feed inactive headless (leanWorkerHarness carries no shared pose-table transfer, sab off): poseFeed leg is 0 and fence packs journal poses; lane facade projection rides inside mainApply',
+    poseFeedNote: 'RTB2 accepted snapshot feed (shared renderTableDescriptor, no separate picture port): poseFeed applies the newest accepted render-table snapshot via presentationWorld.applySharedPoseTable; fence binds that snapshot with the shared reader at snapshot.simTime',
     poseTable: (() => { const p = lane.getDiagnostics?.().poseTable; return p ? {
       active: p.active, frames: p.frames, rows: p.rows, facadeRows: p.facadeRows,
       transferArrivals: p.transferArrivals, workerUnacked: p.workerUnacked,
     } : null; })(),
     publisherDiagnostics: publisher.getDiagnostics(),
     worldActive: world.getDiagnostics?.().active ?? null,
-    fencePacked: fence.newestSnapshot()?.count ?? null,
+    fencePacked: fence.newestSnapshot()?.pair?.slotB?.count ?? null,
     mainEntities: mainState.entities?.size ?? null,
     head: process.env.SPACEFACE_BENCH_HEAD || null,
   };

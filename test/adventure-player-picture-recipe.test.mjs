@@ -4,9 +4,10 @@ import { resolveShipDecal } from '../src/core/shipAppearance.js';
 import { markPlayerVisualRevision } from '../src/core/playerVisualRevision.js';
 import { authoredCompositionFingerprintForEntity, paletteFor } from '../src/render/partsLibrary.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
-import { createCombatDrawPacketWriter, createSharedCombatDrawPacket } from '../src/runtime/combatDrawPacket.js';
-import { createCommittedCombatFrameView, writeCommittedCombatFrame } from '../src/runtime/committedCombatFrame.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { createRepresentativeCombatActorWriter } from '../src/runtime/representativeCombatActors.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import {
   createAdventurePlayerRecipe, FIRST_ADVENTURE_PLAYER_RECIPE_KEY as key, isAdventurePlayerRecipeKey,
   matchesAdventurePlayerRecipe, readAdventurePlayerRecipe,
@@ -79,31 +80,39 @@ for (const transport of ['shared', 'transfer']) {
     player.vel = { x: 0, y: 0, z: 0 };
     const state = { run: { kind: 'adventure' }, playerId: player.id, tick: 0, simTime: 0,
       entities: new Map([[player.id, player]]), entityList: [player] };
-    const descriptor = transport === 'shared' ? createSharedCombatDrawPacket(8) : null;
-    const writer = createCombatDrawPacketWriter(descriptor, { capacity: 8 });
+    const descriptor = transport === 'shared'
+      ? buildSimInitParts({ renderTableCapacity: 8 }).renderTableDescriptor
+      : createRenderTable({ transfer: true, capacity: 8 });
+    assert.ok(descriptor, `${transport} render table allocated`);
     const actorWriter = createRepresentativeCombatActorWriter();
+    const writer = createRenderTableWriter(descriptor, { actors: actorWriter });
+    const reader = transport === 'shared'
+      ? createRenderTableReader(descriptor)
+      : createRenderTableReader(null, { transfer: true });
+    const journal = { activePoseEntities: () => state.entityList, getActiveGeneration: () => 1 };
+    const clock = { lifecycleGeneration: 3 };
     const view = createCommittedCombatFrameView();
-    const reader = view.createReader(() => 1, () => 3);
-    if (descriptor) assert.ok(reader.bindShared(descriptor));
+    view.setTableFed(true);
 
     function publish() {
       state.tick++;
       state.simTime = state.tick / 60;
-      const sequence = writeCommittedCombatFrame(writer, state,
-        { epoch: 2, coverageTick: state.tick, gameplayCommit: state.tick }, {
-          admissionGeneration: 1, lifecycleGeneration: 3, physicsCommit: state.tick,
-          timeOrigin: 1, monotonicMs: state.simTime * 1000, resolvedInputSequence: 0,
-          outcomes: { sequenceForCoverage: () => 0 }, fillProjectileRows: () => ({ rowCount: 0 }),
-          appendCombatActorRows: actorWriter, fillAcquisition: () => ({}),
-        });
-      assert.ok(sequence, `a complete committed packet arrived (${JSON.stringify(writer.getStats())})`);
-      if (!descriptor) {
+      const combat = {
+        epoch: 2, sequence: state.tick, admissionGeneration: 1,
+        gameplayCommit: state.tick, physicsCommit: state.tick,
+        resolvedInputSequence: 0, outcomeSequence: 0, stepCount: state.tick,
+        timeOrigin: 1, monotonicMs: state.simTime * 1000,
+      };
+      const rows = writer.writeTick(state, state.tick, state.simTime, 0, journal, clock, null, combat);
+      assert.ok(rows > 0, `a complete committed packet arrived (${JSON.stringify(writer.getStats())})`);
+      if (transport === 'transfer') {
         const transfer = writer.takeTransfer();
-        assert.ok(writer.returnCredit(reader.acceptTransfer(transfer)));
+        assert.ok(reader.acceptTransfer(transfer));
       }
-      const sample = reader.read();
-      assert.equal(sample?.sequence, sequence);
-      assert.ok(view.applyAccepted(sample, 1));
+      const { snapshot } = reader.read();
+      assert.ok(snapshot?.valid);
+      assert.equal(snapshot.combat?.sequence, combat.sequence);
+      assert.ok(view.applyAccepted(snapshot.combat, 1));
       return view.actors.byId.get(player.id);
     }
 

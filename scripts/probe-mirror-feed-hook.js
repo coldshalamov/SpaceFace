@@ -4,21 +4,21 @@
 // It answers two questions the baseline capture cannot:
 //
 // 1. WHERE a reliable reply is while the main-thread state mirror is seconds old. Per sampled frame:
-//      published  the worker's reply sequence, from the shared pose-table header (fresh, no reply needed)
+//      published  the worker's reply sequence, from the shared render-table / payload snapshot (fresh, no reply needed)
 //      applied    the newest reply sequence the main thread finished applying
 //      acked      the newest sequence the main thread ACKed
 //      queue/held/parked   replies sitting on main (queued, undecoded, half applied)
-//      wUnacked/wRetained  the worker's own outstanding credits and retained rows (pose header, fresh)
+//      wUnacked/wRetained  the worker's own outstanding credits and retained rows (shared render-table / payload snapshot, fresh)
 //    plus how late a 50 ms timer and a MessageChannel ping are on the main thread right now
 //    (timers and posted messages are the task kinds a reply and its ACK travel as).
 //
 // 2. DRAWN VERSUS POSE, per on-glass body, by entity type:
-//      frozen    the pose table moved the body >= 1 WU while its drawn transform stood still >= 150 ms
+//      frozen    the shared render-table snapshot moved the body >= 1 WU while its drawn transform stood still >= 150 ms
 //      blip      the drawn transform jumped further than its speed allows in one frame
-//      orphan    a body is drawn, the worker's pose roster no longer has it (dead or re-used in the
+//      orphan    a body is drawn, the worker's render-table roster no longer has it (dead or re-used in the
 //                worker; the main mirror has not heard yet) - it stands still until the mirror catches up
 //      identity  a pose row exists but belongs to a newer life than the mirror row (pose refused)
-//      unborn    the pose roster has a body near the player that the mirror does not have yet
+//      unborn    the render-table roster has a body near the player that the mirror does not have yet
 //    Drawn transform = the entity's mesh in S.render.meshes (world = mesh.position + frame origin);
 //    for a body with no visible per-entity mesh, the fence's presented pose stands in (suffix ~f).
 //    The player and combat ships have no table row (the combat draw packet carries them): for those the
@@ -30,8 +30,6 @@
   if (window.__mf) return 'already';
   const S = window.SF.state;
   const R = window.SF.registry && window.SF.registry.get('render');
-  let poseMod = null;
-  try { poseMod = await import('/src/core/simPoseTable.js'); } catch (_) { poseMod = null; }
   const H = { lane: [], ep: [], census: [], notes: [], frames: 0 };
   window.__mf = H;
   const now = () => performance.now();
@@ -47,14 +45,17 @@
   let pingSentAt = -1; let pingLastWaitMs = 0;
   mc.port1.onmessage = () => { pingLastWaitMs = now() - pingSentAt; pingSentAt = -1; };
 
+  // The live accepted RTB2 snapshot: renderer._applySharedPoseFeed stores the
+  // snapshot it applied to the presentation world; the fence's accepted pair
+  // holds the same snapshot if the applied copy is momentarily absent.
   const feedNow = () => {
-    let feed = null;
-    try { feed = poseMod && poseMod.getActivePoseFeed ? poseMod.getActivePoseFeed() : null; } catch (_) { feed = null; }
-    if (feed && feed.active === true && feed.snapshot) return feed.snapshot;
     const snap = R && R._poseFeedAppliedSnapshot;
-    return snap && snap.rows ? snap : null;
+    if (snap && snap.rows) return snap;
+    const fence = R && R._snapshotFence;
+    const accepted = fence && fence.pair && fence.pair.slotB;
+    return accepted && accepted.rows ? accepted : null;
   };
-  const STRIDE = 12;
+  const FALLBACK_STRIDE = 49;
   const rowIndex = new Map();
   const track = new Map();
   const unborn = new Map();
@@ -98,7 +99,7 @@
       const ro = (g && g.replyOnFrame) || {};
       const cd = (g && (g.combatDraw || g.combatDrawPackets || g.combatPicture)) || null;
       H.lane.push(+at.toFixed(1), Number.isFinite(presented) ? +presented.toFixed(4) : -1, +(S.simTime || 0).toFixed(4),
-        snap ? +snap.simTime.toFixed(4) : -1, snap ? snap.tick | 0 : -1, S.tick | 0,
+        snap && Number.isFinite(snap.simTime) ? +snap.simTime.toFixed(4) : -1, snap ? snap.tick | 0 : -1, S.tick | 0,
         snap ? snap.replySequence | 0 : -1, g ? g.workerClockLastReceivedSequence | 0 : -1, g ? g.workerClockLastAckedSequence | 0 : -1,
         g && g.replyQueue ? g.replyQueue.pending | 0 : -1, ro.heldEvents ? ro.heldEvents.held | 0 : -1,
         g && g.replySlices && g.replySlices.open ? 1 : 0, snap ? snap.unacked | 0 : -1, snap ? snap.retained | 0 : -1,
@@ -114,8 +115,9 @@
     const origin = R && R._frameMembrane && R._frameMembrane.origin;
     if (!snap || !meshes || typeof meshes.get !== 'function' || !origin) return;
     const rows = snap.rows;
+    const stride = Number.isFinite(snap.stride) && snap.stride > 0 ? snap.stride : FALLBACK_STRIDE;
     rowIndex.clear();
-    for (let i = 0, o = 0; i < snap.count; i++, o += STRIDE) rowIndex.set(rows[o], o);
+    for (let i = 0, o = 0; i < snap.count; i++, o += stride) rowIndex.set(rows[o], o);
     const ox = origin.x || 0; const oz = origin.z || 0;
     const pm = meshes.get(S.playerId);
     const pr = rowIndex.get(S.playerId);
@@ -236,7 +238,8 @@
       if (t.frozenAt >= 0 && at - t.frozenAt >= 150) open.push({ k: 'frozen', ty: t.ty, id, t: +t.frozenAt.toFixed(0), ms: +(at - t.frozenAt).toFixed(0), open: true });
     }
     return { laneW: 24, lane: H.lane.splice(0), ep: H.ep.splice(0), census: H.census.splice(0), openNow: open, frames: H.frames,
-      poseModule: !!(poseMod && poseMod.getActivePoseFeed && poseMod.getActivePoseFeed()), notes: H.notes.splice(0) };
+      // Key name kept for scripts/analyze-mirror-feed.mjs; true when an accepted render-table snapshot is present.
+      poseModule: !!feedNow(), notes: H.notes.splice(0) };
   };
   // Ride the baseline recorder's own drain so the rows land in raw.ndjson with everything else.
   const bl = window.__bl;

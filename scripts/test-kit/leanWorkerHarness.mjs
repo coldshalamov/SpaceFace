@@ -46,7 +46,10 @@ export function createLeanWorkerHarness({ init, host }) {
     }
   }
 
-  const ready = { enabled: producer !== null, ringMode, renderTable: writer !== null, initError, tableError };
+  const ready = {
+    enabled: producer !== null, ringMode, renderTable: writer !== null,
+    renderRoster: writer !== null, transferRoster: false, initError, tableError,
+  };
   const publisher = producer ? createLeanTurnPublisher(producer) : null;
 
   function onStep(state) {

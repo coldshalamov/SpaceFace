@@ -32,15 +32,22 @@ export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
 // worker through the existing title-edit replay (titleEntry) and the lane's
 // settings:changed forward, so there is no second settings path.
 
-/** Allocate the shared tables, event ring, SAB arena and pose port init ships. */
+/**
+ * Allocate the shared tables, event ring, SAB arena and pose port init ships.
+ * Fixtures call this with the production defaults (or explicit table/ring
+ * capacities for a deterministic small case); only the production channel
+ * asks for the separate picture/liveness port, so a fixture never mints one.
+ */
 export function buildSimInitParts({
-  sab = false, extendedFlightTiming = false, withPoseChannel = true,
+  sab = false, extendedFlightTiming = false, withPoseChannel = false,
+  renderTableCapacity, eventRingCapacity,
 } = {}) {
   // A private copy cannot cross the worker boundary. On hosted pages the
   // compact transfer and durable message paths need neither table nor ring.
   const canShare = typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated !== false;
-  const renderTableDescriptor = canShare ? createRenderTable() : null;
-  const leanRingBuffer = canShare ? createSimEventRingBuffer({ shared: true }) : null;
+  const renderTableDescriptor = canShare ? createRenderTable({ capacity: renderTableCapacity }) : null;
+  const leanRingBuffer = canShare
+    ? createSimEventRingBuffer({ shared: true, capacity: eventRingCapacity }) : null;
   const poseChannel = withPoseChannel === true && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
   return {

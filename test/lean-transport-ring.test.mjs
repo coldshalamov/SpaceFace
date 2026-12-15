@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Worker } from 'node:worker_threads';
+import { MessageChannel, Worker } from 'node:worker_threads';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
@@ -18,6 +18,8 @@ import {
   createSimEventRingBuffer,
   decodeSimEventRecords,
 } from '../src/core/simEventRing.js';
+import { createLeanTurnPublisher } from '../src/core/leanTurnPublish.js';
+import { buildSimInitParts, buildSimInitPayload } from '../src/runtime/simWorkerChannel.js';
 
 const MODULE_PATH = fileURLToPath(new URL('../src/core/simEventRing.js', import.meta.url));
 
@@ -579,4 +581,173 @@ test('cross-thread soak: a worker producer and a slow main-thread consumer keep 
   assert.equal(checked, TOTAL);
   assert.ok(producerDiag.spilledTotal > 0, 'the producer spilled instead of waiting on the slow reader');
   assert.equal(consumer.diagnostics().tornReads, 0);
+});
+
+test('production init ring overflow spills onto a real MessageChannel in exact FIFO order', async (t) => {
+  // Build the ring the way the sim worker receives it, then overflow it with both direct producer
+  // records and a lean turn publishing events/spawns. The spill crosses a real MessageChannel
+  // transferable, while later ring records wait behind the in-flight spill gap.
+  const parts = buildSimInitParts({ eventRingCapacity: 1024 });
+  assert.equal(parts.leanRingShared, true, 'Node can share the production ring');
+  const init = buildSimInitPayload({ parts, seq: 1, clockMode: 'worker-local' });
+  assert.equal(init.eventRing, parts.leanRingBuffer);
+  assert.ok(init.eventRing instanceof SharedArrayBuffer);
+
+  const producer = new SimEventRingProducer(init.eventRing);
+  const consumer = new SimEventRingConsumer(init.eventRing);
+  const publisher = createLeanTurnPublisher(producer);
+  const { port1, port2 } = new MessageChannel();
+  t.after(() => {
+    port1.close();
+    port2.close();
+  });
+
+  const receivedMessages = [];
+  const refreshWaiters = [];
+  port2.on('message', (msg) => {
+    receivedMessages.push(msg);
+    consumer.acceptSpill(msg.spill);
+    const resolve = refreshWaiters.shift();
+    if (resolve) resolve(msg);
+  });
+  port2.start();
+  const nextMessage = () => {
+    if (receivedMessages.length) return Promise.resolve(receivedMessages.shift());
+    return new Promise((resolve) => refreshWaiters.push(resolve));
+  };
+
+  const expected = [];
+  const expectRecord = (kind, type, tick, check = null) => {
+    expected.push({ kind, type, tick, check });
+  };
+
+  // Direct producer records and bus events first.
+  producer.writeRecord(EVENT_KIND.SPAWN, 7, { v: 2, entityId: 501, type: 'ship' });
+  expectRecord(EVENT_KIND.SPAWN, null, 7, (p) => assert.equal(p.entityId, 501));
+  producer.writeBusEvent('direct:bus', 7, { tag: 'direct-0', pad: 'd'.repeat(30) });
+  expectRecord(EVENT_KIND.BUS_EVENT, 'direct:bus', 7, (p) => {
+    assert.equal(p.tag, 'direct-0');
+    assert.equal(p.pad, 'd'.repeat(30));
+  });
+  producer.writeRecord(EVENT_KIND.VITALS, 7, { entityId: 77, hull: 55, hullMax: 100, shield: 0, shieldMax: 0 });
+  expectRecord(EVENT_KIND.VITALS, null, 7, (p) => assert.equal(p.entityId, 77));
+
+  // Turn 1: spawns plus a mixed hot/bus event stream that overflows the 1 KB ring.
+  const turn1Spawns = [900, 901].map((id) => ({ v: 2, entityId: id, type: 'ship' }));
+  for (const info of turn1Spawns) {
+    expectRecord(EVENT_KIND.SPAWN, null, 10, (p) => assert.equal(p.entityId, info.entityId));
+  }
+  const turn1Events = [];
+  for (let k = 0; k < 12; k++) {
+    const pad = 'x'.repeat(30);
+    if (k % 3 === 0) {
+      const p = { id: 1000 + k, pad };
+      turn1Events.push({ t: 'entity:killed', p });
+      expectRecord(EVENT_KIND.KILL, 'entity:killed', 10, (payload) => assert.equal(payload.id, 1000 + k));
+    } else if (k % 3 === 1) {
+      const p = { tag: `t1-${k}`, pad };
+      turn1Events.push({ t: 'toast', p });
+      expectRecord(EVENT_KIND.BUS_EVENT, 'toast', 10, (payload) => assert.equal(payload.tag, `t1-${k}`));
+    } else {
+      const p = { id: 2000 + k, pad };
+      turn1Events.push({ t: 'entity:destroyed', p });
+      expectRecord(EVENT_KIND.DESTROY, 'entity:destroyed', 10, (payload) => assert.equal(payload.id, 2000 + k));
+    }
+  }
+  const turn1 = publisher.publish({
+    lifecycleGeneration: 1, stateTick: 10, tick: 10,
+    spawnInfos: turn1Spawns, events: turn1Events,
+  }, false);
+  assert.ok(turn1?.spill, 'turn 1 overflowed the production ring and produced a spill');
+  assert.equal(turn1.ringEpoch, producer.epoch);
+  assert.equal(turn1.spill.firstSeq + turn1.spill.count, turn1.ringSeqEnd);
+  assert.equal(turn1.spill.count, decodeSimEventRecords(turn1.spill.bytes).length,
+    'spill count matches its encoded records');
+
+  // Transfer the spill to the consumer side of a real MessageChannel.
+  const spill1 = turn1.spill;
+  const spill1ByteLength = spill1.bytes.byteLength;
+  assert.ok(spill1ByteLength > 0);
+  port1.postMessage({ spill: spill1 }, [spill1.bytes]);
+  assert.equal(spill1.bytes.byteLength, 0, 'transfer detaches the sender spill buffer');
+
+  const got = [];
+  const verify = (rec) => {
+    const i = got.length;
+    got.push(rec);
+    const want = expected[i];
+    assert.ok(want, `unexpected record at ${i}`);
+    assert.equal(rec.seq, i, `seq at ${i}`);
+    assert.equal(rec.kind, want.kind, `kind at ${i}`);
+    assert.equal(rec.type, want.type, `type at ${i}`);
+    assert.equal(rec.tick, want.tick, `tick at ${i}`);
+    if (want.check) want.check(rec.payload);
+  };
+
+  // Drain the ring up to the first spilled sequence; the spill is still in flight.
+  const ringCount = consumer.drain(verify);
+  assert.equal(ringCount, spill1.firstSeq, 'ring held every record before the first spilled seq');
+  assert.ok(ringCount > 0 && ringCount < expected.length, 'the turn really spilled past the ring');
+  for (let i = 0; i < ringCount; i++) assert.equal(got[i].spilled, false);
+
+  // Turn 2 fits the newly freed ring while spill 1 is in flight: those later ring records must
+  // wait behind the missing spill gap rather than be delivered out of order.
+  const turn2Events = [0, 1, 2].map((k) => (k % 2 === 0
+    ? { t: 'toast', p: { tag: `t2-${k}`, pad: 'y'.repeat(30) } }
+    : { t: 'entity:killed', p: { id: 3000 + k, pad: 'y'.repeat(30) } }));
+  for (const ev of turn2Events) {
+    if (ev.t === 'toast') {
+      expectRecord(EVENT_KIND.BUS_EVENT, 'toast', 20, (p) => assert.equal(p.tag, ev.p.tag));
+    } else {
+      expectRecord(EVENT_KIND.KILL, 'entity:killed', 20, (p) => assert.equal(p.id, ev.p.id));
+    }
+  }
+  expectRecord(EVENT_KIND.COMMAND_APPLIED, null, 20, (p) => assert.equal(p.sequence, 2));
+  const turn2 = publisher.publish({
+    lifecycleGeneration: 1, stateTick: 20, tick: 20,
+    commandSequence: 2, events: turn2Events,
+  }, false);
+  assert.equal(turn2, null, 'turn 2 fit the ring and needed no spill or durable message');
+  assert.equal(producer.hasSpill(), false);
+
+  assert.equal(consumer.drain(verify), 0, 'later ring records wait for the earlier spill');
+  assert.equal(consumer.diagnostics().waitingForSeq, spill1.firstSeq);
+  assert.equal(got.length, spill1.firstSeq, 'no record ahead of the gap was delivered');
+
+  // The spill arrives through the port; accept it and drain both sources in order.
+  const arrivedMessage = await nextMessage();
+  const arrived = arrivedMessage.spill;
+  assert.ok(arrived.bytes instanceof ArrayBuffer, 'received spill bytes are a transferable ArrayBuffer');
+  assert.equal(arrived.bytes.byteLength, spill1ByteLength);
+  assert.equal(arrived.epoch, spill1.epoch);
+  assert.equal(arrived.firstSeq, spill1.firstSeq);
+  assert.equal(arrived.count, spill1.count);
+  const decodedSpill = decodeSimEventRecords(arrived.bytes);
+  assert.equal(decodedSpill.length, arrived.count, 'received spill count matches decoded records');
+  decodedSpill.forEach((rec, k) => assert.equal(rec.seq, (arrived.firstSeq + k) >>> 0));
+
+  const afterSpill = consumer.drain(verify);
+  assert.equal(afterSpill, expected.length - spill1.firstSeq);
+  assert.equal(got.length, expected.length);
+  assert.equal(consumer.drainAll().length, 0, 'nothing left after the ordered drain');
+  assert.equal(consumer.diagnostics().waitingForSeq, null);
+  assert.equal(producer.unreadRecords(), 0);
+
+  // Ring records and spilled records alternate exactly where the producer put them.
+  got.forEach((rec, i) => {
+    const inSpill = i >= spill1.firstSeq && i < spill1.firstSeq + spill1.count;
+    assert.equal(rec.spilled, inSpill, `spilled flag at ${i}`);
+  });
+  const spilledRecords = got.filter((rec) => rec.spilled);
+  assert.equal(spilledRecords.length, arrived.count);
+  assert.equal(spilledRecords[0].seq, arrived.firstSeq);
+  assert.ok(spilledRecords.length > 0 && spilledRecords.length < got.length, 'both ring and spill records');
+
+  const diag = consumer.diagnostics();
+  assert.equal(diag.tornReads, 0);
+  assert.equal(diag.decodeFailures, 0);
+  assert.equal(diag.duplicateDrops, 0);
+  assert.equal(diag.staleSpillDrops, 0);
+  assert.equal(diag.epochSkippedRecords, 0);
+  assert.equal(receivedMessages.length, 1);
 });
