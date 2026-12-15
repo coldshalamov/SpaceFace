@@ -131,6 +131,38 @@ test('native impulse moves the same finite body and owner Continue restores exac
   } finally { r?.close();h.close(); }
 });
 
+test('saving a drifting or drained hull captures its current state without changing the live field', () => {
+  const h = boot();
+  try {
+    const body = h.owner.admitSiteWreck(C.siteId).host;
+    const row = marker(h), originalPos = row.pos, originalPool = row.salvagePool;
+    const home = [body.homeSectorId, body.data.homeSectorId];
+    body.pos.x += 12;
+    body.vel.z = 4;
+    // A traffic salvor can replace the entire pool before the next ecology update.
+    body.data.salvagePool = { cmdty_scrap_metal: 1 };
+    const saved = h.owner.serialize().bySector[C.sectorId][0];
+    assert.deepEqual(saved.pos, { x: body.pos.x, z: body.pos.z });
+    assert.equal(saved.victimVel.z, 4);
+    assert.deepEqual(saved.salvagePool, { cmdty_scrap_metal: 1 });
+    assert.equal(row.pos, originalPos);
+    assert.equal(row.salvagePool, originalPool);
+    assert.deepEqual([body.homeSectorId, body.data.homeSectorId], home);
+    body.data.salvagePool.cmdty_scrap_metal = 0;
+    assert.equal(saved.salvagePool.cmdty_scrap_metal, 1);
+    const drained = h.owner.serialize();
+    assert.equal(drained.bySector[C.sectorId][0].siteOutcome, 'exhausted');
+    assert.deepEqual(h.owner.serialize(), drained);
+    assert.equal(row.siteOutcome, 'live');
+    assert.equal(h.state.entities.get(body.id), body);
+    assert.equal(body.alive, true);
+    assert.deepEqual(h.events, []);
+    h.owner.update(1 / 60, h.state);
+    assert.equal(row.siteOutcome, 'exhausted');
+    assert.equal(h.events.filter(e => e.name === 'aftermathWreck:completed').length, 1);
+  } finally { h.close(); }
+});
+
 test('real wreck salvage retires once and terminal suppression survives Continue, reentry and marker caps', () => {
   const h = boot();let r;try {
     const host = h.owner.admitSiteWreck(C.siteId).host;
@@ -176,7 +208,12 @@ test('claimed or same-ID replacement references cannot grant a fresh ecology hos
       if (kind === 'missing') h.state.entities.delete(host.id);
       assert.equal(resolveWarmFreighterHost(h.world), null, kind);assert.equal(warmFreighterSiteCenter(h.world), null, kind);
       if (kind === 'claimed' || kind === 'foreign-owner') {
-        const saved = h.owner.serialize();r = boot(saved);assert.equal(marker(r).siteOutcome, 'claimed');
+        let announced = 0;
+        h.sim.bus.on('aftermathWreck:siteUnavailable', () => announced++);
+        const saved = h.owner.serialize();
+        assert.equal(announced, 0);
+        assert.equal(marker(h).siteOutcome, 'live');
+        r = boot(saved);assert.equal(marker(r).siteOutcome, 'claimed');
         assert.equal(r.owner.admitSiteWreck(C.siteId), null);assert.equal(resolveWarmFreighterHost(r.world), null);
         if (kind === 'claimed') assert.equal(hosts(r)[0].data.playerOwned, true);
         else assert.equal(hosts(r).length, 0, 'foreign custody owns restoration, never adopted back');

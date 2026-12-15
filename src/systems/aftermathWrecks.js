@@ -194,6 +194,14 @@ function siteWreckHasSalvage(entity) {
   return Object.values(entity?.data?.salvagePool || {}).some(qty => Number(qty) > 0);
 }
 
+function recordSiteClaim(marker, entity) {
+  marker.siteOutcome = 'claimed';
+  if (entity.playerOwned === true || entity.data.playerOwned === true) marker.sitePlayerOwned = true;
+  if (entity.data.claimedBy) marker.siteClaimedBy = boundedIdentityText(entity.data.claimedBy);
+  if (entity.data.custodyOwner) marker.siteCustodyOwner = boundedIdentityText(entity.data.custodyOwner);
+  if (entity.data.persistenceOwner !== 'aftermathWrecks') marker.siteCustodyOwner = boundedIdentityText(entity.data.persistenceOwner);
+}
+
 export function playerWreckMarker(state) {
   const own = ensureAftermathState(state);
   if (!own) return null;
@@ -1175,9 +1183,9 @@ function normalizeMarker(input) {
   return marker;
 }
 
-function trimAndSort(markers, retained, cap = MAX_PER_SECTOR) {
+function trimAndSort(markers, retained, cap = MAX_PER_SECTOR, capture = null) {
   let normalized = markers.filter(row => !isDuplicateRetainedRow(row, retained))
-    .map(row => ({ row, marker: normalizeMarker(row) })).filter(item => item.marker);
+    .map(row => ({ row, marker: normalizeMarker(capture ? capture._snapshotMarker(row) : row) })).filter(item => item.marker);
   // The authored site has exactly one bounded row, including its terminal state.
   const siteRows = normalized.filter(item => isSiteWreckMarker(item.marker));
   if (siteRows.length > 1) {
@@ -2225,11 +2233,7 @@ export const aftermathWrecks = {
     if (this.state.entities.get(entity.id) !== entity || entity.alive === false) return;
     if (siteWreckClaimed(entity)) {
       const firstClaim = marker.siteOutcome !== 'claimed';
-      marker.siteOutcome = 'claimed';
-      if (entity.playerOwned === true || entity.data.playerOwned === true) marker.sitePlayerOwned = true;
-      if (entity.data.claimedBy) marker.siteClaimedBy = boundedIdentityText(entity.data.claimedBy);
-      if (entity.data.custodyOwner) marker.siteCustodyOwner = boundedIdentityText(entity.data.custodyOwner);
-      if (entity.data.persistenceOwner !== 'aftermathWrecks') marker.siteCustodyOwner = boundedIdentityText(entity.data.persistenceOwner);
+      recordSiteClaim(marker, entity);
       if (firstClaim) this.bus?.emit('aftermathWreck:siteUnavailable', { siteId: marker.siteId, markerId: marker.markerId, reason: 'claimed' });
     }
     if (!siteWreckHasSalvage(entity) && this._completeByEntity({ wreckId: entity.id, markerId: marker.markerId })) {
@@ -3084,23 +3088,29 @@ export const aftermathWrecks = {
     this._clearEcologyLiveRefs(sectorId);
   },
 
-  // Unbind/save-time marker refresh (never per-tick): the marker remembers the live body's current
-  // global position, momentum, and off-plane pose so rematerialization continues the drift instead
-  // of restarting it. vel/angVel are frame-independent translations and are never offset by a
-  // sector origin.
+  // Only live transitions can rehome a body and update sector membership.
   _writeBackBoundWreck(marker) {
     if (!marker || !marker.markerId) return false;
     const entity = this._resolveBoundWreck(marker.markerId);
     if (!entity) return false;
     if (isSiteWreckMarker(marker) && (this._siteWreckLife?.entity !== entity
       || entity.occupantGeneration !== this._siteWreckLife.generation)) return false;
+    this._copyWreckState(marker, entity);
     if (entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
-      marker.pos = { x: entity.pos.x, z: entity.pos.z };
       const residentSector = physicalWreckSector(marker);
       if (residentSector) {
         entity.homeSectorId = entity.data.homeSectorId = residentSector;
         syncEntitySectorMembership(this.state && this.state.entityIndex, entity);
       }
+    }
+    return true;
+  },
+
+  // Write only the supplied row. The live owner and the save projection use the same
+  // motion, damage and salvage rules. normalizeMarker detaches the saved lot records.
+  _copyWreckState(marker, entity) {
+    if (entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
+      marker.pos = { x: entity.pos.x, z: entity.pos.z };
     }
     // Pool truth lives on the marker and is normally the SAME object the live wreck drains
     // (player beam, scavenger). A foreign drainer may have REPLACED the live pool object
@@ -3131,7 +3141,41 @@ export const aftermathWrecks = {
     // The rupture clip already fired on the live piece — carry that so a rematerialized
     // fragment doesn't replay the kick long after the kill.
     if (entity.data && entity.data.fractureRuptureFired === true) marker.fractureRuptureFired = true;
-    return true;
+  },
+
+  // A save may fall between a hull changing hands or draining and the next ecology
+  // update. Capture the outcome without retiring the body, emitting events or even
+  // pruning a stale id from _spawned (which _resolveBoundWreck normally does).
+  _snapshotMarker(marker) {
+    if (!marker?.markerId) return marker;
+    const site = isSiteWreckMarker(marker);
+    let projected;
+    if (site) {
+      const life = this._siteWreckLife;
+      if (!life || life.entity.occupantGeneration !== life.generation
+        || marker.siteOutcome === 'destroyed' || marker.siteOutcome === 'exhausted') return marker;
+      const body = life.entity;
+      if (body.alive === false && body.hull <= 0) {
+        return { ...marker, siteOutcome: 'destroyed', wreckHull: 0, salvagePool: {} };
+      }
+      if (body.alive === false || entityFor(this.state, body.id) !== body) return marker;
+      if (siteWreckClaimed(body)) {
+        projected = { ...marker };
+        recordSiteClaim(projected, body);
+      }
+    }
+    const entity = entityFor(this.state, this._spawned?.get(marker.markerId));
+    if (!isBoundWreck(entity, marker.markerId) || (site && this._siteWreckLife.entity !== entity)) {
+      return projected || marker;
+    }
+    projected ||= { ...marker };
+    this._copyWreckState(projected, entity);
+    if (site && !siteWreckHasSalvage(entity) && entity.data.persistenceOwner === 'aftermathWrecks'
+      && this._boundWreckMarkers.get(entity) === marker.markerId && entity.data.provenance.sectorId === marker.sectorId) {
+      projected.siteOutcome = 'exhausted';
+      projected.salvagePool = {};
+    }
+    return projected;
   },
 
   // Render reports the rupture clip actually played ('wreck:ruptureFired'); sim owns the
@@ -3257,23 +3301,23 @@ export const aftermathWrecks = {
   },
 
   serialize() {
-    const own = ensureAftermathState(this.state);
-    this._reconcileSiteWreck();
-    this._writeBackAllBound();
-    const retained = retainedCinderRows(this.state, own.bySector);
+    const own = this.state?.aftermathWrecks || {};
+    const sectors = own.bySector || {};
+    const retained = retainedCinderRows(this.state, sectors);
     const bySector = {};
-    for (const sectorId of Object.keys(own.bySector)) {
-      const markers = trimAndSort(Array.isArray(own.bySector[sectorId]) ? own.bySector[sectorId] : [], retained, isArenaWreckSectorId(sectorId) ? ARENA_MARKER_CAP : MAX_PER_SECTOR);
+    for (const sectorId of Object.keys(sectors)) {
+      const markers = trimAndSort(Array.isArray(sectors[sectorId]) ? sectors[sectorId] : [], retained,
+        isArenaWreckSectorId(sectorId) ? ARENA_MARKER_CAP : MAX_PER_SECTOR, this);
       if (markers.length) bySector[sectorId] = markers;
     }
     return {
       schemaVersion: STATE_VERSION,
-      seed: own.seed,
-      runToken: own.runToken >>> 0,
+      seed: typeof own.seed === 'number' ? own.seed : seedOf(this.state),
+      runToken: own.runToken >= 0 ? own.runToken >>> 0 : 0,
       bySector,
       // Conditional emit: a save with no observations serializes byte-identically to one
       // written before the field existed; deserialize defaults the absent key to {}.
-      ...(Object.keys(own.patrolObservations).length
+      ...(own.patrolObservations && Object.keys(own.patrolObservations).length
         ? { patrolObservations: normalizePatrolObservations(own.patrolObservations) } : {}),
       causes: trimCauses(own.causes),
       ecology: serializeEcology(own.ecology),
