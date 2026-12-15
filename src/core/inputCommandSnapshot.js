@@ -24,6 +24,7 @@ const ACTION_KEYS = Object.freeze([
   'deployWell',
   'deployRepulsor',
   'toggleClearingCone',
+  'pullAimX', 'pullAimZ', 'pinAimX', 'pinAimZ', 'bombAimX', 'bombAimZ',
   'toggleSkimCollector',
   'gyreSnare',
   'siteBeam',

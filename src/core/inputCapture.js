@@ -181,7 +181,14 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
   // The HUD measures the covered edges on this lane. Send its open rectangle only on
   // a hostile pick, so the worker can rank the displayed hulls without reading the DOM.
   if (!d.blocked && !d.repeat && d.code === 'Tab' && !d.shiftKey) d.selectFrame = frameInsetNdcRect();
-  if (!d.blocked && !d.repeat && actionForCode(state, d.code) === 'tether') {
+  const action = !d.blocked && !d.repeat ? actionForCode(state, d.code) : null;
+  // A later pointer projection can arrive before this press gets its fixed tick.
+  // Carry only the cast point. Release-to-fire grips still aim until release.
+  if ((action === 'pull' || action === 'pin' || action === 'bomb')
+    && state?.settings?.gameplay?.powerFire !== 'aim') {
+    stampCursorWorld(d, aimSample);
+  }
+  if (action === 'tether') {
     d.tetherAttachment = captureDisplayedLineIdentity(state);
     if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
     if (!d.tetherAttachment) {

@@ -7,6 +7,13 @@
 /** The five power verbs, in rail and number-row order. */
 export const POWER_VERBS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']);
 
+/** World point sampled on the firing edge, if this device supplied one. */
+export function powerPressPoint(state, power) {
+  const actions = state?.input?.actions;
+  const x = actions?.[`${power}AimX`], z = actions?.[`${power}AimZ`];
+  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+}
+
 /** Old (internal) action name → the power that now owns its key. */
 export const POWER_VERB_ALIASES = Object.freeze({
   deployWell: 'pull',

@@ -617,6 +617,9 @@ export function applyFlightKeyEvent(host, event = {}) {
   if (!pressed && action !== 'tether' && action !== 'fire') return true;
   if (action === 'fire' && (host._m0 || host._heldExcept?.(host.state, action, code))) return true;
   const edge = { code, pressed, action, capturedAt: event.capturedAt };
+  if (event.cursorWorld && (action === 'pull' || action === 'pin' || action === 'bomb')) {
+    edge.cursorWorld = event.cursorWorld;
+  }
   if (action === 'tether') {
     const downTimes = host._lineKeyDownTimes || (host._lineKeyDownTimes = Object.create(null));
     const timeStamp = event.timeStamp;
@@ -877,6 +880,7 @@ export function domKeyEvent(host, d = {}) {
     repeat: d.repeat === true,
     shiftKey: d.shiftKey === true,
     selectFrame: d.selectFrame,
+    cursorWorld: d.cursorWorld,
     blocked: d.blocked === true,
     tetherAttachment: d.tetherAttachment,
     tetherPreview: d.tetherPreview,
@@ -2251,6 +2255,7 @@ export const input = {
       chargeThrowHoldTicks: 0, swarmBombThrowHoldTicks: 0, dropBombHoldTicks: 0,
     });
     acts.tetherPreview = null;
+    acts.pullAimX = acts.pullAimZ = acts.pinAimX = acts.pinAimZ = acts.bombAimX = acts.bombAimZ = null;
     const masslineGrammar = this._masslineGrammar || (this._masslineGrammar = createMasslineInputGrammar());
     const flightInputNeutralized = shouldNeutralizeFlightInput(state, modalInputActive());
     if (flightInputNeutralized) {
@@ -2713,7 +2718,13 @@ export const input = {
     // --- LOCKED input contract (BUILD_PLAN_2_0 §0): edge-triggered verb flags ---
     const edges = this._edgePrev || (this._edgePrev = {});
     const edge = (action) => {
-      const sampled = takeSampledPress(this, state, action);
+      const sample = takeSampledEdge(this, state, action);
+      const sampled = sample?.pressed === true;
+      // Keep simultaneous casts independent of each other and of continuous gun aim.
+      if (sampled && sample.cursorWorld && !powerUsesReleasePreview(state, action)) {
+        acts[`${action}AimX`] = sample.cursorWorld.x;
+        acts[`${action}AimZ`] = sample.cursorWorld.z;
+      }
       // Worker touch tap edges were captured at descriptor ingest. Keep their final
       // raw hold truthful without deriving another press (or replaying one after blur).
       const held = SAMPLED_TOUCH_PRESS_ACTIONS.has(action) && typeof tp?.applyLaneFrame === 'function'

@@ -8,6 +8,7 @@ import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { maxFittedModuleMod } from '../fittedModules.js';
 import { pilotPowerReachScale } from '../../systems/powerVerbs.js';
 import { pilotHas } from '../../data/pilotTree.js';
+import { powerPressPoint } from '../../data/powerVerbBindings.js';
 
 export const FIELD_EMITTER_TYPE = 'fieldEmitter';
 // The well's velocity-dependent convergence applies to craft; loose bodies and
@@ -54,8 +55,8 @@ export function radialFieldDeployCenter(kind, player, state) {
   const def = FIELD_DEFS[kind];
   let cx = player.pos.x, cz = player.pos.z;
   if (kind === 'well') {
-    const dir = aimDirection(player, state);
-    const aw = state.input && state.input.aimWorld;
+    const aw = powerPressPoint(state, 'pull') ?? state.input?.aimWorld;
+    const dir = aimDirection(player, state, aw);
     // OVH-01c2 conjurer_wide_bore: the well's throw range reaches as far as the pilot's powers do.
     const deployRange = pilotReachScaled(def.deployRange, player, state);
     let dist = deployRange;
@@ -201,8 +202,7 @@ export function pullMarkTargetEligible(state, player, target, cx, cz, radius) {
 
 // Aim convention shared with impulse charges / mass seed: direction toward the painted world point,
 // else the nose. Pure; no allocation beyond the returned vector.
-function aimDirection(player, state) {
-  const aw = state.input && state.input.aimWorld;
+function aimDirection(player, state, aw) {
   if (aw && Number.isFinite(aw.x) && Number.isFinite(aw.z)) {
     const dx = aw.x - player.pos.x, dz = aw.z - player.pos.z;
     const len = Math.hypot(dx, dz);

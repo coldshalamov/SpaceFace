@@ -24,6 +24,7 @@
 
 import { selectRopePivot } from '../combat/targetSelect.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
+import { powerPressPoint } from '../data/powerVerbBindings.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -141,13 +142,19 @@ function nowOf(state) {
   return Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
 }
 
+function pinAim(state) {
+  const aim = resolveAimPoint(state);
+  return aim.targetId != null ? aim : powerPressPoint(state, 'pin') ?? aim;
+}
+
 /**
  * Where a Pin would launch and lock right now: the deploy's own published, exact rule (lockPos is
  * a pure function of spawn, direction, speed and travel time). The deploy and the held-key preview
  * (row 493) both read it.
  */
 export function massSeedLaunchPlan(player, state) {
-  const dir = deployDirection(player, state);
+  const aim = pinAim(state);
+  const dir = deployDirection(player, state, aim);
   const spawnDistance = finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
   const spawnPos = {
     x: player.pos.x + dir.x * spawnDistance,
@@ -157,7 +164,6 @@ export function massSeedLaunchPlan(player, state) {
   // deploy and the row-493 preview read, so the marker never drifts from it.
   const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state);
   // R17: the post lands AT the cursor (clamped to the reach), not at a fixed distance.
-  const aim = resolveAimPoint(state);
   const aimDistance = aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)
     ? Math.hypot(aim.x - spawnPos.x, aim.z - spawnPos.z) : reach;
   const travelDistance = Math.max(MASS_SEED_DEF.minReach, Math.min(reach, aimDistance));
@@ -184,7 +190,7 @@ function stakeable(entity, state) {
  * is nearest the cursor wins. One scan per press, never per tick.
  */
 export function massSeedStakeTarget(player, state) {
-  const aim = state && state.entities ? resolveAimPoint(state) : null;
+  const aim = state && state.entities ? pinAim(state) : null;
   if (!player || !player.pos || !aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
   const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
     + finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
@@ -231,8 +237,7 @@ function ensureStakes(state) {
 
 // Same aim convention as impulse charges: aim point direction from the player when the cursor
 // paints a world point, else the nose. Pure; no allocation.
-function deployDirection(player, state) {
-  const aw = resolveAimPoint(state);
+function deployDirection(player, state, aw) {
   if (aw && Number.isFinite(aw.x) && Number.isFinite(aw.z)) {
     const dx = aw.x - player.pos.x;
     const dz = aw.z - player.pos.z;

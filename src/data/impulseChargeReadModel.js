@@ -5,6 +5,7 @@ import { compareBombEntityIds } from '../combat/bombDynamics.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { MODULES } from './modules.js';
+import { powerPressPoint } from './powerVerbBindings.js';
 
 export function arsenalTimeS(state) {
   if (Number.isFinite(state?.simTime)) return state.simTime;
@@ -94,7 +95,7 @@ export function activePlayerFittings(state) {
 }
 
 function aimDir(player, state) {
-  const aw = state.input && state.input.aimWorld;
+  const aw = powerPressPoint(state, 'bomb') ?? state.input?.aimWorld;
   if (aw) {
     const dx = aw.x - player.pos.x, dz = aw.z - player.pos.z;
     const len = Math.hypot(dx, dz);

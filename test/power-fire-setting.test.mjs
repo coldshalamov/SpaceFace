@@ -23,9 +23,8 @@ const local = () => {
 
 function writeProfile(state) {
   const storage = local();
-  globalThis.localStorage = storage;
   const bus = createBus();
-  save.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  save.init({ state, bus, helpers: { playerProfile: storage }, registry: { get: () => null } });
   bus.emit('settings:changed', { section: 'gameplay', key: 'powerFire' });
   return storage;
 }

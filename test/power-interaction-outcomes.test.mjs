@@ -6,8 +6,14 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { createRunState } from '../src/core/runState.js';
+import { createSimCommandRing, drainSimCommandEnvelopes } from '../src/sim/runtime/simCommandChannel.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { fields } from '../src/systems/fields.js';
+import { massSeed } from '../src/systems/massSeed.js';
+import { impulseCharges } from '../src/systems/impulseCharges.js';
+import { swarmSupply } from '../src/systems/swarmSupply.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
@@ -21,8 +27,8 @@ function fieldTest(name, body) {
   });
 }
 
-function boot({ powerFire = 'aim', bindings = {} } = {}) {
-  const sim = createSimulation({ seed: 5172026, bus: createBus(), systems: [input, fields] });
+function boot({ powerFire = 'aim', bindings = {}, extraSystems = [] } = {}) {
+  const sim = createSimulation({ seed: 5172026, bus: createBus(), systems: [input, fields, ...extraSystems] });
   const { state } = sim;
   state.mode = 'flight';
   state.settings.gameplay.powerFire = powerFire;
@@ -177,25 +183,93 @@ fieldTest('Shove deploys its real repulsor on press, never on repeat or release,
   }
 });
 
+function swarmPowers(extraSystems = []) {
+  const t = boot({ powerFire: 'press', extraSystems });
+  t.state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 5172026 }),
+    { phase: 'active', wave: 1 });
+  return t;
+}
+
+fieldTest('a press-mode Pull in Swarm deploys at its press world point through a newer projection and key release', () => {
+  const t = swarmPowers();
+  const rock = t.sim.spawn({ type: 'asteroid', pos: { x: 175, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 8, hull: 100, hullMax: 100, collides: true, team: 0, data: {} });
+  const commands = createSimCommandRing();
+  commands.pushControl({ type: 'cursorProjection', x: 140, z: 0 });
+  commands.pushControl(flightKeyDownDescriptor(t.state, { code: 'Digit1', timeStamp: 10 },
+    () => ({ x: 140, z: 0, active: true })));
+  commands.pushControl({ type: 'cursorProjection', x: -140, z: 0 });
+  commands.pushControl(flightKeyUpDescriptor({ code: 'Digit1' }));
+  drainSimCommandEnvelopes(structuredClone(commands.drain()), {
+    state: t.state, ingestDomEvent: d => t.host.ingestLaneDomEvent(d),
+  });
+  t.step();
+  const wells = t.events.filter((e) => e.name === 'fields:deployed' && e.payload.kind === 'well');
+  assert.equal(wells.length, 1, 'one real Pull well is deployed');
+  assert.deepEqual(wells[0].payload.center, { x: 140, z: 0 }, 'the well lands at the press world point');
+  const accepted = t.sim.registry.get('fields').readAcceptedFieldAcceleration(rock);
+  assert.ok(accepted && accepted.ax < 0 && Number.isFinite(accepted.az),
+    'the nearby loose asteroid receives inward force from the well');
+  assert.ok(Math.abs(t.state.input.aimWorld.x + 140) < 1e-6,
+    'continuous aiming still follows the newer projection');
+});
+
+fieldTest('Pin and sticky Bomb keep separate press points in the same Swarm tick', () => {
+  const t = swarmPowers([massSeed, impulseCharges, swarmSupply]);
+  t.sim.bus.emit('run:loadoutReady', {});
+  assert.equal(t.state.player.cargo.items.cmdty_impulse_charge, 6, 'Swarm provides the opening charges');
+  const rock = t.sim.spawn({ type: 'asteroid', pos: { x: 110, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 8, mass: 50, hull: 100, hullMax: 100, collides: true, data: {} });
+  const stakes = [], charges = [];
+  t.sim.bus.on('massSeed:stakeCast', p => stakes.push(p.targetId));
+  t.sim.bus.on('charge:thrown', p => charges.push(t.state.entities.get(p.chargeId)));
+  for (const [code, x, z] of [['Digit3', 110, 0], ['Digit4', 0, 120]]) {
+    t.host.ingestLaneDomEvent(flightKeyDownDescriptor(t.state, { code }, () => ({ x, z, active: true })));
+    t.key(code, false);
+  }
+  t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: -120, z: 0 });
+  t.step();
+  assert.deepEqual(stakes, [rock.id]);
+  assert.equal(charges.length, 1);
+  assert.equal(t.state.player.cargo.items.cmdty_impulse_charge, 5, 'one charge was spent');
+  assert.ok(charges[0].vel.z > 0 && Math.abs(charges[0].vel.x) < 1e-6);
+});
+
+fieldTest('Aim first still places Pull at release after a pointer move', () => {
+  const t = boot({ powerFire: 'aim' });
+  t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: 140, z: 0 });
+  t.host.ingestLaneDomEvent(flightKeyDownDescriptor(t.state, { code: 'Digit1' },
+    () => ({ x: 140, z: 0, active: true })));
+  t.step();
+  assert.equal(t.events.length, 0);
+  t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: -140, z: 0 });
+  t.key('Digit1', false);
+  t.step();
+  assert.deepEqual(t.events.map(e => e.payload.center), [{ x: -140, z: 0 }]);
+});
+
 fieldTest('the real standard-pad LB toggles Rig and the lifecycle fence requires neutral before reuse', () => {
   const t = boot();
   const gp = createGamepad({ state: t.state, bus: t.sim.bus }, { connectionEvents: false });
   t.host.gamepad = gp;
   t.state.settings.controls.gamepad = { ...(t.state.settings.controls.gamepad || {}), enabled: true };
   let seq = 0;
-  // CONTROLLER-1: Rig rides LB alone (button 4). Y is Bomb now.
+  // A standalone LB tap is committed on release so chords can consume it.
   const frame = (pressed) => {
     const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === 4 && pressed, touched: i === 4 && pressed, value: i === 4 && pressed ? 1 : 0 }));
     t.host.ingestLaneDomEvent({ type: 'gamepadFrame', frame: { pads: [{ id: 'Standard Test Pad', index: 0, connected: true,
       mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: ++seq }] } });
   };
   frame(false); t.step();
-  frame(true); t.step(); assertCone(t, true, 'LB down');
-  frame(true); t.step(); assertCone(t, true, 'LB still held');
+  frame(true); t.step(); assertCone(t, false, 'LB down can still start a chord');
+  frame(true); t.step(); assertCone(t, false, 'LB still held');
+  frame(false); t.step(); assertCone(t, true, 'standalone LB release');
+  frame(true); t.step(); assertCone(t, true, 'a second tap is pending before blur');
   t.host.releaseHeldControls('blur'); frame(true); t.step();
   assertCone(t, true, 'resume cannot reinterpret a held chord as another toggle');
   frame(false); t.step(); assertCone(t, true, 'neutral only clears the fence');
-  frame(true); t.step(); assertCone(t, false, 'a new LB press folds the cone');
+  frame(true); t.step(); assertCone(t, true, 'a fresh LB press can start a chord');
+  frame(false); t.step(); assertCone(t, false, 'a fresh LB tap folds the cone');
   assert.deepEqual(t.coneEvents(), [true, false]);
 });
 
