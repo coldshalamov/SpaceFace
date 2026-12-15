@@ -228,7 +228,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `longBerth` | `systems/longBerth.js` | 5 | 4 | `economy:chargeCredits`×1, `longBerth:claimOffer`×1, `longBerth:restoreOffer`×1 |
 | `crew` | `systems/crew.js` | 39 | 10 | `comms:popup`×19, `economy:chargeCredits`×4, `crew:hireDenied`×2 |
 | `bandRadio` | `systems/bandRadio.js` | 10 | 0 | `band:bearingReceipt`×1, `band:bearingRequest`×1, `band:bed`×1 |
-| `plants` | `systems/plants/plantsRuntime.js` | 0 | 0 | — |
+| `plants` | `runtime/plantRuntime.js` | 0 | 0 | — |
 | `onboarding` | `systems/onboarding.js` | 28 | 90 | `hud:firstUse`×5, `comms:popup`×3, `onboarding:rangePrompt`×3 |
 | `masslineHud` | `ui/masslineHud.js` | 0 | 9 | — |
 | `massSeedHud` | `ui/massSeedHud.js` | 0 | 0 | — |
