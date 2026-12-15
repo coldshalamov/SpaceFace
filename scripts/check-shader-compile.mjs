@@ -10,7 +10,7 @@
 // That is not hypothetical. During the W3-A velocity-language work a backtick inside a GLSL comment
 // terminated the surrounding JS template literal in src/render/spaceBackground.js. The module failed
 // to parse, `stepPropulsion`'s renderer never came up, and the game would not boot — while
-// check:speed-lines, check:sim:compare, check:sim:v3:compare, check:render-hotpath, check:flight:v3
+// check:speed-lines, check:sim:compare, check:sim:v3:compare, check:flight:v3
 // and check:actuator-telemetry ALL still reported PASS. It was caught only by hand-booting a browser.
 //
 // Two distinct failure classes are covered here, and neither is visible to a node-only test:
