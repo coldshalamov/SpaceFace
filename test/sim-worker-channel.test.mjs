@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import scenario47a from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
@@ -257,7 +258,7 @@ test('launch gate opens on the ready reply alone; the lane owns the startup ceil
 });
 
 test('the real worker advances shared progress only for game work', { timeout: 120_000 }, async (t) => {
-  const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
+  const scenarioContract = structuredClone(scenario47a);
   const posts = [];
   const previousSelf = globalThis.self;
   const previousPostMessage = globalThis.postMessage;
@@ -345,7 +346,7 @@ test('page and worker forward once per request, suppress replay echoes and retir
   assert.equal(init.incarnation, lane.incarnation);
   const service = createSimHost();
   t.after(() => service.shutdown());
-  await service.init({ ...init, scenarioContract: JSON.parse(read('src/data/scenarios/47a.scenario.json')) });
+  await service.init({ ...init, scenarioContract: structuredClone(scenario47a) });
   const sim = service.host.bus;
   const publisher = createLeanWorkerHarness({ init, host: service.host });
   worker.emit({ kind: 'ready', seq: init.seq, leanTransport: publisher.ready });
