@@ -24,8 +24,6 @@ import {
   materialAbiRoleFromLibrary,
   materialProgramFamilyKey,
 } from '../src/render/materialAbi.js';
-import * as THREE from 'three';
-import { createInstanceLayer } from '../src/render/instanceLayer/instanceLayer.js';
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 import { getActivityFrame } from '../src/core/worldActivityManager.js';
@@ -103,37 +101,6 @@ test('material ABI collapses library roles onto program families', () => {
   const painted = materialProgramFamilyKey(MATERIAL_ABI_ROLE.PAINTED_METAL);
   assert.notEqual(hull, painted);
   assert.match(hull, /^abi1\|/);
-});
-
-test('the submitted instance buffer commits only changed transforms and releases its actual slots', () => {
-  const layer = createInstanceLayer();
-  const geometry = new THREE.BoxGeometry();
-  const material = new THREE.MeshBasicMaterial();
-  try {
-    layer.registerArchetype('rock', [{ geometry, material }], { budget: 2 });
-    layer.freeze();
-    const [mesh] = layer.meshes();
-    const pose = new THREE.Matrix4();
-    layer.setMember(1, 'rock', pose);
-    layer.setMember(2, 'rock', pose);
-    assert.equal(layer.commit().instancesUploaded, 2);
-    const firstVersion = mesh.instanceMatrix.version;
-    layer.setMember(2, 'rock', pose);
-    assert.equal(layer.commit().keysUploaded, 0);
-    assert.equal(mesh.instanceMatrix.version, firstVersion);
-    layer.setMember(2, 'rock', pose.makeTranslation(9, 0, 0));
-    assert.equal(layer.commit().instancesUploaded, 1);
-    assert.equal(mesh.instanceMatrix.version, firstVersion + 1);
-    layer.removeMember(1);
-    layer.commit();
-    assert.equal(mesh.count, 1);
-    mesh.getMatrixAt(0, pose);
-    assert.equal(pose.elements[12], 9);
-  } finally {
-    layer.dispose();
-    geometry.dispose();
-    material.dispose();
-  }
 });
 
 test('a growing committed roster keeps its display owner and drops retired IDs', () => {

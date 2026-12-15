@@ -1,32 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createInstanceLayer } from '../src/render/instanceLayer/instanceLayer.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
 
-test('a live instance layer updates through its buffers until a moving attachment is added', () => {
+// A live instance carrier (the mark partsLibrary pool chunks and the pool
+// carriers carry): fixed transform, instances live in its buffer, so the
+// presented pass must not walk it until a moving attachment is grafted on.
+function carrier(geometry, material) {
+  const mesh = new THREE.InstancedMesh(geometry, material, 4);
+  mesh.userData.spacefaceInstancePool = true;
+  mesh.matrixAutoUpdate = false;
+  mesh.count = 0;
+  return mesh;
+}
+
+test('a live instance carrier updates through its buffers until a moving attachment is added', () => {
   const world = scene();
-  const layer = createInstanceLayer();
   const geo = new THREE.BoxGeometry(), material = new THREE.MeshBasicMaterial();
   const sphere = new THREE.SphereGeometry();
-  layer.registerArchetype('hauler', [{ geometry: geo, material }, { geometry: sphere, material }], { budget: 4 });
-  world.add(layer.root);
+  const mesh = carrier(geo, material);
+  const sibling = carrier(sphere, material);
+  world.add(mesh, sibling);
   updatePresentedSceneMatrices(world);
-  layer.freeze();
-  const [mesh, sibling] = layer.meshes();
   const siblingNative = sibling.updateMatrixWorld.bind(sibling);
   let siblingVisits = 0;
   sibling.updateMatrixWorld = force => { siblingVisits++; siblingNative(force); };
   const native = mesh.updateMatrixWorld.bind(mesh);
   let visits = 0;
   mesh.updateMatrixWorld = (force) => { visits++; native(force); };
+  const pose = new THREE.Matrix4();
   for (let n = 1; n <= 60; n++) {
-    layer.setMember(1, 'hauler', new THREE.Matrix4().makeTranslation(n, 0, 0));
-    layer.commit();
+    mesh.count = 1;
+    mesh.setMatrixAt(0, pose.makeTranslation(n, 0, 0));
+    mesh.instanceMatrix.needsUpdate = true;
     updatePresentedSceneMatrices(world);
   }
-  assert.equal(visits, 0);
-  const pose = new THREE.Matrix4();
+  assert.equal(visits, 0, 'buffer-only instance writes never walk the carrier');
   mesh.getMatrixAt(0, pose);
   assert.equal(pose.elements[12], 60);
 
@@ -36,15 +45,24 @@ test('a live instance layer updates through its buffers until a moving attachmen
   updatePresentedSceneMatrices(world);
   assert.equal(socket.matrixWorld.elements[12], 14);
   assert.equal(siblingVisits, 0, 'only the chunk with the graft is active');
+  const graftedVisits = visits;
+  assert.ok(graftedVisits > 0, 'the grafted chunk poses through the presented pass');
+
   mesh.remove(socket);
   updatePresentedSceneMatrices(world);
-  assert.equal(visits, 1, 'removing the socket lets its own chunk settle too');
-  mesh.add(socket);
-  world.remove(layer.root);
+  socket.position.x = 99;
   updatePresentedSceneMatrices(world);
-  assert.equal(visits, 1, 'removing the layer releases its child work');
+  assert.equal(socket.matrixWorld.elements[12], 14,
+    'a removed graft is no longer posed by the carrier pass');
+
+  mesh.add(socket);
+  socket.position.x = 14;
+  world.remove(mesh);
+  const removedVisits = visits;
+  updatePresentedSceneMatrices(world);
+  assert.equal(visits, removedVisits, 'removing the carrier releases its graft work');
   const next = scene();
-  next.add(layer.root);
+  next.add(mesh);
   updatePresentedSceneMatrices(next);
   const mounted = visits;
   socket.position.x = 29;
@@ -53,7 +71,8 @@ test('a live instance layer updates through its buffers until a moving attachmen
   updatePresentedSceneMatrices(world);
   assert.equal(visits, mounted + 1, 'only the new scene continues to pose the graft');
   sphere.dispose();
-  layer.dispose();
+  mesh.dispose();
+  sibling.dispose();
   geo.dispose();
   material.dispose();
 });
