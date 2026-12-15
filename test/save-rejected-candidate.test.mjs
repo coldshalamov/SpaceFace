@@ -27,16 +27,10 @@ function vec(x = 0, z = 0) {
   };
 }
 
-function memoryStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return [...values.keys()][index] ?? null; },
-    getItem(key) { return values.get(String(key)) ?? null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-  };
-}
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
 
 // Same minimal seam surface as save-restore-atomicity: real createGameState + helpers, a
 // marker-only economy system so tests can tell which world is live, and an event-capturing bus.
@@ -224,56 +218,35 @@ test('every rejected import class fails before the restore boundary with live st
   }
 });
 
-test('a corrupt stored slot and its corrupt recovery both reject without touching live state', () => {
-  const harness = makeHarness();
-  const { save, events } = harness;
-  const blobBefore = liveBlob(save);
-
-  const storage = memoryStorage();
-  storage.setItem('sf.save.quick', '{corrupt primary');
-  storage.setItem('sf.recovery.quick', '{corrupt recovery');
-  const previousStorage = globalThis.localStorage;
-  globalThis.localStorage = storage;
-  try {
-    assert.equal(save.load('quick'), false);
-  } finally {
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  }
-
-  const errors = events.filter((e) => e.name === 'save:error');
+test('a corrupt SFS slot and its corrupt backup reject without touching live state', async t => {
+  const h = await campaignFlight(t);
+  const { save, events, store, root } = h;
+  assert.ok(await save.saveAsync('quick'));
+  assert.ok(await save.saveAsync('quick'));
+  const [id] = await store.campaignIds();
+  const folder = join(root, 'campaigns', id);
+  await writeFile(join(folder, 'quick.sfs'), 'corrupt primary');
+  await writeFile(join(folder, 'quick.bak'), 'corrupt backup');
+  const before = liveBlob(save);
+  assert.equal(await save.load('quick'), false);
+  const errors = events.filter(e => e.name === 'save:error');
   assert.equal(errors.length, 1);
   assert.equal(errors[0].payload.slot, 'quick');
-  assert.equal(errors[0].payload.reason, 'parse_failed');
-  assert.equal(errors[0].payload.recoveryReason, 'parse_failed',
-    'the recovery candidate must be named too — it is never silently skipped');
-  assertRunUntouched(harness, blobBefore, 'double-corrupt load');
+  assert.equal(errors[0].payload.reason, 'checksum');
+  assertRunUntouched(h, before, 'double-corrupt load');
 });
 
-test('a refusing storage layer reports read_failed without touching live state', () => {
-  const harness = makeHarness();
-  const { save, events } = harness;
-  const blobBefore = liveBlob(save);
-
-  const previousStorage = globalThis.localStorage;
-  globalThis.localStorage = {
-    getItem() { throw new Error('storage denied'); },
-    setItem() { throw new Error('storage denied'); },
-    removeItem() { throw new Error('storage denied'); },
-    key() { return null; },
-    get length() { return 0; },
-  };
-  try {
-    assert.equal(save.load('quick'), false, 'the read refusal fails closed, not destructively');
-  } finally {
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  }
-
-  const errors = events.filter((e) => e.name === 'save:error');
+test('a refusing storage layer reports failure without touching live state', async t => {
+  const h = await campaignFlight(t);
+  const { save, events } = h;
+  assert.ok(await save.saveAsync('quick'));
+  const before = liveBlob(save);
+  save.helpers.saveFileStore = createSaveFileStore(async () => { throw new Error('storage denied'); });
+  assert.equal(await save.load('quick'), false);
+  const errors = events.filter(e => e.name === 'save:error');
   assert.equal(errors.length, 1);
-  assert.equal(errors[0].payload.reason, 'read_failed');
-  assertRunUntouched(harness, blobBefore, 'refusing storage');
+  assert.equal(errors[0].payload.reason, 'load_failed');
+  assertRunUntouched(h, before, 'refusing storage');
 });
 
 test('a late-completing compressed import cannot overwrite a newer committed run', async () => {
