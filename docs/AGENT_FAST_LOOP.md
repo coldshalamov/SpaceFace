@@ -219,7 +219,6 @@ node --test test/agent-loop.test.mjs test/agent-loop-cli.test.mjs
 node --test --test-concurrency=1 test/agent-loop-runtime.test.mjs test/lab-scenarios-cli.test.mjs test/lab-production-fixture.test.mjs test/lab-false-positive-guards.test.mjs
 ```
 
-The focused `agent-fast-loop` CI workflow runs both layers, then the real no-boot batch command,
-and uploads partial artifacts on failure. Its status must be read, not assumed from the existence
-of this workflow. Browser-context doubles verify lifecycle/error propagation, not real screen
-appearance. This tool-only change does not claim that gameplay performance or player feel improved.
+Run both layers locally with the commands above. Browser-context doubles verify
+lifecycle/error propagation, not real screen appearance. This tool-only change does not claim
+that gameplay performance or player feel improved.

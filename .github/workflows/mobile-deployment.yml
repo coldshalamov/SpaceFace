@@ -1,6 +1,6 @@
 name: mobile-deployment
 # Explicit post-deployment acceptance. Never test unmerged production automatically
-# as though it were the PR candidate; mobile-readiness tests the candidate bundle.
+# as though it were the PR candidate.
 on:
   workflow_dispatch:
     inputs:

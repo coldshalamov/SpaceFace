@@ -233,7 +233,7 @@ test('the DOCK key follows dock:range, Pause > Help opens the guide, and both le
   assert.equal(unsubscribed, 2);
 });
 
-// Ordinary-flight collision contracts run in the existing mobile-readiness unit gate.
+// Ordinary-flight collision contracts run in the existing check.yml unit gate.
 import esbuild from 'esbuild';
 import { MOBILE_FLIGHT_LAYOUT_CSS as css } from '../src/ui/orrery/mobileFlightLayouts.js';
 import { HUD_CSS } from '../src/ui/views/hudStyles.js';
