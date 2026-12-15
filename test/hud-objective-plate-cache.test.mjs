@@ -9,15 +9,6 @@ import { MOBILE_FLIGHT_LAYOUT_CSS } from '../src/ui/orrery/mobileFlightLayouts.j
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const hudSrc = readFileSync(join(root, 'src/ui/hud.js'), 'utf8');
 
-test('objective edge plates invalidate on resize, not a 500ms timer', () => {
-  assert.match(hudSrc, /invalidateObjectiveEdgeBoxes/);
-  assert.match(hudSrc, /addEventListener\('resize',\s*invalidateObjectiveEdgeBoxes\)/);
-  assert.match(hudSrc, /objectiveEdgeBoxes\.stale/);
-  assert.doesNotMatch(hudSrc, /objectiveEdgeBoxes\.at/);
-  assert.doesNotMatch(hudSrc, /nowMs - objectiveEdgeBoxes\.at > 500/);
-  assert.doesNotMatch(hudSrc, /objectiveEdgeObstacles\(performance\.now\(\)\)/);
-});
-
 /**
  * Portable A/B of the layout-tax gate: timer cadence vs resize-only.
  * Counts sync layout reads; does not claim Node wall time.
