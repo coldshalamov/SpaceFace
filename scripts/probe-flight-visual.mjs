@@ -763,9 +763,13 @@ async function waitForPhysicsReset(page, vel) {
 }
 
 async function getFlightDiagnostics(page) {
-  return page.evaluate(() => {
-    const diag = window.__SF_FLIGHT_DIAGNOSTICS__ || window.__SF_FLIGHT_V3__;
-    const report = diag && typeof diag.getReport === 'function' ? diag.getReport() : null;
+  return page.evaluate(async () => {
+    let report = null;
+    try {
+      const reply = await window.SF?.laneRpc?.('simDiagnostics', { systems: ['flightV3'] });
+      report = reply && reply.ok !== false && reply.result ? reply.result.flightV3 ?? null : null;
+    } catch (_) { report = null; }
+    if (!report) { try { report = window.SF?.state?.flightRuntime?.diagnostics ?? null; } catch (_) { report = null; } }
     if (!report) return null;
     if (!report.mode && report.assistMode) report.mode = report.assistMode;
     if (!Number.isFinite(report.assistStrength) && report.assistLocal) {

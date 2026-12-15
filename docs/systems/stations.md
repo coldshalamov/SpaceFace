@@ -97,7 +97,7 @@ through `serialize` and `deserialize`, and an unfinished job resumes when the pl
 grudge records from `state.economy.stationConditions` (`economy` is the one writer). A blockade is
 not stored; it is derived on read from an active war front. They change prices, yard speed and dock access.
 
-**Contacts and life.** `stationContacts` (`src/systems/stationContacts.js`) keeps durable contact memory; the bar roster is authored contacts plus `generateContacts`. `stationBroadcast`, `stationSideEventDirector` and `src/data/stationLife.js` are cosmetic or voice-only and touch no economy state.
+**Contacts and life.** `stationContacts` (`src/systems/stationContacts.js`) keeps durable contact memory; the bar roster is authored contacts plus `generateContacts`. `stationBroadcast`, `stationSideEventDirector` and `src/data/stationLife.js` are cosmetic or voice-only and touch no economy state. `stationBroadcast` evaluates on the existing `economy:tick` bus cadence (~5 s sim time) on every lane; it has no wall-clock timer and installs neither DOM nor page globals.
 
 **Saving.** `ui.docked` is not restored on load (`saveSystem` clears it), so Continue always returns
 to flight. `stationServices` saves through `serialize`; `stationConditions` saves with `economy`. Contact memory saves

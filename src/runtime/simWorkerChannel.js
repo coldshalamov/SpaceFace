@@ -92,6 +92,11 @@ function simInitSystemProfile() {
   } catch (_) { return false; }
 }
 
+function simInitDiagnostics() {
+  try { return typeof __SPACEFACE_DEV__ === 'undefined' || !!__SPACEFACE_DEV__; }
+  catch (_) { return true; }
+}
+
 /**
  * Assemble the one init payload from allocated parts plus the spawn-time
  * fields. The field set mirrors the payload simLaneMain used to build at
@@ -144,6 +149,7 @@ export function buildSimInitPayload({
     ...(parts?.poseChannel ? { posePort: parts.poseChannel.port2 } : {}),
     ...(parts?.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
     systemProfile: systemProfile ?? simInitSystemProfile(),
+    simDiagnostics: simInitDiagnostics(),
   };
 }
 

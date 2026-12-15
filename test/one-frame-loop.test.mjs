@@ -40,7 +40,6 @@ const ALLOW = new Map([
   // Fixed-rate polls with no event to ride.
   ['src/ui/watchlistHud.js', [1, 'watchlist pins: 1 Hz fixed-rate read of live prices (no price-change event exists); writes only on change']],
   ['src/ui/swarmTeaching.js', [1, 'veil recheck: 250 ms only while the loading veil covers a held teaching card (reads computed style, so never per frame)']],
-  ['src/systems/stationBroadcast.js', [1, 'station broadcast ticker: fixed-rate presentation tick of the station news loop']],
   // Mobile control surface (src/systems/mobile is the phone deck's presentation).
   ['src/systems/mobile/laneTouchSurface.js', [2, 'touch stick surface: samples the finger every browser frame for input latency (pending move onto the UI frame clock)']],
   ['src/systems/mobile/view.js', [1, 'phone deck view: coalesces its repaint to one frame (pending move onto the UI frame clock)']],

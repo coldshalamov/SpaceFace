@@ -143,18 +143,14 @@ test('elapsed time and arbitrary market inventory never invent a crop; legacy sa
   assert.equal(ilexGreenhouseBroadcast(state, C.stationId), null);
 });
 
-test('existing browser cadence and real voice arbiter deliver a caption receipt, retract it on restore, and recover a failed load', async () => {
+test('economy:tick cadence and real voice arbiter deliver a caption receipt, retract it on restore, and recover a failed load', async () => {
   const { voiceArbiter } = await import('../src/ui/voiceArbiter.js');
   const { projectBridgeEvent } = await import('../src/sim/runtime/simEventBridge.js');
-  const oldWindow = globalThis.window;
-  const timers = new Map(); let nextTimer = 0;
-  globalThis.window = { setInterval(fn) { timers.set(++nextTimer, fn); return nextTimer; }, clearInterval(id) { timers.delete(id); } };
   const h = boot(), arb = { ...voiceArbiter }, receipts = [];
   try {
     arb.init(h.ctx); h.ctx.registry.get = name => name === 'voiceArbiter' ? arb : null;
     h.bus.on('toast', p => { if (p._fromVoice) receipts.push(p); });
-    assert.equal(timers.size, 1, 'the production timer owns evaluation');
-    [...timers.values()][0]();
+    h.bus.emit('economy:tick');
     assert.equal(receipts.length, 0, 'queued copy is not claimed as presented');
     arb.update(1 / 60, h.state);
     assert.equal(receipts.length, 1);
@@ -170,24 +166,49 @@ test('existing browser cadence and real voice arbiter deliver a caption receipt,
     assert.match(ilexGreenhouseBroadcast(h.state, C.stationId).text, /No first harvest/);
     h.bus.emit('save:restoring');
     assert.equal(arb.queue.active, null, 'an old-life caption is cancelled at restore entry');
-    h.state.simTime += 40; [...timers.values()][0](); arb.update(1 / 60, h.state);
+    h.state.simTime += 40; h.bus.emit('economy:tick'); arb.update(1 / 60, h.state);
     assert.equal(receipts.length, 1);
     h.bus.emit('save:error', { reason: 'load_failed' });
-    [...timers.values()][0](); arb.update(1 / 60, h.state);
+    h.bus.emit('economy:tick'); arb.update(1 / 60, h.state);
     assert.equal(receipts.length, 2, 'failed Continue does not silence station PA forever');
-    h.system.destroy(); assert.equal(timers.size, 0); assert.equal(arb.queue.active, null);
-  } finally { h.system.destroy(); arb.destroy?.(); globalThis.window = oldWindow; }
+    h.system.destroy(); assert.equal(arb.queue.active, null);
+    assert.equal(h.system._onEconomyTick, null);
+    let postDestroyTicks = 0;
+    h.system._tick = () => { postDestroyTicks++; };
+    h.bus.emit('economy:tick');
+    assert.equal(postDestroyTicks, 0, 'destroy removes the economy:tick listener');
+  } finally { h.system.destroy(); arb.destroy?.(); }
 });
 
-test('ordinary headless simulations retain silence; production worker clock is exclusive and removed on destroy', () => {
+test('ordinary headless simulations run only from economy:tick; there is no timer and destroy removes the listener', () => {
   const h = boot();
   try {
-    h.bus.emit('economy:tick', { t: 30 }); assert.equal(h.calls.length, 0);
-    h.system.destroy(); h.ctx.helpers.mobileSeams = { lane: 'worker' }; h.system.init(h.ctx);
-    h.bus.emit('economy:tick', { t: 30 }); assert.equal(h.greenhouse().length, 1);
-    assert.equal(h.system._timer, null);
-    h.system.destroy(); h.state.simTime += CADENCE_S;
-    h.bus.emit('economy:tick', { t: h.state.simTime }); assert.equal(h.calls.length, 1);
+    assert.equal('_timer' in h.system, false, 'no wall-clock timer field');
+    assert.equal(h.system._timer, undefined);
+    assert.equal(h.calls.length, 0, 'headless boot stays silent');
+    h.state.mode = 'station'; h.bus.emit('economy:tick');
+    assert.equal(h.calls.length, 0, 'not in flight → silent');
+    h.state.mode = 'flight';
+    h.state.onboarding = { active: true }; h.bus.emit('economy:tick');
+    assert.equal(h.calls.length, 0, 'onboarding owns the voice channel → silent');
+    h.state.onboarding = { active: false, finished: true };
+    h.station.pos.x = 1000; h.bus.emit('economy:tick');
+    assert.equal(h.calls.length, 0, 'no station in range → silent');
+    h.station.pos.x = 100;
+    h.bus.emit('combat:damage', { targetId: 1 }); h.bus.emit('economy:tick');
+    assert.equal(h.calls.length, 0, 'combat silence → silent');
+    h.state.simTime += COMBAT_SILENCE_S;
+    h.bus.emit('economy:tick');
+    assert.equal(h.greenhouse().length, 1, 'plain headless bus drives _tick from economy:tick');
+    assert.equal(typeof h.system._onEconomyTick, 'function');
+    let postDestroyTicks = 0;
+    h.system._tick = () => { postDestroyTicks++; };
+    h.system.destroy();
+    assert.equal(h.system._onEconomyTick, null);
+    h.state.simTime += CADENCE_S;
+    h.bus.emit('economy:tick');
+    assert.equal(postDestroyTicks, 0, 'destroy removes the economy:tick listener');
+    assert.equal(h.calls.length, 1, 'later ticks do nothing after destroy');
   } finally { h.system.destroy(); }
 });
 
@@ -224,7 +245,7 @@ test('actual production worker owns PA and arbiter, and its caption crosses the 
     const pa = registry.get('stationBroadcast'), arb = registry.get('voiceArbiter'), econ = registry.get('economy');
     assert.equal(pa._ctx.helpers.voice.say instanceof Function, true);
     assert.equal(pa._ctx.registry.get('voiceArbiter'), arb);
-    assert.equal(pa._timer, null); assert.equal(typeof pa._onEconomyTick, 'function');
+    assert.equal(pa._timer, undefined); assert.equal(typeof pa._onEconomyTick, 'function');
     state.mode = 'flight'; state.simTime = 150; state.onboarding = { active: false, finished: true };
     const player = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player, pos: { x: 0, z: 0 }, fittings: [] }));
     state.playerId = player.id;
@@ -313,25 +334,25 @@ test('real arbiter expiry and preemption before presentation do not swallow reca
   } finally { h.system.destroy(); arb.destroy?.(); }
 });
 
-test('worker clock restores generic PA without greenhouse state; browser and presenting worker-main never double clock', () => {
-  const oldWindow = globalThis.window, timers = new Map(); let serial = 0;
+test('economy:tick restores generic PA on every lane without greenhouse state and each init owns one clock', () => {
   const h = boot({ simTime: 30, meta: { seed: 804 } });
   try {
     h.system.destroy(); h.ctx.helpers.mobileSeams = { lane: 'worker' }; h.state.runtime.profileId = 'legacy47a'; h.system.init(h.ctx);
-    h.bus.emit('economy:tick'); assert.equal(h.calls.length, 0, 'nonproduction worker-shaped headless remains silent');
-    h.system.destroy(); h.state.runtime.profileId = 'production'; h.system.init(h.ctx);
+    assert.equal(h.system._timer, undefined);
     h.bus.emit('economy:tick'); assert.equal(h.calls.length, 1); assert.equal(h.greenhouse().length, 0);
-    h.bus.emit('economy:tick'); assert.equal(h.calls.length, 1);
+    h.bus.emit('economy:tick'); assert.equal(h.calls.length, 1, 'cadence cap holds on the shared clock');
     h.state.simTime += CADENCE_S; h.bus.emit('economy:tick'); assert.equal(h.calls.length, 2);
-    h.system.destroy();
-    globalThis.window = { setInterval(fn) { timers.set(++serial, fn); return serial; }, clearInterval(id) { timers.delete(id); } };
-    h.system.init(h.ctx); assert.equal(timers.size, 1); assert.equal(h.system._onEconomyTick, null);
-    h.bus.emit('economy:tick'); assert.equal(h.calls.length, 2);
-    [...timers.values()][0](); assert.equal(h.calls.length, 3);
+    h.system.destroy(); assert.equal(h.system._onEconomyTick, null);
+    h.state.runtime.profileId = 'production'; h.system.init(h.ctx);
+    assert.equal(typeof h.system._onEconomyTick, 'function');
+    h.state.simTime += CADENCE_S; h.bus.emit('economy:tick');
+    assert.equal(h.calls.length, 3, 'one listener fires once per tick');
     h.system.destroy(); h.ctx.simLane = 'worker'; h.system.init(h.ctx);
-    assert.equal(timers.size, 0); assert.equal(h.system._onEconomyTick, null);
-    h.state.simTime += CADENCE_S; h.bus.emit('economy:tick'); assert.equal(h.calls.length, 3);
-  } finally { h.system.destroy(); globalThis.window = oldWindow; }
+    assert.equal(typeof h.system._onEconomyTick, 'function');
+    h.state.simTime += CADENCE_S; h.bus.emit('economy:tick');
+    assert.equal(h.calls.length, 4, 'worker lane shares the same economy:tick clock');
+    assert.equal(h.greenhouse().length, 0, 'generic PA without greenhouse state');
+  } finally { h.system.destroy(); }
 });
 
 test('restored worker cadence preserves Latch guidance priority and all ambient work remains read-only', () => {

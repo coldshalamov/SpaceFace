@@ -2715,6 +2715,21 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           .map(([path, stats]) => ({ path, ships: stats.ships, bytes: stats.bytes })),
       })],
       ['playerTruthImpulseObserver', host.playerTruthImpulseObserver.rpc],
+      ['simDiagnostics', (args) => {
+        if (!host.simDiagnosticsEnabled) return { ok: false, reason: 'sim-diagnostics-disabled' };
+        const requested = Array.isArray(args?.systems) ? args.systems : null;
+        const want = (id) => !requested || requested.includes(id);
+        const out = {};
+        if (want('flightV3')) {
+          const sys = registry.get('flight') || registry.get('flightSlot');
+          out.flightV3 = sys && typeof sys.getReport === 'function' ? sys.getReport() : null;
+        }
+        if (want('sectorSim')) {
+          const sys = registry.get('sectorSim');
+          out.sectorSim = sys && typeof sys.getReport === 'function' ? sys.getReport() : null;
+        }
+        return out;
+      }],
       ['probeState', (args) => {
         const id = (args && Number.isSafeInteger(args.entityId)) ? args.entityId : state.playerId;
         const e = state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
@@ -2866,6 +2881,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // E2: the realm profiler is off unless the host asked for it. Enabling it here (before
     // init) keeps the cost out of every normal boot and gives a probe one switch.
     host.systemProfileRequested = msg.systemProfile === true;
+    host.simDiagnosticsEnabled = msg.simDiagnostics !== false;
     getSimStepProfiler().setEnabled(host.systemProfileRequested);
     if (host.systemProfileRequested) getSimStepProfiler().reset();
     const startingStorage = msg.initialRacingStorage

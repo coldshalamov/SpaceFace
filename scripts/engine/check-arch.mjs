@@ -396,13 +396,23 @@ function isSourceFile(filePath) {
   return filePath.endsWith('.js') || filePath.endsWith('.mjs');
 }
 
-// Scan one file's source. Returns hits with 1-based line numbers plus counts.
-// Import paths need their strings, so three-imports read the comments-only text
-// while document/window read the fully stripped text.
-export function scanFile(filePath, source) {
+// AST scan for three module imports and unbound DOM globals. Falls back to the stripped
+// lexical scan when the parser is unavailable or rejects the source, so the guard never
+// silently passes.
+const THREE_SPEC_RE = /^three(?:\/|$)/;
+const DOM_GLOBALS = new Set(['window', 'document', 'navigator']);
+
+function sortThreeDomHits(hits) {
+  hits.sort((a, b) => (a.line - b.line)
+    || a.kind.localeCompare(b.kind)
+    || a.detail.localeCompare(b.detail));
+  return hits;
+}
+
+function scanThreeDomLexical(source) {
   const full = stripCommentsAndStrings(source);
   const noComments = stripCommentsPreserveStrings(source);
-  const threeDomHits = [];
+  const hits = [];
   const threePatterns = [
     { re: /\bimport\s+[^;]*?\bfrom\s+['"](three(?:\/[^'"]*)?)['"]/g, keyword: 'import' },
     { re: /\bimport\s+['"](three(?:\/[^'"]*)?)['"]/g, keyword: 'import' },
@@ -415,7 +425,7 @@ export function scanFile(filePath, source) {
     let m;
     while ((m = re.exec(noComments)) !== null) {
       if (full.slice(m.index, m.index + keyword.length) !== keyword) continue;
-      threeDomHits.push({
+      hits.push({
         line: lineAt(noComments, m.index),
         kind: 'three-import',
         detail: `imports '${m[1]}'`,
@@ -425,15 +435,486 @@ export function scanFile(filePath, source) {
   const domPatterns = [
     { re: /\bdocument\b/g, kind: 'document' },
     { re: /\bwindow\b/g, kind: 'window' },
+    { re: /\bnavigator\b/g, kind: 'navigator' },
   ];
   for (const { re, kind } of domPatterns) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(full)) !== null) {
-      threeDomHits.push({ line: lineAt(full, m.index), kind, detail: `uses '${kind}'` });
+      hits.push({ line: lineAt(full, m.index), kind, detail: `uses '${kind}'` });
     }
   }
-  threeDomHits.sort((a, b) => a.line - b.line);
+  return sortThreeDomHits(hits);
+}
+
+function makeScope(kind) {
+  return { kind, bindings: new Set() };
+}
+
+function collectPatternNames(pattern, names) {
+  if (!pattern || typeof pattern !== 'object') return;
+  switch (pattern.type) {
+    case 'Identifier':
+      names.add(pattern.name);
+      return;
+    case 'ObjectPattern':
+      for (const prop of pattern.properties || []) {
+        if (!prop) continue;
+        if (prop.type === 'RestElement') collectPatternNames(prop.argument, names);
+        else collectPatternNames(prop.value ?? prop.argument, names);
+      }
+      return;
+    case 'ArrayPattern':
+      for (const el of pattern.elements || []) collectPatternNames(el, names);
+      return;
+    case 'AssignmentPattern':
+      collectPatternNames(pattern.left, names);
+      return;
+    case 'RestElement':
+      collectPatternNames(pattern.argument, names);
+      return;
+    case 'TSParameterProperty':
+      collectPatternNames(pattern.parameter, names);
+      return;
+    default:
+      return;
+  }
+}
+
+function declarePattern(pattern, scope) {
+  const names = new Set();
+  collectPatternNames(pattern, names);
+  for (const name of names) scope.bindings.add(name);
+}
+
+function scanThreeDomAst(source) {
+  const parse = testParser();
+  if (!parse) return null;
+  let ast;
+  try {
+    ast = parse(source, { sourceType: 'unambiguous', errorRecovery: true, plugins: ['importAttributes'] });
+  } catch {
+    return null;
+  }
+  const program = ast?.type === 'Program' ? ast : ast?.program;
+  if (!program || program.type !== 'Program') return null;
+  const hits = [];
+  const scopes = [];
+  const currentScope = () => scopes[scopes.length - 1];
+  const isBound = (name) => {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      if (scopes[i].bindings.has(name)) return true;
+    }
+    return false;
+  };
+  const addThreeHit = (node, spec) => {
+    hits.push({
+      line: node.loc?.start?.line ?? 1,
+      kind: 'three-import',
+      detail: `imports '${spec}'`,
+    });
+  };
+  const noteSourceImport = (node) => {
+    const sourceNode = node?.source;
+    if (sourceNode?.type === 'StringLiteral' && THREE_SPEC_RE.test(sourceNode.value)) {
+      addThreeHit(node, sourceNode.value);
+    }
+  };
+  const noteCallImport = (node) => {
+    const callee = node.callee;
+    const dynamicImport = !!callee && (callee.type === 'Import'
+      || (callee.type === 'Identifier' && callee.name === 'import'));
+    const requireCall = callee?.type === 'Identifier' && callee.name === 'require';
+    if (!dynamicImport && !requireCall) return;
+    const arg = node.arguments?.[0];
+    if (arg?.type === 'StringLiteral' && THREE_SPEC_RE.test(arg.value)) {
+      addThreeHit(node, arg.value);
+    }
+  };
+
+  function collectBlockDeclarations(statements, scope) {
+    for (const raw of statements || []) {
+      if (!raw) continue;
+      if (raw.type === 'ExportNamedDeclaration') {
+        if (raw.declaration) collectBlockDeclarations([raw.declaration], scope);
+        continue;
+      }
+      if (raw.type === 'ExportDefaultDeclaration') {
+        const decl = raw.declaration;
+        if (decl && (decl.type === 'FunctionDeclaration' || decl.type === 'ClassDeclaration')
+          && decl.id?.type === 'Identifier') {
+          scope.bindings.add(decl.id.name);
+        }
+        continue;
+      }
+      if (raw.type === 'VariableDeclaration') {
+        if (raw.kind !== 'var') {
+          for (const decl of raw.declarations || []) declarePattern(decl.id, scope);
+        }
+      } else if ((raw.type === 'FunctionDeclaration' || raw.type === 'ClassDeclaration')
+        && raw.id?.type === 'Identifier') {
+        scope.bindings.add(raw.id.name);
+      } else if (raw.type === 'ImportDeclaration') {
+        for (const spec of raw.specifiers || []) {
+          if (spec.local?.type === 'Identifier') scope.bindings.add(spec.local.name);
+        }
+      }
+    }
+  }
+
+  // Hoisted var and function declarations for a function/program scope. Nested functions
+  // (and class static blocks) own their own scopes, so do not descend into them.
+  function collectVarBindings(node, scope) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const child of node) collectVarBindings(child, scope);
+      return;
+    }
+    const type = node.type;
+    if (!type) return;
+    if (type === 'FunctionDeclaration') {
+      if (node.id?.type === 'Identifier') scope.bindings.add(node.id.name);
+      return;
+    }
+    if (type === 'FunctionExpression' || type === 'ArrowFunctionExpression'
+      || type === 'ObjectMethod' || type === 'ClassMethod' || type === 'ClassPrivateMethod'
+      || type === 'StaticBlock') {
+      return;
+    }
+    if (type === 'VariableDeclaration') {
+      if (node.kind === 'var') {
+        for (const decl of node.declarations || []) declarePattern(decl.id, scope);
+      }
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      if (key === 'loc' || key === 'start' || key === 'end' || key === 'extra'
+        || key === 'leadingComments' || key === 'trailingComments' || key === 'innerComments'
+        || key === 'range') continue;
+      const value = node[key];
+      if (value && typeof value === 'object') collectVarBindings(value, scope);
+    }
+  }
+
+  function visitPatternExprs(pattern) {
+    if (!pattern || typeof pattern !== 'object') return;
+    switch (pattern.type) {
+      case 'Identifier':
+        return;
+      case 'ObjectPattern':
+        for (const prop of pattern.properties || []) {
+          if (!prop) continue;
+          if (prop.type === 'RestElement') visitPatternExprs(prop.argument);
+          else {
+            if (prop.computed) visitNode(prop.key);
+            visitPatternExprs(prop.value);
+          }
+        }
+        return;
+      case 'ArrayPattern':
+        for (const el of pattern.elements || []) visitPatternExprs(el);
+        return;
+      case 'AssignmentPattern':
+        visitPatternExprs(pattern.left);
+        visitNode(pattern.right);
+        return;
+      case 'RestElement':
+        visitPatternExprs(pattern.argument);
+        return;
+      case 'TSParameterProperty':
+        visitPatternExprs(pattern.parameter);
+        return;
+      default:
+        visitNode(pattern);
+    }
+  }
+
+  function visitBlock(node) {
+    const blockScope = makeScope('block');
+    collectBlockDeclarations(node.body, blockScope);
+    scopes.push(blockScope);
+    for (const stmt of node.body || []) visitNode(stmt);
+    scopes.pop();
+  }
+
+  function visitFunction(node) {
+    if (node.type === 'FunctionDeclaration' && node.id?.type === 'Identifier') {
+      currentScope().bindings.add(node.id.name);
+    }
+    const fnScope = makeScope('function');
+    if (node.id?.type === 'Identifier') fnScope.bindings.add(node.id.name);
+    for (const param of node.params || []) declarePattern(param, fnScope);
+    scopes.push(fnScope);
+    if (node.body?.type === 'BlockStatement') collectVarBindings(node.body.body, fnScope);
+    for (const param of node.params || []) visitPatternExprs(param);
+    if (node.body) {
+      if (node.body.type === 'BlockStatement') visitBlock(node.body);
+      else visitNode(node.body);
+    }
+    scopes.pop();
+  }
+
+  function visitStaticBlock(node) {
+    const fnScope = makeScope('function');
+    scopes.push(fnScope);
+    collectVarBindings(node.body, fnScope);
+    const blockScope = makeScope('block');
+    collectBlockDeclarations(node.body, blockScope);
+    scopes.push(blockScope);
+    for (const stmt of node.body || []) visitNode(stmt);
+    scopes.pop();
+    scopes.pop();
+  }
+
+  function visitClass(node) {
+    if (node.type === 'ClassDeclaration' && node.id?.type === 'Identifier') {
+      currentScope().bindings.add(node.id.name);
+    }
+    const classScope = makeScope('class');
+    if (node.id?.type === 'Identifier') classScope.bindings.add(node.id.name);
+    scopes.push(classScope);
+    if (node.superClass) visitNode(node.superClass);
+    for (const el of node.body?.body || []) {
+      if (!el) continue;
+      switch (el.type) {
+        case 'ClassMethod':
+        case 'ClassPrivateMethod':
+          if (el.computed) visitNode(el.key);
+          visitFunction(el);
+          break;
+        case 'ClassProperty':
+        case 'PropertyDefinition':
+        case 'ClassAccessorProperty':
+          if (el.computed) visitNode(el.key);
+          if (el.value) visitNode(el.value);
+          break;
+        case 'ClassPrivateProperty':
+          if (el.value) visitNode(el.value);
+          break;
+        case 'MethodDefinition':
+          if (el.computed) visitNode(el.key);
+          visitNode(el.value);
+          break;
+        case 'StaticBlock':
+          visitStaticBlock(el);
+          break;
+        default:
+          visitNode(el);
+      }
+    }
+    scopes.pop();
+  }
+
+  function visitNode(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const child of node) visitNode(child);
+      return;
+    }
+    switch (node.type) {
+      case 'Identifier':
+        if (DOM_GLOBALS.has(node.name) && !isBound(node.name)) {
+          hits.push({
+            line: node.loc?.start?.line ?? 1,
+            kind: node.name,
+            detail: `uses '${node.name}'`,
+          });
+        }
+        return;
+      case 'ImportDeclaration':
+        noteSourceImport(node);
+        return;
+      case 'ExportNamedDeclaration':
+        if (node.source) {
+          noteSourceImport(node);
+        } else if (!node.declaration) {
+          for (const spec of node.specifiers || []) {
+            if (spec.type === 'ExportSpecifier') visitNode(spec.local);
+          }
+        }
+        if (node.declaration) visitNode(node.declaration);
+        return;
+      case 'ExportAllDeclaration':
+        noteSourceImport(node);
+        return;
+      case 'ExportDefaultDeclaration':
+        if (node.declaration) visitNode(node.declaration);
+        return;
+      case 'ExportSpecifier':
+        visitNode(node.local);
+        return;
+      case 'ImportSpecifier':
+      case 'ImportDefaultSpecifier':
+      case 'ImportNamespaceSpecifier':
+        return;
+      case 'FunctionDeclaration':
+      case 'FunctionExpression':
+      case 'ArrowFunctionExpression':
+        visitFunction(node);
+        return;
+      case 'ObjectMethod':
+      case 'ClassMethod':
+      case 'ClassPrivateMethod':
+        if (node.computed) visitNode(node.key);
+        visitFunction(node);
+        return;
+      case 'ClassDeclaration':
+      case 'ClassExpression':
+        visitClass(node);
+        return;
+      case 'BlockStatement':
+        visitBlock(node);
+        return;
+      case 'StaticBlock':
+        visitStaticBlock(node);
+        return;
+      case 'VariableDeclaration':
+        for (const decl of node.declarations || []) {
+          visitPatternExprs(decl.id);
+          if (decl.init) visitNode(decl.init);
+        }
+        return;
+      case 'SwitchStatement': {
+        visitNode(node.discriminant);
+        const switchScope = makeScope('block');
+        for (const item of node.cases || []) collectBlockDeclarations(item.consequent, switchScope);
+        scopes.push(switchScope);
+        for (const item of node.cases || []) {
+          if (item.test) visitNode(item.test);
+          for (const stmt of item.consequent || []) visitNode(stmt);
+        }
+        scopes.pop();
+        return;
+      }
+      case 'ForStatement': {
+        const loopScope = makeScope('loop');
+        scopes.push(loopScope);
+        if (node.init) {
+          if (node.init.type === 'VariableDeclaration' && node.init.kind !== 'var') {
+            for (const decl of node.init.declarations || []) declarePattern(decl.id, loopScope);
+          }
+          visitNode(node.init);
+        }
+        if (node.test) visitNode(node.test);
+        if (node.update) visitNode(node.update);
+        if (node.body) visitNode(node.body);
+        scopes.pop();
+        return;
+      }
+      case 'ForInStatement':
+      case 'ForOfStatement': {
+        const loopScope = makeScope('loop');
+        scopes.push(loopScope);
+        if (node.left) {
+          if (node.left.type === 'VariableDeclaration' && node.left.kind !== 'var') {
+            for (const decl of node.left.declarations || []) declarePattern(decl.id, loopScope);
+          }
+          visitNode(node.left);
+        }
+        if (node.right) visitNode(node.right);
+        if (node.body) visitNode(node.body);
+        scopes.pop();
+        return;
+      }
+      case 'CatchClause': {
+        const catchScope = makeScope('block');
+        if (node.param) declarePattern(node.param, catchScope);
+        scopes.push(catchScope);
+        if (node.param) visitPatternExprs(node.param);
+        if (node.body) visitNode(node.body);
+        scopes.pop();
+        return;
+      }
+      case 'LabeledStatement':
+        if (node.body) visitNode(node.body);
+        return;
+      case 'BreakStatement':
+      case 'ContinueStatement':
+      case 'MetaProperty':
+      case 'PrivateName':
+      case 'StringLiteral':
+      case 'NumericLiteral':
+      case 'BooleanLiteral':
+      case 'NullLiteral':
+      case 'RegExpLiteral':
+      case 'BigIntLiteral':
+      case 'DecimalLiteral':
+      case 'ThisExpression':
+      case 'Super':
+      case 'Directive':
+      case 'DirectiveLiteral':
+      case 'TemplateElement':
+      case 'ImportAttribute':
+        return;
+      case 'MemberExpression':
+      case 'OptionalMemberExpression':
+        visitNode(node.object);
+        if (node.computed) visitNode(node.property);
+        return;
+      case 'ObjectProperty':
+      case 'Property':
+        if (node.computed) visitNode(node.key);
+        visitNode(node.value);
+        return;
+      case 'MethodDefinition':
+        if (node.computed) visitNode(node.key);
+        visitNode(node.value);
+        return;
+      case 'PropertyDefinition':
+      case 'ClassProperty':
+      case 'ClassAccessorProperty':
+        if (node.computed) visitNode(node.key);
+        if (node.value) visitNode(node.value);
+        return;
+      case 'ClassPrivateProperty':
+        if (node.value) visitNode(node.value);
+        return;
+      case 'CallExpression':
+      case 'OptionalCallExpression':
+        noteCallImport(node);
+        if (node.callee && node.callee.type !== 'Import') visitNode(node.callee);
+        for (const arg of node.arguments || []) visitNode(arg);
+        return;
+      case 'ImportExpression':
+        if (node.source?.type === 'StringLiteral') {
+          if (THREE_SPEC_RE.test(node.source.value)) addThreeHit(node, node.source.value);
+        } else {
+          visitNode(node.source);
+        }
+        if (node.options) visitNode(node.options);
+        return;
+      case 'TemplateLiteral':
+        for (const expr of node.expressions || []) visitNode(expr);
+        return;
+      case 'TaggedTemplateExpression':
+        visitNode(node.tag);
+        visitNode(node.quasi);
+        return;
+      default: {
+        for (const key of Object.keys(node)) {
+          if (key === 'loc' || key === 'start' || key === 'end' || key === 'extra'
+            || key === 'leadingComments' || key === 'trailingComments' || key === 'innerComments'
+            || key === 'range') continue;
+          const value = node[key];
+          if (value && typeof value === 'object') visitNode(value);
+        }
+      }
+    }
+  }
+
+  const programScope = makeScope('function');
+  scopes.push(programScope);
+  collectVarBindings(program.body, programScope);
+  collectBlockDeclarations(program.body, programScope);
+  for (const stmt of program.body || []) visitNode(stmt);
+  scopes.pop();
+  return sortThreeDomHits(hits);
+}
+
+// Scan one file's source. Returns hits with 1-based line numbers plus counts.
+export function scanFile(filePath, source) {
+  const full = stripCommentsAndStrings(source);
+  const threeDomHits = scanThreeDomAst(source) ?? scanThreeDomLexical(source);
 
   const rawClockHits = [];
   const clockPatterns = [

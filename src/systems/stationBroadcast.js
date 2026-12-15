@@ -5,11 +5,10 @@
 // furtive — type-appropriate ambient flavor in the faction's voice, WITHOUT ever talking over the
 // mission. Doctrine pillar: world-was-here + one-voice.
 //
-// This is a SYSTEMS-only entry that is NOT in UPDATE_ORDER's gameplay path: it is cosmetic-only
-// Browser-main uses window.setInterval; the production worker uses the existing economy:tick
-// cadence. Ordinary headless sims install neither (golden telemetry untouched). The worker
-// is identified by its existing mobileSeams lane marker, not by the absence of a DOM alone.
-// Nothing here writes sim state.
+// This is a SYSTEMS-only entry that is NOT in UPDATE_ORDER's gameplay path: it is cosmetic-only.
+// One clock on every lane: the existing economy:tick (the economy market sweep, ~5 s sim time)
+// drives _tick(); there is no wall-clock timer. Ordinary headless runs that never emit
+// economy:tick stay silent (golden telemetry untouched). Nothing here writes sim state.
 //
 // One-voice contract (THE packet failureMode — chatter):
 //   * Routes through ctx.helpers.voice.say({channel:'ambient', priority: AMBIENT_PRIORITY}).
@@ -27,13 +26,13 @@
 //
 // rng (packet contract): line variety is drawn from a DERIVED seeded stream —
 // hash32(runSeed, stationId, cadenceBucket) — never Math.random, and never from the shared
-// state.rng() stream. The earlier contract allowed Math.random inside a `typeof window` guard so that
-// headless callers always read lines[0]; the acceptance check drives _tick() directly, so that guard
-// was load-bearing for the check while leaving the BROWSER unreproducible — two captures of the same
-// seed at the same station could speak different lines, which is the one property visual and route
-// evidence depends on. The derived stream is reproducible for both callers. hash32 rather than
-// state.rng() specifically because drawing from the shared stream would advance it and move the
-// replay hash for a cosmetic voice line. No broadcast writes sim state.
+// state.rng() stream. The earlier contract allowed Math.random behind a runtime guard so that
+// headless callers always read lines[0]; the acceptance check drives _tick() directly, so that
+// guard was load-bearing for the check while leaving the real route unreproducible — two captures
+// of the same seed at the same station could speak different lines, which is the one property
+// visual and route evidence depends on. The derived stream is reproducible for both callers.
+// hash32 rather than state.rng() specifically because drawing from the shared stream would
+// advance it and move the replay hash for a cosmetic voice line. No broadcast writes sim state.
 //
 // Visual tic: the cosmetic VFX tic (vent flare / dish sweep) belongs to the render layer.
 // This module emits the additive seam `station:broadcastTic` {stationId, stationTypeId, tic, pos}
@@ -54,8 +53,6 @@ export const CADENCE_S = 20;
 export const COMBAT_SILENCE_S = 12;
 /** A station must be within this range of the player to count as "visible" (world units). */
 export const NEAR_RANGE = 700;
-/** Wall-clock evaluation cadence for the cosmetic timer (ms) — gates re-check on each fire. */
-const TICK_MS = 5000;
 const LINE_TTL_S = 6;
 
 /** stationTypeId → { tic, lines[] }. Type-appropriate flavor; faction character rides on the
@@ -260,23 +257,17 @@ export const stationBroadcast = {
       }
     };
     if (this._bus && this._bus.on) this._bus.on('combat:damage', this._onDamage);
-    // Exactly one clock. The worker already owns the voice arbiter and bridges its receipts;
-    // window-only polling left this entire owner silent on the default worker route.
+    // One clock on every lane: the existing economy:tick (economy market sweep, ~5 s sim time)
+    // drives _tick(); there is no wall-clock timer. Ordinary headless runs that never emit
+    // economy:tick stay silent.
     this._onEconomyTick = null;
-    if (typeof window === 'undefined' && ctx?.helpers?.mobileSeams?.lane === 'worker'
-      && this._state?.runtime?.profileId === 'production') {
+    if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
       this._onEconomyTick = () => this._tick();
-      this._bus?.on?.('economy:tick', this._onEconomyTick);
+      this._bus.on('economy:tick', this._onEconomyTick);
     }
-    // Ordinary headless simulations still install neither clock.
     this._onClinicRestore = () => { this._clinicGeneration++; };
     this._bus?.on?.('save:restoring', this._onClinicRestore);
     this._bus?.on?.('game:newGame', this._onClinicRestore);
-    // Cosmetic-only timer: never installed headless — the whole system is silent without window.
-    this._timer = null;
-    if (typeof window !== 'undefined' && ctx?.simLane !== 'worker') {
-      this._timer = window.setInterval(() => this._tick(), TICK_MS);
-    }
   },
 
   _cancelIlex() {
@@ -308,7 +299,7 @@ export const stationBroadcast = {
 
   // One evaluation pass. All gates re-checked every fire; every early return is a strict no-op
   // (no state writes, no voice, no events). Exposed for the headless acceptance check, which
-  // drives it directly — in play the selected browser/worker cadence calls it.
+  // drives it directly — in play the shared economy:tick cadence calls it on every lane.
   _tick() {
     const state = this._state;
     if (!state || this._restoring || state.mode !== 'flight') return;
@@ -363,13 +354,10 @@ export const stationBroadcast = {
     if (!def || !def.lines.length) return;
 
     // Line variety comes from a DERIVED seeded stream rather than Math.random behind a
-    // `typeof window` guard. To be precise about the severity: the evaluation timer is already
-    // window-gated (see header), so headless harnesses never reach this line and no golden was ever
-    // at risk. What the old form did cost is reproducibility of the thing that DOES run it — the
-    // browser. Two captures of the same seed at the same station could speak different lines, which
-    // is the one property visual/route evidence depends on. It was also the only real Math.random
-    // left in a src/systems sim path; every other hit in that sweep is a comment asserting there
-    // isn't one.
+    // runtime guard. The old form made the real route unreproducible: two captures of the same
+    // seed at the same station could speak different lines, which is the one property
+    // visual/route evidence depends on. It was also the only real Math.random left in a
+    // src/systems sim path; every other hit in that sweep is a comment asserting there isn't one.
     //
     // Deliberately hash32 rather than state.rng(): drawing from the shared stream would ADVANCE it,
     // shifting every later consumer that tick and moving the replay hash for a cosmetic voice line.
@@ -440,8 +428,6 @@ export const stationBroadcast = {
     this._bus?.off?.('save:restoring', this._onClinicRestore);
     this._bus?.off?.('game:newGame', this._onClinicRestore);
     this._onClinicRestore = null;
-    if (this._timer != null && typeof window !== 'undefined') window.clearInterval(this._timer);
-    this._timer = null;
     if (this._bus && this._bus.off && this._onDamage) this._bus.off('combat:damage', this._onDamage);
     this._onDamage = null;
     this._bus?.off?.('save:restoring', this._onRestoring);

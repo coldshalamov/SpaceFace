@@ -234,3 +234,119 @@ test('testsReadingSource allows the owner-ruling, plain-words and gate contract 
     assert.ok(TESTS_READING_SOURCE_ALLOW.includes(name), `${name} is on the testsReadingSource allow list`);
   }
 });
+
+test('local window/document/navigator identifiers do not count as globals', () => {
+  const source = [
+    'function f(window) { return window.x; }',
+    'const document = { hidden: true };',
+    'document.hidden;',
+    'let navigator = 1;',
+    'navigator;',
+    '{ const window = {}; window.setInterval(fn, 1); }',
+    'for (const window of rows) window.x;',
+    'try { throw null; } catch (window) { window.x; }',
+    'obj.window;',
+    'const o = { window: 1 };',
+  ].join('\n');
+  assert.deepEqual(scanFile('src/core/test.js', source).threeDomHits, []);
+});
+
+test('unbound window/document/navigator globals are reported on their lines', () => {
+  const source = [
+    'const w = window.innerWidth;',
+    "if (typeof window !== 'undefined' && window.x) { use(document.body); }",
+    'navigator.getGamepads();',
+    'function read() { return window.location; }',
+  ].join('\n');
+  const hits = scanFile('src/core/test.js', source).threeDomHits;
+  assert.deepEqual(
+    hits.map((h) => [h.line, h.kind, h.detail]),
+    [
+      [1, 'window', "uses 'window'"],
+      [2, 'document', "uses 'document'"],
+      [2, 'window', "uses 'window'"],
+      [2, 'window', "uses 'window'"],
+      [3, 'navigator', "uses 'navigator'"],
+      [4, 'window', "uses 'window'"],
+    ],
+  );
+});
+
+test('assignment, shorthand, computed access and typeof count as unbound global references', () => {
+  const source = [
+    'window = next;',
+    'const o = { window };',
+    'const v = obj[document];',
+    'typeof navigator;',
+  ].join('\n');
+  const hits = scanFile('src/core/test.js', source).threeDomHits;
+  assert.deepEqual(
+    hits.map((h) => [h.line, h.kind]),
+    [
+      [1, 'window'],
+      [2, 'window'],
+      [3, 'document'],
+      [4, 'navigator'],
+    ],
+  );
+});
+
+test('shadowing only applies inside the scope that declares the name', () => {
+  const source = [
+    'const before = window.innerWidth;',
+    'function f(window) {',
+    '  return window.x;',
+    '}',
+    'const after = document.body;',
+    'function g() { return document.title; }',
+  ].join('\n');
+  const hits = scanFile('src/core/test.js', source).threeDomHits;
+  assert.deepEqual(
+    hits.map((h) => [h.line, h.kind]),
+    [
+      [1, 'window'],
+      [5, 'document'],
+      [6, 'document'],
+    ],
+  );
+});
+
+test('three module references are counted only in import, export and require positions', () => {
+  const source = [
+    "import * as THREE from 'three';",
+    "import { Scene } from 'three/examples/scene.js';",
+    "export { Mesh } from 'three';",
+    "export * from 'three/src/Three.js';",
+    "const dyn = import('three');",
+    "const req = require('three');",
+    "const s = \"import x from 'three'\";",
+    "const t = 'three';",
+    '// import thing from "three";',
+    'const three = 1; three.toString();',
+  ].join('\n');
+  const hits = scanFile('src/core/test.js', source).threeDomHits;
+  assert.deepEqual(
+    hits.map((h) => [h.line, h.kind, h.detail]),
+    [
+      [1, 'three-import', "imports 'three'"],
+      [2, 'three-import', "imports 'three/examples/scene.js'"],
+      [3, 'three-import', "imports 'three'"],
+      [4, 'three-import', "imports 'three/src/Three.js'"],
+      [5, 'three-import', "imports 'three'"],
+      [6, 'three-import', "imports 'three'"],
+    ],
+  );
+});
+
+test('comments, strings and template text mentioning DOM names do not count', () => {
+  const source = [
+    '// window.document.navigator',
+    '/* window.document.navigator */',
+    "const a = 'window.document.navigator';",
+    'const b = "window";',
+    'const c = `document navigator window`;',
+    'const d = `prefix ${1 + 2} window`;',
+    'const re = /window|document|navigator/;',
+  ].join('\n');
+  assert.deepEqual(scanFile('src/core/test.js', source).threeDomHits, []);
+});

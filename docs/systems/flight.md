@@ -50,7 +50,9 @@ velocity or rotation. It sends `writePhysicsControl` and `queuePhysicsImpulse`
 `selectFlightSystem` (`src/core/registry.js`) when `settings.gameplay.flightBackend === 'v3'` and
 `physicsBackend === 'rapier-dynamic'` (both are the defaults in `src/core/defaultSettings.js`);
 otherwise it picks the legacy `flight` in `src/systems/flight.js`. `src/runtime/nodeSystemFactoryTable.js`
-makes the same choice for lane workers.
+makes the same choice for lane workers. Flight V3's `_diag` report is read through the
+`simDiagnostics` worker RPC (`laneSimulationService.js`, gated by the `simDiagnostics` host flag in
+the worker init payload), not a page global.
 
 **Pure cores** in `src/core/flight/`:
 - `propulsionKernel.js`: `stepPropulsion`, `createPropulsionRuntime`, `previewBrakeStop`,

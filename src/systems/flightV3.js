@@ -299,12 +299,10 @@ export const flightV3 = {
         this._masslineSlingUntil = Math.max(this._masslineSlingUntil, now + MASSLINE_SLING_TAG_S);
       });
     }
-    if (typeof window !== 'undefined') {
-      window.__SF_FLIGHT_V3__ = {
-        snapshot: this._diag,
-        getReport: () => ({ ...this._diag }),
-      };
-    }
+  },
+
+  getReport() {
+    return { ...this._diag };
   },
 
   update(dt, state) {

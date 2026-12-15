@@ -17,10 +17,18 @@ reaches the player.
 file from `git ls-files src` once and compares the current scan with `ratchets.json`. Every
 ratchet may only stay the same or shrink.
 
-The legacy sets and counts are `threeDomAllowlist` (files allowed to name `three`/`window`/`document`
-in sim folders), `rawClockPerFile` (raw `Math.random`, `Date.now`, `performance.now`, `new Date`
+The legacy sets and counts are `threeDomAllowlist` (sim files allowed to reference the global DOM
+or `three`), `rawClockPerFile` (raw `Math.random`, `Date.now`, `performance.now`, `new Date`
 calls per sim file), `largeFiles` (source files over 3,500 lines), and `coreCycles` (allowed
 `src/core` import cycles).
+
+The three/DOM scan parses each sim file with `@babel/parser` and tracks lexical scopes. It counts
+only unbound global `window`, `document` and `navigator` references (a function parameter, local
+variable, `for` binding, property name or object key named `window` does not count) plus `three`
+module imports, `export ... from 'three'`, dynamic `import('three')` and `require('three')`.
+Comments and string literals are ignored; a parse failure falls back to the stripped lexical scan.
+`threeDomAllowlist` holds only the remaining files with real global references for STRUCT to
+relocate; it shrank from 49 entries to 24 in FND-SIM-27.
 
 `rows` holds the newer row ratchets, keyed by row id:
 
@@ -57,6 +65,8 @@ establish or re-establish a baseline, never to hide growth.
 ## 3. Rules and numbers in force
 
 - Sim folders: `src/core/`, `src/systems/`, `src/sim/`, `src/ai/`, `src/combat/`.
+- `threeDomAllowlist`: 24 files with real global DOM references (FND-SIM-27 removed the page
+  globals from `stationBroadcast.js`, `sectorSim.js` and `flightV3.js`).
 - Giant-file threshold: 3,500 lines.
 - `testsReadingSource`: 941 files and 1,760 source-reading calls at the GATE-5 baseline; the
   source-file allow list is the `allow` array in `scripts/engine/ratchets.json`.
@@ -83,6 +93,8 @@ establish or re-establish a baseline, never to hide growth.
 - `testsReadingSource` reads test files from committed blobs at `HEAD` (`git grep` then `git cat-file --batch`), never from the working tree, so an uncommitted test edit cannot move the count.
 - The parsed `testsReadingSource` scan takes several seconds on the full test tree; it runs only on
   test files that contain a `readFileSync` or `readFile` call.
+- The three/DOM scan is scope-aware: a local identifier named `window` is not a DOM reference,
+  while `typeof window`, `window.foo`, `document.body` and `navigator.*` are when unbound.
 
 ## 6. Where to change X
 

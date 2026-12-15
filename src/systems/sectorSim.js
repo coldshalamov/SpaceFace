@@ -116,7 +116,6 @@ export const sectorSim = {
     this.helpers = ctx.helpers;
     this.registry = ctx.registry;
     this._graph = buildSectorGraph(SECTORS);
-    this._diagAccum = 0;
 
     this._ensureState();
     this._initRng();
@@ -165,8 +164,6 @@ export const sectorSim = {
     // existing single-writer pipeline. Speed lowers incident probability; armor/hull absorb impact.
     this.bus.on('jump:start', (p) => this._onJumpStart(p));
     this.bus.on('jump:arrive', (p) => this._onJumpArrive(p));
-
-    this._installDiagnostics();
   },
 
   update(dt, state) {
@@ -178,12 +175,6 @@ export const sectorSim = {
       if (elapsed >= MODEL_STEP_SECONDS) {
         this._advanceModel(elapsed / DAY_SECONDS, 'fixed_step');
         ss.meta.lastTickSimT = simT;
-      }
-
-      this._diagAccum += Math.max(0, Number(dt) || 0);
-      if (this._diagAccum >= 1) {
-        this._diagAccum = 0;
-        this._refreshDiagnostics();
       }
     } catch (err) {
       dedupError('sectorSim/update', '[sectorSim] update', err);
@@ -826,7 +817,6 @@ export const sectorSim = {
       }
       this._emitIntel(id, 'sector_entry', elapsed / DAY_SECONDS);
     }
-    this._refreshDiagnostics();
   },
 
   _seedCurrentSector() {
@@ -1098,13 +1088,8 @@ export const sectorSim = {
     });
   },
 
-  _installDiagnostics() {
-    if (typeof window === 'undefined') return;
-    window.__SF_SECTORSIM__ = {
-      perSector: {}, _sys: this,
-      getReport() { return this._sys._buildReport(); },
-      inject(p) { return this._sys.injectImpulse(p); },
-    };
+  getReport() {
+    return this._buildReport();
   },
 
   _buildReport() {
@@ -1128,14 +1113,6 @@ export const sectorSim = {
       rngSeed: this.state.sectorSim.meta.rngSeed || 0,
       digest: this.state.sectorSim.meta.lastDigest || 0,
     };
-  },
-
-  _refreshDiagnostics() {
-    if (typeof window === 'undefined' || !window.__SF_SECTORSIM__) return;
-    const report = this._buildReport();
-    window.__SF_SECTORSIM__.perSector = report.perSector;
-    window.__SF_SECTORSIM__.rngSeed = report.rngSeed;
-    window.__SF_SECTORSIM__.digest = report.digest;
   },
 
   _guard(label, fn) {

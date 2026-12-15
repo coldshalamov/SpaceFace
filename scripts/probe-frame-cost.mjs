@@ -217,6 +217,15 @@ function installRecorder(invulnOn) {
       if (r && r.ok !== false && r.result) B.workerTruth = r.result;
     }).catch(() => {}).finally(() => { B.workerTruthInFlight = false; });
   };
+  const refreshSimDiagnostics = () => {
+    const now = performance.now();
+    if (now - (B.simDiagnosticsRequestedAt || 0) < 400 || B.simDiagnosticsInFlight) return;
+    if (typeof window === 'undefined' || !window.SF || typeof window.SF.laneRpc !== 'function') return;
+    B.simDiagnosticsRequestedAt = now; B.simDiagnosticsInFlight = true;
+    Promise.resolve(window.SF.laneRpc('simDiagnostics', {})).then((r) => {
+      if (r && r.ok !== false && r.result) B.simDiagnostics = r.result;
+    }).catch(() => {}).finally(() => { B.simDiagnosticsInFlight = false; });
+  };
   const truthSlice = () => {
     const wt = B.workerTruth;
     if (!wt) return null;
@@ -259,7 +268,7 @@ function installRecorder(invulnOn) {
       attachments: attachmentRows(),
       drill: shallowKeys(S.drill || S.mining || {}, ['active', 'state', 'phase', 'asteroidId', 'engaged']),
       flightMode: shallowKeys(me?.flight || me?.data?.flight || {}, ['mode', 'state', 'capture', 'captured', 'disabled']),
-      flightV3: (() => { try { return window.__SF_FLIGHT_V3__?.getReport?.() ?? null; } catch (_) { return null; } })(),
+      flightV3: B.simDiagnostics?.flightV3 ?? null,
       autopilot: shallowKeys(S.input?.autopilot === true ? {} : (S.input?.autopilot || {}), ['active', 'state', 'phase', 'targetId', 'arrived']),
       replyGap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null,
       unacked: c.unacked ?? null, appliedCommandSequence: c.appliedCommandSequence ?? null,
@@ -362,6 +371,7 @@ function installRecorder(invulnOn) {
       const wHeld = B.keys.KeyW === true || B.keys.ArrowUp === true;
       if (wHeld && spd < 0.5) {
         refreshWorkerTruth();
+        refreshSimDiagnostics();
         const d = zeroDiag(me, spd);
         if (!B.zeroOpen) B.zeroOpen = { openedAt: row.t, first: d, last: d, ms: 0 };
         else { B.zeroOpen.last = d; B.zeroOpen.ms = row.t - B.zeroOpen.openedAt; }
