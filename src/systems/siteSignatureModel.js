@@ -20,8 +20,11 @@
 //   • DETERMINISTIC. No Math.random, no Date.now, no wall clock, no iteration-order dependence.
 //     Every input list is canonicalised (cleared cells, machine keys, ore keys and source keys are
 //     sorted before use) so a shuffled snapshot yields a byte-identical record.
-//   • UNWIRED. This kernel writes nothing. state.sites has a single writer (asteroidSites.js);
-//     persisting a signature field and feeding the runtime is A09's job, not this packet's.
+//   • WIRED, PURE. This kernel writes nothing. state.sites has a single writer (asteroidSites.js):
+//     its per-step signature pass calls buildSiteSignature, keeps the full record on rt.signature,
+//     mirrors signatureClass and signatureLabel onto the site record, and emits site:signatureBand
+//     on a rising band and site:claimContested on the first blazing claim. siteRadiatorReadModel.js
+//     also calls it for detached reads.
 //   • FAIL-CLOSED, AND FAIL *LOUD*. Malformed input never throws and never leaks NaN/Infinity.
 //     Where a fail-closed default must be chosen, it is the one that does NOT grant free stealth:
 //     unreadable masking reads as no masking, and a machine with unreadable telemetry is assumed
@@ -60,10 +63,10 @@ export const SIGNATURE_MODEL_VERSION = 1;
 // --- Authored constants ---------------------------------------------------------------------
 
 /**
- * The drill cross-section this model reads depth against. Mirrors the COLS/ROWS in
- * src/systems/drill.js (which does not export them) so depth attenuation is anchored to the real
- * playfield rather than invented. Carried locally to keep the kernel dependency-free and fully
- * fixture-testable; the caller may override per-snapshot via `snapshot.grid`.
+ * The drill cross-section this model reads depth against. Matches COLS/ROWS exported by
+ * src/systems/drillFieldModel.js so depth attenuation is anchored to the real playfield rather
+ * than invented. Carried locally to keep the kernel dependency-free and fully fixture-testable;
+ * the caller may override per-snapshot via `snapshot.grid`.
  */
 export const SIGNATURE_GRID = Object.freeze({ cols: 28, rows: 45 });
 
@@ -281,7 +284,7 @@ function readGrid(raw) {
 }
 
 /**
- * Normalise a cleared-cell index list the way drill.js normalizeClearedTiles does: truncate,
+ * Normalise a cleared-cell index list the way drillFieldModel.js normalizeClearedTiles does: truncate,
  * bounds-check against the grid, dedupe, sort ascending. The bore is a SET, not a log.
  */
 function readCleared(raw, grid) {
@@ -468,7 +471,7 @@ function transportSource(snapshot) {
  *
  * @param {object|null} snapshot
  *   @prop {{cols:number,rows:number}} [grid]      drill cross-section; defaults to SIGNATURE_GRID
- *   @prop {number[]}  [cleared]                   cleared cell indices (drill.js tileIndex space)
+ *   @prop {number[]}  [cleared]                   cleared cell indices (drillFieldModel.js tileIndex space)
  *   @prop {object[]}  [contacts]                  contactProfile-shaped COUNTS {matrix,basalt,gas,ores}
  *   @prop {object[]}  [power]                     per-network {gen,draw} in MW
  *   @prop {object[]}  [machines]                  {id,defId,powerRatio,status:{state}}

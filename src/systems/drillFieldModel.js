@@ -488,10 +488,12 @@ export const ROCK_GEOLOGY = Object.freeze({
   }),
 });
 
-/** The geology family a rock of this type is generated with. Unknown types keep the old interior. */
-// OFF until the four rover tests that compare a live board with a regenerated one pass with it on
-// (asteroid-contact-ring-law, drill-yield-feedback, d247-charge-quote-visible,
-// drill-bore-charge-review). Off, every rock generates exactly as it did before this change.
+/**
+ * Active rock generation. ROCK_GEOLOGY_LIVE is on: every known rock type generates with its
+ * ROCK_GEOLOGY profile in generateRockFormations (strata biased by basaltBias, sealed gas pockets,
+ * a starter seam, the profile's own seams and heart prize, rich seams, sealed caves and fracture
+ * planes). Unknown types, and rocks bored before families existed, keep the legacy interior.
+ */
 export const ROCK_GEOLOGY_LIVE = { enabled: true };
 export function geologyFamilyForRock(typeId) {
   if (!ROCK_GEOLOGY_LIVE.enabled) return LEGACY_GEOLOGY_FAMILY;
