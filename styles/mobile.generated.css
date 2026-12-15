@@ -417,8 +417,9 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  #sf-touch-overlay .mf-ghost svg { width:88px; height:88px; left:-44px; top:-44px; }
  #sf-touch-overlay .mf-ghost-label { top:46px; }
 }
-/* compact pulls the whole deck toward its corner without changing the grammar */
-#sf-touch-overlay[data-layout="compact"] .mf-arc { transform:scale(.9); transform-origin:100% 100%; }
+/* compact pulls the controls toward their corners without changing the grammar. The powers arc
+   is not scaled: scaling it shrank MORE (and the arc keys at small --mf-scale) under the 44px
+   touch floor (MOBILE-DECK-4). */
 #sf-touch-overlay[data-layout="compact"] .mf-buttons { transform:scale(.9); transform-origin:100% 100%; }
 #sf-touch-overlay[data-layout="compact"] .mf-boost { transform:scale(.9); transform-origin:0 50%; }
 #sf-touch-overlay[data-layout="compact"] .mf-reverse { transform:scale(.9); transform-origin:0 50%; }

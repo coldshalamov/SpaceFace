@@ -36,6 +36,24 @@ test('phone flight: the tracker card is 44px tall with 12px padding, so DETAILS 
   assert.match(tracker, /margin-top:\s*11px!important/, 'the card clears the status strip by the 12px gap');
 });
 
+test('phone flight: compact never scales the powers arc or MORE below the 44px touch floor', () => {
+  assert.doesNotMatch(MOBILE_CSS,
+    /#sf-touch-overlay\[data-layout="compact"\] \.mf-arc\s*\{[^}]*transform:\s*scale/,
+    'compact scales the action cluster, not the powers arc: scaling the arc put MORE at 70x40 and could shrink arc keys under 44');
+  const edge = rule('#sf-touch-overlay .mf-edge');
+  assert.match(edge, /height:\s*44px/, 'MORE stays 44px tall in every layout');
+  assert.match(edge, /min-height:\s*44px/);
+  const power = rule('#sf-touch-overlay .mf-power');
+  assert.match(power, /min-width:\s*44px/, 'arc keys keep the 44px floor');
+  assert.match(power, /min-height:\s*44px/);
+});
+
+test('phone flight: the open objective DETAILS sheet makes the doctrine tells yield until it closes', () => {
+  assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
+    /#hud:has\(\.sf-mt-details:not\(\[hidden\]\)\) \.sf-tells\s*\{[^}]*visibility:\s*hidden!important/,
+    'an open details sheet owns its corner; the FLYBY tell never paints over the sheet or Close');
+});
+
 test('phone flight: the pinned wheel panel keeps 12px node gaps and 44px tabs', () => {
   assert.match(rule('#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-nodes'), /gap:\s*12px/,
     'pinned wheel nodes are 12px apart, not 6px');

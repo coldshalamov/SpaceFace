@@ -202,6 +202,10 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
   /* The fixed details sheet paints outside the tracker card; drop the tracker's one-line
      overflow clip while the sheet is open so Close is never cut by its ancestor. */
   ${FLIGHT} #hud > .sf-leftcontext > .sf-mission-tracker:has(.sf-mt-details:not([hidden])) { overflow:visible!important; }
+  /* MOBILE-DECK-4: while the objective details sheet is open it owns the top-left corner and the
+     player's focus. The transient doctrine tells yield (still ticking, still readable when the
+     sheet closes) instead of painting the FLYBY plate over the sheet and its Close button. */
+  ${FLIGHT} #hud:has(.sf-mt-details:not([hidden])) .sf-tells { visibility:hidden!important; }
   /* MOB-02: the DETAILS chip is gone from sight; it stretches invisible across the one-line
      tracker so a tap anywhere on the objective line (and the existing keyboard focus) keeps
      opening the same details sheet. */

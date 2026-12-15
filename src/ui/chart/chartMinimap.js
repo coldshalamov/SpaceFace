@@ -2926,7 +2926,9 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
   const onDialKeydown = (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
     ev.preventDefault();
-    setSurvey(!survey);
+    // Keyboard activation is the tap verb (a ping course under a pointer, else the tactical/survey
+    // toggle), dispatched as the same click a tap sends so every click listener sees it.
+    dial.click();
   };
   dial.addEventListener('click', onDialClick);
   dial.addEventListener('keydown', onDialKeydown);

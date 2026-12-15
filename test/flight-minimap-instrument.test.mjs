@@ -75,6 +75,7 @@ class FakeElement {
   addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
   removeEventListener(name, fn) { this.listeners[name] = (this.listeners[name] || []).filter((f) => f !== fn); }
   dispatch(name, event = {}) { for (const fn of [...(this.listeners[name] || [])]) fn({ preventDefault() {}, stopPropagation() {}, target: this, ...event }); }
+  click() { this.dispatch('click', { clientX: 0, clientY: 0 }); }
   getBoundingClientRect() { return { ...this.rect, right: this.rect.left + this.rect.width, bottom: this.rect.top + this.rect.height, x: this.rect.left, y: this.rect.top }; }
   getContext() { return this.tagName === 'CANVAS' ? canvasContext() : null; }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
@@ -163,8 +164,14 @@ test('a touch phone gets the same minimap: the scope draws, a tap with no ping o
     assert.ok(rangeOf(fx.canvas) > tactical, 'survey reads farther than tactical');
     assert.equal(fx.minimap.el.classList.contains('sf-radar-wrap--expanded'), false, 'no second panel opens');
 
+    let clicks = 0;
+    fx.dial.addEventListener('click', () => { clicks += 1; });
     fx.dial.dispatch('keydown', { key: 'Enter' });
+    assert.equal(clicks, 1, 'Enter activates the focused scope through the same click a tap sends');
     assert.equal(fx.dial.getAttribute('aria-pressed'), 'false', 'Enter switches back for keyboard and controller');
+    fx.dial.dispatch('keydown', { key: ' ' });
+    assert.equal(clicks, 2, 'Space activates the focused scope through the same click a tap sends');
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'true', 'Space toggles the range exactly like a tap');
   } finally {
     fx.minimap.destroy();
     fx.restore();
