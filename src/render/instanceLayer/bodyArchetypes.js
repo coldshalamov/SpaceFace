@@ -218,6 +218,10 @@ function bindingChanged(row) {
   return false;
 }
 
+function isWarmDropRow(row) {
+  return row.range?.warmDrop === true && !bindingChanged(row);
+}
+
 function drawable(row) {
   const { leaf, actor } = row;
   const adopted = row.submitted && row.hideLeaf;
@@ -292,7 +296,6 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   const looseParts = [];
   const buckets = new Array(partCount).fill(null);
   const stats = { chips: 0, instances: 0, drawCalls: 0, skipped: 0, capacity: 0 };
-  let pulseWarmed = false;
   let disposed = false;
   let frame = 0;
 
@@ -426,22 +429,25 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
 
   function warm(root) {
     if (disposed || !root?.userData) return false;
-    const chip = root.userData.pickupVisual === 'credit_chip';
-    if (!chip && (pulseWarmed || !root.userData.gem)) return false;
+    // The generic commodity gem shares a shader with scrap, but neither its
+    // geometry nor its finish. Reserve the actual bodies that a kill can drop.
+    const visual = root.userData.pickupVisual;
+    const chip = visual === 'credit_chip';
+    if (!chip && (!root.userData.gem || (visual !== 'scrap' && visual !== 'swarm_drop'))) return false;
     const leaves = chip ? creditChipPartLeaves(root) : null;
     if (chip && !leaves) return false;
     const actor = { root, pickup: true, type: 'pickup', category: 'pickup' };
     const warmLeaf = leaf => {
       if (!leaf.isMesh) return;
       const direct = Array.isArray(leaf.material) ? leaf.material[1] : leaf.material;
-      if (!chip && (pulseWarmed || !direct?.pickupPulseSource)) return;
+      if (!chip && !direct?.pickupPulseSource) return;
       const row = { leaf, actor, chipIndex: chip ? leaves.indexOf(leaf) : -1 };
       row.kind = classify(row);
       resolve(row);
       if (!row.range) return;
       row.range.refs--;
+      row.range.warmDrop = true;
       row.range.reserve(1);
-      if (!chip) pulseWarmed = true;
     };
     if (chip) leaves.forEach(warmLeaf);
     else root.userData.gem.traverse(warmLeaf);
@@ -534,7 +540,11 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
             || actor.world !== state.world || actor.serial !== state.world?.enterSerial || actor.run !== state.run
             || actor.generation !== (record.entity.occupantGeneration ?? null)
             || actor.id !== data.presentationEntityId || actor.generation !== data.presentationOccupantGeneration
-            || data.pipelinesPending || data.geometryPending) continue;
+            // A new direct mesh can be waiting while its exact instanced draw is
+            // already admitted. Keep the direct hold intact. Each carrier still
+            // needs its own successful admission and capacity through reserve().
+            || ((data.pipelinesPending || data.geometryPending)
+              && !(actor.pickup && !actor.dirty && actor.rows.length && actor.rows.every(isWarmDropRow)))) continue;
       } else {
         actor ||= bind(root, null, null, null, hardwareRoot(root) ? data.kind : 'pickup', null);
         root.updateWorldMatrix(true, true);
@@ -595,7 +605,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
       }
       range.lastUse = frame;
       active[kept++] = range;
-      if (!carrier && count < 2 && !(rows[0]?.surface && range.mesh)) {
+      if (!carrier && !range.warmDrop && count < 2 && !(rows[0]?.surface && range.mesh)) {
         restore(rows[0]);
         if (rows[0].flash) keepHitVisible(rows[0]);
         range.publish(0);
@@ -651,7 +661,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     // Only short-lived damage finishes and entirely retired fittings age out.
     // Disposal releases the carrier, never the original body resources.
     if ((frame & 63) === 0) for (const [key, range] of ranges) {
-      if (range.refs || frame - range.lastUse < 64 || buckets.includes(range)) continue;
+      if (range.refs || range.warmDrop || frame - range.lastUse < 64 || buckets.includes(range)) continue;
       range.dispose();
       ranges.delete(key);
     }
@@ -659,10 +669,12 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   }
 
   function disposeCarriers() {
-    for (const range of ranges.values()) range.dispose();
+    for (const range of ranges.values()) {
+      range.warmDrop = false;
+      range.dispose();
+    }
     // An in-flight admission may still hold its old material until it settles.
     surfaceMaterials.clear();
-    pulseWarmed = false;
   }
 
   function reset() {

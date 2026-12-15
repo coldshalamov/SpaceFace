@@ -1,6 +1,7 @@
 // Methods installed on the live renderer. The opening cook and its callbacks stay with their owners.
 import { waitForBootInputIdle } from '../../core/bootScheduler.js';
 import { ASTEROIDS } from '../../data/mining.js';
+import { SWARM_DROP_DEFS } from '../../data/swarmDrops.js';
 import { rockSubstanceForSlot, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES } from '../../data/rockSubstances.js';
 import * as THREE from 'three';
 import { survivalRunHoldsArena } from '../runtime/residencyAdmissionQueries.js';
@@ -127,6 +128,35 @@ function isBoundedWarmRoot(root) {
 }
 
 export const warmPaths = {
+  // A cartridge has one grouped shell and a different shared lens for each
+  // drop. Reserve the real carriers through the same queue as live repeats,
+  // outside the launch hold. The detached root owns only its private pulse.
+  async _warmCombatDropCarriers(afterPresent) {
+    const { state, vf, _crowdDraw: crowd } = this;
+    if (state?.run?.ruleset !== SWARM_RULESET || !crowd || !vf) return;
+    const { run, world, contextRestoreSeq } = state;
+    const serial = world?.enterSerial;
+    const generation = state.render?.admissionRunGeneration;
+    try {
+      for (const { id } of SWARM_DROP_DEFS) {
+        await afterPresent();
+        if (this.state !== state || this._crowdDraw !== crowd || this.vf !== vf
+            || this._contextLost || state.contextRestoreSeq !== contextRestoreSeq
+            || state.mode !== 'flight' || state.run !== run || state.world !== world
+            || world?.enterSerial !== serial || state.render?.admissionRunGeneration !== generation) return;
+        const root = vf.build({
+          id: 'warm:swarm-drop:' + id, type: 'pickup', radius: 2.6, alive: true,
+          data: { kind: 'swarm_drop', swarmDrop: true, dropId: id },
+        });
+        if (!root) continue;
+        try { crowd.warm(root); }
+        finally { disposeDetachedObject(root, state); }
+      }
+    } catch (error) {
+      stormWarn('swarm-drop-warm-failed', '[render] Swarm drop carrier warm failed', error);
+    }
+  },
+
   _kickWaveHullDecodeRunway(payload) {
     const plan = payload && payload.plan;
     const keys = collectWaveHullDecodeKeys(plan);

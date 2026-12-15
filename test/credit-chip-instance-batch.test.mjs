@@ -15,7 +15,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
+import { combatSpawnableExemplarSpecs, createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
+import { warmPaths } from '../src/render/load/warmPaths.js';
+import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
 import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js';
 import {
@@ -199,7 +201,7 @@ test('repeated pickups share their authored parts and preserve individual pulse,
   ];
   const roots = definitions.flatMap((d, i) => [make(10 + i * 2, d), make(11 + i * 2, d)]);
   for (const root of roots) pool.warm(root);
-  assert.equal(admitted.length, 1, 'one pulse exemplar across shapes');
+  assert.equal(admitted.length, 2, 'scrap and grouped cartridge keep distinct shared finishes');
   const stats = pool.sync(roots);
   assert.equal(stats.chips, 0);
   assert.equal(stats.instances, 22, 'two sets of seven cell parts, two charge parts, scrap and lens cartridges');
@@ -238,8 +240,11 @@ test('repeated pickups share their authored parts and preserve individual pulse,
   }
   const scrap = roots[4].userData.gem;
   pool.sync([roots[4]]);
-  assert.equal(scrap.visible, true, 'singleton hands back to the live entity');
-  assert.ok(admitted.every(mesh => !mesh.visible && mesh.count === 0));
+  assert.equal(scrap.visible, false, 'a single remaining drop keeps its warmed draw');
+  const [single] = admitted.filter(mesh => mesh.visible);
+  assert.equal(single.count, 1);
+  assert.equal(single.geometry, scrap.geometry);
+  assert.ok(admitted.every(mesh => mesh === single || (!mesh.visible && mesh.count === 0)));
   pool.sync(roots);
   pool.dispose();
   assert.ok(admitted.every(mesh => !mesh.parent));
@@ -262,13 +267,87 @@ test('the warm hook publishes the four empty part batches before any chip exists
   invalidateVisualFactoryCaches();
 });
 
-// CHIP-CHECK-01 — a live chip has to land in EVERY part with a real pose. The pool's own counter
-// (`stats.chips`) and the per-bucket `count` were both correct while the shipped frame showed no
-// chip; what a regression would break is an individual part's instance matrix, which is what the
-// GPU actually draws from. This pins the whole contract per part, through the real factory build:
-// one instance in each of the four batches, a finite non-singular matrix that is the live leaf's
-// own world matrix (so tumble, bob and intake still come from pickupMotionPresentation), and a
-// geometry that still carries triangles — no empty or collapsed part.
+test('the real spawn roster carries a sole chip, scrap and every Swarm finish through direct admission', async () => {
+  const scene = new THREE.Scene();
+  const vf = createVisualFactory();
+  const state = { mode: 'flight', run: { ruleset: 'swarm' }, world: { enterSerial: 7 }, render: {} };
+  const carriers = [];
+  const pool = createCrowdDraw(scene, { onMeshCreated(mesh) {
+    carriers.push(mesh);
+    mesh.userData.sfPoolAdmissionLatched = true;
+    mesh.userData.pipelinesPending = true;
+  } });
+  const owner = { state, vf, _crowdDraw: pool };
+  try {
+    const roster = combatSpawnableExemplarSpecs().filter(spec => spec.type === 'pickup');
+    for (const spec of roster) pool.warm(vf.build(spec));
+    assert.equal(carriers.length, CREDIT_CHIP_PART_NAMES.length + 1, 'startup retains four chip parts and the real scrap');
+    let beats = 0;
+    const warm = () => warmPaths._warmCombatDropCarriers.call(owner, async () => { beats++; });
+    const pending = warm();
+    assert.equal(carriers.length, 5, 'no Swarm-only carrier work before the first yield');
+    await pending;
+    assert.equal(beats, SWARM_DROP_DEFS.length);
+    assert.equal(carriers.length, 5 + SWARM_DROP_DEFS.length);
+    for (const carrier of carriers) {
+      carrier.userData.pipelinesPending = false;
+      carrier.userData.sfAdmittedOnce = true;
+    }
+    await warm();
+    assert.equal(carriers.length, 5 + SWARM_DROP_DEFS.length, 'restaging creates no duplicate carrier');
+    for (let frame = 0; frame < 150; frame++) pool.sync([], null, null, state);
+    assert.ok(carriers.every(mesh => mesh.parent === scene && !mesh.visible), 'idle time keeps the exact empty draws');
+    let id = 400;
+    const dataRows = [
+      { kind: 'credit_chip' }, { kind: 'scrap', commodityId: 'cmdty_scrap_metal' },
+      ...SWARM_DROP_DEFS.map(({ id: dropId }) => ({ kind: 'swarm_drop', dropId })),
+    ];
+    for (const data of dataRows) {
+      const entity = { ...chipEntity(++id), occupantGeneration: id, data };
+      const root = vf.build(entity);
+      root.position.set(12, 0, id);
+      scene.add(root);
+      root.updateWorldMatrix(true, true);
+      Object.assign(root.userData, { presentationEntityId: id, presentationOccupantGeneration: id,
+        pipelinesPending: true, geometryPending: true });
+      pool.bind(root, state.world, id, id, 'pickup', state.run);
+      const record = { entity, mesh: root };
+      const stats = pool.sync([record], null, null, state);
+      const expected = data.kind === 'credit_chip' ? 4 : 1;
+      assert.equal(stats.instances, expected, data.dropId || data.kind);
+      const visible = carriers.filter(mesh => mesh.visible);
+      assert.equal(visible.length, expected);
+      const leaves = expected === 4 ? creditChipPartLeaves(root) : [root.userData.gem];
+      for (const leaf of leaves) {
+        const batch = visible.find(mesh => mesh.geometry === leaf.geometry);
+        assert.equal(batch.count, 1);
+        assert.equal(leaf.visible, false);
+        assert.deepEqual(matrixAt(batch, 0).elements, leaf.matrixWorld.elements.map(Math.fround));
+        if (data.dropId) assert.equal(batch.material[1], leaf.material[1].pickupPulseSource);
+      }
+      assert.ok(root.userData.pipelinesPending && root.userData.geometryPending, 'direct holds stay owned by their lane');
+      record.viewCulled = true;
+      assert.equal(pool.sync([record], null, null, state).instances, 0);
+      assert.ok(leaves.every(leaf => leaf.visible));
+      pool.release(root);
+      root.removeFromParent();
+    }
+    assert.equal(carriers.length, 5 + SWARM_DROP_DEFS.length, 'a kill needs no new carrier');
+  } finally {
+    pool.dispose();
+    invalidateVisualFactoryCaches();
+  }
+});
+
+test('Swarm carrier staging cancels before building for a different world', async () => {
+  const state = { mode: 'flight', run: { ruleset: 'swarm' }, world: { enterSerial: 1 } };
+  let builds = 0;
+  const owner = { state, _crowdDraw: {}, vf: { build() { builds++; } } };
+  await warmPaths._warmCombatDropCarriers.call(owner, async () => { state.world.enterSerial++; });
+  assert.equal(builds, 0);
+});
+
+// A live chip must land in every GPU part with a real pose.
 test('a live chip produces one finite instance per part with the leaf world matrix', () => {
   const scene = new THREE.Scene();
   const factory = createVisualFactory();

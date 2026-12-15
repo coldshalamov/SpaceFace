@@ -27817,6 +27817,7 @@ export function applyFirstPlayablePaintRelease(owner) {
       // finish, both parks) is skipped. A mounted SF_OpeningSpeciesWarm then walks its
       // ~13k hidden nodes through every frame's updateMatrixWorld. Idempotent by design.
       try { owner._parkBoundedWarmRoots?.(); } catch (_) { /* parking is best-effort */ }
+      owner._warmCombatDropCarriers?.(yieldAfterPresent);
     }
     // The ordinary opening warm has served its one first-picture purpose. Crucible/deferred
     // roots remain owned by their run-end path; this tag-scoped release only drops the ordinary

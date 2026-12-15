@@ -4387,6 +4387,7 @@ function buildPickup(e) {
   g.userData.kind = 'pickup'; g.userData.gem = gem;
   g.userData.pickupKind = PICKUP_KIND.SCRAP;
   g.userData.pickupShape = shapeName || 'octahedron';
+  if (scrapPickup) g.userData.pickupVisual = 'scrap';
   g.userData.worthTier = worthTier;
   // FB-075: the ore role resolves to the kit's faceted block; other categories keep their own
   // kit silhouette. The stamp is the inspectable role identity, the geometry stays authored.
