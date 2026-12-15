@@ -101,11 +101,14 @@ function precacheFixture() {
   const renderer = {
     info: { programs: [] }, getContext: () => gl,
     spacefaceProgramFactory: flightProgramFactory,
-    compileFlightPrograms(recipes) {
+    compileFlightPrograms(recipes, firstIndex) {
+      assert.equal(firstIndex, this.info.programs.length);
       calls.push(recipes);
-      return this.info.programs = recipes.map(() => ({
+      const issued = recipes.map(() => ({
         program: {}, isReady: () => true, getUniforms() { calls.push('reflect'); },
       }));
+      this.info.programs.push(...issued);
+      return issued;
     },
   };
   return { renderer, calls };
@@ -117,20 +120,25 @@ test('the declared flight table issues once per context before decode and gates 
   const pending = precompileFlightTable(renderer, render);
   assert.equal(precompileFlightTable(renderer, render), pending);
   assert.equal(calls.length, 1);
-  const recipes = calls[0];
+  assert.equal(getLoadSession(render).veil.hardGates.size, 1);
+  const expected = flightProgramFactory.declaredPrograms();
+  assert.ok(calls[0].length < expected.length, 'the first turn leaves room for loading and input');
+  const ready = await pending;
+  const batches = calls.filter(Array.isArray);
+  const recipes = batches.flat();
+  assert.equal(recipes.length, expected.length);
   assert.ok(recipes.length && recipes.length <= FLIGHT_PROGRAM_BUDGET);
   assert.ok(recipes.every(p => p.vertexShader && p.fragmentShader));
   assert.ok(recipes.some(p => p.surface === 'body' && p.batching));
   assert.ok(recipes.some(p => p.effect === 'radiance'));
-  assert.equal(getLoadSession(render).veil.hardGates.size, 1);
-  assert.equal((await pending).size, recipes.length);
-  assert.equal(calls.length, recipes.length + 1);
+  assert.equal(ready.size, recipes.length);
+  assert.equal(calls.length, recipes.length + batches.length);
   assert.equal(getLoadSession(render).veil.hardGates.size, 0);
   renderer.info = { programs: [] };
   const restored = precompileFlightTable(renderer, render);
   assert.notEqual(restored, pending);
   await restored;
-  assert.equal(calls.length, 2 * (recipes.length + 1));
+  assert.equal(calls.length, 2 * (recipes.length + batches.length));
 });
 
 test('a lost driver cannot release the flight program gate as a success', async () => {

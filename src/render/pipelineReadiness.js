@@ -1,6 +1,6 @@
 import * as THREE from 'three';
+import { exactProgramStatus } from './shaderLinkReporter.js';
 import { flightBindings, useStockProgram } from './programTable.js';
-import { prepareExactShaderProgram } from './shaderLinkReporter.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './residencyManager.js';
@@ -2019,6 +2019,61 @@ const TEXTURE_REFUSAL_DEADLINE_MS = 600;
 const flightTables = new WeakMap();
 const preparingFlightTables = new WeakSet();
 
+const FLIGHT_ISSUE_CHUNK_DRAWS = 32;
+const FLIGHT_ISSUE_PROGRAMS = 8;
+
+// Use the same context queue as scene links. Poll pending siblings in
+// rotation so one slow shader cannot stall reflection for the others.
+function prepareProgramsCooperatively(renderer, programs, { isActive, timeoutMs = 20_000 }) {
+  const info = renderer.info;
+  const gl = renderer.getContext();
+  const deadline = shaderPollNow() + timeoutMs;
+  const pending = new Set(programs.keys());
+  const outcomes = new Array(programs.length);
+  return new Promise((resolve, reject) => {
+    const check = poll => {
+      try {
+        if (isActive?.() === false || renderer.info !== info || renderer.getContext() !== gl || gl.isContextLost?.()) {
+          throw Object.assign(new Error('flight program owner changed'), { name: 'AbortError' });
+        }
+        let left = pending.size;
+        for (const i of pending) {
+          if (!left-- || shaderPollBudgetSpent(poll)) break;
+          pending.delete(i);
+          poll.queries++;
+          try {
+            const status = exactProgramStatus(renderer, programs[i]);
+            if (status === 'ready') outcomes[i] = { ok: true };
+            else if (status === 'invalid') throw new Error('exact shader program is unavailable');
+            else if (shaderPollNow() >= deadline) {
+              throw Object.assign(new Error('exact shader program link timed out'), { code: 'SHADER_LINK_TIMEOUT' });
+            } else pending.add(i);
+          } catch (error) {
+            outcomes[i] = { ok: false, error };
+          }
+        }
+        if (pending.size) scheduleShaderPoll(gl, check);
+        else resolve(outcomes);
+      } catch (error) { reject(error); }
+    };
+    // First use runs on the next turn. Only a pending link needs a retry delay.
+    scheduleShaderPoll(gl, check, 0);
+  });
+}
+
+function applyPreparedFlightProgram(renderer, program, outcome, options, roots) {
+  if (outcome?.ok) return null;
+  const error = outcome?.error || new Error('exact shader program is unavailable');
+  if (options?.isActive?.() === false || error?.name === 'AbortError') throw error;
+  // A link that never finished is a stage timer giving up, not a failed program: report it, then
+  // keep the fallback continuation (the draws switch to Three's own program).
+  if (error?.code === 'SHADER_LINK_TIMEOUT') {
+    noteLoadTimerExpired('shader-link',
+      { program: program?.name || program?.cacheKey || null }, options?.timeoutMs ?? 20000);
+  }
+  return fallBackFromFailedProgram(renderer, program, roots, error);
+}
+
 export function flightTablePending(renderer) {
   return preparingFlightTables.has(renderer.info);
 }
@@ -2031,15 +2086,22 @@ export function precompileFlightTable(renderer, render) {
   const isActive = () => renderer.info === info && renderer.getContext() === gl && !gl.isContextLost?.();
   table = (async () => {
     const recipes = renderer.spacefaceProgramFactory.declaredPrograms();
-    const programs = renderer.compileFlightPrograms(recipes);
-    // No status queries during issue. Give asset requests a chance to start,
-    // even on drivers without KHR_parallel_shader_compile.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    const programs = [];
+    for (let first = 0; first < recipes.length; first += FLIGHT_ISSUE_PROGRAMS) {
+      if (!isActive()) throw new Error('flight program context changed');
+      // Absolute indices keep cache keys unique across issue slices.
+      programs.push(...renderer.compileFlightPrograms(recipes.slice(first, first + FLIGHT_ISSUE_PROGRAMS), first));
+      if (programs.length < recipes.length) await yieldToBrowser();
+    }
     const ready = new Set();
-    for (const program of programs) {
-      // A declared program that cannot link leaves the table. Only a lost
-      // owner fails the gate; live materials then build their own programs.
-      if (!await prepareOrFallBack(renderer, program, { isActive, timeoutMs: 60_000 })) ready.add(program);
+    const options = { isActive, timeoutMs: 60_000 };
+    if (programs.length) {
+      const outcomes = await prepareProgramsCooperatively(renderer, programs, options);
+      for (let i = 0; i < programs.length; i++) {
+        // A declared program that cannot link leaves the table. Only a lost
+        // owner fails the gate; live materials then build their own programs.
+        if (!applyPreparedFlightProgram(renderer, programs[i], outcomes[i], options, [])) ready.add(programs[i]);
+      }
     }
     return ready;
   })().catch(error => {
@@ -2065,21 +2127,19 @@ export function precompileFlightTable(renderer, render) {
 export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
   isActive, upload, yieldToMain, leavesOnly = false,
 } = {}) {
-  const declared = flightTables.get(renderer.info);
+  const info = renderer.info;
+  const declared = flightTables.get(info);
   const view = flightBindings(roots, leavesOnly);
   const selectedPrograms = new Set();
   const before = renderer.info?.programs?.length || 0;
-  // On the flight renderer the driver work is already in flight. Three
-  // still needs to bind the actual materials to their programs on the right
-  // target. Do that synchronously, without creating a second link watcher.
-  const bind = (bindings, selected) => {
-    if (!bindings.draws.length) return { skipped: false };
-    if (!declared) {
-      return compileScenePipelinesForRenderTarget(renderer, target, bindings, camera, scene, {
-        isActive, skipSharedBatch: true, selectedPrograms: selected,
-      });
-    }
-    if (isActive?.() === false) return { skipped: true };
+  const yieldIssue = typeof yieldToMain === 'function' ? yieldToMain : yieldToBrowser;
+  const chunkView = (bindings, draws) => ({
+    draws,
+    materials: bindings.materials,
+    traverse(visit) { for (const draw of draws) visit(draw); },
+    traverseVisible() {},
+  });
+  const issueTarget = (bindings, selected) => {
     const previous = renderer.getRenderTarget();
     try {
       renderer.setRenderTarget(target || null);
@@ -2087,10 +2147,32 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     } finally {
       renderer.setRenderTarget(previous);
     }
+  };
+  // On the flight renderer the driver work is already in flight. Three still needs to bind the
+  // actual materials to their programs on the right target. Issue bounded draw slices with a
+  // real yield between them, restoring the target around each slice so uploads and frames keep
+  // their own target during the yield.
+  const bind = async (bindings, selected) => {
+    const draws = bindings.draws;
+    if (!draws.length) return { skipped: false };
+    for (let i = 0; i < draws.length; i += FLIGHT_ISSUE_CHUNK_DRAWS) {
+      if (isActive?.() === false) return { skipped: true };
+      if (renderer.info !== info) return { contextLost: true, reason: 'WebGL context changed during binding' };
+      const chunk = draws.length <= FLIGHT_ISSUE_CHUNK_DRAWS
+        ? bindings : chunkView(bindings, draws.slice(i, i + FLIGHT_ISSUE_CHUNK_DRAWS));
+      if (declared) issueTarget(chunk, selected);
+      else {
+        const result = await compileScenePipelinesForRenderTarget(renderer, target, chunk, camera, scene, {
+          isActive, skipSharedBatch: true, selectedPrograms: selected,
+        });
+        if (result?.skipped || result?.incomplete || result?.contextLost) return result;
+      }
+      if (i + FLIGHT_ISSUE_CHUNK_DRAWS < draws.length) await yieldIssue();
+    }
     return declared;
   };
   const links = bind(view, selectedPrograms);
-  // compile() issues synchronously. Upload while the driver is linking. Settle
+  // compile() issues synchronously per slice. Upload while the driver is linking. Settle
   // both owners before a stale load can release their geometry or materials.
   const [linked, uploaded] = await Promise.allSettled([links, Promise.resolve().then(upload)]);
   if (isActive?.() === false) return { skipped: true, reason: 'superseded' };
@@ -2106,14 +2188,18 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   // KHR completion is distinct from LINK_STATUS. Use the reporter that owns
   // link failure and reflection, after completion, once per selected handle.
   const ready = await declared;
-  let count = 0;
   const fallbacks = new Set();
   const prepare = async (programs) => {
+    const pending = [];
     for (const program of programs) {
-      if (ready?.has(program)) continue;
-      const moved = await prepareOrFallBack(renderer, program, { isActive }, view.draws);
+      if (!ready?.has(program)) pending.push(program);
+    }
+    if (!pending.length) return;
+    const options = { isActive };
+    const outcomes = await prepareProgramsCooperatively(renderer, pending, options);
+    for (let i = 0; i < pending.length; i++) {
+      const moved = applyPreparedFlightProgram(renderer, pending[i], outcomes[i], options, view.draws);
       if (moved) for (const draw of moved) fallbacks.add(draw);
-      if (++count % 8 === 0) await yieldToMain?.();
     }
   };
   await prepare(selectedPrograms);
@@ -2130,26 +2216,6 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   return { skipped: false, table: selectedPrograms.size, bindings: view.draws.length,
     materials: view.materials, issued: Math.max(0, (renderer.info?.programs?.length || 0) - before),
     incomplete: 0, buffers: uploaded.value, fallbacks: switched };
-}
-
-// The one place a link failure is handled. A lost or superseded owner still
-// throws. A program that failed, or never finished, linking returns the draws
-// under `roots` that now use Three's own program instead (see
-// fallBackFromFailedProgram); a linked program returns null.
-async function prepareOrFallBack(renderer, program, options, roots = []) {
-  try {
-    await prepareExactShaderProgram(renderer, program, options);
-    return null;
-  } catch (error) {
-    if (options.isActive?.() === false || error?.name === 'AbortError') throw error;
-    // A link that never finished is a stage timer giving up, not a failed program: report it, then
-    // keep today's continuation (the draws switch to Three's own program).
-    if (error?.code === 'SHADER_LINK_TIMEOUT') {
-      noteLoadTimerExpired('shader-link',
-        { program: program?.name || program?.cacheKey || null }, options.timeoutMs ?? 20000);
-    }
-    return fallBackFromFailedProgram(renderer, program, roots, error);
-  }
 }
 
 const reportedFallbacks = new WeakSet();
@@ -2419,7 +2485,7 @@ function shaderPollBudgetSpent(poll) {
   return poll.queries >= 8 || (poll.queries > 0 && shaderPollNow() - poll.started >= 2);
 }
 
-function armShaderPoll(queue) {
+function armShaderPoll(queue, delay = 10) {
   if (queue.running || queue.timer !== null || queue.checks.size === 0) return;
   queue.timer = setTimeout(() => {
     queue.timer = null;
@@ -2434,17 +2500,17 @@ function armShaderPoll(queue) {
     }
     queue.running = false;
     armShaderPoll(queue);
-  }, 10);
+  }, delay);
 }
 
-function scheduleShaderPoll(context, check) {
+function scheduleShaderPoll(context, check, delay) {
   let queue = shaderPollsByContext.get(context);
   if (!queue) {
     queue = { timer: null, running: false, checks: new Set() };
     shaderPollsByContext.set(context, queue);
   }
   queue.checks.add(check);
-  armShaderPoll(queue);
+  armShaderPoll(queue, delay);
   return () => {
     queue.checks.delete(check);
     if (queue.checks.size === 0 && queue.timer !== null) {
@@ -2908,15 +2974,14 @@ export function installFlightGpuCounters(renderer, render, revealed) {
     linking.add(program);
     const info = renderer.info;
     const isActive = () => renderer.info === info && !!program.program && info.programs.includes(program);
-    setTimeout(async () => {
-      try {
-        if (isActive()) await prepareOrFallBack(renderer, program, { isActive }, [object]);
-      } catch (error) {
+    prepareProgramsCooperatively(renderer, [program], { isActive })
+      .then(([outcome]) => {
+        if (isActive()) applyPreparedFlightProgram(renderer, program, outcome, { isActive }, [object]);
+      })
+      .catch(error => {
         if (error?.name !== 'AbortError' && isActive()) console.warn('[render] late flight link', error);
-      } finally {
-        linking.delete(program);
-      }
-    }, 0);
+      })
+      .finally(() => linking.delete(program));
     return true;
   };
   renderer.onFlightGpuSubmission = (kind, name, key, subject) => {
@@ -3905,6 +3970,8 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // material stamp dedupes re-queues across sibling meshes and successive
     // scans while one admission is in flight.
     if (!variant || programWrapperDead(admissionGl, variant)) {
+      // Hidden draws never reach the submit path that retires stale aliases.
+      if (variant) renderer.sfAbandonDeadProgram?.(variant);
       let root = object;
       while (admissionScene && root.parent && root.parent !== admissionScene) root = root.parent;
       if (!admissionPendingSubjects?.has(root)) queueDrawProgramAdmission(renderer, root, material);

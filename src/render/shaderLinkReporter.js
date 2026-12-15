@@ -225,10 +225,29 @@ function linkUnusedNow(context, programs) {
   return linked;
 }
 
+// The frame queue and one-off post passes share link verification and reflection.
+export function exactProgramStatus(renderer, program) {
+  const pool = renderer.userData?.spacefaceUnusedPrograms;
+  let status;
+  if (!program?.program || !renderer.info.programs.includes(program)) {
+    status = 'invalid';
+  } else if (pool) {
+    status = pool.prepareExact(program);
+  } else {
+    // Shader-debug mode keeps Three's own diagnostics and accessors.
+    const linked = program.isReady();
+    if (linked === false) status = 'pending';
+    else if (linked === true) {
+      program.getUniforms();
+      status = program.diagnostics?.runnable === false ? 'invalid' : 'ready';
+    } else status = 'invalid';
+  }
+  return status;
+}
+
 /** Prepare the wrapper captured by the exact target compile, without binding any sibling variant. */
 export async function prepareExactShaderProgram(renderer, program, { isActive, timeoutMs = 20_000 } = {}) {
   const gl = renderer.getContext();
-  const pool = renderer.userData?.spacefaceUnusedPrograms;
   const timeoutAt = nowMs() + timeoutMs;
   for (;;) {
     if (isActive?.() === false || renderer.getContext() !== gl || gl.isContextLost?.()) {
@@ -236,20 +255,7 @@ export async function prepareExactShaderProgram(renderer, program, { isActive, t
       error.name = 'AbortError';
       throw error;
     }
-    let status;
-    if (!program?.program || !renderer.info.programs.includes(program)) {
-      status = 'invalid';
-    } else if (pool) {
-      status = pool.prepareExact(program);
-    } else {
-      // Shader-debug mode keeps Three's own diagnostics and accessors.
-      const linked = program.isReady();
-      if (linked === false) status = 'pending';
-      else if (linked === true) {
-        program.getUniforms();
-        status = program.diagnostics?.runnable === false ? 'invalid' : 'ready';
-      } else status = 'invalid';
-    }
+    const status = exactProgramStatus(renderer, program);
     if (status === 'invalid') throw new Error('exact shader program is unavailable');
     if (status === 'ready') return;
     const remainingMs = timeoutAt - nowMs();

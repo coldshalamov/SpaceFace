@@ -1,3 +1,4 @@
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -457,7 +458,9 @@ test('opening publication settles the chase camera before classifying first-pict
     'the exact census must not cull with the loading camera and then freeze a different chase-camera picture');
 });
 
-test('the exact opening graph stays still through first paint, then poses feed the camera and draw pools', () => {
+test('first paint holds the prepared view, then the camera leads visibility and draw pools', t => {
+  t.after(resetWorldFrame);
+  beginWorldFrame({ presentedS: 0, jumped: true });
   const player = { id: 1, type: 'ship', isPlayer: true, alive: true, pos: { x: 1, z: 2 }, data: {} };
   const state = {
     mode: 'flight', playerId: 1, tick: 1, simTime: 1, render: {}, camera: { zoom: 120 },
@@ -481,8 +484,9 @@ test('the exact opening graph stays still through first paint, then poses feed t
   assert.deepEqual(seen, []);
   assert.equal(state.render.interpolationAlpha, 1);
   load.paint.firstPlayableFrameAt = 10;
+  beginWorldFrame({ presentedS: 1 / 30, wallDt: 1 / 30 });
   assert.equal(owner.prepareFrame(0.5, 1 / 30, null, 1 / 60), true);
-  assert.deepEqual(seen, [['pose', 0.5], ['follow', 1 / 30, 0.5], 'hulls', 'rocks']);
+  assert.deepEqual(seen, [['follow', 1 / 30, 0.5], ['pose', 0.5], 'hulls', 'rocks']);
   assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
   owner._contextLost = true;
   const rock = { id: 2, type: 'asteroid', alive: true, pos: { x: 0, z: 3 }, occupantGeneration: 7 };
