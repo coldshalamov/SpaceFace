@@ -1382,7 +1382,7 @@
         "src/ui/asteroid/asteroidScreen.js": 3724,
         "src/ui/chart/chartMarks.js": 4465,
         "src/ui/chart/chartScreen.js": 9981,
-        "src/ui/hud.js": 8405,
+        "src/ui/hud.js": 8191,
         "src/ui/screens/crucible.js": 5748,
         "src/ui/screens/crucibleDraft.js": 4051,
         "src/ui/screens/missionLog.js": 3900,
