@@ -255,6 +255,7 @@ ${S} #hud > .sf-leftcontext > :not(.sf-mission-tracker) { background:var(--visor
 ${S} #hud > .sf-leftcontext > .sf-commtape {
   padding:5px 9px; row-gap:3px;
 }
+${S} #hud { --sf-utility-chip-h:calc(46px * var(--sf-text-scale, 1)); --sf-utility-chip-pad:calc(12px * var(--sf-text-scale, 1)); }
 ${S} #hud .sf-commtape__news { padding-top:3px; min-width:0; max-width:min(360px, 34vw); overflow:hidden; }
 /* The wire is a headline, not a watermark: a dark backing plate under the words so a bright
    station or sun behind the glass cannot swallow the grey type (contrast floor, STATION_STANDARD). */
@@ -265,18 +266,22 @@ ${S} #hud .sf-commtape__news:not([hidden]) {
   background:var(--visor-glass) !important;
   box-shadow:var(--dp-fin-plate); box-sizing:border-box;
 }
+/* The ticker is one line. A headline wider than the card scrolls across once: an 8 % hold at each
+   end and ~50 px/s between them (84 % of the shift over 84 % of the duration). At rest it shows the
+   word-boundary truncated line (…), which is also the reduced-motion state; marketNews.js picks the
+   words so the dots never land mid-word. */
 ${S} #hud .sf-news-ticker { display:block; overflow:hidden; color:#eaf6fa; background:none; padding:0; }
 ${S} #hud .sf-news-ticker__item {
-  display:block; white-space:normal; overflow-wrap:break-word; overflow:visible; text-overflow:clip;
+  display:block; white-space:nowrap; overflow-wrap:normal; overflow:visible; text-overflow:clip;
   line-height:1.32; font-size:var(--sf-hud-fs-label); color:#eaf6fa !important; text-shadow:0 1px 2px rgb(0 0 0 / .9);
 }
 ${S} #hud .sf-news-ticker__item.is-scroll-once {
-  display:inline-block; white-space:nowrap; will-change:transform;
-  animation:sf-news-scroll-once var(--sf-news-scroll-dur, 6s) linear 0.6s 1 forwards;
+  width:max-content; will-change:transform;
+  animation:sf-news-scroll-once var(--sf-news-scroll-dur, 8s) linear 0.35s 1 forwards;
 }
 @keyframes sf-news-scroll-once {
-  from { transform:translateX(0); }
-  to { transform:translateX(var(--sf-news-scroll-shift, 0px)); }
+  0%, 8% { transform:translateX(0); }
+  92%, 100% { transform:translateX(var(--sf-news-scroll-shift, 0px)); }
 }
 ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-width:none; }
 @media (min-width:761px) {
@@ -368,7 +373,8 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button,
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button {
     display:inline-flex !important; align-items:center; justify-content:center; gap:6px;
-    height:30px; min-height:30px; max-height:30px; padding:0 10px !important; box-sizing:border-box;
+    height:var(--sf-utility-chip-h); min-height:var(--sf-utility-chip-h); max-height:var(--sf-utility-chip-h);
+    padding:0 var(--sf-utility-chip-pad) !important; box-sizing:border-box;
     border:1px solid var(--visor-flight-glass-rim) !important; border-radius:5px !important;
     background:var(--visor-flight-glass) !important;
     color:var(--visor-copy) !important;
@@ -398,8 +404,8 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
      7 px above and below the key, over empty row), so it reads like its neighbours and is still easy to
      hit. The amber lamp is for a live offer only (Z-HAIL-CHIP-LOOK-1, lead design call). */
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button {
-    position:relative; height:30px !important; min-height:30px !important; max-height:30px !important;
-    width:5.8em; padding:0 12px !important; gap:8px;
+    position:relative; height:var(--sf-utility-chip-h) !important; min-height:var(--sf-utility-chip-h) !important; max-height:var(--sf-utility-chip-h) !important;
+    width:5.8em; padding:0 var(--sf-utility-chip-pad) !important; gap:8px;
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button::after {
     content:""; position:absolute; inset:-7px -2px;
@@ -501,7 +507,7 @@ ${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
 /* The deck owns choice routing, focus and expiry. The visor finish does not intercept any of them. */
 @media (min-width:1100px) and (min-height:580px) {
   ${S} #sf-prompt-deck { right:calc(20px + var(--sf-safe-inset-x, 0px));
-    top:calc(61px + var(--sf-safe-inset-top, 0px)); width:clamp(334px, 24.4vw, 405px); max-height:min(51vh, 480px); }
+    top:calc(31px + var(--sf-utility-chip-h, 46px) + var(--sf-safe-inset-top, 0px)); width:clamp(334px, 24.4vw, 405px); max-height:min(51vh, 480px); }
   /* Give the yard room for the whole decision above the chart. Only the description
      scrolls on shorter displays, leaving all four controls together. */
   ${S} #sf-prompt-deck:has(.sf-prompt[data-deck-id="shipbreaking-yard:decision"]) {
@@ -761,7 +767,7 @@ ${S} .sf-comm-backlog::after {
 }
 @media (min-width:1100px) and (min-height:580px) {
   ${S} .sf-comm-backlog {
-    left:auto; right:calc(20px + var(--sf-safe-inset-x,0px)); top:70px;
+    left:auto; right:calc(20px + var(--sf-safe-inset-x,0px)); top:calc(40px + var(--sf-utility-chip-h, 46px));
     transform:none; width:clamp(340px,26vw,430px); max-height:49dvh;
   }
 }
@@ -800,12 +806,12 @@ ${S}[data-sf-rig-active="1"][data-sf-rig-active][data-sf-rig-active] .sf-field-p
 }
 
   html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer), html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
-  html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
+  html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; transform:none; width:auto; }
   html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert, html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before, html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
 
 html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer),
 html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
-html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
+html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; transform:none; width:auto; }
 html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert,
 html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before,
 html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }

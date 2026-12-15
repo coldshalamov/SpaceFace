@@ -131,6 +131,40 @@ export function tickerItemText(rec) {
   return text && rec.ended === true ? `${text} · Ended` : text;
 }
 
+// One pass per overflowing headline: the CSS keyframes hold 8 % at each end and glide 84 % of the
+// shift between them, so this duration gives a 50 px/s reading pace between the two pauses.
+export const TICKER_SCROLL_SPEED_PX_PER_S = 50;
+export const TICKER_SCROLL_TRAVEL_FRACTION = 0.84;
+export function tickerScrollDuration(overflowPx) {
+  const overflow = Number(overflowPx);
+  if (!Number.isFinite(overflow) || overflow <= 0) return 0;
+  return overflow / (TICKER_SCROLL_SPEED_PX_PER_S * TICKER_SCROLL_TRAVEL_FRACTION);
+}
+
+/** Longest whole-word prefix that fits, plus a trailing ellipsis; never cuts a word in half. */
+export function tickerWordBoundaryTruncate(text, fits) {
+  const source = String(text || '').trim();
+  const words = source.split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  if (typeof fits !== 'function' || fits(source)) return source;
+  let lo = 1, hi = words.length - 1, best = '';
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const candidate = `${words.slice(0, mid).join(' ')} …`;
+    if (fits(candidate)) { best = candidate; lo = mid + 1; } else hi = mid - 1;
+  }
+  if (best) return best;
+  // A single token wider than the card has no word boundary; shorten it at the ellipsis instead.
+  const token = words[0];
+  let cLo = 1, cHi = token.length - 1;
+  while (cLo <= cHi) {
+    const mid = (cLo + cHi) >> 1;
+    const candidate = `${token.slice(0, mid)}…`;
+    if (fits(candidate)) { best = candidate; cLo = mid + 1; } else cHi = mid - 1;
+  }
+  return best || '…';
+}
+
 /**
  * Citation from a ticker/log record (or raw event) back to the sim event that produced it.
  * Economy lines use eventId; freight uses intentId; authored publish uses sourceRef.
@@ -868,25 +902,50 @@ export function createMarketNews(ctx) {
     // the tape stays chrome-only instead of showing a truncated stub.
     if (el.clientWidth > 0 && el.clientWidth < TICKER_LEGIBLE_PX) {
       setTickerHostVisible(false);
-    } else if (el.clientWidth > 0 && typeof window !== 'undefined' && typeof getComputedStyle === 'function') {
-      // Headlines wrap cleanly up to 2–3 lines with zero ellipsis. Only an exceptionally long wire
-      // (>3 lines) scrolls horizontally once when motion is enabled; reduced-motion always wraps in full.
+    } else if (el.clientWidth > 0) {
       const reducedMotion = !!(state.settings?.video?.motionReduce
+        || state.settings?.accessibility?.motionPreference === 'reduce'
         || state.settings?.accessibility?.reducedMotion
         || document.documentElement?.classList?.contains?.('sf-reduce-motion'));
-      if (!reducedMotion) {
-        const lh = parseFloat(getComputedStyle(span).lineHeight) || 16;
-        if (span.scrollHeight > lh * 3.4) {
+      const available = el.clientWidth;
+      // Range width is the laid-out line (never clipped by the card), so the same measurement
+      // tells us both how far the ticker must travel and where the last whole word ends.
+      const measure = (candidate) => {
+        span.textContent = candidate;
+        if (typeof document.createRange !== 'function') return 0;
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        const rect = range.getBoundingClientRect ? range.getBoundingClientRect() : null;
+        return rect ? rect.width : 0;
+      };
+      const fullWidth = measure(shown);
+      if (fullWidth > available + 0.5) {
+        const overflowPx = fullWidth - available;
+        const restText = tickerWordBoundaryTruncate(shown, (candidate) => measure(candidate) <= available - 2);
+        if (reducedMotion) {
+          span.textContent = restText;
+        } else {
+          span.textContent = shown;
           span.classList.add('is-scroll-once');
-          const overflowPx = Math.max(0, Math.ceil(span.scrollWidth - el.clientWidth));
-          if (overflowPx > 8) {
-            const durS = Math.max(3.5, Math.min(8, overflowPx / 52));
-            span.style.setProperty('--sf-news-scroll-shift', `${-overflowPx}px`);
-            span.style.setProperty('--sf-news-scroll-dur', `${durS.toFixed(2)}s`);
-          } else {
-            span.classList.remove('is-scroll-once');
+          span.style.setProperty('--sf-news-scroll-shift', `${-overflowPx.toFixed(2)}px`);
+          span.style.setProperty('--sf-news-scroll-dur', `${tickerScrollDuration(overflowPx).toFixed(2)}s`);
+          if (typeof span.addEventListener === 'function') {
+            const settleRest = (event) => {
+              if (event && event.animationName && event.animationName !== 'sf-news-scroll-once') return;
+              span.removeEventListener('animationend', settleRest);
+              if (span.isConnected === false) return;
+              span.classList.remove('is-scroll-once');
+              if (typeof span.style.removeProperty === 'function') {
+                span.style.removeProperty('--sf-news-scroll-shift');
+                span.style.removeProperty('--sf-news-scroll-dur');
+              }
+              span.textContent = restText;
+            };
+            span.addEventListener('animationend', settleRest);
           }
         }
+      } else {
+        span.textContent = shown;
       }
     }
     scheduleTicker(items);
@@ -897,6 +956,11 @@ export function createMarketNews(ctx) {
   // HUD construction can replace its BAND tape after this UI system initialized. Repaint the
   // existing cited log into the new host instead of waiting for the next market event.
   on('news:render', renderTicker);
+  // Text scale and the motion preference change the ticker's fit and its scroll/truncate state;
+  // repaint the retained line now instead of waiting for a new headline.
+  on('settings:changed', (p) => {
+    if (!p || p.section === 'accessibility' || p.section === 'video') renderTicker();
+  });
   // The tutorial's own voice gates the tape: hide it on the first line, then restore the retained
   // history when the rail finishes, without waiting for another economy event.
   on('tutorial:say', renderTicker);
