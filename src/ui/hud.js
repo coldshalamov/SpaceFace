@@ -5491,9 +5491,7 @@ export function createHud(ctx, alerts) {
       // Bottom-third calm dim: ticked here on every readouts pass (not inside the lean-gated
       // paint below) so the dim rises/falls on the slow clock, never on the lean cadence.
       setAttr(root, 'data-sf-quiet', resolveHudQuiet(state, hudQuietTracker, { lastPlayerHullHitAt }) ? '1' : '0');
-      // Time-stop dim: the same slow pass, keyed on state.timeScale (timeEffects'
-      // TK target) via resolveHudTimeStop — never a second flag. Stacks with the
-      // calm dim above (different elements, multiplicative), never fights it.
+      // Only a held Telekinesis cast lights its socket. Ordinary pacing keeps the HUD steady.
       setAttr(root, 'data-sf-timestop', resolveHudTimeStop(state) ? '1' : '0');
       // The ship's speed in m/s as a plain attribute: the speed dial left the deck (Field Hardware),
       // and the player build has no debug hook, so play checks read motion here (slow pass, 10 Hz).

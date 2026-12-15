@@ -200,11 +200,6 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
   ${FLIGHT} #hud:has(.sf-mt-details:not([hidden])) > .sf-leftcontext {
     z-index:auto!important;
   }
-  /* A Telekinesis time-stop dims the tracker to .33; that opacity would trap the sheet in the
-     tracker's own stacking context, so the open sheet keeps its owner at full strength. */
-  ${FLIGHT} #hud[data-sf-timestop="1"]:has(.sf-mt-details:not([hidden])) > .sf-leftcontext > .sf-mission-tracker {
-    opacity:1!important;
-  }
   @media (orientation:portrait) {
     ${FLIGHT} #hud .sf-mt-details:not([hidden]) {
       top:calc(54px + var(--sf-safe-top,0px));

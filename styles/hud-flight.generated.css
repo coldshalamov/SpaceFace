@@ -67,32 +67,13 @@
   .sf-bar--heat.sf-bar--venting .sf-bar__fill { background:var(--k-red); }
   .sf-bar--boost .sf-bar__fill { background:var(--hud-cyan); }
 
-  /* Bottom-third calm dim (data-sf-quiet on #hud, hudAttention.resolveHudQuiet): after 2.5 s
-     with no hull/shield/armor/energy/heat/charge/lock change, the live cluster's numerals and
-     bars sit at .55 and its labels at .8; any change rises back at once. Rise 120 ms, fall
-     900 ms, none under reduce-motion. Numerals and bars only — power icons and the ship art
-     keep full strength, and no readout is folded into the hull silhouette. The targets are the
-     visor cluster's real readouts (hull/shield/heat meter fills, hull/shield values, the heat
-     value, the Line Class numeral, ammo counts); the legacy .sf-bar rows are fixture-only markup
-     with no live caller and are not dimmed. */
-  #hud .orr-hud-cluster :is(.orr-numeral, .orr-ratchet__numeral, .sf-integrity__hull-value, .sf-integrity__shield-value,
-      .orr-visor__reading .orr-value, .orr-cluster__count) { transition:opacity 120ms ease; }
-  #hud .orr-hud-cluster :is(.sf-integrity__label, .sf-integrity__shield-label,
-      .orr-visor__line .orr-label, .orr-ratchet .orr-label) { transition:opacity 120ms ease; }
-  #hud .orr-hud-cluster .orr-visor__meter-fill {
-    transition:opacity 120ms ease, transform 180ms var(--dp-ease-out, ease-out); }
-  #hud[data-sf-quiet="1"] .orr-hud-cluster :is(.orr-numeral, .orr-ratchet__numeral, .sf-integrity__hull-value,
-      .sf-integrity__shield-value, .orr-visor__reading .orr-value, .orr-cluster__count) {
-    opacity:.55; transition:opacity 900ms ease; }
-  #hud[data-sf-quiet="1"] .orr-hud-cluster .orr-visor__meter-fill {
-    opacity:.55; transition:opacity 900ms ease, transform 180ms var(--dp-ease-out, ease-out); }
-  #hud[data-sf-quiet="1"] .orr-hud-cluster :is(.sf-integrity__label, .sf-integrity__shield-label,
-      .orr-visor__line .orr-label, .orr-ratchet .orr-label) {
-    opacity:.8; transition:opacity 900ms ease; }
-  html.sf-reduce-motion #hud .orr-hud-cluster :is(.orr-numeral, .orr-ratchet__numeral, .sf-integrity__hull-value,
-      .sf-integrity__shield-value, .orr-visor__reading .orr-value, .orr-cluster__count,
-      .orr-visor__meter-fill, .sf-integrity__label, .sf-integrity__shield-label,
-      .orr-visor__line .orr-label, .orr-ratchet .orr-label) { transition:none; }
+  /* Only a settled gauge in unhurried flight eases back. Values, labels and
+     powers stay at the pilot's chosen opacity. A hit, hot meter, nearby threat
+     or cast restores the fill immediately, with the meter's own transform intact. */
+  #hud[data-sf-quiet="1"][data-hud-attention="calm"][data-sf-timestop="0"]:not([data-threat="near"])
+    .orr-cluster--visor:not(.is-ship-under) .orr-visor__reading:not(.has-critical,.is-hot) .orr-visor__meter-fill {
+    opacity:.9; transition:opacity 360ms ease-out, transform 180ms var(--dp-ease-out, ease-out); }
+  html.sf-reduce-motion #hud .orr-hud-cluster .orr-visor__meter-fill { transition:none !important; }
 
   /* Desktop audit (ui-bench --audit, 1536x864 + 1280x720): the speed numeral and the Heat label
      sat at 4.23:1 / 4.21:1 composited contrast over the bright floor; pure paper white clears
@@ -104,34 +85,11 @@
   #hud .sf-flight-chart__open, #hud .sf-flight-chart__range { padding:13px 12px; }
   #hud .orr-visor__more { padding:12px 12px 13px; }
 
-  /* Time-stop dim (data-sf-timestop on #hud, hudAttention.resolveHudTimeStop): while a
-     Telekinesis cast holds timeScale <= .25, the radar, the objective line at the head of
-     the left strip and the lower cluster fall to a third strength (120 ms down, 200 ms
-     back) so the room and the targets stay the brightest things; the lead Telekinesis
-     socket takes a 2 px lit frame (no pulse). The container dim stacks multiplicatively
-     with the calm dim above (which fades the cluster's inner readouts) without fighting
-     it. The power rail is NOT inside the dimmed cluster — it is a sibling under #hud —
-     so its socket art and labels stay at full strength; the explicit rail rule below
-     pins that exemption. Menus and the pause plate never carry the attribute. */
-  #hud :is(.sf-kit-radar, .orr-hud-cluster) { transition:opacity 200ms ease; }
-  #hud > .sf-leftcontext > :is(.sf-mission-tracker, .sf-objectives, .sf-nav-readout) {
-    transition:opacity 200ms ease; }
-  #hud[data-sf-timestop="1"] :is(.sf-kit-radar, .orr-hud-cluster) {
-    opacity:.33; transition:opacity 120ms ease; }
-  #hud[data-sf-timestop="1"] > .sf-leftcontext > :is(.sf-mission-tracker, .sf-objectives, .sf-nav-readout) {
-    opacity:.33; transition:opacity 120ms ease; }
-  #hud[data-sf-timestop="1"] .sf-prail { opacity:1; }
-  #hud[data-sf-timestop="1"] .sf-pslot[data-rail-lead="1"] {
-    box-shadow:inset 0 0 0 2px var(--dp-hand, #f2b950); }
-  /* The live visor bar seats the same lead Telekinesis socket as an orrery key inside the
-     dimmed cluster; it takes the same 2 px frame, brightness-compensated for the
-     container's .33 so the socket — art and label — reads at full strength while the
-     rest of the cluster steps back. */
+  /* Spotlight the chosen tool during a cast. Keep the contacts, objective,
+     controls and gauges readable at the pilot's own HUD opacity. */
+  #hud[data-sf-timestop="1"] .sf-pslot[data-rail-lead="1"],
   #hud[data-sf-timestop="1"] .orr-cluster__key[data-power="telekinesis"] {
-    box-shadow:inset 0 0 0 2px var(--dp-hand, #f2b950); filter:brightness(3); }
-  html.sf-reduce-motion #hud :is(.sf-kit-radar, .orr-hud-cluster),
-  html.sf-reduce-motion #hud > .sf-leftcontext > :is(.sf-mission-tracker, .sf-objectives, .sf-nav-readout) {
-    transition:none; }
+    box-shadow:inset 0 0 0 2px var(--dp-hand, #f2b950); }
 
   /* ===== nav / target-lock readout — chromeless text, relocated into the bottom-left column (§3E) ===== */
    .sf-nav-readout { position:relative; text-align:left;
@@ -3552,11 +3510,6 @@
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud:has(.sf-mt-details:not([hidden])) > .sf-leftcontext {
     z-index:auto!important;
-  }
-  /* A Telekinesis time-stop dims the tracker to .33; that opacity would trap the sheet in the
-     tracker's own stacking context, so the open sheet keeps its owner at full strength. */
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud[data-sf-timestop="1"]:has(.sf-mt-details:not([hidden])) > .sf-leftcontext > .sf-mission-tracker {
-    opacity:1!important;
   }
   @media (orientation:portrait) {
     :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-mt-details:not([hidden]) {

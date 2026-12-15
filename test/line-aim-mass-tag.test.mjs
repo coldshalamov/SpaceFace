@@ -43,6 +43,16 @@ test('no tag when there is no target or no mass to ratio', () => {
   assert.equal(massTagText(null, PLAYER), '');
 });
 
+test('a station or bolted anchor explains the swing while a free load keeps its mass comparison', () => {
+  const station = { type: 'station', bodyMassT: PLAYER * 16948 };
+  assert.equal(massTagText(station, PLAYER), 'ANCHOR');
+  assert.equal(massTag(station, PLAYER).ratio, 16948);
+  const body = { type: 'asteroid', fixedBody: true, mass: PLAYER * 6 };
+  assert.equal(massTagText(body, PLAYER), 'ANCHOR');
+  body.physicsBody = { dynamic: true, mass: body.mass };
+  assert.equal(massTagText(body, PLAYER), 'x6.0 HUGE', 'a released rock can move again');
+});
+
 test('a huge target is never a refusal: the tag informs and the bracket still says CAN', () => {
   for (const mass of [400, 2500, 6000, 180000]) {
     const tag = massTag({ mass }, PLAYER);

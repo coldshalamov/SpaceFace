@@ -1,4 +1,4 @@
-// Bottom-third calm dim: the live flight cluster fades to half strength after
+// A calm flight eases the meter fill back slightly after
 // 2.5 s with no hull/shield/armor/energy/heat/charge/lock change, and rises the
 // moment any of them changes. Drives the real resolveHudQuiet/tracker from
 // hudAttention.js (the one quiet definition hud.js ticks), never a reimplementation.
@@ -159,24 +159,21 @@ test('hud.js sets data-sf-quiet in runSlowTetherBlock before the lean-gated pain
   assert.match(HUD_SRC, /from '\.\/hudAttention\.js'/);
 });
 
-// ── CSS: the dim targets the live visor cluster readouts, at the brief's levels ─
-test('the quiet CSS dims the live cluster numerals and bars to .55, labels to .8, rise .12s fall .9s', () => {
-  assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster :is\([^)]*\.orr-numeral[^)]*\) \{\s*\n?\s*opacity:\.55; transition:opacity 900ms ease; \}/);
-  assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster :is\([^)]*\.orr-ratchet__numeral[^)]*\) \{\s*\n?\s*opacity:\.55;/,
-    'the Line Class numeral dims with the other readings');
-  assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster \.orr-visor__meter-fill \{\s*\n?\s*opacity:\.55; transition:opacity 900ms ease, transform 180ms/);
-  assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster :is\([^)]*\.sf-integrity__label[^)]*\) \{\s*\n?\s*opacity:\.8; transition:opacity 900ms ease; \}/);
-  assert.match(HUD_CSS, /#hud \.orr-hud-cluster :is\([^)]*\.orr-numeral[^)]*\) \{ transition:opacity 120ms ease; \}/,
-    'the resting rule carries the fast 120 ms rise');
-  assert.match(HUD_CSS, /html\.sf-reduce-motion #hud \.orr-hud-cluster :is\([^)]*\.orr-numeral[^)]*\) \{ transition:none; \}/,
-    'no transition under sf-reduce-motion');
-  assert.doesNotMatch(HUD_CSS, /#hud\[data-sf-quiet="1"\][^{]*\.sf-bar/,
-    'no quiet rule targets the legacy .sf-bar rows (fixture-only markup, no live caller)');
+test('only stable meter fills ease back during calm flight, with warnings and numbers untouched', () => {
+  const rules = [...HUD_CSS.matchAll(/#hud\[data-sf-quiet="1"\]([^{]+)\{([^}]+)\}/g)];
+  assert.equal(rules.length, 1, 'only one quiet-state treatment can affect the instruments');
+  const [, selector, style] = rules[0];
+  assert.match(selector, /\[data-hud-attention="calm"\]/, 'a live Swarm fight stays bright even at steady health');
+  assert.match(selector, /\[data-sf-timestop="0"\]/);
+  assert.match(selector, /:not\(\[data-threat="near"\]\)/);
+  assert.match(selector, /:not\(\.is-ship-under\)/, 'avoid stacking with the ship visibility fade');
+  assert.match(selector, /:not\(\.has-critical,\.is-hot\) \.orr-visor__meter-fill\s*$/);
+  assert.match(style, /opacity:\.9;/);
+  assert.match(style, /transform 180ms/, 'the meter keeps its normal motion while settling');
+  assert.match(HUD_CSS, /html\.sf-reduce-motion #hud [^{]*\.orr-visor__meter-fill \{ transition:none/);
 });
 
-// Every class the quiet CSS dims is emitted by a shipped builder that mounts
-// into the live flight HUD — the selectors cannot match nothing.
-test('every dimmed selector target is emitted by the live flight builders', () => {
+test('the flight instruments use the live meter, label, numeral and ammo elements', () => {
   // Hull/shield values, labels and meter-fill bars: the shipped compact markup
   // createVisorReadouts mounts verbatim into the visor cluster.
   const markup = shipConditionMarkup('ship_kestrel', undefined, { compact: true });

@@ -11,6 +11,7 @@ import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
 import { resolveWorldPresentationEntity } from '../../world/presentationSources.js';
 import { presentedXZ } from '../../render/frameView.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
+import { lineBodyFixed, LINE_RELATION_ANCHOR_RATIO } from '../lineRelation.js';
 
 export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 // The body the player sees: the live entity (id, life, data) with its position replaced by the
@@ -187,7 +188,7 @@ export function massSeedPreviewWord(entity) {
 // F4 — a body you can latch says what the swing will feel like BEFORE the line lands: the
 // target's share of the coupled pair (the bridle's own fraction, m_t / (m_p + m_t)) bands the
 // verdict, and the mass prints in the target panel's own bare-number convention. Seeds keep
-// their VERB-25 word; stations are not latch candidates and read nothing.
+// their VERB-25 word. Stations can serve as anchors.
 export const MASS_BANDS = Object.freeze([
   { share: 0.8, word: "WON'T BUDGE" },
   { share: 0.55, word: 'HEAVY HAUL' },
@@ -231,6 +232,11 @@ export function massTag(entity, playerMass) {
   if (!(targetMass > 0) || !(selfMass > 0) || !Number.isFinite(targetMass) || !Number.isFinite(selfMass)) return null;
   const ratio = targetMass / selfMass;
   const tier = ratio < 0.5 ? 'LIGHT' : ratio <= 1.5 ? 'EVEN' : ratio <= 4 ? 'HEAVY' : 'HUGE';
+  // On fixed bodies and station anchors the handling word is more useful than a
+  // five-digit multiplier. Loose loads still show the ratio before a throw.
+  if (lineBodyFixed(entity) || (entity.type === 'station' && ratio >= LINE_RELATION_ANCHOR_RATIO)) {
+    return { ratio, tier, text: 'ANCHOR' };
+  }
   const shown = ratio < 10 ? ratio.toFixed(1) : String(Math.round(ratio));
   return { ratio, tier, text: `x${shown} ${tier}` };
 }

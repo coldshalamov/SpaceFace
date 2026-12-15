@@ -113,13 +113,15 @@ ${S} #hud .sf-radar-wrap--chart { --sf-kit-radar-rim:0px; width:var(--visor-char
 ${S} #hud .sf-radar-wrap--chart .sf-radar {
   display:block; position:relative; width:100% !important; height:clamp(164px, 14.6vw, 232px) !important; max-width:none; max-height:none;
   border:0; border-radius:0; background:none; box-shadow:none; cursor:pointer;
-  overflow:visible; filter:drop-shadow(0 8px 20px rgb(0 0 0 / .42)); animation:sf-visor-chart-in 170ms ease-out both;
+  overflow:visible; animation:sf-visor-chart-in 170ms ease-out both;
 }
 ${S} #hud .sf-radar-wrap--chart .sf-radar::before,
 ${S} #hud .sf-radar-wrap--chart .sf-radar > :not(.sf-flight-chart,.sf-flight-chart__plate) { display:none !important; }
 ${S} #hud .sf-radar-wrap--chart .sf-flight-chart__plate {
   display:block; position:absolute; inset:0; width:100% !important; height:100% !important;
   transform:none; clip-path:none !important; pointer-events:none;
+  /* The cut silhouette belongs to the cached well. Keep moving blips out of the blur. */
+  filter:drop-shadow(0 8px 20px rgb(0 0 0 / .42));
 }
 ${S} #hud .sf-radar-wrap--chart .sf-radar .sf-flight-chart {
   display:block; position:relative; inset:auto; width:100% !important; height:100% !important; border:0; border-radius:0; clip-path:none !important; transform:none;

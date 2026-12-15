@@ -2174,12 +2174,6 @@ async function mountFlightHud(opts = {}) {
     state.entities.set(bc.id, e);
     state.entityList.push(e);
   }
-  if (opts.timestop) {
-    // A Telekinesis cast in flight: timeEffects' target timeScale, so the HUD slow pass
-    // sets data-sf-timestop and the radar/objective/cluster dim (catalog alone would
-    // photograph plain flight, as the tk precedent below seeds its own state).
-    state.timeScale = 0.1;
-  }
   if (opts.tk) {
     // The lead power's recharge, as the sim leaves it: readyAt on the sim clock (ready = never fired).
     const left = { ready: 0, half: 0.5, cooling: 0.92 }[opts.tk] ?? 0;
@@ -2209,6 +2203,11 @@ async function mountFlightHud(opts = {}) {
       orbit.push({ id: s.id, angle: s.angle, cast: 1 });
     }
     state.player.telekinesis.orbit = orbit;
+  }
+  if (opts.timestop) {
+    // Keep the staged orbit and show a real aiming session alongside its slow clock.
+    state.timeScale = 0.03;
+    state.player.telekinesis = { ...state.player.telekinesis, phase: 'aim', boxes: [] };
   }
   state.player.targetId = 11;
   {
