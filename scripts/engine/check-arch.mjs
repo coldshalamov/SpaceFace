@@ -10,6 +10,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { captureEntropy } from '../../src/save/sectionRegistry.js';
+import { SYSTEM_DECLARATIONS, SYSTEM_CLOCK, getDeclaredSystemClock } from '../../src/sim/schedule.js';
 import { deleteSyntaxProblem } from '../lib/landingDeletes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1165,7 +1166,7 @@ function isClientClockFile(filePath) {
   return CLOCK_CLIENT_PREFIXES.some((prefix) => filePath.startsWith(prefix));
 }
 
-function clockSourceEntries(sources) {
+function sourceEntries(sources) {
   if (sources instanceof Map) return [...sources.entries()];
   return Object.entries(sources || {});
 }
@@ -1228,7 +1229,7 @@ export function measureClockRows(rowIds, sources) {
   const add = (id, file, n) => {
     if (wanted.has(id) && n > 0) out[id][file] = n;
   };
-  for (const [file, source] of clockSourceEntries(sources)) {
+  for (const [file, source] of sourceEntries(sources)) {
     if (!isClockSourceFile(file)) continue;
     const text = String(source || '');
     let codeNoStrings = null;
@@ -1268,10 +1269,137 @@ export function measureClockRow(rowId, sources) {
   return measureClockRows([rowId], sources)[rowId];
 }
 
+function sortedCounts(counts) {
+  return Object.fromEntries(Object.keys(counts).sort().map((file) => [file, counts[file]]));
+}
+
+function sortedDetails(details) {
+  return Object.fromEntries(Object.keys(details).sort().map((file) => [file, details[file]]));
+}
+
+// Per-file size ceilings: every source file over the giant threshold is a count row entry
+// seeded at its line count. Growth, a new giant file and a file crossing the threshold fail;
+// a lower count prints GATE-5's --tighten command and --tighten removes a file below it.
+export function measureLargeFiles(sources) {
+  const counts = {};
+  for (const [file, source] of sourceEntries(sources)) {
+    if (!isSourceFile(file)) continue;
+    const lines = countLines(String(source || ''));
+    if (lines > LARGE_THRESHOLD) counts[file] = lines;
+  }
+  return { counts: sortedCounts(counts) };
+}
+
+// Resolve the module files src/sim/schedule.js registers as non-glass systems. Glass owners
+// are the HUD, voice, platform and render systems on the main lane; every other registered
+// system belongs to the simulation closure a page module must not pull in by import.
+function registeredNonGlassSystemModules() {
+  const modules = new Map();
+  for (const declaration of SYSTEM_DECLARATIONS) {
+    const modulePath = resolveRelative('src/sim/schedule.js', declaration.binding.module);
+    const glass = getDeclaredSystemClock(declaration.id) === SYSTEM_CLOCK.GLASS;
+    if (!modules.has(modulePath)) modules.set(modulePath, []);
+    modules.get(modulePath).push({ id: declaration.id, glass });
+  }
+  const nonGlass = new Map();
+  for (const [modulePath, entries] of modules) {
+    const ids = entries.filter((entry) => !entry.glass).map((entry) => entry.id).sort();
+    if (ids.length > 0) nonGlass.set(modulePath, ids);
+  }
+  return nonGlass;
+}
+
+const REGISTERED_NON_GLASS_MODULES = registeredNonGlassSystemModules();
+const PRESENTATION_BOUNDARY_PREFIXES = ['src/ui/', 'src/render/', 'src/audio/'];
+
+// Static imports, re-exports and literal dynamic imports. Comments and string bodies are
+// blanked for the token position check; the specifier comes from the string-preserving pass.
+function extractModuleSpecifiers(source) {
+  const noComments = stripCommentsPreserveStrings(source);
+  const code = stripCommentsAndStrings(source);
+  const found = [];
+  const patterns = [
+    /\b(import|export)\s+(?:[^;'"`]*?\s+from\s+)?['"]([^'"]+)['"]/g,
+    /\b(import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+  ];
+  for (const re of patterns) {
+    re.lastIndex = 0;
+    let match;
+    while ((match = re.exec(noComments)) !== null) {
+      const keyword = match[1];
+      if (code.slice(match.index, match.index + keyword.length) !== keyword) continue;
+      found.push({ spec: match[2], line: lineAt(noComments, match.index) });
+    }
+  }
+  return found;
+}
+
+function resolveSourceSpecifier(fromFile, specifier, known) {
+  if (!specifier.startsWith('.')) return null;
+  const base = resolveRelative(fromFile, specifier);
+  for (const candidate of [base, `${base}.js`, `${base}.mjs`, `${base}/index.js`]) {
+    if (known.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+// presentationBoundary: a page module (src/ui, src/render, src/audio) may not import a module
+// that src/sim/schedule.js registers as a non-glass system. Counts edges per page file.
+export function measurePresentationBoundary(sources, targets = REGISTERED_NON_GLASS_MODULES) {
+  const counts = {};
+  const details = {};
+  for (const [file, source] of sourceEntries(sources)) {
+    if (!isSourceFile(file)) continue;
+    if (!PRESENTATION_BOUNDARY_PREFIXES.some((prefix) => file.startsWith(prefix))) continue;
+    for (const { spec, line } of extractModuleSpecifiers(String(source || ''))) {
+      const target = resolveSourceSpecifier(file, spec, targets);
+      if (!target) continue;
+      counts[file] = (counts[file] || 0) + 1;
+      const names = targets.get(target).map((id) => `'${id}'`).join(', ');
+      (details[file] ||= []).push(
+        `line ${line} imports ${spec} (${target}: registered non-glass system ${names})`,
+      );
+    }
+  }
+  return { counts: sortedCounts(counts), details: sortedDetails(details) };
+}
+
+const RAW_RUN_KIND_EXCLUDED = new Set(['src/core/runKind.js']);
+const RAW_RUN_KIND_COMPARE_RE = new RegExp(
+  String.raw`\.kind\s*(?:===|!==|==|!=)\s*['"]survival['"]`
+  + String.raw`|['"]survival['"]\s*(?:===|!==|==|!=)\s*[A-Za-z0-9_$?.]+\.kind\b`
+  + String.raw`|\.ruleset\s*(?:===|!==|==|!=)\s*SWARM_RULESET\b`
+  + String.raw`|\bSWARM_RULESET\s*(?:===|!==|==|!=)\s*[A-Za-z0-9_$?.]+\.ruleset\b`,
+  'g',
+);
+
+// rawRunKindCompare: raw `run.kind` / `run.ruleset` comparisons against 'survival' or
+// SWARM_RULESET outside their predicate owner src/core/runKind.js. Counts matches per file.
+export function measureRawRunKindCompare(sources) {
+  const counts = {};
+  const details = {};
+  for (const [file, source] of sourceEntries(sources)) {
+    if (!isSourceFile(file) || RAW_RUN_KIND_EXCLUDED.has(file)) continue;
+    const code = stripCommentsPreserveStrings(String(source || ''));
+    const re = new RegExp(RAW_RUN_KIND_COMPARE_RE.source, 'g');
+    let match;
+    while ((match = re.exec(code)) !== null) {
+      counts[file] = (counts[file] || 0) + 1;
+      (details[file] ||= []).push(
+        `line ${lineAt(code, match.index)}: raw run-kind comparison ${match[0].replace(/\s+/g, ' ')}`,
+      );
+    }
+  }
+  return { counts: sortedCounts(counts), details: sortedDetails(details) };
+}
+
 const CLOCK_ROW_CACHE = new WeakMap();
 const COUNT_ROW_MEASURERS = {
   saveEntropyUncovered: () => measureSaveEntropy(captureEntropy({ state: {} })),
   testsReadingSource: measureTestsReadingSource,
+  largeFiles: (row, options) => measureLargeFiles(options.sources || {}),
+  presentationBoundary: (row, options) => measurePresentationBoundary(options.sources || {}),
+  rawRunKindCompare: (row, options) => measureRawRunKindCompare(options.sources || {}),
 };
 for (const rowId of CLOCK_ROW_IDS) {
   COUNT_ROW_MEASURERS[rowId] = (row, options) => {
@@ -1320,8 +1448,6 @@ function measureRows(ratchet, options = {}) {
 export function collectCurrent(ratchet = null, options = {}) {
   const allFiles = options.exportFiles ? [...options.exportFiles].filter(file => file.startsWith('src/')) : listSrcFiles();
   const threeDomHits = {};
-  const largeFiles = [];
-  const largeFileLines = {};
   const coreContents = new Map();
   const sources = new Map();
   for (const file of allFiles) {
@@ -1329,11 +1455,6 @@ export function collectCurrent(ratchet = null, options = {}) {
     if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
     const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
     if (isSourceFile(file)) sources.set(file, content);
-    const lineCount = countLines(content);
-    if (isSourceFile(file) && lineCount > LARGE_THRESHOLD) {
-      largeFiles.push(file);
-      largeFileLines[file] = lineCount;
-    }
     if (isSimFile(file)) {
       const scan = scanFile(file, content);
       if (scan.threeDomHits.length > 0) threeDomHits[file] = scan.threeDomHits;
@@ -1342,12 +1463,9 @@ export function collectCurrent(ratchet = null, options = {}) {
       coreContents.set(file, content);
     }
   }
-  largeFiles.sort();
   const { cycles, edges } = findCoreCycles(coreContents);
   return {
     threeDomHits,
-    largeFiles,
-    largeFileLines,
     coreCycles: cycles,
     cycleEdges: edges,
     rows: measureRows(ratchet, { ...options, sources }),
@@ -1369,13 +1487,10 @@ export function evaluateRatchets(current, ratchet) {
   const failures = [];
   const suggestions = [];
   const curThree = current.threeDomHits || {};
-  const curLarge = [...(current.largeFiles || [])].sort();
-  const curLargeLines = current.largeFileLines || {};
   const curCycles = (current.coreCycles || []).map((c) => [...c].sort());
   const curEdges = current.cycleEdges || [];
 
   const allowlist = [...(ratchet.threeDomAllowlist || [])].sort();
-  const ratLarge = [...(ratchet.largeFiles || [])].sort();
   const ratCycles = normalizeRatchetCycles(ratchet.coreCycles || []);
 
   for (const file of Object.keys(curThree).sort()) {
@@ -1389,20 +1504,6 @@ export function evaluateRatchets(current, ratchet) {
   if (stale.length > 0) {
     suggestions.push(
       `threeDomAllowlist could shrink ${allowlist.length} -> ${stillAllowlisted.length}: remove ${stale.join(', ')}; new value: ${JSON.stringify(stillAllowlisted.sort())}`,
-    );
-  }
-
-  const ratLargeSet = new Set(ratLarge);
-  for (const file of curLarge) {
-    if (!ratLargeSet.has(file)) {
-      failures.push(`${file}: ${curLargeLines[file] || '?'} lines (over ${LARGE_THRESHOLD}, new large file)`);
-    }
-  }
-  const curLargeSet = new Set(curLarge);
-  const staleLarge = ratLarge.filter((f) => !curLargeSet.has(f));
-  if (staleLarge.length > 0) {
-    suggestions.push(
-      `largeFiles could shrink ${ratLarge.length} -> ${curLarge.length}: remove ${staleLarge.join(', ')}; new value: ${JSON.stringify(curLarge)}`,
     );
   }
 
@@ -1442,10 +1543,15 @@ export function evaluateRatchets(current, ratchet) {
       for (const file of Object.keys(curCounts).sort()) {
         const cur = curCounts[file];
         if (!(cur > 0)) continue;
+        const curDetails = curRows[rowId]?.details?.[file] || [];
+        const addFailure = (message) => {
+          failures.push(message);
+          for (const detail of curDetails) failures.push(`[${rowId}] ${file}: ${detail}`);
+        };
         if (!(file in ratCounts)) {
-          failures.push(`[${rowId}] ${file}: count ${cur} in new file (no ratchet entry)`);
+          addFailure(`[${rowId}] ${file}: count ${cur} in new file (no ratchet entry)`);
         } else if (cur > ratCounts[file]) {
-          failures.push(`[${rowId}] ${file}: count ${cur} exceeds ratchet ${ratCounts[file]}`);
+          addFailure(`[${rowId}] ${file}: count ${cur} exceeds ratchet ${ratCounts[file]}`);
         }
       }
       let fromTotal = 0;
@@ -1523,7 +1629,6 @@ function ratchetsFromCurrent(current, existing = {}) {
   }
   return {
     threeDomAllowlist: Object.keys(current.threeDomHits).sort(),
-    largeFiles: [...current.largeFiles].sort(),
     coreCycles: (current.coreCycles || []).map((c) => [...c].sort()),
     rows,
   };
@@ -1532,14 +1637,17 @@ function ratchetsFromCurrent(current, existing = {}) {
 function summarizeRatchets(ratchet) {
   const lines = [
     `three/DOM allowlist: ${(ratchet.threeDomAllowlist || []).length}`,
-    `files over ${LARGE_THRESHOLD} lines: ${(ratchet.largeFiles || []).length}`,
     `core cycles: ${(ratchet.coreCycles || []).length}`,
   ];
   for (const [rowId, row] of Object.entries(ratchet.rows || {}).sort(([a], [b]) => a.localeCompare(b))) {
     if (row?.kind === 'count') {
       const counts = row.counts || {};
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
-      lines.push(`row ${rowId}: ${total} across ${Object.keys(counts).length} files`);
+      if (rowId === 'largeFiles') {
+        lines.push(`row largeFiles: ${Object.keys(counts).length} files over ${LARGE_THRESHOLD} lines (${total} lines)`);
+      } else {
+        lines.push(`row ${rowId}: ${total} across ${Object.keys(counts).length} files`);
+      }
     } else if (row?.kind === 'absent') {
       lines.push(`row ${rowId}: ${(row.entries || []).length} absent entries`);
     }
@@ -1592,6 +1700,7 @@ if (isMainModule()) {
   if (record) {
     const ratchet = { ...(existing || {}), ...ratchetsFromCurrent(current, existing || {}) };
     delete ratchet.rawClockPerFile;
+    delete ratchet.largeFiles;
     const syntaxFailures = absentEntrySyntaxFailures(ratchet);
     if (syntaxFailures.length > 0) {
       for (const f of syntaxFailures) console.error(`check-arch FAIL ${f}`);
@@ -1607,7 +1716,7 @@ if (isMainModule()) {
     process.exit(1);
   }
   const ratchet = existing;
-  for (const key of ['threeDomAllowlist', 'largeFiles', 'coreCycles', 'rows']) {
+  for (const key of ['threeDomAllowlist', 'coreCycles', 'rows']) {
     if (!(key in ratchet)) {
       console.error(`check-arch: ratchets.json is missing '${key}'`);
       process.exit(1);

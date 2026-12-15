@@ -28,7 +28,8 @@ file is only the launcher.
 ## 1. What the player meets
 
 Nothing on screen directly. The guard keeps the shipped game stable: the simulation never imports
-Three.js or touches the DOM, never reads a raw clock, stays below the giant-file ceiling, and
+Three.js or touches the DOM, never reads a raw clock, stays below the giant-file ceiling, keeps page
+modules from importing registered simulation systems, shrinks raw run-kind comparisons, and
 `src/core` stays free of import cycles. A change that breaks one of these rules fails before it
 reaches the player.
 
@@ -38,10 +39,9 @@ reaches the player.
 file from `git ls-files src` once and compares the current scan with `ratchets.json`. Every
 ratchet may only stay the same or shrink.
 
-The legacy sets and counts are `threeDomAllowlist` (sim files allowed to reference the global DOM
-or `three`), `largeFiles` (source files over 3,500 lines), and `coreCycles` (allowed
-`src/core` import cycles). Raw clocks are ratcheted in `rows` (the former `rawClockPerFile`
-legacy ratchet folded into `rawClockReads`).
+The legacy sets are `threeDomAllowlist` (sim files allowed to reference the global DOM or
+`three`) and `coreCycles` (allowed `src/core` import cycles). Raw clocks are ratcheted in `rows`
+(the former `rawClockPerFile` legacy ratchet folded into `rawClockReads`).
 
 The three/DOM scan parses each sim file with `@babel/parser` and tracks lexical scopes. It counts
 only unbound global `window`, `document` and `navigator` references (a function parameter, local
@@ -61,6 +61,19 @@ relocate; it shrank from 49 entries to 24 in FND-SIM-27.
   count in a file passes and prints the `--tighten` command. The integrator runs
   `node scripts/engine/check-arch.mjs --tighten` once per batch to lower those baselines; it
   refuses to write while any violation is present.
+
+`largeFiles`, `presentationBoundary` and `rawRunKindCompare` are count rows:
+
+- **`largeFiles`** holds one ceiling per source file over 3,500 lines (`path -> line count`).
+  Growth over the ceiling, a new file over 3,500 lines, or a file crossing the threshold fails;
+  a lowered line count (or a file falling below 3,500) prints the `--tighten` command.
+- **`presentationBoundary`** counts imports per page file (under `src/ui/`, `src/render/` or
+  `src/audio/`) into a module `src/sim/schedule.js` registers as a non-glass system. Glass owners
+  are the registered HUD, voice, platform and render systems; static imports, re-exports and
+  literal dynamic imports all count. A failure prints each edge and the registered system id.
+- **`rawRunKindCompare`** counts raw comparisons of `kind` against `'survival'` and `ruleset`
+  against `SWARM_RULESET` (equality or inequality, either operand order) outside the predicate
+  owner `src/core/runKind.js`. A failure prints the line and the matched comparison.
 
 The landing gate and `fh2-status.mjs` read the same [delivery rows](../../plans/first-hour/fh2-jobs.json).
 A `[FND:id]` or `[fh2:id]` subject claims a row. Older packet tags are recognized through
@@ -140,7 +153,11 @@ establish or re-establish a baseline, never to hide growth.
 - Sim folders: `src/core/`, `src/systems/`, `src/sim/`, `src/ai/`, `src/combat/`.
 - `threeDomAllowlist`: 24 files with real global DOM references (FND-SIM-27 removed the page
   globals from `stationBroadcast.js`, `sectorSim.js` and `flightV3.js`).
-- Giant-file threshold: 3,500 lines.
+- `largeFiles`: 49 source files over the 3,500-line giant threshold; each file's line ceiling is
+  its entry in the `largeFiles` count row.
+- `presentationBoundary`: 111 page files and 181 imports into registered non-glass systems at the
+  current baseline.
+- `rawRunKindCompare`: 291 files and 480 raw run-kind comparisons at the current baseline.
 - `testsReadingSource`: 944 files and 1,761 source-reading calls at the current baseline; the
   source-file allow list is the `allow` array in `scripts/engine/ratchets.json`.
 - Clock and pump rows: `rawClockReads`, `rawFramePumps`, `presentationSimTimeReads`,
@@ -152,14 +169,15 @@ establish or re-establish a baseline, never to hide growth.
 
 ## 4. Decided, not yet built
 
-- STRUCT-8 replaces `largeFiles`' set membership with per-file size-ceiling count rows, and adds
-  its presentation-boundary and raw run-kind count rows.
 - Every domain adds its own rows in its first job.
 
 ## 5. Traps
 
 - A count row's measurer lives in `COUNT_ROW_MEASURERS` in `scripts/engine/check-arch.mjs`; a new
   row id needs a measurer or check-arch throws and fails closed.
+- `presentationBoundary` resolves imported specifiers against `SYSTEM_DECLARATIONS` in
+  `src/sim/schedule.js`; glass owners are the systems whose declared clock is `glass`. A registered
+  module is never both glass and non-glass today, and if it ever is, it counts as non-glass.
 - `--record` still rewrites the legacy sets from the current tree, so it can loosen them; use
   `--tighten` for ordinary batch maintenance.
 - A test-file source read inside a loop over an object map of path strings can still be missed by

@@ -17,6 +17,9 @@ import {
   measureTestsReadingSource,
   tightenRatchets,
   measureClockRow,
+  measureLargeFiles,
+  measurePresentationBoundary,
+  measureRawRunKindCompare,
   CLOCK_ROW_IDS,
   TESTS_READING_SOURCE_ALLOW,
 } from '../scripts/engine/check-arch.mjs';
@@ -55,7 +58,7 @@ test('a comment or string mentioning a clock is not a raw clock read', () => {
   }
   const result = evaluateRatchets(
     { threeDomHits: {}, rows: {} },
-    { threeDomAllowlist: [], largeFiles: [], coreCycles: [], rows: {} },
+    { threeDomAllowlist: [], coreCycles: [], rows: {} },
   );
   assert.equal(result.ok, true);
 });
@@ -277,10 +280,19 @@ test('check-arch load and record refuse an invalid absent entry without rewritin
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'scripts', 'engine'), { recursive: true });
   mkdirSync(join(dir, 'scripts', 'lib'), { recursive: true });
+  mkdirSync(join(dir, 'src', 'save'), { recursive: true });
+  mkdirSync(join(dir, 'src', 'core'), { recursive: true });
+  mkdirSync(join(dir, 'src', 'sim'), { recursive: true });
   copyFileSync(new URL('../scripts/engine/check-arch.mjs', import.meta.url),
     join(dir, 'scripts', 'engine', 'check-arch.mjs'));
   copyFileSync(new URL('../scripts/lib/landingDeletes.mjs', import.meta.url),
     join(dir, 'scripts', 'lib', 'landingDeletes.mjs'));
+  copyFileSync(new URL('../src/save/sectionRegistry.js', import.meta.url),
+    join(dir, 'src', 'save', 'sectionRegistry.js'));
+  copyFileSync(new URL('../src/core/rng.js', import.meta.url),
+    join(dir, 'src', 'core', 'rng.js'));
+  copyFileSync(new URL('../src/sim/schedule.js', import.meta.url),
+    join(dir, 'src', 'sim', 'schedule.js'));
   const ratchetsPath = join(dir, 'scripts', 'engine', 'ratchets.json');
   const original = `${JSON.stringify({
     rows: { cleanupRow: { kind: 'absent', entries: ['src/x.js:Math.random('] } },
@@ -532,4 +544,136 @@ test('comments, strings and template text mentioning DOM names do not count', ()
     'const re = /window|document|navigator/;',
   ].join('\n');
   assert.deepEqual(scanFile('src/core/test.js', source).threeDomHits, []);
+});
+
+test('a grown giant fails the largeFiles count row, a new giant fails, and a shrink prints --tighten', () => {
+  const lines = (n) => '// line\n'.repeat(n);
+  assert.deepEqual(measureLargeFiles({ 'src/ui/small.js': lines(3500) }).counts, {});
+  const seeded = measureLargeFiles({
+    'src/render/renderer.js': lines(32214),
+    'src/ui/hud.js': lines(8405),
+  });
+  assert.deepEqual(seeded.counts, {
+    'src/render/renderer.js': 32214,
+    'src/ui/hud.js': 8405,
+  });
+  const ratchet = { rows: { largeFiles: { kind: 'count', counts: seeded.counts } } };
+  assert.equal(evaluateRatchets({ rows: { largeFiles: seeded } }, ratchet).ok, true);
+
+  const grown = measureLargeFiles({ 'src/render/renderer.js': lines(32300), 'src/ui/hud.js': lines(8405) });
+  const failed = evaluateRatchets({ rows: { largeFiles: grown } }, ratchet);
+  assert.equal(failed.ok, false);
+  assert.ok(failed.failures.some((f) => f.includes('[largeFiles]')
+    && f.includes('src/render/renderer.js')
+    && f.includes('32300')
+    && f.includes('32214')), failed.failures.join('\n'));
+
+  const newGiant = measureLargeFiles({ 'src/ui/newGiant.js': lines(3600) });
+  const red = evaluateRatchets({ rows: { largeFiles: newGiant } }, ratchet);
+  assert.equal(red.ok, false);
+  assert.ok(red.failures.some((f) => f.includes('[largeFiles] src/ui/newGiant.js') && f.includes('no ratchet entry')));
+
+  const shrunk = measureLargeFiles({ 'src/render/renderer.js': lines(32000), 'src/ui/hud.js': lines(8405) });
+  const passed = evaluateRatchets({ rows: { largeFiles: shrunk } }, ratchet);
+  assert.equal(passed.ok, true);
+  const suggestion = passed.suggestions.join('\n');
+  assert.ok(suggestion.includes('[largeFiles]'));
+  assert.ok(suggestion.includes('src/render/renderer.js 32214 -> 32000'));
+  assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
+  const tightened = tightenRatchets(ratchet, { rows: { largeFiles: shrunk } });
+  assert.deepEqual(tightened.rows.largeFiles.counts, {
+    'src/render/renderer.js': 32000,
+    'src/ui/hud.js': 8405,
+  });
+});
+
+test('a new UI import of a registered non-glass sim system fails the presentationBoundary row', () => {
+  const ratchet = { rows: { presentationBoundary: { kind: 'count', counts: {} } } };
+  assert.deepEqual(measurePresentationBoundary({
+    'src/ui/clean.js': "import { x } from './otherUi.js';\n",
+  }).counts, {});
+  assert.deepEqual(measurePresentationBoundary({
+    'src/ui/clean.js': "import { x } from './masslineHud.js';\n",
+  }).counts, {});
+
+  const planted = measurePresentationBoundary({
+    'src/ui/newScreen.js': "import { weaponStatsFor } from '../systems/weapons.js';\n",
+  });
+  assert.deepEqual(planted.counts, { 'src/ui/newScreen.js': 1 });
+  const red = evaluateRatchets({ rows: { presentationBoundary: planted } }, ratchet);
+  assert.equal(red.ok, false);
+  assert.ok(red.failures.some((f) => f.includes('[presentationBoundary]')
+    && f.includes('src/ui/newScreen.js')
+    && f.includes('src/systems/weapons.js')
+    && f.includes("registered non-glass system 'weapons'")), red.failures.join('\n'));
+
+  const existing = {
+    rows: { presentationBoundary: { kind: 'count', counts: { 'src/render/existing.js': 1 } } },
+  };
+  const grown = measurePresentationBoundary({
+    'src/render/existing.js': "import { heat } from '../systems/heat.js';\n"
+      + "export { weapons } from '../systems/weapons.js';\n",
+  });
+  const growth = evaluateRatchets({ rows: { presentationBoundary: grown } }, existing);
+  assert.equal(growth.ok, false);
+  assert.ok(growth.failures.some((f) => f.includes('[presentationBoundary]')
+    && f.includes('src/render/existing.js')
+    && f.includes('count 2 exceeds ratchet 1')), growth.failures.join('\n'));
+
+  const dynamic = measurePresentationBoundary({
+    'src/audio/loader.js': "const heat = await import('../systems/heat.js');\n",
+  });
+  assert.deepEqual(dynamic.counts, { 'src/audio/loader.js': 1 });
+
+  const improved = measurePresentationBoundary({
+    'src/render/existing.js': "import { heat } from '../systems/heat.js';\n",
+  });
+  const loose = {
+    rows: { presentationBoundary: { kind: 'count', counts: { 'src/render/existing.js': 2 } } },
+  };
+  const passed = evaluateRatchets({ rows: { presentationBoundary: improved } }, loose);
+  assert.equal(passed.ok, true);
+  const suggestion = passed.suggestions.join('\n');
+  assert.ok(suggestion.includes('[presentationBoundary]'));
+  assert.ok(suggestion.includes('src/render/existing.js 2 -> 1'));
+  assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
+});
+
+test('a new raw run-kind comparison fails the rawRunKindCompare row', () => {
+  const clean = measureRawRunKindCompare({
+    'src/ui/a.js': "// run.kind === 'survival'\nif (isSwarmRun(state)) {}\n",
+  });
+  assert.deepEqual(clean.counts, {});
+
+  const planted = measureRawRunKindCompare({
+    'src/ui/a.js': [
+      "if (state.run.kind === 'survival') return 1;",
+      "if (run.ruleset === SWARM_RULESET) return 2;",
+      "if (run.kind !== 'survival') return 3;",
+    ].join('\n'),
+  });
+  assert.deepEqual(planted.counts, { 'src/ui/a.js': 3 });
+  const ratchet = { rows: { rawRunKindCompare: { kind: 'count', counts: { 'src/ui/a.js': 2 } } } };
+  const red = evaluateRatchets({ rows: { rawRunKindCompare: planted } }, ratchet);
+  assert.equal(red.ok, false);
+  assert.ok(red.failures.some((f) => f.includes('[rawRunKindCompare]')
+    && f.includes('src/ui/a.js')
+    && f.includes('count 3 exceeds ratchet 2')), red.failures.join('\n'));
+  assert.ok(red.failures.some((f) => f.includes('[rawRunKindCompare]')
+    && f.includes('raw run-kind comparison')
+    && f.includes('.ruleset === SWARM_RULESET')), red.failures.join('\n'));
+
+  assert.deepEqual(measureRawRunKindCompare({
+    'src/core/runKind.js': "export const isSwarmRun = (run) => run.kind === 'survival';\n",
+  }).counts, {});
+
+  const improved = measureRawRunKindCompare({
+    'src/ui/a.js': "if (run.kind === 'survival') return 1;\n",
+  });
+  const passed = evaluateRatchets({ rows: { rawRunKindCompare: improved } }, ratchet);
+  assert.equal(passed.ok, true);
+  const suggestion = passed.suggestions.join('\n');
+  assert.ok(suggestion.includes('[rawRunKindCompare]'));
+  assert.ok(suggestion.includes('src/ui/a.js 2 -> 1'));
+  assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
 });
