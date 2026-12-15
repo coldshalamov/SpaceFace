@@ -2285,11 +2285,33 @@ export const ships = {
       if (!shipDef || !Array.isArray(owned.fittings)) return;
       const slots = buildSlotList(shipDef);
       let movedHere = 0;
+      let rehomedHere = 0;
       owned.fittings.forEach((defId, slotIndex) => {
         if (!defId) return;
         const def = defById(defId);
         const slot = slots[slotIndex];
-        if (!def || !slot || fits(slot, def)) return;
+        if (def && slot && fits(slot, def)) return;
+        // SIM-29: a fit written before a hull recast renumbered its slots sits past the end
+        // of the slot list (SHIP-TRIAD-1 took the Mule from three cargo slots to one, moving
+        // utility 6->4 and thruster 7->5). That module was legally fitted when the save was
+        // written, so re-home it into the first compatible empty slot — instance follows —
+        // instead of stripping it to the hold and leaving the hull without its fitted plate.
+        // A module in a slot that still exists but now refuses it (mount law, size) keeps the
+        // inventory repair below.
+        if (!slot && def) {
+          const targetIndex = slots.findIndex((candidate, i) => !owned.fittings[i] && fits(candidate, def));
+          if (targetIndex >= 0) {
+            const inst = this._takeFittedInstance(owned, slotIndex);
+            owned.fittings[slotIndex] = null;
+            owned.fittings[targetIndex] = defId;
+            if (inst) {
+              if (!owned.fittedInstances || typeof owned.fittedInstances !== 'object') owned.fittedInstances = {};
+              owned.fittedInstances[targetIndex] = inst;
+            }
+            rehomedHere += 1;
+            return;
+          }
+        }
         const inst = this._takeFittedInstance(owned, slotIndex);
         owned.fittings[slotIndex] = null;
         if (!Array.isArray(p.moduleInventory)) p.moduleInventory = [];
@@ -2302,7 +2324,7 @@ export const ships = {
         });
         this.bus.emit('module:unequipped', { shipId: this.shipIdFor(shipIndex), slotIndex, defId });
       });
-      if (movedHere) {
+      if (movedHere || rehomedHere) {
         moved += movedHere;
         this.recomputeIfActive(shipIndex, owned.fittings);
       }
