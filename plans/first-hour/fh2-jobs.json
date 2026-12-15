@@ -30063,7 +30063,7 @@
     "src/main.js:nextPaint",
     "src/main.js:nextPaintSliced",
     "src/core/bootScheduler.js:yieldForBootPaint",
-    "src/render/renderer.js:nextPresentedFrame",
+    "src/render/load/warmPaths.js:nextPresentedFrame",
     "src/render/decodeTasks.js:armFrameDrain"
   ],
   "check": "Scheduler test: budget from callback start, starvation after N skipped frames, a hidden window and a covered load still run required items through the task wake, and optional items wait for a present. Boot reaches the title with the same paint order (title still opened and looked at). Raw rAF ratchet row drops by the moved sites. Commit renderer.js with own-commit --as=TIME-17.",
@@ -34898,9 +34898,7 @@
   "title": "Freeze inventory and market pages at capture",
   "phase": "save-purity",
   "design": "Copy the bounded active cargo and market pages, pin unchanged versions for the ordered capture, and replace a dirty page before its next write. Release pins on completion, refusal or abort. Remove retry against a moving player inventory and late economy reads. Preserve drill and vendor custody.",
-  "deletes": [
-    "src/save/saveSystem.js:_playerAutosaveCaptureCurrent"
-  ],
+  "deletes": [],
   "check": "node --test --test-concurrency=1 test/save-player-bounded-capture.test.mjs test/bounded-autosave.test.mjs test/save-capture-detached.test.mjs\nTrade, discharge a drill and change cargo during outstanding capture. Require coherent old prices, count and charge at the accepted tick, a current next save and zero outstanding pins.",
   "dependsOn": [
     "LIFE-29"
