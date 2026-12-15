@@ -661,6 +661,7 @@ let initClaimed = false;
 // or live objects cross the browser worker protocol.
 export function currentWorkerHost() { return simulation?.host ?? null; }
 let saveWriterFailed = false;
+let pendingSavePort;
 function createWorkerSimulation() {
   return createSimHost({
     onAsyncSaveReady: requestAsyncSaveReply,
@@ -1489,9 +1490,10 @@ async function dispatchDirective(msg) {
       if (msg.modelTruthCensusBytes) installModelTruthCensusBytes(msg.modelTruthCensusBytes);
       else await loadModelTruthCensus(msg.modelTruthCensusUrl);
       simulation = createWorkerSimulation();
-      if (saveWriterFailed) {
+      if (pendingSavePort !== undefined) {
         msg.savePort?.close();
-        msg.savePort = null;
+        msg.savePort = pendingSavePort;
+        pendingSavePort = undefined;
       }
       combatDrawTransport = msg.clockMode === 'worker-local'
         && ['shared', 'transfer'].includes(msg.combatDrawTransport)
@@ -1499,7 +1501,7 @@ async function dispatchDirective(msg) {
       acceptDrawAdmission(msg);
       appendCombatActorRows = combatDrawTransport ? createRepresentativeCombatActorWriter() : null;
       laneProgress.bind(msg.progressWord);
-      const result = await simulation.init({ ...msg, combatDrawTransport });
+      const result = await simulation.init({ ...msg, combatDrawTransport, saveWriterFailed });
       if (combatDrawTransport) result.combatDrawPackets = COMBAT_DRAW_PACKET_SCHEMA;
       localClock.enabled = msg.clockMode === 'worker-local';
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
@@ -1563,6 +1565,8 @@ async function dispatchDirective(msg) {
     // failed before the worker installed its port handler.
     if (msg?.kind === 'init') {
       closePosePort(msg.posePort);
+      pendingSavePort?.close();
+      pendingSavePort = undefined;
       simulation?.shutdown();
       simulation = null;
     }
@@ -1586,6 +1590,17 @@ self.onmessage = (event) => {
     // A directive can itself be awaiting a save. Do not queue behind it.
     saveWriterFailed = true;
     simulation?.failSaveWriter();
+    return;
+  }
+  if (msg.kind === 'savePort') {
+    // Recovery must also bypass the directive awaiting the quit save.
+    saveWriterFailed = false;
+    if (simulation) simulation.attachSaveWriter(msg.savePort);
+    else {
+      // Init may still be loading the model census.
+      pendingSavePort?.close();
+      pendingSavePort = msg.savePort;
+    }
     return;
   }
   if (msg.kind === 'lanePing') {

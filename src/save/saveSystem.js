@@ -1289,9 +1289,18 @@ export const save = {
         endFocusLossSaveWrite(state);
         holdsFocusLoss = false;
       }
+      if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
       r = abortReason();
       if (r) return fail(r);
-      const write = await this._writeSnapshot(descriptor, data, options);
+      let write = await this._writeSnapshot(descriptor, data, options);
+      // Quit has no later autosave. Retry this exact snapshot once, only
+      // after the page has settled the old writer's outstanding disk calls.
+      if (reason === 'exit_to_menu' && write.reason === 'save_worker_failed') {
+        if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
+        r = abortReason();
+        if (r) return fail(r);
+        write = await this._writeSnapshot(descriptor, data, options);
+      }
       r = abortReason();
       if (r) return fail(r);
       const timing = this._saveTiming({ slot, reason, autosave, started, serializeMs,
@@ -1327,7 +1336,8 @@ export const save = {
       return await this._campaignRequest({ op: 'write', campaignId: this._campaignId,
         slot: descriptor.slot, descriptor, data, card, options: { label, thumbnail, thumbnailSource } });
     } catch (error) {
-      const reason = error.message === 'Newer save schema' ? 'newer_version'
+      const reason = error.message === 'save_worker_failed' ? 'save_worker_failed'
+        : error.message === 'Newer save schema' ? 'newer_version'
         : /quota/i.test(error.message) ? 'quota' : error.message === 'superseded' ? 'superseded' : 'write_failed';
       return { ok: false, reason };
     }
@@ -2045,6 +2055,7 @@ export const save = {
   },
 
   async _startAutosaveEncoding(job, capture) {
+    if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
     if (!this._autosaveJobCurrent(job)) return false;
     const { descriptor, data } = capture;
     descriptor.summary = buildSlotSummary({ data, playtimeS: descriptor.playtimeS });

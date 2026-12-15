@@ -2780,8 +2780,31 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     ]);
   }
 
+  let reconnecting, finishReconnect;
+  function failSaveWriter() {
+    if (closed || !host.saveClient) return;
+    reconnecting = new Promise(resolve => { finishReconnect = resolve; });
+    host.saveClient.close('save_worker_failed');
+    host.saveClient = null;
+  }
+
+  function attachSaveWriter(port) {
+    host.saveClient?.close('save_worker_failed');
+    if (port) {
+      // A native close can beat the page's notice. Mark recovery before
+      // createSaveClient's close listener rejects any in-flight request.
+      port.addEventListener('close', () => {
+        if (host.saveClient === client) failSaveWriter();
+      });
+      const client = host.saveClient = createSaveClient(port);
+    } else host.saveClient = null;
+    finishReconnect?.();
+    reconnecting = finishReconnect = null;
+  }
+
   async function handleInit(msg) {
-    host.saveClient = msg.savePort ? createSaveClient(msg.savePort) : null;
+    attachSaveWriter(msg.savePort);
+    if (msg.saveWriterFailed) failSaveWriter();
     host.lifecycleGeneration = Number.isSafeInteger(msg.generation) && msg.generation >= 0
       ? msg.generation : (Number.isSafeInteger(msg.timeEffectsSnapshot?.generation) ? msg.timeEffectsSnapshot.generation : 0);
     host.inputHistory = createInputCommandHistory({ live: true });
@@ -2823,7 +2846,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     applyLaneViewport(Number(msg.viewport && msg.viewport.w), Number(msg.viewport && msg.viewport.h));
     const bus = createBus();
     const helpers = {
-      saveClient: host.saveClient,
+      // The save system retains this binding across writer replacements.
+      saveClient: msg.savePort ? {
+        openRequest: id => host.saveClient?.openRequest(id),
+        get reconnecting() { return reconnecting; },
+      } : null,
       nativeReceipt,
       nativeWorldCurrent: isCurrent,
       // The main presentation owner admits restored flight after its visual/physics gates.
@@ -3503,6 +3530,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // Quit drains the active run before its channel is released. Teardown never writes.
     host.playerPort?.close();
     host.saveClient?.close();
+    finishReconnect?.();
     try {
       if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
     } finally {
@@ -3538,7 +3566,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     projectSimulationTurn,
     async finalize() { return handleFinalize(); },
     shutdown() { handleShutdown(); },
-    failSaveWriter() { host.saveClient?.close('save_worker_failed'); },
+    failSaveWriter,
+    attachSaveWriter,
     hasPendingDurable() { return host.pendingEvents.length > 0; },
     flightStepDiagnostics(window) { return host.liveStep?.diagnostics(window) ?? null; },
     releaseFlightControls(reason, context) {

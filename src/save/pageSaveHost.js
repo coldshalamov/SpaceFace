@@ -56,8 +56,8 @@ export function createPageSaveHost({
         const allowed = discovery
           ? (op === 'campaignIds' && campaignId === null) || op === 'list' || (job.op === 'erase' && op === 'delete')
           : campaignId === job.campaignId && (job.op === 'write'
-            ? op === 'list' || (op === 'write' && (job.slot === slot
-              || (job.slot === 'auto' && AUTO_SLOTS.includes(slot))))
+            ? op === 'list' || (op === 'write' && job.slot === slot)
+              || (job.slot === 'auto' && AUTO_SLOTS.includes(slot) && (op === 'write' || op === 'read'))
             : slot === job.slot && (['read', 'preview', 'export'].includes(job.op)
               ? ['read', 'readBackup'].includes(op) : ['delete', 'raw'].includes(job.op) && op === job.op));
         if (kind !== 'campaign' || !allowed || (op !== 'campaignIds' && !validSaveName(campaignId)))
@@ -152,7 +152,7 @@ export function createPageSaveHost({
       catch { fail(writer); }
     }
     client.close = close;
-    return { serial, port, close };
+    return { serial, port, close, get connected() { return !client.closed && clients.has(serial); } };
   }
 
   function collection(kind) {

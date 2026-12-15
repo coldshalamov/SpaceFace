@@ -185,6 +185,48 @@ class WorkerChannel {
     }
   }
 
+  connectSaveWriter(onFailure) {
+    const link = this.saveHost.connect({ kind: 'campaigns' }, () => {
+      if (!this.closed) onFailure();
+    });
+    this.cleanup.push(link.close);
+    return link;
+  }
+
+  saveWriterFailed() {
+    this.post({ kind: 'saveWriterFailed' });
+    this.reconnectSaveWriter();
+  }
+
+  async reconnectSaveWriter(attempt = 1) {
+    let link;
+    try {
+      // The old worker may have handed bytes to a still-running disk commit.
+      await this.saveHost.drain();
+      if (this.closed) return;
+      let attached = false;
+      link = this.connectSaveWriter(() => {
+        if (attached) this.saveWriterFailed();
+      });
+      // Construction can succeed and the module can still fail to load.
+      // Wait for its control FIFO before handing the simulation this port.
+      await this.saveHost.drain();
+      if (this.closed) return;
+      if (!link.connected) throw new Error('Save writer failed during startup');
+      this.post({ kind: 'savePort', savePort: link.port }, [link.port]);
+      attached = true;
+    } catch (error) {
+      link?.close();
+      if (this.closed) return;
+      if (attempt < 3) {
+        this.schedule(() => this.reconnectSaveWriter(attempt + 1), 100 * attempt);
+        return;
+      }
+      console.warn('[simLane] save writer unavailable', error);
+      this.post({ kind: 'savePort', savePort: null });
+    }
+  }
+
   post(msg, transfer = []) {
     if (this.terminated) throw new Error('sim worker channel is terminated');
     // The channel owns the identity for title init, immediate init and Retry.
@@ -202,10 +244,7 @@ class WorkerChannel {
       // A failed save worker must not prevent the simulation from starting.
       if (msg.kind === 'init' && this.saveHost && !this.closed) {
         try {
-          const link = this.saveHost.connect({ kind: 'campaigns' }, () => {
-            if (!this.closed) this.post({ kind: 'saveWriterFailed' });
-          });
-          this.cleanup.push(link.close);
+          const link = this.connectSaveWriter(() => this.saveWriterFailed());
           msg = { ...msg, savePort: link.port };
           transfer = [...transfer, link.port];
         } catch (error) {

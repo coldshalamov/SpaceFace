@@ -20,6 +20,15 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
   let slot = descriptor.slot;
   if (slot === 'auto') {
     const autos = rows.filter(row => AUTO_SLOTS.includes(row.slot));
+    // The previous worker may have died after the disk commit but before
+    // its receipt. Only identical bytes can satisfy a retry without rotating.
+    for (const row of autos) {
+      if (row.damaged || row.recovery || row.header.savedAt !== descriptor.savedAt) continue;
+      const prior = await handle.read(row.slot);
+      const envelope = stampSlotCard({ ...descriptor, slot: row.slot }, options, row.header.card);
+      if (prior && !prior.recovery && decoder.decode(prior.payload) === encodeSavePayload({ descriptor: envelope, data }).json)
+        return { ok: true, slot: row.slot, bytes: prior.payload.byteLength };
+    }
     const available = AUTO_SLOTS.find(name => !autos.some(row => row.slot === name));
     // Keep damaged files for export and never displace a newer build's save.
     const writable = autos.filter(row => !row.damaged && row.header.schema <= CURRENT_VERSION)
