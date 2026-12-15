@@ -32,6 +32,7 @@
 // diffuse alpha instead. Only chunk-based materials (Standard / Physical / Phong / Lambert) are
 // patched; a hand-written ShaderMaterial keeps its own program and ignores the attributes.
 import * as THREE from 'three';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { canonicalizeSurfaceProgramFamilyKey } from '../illustratedSurface.js';
 import { FOUNDRY_BODY_LIGHT_PROGRAM, retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
 import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
@@ -238,19 +239,19 @@ const SURFACE_VARYINGS = `
   varying vec4 vBodyMark;
 `;
 
-export function installSurfaceAppearance(material, palette) {
+export function createSurfaceMaterial(source) {
+  const material = cloneMaterialPreservingShaderHooks(source);
   const hook = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = function (shader, renderer) {
     hook.call(this, shader, renderer);
     // Native multi-draw sorts/culls through its indirect table. The same slot
     // must select the matrix and the finish, including after an LOD switch.
-    if (palette) shader.uniforms.sfBodyPalette = { value: palette };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         ${SURFACE_VARYINGS}
         #ifdef USE_BATCHING
-          uniform highp sampler2D sfBodyPalette;
+          uniform highp sampler2D batchingFinishTexture;
         #else
           attribute vec4 sfBodyPaint;
           attribute vec4 sfBodyLight;
@@ -260,10 +261,10 @@ export function installSurfaceAppearance(material, palette) {
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         #ifdef USE_BATCHING
           int body = int(getIndirectIndex(gl_DrawID));
-          vBodyPaint = texelFetch(sfBodyPalette, ivec2(0, body), 0);
-          vBodyLight = texelFetch(sfBodyPalette, ivec2(1, body), 0);
-          vBodyFinish = texelFetch(sfBodyPalette, ivec2(2, body), 0);
-          vBodyMark = texelFetch(sfBodyPalette, ivec2(3, body), 0);
+          vBodyPaint = texelFetch(batchingFinishTexture, ivec2(0, body), 0);
+          vBodyLight = texelFetch(batchingFinishTexture, ivec2(1, body), 0);
+          vBodyFinish = texelFetch(batchingFinishTexture, ivec2(2, body), 0);
+          vBodyMark = texelFetch(batchingFinishTexture, ivec2(3, body), 0);
         #else
           vBodyPaint = sfBodyPaint;
           vBodyLight = sfBodyLight;

@@ -100,12 +100,7 @@ function submissions(scene, camera) {
     const matrix = new THREE.Matrix4();
     const batched = node.isBatchedMesh;
     const slots = batched ? node.maxInstanceCount : node.isInstancedMesh ? node.count : 1;
-    let values = geometry.attributes.sfBodyPaint?.data.array;
-    if (batched) {
-      const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
-      material.onBeforeCompile(shader);
-      values = shader.uniforms.sfBodyPalette.value.image.data;
-    }
+    const values = batched ? node._finishTexture.image.data : geometry.attributes.sfBodyPaint?.data.array;
     const shapes = new Map();
     for (let i = 0; i < slots; i++) {
       if (batched && !node.getVisibleAt(i)) continue;
@@ -274,6 +269,71 @@ test('structural chip bursts keep the old range, then fly every claimed chip ove
   assert.deepEqual(recovery.parts, sweeping.parts);
   for (const mesh of waiting) mesh.userData.sfAdmittedOnce = true;
   assert.deepEqual(draw(), sweeping);
+});
+
+test('two hull batches and a repeated fitting share materials by carrier kind while keeping their own paint', t => {
+  const { state, scene, owner, bind, draw } = liveScene(t);
+  const map = new THREE.Texture(), normalMap = new THREE.Texture();
+  const fitting = new THREE.BoxGeometry(1, 2, 1);
+  const ships = [];
+  for (const [i, color] of [0xfa3040, 0x3388dd].entries()) {
+    const root = new THREE.Group();
+    root.userData.kind = 'ship';
+    root.position.x = i * 20;
+    const paint = new THREE.MeshStandardMaterial({ map, normalMap, color,
+      roughness: 0.2 + i * 0.5, metalness: 0.8 - i * 0.3, emissive: color, emissiveIntensity: 0.1 + i });
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(5 + i, 2, 4), paint),
+      new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4 + i), paint));
+    const lamp = new THREE.Mesh(fitting, paint);
+    lamp.renderOrder = 1;
+    root.add(lamp);
+    bind({ id: i + 10, type: 'ship', occupantGeneration: 1, pos: root.position, data: {} }, root);
+    ships.push(root);
+  }
+  const holds = getLoadSession(state).holds;
+  holds.graphPublicationFrozen = true;
+  const direct = draw();
+  holds.graphPublicationFrozen = false;
+  const live = draw();
+  assert.equal(direct.calls, 6);
+  assert.equal(live.calls, 3);
+  assert.deepEqual(live.parts, direct.parts);
+  const [a, b] = scene.children.filter(m => m.isBatchedMesh);
+  const single = scene.children.find(m => m.isInstancedMesh);
+  assert.equal(a.material, b.material);
+  assert.notEqual(a.material, single.material);
+  assert.notEqual(a._finishTexture, b._finishTexture);
+  const warm = crowdProgramLayouts(ships);
+  t.after(() => warm.dispose());
+  for (const carrier of [a, b, single]) {
+    const specimen = warm.draws.find(m => m.type === carrier.type && !!m.isBatchedMesh === !!carrier.isBatchedMesh);
+    assert.equal(carrier.material.customProgramCacheKey(), specimen.material.customProgramCacheKey());
+  }
+  let materials = 0, palettes = 0;
+  a.material.addEventListener('dispose', () => materials++);
+  single.material.addEventListener('dispose', () => materials++);
+  for (const mesh of [a, b]) mesh._finishTexture.addEventListener('dispose', () => palettes++);
+  owner._unbindPresentationMesh(10, ships[0]);
+  owner._meshes.delete(10);
+  scene.remove(ships[0]);
+  // Retired fittings age out on the crowd owner's periodic sweep.
+  for (let i = 0; i < 128; i++) owner._crowdDraw.sync([]);
+  assert.equal(a.parent, null);
+  assert.equal(palettes, 1);
+  assert.equal(materials, 0);
+  ships[1].children[0].material.color.setHex(0x44ffa0);
+  holds.graphPublicationFrozen = true;
+  const survivor = draw();
+  holds.graphPublicationFrozen = false;
+  const retained = draw();
+  assert.equal(retained.calls, 2);
+  assert.deepEqual(retained.parts, survivor.parts);
+  assert.equal(b.parent, scene);
+  owner._crowdDraw.contextLost();
+  assert.equal(palettes, 2);
+  assert.equal(materials, 2);
+  assert.deepEqual(draw().parts, survivor.parts);
+  assert.notEqual(scene.children.find(m => m.isBatchedMesh).material, b.material);
 });
 
 test('wreck fractures, private paint, glass and occupant reuse follow the bound graph', t => {
@@ -452,7 +512,9 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   const playerBatch = scene.children.find(m => m.isBatchedMesh && m.name.startsWith('SF_Crowd_LOD0_'));
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   playerBatch.material.onBeforeCompile(shader);
-  assert.ok(shader.uniforms.foundryLayers && shader.uniforms.sfBodyPalette);
+  assert.ok(shader.uniforms.foundryLayers && playerBatch._finishTexture.isDataTexture);
+  assert.ok(shader.vertexShader.includes('texelFetch(batchingFinishTexture'));
+  assert.equal(shader.uniforms.batchingFinishTexture, undefined, 'the finish sampler belongs to the batch');
   assert.ok(warmed.has(recipe(playerBatch)), 'the opening roster warms the Foundry multi-draw finish');
   assert.ok(warmed.has(recipe(carrier)), 'the opening roster warms the instanced Wasp finish');
   const paint = carrier.geometry.attributes.sfBodyLight;

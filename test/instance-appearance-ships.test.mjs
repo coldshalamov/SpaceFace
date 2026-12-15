@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { vfx } from '../src/render/vfx.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { warmHullHitFlash, syncHullHitFlash, hullHitFlashBook, HULL_COOLING_S }
   from '../src/render/hullHitFlash.js';
 
@@ -11,6 +12,40 @@ function hull(base) {
   root.add(new THREE.Mesh(geo, base), new THREE.Mesh(geo, base));
   return root;
 }
+
+test('late admission in a lost context cannot retire the new surface material', async t => {
+  const scene = new THREE.Scene(), carriers = [];
+  let complete;
+  const crowd = createCrowdDraw(scene, { onMeshCreated(mesh) {
+    carriers.push(mesh);
+    if (carriers.length === 1) return new Promise(resolve => { complete = resolve; });
+  } });
+  t.after(() => crowd.dispose());
+  const a = hull(new THREE.MeshStandardMaterial({ color: 0xff3300 }));
+  const b = hull(new THREE.MeshStandardMaterial({ color: 0x00aaff }));
+  scene.add(a, b);
+  crowd.bind(a, null, 10, 1, 'ship');
+  assert.equal(crowd.sync([a]).instances, 0);
+  crowd.contextLost();
+  assert.equal(crowd.sync([a]).instances, 2);
+  const [pending, restored] = carriers;
+  assert.notEqual(restored.material, pending.material);
+  let retired = 0;
+  restored.material.addEventListener('dispose', () => retired++);
+  complete();
+  await Promise.resolve();
+  crowd.bind(b, null, 11, 1, 'ship');
+  assert.equal(crowd.sync([a, b]).instances, 4);
+  assert.equal(carriers[2].material, restored.material);
+  crowd.end();
+  crowd.release(a, 10);
+  crowd.release(b, 11);
+  for (let i = 0; i < 128; i++) crowd.sync([]);
+  assert.equal(retired, 1, 'the last retired range frees the shared material once');
+  crowd.bind(b, null, 11, 1, 'ship');
+  assert.equal(crowd.sync([b]).instances, 2);
+  assert.notEqual(carriers[3].material, restored.material);
+});
 
 test('a warm shelf is per ship paint, including repeated plates, late fittings and tint changes', () => {
   const base = new THREE.MeshStandardMaterial({ color: 0x834105, emissive: 0x052544, emissiveIntensity: 2 });

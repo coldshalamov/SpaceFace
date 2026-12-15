@@ -20812,6 +20812,8 @@ class WebGLRenderer {
 				p_uniforms.setOptional( _gl, object, 'batchingColorTexture' );
 				// Keep the sampler on its own float unit even on untinted draws.
 				p_uniforms.setValue( _gl, 'batchingColorTexture', object._colorsTexture, textures );
+				// SpaceFace finishes follow the object even when consecutive batches share a material.
+				p_uniforms.setValue( _gl, 'batchingFinishTexture', object._finishTexture, textures );
 
 			}
 

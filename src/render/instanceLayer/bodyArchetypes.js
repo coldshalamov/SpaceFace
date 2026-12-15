@@ -4,7 +4,7 @@
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
 import { createCrowdRange, writeCrowdPart } from './instanceLayer.js';
-import { bindSurfaceRow, installSurfaceAppearance, surfaceKey } from './instanceAppearance.js';
+import { bindSurfaceRow, createSurfaceMaterial, surfaceKey } from './instanceAppearance.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
 import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
@@ -40,13 +40,16 @@ function categoryOf(type) {
 
 // Compile compatible finishes once per fitting. Keep LODs, shadow lanes,
 // vertex layouts and arbitrary shader/texture contracts separate.
-function fittingKey(row) {
+function fittingSurface(row) {
   const { source, actor, geometry, leaf } = row;
   if (!source || row.pulse || actor.hardware || actor.pickup || Array.isArray(row.material)
       || !geometry.attributes.position || geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity
       || leaf.userData.asteroidInstanceAdopted || actor.type === 'asteroid') return null;
-  const key = surfaceKey(source);
-  if (key === null) return null;
+  return surfaceKey(source);
+}
+
+function fittingKey(row, key) {
+  const { actor, geometry, leaf } = row;
   const attributes = geometry.attributes;
   const layout = Object.keys(attributes).sort().map(name => {
     const a = attributes[name];
@@ -62,7 +65,6 @@ function fittingKey(row) {
 // veil. Only the real carriers allocate instance streams and draw them.
 export function crowdProgramLayouts(roots, { foundry, packages, seen = new Set() } = {}) {
   const draws = [];
-  const palette = new THREE.DataTexture();
   const untinted = [];
   const finishes = [];
   const visit = leaf => {
@@ -91,7 +93,7 @@ export function crowdProgramLayouts(roots, { foundry, packages, seen = new Set()
   if (release) finishes.push(...untinted);
   try {
     for (const draw of finishes) {
-      const material = installSurfaceAppearance(cloneMaterialPreservingShaderHooks(draw.material), palette);
+      const material = createSurfaceMaterial(draw.material);
       const single = new THREE.InstancedMesh(draw.geometry, material, 0);
       const batch = new THREE.BatchedMesh(1, 0, 0, material);
       // compile() reads the attribute layout. Never addGeometry or copy a
@@ -109,7 +111,6 @@ export function crowdProgramLayouts(roots, { foundry, packages, seen = new Set()
         if (!draw.isBatchedMesh) draw.material.dispose();
         draw.dispose?.();
       }
-      palette.dispose();
     },
   };
 }
@@ -219,6 +220,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   const byLeaf = new WeakMap();
   const byId = new Map();
   const ranges = new Map();
+  const surfaceMaterials = new Map();
   const active = [];
   const hidden = [];
   const directHits = [];
@@ -244,7 +246,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
       if (chip && leaf.matrixAutoUpdate) leaf.updateMatrix();
       range = createCrowdRange(scene, geometry, grouped ? material.map(m => m.pickupPulseSource || m) : source, label, {
         cast, receive, order, pulse, chip, pickup: actor.pickup, onMeshCreated,
-        surfaces: fitting?.geometries, category: actor.category,
+        surfaces: fitting?.geometries, surfaceKey: fitting?.surfaceKey, surfaceMaterials, category: actor.category,
         localMatrix: chip ? leaf.matrix.clone() : null,
       });
       ranges.set(key, range);
@@ -294,12 +296,13 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
         const chipIndex = actor.chip ? CREDIT_CHIP_PART_NAMES.indexOf(node.name) : -1;
         const row = { actor, leaf: node, moving, range: null, chipIndex };
         row.kind = classify(row);
-        const key = fittingKey(row);
-        if (key === null) resolve(row);
+        const surface = fittingSurface(row);
+        if (surface === null) resolve(row);
         else {
+          const key = fittingKey(row, surface);
           let fitting = fittings.get(key);
           if (!fitting) {
-            fitting = { key, geometries: [], rows: [] };
+            fitting = { key, surfaceKey: surface, geometries: [], rows: [] };
             fittings.set(key, fitting);
           }
           row.part = fitting.geometries.indexOf(row.geometry);
@@ -513,15 +516,21 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     return stats;
   }
 
+  function disposeCarriers() {
+    for (const range of ranges.values()) range.dispose();
+    // An in-flight admission may still hold its old material until it settles.
+    surfaceMaterials.clear();
+    pulseWarmed = false;
+  }
+
   function reset() {
     end();
     for (const actor of actors.values()) forget(actor);
     actors.clear();
     byId.clear();
-    for (const range of ranges.values()) range.dispose();
+    disposeCarriers();
     ranges.clear();
     buckets.fill(null);
-    pulseWarmed = false;
   }
 
   return { bind, release, sync, end, warm, buckets, stats,
@@ -531,8 +540,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     shares(leaf) { return byLeaf.get(leaf)?.range?.refs > 1; },
     contextLost() {
       end();
-      for (const range of ranges.values()) range.dispose();
-      pulseWarmed = false;
+      disposeCarriers();
     },
     dispose() { scenes.delete(scene); reset(); disposed = true; },
   };

@@ -24,9 +24,8 @@
 // package geometry views where they borrow package-owned geometry so CPU
 // detach/refill stays safe.
 import * as THREE from 'three';
-import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
-  installSurfaceAppearance, SURFACE_ATTRIBUTES, SURFACE_STRIDE, writeSurface,
+  createSurfaceMaterial, SURFACE_ATTRIBUTES, SURFACE_STRIDE, writeSurface,
 } from './instanceAppearance.js';
 import { installPlowRimMaterial, ROCK_APPEARANCE, markPlowRim, setRockHitFlash } from '../forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
@@ -66,8 +65,27 @@ function shallowKeyGeometry(source) {
 // packed surface values and the same admission and lifetime path below.
 const surfaceStream = Symbol('crowdSurface');
 
-function createSurfaceCarrier(geometries, base, capacity) {
-  const material = cloneMaterialPreservingShaderHooks(base);
+// Count carriers, including a growing range's pending replacement. A late
+// release after context loss must never evict the new context's entry.
+function retainSurfaceMaterial(cache, key, source) {
+  let entry = cache.get(key);
+  if (!entry) {
+    entry = {
+      material: createSurfaceMaterial(source),
+      refs: 0,
+      release() {
+        if (--entry.refs) return;
+        if (cache.get(key) === entry) cache.delete(key);
+        entry.material.dispose();
+      },
+    };
+    cache.set(key, entry);
+  }
+  entry.refs++;
+  return entry;
+}
+
+function createSurfaceCarrier(geometries, finish, capacity) {
   const values = new Float32Array(capacity * SURFACE_STRIDE);
   if (geometries.length === 1) {
     const geometry = shallowKeyGeometry(geometries[0]);
@@ -75,9 +93,9 @@ function createSurfaceCarrier(geometries, base, capacity) {
     SURFACE_ATTRIBUTES.forEach((name, i) => {
       geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4));
     });
-    const mesh = new THREE.InstancedMesh(geometry, installSurfaceAppearance(material, null), capacity);
+    const mesh = new THREE.InstancedMesh(geometry, finish.material, capacity);
     registerPackageGeometryView(geometries[0], mesh);
-    mesh[surfaceStream] = { values, publish: createAttributePublisher(buffer) };
+    mesh[surfaceStream] = { values, finish, publish: createAttributePublisher(buffer) };
     return mesh;
   }
   let vertices = 0, indices = 0;
@@ -87,7 +105,8 @@ function createSurfaceCarrier(geometries, base, capacity) {
   }
   const palette = new THREE.DataTexture(values, SURFACE_ATTRIBUTES.length, capacity, THREE.RGBAFormat, THREE.FloatType);
   palette.needsUpdate = true;
-  const mesh = new THREE.BatchedMesh(capacity, vertices, indices, installSurfaceAppearance(material, palette));
+  const mesh = new THREE.BatchedMesh(capacity, vertices, indices, finish.material);
+  mesh._finishTexture = palette;
   for (const g of geometries) mesh.addGeometry(g);
   // Keep a valid specimen for colour and depth staging. Later rows take
   // their geometry ids from the same admission-time table.
@@ -97,7 +116,7 @@ function createSurfaceCarrier(geometries, base, capacity) {
   }
   mesh.sortObjects = false;
   mesh[surfaceStream] = {
-    values, palette, count: 1,
+    values, finish, count: 1,
     publish: texturePublisher(palette, SURFACE_STRIDE),
     publishPoses: texturePublisher(mesh._matricesTexture, MAT),
   };
@@ -146,8 +165,8 @@ function disposeCarrier(mesh) {
       }
       geometry.dispose();
     }
-    stream.palette?.dispose();
-    mesh.material.dispose();
+    mesh._finishTexture?.dispose();
+    stream.finish.release();
   }
   mesh.dispose();
 }
@@ -163,6 +182,9 @@ export function writeCrowdPart(mesh, slot, row) {
 }
 
 export function createCrowdRange(scene, geometry, material, label, options) {
+  const surfaces = options.surfaces;
+  const cache = surfaces && (options.surfaceMaterials ?? new Map());
+  const key = surfaces && (surfaces.length === 1 ? 'instance:' : 'batch:') + options.surfaceKey;
   const range = {
     geometry, material, label, mesh: null, pending: null, capacity: 0,
     publishMatrices: null, publishColors: null, rows: [],
@@ -185,8 +207,8 @@ export function createCrowdRange(scene, geometry, material, label, options) {
   }
 
   function allocate(capacity) {
-    const mesh = options.surfaces
-      ? createSurfaceCarrier(options.surfaces, material, capacity)
+    const mesh = surfaces
+      ? createSurfaceCarrier(surfaces, retainSurfaceMaterial(cache, key, material), capacity)
       : new THREE.InstancedMesh(geometry, material, capacity);
     mesh.name = label;
     mesh.count = 0;
@@ -209,7 +231,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       schema: 'spaceface.crowdInstances.v1', producer: 'crowd-instances', part: label,
       geometry: { type: geometry.type },
       material: { type: material.type || 'MaterialArray', transparent: material.transparent === true },
-      instanceAbi: options.surfaces ? [mesh.isBatchedMesh ? 'batchingTexture' : 'instanceMatrix', ...SURFACE_ATTRIBUTES]
+      instanceAbi: surfaces ? [mesh.isBatchedMesh ? 'batchingTexture' : 'instanceMatrix', ...SURFACE_ATTRIBUTES]
         : range.pulse ? ['instanceMatrix', 'instanceColor'] : ['instanceMatrix'],
     }, { assetId: label, producer: 'crowd-instances' });
     scene.add(mesh);
@@ -247,11 +269,10 @@ export function createCrowdRange(scene, geometry, material, label, options) {
   // CPU copy after upload. Refill under the normal lease, leaving its current
   // draw live until the copy is built and admitted.
   function refillAndStage(capacity) {
-    const sources = options.surfaces;
-    const release = retainPackageGeometryCpu(sources);
-    const task = rehydrateDetachedGeometries(sources).then(receipt => {
+    const release = retainPackageGeometryCpu(surfaces);
+    const task = rehydrateDetachedGeometries(surfaces).then(receipt => {
       if (refill !== task || !range.refs) return;
-      assertPackageGeometryRefillReady(sources, receipt);
+      assertPackageGeometryRefillReady(surfaces, receipt);
       stage(capacity);
     }).catch(error => {
       if (refill !== task) return;
@@ -271,7 +292,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     if (!refill && count > range.capacity && range.lastUse >= range.retryAt
         && (!range.pending || count > (range.pending.maxInstanceCount ?? range.pending.instanceMatrix.count))) {
       const capacity = THREE.MathUtils.ceilPowerOfTwo(Math.max(range.chip ? 64 : 16, count));
-      if (options.surfaces?.some(isPackageGeometryDetached)) refillAndStage(capacity);
+      if (surfaces?.some(isPackageGeometryDetached)) refillAndStage(capacity);
       else stage(capacity);
     }
     if (range.pending?.parent === scene && !range.pending[rangeAdmission] && poolBatchDrawReady(range.pending)

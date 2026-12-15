@@ -76,8 +76,14 @@ the listeners that track light targets.
 The [instance layer](../../src/render/instanceLayer/instanceLayer.js) chooses the
 carrier from the number of geometries in a crowd range. One geometry uses
 InstancedMesh with per-instance surface attributes. Several geometries use
-BatchedMesh with a surface texture and a matrix per joint. The rock pool lives
-in the same module. The [rigid opaque batcher](../../src/render/rigidOpaqueBatch.js)
+BatchedMesh with a surface texture and a matrix per joint. Each crowd draw shares
+one material per compatible surface key and carrier kind. The prewarm and live
+carriers use the same shader hook. Three binds each batch's finish texture after
+its colour texture on every draw, even when the material stays bound. Retiring a
+carrier frees its own buffers and texture. The last carrier releases the material,
+and context loss clears the cache. Other instances borrow their source material.
+
+The rock pool lives in the same module. The [rigid opaque batcher](../../src/render/rigidOpaqueBatch.js)
 still has its own draws.
 
 The [Nocturne bridge](../../src/render/nocturne/bridge.js) sets the GPU point-light
