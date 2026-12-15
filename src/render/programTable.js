@@ -497,11 +497,44 @@ function expandVertex(p, block) {
   return { layout, source: block ? useMaterialBlock(p.vertexShader) : p.vertexShader };
 }
 
-// The direct GGX lobe is pure arithmetic. Use the final mapped weight there.
-// Both indirect terms sample textures, so branch on the draw-uniform strength
-// from SfFlightMaterial, before the map, to keep derivatives valid across a quad.
-const physicalLighting = ShaderChunk.lights_physical_pars_fragment
-  .replace('clearcoatSpecularDirect += ccIrradiance', 'if ( material.clearcoat > 0.0 ) clearcoatSpecularDirect += ccIrradiance')
+// The mapped base normal and roughness are final just before the first light.
+// All direct lights and both indirect scatter terms use this same view sample.
+// EnvironmentBRDF (clearcoat) has a different normal and roughness, keep its read.
+const physicalView = `
+  sfViewDfg = texture2D( dfgLUT, vec2( material.roughness, saturate( dot( geometryNormal, geometryViewDir ) ) ) ).rg;
+  sfViewScatter = material.specularColorBlended * sfViewDfg.x + material.specularF90 * sfViewDfg.y;
+  sfViewLoss = 1.0 - ( sfViewDfg.x + sfViewDfg.y );
+  sfAverageFresnel = material.specularColorBlended + ( 1.0 - material.specularColorBlended ) * 0.047619;
+`;
+const physicalSource = ShaderChunk.lights_physical_pars_fragment;
+const scatterStart = physicalSource.indexOf('void computeMultiscatteringIridescence(');
+const physicalLighting = `
+  vec2 sfViewDfg;
+  vec3 sfViewScatter;
+  float sfViewLoss;
+  vec3 sfAverageFresnel;
+` + physicalSource.slice(0, scatterStart) + physicalSource.slice(scatterStart)
+  .replace('float dotNV = saturate( dot( normal, viewDir ) );\n\tvec2 fab = texture2D( dfgLUT, vec2( roughness, dotNV ) ).rg;',
+    'vec2 fab = sfViewDfg;')
+  .replace('float dotNV = saturate( dot( normal, viewDir ) );\n\tvec2 dfgV = texture2D( dfgLUT, vec2( material.roughness, dotNV ) ).rg;', '')
+  .replace('vec3 FssEss_V = material.specularColorBlended * dfgV.x + material.specularF90 * dfgV.y;',
+    'vec3 FssEss_V = sfViewScatter;')
+  .replace('float Ess_V = dfgV.x + dfgV.y;', '')
+  .replace('float Ems_V = 1.0 - Ess_V;', 'float Ems_V = sfViewLoss;')
+  .replace('vec3 Favg = material.specularColorBlended + ( 1.0 - material.specularColorBlended ) * 0.047619;',
+    'vec3 Favg = sfAverageFresnel;')
+  // Three's DFG is a single linear-filtered level. Explicit LOD keeps the
+  // remaining per-light read valid inside both cone and facing branches.
+  .replace('texture2D( dfgLUT, vec2( material.roughness, dotNL ) )',
+    'textureLod( dfgLUT, vec2( material.roughness, dotNL ), 0.0 )')
+  // A mapped base normal can face away while the coat is lit (or vice versa).
+  // Only skip a lobe when its own saturated cosine is exactly zero.
+  .replace(/(clearcoatSpecularDirect \+= ccIrradiance .*?;)\s*#endif/, `if ( dotNLcc > 0.0 ) {
+      if ( material.clearcoat > 0.0 ) $1
+    }
+  #endif
+  if ( dotNL == 0.0 ) return;`)
+  // Keep the indirect texture branches uniform across the quad.
   .replace('clearcoatSpecularIndirect +=', 'if ( clearcoat > 0.0 ) clearcoatSpecularIndirect +=');
 const physicalEnvironment = ShaderChunk.lights_fragment_maps
   .replace('clearcoatRadiance +=', 'if ( clearcoat > 0.0 ) clearcoatRadiance +=');
@@ -525,6 +558,7 @@ function expandFragment(p, block, physical, geology) {
     const bodyFinish = p.fragmentShader.includes('varying vec4 vBodyPaint;');
     p.fragmentShader = 'uniform vec2 sfMaterialFeatures;\n' + p.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', physicalLighting)
+      .replace('IncidentLight directLight;', physicalView + 'IncidentLight directLight;')
       .replace('#include <lights_fragment_maps>', physicalEnvironment)
       .replace('#include <roughnessmap_fragment>', `
         vec4 sfOrm = vec4(1.0);

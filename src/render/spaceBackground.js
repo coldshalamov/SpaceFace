@@ -23,6 +23,7 @@
 //  * Painted stills share two images; cached bakes only recover failed authored-image loads.
 //  * Repeat periods per layer are staggered (~golden ratio) so the combined pattern never aligns;
 //    each layer's visual repeat distance is >= ~25 screens of flight.
+import { SKY_BASE_GLSL } from './deepFieldDesign.js';
 import * as THREE from 'three';
 import { mulberry32 } from '../core/rng.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
@@ -579,25 +580,19 @@ const LAYER_COMPOSITE_FRAG = /* glsl */`
     return planeUv * repeatUv + offsetUv;
   }
 
-  void main() {
+  vec3 sampleProceduralSky() {
     vec4 l0 = texture2D(uL0, uvAtDepth(uDepths.x, uRepeat0, uOffset0));
+    if (uNebulaOpacity <= 0.0) return l0.rgb;
     vec4 l1 = texture2D(uL1, uvAtDepth(uDepths.y, uRepeat1, uOffset1));
     vec4 l2 = texture2D(uL2, uvAtDepth(uDepths.z, uRepeat2, uOffset2));
-
-    // Keep true L0 blacks: only structured alpha from L1/L2 lifts color (no fullscreen haze sheet).
-    // Peak-boost alpha so sparse structure reads without lifting empty blacks (mix only where a>0).
     float nebulaAlpha = clamp(l1.a * uNebulaOpacity * 1.35, 0.0, 1.0);
     float wispsAlpha = clamp(l2.a * uNebulaOpacity * 0.55, 0.0, 1.0);
-    vec3 color = l0.rgb;
-    color = mix(color, l1.rgb * uTintA * 1.15, nebulaAlpha);
-    color += l2.rgb * uTintB * wispsAlpha;
-    // §22.5 C6 — same law as DEEP_FIELD_FRAGMENT: the baked sector sky substitutes the whole
-    // procedural composite, under the paintedSky accent plate and the live star/body draws.
-    if (uSkyBaseStrength > 0.0) {
-      vec2 baseUv = (vSkyClip.xy / vSkyClip.w) * 0.5 + 0.5;
-      baseUv = (baseUv - 0.5) * uSkyBaseScale + 0.5 + uSkyBaseOffset;
-      color = mix(color, texture2D(uSkyBase, baseUv).rgb, uSkyBaseStrength);
-    }
+    vec3 color = mix(l0.rgb, l1.rgb * uTintA * 1.15, nebulaAlpha);
+    return color + l2.rgb * uTintB * wispsAlpha;
+  }
+  ${SKY_BASE_GLSL}
+  void main() {
+    vec3 color = composeSkyBase((vSkyClip.xy / vSkyClip.w) * 0.5 + 0.5);
     // Authored wide composition behind the independent star/planet layers. A single sample in
     // the existing opaque sky pass; travel offsets the art slowly, independently of near stars.
     if (uPaintedSkyStrength > 0.0) {

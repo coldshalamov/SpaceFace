@@ -70,6 +70,18 @@ export const DEEP_FIELD_VERTEX = /* glsl */`
   }
 `;
 
+// Both sky projections use the same residency blend. Once the sector plate
+// covers the background, none of the procedural layers can contribute.
+export const SKY_BASE_GLSL = /* glsl */`
+  vec3 composeSkyBase(vec2 screenUv) {
+    if (uSkyBaseStrength <= 0.0) return sampleProceduralSky();
+    vec2 baseUv = (screenUv - 0.5) * uSkyBaseScale + 0.5 + uSkyBaseOffset;
+    vec3 base = texture2D(uSkyBase, baseUv).rgb;
+    if (uSkyBaseStrength >= 1.0) return base;
+    return mix(sampleProceduralSky(), base, uSkyBaseStrength);
+  }
+`;
+
 export const DEEP_FIELD_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D uL0;
@@ -100,7 +112,7 @@ export const DEEP_FIELD_FRAGMENT = /* glsl */`
       -(localPoint.z - uBiasZ) / uPlaneSize + 0.5);
     return planeUv * repeatUv + offsetUv;
   }
-  void main() {
+  vec3 sampleProceduralSky() {
     vec3 color;
     if (vSkyRay.y >= -0.00001) {
       color = texture2D(uL0, vec2(0.5)).rgb;
@@ -117,12 +129,11 @@ export const DEEP_FIELD_FRAGMENT = /* glsl */`
         color += l2.rgb * uTintB * wispsAlpha;
       }
     }
-    // §22.5 C6 — same law as LAYER_COMPOSITE_FRAG: the baked sector sky substitutes the
-    // procedural composite base, under the paintedSky accent and the live draws.
-    if (uSkyBaseStrength > 0.0) {
-      vec2 baseUv = (vSkyUv - 0.5) * uSkyBaseScale + 0.5 + uSkyBaseOffset;
-      color = mix(color, texture2D(uSkyBase, baseUv).rgb, uSkyBaseStrength);
-    }
+    return color;
+  }
+  ${SKY_BASE_GLSL}
+  void main() {
+    vec3 color = composeSkyBase(vSkyUv);
     if (uPaintedSkyStrength > 0.0) {
       vec2 skyUv = (vSkyUv - 0.5) * uPaintedSkyScale + 0.5 + uPaintedSkyOffset;
       color = mix(color, texture2D(uPaintedSky, skyUv).rgb, uPaintedSkyStrength);

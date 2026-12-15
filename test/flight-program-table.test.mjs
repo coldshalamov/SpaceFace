@@ -132,6 +132,39 @@ test('shared surface sources retain their layout, normals and per-material unifo
   assert.equal(painted.flightMaterialBlock, plain.flightMaterialBlock);
 });
 
+test('physical flight programs reuse the mapped view sample while lighting base and coat independently', () => {
+  const programs = flightProgramFactory.declaredPrograms().filter(p => p.shaderID === 'physical' && p.surface);
+  assert.ok(programs.some(p => p.surface === 'body'));
+  assert.ok(programs.some(p => p.surface === 'illustrated-instance'));
+  for (const { surface, fragmentShader: source } of programs) {
+    // The live material hook may have inlined Three's light loop before the
+    // program family was baked. Either form must initialize this value once.
+    const view = source.indexOf('sfViewDfg = texture2D(');
+    const viewDir = source.indexOf('vec3 geometryViewDir =');
+    assert.ok(viewDir > source.indexOf('#include <lights_physical_fragment>') && viewDir < view, surface);
+    assert.ok(view < source.indexOf('IncidentLight directLight;'), surface);
+    assert.equal(source.match(/sfViewDfg = texture2D\(/g)?.length, 1, surface);
+    assert.match(source, /sfViewDfg = texture2D\( dfgLUT, vec2\( material.roughness, saturate\( dot\( geometryNormal, geometryViewDir \) \) \) \).rg;/);
+    const indirect = source.slice(source.indexOf('void computeMultiscatteringIridescence('),
+      source.indexOf('vec3 BRDF_GGX_Multiscatter('));
+    assert.match(indirect, /vec2 fab = sfViewDfg;/);
+    assert.doesNotMatch(indirect, /texture2D\( dfgLUT/);
+    assert.match(source, /vec3 EnvironmentBRDF\([^}]*texture2D\( dfgLUT, vec2\( roughness, dotNV \) \)/,
+      'the independent clearcoat environment still uses its own view sample');
+    const ggx = source.slice(source.indexOf('vec3 BRDF_GGX_Multiscatter('), source.indexOf('void RE_Direct_Physical('));
+    assert.doesNotMatch(ggx, /\bdfgV\b|\bEss_V\b|texture2D\( dfgLUT/);
+    assert.match(ggx, /textureLod\( dfgLUT, vec2\( material.roughness, dotNL \), 0.0 \)/);
+    assert.match(ggx, /vec3 FssEss_V = sfViewScatter;/);
+    assert.match(ggx, /float Ems_V = sfViewLoss;/);
+    assert.match(ggx, /vec3 Favg = sfAverageFresnel;/);
+    const direct = source.slice(source.indexOf('void RE_Direct_Physical('), source.indexOf('void RE_IndirectDiffuse_Physical('));
+    const coat = direct.indexOf('if ( dotNLcc > 0.0 )');
+    const skip = direct.indexOf('if ( dotNL == 0.0 ) return;');
+    assert.ok(coat > 0 && coat < direct.indexOf('BRDF_GGX_Clearcoat(') && direct.indexOf('BRDF_GGX_Clearcoat(') < skip, surface);
+    assert.ok(skip < direct.indexOf('BRDF_GGX_Multiscatter('), surface);
+  }
+});
+
 test('Cryo shimmer returns from screen to HDR without a second effect program or a stale colour transform', () => {
   const root = new THREE.Group();
   let update;
@@ -253,6 +286,7 @@ function foldedFragment(material, table = false) {
   flightProgramFactory.bind(p, null, table ? spacefaceProgramSourceKey : undefined);
   if (table) {
     assert.ok(p.flightSurface, 'the decoded geology hook is part of a baked family');
+    assert.ok(p.fragmentShader.includes('sfViewDfg = texture2D('), 'live rock shading shares the view sample');
     assert.ok(flightProgramFactory.declaredPrograms().some(entry =>
       entry.surface === p.flightSurface && entry.vertexShader === p.vertexShader
         && entry.fragmentShader === p.fragmentShader), 'the declaration expands to the live source pair');
