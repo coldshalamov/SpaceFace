@@ -2,8 +2,8 @@
 //   - the tactical contact base now persists across ticks for combatants, so it must still see
 //     a weapon swap, a capability recompute, a new tumble status and a new tether attachment;
 //   - fixed `_noMesh` level pieces (the Foundry hall) are held by the incremental activity
-//     owner, so at rest their owner's record is not re-evaluated (stable evalTick) while a
-//     real pin change must still re-evaluate that one record (evalTick advances);
+//     owner, so while moving around the world their record/stamp is retained without a full
+//     re-evaluation, while a real pin change must still re-evaluate that one record;
 //   - mesh-less fixed level pieces have no per-entity vital receiver.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -156,8 +156,38 @@ function levelState({ playerVel = 0 } = {}) {
 function wallOwnerRecord(runtime, wall) {
   const rec = runtime && runtime.owner && runtime.owner.records
     ? runtime.owner.records.get(wall) : null;
-  assert.ok(rec && Number.isFinite(rec.evalTick), 'the incremental owner holds a stable record for the wall');
+  assert.ok(rec && rec.entity === wall && rec.stamp === wall.activity,
+    'the incremental owner holds a stable record and stamp for the wall');
   return rec;
+}
+
+// Full evaluation rewrites rec.stamp and the stamp's tier/pin fields. Retain only advances
+// lastObservedT/lastExactT, so interception gives a wall-specific observable of re-evaluation.
+function observeFullEvaluationWrites(rec, stamp) {
+  const writes = { recordStamp: 0, stampFields: 0 };
+  let recordStamp = rec.stamp;
+  Object.defineProperty(rec, 'stamp', {
+    configurable: true,
+    enumerable: true,
+    get() { return recordStamp; },
+    set(next) {
+      writes.recordStamp++;
+      recordStamp = next;
+    },
+  });
+  for (const field of ['simTier', 'presentationTier', 'pins', 'pinnedExact']) {
+    let value = stamp[field];
+    Object.defineProperty(stamp, field, {
+      configurable: true,
+      enumerable: true,
+      get() { return value; },
+      set(next) {
+        writes.stampFields++;
+        value = next;
+      },
+    });
+  }
+  return writes;
 }
 
 test('a fixed mesh-less level piece keeps its stamp through the settled retain path', () => {
@@ -166,8 +196,8 @@ test('a fixed mesh-less level piece keeps its stamp through the settled retain p
   const stamp = wall.activity;
   assert.ok(stamp, 'the wall was classified');
   const rec = wallOwnerRecord(first, wall);
-  const evalTickBefore = rec.evalTick;
-  assert.equal(evalTickBefore, state.tick, 'the seed pass evaluated the wall this tick');
+  const observedBefore = stamp.lastObservedT;
+  const writes = observeFullEvaluationWrites(rec, stamp);
   // A moving player takes the flying path, not the parked whole-frame latch.
   state.tick++;
   state.simTime += 1 / 60;
@@ -175,16 +205,22 @@ test('a fixed mesh-less level piece keeps its stamp through the settled retain p
   state.entities.get(3).pos.x -= 2;
   const second = ensureActivityClassified(state);
   assert.equal(wallOwnerRecord(second, wall), rec, 'the same stable owner record is retained');
-  assert.equal(rec.evalTick, evalTickBefore, 'a settled wall is not re-evaluated at rest');
+  assert.equal(rec.stamp, stamp, 'retaining kept the record pointing at the same stamp');
   assert.equal(wall.activity, stamp, 'retain republished the same stamp');
+  assert.equal(writes.recordStamp, 0, 'the settled wall was not re-evaluated by the full pass');
+  assert.equal(writes.stampFields, 0, 'no evaluation rewrote tier or pin fields on the retained stamp');
+  assert.ok(stamp.lastObservedT > observedBefore, 'retain still advances observed time through motion');
+  assert.equal(stamp.pins.includes('CURRENT_TARGET'), false, 'retain did not stamp a new pin');
 });
 
 test('a live pin change still re-evaluates the level piece record', () => {
   const { state, wall } = levelState({ playerVel: 120 });
   const first = ensureActivityClassified(state);
+  const stamp = wall.activity;
+  assert.ok(stamp, 'the wall was classified');
   const rec = wallOwnerRecord(first, wall);
-  const evalTickBefore = rec.evalTick;
-  const observedBefore = wall.activity.lastObservedT;
+  assert.equal(stamp.pins.includes('CURRENT_TARGET'), false, 'wall starts without the target pin');
+  const writes = observeFullEvaluationWrites(rec, stamp);
   // A new current-target pin changes pinFacts and therefore the expected pin bits.
   state.entities.get(state.playerId).data.combat = { targetId: wall.id };
   state.tick++;
@@ -193,10 +229,11 @@ test('a live pin change still re-evaluates the level piece record', () => {
   state.entities.get(3).pos.x -= 2;
   const second = ensureActivityClassified(state);
   assert.ok(wall.activity.pins.includes('CURRENT_TARGET'), 'the new pin is stamped');
-  assert.ok(wall.activity.lastObservedT > observedBefore, 'the full pass replaced the stamp');
+  assert.equal(wall.activity, stamp, 'the wall keeps its stable stamp object');
+  assert.ok(writes.recordStamp > 0, 'the pin re-evaluates the owner record');
+  assert.ok(writes.stampFields > 0, 'the full evaluation rewrites the stamp fields');
   assert.equal(wallOwnerRecord(second, wall), rec, 'the pin re-evaluates the same stable record');
-  assert.equal(rec.evalTick, state.tick, 'a pin change advances the record evaluation tick');
-  assert.ok(rec.evalTick > evalTickBefore, 'a pin change is never settled-retained');
+  assert.equal(rec.stamp, wall.activity, 'the record keeps the republished stamp');
 });
 
 test('mesh-less fixed level pieces are not per-entity vital receivers', () => {
@@ -233,21 +270,40 @@ test('projectile sweep padding rescans only when a hull proxy can have changed',
     const state = sim.state;
     const one = hullEntity(1, 8);
     const two = hullEntity(2, 8);
-    const list = [one, two];
+    const staticObstacle = hullEntity(9, 8);
+    staticObstacle.physicsBody.dynamic = false;
+    staticObstacle.type = 'station';
+    staticObstacle.data.dockRadius = 12;
+    staticObstacle.physicsBody.collisionProxyManifest = {
+      ...COLLISION_PROXY_MANIFESTS.helios_trade_hub,
+      compactHull: [{ x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }, { x: 0, z: -1 }],
+    };
+    const staticData = staticObstacle.data;
+    let staticReads = 0;
+    Object.defineProperties(staticObstacle, {
+      id: { configurable: true, enumerable: true, get() { staticReads++; return 9; } },
+      alive: { configurable: true, enumerable: true, get() { staticReads++; return true; } },
+      data: { configurable: true, enumerable: true, get() { staticReads++; return staticData; } },
+    });
+    const dynamics = [one, two];
+    const list = [staticObstacle, ...dynamics];
     const index = {
       __spacefaceEntityIndexV1: true, ready: true, version: 1, classifiableVersion: 1,
       spatialStaticVersion: 1, spatialDynamicsVersion: 1,
-      collidables: list, spatialStatics: [], spatialDynamics: list.slice(),
-      shipLike: list, projectiles: [], aiShips: list,
+      collidables: list, spatialStatics: [staticObstacle], spatialDynamics: dynamics,
+      shipLike: dynamics, projectiles: [], aiShips: dynamics,
     };
     state.entityList = list;
     state.entityIndex = index;
     state.entities = new Map(list.map((entity) => [entity.id, entity]));
     state.mode = 'flight';
     inst.state = state;
+    staticReads = 0;
     inst._syncProjectileBroadphase(state);
     const fullAfterFirst = inst._diag.projectilePadFullScans | 0;
     assert.equal(fullAfterFirst, 1, 'the first pass reads the whole collider roster');
+    assert.ok(staticReads > 0, 'the full pass visits the static obstacle');
+    const padAfterFirst = inst._projectileHullPadding;
 
     // Same roster, same versions: no scan at all.
     inst._syncProjectileBroadphase(state);
@@ -256,17 +312,56 @@ test('projectile sweep padding rescans only when a hull proxy can have changed',
     // A spawn only pays the new object (membership version moves, proxies did not).
     const three = hullEntity(3, 8);
     list.push(three);
-    index.spatialDynamics.push(three);
+    dynamics.push(three);
     index.classifiableVersion++;
+    index.spatialDynamicsVersion++;
     state.entities.set(three.id, three);
+    staticReads = 0;
     const additionsBefore = inst._diag.projectilePadAdditions | 0;
     inst._syncProjectileBroadphase(state);
     assert.equal(inst._diag.projectilePadFullScans | 0, fullAfterFirst, 'a spawn does not rescan the roster');
     assert.ok((inst._diag.projectilePadAdditions | 0) > additionsBefore, 'the spawned hull was admitted');
+    assert.equal(staticReads, 0, 'a spawn never visits the static obstacle');
 
-    // A proxy/body-revision bump on an existing hull (spatialStaticVersion) forces the full read.
+    // A removal is dynamic membership churn too: the static lane stays untouched.
+    const remove = (entity) => {
+      list.splice(list.indexOf(entity), 1);
+      dynamics.splice(dynamics.indexOf(entity), 1);
+      state.entities.delete(entity.id);
+      index.classifiableVersion++;
+      index.spatialDynamicsVersion++;
+    };
+    remove(two);
+    staticReads = 0;
+    inst._syncProjectileBroadphase(state);
+    assert.equal(inst._diag.projectilePadFullScans | 0, fullAfterFirst, 'a removal does not rescan the roster');
+    assert.equal(staticReads, 0, 'a removal never visits the static obstacle');
+
+    // Recycling the same ID with a fresh object is still dynamic-only churn.
+    remove(one);
+    const oneRecycled = hullEntity(1, 8);
+    list.push(oneRecycled);
+    dynamics.push(oneRecycled);
+    index.classifiableVersion++;
+    index.spatialDynamicsVersion++;
+    state.entities.set(oneRecycled.id, oneRecycled);
+    staticReads = 0;
+    const additionsBeforeRecycle = inst._diag.projectilePadAdditions | 0;
+    inst._syncProjectileBroadphase(state);
+    assert.equal(inst._diag.projectilePadFullScans | 0, fullAfterFirst, 'a recycle does not rescan the roster');
+    assert.ok((inst._diag.projectilePadAdditions | 0) > additionsBeforeRecycle, 'the recycled hull was admitted');
+    assert.equal(staticReads, 0, 'a recycle never visits the static obstacle');
+
+    // A proxy/body-revision bump on the static hull (spatialStaticVersion) forces the full read.
+    staticObstacle.data.dockRadius = 18;
+    staticObstacle.physicsBody.revision++;
     index.spatialStaticVersion++;
+    staticReads = 0;
     inst._syncProjectileBroadphase(state);
     assert.equal(inst._diag.projectilePadFullScans | 0, fullAfterFirst + 1, 'a proxy change rescans the roster');
+    assert.ok(staticReads > 0, 'the full rescan visits the static obstacle');
+    assert.equal(padAfterFirst, 4, 'station silhouette extends past the collision ball');
+    assert.equal(inst._projectileHullPadding, 10,
+      'the full rescan scales the authored hull by its new docking radius');
   } finally { sim.dispose(); }
 });

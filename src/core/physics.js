@@ -1,4 +1,4 @@
-import { idKey } from './entityQuery.js';
+import { entityIndexFresh, idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { bodyRestore } from './physics/bodyPlugins.js';
@@ -1768,20 +1768,35 @@ export const physics = {
 
   _syncProjectileBroadphase(state) {
     const index = state && state.entityIndex;
-    const list = index?.collidables || state.entityList || [];
+    const colliders = index?.collidables || state.entityList || [];
     const version = entityIndexMarked(index) ? (index.classifiableVersion | 0) : -1;
     // A proxy change can shrink the maximum. With only membership churn the
     // old maximum is conservative, so resolve just the newly admitted lives.
     const staticVersion = index ? (index.spatialStaticVersion | 0) : -1;
-    const full = version < 0 || index !== this._broadphasePadIndex
+    const full = version < 0 || index !== this._broadphasePadIndex || index.laneEpoch !== this._broadphasePadEpoch
       || staticVersion !== this._broadphaseHullPadStatic;
     if (full || version !== this._broadphaseHullPadVersion) {
+      // A static admission, proxy refresh or move between layers bumps spatialStaticVersion.
+      // Ordinary membership churn can therefore add padding only through the moving lane.
+      const statics = index?.spatialStatics, dynamics = index?.spatialDynamics;
+      let covered = index?.ready === true && Number.isFinite(index.spatialStaticVersion)
+        && Array.isArray(index.collidables) && Array.isArray(statics) && Array.isArray(dynamics)
+        && statics.length + dynamics.length === colliders.length
+        && (index._sourceList === undefined || entityIndexFresh(state));
+      const movingOnly = !full && covered && this._broadphasePadStatics === statics;
+      const list = movingOnly ? dynamics : colliders;
       const seen = full ? (version < 0 ? null : new WeakMap()) : this._broadphasePadSeen;
       let pad = full ? 0 : this._projectileHullPadding;
       let additions = 0;
       for (let i = 0; i < list.length; i++) {
         const entity = list[i];
-        if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
+        if (entity?.type === 'projectile') continue;
+        if (!entity?.alive || !entity.collides) {
+          // A skipped life can revive before removal. Require a complete baseline before
+          // skipping static rows again. A skipped mover is always revisited in dynamics.
+          if (!movingOnly) covered = false;
+          continue;
+        }
         const generation = entity.occupantGeneration ?? 0;
         if (!full && seen.get(entity) === generation) continue;
         seen?.set(entity, generation);
@@ -1792,6 +1807,8 @@ export const physics = {
       }
       this._projectileHullPadding = pad;
       this._broadphasePadIndex = index;
+      this._broadphasePadEpoch = index?.laneEpoch;
+      this._broadphasePadStatics = covered ? statics : null;
       this._broadphaseHullPadStatic = staticVersion;
       this._broadphaseHullPadVersion = version;
       this._broadphasePadSeen = seen;
