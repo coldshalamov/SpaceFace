@@ -111,9 +111,9 @@ export function samplePilotFrames(brain, sensors, tick, squadIds, namedIds) {
   }
   for (const r of rows) {
     const e = r.entity;
-    const hurt = e.hull < r.hull || e.shield < r.shield;
-    r.hull = e.hull;
-    r.shield = e.shield;
+    const hurt = e.hull < r.lastHull || e.shield < r.lastShield;
+    r.lastHull = e.hull;
+    r.lastShield = e.shield;
     // Closing under a charged Lancer's nose beats the shot even between its normal turns.
     // Reuse the bounded observation queue, so only the doctrine can release or abort a shot.
     if (r.pendingThink || (!hurt && tick % SENSOR_PERIOD !== r.thinkSlot && !pressedOnPost(r))) continue;

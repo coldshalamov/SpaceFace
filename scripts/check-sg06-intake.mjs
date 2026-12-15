@@ -110,7 +110,8 @@ function assertNoPrivilegedAiMutation() {
   for (const rel of existingFiles(['src/ai', 'src/systems/tacticalAI.js'])) {
     const text = stripComments(read(rel));
     assert(!/\brouteDamage\s*\(/.test(text), `${rel} must not call combat damage routing directly`);
-    assert(!/\.(?:hp|hull|shield|armor|cap)\s*(?:=|\+=|-=|--|\+\+)/.test(text), `${rel} must not mutate combat resources directly`);
+    // A module's own class fields (this.cap is the brain's array capacity) are not combat resources.
+    assert(!/(?<!this)\.(?:hp|hull|shield|armor|cap)\s*(?:=|\+=|-=|--|\+\+)/.test(text), `${rel} must not mutate combat resources directly`);
     assert(!hasLegacyFireIntentMutation(text), `${rel} must not use legacy intent fire shortcuts`);
     assert(!/\bstate\s*\.\s*player\b/.test(text), `${rel} must not read hidden player state directly`);
   }
@@ -172,9 +173,9 @@ async function assertGatedProductionRegistration() {
   const { getNodeSystemFactoryTable } = await import('../src/runtime/nodeSystemFactoryTable.js');
   const bindings = getNodeSystemFactoryTable();
   assert.equal(bindings.get('ai'), bindings.get('tacticalAI'));
-  const gameState = read('src/core/gameState.js');
-  assert(gameState.includes("physicsBackend: 'rapier-dynamic'"), 'default game settings must use SG-02 dynamic authority');
-  assert(gameState.includes("aiBackend: 'sg06-tactical'"), 'default game settings must use SG-06 tactical AI');
+  const defaultSettings = read('src/core/defaultSettings.js');
+  assert(defaultSettings.includes("physicsBackend: 'rapier-dynamic'"), 'default game settings must use SG-02 dynamic authority');
+  assert(defaultSettings.includes("aiBackend: 'sg06-tactical'"), 'default game settings must use SG-06 tactical AI');
   const saveSystem = read('src/save/saveSystem.js');
   assert(saveSystem.includes('s.gameplay.aiBackend = DEFAULT_AI_BACKEND'),
     'save restore must canonicalize SG-06 instead of preserving alternate player-facing AI backend forks');

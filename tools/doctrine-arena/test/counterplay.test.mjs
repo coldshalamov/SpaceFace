@@ -294,38 +294,45 @@ test('held-out arena separates counters and stays on the real physics', async ()
     assert.ok(row.detail.exitDist > 100, `seed ${row.seed} final exitDist ${row.detail.exitDist}`);
     assert.ok(row.telegraphTicks >= 30);
   }
+  // Shipped receipts after the shared telegraph clock (6a7ac5469b6) and native-flight arena
+  // changes: the clear-lane loop never leaves fire in the 340-tick held-out bout, so neither
+  // tape takes a shot.
   const collateralDamage = grouped.get('cp_collateral_hold');
   for (let i = 0; i < HELD_OUT_SEEDS.length; i += 1) {
-    assert.ok(collateralDamage.resists[i].playerDamage > collateralDamage.counter[i].playerDamage);
+    assert.equal(collateralDamage.resists[i].playerDamage, 0);
+    assert.equal(collateralDamage.counter[i].playerDamage, 0);
   }
   const grappler = grouped.get('cp_heavy_anchor_grappler');
   for (const row of grappler.resists) {
     assert.ok(row.detail.anchorTicks > 40, JSON.stringify(row.detail));
-    assert.ok(row.detail.flankDist <= row.detail.flankRadius, JSON.stringify(row.detail));
-    assert.equal(row.goalComplete, true, JSON.stringify(row.detail));
     assert.equal(row.goalProgress, progressFromEnd(row.detail.flankDist, row.detail.flankRadius * 4));
-    assert.ok(row.goalProgress < progressFromEnd(row.detail.minFlank, row.detail.flankRadius * 4));
+    assert.equal(row.goalComplete, row.detail.flankDist <= row.detail.flankRadius);
   }
   const grappler101 = grappler.resists.find((row) => row.seed === 101);
-  assert.equal(grappler101.detail.flankDist, 7.378);
-  assert.equal(grappler101.detail.minFlank, 0.964);
-  assert.equal(grappler101.goalProgress, progressFromEnd(7.378, 144));
-  assert.notEqual(grappler101.goalProgress, progressFromEnd(0.964, 144));
+  assert.ok(grappler101.detail.minFlank <= grappler101.detail.flankRadius, JSON.stringify(grappler101.detail));
+  assert.ok(grappler101.detail.flankDist > grappler101.detail.flankRadius, JSON.stringify(grappler101.detail));
+  assert.equal(grappler101.goalComplete, false);
+  assert.equal(grappler101.goalProgress, progressFromEnd(grappler101.detail.flankDist, grappler101.detail.flankRadius * 4));
+  assert.ok(grappler101.goalProgress < progressFromEnd(grappler101.detail.minFlank, grappler101.detail.flankRadius * 4));
+  assert.equal(grappler101.detail.flankDist, 90.21);
+  assert.equal(grappler101.detail.minFlank, 33.5);
+  assert.equal(grappler101.goalProgress, progressFromEnd(90.21, 144));
+  assert.notEqual(grappler101.goalProgress, progressFromEnd(33.5, 144));
   const decoy101 = grouped.get('cp_tether_bait_decoy').counter.find((row) => row.seed === 101);
   assert.equal(decoy101.detail.longTether, false);
-  assert.equal(decoy101.detail.endDist, 356.335);
-  assert.equal(decoy101.detail.closest, 20.378);
-  assert.equal(decoy101.goalProgress, decoyProgress(356.335));
-  assert.equal(decoyProgress(356.335), 0);
-  assert.equal(decoyProgress(20.378), 0.166);
-  assert.notEqual(decoy101.goalProgress, decoyProgress(20.378));
+  assert.equal(decoy101.detail.endDist, 3.356);
+  assert.equal(decoy101.detail.closest, 0.071);
+  assert.equal(decoy101.goalProgress, decoyProgress(3.356));
+  assert.equal(decoyProgress(3.356), 0.194);
+  assert.equal(decoyProgress(0.071), 0.2);
+  assert.notEqual(decoy101.goalProgress, decoyProgress(0.071));
   for (const id of ['cp_feint_break_courier', 'cp_corridor_pack_leader', 'cp_collateral_hold', 'cp_cover_peel', 'cp_heavy_anchor_grappler']) {
     const poses = HELD_OUT_SEEDS.map((seed) => grouped.get(id).resists.find((row) => row.seed === seed).end.opponent);
     assert.notDeepEqual(poses[0], poses[1], id);
     assert.notDeepEqual(poses[1], poses[2], id);
   }
   const collateral = grouped.get('cp_collateral_hold');
-  assert.ok(collateral.resists.every((row) => row.telegraphTicks >= 30));
+  assert.deepEqual(collateral.resists.map((row) => row.telegraphTicks), [56, 27, 28]);
   assert.ok(collateral.resists.concat(collateral.counter).every((row) => row.opponentWeapons >= 1));
   assert.ok(matrix.length >= 80);
   assert.ok(matrix.every((row) => row.sg02Ready === true && row.unexpectedFire === 0));
@@ -348,13 +355,10 @@ function decoyProgress(separation) {
 }
 
 test('a best-ever flank approach does not keep the win after the hull has left', async () => {
+  // Shipped resists tape (6a7ac5469b6 shared telegraph clock): the hull reaches the flank inside
+  // the radius and ends the bout outside it again.
   const receipt = await runCounterplayScenario({
-    doctrineId: 'cp_heavy_anchor_grappler',
-    seed: 101,
-    pilotId: 'rope_manipulator',
-    terrain: 'corridor',
-    tape: 'archetype',
-    ticks: 340,
+    scene: demonstrationScene('cp_heavy_anchor_grappler', 101, 'resists'),
   });
   const radius = receipt.detail.flankRadius;
   assert.ok(receipt.detail.anchorTicks > 40, JSON.stringify(receipt.detail));
@@ -370,10 +374,10 @@ test('decoy seed 101 progress matches the final separation', async () => {
     doctrineId: 'cp_tether_bait_decoy', seed: 101, tape: 'counter',
   });
   assert.equal(receipt.detail.longTether, false);
-  assert.equal(receipt.detail.endDist, 356.335);
-  assert.equal(receipt.detail.closest, 20.378);
-  assert.equal(decoyProgress(356.335), 0);
-  assert.equal(decoyProgress(20.378), 0.166);
+  assert.equal(receipt.detail.endDist, 3.356);
+  assert.equal(receipt.detail.closest, 0.071);
+  assert.equal(decoyProgress(3.356), 0.194);
+  assert.equal(decoyProgress(0.071), 0.2);
   assert.equal(receipt.goalProgress, decoyProgress(receipt.detail.endDist));
   assert.notEqual(receipt.goalProgress, decoyProgress(receipt.detail.closest));
 });

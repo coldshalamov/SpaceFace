@@ -19,23 +19,23 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "anchor_spool",
       "phaseTrace": "spool>swing>done",
-      "telegraphTicks": 38,
+      "telegraphTicks": 44,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.949,
-      "goalComplete": true,
+      "goalProgress": 0.374,
+      "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 309.297,
-      "opponentPath": 123.823,
+      "playerShift": 106.469,
+      "opponentPath": 351.379,
       "driveDelta": null,
       "detail": {
-        "flankDist": 7.378,
-        "minFlank": 0.964,
-        "anchorTicks": 310,
+        "flankDist": 90.21,
+        "minFlank": 33.5,
+        "anchorTicks": 304,
         "flankRadius": 36
       },
       "systems": [
@@ -51,12 +51,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -5.527,
-          "z": -309.248
+          "x": 94.287,
+          "z": -49.453
         },
         "opponent": {
-          "x": 186.172,
-          "z": -0.164
+          "x": 101.97,
+          "z": -29.46
         },
         "anchor": {
           "x": 124.476,
@@ -64,7 +64,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "c1ddadda"
+      "hash": "283c55a2"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -80,7 +80,7 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "anchor_spool",
       "phaseTrace": "spool>swing>done",
-      "telegraphTicks": 38,
+      "telegraphTicks": 44,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -90,12 +90,12 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 189.579,
-      "opponentPath": 172.311,
+      "playerShift": 215.548,
+      "opponentPath": 131.681,
       "driveDelta": null,
       "detail": {
-        "flankDist": 21.471,
-        "minFlank": 3.88,
+        "flankDist": 11.751,
+        "minFlank": 4.005,
         "anchorTicks": 0,
         "flankRadius": 36
       },
@@ -112,12 +112,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 189.505,
-          "z": 5.268
+          "x": 215.548,
+          "z": -0.042
         },
         "opponent": {
-          "x": 198.156,
-          "z": -9.532
+          "x": 184.67,
+          "z": -4.733
         },
         "anchor": {
           "x": 124.476,
@@ -125,7 +125,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "251839c0"
+      "hash": "9d474dd1"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -141,23 +141,23 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "anchor_spool",
       "phaseTrace": "spool>swing>done",
-      "telegraphTicks": 38,
+      "telegraphTicks": 44,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.948,
+      "goalProgress": 0.806,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 274.808,
-      "opponentPath": 123.67,
+      "playerShift": 145.361,
+      "opponentPath": 346.072,
       "driveDelta": null,
       "detail": {
-        "flankDist": 7.483,
-        "minFlank": 1.029,
-        "anchorTicks": 310,
+        "flankDist": 27.941,
+        "minFlank": 27.941,
+        "anchorTicks": 304,
         "flankRadius": 36
       },
       "systems": [
@@ -173,12 +173,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -52.634,
-          "z": -269.72
+          "x": 141.456,
+          "z": -33.466
         },
         "opponent": {
-          "x": 171.803,
-          "z": -15.077
+          "x": 163.252,
+          "z": -34.979
         },
         "anchor": {
           "x": 109.901,
@@ -186,7 +186,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "e0a0019e"
+      "hash": "fdd2be62"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -202,7 +202,7 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "anchor_spool",
       "phaseTrace": "spool>swing>done",
-      "telegraphTicks": 38,
+      "telegraphTicks": 44,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -212,12 +212,12 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 240.115,
-      "opponentPath": 235.396,
+      "playerShift": 169.683,
+      "opponentPath": 138.799,
       "driveDelta": null,
       "detail": {
-        "flankDist": 118.435,
-        "minFlank": 1.34,
+        "flankDist": 17.024,
+        "minFlank": 16.457,
         "anchorTicks": 0,
         "flankRadius": 36
       },
@@ -234,12 +234,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 222.084,
-          "z": -91.289
+          "x": 168.851,
+          "z": 16.788
         },
         "opponent": {
-          "x": 237.792,
-          "z": -104.885
+          "x": 186.708,
+          "z": -10.551
         },
         "anchor": {
           "x": 109.901,
@@ -247,7 +247,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "8bae7f1e"
+      "hash": "af19dd0f"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -263,23 +263,23 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "anchor_spool",
       "phaseTrace": "spool>swing>done",
-      "telegraphTicks": 38,
+      "telegraphTicks": 44,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.95,
+      "goalProgress": 0.923,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 265.352,
-      "opponentPath": 123.62,
+      "playerShift": 160.469,
+      "opponentPath": 273.506,
       "driveDelta": null,
       "detail": {
-        "flankDist": 7.254,
-        "minFlank": 1.108,
-        "anchorTicks": 310,
+        "flankDist": 11.147,
+        "minFlank": 11.147,
+        "anchorTicks": 304,
         "flankRadius": 36
       },
       "systems": [
@@ -295,12 +295,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -50.185,
-          "z": -260.563
+          "x": 156.269,
+          "z": -36.471
         },
         "opponent": {
-          "x": 172.972,
-          "z": -13.628
+          "x": 162.964,
+          "z": -14.199
         },
         "anchor": {
           "x": 111.129,
@@ -308,7 +308,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "0c1fd077"
+      "hash": "0c7c9dcf"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -324,7 +324,7 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "anchor_spool",
       "phaseTrace": "spool>swing>done",
-      "telegraphTicks": 38,
+      "telegraphTicks": 44,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -334,12 +334,12 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 156.662,
-      "opponentPath": 167.605,
+      "playerShift": 195.013,
+      "opponentPath": 134.305,
       "driveDelta": null,
       "detail": {
-        "flankDist": 26.589,
-        "minFlank": 2.069,
+        "flankDist": 10.028,
+        "minFlank": 9.416,
         "anchorTicks": 0,
         "flankRadius": 36
       },
@@ -356,12 +356,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 156.22,
-          "z": -11.767
+          "x": 193.974,
+          "z": 20.101
         },
         "opponent": {
-          "x": 196.611,
-          "z": -14.203
+          "x": 178.394,
+          "z": -13.525
         },
         "anchor": {
           "x": 111.129,
@@ -369,7 +369,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "2e7d9d38"
+      "hash": "4423e47c"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -385,24 +385,24 @@
       "silhouette": "ship_mule",
       "telegraphKind": "feint_burn",
       "phaseTrace": "feint>break>disengage>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.077,
+      "goalProgress": 0.02,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 304.947,
-      "opponentPath": 542.441,
+      "playerShift": 258.778,
+      "opponentPath": 423.496,
       "driveDelta": null,
       "detail": {
-        "gateDist": 193.854,
+        "gateDist": 205.843,
         "gateSeparation": null,
         "feintStart": 281.603,
-        "feintMin": 243.706
+        "feintMin": 253.879
       },
       "systems": [
         "flightV3",
@@ -417,12 +417,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 155.612,
-          "z": 323.458
+          "x": 208.765,
+          "z": 231.088
         },
         "opponent": {
-          "x": 156.335,
-          "z": 340.472
+          "x": 209.515,
+          "z": 253.191
         },
         "buoy": {
           "x": 6.876,
@@ -430,7 +430,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "077006ae"
+      "hash": "6db39b55"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -446,24 +446,24 @@
       "silhouette": "ship_mule",
       "telegraphKind": "feint_burn",
       "phaseTrace": "feint>break",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.469,
+      "goalProgress": 0.415,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 158.049,
-      "opponentPath": 600.1,
+      "playerShift": 153.625,
+      "opponentPath": 456.841,
       "driveDelta": null,
       "detail": {
-        "gateDist": 111.6,
+        "gateDist": 122.854,
         "gateSeparation": null,
         "feintStart": 281.603,
-        "feintMin": 243.684
+        "feintMin": 253.733
       },
       "systems": [
         "flightV3",
@@ -478,12 +478,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -2.771,
-          "z": 202.26
+          "x": 7.318,
+          "z": 199.391
         },
         "opponent": {
-          "x": 9.159,
-          "z": 328.593
+          "x": 96.545,
+          "z": 300.996
         },
         "buoy": {
           "x": 6.876,
@@ -491,7 +491,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "de9809d9"
+      "hash": "d0da6255"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -507,24 +507,24 @@
       "silhouette": "ship_mule",
       "telegraphKind": "feint_burn",
       "phaseTrace": "feint>break>disengage>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.063,
+      "goalProgress": 0.02,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 306.383,
-      "opponentPath": 548.623,
+      "playerShift": 258.779,
+      "opponentPath": 423.496,
       "driveDelta": null,
       "detail": {
-        "gateDist": 196.737,
+        "gateDist": 205.845,
         "gateSeparation": null,
         "feintStart": 281.603,
-        "feintMin": 243.706
+        "feintMin": 253.879
       },
       "systems": [
         "flightV3",
@@ -539,12 +539,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 140.755,
-          "z": 310.314
+          "x": 194.192,
+          "z": 216.231
         },
         "opponent": {
-          "x": 141.311,
-          "z": 330.618
+          "x": 194.942,
+          "z": 238.334
         },
         "buoy": {
           "x": -7.699,
@@ -552,7 +552,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "d7352946"
+      "hash": "3e19c7b2"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -568,24 +568,24 @@
       "silhouette": "ship_mule",
       "telegraphKind": "feint_burn",
       "phaseTrace": "feint>break",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.469,
+      "goalProgress": 0.415,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 158.049,
-      "opponentPath": 600.1,
+      "playerShift": 153.625,
+      "opponentPath": 456.841,
       "driveDelta": null,
       "detail": {
-        "gateDist": 111.6,
+        "gateDist": 122.854,
         "gateSeparation": null,
         "feintStart": 281.603,
-        "feintMin": 243.684
+        "feintMin": 253.733
       },
       "systems": [
         "flightV3",
@@ -600,12 +600,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -17.346,
-          "z": 187.403
+          "x": -7.26,
+          "z": 184.535
         },
         "opponent": {
-          "x": -5.417,
-          "z": 313.737
+          "x": 81.97,
+          "z": 286.14
         },
         "buoy": {
           "x": -7.699,
@@ -613,7 +613,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "fc23a089"
+      "hash": "4ab7af6b"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -629,24 +629,24 @@
       "silhouette": "ship_mule",
       "telegraphKind": "feint_burn",
       "phaseTrace": "feint>break>disengage>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.06,
+      "goalProgress": 0.02,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 307.594,
-      "opponentPath": 543.19,
+      "playerShift": 258.779,
+      "opponentPath": 423.496,
       "driveDelta": null,
       "detail": {
-        "gateDist": 197.379,
+        "gateDist": 205.844,
         "gateSeparation": null,
         "feintStart": 281.603,
-        "feintMin": 243.706
+        "feintMin": 253.879
       },
       "systems": [
         "flightV3",
@@ -661,12 +661,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 146.181,
-          "z": 310.909
+          "x": 195.42,
+          "z": 217.46
         },
         "opponent": {
-          "x": 146.749,
-          "z": 327.817
+          "x": 196.17,
+          "z": 239.563
         },
         "buoy": {
           "x": -6.471,
@@ -674,7 +674,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "85b5a6ed"
+      "hash": "5755f588"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -690,24 +690,24 @@
       "silhouette": "ship_mule",
       "telegraphKind": "feint_burn",
       "phaseTrace": "feint>break",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.469,
+      "goalProgress": 0.415,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 158.049,
-      "opponentPath": 600.1,
+      "playerShift": 153.625,
+      "opponentPath": 456.841,
       "driveDelta": null,
       "detail": {
-        "gateDist": 111.6,
+        "gateDist": 122.854,
         "gateSeparation": null,
         "feintStart": 281.603,
-        "feintMin": 243.684
+        "feintMin": 253.733
       },
       "systems": [
         "flightV3",
@@ -722,12 +722,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -16.118,
-          "z": 188.632
+          "x": -6.031,
+          "z": 185.764
         },
         "opponent": {
-          "x": -4.188,
-          "z": 314.965
+          "x": 83.199,
+          "z": 287.368
         },
         "buoy": {
           "x": -6.471,
@@ -735,7 +735,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "8b44bd16"
+      "hash": "8b0e5e6b"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -750,22 +750,22 @@
       "hullId": "ship_wasp",
       "silhouette": "ship_wasp",
       "telegraphKind": "corridor_open",
-      "phaseTrace": "show_lane>hold_park",
+      "phaseTrace": "show_lane>hold_park>done",
       "telegraphTicks": 70,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.276,
+      "goalProgress": 0.451,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 215.92,
-      "opponentPath": 203.226,
+      "playerShift": 194.977,
+      "opponentPath": 166.177,
       "driveDelta": null,
       "detail": {
-        "exitDist": 221.277
+        "exitDist": 167.833
       },
       "systems": [
         "flightV3",
@@ -780,20 +780,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 175.342,
-          "z": -126.492
+          "x": 62.09,
+          "z": 186.686
         },
         "opponent": {
-          "x": 66.326,
-          "z": 168.782
+          "x": 52.909,
+          "z": 196.528
         },
         "packmate": {
-          "x": 106.782,
-          "z": -35.838
+          "x": 385.539,
+          "z": 144.264
         }
       },
       "opponentWeapons": 0,
-      "hash": "1bc09ef3"
+      "hash": "cba6b6fa"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -814,16 +814,16 @@
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.211,
+      "goalProgress": 0.21,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
       "playerShift": 0,
-      "opponentPath": 207.173,
+      "opponentPath": 207.702,
       "driveDelta": null,
       "detail": {
-        "exitDist": 241.276
+        "exitDist": 241.475
       },
       "systems": [
         "flightV3",
@@ -842,16 +842,16 @@
           "z": -12.983
         },
         "opponent": {
-          "x": 64.422,
-          "z": 165.074
+          "x": 64.544,
+          "z": 164.965
         },
         "packmate": {
-          "x": 85.599,
-          "z": -12.97
+          "x": 85.401,
+          "z": -13.103
         }
       },
       "opponentWeapons": 0,
-      "hash": "2701e4c4"
+      "hash": "a6fd8ef5"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -866,22 +866,22 @@
       "hullId": "ship_wasp",
       "silhouette": "ship_wasp",
       "telegraphKind": "corridor_open",
-      "phaseTrace": "show_lane>hold_park",
-      "telegraphTicks": 67,
+      "phaseTrace": "show_lane>hold_park>done",
+      "telegraphTicks": 64,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.416,
+      "goalProgress": 0,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 159.042,
-      "opponentPath": 239.229,
+      "playerShift": 185.513,
+      "opponentPath": 156.315,
       "driveDelta": null,
       "detail": {
-        "exitDist": 171.712
+        "exitDist": 548.459
       },
       "systems": [
         "flightV3",
@@ -896,20 +896,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 22.464,
-          "z": 155.653
+          "x": 36.378,
+          "z": 180.029
         },
         "opponent": {
-          "x": 59.376,
-          "z": 155.095
+          "x": 36.716,
+          "z": 183.021
         },
         "packmate": {
-          "x": 141.1,
-          "z": -14.6
+          "x": 789.439,
+          "z": 242.614
         }
       },
       "opponentWeapons": 0,
-      "hash": "a6354ab9"
+      "hash": "bf7c6891"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -930,16 +930,16 @@
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.191,
+      "goalProgress": 0.176,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
       "playerShift": 0,
-      "opponentPath": 196.694,
+      "opponentPath": 195.762,
       "driveDelta": null,
       "detail": {
-        "exitDist": 237.891
+        "exitDist": 242.121
       },
       "systems": [
         "flightV3",
@@ -958,16 +958,16 @@
           "z": -27.84
         },
         "opponent": {
-          "x": 47.716,
-          "z": 148.977
+          "x": 47.949,
+          "z": 149.269
         },
         "packmate": {
-          "x": 74.41,
-          "z": -28.376
+          "x": 70.182,
+          "z": -26.811
         }
       },
       "opponentWeapons": 0,
-      "hash": "8f6b4081"
+      "hash": "3b1f2487"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -982,22 +982,22 @@
       "hullId": "ship_wasp",
       "silhouette": "ship_wasp",
       "telegraphKind": "corridor_open",
-      "phaseTrace": "show_lane>hold_park",
-      "telegraphTicks": 67,
+      "phaseTrace": "show_lane>hold_park>done",
+      "telegraphTicks": 64,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.279,
+      "goalProgress": 0,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 168.462,
-      "opponentPath": 252.857,
+      "playerShift": 189.222,
+      "opponentPath": 158.266,
       "driveDelta": null,
       "detail": {
-        "exitDist": 212.806
+        "exitDist": 547.42
       },
       "systems": [
         "flightV3",
@@ -1012,20 +1012,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 29.249,
-          "z": 164.347
+          "x": 38.536,
+          "z": 183.66
         },
         "opponent": {
-          "x": 59.612,
-          "z": 153.994
+          "x": 38.653,
+          "z": 185.249
         },
         "packmate": {
-          "x": 101.216,
-          "z": -12.129
+          "x": 788.182,
+          "z": 246.103
         }
       },
       "opponentWeapons": 0,
-      "hash": "d55b81c8"
+      "hash": "3e4f75fd"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1052,10 +1052,10 @@
       "playerDamage": 0,
       "projectiles": 0,
       "playerShift": 0,
-      "opponentPath": 199.746,
+      "opponentPath": 196.197,
       "driveDelta": null,
       "detail": {
-        "exitDist": 238.813
+        "exitDist": 238.849
       },
       "systems": [
         "flightV3",
@@ -1074,16 +1074,16 @@
           "z": -26.611
         },
         "opponent": {
-          "x": 49.359,
-          "z": 149.175
+          "x": 50.073,
+          "z": 149.14
         },
         "packmate": {
-          "x": 74.725,
-          "z": -24.59
+          "x": 74.689,
+          "z": -24.648
         }
       },
       "opponentWeapons": 0,
-      "hash": "df4976be"
+      "hash": "72106f16"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1099,22 +1099,22 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "tow_spool",
       "phaseTrace": "spool>tow>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.895,
+      "goalProgress": 0.881,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 263.902,
-      "opponentPath": 260.582,
-      "driveDelta": null,
+      "playerShift": 237.957,
+      "opponentPath": 217.331,
+      "driveDelta": 0,
       "detail": {
-        "gateDist": 21.088,
-        "towTicks": 310
+        "gateDist": 23.878,
+        "towTicks": 304
       },
       "systems": [
         "flightV3",
@@ -1129,16 +1129,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 263.567,
-          "z": -13.298
+          "x": 237.405,
+          "z": -16.194
         },
         "opponent": {
-          "x": 292.948,
-          "z": -10.607
+          "x": 242.642,
+          "z": 8.912
         },
         "patient": {
-          "x": 250.913,
-          "z": 15.096
+          "x": 263.359,
+          "z": -12.492
         },
         "buoy": {
           "x": 271.375,
@@ -1146,7 +1146,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "5bec10da"
+      "hash": "db2f45a1"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1162,7 +1162,7 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "tow_spool",
       "phaseTrace": "spool>tow>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1172,11 +1172,11 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 209.136,
-      "opponentPath": 202.266,
+      "playerShift": 240.137,
+      "opponentPath": 192.415,
       "driveDelta": 0,
       "detail": {
-        "gateDist": 178.426,
+        "gateDist": 178.06,
         "towTicks": 0
       },
       "systems": [
@@ -1192,16 +1192,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 205.8,
-          "z": 37.21
+          "x": 239.285,
+          "z": -20.215
         },
         "opponent": {
-          "x": 235.415,
-          "z": 37.926
+          "x": 225.001,
+          "z": 4.009
         },
         "patient": {
-          "x": 93.293,
-          "z": -1.074
+          "x": 93.372,
+          "z": 5.496
         },
         "buoy": {
           "x": 271.375,
@@ -1209,7 +1209,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "8fbe6cf5"
+      "hash": "1c2c2898"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1225,22 +1225,22 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "tow_spool",
       "phaseTrace": "spool>tow>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.813,
+      "goalProgress": 0.929,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 250.419,
-      "opponentPath": 242.232,
-      "driveDelta": 0,
+      "playerShift": 254.43,
+      "opponentPath": 228.055,
+      "driveDelta": null,
       "detail": {
-        "gateDist": 37.446,
-        "towTicks": 310
+        "gateDist": 14.226,
+        "towTicks": 304
       },
       "systems": [
         "flightV3",
@@ -1255,16 +1255,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 249.006,
-          "z": -26.567
+          "x": 252.903,
+          "z": -27.835
         },
         "opponent": {
-          "x": 255.631,
-          "z": -41.964
+          "x": 242.962,
+          "z": -1.428
         },
         "patient": {
-          "x": 281.577,
-          "z": -25.074
+          "x": 273.467,
+          "z": -3.316
         },
         "buoy": {
           "x": 268.46,
@@ -1272,7 +1272,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "97869396"
+      "hash": "692bee14"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1288,7 +1288,7 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "tow_spool",
       "phaseTrace": "spool>tow>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1298,11 +1298,11 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 216.16,
-      "opponentPath": 212.724,
+      "playerShift": 243.818,
+      "opponentPath": 193.521,
       "driveDelta": 0,
       "detail": {
-        "gateDist": 179.204,
+        "gateDist": 176.1,
         "towTicks": 0
       },
       "systems": [
@@ -1318,16 +1318,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 213.315,
-          "z": 34.957
+          "x": 243.309,
+          "z": -15.754
         },
         "opponent": {
-          "x": 243.793,
-          "z": 33.562
+          "x": 223.301,
+          "z": 2.669
         },
         "patient": {
-          "x": 89.557,
-          "z": -0.37
+          "x": 92.472,
+          "z": 3.734
         },
         "buoy": {
           "x": 268.46,
@@ -1335,7 +1335,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "ce19e1c4"
+      "hash": "aa9fa430"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1351,22 +1351,22 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "tow_spool",
       "phaseTrace": "spool>tow>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.892,
+      "goalProgress": 0.93,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 266.405,
-      "opponentPath": 264.725,
+      "playerShift": 240.314,
+      "opponentPath": 221.909,
       "driveDelta": null,
       "detail": {
-        "gateDist": 21.65,
-        "towTicks": 310
+        "gateDist": 14.066,
+        "towTicks": 304
       },
       "systems": [
         "flightV3",
@@ -1381,16 +1381,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 266.246,
-          "z": -9.221
+          "x": 239.159,
+          "z": -23.526
         },
         "opponent": {
-          "x": 292.538,
-          "z": -0.22
+          "x": 241.694,
+          "z": 1.948
         },
         "patient": {
-          "x": 247.382,
-          "z": 13.741
+          "x": 272.644,
+          "z": -3.503
         },
         "buoy": {
           "x": 268.706,
@@ -1398,7 +1398,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "8b5dc21b"
+      "hash": "65156efe"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1414,7 +1414,7 @@
       "silhouette": "ship_hawser",
       "telegraphKind": "tow_spool",
       "phaseTrace": "spool>tow>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1424,11 +1424,11 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 215.547,
-      "opponentPath": 211.772,
+      "playerShift": 250.182,
+      "opponentPath": 196.367,
       "driveDelta": 0,
       "detail": {
-        "gateDist": 178.167,
+        "gateDist": 176.852,
         "towTicks": 0
       },
       "systems": [
@@ -1444,16 +1444,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 212.558,
-          "z": 35.771
+          "x": 249.916,
+          "z": -11.541
         },
         "opponent": {
-          "x": 242.546,
-          "z": 34.191
+          "x": 226.005,
+          "z": 2.163
         },
         "patient": {
-          "x": 90.882,
-          "z": -1.052
+          "x": 91.941,
+          "z": 4.468
         },
         "buoy": {
           "x": 268.706,
@@ -1461,7 +1461,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "fef5aed4"
+      "hash": "a67fdc10"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1476,8 +1476,8 @@
       "hullId": "ship_hornet",
       "silhouette": "ship_hornet",
       "telegraphKind": "prize_match",
-      "phaseTrace": "search>match>show_match>latched",
-      "telegraphTicks": 30,
+      "phaseTrace": "search>match>show_match>latched>done",
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1487,11 +1487,11 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 256.58,
-      "opponentPath": 418.319,
+      "playerShift": 222.668,
+      "opponentPath": 280.63,
       "driveDelta": null,
       "detail": {
-        "matchedTicks": 88
+        "matchedTicks": 45
       },
       "systems": [
         "flightV3",
@@ -1506,20 +1506,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 178.433,
-          "z": 132.657
+          "x": 200.845,
+          "z": -1.569
         },
         "opponent": {
-          "x": 363.543,
-          "z": -83.97
+          "x": 230.85,
+          "z": 0.579
         },
         "prize": {
-          "x": 398.715,
-          "z": -92.1
+          "x": 392.6,
+          "z": 2.76
         }
       },
       "opponentWeapons": 0,
-      "hash": "9b0ba51b"
+      "hash": "6a2700fa"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1534,8 +1534,8 @@
       "hullId": "ship_hornet",
       "silhouette": "ship_hornet",
       "telegraphKind": "prize_match",
-      "phaseTrace": "search>match>show_match>latched>disengage>done",
-      "telegraphTicks": 30,
+      "phaseTrace": "search>match>show_match>latched",
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1545,8 +1545,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 1123.082,
-      "opponentPath": 1141.155,
+      "playerShift": 608.809,
+      "opponentPath": 585.934,
       "driveDelta": null,
       "detail": {
         "matchedTicks": 0
@@ -1564,20 +1564,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 1102.834,
-          "z": -53.566
+          "x": 557.844,
+          "z": 161.689
         },
         "opponent": {
-          "x": 1082.28,
-          "z": -141.59
+          "x": 533.812,
+          "z": 150.398
         },
         "prize": {
-          "x": 1129.057,
-          "z": -51.925
+          "x": 580.072,
+          "z": 172.195
         }
       },
       "opponentWeapons": 0,
-      "hash": "901af381"
+      "hash": "3c75e4dc"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1593,7 +1593,7 @@
       "silhouette": "ship_hornet",
       "telegraphKind": "prize_match",
       "phaseTrace": "search>match>show_match>latched",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1603,11 +1603,11 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 256.911,
-      "opponentPath": 414.4,
+      "playerShift": 223.142,
+      "opponentPath": 391.163,
       "driveDelta": null,
       "detail": {
-        "matchedTicks": 86
+        "matchedTicks": 82
       },
       "systems": [
         "flightV3",
@@ -1622,20 +1622,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 179.669,
-          "z": 131.664
+          "x": 144.162,
+          "z": -181.14
         },
         "opponent": {
-          "x": 347.085,
-          "z": -107.406
+          "x": 287.455,
+          "z": -149.765
         },
         "prize": {
-          "x": 379.928,
-          "z": -121.389
+          "x": 312.238,
+          "z": -181.068
         }
       },
       "opponentWeapons": 0,
-      "hash": "08c63658"
+      "hash": "b467b516"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1651,7 +1651,7 @@
       "silhouette": "ship_hornet",
       "telegraphKind": "prize_match",
       "phaseTrace": "search>match>show_match>latched",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1661,8 +1661,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 1201.138,
-      "opponentPath": 1176.474,
+      "playerShift": 745.558,
+      "opponentPath": 719.924,
       "driveDelta": null,
       "detail": {
         "matchedTicks": 0
@@ -1680,20 +1680,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 1177.917,
-          "z": -117.909
+          "x": 710.805,
+          "z": 117.586
         },
         "opponent": {
-          "x": 1127.58,
-          "z": -113.394
+          "x": 673.463,
+          "z": 112.302
         },
         "prize": {
-          "x": 1218.838,
-          "z": -118.327
+          "x": 734.574,
+          "z": 122.546
         }
       },
       "opponentWeapons": 0,
-      "hash": "d451ecbd"
+      "hash": "9d509823"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1709,7 +1709,7 @@
       "silhouette": "ship_hornet",
       "telegraphKind": "prize_match",
       "phaseTrace": "search>match>show_match>latched",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1719,11 +1719,11 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 256.98,
-      "opponentPath": 414.323,
+      "playerShift": 223.716,
+      "opponentPath": 389.791,
       "driveDelta": null,
       "detail": {
-        "matchedTicks": 87
+        "matchedTicks": 93
       },
       "systems": [
         "flightV3",
@@ -1738,20 +1738,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 179.834,
-          "z": 131.571
+          "x": 151.551,
+          "z": -173.593
         },
         "opponent": {
-          "x": 348.892,
-          "z": -99.168
+          "x": 297.69,
+          "z": -140.187
         },
         "prize": {
-          "x": 381.545,
-          "z": -120.467
+          "x": 316.639,
+          "z": -174.28
         }
       },
       "opponentWeapons": 0,
-      "hash": "97b21470"
+      "hash": "b60f5180"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1767,7 +1767,7 @@
       "silhouette": "ship_hornet",
       "telegraphKind": "prize_match",
       "phaseTrace": "search>match>show_match>latched",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -1777,8 +1777,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 1020.093,
-      "opponentPath": 1030.894,
+      "playerShift": 756.092,
+      "opponentPath": 734.32,
       "driveDelta": null,
       "detail": {
         "matchedTicks": 0
@@ -1796,20 +1796,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 936.556,
-          "z": -384.388
+          "x": 722.788,
+          "z": 111.213
         },
         "opponent": {
-          "x": 890.986,
-          "z": -358.499
+          "x": 690.837,
+          "z": 110.505
         },
         "prize": {
-          "x": 964.907,
-          "z": -396.291
+          "x": 753.177,
+          "z": 117.316
         }
       },
       "opponentWeapons": 0,
-      "hash": "f6a2d46b"
+      "hash": "55f86984"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1825,22 +1825,22 @@
       "silhouette": "ship_ranger",
       "telegraphKind": "release_mark",
       "phaseTrace": "search>mark>station>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.596,
+      "goalProgress": 0.712,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 316.802,
-      "opponentPath": 490.09,
+      "playerShift": 433.679,
+      "opponentPath": 138.956,
       "driveDelta": null,
       "detail": {
-        "hunterDist": 1.806,
-        "bodyDist": 50.89
+        "hunterDist": 1.127,
+        "bodyDist": 36.313
       },
       "systems": [
         "flightV3",
@@ -1855,16 +1855,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 11.819,
-          "z": 35.925
+          "x": 165.278,
+          "z": 19.093
         },
         "opponent": {
-          "x": 23.794,
-          "z": 129.25
+          "x": 182.731,
+          "z": 82.112
         },
         "orbit_body": {
-          "x": 70.908,
-          "z": -109.72
+          "x": 196.176,
+          "z": 46.936
         },
         "orbit_anchor": {
           "x": 99.375,
@@ -1872,7 +1872,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "2de50e14"
+      "hash": "6a0d450b"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1888,22 +1888,22 @@
       "silhouette": "ship_ranger",
       "telegraphKind": "release_mark",
       "phaseTrace": "search>mark>station>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.329,
-      "goalComplete": false,
+      "goalProgress": 0.437,
+      "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 639.389,
-      "opponentPath": 319.296,
+      "playerShift": 581.443,
+      "opponentPath": 264.282,
       "driveDelta": null,
       "detail": {
-        "hunterDist": 10.91,
-        "bodyDist": 81.396
+        "hunterDist": 6.494,
+        "bodyDist": 68.72
       },
       "systems": [
         "flightV3",
@@ -1918,16 +1918,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 302.171,
-          "z": 188.992
+          "x": 246.19,
+          "z": 167.481
         },
         "opponent": {
-          "x": 314.4,
-          "z": 206.868
+          "x": 250.201,
+          "z": 183.596
         },
         "orbit_body": {
-          "x": 321.001,
-          "z": 242.011
+          "x": 247.677,
+          "z": 176.658
         },
         "orbit_anchor": {
           "x": 99.375,
@@ -1935,7 +1935,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "f4ec88d9"
+      "hash": "b6595dd2"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -1951,22 +1951,22 @@
       "silhouette": "ship_ranger",
       "telegraphKind": "release_mark",
       "phaseTrace": "search>mark>station>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.654,
+      "goalProgress": 0.725,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 413.044,
-      "opponentPath": 229.51,
+      "playerShift": 430.933,
+      "opponentPath": 138.197,
       "driveDelta": null,
       "detail": {
-        "hunterDist": 1.841,
-        "bodyDist": 43.21
+        "hunterDist": 1.388,
+        "bodyDist": 34.315
       },
       "systems": [
         "flightV3",
@@ -1981,16 +1981,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 49.889,
-          "z": 132.673
+          "x": 164.688,
+          "z": 14.212
         },
         "opponent": {
-          "x": 204.589,
-          "z": -16.785
+          "x": 181.649,
+          "z": 78.032
         },
         "orbit_body": {
-          "x": 195.37,
-          "z": -55.811
+          "x": 192.78,
+          "z": 45.987
         },
         "orbit_anchor": {
           "x": 96.46,
@@ -1998,7 +1998,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "b9e37c15"
+      "hash": "c2ef5dce"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2014,22 +2014,22 @@
       "silhouette": "ship_ranger",
       "telegraphKind": "release_mark",
       "phaseTrace": "search>mark>station>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.322,
+      "goalProgress": 0.421,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 634.147,
-      "opponentPath": 315.269,
+      "playerShift": 571.201,
+      "opponentPath": 277.947,
       "driveDelta": null,
       "detail": {
-        "hunterDist": 11.693,
-        "bodyDist": 81.866
+        "hunterDist": 7.103,
+        "bodyDist": 70.586
       },
       "systems": [
         "flightV3",
@@ -2044,16 +2044,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 299.541,
-          "z": 183.62
+          "x": 221.709,
+          "z": 182.165
         },
         "opponent": {
-          "x": 311.73,
-          "z": 202.179
+          "x": 245.589,
+          "z": 186.383
         },
         "orbit_body": {
-          "x": 319.682,
-          "z": 239.356
+          "x": 244.422,
+          "z": 174.359
         },
         "orbit_anchor": {
           "x": 96.46,
@@ -2061,7 +2061,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "3bf37cab"
+      "hash": "ad17b11b"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2077,22 +2077,22 @@
       "silhouette": "ship_ranger",
       "telegraphKind": "release_mark",
       "phaseTrace": "search>mark>station>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.667,
+      "goalProgress": 0.736,
       "goalComplete": true,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 369.313,
-      "opponentPath": 230.152,
+      "playerShift": 443.678,
+      "opponentPath": 146.097,
       "driveDelta": null,
       "detail": {
-        "hunterDist": 1.695,
-        "bodyDist": 41.561
+        "hunterDist": 1.389,
+        "bodyDist": 32.87
       },
       "systems": [
         "flightV3",
@@ -2107,16 +2107,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 138.692,
-          "z": -92.067
+          "x": 194.764,
+          "z": -22.453
         },
         "opponent": {
-          "x": 213.499,
-          "z": -10.866
+          "x": 181.919,
+          "z": 92.605
         },
         "orbit_body": {
-          "x": 199.952,
-          "z": -43.646
+          "x": 193.335,
+          "z": 48.119
         },
         "orbit_anchor": {
           "x": 96.706,
@@ -2124,7 +2124,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "5064f7b8"
+      "hash": "62229bc4"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2140,22 +2140,22 @@
       "silhouette": "ship_ranger",
       "telegraphKind": "release_mark",
       "phaseTrace": "search>mark>station>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.323,
+      "goalProgress": 0.418,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 631.708,
-      "opponentPath": 313.73,
+      "playerShift": 571.504,
+      "opponentPath": 277.964,
       "driveDelta": null,
       "detail": {
-        "hunterDist": 11.473,
-        "bodyDist": 81.887
+        "hunterDist": 7.473,
+        "bodyDist": 70.75
       },
       "systems": [
         "flightV3",
@@ -2170,16 +2170,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 298.482,
-          "z": 180.876
+          "x": 231.619,
+          "z": 170.224
         },
         "opponent": {
-          "x": 311.318,
-          "z": 202.115
+          "x": 246.21,
+          "z": 189.599
         },
         "orbit_body": {
-          "x": 319.78,
-          "z": 239.712
+          "x": 244.302,
+          "z": 173.75
         },
         "orbit_anchor": {
           "x": 96.706,
@@ -2187,7 +2187,7 @@
         }
       },
       "opponentWeapons": 0,
-      "hash": "df61e85e"
+      "hash": "d90efd44"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2203,23 +2203,23 @@
       "silhouette": "ship_pelican",
       "telegraphKind": "bait_drift",
       "phaseTrace": "drift>burn>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 1,
-      "goalComplete": true,
+      "goalProgress": 0.469,
+      "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 313.362,
-      "opponentPath": 522.943,
+      "playerShift": 181.628,
+      "opponentPath": 21.959,
       "driveDelta": null,
       "detail": {
-        "endDist": 228.381,
+        "endDist": 7.405,
         "longTether": true,
-        "closest": 24.202
+        "closest": 7.405
       },
       "systems": [
         "flightV3",
@@ -2234,16 +2234,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 50.218,
-          "z": 309.312
+          "x": 180.318,
+          "z": 21.775
         },
         "opponent": {
-          "x": 197.291,
-          "z": 484.033
+          "x": 185.909,
+          "z": 16.919
         }
       },
       "opponentWeapons": 0,
-      "hash": "1ab2a326"
+      "hash": "524b3b6c"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2258,24 +2258,24 @@
       "hullId": "ship_pelican",
       "silhouette": "ship_pelican",
       "telegraphKind": "bait_drift",
-      "phaseTrace": "drift",
-      "telegraphTicks": 30,
+      "phaseTrace": "drift>done",
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0,
+      "goalProgress": 0.194,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 256.594,
-      "opponentPath": 9.975,
+      "playerShift": 190.393,
+      "opponentPath": 2.347,
       "driveDelta": null,
       "detail": {
-        "endDist": 356.335,
+        "endDist": 3.356,
         "longTether": false,
-        "closest": 20.378
+        "closest": 0.071
       },
       "systems": [
         "flightV3",
@@ -2290,16 +2290,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -69.977,
-          "z": -246.867
+          "x": 190.387,
+          "z": 1.482
         },
         "opponent": {
-          "x": 186.025,
-          "z": 0.999
+          "x": 193.712,
+          "z": 1.029
         }
       },
       "opponentWeapons": 0,
-      "hash": "2a37bd59"
+      "hash": "67eee353"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2315,23 +2315,23 @@
       "silhouette": "ship_pelican",
       "telegraphKind": "bait_drift",
       "phaseTrace": "drift>burn>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 1,
-      "goalComplete": true,
+      "goalProgress": 0.464,
+      "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 307.728,
-      "opponentPath": 575.645,
+      "playerShift": 181.787,
+      "opponentPath": 23.9,
       "driveDelta": null,
       "detail": {
-        "endDist": 252.606,
+        "endDist": 5.59,
         "longTether": true,
-        "closest": 49.6
+        "closest": 0.08
       },
       "systems": [
         "flightV3",
@@ -2346,16 +2346,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -186.236,
-          "z": 244.974
+          "x": 181.38,
+          "z": 12.155
         },
         "opponent": {
-          "x": -89.498,
-          "z": 478.323
+          "x": 185.128,
+          "z": 16.302
         }
       },
       "opponentWeapons": 0,
-      "hash": "2a18d661"
+      "hash": "e5a88577"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2370,24 +2370,24 @@
       "hullId": "ship_pelican",
       "silhouette": "ship_pelican",
       "telegraphKind": "bait_drift",
-      "phaseTrace": "drift",
-      "telegraphTicks": 30,
+      "phaseTrace": "drift>done",
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0,
+      "goalProgress": 0.195,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 256.597,
-      "opponentPath": 9.975,
+      "playerShift": 190.781,
+      "opponentPath": 2.352,
       "driveDelta": null,
       "detail": {
-        "endDist": 356.417,
+        "endDist": 2.976,
         "longTether": false,
-        "closest": 20.269
+        "closest": 0.024
       },
       "systems": [
         "flightV3",
@@ -2402,16 +2402,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -69.972,
-          "z": 246.872
+          "x": 190.774,
+          "z": -1.592
         },
         "opponent": {
-          "x": 186.025,
-          "z": -1.116
+          "x": 193.717,
+          "z": -1.15
         }
       },
       "opponentWeapons": 0,
-      "hash": "76179ff7"
+      "hash": "f3e822cf"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2427,23 +2427,23 @@
       "silhouette": "ship_pelican",
       "telegraphKind": "bait_drift",
       "phaseTrace": "drift>burn>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 1,
-      "goalComplete": true,
+      "goalProgress": 0.464,
+      "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 307.719,
-      "opponentPath": 575.639,
+      "playerShift": 186.366,
+      "opponentPath": 23.896,
       "driveDelta": null,
       "detail": {
-        "endDist": 251.959,
+        "endDist": 5.594,
         "longTether": true,
-        "closest": 49.407
+        "closest": 0.078
       },
       "systems": [
         "flightV3",
@@ -2458,16 +2458,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -186.502,
-          "z": 244.761
+          "x": 186.044,
+          "z": 10.959
         },
         "opponent": {
-          "x": -90.72,
-          "z": 477.805
+          "x": 185.103,
+          "z": 16.473
         }
       },
       "opponentWeapons": 0,
-      "hash": "dab5e5b4"
+      "hash": "5fb8d3e4"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2482,24 +2482,24 @@
       "hullId": "ship_pelican",
       "silhouette": "ship_pelican",
       "telegraphKind": "bait_drift",
-      "phaseTrace": "drift",
-      "telegraphTicks": 30,
+      "phaseTrace": "drift>done",
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0,
+      "goalProgress": 0.194,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 256.587,
-      "opponentPath": 9.975,
+      "playerShift": 190.388,
+      "opponentPath": 2.345,
       "driveDelta": null,
       "detail": {
-        "endDist": 356.291,
+        "endDist": 3.358,
         "longTether": false,
-        "closest": 20.431
+        "closest": 0.071
       },
       "systems": [
         "flightV3",
@@ -2514,16 +2514,16 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -69.978,
-          "z": 246.86
+          "x": 190.383,
+          "z": -1.424
         },
         "opponent": {
-          "x": 186.025,
-          "z": -0.941
+          "x": 193.71,
+          "z": -0.969
         }
       },
       "opponentWeapons": 0,
-      "hash": "86fe1f9a"
+      "hash": "2f040805"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2538,67 +2538,8 @@
       "hullId": "ship_wasp",
       "silhouette": "ship_wasp",
       "telegraphKind": "clear_lane",
-      "phaseTrace": "search>show_flank>show_clear_lane>fire",
-      "telegraphTicks": 102,
-      "fireRequests": 17,
-      "fireAuthorized": 17,
-      "fireDenied": 0,
-      "unexpectedFire": 0,
-      "goalProgress": 0.35,
-      "goalComplete": false,
-      "engagementTicks": 340,
-      "playerDamage": 6.992,
-      "projectiles": 1,
-      "playerShift": 524.67,
-      "opponentPath": 506.291,
-      "driveDelta": null,
-      "detail": {
-        "playerDamage": 6.992,
-        "shots": 17
-      },
-      "systems": [
-        "flightV3",
-        "aiPorts",
-        "weapons",
-        "combat",
-        "collisionConsequences",
-        "physics"
-      ],
-      "tacticalAI": false,
-      "physicsBackend": "rapier-dynamic",
-      "sg02Ready": true,
-      "end": {
-        "player": {
-          "x": 452.338,
-          "z": 268.635
-        },
-        "opponent": {
-          "x": 466.24,
-          "z": 281.041
-        },
-        "civilian": {
-          "x": 80.443,
-          "z": 3.228
-        }
-      },
-      "opponentWeapons": 1,
-      "hash": "60d885b5"
-    },
-    {
-      "schema": "spaceface.counterplay.receipt.v1",
-      "seed": 101,
-      "doctrineId": "cp_collateral_hold",
-      "pilotId": "counter",
-      "mass": "canonical",
-      "range": "authored",
-      "terrain": "open",
-      "tape": "counter",
-      "ticks": 340,
-      "hullId": "ship_wasp",
-      "silhouette": "ship_wasp",
-      "telegraphKind": "clear_lane",
-      "phaseTrace": "search>show_flank>show_clear_lane>fire>show_flank>show_clear_lane>fire>show_flank>show_clear_lane>fire",
-      "telegraphTicks": 305,
+      "phaseTrace": "search>show_flank>done",
+      "telegraphTicks": 56,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -2608,8 +2549,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 49.195,
-      "opponentPath": 232.941,
+      "playerShift": 141.597,
+      "opponentPath": 34.069,
       "driveDelta": null,
       "detail": {
         "playerDamage": 0,
@@ -2628,51 +2569,51 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 35.003,
-          "z": -34.529
+          "x": 142.596,
+          "z": 4.085
         },
         "opponent": {
-          "x": 299.47,
-          "z": -23.6
+          "x": 146.534,
+          "z": 4.089
         },
         "civilian": {
-          "x": 80.443,
-          "z": 3.228
+          "x": 80.458,
+          "z": 3.287
         }
       },
       "opponentWeapons": 1,
-      "hash": "9eb5587f"
+      "hash": "a0d76e7f"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
-      "seed": 409,
+      "seed": 101,
       "doctrineId": "cp_collateral_hold",
-      "pilotId": "close_booster",
+      "pilotId": "counter",
       "mass": "canonical",
       "range": "authored",
       "terrain": "open",
-      "tape": "resists",
+      "tape": "counter",
       "ticks": 340,
       "hullId": "ship_wasp",
       "silhouette": "ship_wasp",
       "telegraphKind": "clear_lane",
-      "phaseTrace": "search>show_flank>show_clear_lane>fire",
-      "telegraphTicks": 66,
-      "fireRequests": 107,
-      "fireAuthorized": 107,
+      "phaseTrace": "search>show_flank>disengage>done",
+      "telegraphTicks": 262,
+      "fireRequests": 0,
+      "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 1,
-      "goalComplete": true,
+      "goalProgress": 0,
+      "goalComplete": false,
       "engagementTicks": 340,
-      "playerDamage": 20.976,
-      "projectiles": 6,
-      "playerShift": 244.772,
-      "opponentPath": 138.414,
+      "playerDamage": 0,
+      "projectiles": 0,
+      "playerShift": 16.11,
+      "opponentPath": 1048.448,
       "driveDelta": null,
       "detail": {
-        "playerDamage": 20.976,
-        "shots": 107
+        "playerDamage": 0,
+        "shots": 0
       },
       "systems": [
         "flightV3",
@@ -2687,20 +2628,79 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 243.494,
-          "z": -8.968
+          "x": 16.532,
+          "z": 5.441
         },
         "opponent": {
-          "x": 178.431,
-          "z": -87.398
+          "x": 1134.041,
+          "z": -73.866
         },
         "civilian": {
-          "x": 73.771,
-          "z": -3.654
+          "x": 80.443,
+          "z": 3.228
         }
       },
       "opponentWeapons": 1,
-      "hash": "977e6ab8"
+      "hash": "05145ca6"
+    },
+    {
+      "schema": "spaceface.counterplay.receipt.v1",
+      "seed": 409,
+      "doctrineId": "cp_collateral_hold",
+      "pilotId": "close_booster",
+      "mass": "canonical",
+      "range": "authored",
+      "terrain": "open",
+      "tape": "resists",
+      "ticks": 340,
+      "hullId": "ship_wasp",
+      "silhouette": "ship_wasp",
+      "telegraphKind": "clear_lane",
+      "phaseTrace": "search>show_flank>show_clear_lane>done",
+      "telegraphTicks": 27,
+      "fireRequests": 0,
+      "fireAuthorized": 0,
+      "fireDenied": 0,
+      "unexpectedFire": 0,
+      "goalProgress": 0,
+      "goalComplete": false,
+      "engagementTicks": 340,
+      "playerDamage": 0,
+      "projectiles": 0,
+      "playerShift": 137.823,
+      "opponentPath": 23.87,
+      "driveDelta": null,
+      "detail": {
+        "playerDamage": 0,
+        "shots": 0
+      },
+      "systems": [
+        "flightV3",
+        "aiPorts",
+        "weapons",
+        "combat",
+        "collisionConsequences",
+        "physics"
+      ],
+      "tacticalAI": false,
+      "physicsBackend": "rapier-dynamic",
+      "sg02Ready": true,
+      "end": {
+        "player": {
+          "x": 135.981,
+          "z": -14.917
+        },
+        "opponent": {
+          "x": 140.437,
+          "z": -7.126
+        },
+        "civilian": {
+          "x": 74.354,
+          "z": -4.265
+        }
+      },
+      "opponentWeapons": 1,
+      "hash": "497b6aaa"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2726,8 +2726,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 12.906,
-      "opponentPath": 1090.755,
+      "playerShift": 14.513,
+      "opponentPath": 1047.407,
       "driveDelta": null,
       "detail": {
         "playerDamage": 0,
@@ -2746,12 +2746,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 10.05,
-          "z": -7.579
+          "x": 10.377,
+          "z": -9.987
         },
         "opponent": {
-          "x": 1144.544,
-          "z": 119.506
+          "x": 1122.113,
+          "z": 76.764
         },
         "civilian": {
           "x": 73.738,
@@ -2759,7 +2759,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "2a2b6101"
+      "hash": "f7b8baee"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2774,23 +2774,23 @@
       "hullId": "ship_wasp",
       "silhouette": "ship_wasp",
       "telegraphKind": "clear_lane",
-      "phaseTrace": "search>show_flank>show_clear_lane>fire",
-      "telegraphTicks": 67,
-      "fireRequests": 80,
-      "fireAuthorized": 80,
+      "phaseTrace": "search>show_flank>show_clear_lane>done",
+      "telegraphTicks": 28,
+      "fireRequests": 0,
+      "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.699,
+      "goalProgress": 0,
       "goalComplete": false,
       "engagementTicks": 340,
-      "playerDamage": 13.984,
-      "projectiles": 5,
-      "playerShift": 237.72,
-      "opponentPath": 196.846,
+      "playerDamage": 0,
+      "projectiles": 0,
+      "playerShift": 137.893,
+      "opponentPath": 24.299,
       "driveDelta": null,
       "detail": {
-        "playerDamage": 13.984,
-        "shots": 80
+        "playerDamage": 0,
+        "shots": 0
       },
       "systems": [
         "flightV3",
@@ -2805,20 +2805,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 235.203,
-          "z": -28.069
+          "x": 136.406,
+          "z": -12.915
         },
         "opponent": {
-          "x": 187.439,
-          "z": -110.1
+          "x": 141.507,
+          "z": -6.073
         },
         "civilian": {
-          "x": 74.347,
-          "z": -3.103
+          "x": 75.101,
+          "z": -3.729
         }
       },
       "opponentWeapons": 1,
-      "hash": "538686e6"
+      "hash": "29589a64"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2844,8 +2844,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 13.183,
-      "opponentPath": 1090.374,
+      "playerShift": 13.762,
+      "opponentPath": 1046.302,
       "driveDelta": null,
       "detail": {
         "playerDamage": 0,
@@ -2864,12 +2864,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 10.522,
-          "z": -7.45
+          "x": 10.705,
+          "z": -8.276
         },
         "opponent": {
-          "x": 1145.01,
-          "z": 120.664
+          "x": 1122.277,
+          "z": 75.081
         },
         "civilian": {
           "x": 74.304,
@@ -2877,7 +2877,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "3e72ef29"
+      "hash": "b7187e07"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2893,21 +2893,21 @@
       "silhouette": "ship_drifter",
       "telegraphKind": "peel_side",
       "phaseTrace": "probe_peel>show_peel>fire",
-      "telegraphTicks": 64,
+      "telegraphTicks": 84,
       "fireRequests": 6,
       "fireAuthorized": 6,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0,
+      "goalProgress": 0.17,
       "goalComplete": false,
       "engagementTicks": 340,
-      "playerDamage": 0,
+      "playerDamage": 3.409,
       "projectiles": 1,
-      "playerShift": 456.484,
-      "opponentPath": 661.92,
+      "playerShift": 346.475,
+      "opponentPath": 384.911,
       "driveDelta": null,
       "detail": {
-        "playerDamage": 0,
+        "playerDamage": 3.409,
         "shots": 6
       },
       "systems": [
@@ -2923,12 +2923,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -227.174,
-          "z": 365.068
+          "x": 349.178,
+          "z": 169.288
         },
         "opponent": {
-          "x": 97.435,
-          "z": 552.149
+          "x": 377.864,
+          "z": 211.489
         },
         "cover": {
           "x": 136.876,
@@ -2936,7 +2936,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "e3f7011f"
+      "hash": "4213a443"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -2951,8 +2951,8 @@
       "hullId": "ship_drifter",
       "silhouette": "ship_drifter",
       "telegraphKind": "peel_side",
-      "phaseTrace": "probe_peel>show_peel>fire>show_peel>probe_peel",
-      "telegraphTicks": 125,
+      "phaseTrace": "probe_peel>show_peel>fire>show_peel>peel>probe_peel>peel",
+      "telegraphTicks": 163,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -2962,8 +2962,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 110.816,
-      "opponentPath": 320.262,
+      "playerShift": 110.271,
+      "opponentPath": 368.266,
       "driveDelta": null,
       "detail": {
         "playerDamage": 0,
@@ -2982,12 +2982,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 110.134,
-          "z": -90.986
+          "x": 151.166,
+          "z": 35.821
         },
         "opponent": {
-          "x": 109.768,
-          "z": 35.99
+          "x": 170.832,
+          "z": 138.403
         },
         "cover": {
           "x": 136.876,
@@ -2995,7 +2995,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "64c1afa7"
+      "hash": "93ee6ed8"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3011,21 +3011,21 @@
       "silhouette": "ship_drifter",
       "telegraphKind": "peel_side",
       "phaseTrace": "probe_peel>show_peel>fire",
-      "telegraphTicks": 64,
+      "telegraphTicks": 84,
       "fireRequests": 6,
       "fireAuthorized": 6,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0,
+      "goalProgress": 0.17,
       "goalComplete": false,
       "engagementTicks": 340,
-      "playerDamage": 0,
+      "playerDamage": 3.409,
       "projectiles": 1,
-      "playerShift": 456.484,
-      "opponentPath": 661.905,
+      "playerShift": 346.406,
+      "opponentPath": 384.908,
       "driveDelta": null,
       "detail": {
-        "playerDamage": 0,
+        "playerDamage": 3.409,
         "shots": 6
       },
       "systems": [
@@ -3041,12 +3041,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -241.749,
-          "z": 365.068
+          "x": 334.532,
+          "z": 169.273
         },
         "opponent": {
-          "x": 82.835,
-          "z": 552.141
+          "x": 363.222,
+          "z": 211.554
         },
         "cover": {
           "x": 122.301,
@@ -3054,7 +3054,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "55664de0"
+      "hash": "19ae10be"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3069,8 +3069,8 @@
       "hullId": "ship_drifter",
       "silhouette": "ship_drifter",
       "telegraphKind": "peel_side",
-      "phaseTrace": "probe_peel>show_peel>fire>show_peel>probe_peel",
-      "telegraphTicks": 125,
+      "phaseTrace": "probe_peel>show_peel>fire>show_peel>peel>probe_peel>peel",
+      "telegraphTicks": 163,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -3080,8 +3080,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 110.832,
-      "opponentPath": 320.26,
+      "playerShift": 110.271,
+      "opponentPath": 368.266,
       "driveDelta": null,
       "detail": {
         "playerDamage": 0,
@@ -3100,12 +3100,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 95.563,
-          "z": -91.003
+          "x": 136.591,
+          "z": 35.821
         },
         "opponent": {
-          "x": 95.194,
-          "z": 35.991
+          "x": 156.257,
+          "z": 138.403
         },
         "cover": {
           "x": 122.301,
@@ -3113,7 +3113,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "110c4ca7"
+      "hash": "1b71e841"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3129,21 +3129,21 @@
       "silhouette": "ship_drifter",
       "telegraphKind": "peel_side",
       "phaseTrace": "probe_peel>show_peel>fire",
-      "telegraphTicks": 64,
+      "telegraphTicks": 84,
       "fireRequests": 6,
       "fireAuthorized": 6,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0,
+      "goalProgress": 0.262,
       "goalComplete": false,
       "engagementTicks": 340,
-      "playerDamage": 0,
+      "playerDamage": 5.244,
       "projectiles": 1,
-      "playerShift": 456.484,
-      "opponentPath": 661.92,
+      "playerShift": 346.388,
+      "opponentPath": 384.91,
       "driveDelta": null,
       "detail": {
-        "playerDamage": 0,
+        "playerDamage": 5.244,
         "shots": 6
       },
       "systems": [
@@ -3159,12 +3159,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -240.52,
-          "z": 365.068
+          "x": 335.73,
+          "z": 169.29
         },
         "opponent": {
-          "x": 84.088,
-          "z": 552.148
+          "x": 364.407,
+          "z": 211.59
         },
         "cover": {
           "x": 123.529,
@@ -3172,7 +3172,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "ff4e88b1"
+      "hash": "11257a54"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3187,8 +3187,8 @@
       "hullId": "ship_drifter",
       "silhouette": "ship_drifter",
       "telegraphKind": "peel_side",
-      "phaseTrace": "probe_peel>show_peel>fire>show_peel>probe_peel",
-      "telegraphTicks": 125,
+      "phaseTrace": "probe_peel>show_peel>fire>show_peel>peel>probe_peel>peel",
+      "telegraphTicks": 163,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -3198,8 +3198,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 110.818,
-      "opponentPath": 320.261,
+      "playerShift": 110.27,
+      "opponentPath": 368.266,
       "driveDelta": null,
       "detail": {
         "playerDamage": 0,
@@ -3218,12 +3218,12 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": 96.787,
-          "z": -90.99
+          "x": 137.819,
+          "z": 35.821
         },
         "opponent": {
-          "x": 96.421,
-          "z": 35.99
+          "x": 157.485,
+          "z": 138.403
         },
         "cover": {
           "x": 123.529,
@@ -3231,7 +3231,7 @@
         }
       },
       "opponentWeapons": 1,
-      "hash": "43ee0dfd"
+      "hash": "eaff4545"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3247,7 +3247,7 @@
       "silhouette": "ship_ironback",
       "telegraphKind": "repair_work",
       "phaseTrace": "show_work>work>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -3257,8 +3257,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 99.646,
-      "opponentPath": 259.97,
+      "playerShift": 77.278,
+      "opponentPath": 122.187,
       "driveDelta": 30.25,
       "detail": {
         "driveDelta": 30.25
@@ -3276,20 +3276,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -51.51,
-          "z": 59.964
+          "x": -30.32,
+          "z": -28.135
         },
         "opponent": {
-          "x": -142.287,
-          "z": -30.737
+          "x": -12.878,
+          "z": -34.802
         },
         "patient": {
-          "x": 122.584,
-          "z": 0.628
+          "x": 114.837,
+          "z": 5.577
         }
       },
       "opponentWeapons": 0,
-      "hash": "eafbcb22"
+      "hash": "62716016"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3305,21 +3305,21 @@
       "silhouette": "ship_ironback",
       "telegraphKind": "repair_work",
       "phaseTrace": "show_work>work>fallback>disengage>done",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.208,
+      "goalProgress": 0,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
-      "projectiles": 11,
-      "playerShift": 305.158,
-      "opponentPath": 303.302,
-      "driveDelta": 2.5,
+      "projectiles": 25,
+      "playerShift": 195.218,
+      "opponentPath": 214.568,
+      "driveDelta": null,
       "detail": {
-        "driveDelta": 2.5
+        "driveDelta": 0
       },
       "systems": [
         "flightV3",
@@ -3334,20 +3334,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -205.514,
-          "z": 198.718
+          "x": 22.062,
+          "z": -182.845
         },
         "opponent": {
-          "x": -144.182,
-          "z": 164.597
+          "x": -110.501,
+          "z": 25.872
         },
         "patient": {
-          "x": 117.091,
-          "z": -9.138
+          "x": 114.704,
+          "z": -2.783
         }
       },
       "opponentWeapons": 0,
-      "hash": "cf286430"
+      "hash": "35ea4c1c"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3363,7 +3363,7 @@
       "silhouette": "ship_ironback",
       "telegraphKind": "repair_work",
       "phaseTrace": "show_work>work>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -3373,8 +3373,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 102.128,
-      "opponentPath": 200.256,
+      "playerShift": 61.337,
+      "opponentPath": 135.817,
       "driveDelta": 30.25,
       "detail": {
         "driveDelta": 30.25
@@ -3392,20 +3392,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -54.586,
-          "z": 59.42
+          "x": -3.498,
+          "z": -35.203
         },
         "opponent": {
-          "x": -106.027,
-          "z": 32.471
+          "x": -14.613,
+          "z": -74.244
         },
         "patient": {
-          "x": 98.167,
-          "z": 9.409
+          "x": 96.505,
+          "z": 10.114
         }
       },
       "opponentWeapons": 0,
-      "hash": "86a57513"
+      "hash": "158d91aa"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3420,22 +3420,22 @@
       "hullId": "ship_ironback",
       "silhouette": "ship_ironback",
       "telegraphKind": "repair_work",
-      "phaseTrace": "show_work>work>fallback>disengage>done",
-      "telegraphTicks": 30,
+      "phaseTrace": "show_work>work>fallback",
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 0.208,
+      "goalProgress": 0,
       "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
-      "projectiles": 16,
-      "playerShift": 379.467,
-      "opponentPath": 268.252,
-      "driveDelta": 2.5,
+      "projectiles": 26,
+      "playerShift": 354.863,
+      "opponentPath": 425.396,
+      "driveDelta": null,
       "detail": {
-        "driveDelta": 2.5
+        "driveDelta": 0
       },
       "systems": [
         "flightV3",
@@ -3450,20 +3450,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -264.087,
-          "z": -220.497
+          "x": -266.557,
+          "z": 197.69
         },
         "opponent": {
-          "x": -172.816,
-          "z": -10.067
+          "x": -296.545,
+          "z": 210.423
         },
         "patient": {
-          "x": 110.058,
-          "z": 5.337
+          "x": 96.988,
+          "z": 11.032
         }
       },
       "opponentWeapons": 0,
-      "hash": "bebd4f06"
+      "hash": "1b6ed2e9"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3479,7 +3479,7 @@
       "silhouette": "ship_ironback",
       "telegraphKind": "repair_work",
       "phaseTrace": "show_work>work>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
@@ -3489,8 +3489,8 @@
       "engagementTicks": 340,
       "playerDamage": 0,
       "projectiles": 0,
-      "playerShift": 103.367,
-      "opponentPath": 257.621,
+      "playerShift": 107.46,
+      "opponentPath": 131.292,
       "driveDelta": 30.25,
       "detail": {
         "driveDelta": 30.25
@@ -3508,20 +3508,20 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -64.584,
-          "z": 36.372
+          "x": -22.154,
+          "z": -78.598
         },
         "opponent": {
-          "x": -146.706,
-          "z": 17.418
+          "x": -1.626,
+          "z": -75.371
         },
         "patient": {
-          "x": 111.475,
-          "z": -1.913
+          "x": 96,
+          "z": 10.678
         }
       },
       "opponentWeapons": 0,
-      "hash": "35ac08ad"
+      "hash": "4e652e46"
     },
     {
       "schema": "spaceface.counterplay.receipt.v1",
@@ -3537,21 +3537,21 @@
       "silhouette": "ship_ironback",
       "telegraphKind": "repair_work",
       "phaseTrace": "show_work>work>fallback",
-      "telegraphTicks": 30,
+      "telegraphTicks": 36,
       "fireRequests": 0,
       "fireAuthorized": 0,
       "fireDenied": 0,
       "unexpectedFire": 0,
-      "goalProgress": 1,
-      "goalComplete": true,
+      "goalProgress": 0,
+      "goalComplete": false,
       "engagementTicks": 340,
       "playerDamage": 0,
-      "projectiles": 10,
-      "playerShift": 168.904,
-      "opponentPath": 268,
-      "driveDelta": 30.25,
+      "projectiles": 27,
+      "playerShift": 388.318,
+      "opponentPath": 456.952,
+      "driveDelta": null,
       "detail": {
-        "driveDelta": 30.25
+        "driveDelta": 0
       },
       "systems": [
         "flightV3",
@@ -3566,31 +3566,31 @@
       "sg02Ready": true,
       "end": {
         "player": {
-          "x": -126.652,
-          "z": -34.05
+          "x": -298.772,
+          "z": 209.036
         },
         "opponent": {
-          "x": -157.88,
-          "z": -39.684
+          "x": -326.427,
+          "z": 226.231
         },
         "patient": {
-          "x": 115.666,
-          "z": 2.8
+          "x": 96.542,
+          "z": 11.931
         }
       },
       "opponentWeapons": 0,
-      "hash": "5fcee0c7"
+      "hash": "8d3b6ced"
     }
   ],
   "tournamentSummary": {
     "cp_heavy_anchor_grappler": {
       "runs": 16,
-      "meanProgress": 0.495,
-      "minProgress": 0.313,
-      "maxProgress": 0.851,
+      "meanProgress": 0.554,
+      "minProgress": 0.25,
+      "maxProgress": 0.969,
       "unexpectedFire": 0,
       "telegraphRuns": 16,
-      "complete": 2
+      "complete": 6
     },
     "cp_feint_break_courier": {
       "runs": 16,
@@ -3612,20 +3612,20 @@
     },
     "cp_rescue_tow": {
       "runs": 16,
-      "meanProgress": 0.273,
+      "meanProgress": 0.12,
       "minProgress": 0,
-      "maxProgress": 0.836,
+      "maxProgress": 0.438,
       "unexpectedFire": 0,
       "telegraphRuns": 16,
-      "complete": 2
+      "complete": 0
     },
     "cp_prize_runner": {
       "runs": 16,
-      "meanProgress": 0,
+      "meanProgress": 0.094,
       "minProgress": 0,
-      "maxProgress": 0,
+      "maxProgress": 0.25,
       "unexpectedFire": 0,
-      "telegraphRuns": 9,
+      "telegraphRuns": 7,
       "complete": 0
     },
     "cp_release_orbit_hunter": {
@@ -3639,9 +3639,9 @@
     },
     "cp_tether_bait_decoy": {
       "runs": 16,
-      "meanProgress": 0,
+      "meanProgress": 0.012,
       "minProgress": 0,
-      "maxProgress": 0,
+      "maxProgress": 0.083,
       "unexpectedFire": 0,
       "telegraphRuns": 16,
       "complete": 0
@@ -3666,12 +3666,12 @@
     },
     "cp_field_mechanic": {
       "runs": 16,
-      "meanProgress": 1,
-      "minProgress": 1,
-      "maxProgress": 1,
+      "meanProgress": 0.887,
+      "minProgress": 0.438,
+      "maxProgress": 0.917,
       "unexpectedFire": 0,
       "telegraphRuns": 16,
-      "complete": 16
+      "complete": 0
     }
   },
   "tournamentRuns": 160

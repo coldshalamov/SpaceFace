@@ -3,7 +3,7 @@
 // repairSubsystem, and lines through the physics attachment owner.
 
 import { createCombatCatalog, ensureCombatant } from '../../src/combat/runtime.js';
-import { readPhysicsTelemetry } from '../../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../../src/core/physicsAuthority.js';
 import { getCombatKernel } from '../../src/combat/kernel.js';
 import { counterplayDoctrineById } from '../../src/ai/counterplay/catalog.js';
 import {
@@ -100,6 +100,8 @@ export async function runCounterplayScenario(options = {}) {
     }
     const player = actors.get('player');
     const opponent = actors.get('opponent');
+    // Arena receipts read the opponent's measured post-solve telemetry (sg02Ready).
+    requestPhysicsTelemetry(opponent);
     stampDoctrine(opponent, doctrine, player && player.id);
     if (doctrine.fires && player) {
       player.shield = 0;

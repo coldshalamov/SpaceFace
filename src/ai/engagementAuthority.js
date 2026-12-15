@@ -930,15 +930,17 @@ export function notePilotAttachment(state, event) {
 }
 
 export function pilotGrip(state) {
-  const tether = state.player?.tether;
   const byId = state.combat?.attachments?.byId;
   const pending = pendingGrip.get(state);
   if (pending) {
     if (pending.state === 'active' && byId?.[pending.id] === pending && pending.ownerId === state.playerId) return pending;
     pendingGrip.delete(state);
   }
-  const link = tether?.active && byId?.[tether.attachmentId];
-  return link?.state === 'active' && link.ownerId === state.playerId ? link : null;
+  if (!byId) return null;
+  for (const link of Object.values(byId)) {
+    if (link?.state === 'active' && link.ownerId === state.playerId && link.defId === 'tether_standard') return link;
+  }
+  return null;
 }
 
 // Special encounters keep their own restraint and steering rules.

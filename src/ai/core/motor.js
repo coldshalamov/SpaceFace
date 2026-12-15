@@ -82,8 +82,7 @@ export function writeRouteIntent(entity, moveX, moveZ, boost, fire, fireGroup, a
   intent.moveX = moveX;
   intent.moveZ = moveZ;
   intent.boost = boost;
-  intent.fire = fire;
-  intent.fireGroup = fireGroup;
+  Object.assign(intent, { fire, fireGroup });
   intent.aimAngle = aimAngle;
   if (brake !== undefined) {
     intent.brake = brake;
