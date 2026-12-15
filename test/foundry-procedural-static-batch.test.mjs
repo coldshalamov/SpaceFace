@@ -1,8 +1,61 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Frustum, Matrix4, OrthographicCamera, Scene } from 'three';
+import { Box3, Frustum, Matrix4, OrthographicCamera, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
+
+test('fixed steel and fixtures keep every visible face on a translated hall, with no spare draws', t => {
+  const scene = new Scene();
+  const foundry = createFoundrySet(scene, { gpu: { tier: 'integrated' } });
+  t.after(() => foundry.dispose());
+  scene.position.set(4500, 25, -2000);
+  scene.updateMatrixWorld(true);
+  const targets = ['Foundry steel plating', 'Foundry furnace cores', 'Foundry work-lamp lenses'].map(name => {
+    const mesh = foundry.root.getObjectByName(name);
+    assert.equal(mesh.castShadow, false);
+    assert.ok(mesh.count > 0);
+    return { mesh, count: mesh.count, matrices: mesh.instanceMatrix.array.slice(), colors: mesh.instanceColor?.array.slice() };
+  });
+  const deck = targets[0].mesh;
+  assert.equal(deck.receiveShadow, true);
+  assert.equal(deck.geometry.index.count, 14 * 3, 'all fourteen authored triangles remain');
+  assert.equal(deck.geometry.getAttribute('position').count, 24, 'top and hard edges share vertices within each face');
+  assert.equal(deck.geometry.getAttribute('uv').count, 24);
+  const view = new PerspectiveCamera(40, 16 / 9, 1, 2400);
+  const matrix = new Matrix4(), projection = new Matrix4(), box = new Box3(), focus = new Vector3();
+  const frustum = new Frustum();
+  for (const target of targets) {
+    focus.setFromMatrixPosition(matrix.fromArray(target.matrices)).applyMatrix4(target.mesh.matrixWorld);
+    view.position.set(focus.x + 160, focus.y + 520, focus.z + 210);
+    view.lookAt(focus);
+    foundry.applyStaticSectorVisibility(view);
+    assert.ok(target.mesh.count > 0, target.mesh.name);
+    assert.ok(deck.count < targets[0].count / 2, 'a play-sized frustum excludes the distant deck');
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
+    for (const { mesh, matrices, colors, count } of targets) {
+      const version = mesh.instanceMatrix.version;
+      const active = new Set();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        active.add(matrix.elements.join(','));
+      }
+      for (let i = 0; i < count; i++) {
+        matrix.fromArray(matrices, i * 16);
+        box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+        if (frustum.intersectsBox(box)) assert.ok(active.has(matrix.elements.join(',')), mesh.name);
+      }
+      foundry.applyStaticSectorVisibility(view);
+      assert.equal(mesh.instanceMatrix.version, version, 'an unchanged camera has no new uploads');
+      if (!colors) assert.equal(mesh.instanceColor, null, 'plain fixtures keep their original shader layout');
+    }
+  }
+  foundry.applyStaticSectorVisibility(null);
+  for (const { mesh, count, matrices, colors } of targets) {
+    assert.equal(mesh.count, count);
+    assert.deepEqual(mesh.instanceMatrix.array, matrices);
+    if (colors) assert.deepEqual(mesh.instanceColor.array, colors);
+  }
+});
 
 test('Foundry packs visible floor paint in one draw and restores the full authored order', () => {
   const scene = new Scene();

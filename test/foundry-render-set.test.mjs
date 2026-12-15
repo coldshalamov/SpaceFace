@@ -79,7 +79,35 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const tiles = set.root.getObjectByName('Foundry steel plating');
   const machines = set.root.getObjectByName('Foundry machinery and trusses');
   const fallback = tiles.material;
+  // A preview can cull the deck before the stored palette arrives. Its compacted slot zero
+  // must still receive the colour of the authored plate that occupies it.
+  const allTiles = tiles.count;
+  const originalX = tiles.instanceMatrix.array[12];
+  const preview = new THREE.OrthographicCamera(-220, 220, 125, -125, 1, 900);
+  preview.up.set(0, 0, 1);
+  preview.position.set(0, 400, 260);
+  preview.lookAt(0, 0, 260);
+  scene.updateMatrixWorld(true);
+  set.applyStaticSectorVisibility(preview);
+  assert.ok(tiles.count > 0 && tiles.count < allTiles);
+  const previewTile = new THREE.Matrix4();
+  tiles.getMatrixAt(0, previewTile);
+  assert.notEqual(previewTile.elements[12], originalX);
+  const coldColor = tiles.instanceColor.array.slice(0, 3);
   await set.ready;
+  const previewColor = tiles.instanceColor.array.slice(0, 3);
+  assert.notDeepEqual(previewColor, coldColor);
+  set.applyStaticSectorVisibility(null);
+  assert.equal(tiles.count, allTiles);
+  const restoredTile = new THREE.Matrix4();
+  let restoredSlot = 0;
+  while (restoredSlot < allTiles) {
+    tiles.getMatrixAt(restoredSlot, restoredTile);
+    if (restoredTile.equals(previewTile)) break;
+    restoredSlot++;
+  }
+  assert.ok(restoredSlot < allTiles);
+  assert.deepEqual(tiles.instanceColor.array.slice(restoredSlot * 3, restoredSlot * 3 + 3), previewColor);
   assert.notEqual(tiles.material, fallback);
   assert.equal(set.root.getObjectByName('Foundry light pools'), undefined);
   assert.equal(set.root.children.some(mesh => mesh.isPointLight), false);

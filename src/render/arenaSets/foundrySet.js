@@ -469,8 +469,8 @@ function buildSimpleBoxGeometry() {
 }
 
 function buildDeckPlateGeometry() {
-  // Exact chamfered-corner unit slab matching plateCorner's corner cut at far fewer triangles
-  // than the beveled ExtrudeGeometry (28 tris vs 60 tris per plate across 169 floor bays).
+  // One top fan and four straight edges. Reuse corners within each face, never across
+  // the hard normal seam between steel and grout.
   const c = 0.03;
   const h = 0.5;
   const ring = [
@@ -479,14 +479,12 @@ function buildDeckPlateGeometry() {
   ];
   const positions = [];
   const normals = [];
-  const pushTri = (ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz) => {
-    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
-    normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-  };
-  for (let i = 1; i < ring.length - 1; i++) {
-    const a = ring[0], b = ring[i], d = ring[i + 1];
-    pushTri(a[0], h, a[1], d[0], h, d[1], b[0], h, b[1], 0, 1, 0);
+  const indices = [];
+  for (const [x, z] of ring) {
+    positions.push(x, h, z);
+    normals.push(0, 1, 0);
   }
+  for (let i = 1; i < ring.length - 1; i++) indices.push(0, i + 1, i);
   for (let i = 0; i < ring.length; i++) {
     // The four corner cuts are 4 WU wide and 1.2 WU tall, sub-pixel from above: the plate keeps its
     // four straight sides (the visible grout seam) and its chamfered top outline.
@@ -495,10 +493,13 @@ function buildDeckPlateGeometry() {
     const ex = b[0] - a[0], ez = b[1] - a[1];
     const len = Math.hypot(ex, ez) || 1;
     const nx = ez / len, nz = -ex / len;
-    pushTri(a[0], -h, a[1], b[0], -h, b[1], b[0], h, b[1], nx, 0, nz);
-    pushTri(a[0], -h, a[1], b[0], h, b[1], a[0], h, a[1], nx, 0, nz);
+    const first = positions.length / 3;
+    positions.push(a[0], -h, a[1], b[0], -h, b[1], b[0], h, b[1], a[0], h, a[1]);
+    for (let j = 0; j < 4; j++) normals.push(nx, 0, nz);
+    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
   const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(indices);
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   const uv = [];
@@ -577,7 +578,7 @@ function forEachDeckPlate(visit) {
   }
 }
 
-function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedSurface) {
+function buildDeck(root, planeMaterial, steel, plateGeometry, storedSurface) {
   const { minX, maxX, minZ, maxZ } = deckExtent();
   const foundation = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), planeMaterial);
   foundation.name = 'Foundry deck foundation';
@@ -604,8 +605,7 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedS
     if (storedSurface) storedSurface.albedo.push(albedoFinishes[finish]);
   });
   const tiles = blocks(root, 'Foundry steel plating', plateGeometry, steel, plate, true, false);
-  if (storedSurface) storedSurface.tiles = tiles;
-  return foundation;
+  return { foundation, tiles };
 }
 
 /**
@@ -671,41 +671,49 @@ export function foundryProceduralMeshes() {
   }));
 }
 
-// Each mark belongs to one hall cell, whose bounds include the entire transformed mark.
-// Keep the authored order when packing so equal-depth marks retain their draw order.
-function createFloorPaintVisibility(mesh, rows) {
+// The fixed batches are identity children of the hall. Their grid shares one frustum test
+// per cell, with bounds enclosing every transformed row, including long marks and raised
+// fixtures. Moving parts, sightline cuts and any shadow casters keep their own draw owners.
+function createStaticRowVisibility(root, meshes) {
   const cellWidth = 512;
-  const cellIds = new Uint16Array(rows.length);
   const cellLookup = new Map();
-  const cellBounds = [];
+  const cells = [];
   const matrix = new THREE.Matrix4();
   const bounds = new THREE.Box3();
-  mesh.geometry.computeBoundingBox();
-  mesh.computeBoundingSphere();
-  for (let i = 0; i < rows.length; i++) {
-    const [x, , z] = rows[i];
-    const key = `${Math.floor(x / cellWidth)},${Math.floor(z / cellWidth)}`;
-    let cell = cellLookup.get(key);
-    if (cell === undefined) {
-      cell = cellBounds.length;
-      cellBounds.push(new THREE.Box3());
-      cellLookup.set(key, cell);
+  const batches = meshes.map((mesh, slot) => {
+    const count = mesh.count;
+    const cellIds = new Uint16Array(count);
+    const residentRows = new Uint32Array(count);
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    mesh.computeBoundingSphere();
+    for (let i = 0; i < count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      const x = Math.floor(matrix.elements[12] / cellWidth);
+      const z = Math.floor(matrix.elements[14] / cellWidth);
+      const key = x + ',' + z;
+      let cell = cellLookup.get(key);
+      if (cell === undefined) {
+        cell = { id: cells.length, batches: 0, visible: true, bounds: new THREE.Box3() };
+        cells.push(cell);
+        cellLookup.set(key, cell);
+      }
+      cell.bounds.union(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
+      cell.batches |= 1 << slot;
+      cellIds[i] = cell.id;
+      residentRows[i] = i;
     }
-    cellIds[i] = cell;
-    mesh.getMatrixAt(i, matrix);
-    cellBounds[cell].union(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
-  }
-
-  const matrices = mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const colors = mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  const authoredMatrices = matrices.array.slice();
-  const authoredColors = colors.array.slice();
-  const residentRows = Uint32Array.from(rows.keys());
-  const visibleCells = new Uint8Array(cellBounds.length).fill(1);
-  const matrixRange = { start: 0, count: 0 };
-  const colorRange = { start: 0, count: 0 };
+    const matrices = mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const colors = mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
+    return {
+      mesh, cellIds, residentRows, matrices, colors,
+      authoredMatrices: matrices.array.slice(), authoredColors: colors?.array.slice(),
+      matrixRange: { start: 0, count: 0 }, colorRange: { start: 0, count: 0 },
+    };
+  });
   const frustum = new THREE.Frustum();
   const clipFromHall = new THREE.Matrix4();
+  const previousClip = new THREE.Matrix4();
+  let hasClip = false, coordinateSystem, reversedDepth;
 
   function updateRange(attribute, range, first, afterLast) {
     let start = first * attribute.itemSize;
@@ -721,33 +729,33 @@ function createFloorPaintVisibility(mesh, rows) {
     attribute.needsUpdate = true;
   }
 
-  return camera => {
-    if (camera) {
-      camera.updateWorldMatrix(true, false);
-      clipFromHall.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-      frustum.setFromProjectionMatrix(clipFromHall, camera.coordinateSystem, camera.reversedDepth);
-    }
-    let changed = false;
-    for (let cell = 0; cell < cellBounds.length; cell++) {
-      const visible = !camera || frustum.intersectsBox(cellBounds[cell]) ? 1 : 0;
-      if (visible === visibleCells[cell]) continue;
-      visibleCells[cell] = visible;
-      changed = true;
-    }
-    if (!changed) return false;
+  function copyRow(attribute, authored, to, from) {
+    const size = attribute.itemSize;
+    for (let j = 0; j < size; j++) attribute.array[to * size + j] = authored[from * size + j];
+  }
 
+  // The light bake installs a complete, authored-order deck palette. It can finish after
+  // a preview camera has already packed a subset. Keep both current and spare slots valid.
+  function refreshColors(mesh) {
+    const { colors, authoredColors, residentRows } = batches.find(batch => batch.mesh === mesh);
+    authoredColors.set(colors.array);
+    for (let i = 0; i < residentRows.length; i++) {
+      if (residentRows[i] !== i) copyRow(colors, authoredColors, i, residentRows[i]);
+    }
+    colors.clearUpdateRanges();
+    colors.needsUpdate = true;
+  }
+
+  function pack({ mesh, cellIds, residentRows, matrices, colors, authoredMatrices, authoredColors, matrixRange, colorRange }) {
     let count = 0;
-    let dirtyStart = rows.length;
+    let dirtyStart = cellIds.length;
     let dirtyEnd = 0;
-    for (let i = 0; i < rows.length; i++) {
-      if (!visibleCells[cellIds[i]]) continue;
+    // Preserve authored order so equal-depth paint retains its draw order.
+    for (let i = 0; i < cellIds.length; i++) {
+      if (!cells[cellIds[i]].visible) continue;
       if (residentRows[count] !== i) {
-        const matrixStart = count * matrices.itemSize;
-        const authoredMatrixStart = i * matrices.itemSize;
-        for (let j = 0; j < matrices.itemSize; j++) matrices.array[matrixStart + j] = authoredMatrices[authoredMatrixStart + j];
-        const colorStart = count * colors.itemSize;
-        const authoredColorStart = i * colors.itemSize;
-        for (let j = 0; j < colors.itemSize; j++) colors.array[colorStart + j] = authoredColors[authoredColorStart + j];
+        copyRow(matrices, authoredMatrices, count, i);
+        if (colors) copyRow(colors, authoredColors, count, i);
         residentRows[count] = i;
         dirtyStart = Math.min(dirtyStart, count);
         dirtyEnd = count + 1;
@@ -756,12 +764,35 @@ function createFloorPaintVisibility(mesh, rows) {
     }
     if (dirtyEnd > dirtyStart) {
       updateRange(matrices, matrixRange, dirtyStart, dirtyEnd);
-      updateRange(colors, colorRange, dirtyStart, dirtyEnd);
+      if (colors) updateRange(colors, colorRange, dirtyStart, dirtyEnd);
     }
     mesh.count = count;
     mesh.visible = count > 0;
-    return true;
-  };
+  }
+
+  function publish(camera) {
+    if (camera) {
+      camera.updateWorldMatrix(true, false);
+      clipFromHall.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
+      if (hasClip && coordinateSystem === camera.coordinateSystem && reversedDepth === camera.reversedDepth
+          && previousClip.equals(clipFromHall)) return false;
+      previousClip.copy(clipFromHall);
+      coordinateSystem = camera.coordinateSystem;
+      reversedDepth = camera.reversedDepth;
+      frustum.setFromProjectionMatrix(clipFromHall, coordinateSystem, reversedDepth);
+    } else if (!hasClip) return false;
+    hasClip = !!camera;
+    let changed = 0;
+    for (const cell of cells) {
+      const visible = !camera || frustum.intersectsBox(cell.bounds);
+      if (visible === cell.visible) continue;
+      cell.visible = visible;
+      changed |= cell.batches;
+    }
+    for (let i = 0; i < batches.length; i++) if (changed & (1 << i)) pack(batches[i]);
+    return changed !== 0;
+  }
+  return { publish, refreshColors };
 }
 
 // Cut away the procedural wall/machine instances that cross the camera→player ray. Instanced
@@ -859,11 +890,11 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
   }
   const machinery = blocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
   // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
-  blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
-  blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp,
+  const cores = blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
+  const lenses = blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp,
     lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)), false, false);
   const gateRoof = blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
-  return { machinery, gateRoof, rows };
+  return { machinery, gateRoof, cores, lenses, rows };
 }
 
 // The arena camera never brings these set pieces close: a cargo pod is ~40-100 px on screen, a
@@ -1356,7 +1387,7 @@ function* createFoundrySetSteps(scene, {
   let disposed = false;
   const active = () => !disposed && !signal?.aborted;
   const bakeReady = renderer ? loadFoundryLightBake() : null;
-  const storedSurface = bakeReady ? { albedo: [], tiles: null } : null;
+  const storedSurface = bakeReady ? { albedo: [] } : null;
   let storedLight = null;
   // The round's bank plates as moving solids for the light mask; applied now or when the bake lands.
   let bankSolids = [];
@@ -1461,7 +1492,7 @@ function* createFoundrySetSteps(scene, {
   const machineBox = own(buildMachineBoxGeometry());
   const paintMark = own(buildPaintMarkGeometry());
   const plateGeometry = own(buildDeckPlateGeometry());
-  const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry, storedSurface);
+  const { foundation, tiles } = buildDeck(root, grout, floor, plateGeometry, storedSurface);
   own(foundation.geometry);
   yield 'foundation';
   let deckReady = null;
@@ -1489,7 +1520,7 @@ function* createFoundrySetSteps(scene, {
   }
   fixtures.paint = paint;
   yield 'materials';
-  const { machinery, gateRoof, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
+  const { machinery, gateRoof, cores, lenses, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
   const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches);
   const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
@@ -1555,7 +1586,7 @@ function* createFoundrySetSteps(scene, {
   const stencilReady = loadSetTexture
     ? loadSetTexture(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
     : Promise.resolve();
-  let publishFloorPaintVisibility = createFloorPaintVisibility(paintMesh, LEVEL_ROWS.paint);
+  let staticRows = createStaticRowVisibility(root, [tiles, paintMesh, cores, lenses]);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const heatRows = [];
   const heatFixtures = [];
@@ -1923,10 +1954,10 @@ function* createFoundrySetSteps(scene, {
     walls.material = tintedStructure;
     leaves.material = tintedStructure;
     ramMesh.material = tintedStructure;
-    const { tiles, albedo } = storedSurface;
+    const { albedo } = storedSurface;
     tiles.material = deck;
     for (let i = 0; i < albedo.length; i++) tiles.setColorAt(i, color.setHex(albedo[i]));
-    tiles.instanceColor.needsUpdate = true;
+    staticRows.refreshColors(tiles);
     albedo.length = 0;
     for (const object of root.children) {
       const material = materials.get(object.material);
@@ -1989,7 +2020,7 @@ function* createFoundrySetSteps(scene, {
         cargoVisibility = visibility;
         updateCargo();
       }
-      const paintChanged = publishFloorPaintVisibility?.(camera) ?? false;
+      const rowsChanged = staticRows?.publish(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
@@ -1999,7 +2030,7 @@ function* createFoundrySetSteps(scene, {
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
       const railChanged = publishRailCutaway(camera, focusWorld);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld);
-      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
+      return rowsChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || craneHouseChanged || railChanged || trolleyChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
@@ -2430,7 +2461,7 @@ function* createFoundrySetSteps(scene, {
       if (disposed) return;
       disposed = true;
       bossLook.reset();
-      publishFloorPaintVisibility = null;
+      staticRows = null;
       publishBankSightlineCutaway = null;
       setBackdropSuppressed(owner, false);
       setCameraOccluderFloor(owner, null);
