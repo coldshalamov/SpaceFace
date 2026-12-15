@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BOMB_DEFS } from '../../data/bombs.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
-import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
+import { powerBody } from './kit/powerVisualShared.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -13,7 +13,6 @@ const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
 const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
-const entity=(state,id)=>id==null?null:state.entities?.get?.(id);
 function seedOf(id,payload,mode){
   let h=2166136261;const value=String(id)+payload+mode;
   for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);
@@ -35,13 +34,13 @@ export class BombDetonationVfx {
       name:'SF_BombReleaseMatter',fieldVolume:true});
     this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:256});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
-    this.toLocal=toLocal;this.local={x:0,z:0};this.pose={x:0,z:0};
+    this.toLocal=toLocal;this.local={x:0,z:0};this.pose={pos:{}};
     this.options={reducedMotion:false,reducedFlash:false};
     this.burst={kind:'heat',x:0,y:.8,z:0,dx:1,dz:0,radius:10,seed:0,count:6,life:.6,strength:1,deferUpload:true};
     this.slots=Array.from({length:this.capacity},()=>({alive:false,id:null,event:null,mode:null,payload:null,
       x:0,y:0,z:0,angle:0,radius:1,born:0,life:1,seed:0,recipe:null,particlePulse:-1,
       targetCount:0,directionCount:0,
-      targets:Array.from({length:CONTACTS},()=>({id:null,entity:null,x:0,z:0,ox:0,oz:0,radius:1})),
+      targets:Array.from({length:CONTACTS},()=>({id:null,entity:null,generation:null,x:0,z:0,ox:0,oz:0,radius:1})),
       directions:Array.from({length:CONTACTS},()=>({id:null,angle:0,weight:1})),
     }));
     this.time=0;this.live=0;this.disposed=false;this.roots=[this.mesh];
@@ -71,7 +70,7 @@ export class BombDetonationVfx {
     s.targetCount=0;s.directionCount=0;
     const hits=Array.isArray(p.hits)?p.hits:[];
     for(let i=0;i<hits.length&&s.targetCount<CONTACTS;i++){
-      const id=hits[i],body=entity(state,id);if(!valid(body?.pos))continue;
+      const id=hits[i],body=powerBody(state,id,this.pose);if(!valid(body?.pos))continue;
       let duplicate=false;for(let j=0;j<s.targetCount;j++)if(s.targets[j].id===id)duplicate=true;
       if(duplicate)continue;
       const t=s.targets[s.targetCount++],dx=s.x-body.pos.x,dz=s.z-body.pos.z;
@@ -80,7 +79,8 @@ export class BombDetonationVfx {
       // the local offset so the short deposition remains attached while that body turns.
       const reach=Math.min(radius,distance*.8),nx=distance>.001?dx/distance:1,nz=distance>.001?dz/distance:0;
       const angle=finite(body.rot),c=Math.cos(angle),sn=Math.sin(angle);
-      t.id=id;t.entity=body;t.radius=radius;t.ox=(nx*c+nz*sn)*reach;t.oz=(-nx*sn+nz*c)*reach;
+      t.id=id;t.entity=body.source;t.generation=body.generation;t.radius=radius;
+      t.ox=(nx*c+nz*sn)*reach;t.oz=(-nx*sn+nz*c)*reach;
       t.x=body.pos.x+nx*reach;t.z=body.pos.z+nz*reach;
     }
     const shoves=Array.isArray(p.shoves)?p.shoves:[];
@@ -96,13 +96,17 @@ export class BombDetonationVfx {
     this.composer._piece(kind,x,z,angle,start,end,width,height,bow,side,reach,phase,opacity,arrival,cutoff,heat);
   }
   _contacts(s,state){
-    const alpha=finite(state.render?.interpolationAlpha,1);
+    let live=0;
     for(let i=0;i<s.targetCount;i++){
-      const t=s.targets[i],body=entity(state,t.id);
-      if(body!==t.entity||body?.alive===false||!valid(body?.pos))continue;
-      presentedAnchorXZ(body,alpha,this.pose);const a=presentedAnchorRot(body,alpha),c=Math.cos(a),sn=Math.sin(a);
-      t.x=this.pose.x+c*t.ox-sn*t.oz;t.z=this.pose.z+sn*t.ox+c*t.oz;
+      const t=s.targets[i],body=powerBody(state,t.id,this.pose);
+      if(!valid(body?.pos)||(t.generation==null?body.source!==t.entity:body.generation!==t.generation))continue;
+      const a=finite(body.rot),c=Math.cos(a),sn=Math.sin(a);
+      t.x=body.pos.x+c*t.ox-sn*t.oz;t.z=body.pos.z+sn*t.ox+c*t.oz;
+      // Retire the link itself, including its last coordinates, when a contact's life ends.
+      if(live!==i){s.targets[i]=s.targets[live];s.targets[live]=t;}
+      live++;
     }
+    s.targetCount=live;
   }
   _parcels(s,age,reduced,kind,angle,reach,source=s){
     if(reduced||age<.045||age>s.life*.42||s.mode==='settle'||s.mode==='interrupt')return;

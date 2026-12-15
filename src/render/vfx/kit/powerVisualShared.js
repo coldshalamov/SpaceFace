@@ -12,13 +12,111 @@ import { FOUNDRY_ARENA_ID } from '../../../data/swarmArenaLayout.js';
 // Hard law (owner 2026-11-28): ZERO rings ("Sonic rings" forbidden). Every shockwave is an open,
 // broken directional crest or sculpted 3D bow wall; every glow has a visible physical source and
 // throws real light onto nearby hulls and asteroid faces.
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_ADD } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
-import { worldNowFor } from '../../worldFrame.js';
+import { frameViewOf } from '../../frameView.js';
+import { representativeActorForId } from '../../representativeCombatActors.js';
 
 export const TAU = Math.PI * 2;
 export const BODY_TYPES = new Set(['ship', 'asteroid', 'debris', 'pickup', 'payload', 'cargo', 'drone', 'wreck', 'mine']);
 export const PLOW_BODY_TYPES = new Set(['asteroid', 'debris', 'wreck', 'cargo', 'payload', 'mine']);
+
+// The Swarm packet owns its poses and velocities even while the structural mirror is catching up.
+// For other bodies use the frame record, keeping world coordinates until the final _toLocal.
+export function powerBody(state, id, out) {
+  if (id == null) return null;
+  const actor = representativeActorForId(state, id);
+  const body = actor || state?.entities?.get(id);
+  if (!body?.pos || body.alive === false) return null;
+  const frame = !actor && frameViewOf(state);
+  out.pos.rot = undefined;
+  const pose = (frame && frame.presented(id, out.pos)) || body.pos;
+  out.source = body;
+  out.id = id;
+  out.generation = body.occupantGeneration ?? body.generation;
+  out.pos.x = pose.x; out.pos.z = pose.z; out.pos.y = body.pos.y;
+  out.rot = pose.rot ?? body.rot;
+  out.radius = body.radius; out.vel = body.vel;
+  return out;
+}
+
+const receiver = { pos: {} };
+const empty = Object.freeze([]);
+function eligible(body, playerId) {
+  return body?.pos && body.alive !== false && body.id !== playerId && BODY_TYPES.has(body.type);
+}
+
+// The collision hash doesn't include packet-only craft. Gather references once per publication
+// across every cast and echo; keep only the velocity samples inside each field's own footprint.
+function fieldReceivers(fx, state, view) {
+  const rows = fx._fieldRows || (fx._fieldRows = []);
+  const packets = view?.active === true ? view.entities : null;
+  if (fx._fieldTick === state?.tick && fx._fieldPacketTick === view?.coverageTick &&
+      fx._fieldPackets === packets && fx._fieldList === state?.entityList) return rows;
+  fx._fieldTick = state?.tick; fx._fieldPacketTick = view?.coverageTick;
+  fx._fieldPackets = packets; fx._fieldList = state?.entityList;
+  rows.length = 0;
+  for (const body of state?.entityList || empty) {
+    if (eligible(body, state.playerId) && !packets?.has(body.id)) rows.push(body);
+  }
+  if (packets) for (const body of packets.values()) {
+    if (eligible(body, state.playerId)) rows.push(body);
+  }
+  return rows;
+}
+
+function sampleReceiver(fx, state, field, body, pull, initial) {
+  const dx = body.pos.x - field.gx, dz = body.pos.z - field.gz;
+  const d2 = dx * dx + dz * dz, reach = field.R + (body.radius || 0);
+  if (d2 > reach * reach) return;
+  if (initial && !pull && d2 > 1 && d2 <= field.nearestSq) {
+    field.nearestSq = d2; field.heading = Math.atan2(dz, dx);
+  }
+  if (fx.reduced.motion) return;
+  const vx = body.vel?.x || 0, vz = body.vel?.z || 0, t = fx.time;
+  const generation = body.occupantGeneration ?? body.generation;
+  let prev = field.bodies.get(body.id);
+  if (!prev || prev.generation !== generation) {
+    prev = { vx, vz, generation, next: t };
+    field.bodies.set(body.id, prev);
+  }
+  const marked = pull && field.markedId === body.id && field.markedLife === generation;
+  if (marked) field.markedId = null;
+  const sign = pull ? -1 : 1;
+  const gain = sign * ((vx - prev.vx) * dx + (vz - prev.vz) * dz);
+  prev.vx = vx; prev.vz = vz;
+  if (!marked && (!(gain > 0) || d2 < 0.01 || gain * gain <= 1e-6 * d2 || t + 1e-8 < prev.next)) return;
+  const drawn = powerBody(state, body.id, receiver);
+  if (!drawn || drawn.generation !== generation) return;
+  prev.next = t + 0.08;
+  // Two grazing streaks on the exposed silhouette. A ship drifting sideways still shows the
+  // direction of the applied force. A locked target right at the well centre gets a short pinch.
+  const rx = drawn.pos.x - field.gx, rz = drawn.pos.z - field.gz, distance = Math.hypot(rx, rz);
+  const ux = distance > 0.1 ? sign * rx / distance : 1, uz = distance > 0.1 ? sign * rz / distance : 0;
+  const local = fx._toLocal(drawn.pos.x, drawn.pos.z), x = local.x, z = local.z;
+  const width = Math.min(6, Math.max(1.8, (fx.host.wuPerPx?.(x, z) || 0) * 2.4));
+  const radius = Math.max(2, drawn.radius || 6), edge = radius + width * 0.45;
+  const height = (drawn.pos.y || 0) + Math.max(2, radius * 0.22);
+  const speed = Math.min(280, Math.max(55, width * 24, Math.hypot(vx, vz)));
+  const pinch = marked && distance < radius;
+  for (let side = -1; side <= 1; side += 2) {
+    const travel = pinch ? edge + width * 2 : edge;
+    fx._spark(x - uz * travel * side, height, z + ux * travel * side,
+      pinch ? uz * side * speed : ux * speed, 0, pinch ? -ux * side * speed : uz * speed,
+      t, 0.22, width, 0.4, 0, 0.14,
+      pull ? 2.16 : 3, pull ? 1.79 : 1.9, pull ? 3.1 : 0.8,
+      pull ? 0.59 : 0.7, pull ? 0.49 : 0.38, pull ? 0.85 : 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
+  }
+}
+
+export function sampleFieldReceivers(fx, state, field, pull, initial = false) {
+  const view = state?.render?.combatActors;
+  if (!initial && field.markedId == null && field.bodyTick === state?.tick && field.packetTick === view?.coverageTick) return;
+  field.bodyTick = state?.tick; field.packetTick = view?.coverageTick;
+  const rows = fieldReceivers(fx, state, view);
+  for (let i = 0; i < rows.length; i++) sampleReceiver(fx, state, field, rows[i], pull, initial);
+  field.markedId = null;
+}
 
 export function unit(seed, i) {
   let n = (seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;

@@ -1,6 +1,6 @@
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
-import { TAU, BODY_TYPES, unit, emitSheet, powerLight, hasPowerDeck, powerDeckY } from './powerVisualShared.js';
+import { TAU, sampleFieldReceivers, unit, emitSheet, powerLight, hasPowerDeck, powerDeckY } from './powerVisualShared.js';
 
 export const SHOVE_LOOK = Object.freeze({ color: '#ffd9a0', pulseS: 0.12, frontS: 0.35, frontPieces: 3, arcSpan: 1.1 });
 export function shoveFrontRadius(radius, age) { return radius * Math.max(0, Math.min(1, age / SHOVE_LOOK.frontS)); }
@@ -13,15 +13,10 @@ export function emitShovePower(fx, gx, gz, R, fieldId, state, { seed }) {
   fx.echoes.set(id, echo);
   // Aim the leading crest through the nearest affected surface. Choose once at deployment
   // so the light travels with its sheet even when the struck body tumbles away.
-  let heading = unit(seed, 0) * TAU, nearestSq = R * R;
-  for (const body of state?.entityList || []) if (body?.pos && BODY_TYPES.has(body.type)) {
-    echo.bodies.set(body.id, { vx: body.vel?.x || 0, vz: body.vel?.z || 0, tick: state.tick, next: t });
-    const dx = body.pos.x - gx, dz = body.pos.z - gz, distanceSq = dx * dx + dz * dz;
-    if (body.id !== state.playerId && body.alive !== false && distanceSq > 1 && distanceSq <= nearestSq) {
-      nearestSq = distanceSq;
-      heading = Math.atan2(dz, dx);
-    }
-  }
+  echo.heading = unit(seed, 0) * TAU;
+  echo.nearestSq = R * R;
+  sampleFieldReceivers(fx, state, echo, false, true);
+  const heading = echo.heading;
   echo.frontX = Math.cos(heading);
   echo.frontZ = Math.sin(heading);
   // The simulation is radial. Three disconnected fronts show outward pressure in every
@@ -71,22 +66,6 @@ export function sustainShovePower(fx, state) {
     light.radius = echo.R * 0.9;
     light.until = t + 1 / 30;
     powerLight(fx, `shove:${id}`, light);
-    for (const body of state?.entityList || []) {
-      if (!body?.pos || body.id === state.playerId || body.alive === false || !BODY_TYPES.has(body.type)) continue;
-      const dx = body.pos.x - echo.gx, dz = body.pos.z - echo.gz, distance = Math.hypot(dx, dz);
-      const vx = body.vel?.x || 0, vz = body.vel?.z || 0;
-      let prev = echo.bodies.get(body.id);
-      if (!prev) { prev = { vx, vz, tick: state.tick, next: t }; echo.bodies.set(body.id, prev); }
-      if (prev.tick === state.tick) continue;
-      const gain = distance > 0.01 ? ((vx - prev.vx) * dx + (vz - prev.vz) * dz) / distance : 0;
-      prev.vx = vx; prev.vz = vz; prev.tick = state.tick;
-      if (!(gain > 0.001) || distance > echo.R + (body.radius || 0) || fx.reduced.motion || t + 1e-8 < prev.next) continue;
-      prev.next = t + 0.08;
-      const local = fx._toLocal(body.pos.x, body.pos.z), x = local.x, z = local.z;
-      const speed = Math.hypot(vx, vz), ux = speed > 1 ? vx / speed : dx / distance, uz = speed > 1 ? vz / speed : dz / distance;
-      const radius = Math.max(2, body.radius || 6);
-      for (let side = -1; side <= 1; side += 2) fx._spark(x - uz * radius * side, 1.6, z + ux * radius * side,
-        vx, 0, vz, t, 0.22, 1.4, 0.3, 0, 0.14, 3.0, 1.9, 0.8, 0.7, 0.38, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
+    sampleFieldReceivers(fx, state, echo, false);
   }
 }

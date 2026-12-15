@@ -68,6 +68,28 @@ test('retired bomb matter stays idle and wakes for another receipt',()=>{
   } finally {owner.dispose();}
 });
 
+test('bomb links track the presented frame and packet-only lives, retiring a reused contact', t=>{
+  const state=fixture(),owner=new BombDetonationVfx(new THREE.Scene());
+  t.after(()=>owner.dispose());
+  const actor={...state.entities.get(3),occupantGeneration:8,pos:{x:0,z:40},rot:0};
+  state.entities.delete(3);
+  state.render.combatActors={active:true,entities:new Map([[3,actor]]),
+    owns(id,generation){return this.entities.get(id)?.occupantGeneration===generation;}};
+  state.render.frameRecord={frame:1,presented(id,out){
+    return id===2?Object.assign(out,{x:50,z:0,rot:0}):null;
+  }};
+  owner.emit('bombs:detonated',receipt('bomb_anchor'),state);
+  state.simTime=1.25;owner.update(state);
+  const slot=owner.slots[0];
+  assert.equal(slot.targetCount,2);
+  assert.equal(slot.targets[0].x,42);
+  assert.equal(slot.targets[1].z,34);
+  actor.occupantGeneration++;actor.pos.z=90;
+  owner.update(state);
+  assert.equal(slot.targetCount,1,'no residual link to the old or new life');
+  assert.equal(pieces(owner).filter(row=>row[4]===2).length,1);
+});
+
 test('anchor links end on actual hit surfaces, follow local offsets, and invent no receivers',()=>{
   const state=fixture(),owner=new BombDetonationVfx(new THREE.Scene());
   const p=receipt('bomb_anchor');owner.emit('bombs:detonated',p,state);

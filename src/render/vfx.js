@@ -2968,7 +2968,8 @@ export const vfx = {
     add('charge:detonated', (p) => this._onChargeDetonated(p));
     // The powers drawn with the VFX kit (vfx/kit/powerFx.js): light fronts, sparks, true edges.
     add('fields:deployed', (p) => this._ensurePowerFx()?.onFieldDeployed(p, this.state));
-    add('massSeed:deployed', (p) => this._ensurePowerFx()?.pinFired(p));
+    add('fields:pullMarked', (p) => this._powerFx?.pullMarked(p, this.state));
+    add('massSeed:deployed', (p) => this._ensurePowerFx()?.pinFired(p, this.state));
     add('massSeed:stakeCast', (p) => this._ensurePowerFx()?.stakeCast(p, this.state));
     add('pilot:levelUp', (p) => this._ensurePowerFx()?.levelUp(p, this.state));
     add('pilot:nodeTaken', (p) => {
@@ -2982,7 +2983,7 @@ export const vfx = {
     add('massSeed:stakeReleased', (p) => this._powerFx?.stakeReleased(p, this.state));
     add('massSeed:locking', (p) => this._ensurePowerFx()?.pinLanding(p, false));
     add('massSeed:locked', (p) => this._ensurePowerFx()?.pinLanding(p, true));
-    for (const ev of ['massSeed:cleared', 'massSeed:collapsed', 'massSeed:destroyed']) add(ev, () => this._powerFx?.pinEnded());
+    for (const ev of ['massSeed:cleared', 'massSeed:collapsed', 'massSeed:destroyed']) add(ev, (p) => this._powerFx?.pinEnded(p?.seedId));
     // Drift-bomb bay (design/ORDNANCE_BOMBS_SPEC.md): per-payload reads, never one generic ball.
     add('bombs:detonated', (p) => this._onBombDetonated(p));
     add('bombs:fieldEnded', (p) => this._onBombFieldEnded(p));

@@ -3,7 +3,8 @@ import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { entityIndexLane } from '../../../core/entityIndexRead.js';
-import { TAU, unit, emitSheet, emitSustainedSheet, powerLight, powerDeckY, hasPowerDeck } from './powerVisualShared.js';
+import { MASS_SEED_DEF } from '../../../data/massSeed.js';
+import { TAU, unit, emitSheet, emitSustainedSheet, powerLight, powerDeckY, hasPowerDeck, powerBody } from './powerVisualShared.js';
 
 export const PIN_COLOR = '#9ff7ff';
 export const PIN_LANDING_LIGHT_SECONDS = 0.1;
@@ -11,6 +12,7 @@ export const PIN_WHIP_SECONDS = 0.2;
 const pinColor = new Color(PIN_COLOR);
 const pr = pinColor.r * 2.1, pg = pinColor.g * 2.1, pb = pinColor.b * 2.1;
 const lightPacket = { x: 0, y: 12, z: 0, color: PIN_COLOR, intensity: 0, radius: 0, until: 0 };
+const drawn = { pos: {} };
 
 function sourceLight(fx, key, x, y, z, color, intensity, radius, until) {
   lightPacket.x = x; lightPacket.y = y; lightPacket.z = z;
@@ -35,7 +37,8 @@ export function pinEngineDrive(state, entity, baseDrive = 0, activeStakes = null
       (!Number.isFinite(stake.endAt) || stake.endAt > now)) { pinned = true; break; }
   }
   const retained = activeStakes?.get(entity.id);
-  if (!pinned && retained && now < retained.endAt) pinned = true;
+  if (!pinned && retained && now < retained.endAt &&
+      (retained.generation == null || retained.generation === (entity.occupantGeneration ?? entity.generation))) pinned = true;
   if (!pinned) return baseDrive;
   const accessibility = state?.settings?.accessibility;
   if (accessibility?.reducedMotion || accessibility?.flashReduce || state?.settings?.video?.motionReduce) return 0.92;
@@ -68,7 +71,9 @@ function bolt(fx, from, to, duration, key, seed) {
 export function emitPinStakeCast(fx, p, state) {
   if (!p?.from || !p.to) return;
   const now = Number(worldNowFor(state)) || 0;
-  const flight = p.startAt > now + 1e-4 ? p.startAt - now : p.endAt - p.startAt;
+  // startAt is the landing deadline. endAt - startAt is the hold, even if the worker
+  // has already delivered the landing in the same presentation frame as the cast.
+  const flight = p.startAt - now;
   bolt(fx, p.from, p.to, Math.max(1 / 60, Math.min(0.5, Number.isFinite(flight) ? flight : 0.14)), pinKey(p), p.targetId || 1);
 }
 
@@ -85,7 +90,7 @@ function landingSparks(fx, pos, seed) {
 export function emitPinStaked(fx, p, state, seed) {
   if (!p?.pos || p.targetId == null) return;
   fx.activeStakes ||= new Map();
-  const ent = state?.entities?.get(p.targetId);
+  const ent = powerBody(state, p.targetId, drawn);
   const now = Number(worldNowFor(state)) || 0;
   const endAt = Number.isFinite(p.endAt) ? p.endAt : now + 4;
   // Copy the event's anchor. Worker snapshots may omit the stake store; expiry is still exact.
@@ -103,9 +108,9 @@ function stakeShape(fx, x, z, top, seed) {
 
 function drawStake(fx, state, st, index) {
   if (!st?.pos || st.started === false) return false;
-  const entity = state?.entities?.get(st.targetId);
+  const entity = powerBody(state, st.targetId, drawn);
   const now = Number(worldNowFor(state)) || 0;
-  if (!entity?.pos || entity.alive === false || (Number.isFinite(st.endAt) && now >= st.endAt)) return false;
+  if (!entity || (Number.isFinite(st.endAt) && now >= st.endAt)) return false;
   if (st.generation != null && entity.generation !== st.generation) return false;
   const local = fx._toLocal(entity.pos.x, entity.pos.z), ex = local.x, ez = local.z;
   const anchor = fx._toLocal(st.pos.x, st.pos.z), ax = anchor.x, az = anchor.z;
@@ -153,8 +158,8 @@ export function emitPinStakeReleased(fx, p, state, seed) {
   const st = fx.activeStakes?.get(p.targetId);
   fx.activeStakes?.delete(p.targetId);
   fx.releasePowerLight?.(pinKey(p));
-  const pos = p.pos || st?.pos, entity = state?.entities?.get(p.targetId);
-  if (!pos || !entity?.pos) return;
+  const pos = p.pos || st?.pos, entity = powerBody(state, p.targetId, drawn);
+  if (!pos || !entity || (st?.generation != null && st.generation !== entity.generation)) return;
   const local = fx._toLocal(pos.x, pos.z), ax = local.x, az = local.z;
   const body = fx._toLocal(entity.pos.x, entity.pos.z), bx = body.x, bz = body.z;
   const radius = Number(entity.radius) || 8, rot = Number(entity.rot) || 0;
@@ -164,17 +169,21 @@ export function emitPinStakeReleased(fx, p, state, seed) {
     pr, pg, pb, SHEET_KIND.TENSION_CABLE, 0, 0, 0, 0.4, 0.9, unit(seed, 1), 4, 1);
 }
 
-export function emitPinAnchorFired(fx, p, seed) {
+export function emitPinAnchorFired(fx, p, seed, state) {
   if (!p?.spawnPos || !p.lockPos) return;
-  const flight = (Number(p.lockAt) - Number(p.deployedAt || 0)) || Math.hypot(p.lockPos.x - p.spawnPos.x, p.lockPos.z - p.spawnPos.z) / 950;
+  const distance = Math.hypot(p.lockPos.x - p.spawnPos.x, p.lockPos.z - p.spawnPos.z);
+  const flight = Math.min(distance / MASS_SEED_DEF.boltSpeed,
+    Number.isFinite(p.lockAt) ? p.lockAt - worldNowFor(state) : Infinity);
+  if (fx.pin) fx.releasePowerLight?.(pinKey(fx.pin));
   bolt(fx, p.spawnPos, p.lockPos, Math.max(1 / 60, Math.min(0.5, flight)), pinKey(p), seed);
   const local = fx._toLocal(p.spawnPos.x, p.spawnPos.z);
-  fx.pin = { seedId: p.seedId, phase: 'travel', x: local.x, z: local.z,
+  fx.pin = { seedId: p.seedId, expireAt: p.expireAt, phase: 'travel', x: local.x, z: local.z,
+    generation: powerBody(state, p.seedId, drawn)?.generation,
     seed, n: 0, next: Infinity, born: fx.time, worldX: p.spawnPos.x, worldZ: p.spawnPos.z };
 }
 
 export function emitPinAnchorLanding(fx, p, locked, seed) {
-  if (!p?.pos) return;
+  if (!p?.pos || (fx.pin && p.seedId != null && fx.pin.seedId !== p.seedId)) return;
   if (!locked) landingSparks(fx, p.pos, seed);
   if (fx.pin) {
     const local = fx._toLocal(p.pos.x, p.pos.z);
@@ -223,14 +232,16 @@ export function sustainLiveCharges(fx, state) {
     retained.vx = Number(host?.vel?.x ?? body.vel?.x) || 0;
     retained.vz = Number(host?.vel?.z ?? body.vel?.z) || 0;
     retained.seen = time;
-    const local = fx._toLocal(body.pos.x, body.pos.z), x = local.x, z = local.z;
+    const charge = powerBody(state, body.id, drawn);
+    if (!charge) continue;
+    const local = fx._toLocal(charge.pos.x, charge.pos.z), x = local.x, z = local.z;
     const top = Math.max(1.2, retained.radius * 0.18);
     const brightness = bombLampBrightness(time);
     // The charge's lamp is a tiny raised, beveled housing on the actual moving host.
-    emitSustainedSheet(fx, x, top, z, Number(body.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
+    emitSustainedSheet(fx, x, top, z, Number(charge.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
       lampColor.r * 2.8, lampColor.g * 2.8, lampColor.b * 2.8, SHEET_KIND.CLAMP_VANE,
       lampColor.r, lampColor.g, lampColor.b, 0.55, 0.2 + brightness * 0.8, (body.id % 17) / 17, 1, 1);
-    sourceLight(fx, `bomb:${body.id}`, body.pos.x, top + 1.5, body.pos.z,
+    sourceLight(fx, `bomb:${body.id}`, charge.pos.x, top + 1.5, charge.pos.z,
       BOMB_LAMP_COLOR, 1 + brightness * 14, BOMB_LAMP_RADIUS, time + 1 / 30);
   }
   for (const [id, retained] of fx._chargeHosts) if (time - retained.seen > 0.5) fx._chargeHosts.delete(id);

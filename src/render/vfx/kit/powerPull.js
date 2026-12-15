@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { POWER_LENS_MAX_PIXELS } from '../../weapons/distortionField.js';
-import { TAU, BODY_TYPES, unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
+import { TAU, sampleFieldReceivers, unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
 
 export const PULL_LOOK = Object.freeze({ color: '#d9c8ff', rampS: 0.15, releaseS: 0.2, moteLimit: 64, maxOffsetPx: POWER_LENS_MAX_PIXELS });
 const pullColor = new THREE.Color(PULL_LOOK.color);
@@ -16,13 +16,11 @@ export function emitPullPower(fx, gx, gz, R, fieldId, state, { seed }) {
   const local = fx._toLocal(gx, gz), t = fx.time;
   const id = String(fieldId);
   fx.stats.casts++;
-  const bodies = new Map();
-  for (const body of state?.entityList || []) if (body?.pos && BODY_TYPES.has(body.type)) {
-    bodies.set(body.id, { vx: body.vel?.x || 0, vz: body.vel?.z || 0, tick: state.tick, next: t });
-  }
-  fx.wells.set(id, { id, x: local.x, z: local.z, gx, gz, R, seed, n: 0, born: t,
-    nextMotes: t, alive: true, releaseAt: null, bodies,
-    light: { x: gx, y: 26, z: gz, color: PULL_LOOK.color, intensity: 0, radius: R, until: t + 1 / 30 } });
+  const well = { id, x: local.x, z: local.z, gx, gz, R, seed, n: 0, born: t,
+    nextMotes: t, alive: true, releaseAt: null, bodies: new Map(),
+    light: { x: gx, y: 26, z: gz, color: PULL_LOOK.color, intensity: 0, radius: R, until: t + 1 / 30 } };
+  sampleFieldReceivers(fx, state, well, true, true);
+  fx.wells.set(id, well);
 }
 
 // Kept as a compatibility export; the lens is the actual scene-colour refraction surface.
@@ -49,33 +47,6 @@ function pullMotes(fx, w, t) {
     fx.sparks.emit(p); fx.stats.particles++;
   }
   w.n++;
-}
-
-function pulledBodies(fx, state, w, t) {
-  const list = state?.entityList || [];
-  for (const body of list) {
-    if (!body || body.alive === false || body.id === state.playerId || !body.pos || !BODY_TYPES.has(body.type)) continue;
-    const dx = w.gx - body.pos.x, dz = w.gz - body.pos.z;
-    const distance = Math.hypot(dx, dz);
-    if (!(distance > 2) || distance > w.R + (body.radius || 0)) continue;
-    const vx = body.vel?.x || 0, vz = body.vel?.z || 0;
-    let previous = w.bodies.get(body.id);
-    if (!previous) { previous = { vx, vz, tick: state.tick, next: t }; w.bodies.set(body.id, previous); }
-    if (previous.tick === state.tick) continue;
-    const inward = ((vx - previous.vx) * dx + (vz - previous.vz) * dz) / distance;
-    previous.vx = vx; previous.vz = vz; previous.tick = state.tick;
-    if (!(inward > 0.001) || t + 1e-8 < previous.next || fx.reduced.motion) continue;
-    previous.next = t + 0.08;
-    const local = fx._toLocal(body.pos.x, body.pos.z), x = local.x, z = local.z;
-    const radius = Math.max(2, Number(body.radius) || 6), ux = dx / distance, uz = dz / distance;
-    const speed = Math.max(40, Math.hypot(vx, vz));
-    for (let side = -1; side <= 1; side += 2) {
-      fx._spark(x - uz * radius * 0.7 * side, 2, z + ux * radius * 0.7 * side,
-        ux * speed, 0, uz * speed, t, 0.18, 1.55, 0.4, 0, 0.16,
-        pullColor.r * 3.1, pullColor.g * 3.1, pullColor.b * 3.1,
-        pullColor.r * 0.85, pullColor.g * 0.85, pullColor.b * 0.85, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-  }
 }
 
 export function emitPullReleaseAfterglow(fx, w, t) {
@@ -120,6 +91,6 @@ export function sustainPullPower(fx, state) {
     if (!fx.reduced.motion && t + 1e-8 >= w.nextMotes) {
       w.nextMotes = t + 0.2; pullMotes(fx, w, t);
     }
-    pulledBodies(fx, state, w, t);
+    sampleFieldReceivers(fx, state, w, true);
   }
 }

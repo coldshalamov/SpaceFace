@@ -37,10 +37,12 @@ import {
 import { isVfxBudgetActive } from '../vfxBudget.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
 import { drawnBody } from '../../frameView.js';
+import { powerBody } from './powerVisualShared.js';
 
 // The tell source at its drawn pose; one scratch per reader, read within the same call.
 const _tellDrawn = { pos: { x: 0, z: 0 } };
 const _tellUpdateDrawn = { pos: { x: 0, z: 0 } };
+const _powerDrawn = { pos: {} };
 import { enemyJobFor, enemyTellJobFor, ENEMY_JOB_TELL } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
@@ -258,6 +260,15 @@ export class PowerFx {
     emitPullPower(this, gx, gz, R, fieldId, state, { seed });
   }
 
+  pullMarked(p, state) {
+    const well = this.wells.get(String(p?.fieldId));
+    if (!well || p.targetId == null || this.reduced.motion) return;
+    const body = powerBody(state, p.targetId, _powerDrawn);
+    if (!body) return;
+    well.markedId = body.id;
+    well.markedLife = body.generation;
+  }
+
   _pullMotes(x, z, R, seed, base, n, t0) {
     // Motes start on the rim and fall the whole radius in ~0.9 s (r(t) = R - a t^2 / 2), spiralling.
     const p = this.p;
@@ -310,9 +321,9 @@ export class PowerFx {
     emitBombPower(this, gx, gz, radius, id, opts, seed);
   }
 
-  pinFired(p) {
+  pinFired(p, state) {
     const seed = hashString('pin:' + String(p && p.seedId) + ':' + Math.round(this.time * 1000));
-    emitPinAnchorFired(this, p, seed);
+    emitPinAnchorFired(this, p, seed, state);
   }
 
   pinLanding(p, locked) {
@@ -320,8 +331,9 @@ export class PowerFx {
     emitPinAnchorLanding(this, p, locked, seed);
   }
 
-  pinEnded() {
+  pinEnded(seedId) {
     const pin = this.pin;
+    if (seedId != null && seedId !== pin?.seedId) return;
     this.pin = null;
     if (pin) this.releasePowerLight(`pin:${pin.seedId}`);
   }
@@ -329,15 +341,16 @@ export class PowerFx {
   _sustainPin(state) {
     const pin = this.pin;
     if (!pin) return;
-    const ms = state && state.massSeed;
-    const ent = ms && ms.seedId != null && state.entities && state.entities.get ? state.entities.get(ms.seedId) : null;
-    if (ent && ent.pos) {
+    const ent = powerBody(state, pin.seedId, _powerDrawn);
+    if (ent && pin.generation != null && ent.generation !== pin.generation) return this.pinEnded();
+    if (ent) {
+      pin.generation ??= ent.generation;
       const local = this._toLocal(ent.pos.x, ent.pos.z);
       pin.x = local.x; pin.z = local.z;
       pin.worldX = ent.pos.x; pin.worldZ = ent.pos.z;
     }
     if (pin.phase === 'held') sustainPinAnchor(this, pin);
-    if (this.time - pin.born > 60) this.pinEnded();
+    if (worldNowFor(state) >= pin.expireAt || this.time - pin.born > 60) this.pinEnded();
   }
 
   /**
@@ -1021,6 +1034,7 @@ export class PowerFx {
     }
     this.echoes.clear();
     this.wells.clear();
+    this._fieldRows = this._fieldPackets = this._fieldList = null;
     this._screenPosts?.clear();
     this.tells?.clear();
     this.trails.clear();
@@ -1031,6 +1045,7 @@ export class PowerFx {
     this._bombBursts?.clear();
     this._chargeHosts?.clear();
     this.activeStakes?.clear();
+    this._plowLaunches?.clear();
     this.sched.length = 0;
     if (this._mortarPops) this._mortarPops.length = 0;
     this.pin = null;

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
-import { unit, emitSustainedSheet, emitSustainedStraightCable, powerLight } from './powerVisualShared.js';
+import { frameViewOf } from '../../frameView.js';
+import { unit, emitSustainedSheet, emitSustainedStraightCable, powerLight, powerBody } from './powerVisualShared.js';
+import { FIELD_DEFS } from '../../../data/fields.js';
 import { clearPlowRims, flushPlowRimDrawHandbacks, markPlowRim, PLOW_RIM_STRENGTH } from '../../forceLanguage/plowRim.js';
 
 export const PLOW_LOOK = Object.freeze({ color: '#8fd8ff', segments: 4, reseedTicks: 6,
@@ -11,6 +13,7 @@ const arcColor = new THREE.Color(PLOW_LOOK.color);
 const rimSparkColor = new THREE.Color(PLOW_LOOK.rimColor);
 const scratchArc = new Float32Array((PLOW_LOOK.segments + 1) * 2);
 const EMPTY = Object.freeze([]);
+const playerPose = { pos: {} }, trailPose = { pos: {} };
 
 /** Four exact line segments: stable for six ticks, then re-seeded from tick and body id. */
 export function writePlowArc(out, ax, az, bx, bz, tick, bodyId, prong = 0) {
@@ -44,11 +47,9 @@ function collectHeld(fx, state) {
   const cache = fx._plowRowCache || (fx._plowRowCache = []);
   rows.length = 0;
   for (const held of state?.fields?.plow?.held || EMPTY) {
-    const body = state.entities?.get(held.id);
-    if (!body?.pos || body.alive === false) continue;
     let row = cache[rows.length];
-    if (!row) row = cache[rows.length] = { body: null, f: 0, l: 0 };
-    row.body = body; row.f = held.f; row.l = held.l;
+    if (!row) row = cache[rows.length] = { body: { pos: {} } };
+    if (!powerBody(state, held.id, row.body)) continue;
     rows.push(row);
   }
   return rows;
@@ -112,10 +113,12 @@ export function sustainPlowPower(fx, state, hashString) {
   for (const field of state?.fields?.active || EMPTY) if (field?.kind === 'cone' && field.center && field.radius > 0
     && field.ownerId != null && field.ownerId === state.playerId) { cone = field; break; }
   if (!cone) { clearPlowRims(fx); fx.plow = null; return; }
-  const player = state.entities?.get(state.playerId);
-  if (!player?.pos) return;
+  const player = powerBody(state, state.playerId, playerPose);
+  if (!player) { clearPlowRims(fx); fx.plow = null; return; }
   const t = fx.time, tick = Number.isFinite(state.tick) ? state.tick : Math.round(t * 60);
-  const dx = cone.dir?.x ?? Math.cos(player.rot || 0), dz = cone.dir?.z ?? Math.sin(player.rot || 0);
+  const presented = frameViewOf(state) || state.render?.combatActors?.active;
+  const dx = presented && Number.isFinite(player.rot) ? Math.cos(player.rot) : cone.dir?.x ?? 1;
+  const dz = presented && Number.isFinite(player.rot) ? Math.sin(player.rot) : cone.dir?.z ?? 0;
   const heading = Math.atan2(dz, dx), half = Math.max(0.08, Math.min(1.2, cone.halfAngleRad || 0.56));
   const local = fx._toLocal(player.pos.x, player.pos.z), x = local.x, z = local.z;
   const mount = fx._plowBowMount || (fx._plowBowMount = { bow: 0, side: 0, y: 0 });
@@ -164,7 +167,10 @@ export function sustainPlowPower(fx, state, hashString) {
   light.x = player.pos.x + dx * bow; light.y = y + 8; light.z = player.pos.z + dz * bow;
   light.intensity = 14; light.radius = cone.radius; light.until = t + 1 / 30;
   powerLight(fx, fx.plow.lightKey || (fx.plow.lightKey = `plow:${state.playerId}`), light);
-  const center = fx._toLocal(cone.center.x, cone.center.z);
+  // Only translate the physical apex when there is a presentation pose to follow.
+  const center = presented
+    ? fx._toLocal(player.pos.x + dx * FIELD_DEFS.cone.originGap, player.pos.z + dz * FIELD_DEFS.cone.originGap)
+    : fx._toLocal(cone.center.x, cone.center.z);
   // Thin open leading-edge ridge showing live cone reach without filling the cone or closing a ring.
   emitSustainedSheet(fx, center.x, Math.max(1.2, y * 0.6), center.z, heading, cone.radius, cone.radius,
     6.0, 6.0, 1.8, half,
@@ -184,8 +190,15 @@ export function sustainPlowPower(fx, state, hashString) {
 }
 
 export function emitPlowLaunchedPower(fx, payload, state, seed) {
-  const player = state.entities?.get(state.playerId);
-  if (!player?.pos) return;
+  // The launch receipt survives a worker publication without per-body gameplay data.
+  if (Number.isFinite(payload?.energisedUntil)) for (const id of payload.ids || EMPTY) {
+    const body = powerBody(state, id, trailPose);
+    if (!body) continue;
+    fx._plowLaunches ||= new Map();
+    fx._plowLaunches.set(id, { generation: body.generation, source: body.source, until: payload.energisedUntil });
+  }
+  const player = powerBody(state, state.playerId, playerPose);
+  if (!player) return;
   const dir = payload?.dir || { x: Math.cos(player.rot || 0), z: Math.sin(player.rot || 0) };
   const mount = fx._plowBowMount || (fx._plowBowMount = { bow: 0, side: 0, y: 0 });
   writePlowBowMount(mount, player, state.render?.meshes?.get(player.id));
@@ -204,14 +217,9 @@ export function emitPlowLaunchedPower(fx, payload, state, seed) {
   }
 }
 
-export function sustainEnergisedTrails(fx, state) {
-  const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-  let count = 0;
-  for (const body of state?.entityList || EMPTY) {
-    const until = body?.data?.energisedUntil;
-    if (!(until > now) || !body.pos || body.alive === false) continue;
+function emitTrail(fx, body, until, now) {
     const vx = body.vel?.x || 0, vz = body.vel?.z || 0, speed = Math.hypot(vx, vz);
-    if (!(speed > 0.001)) continue;
+    if (!(speed > 0.001)) return 0;
     const local = fx._toLocal(body.pos.x, body.pos.z), x = local.x, z = local.z;
     const ux = vx / speed, uz = vz / speed, radius = Math.max(2, body.radius || 8);
     const tail = Math.min(82, Math.max(12, speed * 0.12));
@@ -221,7 +229,25 @@ export function sustainEnergisedTrails(fx, state) {
       radius * 0.42, 0.15, 0.4, 0, arcColor.r * 3, arcColor.g * 3, arcColor.b * 3,
       SHEET_KIND.FLANK_CURTAIN, arcColor.r * 0.3, arcColor.g * 0.3, arcColor.b * 0.3,
       0, 0.7 * intensity, (body.id % 31) / 31, 2.4, 1);
-    count++;
+    return 1;
+}
+
+export function sustainEnergisedTrails(fx, state) {
+  const now = worldNowFor(state), launches = fx._plowLaunches;
+  let count = 0;
+  if (launches?.size) for (const [id, rec] of launches) {
+    const body = powerBody(state, id, trailPose);
+    if (now >= rec.until || !body || (rec.generation == null ? rec.source !== body.source : rec.generation !== body.generation)) {
+      launches.delete(id);
+      continue;
+    }
+    count += emitTrail(fx, body, rec.until, now);
+  }
+  for (const source of state?.entityList || EMPTY) {
+    const until = source?.data?.energisedUntil;
+    if (!(until > now) || source.alive === false || launches?.has(source.id)) continue;
+    const body = powerBody(state, source.id, trailPose);
+    if (body && body.generation === (source.occupantGeneration ?? source.generation)) count += emitTrail(fx, body, until, now);
   }
   fx.stats.plowTrailBodies = count;
 }
