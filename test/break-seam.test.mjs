@@ -198,6 +198,24 @@ test('a live socket keeps the same line and world anchor through the split, then
   }
 });
 
+test('a short starboard lug stays on the rotated wing even when the spine is closer', t => {
+  const anchor = { x: -1, z: 0 };
+  const { hull, parts: [main, wing], line } = slam(t, 1, { heading: Math.PI / 2, anchor });
+  const distance = e => Math.hypot(e.pos.x - anchor.x, e.pos.z - anchor.z);
+  assert.ok(distance(main) < distance(wing));
+  assert.equal(line.targetId, wing.id);
+  conserved(hull, [main, wing].map(piece => {
+    const vel = { x: piece.vel.x, z: piece.vel.z };
+    for (const j of consumePhysicsCommand(piece).impulses) {
+      vel.x += j.x / piece.mass;
+      vel.z += j.z / piece.mass;
+    }
+    return { ...piece, vel };
+  }));
+  const world = entityLocalPointToWorld(wing, line.targetAnchorLocal);
+  assert.ok(Math.hypot(world.x - anchor.x, world.z - anchor.z) < 1e-7);
+});
+
 test('when the pair cannot fit, the primary still carries the complete hull and no stray plate', t => {
   for (const remaining of [0, 1]) {
     const count = PHYSICAL_BREAKUP_LAW.livePieceCap - remaining;

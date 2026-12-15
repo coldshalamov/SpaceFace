@@ -24,6 +24,7 @@ import {
 } from './capitalBossEncounters.js';
 import { spawnCapitalBossWing } from '../missions/capitalBossSpawn.js';
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { missions } from './missions.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
@@ -31,7 +32,7 @@ import { swarmLevel } from '../data/swarmMode.js';
 import { WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
 import { SURVIVAL_COHORT_TAG, levelForWave } from './waveMaterialization.js';
 import { GAUNTLET_REGENT_FIGHT_ID, SURVIVAL_WAVE_OWNER_PREFIX } from './survivalWave.js';
-import { swarmPilotHasActed, findSwarmLocalSeat } from './swarmSafety.js';
+import { swarmPilotHasActed, swarmPlacementIsClear, findSwarmLocalSeat } from './swarmSafety.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_KEEP_KEY, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { initBossArmorPlates, accumulateBossPlateTear } from '../combat/bossArmorPlates.js';
 import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
@@ -78,10 +79,8 @@ function sectorLevelForMission(state, mission) {
  * hull died, every one an ordinary tetherable throw-mass that outlives the round. The run's
  * rng deals the count and the scatter; a record-stamped ledger keeps a restore or a second
  * start from minting a second field.
- * PRI-11c — each proposed piece is seated through the arena's clearance search before it
- * exists: the authored seat stands when it is clear, a blocked one walks to the nearest
- * clear spot inside the bounded band, and a slot with no clear seat at all is spent
- * unspawned rather than landing inside the pilot's immediate flight path. The round-five
+ * PRI-11c — seat the whole balanced group inside the arena's bounded search
+ * band. No room for the group leaves a single wreck. The
  * champion's first piece is re-authored as the hand-sized offcut (src/data/swarmMawOffcut.js)
  * — an ordinary dynamic body the arena keeps through round six and then releases.
  */
@@ -90,25 +89,26 @@ const SWARM_BOSS_CHUNKS = Object.freeze({
   radius: [14, 18],
   mass: [90, 140],
   hull: 320,
-  scatterMin: 18, scatterMax: 64,
+  scatterMin: 44, scatterMax: 54, reach: 224,
 });
 
-function spawnSwarmBossChunks(context, record, boss) {
-  const spawn = context && context.helpers && context.helpers.spawnEntity;
-  const state = context && context.state;
-  if (typeof spawn !== 'function' || !state || !boss || !boss.pos) return [];
+function planSwarmBossChunks(state, record, boss, count) {
   const rng = typeof state.rng === 'function' ? state.rng : null;
   const roll = (lo, hi) => lo + (rng ? rng() : 0.5) * (hi - lo);
-  const count = Math.round(roll(SWARM_BOSS_CHUNKS.min, SWARM_BOSS_CHUNKS.max + 0.999));
   const bossName = (boss.data && ((boss.data.boss && boss.data.boss.name) || boss.data.scanLabel || boss.data.name)) || 'capital hulk';
   const name = String(bossName).replace(/\s+/g, ' ').toUpperCase();
   const label = `${name} CHUNK`;
   const vel = boss.vel && Number.isFinite(boss.vel.x) ? boss.vel : { x: 0, z: 0 };
   // W-2 2026-12-06: the Maw leaves its offcut on whatever round it is fielded, known by its record.
   const offcutRound = isSwarmIronMawFight(record);
-  const ids = [];
+  const specs = [];
   for (let i = 0; i < count; i++) {
-    const angle = roll(0, Math.PI * 2);
+    // Keep a gap for each end of the keel, even on an odd scatter.
+    const front = Math.ceil(count / 2);
+    const arc = i < front ? front : count - front;
+    const slot = i < front ? i : i - front;
+    const angle = (boss.rot || 0) + (i < front ? 0 : Math.PI)
+      + ((slot + roll(0.44, 0.56)) / arc - 0.5) * Math.PI;
     const dist = roll(SWARM_BOSS_CHUNKS.scatterMin, SWARM_BOSS_CHUNKS.scatterMax);
     const kick = roll(4, 14);
     const spec = {
@@ -145,15 +145,9 @@ function spawnSwarmBossChunks(context, record, boss) {
         spec.data[SWARM_MAW_OFFCUT_KEEP_KEY] = fightWave + SWARM_MAW_OFFCUT.keepRoundsAfter;
       }
     }
-    const seat = findSwarmLocalSeat(state, spec.pos, spec.radius,
-      { velocity: spec.vel, clearance: 4 });
-    if (!seat) continue;
-    spec.pos.x = seat.x;
-    spec.pos.z = seat.z;
-    const entity = spawn(spec);
-    if (entity && entity.id != null) ids.push(entity.id);
+    specs.push(spec);
   }
-  return ids;
+  return specs;
 }
 
 /**
@@ -161,12 +155,8 @@ function spawnSwarmBossChunks(context, record, boss) {
  * are real terrain through round six; sixty scrap pieces fountain from the firebox and are
  * drawn in to the pilot. The aftermath owner (not a new system) places every body.
  */
-function spawnMawDeath(context, record, boss) {
-  const spawn = context && context.helpers && context.helpers.spawnEntity;
-  const state = context && context.state;
-  if (typeof spawn !== 'function' || !state || !boss || !boss.pos) return null;
-  const death = requireCapitalBossEncounter(record.encounterId).swarmMouth?.death;
-  if (!death) return null;
+function planMawHalves(record, boss) {
+  const death = requireCapitalBossEncounter(record.encounterId).swarmMouth.death;
   const rot = Number(boss.rot) || 0;
   const cos = Math.cos(rot);
   const sin = Math.sin(rot);
@@ -175,7 +165,7 @@ function spawnMawDeath(context, record, boss) {
   const vel = boss.vel && Number.isFinite(boss.vel.x) ? boss.vel : { x: 0, z: 0 };
   const halves = [];
   for (const side of [-1, 1]) {
-    const entity = spawn({
+    halves.push({
       type: 'wreck', team: 2,
       pos: { x: boss.pos.x + px * death.halfSeparation * side,
         z: boss.pos.z + pz * death.halfSeparation * side },
@@ -196,8 +186,100 @@ function spawnMawDeath(context, record, boss) {
       },
       flags: { persistent: true },
     });
-    if (entity && entity.id != null) halves.push(entity.id);
   }
+  return halves;
+}
+
+// Search in the completed group's frame. Spread the whole pattern outward
+// and rotate only the loose scatter, leaving the keel on its original axis.
+// Test after balancing so no later recoil or translation invalidates a seat.
+function seatSwarmBreak(state, boss, specs, keelCount) {
+  const field = { entityList: [...state.entities.values()].filter(e => e !== boss) };
+  const initial = specs.map(p => ({
+    x: p.pos.x - boss.pos.x, z: p.pos.z - boss.pos.z,
+    vx: p.vel.x - (boss.vel?.x || 0), vz: p.vel.z - (boss.vel?.z || 0), spin: p.angVel,
+  }));
+  const seated = [];
+  for (let step = 0; step <= 12; step++) {
+    const angle = step * 2.399963229728653;
+    const scale = 1 + step / 4;
+    seated.length = 0;
+    for (let i = 0; i < specs.length; i++) {
+      const p = specs[i], start = initial[i];
+      const c = i < keelCount ? 1 : Math.cos(angle), s = i < keelCount ? 0 : Math.sin(angle);
+      p.pos.x = boss.pos.x + scale * (c * start.x - s * start.z);
+      p.pos.z = boss.pos.z + scale * (s * start.x + c * start.z);
+      p.vel.x = (boss.vel?.x || 0) + c * start.vx - s * start.vz;
+      p.vel.z = (boss.vel?.z || 0) + s * start.vx + c * start.vz;
+      p.angVel = start.spin;
+      const options = { velocity: p.vel, clearance: 12, reserved: seated };
+      if (i < keelCount) {
+        if (!swarmPlacementIsClear(field, p.pos, p.radius, { ...options, clearance: 6 })) break;
+      } else {
+        const seat = findSwarmLocalSeat(field, p.pos, p.radius, { ...options, reach: 90 });
+        if (!seat) break;
+        p.pos = seat;
+      }
+      seated.push(p);
+    }
+    if (seated.length !== specs.length) continue;
+    balanceFracture(boss, specs);
+    seated.length = 0;
+    for (const p of specs) {
+      if (Math.hypot(p.pos.x - boss.pos.x, p.pos.z - boss.pos.z) > SWARM_BOSS_CHUNKS.reach
+          || !swarmPlacementIsClear(field, p.pos, p.radius,
+            { velocity: p.vel, clearance: 4, reserved: seated })) break;
+      seated.push(p);
+    }
+    if (seated.length === specs.length) return true;
+  }
+  return false;
+}
+
+// The two halves and all throw-mass share one admission. Only the offcut
+// has a fixed handling mass. Treat the authored heavier masses as weights
+// so a capital that has shed armour cannot mint that mass a second time.
+function fractureSwarmBoss(ctx, record, boss) {
+  const empty = { halves: [], chunks: [] };
+  if (!boss?.pos) return empty;
+  const halves = isSwarmIronMawFight(record) ? planMawHalves(record, boss) : [];
+  const { min, max } = SWARM_BOSS_CHUNKS;
+  const count = min + Math.floor((ctx.state.rng?.() ?? 0.5) * (max - min + 1));
+  const admission = reserveFracture(ctx.state, halves.length + count, { removals: 1 });
+  if (!admission) return empty;
+  const chunks = planSwarmBossChunks(ctx.state, record, boss, count);
+  const specs = halves.concat(chunks);
+  const mass = boss.physicsBody?.mass || boss.mass;
+  const fixed = halves.length && mass > chunks[0].mass ? chunks[0] : null;
+  const weight = specs.reduce((sum, p) => sum + (p === fixed ? 0 : p.mass), 0);
+  const scale = (mass - (fixed?.mass || 0)) / weight;
+  for (const p of specs) if (p !== fixed) p.mass *= scale;
+  if (!seatSwarmBreak(ctx.state, boss, specs, halves.length)) {
+    admission.cancel();
+    return empty;
+  }
+  const pieces = admission.commit(ctx.helpers, specs, group => {
+    inheritFractureCredit(ctx.state, boss, group);
+    if (halves.length) {
+      ctx.registry?.get?.('tetherGameplay')?.carryBreakSockets(boss, face => group[face.z < 0 ? 0 : 1]);
+    } else {
+      ctx.registry?.get?.('tetherGameplay')?.carryRadialSockets(boss, group);
+    }
+    boss.alive = false;
+  });
+  if (!pieces) return empty;
+  const ids = pieces.map(p => p.id);
+  return { halves: ids.slice(0, halves.length), chunks: ids.slice(halves.length) };
+}
+
+// Scrap is collectible loot and never spends native fracture slots.
+function spawnMawLoot({ state, helpers }, record, boss, halves) {
+  if (!boss?.pos) return null;
+  const spawn = helpers.spawnEntity;
+  const death = requireCapitalBossEncounter(record.encounterId).swarmMouth.death;
+  const rot = Number(boss.rot) || 0;
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const vel = boss.vel || { x: 0, z: 0 };
   // Fifty-nine along a golden-angle fan plus the first one dead ahead: a fountain, not a ring.
   const scrap = [];
   const mouthX = boss.pos.x + cos * 70;
@@ -245,6 +327,13 @@ function withSwarmBossRites(system) {
   const original = { init: system.init, destroy: system.destroy };
   const unsubs = [];
   let context = null;
+  system.fractureSwarmBoss = function (boss) {
+    const fights = context?.state.capitalBossEncounters?.fights;
+    if (!fights) return;
+    const record = Object.values(fights).find(r => r.mode === 'swarm'
+      && r.bossId === boss.id && !r.swarmAmmoChunks);
+    if (record) return fractureSwarmBoss(context, record, boss);
+  };
   system.init = function (ctx) {
     original.init.call(system, ctx);
     context = ctx;
@@ -277,10 +366,14 @@ function withSwarmBossRites(system) {
         if (record.mode !== 'swarm' || record.bossId !== p.id || record.swarmAmmoChunks) continue;
         const boss = state.entities && typeof state.entities.get === 'function'
           ? state.entities.get(record.bossId) : null;
+        // Scripted deaths can enter directly through the event.
+        const broken = p.swarmBreak ?? (p.shattered ? { chunks: [], halves: [] }
+          : fractureSwarmBoss(context, record, boss));
+        record.swarmAmmoChunks = broken.chunks;
         // CX-113: the Iron Maw's own death — two halves that stay through round six, sixty scrap
         // pieces, the two-second house-light change and the kill-feed line from COPY.md.
         if (isSwarmIronMawFight(record) && !record.mawDeath) {
-          record.mawDeath = spawnMawDeath(context, record, boss);
+          record.mawDeath = spawnMawLoot(context, record, boss, broken.halves);
           if (record.mawDeath) {
             const death = record.mawDeath;
             context.bus.emit('capitalBoss:mawDeath', {
@@ -299,7 +392,6 @@ function withSwarmBossRites(system) {
             }
           }
         }
-        record.swarmAmmoChunks = spawnSwarmBossChunks(context, record, boss);
         // The run's first fallen champion is stamped on the run's record — the name and the
         // round, nothing more. It no longer stops the run with a plate: a boss round flows
         // straight on through the level-up breath (the Bench is the only menu in a run,
@@ -339,18 +431,11 @@ function withBossArmorPlates(system) {
   let context = null;
 
   function detach(contextRef, boss, outcome) {
-    const state = contextRef.state;
     const bus = contextRef.bus;
-    const spawn = contextRef.helpers && contextRef.helpers.spawnEntity;
     const plate = outcome.plate;
-    let detachedEntityId = null;
-    if (typeof spawn === 'function') {
-      const entity = spawn(outcome.spawnSpec);
-      if (entity && entity.id != null) {
-        detachedEntityId = entity.id;
-        plate.detachedEntityId = entity.id;
-      }
-    }
+    const detached = system.detachPlate(boss, outcome.spawnSpec, outcome.attachment, outcome.commit);
+    if (!detached) return;
+    const detachedEntityId = detached.id;
     if (bus && typeof bus.emit === 'function') {
       bus.emit('boss:plateDetached', {
         bossId: boss.id,
@@ -383,7 +468,7 @@ function withBossArmorPlates(system) {
         headId: player && player.lineHeadId,
         reelInSpeed,
       });
-      if (outcome && outcome.detached) detach(context, boss, outcome);
+      if (outcome) detach(context, boss, outcome);
     }
   }
 
@@ -397,7 +482,7 @@ function withBossArmorPlates(system) {
       headId: state.player && state.player.lineHeadId,
       burst: amount,
     });
-    if (outcome && outcome.detached) detach(context, boss, outcome);
+    if (outcome) detach(context, boss, outcome);
   }
 
   system.init = function (ctx) {

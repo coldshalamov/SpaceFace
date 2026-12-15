@@ -6,6 +6,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { mining } from '../src/systems/mining.js';
+import { combat } from '../src/systems/combat.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { reserveFracture, livePiecesFit, PHYSICAL_BREAKUP_LAW } from '../src/systems/hullFracture.js';
+import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
@@ -29,7 +34,7 @@ const OFFCUT_WAVE = 5;
 const FIGHT_ID = `swarm:w${OFFCUT_WAVE}:iron_maw`;
 const MAW = requireCapitalBossEncounter('capital_boss_hulk');
 
-function fightFixture(t, { seed = SEED } = {}) {
+function fightFixture(t, { seed = SEED, live = false } = {}) {
   let sim;
   const helpers = {
     routeCombatDamage(packet) { return packet; },
@@ -45,7 +50,7 @@ function fightFixture(t, { seed = SEED } = {}) {
       return entity;
     },
   };
-  sim = createSimulation({ seed, systems: [createProductionCapitalBossEncounters()], helpers });
+  sim = createSimulation({ seed, systems: [...(live ? [combat, tetherGameplay, mining] : []), createProductionCapitalBossEncounters()], helpers });
   t.after(() => sim.dispose());
   const { state } = sim;
   state.mode = 'flight';
@@ -56,7 +61,7 @@ function fightFixture(t, { seed = SEED } = {}) {
   state.playerId = player.id;
   const boss = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 },
     vel: { x: 0, z: 0 }, radius: 28, mass: 420, hull: 680, hullMax: 680, collides: true,
-    data: { scanLabel: "Dreadnought 'Iron Maw'" } });
+    data: { isCapitalBoss: true, scanLabel: "Dreadnought 'Iron Maw'" } });
   const owner = sim.registry.get('capitalBossEncounters');
   const start = (fightId = FIGHT_ID, encounterId = MAW.id) =>
     owner.start({ encounterId, fightId, bossId: boss.id, targetId: player.id });
@@ -164,6 +169,96 @@ test('a packed death site spends slots rather than spawning inside a solid', (t)
   h.killBoss();
   const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
   assert.deepEqual(record.swarmAmmoChunks, [], 'no seat inside the band means no spawn');
+});
+
+test('a crowded Maw death pays all scrap without publishing a partial hull or chunks', t => {
+  const h = fightFixture(t, { live: true });
+  h.start();
+  h.boss.data.lastThrowerId = h.player.id;
+  const full = reserveFracture(h.state, 10); // space for two generic plates, never a full Maw
+  assert.ok(full);
+  h.sim.registry.get('combat').kill(h.boss, h.player.id);
+  const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
+  assert.equal(h.boss.alive, false);
+  assert.deepEqual(record.swarmAmmoChunks, []);
+  assert.deepEqual(record.mawDeath.halves, []);
+  assert.equal(record.mawDeath.scrap.length, 60);
+  const wrecks = h.state.entityList.filter(e => e.type === 'wreck' && e.alive);
+  assert.equal(wrecks.length, 1);
+  assert.equal(wrecks[0].mass, h.boss.mass);
+  assert.equal(wrecks[0].data.lastThrowerId, h.player.id);
+  full.cancel();
+  assert.ok(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap));
+});
+
+test('a live rope tears the radial plate under the lug even after the pilot crosses the bow', t => {
+  const h = fightFixture(t, { live: true });
+  h.start();
+  const { boss, state, sim, player } = h;
+  const owner = sim.registry.get('combat');
+  sim.helpers.combatPhysics = {
+    createAttachment() { return { id: 1 }; },
+    cutAttachment() { return true; }, getAttachmentTelemetry() { return null; },
+  };
+  h.owner.update(DT, state);
+  const world = entityLocalPointToWorld(boss, { x: 10, z: 0 });
+  const latch = owner.kernel.attachments.create({ defId: 'tether_standard',
+    ownerId: player.id, targetId: boss.id, targetWorld: world });
+  assert.ok(latch.ok, latch.reason);
+  const plate = boss.data.armorPlates[0];
+  const held = reserveFracture(state, 12);
+  assert.ok(held);
+  const pull = () => sim.bus.emit('tether:whipImpact', { targetId: boss.id, rating: 'crushing' });
+  for (let n = 0; n < 5; n++) pull();
+  assert.equal(plate.intact, true);
+  assert.equal(latch.attachment.targetId, boss.id);
+  held.cancel();
+  pull();
+  assert.equal(plate.intact, false);
+  assert.equal(latch.attachment.targetId, plate.detachedEntityId);
+  const torn = state.entities.get(plate.detachedEntityId);
+  const anchor = entityLocalPointToWorld(torn, latch.attachment.targetAnchorLocal);
+  assert.ok(Math.hypot(anchor.x - world.x, anchor.z - world.z) < 1e-6);
+});
+
+test('the Maw splits under a live line on its rotated port side with no extra mass', t => {
+  const h = fightFixture(t, { live: true });
+  h.start();
+  const { boss, state, sim, player } = h;
+  boss.rot = Math.PI / 2;
+  boss.angVel = 0.4;
+  boss.vel.x = 6;
+  boss.data.lastThrowerId = player.id;
+  const owner = sim.registry.get('combat');
+  sim.helpers.combatPhysics = {
+    createAttachment() { return { id: 1 }; },
+    cutAttachment() { return true; }, getAttachmentTelemetry() { return null; },
+  };
+  const world = entityLocalPointToWorld(boss, { x: 3, z: -7 });
+  const latch = owner.kernel.attachments.create({ defId: 'tether_standard',
+    ownerId: player.id, targetId: boss.id, targetWorld: world });
+  assert.ok(latch.ok, latch.reason);
+  owner.kill(boss, player.id);
+  const record = state.capitalBossEncounters.fights[FIGHT_ID];
+  const { halves, scrap } = record.mawDeath;
+  assert.equal(halves.length, 2);
+  assert.equal(scrap.length, 60);
+  assert.equal(latch.attachment.targetId, halves[0]);
+  const anchor = entityLocalPointToWorld(state.entities.get(halves[0]), latch.attachment.targetAnchorLocal);
+  assert.ok(Math.hypot(anchor.x - world.x, anchor.z - world.z) < 1e-6);
+  const group = [...halves, ...record.swarmAmmoChunks].map(id => state.entities.get(id));
+  assert.ok(group.every(p => p.data.lastThrowerId === player.id));
+  const sum = fn => group.reduce((n, p) => n + fn(p), 0);
+  assert.ok(Math.abs(sum(p => p.mass) - boss.mass) < 1e-6);
+  for (const k of ['x', 'z']) {
+    assert.ok(Math.abs(sum(p => p.mass * (p.pos[k] - boss.pos[k]))) < 1e-6);
+    assert.ok(Math.abs(sum(p => p.mass * (p.vel[k] - boss.vel[k]))) < 1e-6);
+  }
+  const angular = sum(p => p.physicsBody.inertiaY * p.angVel
+    + p.mass * (p.pos.x * p.vel.z - p.pos.z * p.vel.x));
+  const inertia = boss.physicsBody?.inertiaY ?? 0.5 * boss.mass * boss.radius ** 2;
+  assert.ok(Math.abs(angular - inertia * boss.angVel) < 1e-5);
+  assert.ok(!livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap - group.length + 1));
 });
 
 // --- the kept offcut (F11/F12) -----------------------------------------------------------

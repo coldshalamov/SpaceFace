@@ -48,6 +48,11 @@ function bootScoreFight(encounterId, { attachmentService = null } = {}) {
   const helpers = {
     spawnBudget: makeBudgetApi(state),
     routeCombatDamage: createDamageRouter({ state, bus: raw, catalog: createCombatCatalog(), helpers: {} }, { schedule() {} }),
+    spawnEntityBatch(specs, settle) {
+      const group = specs.map(spec => this.spawnEntity(spec));
+      settle(group);
+      return group;
+    },
     spawnEntity(spec) {
       const id = state.nextEntityId++;
       const entity = { ...spec, id, alive: true, pos: spec.pos ? { x: spec.pos.x, z: spec.pos.z } : { x: 0, z: 0 } };
@@ -60,7 +65,7 @@ function bootScoreFight(encounterId, { attachmentService = null } = {}) {
   state.entities.set(player.id, player); state.entityList.push(player); state.playerId = player.id;
   state.mode = 'flight';
   const boss = {
-    id: state.nextEntityId++, alive: true, pos: { x: 300, z: 0 }, rot: 0,
+    id: state.nextEntityId++, alive: true, pos: { x: 300, z: 0 }, rot: 0, mass: 900,
     hull: 100, hullMax: 100, radius: 20, type: 'ship', team: 1, data: {},
   };
   state.entities.set(boss.id, boss); state.entityList.push(boss);
@@ -141,9 +146,10 @@ test('validator law: all authored capital bosses carry two to four lawful plates
 
 test('a held line inside the plate radius tears it after 30 ticks and spawns a throwable slab', () => {
   const cut = [], created = [];
-  const svc = { cut: (id, by, reason) => cut.push({ id, reason }), create: (spec) => { created.push(spec); return { ok: true, attachment: { id: 'att_new' } }; } };
+  const svc = { cut: (id, by, reason) => cut.push({ id, reason }), rebind: (id, by, spec) => { created.push({ id, by, ...spec }); return { ok: true, attachment: { id: 'att_new' } }; } };
   const h = bootScoreFight(TOLLMAN, { attachmentService: svc });
   const anchor = plateAnchorLocal(h, 'battery_housing');
+  const origin = { ...h.boss.pos };
   latchAt(h, anchor, 0.9); // holdTension 0.8 on the battery housing
   tick(h, 5); // fight starts stepping
   assert.equal(plateRec(h, 'battery_housing').attached, true);
@@ -158,10 +164,11 @@ test('a held line inside the plate radius tears it after 30 ticks and spawns a t
   assert.equal(slab[0].type, 'wreck');
   assert.equal(slab[0].data.masslineTetherable, true, 'the slab is throwable');
   assert.equal(slab[0].data.capitalPlate.plateId, 'battery_housing');
-  assert.ok(Math.abs(slab[0].pos.x - (h.boss.pos.x + 0.5 * h.boss.radius)) < 1e-6
-    && Math.abs(slab[0].pos.z - (h.boss.pos.z + 0.15 * h.boss.radius)) < 1e-6,
+  assert.ok(Math.abs(slab[0].pos.x - (origin.x + 0.5 * h.boss.radius)) < 1e-6
+    && Math.abs(slab[0].pos.z - (origin.z + 0.15 * h.boss.radius)) < 1e-6,
     'slab spawns at the authored anchor');
-  assert.equal(cut.length, 1, 'the old line is cut');
+  assert.equal(cut.length, 0, 'the original line stays active');
+  assert.equal(created[0].id, 'att_plate_test');
   assert.equal(created.length, 1, 'the line is re-latched through the sanctioned create');
   assert.equal(created[0].targetId, slab[0].id, 'the line moves to the torn slab');
   assert.ok(h.emitted.some((e) => e.event === 'toast' && /^You tear .+'s battery housing free\.$/.test(e.payload.text)),
@@ -383,7 +390,7 @@ test('review 2: plate cover drops when the fight ends or detaches', () => {
 
 test('review 3: tear the plate, sling its slab back, and the bared subsystem takes the hit', () => {
   const created = [];
-  const svc = { cut() {}, create: (spec) => { created.push(spec); return { ok: true, attachment: { id: 'att_slab' } }; } };
+  const svc = { cut() {}, rebind: (id, by, spec) => { created.push({ id, by, ...spec }); return { ok: true, attachment: { id: 'att_slab' } }; } };
   const h = bootScoreFight(TOLLMAN, { attachmentService: svc });
   const weaponHp = () => bossSubsystemHp(h, 'subsystem_weapon');
   const whipHit = (slabId) => h.helpers.routeCombatDamage({
@@ -413,7 +420,7 @@ test('review 3: tear the plate, sling its slab back, and the bared subsystem tak
 
 test('review 9: the re-latch keeps the line the player was holding — def, controller, mode', () => {
   const created = [];
-  const svc = { cut() {}, create: (spec) => { created.push(spec); return { ok: true, attachment: { id: 'att_new' } }; } };
+  const svc = { cut() {}, rebind: (id, by, spec) => { created.push({ id, by, ...spec }); return { ok: true, attachment: { id: 'att_new' } }; } };
   const h = bootScoreFight(TOLLMAN, { attachmentService: svc });
   // A specialist head line on the boss: its own def, a live controller, and a control mode —
   // the records a massline/bridle-class latch carries in live play.
@@ -421,7 +428,7 @@ test('review 9: the re-latch keeps the line the player was holding — def, cont
     { defId: 'attachment_massline', controllerId: h.player.id, controlMode: 'twin_bridle' });
   tick(h, 40);
   assert.equal(plateRec(h, 'battery_housing').attached, false, 'the plate still tears');
-  assert.equal(created.length, 1, 'the line re-latches through the sanctioned create');
+  assert.equal(created.length, 1, 'the line moves through the attachment service');
   assert.equal(created[0].defId, 'attachment_massline',
     'the slab gets the line the player was holding, never a silent tether_standard');
   assert.equal(created[0].controllerId, h.player.id, 'the controller rides the move');
@@ -445,6 +452,11 @@ function bootLiveKernelFight(encounterId) {
   const spawned = [];
   const helpers = {
     spawnBudget: makeBudgetApi(state),
+    spawnEntityBatch(specs, settle) {
+      const group = specs.map(spec => this.spawnEntity(spec));
+      settle(group);
+      return group;
+    },
     spawnEntity(spec) {
       const id = state.nextEntityId++;
       const entity = { ...spec, id, alive: true,
@@ -470,7 +482,7 @@ function bootLiveKernelFight(encounterId) {
   state.entities.set(player.id, player); state.entityList.push(player); state.playerId = player.id;
   state.mode = 'flight';
   const boss = { id: state.nextEntityId++, alive: true, pos: { x: 300, z: 0 }, vel: { x: 0, z: 0 },
-    rot: 0, hull: 840, hullMax: 840, radius: 30, type: 'ship', team: 1,
+    rot: 0, mass: 900, hull: 840, hullMax: 840, radius: 30, type: 'ship', team: 1,
     data: { physicalRole: PHYSICAL_ROLE.CAPITAL,
       capitalSubsystemRoles: { thrusters: 'subsystem_drive', turrets: 'subsystem_weapon',
         bays: 'subsystem_tether_spool' } } };
@@ -519,11 +531,10 @@ test('review 11: the torn slab slung back into the boss lands thrown-mass subsys
   assert.equal(plateRec(h, 'battery_housing').attached, false, 'the held line tears the plate');
   const slab = plateSpawns(h)[0];
   assert.ok(slab, 'the slab spawned');
-  // The re-latch is a real byId record: boss line broken with the tear reason, slab line live
-  // on the wreck profile's tether socket — not a silent rebind, not a stub.
   const bossAtt = h.state.combat.attachments.byId[latched.attachment.id];
-  assert.equal(bossAtt.state, 'broken', 'the old line was cut');
-  assert.equal(bossAtt.breakReason, 'capital_plate_tear');
+  assert.equal(bossAtt.state, 'active', 'tearing preserves the original line');
+  assert.equal(bossAtt.targetId, slab.id);
+  assert.equal(h.state.player.tether.targetId, slab.id);
   const slabAtt = Object.values(h.state.combat.attachments.byId)
     .find((a) => a.state === 'active' && a.targetId === slab.id && a.ownerId === h.player.id);
   assert.ok(slabAtt, 'a live attachment record binds the slab');

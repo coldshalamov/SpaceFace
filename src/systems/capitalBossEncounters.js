@@ -4,7 +4,9 @@ import { weaponBurst } from '../data/swarmBossTricks.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { LAST_ARGUMENT } from '../data/lastArgument.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
-import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
+import { carryFractureSocket } from './attachmentWorlds.js';
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates.js';
 import { hasSwarmIronMawMouth, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
@@ -974,11 +976,15 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       try { specs = requireCapitalBossEncounter(r.encounterId).plates; } catch (_) { specs = null; }
       return Array.isArray(specs) ? specs.find((p) => p && p.id === plateId) || null : null;
     },
-    // A capital is roped at its centre of mass, so the latch contact point names no plate; the
-    // plate under the line is the one facing the pilot (src/combat/capitalPlates.js).
+    // A material socket names the face directly. For a centre joint the
+    // rope's bearing at the break names the loaded plate.
     _plateLatchNear(plateSpec, boss, attachment) {
       if(!plateSpec || !boss || !attachment) return false;
       const owner = ctx.state.entities && ctx.state.entities.get(attachment.ownerId);
+      const local = attachment.targetAnchorLocal;
+      if (local && Math.hypot(local.x, local.z) > 1e-6) {
+        return capitalPlateUnderLine(plateSpec, boss, { pos: entityLocalPointToWorld(boss, local) });
+      }
       return capitalPlateUnderLine(plateSpec, boss, owner);
     },
     _plateAnchorWorld(plateSpec, boss) {
@@ -1013,6 +1019,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       if(!this._platesLive(r)) { if(r && r.terminal) this._clearPlateCover(r, state); return; }
       const boss = state.entities && state.entities.get(r.bossId);
       if(!boss || boss.alive === false || !boss.pos) { this._stampPlateCover(r, boss); return; }
+      if (r.actIndex > 0) this._shedPlatesForAct(r, r.actIndex);
       this._stampPlateCover(r, boss);
       const attachment = this._playerAttachmentOn(boss.id, state);
       // Raw line force as a fraction of a starter hull's full-burn pull — never tensionEstimate,
@@ -1021,7 +1028,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       for (const rec of r.plates) {
         if(!rec || !rec.attached) continue;
         const spec = this._plateSpec(r, rec.id);
-        if(!spec) { rec.attached = false; continue; }
+        if(!spec) continue;
         const strained = !!(attachment && tension >= spec.holdTension
           && this._plateLatchNear(spec, boss, attachment));
         rec.strainTicks = strained ? (rec.strainTicks | 0) + 1 : 0;
@@ -1030,15 +1037,45 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         }
       }
     },
+    // Both the score plates and the radial armour use this one mass transfer.
+    detachPlate(boss, spec, attachment, settle) {
+      const mass = boss.physicsBody?.mass || boss.mass;
+      if (!(mass > 0.2)) return null;
+      const admission = reserveFracture(ctx.state, 1);
+      if (!admission) return null;
+      spec.mass = Math.min(mass / 2, spec.mass);
+      const rest = mass - spec.mass;
+      const dx = spec.pos.x - boss.pos.x, dz = spec.pos.z - boss.pos.z;
+      const core = {
+        radius: boss.radius, mass: rest,
+        pos: { x: boss.pos.x - dx * spec.mass / rest, z: boss.pos.z - dz * spec.mass / rest },
+        vel: boss.vel, physicsBody: { inertiaY: (boss.physicsBody?.inertiaY || 0.5 * mass * boss.radius ** 2) * rest / mass },
+      };
+      balanceFracture(boss, [core, spec]);
+      const pieces = admission.commit(ctx.helpers, [spec], group => {
+        const plate = group[0];
+        inheritFractureCredit(ctx.state, boss, group);
+        settle(plate);
+        if (attachment) carryFractureSocket(ctx.state, this._attachmentService(), attachment, boss, () => plate);
+        boss.mass = rest;
+        syncDerivedPhysicsMass(boss, rest, core.physicsBody.inertiaY, boss.radius);
+        Object.assign(boss.pos, core.pos);
+        Object.assign(boss.vel ||= {}, core.vel);
+        boss.angVel = core.angVel;
+      });
+      return pieces?.[0] ?? null;
+    },
     _tearPlate(r, boss, rec, spec, { attachment = null, cause = 'tether' } = {}) {
       if(!rec || !rec.attached) return null;
-      rec.attached = false; rec.strainTicks = 0;
-      const spawn = ctx.helpers && ctx.helpers.spawnEntity;
+      if (!attachment) {
+        const line = this._playerAttachmentOn(boss.id, ctx.state);
+        if (line && this._plateLatchNear(spec, boss, line)) attachment = line;
+      }
       const world = this._plateAnchorWorld(spec, boss);
       const player = ctx.state.entities && ctx.state.entities.get(attachment && attachment.ownerId);
       // Separation runs down the line for a rope tear, radially off the boss for an act shed.
       let dx = world.x - boss.pos.x, dz = world.z - boss.pos.z;
-      if(attachment && player && player.pos) { dx = world.x - player.pos.x; dz = world.z - player.pos.z; }
+      if(attachment && player && player.pos) { dx = player.pos.x - world.x; dz = player.pos.z - world.z; }
       const d = Math.hypot(dx, dz) || 1;
       const crown = r.mode === 'swarm' && r.encounterId === 'capital_boss_regent' && spec.id === 'crown_plate';
       // Authored anchors sit inside the hull. Clear the collision envelope
@@ -1046,17 +1083,16 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       const ox = world.x - boss.pos.x, oz = world.z - boss.pos.z;
       const offset = Math.hypot(ox, oz) || 1;
       const scale = crown ? ((boss.radius || 32) + spec.radius + 3) / offset : 1;
-      const spin = crown ? Number(boss.angVel) || 0 : 0;
-      const plate = spawn && spawn({
+      const plate = this.detachPlate(boss, {
         type: 'wreck',
         // Campaign salvage belongs to this sector, not the mission-pinned boss. Swarm
         // slabs remain arena-owned and never enter the campaign world-record bag.
         ...(r.mode!=='swarm' ? { homeSectorId: boss.homeSectorId
           || boss.data?.homeSectorId || ctx.state.world?.currentSectorId } : {}),
         pos: crown ? { x: boss.pos.x + ox * scale, z: boss.pos.z + oz * scale } : { x: world.x, z: world.z },
-        vel: { x: (Number(boss.vel?.x) || 0) - spin * oz, z: (Number(boss.vel?.z) || 0) + spin * ox },
+        vel: { x: (boss.vel?.x || 0) + 12 * dx / d, z: (boss.vel?.z || 0) + 12 * dz / d },
         radius: spec.radius, mass: spec.mass,
-        ...(crown ? { angVel: spin, hull: 240, hullMax: 240 } : { hull: 1, hullMax: 1 }), collides: true,
+        ...(crown ? { hull: 240, hullMax: 240 } : { hull: 1, hullMax: 1 }), collides: true,
         physicsBody: { radius: spec.radius, dynamic: true },
         data: {
           kind: 'wreck', label: spec.label, scanLabel: spec.label, name: spec.label,
@@ -1071,28 +1107,13 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
           fractureVictimRadius: Number(boss.radius) || null,
           loot: [], salvagePool: { cmdty_scrap_metal: 2 }, salvageTimeLeft: 8,
         },
+      }, attachment, () => {
+        rec.attached = false;
+        rec.strainTicks = 0;
+        this._stampPlateCover(r, boss);
       });
-      if(plate) {
-        queuePhysicsImpulse(plate, { x: (dx / d) * spec.mass * 12, z: (dz / d) * spec.mass * 12 },
-          { tag: 'capital_plate_tear', tick: ctx.state.tick, externalEffect: true });
-      }
-      // The player's line moves onto the freed slab through the sanctioned cut+create path —
-      // never a silent rebind of a live joint.
-      if(plate && attachment && cause === 'tether') {
-        const svc = this._attachmentService();
-        if(svc) {
-          svc.cut(attachment.id, attachment.ownerId, 'capital_plate_tear');
-          // The player's OWN line moves to the slab: keep its def (a specialist massline is a
-          // different contract than tether_standard — its own break rating, spring, and the
-          // readers that key on defId) plus its controller and control mode. Both ends at
-          // centre of mass — the same anchors a player latch on a dynamic wreck uses.
-          svc.create({ defId: attachment.defId || 'tether_standard', ownerId: attachment.ownerId,
-            targetId: plate.id,
-            ...(attachment.controllerId != null ? { controllerId: attachment.controllerId } : {}),
-            ...(typeof attachment.controlMode === 'string' ? { controlMode: attachment.controlMode } : {}),
-            sourceWorld: player && player.pos ? { x: player.pos.x, y: 0, z: player.pos.z } : undefined,
-            targetWorld: { x: plate.pos.x, y: 0, z: plate.pos.z } });
-        }
+      if (!plate) return null;
+      if (attachment && cause === 'tether') {
         // The rope tear names itself in the boss toast lane, the same receipt the act shed gets.
         const name = (requireCapitalBossEncounter(r.encounterId).score || {}).name || 'the boss';
         ctx.bus.emit('toast', {
@@ -1100,10 +1121,9 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
           kind: 'info', ttl: 4, channel: 'capitalBoss',
         });
       }
-      this._stampPlateCover(r, boss);
       ctx.bus.emit('capitalBoss:plateTorn', {
         fightId: r.fightId, bossId: r.bossId, plateId: spec.id, label: spec.label,
-        covers: spec.covers, cause, entityId: plate && plate.id != null ? plate.id : null,
+        covers: spec.covers, cause, entityId: plate.id,
       });
       return plate;
     },

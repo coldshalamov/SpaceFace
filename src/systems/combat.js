@@ -940,7 +940,10 @@ export const combat = {
     const state = this.state, bus = this.bus, d = t.data || {};
     // Room steel has no crew, bounty or ship kill. The same owner tears out
     // the collider whether the last hit was a bolt or a thrown hull.
-    if (d.foundryBreach && this.registry?.get('survivalArena')?.breakCover(t, killerId, lethal.packet?.hit)) return;
+    if (d.foundryBreach) {
+      if (!this.registry?.get('survivalArena')?.breakCover(t, killerId, lethal.packet?.hit) && t.alive) t.hull = 1;
+      return;
+    }
     if (t.id === state.playerId) {
       if (this._pendingPlayerRecovery || t.alive === false) return;
       const receipt = buildDefeatReceipt(state, t, killerId, lethal);
@@ -970,6 +973,8 @@ export const combat = {
     const targetHostileToPlayer = lethal && typeof lethal.targetHostileToPlayer === 'boolean'
       ? lethal.targetHostileToPlayer
       : !!isHostileToPlayer(t, player && player.team, state);
+    const swarmBreak = t.type === 'ship' && !lethal.shattered && state.capitalBossEncounters
+      ? this.registry?.get('capitalBossEncounters')?.fractureSwarmBoss?.(t) : null;
     // The sweep can deliver the removal before the fireball, so keep the combat reason with the body.
     if (t.alive && (t.type === 'station' || t.type === 'drone' || t.type === 'wreck')) {
       this.helpers?.removeEntity?.(t.id, { reason: 'combat_killed' });
@@ -1028,6 +1033,7 @@ export const combat = {
       // A frozen hull that died by shatter: presentation draws the ice burst only, with no
       // warm ship-death explosion or voice over it. Rides the payload like impactorId; it
       // stays off the versioned presentation receipt.
+      ...(swarmBreak ? { swarmBreak } : {}),
       ...(lethal?.shattered === true ? { shattered: true } : {}),
       // The collision partner — law's witness sightline must not let it occlude its own kill.
       impactorId: killImpactorId(lethal),

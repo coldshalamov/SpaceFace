@@ -66,6 +66,11 @@ function bootScoreFight(encounterId, { attachmentService = null, swarm = false }
   const helpers = {
     spawnBudget: makeBudgetApi(state),
     routeCombatDamage: createDamageRouter({ state, bus: raw, catalog: createCombatCatalog(), helpers: {} }, { schedule() {} }),
+    spawnEntityBatch(specs, settle) {
+      const group = specs.map(spec => this.spawnEntity(spec));
+      settle(group);
+      return group;
+    },
     spawnEntity(spec) {
       const id = state.nextEntityId++;
       const entity = { ...spec, id, alive: true, pos: spec.pos ? { x: spec.pos.x, z: spec.pos.z } : { x: 0, z: 0 } };
@@ -78,7 +83,7 @@ function bootScoreFight(encounterId, { attachmentService = null, swarm = false }
   state.entities.set(player.id, player); state.entityList.push(player); state.playerId = player.id;
   state.mode = 'flight';
   const boss = {
-    id: state.nextEntityId++, alive: true, pos: { x: 300, z: 0 }, rot: 0,
+    id: state.nextEntityId++, alive: true, pos: { x: 300, z: 0 }, rot: 0, mass: 900,
     hull: 1000, hullMax: 1000, radius: 30, type: 'ship', team: 1, data: {},
   };
   state.entities.set(boss.id, boss); state.entityList.push(boss);
@@ -198,7 +203,7 @@ test('every part on every new colossus tears by rope into a tetherable authored 
       const created = [];
       const svc = {
         cut() {},
-        create: (s) => { created.push(s); return { ok: true, attachment: { id: 'att_new' } }; },
+        rebind: (id, by, s) => { created.push(s); return { ok: true, attachment: { id: 'att_new' } }; },
       };
       const h = bootScoreFight(id, { attachmentService: svc });
       tick(h, 5);
@@ -353,7 +358,7 @@ test('every ripped part is ammunition — the torn slab whips damage into the ba
   const id = 'capital_boss_nest_carrier';
   const spec = requireCapitalBossEncounter(id);
   const doors = spec.plates.filter((p) => p.covers === 'subsystem_tether_spool');
-  const svc = { cut() {}, create: (s) => ({ ok: true, attachment: { id: 'att_slab' } }) };
+  const svc = { cut() {}, rebind: () => ({ ok: true }) };
   const h = bootScoreFight(id, { attachmentService: svc });
   const hp = () => bossSubsystemHp(h, 'subsystem_tether_spool');
   const whipHit = (slabId) => h.helpers.routeCombatDamage({

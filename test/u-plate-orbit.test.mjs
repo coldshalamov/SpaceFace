@@ -200,8 +200,9 @@ test('a torn boss plate blocks a real enemy shot, then throws with player credit
   h.state.combat.attachments.byId ??= {};
   h.state.combat.attachments.byId.att1 = { ownerId: h.player.id, targetId: boss.id };
   const torn = accumulateBossPlateTear(h.state, boss, DT, { burst: 999 });
-  assert.ok(torn?.detached, 'the prow plate tears free');
+  assert.ok(torn?.spawnSpec, 'the prow plate is ready to tear');
   const plate = h.helpers.spawnEntity(torn.spawnSpec);
+  torn.commit(plate);
   assert.ok(telekinesisPlateBody(plate, h.player.id), 'the torn boss plate is a plate');
   const plateHullAtSpawn = plate.hull;
   h.reseat();

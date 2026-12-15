@@ -80,6 +80,8 @@ A producer reserves the entire group before spending mass or cargo. Reservations
 
 Mining reserves every chunk before spending the final cut. Brittle gates and volatile shells retry a refused group with the source intact. A frozen impact gets lethal shatter damage only when all six shards fit. An orbit plate needs space for all three chips before retirement. One persistent chip carries any uncut freight. Fragments share the source's mass, centre of mass, momentum and throw expiry.
 
+Foundry steel opens only when both towable halves can publish. A refused armour tear leaves the plate attached. An accepted tear takes mass from the core and balances recoil. Swarm capital deaths reserve their entire scatter together with any Iron Maw halves. The sixty Maw scrap pickups spend no fracture slots. The old local face selects the new rope carrier, and the same joint is rebound at its original world anchor.
+
 Core constructs a group before publishing any of its spawn events. A refused seam split leaves a whole salvage wreck. The single `hull:fractured` event identifies the victim and child lives, tick, seam, position, rotation, motion and the seam's impulse. The remainder receives the opposite impulse. Deferred chips pay for their slots once. A hard sector exit releases unminted reservations. Continue derives occupied slots from the surviving saved bodies and their new generations. No ledger is stored in the save.
 
 Dying hull (`DYING_WINDOW_LAW`): window from 0.35 s (mass 6) through 1.3 s (mass 80) and 2.2 s (mass 200) to 3.0 s (mass 600); fodder capped at 1.2 s. `DYING_FRAGMENTS`: 1, 1, 2, 3 slabs by tier. A hull falling below 0.55 of max (`HULL_VENT_BAND_HI`) starts venting.

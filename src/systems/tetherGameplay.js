@@ -25,10 +25,11 @@ import {
 import { automaticMasslineBreakAllowed, resolveWinchBrace, tetherReachScale, WINCH_BRACE } from '../combat/attachments.js';
 import { tickLineHeadBehaviors, playerLineHeadId, tryBarbHook, trySealMark } from '../combat/lineHeadBehaviors.js';
 import { stepLatchRepair } from '../combat/latchRepair.js';
-import { entityLocalPointToWorld } from '../combat/geometry.js';
+import { entityLocalPointToWorld, worldPointToEntityLocal } from '../combat/geometry.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { INPUT_WINDOWS } from '../data/inputWindows.js';
-import { contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
+import { hullClassForMass, seamAtContact } from '../data/hullFractureSeams.js';
+import { carryFractureSocket, contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
 export { contextualAttachmentWorlds } from './attachmentWorlds.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
@@ -1469,41 +1470,42 @@ export const tetherGameplay = {
   // The dead hull still occupies its id during the kill emit. Carry the
   // existing socket through that narrow window, before endpoint cleanup.
   carryWreckSocket(victim, remainder, seam = null) {
-    const state = this.state;
-    const player = state.entities.get(state.playerId);
-    const attachments = combatKernel(this)?.attachments;
-    if (!player?.alive || !victim?.pos || !attachments?.rebind) return false;
-    const line = attachments.listForEntity(victim.id, true).find(a =>
-      a.defId === TETHER_DEF_ID && a.ownerId === player.id && a.targetId === victim.id
-      && (a.ownerGeneration == null || a.ownerGeneration === occupantGenerationOf(player))
-      && (a.targetGeneration == null || a.targetGeneration === occupantGenerationOf(victim)));
-    if (!line) return false;
-    const anchor = finitePoint(line.targetAnchorLocal);
-    const world = anchor && entityLocalPointToWorld(victim, anchor);
-    let carrier = remainder;
-    if (world && seam?.pos && remainder?.pos) {
-      // The split plane lies between the two surviving pieces. A central
-      // socket belongs to the larger half, including an exact tie.
-      const distance = part => Math.hypot(world.x - part.pos.x, world.z - part.pos.z) / Math.max(1, part.radius);
-      if (distance(seam) < distance(remainder)) carrier = seam;
-    }
-    const source = finitePoint(line.sourceAnchorLocal);
-    const rebound = carrier?.alive && world && attachments.rebind(line.id, player.id, {
-      targetId: carrier.id, targetWorld: world, restLength: line.restLength,
-      sourceSocketId: line.sourceSocketId, sourceWorld: source && entityLocalPointToWorld(player, source),
-      carrySocket: true,
+    const pick = face => seam && seamAtContact(hullClassForMass(victim.mass), face)?.id === seam.data.fractureSeamId
+      ? seam : remainder;
+    return this.carryBreakSockets(victim, pick);
+  },
+
+  // Radial breaks have no authored seam IDs. Match the outward bearing
+  // in the old hull's frame so a short lug still follows its own face.
+  carryRadialSockets(victim, pieces) {
+    return this.carryBreakSockets(victim, face => {
+      let best = null, score = -Infinity;
+      for (const piece of pieces) {
+        const local = worldPointToEntityLocal(victim, piece.pos);
+        const dot = (face.x * local.x + face.z * local.z) / (Math.hypot(local.x, local.z) || 1);
+        if (dot > score) { best = piece; score = dot; }
+      }
+      return best;
     });
-    if (!rebound?.ok) {
-      if (line.state === 'active') attachments.cut(line.id, player.id, 'socket_lost');
-      return false;
+  },
+
+  carryBreakSockets(victim, pick) {
+    const service = combatKernel(this)?.attachments;
+    if (!victim?.pos || !service?.listForEntity) return false;
+    let moved = false;
+    for (const line of service.listForEntity(victim.id, true)) {
+      if (!carryFractureSocket(this.state, service, line, victim, pick)) continue;
+      if (this._active?.attachmentId === line.id) {
+        this._active.targetId = line.targetId;
+        this._gripKey = `${line.id}|${line.targetId}`;
+      }
+      if (this._bridleActive?.attachmentId === line.id) {
+        this._bridleActive.sourceId = line.ownerId;
+        this._bridleActive.targetId = line.targetId;
+      }
+      moved = true;
     }
-    if (this._active?.attachmentId === line.id) this._active.targetId = carrier.id;
-    const mirror = state.player?.tether;
-    if (mirror?.active && mirror.attachmentId === line.id) {
-      mirror.targetId = carrier.id;
-      this._gripKey = `${line.id}|${carrier.id}`;
-    }
-    return true;
+    return moved;
   },
 
   // Adopt a player-owned active tether we aren't tracking: after save-reload (this._active is

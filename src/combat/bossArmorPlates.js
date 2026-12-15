@@ -123,7 +123,7 @@ function playerAttachmentToBoss(state, boss) {
   const playerId = state.playerId;
   for (const key of Object.keys(byId)) {
     const att = byId[key];
-    if (!att || att.targetId !== boss.id) continue;
+    if (!att || att.targetId !== boss.id || (att.state && att.state !== 'active')) continue;
     if (att.ownerId === playerId || String(att.ownerId) === String(playerId)) return att;
   }
   return null;
@@ -153,7 +153,7 @@ function headMultiplier(state, tetherMeta) {
  * scaled by Line Class and a Breaker/Barb/Harpoon head bonus. Deterministic on simTime and
  * entity velocities only.
  *
- * @returns null, or `{ detached: true, plate, spawnSpec }` on the step a plate tears free.
+ * Return a tear proposal. Only the batch settlement may uncover the prow.
  */
 export function accumulateBossPlateTear(state, boss, dt, tetherMeta) {
   if (!state || !boss || !boss.pos) return null;
@@ -169,7 +169,9 @@ export function accumulateBossPlateTear(state, boss, dt, tetherMeta) {
   // The intact plate nearest the pull direction takes the strain.
   const pullDeg = Math.atan2(anchor.z - boss.pos.z, anchor.x - boss.pos.x) / DEG;
   const facingDeg = (Number(boss.rot) || 0) / DEG;
-  const localDeg = pullDeg - facingDeg;
+  const lug = att?.targetAnchorLocal;
+  const localDeg = lug && Math.hypot(lug.x, lug.z) > 1e-6
+    ? Math.atan2(lug.z, lug.x) / DEG : pullDeg - facingDeg;
   let plate = null;
   let best = Infinity;
   for (const candidate of plates) {
@@ -196,9 +198,7 @@ export function accumulateBossPlateTear(state, boss, dt, tetherMeta) {
   plate.tearProgress = (Number(plate.tearProgress) || 0) + pull;
 
   if (plate.tearProgress < plate.tearThreshold) return null;
-  plate.intact = false;
   const now = Number(state.simTime) || 0;
-  if (plate.id === 'prow' && boss.data) boss.data._prowWindowOpen = true;
   const mass = bossMassOf(boss);
   const spawnSpec = {
     type: 'debris',
@@ -215,7 +215,7 @@ export function accumulateBossPlateTear(state, boss, dt, tetherMeta) {
     hull: 240,
     collides: true,
     data: {
-      detachedBossPlate: true,
+      detachedBossPlate: true, combatProfileId: 'combat_profile_tether_anchor',
       bossEntityId: boss.id,
       plateId: plate.id,
       impactDamageScale: 1.85,
@@ -226,5 +226,9 @@ export function accumulateBossPlateTear(state, boss, dt, tetherMeta) {
       scanLabel: 'TORN ARMOR PLATE',
     },
   };
-  return { detached: true, plate, spawnSpec };
+  return { plate, spawnSpec, attachment: att, commit(entity) {
+    plate.intact = false;
+    plate.detachedEntityId = entity.id;
+    if (plate.id === 'prow') boss.data._prowWindowOpen = true;
+  } };
 }

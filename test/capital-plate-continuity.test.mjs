@@ -5,6 +5,7 @@
 // sector retirement, save serialization and Continue without refilling or twinning.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { reserveFracture, livePiecesFit } from '../src/systems/hullFracture.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createCapitalBossEncounters, observeCapitalBody } from '../src/systems/capitalBossEncounters.js';
 import { CAPITAL_BOSS_ENCOUNTERS } from '../src/data/encounters/capital-boss.js';
@@ -205,4 +206,27 @@ test('production New Game boot clears plates, world recipes and prior fight rece
     assert.equal(Object.values(h.state.world.records?.byId || {}).some(r => r.extra?.capitalPlateSource), false);
     assert.deepEqual(h.state.capitalBossEncounters.fights, {});
   } finally { h.sim.dispose(); }
+});
+
+test('a refused capital tear keeps its cover, then one complete slab pays its mass from the hull', t => {
+  const h = boot();
+  t.after(() => h.sim.dispose());
+  const { state, owner, boss, fight } = h;
+  const rec = fight.plates[0], spec = owner._plateSpec(fight, rec.id);
+  owner._stampPlateCover(fight, boss);
+  const before = { mass: boss.mass, pos: { x: boss.pos.x, z: boss.pos.z }, vel: { x: boss.vel.x, z: boss.vel.z } };
+  const reserved = reserveFracture(state, 12);
+  assert.equal(owner._tearPlate(fight, boss, rec, spec), null);
+  assert.ok(rec.attached && boss.data.capitalPlateCover[spec.covers]);
+  assert.equal(slabs(h).length, 0);
+  assert.equal(boss.mass, before.mass);
+  reserved.cancel();
+  const plate = owner._tearPlate(fight, boss, rec, spec);
+  assert.ok(plate && !rec.attached);
+  assert.equal(plate.mass + boss.mass, before.mass);
+  assert.equal(livePiecesFit(state, 32), false);
+  for (const key of ['pos', 'vel']) for (const axis of ['x', 'z']) {
+    const total = boss[key][axis] * boss.mass + plate[key][axis] * plate.mass;
+    assert.ok(Math.abs(total - before[key][axis] * before.mass) < 1e-6);
+  }
 });

@@ -48,6 +48,8 @@ function victimKey(state, id) {
 
 function isPiece(data) {
   return data?.collisionTearOff === true || !!data?.fracturePiece || !!data?.arenaShardOf
+    || data?.mawHalf === true || data?.swarmBossChunk === true
+    || data?.detachedBossPlate === true || !!data?.capitalPlate
     || data?.bulkMassU != null && data.isChunk === true || !!data?.reactiveMatter?.parentId;
 }
 
@@ -808,7 +810,15 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // end travels farther and faster, even if pilot clearance moves the whole split.
   const reducedMass = seamMass * remMass / hullMass;
   const radial = 2 * FRACTURE_SPLIT_SPEED * reducedMass;
-  const tangent = finite(note.angVel) * gap * reducedMass;
+  // A carried joint must not receive an extra torque impulse when the
+  // endpoints move apart. Both pieces keep their spin, so only the change
+  // in intrinsic inertia is available for orbital motion about the socket.
+  let tangent = finite(note.angVel) * gap * reducedMass;
+  if (options.carrySocket) {
+    const original = finite(victim?.physicsBody?.inertiaY, 0.5 * hullMass * note.radius ** 2);
+    const intrinsic = 0.5 * (seamMass * seamRadius ** 2 + remMass * remRadius ** 2);
+    tangent = finite(note.angVel) * (original - intrinsic) / gap;
+  }
   const jx = dir.x * radial - dir.z * tangent;
   const jz = dir.z * radial + dir.x * tangent;
   const impulses = [{ x: jx, z: jz }, { x: -jx, z: -jz }];
@@ -882,6 +892,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   const admission = reserveFracture(state, 2, { removals: 1, primary: markerId != null });
   if (!admission) return null;
   const pair = admission.commit(helpers, [remSpec, seamSpec], ([main, offcut]) => {
+    if (options.carrySocket) inheritFractureCredit(state, victim, [main, offcut]);
     consumeBreakup(victim);
     queuePhysicsImpulse(offcut, impulses[0]);
     queuePhysicsImpulse(main, impulses[1]);
@@ -1106,6 +1117,7 @@ export function spawnShatterShards(ctx, { victim, plan, admission } = {}) {
   balanceFracture(victim, specs);
   const spawned = ring.commit(helpers, specs, pieces => {
     inheritFractureCredit(state, victim, pieces);
+    ctx.registry?.get?.('tetherGameplay')?.carryRadialSockets(victim, pieces);
     for (const piece of pieces) piece.data.shatterOf = victim.id;
   });
   if (!spawned) return null;

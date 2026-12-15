@@ -1264,7 +1264,7 @@ export const aftermathWrecks = {
     this._onKilled = (payload) => {
       this._noteInhabitantGone(payload);
       if (this._retireKilledWreck(payload)) return;
-      if (!payload?.shattered) this._recordKill(payload || {});
+      if (!payload?.shattered && !payload?.swarmBreak?.chunks.length) this._recordKill(payload || {});
     };
     this._onPlayerDeath = (payload) => this._recordPlayerDeath(payload || {});
     // Subscribed to the coalesced batch receipt (one dispatch per flush for the whole corpse

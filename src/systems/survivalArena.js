@@ -65,7 +65,7 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 import { isFixedRoomWall, queryRoomSolid } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { keepBreakupBody, pressWreck } from './hullFracture.js';
+import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
@@ -2761,7 +2761,11 @@ export const survivalArena = {
     if (!record || record.patches.get(panel.id) !== panel || !panel.alive
         || state.entities.get(panel.id) !== panel) return false;
     const { roomToyId: id, foundryBreach: spec } = panel.data;
+    const admission = reserveFracture(state, 2, { removals: 1 });
+    if (!admission) return false;
     const { radius, offset, alongX } = spec;
+    // The impact supplies the external kick. Equal opposite separation
+    // impulses and counterspin add no further momentum to the steel.
     const origin = state.entities.get(actorId)?.pos || hit?.pos;
     const dx = ram?.x ?? (origin ? panel.pos.x - origin.x : 0);
     const dz = ram?.z ?? (origin ? panel.pos.z - origin.z : 0);
@@ -2769,31 +2773,37 @@ export const survivalArena = {
     const nx = length ? dx / length : alongX ? 0 : 1;
     const nz = length ? dz / length : alongX ? 1 : 0;
     const speed = ram ? Math.min(115, ram.speed * 0.42) : 42;
-    record.patches.delete(panel.id);
-    record.solids.delete(id);
-    this._roomSolids.delete(id);
-    const index = record.hall.solids.findIndex(s => s.id === id);
-    if (index >= 0) record.hall.solids.splice(index, 1);
-    panel.hull = 0;
-    panel.alive = false;
+    const specs = [];
     // Two real, re-throwable masses per opening. Their seats live in the
     // original machinery draw. No chip bodies and no recurring debris spawner.
     for (const side of [-1, 1]) {
-      const mass = radius === 17 ? 85 : 45;
+      const mass = panel.mass / 2;
       const solidId = foundryBreachId(id, side);
-      const body = this.ctx.helpers.spawnEntity({
-        type: 'wreck', id: solidId, _noMesh: true, radius, mass, hull: 90, hullMax: 90,
+      specs.push({
+        type: 'wreck', _noMesh: true, radius, mass, hull: 90, hullMax: 90,
         pos: { x: panel.pos.x + (alongX ? side * offset : 0), z: panel.pos.z + (alongX ? 0 : side * offset) },
         vel: { x: nx * speed + (alongX ? side * 19 : 0), z: nz * speed + (alongX ? 0 : side * 19) },
         rot: 0, angVel: side * 2.6, collides: true,
         collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.DRONE | Masks.WRECK | Masks.PAYLOAD,
         physicsBody: { schemaVersion: 1, shape: 'capsule', radius, mass, inertiaY: mass * radius * radius * 0.5,
           dynamic: true, ccd: true, material: 'debris', useMeasuredSkin: false, revision: 0 },
-        data: { roomOwner: ARENA_ROOM_OWNER, roomSolidId: solidId, roomDynamic: true,
+        data: { roomOwner: ARENA_ROOM_OWNER, roomSolidId: solidId, roomDynamic: true, arenaShardOf: panel.id,
           label: 'Sheared steel', scanLabel: 'SHEARED STEEL', shearedSteel: true, masslineTetherable: true, majorDebris: true },
       });
-      if (body) record.ids.push(body.id);
     }
+    const pair = admission.commit(this.ctx.helpers, specs, pieces => {
+      this.registry?.get?.('tetherGameplay')?.carryRadialSockets(panel, pieces);
+      record.patches.delete(panel.id);
+      record.solids.delete(id);
+      this._roomSolids.delete(id);
+      const index = record.hall.solids.findIndex(s => s.id === id);
+      if (index >= 0) record.hall.solids.splice(index, 1);
+      panel.hull = 0;
+      panel.alive = false;
+      for (const piece of pieces) record.ids.push(piece.id);
+      inheritFractureCredit(state, ram?.body ?? panel, pieces);
+    });
+    if (!pair) return false;
     this._emit('survivalArena:breach', { id, actorId, pos: { ...panel.pos }, rammed: !!ram });
     return true;
   },
@@ -2995,7 +3005,9 @@ export const survivalArena = {
       ? null : foundryFurnitureProxy({ kind: toy.kind, radius });
     const lawRadius = plate ? plate.referenceRadius : radius;
     // FB-022: a toy may author its own mass (prop class); shutters keep SHUTTER_MASS.
-    const mass = dynamic
+    // A welded patch carries the two end plates. Its anchored contact
+    // supplies the launch impulse when the weld gives way.
+    const mass = toy.breach ? (toy.breach.radius === 17 ? 170 : 90) : dynamic
       ? Math.max(1, Number.isFinite(toy.mass) ? toy.mass : SHUTTER_MASS)
       : Math.max(400, Math.round(lawRadius * lawRadius * 2.5));
     const hull = toy.breach?.hull ?? (100000 + Math.round(lawRadius * 40));

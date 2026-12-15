@@ -69,6 +69,11 @@ function boot(wave) {
   const helpers = {
     spawnBudget: budget,
     routeCombatDamage(packet) { return packet; },
+    spawnEntityBatch(specs, settle) {
+      const group = specs.map(spec => this.spawnEntity(spec));
+      settle(group);
+      return group;
+    },
     spawnEntity(spec) {
       const id = state.nextEntityId++;
       const entity = {
@@ -1139,10 +1144,12 @@ test('CX-113 the death splits the hull, fountains sixty scrap and takes the hous
     const death = fight.mawDeath;
     assert.ok(death, 'the death ledger is stamped');
     assert.equal(death.halves.length, 2, 'two halves');
+    const bodies = [...death.halves, ...fight.swarmAmmoChunks].map(id => state.entities.get(id));
+    assert.ok(Math.abs(bodies.reduce((sum, p) => sum + p.mass, 0) - boss.mass) < 1e-6);
     for (const id of death.halves) {
       const half = state.entities.get(id);
       assert.ok(half);
-      assert.equal(half.mass, 600);
+      assert.equal(half.physicsBody.mass, half.mass);
       assert.equal(half.type, 'wreck');
       assert.equal(half.data.mawHalf, true);
       assert.equal(half.data[SWARM_MAW_OFFCUT_TAG], true, 'the cull keeps it through round six');

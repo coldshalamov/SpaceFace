@@ -108,8 +108,10 @@ test('Massline pull accumulates tear and detaches into a physical throwable plat
   for (let i = 0; i < 600 && !outcome; i++) {
     outcome = accumulateBossPlateTear(state, boss, 1 / 60, {});
   }
-  assert.ok(outcome && outcome.detached, 'plate detaches under sustained pull');
+  assert.ok(outcome?.spawnSpec, 'plate detaches under sustained pull');
   assert.equal(outcome.plate.id, 'prow', 'player pulling from the nose tears the prow plate');
+  assert.equal(outcome.plate.intact, true, 'a proposal cannot strip the boss before admission');
+  outcome.commit({ id: 22 });
   assert.equal(outcome.plate.intact, false);
   const spec = outcome.spawnSpec;
   assert.equal(spec.type, 'debris');
@@ -129,7 +131,9 @@ test('prow detachment opens the Mirrorjaw prow window', () => {
   initBossArmorPlates(boss);
   const state = makeState(boss);
   const outcome = accumulateBossPlateTear(state, boss, 1 / 60, { burst: 999 });
-  assert.ok(outcome && outcome.detached);
+  assert.ok(outcome?.spawnSpec);
+  assert.equal(boss.data._prowWindowOpen, undefined);
+  outcome.commit({ id: 22 });
   assert.equal(boss.data._prowWindowOpen, true);
 });
 
@@ -139,7 +143,8 @@ test('side tears do not open the prow window', () => {
   // Player sits on the port quarter — the port plate tears, prow stays intact.
   const state = makeState(boss, { x: 0, z: 150 });
   const outcome = accumulateBossPlateTear(state, boss, 1 / 60, { burst: 999 });
-  assert.ok(outcome && outcome.detached);
+  assert.ok(outcome?.spawnSpec);
+  outcome.commit({ id: 22 });
   assert.equal(outcome.plate.id, 'port');
   assert.equal(boss.data._prowWindowOpen, undefined);
 });
@@ -155,7 +160,7 @@ test('breaker-head bonus tears faster than a bare line', () => {
     while (steps < 2000) {
       steps += 1;
       const outcome = accumulateBossPlateTear(state, boss, 1 / 60, {});
-      if (outcome && outcome.detached) return steps;
+      if (outcome?.spawnSpec) return steps;
     }
     return Infinity;
   }

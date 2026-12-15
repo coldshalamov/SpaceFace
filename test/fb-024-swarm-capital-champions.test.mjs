@@ -44,6 +44,11 @@ function boot(wave, ruleset = SWARM_RULESET, withElites = false) {
   const helpers = {
     spawnBudget: budget,
     routeCombatDamage(packet) { return packet; },
+    spawnEntityBatch(specs, settle) {
+      const group = specs.map(spec => this.spawnEntity(spec));
+      settle(group);
+      return group;
+    },
     spawnEntity(spec) {
       const id = state.nextEntityId++;
       const entity = {

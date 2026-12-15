@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
+import { reserveFracture } from '../src/systems/hullFracture.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { foundryBreachId, FOUNDRY_START_PRESS_ID } from '../src/data/foundryHall.js';
 import { prepareFoundryPressApproach } from '../src/systems/foundryGate.js';
@@ -52,6 +53,17 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   };
   fire(13);
   assert.ok(panel.alive && panel.hull < panel.hullMax, 'a short burst dents the patch, hull ' + panel.hull);
+  const held = [reserveFracture(state, 12)];
+  runtime.step(DT);
+  held.push(reserveFracture(state, 12));
+  runtime.step(DT);
+  held.push(reserveFracture(state, 7));
+  fire(90);
+  assert.ok(panel.alive && panel.hull > 0 && hall.solids.includes(target));
+  assert.equal(events.length, 0);
+  assert.equal(kills.includes(panel.id), false);
+  assert.equal(queryRoomSolid(state, foundryBreachId(target.id, 1)), null);
+  for (const reservation of held) reservation.cancel();
   fire(90);
   assert.equal(events.length, 1);
   assert.equal(events[0].rammed, false);
