@@ -9,10 +9,7 @@ import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
 import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, publishChosenGraphicsProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
-import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js';
-import {
-  collectSimInitStorageKeys, startSimWorker,
-} from './runtime/simWorkerChannel.js';
+import { resolveSimLaneFlags, createSimLaneRuntime, prepareSimLaneHost } from './core/simLaneMain.js';
 import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
 import { createSaveFileStore } from './save/store/saveFileStore.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
@@ -235,7 +232,8 @@ async function bootBody(handoff = null) {
   try {
     // R27: the simulation lane is a worker over SharedArrayBuffer, so a machine without
     // cross-origin isolation, shared memory or WebGL2 cannot run the game at all. Say so before
-    // any system, worker or renderer exists; the catch below turns the throw into the one plain
+    // launch or renderer initialization. The title worker already passed the shared-memory gate.
+    // The catch below retires it and turns the throw into the one plain
     // recovery panel. Node-side imports (tests, tools) have no window and skip the gate.
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const capability = readBootCapability(probeBootEnvironment(window));
@@ -310,6 +308,7 @@ async function bootBody(handoff = null) {
     });
     const startRecovery = installGameStartRecovery(bus, {
       guard: runTransitionGuard, workerRestart,
+      retryStartingWorker: () => simulation.retry(),
       workerContinue: trackWorkerContinue,
       currentGeneration: () => state.render?.admissionRunGeneration,
       retryPreparedRun: () => retryPreparedOpeningRoom?.() === true,
@@ -372,7 +371,7 @@ async function bootBody(handoff = null) {
     const loadingPresenter = handoff ? handoff.loadingPresenter : createLoadingPresenter({ document, bus, state });
     const startupReportControl = handoff ? handoff.startupReportControl : mountStartupReportControl({ document, state, bus });
     // SFQ-B228: the same instance showBootError uses — one pane owner over #boot-overlay.
-    const failurePresenter = bootRecoveryPresenter();
+    let failurePresenter = bootRecoveryPresenter();
     emitBootProgress({ id: 'boot-contract', progress: .18, ceiling: .20,
       label: 'Preparing flight systems', detail: 'Reading the opening scenario' });
     const contract = await contractPromise;
@@ -401,7 +400,6 @@ async function bootBody(handoff = null) {
       helpers,
       timeEffects,
       simLane: 'worker',
-      simWorkerChannel,
     };
     // One ctx too: the title's screen manager and its screens already hold it.
     const ctx = handoff ? Object.assign(handoff.ctx, ctxFields) : ctxFields;
@@ -409,46 +407,31 @@ async function bootBody(handoff = null) {
     const { createPresentationRegistry } = await import('./runtime/presentationRegistry.js');
     const registry = createPresentationRegistry(ctx);
     ctx.registry = registry;
-    const simLaneRuntime = createSimLaneRuntime({
-      state,
-      registry,
-      bus,
-      channel: simWorkerChannel ?? undefined,
-      flags: simLaneFlags,
-      helpers,
-    });
-    // The title does not draw the simulation. The frame-zero channel above already
-    // started the worker; it evaluates in parallel with presentation boot and
-    // bootBody adopts it here, never spawning a second. New Game joins the same readiness
-    // promise before it sends the first directive. The page thread never runs the simulation:
-    // a worker that cannot be built, errors or closes is a visible failure with Retry. A worker
-    // that merely hangs gets the honest card (Retry and Quit from the first second) and, after
-    // the ceiling, a plain "taking too long" pane.
-    if (!simLaneRuntime) throw new Error('sim worker could not be created in this browser');
+    let restartPresentation;
     const restartSimWorker = () => {
       if (startRecovery.hasIntent()) bus.emit('game:retryStart', { source: 'worker-wait' });
-      else window.location.reload();
+      else if (!startRecovery.retryWorker()) window.location.reload();
     };
-    loadingPresenter.setWorkerWait({
-      onRetry: restartSimWorker,
-      onQuit: canQuit() ? () => requestQuit() : null,
-    });
-    let simLaneReadyOk = false;
-    const simLaneReadyPromise = simLaneRuntime.readyPromise.then(
-      () => {
-        simLaneReadyOk = true;
-        loadingPresenter.setWorkerWait(null);
-        bootMark('sim-worker-ready', ctx.simLane);
-        return { ok: true };
+    const simulation = adoptPageSimulation({ state, registry, bus, flags: simLaneFlags, helpers }, {
+      waiting(active) {
+        loadingPresenter.setWorkerWait(active ? {
+          onRetry: restartSimWorker,
+          onQuit: canQuit() ? () => requestQuit() : null,
+        } : null);
       },
-      (error) => {
-        loadingPresenter.setWorkerWait(null);
-        bootMark('sim-worker-ready', 'failed');
+      failed(error) {
         // A press already owns the Retry/Back pane through sim:laneFailed.
-        if (!startRecovery.hasIntent()) showBootError(error, workerRestart);
-        return { ok: false, error };
+        if (startRecovery.hasIntent()) return;
+        showBootError(error, workerRestart, () => {
+          failurePresenter.destroy();
+          bootFailurePresenterInstance = null;
+          failurePresenter = bootRecoveryPresenter();
+          restartSimWorker();
+        });
       },
-    );
+      replaced() { restartPresentation?.(); },
+    });
+    const simLaneRuntime = ctx.simLaneRuntime = simulation.lane;
     ctx.presentationJournal = simLaneRuntime.journal;
     ctx.storageHealth = createStorageHealth({ nav: globalThis.navigator, bus, shell: window.spacefaceShell });
     const bootInitMetrics = await registry.initAsync({
@@ -484,7 +467,7 @@ async function bootBody(handoff = null) {
       const noLane = simLaneQuitShortcut({
         hasLane: true,
         isClosed: simLaneRuntime.runner.isClosed,
-        readyOk: simLaneReadyOk,
+        readyOk: simulation.readyOk,
       });
       if (noLane) {
         unloadHome.flush();
@@ -758,7 +741,7 @@ async function bootBody(handoff = null) {
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
         if (!runTransitionGuard.isCurrent(token)) return;
         const cancelWait = observeSimLaneReady({
-          readyPromise: simLaneReadyPromise,
+          readyPromise: simulation.readyPromise,
           isClosed: simLaneRuntime.runner.isClosed,
           onReady: () => startNewGameTransition(token),
           onFail: () => runTransitionGuard.releaseLaunch(token),
@@ -869,7 +852,7 @@ async function bootBody(handoff = null) {
     // existing load-error screen with the reason instead of hanging behind the dead source.
     bus.on('sim:laneFailed', ({ error, site } = {}) => {
       const message = error || 'The flight simulation stopped responding.';
-      if (simLaneReadyOk && !startRecovery.hasIntent()) {
+      if (simulation.readyOk && !startRecovery.hasIntent()) {
         queueMicrotask(() => recoverWorkerFailure({ message, site, tick: state.tick, simTime: state.simTime }));
       }
       failPendingHardAdmissionGates(state.render, new Error('simulation lane failed: ' + message));
@@ -899,7 +882,7 @@ async function bootBody(handoff = null) {
     // The title chunk's frame pump hands over to uiRoot.frame here, in the same task: exactly one
     // pump of the UI frame clock is ever live.
     handoff?.stopTitleClock();
-    loopController = startLoop(state, registry, {
+    const startPresentation = () => startLoop(state, registry, {
       bus,
       presentationJournal: simLaneRuntime.journal,
       simulationRunner: simLaneRuntime.runner,
@@ -918,6 +901,12 @@ async function bootBody(handoff = null) {
       // overwrite the player's Retry/Back choice with an automatic reload.
       onPresentationFailure: recoverRuntimeFailure,
     });
+    loopController = startPresentation();
+    // A frame on a failed lane stops its presentation runner. Reattach only
+    // that stopped loop, keeping the same registry, controls and GPU context.
+    restartPresentation = () => {
+      if (loopController.getDiagnostics().destroyed) loopController = startPresentation();
+    };
     ctx.simStep = () => loopController.stepOnce();
     bootMark('loop-started');
     const loopDebug = {
@@ -1224,7 +1213,7 @@ async function bootBody(handoff = null) {
     });
     if (recoveryBoot) {
       handoff?.takeIntents();
-      const { ok } = await simLaneReadyPromise;
+      const { ok } = await simulation.readyPromise;
       if (!ok || workerFailureHandled) return;
       const checkpoint = recoveryBoot.checkpoint;
       if (checkpoint?.load || checkpoint?.slot) {
@@ -1249,6 +1238,7 @@ async function bootBody(handoff = null) {
       } else finishWorkerRestart();
     } else if (handoff) handoff.replayIntents(handoff.takeIntents());
   } catch (err) {
+    pageSimHost.dispose();
     showBootError(err, workerRestart);
   }
 }
@@ -2102,7 +2092,7 @@ function bootRecoveryPresenter() {
   }
   return bootFailurePresenterInstance;
 }
-function showBootError(err, workerRestart) {
+function showBootError(err, workerRestart, retryWorker) {
   console.error('[boot]', err);
   try { recordRuntimeError('boot failure', err, { silent: true }); } catch (_) { /* the ring is best-effort */ }
   try {
@@ -2112,6 +2102,7 @@ function showBootError(err, workerRestart) {
     }
     if (workerRestart?.pending) workerRestart.clear();
     const spec = describeBootFailure(err);
+    if (retryWorker) spec.onActivate = retryWorker;
     if (bootRecoveryPresenter().show(spec)) return;
   } catch (paneError) {
     console.error('[boot] recovery pane failed; falling back to raw boot error', paneError);
@@ -2167,42 +2158,82 @@ const racingProfile = (() => {
   return openRacingProfile(createSaveFileStore().profile(), CREDITS.version, legacy);
 })();
 let simWorkerContractPromise = null;
-const simWorkerChannel = (() => {
-  try {
-    if (typeof Worker === 'undefined') return null;
-    const laneFlags = resolveSimLaneFlags();
+const pageSimHost = prepareSimLaneHost(globalThis, () => {
+  const laneFlags = resolveSimLaneFlags();
 
-    // Fetch once for both worker init and the page helpers.
-    simWorkerContractPromise = loadScenarioContract(
-      new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
-    simWorkerContractPromise.catch(() => {});
-    // Init at title (fh2 …07): the channel builds the whole init payload from
-    // these spawn-time fields and posts init right after prepare, so the
-    // worker's runtime is ready under the title and Launch waits only on the
-    // run itself. The settings snapshot is the title's own: defaults plus the
-    // persisted profile, exactly what the title chunk applied. A title edit
-    // after this snapshot reaches the worker through the existing title-edit
-    // replay at handoff. The init seed is this spawn's wall clock; the run's
-    // seed and loadout still ride newGameBoot. The channel fetches its own
-    // census copy here — bootBody's loadModelTruthCensus below stays the
-    // render side's copy and nothing awaits it before init any more.
-    const initSettingsProbe = { settings: defaultSettings() };
-    bootstrapProfileSettingsBeforeRegistry(initSettingsProbe);
-    return startSimWorker({
-      contractPromise: simWorkerContractPromise,
-      censusUrl: runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url),
-      initFields: {
-        seed: (Date.now() & 0x7fffffff) >>> 0,
-        settings: initSettingsProbe.settings,
-        timeScale: 0,
-        timeEffectsSnapshot: null,
-        sab: laneFlags.sab === true,
-        extendedFlightTiming: laneFlags.extendedFlightTiming === true,
-        domainMirroring: createDomainMirroringProfile(laneFlags.domainProfile || 'station'),
-        ...collectSimInitStorageKeys(),
-        initialRacingStorage: racingProfile?.ready,
+  // Fetch once for both worker init and the page helpers.
+  simWorkerContractPromise = loadScenarioContract(
+    new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
+  simWorkerContractPromise.catch(() => {});
+  // Init at title (fh2 …07): the channel builds the whole init payload from
+  // these spawn-time fields and posts init right after prepare, so the
+  // worker's runtime is ready under the title and Launch waits only on the
+  // run itself. The settings snapshot is the title's own: defaults plus the
+  // persisted profile, exactly what the title chunk applied. A title edit
+  // after this snapshot reaches the worker through the existing title-edit
+  // replay at handoff. The init seed is this spawn's wall clock; the run's
+  // seed and loadout still ride newGameBoot. The channel fetches its own
+  // census copy here — bootBody's loadModelTruthCensus below stays the
+  // render side's copy and nothing awaits it before init any more.
+  const initSettingsProbe = { settings: defaultSettings() };
+  bootstrapProfileSettingsBeforeRegistry(initSettingsProbe);
+  return {
+    contractPromise: simWorkerContractPromise,
+    censusUrl: runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url),
+    initFields: {
+      seed: (Date.now() & 0x7fffffff) >>> 0,
+      settings: initSettingsProbe.settings,
+      timeScale: 0,
+      timeEffectsSnapshot: null,
+      sab: laneFlags.sab === true,
+      extendedFlightTiming: laneFlags.extendedFlightTiming === true,
+      domainMirroring: createDomainMirroringProfile(laneFlags.domainProfile || 'station'),
+      initialRacingStorage: racingProfile?.ready,
+    },
+  };
+});
+
+// The page and its presenters retain this facade. Each launch observes the
+// current attempt and a cancelled attempt cannot dismiss its successor's wait.
+export function adoptPageSimulation(options, { waiting, failed, replaced } = {}) {
+  const adopt = () => createSimLaneRuntime({ ...options, host: pageSimHost });
+  const lane = adopt();
+  if (!lane) throw new Error('sim worker could not be created in this browser');
+  let simLaneReadyOk = false;
+  function observe() {
+    const incarnation = lane.incarnation;
+    waiting?.(true);
+    return lane.readyPromise.then(
+      () => {
+        if (lane.incarnation !== incarnation || lane.runner.isClosed()) return { ok: false };
+        simLaneReadyOk = true;
+        waiting?.(false);
+        bootMark('sim-worker-ready', lane.lane);
+        return { ok: true };
       },
-    });
-  } catch (_) { return null; }
-})();
+      (error) => {
+        if (lane.incarnation !== incarnation) return { ok: false };
+        waiting?.(false);
+        bootMark('sim-worker-ready', 'failed');
+        failed?.(error);
+        return { ok: false, error };
+      },
+    );
+  }
+  let readyPromise = observe();
+  return {
+    lane,
+    get readyOk() { return simLaneReadyOk; },
+    get readyPromise() { return readyPromise; },
+    retry() {
+      // Once a world exists, recovery needs its durable checkpoint.
+      if (simLaneReadyOk) return false;
+      pageSimHost.dispose();
+      if (!adopt()) return false;
+      readyPromise = observe();
+      replaced?.();
+      return true;
+    },
+  };
+}
 if (!globalThis.__SF_TITLE_HANDOFF__) boot();

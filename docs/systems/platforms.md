@@ -83,11 +83,23 @@ Isolated evidence launches on Windows use software WebGL unless `SPACEFACE_EVIDE
 (require-corp because WebKit honours only that). `vercel.json` sends the same two headers for the
 public web build. Isolation unlocks SharedArrayBuffer and the sim worker transport.
 
-**Worker startup.** The title starts worker imports alongside the scenario fetch. After `boot`, each `prepare` gets a `prepared` acknowledgement. Preparation creates no host, consumes no seed, touches no player storage and advances no ticks. Only `init` builds the simulation and binds its storage relay. The lane waits for `ready` before launching either door.
+**Worker startup.** The title starts worker imports alongside the scenario fetch only when the
+page has cross-origin isolation and SharedArrayBuffer. Before launch the page also probes WebGL2
+and retires any early worker if boot fails. After `boot`, each `prepare` gets a `prepared`
+acknowledgement. Only `init` builds the simulation and binds its storage relay. The lane adopts
+that same worker and its buffered reply, then waits for `ready` before launching either door.
+
+**Worker lifetime.** The page owns one `SimWorkerHost` in `src/runtime/simWorkerChannel.js`.
+Presentation keeps the same runner and journal. Their methods and the input sink always use
+the current worker. Each channel has a unique incarnation and owns its ports, handlers, timers
+and outstanding calls. Retry before readiness replaces the worker in the page and replays the
+selected launch or load once. Later failures retain checkpoint recovery. A normal close accepts
+the current worker's final storage writes until its matching `bye` or a 400 ms deadline.
+Failure or replacement ends that window immediately. Late replies cannot update the next lane.
 
 **One stepper.** The simulation worker is the only clock owner (`clockOwner: 'worker-local'`); the presentation runner never advances simulation ticks, it only flushes controls and consumes completed ticks. Behind the loading veil the worker clock is held and the page queues at most eight explicit `stepOnce()` warm steps. The worker clock also pulls instant telekinesis edges (`isInstantTelekinesisEdge`).
 
-**Transport.** `buildSimInitParts` in `src/runtime/simWorkerChannel.js` allocates the shared tables at spawn: the RTB2 render table (`src/core/renderTable.js`), the sim event ring (`src/core/simEventRing.js`) and, when requested, the SAB journal arena. Only the production channel mints the separate picture/liveness port; fixtures call it without one. On an isolated page the worker writes poses, vitals, combat actor recipes, bolts, beams and the tether line into one RTB2 slot under one seqlock; the lane's accepted reader reads that newest slot and feeds the presentation world, snapshot fence and committed combat views from the same tick. On a hosted page without shared memory the worker transfers packed RTB2 slots latest-wins as `poseTable` messages and the lane returns credit with `poseTableAck`; unacknowledged steps are skipped, never queued. Event records ride the shared event ring when present; overflow and spill-only turns post ordered spill batches as transferable buffers on `leanDurable`, and the lane consumes ring and spill in one FIFO sequence no matter their transport.
+**Transport.** `buildSimInitParts` in `src/runtime/simWorkerChannel.js` allocates the shared tables at spawn: the RTB2 render table (`src/core/renderTable.js`), the sim event ring (`src/core/simEventRing.js`) and, when requested, the SAB journal arena. Only the production channel mints the separate picture/liveness port; fixtures call it without one. On an isolated page the worker writes poses, vitals, combat actor recipes, bolts, beams and the tether line into one RTB2 slot under one seqlock; the lane's accepted reader reads that newest slot and feeds the presentation world, snapshot fence and committed combat views from the same tick. In a tool fixture without shared memory the worker transfers packed RTB2 slots latest-wins as `poseTable` messages and the lane returns credit with `poseTableAck`; unacknowledged steps are skipped, never queued. Event records ride the shared event ring when present; overflow and spill-only turns post ordered spill batches as transferable buffers on `leanDurable`, and the lane consumes ring and spill in one FIFO sequence no matter their transport.
 
 **Simulation recovery.** Each worker has one supervisor in `src/core/simLaneMain.js`.
 Boot and Launch share its 180-second window until the worker is ready. After that, ten

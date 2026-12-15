@@ -47,6 +47,15 @@ function safe(read) {
   }
 }
 
+// Safe during module evaluation. The full boot probe below owns the only
+// temporary graphics context, just before launch.
+export function probeWorkerEnvironment(source) {
+  return {
+    crossOriginIsolated: safe(() => source.crossOriginIsolated === true),
+    hasSharedArrayBuffer: safe(() => typeof source.SharedArrayBuffer === 'function'),
+  };
+}
+
 function probeWebGL2(source) {
   const document = source.document;
   if (!document || typeof document.createElement !== 'function') return false;
@@ -74,8 +83,7 @@ function probeWebGL2(source) {
 export function probeBootEnvironment(host) {
   const source = host && (typeof host === 'object' || typeof host === 'function') ? host : {};
   return {
-    crossOriginIsolated: safe(() => source.crossOriginIsolated === true),
-    hasSharedArrayBuffer: safe(() => typeof source.SharedArrayBuffer === 'function'),
+    ...probeWorkerEnvironment(source),
     hasWebGL2: safe(() => probeWebGL2(source)),
     hasWasmSimd: safe(() => {
       const wasm = source.WebAssembly;

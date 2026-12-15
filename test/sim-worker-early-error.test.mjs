@@ -2,7 +2,7 @@
 // plain kind:'error' message. When that arrives before the lane adopts the
 // frame-zero channel, the error must reach the lane at once instead of
 // vanishing into the 180-second startup ceiling in main.js.
-// Through the live producers: the production startSimWorker channel behind
+// Through the live producers: the production SimWorkerHost channel behind
 // a stub Worker, and a real lane built on that channel.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -10,8 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
   createBrowserChannel,
-  getSimWorkerChannel,
-  startSimWorker,
+  SimWorkerHost,
 } from '../src/runtime/simWorkerChannel.js';
 
 function fakeWorkerRig(t) {
@@ -34,12 +33,14 @@ function fakeWorkerRig(t) {
     }
     terminate() { this.terminated = true; }
   }
-  t.after(() => { getSimWorkerChannel()?.terminate(); });
+  const host = new SimWorkerHost();
+  t.after(() => { host.dispose(); });
   return {
     workers,
     WorkerImpl: FakeWorker,
+    host,
     startProduction() {
-      return startSimWorker({
+      return host.start({
         WorkerImpl: FakeWorker,
         now: () => 0,
         contractPromise: Promise.resolve({ document: { scenario: 'contract-doc' }, path: 'p', sha256: 'h' }),
@@ -96,7 +97,7 @@ test('a pre-adoption kind:error fails a lane built on the production channel fas
       tick: 0, simTime: 0, accumulator: 0, timeScale: 1, ui: { screenStack: [] } },
     registry: {}, bus: createBus(),
     flags: { lane: 'worker', warnings: [], sab: false },
-    channel,
+    host: rig.host,
   });
   assert.ok(lane, 'construction completes; the deferred replay then fails it');
   await assert.rejects(lane.readyPromise, /worker init exploded/,

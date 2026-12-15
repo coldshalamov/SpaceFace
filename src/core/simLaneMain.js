@@ -57,8 +57,7 @@ const WORLD_HOLD_PLATE_MS = 200;
 import { flattenEventPayload, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
-  buildSimInitParts, buildSimInitPayload, collectSimInitStorageKeys, createBrowserChannel,
-  getSimWorkerChannel, simInitTransferList,
+  buildSimInitParts, buildSimInitPayload, collectSimInitStorageKeys, SimWorkerHost, simInitTransferList,
 } from '../runtime/simWorkerChannel.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
@@ -78,7 +77,7 @@ import { registerActivityPresentationMirror } from './worldActivityManager.js';
 import { applyAsteroidFieldPresentationDelta } from '../world/asteroidField.js';
 import {
   installSimCommandSink,
-  uninstallSimCommandSink,
+  laneCommandSink,
   laneNotifySpawnAcks,
   laneUiFold,
   laneViewport,
@@ -92,6 +91,7 @@ import {
   MAX_CATCHUP_STEPS,
 } from './simulationRunner.js';
 import { wallNowMs as nowMs } from './wallNow.js';
+import { probeWorkerEnvironment } from './bootCapability.js';
 
 
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
@@ -112,11 +112,6 @@ export function applyKineticTurretShotPresentation(entities, shot) {
 const START_SILENCE_MS = 180_000;
 const WORK_SILENCE_MS = 10_000;
 const PING_GRACE_MS = 1_000;
-// close() waits this long for the worker's 'bye' reply — the last carrier of
-// drainStorageOps() durable writes — before terminating the channel anyway.
-// terminate() on a real Worker discards its queued outbound messages, so the
-// reply must land first; the bound keeps teardown from hanging on a dead one.
-const SHUTDOWN_BYE_GRACE_MS = 400;
 // The directive-driven lane has one outstanding reply, while worker-local clock
 // replies can outpace rAF presentation. The physical ring stays bounded and a
 // single coalesced metadata tail absorbs that presentation-only backlog.
@@ -326,7 +321,7 @@ export function coalescedEventSkips(events) {
   return _coalesceSkip.size ? _coalesceSkip : null;
 }
 
-// Shared memory is optional. Worker simulation is the only player route.
+// Player boot requires shared memory. The journal transport remains selectable.
 export function resolveSimLaneFlags(search) {
   let params = null;
   try {
@@ -432,27 +427,51 @@ function laneBoundedPerfWindow(window) {
   return out;
 }
 
-// One worker per session. The first live creation
-// wins and every later caller for the same state object — title warm, a handoff, a fast
-// Play press re-entering boot — receives that same runtime instead of constructing a
-// second Worker. close() clears the slot, so a true teardown (session end, context loss)
-// lets the next request build a fresh lane. Keyed on the state object so independent
-// test fixtures keep constructing independent lanes.
-let liveLaneRuntime = null;
-
-export function createSimLaneRuntime({
-  state,
-  registry,
-  bus,
-  flags,
-  onInputCommandSnapshot,
-  channel: injectedChannel,
-  channelFactory,
-  helpers,
-}) {
-  if (liveLaneRuntime && liveLaneRuntime.state === state && !liveLaneRuntime.closed) {
-    return liveLaneRuntime.runtime;
+// Start the page worker while the title is up. A failed speculative spawn
+// leaves the host empty for normal boot to try once after its full gate.
+export function prepareSimLaneHost(environment, readOptions) {
+  const host = new SimWorkerHost();
+  const capabilities = probeWorkerEnvironment(environment);
+  if (capabilities.crossOriginIsolated && capabilities.hasSharedArrayBuffer && environment.Worker) {
+    try {
+      const options = readOptions();
+      host.start({
+        ...options, WorkerImpl: environment.Worker,
+        initFields: { ...options.initFields, ...collectSimInitStorageKeys() },
+      });
+    } catch { host.dispose(); }
   }
+  return host;
+}
+
+// The page keeps its host across adoption and Retry. Standalone tool lanes
+// get a private host and continue to accept immediate-init channel adapters.
+export function createSimLaneRuntime(options) {
+  const host = options.host ?? new SimWorkerHost();
+  return host.adopt(options, buildLane);
+}
+
+// UI code can retain a bound emit/queue method. Keep only the page host
+// and original dispatch here so even those references follow replacement.
+// Forward first: nested emits must reach the worker after their parent.
+function bindLaneBus(bus, host) {
+  const bind = (original) => (type, payload) => {
+    host.current?.forward?.(type, payload);
+    return original.call(bus, type, payload);
+  };
+  for (const key of ['emit', 'queue']) {
+    const original = bus?.[key];
+    if (typeof original !== 'function') continue;
+    const dispatch = bus[key] = bind(original);
+    host.current.cleanup.push(() => {
+      if (bus[key] === dispatch) bus[key] = original;
+    });
+  }
+}
+
+function buildLane({
+  state, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers,
+}, channel, host) {
   const resolved = flags || resolveSimLaneFlags();
   const laneSaveRelayFallback = new Map();
   const laneSaveStorageFailures = new Map();
@@ -465,27 +484,8 @@ export function createSimLaneRuntime({
   for (const w of resolved.warnings) console.warn(`[simLane] ${w}`);
   console.info('[simLane] worker lane active — the sim realm runs the whole authoritative step');
 
-  // Worker channel first: the frame-zero channel main.js spawned and handed
-  // over wins (no second spawn here); tests keep injecting channelFactory;
-  // a direct caller reuses simWorkerChannel's live singleton before falling
-  // back to its browser channel. A construction failure reaches boot's Retry pane.
-  let channel;
-  try {
-    channel = injectedChannel
-      ?? (typeof channelFactory === 'function' ? channelFactory() : null)
-      ?? getSimWorkerChannel()
-      ?? createBrowserChannel();
-  } catch (error) {
-    console.warn(`[simLane] worker construction failed: ${(error && error.message) || error}`);
-    return null;
-  }
-
-  // Init parts (tables, arena, pose port) are allocated by simWorkerChannel
-  // at spawn on the production route and adopted here; a channel without a
-  // frame-zero init (injected test channels, a lane-built browser channel)
-  // gets the same parts from the same builder, never a second allocator.
   const channelInitParts = channel.simInitParts ?? null;
-  const initParts = channelInitParts ?? buildSimInitParts({
+  const initParts = channel.simInitParts ??= buildSimInitParts({
     sab: resolved.sab === true,
     extendedFlightTiming: resolved.extendedFlightTiming === true,
     withPoseChannel: typeof channelFactory !== 'function',
@@ -728,6 +728,7 @@ export function createSimLaneRuntime({
 
   // ---- transport journal ---------------------------------------------------------
   const journal = createSimLaneJournal();
+  channel.cleanup.push(() => journal.close());
   // The worker trims its own structural journal after publication.
   // A presentation-side rebuild request maps onto the worker's own rebuild —
   // locally minted records would produce sequences the worker never shipped.
@@ -829,13 +830,9 @@ export function createSimLaneRuntime({
   
   // ---- worker channel -------------------------------------------------------------
   const tokenCounter = { value: 0 };
-  const pending = new Map();            // seq -> { kind, resolve, reject }
-  const pendingRpcs = new Map();
-  const postedRpcs = new Map(); // queued menu RPCs only become operations at dispatch
+  const { pending, pendingRpcs, postedRpcs } = channel;
   let pendingRestore = null;
   let queuedOperation = null;
-  let shutdownByeTimer = null;          // bounded wait for the 'bye' reply before terminate()
-  let channelTerminated = false;
   // Worker-local clock commands are not stored in `inFlight`: their replies
   // are unsolicited clockTick messages rather than seq-keyed tickDone
   // replies. Keep a separate identity so a delayed confirmation for an old
@@ -846,7 +843,6 @@ export function createSimLaneRuntime({
   let sentTimeEffectsLifecycleGeneration = -1;
   let hasLabSpeed = false;
   let laneClosed = false;
-  let laneClosedComplete = false;
   let laneError = null;
   let laneErrorSite = null;
   let ready = false;
@@ -911,6 +907,7 @@ export function createSimLaneRuntime({
   let requiredOutcomeAdmissionRefusals = 0;
   if (poseChannel) {
     poseChannel.port1.onmessage = ({ data }) => {
+      if (channel.closed) return;
       if (data?.kind === 'laneProgress' || data?.kind === 'laneStage' || data?.kind === 'lanePong') supervisor.receive(data);
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
       if (data?.kind === 'combatDrawPacket') receiveCombatDrawTransfer(data);
@@ -1462,12 +1459,12 @@ export function createSimLaneRuntime({
   }
 
   if (typeof window !== 'undefined' && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
-    window.__SF_LANE_FLIGHT_TIMING__ = (startMs, endMs) => {
+    const timing = window.__SF_LANE_FLIGHT_TIMING__ = (startMs, endMs) => {
       if (laneClosed || !ready || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
       const seq = nextToken();
       return new Promise((resolve) => {
-        const timer = setTimeout(() => { pending.delete(seq); resolve(null); }, 5000);
-        const complete = message => { clearTimeout(timer); resolve(message?.timing ?? null); };
+        const timer = channel.schedule(() => { pending.delete(seq); resolve(null); }, 5000);
+        const complete = message => { channel.cancel(timer); resolve(message?.timing ?? null); };
         pending.set(seq, { kind: 'flightTiming', resolve: complete, reject: complete });
         try {
           channel.post({ kind: 'laneFlightTiming', seq, fromEpochMs: performance.timeOrigin + startMs,
@@ -1478,6 +1475,9 @@ export function createSimLaneRuntime({
         }
       });
     };
+    channel.cleanup.push(() => {
+      if (window.__SF_LANE_FLIGHT_TIMING__ === timing) delete window.__SF_LANE_FLIGHT_TIMING__;
+    });
   }
 
   // One timer and one confirmation in flight per worker. A transfer progress
@@ -1496,12 +1496,12 @@ export function createSimLaneRuntime({
     let serial = 0;
 
     function cancel() {
-      if (timer !== null) clearTimeout(timer);
+      if (timer !== null) channel.cancel(timer);
       timer = ping = null;
     }
 
     function arm(delay) {
-      timer = setTimeout(check, delay);
+      timer = channel.schedule(check, delay);
       timer?.unref?.();
     }
 
@@ -1636,18 +1636,7 @@ export function createSimLaneRuntime({
   function onChannelMessage(msg, releasingHeldReply = false) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.kind === 'boot' || msg.kind === 'prepared') return;
-    if (channelTerminated) return;
-    if (laneClosed) {
-      if (laneError || msg.kind === 'error') return;
-      if (msg.kind === 'bye') {
-        if (pending.get(msg.seq)?.kind !== 'shutdown') return;
-        pending.delete(msg.seq);
-        terminateChannel(msg);
-      } else {
-        applyClosingStorage(msg);
-      }
-      return;
-    }
+    if (laneClosed) return;
     if (msg.kind === 'laneProgress' || msg.kind === 'laneStage' || msg.kind === 'lanePong') {
       supervisor.receive(msg);
       return;
@@ -1980,7 +1969,12 @@ export function createSimLaneRuntime({
   // ---- envelope queue (descriptor → wire via the shared ring) --------------------
   const envelopeRing = createSimCommandRing();
   const cursorScreen = { x: null, y: null, has: false };
-  if (state.render) state.render.flightPointer = cursorScreen;
+  if (state.render) {
+    state.render.flightPointer = cursorScreen;
+    channel.cleanup.push(() => {
+      if (state.render?.flightPointer === cursorScreen) delete state.render.flightPointer;
+    });
+  }
   let tetherPointerOnCanvas = false;
   const cursorRay = createPointerRay((ndc, out) => helpers.raycastToPlane(ndc, out));
   const cursorViewport = { w: 0, h: 0 };
@@ -1995,11 +1989,18 @@ export function createSimLaneRuntime({
   // that is a promise resolved/rejected off the wire ack (laneRpc callers
   // like startNewGame await it), for everything else the ring's push result.
   let domSurface = null;
-  const uninstallSink = installSimCommandSink((d) => enqueueDescriptor(d));
+  channel.enqueue = enqueueDescriptor;
+  const uninstallSink = installSimCommandSink(host.send);
+  channel.cleanup.push(() => {
+    channel.enqueue = null;
+    if (laneCommandSink() === host.send) uninstallSink();
+  });
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
     if (d.kind === 'domEvent') return queueControl(d.d);
-    if (combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
+    // A title press or Retry can queue Continue before ready advertises
+    // combat pictures. Reserve its generation at the press in either case.
+    if ((!ready || combatDrawEnabled) && d.kind === 'busEmit' && d.emit === 'game:load') {
       const admission = helpers?.reserveWorkerContinueTransition?.();
       if (Number.isSafeInteger(admission)) {
         state.render.continueAdmission = { admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
@@ -2093,7 +2094,7 @@ export function createSimLaneRuntime({
   let completedFullRebuildsCoalesced = 0;
   let consumedTickCount = 0;
   let skippedPresentationTicks = 0;
-  let lifecycleGeneration = 0;
+  let lifecycleGeneration = host.lifecycleGeneration;
   let ceresActuationTick = -1;
   // Public worker read snapshots are epoch-bound. A facade can reject an older receipt
   // during restore/new-game without mutating any mirrored authority state on main.
@@ -2647,7 +2648,7 @@ export function createSimLaneRuntime({
   function armLeanDrainTimer(delayMs = 16) {
     if (leanDrainTimer !== null || laneClosed || !leanActive) return;
     const armedAtMs = nowMs();
-    leanDrainTimer = setTimeout(() => {
+    leanDrainTimer = channel.schedule(() => {
       leanDrainTimer = null;
       if (laneClosed || !leanActive) return;
       const framesDraining = leanFrameDrainAtMs >= armedAtMs;
@@ -2744,7 +2745,7 @@ export function createSimLaneRuntime({
   const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
   let pendingSteps = 0;
   // Lifecycle control is independent of the worker's fixed-step deadlines.
-  let workerClockRequested = false;
+  let workerClockRequested = host.clockActive;
   // Freeze episode recorder. The ship only freezes while presentation keeps
   // animating when applied worker state stops arriving while the clock should
   // be advancing. Sampling the applied watermark on a wall-clock interval —
@@ -3020,7 +3021,7 @@ export function createSimLaneRuntime({
 
   function scheduleFreezeSample() {
     if (freezeSampler !== null || laneClosed) return;
-    freezeSampler = setTimeout(() => {
+    freezeSampler = channel.schedule(() => {
       freezeSampler = null;
       const now = nowMs();
       if (now - freezeSampledAtMs >= FREEZE_SAMPLE_MS * 0.5) {
@@ -3153,6 +3154,11 @@ export function createSimLaneRuntime({
     let canvas = (typeof document !== 'undefined')
       ? document.getElementById('gl-canvas') : null;
     const bindings = [];
+    channel.cleanup.push(() => {
+      for (const { target, type, fn, options } of bindings) {
+        try { target.removeEventListener(type, fn, options); } catch { /* host teardown */ }
+      }
+    });
     const listen = (target, type, fn, options) => {
       if (!target || typeof target.addEventListener !== 'function') return;
       target.addEventListener(type, fn, options);
@@ -3215,6 +3221,7 @@ export function createSimLaneRuntime({
       },
       suppressContextMenu: true,
     });
+    channel.cleanup.push(disposePointerSurface);
     listen(window, 'mouseup', (e) => {
       if (isTouchPointer(e)) return;
       rememberPointerPosition(pointerDescriptor(e));
@@ -3238,17 +3245,8 @@ export function createSimLaneRuntime({
     // frames as touchFrame descriptors to the worker's input reducer.
     const laneTouch = createLaneTouchSurface({ state: st, bus, helpers });
 
-    return {
-      releaseHeldControls: () => laneTouch.releaseHeldControls?.(),
-      dispose() {
-        disposePointerSurface();
-        try { laneTouch.dispose(); } catch (_) {}
-        for (const { target, type, fn, options } of bindings) {
-          try { target.removeEventListener(type, fn, options); } catch (_) { /* host teardown */ }
-        }
-        bindings.length = 0;
-      },
-    };
+    channel.cleanup.push(() => laneTouch.dispose());
+    return laneTouch;
   }
   domSurface = installLaneDomSurface(state);
 
@@ -3283,70 +3281,45 @@ export function createSimLaneRuntime({
   // stay uncounted.
   let unforwardedEmitCount = 0;
   const unforwardedEmitTypes = new Map();
-  const busForward = installBusForward(bus);
-  function installBusForward(b) {
-    if (!b || typeof b.emit !== 'function') return null;
-    const origEmit = b.emit.bind(b);
-    const origQueue = typeof b.queue === 'function' ? b.queue.bind(b) : null;
-    // Shared forward gate for emit AND queue: eventBus.queue() defers through
-    // an internal deferred[] pool drained by flush()→emitAll — the wrapped
-    // b.emit is never re-entered, so without this wrap a queued emission of a
-    // forwarded type silently never reached the worker (stage-9 finding).
-    // Queued emits forward at queue time: the worker applies the envelope on
-    // its next directive drain while the local deferred slot still delivers to
-    // main subscribers on this realm's flush cadence.
-    const maybeForward = (type, payload) => {
-      if (typeof type !== 'string') return;
-      if ((suppressedForwardTypes.get(type) | 0) > 0) { suppressedEchoes++; return; }
-      if (MAIN_TO_SIM_BUS_EVENTS.has(type)) {
-        try {
-          let wirePayload = payload;
-          if (type === 'game:load' || type === 'game:save') {
-            // Stage the browser's save and local racing data in the worker.
-            const authoritativeFallback = payload && payload.__laneStorageFallback;
-            wirePayload = Object.assign({}, payload);
-            delete wirePayload.__laneStorageFallback;
-            wirePayload.__laneStorage = collectLaneSaveStorage(laneSaveRelayFallback,
-              authoritativeFallback);
-          }
-          // Same projection the worker→main bridge applies: live sim objects
-          // flatten to { entityRef } tokens and unflattenable members reject
-          // the whole emit (counted, never shipped malformed).
-          const flat = flattenEventPayload(wirePayload);
-          if (typeof flat === 'symbol') {
-            droppedEnvelopes++;
-          } else {
-            laneBusEmit(type, flat);
-          }
-        } catch (_) { droppedEnvelopes++; }
-      } else if (!KNOWN_UNFORWARDED_BUS_EVENTS.has(type)) {
-        unforwardedEmitCount++;
-        if (unforwardedEmitTypes.size < 256) {
-          unforwardedEmitTypes.set(type, (unforwardedEmitTypes.get(type) || 0) + 1);
+  // Shared forward gate for emit AND queue: eventBus.queue() defers through
+  // an internal deferred[] pool drained by flush()→emitAll — the wrapped
+  // bus.emit is never re-entered, so without this wrap a queued emission of a
+  // forwarded type silently never reached the worker (stage-9 finding).
+  // Queued emits forward at queue time: the worker applies the envelope on
+  // its next directive drain while the local deferred slot still delivers to
+  // main subscribers on this realm's flush cadence.
+  channel.forward = (type, payload) => {
+    if (laneClosed || typeof type !== 'string') return;
+    if ((suppressedForwardTypes.get(type) | 0) > 0) { suppressedEchoes++; return; }
+    if (MAIN_TO_SIM_BUS_EVENTS.has(type)) {
+      try {
+        let wirePayload = payload;
+        if (type === 'game:load' || type === 'game:save') {
+          // Stage the browser's save and local racing data in the worker.
+          const authoritativeFallback = payload && payload.__laneStorageFallback;
+          wirePayload = Object.assign({}, payload);
+          delete wirePayload.__laneStorageFallback;
+          wirePayload.__laneStorage = collectLaneSaveStorage(laneSaveRelayFallback,
+            authoritativeFallback);
         }
+        // Same projection the worker→main bridge applies: live sim objects
+        // flatten to { entityRef } tokens and unflattenable members reject
+        // the whole emit (counted, never shipped malformed).
+        const flat = flattenEventPayload(wirePayload);
+        if (typeof flat === 'symbol') {
+          droppedEnvelopes++;
+        } else {
+          laneBusEmit(type, flat);
+        }
+      } catch (_) { droppedEnvelopes++; }
+    } else if (!KNOWN_UNFORWARDED_BUS_EVENTS.has(type)) {
+      unforwardedEmitCount++;
+      if (unforwardedEmitTypes.size < 256) {
+        unforwardedEmitTypes.set(type, (unforwardedEmitTypes.get(type) || 0) + 1);
       }
-    };
-    b.emit = (type, payload) => {
-      // Forward BEFORE dispatch: a listener that emits a nested forwarded type inside this
-      // emit would otherwise ship the child to the worker ahead of its parent — inverted
-      // causality on the bus's own ordering. Snapshotting at the emit boundary also keeps
-      // the wire payload free of any mutation a listener makes to the shared object.
-      maybeForward(type, payload);
-      return origEmit(type, payload);
-    };
-    if (origQueue) {
-      b.queue = (type, payload) => {
-        maybeForward(type, payload);
-        return origQueue(type, payload);
-      };
     }
-    return {
-      restore() {
-        b.emit = origEmit;
-        if (origQueue) b.queue = origQueue;
-      },
-    };
-  }
+  };
+  bindLaneBus(bus, host);
 
   // ---- runner -------------------------------------------------------------------------------
   const runner = {
@@ -3535,11 +3508,13 @@ export function createSimLaneRuntime({
         ceresActuationTick = -1;
       }
       lifecycleGeneration = nextGeneration;
+      host.lifecycleGeneration = nextGeneration;
       setTimeEffectsGeneration(state, lifecycleGeneration);
     },
     setClockActive(active) {
       if (laneClosed) return false;
       workerClockRequested = active === true;
+      host.clockActive = workerClockRequested;
       if (!workerClockRequested) resetFlightPictureHold();
       workerClockGeneration++;
       if (ready) {
@@ -3596,7 +3571,8 @@ export function createSimLaneRuntime({
       })();
       return {
         closed: laneClosed,
-        closeComplete: laneClosedComplete,
+        closeComplete: channel.terminated,
+        incarnation: channel.incarnation,
         lane: 'worker',
         clockOwner: 'worker-local',
         workerClockMode: 'worker-local',
@@ -3731,6 +3707,7 @@ export function createSimLaneRuntime({
   const readyPromise = new Promise((resolve, reject) => {
     pending.set(initSeq, { kind: 'init', resolve, reject });
   });
+  readyPromise.catch(() => {}); // A partial construction can close before the caller subscribes.
   supervisor.sync();
   channel.onMessage(msg => onChannelMessage(msg));
   channel.onError?.((error) => {
@@ -3743,7 +3720,9 @@ export function createSimLaneRuntime({
     const initPayload = buildSimInitPayload({
       parts: initParts,
       seq: initSeq,
-      generation: lifecycleGeneration,
+      // As at title, a fresh worker starts at zero. The first control or
+      // command carries the live loop's generation, even if it just restarted.
+      generation: 0,
       admissionGeneration: drawAdmissionGeneration(),
       clockMode: 'worker-local',
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
@@ -3782,24 +3761,7 @@ export function createSimLaneRuntime({
     } catch (_) { /* a durable-relay fault must not hold teardown */ }
   }
 
-  // The out-of-band bye only owns writes that never made it into a reply.
-  // The final SAB drain owns the earlier published writes, even on a fault.
-  function terminateChannel(bye = null) {
-    if (channelTerminated) return;
-    channelTerminated = true;
-    if (shutdownByeTimer !== null) {
-      clearTimeout(shutdownByeTimer);
-      shutdownByeTimer = null;
-    }
-    if (!laneError) {
-      if (bye) applyClosingStorage(bye);
-    }
-    try { if (typeof channel.terminate === 'function') channel.terminate(); } catch (_) {}
-    laneClosedComplete = true;
-  }
-
   function close() {
-    if (liveLaneRuntime && liveLaneRuntime.state === state) liveLaneRuntime.closed = true;
     if (laneClosed) return false;
     const closingForLaneFailure = laneError !== null;
     workerClockRequested = false;
@@ -3810,25 +3772,15 @@ export function createSimLaneRuntime({
     laneClosed = true;
     clearLanePendingTarget(state);
     supervisor.stop();
-    postedRpcs.clear();
     queuedOperation = null;
     pendingRestore = null;
-    if (freezeSampler !== null) {
-      clearTimeout(freezeSampler);
-      freezeSampler = null;
-    }
-    // Lean: save writes of durable messages the ring drain has not reached yet, in order.
-    if (leanDrainTimer !== null) {
-      clearTimeout(leanDrainTimer);
-      leanDrainTimer = null;
-    }
+    // Publish already-committed writes before releasing transport resources.
     if (lean) {
       const leanStorage = lean.takeUnappliedStorage();
       if (leanStorage.length) applyClosingStorage({ storageOps: leanStorage });
     }
     poseFeed.active = false;
     closeCombatPictureSource();
-    poseChannel?.port1.close();
     setActivePoseFeed(null);
     combatFrameView?.clear();
     if (state.render?.combatActors === combatActors) delete state.render.combatActors;
@@ -3839,51 +3791,12 @@ export function createSimLaneRuntime({
     workerClockLatestCommandFlight = null;
     workerClockCommandInFlight = false;
     workerClockCommandInFlightSequence = 0;
-    try { uninstallSink(); } catch (_) {}
-    try { if (busForward && typeof busForward.restore === 'function') busForward.restore(); } catch (_) {}
-    try { domSurface.dispose(); } catch (_) {}
-    try { journal.close(); } catch (_) {}
-
-    // Directive entries (init, tick) carry optional resolvers — the boot
-    // readyPromise hangs forever when a module-eval failure kills the worker
-    // before its first reply, because onerror carries no seq. Reject them the
-    // same way pendingRpcs are so a dead lane settles every waiter.
-    for (const [, tracked] of pending) {
-      try { tracked.reject?.(new Error(laneError || 'sim lane closed')); } catch (_) {}
-    }
-    pending.clear();
-    for (const [, tracked] of pendingRpcs) {
-      // The lane reports a fault once through its existing failure callback.
-      // Awaiting callers still reject with the cause. Ignored work must not
-      // produce additional page-level errors during authority teardown.
-      tracked.promise.catch(() => {});
-      try { tracked.reject(new Error(laneError || 'sim lane closed')); } catch (_) {}
-    }
-    pendingRpcs.clear();
-    if (closingForLaneFailure) {
-      // Already delivered queues above may contain committed storage. A fault
-      // invalidates any later reply, so a broken authority gets no bye grace.
-      terminateChannel();
-      return true;
-    }
-    // Track the shutdown receipt, which carries the worker's last retained
-    // storage writes, then wait a bounded window before terminating anyway:
-    // terminate() on a real Worker channel would discard that queued reply.
-    const shutdownSeq = nextToken();
-    pending.set(shutdownSeq, { kind: 'shutdown' });
-    try { channel.post({ kind: 'shutdown', seq: shutdownSeq }); }
-    catch (_) { /* dead channel — no bye is coming */ terminateChannel(); return true; }
-    if (channelTerminated) return true;
-    shutdownByeTimer = setTimeout(terminateChannel, SHUTDOWN_BYE_GRACE_MS);
-    // Node-hosted verification lanes must not hold the process open for the
-    // grace window; the browser's numeric timer handle has no unref.
-    if (typeof shutdownByeTimer === 'object' && typeof shutdownByeTimer.unref === 'function') {
-      shutdownByeTimer.unref();
-    }
+    channel.shutdown(nextToken(), applyClosingStorage, laneError);
     return true;
   }
 
-  const ownedRuntime = {
+  return {
+    incarnation: channel.incarnation,
     runner,
     journal,
     lane: 'worker',
@@ -3891,7 +3804,5 @@ export function createSimLaneRuntime({
     close,
     getDiagnostics: runner.getDiagnostics,
   };
-  liveLaneRuntime = { state, runtime: ownedRuntime, closed: false };
-  return ownedRuntime;
 }
 

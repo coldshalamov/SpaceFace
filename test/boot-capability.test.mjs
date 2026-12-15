@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readBootCapability, probeBootEnvironment } from '../src/core/bootCapability.js';
+import { prepareSimLaneHost } from '../src/core/simLaneMain.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
@@ -269,7 +270,32 @@ test('a browser tab that cannot quit keeps Retry visible so the pane never has z
   }
 });
 
-test('the capability gate runs inside bootBody before any boot work starts', () => {
+test('title preparation requires isolation and shared memory without probing graphics', () => {
+  let spawned = 0, options = 0, graphics = 0;
+  const environment = {
+    crossOriginIsolated: true, SharedArrayBuffer,
+    Worker: class { constructor() { spawned++; } terminate() {} },
+    document: { createElement() { graphics++; } },
+  };
+  const prepare = env => prepareSimLaneHost(env, () => {
+    options++;
+    return { initFields: { withPoseChannel: false }, censusFetchText: () => '{}' };
+  });
+  for (const missing of [{ crossOriginIsolated: false }, { crossOriginIsolated: undefined },
+    { SharedArrayBuffer: null }, { Worker: undefined }]) {
+    assert.equal(prepare({ ...environment, ...missing }).current, null);
+  }
+  assert.equal(options, 0);
+  assert.equal(spawned, 0);
+  const host = prepare(environment);
+  assert.equal(spawned, 1);
+  assert.equal(graphics, 0);
+  host.dispose();
+  assert.deepEqual(readBootCapability(probeBootEnvironment(environment)).blocking, ['webgl2']);
+  assert.equal(graphics, 1);
+});
+
+test('the full capability gate runs inside bootBody before launch', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const body = main.indexOf('async function bootBody');
   const gate = main.indexOf('readBootCapability(', body);

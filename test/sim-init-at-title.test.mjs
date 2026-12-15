@@ -15,7 +15,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { writeBootMark } from '../src/core/loadSession.js';
-import { buildSimInitParts, buildSimInitPayload, getSimWorkerChannel, startSimWorker } from '../src/runtime/simWorkerChannel.js';
+import { buildSimInitParts, buildSimInitPayload, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -40,8 +40,9 @@ function fakeWorkerRig(t) {
     }
     terminate() { this.terminated = true; }
   }
-  t.after(() => { getSimWorkerChannel()?.terminate(); });
-  return { workers, WorkerImpl: FakeWorker };
+  const host = new SimWorkerHost();
+  t.after(() => { host.dispose(); });
+  return { workers, WorkerImpl: FakeWorker, host };
 }
 
 const waitFor = async (predicate, label) => {
@@ -56,7 +57,8 @@ const waitFor = async (predicate, label) => {
 test('init is built at spawn with no game graph imported and carries channel-fetched census bytes', () => {
   const channelUrl = new URL('../src/runtime/simWorkerChannel.js', import.meta.url).href;
   const script = `
-    const { startSimWorker, getSimWorkerChannel } = await import(${JSON.stringify(channelUrl)});
+    const { SimWorkerHost } = await import(${JSON.stringify(channelUrl)});
+    const host = new SimWorkerHost();
     const delivered = [];
     class FakeWorker {
       constructor() { this.listenerReady = false; }
@@ -67,7 +69,7 @@ test('init is built at spawn with no game graph imported and carries channel-fet
       }
       terminate() {}
     }
-    const channel = startSimWorker({
+    const channel = host.start({
       WorkerImpl: FakeWorker, now: () => 0,
       contractPromise: Promise.resolve({ document: { scenario: 'contract-doc' }, path: 'p/47a.json', sha256: 'abc' }),
       censusUrl: 'fake-census-url',
@@ -100,10 +102,10 @@ test('init is built at spawn with no game graph imported and carries channel-fet
         initialSharedStoreKeys: init.initialSharedStoreKeys,
         initialRacingStorage: init.initialRacingStorage,
       } : null,
-      sameChannel: getSimWorkerChannel() === channel,
+      sameChannel: host.current === channel,
     };
     console.log('RESULT ' + JSON.stringify(summary));
-    channel.terminate();
+    host.dispose();
     process.exit(init ? 0 : 2);
   `;
   const run = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
@@ -161,7 +163,7 @@ test('a non-isolated page skips private copies of the shared tables and uses the
 
 test('a lane on the frame-zero channel adopts the posted init and tables; a post-init settings edit reaches the worker once', async (t) => {
   const rig = fakeWorkerRig(t);
-  const channel = startSimWorker({
+  const channel = rig.host.start({
     WorkerImpl: rig.WorkerImpl, now: () => 0,
     contractPromise: Promise.resolve({ document: { scenario: 'contract-doc' }, path: 'p', sha256: 'h' }),
     censusUrl: 'fake-census-url',
@@ -188,7 +190,7 @@ test('a lane on the frame-zero channel adopts the posted init and tables; a post
       tick: 0, simTime: 0, accumulator: 0, timeScale: 1, ui: { screenStack: [] } },
     registry: {}, bus,
     flags: { lane: 'worker', warnings: [], sab: false },
-    channel,
+    host: rig.host,
   });
   assert.ok(lane, 'the adopted channel builds the lane');
   assert.equal(worker.delivered.filter((m) => m.kind === 'init').length, 1,

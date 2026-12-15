@@ -8,12 +8,15 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createLaneSabJournalArena } from '../src/core/simLaneJournal.js';
 import { SAB_LANE_PROGRESS } from '../src/sim/runtime/simSabEnvelope.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
+import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
+import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
+import { laneCommandSink } from '../src/core/simLaneCommands.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
   createBrowserChannel,
-  getSimWorkerChannel,
-  startSimWorker,
+  SimWorkerHost,
 } from '../src/runtime/simWorkerChannel.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { observeSimLaneReady } from '../src/core/simLaneLaunchWait.js';
@@ -29,6 +32,7 @@ function fakeWorkerRig(t) {
       this.listenerReady = false;
       this.delivered = [];
       this.terminated = false;
+      this.terminations = 0;
       workers.push(this);
     }
     postMessage(message) {
@@ -39,18 +43,15 @@ function fakeWorkerRig(t) {
       this.onmessage?.({ data });
     }
     fail(message) { this.onerror?.({ message }); }
-    terminate() { this.terminated = true; }
+    terminate() { this.terminations++; this.terminated = true; }
   }
-  const spawned = [];
-  t.after(() => { getSimWorkerChannel()?.terminate(); });
+  const host = new SimWorkerHost();
+  t.after(() => host.dispose());
   return {
-    workers,
-    spawned,
+    workers, host,
     WorkerImpl: FakeWorker,
     start(extra = {}) {
-      const channel = startSimWorker({ WorkerImpl: FakeWorker, ...extra });
-      spawned.push(channel);
-      return channel;
+      return host.start({ WorkerImpl: FakeWorker, ...extra });
     },
   };
 }
@@ -69,7 +70,7 @@ test('prepare plus init plus shutdown queue before worker boot without throwing,
   assert.deepEqual(worker.delivered.map((m) => m.kind), ['prepare', 'init', 'shutdown']);
   assert.deepEqual(worker.delivered[0], { kind: 'prepare' });
   channel.terminate();
-  assert.equal(getSimWorkerChannel(), null, 'terminate clears the spawn singleton');
+  assert.equal(rig.host.current, null, 'terminate retires the channel');
 });
 
 test('spawning twice returns the same channel and constructs one worker', (t) => {
@@ -192,7 +193,7 @@ test('launch gate opens on the ready reply alone; the lane owns the startup ceil
   const main = read('src/main.js');
   assert.doesNotMatch(main, /waitForSimWorkerRehearsalBudget|SIM_WORKER_PREPARE_BUDGET_MS/,
     'main no longer waits out a spawn-time budget at Launch');
-  assert.match(main, /readyPromise: simLaneReadyPromise,/,
+  assert.match(main, /readyPromise: simulation\.readyPromise,/,
     'main hands the real launch gate the ready reply alone');
 
   // Ready path: the reply opens the gate at once; the observer owns no timer.
@@ -309,16 +310,210 @@ test('the real worker advances shared progress only for game work', { timeout: 1
   await waitFor(() => posts.some((m) => m.seq === 'prepare-test-bye'), 'shutdown bye');
 });
 
-test('main.js spawns before boot and bootBody adopts the one channel; the lane no longer spawns or defines the channel', () => {
-  const main = read('src/main.js');
-  const lane = read('src/core/simLaneMain.js');
-  assert.ok(main.indexOf('startSimWorker({') > -1
-    && main.indexOf('startSimWorker({') < main.indexOf("if (!globalThis.__SF_TITLE_HANDOFF__) boot();"),
-  'the spawn sits at main module evaluation, before boot()');
-  assert.match(main, /simWorkerChannel,\s*\n\s*};/, 'ctx carries the spawned channel');
-  assert.match(main, /channel: simWorkerChannel \?\? undefined/, 'bootBody hands the channel to the lane');
-  assert.doesNotMatch(main, /createBrowserChannel/, 'main never spawns a second way');
-  assert.match(lane, /from '\.\.\/runtime\/simWorkerChannel\.js'/, 'the lane imports the one channel owner');
-  assert.doesNotMatch(lane, /function createBrowserChannel\(/, 'the browser channel moved out of the lane');
-  assert.match(lane, /channel: injectedChannel/, 'the lane accepts the adopted channel');
+function laneOptions(bus = createBus()) {
+  return {
+    state: { entities: new Map(), entityList: [], settings: {}, meta: { seed: 1 },
+      tick: 0, simTime: 0, accumulator: 0, timeScale: 1, ui: { screenStack: [] } },
+    registry: {}, bus, flags: { lane: 'worker', warnings: [], sab: false },
+  };
+}
+
+test('main adopts the title worker, then Retry replaces a buffered failure behind the same facade', async t => {
+  const rig = fakeWorkerRig(t);
+  // Import the actual page entry with the title handoff set. No game boot.
+  await import('../scripts/test-kit/register.mjs');
+  for (const [name, value] of Object.entries({
+    __SF_TITLE_HANDOFF__: true, Worker: rig.WorkerImpl, crossOriginIsolated: true,
+    fetch: async () => new Response('{}'),
+  })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => old ? Object.defineProperty(globalThis, name, old) : delete globalThis[name]);
+  }
+  const { adoptPageSimulation } = await import('../src/main.js');
+  const [first] = rig.workers;
+  assert.ok(first, 'the title spawned a worker before lane construction');
+  first.emit({ kind: 'boot' });
+  const lateMessage = first.onmessage, lateError = first.onerror;
+  first.fail('failed under title');
+  const bus = createBus(), presses = [], failures = [];
+  installGameStartRecovery(bus, { retryStartingWorker: () => simulation.retry() });
+  bus.on('game:new', payload => presses.push(payload));
+  bus.on('game:startFailed', payload => failures.push(payload));
+  const simulation = adoptPageSimulation(laneOptions(bus));
+  const { lane } = simulation;
+  t.after(() => lane.close());
+  const { runner, journal, incarnation, getDiagnostics } = lane;
+  const { heartbeat, isClosed } = runner;
+  const send = laneCommandSink();
+  const emit = bus.emit;
+  runner.setLifecycleGeneration(2); // blur and focus during startup
+  runner.setClockActive(true);
+  bus.emit('game:new', { seed: 47, starter: 'wasp' });
+  assert.equal(rig.workers.length, 1);
+  assert.match((await simulation.readyPromise).error.message, /failed under title/);
+  assert.equal(failures.length, 1);
+  assert.equal(first.terminations, 1);
+  assert.equal(first.onmessage, null);
+  assert.equal(journal.isClosed(), true);
+  bus.emit('game:retryStart');
+  bus.emit('game:retryStart');
+  assert.deepEqual(presses, [{ seed: 47, starter: 'wasp' }, { seed: 47, starter: 'wasp' }]);
+  assert.equal(rig.workers.length, 2);
+  assert.ok(lane.incarnation > incarnation);
+  assert.equal(runner, lane.runner);
+  assert.equal(journal, lane.journal);
+  assert.equal(journal.isClosed(), false);
+  assert.equal(send, laneCommandSink());
+  assert.equal(isClosed(), false);
+  runner.setLifecycleGeneration(0); // the stopped presentation loop was recreated
+  const second = rig.workers[1];
+  second.emit({ kind: 'boot' });
+  const init = second.delivered.find(m => m.kind === 'init');
+  assert.equal(init.generation, 0);
+  const publisher = createLeanWorkerHarness({ init, host: null });
+  const ready = { kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
+    leanTransport: publisher.ready };
+  lateMessage({ data: ready });
+  lateMessage({ data: { kind: 'error', seq: init.seq, message: 'old init' } });
+  lateError({ message: 'late error' });
+  lateMessage({ data: { kind: 'bye', seq: init.seq } });
+  await Promise.resolve();
+  assert.equal(getDiagnostics().laneReady, false);
+  assert.equal(isClosed(), false);
+  second.emit(ready);
+  assert.deepEqual(await simulation.readyPromise, { ok: true });
+  const launch = second.delivered.find(m => m.kind === 'clockCommand');
+  assert.equal(launch.lifecycleGeneration, init.generation);
+  assert.equal(second.delivered.find(m => m.kind === 'clockControl').active, true);
+  assert.equal(launch.commands.filter(c => c.p?.emit === 'game:new').length, 1);
+  publisher.publish({ stateTick: 0, commandSequence: launch.commandSequence },
+    { deliver: msg => second.emit(msg) });
+  heartbeat();
+  assert.equal(second.delivered.at(-1).kind, 'laneHeartbeat');
+  const result = send({ kind: 'rpc', id: 'same-id', op: 'physicsPrep', args: {} });
+  const command = second.delivered.find(m => m.commands?.some(c => c.p?.id === 'same-id'));
+  assert.ok(command);
+  const oldReply = createLeanWorkerHarness({ init: { eventRing: { spillOnly: true } }, host: null })
+    .publish({ stateTick: 0, commandSequence: command.commandSequence,
+      rpcAcks: [{ id: 'same-id', ok: true, result: 'old' }] });
+  lateMessage({ data: oldReply });
+  assert.equal(getDiagnostics().pendingRpcs, 1);
+  publisher.publish({ stateTick: 0, commandSequence: command.commandSequence,
+    rpcAcks: [{ id: 'same-id', ok: true, result: 'current' }] }, { deliver: msg => second.emit(msg) });
+  assert.equal((await result).result, 'current');
+  emit('settings:changed', { section: 'controls', key: 'touch', value: { deck: 'hud' } });
+  assert.equal(second.delivered.at(-1).commands[0].p.emit, 'settings:changed');
+  assert.equal(failures.length, 1);
+  lane.close();
+  const shutdown = second.delivered.at(-1);
+  assert.equal(shutdown.kind, 'shutdown');
+  lateMessage({ data: { kind: 'bye', seq: shutdown.seq } });
+  assert.equal(second.terminations, 0);
+  second.emit({ kind: 'bye', seq: shutdown.seq });
+  assert.equal(first.terminations, 1);
+  assert.equal(second.terminations, 1);
+});
+
+test('Continue Retry reserves a fresh restore before replacement ready and routes its failure', async t => {
+  const rig = fakeWorkerRig(t);
+  const bus = createBus(), guard = createRunTransitionGuard();
+  const options = { ...laneOptions(bus), host: rig.host };
+  const { state } = options;
+  state.render = {};
+  const workerContinue = installWorkerContinueTransition(bus, {
+    isCurrent: guard.isCurrent, workerActive: () => !!laneCommandSink(),
+  });
+  options.helpers = {
+    reserveWorkerContinueTransition() {
+      const token = guard.begin('load');
+      workerContinue.track(token);
+      return state.render.admissionRunGeneration = token.generation;
+    },
+  };
+  const failures = [];
+  installGameStartRecovery(bus, {
+    guard, workerContinue, currentGeneration: () => state.render.admissionRunGeneration,
+    failRestore: (payload, token) => failures.push(token.generation),
+    retryStartingWorker() {
+      rig.start();
+      return !!createSimLaneRuntime(options);
+    },
+  });
+  const first = rig.start();
+  const lane = createSimLaneRuntime(options);
+  bus.emit('game:load', { slot: 'quick' });
+  const previous = state.render.admissionRunGeneration;
+  first.raw.fail('failed to start');
+  await assert.rejects(lane.readyPromise);
+  bus.emit('game:retryStart');
+  const second = rig.workers[1];
+  second.emit({ kind: 'boot' });
+  const init = second.delivered.find(m => m.kind === 'init');
+  const publisher = createLeanWorkerHarness({ init, host: null });
+  second.emit({ kind: 'ready', seq: init.seq, leanTransport: publisher.ready });
+  await lane.readyPromise;
+  const command = second.delivered.find(m => m.kind === 'clockCommand');
+  const { slot, continueAdmission } = command.commands.find(c => c.p.emit === 'game:load').p.payload;
+  assert.equal(slot, 'quick');
+  assert.ok(continueAdmission > previous);
+  assert.equal(continueAdmission, state.render.continueAdmission.admission);
+  publisher.publish({ stateTick: 0, commandSequence: command.commandSequence,
+    events: [{ t: 'save:error', p: { slot, continueAdmission, reason: 'load_failed' } }] },
+  { deliver: msg => second.emit(msg) });
+  assert.deepEqual(failures, [continueAdmission]);
+});
+
+test('replacement cancels queued ready, pending RPCs and a late bye with storage writes', async t => {
+  const rig = fakeWorkerRig(t);
+  const options = { ...laneOptions(), host: rig.host };
+  const early = rig.start({ initFields: {}, censusFetchText: async () => '{}' });
+  const first = early.raw;
+  first.emit({ kind: 'boot' });
+  await new Promise(setImmediate);
+  const init = first.delivered[1];
+  first.emit({ kind: 'ready', seq: init.seq, leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
+  const lane = createSimLaneRuntime(options);
+  const port = early.simInitParts.poseChannel.port1;
+  const oldHandler = first.onmessage;
+  const oldReady = assert.rejects(lane.readyPromise, /closed/);
+  const rpc = assert.rejects(laneCommandSink()({ kind: 'rpc', id: 'queued', op: 'physicsPrep' }), /closed/);
+  lane.close();
+  const seq = first.delivered.at(-1).seq;
+  const writes = [];
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true,
+    value: { setItem(key, value) { writes.push([key, value]); } } });
+  t.after(() => oldStorage ? Object.defineProperty(globalThis, 'localStorage', oldStorage) : delete globalThis.localStorage);
+  const replacement = rig.start();
+  assert.equal(createSimLaneRuntime(options), lane);
+  await Promise.all([oldReady, rpc]);
+  assert.equal(port.onmessage, null);
+  assert.equal(first.terminations, 1);
+  assert.equal(lane.getDiagnostics().laneReady, false);
+  const storageOps = [{ op: 'set', key: 'sf.save.1', value: 'final' }];
+  oldHandler({ data: { kind: 'bye', seq, storageOps } });
+  assert.deepEqual(writes, []);
+  replacement.raw.emit({ kind: 'boot' });
+  const closing = assert.rejects(lane.readyPromise, /closed/);
+  lane.close();
+  replacement.raw.emit({ kind: 'bye', seq: replacement.raw.delivered.at(-1).seq, storageOps });
+  await closing;
+  assert.deepEqual(writes, [['sf.save.1', 'final']]);
+  assert.equal(replacement.raw.terminations, 1);
+});
+
+test('failed init post retires an early channel even before a lane subscribes', async t => {
+  const rig = fakeWorkerRig(t);
+  const channel = rig.start({ initFields: {}, censusFetchText: async () => '{}' });
+  channel.raw.emit({ kind: 'boot' });
+  channel.raw.postMessage = () => { throw new Error('could not transfer init'); };
+  await new Promise(setImmediate);
+  const lane = createSimLaneRuntime({ ...laneOptions(), host: rig.host });
+  await assert.rejects(lane.readyPromise, /could not transfer init/);
+  rig.host.dispose();
+  assert.equal(channel.raw.terminations, 1);
+  assert.equal(channel.raw.onerror, null);
+  assert.equal(channel.raw.onmessageerror, null);
+  assert.equal(laneCommandSink(), null);
 });

@@ -1,12 +1,4 @@
-// The one owner of the simulation worker's birth: spawn and first message.
-// main.js starts the worker as its module evaluates, during
-// game-graph streaming behind the already-mounted title (the earliest point
-// main.js owns; the title chunk itself never spawns), stores the channel on
-// ctx, and bootBody hands that same channel to createSimLaneRuntime — one
-// spawn site only, never a second Worker from the lane. Tests inject a channelFactory
-// (or a fake Worker here) and keep their immediate-init contract; a lane
-// built without either reuses the live singleton, else this module's
-// browser channel.
+// One page host owns the early worker, its adopted lane and any replacement.
 import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { writeBootMark } from '../core/loadSession.js';
 import { fetchBootText } from './bootFetch.js';
@@ -49,6 +41,7 @@ export function buildSimInitParts({
   const renderTableDescriptor = canShare ? createRenderTable({ capacity: renderTableCapacity }) : null;
   const leanRingBuffer = canShare
     ? createSimEventRingBuffer({ shared: true, capacity: eventRingCapacity }) : null;
+  const sabArena = sab === true ? createLaneSabJournalArena() : null;
   const poseChannel = withPoseChannel === true && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
   return {
@@ -56,7 +49,7 @@ export function buildSimInitParts({
     leanRingBuffer,
     leanRingShared: canShare && leanRingBuffer instanceof SharedArrayBuffer,
     // Render-table/lean diagnostics on the lane read these back off the parts.
-    sabArena: sab === true ? createLaneSabJournalArena() : null,
+    sabArena,
     poseChannel,
     extendedFlightTiming: extendedFlightTiming === true,
   };
@@ -168,244 +161,316 @@ export function simInitTransferList(payload, parts) {
   return transfer;
 }
 
-// The channel contract simLaneMain consumes. A browser Worker is the default;
-// a verification lane (node twin) may inject an adapter with the same surface:
-//   post(msg, transfer?) / onMessage(cb) / onError(cb) / terminate()
-export function createBrowserChannel({ WorkerImpl, url } = {}) {
-  const WorkerCtor = WorkerImpl ?? globalThis.Worker;
-  const worker = new WorkerCtor(
-    // Retail path resolves workers/wholeSimBrowserWorker.js against the document
-    // base (the bundle emits it as a shared-chunk ESM program — same esbuild
-    // call as main so vendored deps dedupe). Dev uses the raw source URL.
-    url ?? runtimeWorkerUrl('simLane', import.meta.url),
-    { type: 'module' },
-  );
-  const messageHandlers = [];
-  const errorHandlers = [];
-  const preBootMessages = [];
-  let workerBooted = false;
-  let workerTerminated = false;
-  // The channel is spawned at main module evaluation, but the lane registers
-  // its error handler only later, when createSimLaneRuntime runs. Buffer the
-  // first error that arrives with no handler registered (a script-load or
-  // CSP failure) and replay it to the first registrant instead of dropping
-  // it into a 180-second silent ceiling wait. The replay is deferred to a
-  // microtask: the lane registers mid-construction, and a synchronous replay
-  // would fail the lane before its close() machinery exists (TDZ bindings
-  // later in the constructor), leaving a dead lane posting init forever.
-  // After construction returns, close() completes, pending init rejects and
-  // the channel terminates — boot fails fast.
-  let bufferedError = null;
-  // The same gap for a kind:'error' message (an init exception
-  // inside the worker): buffered while no message handler is registered and
-  // replayed deferred to the first registrant, so the lane fails at once
-  // instead of waiting out the startup ceiling.
-  let bufferedErrorMessage = null;
-  const notifyError = (error) => {
-    if (errorHandlers.length === 0) {
-      if (bufferedError === null) bufferedError = error;
+// A channel owns all resources for one Worker, including the gap before the
+// lane subscribes. Worker-local reply ids may repeat. The event target and
+// this record, never the id alone, determine which lane can consume a reply.
+let nextIncarnation = 0;
+const SHUTDOWN_BYE_GRACE_MS = 400;
+
+class WorkerChannel {
+  incarnation = ++nextIncarnation;
+  pending = new Map();
+  pendingRpcs = new Map();
+  postedRpcs = new Map();
+  timers = new Set();
+  cleanup = [];
+  messages = new Set();
+  errors = new Set();
+  preBoot = [];
+  closed = false;
+  terminated = false;
+  booted = false;
+  earlyMessage = null;
+  earlyError = null;
+
+  constructor({ WorkerImpl = globalThis.Worker, url, adapter } = {}) {
+    this.adapter = adapter;
+    try {
+      if (adapter) {
+        this.booted = true;
+        this.simInitParts = adapter.simInitParts;
+        this.simInitSeq = adapter.simInitSeq;
+        this.unsubscribeMessage = adapter.onMessage(msg => this.receive(msg));
+        this.unsubscribeError = adapter.onError?.(error => this.fail(error));
+      } else {
+        const worker = this.raw = new WorkerImpl(url ?? runtimeWorkerUrl('simLane', import.meta.url), { type: 'module' });
+        worker.onmessage = event => this.receive(event.data);
+        worker.onerror = event => {
+          if (this.errors.size) event?.preventDefault?.();
+          this.fail(event?.error || event?.message || 'worker error');
+        };
+        worker.onmessageerror = event => this.fail(new Error(
+          `worker message deserialization failed: ${event?.type || 'messageerror'}`));
+      }
+    } catch (error) {
+      this.terminate();
+      throw error;
+    }
+  }
+
+  post(msg, transfer = []) {
+    if (this.terminated) throw new Error('sim worker channel is terminated');
+    if (this.adapter) return this.adapter.post(msg, transfer);
+    if (this.booted) return this.raw.postMessage(msg, transfer);
+    if (this.preBoot.length >= SIM_WORKER_PRE_BOOT_QUEUE_CAP) throw new Error('sim worker pre-boot message queue is full');
+    this.preBoot.push({ msg, transfer });
+  }
+
+  receive(msg) {
+    if (this.terminated) return;
+    if (msg?.kind === 'boot' && !this.booted) {
+      this.booted = true;
+      try {
+        for (const item of this.preBoot.splice(0)) this.post(item.msg, item.transfer);
+      } catch (error) { this.fail(error); }
+    }
+    if (this.closed) {
+      if (msg?.kind === 'bye') {
+        if (msg.seq !== this.shutdownSeq) return;
+        this.drain?.(msg);
+        this.terminate();
+      } else if (msg?.storageOps && msg.kind !== 'error') this.drain?.(msg);
       return;
     }
-    for (const h of errorHandlers) {
-      try { h(error); } catch (_) {}
-    }
-  };
-  // In a shared realm replies never arrive here (the frame drains the reply ring); this
-  // carries setup traffic, and every reply only where the realm has no SharedArrayBuffer.
-  worker.onmessage = (event) => {
-    const msg = event && event.data;
-    // The worker posts `boot` only after its onmessage handler is installed.
-    // Hold the first messages (prepare, init and a possible close-before-ready
-    // shutdown) until that handshake, so module evaluation cannot consume a
-    // directive before the worker has a receiver. The normal seq-keyed
-    // ready/error contract is unchanged; the caller's startup deadline still
-    // bounds this wait.
-    if (msg?.kind === 'boot' && !workerBooted) {
-      workerBooted = true;
-      for (const { msg: queued, transfer } of preBootMessages.splice(0)) {
-        try { worker.postMessage(queued, transfer); }
-        catch (error) {
-          notifyError(error);
-          break;
-        }
-      }
-    }
     if (msg?.kind === 'prepared') writeBootMark('sf:boot:worker-evaluated');
-    if (msg?.kind === 'error' && messageHandlers.length === 0 && bufferedErrorMessage === null) {
-      bufferedErrorMessage = msg;
+    if (!this.messages.size) {
+      // A fatal startup reply takes precedence over a previously buffered ready.
+      if (msg?.kind === 'error' && this.earlyMessage?.kind !== 'error') this.earlyMessage = msg;
+      if (msg?.kind === 'ready' && msg.seq === this.simInitSeq) this.earlyMessage ??= msg;
+      return;
     }
-    for (const h of messageHandlers) {
-      try { h(msg); } catch (_) { /* handler faults are caller bugs */ }
+    for (const handler of this.messages) handler(msg);
+  }
+
+  fail(error) {
+    if (this.terminated) return;
+    if (this.closed) { this.terminate(); return; }
+    if (!this.errors.size) this.earlyError ??= error;
+    for (const handler of this.errors) handler(error);
+  }
+
+  subscribe(handlers, handler, buffered) {
+    handlers.add(handler);
+    // Construction must finish before a failure can tear down its own lane.
+    if (buffered != null) queueMicrotask(() => {
+      if (!this.closed && handlers.has(handler)) handler(buffered);
+    });
+    return () => handlers.delete(handler);
+  }
+
+  onMessage(handler) {
+    const early = this.earlyError == null ? this.earlyMessage : null;
+    this.earlyMessage = null;
+    return this.subscribe(this.messages, handler, early);
+  }
+
+  onError(handler) {
+    const early = this.earlyError;
+    this.earlyError = null;
+    return this.subscribe(this.errors, handler, early);
+  }
+
+  simInitReadyResult() {
+    return this.earlyMessage?.kind === 'ready' ? this.earlyMessage : null;
+  }
+
+  schedule(fn, delay) {
+    const timer = setTimeout(() => {
+      if (this.timers.delete(timer) && !this.closed) fn();
+    }, delay);
+    this.timers.add(timer);
+    return timer;
+  }
+
+  cancel(timer) {
+    if (this.timers.delete(timer)) clearTimeout(timer);
+  }
+
+  release(reason) {
+    if (this.closed) return;
+    this.closed = true;
+    this.forward = null;
+    this.earlyMessage = this.earlyError = null;
+    this.messages.clear();
+    this.errors.clear();
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers.clear();
+    for (const map of [this.pending, this.pendingRpcs]) {
+      for (const waiter of map.values()) {
+        // Fire-and-forget callers must not create extra unhandled page errors.
+        waiter.promise?.catch(() => {});
+        waiter.reject?.(new Error(reason || 'sim lane closed'));
+      }
+      map.clear();
     }
-  };
-  worker.onerror = (event) => {
-    const error = (event && (event.error || event.message)) || 'worker error';
-    if (errorHandlers.length) event?.preventDefault?.();
-    notifyError(error);
-  };
-  // Deserialization failures (a postMessage payload the structured-clone pass
-  // could not materialize — e.g. a mis-bound SAB descriptor) arrive here, not
-  // on onerror/onmessage. Surface them through the same error path so they
-  // quarantine the lane instead of dropping silently.
-  worker.onmessageerror = (event) => {
-    notifyError(new Error(`worker message deserialization failed: ${(event && event.type) || 'messageerror'}`));
-  };
-  return {
-    post(msg, transfer = []) {
-      if (workerTerminated) throw new Error('sim worker channel is terminated');
-      if (workerBooted) { worker.postMessage(msg, transfer); return; }
-      // Before ready, callers can queue only prepare plus init plus a
-      // close-triggered shutdown. Keep this seam bounded and fail through
-      // the existing caller error path if that invariant ever changes.
-      if (preBootMessages.length >= SIM_WORKER_PRE_BOOT_QUEUE_CAP) throw new Error('sim worker pre-boot message queue is full');
-      preBootMessages.push({ msg, transfer });
-    },
-    onMessage(cb) {
-      messageHandlers.push(cb);
-      if (bufferedErrorMessage !== null && messageHandlers.length === 1) {
-        const msg = bufferedErrorMessage;
-        bufferedErrorMessage = null;
-        queueMicrotask(() => { try { cb(msg); } catch (_) { /* handler faults are caller bugs */ } });
-      }
-    },
-    onError(cb) {
-      errorHandlers.push(cb);
-      if (bufferedError !== null && errorHandlers.length === 1) {
-        const error = bufferedError;
-        bufferedError = null;
-        queueMicrotask(() => { try { cb(error); } catch (_) { /* handler faults are caller bugs */ } });
-      }
-    },
-    terminate() {
-      if (workerTerminated) return;
-      workerTerminated = true;
-      preBootMessages.length = 0;
-      try { worker.terminate(); } catch (_) {}
-      // A planned shutdown has already closed its lane. Unexpected termination
-      // must also settle a pending init or restore, even with no frames running.
-      notifyError(new Error('sim worker channel is terminated'));
-    },
-    raw: worker,
-  };
+    this.postedRpcs.clear();
+    const ports = this.simInitParts?.poseChannel;
+    for (const port of [ports?.port1, ports?.port2]) {
+      if (!port) continue;
+      try { port.onmessage = null; port.close(); } catch { /* transferred */ }
+    }
+    for (const dispose of this.cleanup.splice(0).reverse()) {
+      try { dispose?.(); } catch { /* release every remaining binding */ }
+    }
+  }
+
+  shutdown(seq, drain, failure) {
+    this.release(failure);
+    if (failure || this.terminated) { this.terminate(); return; }
+    // Only the still-current, gracefully closing channel may deliver final
+    // storage writes. Replacement cancels the grace period immediately.
+    this.shutdownSeq = seq;
+    this.drain = drain;
+    this.byeTimer = setTimeout(() => this.terminate(), SHUTDOWN_BYE_GRACE_MS);
+    this.byeTimer.unref?.();
+    try { this.post({ kind: 'shutdown', seq }); }
+    catch { this.terminate(); }
+  }
+
+  terminate() {
+    if (this.terminated) return;
+    this.terminated = true;
+    if (!this.closed) {
+      // Direct termination of an adopted channel also settles its lane.
+      for (const handler of this.errors) handler(new Error('sim worker channel is terminated'));
+      this.release();
+    }
+    try { this.unsubscribeMessage?.(); } catch {}
+    try { this.unsubscribeError?.(); } catch {}
+    clearTimeout(this.byeTimer);
+    this.drain = null;
+    this.preBoot.length = 0;
+    if (this.raw) {
+      this.raw.onmessage = null;
+      this.raw.onerror = null;
+      this.raw.onmessageerror = null;
+    }
+    try { (this.raw ?? this.adapter)?.terminate?.(); } catch { /* already gone */ }
+  }
 }
 
-let liveSimWorkerChannel = null;
-
-/** The channel startSimWorker spawned this session, or null after terminate. */
-export function getSimWorkerChannel() {
-  return liveSimWorkerChannel;
+export function createBrowserChannel(options) {
+  return new WorkerChannel(options);
 }
 
-/** Start evaluating the worker immediately. Prepare needs no game data.
- * Only init waits for the scenario, census and racing profile. */
-export function startSimWorker({
-  channelFactory, WorkerImpl, url, contractPromise = null,
-  initFields = null, censusUrl = null, censusFetchText = null,
-} = {}) {
-  if (liveSimWorkerChannel) return liveSimWorkerChannel;
-  const channel = typeof channelFactory === 'function'
-    ? channelFactory()
-    : createBrowserChannel({ WorkerImpl, url });
-  liveSimWorkerChannel = channel;
-  const terminateChannel = typeof channel.terminate === 'function' ? channel.terminate.bind(channel) : null;
-  channel.terminate = () => {
-    if (liveSimWorkerChannel === channel) liveSimWorkerChannel = null;
-    terminateChannel?.();
-  };
-  try {
-    channel.post({ kind: 'prepare' });
-  } catch (error) {
-    try { channel.terminate(); } catch (_) { /* preserve the post error */ }
-    throw error;
+// Build method forwarders once. Even a callback taken out of the facade (the
+// quit hook, input sink or a debug tool) resolves its target at call time.
+function forwardMethods(read) {
+  const facade = {};
+  for (const key of Object.keys(read())) {
+    if (typeof read()[key] === 'function') facade[key] = (...args) => read()[key](...args);
+    else Object.defineProperty(facade, key, { enumerable: true, get: () => read()[key] });
   }
-  // Init at title: when the caller supplies the spawn-time fields (main.js at
-  // module evaluation), allocate the parts now, fetch the census bytes in
-  // parallel with the contract, and post init right after prepare. The lane
-  // adopts channel.simInitParts and the ready reply for channel.simInitSeq
-  // whenever bootBody builds it — possibly long after the worker answered,
-  // so a ready that lands before the lane registers is buffered here and
-  // replayed to the first registrant (deferred to a microtask, like the
-  // buffered-error replay, so the lane's pending-init entry exists by then).
-  // The first pre-adoption kind:'error' (an init exception in
-  // the worker) rides the same deferred replay, so the lane fails at once
-  // instead of the title waiting out the startup ceiling.
-  // A census fetch failure posts init without bytes: the worker falls back
-  // to its own census download from modelTruthCensusUrl, as before.
-  if (initFields && typeof initFields === 'object') {
-    const parts = buildSimInitParts({
-      sab: initFields.sab === true,
-      extendedFlightTiming: initFields.extendedFlightTiming === true,
-      withPoseChannel: initFields.withPoseChannel !== false,
-    });
-    const initSeq = 'sim-init-title';
-    channel.simInitParts = parts;
-    channel.simInitSeq = initSeq;
-    let bufferedReady = null;
-    let bufferedStartupError = null;
-    let readyReplayed = false;
-    let startupErrorReplayed = false;
-    let laneAdopted = false;
-    if (typeof channel.onMessage === 'function') {
-      const registerHandler = channel.onMessage.bind(channel);
-      registerHandler((msg) => {
-        if (msg?.kind === 'ready' && msg.seq === initSeq && bufferedReady === null) bufferedReady = msg;
-        else if (msg?.kind === 'error' && !laneAdopted && bufferedStartupError === null) bufferedStartupError = msg;
-      });
-      channel.onMessage = (cb) => {
-        laneAdopted = true;
-        registerHandler(cb);
-        if (bufferedStartupError !== null && !startupErrorReplayed) {
-          startupErrorReplayed = true;
-          const msg = bufferedStartupError;
-          bufferedStartupError = null;
-          queueMicrotask(() => { try { cb(msg); } catch (_) { /* handler faults are caller bugs */ } });
-        }
-        if (bufferedReady !== null && !readyReplayed) {
-          readyReplayed = true;
-          const msg = bufferedReady;
-          queueMicrotask(() => { try { cb(msg); } catch (_) { /* handler faults are caller bugs */ } });
-        }
-      };
-      channel.simInitReadyResult = () => bufferedReady;
+  return facade;
+}
+
+export class SimWorkerHost {
+  #channel = null;
+  #lane = null;
+  #facade = null;
+  // Presentation may already be running when the player retries a slow
+  // startup. Its last requests still apply even if the lane never got ready.
+  clockActive = false;
+  lifecycleGeneration = 0;
+
+  get current() { return this.#channel?.terminated ? null : this.#channel; }
+
+  // Title preparation and lane construction use the same channel. A tool
+  // supplying its own transport keeps its immediate-init contract.
+  start(options = {}) {
+    if (this.current && !this.current.closed) return this.current;
+    this.dispose();
+    const channel = this.#channel = createBrowserChannel(options);
+    try {
+      channel.post({ kind: 'prepare' });
+      if (options.initFields) startTitleInit(channel, options);
+      return channel;
+    } catch (error) {
+      channel.terminate();
+      throw error;
     }
-    const resolvedCensusUrl = censusUrl
-      ?? runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
-    const censusPromise = (async () => {
-      try {
-        const text = censusFetchText
-          ? await censusFetchText(resolvedCensusUrl)
-          : await fetchBootText(resolvedCensusUrl, { label: 'Model truth census' });
-        if (text == null) return null;
-        if (text instanceof ArrayBuffer) return text;
-        if (ArrayBuffer.isView(text)) return text.buffer.slice(text.byteOffset, text.byteOffset + text.byteLength);
-        return new TextEncoder().encode(String(text)).buffer;
-      } catch (_) { return null; }
-    })();
-    Promise.allSettled([contractPromise, censusPromise, initFields.initialRacingStorage])
-      .then(([contractSettled, censusSettled, racing]) => {
-      if (liveSimWorkerChannel !== channel) return;
-      const contract = contractSettled.status === 'fulfilled' ? contractSettled.value : null;
-      const censusBytes = censusSettled.status === 'fulfilled' ? censusSettled.value : null;
-      const { sab: _sab, extendedFlightTiming: _eft, withPoseChannel: _wpc, ...initFieldValues } = initFields;
-      const payload = buildSimInitPayload({
-        parts,
-        seq: initSeq,
-        ...initFieldValues,
-        initialRacingStorage: racing.value ?? {},
-        scenarioContract: contract?.document ?? initFields.scenarioContract ?? null,
-        scenarioContractPath: contract?.path ?? initFields.scenarioContractPath ?? null,
-        scenarioContractHash: contract?.sha256 ?? initFields.scenarioContractHash ?? null,
-        modelTruthCensusUrl: resolvedCensusUrl,
-        modelTruthCensusBytes: censusBytes,
-        sab: initFields.sab,
-      });
-      channel.simInitPayload = payload;
-      try {
-        const transfer = simInitTransferList(payload, parts);
-        if (transfer.length) channel.post(payload, transfer);
-        else channel.post(payload);
-      } catch (_) { /* a terminated channel already decided the teardown */ }
-    });
   }
-  return channel;
+
+  adopt(options, build) {
+    if (this.current?.closed) this.dispose();
+    if (this.current && this.#lane && !this.#lane.runner.isClosed()) return this.#facade;
+    if (!this.current) {
+      try {
+        const adapter = options.channel ?? options.channelFactory?.();
+        this.#channel = adapter instanceof WorkerChannel ? adapter : createBrowserChannel({ adapter });
+      } catch (error) {
+        console.warn(`[simLane] worker construction failed: ${error?.message || error}`);
+        return null;
+      }
+    }
+    const channel = this.current;
+    try {
+      this.#lane = build(options, channel, this);
+      if (!this.#facade) {
+        const runner = forwardMethods(() => this.#lane.runner);
+        const journal = forwardMethods(() => this.#lane.journal);
+        const host = this;
+        this.#facade = {
+          runner, journal, lane: 'worker', close: runner.close, getDiagnostics: runner.getDiagnostics,
+          get incarnation() { return host.#lane.incarnation; },
+          get readyPromise() { return host.#lane.readyPromise; },
+        };
+      }
+      return this.#facade;
+    } catch (error) {
+      channel.terminate();
+      throw error;
+    }
+  }
+
+  send = descriptor => this.current?.enqueue?.(descriptor) ?? null;
+
+  dispose() {
+    this.#lane?.close();
+    this.#channel?.terminate();
+    this.#channel = null;
+  }
+}
+
+function startTitleInit(channel, { initFields, censusUrl, censusFetchText, contractPromise }) {
+  const parts = channel.simInitParts = buildSimInitParts({
+    sab: initFields.sab === true,
+    extendedFlightTiming: initFields.extendedFlightTiming === true,
+    withPoseChannel: initFields.withPoseChannel !== false,
+  });
+  const initSeq = channel.simInitSeq = 'sim-init-title';
+  const resolvedCensusUrl = censusUrl
+    ?? runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
+  const censusPromise = (async () => {
+    try {
+      const text = censusFetchText
+        ? await censusFetchText(resolvedCensusUrl)
+        : await fetchBootText(resolvedCensusUrl, { label: 'Model truth census' });
+      if (text == null) return null;
+      if (text instanceof ArrayBuffer) return text;
+      if (ArrayBuffer.isView(text)) return text.buffer.slice(text.byteOffset, text.byteOffset + text.byteLength);
+      return new TextEncoder().encode(String(text)).buffer;
+    } catch (_) { return null; }
+  })();
+  Promise.allSettled([contractPromise, censusPromise, initFields.initialRacingStorage]).then(([contractSettled, censusSettled, racing]) => {
+    if (channel.closed) return;
+    const contract = contractSettled.status === 'fulfilled' ? contractSettled.value : null;
+    const censusBytes = censusSettled.status === 'fulfilled' ? censusSettled.value : null;
+    const { sab: _sab, extendedFlightTiming: _eft, withPoseChannel: _wpc, ...initFieldValues } = initFields;
+    const payload = buildSimInitPayload({
+      parts,
+      seq: initSeq,
+      ...initFieldValues,
+      initialRacingStorage: racing.value ?? {},
+      scenarioContract: contract?.document ?? initFields.scenarioContract ?? null,
+      scenarioContractPath: contract?.path ?? initFields.scenarioContractPath ?? null,
+      scenarioContractHash: contract?.sha256 ?? initFields.scenarioContractHash ?? null,
+      modelTruthCensusUrl: resolvedCensusUrl,
+      modelTruthCensusBytes: censusBytes,
+      sab: initFields.sab,
+    });
+    channel.post(payload, simInitTransferList(payload, parts));
+  }).catch(error => {
+    if (!channel.closed) channel.fail(error);
+  });
 }

@@ -59,6 +59,13 @@ import { writeCommittedCombatFrame } from '../runtime/committedCombatFrame.js';
 let poseWriter = null;
 let posePort = null;
 
+function closePosePort(port) {
+  if (!port) return;
+  port.onmessage = null;
+  port.close();
+  if (port === posePort) posePort = null;
+}
+
 const laneProgress = createLaneProgressPublisher(localNowMs, msg => (posePort || self).postMessage(msg));
 
 function answerLanePing(msg, port) {
@@ -1561,10 +1568,7 @@ async function dispatchDirective(msg) {
       if (outcomeCreditRetry !== null) clearTimeout(outcomeCreditRetry);
       outcomeCreditRetry = null;
       poseTransferRetry = null;
-      if (posePort) {
-        posePort.close();
-        posePort = null;
-      }
+      closePosePort(posePort);
       cancelLocalClockWake();
       closeLocalClockWakeChannel();
       localClock.deadlineMs = 0;
@@ -1576,6 +1580,9 @@ async function dispatchDirective(msg) {
       return true;
     }
   } catch (error) {
+    // The transfer is already complete even if census or simulation init
+    // failed before the worker installed its port handler.
+    if (msg?.kind === 'init') closePosePort(msg.posePort);
     postErrorToMain({
       kind: 'error',
       seq: msg && msg.seq,

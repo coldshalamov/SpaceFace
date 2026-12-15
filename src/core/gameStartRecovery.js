@@ -11,13 +11,18 @@ export function matchesLaunchGeneration(payload, currentGeneration) {
 // Remember the player's public launch intent, rather than rebuilding a failed partial world.
 // Registered before the save owner so even an immediate load failure has a retry target.
 export function installGameStartRecovery(bus, {
-  retryPreparedRun, currentGeneration, workerRestart, guard, workerContinue, failRestore, flightCheckpoint,
+  retryPreparedRun, retryStartingWorker, currentGeneration, workerRestart, guard, workerContinue, failRestore, flightCheckpoint,
 } = {}) {
   installed.get(bus)?.();
   let intent = null;
   let failure = null;
   let enteredFlight = false;
   let laneFailure = null;
+  function retryWorker() {
+    if (enteredFlight || !retryStartingWorker?.()) return false;
+    laneFailure = null;
+    return true;
+  }
   // A payload that cannot be cloned must not throw inside the bus listener — the retry
   // would die with the exception and the failure latch would stay set forever.
   const cloneIntent = (payload) => {
@@ -68,9 +73,15 @@ export function installGameStartRecovery(bus, {
       if (!failure || !intent || (failure.code === SIM_WORKER_UNAVAILABLE_CODE && failure.retryable === false)) return;
       const failed = failure;
       failure = null;
-      // Decide before synchronous game:new dispatch clears the failure. The old
-      // worker cannot answer a second wait and a plain reload loses the setup.
-      if ((laneFailure || failed.code === SIM_WORKER_UNAVAILABLE_CODE) && workerRestart) {
+      // Before ready there is no world to restore. Replay the press on the
+      // new channel only after its sink and launch wait are installed.
+      if (laneFailure || failed.code === SIM_WORKER_UNAVAILABLE_CODE) {
+        guard?.cancelPendingLaunch();
+        if (retryWorker()) {
+          bus.emit(intent.event, cloneIntent(intent.payload));
+          return;
+        }
+        if (!workerRestart) return;
         const retry = intent;
         const checkpoint = (enteredFlight && flightCheckpoint?.()) || (retry.event === 'game:new'
           ? { newGame: retry.payload } : { load: retry.payload });
@@ -101,6 +112,7 @@ export function installGameStartRecovery(bus, {
     intent = failure = null;
   };
   dispose.hasIntent = () => intent !== null;
+  dispose.retryWorker = retryWorker;
   installed.set(bus, dispose);
   return dispose;
 }

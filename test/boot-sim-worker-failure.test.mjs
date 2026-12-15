@@ -28,9 +28,9 @@ test('New Game waits for the worker once, and a worker failure never reaches the
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /reloadWithSimLane|retrySimLane/, 'the main-lane retry is deleted');
   assert.doesNotMatch(main, /ctx\.simLane = 'main'/, 'no silent fallback to the in-process lane');
-  const handler = main.slice(main.indexOf("bus.on('game:new'"), main.indexOf("bus.on('game:retryStart'"));
+  const handler = main.slice(main.indexOf("bus.on('game:new'"), main.indexOf("bus.on('game:exitToMenu'", main.indexOf("bus.on('game:new'")));
   assert.match(handler,
-    /claimNewGame\([\s\S]*observeSimLaneReady\(\{[\s\S]*readyPromise: simLaneReadyPromise,[\s\S]*bindWorkerWait\(token, cancelWait\)/,
+    /claimNewGame\([\s\S]*observeSimLaneReady\(\{[\s\S]*readyPromise: simulation\.readyPromise,[\s\S]*bindWorkerWait\(token, cancelWait\)/,
     'a single guard owns each launch from the first worker wait, on the lane ready promise');
   assert.doesNotMatch(handler, /timeoutMs/, 'the launch observer owns no timer of its own');
 });
