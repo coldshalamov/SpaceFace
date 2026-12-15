@@ -44,8 +44,6 @@ function fakeWorkerRig(t) {
         WorkerImpl: FakeWorker,
         now: () => 0,
         contractPromise: Promise.resolve({ document: { scenario: 'contract-doc' }, path: 'p', sha256: 'h' }),
-        censusUrl: 'fake-census-url',
-        censusFetchText: async () => '{"rows":[]}',
         initFields: {
           seed: 7, settings: {}, sab: false,
           initialSharedStoreKeys: {}, initialRacingStorage: {},

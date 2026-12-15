@@ -41,6 +41,18 @@ release root and checks them before promotion. Node reads the same bytes locally
 Run `node scripts/engine/build-rapier-bulk.mjs --extract` to reproduce the Rapier glue
 and binary from the pinned npm package. Update the crowd digest when rebuilding that core.
 
+**Measured geometry.** At title startup the page downloads the full `modelTruthCensus.json`
+once and verifies its SHA-256 before publishing a single `SharedArrayBuffer`. The page and
+each new simulation worker decode the bytes into private rows and indexes. The loader is
+the sole writer and only writes before publication. Title init and Retry send the same
+buffer by structured clone. Each worker checks the digest against its own release before
+initializing physics and returns it in `ready`. The channel rejects a missing or mismatched
+acknowledgement. Node tools still load the JSON directly.
+
+When regenerating the census, update `CENSUS_SHA256` in `src/data/modelTruth.js` with the
+SHA-256 of the LF file. Run `node --test test/model-truth-census-bytes.test.mjs` to check
+the pin and compare measured geometry across successive workers.
+
 **Worker lifetime.** The channel checks the worker's physics build before sending both
 compiled modules in the init message by structured clone. Only code crosses the boundary.
 Each worker instantiates Rapier under the CSP bridge and loads its private crowd instance before it

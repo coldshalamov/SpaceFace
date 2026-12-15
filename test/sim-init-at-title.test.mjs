@@ -2,8 +2,8 @@
 // initialised under the title, so Launch only waits on the run itself.
 // Through the live producers:
 //  1. a subprocess importing ONLY simWorkerChannel builds the whole init
-//     payload at spawn — no game graph — with census bytes the channel
-//     fetched itself, and posts it right after prepare;
+//     payload at spawn — no game graph — with census bytes supplied through
+//     the spawn-time censusPromise, and posts it right after prepare;
 //  2. a real lane built on that channel adopts the posted init and its
 //     tables (no second init, no allocation), and a settings edit after
 //     init reaches the worker exactly once through the bus forward;
@@ -19,6 +19,15 @@ import { buildSimInitParts, buildSimInitPayload, SimWorkerHost } from '../src/ru
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const CENSUS_JSON = '{"rows":[]}';
+const CENSUS_DIGEST = '1633902c6cbba5e7770dbed172df754a25078bb76efe1f23474edc87f1a47655';
+
+function censusFixture() {
+  const encoded = new TextEncoder().encode(CENSUS_JSON);
+  const bytes = new SharedArrayBuffer(encoded.byteLength);
+  new Uint8Array(bytes).set(encoded);
+  return { bytes, digest: CENSUS_DIGEST };
+}
 
 function fakeWorkerRig(t) {
   const workers = [];
@@ -28,11 +37,15 @@ function fakeWorkerRig(t) {
       this.options = options;
       this.listenerReady = false;
       this.delivered = [];
+      this.transfers = [];
       this.terminated = false;
       workers.push(this);
     }
-    postMessage(message) {
-      if (this.listenerReady) this.delivered.push(message);
+    postMessage(message, transfer) {
+      if (this.listenerReady) {
+        this.delivered.push(message);
+        this.transfers.push(Array.isArray(transfer) ? transfer : []);
+      }
     }
     emit(data) {
       if (data?.kind === 'boot') this.listenerReady = true;
@@ -54,15 +67,26 @@ const waitFor = async (predicate, label) => {
   assert.fail(`timed out waiting for ${label}`);
 };
 
-test('init is built at spawn with no game graph imported and carries channel-fetched census bytes', () => {
+test('init is built at spawn with no game graph imported and carries promised census bytes', () => {
   const channelUrl = new URL('../src/runtime/simWorkerChannel.js', import.meta.url).href;
   const script = `
     const { SimWorkerHost } = await import(${JSON.stringify(channelUrl)});
     const host = new SimWorkerHost();
     const delivered = [];
+    const transfers = [];
+    const censusJson = ${JSON.stringify(CENSUS_JSON)};
+    const censusDigest = ${JSON.stringify(CENSUS_DIGEST)};
+    const censusEncoded = new TextEncoder().encode(censusJson);
+    const censusBytes = new SharedArrayBuffer(censusEncoded.byteLength);
+    new Uint8Array(censusBytes).set(censusEncoded);
     class FakeWorker {
       constructor() { this.listenerReady = false; }
-      postMessage(message) { if (this.listenerReady) delivered.push(message); }
+      postMessage(message, transfer) {
+        if (this.listenerReady) {
+          delivered.push(message);
+          transfers.push(Array.isArray(transfer) ? transfer : []);
+        }
+      }
       emit(data) {
         if (data?.kind === 'boot') this.listenerReady = true;
         this.onmessage?.({ data });
@@ -72,8 +96,7 @@ test('init is built at spawn with no game graph imported and carries channel-fet
     const channel = host.start({
       WorkerImpl: FakeWorker, now: () => 0,
       contractPromise: Promise.resolve({ document: { scenario: 'contract-doc' }, path: 'p/47a.json', sha256: 'abc' }),
-      censusUrl: 'fake-census-url',
-      censusFetchText: async (url) => { if (url !== 'fake-census-url') throw new Error('wrong census url ' + url); return '{"rows":[]}'; },
+      censusPromise: Promise.resolve({ bytes: censusBytes, digest: censusDigest }),
       initFields: {
         seed: 42, settings: { gameplay: { physicsBackend: 'rapier-dynamic' } }, sab: true,
         initialRacingStorage: { 'spaceface.raceRecords.v2': 'records' },
@@ -93,8 +116,11 @@ test('init is built at spawn with no game graph imported and carries channel-fet
         profile: init.profile,
         scenarioContract: init.scenarioContract,
         scenarioContractHash: init.scenarioContractHash,
-        censusText: init.modelTruthCensusBytes ? new TextDecoder().decode(init.modelTruthCensusBytes) : null,
-        censusUrl: init.modelTruthCensusUrl,
+        censusText: init.modelTruthCensusBytes ? new TextDecoder().decode(new Uint8Array(init.modelTruthCensusBytes)) : null,
+        censusDigest: init.modelTruthCensusDigest,
+        censusUrlPresent: 'modelTruthCensusUrl' in init,
+        censusSameSab: init.modelTruthCensusBytes === censusBytes,
+        censusTransferred: transfers.some((list) => list.includes(censusBytes)),
         hasPoseTable: !!init.poseTable, progressBytes: init.progressWord?.buffer.byteLength,
         hasRenderTable: !!init.renderTable, hasGameplayFactChannel: !!init.gameplayFactChannel,
         hasEventRing: !!init.eventRing, hasPosePort: !!init.posePort,
@@ -120,9 +146,12 @@ test('init is built at spawn with no game graph imported and carries channel-fet
   assert.equal(init.profile, 'production');
   assert.deepEqual(init.scenarioContract, { scenario: 'contract-doc' });
   assert.equal(init.scenarioContractHash, 'abc');
-  assert.equal(init.censusText, '{"rows":[]}',
-    'init carries the census bytes the channel fetched itself, before any main-thread census load');
-  assert.equal(init.censusUrl, 'fake-census-url');
+  assert.equal(init.censusText, CENSUS_JSON,
+    'init carries the census bytes supplied through the spawn-time censusPromise');
+  assert.equal(init.censusDigest, CENSUS_DIGEST, 'init carries the census digest from censusPromise');
+  assert.equal(init.censusUrlPresent, false, 'init carries no census URL on the promised-bytes path');
+  assert.equal(init.censusSameSab, true, 'init carries the exact SharedArrayBuffer the promise resolved');
+  assert.equal(init.censusTransferred, false, 'the census SharedArrayBuffer is never transferred');
   assert.equal(init.hasPoseTable, false, 'the shared roster already owns the poses');
   assert.equal(init.progressBytes, 4, 'the title worker shares a single progress word');
   assert.equal(init.hasRenderTable, true, 'render table allocated by the channel');
@@ -160,11 +189,11 @@ test('a non-isolated page skips private copies of the shared tables and uses the
 
 test('a lane on the frame-zero channel adopts the posted init and tables; a post-init settings edit reaches the worker once', async (t) => {
   const rig = fakeWorkerRig(t);
+  const census = censusFixture();
   const channel = rig.host.start({
     WorkerImpl: rig.WorkerImpl, now: () => 0,
     contractPromise: Promise.resolve({ document: { scenario: 'contract-doc' }, path: 'p', sha256: 'h' }),
-    censusUrl: 'fake-census-url',
-    censusFetchText: async () => '{"rows":[]}',
+    censusPromise: Promise.resolve({ bytes: census.bytes, digest: census.digest }),
     initFields: {
       seed: 7, settings: { video: { qualityPreset: 'low' } }, sab: false,
       initialRacingStorage: {},
@@ -176,8 +205,14 @@ test('a lane on the frame-zero channel adopts the posted init and tables; a post
   const init = worker.delivered.find((m) => m.kind === 'init');
   assert.deepEqual(worker.delivered.map((m) => m.kind), ['prepare', 'init'],
     'init reached the worker before the lane exists');
-  assert.ok(init.modelTruthCensusBytes instanceof ArrayBuffer,
-    'the lane never loaded a census, yet init carries the channel-fetched bytes');
+  assert.ok(init.modelTruthCensusBytes instanceof SharedArrayBuffer,
+    'the lane never loaded a census, yet init carries the promised census bytes');
+  assert.equal(init.modelTruthCensusBytes, census.bytes,
+    'init carries the exact SharedArrayBuffer identity resolved by censusPromise');
+  assert.equal(init.modelTruthCensusDigest, CENSUS_DIGEST);
+  assert.equal('modelTruthCensusUrl' in init, false, 'init carries no census URL');
+  assert.ok(!worker.transfers.some((list) => list.includes(census.bytes)),
+    'the census SharedArrayBuffer is shared by reference and never transferred');
 
   let lane = null;
   t.after(() => lane?.close());
@@ -197,6 +232,7 @@ test('a lane on the frame-zero channel adopts the posted init and tables; a post
   assert.equal(channel.simInitParts.progressWord, null, 'sab opt-out rides the spawn flags, not a lane rebuild');
 
   worker.emit({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
+    modelTruthCensusDigest: init.modelTruthCensusDigest,
     leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
   await lane.readyPromise;
 

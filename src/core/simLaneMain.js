@@ -267,7 +267,7 @@ export function createSimLaneRuntime(options) {
 }
 
 function buildLane({
-  state, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers,
+  state, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
 }, channel, host) {
   const resolved = flags || resolveSimLaneFlags();
   // The worker owns the simulation. A display clock is attached on flight,
@@ -3461,10 +3461,7 @@ function buildLane({
   // posted init right after prepare at spawn, while the title was up. The
   // lane adopts that init — same seq, same parts — and only waits for its
   // ready; Launch then waits on the run itself (newGameBoot), not on init.
-  // A channel with no frame-zero init (injected test channels, a lane-built
-  // browser channel) builds the identical payload here from the adopted-or-
-  // built parts, with the census falling back to the worker's own download:
-  // the main thread's census copy is the render side's, never forwarded.
+  // Immediate init (including Retry) uses the same page-owned census as title init.
   const adoptedInitSeq = channelInitParts && channel.simInitParts === initParts
     && typeof channel.simInitSeq === 'string' ? channel.simInitSeq : null;
   const initSeq = adoptedInitSeq ?? nextToken();
@@ -3501,12 +3498,10 @@ function buildLane({
       scenarioContract: helpers && helpers.scenarioContract ? canonicalClone(helpers.scenarioContract) : null,
       scenarioContractPath: helpers && helpers.scenarioContractPath ? helpers.scenarioContractPath : null,
       scenarioContractHash: helpers && helpers.scenarioContractHash ? helpers.scenarioContractHash : null,
-      // The worker loads complete measurements in its own realm from the same immutable release.
-      modelTruthCensusUrl: helpers?.modelTruthCensusUrl || null,
-      modelTruthCensusBytes: null,
+      census,
       sab: resolved.sab,
     });
-    const initTransfer = simInitTransferList(initPayload, initParts);
+    const initTransfer = simInitTransferList(initParts);
     try {
       if (initTransfer.length) channel.post(initPayload, initTransfer);
       else channel.post(initPayload);

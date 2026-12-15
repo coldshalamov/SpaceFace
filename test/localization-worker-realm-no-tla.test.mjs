@@ -32,21 +32,19 @@ test('real worker entry receives init without fetching presentation localization
 
     globalThis.self.onmessage({ data: {
       kind: 'init',
-      modelTruthCensusUrl: 'https://game.example/src/data/modelTruthCensus.json',
+      modelTruthCensusBytes: new SharedArrayBuffer(8),
+      modelTruthCensusDigest: '0'.repeat(64),
     } });
     await new Promise((resolve) => setImmediate(resolve));
 
-    assert.equal(requests.length, 1, 'init waits only for the required census');
-    assert.ok(requests.some((url) => url.endsWith('/src/data/modelTruthCensus.json')));
-    assert.deepEqual(posted.map((message) => message.kind), ['boot'],
-      'the worker does not announce ready until all init prerequisites resolve');
+    assert.deepEqual(requests, [], 'init fetches neither localization inventories nor a replacement census');
+    assert.deepEqual(posted.map(message => message.kind), ['boot', 'error']);
+    assert.match(posted[1].message, /census digest/, 'the worker rejects a stale release before parsing or running init');
   } finally {
     globalThis.process = previousProcess;
     globalThis.fetch = previousFetch;
-    // The worker's own init keeps running after this test (its held census fetch settles ~30 s later and
-    // reports through the bare global `self`). Leave an inert port behind instead of deleting it, so that
-    // late report lands nowhere instead of failing the run with "self is not defined".
-    globalThis.self = previousSelf === undefined ? { postMessage() {} } : previousSelf;
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
     if (previousDocument === undefined) delete globalThis.document;

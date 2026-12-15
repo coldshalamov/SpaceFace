@@ -19,7 +19,7 @@ import {
 import { FlightStepClock } from './flightPacing.js';
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
-import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
+import { installModelTruthCensusBytes } from '../data/modelTruth.js';
 import { createPoseTableWriter } from './simPoseTable.js';
 import { createRenderTable, createRenderTableWriter } from './renderTable.js';
 import { needsRoomPose } from './entityQuery.js';
@@ -1500,13 +1500,12 @@ async function dispatchDirective(msg) {
       self.postMessage({ kind: 'prepared', seq: msg.seq });
     } else if (msg.kind === 'init') {
       initClaimed = true;
+      // Check the release before constructing native state. Only the loader sees shared bytes.
+      const { modelTruthCensusBytes, modelTruthCensusDigest, ...init } = msg;
+      const digest = await installModelTruthCensusBytes(modelTruthCensusBytes, modelTruthCensusDigest);
       await initializePhysicsModules(msg.physicsModules);
       // Simulation publishes authored source strings; locale selection belongs to the main
       // presentation owner. Optional keyed catalogs must not delay this realm's init.
-      // The bytes ride the init zero-copy when the main thread already downloaded them —
-      // the network fetch is only the fallback (a restart, a node fixture, a hiccup-free path).
-      if (msg.modelTruthCensusBytes) installModelTruthCensusBytes(msg.modelTruthCensusBytes);
-      else await loadModelTruthCensus(msg.modelTruthCensusUrl);
       simulation = createWorkerSimulation();
       if (pendingSavePort !== undefined) {
         msg.savePort?.close();
@@ -1519,7 +1518,7 @@ async function dispatchDirective(msg) {
       acceptDrawAdmission(msg);
       appendCombatActorRows = combatDrawTransport ? createRepresentativeCombatActorWriter() : null;
       laneProgress.bind(msg.progressWord);
-      const result = await simulation.init({ ...msg, combatDrawTransport, saveWriterFailed });
+      const result = await simulation.init({ ...init, savePort: msg.savePort, combatDrawTransport, saveWriterFailed });
       if (combatDrawTransport) result.combatDrawPackets = COMBAT_DRAW_PACKET_SCHEMA;
       localClock.enabled = msg.clockMode === 'worker-local';
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
@@ -1545,7 +1544,7 @@ async function dispatchDirective(msg) {
       localClock.deadlineMs = 0;
       // Only advertise a roster once its render table has bound successfully.
       if (msg.clockMode === 'worker-local') result.leanTransport = leanTransport;
-      postJournalReply({ kind: 'ready', seq: msg.seq, ...result }, result.initRebuild?.pack);
+      postJournalReply({ kind: 'ready', seq: msg.seq, ...result, modelTruthCensusDigest: digest }, result.initRebuild?.pack);
     } else if (msg.kind === 'clockControl') {
       await handleLocalClockControl(msg);
     } else if (msg.kind === 'clockCommand') {
@@ -1619,7 +1618,7 @@ self.onmessage = (event) => {
     saveWriterFailed = false;
     if (simulation) simulation.attachSaveWriter(msg.savePort);
     else {
-      // Init may still be loading the model census.
+      // Init may still be preparing the native modules.
       pendingSavePort?.close();
       pendingSavePort = msg.savePort;
     }

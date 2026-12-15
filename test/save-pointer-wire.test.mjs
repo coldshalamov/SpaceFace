@@ -27,7 +27,6 @@ test('title init transfers one profile after open and replacement revokes the ol
       initFields: { withPoseChannel: false, get settings() {
         return JSON.parse(profile.getItem(KEYS.profileKey));
       } },
-      censusFetchText: async () => '{}',
     });
     channel.raw.onmessage({ data: { kind: 'boot' } });
     return init.promise;

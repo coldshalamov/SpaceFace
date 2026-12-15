@@ -2,7 +2,6 @@
 import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS, PHYSICS_BUILD } from '../core/physicsModules.js';
 import { writeBootMark } from '../core/loadSession.js';
-import { fetchBootText } from './bootFetch.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
 
@@ -102,7 +101,7 @@ export function buildSimInitPayload({
   initialRacingStorage = {},
   domainMirroring = null, viewport = null, shipInputSnapshots = false,
   scenarioContract = null, scenarioContractPath = null, scenarioContractHash = null,
-  modelTruthCensusUrl = null, modelTruthCensusBytes = null,
+  census = null,
   sab = false, systemProfile = null,
 } = {}) {
   return {
@@ -129,8 +128,8 @@ export function buildSimInitPayload({
     scenarioContract: scenarioContract ?? null,
     scenarioContractPath: scenarioContractPath ?? null,
     scenarioContractHash: scenarioContractHash ?? null,
-    modelTruthCensusUrl: modelTruthCensusUrl ?? null,
-    modelTruthCensusBytes: modelTruthCensusBytes ?? null,
+    modelTruthCensusBytes: census?.bytes ?? null,
+    modelTruthCensusDigest: census?.digest ?? null,
     progressWord: parts?.progressWord ?? null,
     ...(parts?.renderTableDescriptor ? { renderTable: parts.renderTableDescriptor } : {}),
     ...(clockMode === 'worker-local'
@@ -144,12 +143,9 @@ export function buildSimInitPayload({
   };
 }
 
-/** Transfer list for an init payload: the pose port and the census bytes, when present. */
-export function simInitTransferList(payload, parts) {
-  const transfer = [];
-  if (parts?.poseChannel) transfer.push(parts.poseChannel.port2);
-  if (payload?.modelTruthCensusBytes) transfer.push(payload.modelTruthCensusBytes);
-  return transfer;
+/** Only ports transfer ownership. The census remains shared across worker lifetimes. */
+export function simInitTransferList(parts) {
+  return parts?.poseChannel ? [parts.poseChannel.port2] : [];
 }
 
 // A channel owns all resources for one Worker, including the gap before the
@@ -262,11 +258,12 @@ class WorkerChannel {
       // A duplicate init is rejected by the worker. Until then it must not
       // change which native replies this channel will accept.
       this.attemptId ??= msg.attemptId ?? msg.seq;
+      this.censusDigest ??= msg.modelTruthCensusDigest;
       msg = { ...msg, attemptId: this.attemptId, incarnation: this.incarnation };
     }
     if (this.adapter) return this.adapter.post(msg, transfer);
     if (this.booted) {
-      // Compiled modules are cloned. Only the ports and census are transferable.
+      // Compiled modules are cloned alongside the shared census.
       if (msg.kind === 'init' && this.physicsModules) msg = { ...msg, physicsModules: this.physicsModules };
       // Attach at the single handoff shared by speculative init and Retry.
       // A failed save worker must not prevent the simulation from starting.
@@ -319,6 +316,10 @@ class WorkerChannel {
     }
     if (this.closed) {
       if (msg?.kind === 'bye' && msg.seq === this.shutdownSeq) this.terminate();
+      return;
+    }
+    if (msg?.kind === 'ready' && this.censusDigest != null && msg.modelTruthCensusDigest !== this.censusDigest) {
+      this.fail(new Error('Simulation worker did not acknowledge the model truth census digest'));
       return;
     }
     if (msg?.kind === 'prepared') writeBootMark('sf:boot:worker-evaluated');
@@ -520,30 +521,17 @@ export class SimWorkerHost {
   }
 }
 
-function startTitleInit(channel, { initFields, censusUrl, censusFetchText, contractPromise }) {
+function startTitleInit(channel, { initFields, censusPromise, contractPromise }) {
   const parts = channel.simInitParts = buildSimInitParts({
     sab: initFields.sab === true,
     extendedFlightTiming: initFields.extendedFlightTiming === true,
     withPoseChannel: initFields.withPoseChannel !== false,
   });
   const initSeq = channel.simInitSeq = 'sim-init-title';
-  const resolvedCensusUrl = censusUrl
-    ?? runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
-  const censusPromise = (async () => {
-    try {
-      const text = censusFetchText
-        ? await censusFetchText(resolvedCensusUrl)
-        : await fetchBootText(resolvedCensusUrl, { label: 'Model truth census' });
-      if (text == null) return null;
-      if (text instanceof ArrayBuffer) return text;
-      if (ArrayBuffer.isView(text)) return text.buffer.slice(text.byteOffset, text.byteOffset + text.byteLength);
-      return new TextEncoder().encode(String(text)).buffer;
-    } catch (_) { return null; }
-  })();
   Promise.allSettled([contractPromise, censusPromise, initFields.initialRacingStorage, channel.saveHost?.playerReady]).then(([contractSettled, censusSettled, racing]) => {
     if (channel.closed) return;
     const contract = contractSettled.status === 'fulfilled' ? contractSettled.value : null;
-    const censusBytes = censusSettled.status === 'fulfilled' ? censusSettled.value : null;
+    if (censusSettled.status === 'rejected') throw censusSettled.reason;
     const { sab: _sab, extendedFlightTiming: _eft, withPoseChannel: _wpc, ...initFieldValues } = initFields;
     const payload = buildSimInitPayload({
       parts,
@@ -553,11 +541,10 @@ function startTitleInit(channel, { initFields, censusUrl, censusFetchText, contr
       scenarioContract: contract?.document ?? initFields.scenarioContract ?? null,
       scenarioContractPath: contract?.path ?? initFields.scenarioContractPath ?? null,
       scenarioContractHash: contract?.sha256 ?? initFields.scenarioContractHash ?? null,
-      modelTruthCensusUrl: resolvedCensusUrl,
-      modelTruthCensusBytes: censusBytes,
+      census: censusSettled.value,
       sab: initFields.sab,
     });
-    channel.post(payload, simInitTransferList(payload, parts));
+    channel.post(payload, simInitTransferList(parts));
   }).catch(error => {
     if (!channel.closed) channel.fail(error);
   });

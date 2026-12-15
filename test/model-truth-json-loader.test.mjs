@@ -66,15 +66,16 @@ test('browser census loading waits out a slow body, retries silence three times,
 
   const retry = browserCensus.loadModelTruthCensus(assetUrl);
   await settle();
-  const encode = (text) => new TextEncoder().encode(text);
-  for (const part of ['{"rows":[', '{"id":"test_body"}', ']}']) {
+  const source = await readFile(new URL('../src/data/modelTruthCensus.json', import.meta.url));
+  const chunk = Math.ceil(source.length / 3);
+  for (let start = 0; start < source.length; start += chunk) {
     t.mock.timers.tick(25_000);
-    slowBody.enqueue(encode(part));
+    slowBody.enqueue(source.subarray(start, start + chunk));
     await settle();
   }
   slowBody.close();
   assert.equal(await retry, browserCensus.modelTruthCensus(), 'a 75 s body with no 30 s silence completes');
-  assert.equal(browserCensus.modelTruthRow('test_body')?.id, 'test_body');
+  assert.equal(browserCensus.modelTruthRow('ship_hornet')?.id, 'ship_hornet');
   assert.equal(browserCensus.loadModelTruthCensus(assetUrl), retry);
   assert.equal(requests, 4);
 });

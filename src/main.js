@@ -91,7 +91,7 @@ import {
 } from './render/pipelineReadiness.js';
 import { releaseUiStage } from './render/uiStage.js';
 import { SCENARIO_47A_CONTRACT_PATH } from './data/scenarios/47aLiveScene.js';
-import { loadModelTruthCensus } from './data/modelTruth.js';
+import { loadModelTruthCensusRelease } from './data/modelTruth.js';
 import { fetchBootText } from './runtime/bootFetch.js';
 import { ensureLocaleReady, setGameLocale, startupLocale } from './localization/sourceText.js';
 import { runtimeAssetUrl } from './core/runtimeAssetUrl.js';
@@ -209,8 +209,7 @@ async function bootBody(handoff = null) {
       // this. The throw lands in the catch below like every boot failure.
       await acquireSaveTabLock(window);
     }
-    const modelTruthCensusUrl = runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
-    const runtimeDataReady = loadModelTruthCensus(modelTruthCensusUrl);
+    const runtimeDataReady = loadPageCensus();
     // Share the scenario fetch with worker init when the title started it.
     const contractPromise = simWorkerContractPromise ?? loadScenarioContract(
       new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
@@ -218,7 +217,7 @@ async function bootBody(handoff = null) {
     // error thrown earlier would otherwise leave it as an unhandled rejection).
     contractPromise.catch(() => {});
     // Synchronous model measurements and localized copy are available before any system starts.
-    await Promise.all([runtimeDataReady, racingProfile?.ready, player?.ready]);
+    const [census] = await Promise.all([runtimeDataReady, racingProfile?.ready, player?.ready]);
     bootMark('runtime-data');
     const seed = (Date.now() & 0x7fffffff) >>> 0;
     // Under the title chunk the state object already exists and the title is showing from it: the
@@ -350,7 +349,6 @@ async function bootBody(handoff = null) {
         videoBeforeFirstRunChoice = previousVideo;
         laneWriteSetting(state, 'settings.video', { ...state.settings.video });
       },
-      modelTruthCensusUrl,
       scenarioContract: contract.document,
       scenarioContractPath: contract.path,
       scenarioContractHash: contract.sha256,
@@ -378,7 +376,7 @@ async function bootBody(handoff = null) {
       if (startRecovery.hasIntent()) bus.emit('game:retryStart', { source: 'worker-wait' });
       else if (!startRecovery.retryWorker()) window.location.reload();
     };
-    const simulation = adoptPageSimulation({ state, registry, bus, flags: simLaneFlags, helpers }, {
+    const simulation = adoptPageSimulation({ state, registry, bus, flags: simLaneFlags, helpers, census }, {
       waiting(active) {
         loadingPresenter.setWorkerWait(active ? {
           onRetry: restartSimWorker,
@@ -821,7 +819,6 @@ async function bootBody(handoff = null) {
       bus,
       presentationJournal: simLaneRuntime.journal,
       simulationRunner: simLaneRuntime.runner,
-      modelTruthCensusUrl,
       // Gates that pay a paint boundary only need one when nothing has drawn
       // recently — the runner's accepted presents are exactly that evidence,
       // while its suspended/restoring window correctly stops stamping.
@@ -2099,6 +2096,13 @@ const racingProfile = (() => {
   try { legacy = globalThis.localStorage; } catch { /* private browsing */ }
   return openRacingProfile(pageSaveHost.profile(), CREDITS.version, legacy);
 })();
+// Boot must observe the title's failure too, even if the request settled before handoff.
+let pageCensusPromise;
+function loadPageCensus() {
+  return pageCensusPromise ??= loadModelTruthCensusRelease(
+    runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url));
+}
+
 let simWorkerContractPromise = null;
 const pageSimHost = prepareSimLaneHost(globalThis, () => {
   const laneFlags = resolveSimLaneFlags();
@@ -2115,14 +2119,15 @@ const pageSimHost = prepareSimLaneHost(globalThis, () => {
   // persisted profile, exactly what the title chunk applied. A title edit
   // after this snapshot reaches the worker through the existing title-edit
   // replay at handoff. The init seed is this spawn's wall clock; the run's
-  // seed and loadout still ride newGameBoot. The channel fetches its own
-  // census copy here — bootBody's loadModelTruthCensus below stays the
-  // render side's copy and nothing awaits it before init any more.
+  // seed and loadout still ride newGameBoot. Start the page's memoized census
+  // load now, even if speculative worker construction fails.
+  const censusPromise = loadPageCensus();
+  censusPromise.catch(() => {});
   const initSettingsProbe = { settings: defaultSettings() };
   player?.ready.then(() => bootstrapProfileSettingsBeforeRegistry(initSettingsProbe));
   return {
     contractPromise: simWorkerContractPromise,
-    censusUrl: runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url),
+    censusPromise,
     initFields: {
       seed: (Date.now() & 0x7fffffff) >>> 0,
       get settings() { return initSettingsProbe.settings; },

@@ -21,7 +21,6 @@ test('worker shutdown retains committed durable writes and refuses the partial w
       terminate() {}
     },
     initFields: { seed: 4242, withPoseChannel: false },
-    censusFetchText: async () => '{}',
   });
   channel.raw.onmessage({ data: { kind: 'boot' } });
   const sim = createSimHost({ onFlightCommit() { assert.fail('partial step published'); } });

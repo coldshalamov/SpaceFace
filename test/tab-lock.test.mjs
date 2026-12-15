@@ -262,15 +262,15 @@ test('a SecondTabError without a recheck still renders Retry (the presenter rest
   }
 });
 
-test('boot takes the tab lock inside bootBody before the census, the registry and the worker', () => {
+test('boot takes the tab lock before joining the title census load and adopting the worker', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const body = main.indexOf('async function bootBody');
   const lock = main.indexOf('acquireSaveTabLock(window)', body);
-  const census = main.indexOf('loadModelTruthCensus(', body);
-  const worker = main.indexOf('createSimLaneRuntime({', body);
+  const census = main.indexOf('loadPageCensus(', body);
+  const worker = main.indexOf('adoptPageSimulation({', body);
   assert.ok(body > 0, 'bootBody exists');
   assert.ok(lock > body, 'the lock is taken inside bootBody');
-  assert.ok(census > lock, 'the lock is taken before any boot data work starts');
-  assert.ok(worker > lock, 'the lock is taken before the worker can start');
+  assert.ok(census > lock, 'bootBody takes the lock before joining the page load');
+  assert.ok(worker > lock, 'bootBody takes the lock before adopting the worker');
   assert.match(main, /import \{ acquireSaveTabLock \} from '\.\/runtime\/tabLock\.js';/);
 });

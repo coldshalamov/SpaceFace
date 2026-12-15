@@ -2,7 +2,7 @@
 // scripts/model-truth-census.mjs. Sim, camera, weapons, and labels import this module.
 
 import { isMothlightTender, MOTHLIGHT_GUN_SOCKET } from './mothlightBody.js';
-import { fetchBootText } from '../runtime/bootFetch.js';
+import { fetchBootBytes } from '../runtime/bootFetch.js';
 import {
   CAMERA_NEAR_MARGIN_WU,
   colliderRadiusAt,
@@ -34,8 +34,9 @@ import {
 } from './modelTruthMounts.js';
 
 // The full census is a fetched JSON asset instead of a multi-megabyte bundled JS string.
-// Browser boot and the simulation worker call loadModelTruthCensus() before synchronous
-// consumers run. Node consumers initialize from the canonical source JSON during import.
+// Pin the LF bytes of modelTruthCensus.json in both page and worker builds.
+// Node consumers initialize from the canonical source JSON during import.
+const CENSUS_SHA256 = '9b9d200b5f25ce4909b7d58d7dd4d80d6fcd184bc06745ce113c3515a2e08c68';
 
 /** A plain object whose real contents are built synchronously on first property access. */
 function deferredObject(build) {
@@ -90,9 +91,8 @@ function deferredArray(build) {
 }
 
 let censusData = null;
-// The raw census text is kept only until the sim worker's init carries it across (take-once):
-// the main thread already paid the download, so the worker never downloads it again.
-let censusJsonText = null;
+// Only the page retains the release. The sole writable view exists during publication.
+let censusRelease = null;
 const census = deferredObject(() => {
   if (!censusData) throw new Error('Model truth census is not loaded; await loadModelTruthCensus() before synchronous consumers run');
   return censusData;
@@ -120,59 +120,60 @@ function installCensusJson(jsonText) {
   catch (error) { throw new Error('Model truth census contains invalid JSON', { cause: error }); }
   if (!parsed || !Array.isArray(parsed.rows)) throw new Error('Model truth census JSON has no rows array');
   censusData = parsed;
-  censusJsonText = typeof jsonText === 'string' ? jsonText : null;
   // Warm exactly once after parsing, matching the former generated-module first-use behavior.
   void ROWS.length;
   return census;
 }
 
-/**
- * The census bytes the main thread already downloaded, encoded once for one zero-copy transfer
- * into the sim worker. Take-once: the first caller gets the ArrayBuffer and the text is dropped;
- * later callers get null and the worker falls back to its own download. Null too when nothing is
- * loaded yet — the boot ordering (main awaits the census before the lane inits) decides.
- */
-export function takeModelTruthCensusBytes() {
-  if (censusJsonText == null) return null;
-  const text = censusJsonText;
-  censusJsonText = null;
-  return new TextEncoder().encode(text).buffer;
+/** Page startup and replacement workers share this release, never the parsed rows. */
+export async function loadModelTruthCensusRelease(assetUrl) {
+  await loadModelTruthCensus(assetUrl);
+  return censusRelease;
 }
 
-/** Install the census in a realm that received the bytes instead of downloading them. */
-export function installModelTruthCensusBytes(buffer) {
-  if (!(buffer instanceof ArrayBuffer) && !(ArrayBuffer.isView(buffer))) {
-    throw new Error('Model truth census bytes must be an ArrayBuffer or view');
+/** A browser worker must agree with the page's verified release before creating a world. */
+export async function installModelTruthCensusBytes(bytes, digest) {
+  if (isNodeRuntime && bytes == null && digest == null) {
+    await loadModelTruthCensus();
+    return null;
   }
-  const installed = installCensusJson(new TextDecoder().decode(buffer));
-  censusJsonText = null; // a worker never hands the census onward — drop the text at once
-  return installed;
+  if (digest !== CENSUS_SHA256) throw new Error('Incompatible model truth census digest');
+  if (!(bytes instanceof SharedArrayBuffer)) throw new Error('Missing shared model truth census');
+  installCensusJson(new TextDecoder().decode(bytes));
+  return CENSUS_SHA256;
 }
+
 /** Load the complete measured census once, before any synchronous modelTruth API is used. */
 export function loadModelTruthCensus(assetUrl = null) {
   if (censusData) return censusLoadPromise || Promise.resolve(census);
   if (censusLoadPromise) return censusLoadPromise;
   censusLoadPromise = (async () => {
-    let jsonText;
     if (isNodeRuntime) {
       // Keep Node-only IO out of the browser bundle's static import graph.
       const fsSpecifier = 'node:' + 'fs/promises';
       const { readFile } = await import(fsSpecifier);
-      jsonText = await readFile(new URL('./modelTruthCensus.json', import.meta.url), 'utf8');
-    } else {
-      const url = assetUrl || new URL('./modelTruthCensus.json', import.meta.url);
-      try {
-        jsonText = await fetchBootText(url, {
-          idleMs: CENSUS_IDLE_TIMEOUT_MS, attempts: CENSUS_DOWNLOAD_ATTEMPTS, label: 'Model truth census' });
-      } catch (error) {
-        if (error?.name === 'TimeoutError') {
-          throw new Error(`Model truth census download timed out (nothing for ${CENSUS_IDLE_TIMEOUT_MS} ms on ${CENSUS_DOWNLOAD_ATTEMPTS} attempts)`, { cause: error });
-        }
-        const detail = Number.isInteger(error?.status) ? `HTTP ${error.status}` : (error?.message ?? String(error));
-        throw new Error(`Model truth census download failed (${detail})`, { cause: error });
-      }
+      return installCensusJson(await readFile(new URL('./modelTruthCensus.json', import.meta.url), 'utf8'));
     }
-    return installCensusJson(jsonText);
+    const url = assetUrl || new URL('./modelTruthCensus.json', import.meta.url);
+    let response;
+    try {
+      response = await fetchBootBytes(url, {
+        idleMs: CENSUS_IDLE_TIMEOUT_MS, attempts: CENSUS_DOWNLOAD_ATTEMPTS, label: 'Model truth census' });
+    } catch (error) {
+      if (error?.name === 'TimeoutError') {
+        throw new Error(`Model truth census download timed out (nothing for ${CENSUS_IDLE_TIMEOUT_MS} ms on ${CENSUS_DOWNLOAD_ATTEMPTS} attempts)`, { cause: error });
+      }
+      const detail = Number.isInteger(error?.status) ? `HTTP ${error.status}` : (error?.message ?? String(error));
+      throw new Error(`Model truth census download failed (${detail})`, { cause: error });
+    }
+    const hash = await crypto.subtle.digest('SHA-256', response);
+    const digest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (digest !== CENSUS_SHA256) throw new Error('Incompatible model truth census digest');
+    const bytes = new SharedArrayBuffer(response.byteLength);
+    new Uint8Array(bytes).set(new Uint8Array(response));
+    installCensusJson(new TextDecoder().decode(bytes));
+    censusRelease = Object.freeze({ bytes, digest });
+    return census;
   })();
   censusLoadPromise.catch(() => { censusLoadPromise = null; });
   return censusLoadPromise;
@@ -726,7 +727,7 @@ export function modelTruthWeaponSocketName(entity, weapon) {
 // Preserve the direct, synchronous API for Node scripts and tests without import-time top-level
 // await (some browser-only bundling tools still parse this module). Node 22.12+ exposes builtins
 // through process.getBuiltinModule, which keeps Node IO out of the browser's static import graph.
-// Browser boot/worker code explicitly awaits the async fetch loader before synchronous consumers.
+// Browser boot publishes verified bytes before either realm starts synchronous consumers.
 if (isNodeRuntime && typeof process.getBuiltinModule === 'function') {
   const fs = process.getBuiltinModule('node:fs');
   installCensusJson(fs.readFileSync(new URL('./modelTruthCensus.json', import.meta.url), 'utf8'));

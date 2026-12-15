@@ -92,7 +92,7 @@ test('spawning twice returns the same channel and constructs one worker', (t) =>
 test('prepare is independent of the scenario fetch and only init carries the contract', async (t) => {
   const rig = fakeWorkerRig(t);
   const { promise, resolve } = Promise.withResolvers();
-  const channel = rig.start({ contractPromise: promise, censusFetchText: async () => '{}',
+  const channel = rig.start({ contractPromise: promise,
     initFields: { withPoseChannel: false } });
   const worker = rig.workers[0];
   worker.emit({ kind: 'boot', workerDataPresent: false });
@@ -111,6 +111,19 @@ test('prepare is independent of the scenario fetch and only init carries the con
   assert.equal(init.scenarioContractPath, 'src/data/scenarios/47a.scenario.json');
   assert.equal(init.scenarioContractHash, 'abc123');
   channel.terminate();
+});
+
+test('a ready reply from a different census release cannot open Launch', async t => {
+  const rig = fakeWorkerRig(t);
+  const census = { bytes: new SharedArrayBuffer(8), digest: 'a'.repeat(64) };
+  const channel = rig.start({ initFields: {}, censusPromise: Promise.resolve(census) });
+  channel.raw.emit({ kind: 'boot' });
+  await new Promise(setImmediate);
+  const init = channel.raw.delivered[1];
+  channel.raw.emit({ kind: 'ready', seq: init.seq, modelTruthCensusDigest: 'b'.repeat(64) });
+  assert.equal(channel.simInitReadyResult(), null);
+  const lane = createSimLaneRuntime({ ...laneOptions(), host: rig.host });
+  await assert.rejects(lane.readyPromise, /census digest/);
 });
 
 test('a worker error before any handler is buffered and replayed to the first registrant', async (t) => {
@@ -441,14 +454,15 @@ test('page and worker forward once per request, suppress replay echoes and retir
 
 test('the lane adopts the title worker, then Retry replaces a buffered failure behind the same facade', async t => {
   const rig = fakeWorkerRig(t);
-  rig.start({ initFields: {}, censusFetchText: async () => '{}' });
+  const census = { bytes: new SharedArrayBuffer(8), digest: 'a'.repeat(64) };
+  rig.start({ initFields: {}, censusPromise: Promise.resolve(census) });
   const [first] = rig.workers;
   assert.ok(first, 'the title spawned a worker before lane construction');
   first.emit({ kind: 'boot' });
   const lateMessage = first.onmessage, lateError = first.onerror;
   first.fail('failed under title');
   const bus = createBus(), presses = [], failures = [];
-  const options = { ...laneOptions(bus), host: rig.host };
+  const options = { ...laneOptions(bus), host: rig.host, census };
   installGameStartRecovery(bus, { retryStartingWorker() {
     rig.start();
     return !!createSimLaneRuntime(options);
@@ -485,8 +499,11 @@ test('the lane adopts the title worker, then Retry replaces a buffered failure b
   second.emit({ kind: 'boot' });
   const init = second.delivered.find(m => m.kind === 'init');
   assert.equal(init.generation, 0);
+  assert.equal(init.modelTruthCensusBytes, census.bytes);
+  assert.equal(init.modelTruthCensusDigest, census.digest);
   const publisher = createLeanWorkerHarness({ init, host: null });
-  const ready = { kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
+  const ready = { kind: 'ready', seq: init.seq, modelTruthCensusDigest: init.modelTruthCensusDigest,
+    stateTick: 0, spawnInfos: [], domainUpdates: [],
     leanTransport: publisher.ready };
   lateMessage({ data: ready });
   lateMessage({ data: { kind: 'error', seq: init.seq, message: 'old init' } });
@@ -581,7 +598,7 @@ test('Continue Retry reserves a fresh restore before replacement ready and route
 test('replacement cancels queued ready, pending RPCs and a late bye', async t => {
   const rig = fakeWorkerRig(t);
   const options = { ...laneOptions(), host: rig.host };
-  const early = rig.start({ initFields: {}, censusFetchText: async () => '{}' });
+  const early = rig.start({ initFields: {} });
   const first = early.raw;
   first.emit({ kind: 'boot' });
   await new Promise(setImmediate);
@@ -612,7 +629,7 @@ test('replacement cancels queued ready, pending RPCs and a late bye', async t =>
 
 test('failed init post retires an early channel even before a lane subscribes', async t => {
   const rig = fakeWorkerRig(t);
-  const channel = rig.start({ initFields: {}, censusFetchText: async () => '{}' });
+  const channel = rig.start({ initFields: {} });
   channel.raw.emit({ kind: 'boot' });
   channel.raw.postMessage = () => { throw new Error('could not transfer init'); };
   await new Promise(setImmediate);

@@ -30,3 +30,5 @@ assets/ships/motions/*.motion.json text eol=lf
 assets/ships/render-packages/pilots.json text eol=lf
 assets/ships/release/render-packages/**/render-package.json text eol=lf
 src/render/renderPackageManifest.js text eol=lf
+# The page verifies the exact model census bytes against the release SHA-256.
+src/data/modelTruthCensus.json text eol=lf

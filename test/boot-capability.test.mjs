@@ -279,7 +279,7 @@ test('title preparation requires isolation and shared memory without probing gra
   };
   const prepare = env => prepareSimLaneHost(env, () => {
     options++;
-    return { initFields: { withPoseChannel: false }, censusFetchText: () => '{}' };
+    return { initFields: { withPoseChannel: false } };
   });
   for (const missing of [{ crossOriginIsolated: false }, { crossOriginIsolated: undefined },
     { SharedArrayBuffer: null }, { Worker: undefined }]) {
@@ -299,10 +299,10 @@ test('the full capability gate runs inside bootBody before launch', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const body = main.indexOf('async function bootBody');
   const gate = main.indexOf('readBootCapability(', body);
-  const census = main.indexOf('loadModelTruthCensus(', body);
+  const census = main.indexOf('loadPageCensus(', body);
   assert.ok(body > 0, 'bootBody exists');
   assert.ok(gate > body, 'the gate is inside bootBody');
-  assert.ok(census > gate, 'the capability gate runs before the model census loads');
+  assert.ok(census > gate, 'bootBody checks capabilities before joining the title census load');
   assert.match(main, /import \{ readBootCapability, probeBootEnvironment \} from '\.\/core\/bootCapability\.js';/);
   assert.match(main, /err\.name = 'BootCapabilityError'/);
 });
