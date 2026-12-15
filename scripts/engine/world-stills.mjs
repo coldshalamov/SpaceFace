@@ -587,7 +587,15 @@ async function flightCensus() {
   const errors = results.flatMap(r => r.gpuErrors);
   if (errors.length) throw new Error(errors.join('\n'));
   if (!union.size) throw new Error('No live material binding was recorded');
-  if (bake) writeFileSync(output, flightCollectionSource(bindings.inputs, bindings.programs));
+  if (bake) {
+    writeFileSync(output, flightCollectionSource(bindings.inputs, bindings.programs));
+    // Place inventories embed the effect family names. Read the just-written
+    // module in a fresh process after the browser closes so the old ESM
+    // collection cannot leak into the release.
+    execFileSync(process.execPath, [join(ROOT, 'scripts/build-archetype-table.mjs')], {
+      cwd: ROOT, stdio: 'inherit', windowsHide: true,
+    });
+  }
   const sorted = [...union].sort().join('\n') + '\n';
   if (argv.sources) writeFileSync(argv.sources, sorted);
   console.log('Opening programs', union.size, 'sha256', createHash('sha256').update(sorted).digest('hex'));
