@@ -17,7 +17,7 @@ export function createChartGroundViewport({ model, view }) {
   let marks = null;
   let marksRevision = NaN;
   return {
-    draw(g, { pose, sizePx, headingUp = false, spanWU = 5000, state = null }) {
+    draw(g, { pose, sizePx, headingUp = false, spanWU = 5000, state = null, pixelRatio = 0 }) {
       const width = typeof sizePx === 'number' ? sizePx : sizePx.width;
       const height = typeof sizePx === 'number' ? sizePx : sizePx.height;
       const pos = pose?.pos || pose || {};
@@ -38,7 +38,7 @@ export function createChartGroundViewport({ model, view }) {
         g.rotate(-(Number(pose?.rot) || 0));
         g.translate(-width / 2, -height / 2);
       }
-      view.draw(g, { model, camera, viewport, liveMarks: false, rangeRings: false });
+      view.draw(g, { model, camera, viewport, liveMarks: false, rangeRings: false, pixelRatio });
       g.restore();
       return marks;
     },
@@ -695,11 +695,16 @@ export function contactDisplayName(entity, role, { isSwarm = false } = {}) {
   const data = entity && entity.data;
   const kind = data && (ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId));
   const word = kind || (role === 'civilian' ? (isSwarm ? '' : civilianWord(entity)) : contactRoleWord(role));
-  const raw = (data && (data.boss?.name || data.name || data.callsign || data.enemyName || data.label)) || entity?.name || '';
+  const raw = contactNameSource(entity);
   const cleaned = String(raw).replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').replace(/[…]+/g, '').replace(/\s+/g, ' ').trim();
   if (isSwarm && (role === 'civilian' || /^traffic$/i.test(cleaned))) return '';
   if (!cleaned) return word;
   return cleaned.length <= CONTACT_NAME_MAX ? cleaned : word;
+}
+
+function contactNameSource(entity) {
+  const data = entity?.data;
+  return data?.boss?.name || data?.name || data?.callsign || data?.enemyName || data?.label || entity?.name || '';
 }
 
 function civilianWord(entity) {
@@ -816,6 +821,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   const TEXT_ROW_H = 20;
   const TEXT_SPRITE_MAX = 192;
   const textSprites = new Map();
+  const steadyLabelCache = new Map();
+  const STEADY_LABEL_MAX = 96;
+  let steadyLabelLayouts = 0;
+  let captionWordLayouts = 0;
   let measureCtx = null;
   const textMeasureCtx = () => {
     if (measureCtx === null) {
@@ -861,7 +870,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       g.fillText(text, TEXT_PAD, TEXT_ROW_H * 1.5);
       sprite = { canvas: canvasEl, w, cssW, outlined };
     }
-    if (textSprites.size >= TEXT_SPRITE_MAX) textSprites.clear();
+    if (textSprites.size >= TEXT_SPRITE_MAX) {
+      textSprites.clear();
+      steadyLabelCache.clear();
+    }
     textSprites.set(key, sprite);
     return sprite;
   };
@@ -871,32 +883,52 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     const sh = sprite.canvas.height * 0.5;
     g.drawImage(sprite.canvas, 0, row * sh, sw, sh, x - TEXT_PAD, midY - TEXT_ROW_H * 0.5, sprite.cssW, TEXT_ROW_H);
   };
-  const labelRuns = [];
-  // The runs of a label: the steady part as one shaped run, the changing part one character each.
-  // Returns the label's text width, negative when a sprite could not be made on this host.
-  const collectLabelRuns = (steady, changing, weight, color) => {
-    labelRuns.length = 0;
+  // The steady part of a label (the name) is cached once by steady text, weight/colour (role) and
+  // text size / pixel ratio (zoom); the changing distance is composed live from glyph sprites.
+  const steadyLabel = (text, weight, color) => {
+    if (!text) return null;
+    const key = `${textPx.toFixed(2)}|${dpr}|${weight}|${color}|${text}`;
+    let entry = steadyLabelCache.get(key);
+    if (entry !== undefined) return entry;
+    steadyLabelLayouts += 1;
+    const sprite = textSprite(text, weight, color, true);
+    entry = sprite
+      ? { sprite, w: sprite.w, ok: true }
+      : { sprite: null, w: measureLabelText(text, weight), ok: false };
+    if (steadyLabelCache.size >= STEADY_LABEL_MAX) steadyLabelCache.clear();
+    steadyLabelCache.set(key, entry);
+    return entry;
+  };
+  const changingRuns = [];
+  // The changing part (the distance) is live: one cached glyph sprite per character.
+  // Returns its text width, negative when a sprite could not be made on this host.
+  const collectChangingRuns = (changing, weight, color) => {
+    changingRuns.length = 0;
+    if (!changing) return 0;
     let w = 0;
     let ok = true;
-    const push = (text) => {
-      const sprite = textSprite(text, weight, color, true);
-      if (!sprite) { ok = false; w += measureLabelText(text, weight); return; }
-      labelRuns.push(sprite);
-      w += sprite.w;
-    };
-    if (steady) push(steady);
     for (let i = 0; i < changing.length; i += 1) {
       const ch = changing[i];
-      if (ch === ' ') { w += measureLabelText(' ', weight); labelRuns.push(null); } else push(ch);
+      if (ch === ' ') { w += measureLabelText(' ', weight); changingRuns.push(null); continue; }
+      const sprite = textSprite(ch, weight, color, true);
+      if (!sprite) { ok = false; w += measureLabelText(ch, weight); continue; }
+      changingRuns.push(sprite);
+      w += sprite.w;
     }
     return ok ? w : -w;
   };
-  const drawLabelRuns = (g, weight, x, midY) => {
+  const drawLabelRuns = (g, weight, x, midY, steadyEntry, changing) => {
     const space = measureLabelText(' ', weight);
     for (let row = 0; row < 2; row += 1) {
       let at = x;
-      for (let i = 0; i < labelRuns.length; i += 1) {
-        const sprite = labelRuns[i];
+      if (steadyEntry && steadyEntry.sprite) {
+        blitTextRow(g, steadyEntry.sprite, row, at, midY);
+        at += steadyEntry.w;
+      } else if (steadyEntry) {
+        at += steadyEntry.w;
+      }
+      for (let i = 0; i < changing.length; i += 1) {
+        const sprite = changing[i];
         if (!sprite) { at += space; continue; }
         blitTextRow(g, sprite, row, at, midY);
         at += sprite.w;
@@ -923,7 +955,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   };
   // Fonts that land late change every measured width, so the sprites go with them.
   if (doc.fonts && typeof doc.fonts.addEventListener === 'function') {
-    doc.fonts.addEventListener('loadingdone', () => { textSprites.clear(); textWidthMemo.clear(); });
+    doc.fonts.addEventListener('loadingdone', () => {
+      textSprites.clear();
+      textWidthMemo.clear();
+      steadyLabelCache.clear();
+    });
   }
 
   // Pointer hover state — rect cached ONLY in pointer/resize events, NEVER inside draw().
@@ -1114,6 +1150,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     drawHalo = createHaloCache(doc, dpr);
     drawCountGlyph = createCountGlyphCache(doc, dpr);
     textSprites.clear();
+    steadyLabelCache.clear();
     syncLayerSizes();
   };
 
@@ -1132,6 +1169,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     textPx = nextPx;
     textSprites.clear();
     textWidthMemo.clear();
+    steadyLabelCache.clear();
     staticKey = '';
   }
 
@@ -1283,7 +1321,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   const hostileCellScratch = new Map();
   const neutralCellScratch = new Map();
   const labelObstacles = [];
-  const captionWordMemo = new Map();
+  const captionWordCache = new WeakMap();
   const contactCaptionRows = [];
   const contactCaptionRowPool = [];
   const roomRockRefs = [];
@@ -1584,7 +1622,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     ctx.save();
     defineChamferPath(ctx, width, contactHeight, 1.5, cut);
     ctx.clip();
-    chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale, state });
+    chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale, state, pixelRatio: dpr });
     ctx.restore();
     // The cached range rings and labels sit above the chart ground.
     if (staticCtx) {
@@ -2238,8 +2276,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     const drawSmartLabel = (steady, changing, anchor, color, { tagged = false, markRadius = 10 } = {}) => {
       if (!(steady || changing) || !anchor) return false;
       const weight = tagged ? 650 : 540;
-      const measured = collectLabelRuns(steady, changing, weight, color);
-      const tw = Math.abs(measured);
+      const changingText = changing || '';
+      const steadyEntry = steady ? steadyLabel(steady, weight, color) : null;
+      const changingWidth = collectChangingRuns(changingText, weight, color);
+      const tw = (steadyEntry ? steadyEntry.w : 0) + Math.abs(changingWidth);
+      const spritesOk = (!steadyEntry || steadyEntry.ok) && changingWidth >= 0;
       const padX = tagged ? 7 : 4;
       const boxH = tagged ? 20 : 17;
       const boxW = tw + padX * 2;
@@ -2261,10 +2302,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       ctx.save();
       paintLabelPlate(ctx, tagged, placed.x, placed.y, placed.w, placed.h);
       const midY = placed.y + placed.h * 0.5 + 0.5;
-      if (measured >= 0) drawLabelRuns(ctx, weight, placed.x + padX, midY);
+      if (spritesOk) drawLabelRuns(ctx, weight, placed.x + padX, midY, steadyEntry, changingRuns);
       else {
         // No detached canvas on this host: draw the words directly.
-        const text = `${steady || ''}${changing || ''}`;
+        const text = `${steady || ''}${changingText}`;
         ctx.font = canvasFont(weight, textPx, 'read');
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
@@ -2300,14 +2341,23 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
     }
     // Caption words for a candidate; empty when the contact has nothing to print (Swarm traffic).
-    captionWordMemo.clear();
+    // Cached on the entity until its role or printed fields change, so unchanged contacts keep
+    // their words without recomputing the display name each tick.
     const captionWords = (cand) => {
       if (!cand) return '';
-      let words = captionWordMemo.get(cand);
-      if (words === undefined) {
-        words = contactDisplayName(cand.entity, cand.role, { isSwarm });
-        captionWordMemo.set(cand, words);
-      }
+      const entity = cand.entity;
+      if (!entity || typeof entity !== 'object') return contactDisplayName(entity, cand.role, { isSwarm });
+      const data = entity.data;
+      const role = cand.role;
+      const raw = contactNameSource(entity);
+      const kind = data?.enemyTypeId, loot = data?.lootTableId;
+      const traffic = role === 'civilian' ? data?.trafficRole || data?.role : null;
+      const hit = captionWordCache.get(entity);
+      if (hit && hit.role === role && hit.isSwarm === isSwarm && hit.raw === raw
+          && hit.kind === kind && hit.loot === loot && hit.traffic === traffic) return hit.words;
+      captionWordLayouts++;
+      const words = contactDisplayName(entity, role, { isSwarm });
+      captionWordCache.set(entity, { role, isSwarm, raw, kind, loot, traffic, words });
       return words;
     };
     const captionRows = contactCaptionRows;
@@ -2424,6 +2474,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       drawCalls,
       staticRebuilds,
       roomRebuilds,
+      labelLayouts: steadyLabelLayouts,
+      captionWordLayouts,
+      chartBandRefreshes: chartView.bandRefreshes || 0,
       avgMs: all.avgMs,
       p50Ms: all.p50Ms,
       p95Ms: all.p95Ms,
@@ -2845,7 +2898,7 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   const minimap = createChartMinimap(document, dpr, () => draw(true));
-  if (!minimap) return { el: wrap, draw() {}, invalidate() {}, destroy() {} };
+  if (!minimap) return { el: wrap, draw() {}, invalidate() {}, destroy() {}, getStats() { return null; } };
   dial.append(minimap.plate, minimap.canvas);
 
   // The objective in words for a screen reader (the skin clips it off screen): the scope shows the
@@ -3327,5 +3380,5 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
     minimap.dispose();
   }
 
-  return { el: wrap, draw, invalidate, destroy };
+  return { el: wrap, draw, invalidate, destroy, getStats: () => minimap.getStats() };
 }

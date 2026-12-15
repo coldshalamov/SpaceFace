@@ -30,6 +30,10 @@ import {
 export const TILE_CANVAS_PX = 256;
 const TILE_CACHE_MAX = 160;
 const ROCKFIELD_SCATTER_MAX = 72;
+// Composed ground cache: an oversized canvas anchored to a 64 px focus cell scrolls a few pixels
+// between redraws, so unchanged ticks blit one image instead of walking every band's tiles.
+const GROUND_CELL_PX = 64;
+const GROUND_CACHE_PAD = GROUND_CELL_PX / 2 + 2;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -124,12 +128,21 @@ export class ChartView {
   constructor(options = {}) {
     this._createCanvas = options.createCanvas || defaultCreateCanvas();
     this._tiles = new Map(); // key -> {canvas, band, tx, tz}
+    this._groundCache = null;
+    this.bandRefreshes = 0;
     this.stats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
   }
 
   /** Free every baked tile (chart hidden). */
   release() {
     this._tiles.clear();
+    if (this._groundCache && this._groundCache.canvas) {
+      try {
+        this._groundCache.canvas.width = 0;
+        this._groundCache.canvas.height = 0;
+      } catch (_) { /* stub canvas */ }
+    }
+    this._groundCache = null;
   }
 
   get tileCount() { return this._tiles.size; }
@@ -140,7 +153,7 @@ export class ChartView {
    * camera viewport {x,y,width,height} in CSS pixels (the chart screen's
    * clear-field-centred viewport). Returns draw stats.
    */
-  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '', liveMarks = true, rangeRings = true } = {}) {
+  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '', liveMarks = true, rangeRings = true, pixelRatio: pixelRatioOption = 0 } = {}) {
     const stats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
     this.stats = stats;
     if (!g || !model || !camera || !viewport || !(viewport.width > 0) || !(viewport.height > 0)) return stats;
@@ -168,17 +181,37 @@ export class ChartView {
 
     for (const band of ['system', 'mid', 'local']) {
       const weight = weights[band];
-      if (!(weight > 0.02)) continue;
-      stats.bands[band] = weight;
-      const baked = this._drawBandBaked(g, {
-        band, weight, model, bounds, project, pxPerWU, factionOn, layerKey, sectorById, stats, isSectorCharted,
-      });
-      if (!baked) {
-        // No canvas factory (headless): draw the band's static features live.
-        const features = model.staticFeaturesForBand(band);
-        this._drawStaticFeatures(g, features, band, project, pxPerWU, { factionOn, sectorById, alpha: weight, isSectorCharted });
-        stats.tilesDrawn += 1;
+      if (weight > 0.02) stats.bands[band] = weight;
+    }
+
+    // Terrain bands are composed once per band / zoom / focus cell / ground revision into an
+    // oversized cached canvas, then blitted at the exact sub-cell offset so scrolling stays
+    // smooth. Live marks, names and rings are still painted fresh below.
+    // Only the small flight scope requests composition. Keep the full-screen
+    // chart on its tile cache, especially while zooming on high-DPI displays.
+    const pixelRatio = Number(pixelRatioOption);
+    const groundCache = this._createCanvas && !liveMarks && pixelRatio > 0
+      ? this._groundCacheFor({ model, cam, pxPerWU, viewport, weights, factionOn, layerKey, sectorById, stats, isSectorCharted, pixelRatio })
+      : null;
+    if (groundCache) {
+      const focus = cam.focusGlobal;
+      const dx = MAP_SCREEN_AXIS * (groundCache.anchor.x - focus.x) * pxPerWU;
+      const dy = MAP_SCREEN_AXIS * (groundCache.anchor.z - focus.z) * pxPerWU;
+      const left = viewport.x - GROUND_CACHE_PAD + dx;
+      const top = viewport.y - GROUND_CACHE_PAD + dy;
+      const clip = typeof g.save === 'function' && typeof g.beginPath === 'function'
+        && typeof g.rect === 'function' && typeof g.clip === 'function' && typeof g.restore === 'function';
+      if (clip) {
+        g.save();
+        g.beginPath();
+        g.rect(viewport.x, viewport.y, viewport.width, viewport.height);
+        g.clip();
       }
+      if (typeof g.drawImage === 'function') g.drawImage(groundCache.canvas, left, top, groundCache.cssW, groundCache.cssH);
+      if (clip) g.restore();
+      stats.tilesDrawn += groundCache.tilesDrawn;
+    } else {
+      this._drawBands(g, { model, camera: cam, viewport, weights, factionOn, layerKey, sectorById, stats, isSectorCharted });
     }
 
     // Live marks: only the local band carries moving things.
@@ -200,6 +233,92 @@ export class ChartView {
     });
 
     return stats;
+  }
+
+  _groundCacheFor({ model, cam, pxPerWU, viewport, weights, factionOn, layerKey, sectorById, stats, isSectorCharted, pixelRatio }) {
+    const focus = cam.focusGlobal;
+    const cellWU = GROUND_CELL_PX / Math.max(pxPerWU, 1e-9);
+    const cellX = Math.floor(focus.x / cellWU);
+    const cellZ = Math.floor(focus.z / cellWU);
+    const anchor = { x: (cellX + 0.5) * cellWU, z: (cellZ + 0.5) * cellWU };
+    const key = [
+      model.staticRevision || 0,
+      layerKey,
+      pxPerWU,
+      weights.system, weights.mid, weights.local,
+      viewport.width, viewport.height,
+      pixelRatio,
+      cellX, cellZ,
+    ].join('|');
+    let cache = this._groundCache;
+    if (cache && cache.key === key && cache.model === model && cache.canvas && cache.ctx) return cache;
+
+    let canvas = cache && cache.canvas ? cache.canvas : null;
+    if (!canvas) {
+      try { canvas = this._createCanvas(); } catch (_) { canvas = null; }
+    }
+    if (!canvas || typeof canvas.getContext !== 'function') return null;
+    const cssW = viewport.width + GROUND_CACHE_PAD * 2;
+    const cssH = viewport.height + GROUND_CACHE_PAD * 2;
+    const pw = Math.max(1, Math.round(cssW * pixelRatio));
+    const ph = Math.max(1, Math.round(cssH * pixelRatio));
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    const cg = canvas.getContext('2d');
+    if (!cg) return null;
+    if (typeof cg.setTransform === 'function') cg.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    if (typeof cg.clearRect === 'function') cg.clearRect(0, 0, cssW, cssH);
+
+    const anchorCam = new ChartCamera({
+      focusGlobal: anchor,
+      spanWU: cam.spanWU,
+      minSpanWU: cam.minSpanWU,
+      maxSpanWU: cam.maxSpanWU,
+      reducedMotion: true,
+    });
+    const cacheViewport = { x: GROUND_CACHE_PAD, y: GROUND_CACHE_PAD, width: viewport.width, height: viewport.height };
+    const renderStats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
+    this._drawBands(cg, {
+      model, camera: anchorCam, viewport: cacheViewport, weights, factionOn, layerKey, sectorById,
+      stats: renderStats, isSectorCharted, overscan: GROUND_CACHE_PAD,
+    });
+    stats.tilesBaked += renderStats.tilesBaked;
+    cache = {
+      key, model, canvas, ctx: cg, anchor, cssW, cssH,
+      tilesDrawn: renderStats.tilesDrawn,
+    };
+    this._groundCache = cache;
+    return cache;
+  }
+
+  _drawBands(g, { model, camera, viewport, weights, factionOn, layerKey, sectorById, stats, isSectorCharted = null, overscan = 0 }) {
+    const pxPerWU = camera.pixelsPerWU(viewport);
+    if (!(pxPerWU > 0)) return false;
+    const p1 = camera.screenToWorld({ x: viewport.x - overscan, y: viewport.y - overscan }, viewport);
+    const p2 = camera.screenToWorld({ x: viewport.x + viewport.width + overscan, y: viewport.y + viewport.height + overscan }, viewport);
+    const bounds = {
+      minX: Math.min(p1.x, p2.x), maxX: Math.max(p1.x, p2.x),
+      minZ: Math.min(p1.z, p2.z), maxZ: Math.max(p1.z, p2.z),
+    };
+    const project = (wx, wz) => camera.worldToScreen({ x: wx, z: wz }, viewport);
+    this.bandRefreshes += 1;
+    for (const band of ['system', 'mid', 'local']) {
+      const weight = weights[band];
+      if (!(weight > 0.02)) continue;
+      stats.bands[band] = weight;
+      const baked = this._drawBandBaked(g, {
+        band, weight, model, bounds, project, pxPerWU, factionOn, layerKey, sectorById, stats, isSectorCharted,
+      });
+      if (!baked) {
+        // No canvas factory (headless): draw the band's static features live.
+        const features = model.staticFeaturesForBand(band);
+        this._drawStaticFeatures(g, features, band, project, pxPerWU, { factionOn, sectorById, alpha: weight, isSectorCharted });
+        stats.tilesDrawn += 1;
+      }
+    }
+    return true;
   }
 
   _drawBandBaked(g, { band, weight, model, bounds, project, pxPerWU, factionOn, layerKey, sectorById, stats, isSectorCharted = null }) {
