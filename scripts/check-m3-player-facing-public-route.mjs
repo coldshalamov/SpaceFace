@@ -362,13 +362,6 @@ async function proveEngineeringPreview(page) {
       slotIndex: wantedSlot,
       player: state.player,
     });
-    const expectedDelta = presenter.presentShopModuleDelta({
-      defId: owned.defId,
-      fittings: owned.fittings || [],
-      moduleId: wanted,
-      slotIndex: wantedSlot,
-      player: state.player,
-    });
     const canvasEl = document.querySelector('[data-screen="station"] .sx-sw__canvas');
     const statsEl = document.querySelector('[data-screen="station"] .sx-sw__stats');
     const jigEl = document.querySelector('[data-screen="station"] .orr-sw-jig');
@@ -377,7 +370,6 @@ async function proveEngineeringPreview(page) {
       shipDefId: owned.defId,
       slotIndex: wantedSlot,
       expectedPreview,
-      expectedDelta,
       afterMetrics: Object.fromEntries(['shieldMax', 'hullMax', 'cargoCap', 'maxSpeed', 'operationalMass']
         .map((key) => [key, presenter.previewMetricValue(expectedPreview.after, key)])),
       actual: {
@@ -408,7 +400,6 @@ async function proveEngineeringPreview(page) {
   }, { wanted: moduleId, wantedSlot: slotIndex });
 
   assert.equal(snapshot.expectedPreview.ok, true, 'canonical fit presenter must accept the visible preview');
-  assert.equal(snapshot.expectedDelta.ok, true, 'canonical shop delta presenter must accept the visible preview');
   assert.equal(snapshot.actual.previewCanvasVisible || snapshot.actual.jigHullOn, true, 'authored ship preview must be visible');
   assert.equal(snapshot.actual.previewReady, true, 'live Shipworks must render the requested hull/loadout');
   assert.equal(snapshot.actual.fallbackAllowed, 'false', 'live Shipworks must refuse fabricated preview geometry');

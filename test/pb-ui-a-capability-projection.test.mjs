@@ -4,8 +4,8 @@
 // 184/181), and the instruments this row names already exist as pure consumers of the
 // derived-stats owner:
 //   • comparison   — ui/presenters/engineeringPreview.js presentLoadoutDelta (two fits, one
-//                    hull) + presentHullCompare (two hulls, stock basis), every number from
-//                    ships.getDerivedStats, honest tone via authored higherIsBetter;
+//                    hull), every number from ships.getDerivedStats, honest tone via authored
+//                    higherIsBetter;
 //   • projection   — presentModuleFitPreview (candidate module onto a live fit, install vs
 //                    replace, never touching the live array) and ships.dryRunLoadoutPresetApply
 //                    (whole-loadout dry run with enumerated blockers);
@@ -34,7 +34,6 @@ import {
 import {
   presentLoadoutDelta,
   presentModuleFitPreview,
-  presentHullCompare,
   PREVIEW_METRICS,
 } from '../src/ui/presenters/engineeringPreview.js';
 import { SHIPS } from '../src/data/ships.js';
@@ -146,30 +145,6 @@ test('capability comparison is symmetric: A→B is the exact mirror of B→A', (
     const expectedMirror = a.tone === 'same' ? 'same' : (a.tone === 'better' ? 'worse' : 'better');
     assert.equal(b.tone, expectedMirror, `row ${a.key}: tone mirrors, never inverts the law`);
   }
-});
-
-test('hull comparison reads the same derived-stats owner and answers the current hull honestly', () => {
-  const player = bootPlayer();
-
-  const self = presentHullCompare(KESTREL, player);
-  assert.ok(self, 'comparing the active hull answers');
-  assert.equal(self.kind, 'current', 'the active hull is named as current, not fabricated into a versus');
-
-  const versus = presentHullCompare('ship_wasp', player);
-  assert.ok(versus, 'a second hull produces a comparison');
-  assert.equal(versus.kind, 'compare');
-  assert.ok(Array.isArray(versus.compare.rows) && versus.compare.rows.length > 0, 'versus rows exist');
-  // Owner authority: the stock numbers are exactly getDerivedStats with zeroed hangar cargo.
-  const stockPlayer = { ...player, cargo: { ...player.cargo, usedMass: 0 } };
-  const cand = getDerivedStats('ship_wasp', versus.candidateFittings, stockPlayer);
-  const cur = getDerivedStats(KESTREL, versus.currentFittings, stockPlayer);
-  assert.equal(versus.candidateDerived.shieldMax, cand.shieldMax, 'candidate shield is the owner value');
-  assert.equal(versus.currentDerived.shieldMax, cur.shieldMax, 'current shield is the owner value');
-  for (const row of versus.compare.rows) {
-    assert.ok(['better', 'worse', 'same'].includes(row.tone), 'each row takes an honest tone');
-  }
-
-  assert.equal(presentHullCompare(UNKNOWN_HULL, player), null, 'an unknown hull answers nothing, not zeros');
 });
 
 test('draft fit projection previews a candidate without mutating the live ship or player', () => {

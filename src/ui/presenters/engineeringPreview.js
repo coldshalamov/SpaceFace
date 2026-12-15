@@ -1,7 +1,7 @@
 // src/ui/presenters/engineeringPreview.js — Milestone-3 truthful engineering previews.
 //
 // Pure view mapping for normal Shipyard + Outfitting routes:
-//   stock hull compare · fitted loadout ghost deltas · gauge packets · fit availability
+//   module fit preview · loadout deltas · gauge packets · fit availability
 //
 // Discipline:
 //   • PURE — no DOM, no Math.random, no Date.now, no emit, no state mutation.
@@ -10,7 +10,6 @@
 //     simplified fittings, geometry claims, or raw module.mods key diffs as flight stats.
 //   • FIT RULES — buildSlotList + fits from ships system only.
 //   • FAIL CLOSED — missing def / impossible fit yields honest unavailable reasons, not zeros.
-//   • Role lattice is read-only flavor (describeHullRole / compareHulls); not a second math path.
 
 import { SHIPS } from '../../data/ships.js';
 import { MODULES } from '../../data/modules.js';
@@ -26,10 +25,6 @@ import {
   governedYawRateFor,
   travelSpeedFor,
 } from '../../systems/shipCapabilities.js';
-import {
-  compareHulls,
-  describeHullRole,
-} from '../../data/shipRoleLattice.js';
 
 export const ENGINEERING_PREVIEW_SCHEMA = 'spaceface.engineeringPreview.v1';
 
@@ -60,7 +55,7 @@ export const PREVIEW_METRICS = Object.freeze([
   Object.freeze({ key: 'capMax', label: 'Energy', higherIsBetter: true }),
 ]);
 
-/** Compact shop-row subset (keeps five-second scan readable). */
+/** Compact module-preview subset (keeps five-second scan readable). */
 export const SHOP_DELTA_METRICS = Object.freeze([
   'shieldMax', 'cargoCap', 'maxSpeed', 'travelCeiling', 'turnRate', 'thrust', 'operationalMass', 'continuousDrain',
 ]);
@@ -82,19 +77,6 @@ const UNAVAILABLE_COPY = Object.freeze({
   unknown_slot: 'Hardpoint index is out of range.',
   remove_empty: 'That hardpoint is already empty.',
 });
-
-/**
- * Player input for stock-hull previews: keep efficiency mods, zero cargo mass so hangar cargo
- * never inflates a bare candidate hull's operational mass.
- */
-export function stockPreviewPlayer(player = null) {
-  const p = player && typeof player === 'object' ? player : {};
-  return {
-    ...p,
-    cargo: { usedMass: 0 },
-    efficiencyMods: (p.efficiencyMods && typeof p.efficiencyMods === 'object') ? p.efficiencyMods : {},
-  };
-}
 
 /** Normalize fittings to buildSlotList length (defId | null). */
 export function normalizeFittings(defId, fittings = []) {
@@ -121,13 +103,6 @@ export function resolveModuleDef(defOrId) {
   if (typeof defOrId === 'string') return FITTABLE_BY_ID.get(defOrId) || null;
   if (defOrId.id && FITTABLE_BY_ID.has(defOrId.id)) return FITTABLE_BY_ID.get(defOrId.id);
   return defOrId.id ? defOrId : null;
-}
-
-export function activeOwnedShip(player = null) {
-  const p = player || {};
-  const owned = Array.isArray(p.ownedShips) ? p.ownedShips : [];
-  const idx = Number.isInteger(p.activeShipIndex) ? p.activeShipIndex : 0;
-  return owned[idx] || owned[0] || null;
 }
 
 export function unavailableReason(code, detail = null) {
@@ -197,65 +172,6 @@ function gaugePacketFromDerived(derived) {
     thrust: forwardAccelFor(derived),
     continuousDrain: finite(derived.continuousDrain, 0),
   };
-}
-
-/**
- * Stock hull-vs-hull compare for Shipyard (empty fittings both sides, zero cargo).
- * Numbers only from getDerivedStats; lattice supplies role copy + adjacency.
- * Shape matches historical describeShipyardHullCompare for existing call sites.
- */
-export function presentHullCompare(candidateDefOrId, player = {}) {
-  const candidateDef = resolveShipDef(candidateDefOrId);
-  if (!candidateDef) return null;
-
-  const owned = activeOwnedShip(player);
-  const currentId = (owned && owned.defId) || 'ship_kestrel';
-
-  if (candidateDef.id === currentId) {
-    const self = describeHullRole(candidateDef.id);
-    return Object.freeze({
-      kind: 'current',
-      title: candidateDef.name + ' is your active hull',
-      body: (self && (self.identityLine || self.shortWhy)) || hullFallbackWhy(candidateDef),
-      compare: null,
-      basis: 'stock',
-      candidateFittings: Object.freeze(normalizeFittings(candidateDef.id, [])),
-      currentFittings: Object.freeze(normalizeFittings(currentId, [])),
-    });
-  }
-
-  const stockPlayer = stockPreviewPlayer(player);
-  const candFit = normalizeFittings(candidateDef.id, []);
-  const curFit = normalizeFittings(currentId, []);
-  const candDerived = getDerivedStats(candidateDef.id, candFit, stockPlayer);
-  const curDerived = getDerivedStats(currentId, curFit, stockPlayer);
-  const compare = compareHulls(candidateDef.id, currentId, candDerived, curDerived);
-  if (!compare) return null;
-
-  const better = compare.rows.filter((r) => r.tone === 'better').map((r) => r.label);
-  const worse = compare.rows.filter((r) => r.tone === 'worse').map((r) => r.label);
-  const adj = compare.adjacencyFromCurrent ? ' On your upgrade path.' : '';
-  const betterText = better.length ? 'Gains ' + better.slice(0, 3).join(', ') : 'No clear gains';
-  const worseText = worse.length ? '; trades away ' + worse.slice(0, 3).join(', ') : '';
-  const why = compare.candidateWhy || hullFallbackWhy(candidateDef);
-
-  return Object.freeze({
-    kind: 'compare',
-    title: candidateDef.name + ' vs ' + (compare.currentName || 'current hull'),
-    body: why + ' ' + betterText + worseText + '.' + adj,
-    compare,
-    basis: 'stock',
-    note: 'Stock hull stats (empty fittings, no cargo) over the live flight profile. '
-      + 'Each row names the condition its advantage depends on; outfitting and a loaded hold move the numbers.',
-    candidateFittings: Object.freeze(candFit),
-    currentFittings: Object.freeze(curFit),
-    candidateDerived: candDerived,
-    currentDerived: curDerived,
-  });
-}
-
-function hullFallbackWhy(def) {
-  return (def && def.name) ? def.name + ' hull platform.' : 'Select a hull to inspect.';
 }
 
 /**
@@ -500,72 +416,6 @@ function resolveFitTarget(slots, fittings, moduleDef, explicitSlotIndex, allowRe
     return { ok: false, reason: 'slot_occupied', slotIndex: -1 };
   }
   return { ok: false, reason: 'no_compatible_slot', slotIndex: -1 };
-}
-
-/**
- * Format a single delta for shop/compare chips (no HTML).
- * @returns {string} e.g. "+12 shield" or "−3.2 max speed"
- */
-export function formatPreviewDelta(row) {
-  if (!row || !Number.isFinite(row.delta)) return '';
-  const d = row.delta;
-  if (Math.abs(d) < 0.05) return '';
-  // U+2212 MINUS, not HYPHEN-MINUS: a plain '-' is a line-break opportunity, so in the narrow
-  // callout the sign could orphan on one line and the bare number on the next (NXI-222).
-  const sign = d > 0 ? '+' : '−';
-  const shown = Math.abs(d) >= 100
-    ? sign + Math.round(Math.abs(d))
-    : (Number.isInteger(d)
-      ? sign + Math.abs(d)
-      : sign + (Math.round(Math.abs(d) * 10) / 10));
-  // NBSP, not a breakable space: in the narrow callout a signed amount must never
-  // wrap away from its unit and read as a separate item (NXI-222).
-  return (shown + ' ' + String(row.label || row.key).toLowerCase()).replace(/ /g, '\u00A0');
-}
-
-/**
- * Shop-row packet: derived deltas when fittable/swappable, else honest unavailable reason.
- */
-export function presentShopModuleDelta(opts = {}) {
-  const preview = presentModuleFitPreview({
-    defId: opts.defId,
-    fittings: opts.fittings,
-    moduleId: opts.moduleId,
-    slotIndex: opts.slotIndex,
-    player: opts.player,
-    metricKeys: opts.metricKeys || SHOP_DELTA_METRICS,
-    allowReplace: opts.allowReplace !== false,
-  });
-  if (!preview.ok) {
-    return Object.freeze({
-      ok: false,
-      reason: preview.reason,
-      detail: preview.detail,
-      mode: 'unavailable',
-      moduleId: preview.moduleId || opts.moduleId || null,
-      slotIndex: preview.slotIndex,
-      rows: Object.freeze([]),
-      chips: Object.freeze([]),
-    });
-  }
-  const changed = (preview.changedRows || preview.rows.filter((r) => r.tone !== 'same')).slice(0, 4);
-  const chips = changed.map((row) => Object.freeze({
-    label: formatPreviewDelta(row),
-    tone: row.tone,
-    key: row.key,
-  })).filter((c) => c.label);
-  return Object.freeze({
-    ok: true,
-    reason: 'ok',
-    detail: preview.detail,
-    mode: preview.mode,
-    moduleId: preview.moduleId,
-    moduleName: preview.moduleName,
-    slotIndex: preview.slotIndex,
-    rows: preview.rows,
-    chips: Object.freeze(chips),
-    gauges: preview.gauges,
-  });
 }
 
 function finite(value, fallback) {

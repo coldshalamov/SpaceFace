@@ -17,7 +17,7 @@ import {
   withArticle,
 } from '../src/systems/shipCapabilities.js';
 import { handlingProfileForShip } from '../src/ui/panels/handlingProfile.js';
-import { handlingBandModel, towSentence } from '../src/ui/ship/shipBandModels.js';
+import { capabilityBandModel } from '../src/ui/ship/shipBandModels.js';
 import { SHIPS } from '../src/data/ships.js';
 
 const heaviestRosterHull = SHIPS.reduce((best, ship) => (ship.mass > best.mass ? ship : best));
@@ -30,54 +30,49 @@ test('predictions carry tow class off the live tow rating', () => {
   assert.equal(profile.predictions.towClassMassT, Math.round(expected * 1000) / 1000);
 });
 
-test('the crest uses an before a vowel hull', () => {
-  assert.equal(towSentence({ towableHullName: 'Atlas' }), 'Can tow an Atlas.');
-  assert.equal(towSentence({ towableHullName: 'Ironback' }), 'Can tow an Ironback.');
-  assert.equal(towSentence({ towableHullName: 'Hawser' }), 'Can tow a Hawser.');
-  assert.equal(towSentence({ towableHullName: '' }), '');
-  assert.equal(towSentence({ towCoversRoster: true }), 'Can tow anything on the roster.');
-});
-
 test('every hull names the heaviest roster hull its printed rating covers', () => {
   let vowelCrest = false;
   for (const ship of SHIPS) {
     const derived = getDerivedStats(ship.id, [], null);
     const rating = towClassMassFor(derived);
-    const model = handlingBandModel({ shipId: ship.id, fittings: [] });
-    const name = model.profile.predictions.towableHullName;
-    const named = SHIPS.find((row) => row.id === model.profile.predictions.towableHullId);
+    const verbs = shipCapabilityVerbs({ derived });
+    const band = capabilityBandModel({ derived, state: {}, fittings: [] });
+    const name = verbs.tow.hullName;
+    const named = SHIPS.find((row) => row.id === verbs.tow.hullId);
     const expected = hasTowRating(derived) && rating > 0
       ? (rating + 1e-9 >= heaviestRosterHull.mass
         ? null
         : heaviestHullWithin(rating))
       : null;
     assert.equal((named && named.id) || null, (expected && expected.id) || null, `${ship.id} names its rating hull`);
-    const expectedSentence = name
-      ? `Can tow ${withArticle(name)}.`
-      : (model.profile.predictions.towCoversRoster ? 'Can tow anything on the roster.' : '');
-    assert.equal(model.towSentence, expectedSentence, ship.id);
-    if (expectedSentence) {
-      assert.ok(model.crestSentence.startsWith(expectedSentence), model.crestSentence);
-    }
-    const verbs = shipCapabilityVerbs({ derived });
     if (name) {
       assert.equal(verbs.tow.verb, `Can tow ${withArticle(name)}`);
       assert.equal(verbs.tow.hullId, named.id);
       assert.match(verbs.tow.why, /rated for/);
       assert.doesNotMatch(verbs.tow.why, /60 WU\/s/);
+      assert.equal(band.lead.value, 'can tow', `${ship.id} band lead verb`);
+      assert.equal(band.lead.word, withArticle(name), `${ship.id} band lead word`);
       if (/^[AEIOU]/i.test(name)) {
         vowelCrest = true;
-        assert.match(model.towSentence, /^Can tow an /);
+        assert.match(verbs.tow.verb, /^Can tow an /);
       }
-    } else if (model.profile.predictions.towCoversRoster) {
+    } else if (verbs.tow.coversRoster) {
       assert.equal(verbs.tow.verb, 'Can tow anything on the roster');
       assert.ok(rating + 1e-9 >= heaviestRosterHull.mass);
+      assert.equal(band.lead.value, 'can tow', `${ship.id} band lead verb`);
+      assert.equal(band.lead.word, 'any hull', `${ship.id} band lead word`);
     } else if (!hasTowRating(derived)) {
       assert.equal(verbs.tow.verb, 'No Line load — this hull rams instead');
       assert.equal(verbs.tow.hasTowRating, false);
+      assert.equal(band.lead.value, 'no Line load', `${ship.id} band lead verb`);
+      assert.equal(band.lead.word, 'rams instead', `${ship.id} band lead word`);
     }
   }
   assert.equal(vowelCrest, true, 'a live fit names a vowel hull, so the article is on the screen');
-  const hitch = handlingBandModel({ shipId: 'ship_kestrel', fittings: [] });
-  assert.ok(hitch.profile.predictions.towableHullName, 'the Hitch names a hull');
+  const hitchDerived = getDerivedStats('ship_kestrel', [], null);
+  const hitchVerbs = shipCapabilityVerbs({ derived: hitchDerived });
+  const hitchBand = capabilityBandModel({ derived: hitchDerived, state: {}, fittings: [] });
+  assert.ok(hitchVerbs.tow.hullName, 'the Hitch names a hull');
+  assert.equal(hitchBand.lead.value, 'can tow');
+  assert.ok(hitchBand.lead.word.length > 0);
 });

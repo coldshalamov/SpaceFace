@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Milestone-3 engineering preview contract.
-// Every Shipyard/Outfitting compare/delta path must derive from ships.getDerivedStats
+// Every Shipyard/Outfitting preview path must derive from ships.getDerivedStats
 // with real hull + fittings — never fabricated module.mods key diffs or fake fittings.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,15 +16,11 @@ import {
 import { forwardAccelFor } from '../src/systems/shipCapabilities.js';
 import {
   ENGINEERING_PREVIEW_SCHEMA,
-  formatPreviewDelta,
   normalizeFittings,
   presentDerivedReadout,
   presentGaugePacket,
-  presentHullCompare,
   presentLoadoutDelta,
   presentModuleFitPreview,
-  presentShopModuleDelta,
-  stockPreviewPlayer,
 } from '../src/ui/presenters/engineeringPreview.js';
 
 const presenterSrc = readFileSync(new URL('../src/ui/presenters/engineeringPreview.js', import.meta.url), 'utf8');
@@ -54,8 +50,8 @@ assert.match(presenterSrc, /getDerivedStats/,
   'presenter must call ships.getDerivedStats');
 assert.doesNotMatch(presenterSrc, /document\.|createElement|innerHTML/,
   'presenter must stay pure (no DOM)');
-assert.match(liveShipworksSrc, /presentDerivedReadout|presentModuleFitPreview|presentShopModuleDelta/,
-  'live Shipworks must consume the canonical engineering presenter');
+assert.match(liveShipworksSrc, /presentModuleFitPreview/,
+  'live Shipworks must consume the canonical module fit preview the Rig shows');
 assert.doesNotMatch(liveShipworksSrc, /function\s+shipStats\s*\(|function\s+moduleStat\s*\(/,
   'live Shipworks must not retain simplified parallel stat authorities');
 assert.doesNotMatch(liveShipworksSrc, /allowFastFallback:\s*true/,
@@ -67,12 +63,6 @@ assert.match(liveShipworksSrc, /if\s*\(chooserEl\.hidden\)\s*renderSide\(\)/,
 assert.match(liveShipworksSrc, /if\s*\(periodicCtx\s*===\s*ctx\)\s*return/,
   'station cadence must not replace event-driven Shipworks pointer targets');
 ok('live Shipworks uses the canonical engineering presenter');
-
-// ---- stock player zeros cargo ----
-const stock = stockPreviewPlayer({ cargo: { usedMass: 40 }, efficiencyMods: { cargoCapMult: 1.1 } });
-assert.equal(stock.cargo.usedMass, 0, 'stock preview player zeros cargo mass');
-assert.equal(stock.efficiencyMods.cargoCapMult, 1.1, 'stock preview keeps efficiency mods');
-ok('stock preview player');
 
 // ---- gauge packet equals live getDerivedStats ----
 const kestrel = SHIPS.find((s) => s.id === 'ship_kestrel');
@@ -88,34 +78,6 @@ assert.equal(gauges.thrust, forwardAccelFor(live));
 assert.equal(gauges.mass, live.mass);
 assert.equal(gauges.continuousDrain, live.continuousDrain);
 ok('gauge packet matches getDerivedStats');
-
-// ---- hull compare uses stock empty fittings both sides ----
-const player = {
-  credits: 100000,
-  activeShipIndex: 0,
-  ownedShips: [{ defId: 'ship_kestrel', fittings: starterFit }],
-  cargo: { usedMass: 25 },
-  efficiencyMods: {},
-};
-const cmp = guarded(() => presentHullCompare(SHIPS.find((s) => s.id === 'ship_mule'), player));
-assert.equal(cmp.kind, 'compare');
-assert.equal(cmp.basis, 'stock');
-assert.ok(cmp.compare && cmp.compare.rows.length >= 5);
-const emptyK = normalizeFittings('ship_kestrel', []);
-const emptyM = normalizeFittings('ship_mule', []);
-assert.deepEqual([...cmp.candidateFittings], emptyM);
-assert.deepEqual([...cmp.currentFittings], emptyK);
-// Numbers must match stock getDerivedStats (not fitted current, not cargo-inflated)
-const stockP = stockPreviewPlayer(player);
-const muleStock = getDerivedStats('ship_mule', [], stockP);
-const kestrelStock = getDerivedStats('ship_kestrel', [], stockP);
-const hullRow = cmp.compare.rows.find((r) => r.label === 'Hull');
-assert.ok(hullRow);
-assert.equal(hullRow.candidate, muleStock.hullMax);
-assert.equal(hullRow.current, kestrelStock.hullMax);
-const self = presentHullCompare(kestrel, player);
-assert.equal(self.kind, 'current');
-ok('hull compare is stock getDerivedStats both sides');
 
 // ---- loadout delta: cargo pod on mule changes cargo + handling ----
 const muleSlots = buildSlotList(SHIPS.find((s) => s.id === 'ship_mule'));
@@ -148,25 +110,27 @@ assert.equal(massRow.tone, 'worse',
 assert.equal(cargoRow.tone, 'better', 'rising cargo cap is the neighboring legitimate gain');
 ok('lower-is-better stats tone worse when they rise');
 
-// ---- NXI-222: a signed delta never wraps its sign or unit ----
-const neg = formatPreviewDelta({ delta: -3.2, label: 'Max speed' });
-assert.equal(neg.replace(/\u00A0/g, ' '), '−3.2 max speed');
-assert.ok(!neg.includes(' '), 'signed delta must carry no breakable space');
-assert.ok(!neg.includes('-'), 'signed delta must carry no breakable hyphen-minus');
-const pos = formatPreviewDelta({ delta: 12, label: 'Shield' });
-assert.equal(pos.replace(/\u00A0/g, ' '), '+12 shield');
-ok('signed deltas glue amount and unit (NBSP, unbreakable)');
-
-// ---- module fit preview: install, replace, unavailable reasons ----
-const install = presentModuleFitPreview({
+// ---- module fit preview: live before/after values, install, replace, unavailable reasons ----
+const install = guarded(() => presentModuleFitPreview({
   defId: 'ship_mule',
   fittings: [],
   moduleId: cargoPod.id,
-});
+}));
 assert.equal(install.ok, true);
 assert.equal(install.mode, 'install');
 assert.equal(install.slotIndex, cargoIdx);
-assert.ok(install.rows.some((r) => r.key === 'cargoCap' && r.delta > 0));
+const installRow = install.rows.find((r) => r.key === 'cargoCap');
+assert.ok(installRow && installRow.delta > 0);
+const installBefore = getDerivedStats('ship_mule', install.beforeFittings, null);
+const installAfter = getDerivedStats('ship_mule', install.afterFittings, null);
+assert.equal(install.before.cargoCap, installBefore.cargoCap, 'fit preview before cargoCap is the live hull value');
+assert.equal(install.after.cargoCap, installAfter.cargoCap, 'fit preview after cargoCap is the live fitted value');
+assert.equal(install.before.operationalMass, installBefore.operationalMass,
+  'fit preview before mass is the live hull value');
+assert.equal(install.after.operationalMass, installAfter.operationalMass,
+  'fit preview after mass is the live fitted value');
+assert.equal(installRow.before, installBefore.cargoCap, 'row.before equals the live before value');
+assert.equal(installRow.after, installAfter.cargoCap, 'row.after equals the live after value');
 
 const impossible = presentModuleFitPreview({
   defId: 'ship_kestrel',
@@ -193,45 +157,45 @@ assert.ok(swap.ok === true || swap.reason === 'slot_occupied' || swap.mode === '
 const missing = presentModuleFitPreview({ defId: 'ship_kestrel', fittings: [], moduleId: 'mod_does_not_exist' });
 assert.equal(missing.ok, false);
 assert.equal(missing.reason, 'unknown_module');
-ok('fit preview install/unavailable reasons');
 
-// ---- shop packet chips format from derived, not mods keys ----
-const shop = presentShopModuleDelta({
-  defId: 'ship_mule',
-  fittings: [],
-  moduleId: cargoPod.id,
-});
-assert.equal(shop.ok, true);
-assert.ok(shop.chips.length >= 1, 'shop chips should surface at least one derived delta');
-for (const chip of shop.chips) {
-  assert.ok(chip.label, 'chip has label');
-  assert.doesNotMatch(chip.label, /shieldFlat|cargoFlat|accelMult|topSpeed/,
-    'chip must not use raw module.mods property names');
-}
-const shopBad = presentShopModuleDelta({
+const removed = presentModuleFitPreview({
   defId: 'ship_kestrel',
-  fittings: [],
-  moduleId: cargoPod.id,
+  fittings: filled,
+  remove: true,
+  slotIndex: 0,
 });
-assert.equal(shopBad.ok, false);
-assert.ok(shopBad.detail);
-ok('shop module delta chips are derived labels');
+assert.equal(removed.ok, true);
+assert.equal(removed.mode, 'remove');
+assert.equal(removed.afterFittings[0], null, 'unfit preview clears the chosen hardpoint');
+ok('fit preview gives live before/after values and install/unavailable reasons');
+
+// ---- open a module preview with a loaded player: the Rig shows the real hold, not a stock zero ----
+const loadedPlayer = { isPlayer: true, cargo: { usedMass: 20 }, efficiencyMods: {} };
+const loadedPreview = presentModuleFitPreview({
+  defId: 'ship_kestrel',
+  fittings: starterFit,
+  moduleId: shield.id,
+  player: loadedPlayer,
+});
+assert.equal(loadedPreview.ok, true);
+const loadedBeforeLive = getDerivedStats('ship_kestrel', loadedPreview.beforeFittings, loadedPlayer);
+const loadedAfterLive = getDerivedStats('ship_kestrel', loadedPreview.afterFittings, loadedPlayer);
+assert.equal(loadedPreview.before.operationalMass, loadedBeforeLive.operationalMass,
+  'module preview before mass follows the loaded player');
+assert.equal(loadedPreview.after.operationalMass, loadedAfterLive.operationalMass,
+  'module preview after mass follows the loaded player');
+const shieldRow = loadedPreview.rows.find((r) => r.key === 'shieldMax');
+assert.ok(shieldRow && shieldRow.tone === 'better' && shieldRow.after === loadedAfterLive.shieldMax,
+  'shield row is the live fitted shield value');
+ok('module preview keeps the loaded player\'s live before and after values');
+
+// ---- shop packet coverage moved to the live Rig preview above; no retired shop presenter ----
 
 // ---- readout fail-closed ----
 const bad = presentDerivedReadout('ship_not_real', [], null);
 assert.equal(bad.ok, false);
 assert.equal(bad.reason, 'unknown_ship');
-assert.ok(formatPreviewDelta({ delta: 12, label: 'Shield' }).includes('shield'));
-ok('fail-closed unknown ship + format helper');
-
-// ---- cargo must not leak into stock hull gauges ----
-const heavyPlayer = { cargo: { usedMass: 80 }, efficiencyMods: {} };
-const stockGauge = presentGaugePacket('ship_wasp', [], stockPreviewPlayer(heavyPlayer));
-const liveHeavy = getDerivedStats('ship_wasp', [], heavyPlayer);
-const liveStock = getDerivedStats('ship_wasp', [], stockPreviewPlayer(heavyPlayer));
-assert.equal(stockGauge.mass, liveStock.mass);
-assert.notEqual(liveHeavy.mass, liveStock.mass, 'cargo mass must affect operational mass when not zeroed');
-assert.equal(stockGauge.mass, liveStock.mass);
-ok('stock gauges ignore hangar cargo mass');
+assert.ok(typeof bad.detail === 'string' && bad.detail.length > 0, 'unknown hull names its reason');
+ok('fail-closed unknown ship');
 
 console.log('[check-engineering-preview] PASS — ' + sections + ' sections green');

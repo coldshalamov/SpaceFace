@@ -8,12 +8,12 @@
 //   ships.fittingsFromDefaultModules / getDerivedStats  — accepted slots, loaded mass
 //   core/flight/propulsionKernel stepPropulsion         — the accel/yaw the tick commands
 //   systems/shipCapabilities                            — tow class, governed caps
-//   ui/presenters/engineeringPreview + data/shipRoleLattice — the comparison the player reads
+//   ui/presenters/engineeringPreview presentModuleFitPreview — the live module fit preview
 //
-// The packet's repair rides along: the compare surfaces used to advertise a Hitch
+// The packet's repair rides along: the live fit preview rows used to advertise a Hitch
 // turn-rate edge over the Pelican that the kernel never produces (both hulls are governed
-// at the same 2.45 yaw ceiling). The display now reads the live channels, and the test
-// proves the advertised deltas equal the live deltas — including a thruster refit where
+// at the same 2.45 yaw ceiling). The preview now reads the live channels, and the test
+// proves the advertised rows equal the live values — including a thruster refit where
 // the advertised turn-rate gain is real.
 
 import { test } from 'node:test';
@@ -24,7 +24,6 @@ import { MISSION_TYPES } from '../src/data/missions.js';
 import { MODULES } from '../src/data/modules.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SHIPS } from '../src/data/ships.js';
-import { compareHulls } from '../src/data/shipRoleLattice.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import {
   buildSlotList,
@@ -34,14 +33,12 @@ import {
   getDerivedStats,
 } from '../src/systems/ships.js';
 import {
-  estimateAtCargoBasis,
   forwardAccelFor,
   governedFightSpeedFor,
   governedYawRateFor,
   shipCapabilityVerbs,
   towClassMassFor,
   travelSpeedFor,
-  turnRecordText,
   yawResponseFor,
 } from '../src/systems/shipCapabilities.js';
 import {
@@ -49,10 +46,7 @@ import {
   previewBrakeStop,
   stepPropulsion,
 } from '../src/core/flight/propulsionKernel.js';
-import {
-  presentHullCompare,
-  presentShopModuleDelta,
-} from '../src/ui/presenters/engineeringPreview.js';
+import { presentModuleFitPreview } from '../src/ui/presenters/engineeringPreview.js';
 import { sustainedFireForFit } from '../src/ui/ship/fitReadout.js';
 
 const DT = 1 / 60;
@@ -117,7 +111,7 @@ function kernelStep(derived, input, ticks = 40) {
   return result;
 }
 
-const rowFor = (rows, label) => rows.find((r) => r.label === label);
+const rowForKey = (rows, key) => rows.find((r) => r.key === key);
 
 // ---------------------------------------------------------------------------
 
@@ -301,52 +295,30 @@ test('NXB-030 no build is best everywhere — and none is mandatory', () => {
 
 // ---------------------------------------------------------------------------
 
-test('NXB-030 repaired comparison: advertised deltas are the live deltas', () => {
+test('NXB-030 live fit preview: advertised rows are the live values', () => {
   const hitchD = derivedFor(HITCH);
-  const pelicanD = derivedFor(PELICAN);
+  assert.equal(governedYawRateFor(hitchD), hitchD.propulsion.maxYawRate);
 
-  // The false advertisement: both hulls are governed at the same yaw ceiling — the
-  // records now print identical text instead of the legacy 3.27 vs 2.02 spec gap.
-  assert.equal(governedYawRateFor(hitchD), governedYawRateFor(pelicanD));
-  assert.equal(turnRecordText(hitchD), turnRecordText(pelicanD));
-  const estH = estimateAtCargoBasis({ derived: hitchD, basis: 'current' });
-  assert.equal(estH.turnRate, governedYawRateFor(hitchD));
-  assert.equal(estH.turnRate, hitchD.propulsion.maxYawRate);
-
-  // The hull-compare surface states the condition of each advantage.
-  const cmp = compareHulls('ship_pelican', 'ship_kestrel', pelicanD, hitchD);
-  assert.equal(rowFor(cmp.rows, 'Turn rate').tone, 'same');
-  assert.match(rowFor(cmp.rows, 'Turn rate').condition, /yaw ceiling|thruster/i);
-  assert.equal(rowFor(cmp.rows, 'Fight speed').tone, 'same');
-  assert.match(rowFor(cmp.rows, 'Fight speed').condition, /governed|never moves/i);
-  const thrustRow = rowFor(cmp.rows, 'Thrust');
-  assert.equal(thrustRow.tone, 'worse');
-  assert.match(thrustRow.condition, /hold|mass/i);
-  assert.ok(Math.abs(thrustRow.delta) / thrustRow.current < 0.05,
-    'the thrust gap is small enough to keep honest');
-  assert.match(rowFor(cmp.rows, 'Cargo').condition, /contract|hold/i);
-  assert.match(rowFor(cmp.rows, 'Op. mass').condition, /survives|sooner/i);
-  const sheet = presentHullCompare('ship_pelican', playerWithMass(0));
-  assert.ok(sheet && sheet.compare && sheet.compare.rows.length === cmp.rows.length);
-  assert.match(sheet.note, /condition|depends|empty hold|governed/i);
-
-  // The shop delta that used to lie: Fusion Drive on the Hitch buys +travel +thrust,
-  // +mass +power — and no longer advertises a max-speed or turn-rate gain.
-  const shop = presentShopModuleDelta({
+  // The Fusion Drive on the Hitch buys +travel +thrust, +mass +power — and never advertises
+  // a max-speed or turn-rate gain. Every row reads the live capability owner.
+  const preview = presentModuleFitPreview({
     defId: 'ship_kestrel',
     fittings: HITCH.fittings,
     moduleId: 'mod_engine_fusion_m',
   });
-  assert.ok(shop.ok);
-  const chipKeys = shop.chips.map((c) => c.key);
-  assert.ok(!chipKeys.includes('maxSpeed'), 'no false max-speed chip');
-  assert.ok(!chipKeys.includes('turnRate'), 'no false turn-rate chip');
-  assert.ok(chipKeys.includes('travelCeiling'), 'the real travel gain is advertised');
-  assert.ok(chipKeys.includes('thrust'), 'the real thrust gain is advertised');
-  const fusionRow = (key) => shop.rows.find((r) => r.key === key);
-  assert.equal(fusionRow('maxSpeed').tone, 'same');
-  assert.equal(fusionRow('turnRate').tone, 'same');
-  assert.match(fusionRow('turnRate').condition, /thruster/i);
+  assert.ok(preview.ok);
+  assert.equal(rowForKey(preview.rows, 'maxSpeed').tone, 'same', 'no false max-speed gain');
+  assert.equal(rowForKey(preview.rows, 'turnRate').tone, 'same', 'no false turn-rate gain');
+  assert.match(rowForKey(preview.rows, 'turnRate').condition, /thruster/i);
+  const travelRow = rowForKey(preview.rows, 'travelCeiling');
+  const thrustRow = rowForKey(preview.rows, 'thrust');
+  assert.ok(travelRow, 'the real travel gain is advertised');
+  assert.ok(thrustRow, 'the real thrust gain is advertised');
+  assert.equal(travelRow.tone, 'better');
+  assert.equal(thrustRow.tone, 'better');
+  const changedKeys = preview.changedRows.map((r) => r.key);
+  assert.ok(changedKeys.includes('travelCeiling'), 'the real travel gain is advertised as changed');
+  assert.ok(changedKeys.includes('thrust'), 'the real thrust gain is advertised as changed');
 
   // The advertised numbers equal the live after-fit numbers — the same derived block
   // the kernel would command if the module were bought.
@@ -354,16 +326,16 @@ test('NXB-030 repaired comparison: advertised deltas are the live deltas', () =>
   const engineSlot = buildSlotList(HITCH.def).findIndex((s) => s.type === 'engine');
   afterFit[engineSlot] = 'mod_engine_fusion_m';
   const afterD = getDerivedStats('ship_kestrel', afterFit, playerWithMass(0));
-  assert.equal(fusionRow('travelCeiling').after, travelSpeedFor(afterD));
-  assert.equal(fusionRow('thrust').after, forwardAccelFor(afterD));
-  assert.equal(fusionRow('turnRate').after, governedYawRateFor(afterD));
+  assert.equal(travelRow.after, travelSpeedFor(afterD));
+  assert.equal(thrustRow.after, forwardAccelFor(afterD));
+  assert.equal(rowForKey(preview.rows, 'turnRate').after, governedYawRateFor(afterD));
   const afterStep = kernelStep(afterD, { throttle: 1, turn: 1 });
   assert.ok(Math.abs(afterStep.telemetry.targetYawRate - governedYawRateFor(afterD)) < EPS,
     'kernel confirms the drive really leaves the yaw cap untouched');
   assert.ok(travelSpeedFor(afterD) > travelSpeedFor(hitchD), 'the travel gain is real');
 
   // A real thruster refit still advertises — the Vernier M on the Drifter's thruster
-  // bay moves the governed yaw cap and the shop row equals the live cap.
+  // bay moves the governed yaw cap and the preview row equals the live cap.
   const drifter = SHIPS.find((x) => x.id === 'ship_drifter');
   const dSlots = buildSlotList(drifter);
   const dThruster = dSlots.findIndex((s) => s.type === 'thruster');
@@ -371,10 +343,11 @@ test('NXB-030 repaired comparison: advertised deltas are the live deltas', () =>
   const dAfter = Array(dSlots.length).fill(null);
   dAfter[dThruster] = 'mod_thruster_vernier_m';
   const afterDvernier = getDerivedStats('ship_drifter', dAfter, playerWithMass(0));
-  const vernier = presentShopModuleDelta({
+  const vernier = presentModuleFitPreview({
     defId: 'ship_drifter', fittings: [], moduleId: 'mod_thruster_vernier_m',
   });
-  const vernierRow = vernier.rows.find((r) => r.key === 'turnRate');
+  assert.ok(vernier.ok);
+  const vernierRow = rowForKey(vernier.rows, 'turnRate');
   assert.equal(vernierRow.tone, 'better');
   assert.ok(governedYawRateFor(afterDvernier) > governedYawRateFor(beforeD),
     'the Vernier gain exists in the kernel profile');
@@ -387,11 +360,13 @@ test('NXB-030 repaired comparison: advertised deltas are the live deltas', () =>
   hAfter[buildSlotList(HITCH.def).findIndex((s) => s.type === 'thruster')] = 'mod_thruster_stripped_s';
   const afterDstripped = getDerivedStats('ship_kestrel', hAfter, playerWithMass(0));
   assert.ok(governedYawRateFor(afterDstripped) < governedYawRateFor(hitchD));
-  const stripped = presentShopModuleDelta({
+  const stripped = presentModuleFitPreview({
     defId: 'ship_kestrel', fittings: HITCH.fittings, moduleId: 'mod_thruster_stripped_s',
   });
-  assert.equal(stripped.rows.find((r) => r.key === 'turnRate').tone, 'worse');
-  assert.equal(stripped.rows.find((r) => r.key === 'turnRate').after, governedYawRateFor(afterDstripped));
+  assert.ok(stripped.ok);
+  const strippedRow = rowForKey(stripped.rows, 'turnRate');
+  assert.equal(strippedRow.tone, 'worse');
+  assert.equal(strippedRow.after, governedYawRateFor(afterDstripped));
 
   // Yaw response is the separate live channel: loading the hold moves it even though
   // the governed cap does not — the two displays are no longer conflated.

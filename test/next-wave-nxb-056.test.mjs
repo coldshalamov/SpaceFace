@@ -1,9 +1,6 @@
 // NXB-056 (build_map §1C row 197) — dense instrument text survives long names, large text and
-// narrow windows: the data half. Three contracts, each deterministic:
+// narrow windows: the data half. Two contracts, each deterministic:
 //
-//   • signed deltas never wrap — a negative amount keeps U+2212 with its number and NBSP with its
-//     unit, so "−3.2 max speed" can never read as two items (NXI-222, already shipped; pinned
-//     here against the ascii-minus regression);
 //   • the market refusal stays reachable — the trade note is a focusable, id-stable element the
 //     commit control is described-by, so a narrow-window keyboard user can read the whole reason
 //     without the action moving (NXI-224);
@@ -16,20 +13,6 @@
 import assert from 'node:assert/strict';
 
 import { marketTradeHtml } from '../src/ui/views/marketPresentation.js';
-import { formatPreviewDelta } from '../src/ui/presenters/engineeringPreview.js';
-
-// ── NXI-222: a negative delta is one unbreakable item ─────────────────────────────────────────
-
-{
-  const neg = formatPreviewDelta({ delta: -3.2, label: 'Max speed' });
-  assert.equal(neg, '−3.2 max speed', 'negative delta: U+2212 minus + NBSP glue');
-  assert.ok(!neg.includes('-'), 'no HYPHEN-MINUS that a narrow line could split off the digits');
-  assert.ok(!neg.includes(' '), 'no breakable space between amount and unit');
-  const pos = formatPreviewDelta({ delta: 12, label: 'Shield' });
-  assert.equal(pos, '+12 shield', 'positive deltas keep the same shape');
-  const big = formatPreviewDelta({ delta: -127.4, label: 'Stop' });
-  assert.equal(big, '−127 stop', 'large negatives round but stay glued');
-}
 
 // ── NXI-224: the full refusal reason is reachable without moving the action ────────────────────
 
