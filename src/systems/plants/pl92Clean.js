@@ -33,11 +33,13 @@ export const pl92Clean = {
       const off = this.bus.on(event, reset);
       if (typeof off === 'function') this._unsubs.push(off);
     }
+    // Heat can rise with no recorded crime behind it (a customs-weir bolt, scan suspicion), so
+    // any rise restarts the hour. The heat system names the pair value / previousValue.
     const offHeat = this.bus.on('heat:changed', (p) => {
       const state = this.state;
       if (!state || !p) return;
       const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
-      if (typeof p.to === 'number' && typeof p.from === 'number' && p.to > p.from) {
+      if (typeof p.value === 'number' && typeof p.previousValue === 'number' && p.value > p.previousValue) {
         world.pl92CleanSeconds = 0;
         this._waved = false;
       }
