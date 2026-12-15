@@ -150,16 +150,8 @@ export function createObjectHoverFeedback(env) {
       return;
     }
     for (const leaf of scratchLeaves) {
-      if (!leafMeshes.has(leaf)) leafMeshes.set(leaf, takeMesh());
-    }
-    for (const [leaf, m] of leafMeshes) {
-      let present = false;
-      for (const l of scratchLeaves) { if (l === leaf) { present = true; break; } }
-      if (!present) { releaseMesh(m); leafMeshes.delete(leaf); }
-    }
-    for (const leaf of scratchLeaves) {
-      const m = leafMeshes.get(leaf);
-      if (!m) continue;
+      let m = leafMeshes.get(leaf);
+      if (!m) { m = takeMesh(); leafMeshes.set(leaf, m); }
       if (m.geometry !== leaf.geometry) m.geometry = leaf.geometry;
       const member = leaf.userData?.asteroidInstanceAdopted ? readAsteroidDraw(leaf, m.matrix) : undefined;
       if (member === null) { m.visible = false; continue; }
@@ -170,6 +162,15 @@ export function createObjectHoverFeedback(env) {
       m.matrixWorld.copy(m.matrix);
       m.matrixWorldNeedsUpdate = false;
       m.visible = leafDrawn(leaf);
+    }
+    // Traversal visits each drawn leaf once. After inserting new leaves, an excess slot is
+    // the only way anything can have left (including a same-count LOD swap). Keep the
+    // ordinary moving hover to a single linear pass, with no per-frame membership scratch.
+    if (leafMeshes.size > scratchLeaves.length) {
+      const current = new Set(scratchLeaves);
+      for (const [leaf, m] of leafMeshes) {
+        if (!current.has(leaf)) { releaseMesh(m); leafMeshes.delete(leaf); }
+      }
     }
   }
 
@@ -183,6 +184,7 @@ export function createObjectHoverFeedback(env) {
     if (root === subject) return;
     subject = root || null;
     if (!subject) {
+      scratchLeaves.length = 0;
       for (const m of leafMeshes.values()) releaseMesh(m);
       leafMeshes.clear();
       group.visible = false;
@@ -220,6 +222,7 @@ export function createObjectHoverFeedback(env) {
   function dispose(options = {}) {
     if (disposed) return;
     subject = null;
+    scratchLeaves.length = 0;
     for (const m of leafMeshes.values()) releaseMesh(m);
     leafMeshes.clear();
     group.visible = false;

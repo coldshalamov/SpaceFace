@@ -465,7 +465,7 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
     state.onboarding.firedFollowups['seam:scan:hit'] = true;
     state.settings.controls.bindings = { contextWheel: ['KeyG'] };
     tick();
-    assert.equal(hint.textContent, 'F · ROPE · G · Mine Beam');
+    assert.equal(hint.textContent, 'F · ROPE · Hold G → Mine Beam');
 
     rock.occupantGeneration += 1;
     tick();
@@ -802,5 +802,43 @@ test('a retained hover still updates the range and follows the current occupant'
     render.worldSubmittedFrames++;
     assert.equal(woi.presentLinePointer().aim.pickGeneration, 42);
     assert.equal(woi.diagnostics().picks, 2);
+  });
+});
+
+test('a moving pilot updates the displayed range without rewriting settled hover text or flags', () => {
+  withWorldObjectHarness(({ state, woi, canvas, player, rock, hudEl }) => {
+    const render = state.render;
+    render.worldSubmittedFrames = 1;
+    canvas.dispatch('mousemove', { target: canvas, clientX: 500, clientY: 400 });
+    assert.equal(woi.presentLinePointer().aim.pickDistance, 40);
+    const tag = hudEl.children[0];
+    const [name, meta] = tag.children;
+    const hint = tag.children.find(child => child.className === 'sf-woi__hint');
+    const writes = [];
+    for (const el of [name, meta, hint]) {
+      let text = el.textContent;
+      Object.defineProperty(el, 'textContent', {
+        get() { return text; }, set(value) { writes.push(el.className); text = value; },
+      });
+    }
+    tag.dataset = new Proxy(tag.dataset, {
+      set(data, key, value) { writes.push(key); data[key] = value; return true; },
+    });
+    player.pos.z = -60;
+    render.worldSubmittedFrames++;
+    assert.equal(woi.presentLinePointer().aim.pickDistance, 60);
+    assert.match(meta.textContent, /60 m/);
+    assert.deepEqual(writes, [meta.className]);
+    assert.equal(render.linePointerAcquisition.selected.targetId, rock.id);
+
+    state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+    render.worldSubmittedFrames++;
+    woi.presentLinePointer();
+    assert.equal(meta.textContent, '');
+    writes.length = 0;
+    player.pos.z = -70;
+    render.worldSubmittedFrames++;
+    assert.equal(woi.presentLinePointer().aim.pickDistance, 70);
+    assert.deepEqual(writes, [], 'the hidden Swarm range still feeds the pick without a DOM mutation');
   });
 });

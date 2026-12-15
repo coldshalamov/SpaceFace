@@ -91,6 +91,30 @@ test('switching subjects and a LOD visibility flip rebuild membership immediatel
   overlay.dispose();
 });
 
+test('a same-count leaf swap retires the old surface while retained faces follow the moving hull', () => {
+  const scene = new THREE.Scene();
+  const overlay = createObjectHoverFeedback({ scene });
+  const { root, mesh, geometry } = subjectRoot();
+  const retained = subjectRoot(2);
+  const replacement = subjectRoot(5);
+  root.add(retained.root);
+  scene.add(root);
+  overlay.setSubject(root);
+  const group = scene.getObjectByName('worldObjectHover');
+  const kept = group.children.find(m => m.geometry === retained.geometry);
+  assert.ok(kept);
+  root.remove(mesh);
+  root.add(replacement.root);
+  root.position.x = 12;
+  overlay.update();
+  assert.equal(overlay.overlayCount, 2);
+  assert.equal(group.children.some(m => m.geometry === geometry), false);
+  assert.ok(group.children.includes(kept));
+  assert.equal(kept.matrixWorld.elements[12], 14);
+  assert.equal(group.children.find(m => m.geometry === replacement.geometry).matrixWorld.elements[12], 17);
+  overlay.dispose();
+});
+
 test('a static batch subject brightens once — suppressed proxies do not double-paint', () => {
   const scene = new THREE.Scene();
   const overlay = createObjectHoverFeedback({ scene });

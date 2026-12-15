@@ -9,6 +9,7 @@
 // placeHoverTag keep their shapes. The `.sf-woi__bar` slots and their `i` scaleX fills drive
 // the straight horizontal micro-bars directly (zero circular arc gauges floating over world bodies).
 import { ensureStyle } from '../kit/style.js';
+import { setStyle } from '../kit/bind.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-hover-tag';
@@ -170,7 +171,7 @@ export function paintHoverTagVitals(tag, entity) {
     if (slot.bar.hidden !== none) slot.bar.hidden = none;
     if (none) continue;
     if (slot.gauge) slot.gauge.set(f, { instant: true });
-    else slot.fill.style.transform = 'scaleX(' + f.toFixed(3) + ')';
+    else setStyle(slot.fill, 'transform', 'scaleX(' + f.toFixed(3) + ')');
   }
   return true;
 }

@@ -21,6 +21,7 @@ import { DENIAL, denialText, intentDenial } from '../combat/contactClassifier.js
 import { isConfirmOpen } from './confirm.js';
 import { targetDisplayName } from './targetPanel.js';
 import { createHoverTag, placeHoverTag, paintHoverTagVitals } from './orrery/hoverTag.js';
+import { setText } from './kit/bind.js';
 import { collectLiveHudPanelRects, placeBracketWords } from './masslineHud.js';
 import { laneInputWrite, laneSetComponentSelection, reconcileLaneComponentSelection } from '../core/simLaneCommands.js';
 import { formatDistance } from './units.js';
@@ -306,7 +307,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let hoverTintPublished = null;
   let insideCanvas = false;
   let lastPoint = null;
-  let previewTextKey = '';
   // The massline preview elements live under the persistent #sf-ml2 mount. Keep each found
   // element while it stays connected — the document queries ran on every hovered-entity frame.
   let ml2ThrowCueEl = null;
@@ -414,7 +414,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   function hidePreview() {
     // tick() calls this every idle frame; re-setting [hidden] would invalidate style each time.
     if (tag && !tag.el.hidden) tag.el.hidden = true;
-    previewTextKey = '';
   }
 
   function cancelAll(reason, { dropSelection = false } = {}) {
@@ -707,47 +706,41 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     };
   }
 
-  function previewFor(entity) {
+  function previewFor(entity, hostileContext) {
     if (!tag || !entity) return;
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
     // Your own hull never wears a hover card. The picker already refuses it; this second gate
     // covers fixture/legacy paths and the autopilot frame where the camera holds the ship under
     // the resting cursor ("Hitch / Ship · You · 0 m" over your own tug, FRAME-QA-4 row 6).
-    if (player && entity.id === player.id) { tag.el.hidden = true; return; }
+    if (player && entity.id === player.id) return hidePreview();
+    // The centre callout and the held body's throw tag each own the moment while visible.
+    const fight = isSwarmGlass(state);
+    if (fight && calloutVoiceLive()) return hidePreview();
+    const adventure = isAdventureFlight(state);
+    const heldHere = adventure && displayedPlayerLine(state)?.targetId === entity.id;
+    const throwCue = heldHere ? ml2ThrowCueElement() : null;
+    if (throwCue && throwCue.style.display !== 'none') return hidePreview();
     const ob = state.onboarding;
     const workpoint = ob?.active && !ob.finished
       ? resolvePlottedSeamWorkpoint(state) || state.nav?.waypoint : null;
     const seam = workpoint?.markerId === 'onboarding:seam' && workpoint.presentationEntityGeneration != null
       && resolveWaypointPresentationEntity(state, workpoint) === entity;
-    const name = (seam && workpoint.label) || targetDisplayName(entity) || interactionDisplayName(entity);
     const relation = !player || entity.id === player.id
       ? 'You'
-      : isHostileToPlayer(entity, player.team, state)
+      : (hostileContext ?? isHostileToPlayer(entity, player.team, state))
         ? 'Hostile'
         : (player.team !== 0 && entity.team === player.team) || entity.data?.ownerId === player.id
           ? 'Ally'
           : 'Neutral';
-    const distance = sampled.pick.pickDistance;
-    const rangeTxt = Number.isFinite(distance) ? ' · ' + formatDistance(distance) : '';
-    // A Swarm centre callout (LATCHED, a kill word) owns the moment: the world chip steps aside
-    // for its few seconds instead of printing over it.
-    if (isSwarmGlass(state) && calloutVoiceLive()) { tag.el.hidden = true; return; }
-    const heldHere = isAdventureFlight(state) && displayedPlayerLine(state)?.targetId === entity.id;
-    const throwCue = heldHere ? ml2ThrowCueElement() : null;
-    // The held body's tag already names the let-go press on this body. The hover card is the SAME
-    // instruction, so it steps aside entirely while that tag is painted — matching the copy was too
-    // fragile (a key-label refresh could leave two tags on one rock).
-    if (throwCue && throwCue.style.display !== 'none') { tag.el.hidden = true; return; }
     const rawHint = beamHint(entity, player, seam && !ob.firedFollowups?.['seam:scan:hit']);
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
-    const desktopVisor = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
-      && document.documentElement?.dataset?.sfMobileFlight !== '1';
     const masslineVisor = document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
-    const latchCue = (disabledRaider || masslineVisor || isSwarmGlass(state)) && !rawHint.sling
+    const desktopVisor = adventure && masslineVisor;
+    const latchCue = !state.render?.linePointerAcquisition && (disabledRaider || masslineVisor || fight) && !rawHint.sling
       ? ml2LatchCueElement() : null;
-    const duplicateLatch = !state.render?.linePointerAcquisition && latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
+    const duplicateLatch = latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
       && (latchCue.textContent === rawHint.text
         || sameLinePressChip(latchCue.textContent, rawHint.lineText)
         || sameLinePressChip(latchCue.textContent, rawHint.text)
@@ -756,37 +749,39 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const hint = relation === 'You' ? { sling: false, beam: false, text: '' }
       : duplicateLatch ? (rawHint.beam && rawHint.wheelText ? { ...rawHint, text: rawHint.wheelText } : { sling: false, beam: false, text: '' })
       : rawHint;
-    // In a Swarm round the glass keeps only the name and the verb on the object (rule 2); the
-    // class / relation / range read-out is an inspector's line, not a fight HUD line.
-    const fight = isSwarmGlass(state);
-    const status = fight ? null : presentationStatusWord(entity);
-    const selected = !!(state.player && state.player.targetId === entity.id);
-    const relationLabel = disabledRaider ? 'Disabled' : relation;
-    const key = [name, classWord(entity), relation, relationLabel, rangeTxt, hint.text, status || '', fight ? 'fight' : '', selected ? 'sel' : ''].join('|');
-    if (key !== previewTextKey) {
-      previewTextKey = key;
-      tag.nameEl.textContent = fight ? '' : name;
-      // The meta line adds only what the name does not say: no class word that repeats the name
-      // ('Asteroid · Asteroid'), and a relation only for things that can take a side.
+    // The projected range changes continuously. Bind each visible field independently and
+    // skip the inspector copy entirely when Swarm shows only the action and vitals.
+    let name = '', meta = '';
+    if (!fight) {
+      name = String((seam && workpoint.label) || targetDisplayName(entity) || interactionDisplayName(entity) || '');
       const cls = classWord(entity);
-      const sided = entity.type === 'ship' || entity.type === 'station' || entity.type === 'drone'
-        || relation === 'You' || disabledRaider;
-      const metaParts = [];
-      if (cls && cls.toLowerCase() !== String(name || '').toLowerCase()) metaParts.push(cls);
-      if (sided) metaParts.push(relationLabel);
-      const metaHead = metaParts.join(' · ');
-      tag.metaEl.textContent = fight ? '' : (metaHead ? metaHead + rangeTxt : rangeTxt.replace(/^ · /, ''))
-        + (status ? ' · ' + status : '');
-      tag.hintEl.textContent = hint.text;
-      tag.el.dataset.beam = hint.beam ? '1' : '0';
-      tag.el.dataset.sling = hint.sling ? '1' : '0';
-      tag.el.dataset.selected = selected ? '1' : '0';
-      tag.el.dataset.relation = relation.toLowerCase();
-      tag.el.dataset.compact = fight ? '1' : '0';
+      if (cls && cls.toLowerCase() !== name.toLowerCase()) meta = cls;
+      if (entity.type === 'ship' || entity.type === 'station' || entity.type === 'drone'
+        || relation === 'You' || disabledRaider) {
+        meta += (meta ? ' · ' : '') + (disabledRaider ? 'Disabled' : relation);
+      }
+      const distance = sampled.pick.pickDistance;
+      if (Number.isFinite(distance)) meta += (meta ? ' · ' : '') + formatDistance(distance);
+      const status = presentationStatusWord(entity);
+      if (status) meta += ' · ' + status;
     }
+    setText(tag.nameEl, name);
+    setText(tag.metaEl, meta);
+    setText(tag.hintEl, hint.text);
+    const selected = !!(state.player && state.player.targetId === entity.id);
+    const data = tag.el.dataset;
+    const beam = hint.beam ? '1' : '0', sling = hint.sling ? '1' : '0';
+    const selection = selected ? '1' : '0', compact = fight ? '1' : '0';
+    const side = relation.toLowerCase();
+    if (data.beam !== beam) data.beam = beam;
+    if (data.sling !== sling) data.sling = sling;
+    if (data.selected !== selection) data.selected = selection;
+    if (data.relation !== side) data.relation = side;
+    if (data.compact !== compact) data.compact = compact;
     const refused = state.render?.linePointerAcquisition?.cardDenial ? '1' : '0';
-    if (tag.el.dataset.refused !== refused) tag.el.dataset.refused = refused;
-    tag.el.dataset.bars = paintHoverTagVitals(tag, entity) ? '1' : '0';
+    if (data.refused !== refused) data.refused = refused;
+    const bars = paintHoverTagVitals(tag, entity) ? '1' : '0';
+    if (data.bars !== bars) data.bars = bars;
     const width = globalThis.window?.innerWidth || viewport.width;
     const height = globalThis.window?.innerHeight || viewport.height;
     const projected = desktopVisor && entity.pos
@@ -797,12 +792,12 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (tag.el.dataset.visorAnchor !== anchorMode) tag.el.dataset.visorAnchor = anchorMode;
     const pointer = lastPoint || pointerPoint(null);
     const pt = anchored ? projected : pointer;
-    if (!pt) { tag.el.hidden = true; return; }
+    if (!pt) return hidePreview();
     // The same solver seats the caption, its short leader and the press result.
     // Bound the type without forcing layout after each range update. Only move
     // the glass: the original pick and its world coordinates still go to F.
     const panels = collectLiveHudPanelRects(ctx.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.());
-    const chars = Math.max(tag.nameEl.textContent.length, tag.metaEl.textContent.length, hint.text.length);
+    const chars = Math.max(name.length, meta.length, hint.text.length);
     const w = Math.min(width - 24, anchored ? 316 : 56 + chars * 12);
     const h = fight ? 74 : 132;
     if (anchored && pointer && Math.hypot(pointer.x - pt.x, pointer.y - pt.y) > 20) {
@@ -810,7 +805,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
     const seat = placeBracketWords(pt, { x: pt.x - 3, y: pt.y - 3, w: 6, h: 6 },
       { w, h, leader: true }, { w: width, h: height }, panels, false, Infinity);
-    if (seat.hidden) { tag.el.hidden = true; return; }
+    if (seat.hidden) return hidePreview();
     Object.assign(hoverBounds, seat);
     placeHoverTag(tag.el, pt.x, pt.y, width, height, seat);
   }
@@ -883,7 +878,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         && denial?.targetId === entity.id && denial.reason === receipt.selected.reason
         && (denial.occupantGeneration == null || denial.occupantGeneration === pick.pickGeneration)
         && state.simTime < denial.untilSimTime) receipt.cardDenial = denial;
-      previewFor(entity);
+      previewFor(entity, receipt?.selected?.hostileContext);
       if (receipt?.cardDenial && tag.el.hidden) delete receipt.cardDenial;
     }
     return receipt;
