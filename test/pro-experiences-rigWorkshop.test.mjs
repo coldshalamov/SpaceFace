@@ -8,6 +8,7 @@ import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry } 
 import { economy } from '../src/systems/economy.js';
 import * as THREE from 'three';
 import { createPromptDeck, routeDigit, planSlotClaim } from '../src/ui/promptDeck.js';
+import { setPromptDevice } from '../src/ui/bindings.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 import { authoredPrewarmRequestsForEntities, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
@@ -1371,7 +1372,7 @@ test('complete loss keeps the rig identity and a new keel costs stock only after
   } finally { system.destroy(); h.close(); }
 });
 
-test('the live Ratchet bench card keeps pre-TIDY-3B keys on its non-cancel choices and puts cancel on 0', async () => {
+test('the live Ratchet bench card pages all 8 choices; keys alone and the pad alone answer each one', async () => {
   const h = await nativeFixture();
   const previousDocument = globalThis.document;
   const doc = promptDeckDocument(1500, 900);
@@ -1386,11 +1387,33 @@ test('the live Ratchet bench card keeps pre-TIDY-3B keys on its non-cancel choic
   const buttons = () => {
     const rendered = [];
     const visit = (node) => {
-      if (node.classList?.contains('sf-prompt__choice')) rendered.push(node);
+      if (node.dataset?.choiceId) rendered.push(node);
       for (const child of node.children || []) visit(child);
     };
     visit(deck.el);
     return rendered;
+  };
+  const keys = () => Object.fromEntries(buttons()
+    .map((btn) => [btn.dataset.choiceId, btn.firstElementChild.textContent]));
+  const press = (key) => doc.dispatch('keydown', { key, code: `Digit${key}` });
+  const onBench = () => system._page === 'bench' && deck.hasDecision('rig-workshop:rig-workshop');
+  const highlighted = () => buttons().find((btn) => btn.classList.contains('is-highlight'))?.dataset.choiceId;
+  const openBench = () => {
+    if (!onBench()) system.dispatch('open');
+    assert.equal(onBench(), true, 'the bench card is up');
+  };
+  const backToBench = (pad) => {
+    if (system._page === 'bench') return;
+    if (deck.size === 0) { openBench(); return; }
+    if (pad) {
+      assert.equal(deck.gamepadCapture({ cancel: { pressed: true } }), true, 'B leaves the sub-page');
+    } else {
+      const cancel = buttons().find((btn) => ['cancel', 'back'].includes(btn.dataset.choiceId));
+      assert.ok(cancel, 'the sub-page has a back control');
+      assert.ok(cancel.firstElementChild.textContent, 'the back control prints its key');
+      press(cancel.firstElementChild.textContent);
+    }
+    assert.equal(onBench(), true, 'the bench card returns');
   };
   try {
     delete h.state.rigWorkshop;
@@ -1402,25 +1425,68 @@ test('the live Ratchet bench card keeps pre-TIDY-3B keys on its non-cancel choic
     system.update(DT);
     assert.equal(system._page, 'bench');
     assert.equal(deck.hasDecision('rig-workshop:rig-workshop'), true);
-    let rendered = buttons();
-    assert.deepEqual(rendered.map((b) => b.lastElementChild.textContent), [
-      'Build · six parts', 'Couple ship', 'Release tow', 'Enable movers',
-      'Repair · undo · name', 'Choose machine', 'Outside jobs', 'Take a test pull',
-    ]);
-    // Pre-TIDY-3B walk: 6, 7, 8, 9, 0 then overflow. Cancel now owns 0, so the first four
-    // non-cancel choices keep 6-9; Repair's old 0 is the cancel key (five answer keys total)
-    // and the other overflow choices remain keyless; a printed key never means two things.
-    assert.deepEqual(rendered.map((b) => b.firstElementChild.textContent),
-      ['6', '7', '8', '9', '', '', '', '0']);
-    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
-    assert.equal(chosen.at(-1)?.choiceId, 'power', 'key 9 still answers the fourth non-cancel choice');
-    rendered = buttons();
-    assert.deepEqual(rendered.map((b) => b.firstElementChild.textContent),
-      ['6', '7', '8', '9', '', '', '', '0'], 'the re-offered bench card keeps the same keys');
-    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
+    assert.deepEqual(buttons().map((b) => b.lastElementChild.textContent), [
+      'Build · six parts', 'Couple ship', 'Release tow', 'Take a test pull',
+    ], 'page 1 shows its three keyed choices and the cancel choice');
+    assert.deepEqual(keys(), {
+      edit: '6', couple: '7', release: '8', close: '0',
+    }, 'page 1 keys Build, Couple and Release; 0 stays the cancel choice');
+    press('9');
+    assert.deepEqual(keys(), {
+      power: '6', care: '7', rigs: '8', close: '0',
+    }, 'page 2 keys Power, Repair and Choose machine');
+    press('9');
+    assert.deepEqual(keys(), {
+      jobs: '6', close: '0',
+    }, 'page 3 keys Outside jobs');
+    press('9');
+    assert.equal(keys().edit, '6', 'MORE wraps back to page 1');
+
+    // Keys alone: page to the choice's printed key, press it, and prove the live system received
+    // exactly that choice. A sub-page returns through its own printed back key.
+    for (const id of ['edit', 'couple', 'release', 'power', 'care', 'rigs', 'jobs']) {
+      openBench();
+      let key = '';
+      for (let page = 0; page < 3 && !key; page += 1) {
+        key = keys()[id];
+        if (!key) press('9');
+      }
+      assert.ok(key, `${id} prints a key on some page`);
+      press(key);
+      assert.equal(chosen.at(-1)?.choiceId, id, `${id} answered by printed key ${key}`);
+      assert.equal(chosen.at(-1)?.source, 'keyboard');
+      backToBench(false);
+    }
+    openBench();
+    press(keys().close);
     assert.equal(chosen.at(-1)?.choiceId, 'close', 'the cancel choice prints and answers 0');
     assert.equal(deck.hasDecision('rig-workshop:rig-workshop'), false, 'cancel closes the bench card');
+
+    // Pad alone: nav walks every answerable choice; the page follows the cursor; A answers,
+    // B leaves a sub-page. No digit key is dispatched at all.
+    setPromptDevice('gamepad');
+    openBench();
+    assert.equal(keys().edit, 'A');
+    assert.equal(keys().close, 'B');
+    for (const id of ['edit', 'couple', 'release', 'power', 'care', 'rigs', 'jobs']) {
+      openBench();
+      let guard = 0;
+      while (highlighted() !== id && guard < 24) { deck.gamepadNav('down'); guard += 1; }
+      assert.equal(highlighted(), id, `nav reached ${id}`);
+      const rowKeys = keys();
+      const rowStart = { edit: 'edit', couple: 'edit', release: 'edit', power: 'power', care: 'power', rigs: 'power', jobs: 'jobs' }[id];
+      assert.equal(rowKeys[rowStart], 'A', `the page holding ${id} prints A on its first choice`);
+      assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+      assert.equal(chosen.at(-1)?.choiceId, id, `${id} answered by the pad alone`);
+      assert.equal(chosen.at(-1)?.source, 'gamepad');
+      backToBench(true);
+    }
+    openBench();
+    deck.gamepadCapture({ cancel: { pressed: true } });
+    assert.equal(chosen.at(-1)?.choiceId, 'close', 'B answers the cancel choice on the pad');
+    assert.equal(deck.hasDecision('rig-workshop:rig-workshop'), false);
   } finally {
+    setPromptDevice('kbm');
     presentation.destroy();
     deck.destroy();
     system.destroy();

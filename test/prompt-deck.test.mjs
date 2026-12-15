@@ -345,7 +345,7 @@ test('digit parsing covers bare keys and both keypad code families — answers r
   assert.equal(digitIndex('Tab'), -1);
 });
 
-test('a live Ratchet bench card puts the cancel choice on 0 and other choices on 6-9', () => {
+test('a live Ratchet bench card pages its 8 choices three at a time: 6-8 answer, 9 is MORE, 0 cancels', () => {
   const doc = promptDeckDocument(1500, 900);
   const state = { mode: 'flight', simTime: 10, ui: {} };
   const bus = createBus();
@@ -353,7 +353,7 @@ test('a live Ratchet bench card puts the cancel choice on 0 and other choices on
   const workshop = createRigWorkshopPresentation({ state, bus, getDeck: () => deck });
   const answers = [];
   bus.on('rigWorkshop:choose', (intent) => answers.push(intent));
-  const offer = (revision) => bus.emit('rigWorkshop:prompt', {
+  const payload = (revision) => ({
     id: 'bench', revision,
     title: 'Little Mule · 6 real parts',
     detail: 'Mass unladen · 8 reclaimed parts on the bench',
@@ -368,39 +368,99 @@ test('a live Ratchet bench card puts the cancel choice on 0 and other choices on
       { id: 'close', label: 'Take a test pull', cancel: true },
     ],
   });
-  const choiceButtons = () => {
-    const buttons = [];
+  const offer = (revision) => bus.emit('rigWorkshop:prompt', payload(revision));
+  const nodes = () => {
+    const found = [];
     const visit = (node) => {
-      if (node.classList?.contains('sf-prompt__choice')) buttons.push(node);
+      if (node.classList?.contains('sf-prompt__choice')) found.push(node);
       for (const child of node.children || []) visit(child);
     };
     visit(deck.el);
-    return buttons;
+    return found;
   };
+  const choiceButtons = () => nodes().filter((node) => node.dataset?.choiceId);
+  const keys = () => Object.fromEntries(choiceButtons()
+    .map((btn) => [btn.dataset.choiceId, btn.firstElementChild.textContent]));
+  const moreButton = () => nodes().find((node) => node.classList.contains('sf-prompt__choice--more'));
+  const liveText = () => doc.getElementById('sf-prompt-deck-live').textContent;
+  const press = (key) => doc.dispatch('keydown', { key, code: `Digit${key}` });
   try {
     offer(1);
     assert.equal(deck.hasDecision('rig-workshop:bench'), true);
-    let buttons = choiceButtons();
-    assert.equal(buttons.length, 8);
-    assert.deepEqual(buttons.slice(0, 4).map((btn) => btn.firstElementChild.textContent), ['6', '7', '8', '9'],
-      'non-cancel choices take 6-9 in order; the three beyond fit print no key');
-    assert.deepEqual(buttons.slice(4, 7).map((btn) => btn.firstElementChild.textContent), ['', '', '']);
-    const cancel = buttons.find((btn) => btn.lastElementChild.textContent === 'Take a test pull');
-    assert.ok(cancel, 'the cancel choice is drawn');
-    assert.equal(cancel.firstElementChild.textContent, '0',
-      'the cancel choice always prints the last answer key, 0, even with eight choices');
-    doc.dispatch('keydown', { key: '0', code: 'Digit0' });
-    assert.deepEqual(answers.map((a) => ({ id: a.choiceId, source: a.source })),
-      [{ id: 'close', source: 'keyboard' }], 'pressing the printed cancel key answers the card');
-    assert.equal(deck.hasDecision('rig-workshop:bench'), false);
+    assert.deepEqual(choiceButtons().map((btn) => btn.lastElementChild.textContent),
+      ['Build · six parts', 'Couple ship', 'Release tow', 'Take a test pull'],
+      'page 1 shows its three choices and the cancel choice; the rest are paged away');
+    assert.deepEqual(keys(), {
+      edit: '6', couple: '7', release: '8', close: '0',
+    }, 'page 1 keys Build, Couple and Release; 0 stays the cancel choice');
+    assert.equal(keys().power, undefined, 'page 2 choices are not on the glass yet');
+    assert.equal(moreButton().firstElementChild.textContent, '9');
+    assert.equal(moreButton().lastElementChild.textContent, 'MORE');
+    assert.match(liveText(), /6 Build · six parts, 7 Couple ship, 8 Release tow, 9 MORE · page 1 of 3, 0 Take a test pull/);
+    assert.doesNotMatch(liveText(), /Enable movers|Repair · undo|Choose machine|Outside jobs/,
+      'an announcement reads only the current page');
+
+    press('9');
+    assert.deepEqual(answers, [], 'MORE pages the card and answers nothing');
+    assert.deepEqual(keys(), {
+      power: '6', care: '7', rigs: '8', close: '0',
+    }, 'page 2 keys Power, Repair and Choose machine');
+    assert.equal(moreButton().firstElementChild.textContent, '9');
+    assert.match(liveText(), /6 Enable movers, 7 Repair · undo · name, 8 Choose machine, 9 MORE · page 2 of 3, 0 Take a test pull/);
+    assert.doesNotMatch(liveText(), /Build · six parts|Outside jobs/);
+
+    press('9');
+    assert.deepEqual(keys(), {
+      jobs: '6', close: '0',
+    }, 'page 3 keys Outside jobs');
+    assert.match(liveText(), /6 Outside jobs, 9 MORE · page 3 of 3, 0 Take a test pull/);
+    assert.doesNotMatch(liveText(), /Build · six parts|Enable movers/);
+
+    press('9');
+    assert.equal(keys().edit, '6', 'MORE wraps back to the first page');
+
+    press('9');
+    assert.equal(keys().care, '7');
+    press('7');
+    assert.deepEqual(answers.map(({ choiceId }) => choiceId), ['care'], 'page 2 key 7 answers Repair');
+    assert.equal(answers.at(-1).source, 'keyboard');
 
     offer(2);
-    buttons = choiceButtons();
-    doc.dispatch('keydown', { key: '9', code: 'Digit9' });
-    assert.equal(answers.at(-1).promptId, 'bench');
-    assert.equal(answers.at(-1).choiceId, 'power', 'digit 9 answers the fourth non-cancel choice');
-    assert.equal(answers.at(-1).source, 'keyboard');
+    assert.deepEqual(keys(), {
+      edit: '6', couple: '7', release: '8', close: '0',
+    }, 'a re-offered card starts again on page 1');
+    assert.match(liveText(), /MORE · page 1 of 3/);
+
+    offer(3);
+    press('0');
+    assert.equal(answers.at(-1).choiceId, 'close', 'the cancel choice still prints and answers 0 on every page');
+    assert.equal(deck.hasDecision('rig-workshop:bench'), false);
+
+    // CONTROLLER-1 + TIDY-3E: the pad walks every choice with nav; the page follows the cursor so
+    // the printed A slot and the announcement read the row the highlight is on.
+    setPromptDevice('gamepad');
+    offer(4);
+    assert.equal(keys().edit, 'A', 'the pad prints A on the first choice of page 1');
+    assert.equal(keys().close, 'B');
+    assert.equal(moreButton().firstElementChild.textContent, '', 'the pad prints no digit key it cannot press');
+    deck.gamepadNav('down');
+    deck.gamepadNav('down');
+    deck.gamepadNav('down');
+    assert.equal(keys().power, 'A', 'nav past Release flips to page 2 and the A slot follows');
+    assert.deepEqual(keys(), {
+      power: 'A', care: '', rigs: '', close: 'B',
+    });
+    assert.match(liveText(), /A Enable movers, Repair · undo · name, Choose machine, MORE · page 2 of 3, B Take a test pull/);
+    assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+    assert.equal(answers.at(-1).choiceId, 'power');
+    assert.equal(answers.at(-1).source, 'gamepad');
+    offer(5);
+    deck.gamepadNav('down');
+    deck.gamepadNav('down');
+    deck.gamepadCapture({ cancel: { pressed: true } });
+    assert.equal(answers.at(-1).choiceId, 'close', 'B still answers the cancel choice on a pad');
   } finally {
+    setPromptDevice('kbm');
     workshop.destroy();
     deck.destroy();
   }

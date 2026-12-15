@@ -434,6 +434,42 @@ KINDS.set('prompt-recovery', async (B) => {
   return card ? 'wreck recovery prompt up' : 'wreck recovery prompt did not open';
 });
 
+KINDS.set('prompt-rig-bench', async (B) => {
+  const { createPromptDeck } = await import('../src/ui/promptDeck.js');
+  const { createRigWorkshopPresentation } = await import('../src/features/rigWorkshop/presentation.js');
+  const deck = createPromptDeck(B.ctx);
+  const presentation = createRigWorkshopPresentation({ state: B.state, bus: B.bus, getDeck: () => deck });
+  B.release(() => { presentation.destroy(); deck.destroy(); });
+  // The live Ratchet bench's eight choices, in the shape rigWorkshop/runtime.js emits.
+  B.bus.emit('rigWorkshop:prompt', {
+    id: 'bench', revision: 1,
+    title: 'Little Mule · 6 real parts',
+    detail: 'Mass unladen · 8 reclaimed parts on the bench · Cradle catches odd cargo; reach costs cornering.',
+    options: [
+      { id: 'edit', label: 'Build · six parts' },
+      { id: 'couple', label: 'Couple ship' },
+      { id: 'release', label: 'Release tow' },
+      { id: 'power', label: 'Enable movers' },
+      { id: 'care', label: 'Repair · undo · name' },
+      { id: 'rigs', label: 'Choose machine' },
+      { id: 'jobs', label: 'Outside jobs' },
+      { id: 'close', label: 'Take a test pull', cancel: true },
+    ],
+  });
+  await raf();
+  // Page 2 through the real keyboard route a player uses (MORE on 9), so the still photographs
+  // what pressing 9 shows, not a hand-set UI field.
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: '9', code: 'Digit9', bubbles: true, cancelable: true }));
+  await raf();
+  const card = document.querySelector('#sf-prompt-deck .sf-prompt');
+  if (card) B.el(card);
+  const read = (id) => card?.querySelector(`[data-choice-id="${id}"] .sf-prompt__key`)?.textContent || '-';
+  const more = card?.querySelector('.sf-prompt__choice--more .sf-prompt__key')?.textContent || '-';
+  return card
+    ? `rig bench page 2 (Power ${read('power')}, Repair ${read('care')}, Choose machine ${read('rigs')}, MORE ${more})`
+    : 'rig bench card did not open';
+});
+
 KINDS.set('first-use', async (B) => {
   // A first-use hint anchored to a body in the world (one anchored only to the pilot is a receipt).
   B.bus.emit('hud:firstUse', { text: 'LATCH · F', verbId: 'latch', entityId: 14 });

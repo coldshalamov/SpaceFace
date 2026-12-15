@@ -80,6 +80,41 @@ export function fullSlotsForViewport(_width = Infinity, _height = Infinity) {
 
 const ANSWER_SLOT_COUNT = 5;
 const CANCEL_ANSWER_SLOT = 4; // the last answer key, '0'
+const MORE_ANSWER_SLOT = 3;   // the fourth answer key, '9'
+const PAGE_CHOICE_COUNT = 3;  // TIDY-3E: choices keyed per page on 6-8 when a card overflows
+
+/** Answerable non-cancel choices in card order. Disabled choices take no key. */
+function answerableChoices(choices) {
+  const rows = [];
+  (choices || []).forEach((choice, index) => {
+    if (choice && !choice.disabled && !choice.cancel) rows.push(index);
+  });
+  return rows;
+}
+
+/** TIDY-3E: a card pages when its answerable non-cancel choices outrun keys 6-9. */
+function cardPages(choices) {
+  return answerableChoices(choices).length > MORE_ANSWER_SLOT + 1;
+}
+
+function pageCountFor(choices) {
+  return Math.max(1, Math.ceil(answerableChoices(choices).length / PAGE_CHOICE_COUNT));
+}
+
+/** The player's page on a card, normalised against its live page count. Deck entries carry
+ *  `pageIndex`; the pure layout entries routeDigit()/assignDisplaySlots() build carry `page`. */
+function pageIndexFor(entry, choices) {
+  const count = pageCountFor(choices);
+  const raw = Math.floor(Number(entry && (entry.pageIndex ?? entry.page)));
+  return Number.isFinite(raw) ? ((raw % count) + count) % count : 0;
+}
+
+/** Indices (into the choice list) of the answerable non-cancel choices on `page`. */
+function pageChoiceIndices(choices, page) {
+  const answerable = answerableChoices(choices);
+  const start = page * PAGE_CHOICE_COUNT;
+  return answerable.slice(start, start + PAGE_CHOICE_COUNT);
+}
 
 /** One keycap layout for the whole deck, shared by the printed keycaps and routeDigit().
  *  Keys are assigned straight down the line exactly as before TIDY-3B: a card's choices walk
@@ -94,19 +129,36 @@ function assignDisplaySlots(line, fullSlots = FULL_SLOTS) {
   const plan = new Map();
   const visible = line.slice(0, visibleSlots);
   const choicesByEntry = visible.map((entry) => (entry && Array.isArray(entry.choices) ? entry.choices : []));
-  // Pre-TIDY-3B walk: every non-disabled choice on the visible line takes the next slot in order.
+  const pagedByEntry = choicesByEntry.map((choices) => cardPages(choices));
+  const used = new Set();
+  const reserved = new Set();
+  const slotsByEntry = choicesByEntry.map((choices) => new Array(choices.length).fill(-1));
+  // TIDY-3E: a card with more answerable non-cancel choices than keys 6-9 shows three at a time
+  // on 6-8, prints MORE on 9, and keeps its cancel choice on 0. Its whole answer row belongs to
+  // the page it is showing: no other card or chip borrows a key that moves with the page.
+  for (let f = 0; f < visible.length; f += 1) {
+    if (!pagedByEntry[f]) continue;
+    for (let slot = 0; slot < ANSWER_SLOT_COUNT; slot += 1) used.add(slot);
+    const page = pageIndexFor(visible[f], choicesByEntry[f]);
+    pageChoiceIndices(choicesByEntry[f], page).forEach((choiceIndex, slot) => {
+      slotsByEntry[f][choiceIndex] = slot;
+    });
+    const cancelIndex = choicesByEntry[f]
+      .findIndex((choice) => choice && !choice.disabled && choice.cancel === true);
+    if (cancelIndex >= 0) slotsByEntry[f][cancelIndex] = CANCEL_ANSWER_SLOT;
+  }
+  // Pre-TIDY-3B walk (TIDY-3C/3D rules): every non-disabled choice on a non-paged visible card
+  // takes the next slot in order.
   let ordinal = 0;
-  const oldSlots = choicesByEntry.map((choices) => choices.map((choice) => {
-    if (!choice || choice.disabled) return -1;
+  const oldSlots = choicesByEntry.map((choices, f) => choices.map((choice) => {
+    if (pagedByEntry[f] || !choice || choice.disabled) return -1;
     const slot = ordinal;
     ordinal += 1;
     return slot;
   }));
-  const used = new Set();
-  const reserved = new Set();
-  const slotsByEntry = oldSlots.map((slots) => new Array(slots.length).fill(-1));
-  let cancelTaken = false;
+  let cancelTaken = used.has(CANCEL_ANSWER_SLOT);
   for (let f = 0; f < visible.length; f += 1) {
+    if (pagedByEntry[f]) continue;
     const choices = choicesByEntry[f];
     const cancelIndex = choices.findIndex((choice) => choice && !choice.disabled && choice.cancel === true);
     if (cancelIndex >= 0 && !cancelTaken) {
@@ -118,6 +170,7 @@ function assignDisplaySlots(line, fullSlots = FULL_SLOTS) {
     }
   }
   for (let f = 0; f < visible.length; f += 1) {
+    if (pagedByEntry[f]) continue;
     const choices = choicesByEntry[f];
     for (let i = 0; i < choices.length; i += 1) {
       const choice = choices[i];
@@ -142,7 +195,8 @@ function assignDisplaySlots(line, fullSlots = FULL_SLOTS) {
     plan.set(visible[f].id, { choiceSlots: slotsByEntry[f], chipSlot: -1 });
   }
   // Collapsed chips continue the old walk after the visible choices' count. They never take a
-  // cancel choice's emptied old slot and never claim slot 0 while a cancel holds it.
+  // cancel choice's emptied old slot and never claim slot 0 while a cancel holds it. A paged card
+  // owns the whole row, so chips print no key while it is raised.
   let nextOld = ordinal;
   for (let lineIndex = visibleSlots; lineIndex < line.length; lineIndex += 1) {
     const entry = line[lineIndex];
@@ -159,9 +213,10 @@ function assignDisplaySlots(line, fullSlots = FULL_SLOTS) {
 }
 
 /** Digit routing for the whole deck. Returns { type:'choose', id, choiceId } when the key maps to
- *  a visible choice of the raised entry, { type:'raise', id } when it maps to a collapsed chip's
- *  raise slot, or null. The keycap layout is assignDisplaySlots(), so what is printed is what
- *  fires and a key never means two things. */
+ *  a visible choice of the raised entry, { type:'page', id } when it is the MORE key (9) of a card
+ *  that pages, { type:'raise', id } when it maps to a collapsed chip's raise slot, or null. The
+ *  keycap layout is assignDisplaySlots(), so what is printed is what fires and a key never means
+ *  two things. Entries may carry `page` (0-based, TIDY-3E); an off-page choice prints no key. */
 export function routeDigit(entries, raisedId, key, fullSlots = FULL_SLOTS) {
   const index = digitIndex(key);
   if (index < 0) return null;
@@ -174,8 +229,10 @@ export function routeDigit(entries, raisedId, key, fullSlots = FULL_SLOTS) {
   const visibleSlots = Math.max(1, Math.min(FULL_SLOTS, Math.floor(Number(fullSlots) || FULL_SLOTS)));
   const plan = assignDisplaySlots(line.map((id) => byId.get(id)), visibleSlots);
   for (const id of line.slice(0, visibleSlots)) {
+    const entry = byId.get(id);
+    const choices = entry?.choices || [];
+    if (cardPages(choices) && index === MORE_ANSWER_SLOT) return { type: 'page', id };
     const choiceSlots = plan.get(id)?.choiceSlots || [];
-    const choices = byId.get(id)?.choices || [];
     const choiceIndex = choiceSlots.indexOf(index);
     if (choiceIndex >= 0) return { type: 'choose', id, choiceId: choices[choiceIndex].id };
   }
@@ -482,18 +539,32 @@ export function createPromptDeck(ctx = {}) {
     const choices = spec.choices || [];
     const slots = entry.choiceSlots && entry.choiceSlots.length === choices.length
       ? entry.choiceSlots
-      : (assignDisplaySlots([{ id: spec.id, choices }], 1).get(spec.id)?.choiceSlots || []);
+      : (assignDisplaySlots([{ id: spec.id, choices, page: entry.pageIndex }], 1).get(spec.id)?.choiceSlots || []);
     // CONTROLLER-1: on a pad the deck answers to A (the highlighted choice) and B (the choice
     // flagged cancel). Print those glyphs instead of digits, and never a key the pad cannot press.
+    // TIDY-3E: on a paged card A sits on the first answerable choice of the page being shown.
     const pad = getPromptDevice() === 'gamepad';
-    const firstUsable = choices.findIndex((c) => !c.disabled);
-    // Buttons persist while the choice-set identity holds: a rebuilt button drops a resting
-    // :hover ring and a focused one takes keyboard focus to <body>. Rebuild only on id changes.
-    const sig = choices.map((c) => c.id).join('|');
+    const paged = cardPages(choices);
+    const page = pageIndexFor(entry, choices);
+    const onPage = paged ? new Set(pageChoiceIndices(choices, page)) : null;
+    let firstUsable = choices.findIndex((c, i) => !c.disabled && (!onPage || onPage.has(i)));
+    if (firstUsable < 0) firstUsable = choices.findIndex((c) => !c.disabled);
+    // TIDY-3E: a paged card shows its current page's three answerable choices and the cancel
+    // choice, so the MORE row stays on the card instead of scrolling below a long list. The page
+    // is part of the button-set identity: turning it rebuilds the rows.
+    const shown = [];
+    choices.forEach((choice, i) => {
+      if (!paged || onPage.has(i) || choice.cancel === true) shown.push(i);
+    });
+    // Buttons persist while the set identity holds: a rebuilt button drops a resting :hover ring
+    // and a focused one takes keyboard focus to <body>. Rebuild only on id or page changes.
+    const sig = choices.map((c) => c.id).join('|') + (paged ? `#page:${page}` : '');
     if (sig !== entry.choiceSig) {
       entry.choiceSig = sig;
       entry.choicesEl.replaceChildren();
-      entry.choiceButtons = choices.map((choice) => {
+      entry.choiceButtons = new Array(choices.length).fill(null);
+      for (const i of shown) {
+        const choice = choices[i];
         const btn = doc.createElement('button');
         btn.type = 'button';
         btn.className = 'sf-prompt__choice';
@@ -503,11 +574,12 @@ export function createPromptDeck(ctx = {}) {
         const label = doc.createElement('span');
         btn.append(key, label);
         entry.choicesEl.appendChild(btn);
-        return btn;
-      });
+        entry.choiceButtons[i] = btn;
+      }
     }
     choices.forEach((choice, i) => {
       const btn = entry.choiceButtons[i];
+      if (!btn) return;
       btn.classList.toggle('sf-prompt__choice--danger', !!choice.danger);
       btn.disabled = !!choice.disabled;
       if (choice.reason || choice.title) btn.title = choice.reason || choice.title || '';
@@ -519,8 +591,46 @@ export function createPromptDeck(ctx = {}) {
       setText(btn.firstElementChild, keyNum);
       setText(btn.lastElementChild, choice.label);
     });
+    renderMore(entry, { paged, page, pageCount: pageCountFor(choices), pad });
     entry.choicesEl.hidden = choices.length === 0;
     entry.frameEl && entry.frameEl.classList.toggle('sf-prompt--bare', choices.length === 0 && !spec.content);
+  }
+
+  /** TIDY-3E: the printed MORE row on a paged card. It is a real button (pointer and Tab+Enter page
+   *  it too), sits just above the card's cancel choice, and prints 9 only where a keyboard answers. */
+  function renderMore(entry, { paged, page, pageCount, pad }) {
+    if (!paged) {
+      if (entry.moreEl && entry.moreEl.parentNode) entry.moreEl.remove();
+      return;
+    }
+    let more = entry.moreEl;
+    if (!more) {
+      more = doc.createElement('button');
+      more.type = 'button';
+      more.className = 'sf-prompt__choice sf-prompt__choice--more';
+      more.dataset.more = '';
+      const key = doc.createElement('b');
+      key.className = 'sf-prompt__key';
+      const label = doc.createElement('span');
+      label.textContent = 'MORE';
+      more.append(key, label);
+      more.addEventListener('click', () => pageNext(entry.spec.id));
+      entry.moreEl = more;
+      entry.moreKeyEl = key;
+      entry.moreLabelEl = label;
+    }
+    setText(entry.moreKeyEl, pad ? '' : promptAnswerKey(MORE_ANSWER_SLOT));
+    setText(entry.moreLabelEl, 'MORE');
+    const label = `MORE. Page ${page + 1} of ${pageCount}.${pad ? '' : ' Key 9.'}`;
+    if (entry.choicesEl && entry.moreEl.getAttribute('aria-label') !== label) {
+      more.setAttribute('aria-label', label);
+      more.title = `Page ${page + 1} of ${pageCount}`;
+    }
+    const cancelIndex = (entry.spec.choices || []).findIndex((choice) => choice && choice.cancel === true);
+    const before = cancelIndex >= 0 ? entry.choiceButtons?.[cancelIndex] || null : null;
+    if (more.parentNode !== entry.choicesEl || more.nextElementSibling !== before) {
+      entry.choicesEl.insertBefore(more, before);
+    }
   }
 
   function renderCountdown(entry) {
@@ -640,10 +750,13 @@ export function createPromptDeck(ctx = {}) {
     }
 
     // Global keycap walk: visible choices claim digits in display order (a cancel choice always
-    // takes '0'; its siblings take 6-9), chips claim the rest. routeDigit() reads this same
-    // layout, so what is printed is what fires.
+    // takes '0'; its siblings take 6-9; an over-long card pages three at a time on 6-8 with MORE
+    // on 9), chips claim the rest. routeDigit() reads this same layout, so what is printed is
+    // what fires.
     const slotPlan = assignDisplaySlots(
-      line.map((id) => ({ id, choices: entries.get(id).spec.choices })),
+      line.map((id) => ({
+        id, choices: entries.get(id).spec.choices, page: entries.get(id).pageIndex,
+      })),
       currentFullSlots,
     );
     const desired = [];
@@ -723,6 +836,7 @@ export function createPromptDeck(ctx = {}) {
     for (const entry of entries.values()) {
       const raisedEntry = entry.spec.id === raisedId;
       (entry.choiceButtons || []).forEach((btn, i) => {
+        if (!btn) return;
         // The highlight is the gamepad's cursor: it appears only once stick/d-pad navigation is
         // used, so mouse/keyboard users never see a stuck ring on the default choice.
         btn.classList.toggle('is-highlight', raisedEntry && entry.highlightIndex != null && i === entry.highlightIndex);
@@ -789,7 +903,10 @@ export function createPromptDeck(ctx = {}) {
     // Escape is never captured here: ui/input.js owns it for Pause and overlay close, even while a
     // decision with a cancel choice is live. The gamepad Back verb (gamepadCapture) still cancels.
     const route = routeDigit(
-      visibleEntries().map((e) => ({ id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq, choices: e.spec.choices })),
+      visibleEntries().map((e) => ({
+        id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq,
+        choices: e.spec.choices, page: e.pageIndex,
+      })),
       raisedId, ev.code || ev.key, currentFullSlots,
     );
     if (!route) return;
@@ -798,6 +915,7 @@ export function createPromptDeck(ctx = {}) {
     else if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
     if (ev.repeat) return;
     if (route.type === 'choose') choose(route.id, route.choiceId, 'keyboard');
+    else if (route.type === 'page') pageNext(route.id);
     else raise(route.id);
   }
 
@@ -846,6 +964,18 @@ export function createPromptDeck(ctx = {}) {
     const at = usable.findIndex(({ i }) => i === entry.highlightIndex);
     const next = usable[(at + (dir === 'down' ? 1 : usable.length - 1)) % usable.length];
     entry.highlightIndex = next.i;
+    // TIDY-3E: on a paged card the page follows the pad's cursor, so the printed A slot and the
+    // screen-reader reading always describe the row the highlight is on. Nav still walks every
+    // answerable choice, which is how a pad reaches the choices a page does not key.
+    if (!next.c.cancel && cardPages(choices)) {
+      const position = answerableChoices(choices).indexOf(next.i);
+      const page = Math.max(0, Math.floor(position / PAGE_CHOICE_COUNT));
+      if (page !== pageIndexFor(entry, choices)) {
+        entry.pageIndex = page;
+        layout();
+        announce(entry);
+      }
+    }
     syncChoiceHighlight();
     return true;
   }
@@ -869,6 +999,20 @@ export function createPromptDeck(ctx = {}) {
     // A raised chip is the full card now: read out its choices with the keys layout() just gave
     // them (TIDY-3D). Raising an already-full card repeats the same text and announce() dedupes.
     announce(entries.get(id));
+    return true;
+  }
+
+  /** TIDY-3E: advance a paged card to its next page, wrapping back to the first. This is UI state
+   *  only — it answers nothing and writes nothing the simulation owns. */
+  function pageNext(id) {
+    if (destroyed || fenced()) return false;
+    const entry = entries.get(id);
+    if (!entry || entry.visible === false) return false;
+    const choices = entry.spec.choices || [];
+    if (!cardPages(choices)) return false;
+    entry.pageIndex = (pageIndexFor(entry, choices) + 1) % pageCountFor(choices);
+    layout();
+    announce(entry);
     return true;
   }
 
@@ -907,6 +1051,8 @@ export function createPromptDeck(ctx = {}) {
     }
     if (entry) {
       entry.spec = { ...entry.spec, ...normalized };
+      // TIDY-3E: paging is UI state only and a re-offer starts on page 1.
+      entry.pageIndex = 0;
       renderFrame(entry);
     } else {
       killLeaving(normalized.id); // a still-mounted exit frame for this id makes way synchronously
@@ -915,6 +1061,7 @@ export function createPromptDeck(ctx = {}) {
         seq: ++seqCounter,
         frameEl: null, chipEl: null, highlightIndex: null, lastCountdown: null,
         arcDeadlineAt: null, arcSpan: 0, clockShown: null, choiceSig: null,
+        pageIndex: 0,
       };
       entry.frameEl = buildFrame(entry);
       renderFrame(entry);
@@ -1066,14 +1213,40 @@ export function createPromptDeck(ctx = {}) {
     const choices = spec.choices || [];
     const slots = entry.choiceSlots && entry.choiceSlots.length === choices.length
       ? entry.choiceSlots
-      : (assignDisplaySlots([{ id: spec.id, choices }], 1).get(spec.id)?.choiceSlots || []);
-    const firstUsable = choices.findIndex((c) => !c.disabled);
-    const choiceText = choices.map((c, i) => {
-      const key = c.disabled ? ''
-        : (pad ? (i === firstUsable ? 'A' : (c.cancel ? 'B' : ''))
-          : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
-      return `${key ? `${key} ` : ''}${c.label}`;
-    }).join(', ');
+      : (assignDisplaySlots([{ id: spec.id, choices, page: entry.pageIndex }], 1).get(spec.id)?.choiceSlots || []);
+    const paged = cardPages(choices);
+    const page = pageIndexFor(entry, choices);
+    const pageCount = pageCountFor(choices);
+    const onPage = paged ? new Set(pageChoiceIndices(choices, page)) : null;
+    let firstUsable = choices.findIndex((c, i) => !c.disabled && (!onPage || onPage.has(i)));
+    if (firstUsable < 0) firstUsable = choices.findIndex((c) => !c.disabled);
+    let choiceText;
+    if (paged) {
+      // TIDY-3E: read the page the card is showing — its three keyed choices, MORE, then cancel.
+      const parts = [];
+      for (const i of (onPage || [])) {
+        const c = choices[i];
+        const key = c.disabled ? ''
+          : (pad ? (i === firstUsable ? 'A' : '') : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
+        parts.push(`${key ? `${key} ` : ''}${c.label}`);
+      }
+      const moreKey = pad ? '' : promptAnswerKey(MORE_ANSWER_SLOT);
+      parts.push(`${moreKey ? `${moreKey} ` : ''}MORE · page ${page + 1} of ${pageCount}`);
+      const cancelIndex = choices.findIndex((c) => c && !c.disabled && c.cancel === true);
+      if (cancelIndex >= 0) {
+        const cancel = choices[cancelIndex];
+        const key = pad ? 'B' : promptAnswerKey(slots[cancelIndex] == null ? -1 : slots[cancelIndex]);
+        parts.push(`${key ? `${key} ` : ''}${cancel.label}`);
+      }
+      choiceText = parts.join(', ');
+    } else {
+      choiceText = choices.map((c, i) => {
+        const key = c.disabled ? ''
+          : (pad ? (i === firstUsable ? 'A' : (c.cancel ? 'B' : ''))
+            : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
+        return `${key ? `${key} ` : ''}${c.label}`;
+      }).join(', ');
+    }
     // Skip empty fields rather than punctuating them — a sender-less offer used to announce
     // ". HEADLINE. ..." with a leading dot.
     const text = [spec.sender, spec.headline, spec.detail].filter(Boolean).join('. ')

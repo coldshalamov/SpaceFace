@@ -3,7 +3,6 @@
 // across Save/Continue, canonical debit, both charters' first jobs, cost and
 // progress publication, and destroyed/duplicate-event safety — through the real
 // native physics, economy, cargo and npcJobs owners, not stand-ins.
-import { promptAnswerKey } from '../src/data/inputContexts.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -147,20 +146,27 @@ test('crowded co-op renders every action across two bounded menus with Leave and
  globalThis.document=doc;const deck=createPromptDeck({document:doc,state:h.s,bus:h.sim.bus});setPromptDeck(deck);
  const prompt=createBreakwaterSpurPromptSystem();prompt.init({state:h.s,bus:h.sim.bus});
  const buttons=()=>{const found=[];const walk=n=>{if(n.dataset?.choiceId)found.push(n);for(const c of n.children||[])walk(c);};walk(deck.el);return found;};
- const click=id=>{const rendered=buttons();const index=rendered.findIndex(b=>b.dataset.choiceId===id);assert.ok(index>=0,`rendered ${id}`);const k=promptAnswerKey(index);if(k)doc.dispatch('keydown',{key:k});else{const t=rendered[index];t.closest||=()=>t;for(let n=t;n;n=n.parentNode)for(const fn of n.listeners?.click||[])fn({target:t,preventDefault(){},stopPropagation(){}});}};// R17: answers ride 6–9, 0; a sixth+ choice is mouse/pad
+ // TIDY-3E: a card with more answerable non-cancel choices than keys 6-9 pages three at a time
+ // on 6-8 with MORE on 9. Page until the target is on the glass, then press its printed key;
+ // only a choice that never prints a key on any page falls back to the pointer path.
+ const click=id=>{let button=buttons().find(b=>b.dataset.choiceId===id);for(let page=0;page<3&&!button;page+=1){doc.dispatch('keydown',{key:'9'});button=buttons().find(b=>b.dataset.choiceId===id);}assert.ok(button,`rendered ${id}`);const k=button.firstElementChild.textContent;if(k){doc.dispatch('keydown',{key:k});}else{const t=button;t.closest||=()=>t;for(let n=t;n;n=n.parentNode)for(const fn of n.listeners?.click||[])fn({target:t,preventDefault(){},stopPropagation(){}});}};
  const ids=()=>buttons().map(b=>b.dataset.choiceId);
  try{
  const row=h.s.world.breakwaterSpur;
  for(const role of ['drive','drum'])Object.assign(row.cartridges[role],{status:'seated',hull:50,hullMax:100,damaged:true});
  h.owner._offer();const mainRevision=h.s.breakwaterSpurOffer.revision;
- assert.deepEqual(ids(),['repair:drive','repair:drum','job:scrap','job:supply','job:defend','service:menu','close']);
+ assert.deepEqual(ids(),['repair:drive','repair:drum','job:scrap'],'the crowded main page shows its first three choices');
  click('service:menu');assert.notEqual(h.s.breakwaterSpurOffer.revision,mainRevision);
- assert.deepEqual(ids(),['service:repair','service:repair:budget','service:fuel','service:fuel:budget','service:back','close']);
+ assert.deepEqual(ids(),['service:repair','service:repair:budget','service:fuel'],'the service page shows its first three choices');
  h.emit({actionId:'service:fuel:budget',revision:mainRevision});await Promise.resolve();assert.equal(h.s.player.credits,10,'main-page revision cannot authorize service purchase');
- click('service:back');assert.ok(ids().includes('close'));assert.ok(ids().includes('job:defend'));
+ click('service:back');assert.deepEqual(ids(),['repair:drive','repair:drum','job:scrap']);
+ doc.dispatch('keydown',{key:'9'});assert.ok(ids().includes('job:defend'),'page 2 holds the later jobs');
+ doc.dispatch('keydown',{key:'9'});assert.ok(ids().includes('close'),'page 3 holds Leave');
+ doc.dispatch('keydown',{key:'9'});assert.deepEqual(ids(),['repair:drive','repair:drum','job:scrap'],'MORE wraps to page 1');
  click('service:menu');
- const fuelIndex=ids().indexOf('service:fuel:budget');doc.dispatch('keydown',{key:promptAnswerKey(fuelIndex)});await Promise.resolve();
- assert.equal(h.s.fuel.current,3);assert.equal(h.s.player.credits,1);assert.ok(ids().includes('close'),'refreshed main retains Leave');
+ click('service:fuel:budget');await Promise.resolve();
+ assert.equal(h.s.fuel.current,3);assert.equal(h.s.player.credits,1);
+ assert.deepEqual(ids(),['repair:drive','repair:drum','job:scrap'],'refreshed main returns on page 1 and retains the later choices');
  click('close');assert.deepEqual(ids(),[]);assert.equal(h.s.breakwaterSpurOffer,null);
  }finally{prompt.destroy();deck.destroy();setPromptDeck(null);globalThis.document=previous;h.close();}
 });
@@ -173,6 +179,14 @@ function promptDeckDocument(width, height) {
       tagName, id: '', className: '', textContent: '', hidden: false, disabled: false,
       children: [], attrs: {}, dataset: {}, listeners: {}, parentNode: null,
       style: { setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } },
+      querySelector(selector) {
+        for (const child of this.children) {
+          if (selector.startsWith('.') ? child.classList.contains(selector.slice(1)) : child.tagName === selector) return child;
+          const nested = child.querySelector(selector);
+          if (nested) return nested;
+        }
+        return null;
+      },
       get firstElementChild() { return this.children[0] || null; },
       get lastElementChild() { return this.children.at(-1) || null; },
       get nextElementSibling() {

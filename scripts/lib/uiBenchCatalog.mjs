@@ -164,6 +164,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'popup-inspection', screen: 'flight', overlay: 'prompt-inspection', backdrop: 'world' },
   { id: 'popup-tow', screen: 'flight', overlay: 'prompt-tow', backdrop: 'world' },
   { id: 'popup-recovery', screen: 'flight', overlay: 'prompt-recovery', backdrop: 'world' },
+  // TIDY-3E: the live Ratchet bench card (8 choices) on page 2, reached with the real MORE key.
+  { id: 'popup-rig-bench', screen: 'flight', overlay: 'prompt-rig-bench', backdrop: 'world' },
   { id: 'flight-focus-loss', screen: 'flight', overlay: 'focus-loss', backdrop: 'world' },
   { id: 'flight-world-hold', screen: 'flight', overlay: 'world-hold', backdrop: 'world' },
   { id: 'station-trade-cleared', screen: 'station', tab: 'market', overlay: 'trade-cleared', backdrop: 'shell' },
