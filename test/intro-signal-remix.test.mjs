@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SIGNAL_REMIX, sampleSignalRemix, signalCover, attachIntroSignalRemix } from '../src/ui/introSignalRemix.js';
 import { installIntroSignalRemix } from '../src/ui/introSignalRemixBoot.js';
+import { pumpUiFrame, resetUiFrameClockForTests, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 
 // Pure score / optical contracts. Existing geometry/feedback suites still own
 // their source engines; these tests must not rebaseline or weaken those suites.
@@ -65,9 +66,10 @@ test('headless/unsupported hosts keep the original movie untouched',()=>{
 });
 
 function coldRemixFixture({ parallel = true } = {}) {
-  const observed = [], frames = new Map(), retired = [];
+  resetUiFrameClockForTests();
+  const observed = [], retired = [];
   const parallelStatus = 0x91b1, linkStatus = 0x8b82;
-  let complete = false, nextFrame = 0, canvases = 0;
+  let complete = false, canvases = 0;
   const noOp = () => {};
   const drawing = new Proxy({}, { get: (_, key) => key === 'canvas' ? null : noOp });
   const gl = new Proxy({
@@ -89,18 +91,16 @@ function coldRemixFixture({ parallel = true } = {}) {
     getContext: () => gl, remove: () => observed.push('remove') };
   const video = { parentNode: { insertBefore: () => observed.push('mount') }, playbackRate: 1,
     readyState: 4, videoWidth: 1920, videoHeight: 1080, duration: 32, currentTime: 0.1,
-    addEventListener: noOp, removeEventListener: noOp,
-    requestVideoFrameCallback(fn) { frames.set(++nextFrame, fn); return nextFrame; },
-    cancelVideoFrameCallback(id) { frames.delete(id); } };
+    addEventListener: noOp, removeEventListener: noOp };
   const document = { createElement: () => canvases++ === 0 ? canvas : { getContext: () => drawing } };
   const env = { setTimeout: (fn) => retired.push(fn) };
   const ctl = attachIntroSignalRemix(video, { document, env });
-  const next = (timestamp) => { const work = [...frames.values()]; frames.clear(); for (const fn of work) fn(timestamp); };
-  return { observed, frames, retired, canvas, video, ctl, next, finish: () => { complete = true; } };
+  const next = (timestamp) => pumpUiFrame(timestamp);
+  return { observed, retired, canvas, video, ctl, next, finish: () => { complete = true; } };
 }
 
 test('cold remix leaves the movie visible while its program links asynchronously', () => {
-  const { observed, frames, retired, canvas, video, ctl, next, finish } = coldRemixFixture();
+  const { observed, retired, canvas, video, ctl, next, finish } = coldRemixFixture();
   assert.deepEqual(observed, ['compile', 'compile', 'link']);
   ctl.resume();
   next(30); next(66);
@@ -115,18 +115,18 @@ test('cold remix leaves the movie visible while its program links asynchronously
   assert.equal(ctl.inspect().frameCount, 1);
   ctl.destroy();
   assert.equal(video.playbackRate, 1);
-  assert.equal(frames.size, 0);
+  assert.equal(uiFrameClockBusy(), false);
   assert.deepEqual(observed.slice(-2), ['delete-program', 'remove']);
   assert.equal(retired.length, 0);
 });
 
 test('closing the title before link completion removes the layer and retires its program later', () => {
-  const { observed, frames, retired, video, ctl, finish } = coldRemixFixture();
+  const { observed, retired, video, ctl, finish } = coldRemixFixture();
   ctl.resume();
   ctl.destroy();
   assert.deepEqual(observed, ['compile', 'compile', 'link', 'poll', 'remove']);
   assert.equal(video.playbackRate, 1);
-  assert.equal(frames.size, 0);
+  assert.equal(uiFrameClockBusy(), false);
   assert.equal(retired.length, 1);
   finish();
   retired.shift()();
@@ -143,7 +143,8 @@ test('a host without nonblocking link readiness plays the film without starting 
 });
 
 function fixture({reduced=false,playing=true,native=false,title=false}={}) {
-  const observers=[],idle=new Map(),videoFrames=new Map();let id=0;
+  resetUiFrameClockForTests();
+  const observers=[],idle=new Map(),videoFrames=new Map();let id=0,pumpStamp=0;
   class Element {
     constructor(id='') {this.id=id;this.nodeType=1;this.isConnected=true;this.hidden=false;this.style={};this.listeners=new Map();this.classes=new Set();this.classList={contains:x=>this.classes.has(x),add:x=>this.classes.add(x),remove:x=>this.classes.delete(x)};}
     addEventListener(t,fn){if(!this.listeners.has(t))this.listeners.set(t,new Set());this.listeners.get(t).add(fn);}
@@ -174,7 +175,7 @@ function fixture({reduced=false,playing=true,native=false,title=false}={}) {
     env.requestIdleCallback = (fn, options) => { idleOptions.push(options); idle.set(++id, fn); return id; };
     env.cancelIdleCallback = n => idle.delete(n);
   }
-  const flush=()=>{const work=[...idle.values()];idle.clear();for(const fn of work)fn(0);};
+  const flush=()=>{const work=[...idle.values()];idle.clear();for(const fn of work)fn(0);pumpStamp+=16;pumpUiFrame(pumpStamp);};
   const present=()=>{const work=[...videoFrames.values()];videoFrames.clear();for(const fn of work)fn(0,{presentedFrames:1});};
   const mutate=(target,records=[])=>{for(const o of [...observers])if(o.active&&o.target===target)o.fn(records);};
   const ctl=installIntroSignalRemix(document,env);
@@ -195,8 +196,9 @@ test('title decoration waits for a delivered movie frame and has no forced idle 
 });
 test('shared binder installs once, initializes lazily and never owns input',()=>{
  const f=fixture();assert.strictEqual(installIntroSignalRemix(f.document,f.env),f.ctl);
- assert.equal(f.state.resumes,0);assert.equal(f.idle.size,1);f.flush();assert.equal(f.state.resumes,1);
+ assert.equal(f.state.resumes,0);assert.equal(uiFrameClockBusy(),true);f.flush();assert.equal(f.state.resumes,1);
  assert(!f.video.listeners.has('keydown'));assert(!f.video.listeners.has('click'));f.ctl.destroy();
+ assert.equal(uiFrameClockBusy(),false);
 });
 test('hiding a loading host stops its video and optical frame work; show restores owned intent',()=>{
  const f=fixture();f.flush();f.root.classList.add('hidden');f.mutate(f.root);
@@ -217,7 +219,7 @@ test('flash reduction is a separate preference on the actual running controller'
  assert.deepEqual(f.state.preferences.at(-1),{motion:false,flash:true});assert(f.state.running);f.ctl.destroy();
 });
 test('hidden document cancels deferred creation and cannot spend invisible frames',()=>{
- const f=fixture();f.document.hidden=true;f.document.emit('visibilitychange');assert.equal(f.idle.size,0);
+ const f=fixture();f.document.hidden=true;f.document.emit('visibilitychange');assert.equal(uiFrameClockBusy(),false);
  f.flush();assert.equal(f.state.resumes,0);f.document.hidden=false;f.document.emit('visibilitychange');f.flush();assert.equal(f.state.running,true);f.ctl.destroy();
 });
 test('video errors tear down the optional layer instead of affecting the boot owner',()=>{
@@ -226,14 +228,14 @@ test('video errors tear down the optional layer instead of affecting the boot ow
 test('detaching a splash/boot host releases its observers, deferred callbacks and renderer',()=>{
  const f=fixture();f.flush();f.video.isConnected=false;
  f.mutate(f.document.body,[{addedNodes:[],removedNodes:[f.root]}]);assert.equal(f.state.destroyed,true);assert.equal(f.ctl.inspect().length,0);
- f.ctl.destroy();f.ctl.destroy();assert(f.observers.every(o=>!o.active));assert.equal(f.idle.size,0);
+ f.ctl.destroy();f.ctl.destroy();assert(f.observers.every(o=>!o.active));assert.equal(uiFrameClockBusy(),false);
 });
 test('native boot media cannot acquire an opaque live optical overlay',()=>{
  const f=fixture({native:true});f.flush();f.ctl.refresh();
- assert.equal(f.ctl.inspect().length,0);assert.equal(f.idle.size,0);
+ assert.equal(f.ctl.inspect().length,0);assert.equal(uiFrameClockBusy(),false);
  assert.equal(f.state.resumes,0);assert.equal(f.counts().pauses,0);f.ctl.destroy();
 });
 test('native ownership acquired before deferred init prevents the stale renderer from starting',()=>{
- const f=fixture();assert.equal(f.idle.size,1);f.video.native=true;f.flush();
+ const f=fixture();assert.equal(uiFrameClockBusy(),true);f.video.native=true;f.flush();
  assert.equal(f.state.resumes,0);assert.equal(f.ctl.inspect().length,0);f.ctl.destroy();
 });

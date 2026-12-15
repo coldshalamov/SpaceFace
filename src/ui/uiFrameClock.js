@@ -51,15 +51,16 @@ export function supportsUiFrames(host) {
 const listeners = new Set();
 const once = new Map();
 let nextId = 1;
+let lastPumpAt = null;
 
-/** Run `listener(now)` every browser frame until it returns false or the returned off() runs. */
+/** Run `listener(now, uiDt)` every browser frame until it returns false or the returned off() runs. */
 export function onUiFrame(listener) {
   if (typeof listener !== 'function') return () => {};
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
-/** Run `fn(now)` once on the next browser frame. Returns an id for cancelUiFrame. */
+/** Run `fn(now, uiDt)` once on the next browser frame. Returns an id for cancelUiFrame. */
 export function requestUiFrame(fn) {
   if (typeof fn !== 'function') return 0;
   const id = nextId++;
@@ -69,6 +70,11 @@ export function requestUiFrame(fn) {
 
 export function cancelUiFrame(id) {
   if (id) once.delete(id);
+}
+
+/** The last host frame timestamp in milliseconds (0 before the first pump). */
+export function uiFrameNow() {
+  return lastPumpAt ?? 0;
 }
 
 /** True while anything is waiting on the clock (tests, and hosts deciding whether to pump). */
@@ -81,18 +87,24 @@ export function uiFrameClockBusy() {
  * this pump runs wait for the next one, exactly like requestAnimationFrame.
  */
 export function pumpUiFrame(now) {
+  // One shared UI delta in seconds (0 on the first frame or a clock reset), clamped to 0.1 s like
+  // the frame record's uiDt, so every foreground animator advances from the same host step.
+  const uiDt = Number.isFinite(now) && lastPumpAt !== null && now >= lastPumpAt
+    ? Math.min(0.1, (now - lastPumpAt) * 0.001)
+    : 0;
+  if (Number.isFinite(now)) lastPumpAt = now;
   const active = listeners.size ? Array.from(listeners) : null;
   if (once.size) {
     for (const [id, fn] of Array.from(once)) {
       if (!once.delete(id)) continue;
-      try { fn(now); } catch (error) { console.warn('[ui] frame job failed', error); }
+      try { fn(now, uiDt); } catch (error) { console.warn('[ui] frame job failed', error); }
     }
   }
   if (active) {
     for (const listener of active) {
       if (!listeners.has(listener)) continue;
       let keep = false;
-      try { keep = listener(now) !== false; } catch (error) { keep = false; console.warn('[ui] frame listener failed', error); }
+      try { keep = listener(now, uiDt) !== false; } catch (error) { keep = false; console.warn('[ui] frame listener failed', error); }
       if (!keep) listeners.delete(listener);
     }
   }
@@ -102,4 +114,5 @@ export function pumpUiFrame(now) {
 export function resetUiFrameClockForTests() {
   listeners.clear();
   once.clear();
+  lastPumpAt = null;
 }

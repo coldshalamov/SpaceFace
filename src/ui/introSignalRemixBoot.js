@@ -4,6 +4,7 @@
  */
 import { attachIntroSignalRemix } from './introSignalRemix.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 const installed = new WeakMap();
 const selector = '#boot-intro-video:not([data-boot-native]), #cinematic-splash .cine-video';
 
@@ -34,7 +35,7 @@ export function installIntroSignalRemix(document = globalThis.document, env = gl
     entry.initTask = null;
     if (task.kind === 'video') entry.video.cancelVideoFrameCallback?.(task.id);
     else if (task.kind === 'idle') env.cancelIdleCallback?.(task.id);
-    else env.cancelAnimationFrame?.(task.id);
+    else cancelUiFrame(task.id);
   }
   function reconcile(entry) {
     if (disposed || entry.dead) return;
@@ -91,7 +92,7 @@ export function installIntroSignalRemix(document = globalThis.document, env = gl
       task.kind = 'idle';
       task.id = env.requestIdleCallback(init);
     } else {
-      task.id = env.requestAnimationFrame(title ? () => postTaskAtBackgroundPriorityBounded(init) : init);
+      task.id = requestUiFrame(title ? () => postTaskAtBackgroundPriorityBounded(init) : init);
     }
   }
   function remove(entry) {

@@ -38,6 +38,13 @@
 </div>
 <script type="module">
   import { createTerminalArtwork } from '../src/ui/loadingTerminalArt.js';
+  import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
+
+  // The lab page has no game loop: pump the one UI frame clock for the artwork.
+  let labPump = 0;
+  const pump = (now) => { pumpUiFrame(now); labPump = requestAnimationFrame(pump); };
+  labPump = requestAnimationFrame(pump);
+  window.addEventListener('pagehide', () => cancelAnimationFrame(labPump));
 
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('boot-terminal-canvas');

@@ -7,6 +7,7 @@
  */
 import { createSignalTableaux } from './loadingSignalTableaux.js';
 import { retireWhenProgramsReady } from './previewContextRetire.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 export const SIGNAL_REMIX = Object.freeze({
   loopSeconds: 18, sourceSeconds: 32, maxWidth: 1280, maxHeight: 720,
@@ -176,17 +177,15 @@ export function attachIntroSignalRemix(video, { document = video?.ownerDocument,
     if (completionStatus == null) throw new Error('Parallel signal shader compilation unavailable');
   } catch (error) { try { onError(error); } catch {} return null; }
   let disposed = false, failed = false, running = false, reducedMotion = false, reducedFlash = false;
-  let raf = null, vf = null, startTime = null, elapsed = 0, lastPaint = 0, nextPaint = 0, lastSculpture = -Infinity;
+  let raf = null, startTime = null, elapsed = 0, nextPaint = 0, lastSculpture = -Infinity;
   let width = 0, height = 0, index = 0, frameCount = 0, sculptureCount = 0;
   const savedRate = video.playbackRate;
   const textures = [], fbos = [], shaders = [];
   let program = null, vao = null, tableaux = null;
   let linkComplete = false, ready = false, retirementStarted = false;
-  const rafCall = fn => env.requestAnimationFrame(fn);
   const cancel = () => {
-    if (raf != null) env.cancelAnimationFrame?.(raf);
-    if (vf != null) video.cancelVideoFrameCallback?.(vf);
-    raf = vf = null;
+    if (raf != null) cancelUiFrame(raf);
+    raf = null;
   };
   function release() {
     if (tableaux) tableaux.dispose();
@@ -343,18 +342,18 @@ export function attachIntroSignalRemix(video, { document = video?.ownerDocument,
   }
   function schedule() {
     if (!running || disposed || failed || reducedMotion) return;
-    if (!reducedFlash && typeof video.requestVideoFrameCallback === 'function') vf = video.requestVideoFrameCallback(tick);
-    else raf = rafCall(tick);
+    raf = requestUiFrame(tick);
   }
-  function tick(timestamp) {
-    raf = vf = null;
+  function tick(now, uiDt) {
+    raf = null;
     if (!running || disposed || failed) return;
     if (!prepareProgram()) { schedule(); return; }
+    const timestamp = Number.isFinite(now) ? now : 0;
     if (startTime == null) startTime = timestamp - elapsed * 1000;
     elapsed = Math.max(0, (timestamp - startTime) / 1000);
     if (timestamp + .1 >= nextPaint) {
-      const dt = lastPaint ? Math.min(.1, Math.max(.001, (timestamp - lastPaint) / 1000)) : 1 / 30;
-      draw(elapsed, video.currentTime, dt); lastPaint = timestamp;
+      const dt = Number.isFinite(uiDt) && uiDt > 0 ? uiDt : 1 / 30;
+      draw(elapsed, video.currentTime, dt);
       nextPaint = Math.max(nextPaint + 1000 / SIGNAL_REMIX.fps, timestamp);
     }
     schedule();
@@ -371,7 +370,7 @@ export function attachIntroSignalRemix(video, { document = video?.ownerDocument,
     canvas,
     resume() {
       if (disposed || failed || running) return;
-      running = !reducedMotion; startTime = null; lastPaint = nextPaint = 0;
+      running = !reducedMotion; startTime = null; nextPaint = 0;
       if (reducedMotion) draw(12); else schedule();
     },
     pause() { running = false; cancel(); startTime = null; },

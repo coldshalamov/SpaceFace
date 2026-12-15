@@ -26,7 +26,7 @@ function tick(dt=1/60){
   if(!reduced&&playing)time+=dt;
   const image=source.render({time:time%480,act,width,height,aspect:width/height,reduced});
   const ctx=canvas.getContext('2d');ctx.fillStyle='#02080b';ctx.fillRect(0,0,width,height);if(image)ctx.drawImage(image,0,0,width,height);
- } else if(pending){const f=pending;pending=null;f(now);if(!reduced&&playing)time+=dt;}
+ } else if(pending){const f=pending;pending=null;f(now,dt);if(!reduced&&playing)time+=dt;}
  costs.push(performance.now()-start);if(costs.length>180)costs.shift();
 }
 function mount(nextMode=mode,w=width,h=height,forceLDR=false){

@@ -17,6 +17,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
+import { onUiFrame, uiFrameNow } from '../ui/uiFrameClock.js';
 
 function stampRock(material) {
   return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
@@ -1522,11 +1523,12 @@ export async function runAsteroidInteriorLab(SF) {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  let raf = 0, stopped = false, ready = false;
+  let stopPump = null, stopped = false, ready = false, lastT = 0;
   // One synchronous frame: pose the camera, breathe the emissives, spin the core, render the composer.
   // Kept synchronous so a capture harness can call renderFrame() then toDataURL() in the same task and
   // reliably read THIS frame back, regardless of the game's own render loop sharing the canvas.
   const renderFrame = (t) => {
+    lastT = t;
     const yaw = baseYaw + Math.sin(t * 0.25) * 0.06;
     const pitch = basePitch + Math.sin(t * 0.19) * 0.03;
     cam.position.set(Math.sin(yaw) * camDist, Math.sin(pitch) * camDist, Math.cos(yaw) * Math.cos(pitch) * camDist);
@@ -1540,19 +1542,21 @@ export async function runAsteroidInteriorLab(SF) {
     scene.updateMatrixWorld();
     try { composer.render(); } catch (e) { if (!ready) console.warn('[astlab] composer render failed, falling back', e); renderer.render(scene, cam); }
   };
-  const loop = () => {
-    if (stopped) return;
-    raf = requestAnimationFrame(loop);
-    renderFrame((typeof performance !== 'undefined' ? performance.now() : 0) / 1000);
+  const loop = (now) => {
+    if (stopped) return false;
+    renderFrame((Number.isFinite(now) ? now : 0) / 1000);
     if (!ready) { ready = true; try { window.__astlabReady = true; } catch (_) {} console.log('[astlab] first frame rendered'); }
+    return true;
   };
-  loop();
+  loop(uiFrameNow());
+  stopPump = onUiFrame(loop);
 
   const handle = {
     group, camera: cam, composer,
-    renderFrame: () => renderFrame((typeof performance !== 'undefined' ? performance.now() : 0) / 1000),
+    renderFrame: () => renderFrame(lastT),
     stop() {
-      stopped = true; cancelAnimationFrame(raf);
+      stopped = true;
+      if (stopPump) { stopPump(); stopPump = null; }
       scene.remove(group);
       for (const child of hidden) child.visible = true;
       try { composer.dispose && composer.dispose(); } catch (_) {}

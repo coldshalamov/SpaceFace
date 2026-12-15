@@ -63,6 +63,7 @@ import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { FLIGHT_POWER_COPY, POWER_SLOT, liveTeachVerb } from './powerRail.js';
 import { teachLaneRect } from './threatHalo.js';
+import { onUiFrame } from './uiFrameClock.js';
 
 /**
  * The lane's box on screen, viewport px; width 0 while no card is on the glass. Written once each
@@ -275,7 +276,11 @@ export function queueSwarmRetryCounter(result, setup) {
 // state is read from the overlay ITSELF at seat time, never inferred from event ordering:
 // game:new and the overlay's hide receipt arrive in either order across the menu and Again
 // routes, so a boolean armed by one and cleared by the other deadlocks half the rounds (found live).
-let veilRecheck = null;
+const veilWatchStops = new Set();
+function stopAllVeilWatches() {
+  for (const stop of [...veilWatchStops]) stop();
+  veilWatchStops.clear();
+}
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
   retryCounter = null;
@@ -286,7 +291,7 @@ export function resetSwarmTeachingSession() {
     if (rec.exitTimer) clearTimeout(rec.exitTimer);
   }
   cards.clear();
-  if (veilRecheck) { clearInterval(veilRecheck); veilRecheck = null; }
+  stopAllVeilWatches();
   clearTeachLaneRect();
 }
 /** Test seam: compatibility no-op — the veil is read from the overlay itself now. */
@@ -516,6 +521,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   /** Remove a card's element (now or after its exit fade) and forget it. Never promotes. */
   function detachRecord(rec) {
     if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
+    if (rec.settleCancel) { const cancel = rec.settleCancel; rec.settleCancel = null; cancel(); }
     const el = rec.el;
     rec.el = null;
     if (el && el.parentNode) {
@@ -542,7 +548,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     rec.el = cardElement(doc, rec.card);
     host.appendChild(rec.el);
     measureLane(); // before the slide-in starts; the host box is not transformed by it anyway
-    try { if (!reducedMotion()) settle(rec.el, { from: 'left', state: 'teach-show' }); } catch { /* motion is cosmetic */ }
+    if (rec.settleCancel) { const cancel = rec.settleCancel; rec.settleCancel = null; cancel(); }
+    try {
+      if (!reducedMotion()) {
+        const cancel = settle(rec.el, { from: 'left', state: 'teach-show' });
+        if (typeof cancel === 'function') rec.settleCancel = cancel;
+      }
+    } catch { /* motion is cosmetic */ }
     const remaining = Math.max(0, remainingMs);
     rec.shownAt = wallNow();
     rec.until = rec.shownAt + remaining;
@@ -569,18 +581,34 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     return false;
   }
 
-  /** While the veil covers the arena, re-ask on a slow tick — a card held there must still seat
-   *  promptly when it lifts, whichever route lifted it. */
+  let veilWatch = null;
+  function stopVeilRecheck() {
+    if (veilWatch) veilWatch.stop();
+  }
+  /** While the veil covers the arena, re-ask on a slow beat of the UI frame clock — a card held
+   *  there must still seat promptly when it lifts, whichever route lifted it. */
   function armVeilRecheck() {
-    if (veilRecheck) return;
-    veilRecheck = setInterval(() => {
+    if (veilWatch) return;
+    const watch = { wait: 0, stop: null, off: null };
+    watch.stop = () => {
+      if (veilWatch === watch) veilWatch = null;
+      veilWatchStops.delete(watch.stop);
+      if (watch.off) { const off = watch.off; watch.off = null; off(); }
+    };
+    veilWatch = watch;
+    veilWatchStops.add(watch.stop);
+    watch.off = onUiFrame((now, uiDt) => {
+      watch.wait += Number.isFinite(uiDt) ? uiDt : 0;
+      if (watch.wait < 0.25) return true;
+      watch.wait = 0;
       if (!veilIsUp() || cards.size === 0) {
-        clearInterval(veilRecheck);
-        veilRecheck = null;
+        stopVeilRecheck();
+        seatNext();
+        return false;
       }
       seatNext();
-    }, 250);
-    if (veilRecheck && typeof veilRecheck.unref === 'function') veilRecheck.unref();
+      return true;
+    });
   }
 
   /** Fill the seat from the wait list: oldest first, dropping anything whose read window already closed. */
@@ -633,7 +661,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         sticky: raw.sticky === true,
       },
       status: 'queued',
-      el: null, timer: null, exitTimer: null, shownAt: null, until: null,
+      el: null, timer: null, exitTimer: null, settleCancel: null, shownAt: null, until: null,
     };
     cards.set(rec.card.id, rec);
     seatNext();
@@ -874,13 +902,14 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       for (const rec of cards.values()) {
         if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
         if (rec.exitTimer) { clearTimeout(rec.exitTimer); rec.exitTimer = null; }
+        if (rec.settleCancel) { const cancel = rec.settleCancel; rec.settleCancel = null; cancel(); }
         rec.el = null;
       }
       // This seat's document is going away: no card of it is on the glass any more.
       clearTeachLaneRect();
-      // The veil recheck belongs to THIS lane's closures: a stale tick must not outlive the mount
+      // The veil watch belongs to THIS lane's closures: a stale tick must not outlive the mount
       // (the re-mount re-arms it on the next seatNext when the veil is still up).
-      if (veilRecheck) { clearInterval(veilRecheck); veilRecheck = null; }
+      stopVeilRecheck();
     },
   };
 }

@@ -26,6 +26,7 @@
 // SPACEFACE_SIGNAL_TABLEAUX_INTEGRATION_4_CONTINUUM
 import { createSignalTableaux } from './loadingSignalTableaux.js';
 import { formatLoadingClock } from './loadingClockFormat.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 /**
  * The 2D fallback engine. `host` abstracts the host thread:
@@ -146,7 +147,6 @@ function createEngine(host) {
   let W = 640, H = 380;
   let running = false, rafId = null;
   let T = 0;
-  let lastNow = 0;
   let progress = 0.05, progressShown = 0.05;
   let gx = 0, gy = 0, gxT = 0, gyT = 0, lastPointerAt = -10;
   let reduced = false;
@@ -530,14 +530,12 @@ function createEngine(host) {
     }
   }
 
-  function frame(now) {
+  function frame(now, uiDt) {
     rafId = null;
     if (!running) return;
     if ((reduced || labFreeze) && !needsPaint) return;
     const t0 = Date.now();
-    let dt = lastNow ? (now - lastNow) / 1000 : 1 / 60;
-    lastNow = now;
-    dt = clamp(dt, 0.001, 0.05);
+    const dt = Number.isFinite(uiDt) && uiDt > 0 ? uiDt : 1 / 60;
     if (!labFreeze && !reduced) T += dt;
 
     progressShown += (progress - progressShown) * Math.min(1, dt * 3);
@@ -644,7 +642,7 @@ function createEngine(host) {
           rafId = null;
           break;
         case 'start':
-          if (!running && ctx) { running = true; needsPaint = true; lastNow = 0; rafId = host.raf(frame); }
+          if (!running && ctx) { running = true; needsPaint = true; rafId = host.raf(frame); }
           break;
         case 'lab':
           if (msg.act !== undefined) labAct = Number.isInteger(Number(msg.act)) ? clamp(Number(msg.act), -1, 4) : -1;
@@ -1226,7 +1224,7 @@ function createEngineGL(host) {
   let hdrOK = false;
   let dead = false;
   let running = false, rafId = null;
-  let T = 0, lastNow = 0;
+  let T = 0;
   let progress = 0.05, progressShown = 0.05;
   let gx = 0, gy = 0, gxT = 0, gyT = 0, lastPointerAt = -10;
   let reduced = false;
@@ -1446,14 +1444,12 @@ function createEngineGL(host) {
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   }
 
-  function frame(now) {
+  function frame(now, uiDt) {
     rafId = null;
     if (!running || dead) return;
     if ((reduced || labFreeze) && !needsPaint) return;
     const t0 = Date.now();
-    let dt = lastNow ? (now - lastNow) / 1000 : 1 / 60;
-    lastNow = now;
-    dt = clamp(dt, 0.001, 0.05);
+    const dt = Number.isFinite(uiDt) && uiDt > 0 ? uiDt : 1 / 60;
     if (!labFreeze && !reduced) T += dt;
     progressShown += (progress - progressShown) * Math.min(1, dt * 3);
     if (T - lastPointerAt > 4) {
@@ -1638,7 +1634,7 @@ function createEngineGL(host) {
           rafId = null;
           break;
         case 'start':
-          if (!running && gl && !dead) { running = true; needsPaint = true; lastNow = 0; rafId = host.raf(frame); }
+          if (!running && gl && !dead) { running = true; needsPaint = true; rafId = host.raf(frame); }
           break;
         case 'lab':
           if (msg.act !== undefined) labAct = Number.isInteger(Number(msg.act)) ? clamp(Number(msg.act), -1, 4) : -1;
@@ -1752,13 +1748,8 @@ export function createTerminalArtwork({
         } catch {}
         if (target === canvas) { canvas.width = w; canvas.height = h; }
         const hostMain = {
-          raf: (fn) => (typeof globalThis.requestAnimationFrame === 'function'
-            ? globalThis.requestAnimationFrame(fn)
-            : setTimeout(() => fn(Date.now()), 16)),
-          cancel: (id) => (typeof globalThis.cancelAnimationFrame === 'function'
-            ? globalThis.cancelAnimationFrame(id)
-            : clearTimeout(id)),
-          now: () => Date.now(),
+          raf: (fn) => requestUiFrame(fn),
+          cancel: (id) => cancelUiFrame(id),
           document: doc,
           engine2D: createEngine,
           tableaux: createSignalTableaux,
@@ -1781,6 +1772,7 @@ export function createTerminalArtwork({
   }
 
   let lastDomTime = 0;
+  let statusTimer = null;
   // DOM writes below allocate (innerHTML rebuilds, string repeat); skip any write whose
   // rendered output would be identical to the last one so the loading tick stays cheap.
   let lastPctText = '';
@@ -1805,18 +1797,11 @@ export function createTerminalArtwork({
     }
   }
 
-  const safeRaf = typeof globalThis.requestAnimationFrame === 'function'
-    ? globalThis.requestAnimationFrame.bind(globalThis)
-    : (fn) => setTimeout(() => fn(Date.now()), 16);
-  const safeCancelRaf = typeof globalThis.cancelAnimationFrame === 'function'
-    ? globalThis.cancelAnimationFrame.bind(globalThis)
-    : (id) => clearTimeout(id);
-
   function telemetryLoop(ts) {
     if (!running) return;
     if (!startTime) startTime = ts;
     updateTelemetry(ts);
-    mainRafId = safeRaf(telemetryLoop);
+    mainRafId = requestUiFrame(telemetryLoop);
   }
 
   const instance = {
@@ -1836,7 +1821,7 @@ export function createTerminalArtwork({
       running = true;
       startTime = 0;
       if (mainEngine) mainEngine.receive({ type: 'start' });
-      mainRafId = safeRaf(telemetryLoop);
+      mainRafId = requestUiFrame(telemetryLoop);
     },
     stop() {
       running = false;
@@ -1844,7 +1829,7 @@ export function createTerminalArtwork({
         overlay.removeEventListener('pointermove', onPointerMove);
       }
       if (mainRafId != null) {
-        safeCancelRaf(mainRafId);
+        cancelUiFrame(mainRafId);
         mainRafId = null;
       }
       if (mainEngine) mainEngine.receive({ type: 'stop' });
@@ -1861,6 +1846,7 @@ export function createTerminalArtwork({
     },
     destroy() {
       this.stop();
+      if (statusTimer !== null) { clearTimeout(statusTimer); statusTimer = null; }
       if (mainEngine) {
         try { mainEngine.receive({ type: 'destroy' }); } catch {}
         mainEngine = null;
@@ -1884,7 +1870,7 @@ export function createTerminalArtwork({
 
   activeTerminalInstance = instance;
   if (canvas) canvas.__sfTerminalArt = instance;
-  try { setTimeout(() => { if (engineStatus === 'boot') engineStatus = 'ok'; }, 1500); } catch {}
+  try { statusTimer = setTimeout(() => { statusTimer = null; if (engineStatus === 'boot') engineStatus = 'ok'; }, 1500); } catch {}
   return instance;
 }
 

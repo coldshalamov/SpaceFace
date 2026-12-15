@@ -111,6 +111,13 @@ the gate's `CONTRACTS` files in `scripts/fleet/gate.mjs`, and the owner-ruling c
 `test/f-aim-over-hud.test.mjs`, and the `test/pace-assist*.test.mjs` tests). GATE-17 and test
 triage never delete an allowed file.
 
+The UI frame host is `src/ui/uiFrameClock.js`. Its callbacks receive the browser frame timestamp and
+one shared `uiDt` in seconds (0 on the first frame, clamped to 0.1 s), and `uiFrameNow()` returns the
+last host timestamp. Recurring foreground UI and presentation animators ride that clock — the title
+signal remix, the loading terminal artwork, the Swarm teaching veil watch and the asteroid interior
+preview lab — and drop their pending callback when their screen loses ownership. One-shot
+after-layout and focus requests stay as `requestUiFrame` calls.
+
 The clock and pump rows folded the former one-world-clock scan and one-frame-loop allow-list into
 the same shrink-only per-file ratchet:
 
