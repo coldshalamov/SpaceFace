@@ -15,20 +15,24 @@ import {
 
 const SEED = 4242;
 
-// Apply the emergency profile exactly the way renderer.js's gpu.software branch does.
+// Apply the emergency profile exactly the way renderer.js's gpu.software startup branch does:
+// flag the software renderer, drop bloom, schedule the toast — nothing else. In particular the
+// live branch never writes dynResScale (the renderer sets it to the fixed 1 before the branch),
+// so no runtime adaptive quality is applied here either.
 function applyEmergencyTo(state, bloom) {
   const profile = softwareRendererEmergencyProfile(state.render.gpu);
   if (!profile) return null;
   state.render.softwareRenderer = true;
   if (bloom && typeof bloom.setOptions === 'function') bloom.setOptions({ bloom: false });
-  state.render.dynResScale = profile.dynFloor;
   return profile;
 }
 
-test('software GPU drops bloom, starts at its floor, and names the cause — without persisting', () => {
+test('software GPU drops bloom, keeps the fixed resolution, and names the cause — without persisting', () => {
   const state = createGameState(SEED);
   const videoBefore = JSON.parse(JSON.stringify(state.settings.video));
   state.render.gpu = { renderer: 'Google SwiftShader', vendor: 'Google Inc.', software: true, tier: 'software' };
+  // The renderer pins dynResScale to 1 before the software branch runs (renderer.js startup).
+  state.render.dynResScale = 1;
 
   const calls = [];
   const bloom = { setOptions: (opts) => calls.push(opts) };
@@ -36,9 +40,11 @@ test('software GPU drops bloom, starts at its floor, and names the cause — wit
 
   assert.ok(profile, 'software context gets an emergency profile');
   assert.equal(profile.bloomOff, true);
+  assert.deepEqual(Object.keys(profile).sort(), ['bloomOff', 'toast', 'toastDelayMs'],
+    'the profile carries no resolution/floor field for the branch to apply');
   assert.deepEqual(calls, [{ bloom: false }], 'bloom composite is disabled');
   assert.equal(state.render.softwareRenderer, true);
-  assert.equal(state.render.dynResScale, 0.34, 'software emergency starts at its established adaptive floor');
+  assert.equal(state.render.dynResScale, 1, 'software startup keeps the configured fixed world resolution');
   assert.match(profile.toast.text, /hardware acceleration appears OFF/i, 'the toast names the cause');
   assert.equal(profile.toast.kind, 'warn');
   assert.equal(profile.toastDelayMs > 0, true, 'toast is scheduled after boot');

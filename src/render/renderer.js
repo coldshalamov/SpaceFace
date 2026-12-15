@@ -31118,12 +31118,6 @@ export const render = {
     );
   },
 
-  _renderOpeningPostFrame(scene, camera) {
-    return this._renderPostRoute(
-      POST_PROCESS_ROUTE.GRAPH, scene, camera, this._bgTime || 0,
-    );
-  },
-
   _installLivePackageCpuPayloads(scene) {
     this._releaseLivePackageCpuPayloads?.();
     const records = new Set();

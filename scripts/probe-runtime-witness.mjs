@@ -537,10 +537,9 @@ function formatOpeningExactOwnerTouchSection(diagnostic) {
     `- status: ${diagnostic.status || 'unknown'}; hooks ${diagnostic.restoration?.hooks === true ? 'restored' : 'not restored'}; render state ${diagnostic.restoration?.renderState === true ? 'restored' : 'not restored'}`,
     `- exact roots: ${(diagnostic.roots || []).map((root) => `${root.role}:${root.name || root.uuid || 'unknown'}`).join(' | ') || 'none'}`,
     `- T_touch: ${diagnostic.touch?.durationMs == null ? 'unknown' : `${Number(diagnostic.touch.durationMs).toFixed(1)} ms`}; delta ${delta(diagnostic.touch?.resourceDelta)}; forced renders ${diagnostic.touch?.renderCalls ?? 0}`,
-    `- T_open: ${diagnostic.opening?.durationMs == null ? 'unknown' : `${Number(diagnostic.opening.durationMs).toFixed(1)} ms`}; residual ${delta(diagnostic.opening?.resourceDelta)}; renders ${diagnostic.opening?.renderCalls ?? 0}`,
-    `- T_combined: ${diagnostic.combinedMs == null ? 'unknown' : `${Number(diagnostic.combinedMs).toFixed(1)} ms`}; New Game to input-responsive ${diagnostic.inputResponsiveWallMs == null ? 'unknown' : `${Number(diagnostic.inputResponsiveWallMs).toFixed(1)} ms`}`,
-    `- total conservation: ${delta(diagnostic.totalResourceDelta)}; ${diagnostic.conservation?.valid === true ? 'pass' : 'fail'} (expected touch +16 programs, opening +2, total +18/+91/+2)`,
-    `- positive controls: roots ${diagnostic.positiveControls?.roots === true ? 'pass' : 'fail'}; exact draw ${diagnostic.positiveControls?.touchRender === true ? 'pass' : 'fail'}; opening draw ${diagnostic.positiveControls?.openingRender === true ? 'pass' : 'fail'}; restoration ${diagnostic.positiveControls?.restoration === true ? 'pass' : 'fail'}`,
+    `- New Game to input-responsive ${diagnostic.inputResponsiveWallMs == null ? 'unknown' : `${Number(diagnostic.inputResponsiveWallMs).toFixed(1)} ms`}`,
+    `- touch conservation: ${diagnostic.conservation?.valid === true ? 'pass' : 'fail'} (expected touch +16 programs)`,
+    `- positive controls: roots ${diagnostic.positiveControls?.roots === true ? 'pass' : 'fail'}; exact draw ${diagnostic.positiveControls?.touchRender === true ? 'pass' : 'fail'}; restoration ${diagnostic.positiveControls?.restoration === true ? 'pass' : 'fail'}`,
   );
   const errors = Array.isArray(diagnostic.errors) ? diagnostic.errors : [];
   if (errors.length > 0) lines.push(`- fail-closed errors: ${errors.slice(0, 6).join(' | ')}`);
@@ -1402,8 +1401,7 @@ async function installOpeningFirstTouchOwnerWitness(targetPage) {
       }
     };
     const installOpeningHook = () => {
-      // Live opening submits through `_renderPostRoute` from drawPreparedFrame. `_renderOpeningPostFrame`
-      // is a dead alias used only by unit tests, so hooking it never armed a cold capture.
+      // Live opening submits through `_renderPostRoute` from drawPreparedFrame, so hook that.
       const original = renderSystem?._renderPostRoute;
       if (typeof original !== 'function') {
         trace.status = 'invalid';
@@ -1634,18 +1632,13 @@ async function installOpeningExactOwnerTouchWitness(targetPage) {
       errors: [],
       roots: [],
       touch: null,
-      opening: null,
       hooks: {
         prepareInstalled: false,
         prepareRestored: false,
-        openingInstalled: false,
-        openingRestored: false,
       },
       restoration: { renderState: false, hooks: false },
       originalPrepare: null,
       prepareWrapper: null,
-      originalOpening: null,
-      openingWrapper: null,
     };
     window.__SF_OPENING_EXACT_OWNER_TOUCH__ = trace;
 
@@ -1848,11 +1841,6 @@ async function installOpeningExactOwnerTouchWitness(targetPage) {
       pushError('bloom exact-target preparation seam was unavailable');
       return trace;
     }
-    if (typeof renderSystem._renderOpeningPostFrame !== 'function') {
-      pushError('opening post-frame seam was unavailable');
-      return trace;
-    }
-
     trace.originalPrepare = bloom.prepareResources;
     trace.prepareWrapper = async function openingExactOwnerPrepare(...args) {
       try {
@@ -1871,40 +1859,7 @@ async function installOpeningExactOwnerTouchWitness(targetPage) {
     bloom.prepareResources = trace.prepareWrapper;
     trace.hooks.prepareInstalled = bloom.prepareResources === trace.prepareWrapper;
 
-    trace.originalOpening = renderSystem._renderOpeningPostFrame;
-    trace.openingWrapper = function openingExactOwnerOpening(sceneArg, cameraArg) {
-      const before = resourceSnapshot();
-      const previousRender = renderer.render;
-      let renderCalls = 0;
-      const renderWrapper = function openingExactOwnerOpeningRender(...args) {
-        if (args[0] === sceneArg && args[1] === cameraArg) renderCalls++;
-        return previousRender.apply(this, args);
-      };
-      const startedAt = performance.now();
-      renderer.render = renderWrapper;
-      try {
-        return trace.originalOpening.apply(this, arguments);
-      } finally {
-        if (renderer.render === renderWrapper) renderer.render = previousRender;
-        const after = resourceSnapshot();
-        trace.opening = {
-          durationMs: Math.max(0, performance.now() - startedAt),
-          before,
-          after,
-          resourceDelta: resourceDelta(before, after),
-          renderCalls,
-        };
-        trace.hooks.openingRestored = restoreHook(
-          renderSystem,
-          '_renderOpeningPostFrame',
-          trace.originalOpening,
-          trace.openingWrapper,
-        );
-      }
-    };
-    renderSystem._renderOpeningPostFrame = trace.openingWrapper;
-    trace.hooks.openingInstalled = renderSystem._renderOpeningPostFrame === trace.openingWrapper;
-    if (!trace.hooks.prepareInstalled || !trace.hooks.openingInstalled) {
+    if (!trace.hooks.prepareInstalled) {
       pushError('exact-owner hooks did not install');
     }
 
@@ -1914,28 +1869,17 @@ async function installOpeningExactOwnerTouchWitness(targetPage) {
     };
     trace.snapshot = () => {
       const touchDelta = trace.touch?.resourceDelta || null;
-      const openingDelta = trace.opening?.resourceDelta || null;
-      const totalResourceDelta = trace.touch?.before && trace.opening?.after
-        ? resourceDelta(trace.touch.before, trace.opening.after)
-        : null;
-      const hooksRestored = trace.hooks.prepareRestored === true && trace.hooks.openingRestored === true;
+      const hooksRestored = trace.hooks.prepareRestored === true;
       trace.restoration.hooks = hooksRestored;
       const positiveControls = {
         roots: trace.roots.length === 4 && new Set(trace.roots.map((root) => root.uuid)).size === 4,
         touchRender: trace.touch?.renderCalls === 1,
-        openingRender: trace.opening?.renderCalls === 1,
         restoration: trace.restoration.renderState === true && hooksRestored,
       };
       const conservation = {
-        expected: { touchPrograms: 16, openingPrograms: 2, programs: 18, geometries: 91, textures: 2 },
+        expected: { touchPrograms: 16 },
         valid: validDelta(touchDelta)
-          && validDelta(openingDelta)
-          && validDelta(totalResourceDelta)
-          && touchDelta.programs === 16
-          && openingDelta.programs === 2
-          && totalResourceDelta.programs === 18
-          && totalResourceDelta.geometries === 91
-          && totalResourceDelta.textures === 2,
+          && touchDelta.programs === 16,
       };
       const valid = trace.status !== 'invalid'
         && Object.values(positiveControls).every(Boolean)
@@ -1947,12 +1891,10 @@ async function installOpeningExactOwnerTouchWitness(targetPage) {
         errors: [...trace.errors],
         roots: [...trace.roots],
         touch: trace.touch,
-        opening: trace.opening,
-        combinedMs: Number.isFinite(trace.touch?.durationMs) && Number.isFinite(trace.opening?.durationMs)
-          ? trace.touch.durationMs + trace.opening.durationMs
+        combinedMs: Number.isFinite(trace.touch?.durationMs)
+          ? trace.touch.durationMs
           : null,
         inputResponsiveWallMs: trace.inputResponsiveWallMs,
-        totalResourceDelta,
         hooks: { ...trace.hooks },
         restoration: { ...trace.restoration },
         positiveControls,
@@ -1965,12 +1907,6 @@ async function installOpeningExactOwnerTouchWitness(targetPage) {
         'prepareResources',
         trace.originalPrepare,
         trace.prepareWrapper,
-      );
-      trace.hooks.openingRestored = restoreHook(
-        renderSystem,
-        '_renderOpeningPostFrame',
-        trace.originalOpening,
-        trace.openingWrapper,
       );
       return trace.snapshot();
     };
@@ -3227,8 +3163,7 @@ async function installNoSubmitDiagnostic(targetPage) {
   return targetPage.evaluate(() => {
     const renderSystem = window.SF?.registry?.get?.('render');
     if (!renderSystem?.renderer
-      || typeof renderSystem.drawPreparedFrame !== 'function'
-      || typeof renderSystem._renderOpeningPostFrame !== 'function') {
+      || typeof renderSystem.drawPreparedFrame !== 'function') {
       return { applied: false, reason: 'render-system-unavailable' };
     }
     const trace = {
@@ -3237,7 +3172,6 @@ async function installNoSubmitDiagnostic(targetPage) {
       drawSubmit: [],
       longTasks: [],
       previousDraw: renderSystem.drawPreparedFrame,
-      previousOpening: renderSystem._renderOpeningPostFrame,
       previousRaf: window.requestAnimationFrame,
       observer: null,
     };
@@ -3265,7 +3199,6 @@ async function installNoSubmitDiagnostic(targetPage) {
       return true;
     };
     renderSystem.drawPreparedFrame = constantSubmit;
-    renderSystem._renderOpeningPostFrame = constantSubmit;
     try {
       trace.observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
@@ -3296,11 +3229,9 @@ async function restoreNoSubmitDiagnostic(targetPage) {
       };
     };
     renderSystem.drawPreparedFrame = trace.previousDraw;
-    renderSystem._renderOpeningPostFrame = trace.previousOpening;
     window.requestAnimationFrame = trace.previousRaf;
     try { trace.observer?.disconnect?.(); } catch (_) {}
     const restored = renderSystem.drawPreparedFrame === trace.previousDraw
-      && renderSystem._renderOpeningPostFrame === trace.previousOpening
       && window.requestAnimationFrame === trace.previousRaf;
     const result = {
       applied: true,
@@ -3631,8 +3562,7 @@ try {
     }
     if (OPENING_EXACT_OWNER_TOUCH_DIAGNOSTIC) {
       openingExactOwnerTouch = await installOpeningExactOwnerTouchWitness(page);
-      if (openingExactOwnerTouch?.hooks?.prepareInstalled !== true
-        || openingExactOwnerTouch?.hooks?.openingInstalled !== true) {
+      if (openingExactOwnerTouch?.hooks?.prepareInstalled !== true) {
         throw new Error('Opening exact-owner touch diagnostic could not install before Continue');
       }
     }
@@ -3659,8 +3589,7 @@ try {
     }
     if (OPENING_EXACT_OWNER_TOUCH_DIAGNOSTIC) {
       openingExactOwnerTouch = await installOpeningExactOwnerTouchWitness(page);
-      if (openingExactOwnerTouch?.hooks?.prepareInstalled !== true
-        || openingExactOwnerTouch?.hooks?.openingInstalled !== true) {
+      if (openingExactOwnerTouch?.hooks?.prepareInstalled !== true) {
         throw new Error('Opening exact-owner touch diagnostic could not install before New Game');
       }
     }

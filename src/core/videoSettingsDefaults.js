@@ -499,11 +499,12 @@ export function shouldSuggestIntegratedPreset(gpu, video = {}) {
 
 // --- Software-renderer emergency profile (the one automatic visual reduction) ------------------
 // A CPU backend (SwiftShader/llvmpipe, hardware acceleration off) cannot shade the HDR scene plus
-// bloom composite: the game auto-drops bloom and starts dynres at its established floor, and tells
-// the player how to fix it. This is the ONLY automatic visual reduction — integrated and unknown
-// tiers keep bloom (the integrated preset is opt-in via shouldSuggestIntegratedPreset). The
-// profile is runtime intent only: it carries no settings.video write, so a hardware context after
-// relaunch fully recovers (MACH-04).
+// bloom composite: the game auto-drops bloom (the renderer's software startup branch) and tells
+// the player how to fix it. Resolution is NOT reduced — the branch leaves dynResScale at its
+// fixed 1 (no runtime adaptive quality). This is the ONLY automatic visual reduction — integrated
+// and unknown tiers keep bloom (the integrated preset is opt-in via
+// shouldSuggestIntegratedPreset). The profile is runtime intent only: it carries no
+// settings.video write, so a hardware context after relaunch fully recovers (MACH-04).
 
 export const GPU_TIER_DYNRES_FLOOR = Object.freeze({
   software: 0.34,
@@ -532,7 +533,6 @@ export function softwareRendererEmergencyProfile(gpu) {
   if (!gpu || gpu.software !== true) return null;
   return Object.freeze({
     bloomOff: true,
-    dynFloor: GPU_TIER_DYNRES_FLOOR.software,
     toast: SOFTWARE_RENDERER_TOAST,
     toastDelayMs: 1200,
   });
