@@ -73,6 +73,7 @@
     "src/testing/playerTruth/reader.js": "tool",
     "src/testing/policies/masslinePolicies.js": "tool",
     "src/testing/simTestHost.js": "test",
+    "src/save/saveSyncGzip.js": "test",
     "src/ui/kit/lab.js": "authoring"
   },
   "pageEdges": [
@@ -152,7 +153,6 @@
     "src/runtime/laneSimulationService.js -> src/core/physics.js",
     "src/runtime/laneSimulationService.js -> src/save/store/racingStorage.js",
     "src/runtime/nodeSystemFactoryTable.js -> src/core/physics.js",
-    "src/runtime/nodeSystemFactoryTable.js -> src/save/saveSystem.js",
     "src/runtime/nodeSystemFactoryTable.js -> src/systems/autoTargetAssist.js",
     "src/runtime/nodeSystemFactoryTable.js -> src/systems/input.js",
     "src/runtime/nodeSystemFactoryTable.js -> src/systems/onboarding.js",
@@ -161,6 +161,7 @@
     "src/save/saveSystem.js -> src/save/slotStill.js",
     "src/save/saveSystem.js -> src/systems/achievements.js",
     "src/save/saveSystem.js -> src/systems/input.js",
+    "src/save/store/saveIoWorker.js -> src/save/slotStill.js",
     "src/save/saveWorker.js -> src/save/slotStill.js",
     "src/systems/bandRadio.js -> src/localization/sourceText.js",
     "src/systems/flightV3.js -> src/core/perfRuntime.js",
