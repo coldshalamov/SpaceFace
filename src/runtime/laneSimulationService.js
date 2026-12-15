@@ -32,6 +32,7 @@ import { isPhysicalMachinery, machineryEffectivePublic } from '../core/machinery
 import { applyBudgetedLabPackage, applyPreparedCrucibleSetup, applySandboxSetup } from '../ui/sandbox/sandboxSetup.js';
 import { applyLabControlRpc } from '../sim/runtime/crucibleLabOps.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { installPlayerProfile, publishRace } from '../save/store/playerProfile.js';
 import { stageRacingSnapshot } from '../save/store/racingStorage.js';
 import { runNewGameSimBoot } from '../core/newGameBoot.js';
 import {
@@ -84,7 +85,7 @@ import { canonicalClone, deepAssignInPlace } from '../sim/runtime/simReadModel.j
 import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalValue } from '../sim/runtime/npcJobsMirror.js';
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../sim/runtime/ceresNinthMouthMirror.js';
 import { setLaneViewport, setLaneModalActive } from '../core/inputCapture.js';
-import { nowNs, realmMemoryUsage, installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../sim/runtime/simRealm.js';
+import { nowNs, realmMemoryUsage } from '../sim/runtime/simRealm.js';
 import { insertAsteroidFieldRock, isPromotedFieldRock, nativeFieldRockLife, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { insertFarActor, promoteFarActor } from '../world/farActorTable.js';
 import { dropDressingRow, insertDressingRow } from '../world/dressingTable.js';
@@ -1554,21 +1555,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   let crowd = null;
   const isCurrent = () => !closed;
   const continueGate = createContinueAdmissionGate();
-  // The save system's synchronous localStorage contract runs against a staged
-  // snapshot in worker realms (browser worker, node worker_threads): main
-  // stages its sf.* keyspace on load/save forwards via stageLaneStorage, and
-  // worker-side writes relay back through the tick reply's storageOps so
-  // durable persistence stays main-owned.
-  const pendingStorageOps = [];
-  const onLaneStorageWrite = (op, key, value) => {
-    if (host.authorityFault) return;
-    pendingStorageOps.push({ op, key, value });
-    if (op === 'check') onAsyncSaveReady?.();
-  };
-  installLaneStorage(globalThis, { onWrite: onLaneStorageWrite });
-  // Reply attachment for ANY reply kind — writes must not wait for the next
-  // tickDone (init-ready/finalize/done/bye replies carry them too).
-  const drainStorageOps = () => (pendingStorageOps.length ? pendingStorageOps.splice(0) : undefined);
   const host = {
     ready: false,
     authorityFault: null,
@@ -2368,10 +2354,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         }
         return { ok: false, reason: 'journal-unavailable' };
       }],
-      // Save persistence ops — the worker realm has no localStorage, so these
-      // execute against in-memory state only (documented stage-8 gap: writes
-      // do not persist to disk this stage).
-      ['saveStorageAck', (args) => ({ ok: settleLaneStorageCheck(args?.token, args?.result) })],
       ['saveWrite', (args) => {
         const s = registry.get('save');
         if (!s || typeof s.save !== 'function') return { ok: false, reason: 'save-system-unavailable' };
@@ -2386,8 +2368,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       }],
       ['saveDrain', (args) => {
         const s = registry.get('save');
-        if (!s?.drainSharedStoreWrites) return { ok: false, reason: 'save-system-unavailable' };
-        Promise.resolve(s.drainSharedStoreWrites()).then((result) => host.bus.emit('save:durabilitySettled', {
+        if (!s?.drainProfileWrites) return { ok: false, reason: 'save-system-unavailable' };
+        Promise.resolve(s.drainProfileWrites()).then((result) => host.bus.emit('save:durabilitySettled', {
           token: args?.token, ok: result?.ok === true,
         }), (error) => host.bus.emit('save:durabilitySettled', {
           token: args?.token, ok: false, reason: String(error?.message || error),
@@ -2403,12 +2385,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           token: args?.token, ok: false, reason: String(error?.message || error),
         }));
         return { ok: true, pending: true };
-      }],
-      ['saveCancelPreparedQuit', () => {
-        const s = registry.get('save');
-        if (!s?.cancelPreparedQuit) return { ok: false, reason: 'save-system-unavailable' };
-        s.cancelPreparedQuit();
-        return { ok: true };
       }],
       ['saveList', async () => ({ ok: true, value: await registry.get('save').listSlots() })],
       ['savePeekCardData', async args => ({ ok: true, value: await registry.get('save').slotCardData(args.slot, args.backup) })],
@@ -2604,7 +2580,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         if (!world || (args?.relocate !== false && typeof world.relocatePlayerInSector !== 'function')) return { ok: false, reason: 'no_relocation' };
         if (args?.allowEnterSector === false && args.sectorId !== state.world?.currentSectorId) return { ok: false, reason: 'wrong_sector' };
         // The board may have deleted a ghost since the worker was initialized.
-        stageRacingSnapshot(args?.racing);
+        stageRacingSnapshot(args?.racing, publishRace);
         return armRacingGrid({ state, bus: host.bus, missions, world }, {
           offer: args?.offer ?? null,
           sectorId: args?.sectorId ?? state.world?.currentSectorId,
@@ -2759,7 +2735,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
               boardStations: boards ? Object.keys(boards) : null,
             };
           })(),
-          lastStorageStage: host.lastStorageStage || null,
           gameStartedEmits: host.gameStartedEmits,
           pendingGameStarted: host.pendingGameStarted !== null,
           droppedEventTypes: host.droppedEventTypes,
@@ -2816,10 +2791,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.simDiagnosticsEnabled = msg.simDiagnostics !== false;
     getSimStepProfiler().setEnabled(host.systemProfileRequested);
     if (host.systemProfileRequested) getSimStepProfiler().reset();
-    const startingStorage = msg.initialRacingStorage
-      ? { ...msg.initialSharedStoreKeys, ...msg.initialRacingStorage }
-      : msg.initialSharedStoreKeys;
-    stageLaneStorage(startingStorage, pendingStorageOps);
+    host.playerPort = msg.playerProfile?.port;
+    if (msg.playerProfile) installPlayerProfile(msg.playerProfile);
+    stageRacingSnapshot(msg.initialRacingStorage ?? {}, publishRace);
     const seed = (Number(msg.seed) >>> 0) || 1;
     host.crashAt = Number.isSafeInteger(msg.crashAt) ? msg.crashAt : null;
     configureDomainMirroring(msg.domainMirroring || {});
@@ -3040,7 +3014,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       weaponVfxProjectiles: host.liveStep ? undefined : collectWeaponVfxProjectiles(host.state),
       auxUpserts: initAux.upserts,
       auxRemovals: initAux.removals,
-      storageOps: drainStorageOps(),
       collectProbe: null,
       domainUpdates: initDomains.updates,
       timeEffectsSnapshot: host.timeEffectsAuthority ? readLocalTimeEffectsSnapshot(state) : undefined,
@@ -3249,7 +3222,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     for (let s = 0; s < steps && !continueGate.held; s++) {
       if (s > 0) reconcileLaneComponentSelection(state);
       let stepPhase = null;
-      const storageBoundary = pendingStorageOps.length;
       const eventBoundary = host.pendingEvents.length;
       try {
         if (host.liveStep) stepPhase = host.liveStep.advance(SIM_DT, host.tickBoundary);
@@ -3258,9 +3230,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           if (stepPhase === 'gameplay') host.registry.get('input')?.commitFlightActions?.(state.tick);
         }
       } catch (error) {
-        // Prior commit writes remain on the durable relay. A partial tick and
-        // any save jobs scheduled from its poisoned state cannot reach disk.
-        pendingStorageOps.length = storageBoundary;
+        // Quarantine pending save jobs and events from the failed tick.
         host.pendingEvents.length = eventBoundary;
         host.authorityFault = error instanceof Error ? error : new Error(String(error));
         host.registry.get('save')?.quarantineAuthority?.();
@@ -3438,7 +3408,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       // commands probe's coverage evidence; zero per-tick wire cost otherwise.
       inputPublishes: host.inputPublishes.length ? host.inputPublishes.splice(0) : undefined,
       inputPublishCount: stepsExecuted,
-      storageOps: drainStorageOps(),
       entityVitals,
       workMs: Number(workNs) / 1e6,
       drainMs: Number(drainNs) / 1e6,
@@ -3471,7 +3440,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const mem = realmMemoryUsage();
     return {
       sha256,
-      storageOps: drainStorageOps(),
       stateTick: state.tick,
       entityCount: state.entityList.length,
       journalDiag,
@@ -3532,17 +3500,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.draftReadUnsubscribe?.();
     host.draftReadUnsubscribe = null;
     host.playerTruthImpulseObserver.dispose();
-    // PRO-06 second route: on the worker lane `window`/`pagehide` is unreachable, so this
-    // shutdown IS the unload edge. The synchronous exit save stages its write into
-    // pendingStorageOps, which the 'bye' reply's drainStorageOps() carries to durable storage.
-    try {
-      const s = host.registry?.get('save');
-      if (!host.authorityFault && s && typeof s.requestExitAutosave === 'function' && s._suppressUnloadExitSave !== true) {
-        s.requestExitAutosave();
-      }
-    } catch (error) {
-      console.error('[SpaceFace] worker exit save failed', error);
-    }
+    // Quit drains the active run before its channel is released. Teardown never writes.
+    host.playerPort?.close();
     host.saveClient?.close();
     try {
       if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
@@ -3580,8 +3539,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     async finalize() { return handleFinalize(); },
     shutdown() { handleShutdown(); },
     failSaveWriter() { host.saveClient?.close('save_worker_failed'); },
-    drainStorageOps,
-    hasPendingDurable() { return pendingStorageOps.length > 0 || host.pendingEvents.length > 0; },
+    hasPendingDurable() { return host.pendingEvents.length > 0; },
     flightStepDiagnostics(window) { return host.liveStep?.diagnostics(window) ?? null; },
     releaseFlightControls(reason, context) {
       const inputSystem = host.registry?.get('input');

@@ -16,19 +16,12 @@
 //   - schemaVersion >= 2 keeps known fields and preserves unknown keys on rewrite
 //     so a newer bag does not strip itself when an older build of this module
 //     round-trips it.
-//   - The key is not a `spaceface-save` envelope. The existing slot scanner rejects
-//     unknown fmt, so this bag never appears as a Continue slot and never needs a
-//     save-system branch.
-//   - Browser/Electron share the key because it matches the existing player-store
-//     prefix (sf.save.*). Adventure slot files are untouched.
+//   - The player profile splits Swarm progress from Crucible records at the file boundary.
+//     Both stay outside Adventure campaigns.
 //
 // The run itself stays ephemeral. Settlement runs once on run:resultsReady.
 
-import {
-  isSharedPlayerStoreKey,
-  pushSharedPlayerStore,
-  sharedPlayerStoreAvailable,
-} from '../save/sharedPlayerStore.js';
+import { playerProfile } from '../save/store/playerProfile.js';
 import { hash32, wrapAngle } from '../core/rng.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
@@ -613,13 +606,7 @@ function memoryStorage() {
 }
 
 function liveStorage() {
-  if (injectedStorage) return injectedStorage;
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
-  } catch {
-    // disabled / missing
-  }
-  return memoryStorage();
+  return injectedStorage || playerProfile() || memoryStorage();
 }
 
 function emptyLifetime() {
@@ -956,7 +943,7 @@ export function normalizeSwarmResume(raw) {
  * The interrupted-run slot has its own small key (`sf.save.crucible_resume`): a round break writes
  * only that, never the whole profile bag (history rows, ghost tapes). The envelope is stamped on
  * the storage side (the module clock), so the sim passes no wall time. `data: null` is a cleared
- * slot, kept as an envelope so the shared store carries the clear.
+ * slot. The file owner deletes both copies on clear.
  */
 function resumeEnvelope(record) {
   const savedAt = nowIso();
@@ -975,14 +962,6 @@ function putResumeKey(json, storage) {
     storage.setItem(CRUCIBLE_RESUME_STORAGE_KEY, json);
   } catch {
     return false;
-  }
-  if (isSharedPlayerStoreKey(CRUCIBLE_RESUME_STORAGE_KEY) && sharedPlayerStoreAvailable()) {
-    try {
-      const pending = pushSharedPlayerStore({ [CRUCIBLE_RESUME_STORAGE_KEY]: json });
-      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
-    } catch {
-      // sharing is best-effort; the local key already wrote
-    }
   }
   return true;
 }
@@ -1032,9 +1011,7 @@ export function writeSwarmResume(record, storage = liveStorage()) {
 }
 
 /**
- * Clear the slot. Returns true when there was nothing to clear or the clear landed. An unknown key
- * (`undefined`) is a worker's boot copy of an old profile: still write the cleared marker, so the
- * clear reaches the shared store with a newer stamp than the migration the main thread did.
+ * Clear the slot. Returns true when there was nothing to clear or the clear landed.
  */
 export function clearSwarmResume(storage = liveStorage()) {
   const own = readResumeKey(storage);
@@ -1393,14 +1370,6 @@ export function saveCrucibleMeta(profile, storage = liveStorage()) {
     storage.setItem(CRUCIBLE_META_STORAGE_KEY, json);
   } catch {
     return false;
-  }
-  if (isSharedPlayerStoreKey(CRUCIBLE_META_STORAGE_KEY) && sharedPlayerStoreAvailable()) {
-    try {
-      const pending = pushSharedPlayerStore({ [CRUCIBLE_META_STORAGE_KEY]: json });
-      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
-    } catch {
-      // sharing is best-effort; the local bag already wrote
-    }
   }
   return true;
 }

@@ -98,7 +98,6 @@ const server = createGameServer({
   devDiagnostics: !playerWebRoot,
   // Player bundle bytes are immutable per build: pin them like a packaged install.
   ...(playerWebRoot ? { appSourceImmutable: true } : {}),
-  playerStoreDir,
   // User content ("mods") — PQ-172.00. SPACEFACE_USER_CONTENT_DIR overrides; a repo-local
   // user-content/ directory mounts when present (dev convenience); otherwise the platform
   // app-data mods dir is the default home. Isolated harnesses pass SPACEFACE_USER_CONTENT_DIR=''

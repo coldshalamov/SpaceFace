@@ -12,7 +12,7 @@ import { createSaveFileHost, browserSaveRoots } from '../scripts/lib/saveFileHos
 import { createSaveFileStore, SAVE_ROUTE } from '../src/save/store/saveFileStore.js';
 import { encodeSfs } from '../src/save/store/sfsCodec.js';
 import { openRacingProfile } from '../src/save/store/racingProfile.js';
-import { applyLaneSaveStorageOps } from '../src/core/simLaneMain.js';
+import { stageRacingSnapshot, racingStorage, racingSnapshot, installRacingProfile, applyRacingOp } from '../src/save/store/racingStorage.js';
 import { simLaneQuitShortcut } from '../src/core/simLaneLaunchWait.js';
 import { rememberRaceRecord, readRaceRecords, raceRecordKey } from '../src/systems/racingSteer.js';
 import { observeRacingGhost, listRacingGhosts, clearRacingGhostByKey } from '../src/systems/racingGhosts.js';
@@ -224,7 +224,7 @@ test('the old flag gets one merge and the marker advances only for committed Pla
   assert.deepEqual(calls, ['read', 'write', 'read', 'write', 'write', 'read', 'write']);
 });
 
-test('a racing flush failure cancels the save owner before achievements prepare for quit', async t => {
+test('a racing flush failure stops quit before achievements prepare', async t => {
   const root = await sandbox(t);
   const failures = { write: Infinity };
   const { profile } = flakyProfile(root, failures);
@@ -233,20 +233,18 @@ test('a racing flush failure cancels the save owner before achievements prepare 
   const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   const registration = source.match(/window\.spacefaceShell\?\.onPrepareQuit\?\.\(async[\s\S]*?\n    \}\);/);
   assert.ok(registration);
-  const owner = { prepareForQuit: () => ({ ok: true }), cancelPreparedQuit: t.mock.fn() };
+  const owner = { prepareForQuit: () => ({ ok: true }) };
   const achievements = { prepareForQuit: t.mock.fn(() => ({ ok: true })) };
   let quit;
   runInNewContext(registration[0], {
     window: { spacefaceShell: { onPrepareQuit: fn => { quit = fn; } } },
-    simLaneQuitShortcut, simLaneRuntime: { runner: { isClosed: () => false } }, simLaneReadyOk: true,
+    simLaneQuitShortcut, simLaneRuntime: { runner: { isClosed: () => false } }, simulation: { readyOk: true },
     ctx: { registry: new Map([['save', owner]]), achievements }, racingProfile,
   });
   assert.deepEqual(await quit(), { ok: false, reason: 'Save I/O failed' });
-  assert.equal(owner.cancelPreparedQuit.mock.callCount(), 1);
   assert.equal(achievements.prepareForQuit.mock.callCount(), 0);
   failures.write = 0;
   assert.deepEqual(await quit(), { ok: true });
-  assert.equal(owner.cancelPreparedQuit.mock.callCount(), 1);
   assert.equal(achievements.prepareForQuit.mock.callCount(), 1);
 });
 
@@ -462,10 +460,11 @@ test('dev server and desktop share one racing file, including worker writes, gho
   const page = openRacingProfile(createSaveFileStore().profile(), 'test', source);
   await page.ready;
   assert.equal(readRaceRecords(page)['old-course'], 54);
-  const ops = [];
-  const worker = { getItem: key => page.getItem(key), setItem: (key, value) => ops.push({ op: 'set', key, value }) };
-  const key = finishRace(worker);
-  applyLaneSaveStorageOps(ops);
+  const finishes = [];
+  stageRacingSnapshot(racingSnapshot(page), (key, value) => finishes.push({ op: 'set', key, value }));
+  const key = finishRace(racingStorage());
+  installRacingProfile(page);
+  for (const finish of finishes) assert.equal(applyRacingOp(finish), true);
   assert.deepEqual(await page.flush(), { ok: true });
   const desktop = openRacingProfile(disk(root).profile(), 'test');
   await desktop.ready;

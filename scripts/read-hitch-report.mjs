@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function playerHitchDir(env = process.env) {
-  const { resolvePlayerSaveDir } = require('./lib/playerSaveStore.cjs');
+  const { resolvePlayerSaveDir } = require('./lib/saveFileHost.cjs');
   return path.join(resolvePlayerSaveDir(env), 'hitch-reports');
 }
 

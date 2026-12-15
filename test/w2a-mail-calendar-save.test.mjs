@@ -14,7 +14,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
-import { resetSharedPlayerStoreMemoForTests } from '../src/save/sharedPlayerStore.js';
 import { mail as mailDefinition } from '../src/systems/mail.js';
 import { worldClock as worldClockDefinition } from '../src/systems/worldClock.js';
 import { MAIL_DAY_S, MAIL_LETTERS } from '../src/data/mail.js';
@@ -28,30 +27,6 @@ function vec(x = 0, z = 0) {
     x, y: 0, z,
     set(nx, ny, nz) { this.x = nx; this.y = ny || 0; this.z = nz; return this; },
     copy(other) { this.x = other.x || 0; this.y = other.y || 0; this.z = other.z || 0; return this; },
-  };
-}
-
-function memoryStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return [...values.keys()][index] ?? null; },
-    getItem(key) { return values.get(String(key)) ?? null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-  };
-}
-
-function installEnv(storage) {
-  const previous = { localStorage: globalThis.localStorage, location: globalThis.location, fetch: globalThis.fetch };
-  globalThis.localStorage = storage;
-  globalThis.location = { protocol: 'http:', host: '127.0.0.1' };
-  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ keys: {} }) });
-  return () => {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete globalThis[key];
-      else globalThis[key] = value;
-    }
   };
 }
 
@@ -137,12 +112,6 @@ function makeShell({ seed = 73, simTime = 0, docked = true } = {}) {
   save._lastAutosavePlaytime = 0;
   save._rollbackCaptureActive = false;
   save._rollbackInProgress = false;
-  save._sharedStoreReady = false;
-  save._sharedStoreMirrorHealthy = true;
-  save._publishSharedStoreStatus();
-  save._sharedStorePatch = null;
-  save._sharedStoreFlushTimer = null;
-  save._queueSharedStoreMirror = () => {};
   return { save, state, bus, mail, worldClock };
 }
 
@@ -156,41 +125,36 @@ const popupIds = (shell) => shell.bus.emitted.filter((e) => e.name === 'comms:po
 
 // ── history rides the save ───────────────────────────────────────────────────────────────
 
-test('delivered letters and spoken announcements survive Continue and do not repeat', () => {
-  resetSharedPlayerStoreMemoForTests();
-  const storage = memoryStorage();
-  const restoreEnv = installEnv(storage);
-  try {
-    const first = makeShell({ simTime: 5 * MAIL_DAY_S + 40 });
-    runOwners(first);
-    const delivered = [...first.state.mail.delivered];
-    const emitted = [...first.state.calendar.emitted];
-    assert.ok(delivered.length > 0, 'the run has delivered letters');
-    assert.ok(emitted.length > 0, 'the run has spoken announcements');
+test('delivered letters and spoken announcements survive Continue and do not repeat', async () => {
+  const first = makeShell({ simTime: 5 * MAIL_DAY_S + 40 });
+  runOwners(first);
+  const delivered = [...first.state.mail.delivered];
+  const emitted = [...first.state.calendar.emitted];
+  assert.ok(delivered.length > 0, 'the run has delivered letters');
+  assert.ok(emitted.length > 0, 'the run has spoken announcements');
 
-    const envelope = first.save.serialize('quick');
-    assert.deepEqual(envelope.data.mail.delivered, delivered, 'the envelope carries the delivered letters');
-    assert.ok(Array.isArray(envelope.data.mail.events));
-    assert.deepEqual(envelope.data.calendar.emitted, emitted, 'the envelope carries the spoken announcements');
-    storage.setItem('sf.save.quick', JSON.stringify(envelope));
+  const envelope = first.save.serialize('quick');
+  assert.deepEqual(envelope.data.mail.delivered, delivered, 'the envelope carries the delivered letters');
+  assert.ok(Array.isArray(envelope.data.mail.events));
+  assert.deepEqual(envelope.data.calendar.emitted, emitted, 'the envelope carries the spoken announcements');
+  const raw = JSON.stringify(envelope);
 
-    // Continue on a fresh boot: brand-new state, empty history.
-    const second = makeShell({ seed: 9, simTime: 0 });
-    assert.deepEqual(second.state.mail.delivered, []);
-    assert.equal(second.save.load('quick'), true);
-    assert.deepEqual(second.state.mail.delivered, delivered, 'delivered letters restored');
-    assert.deepEqual(second.state.calendar.emitted, emitted, 'announcements restored');
+  // Continue on a fresh boot: brand-new state, empty history.
+  const second = makeShell({ seed: 9, simTime: 0 });
+  assert.deepEqual(second.state.mail.delivered, []);
+  assert.equal(await second.save.loadEnvelopeFromString(raw, 'quick'), true);
+  assert.deepEqual(second.state.mail.delivered, delivered, 'delivered letters restored');
+  assert.deepEqual(second.state.calendar.emitted, emitted, 'announcements restored');
 
-    // The restored game ticks on: nothing already delivered or spoken is sent again.
-    second.bus.emitted.length = 0;
-    runOwners(second);
-    assert.deepEqual(second.bus.emitted.filter((e) => e.name === 'mail:delivered'), [],
-      'no letter repeats after Continue');
-    assert.deepEqual(second.bus.emitted.filter((e) => e.name === 'comms:popup'), [],
-      'no letter or watch line repeats after Continue');
-    assert.deepEqual(second.bus.emitted.filter((e) => e.name === 'news:publish'), [],
-      'no calendar headline repeats after Continue');
-  } finally { restoreEnv(); }
+  // The restored game ticks on: nothing already delivered or spoken is sent again.
+  second.bus.emitted.length = 0;
+  runOwners(second);
+  assert.deepEqual(second.bus.emitted.filter((e) => e.name === 'mail:delivered'), [],
+    'no letter repeats after Continue');
+  assert.deepEqual(second.bus.emitted.filter((e) => e.name === 'comms:popup'), [],
+    'no letter or watch line repeats after Continue');
+  assert.deepEqual(second.bus.emitted.filter((e) => e.name === 'news:publish'), [],
+    'no calendar headline repeats after Continue');
 });
 
 test('without the fix path: a fresh game with no history does deliver the same letters (control)', () => {
@@ -201,30 +165,25 @@ test('without the fix path: a fresh game with no history does deliver the same l
   assert.ok(ids.every((id) => MAIL_LETTERS.some((l) => l.id === id)));
 });
 
-test('an older save with no mail/calendar sections starts a fresh log, never the outgoing run\'s', () => {
-  resetSharedPlayerStoreMemoForTests();
-  const storage = memoryStorage();
-  const restoreEnv = installEnv(storage);
-  try {
-    const writer = makeShell({ simTime: 5 * MAIL_DAY_S + 40 });
-    const data = writer.save.serializeData();
-    delete data.mail;
-    delete data.calendar;
-    storage.setItem('sf.save.quick', JSON.stringify({
-      fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-10-01T00:00:00.000Z',
-      playtimeS: 31, slot: 'quick', checksum: fnv1a(JSON.stringify(data)), data,
-    }));
+test('an older save with no mail/calendar sections starts a fresh log, never the outgoing run\'s', async () => {
+  const writer = makeShell({ simTime: 5 * MAIL_DAY_S + 40 });
+  const data = writer.save.serializeData();
+  delete data.mail;
+  delete data.calendar;
+  const raw = JSON.stringify({
+    fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: '2026-10-01T00:00:00.000Z',
+    playtimeS: 31, slot: 'quick', checksum: fnv1a(JSON.stringify(data)), data,
+  });
 
-    // The player is mid-run with their own history when they load the old save.
-    const live = makeShell({ seed: 5, simTime: 7 * MAIL_DAY_S });
-    runOwners(live);
-    assert.ok(live.state.mail.delivered.length > 0);
-    assert.ok(live.state.calendar.emitted.length > 0);
-    assert.equal(live.save.load('quick'), true);
-    assert.deepEqual(live.state.mail.delivered, [], 'the other run\'s letters do not bleed into the old save');
-    assert.deepEqual(live.state.mail.events, []);
-    assert.deepEqual(live.state.calendar.emitted, []);
-  } finally { restoreEnv(); }
+  // The player is mid-run with their own history when they load the old save.
+  const live = makeShell({ seed: 5, simTime: 7 * MAIL_DAY_S });
+  runOwners(live);
+  assert.ok(live.state.mail.delivered.length > 0);
+  assert.ok(live.state.calendar.emitted.length > 0);
+  assert.equal(await live.save.loadEnvelopeFromString(raw, 'quick'), true);
+  assert.deepEqual(live.state.mail.delivered, [], 'the other run\'s letters do not bleed into the old save');
+  assert.deepEqual(live.state.mail.events, []);
+  assert.deepEqual(live.state.calendar.emitted, []);
 });
 
 test('both capture paths write the sections in the same order after stationServices', () => {

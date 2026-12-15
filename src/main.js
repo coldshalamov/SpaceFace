@@ -12,6 +12,7 @@ import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime, prepareSimLaneHost } from './core/simLaneMain.js';
 import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
 import { createPageSaveHost } from './save/pageSaveHost.js';
+import { openPlayerProfile } from './save/store/playerProfile.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
 import { CREDITS } from './data/credits.js';
 import { startLoop } from './core/loop.js';
@@ -27,7 +28,8 @@ import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCap
 
 import { listUserMods, hasUserContent, userContentDirLabel } from './data/userContent.js';
 import { createTelemetry } from './systems/telemetry.js';
-import { installAchievements } from './systems/achievements.js';
+import { installAchievements, mergeAchievementBags } from './systems/achievements.js';
+import { mergeCrucibleProfiles } from './systems/survivalRecords.js';
 import { applyDevSectorJump } from './systems/devSectorJump.js';
 import { createDeterministicEventTrace } from './core/eventTrace.js';
 import { postTaskAtBackgroundPriorityBounded } from './core/backgroundPost.js';
@@ -216,7 +218,7 @@ async function bootBody(handoff = null) {
     // error thrown earlier would otherwise leave it as an unhandled rejection).
     contractPromise.catch(() => {});
     // Synchronous model measurements and localized copy are available before any system starts.
-    await Promise.all([runtimeDataReady, racingProfile?.ready]);
+    await Promise.all([runtimeDataReady, racingProfile?.ready, player?.ready]);
     bootMark('runtime-data');
     const seed = (Date.now() & 0x7fffffff) >>> 0;
     // Under the title chunk the state object already exists and the title is showing from it: the
@@ -241,6 +243,11 @@ async function bootBody(handoff = null) {
     const runTransitionGuard = createRunTransitionGuard();
     timeEffects.set('runtime:boot-menu', { scale: 0 });
     const bus = handoff ? handoff.bus : createBus();
+    if (player) {
+      player.onWriteError = () => bus.emit('toast', {
+        text: 'Could not save your profile or Swarm progress.', kind: 'warn', ttl: 5000,
+      });
+    }
     if (racingProfile) racingProfile.onWriteError = () => bus.emit('toast', {
       text: 'Could not save the latest circuit result on this device.', kind: 'warn', ttl: 5,
     });
@@ -404,8 +411,9 @@ async function bootBody(handoff = null) {
         });
       },
     });
+    if (player?.failures.size) player.onWriteError();
     bootMark('registry-init-done', `${bootInitMetrics?.initialized?.length ?? '?'} systems`);
-    // The shell's normal close waits for the existing exit-save owner and queued mirrors.
+    // The shell's normal close waits for the existing exit-save owner and player records.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
       const noLane = simLaneQuitShortcut({
         hasLane: true,
@@ -413,6 +421,8 @@ async function bootBody(handoff = null) {
         readyOk: simulation.readyOk,
       });
       if (noLane) {
+        const profileResult = await player.flush();
+        if (!profileResult.ok) return profileResult;
         await pageSaveHost.drain();
         // A racing result that still could not be written keeps the shell open on "Save not finished".
         const racingResult = await racingProfile?.flush();
@@ -421,18 +431,9 @@ async function bootBody(handoff = null) {
       const owner = ctx.registry?.get?.('save');
       const result = owner?.prepareForQuit ? await owner.prepareForQuit() : { ok: false, reason: 'save-system-unavailable' };
       if (result?.ok !== true) return result;
-      const achievements = ctx.achievements;
-      let achievementResult;
-      try {
-        if (racingProfile) {
-          const racingResult = await racingProfile.flush();
-          if (racingResult?.ok !== true) return racingResult;
-        }
-        achievementResult = achievements?.prepareForQuit ? await achievements.prepareForQuit() : { ok: true };
-        return achievementResult;
-      } finally {
-        if (achievementResult?.ok !== true) await owner.cancelPreparedQuit?.();
-      }
+      const racingResult = await racingProfile?.flush();
+      if (racingResult?.ok === false) return racingResult;
+      return ctx.achievements?.prepareForQuit?.() ?? player.flush();
     });
     SF_DEBUG_ONLY: if (SF_DEBUG) window.__SF_BOOT_INIT__ = bootInitMetrics;
     // Kick SG-02 backend bring-up the moment the saved envelope decodes: the whole chunked
@@ -1136,7 +1137,6 @@ async function bootBody(handoff = null) {
     // listener exists; screen presses were never lost: mainMenu waits for the screen to register.
     if (handoff) handoff.replaySettingsEdits(handoff.takeSettingsEdits());
     publishChosenGraphicsProfile(state, bus, {
-      saveOwner: registry.get('save'),
       videoBeforeFirstRunChoice,
       onProfileRestored(settings) {
         for (const [key, value] of Object.entries(settings)) laneWriteSetting(state, 'settings.' + key, value);
@@ -2086,6 +2086,13 @@ export function bootGameRuntime(handoff) { return boot(handoff); }
 // the same channel and init reply when bootBody runs.
 // Load in parallel with the contract and census. Only init needs the racing bytes.
 const pageSaveHost = typeof window === 'undefined' ? null : createPageSaveHost();
+const player = pageSaveHost && openPlayerProfile(pageSaveHost, CREDITS.version, {
+  achievements: mergeAchievementBags, crucible: mergeCrucibleProfiles,
+});
+if (player) {
+  pageSaveHost.playerReady = player.ready;
+  pageSaveHost.connectPlayer = player.connectPlayer;
+}
 const racingProfile = (() => {
   if (typeof window === 'undefined') return null;
   let legacy = null;
@@ -2111,13 +2118,13 @@ const pageSimHost = prepareSimLaneHost(globalThis, () => {
   // census copy here — bootBody's loadModelTruthCensus below stays the
   // render side's copy and nothing awaits it before init any more.
   const initSettingsProbe = { settings: defaultSettings() };
-  bootstrapProfileSettingsBeforeRegistry(initSettingsProbe);
+  player?.ready.then(() => bootstrapProfileSettingsBeforeRegistry(initSettingsProbe));
   return {
     contractPromise: simWorkerContractPromise,
     censusUrl: runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url),
     initFields: {
       seed: (Date.now() & 0x7fffffff) >>> 0,
-      settings: initSettingsProbe.settings,
+      get settings() { return initSettingsProbe.settings; },
       timeScale: 0,
       timeEffectsSnapshot: null,
       sab: laneFlags.sab === true,

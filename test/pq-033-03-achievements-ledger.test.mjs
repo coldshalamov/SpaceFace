@@ -368,125 +368,18 @@ test('the ledger is meta state: read-only on GameState and outside the sim regis
   assert.equal(rows.find((row) => row.id === 'berth_assigned').status, 'Unlocked 14 Sep 2026');
 });
 
-test('before the first shared-store sync the ledger never pushes and never claims to be newest', async () => {
-  const previous = { location: globalThis.location, fetch: globalThis.fetch };
-  const puts = [];
-  globalThis.location = { protocol: 'http:' };
-  globalThis.fetch = async (_url, init = {}) => {
-    if (init.method === 'PUT') puts.push(JSON.parse(init.body));
-    return { ok: true, json: async () => ({ keys: {} }) };
-  };
-  const envelope = (savedAt, unlocked) => JSON.stringify({
-    fmt: ACHIEVEMENTS_FMT, schemaVersion: 1, savedAt, updatedAt: savedAt,
-    data: { schemaVersion: 1, unlocked, counters: {} },
-  });
-  try {
-    const storage = mapStorage();
-    storage.setItem(ACHIEVEMENTS_STORAGE_KEY, envelope('2026-09-01T00:00:00.000Z', { made_contact: { at: '2026-09-01T00:00:00.000Z', via: 'tether:latched' } }));
-    const h = harness({ storage });
-    h.bus.emit('dock:docked', { stationId: 'station_helios' });
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(puts.length, 0, 'nothing is pushed while the sync is still pending');
-    const local = JSON.parse(storage.getItem(ACHIEVEMENTS_STORAGE_KEY));
-    assert.equal(local.savedAt, '2026-09-01T00:00:00.000Z', 'a pre-sync write keeps the stored envelope time');
-    assert.ok(local.data.unlocked.berth_assigned, 'the unlock itself is saved locally at once');
-
-    // The sync lands the other shell's newer bag over the local copy.
-    storage.setItem(ACHIEVEMENTS_STORAGE_KEY, envelope('2026-09-14T10:00:00.000Z', { paper_trail: { at: '2026-09-14T09:00:00.000Z', via: 'economy:tradeCompleted' } }));
-    h.bus.emit('save:store-synced', { ok: true });
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(puts.length, 1, 'one fresh push after the sync');
-    const pushed = JSON.parse(puts[0].keys[ACHIEVEMENTS_STORAGE_KEY]);
-    assert.deepEqual(Object.keys(pushed.data.unlocked).sort(), ['berth_assigned', 'made_contact', 'paper_trail'], 'the push is the union of both shells');
-    assert.equal(pushed.savedAt, '2026-09-14T12:00:00.000Z');
-    assert.equal(h.unlocks.length, 1, 'only the dock was announced');
-    h.ledger.dispose();
-  } finally {
-    globalThis.location = previous.location;
-    globalThis.fetch = previous.fetch;
-  }
-});
-
-test('normal quit waits for the achievements mirror and suppresses duplicate unload writes', async () => {
-  const previous = { location: globalThis.location, fetch: globalThis.fetch, window: globalThis.window };
-  const listeners = new Map(), puts = [];
-  let release;
-  globalThis.location = { protocol: 'http:', origin: 'http://achievement-close' };
-  globalThis.window = {
-    addEventListener: (name, fn) => listeners.set(name, fn),
-    removeEventListener: (name) => listeners.delete(name),
-  };
-  globalThis.fetch = (_url, options) => {
-    puts.push(options);
-    return new Promise((resolve) => { release = resolve; });
-  };
-  let ledger;
-  try {
-    const h = harness(); ledger = h.ledger;
-    h.bus.emit('save:store-synced', { ok: true });
-    const quit = ledger.prepareForQuit();
-    let finished = false;
-    quit.then(() => { finished = true; });
-    await Promise.resolve();
-    assert.equal(finished, false);
-    assert.ok(h.storage.getItem(ACHIEVEMENTS_STORAGE_KEY), 'local bag lands before the mirror');
-    release({ ok: true });
-    assert.equal((await quit).ok, true);
-    listeners.get('beforeunload')?.();
-    listeners.get('pagehide')?.();
-    ledger.dispose();
-    assert.equal(puts.length, 1, 'successful close does not re-push the same bag');
-  } finally {
-    ledger?.dispose({ flush: false });
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
-    }
-  }
-});
-
-test('failed achievement mirror preserves the local bag and keeps unload fallback armed', async () => {
-  const previous = { location: globalThis.location, fetch: globalThis.fetch, window: globalThis.window };
-  const listeners = new Map(), puts = [];
-  globalThis.location = { protocol: 'http:', origin: 'http://achievement-failure' };
-  globalThis.window = { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name) => listeners.delete(name) };
-  globalThis.fetch = async (_url, options) => { puts.push(options); return { ok: false, status: 500 }; };
-  let ledger;
-  try {
-    const h = harness(); ledger = h.ledger;
-    h.bus.emit('save:store-synced', { ok: true });
-    assert.deepEqual(await ledger.prepareForQuit(), { ok: false, reason: 'achievements-mirror-failed', localSaved: true });
-    assert.ok(h.storage.getItem(ACHIEVEMENTS_STORAGE_KEY));
-    listeners.get('beforeunload')?.();
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(puts.length, 2);
-    assert.equal(puts[1].keepalive, true);
-  } finally {
-    ledger?.dispose({ flush: false });
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
-    }
-  }
-});
-
-test('an absent shared store permits quit after the local achievement bag is saved', async () => {
-  const previous = { location: globalThis.location, fetch: globalThis.fetch, window: globalThis.window };
-  const listeners = new Map();
-  globalThis.location = { protocol: 'http:', origin: 'http://achievement-absent-store' };
-  globalThis.window = {
-    addEventListener: (name, fn) => listeners.set(name, fn),
-    removeEventListener: (name) => listeners.delete(name),
-  };
-  globalThis.fetch = async () => ({ ok: false, status: 404 });
-  let ledger;
-  try {
-    const h = harness(); ledger = h.ledger;
-    h.bus.emit('save:store-synced', { ok: true });
-    assert.deepEqual(await ledger.prepareForQuit(), { ok: true });
-    assert.ok(h.storage.getItem(ACHIEVEMENTS_STORAGE_KEY), 'the local achievement bag is durable');
-  } finally {
-    ledger?.dispose({ flush: false });
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
-    }
-  }
+test('normal quit waits for the profile receipt, reporting failure and allowing retry', async t => {
+  const storage = mapStorage();
+  let finish;
+  storage.flush = () => new Promise(resolve => { finish = resolve; });
+  const h = harness({ storage });
+  t.after(() => h.ledger.dispose({ flush: false }));
+  h.bus.emit('dock:docked', { stationId: 'station_helios' });
+  const first = h.ledger.prepareForQuit();
+  assert.ok(loadAchievementBag(storage).unlocked.berth_assigned);
+  finish({ ok: false, reason: 'disk full' });
+  assert.deepEqual(await first, { ok: false, reason: 'disk full' });
+  const retry = h.ledger.prepareForQuit();
+  finish({ ok: true });
+  assert.deepEqual(await retry, { ok: true });
 });

@@ -95,7 +95,7 @@ function releasePoseTableTransfer(msg) {
 }
 
 // Clocked flight always publishes ordered records. Shared memory and a
-// transferable spill carry the same sequence. Storage and other durable
+// transferable spill carry the same sequence. Durable
 // effects travel beside it. Pose publication never waits for a reply.
 let renderTableWriter = null;
 let renderTableLifecycle = -1;
@@ -107,7 +107,6 @@ const lean = {
   tableError: null,
   journalEnd: 0,
   ackedJournalEnd: 0,
-  owedStorage: null,
   durablePosts: 0,
   tableWriteFailures: 0,
 };
@@ -164,21 +163,8 @@ function onSimStep(state, journal, stepPhase) {
   if (lean.publisher) lean.publisher.boundaries.push(simulation.host.pendingEvents.length, state.tick);
 }
 
-// A failed structured clone stops the clock. Recover that last turn's save
-// operations exactly once in the next ready or bye, before any newer writes.
-function takeQueuedLeanStorageOps() {
-  const queued = lean.owedStorage || [];
-  lean.owedStorage = null;
-  return queued;
-}
-
 // Init binds the table writer and the event producer.
-function configureLeanTransport(msg, result = null) {
-  const carriedStorage = takeQueuedLeanStorageOps();
-  if (carriedStorage.length && result) {
-    result.storageOps = Array.isArray(result.storageOps) && result.storageOps.length
-      ? carriedStorage.concat(result.storageOps) : carriedStorage;
-  }
+function configureLeanTransport(msg) {
   renderTableWriter = null;
   renderTableLifecycle = localClock.lifecycleGeneration;
   lean.publisher = null;
@@ -231,7 +217,6 @@ function leanDiagnostics() {
     ringMode: lean.ringMode,
     ...lean.publisher?.stats,
     durablePosts: lean.durablePosts,
-    durableQueued: lean.owedStorage?.length ? 1 : 0,
     journalEnd: lean.journalEnd,
     ring: lean.publisher?.producer.diagnostics() ?? null,
     table: renderTableWriter ? renderTableWriter.getStats() : null,
@@ -264,7 +249,6 @@ function publishLeanTurn(reply, detail) {
         journalOverflows: ++producer.overflows });
     }
   } catch (error) {
-    lean.owedStorage = message?.storageOps;
     localClock.active = false;
     localClock.stopped = true;
     cancelLocalClockWake();
@@ -670,8 +654,7 @@ function applyContinueAdmissionReady(receipt, source, allowOpen) {
   };
 }
 
-// Module evaluation and prepare own no game state. Only init installs a storage relay
-// and constructs the single simulation for this worker.
+// Module evaluation and prepare own no game state. Only init constructs the single simulation for this worker.
 let simulation = null;
 let saveWriterFailed = false;
 function createWorkerSimulation() {
@@ -1504,7 +1487,7 @@ async function dispatchDirective(msg) {
       localClock.enabled = msg.clockMode === 'worker-local';
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
       localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
-      const leanTransport = configureLeanTransport(msg, result);
+      const leanTransport = configureLeanTransport(msg);
       poseWriter = transferRoster ? renderTableWriter
         : localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
       recycledRoster = poseTransferRetry = null;
@@ -1553,10 +1536,7 @@ async function dispatchDirective(msg) {
       closeLocalClockWakeChannel();
       localClock.deadlineMs = 0;
       simulation?.shutdown();
-      const retainedStorage = takeQueuedLeanStorageOps();
-      const pendingStorage = simulation?.drainStorageOps() ?? [];
-      const storageOps = retainedStorage.length ? retainedStorage.concat(pendingStorage || []) : pendingStorage;
-      self.postMessage({ kind: 'bye', seq: msg.seq, storageOps });
+      self.postMessage({ kind: 'bye', seq: msg.seq });
       return true;
     }
   } catch (error) {

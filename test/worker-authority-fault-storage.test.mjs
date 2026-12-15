@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { createSimHost } from '../src/runtime/laneSimulationService.js';
 import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
 
 test('worker shutdown retains committed durable writes and refuses the partial world', async t => {
   const receipts = [];
-  const { host } = saveWriterHarness(t, { onReceipt: row => receipts.push(row) });
+  const { request } = await campaignStore(t);
+  const { host } = saveWriterHarness(t, { transport: request, onReceipt: row => receipts.push(row) });
   const page = new SimWorkerHost(host);
   t.after(() => page.dispose());
   const init = Promise.withResolvers();
@@ -27,9 +29,9 @@ test('worker shutdown retains committed durable writes and refuses the partial w
     scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
   const { runtime, state } = sim.host;
   const save = runtime.getSystem('save');
-  await save.peekSaveCardData(JSON.stringify(save.serialize('quick')));
+  assert.deepEqual(await save.listSlots(), {});
   await host.drain();
-  assert.ok(receipts.some(r => r.type === 'peek_card_data' && r.ok), 'live init gave the save owner a private port');
+  assert.ok(receipts.some(r => r.type === 'file' && r.op === 'list' && r.ok), 'live init gave the save owner a private port');
   const input = runtime.getSystem('input');
   const physics = runtime.getSystem('physics');
   let exitSave = 0;
@@ -37,19 +39,19 @@ test('worker shutdown retains committed durable writes and refuses the partial w
   physics.canStepAuthoritativeWorld = () => true;
   save.requestExitAutosave = () => { exitSave++; };
   input.update = () => {
-    localStorage.setItem('sf.runtimeFault.partial', 'uncommitted');
+    sim.host.bus.emit('game:save', { slot: 'partial' });
     throw new Error('injected partial gameplay fault');
   };
-  localStorage.setItem('sf.runtimeFault.committed', 'keep');
+  const committed = receipts.length;
   const startingEpoch = save._runEpoch;
   try {
     await assert.rejects(sim.tick({ tick: 1, steps: 1, commands: [] }), /injected partial gameplay fault/);
     await assert.rejects(sim.tick({ tick: 2, steps: 0, commands: [] }), /injected partial gameplay fault/);
-    localStorage.setItem('sf.runtimeFault.late', 'poisoned');
     assert.equal(save._runEpoch, startingEpoch + 1);
   } finally {
     sim.shutdown();
   }
   assert.equal(exitSave, 0);
-  assert.deepEqual(sim.drainStorageOps(), [{ op: 'set', key: 'sf.runtimeFault.committed', value: 'keep' }]);
+  await host.drain();
+  assert.equal(receipts.length, committed, 'a fault cannot publish a partial save');
 });

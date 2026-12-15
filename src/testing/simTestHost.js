@@ -111,7 +111,6 @@ export async function createSimTestHost({
   };
 
   host.dispose = () => {
-    try { host.registry && host.registry.get('save') && (host.registry.get('save')._suppressUnloadExitSave = true); } catch (_) { /* teardown */ }
     try { lane.shutdown(); } catch (_) { /* teardown */ }
   };
   host.close = host.dispose;

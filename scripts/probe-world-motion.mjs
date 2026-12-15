@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import playerStore from './lib/playerSaveStore.cjs';
+import { copyCampaigns, seedSettings } from './lib/probeSaves.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } from './lib/electronTestIsolation.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
@@ -43,6 +43,8 @@ try {
       SPACEFACE_BASELINE_SOURCE_MANIFEST: overlay ? path.resolve(ROOT, overlay) : '',
     },
   });
+  if (continueDir) await copyCampaigns(launch.userDataDir, { dir: path.resolve(ROOT, continueDir), settings: true });
+  if (profilePath) await seedSettings(launch.userDataDir, JSON.parse(await fs.readFile(path.resolve(ROOT, profilePath), 'utf8')));
   log(`launch ${tag}`);
   app = await _electron.launch(launch.options);
   childProcess = app.process();
@@ -62,15 +64,7 @@ try {
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  const pairs = continueDir ? Object.fromEntries(Object.entries(
-    playerStore.readPlayerStoreKeysSync(path.resolve(ROOT, continueDir)),
-  ).filter(([key]) => key.startsWith('sf.save.') || key === 'sf.settings.profile.v1')) : {};
-  if (continueDir && !pairs['sf.save.index']) throw new Error('Continue requires an indexed cloned save folder');
-  if (profilePath) pairs['sf.settings.profile.v1'] = await fs.readFile(path.resolve(ROOT, profilePath), 'utf8');
-  await page.addInitScript((values) => {
-    for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
-    sessionStorage.setItem('sf.cinematicSeen', '1');
-  }, pairs);
+  await page.addInitScript(() => sessionStorage.setItem('sf.cinematicSeen', '1'));
   await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
   await page.waitForFunction(() => window.SF?.state && window.SF?.bus, null, { timeout: 90000 });
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });

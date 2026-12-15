@@ -1,24 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { wireSaveFeedback } from '../src/ui/uiRoot.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
-import { installLaneStorage, settleLaneStorageCheck, stageLaneStorage } from '../src/sim/runtime/simRealm.js';
 
 test('rejected final commit keeps one actionable warning until a real manual retry lands', async t => {
-  const { state, sim, save } = checkpointFlight(t);
-  const host = new Map();
+  const { store, request } = await campaignStore(t);
   let full = false;
-  delete globalThis.localStorage;
-  installLaneStorage(globalThis, { onWrite(op, key, value) {
-    if (op === 'check') {
-      const snapshot = Object.fromEntries(Object.keys(value).map(k => [k, host.get(k) ?? null]));
-      const quotaKeys = Object.keys(value).filter(k => snapshot[k] !== value[k]);
-      queueMicrotask(() => settleLaneStorageCheck(key, { ok: !quotaKeys.length, quota: !!quotaKeys.length, quotaKeys, snapshot }));
-    } else if (op === 'remove') host.delete(key);
-    else if (op === 'set' && (!full || key !== 'sf.save.a')) host.set(key, value);
+  const { host } = saveWriterHarness(t, { transport: call => {
+    if (full && call.op === 'write' && call.slot === 'a') throw new Error('QuotaExceededError');
+    return request(call);
   } });
-  stageLaneStorage({});
+  const sim = await createSimTestHost({ initExtra: { savePort: host.connect({ kind: 'campaigns' }).port } });
+  t.after(sim.dispose);
+  const { state } = sim;
+  const save = sim.registry.get('save');
   const doc = fakeDom(), lane = doc.createElement('div');
   lane.ownerDocument = doc;
   lane.prepend = node => {
@@ -30,10 +28,11 @@ test('rejected final commit keeps one actionable warning until a real manual ret
   sim.bus.on('save:completed', p => successes.push(p.slot));
   assert.ok(await save.saveAsync('a'));
   full = true;
-  const prior = host.get('sf.save.a');
+  const folder = store.campaign((await store.campaignIds())[0]);
+  const prior = await folder.raw('a');
   state.player.credits = state.economy.credits = 3011;
   for (let i = 0; i < 2; i++) assert.equal(await save.saveAsync('a'), false);
-  assert.equal(host.get('sf.save.a'), prior);
+  assert.deepEqual(await folder.raw('a'), prior);
   assert.deepEqual(successes, ['a']);
   assert.equal(lane.children.length, 1);
   assert.match(lane.textContent, /Unsaved.*Free storage.*Retry Slot a/i);

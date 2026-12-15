@@ -25,7 +25,6 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { gunzipSync } = require('node:zlib');
 const { resolveStaticCacheHeaders, ifNoneMatchSatisfied } = require('./staticCachePolicy.cjs');
-const { attachPlayerStore } = require('./playerSaveStore.cjs');
 const { buildUserContentScript } = require('./userContentStore.cjs');
 // Launch-policy contract: mutable documents keep this exact header token.
 const MUTABLE_DOCUMENT_CACHE = { 'Cache-Control': 'no-cache' };
@@ -848,8 +847,6 @@ async function handleAgentFeedbackSave(req, res, { root }) {
  * @param {Array}  [opts.extraRoutes]   Extra route handlers: [{ test(req), stateChanging?, handle(req, res, ctx) }].
  *                                      State-changing routes opt into the request-origin policy.
  *                                      Used by the browser server for /__shot, etc.
- * @param {string} [opts.playerStoreDir] Shared Browser/Electron save directory. Omitted in tests
- *                                      and isolated evidence so player slots stay untouched.
  * @param {string} [opts.userContentDir] Mounted user content ("mods") directory (PQ-172.00).
  *                                      When set, each index.html serve carries the scanned mod
  *                                      payload inline so src/data merges it at module-eval time.
@@ -866,7 +863,7 @@ async function handleAgentFeedbackSave(req, res, { root }) {
 function createGameServer(opts) {
   const root = path.resolve(opts.root);
   const useAsync = opts.async !== false;
-  const extraRoutes = attachPlayerStore(opts);
+  const extraRoutes = opts.extraRoutes || [];
   const userContentDir = opts.userContentDir ? path.resolve(opts.userContentDir) : null;
   const sourceOverlay = loadSourceOverlayManifest(opts.sourceOverlay || opts.sourceOverlayManifest);
   // Cross-origin isolation: every byte this server sends is same-origin loopback,

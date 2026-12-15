@@ -262,14 +262,7 @@ async function loadMain({ env = {}, isPackaged = false, isolatedEvidence = false
           },
         };
       }
-      if (specifier === '../scripts/lib/playerSaveStore.cjs') {
-        return {
-          LOCAL_STORAGE_DUMP_SOURCE: '({})',
-          PLAYER_STORE_ORIGIN_ROUTE: '/__spaceface_player_store/origin',
-          resolvePlayerSaveDir() { return path.join(tmpRoot, 'player-saves'); },
-          writePlayerStoreKeysSync() { return {}; },
-        };
-      }
+      if (specifier === '../scripts/lib/saveFileHost.cjs') return realRequire(specifier);
       if (specifier === './autoUpdate.cjs') {
         return { configureAutoUpdate(options) { updaterCalls.push(options); return Object.freeze({ enabled: true }); } };
       }
@@ -358,10 +351,13 @@ test('preload exposes unlockAchievement and steamStatus on the allowlisted bridg
   assert.deepEqual(Object.keys(shell).sort(), [
     'buildInfo',
     'getWindowMode',
+    'listHitchReports',
     'onPrepareQuit',
     'perfMetrics',
     'quit',
     'saveClip',
+    'saveFile',
+    'saveHitchReport',
     'setWindowMode',
     'steamStatus',
     'unlockAchievement',
@@ -372,10 +368,12 @@ test('preload exposes unlockAchievement and steamStatus on the allowlisted bridg
   await shell.unlockAchievement('berth_assigned');
   await shell.unlockAchievement({ path: 'C:/Windows' });
   await shell.steamStatus();
+  await shell.saveFile({ op: 'delete', kind: 'swarm', campaignId: null, slot: 'resume', expectedGeneration: 7, path: 'ignored' });
   // The payloads are created inside the sandbox realm, so compare their serialized shape.
   assert.deepEqual(invokes.map(([channel, payload]) => [channel, payload === undefined ? '(none)' : JSON.stringify(payload)]), [
     ['spaceface:achievement-unlock', '{"id":"berth_assigned"}'],
     ['spaceface:achievement-unlock', '{"id":""}'],
     ['spaceface:steam-status', '(none)'],
+    ['spaceface:save-file', '{"op":"delete","kind":"swarm","campaignId":null,"slot":"resume","expectedGeneration":7}'],
   ]);
 });

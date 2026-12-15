@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { collectSimInitStorageKeys } from '../src/runtime/simWorkerChannel.js';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js';
@@ -36,10 +35,7 @@ test('the campaign worker prepares every supported save fixture and an 8 MB Adve
   assert.equal(large.data.pad.length, padded.data.pad.length);
 });
 
-test('only encoded campaign bytes reach the page and no Adventure body rides the boot snapshot', async t => {
-  const reads = [];
-  collectSimInitStorageKeys({ storage: { getItem(key) { reads.push(key); return null; } } });
-  assert.ok(!reads.includes('sf.save.quick') && !reads.includes('sf.save.index'));
+test('only encoded campaign bytes reach the page', async t => {
   const { save, calls, workers } = await campaignHost(t);
   const original = JSON.stringify;
   let serializedHere = false;

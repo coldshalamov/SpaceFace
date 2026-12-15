@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { emptyCrucibleProfile, saveCrucibleMeta, loadCrucibleMeta } from '../src/systems/survivalRecords.js';
+import { openPlayerProfile } from '../src/save/store/playerProfile.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
@@ -6,7 +9,8 @@ import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCom
 import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 
-test('default production worker retires only the selected run and ships result before wakeup',async()=>{
+test('default production worker retires only the selected run and ships result before wakeup',async t=>{
+ const {store}=await campaignStore(t),profile=openPlayerProfile(store,'test');await profile.ready;
  const lane=createSimHost(),domains=new Map();let tick=0;
  try {
   const init=await lane.init({profile:'production',seed:4242,scenarioContract:JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json',import.meta.url)))});
@@ -21,15 +25,15 @@ test('default production worker retires only the selected run and ships result b
    for(const update of reply.domainUpdates)applyDomainPathUpdate(domains,structuredClone(update),new WeakSet());return reply;};
   await send();assert.equal(domains.get('run').retireToken,token,'retire identity reaches the main read model');
   const stale=await send({token:token+1});assert.equal(state.run.phase,'active');assert.equal(stale.events.some(e=>e.t==='run:resultsReady'),false);
-  globalThis.localStorage.setItem('sf.save.crucible_meta',JSON.stringify({priorSecuredBounty:37}));
-  await send();const priorMeta=globalThis.localStorage.getItem('sf.save.crucible_meta');
+  assert.ok(saveCrucibleMeta(emptyCrucibleProfile()));
+  await send();const priorMeta=loadCrucibleMeta();
   let death=0,clear=0;bus.on('player:death',()=>death++);bus.on('run:waveCleared',()=>clear++);
   const reply=await send({token});const event=reply.events.find(e=>e.t==='run:resultsReady');
   assert.ok(event,'default host forwards the result wakeup');const result=domains.get('survivalResultsPublic').result;
   assert.equal(event.p.stopReason,'player_retired');assert.equal(result.stopReason,'player_retired');assert.equal(result.unranked,true);
   assert.equal(result.wave,4);assert.equal(result.remainingEnemies,18);assert.equal(result.credits,80);
-  assert.equal(globalThis.localStorage.getItem('sf.save.crucible_meta'),priorMeta,'retirement neither overwrites earlier settlement nor pays again');
-  assert.equal((reply.storageOps||[]).some(op=>op.key==='sf.save.crucible_meta'),false);
+  assert.deepEqual(loadCrucibleMeta(),priorMeta,'retirement neither overwrites earlier settlement nor pays again');
+  assert.deepEqual(await profile.flush(),{ok:true});
   assert.equal(actor.alive,true);assert.equal(death,0);assert.equal(clear,0);
   const duplicate=await send({token});assert.equal(duplicate.events.some(e=>e.t==='run:resultsReady'),false);
   let opts;const setup=crucibleSetupFor({starterId:'kinetic_baseline',seed:4242,ruleset:'swarm'});

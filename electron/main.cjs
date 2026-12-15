@@ -24,7 +24,7 @@ try {
   require('node:module').enableCompileCache?.(path.join(compileCacheBase, 'v8-compile-cache'));
 } catch {}
 const fs = require('fs');
-const { createSaveFileHost } = require('../scripts/lib/saveFileHost.cjs');
+const { createSaveFileHost, resolvePlayerSaveDir } = require('../scripts/lib/saveFileHost.cjs');
 const { createGameServer } = require('../scripts/lib/gameServer.cjs');
 const { resolveMountedUserContentDir } = require('../scripts/lib/userContentStore.cjs');
 const {
@@ -36,12 +36,6 @@ const {
   resolveElectronLaunchConfig,
   resolveWebRoot,
 } = require('../scripts/lib/electronLaunchProtocol.cjs');
-const {
-  LOCAL_STORAGE_DUMP_SOURCE,
-  PLAYER_STORE_ORIGIN_ROUTE,
-  resolvePlayerSaveDir,
-  writePlayerStoreKeysSync,
-} = require('../scripts/lib/playerSaveStore.cjs');
 const { publicBuildInfo, resolveReleaseIdentity } = require('./releaseIdentity.cjs');
 const {
   WINDOW_STATE_FILE,
@@ -68,9 +62,7 @@ const APP_ICON = path.join(PROJECT_ROOT, 'assets', 'brand', 'exports',
   process.platform === 'win32' ? 'spaceface.ico' : 'spaceface-launcher-256.png');
 const BUNDLE_ROOT = path.join(PROJECT_ROOT, 'build', 'web');
 
-// SAVE PERSISTENCE: the port MUST be fixed. localStorage (where saveSystem.js persists) is keyed by
-// origin = scheme://host:port. A random port (listen(0)) changes the origin every launch, so every
-// prior save becomes invisible. A fixed port keeps the origin stable across relaunches → saves persist.
+// Keep a stable origin for existing preferences and legacy save import.
 const PORT = 41788;
 const ISOLATED_PORT_RETRY_LIMIT = 3;
 const ELECTRON_CONTENT_SECURITY_POLICY = "default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: ws: wss:; worker-src 'self' blob:; media-src 'self' data: blob:";
@@ -101,7 +93,6 @@ const playerWebRoot = (() => {
   if (launchConfig.isolatedEvidence && (process.env.SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT !== '1' || sourceOverlayManifest)) return null;
   return path.resolve(override);
 })();
-const migratePlayerStore = process.env.SPACEFACE_MIGRATE_PLAYER_STORE === '1';
 // The WebContents background-throttling override belongs to isolated evidence profiles.
 const allowEvidenceBackgroundExecution = launchConfig.isolatedEvidence === true
   && process.env.SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION === '1';
@@ -226,7 +217,7 @@ if (launchConfig.isolatedEvidence) {
 
 const saveHome = !launchConfig.isolatedEvidence && process.env.SPACEFACE_PLAYER_STORE_DIR?.trim()
   ? playerStoreDir : app.getPath('userData');
-const saveFiles = createSaveFileHost(path.join(saveHome, 'saves'));
+const saveFiles = createSaveFileHost(path.join(saveHome, 'saves'), { temporary: launchConfig.isolatedEvidence });
 ipcMain.handle('spaceface:save-file', async (event, request) => {
   const frame = event.senderFrame;
   if (!frame || frame !== event.sender.mainFrame
@@ -676,7 +667,6 @@ async function listenGameServer(root, requestedPort) {
       // is keyed to the packaged build digest — a build change clears the origin cache on
       // the next index.html before any stale module can serve.
       appSourceImmutable: app.isPackaged || !!playerWebRoot,
-      playerStoreDir: playerStoreDir || evidencePlayerStoreDir,
       // Browser launches can reuse Electron's fixed-port listener.
       extraRoutes: [saveFiles.route],
       userContentDir: mountedUserContentDir(),
@@ -1143,7 +1133,7 @@ const UNRESPONSIVE_RECHECK_MS = 30 * 1000;
 const INTENTIONAL_KILL_GRACE_MS = 5 * 1000;
 
 function shellDialogsEnabled() {
-  return !launchConfig.isolatedEvidence && !migratePlayerStore;
+  return !launchConfig.isolatedEvidence;
 }
 
 function firstLine(value, max = 300) {
@@ -2123,39 +2113,6 @@ function requestGameWindow() {
   return windowCreationPromise;
 }
 
-async function runPlayerStoreMigration() {
-  if (!playerStoreDir) {
-    receipt('player-store-migrated', { keyCount: 0, skipped: 'no-store' });
-    app.quit();
-    return;
-  }
-  const port = await ensureGameServerPort();
-  const originUrl = `http://127.0.0.1:${port}${PLAYER_STORE_ORIGIN_ROUTE}`;
-  const win = new BrowserWindow({
-    show: false,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      backgroundThrottling: true,
-    },
-  });
-  try {
-    await win.loadURL(originUrl);
-    const dumped = await win.webContents.executeJavaScript(LOCAL_STORAGE_DUMP_SOURCE, true);
-    const keys = dumped && typeof dumped === 'object' ? dumped : {};
-    const written = writePlayerStoreKeysSync(playerStoreDir, keys);
-    receipt('player-store-migrated', {
-      keyCount: Object.keys(written || {}).length,
-      port,
-    });
-  } finally {
-    if (!win.isDestroyed()) win.destroy();
-    app.quit();
-  }
-}
-
 // Windows taskbar identity: same id as package.json build.appId, so the taskbar button, pinned shortcut and
 // Alt-Tab entry all resolve to the SpaceFace icon instead of the host Electron's. No-op off Windows.
 if (process.platform === 'win32' && typeof app.setAppUserModelId === 'function') {
@@ -2167,20 +2124,6 @@ if (process.platform === 'win32' && typeof app.setAppUserModelId === 'function')
 if (!app.requestSingleInstanceLock()) {
   receipt('existing-instance', { port: launchPort });
   app.quit();
-} else if (migratePlayerStore) {
-  receipt('starting', {
-    port: launchPort,
-    isolatedEvidence: launchConfig.isolatedEvidence,
-    lockNamespace: launchConfig.lockNamespace,
-    migratePlayerStore: true,
-    runtime: collectRuntimeIdentity(),
-  });
-  // Binding the loopback listener is pure Node work; run it while Chromium still initializes
-  // so it leaves the window-critical path. The first awaiter still owns failure handling.
-  void ensureGameServerPort().catch(() => {});
-  app.whenReady()
-    .then(() => runPlayerStoreMigration())
-    .catch(handleWindowCreationFailure);
 } else {
   receipt('starting', {
     port: launchPort,

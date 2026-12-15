@@ -9,17 +9,12 @@
 //   schemaVersion:  1
 //   storage key:    sf.save.achievements
 //
-// Persistence copies survivalRecords' side-bag pattern: its own key under the shared player-store
-// prefix (Browser and Electron share it through src/save/sharedPlayerStore.js), not a
-// `spaceface-save` envelope, so the save-slot scanner ignores it and no save-schema change exists.
+// The profile owner loads achievements before this ledger subscribes. Every
+// write merges previously earned medals and preserves the highest counters.
 //
 // Exactly once, across reloads and across shells:
 //   • an id is unlocked iff `unlocked[id]` exists; evaluation only ever adds, and the unlock event,
 //     the notice and the Steam mirror fire only for ids added in this process;
-//   • the shared store is last-writer-wins on the whole envelope, so every write first re-reads the
-//     stored bag and merges (union of unlocks keeping the earliest time, max of every counter), and
-//     `save:store-synced` merges the other shell's bag into memory. Two shells can never erase each
-//     other's unlocks and an id is never announced twice for the same save store.
 //   • unknown ids, counters and top-level keys (a newer build's bag) are preserved on rewrite.
 
 import {
@@ -31,12 +26,7 @@ import {
   achievementById,
   masteryFeatById,
 } from '../data/achievements.js';
-import {
-  isSharedPlayerStoreKey,
-  pushSharedPlayerStore,
-  sharedPlayerStoreAvailable,
-  sharedPlayerStoreCapability,
-} from '../save/sharedPlayerStore.js';
+import { playerProfile } from '../save/store/playerProfile.js';
 import { loadCrucibleMeta, recordKey } from './survivalRecords.js';
 import { isOnboardingTeaching } from '../core/onboardingReadModel.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -75,9 +65,6 @@ const CRUCIBLE_BEST_KEY_CAP = 128;
  * real maximum rather than at it.
  */
 const CRUCIBLE_BEST_KEY_MAX = 512;
-const SHARED_STORE_SYNC_FALLBACK_MS = 15000;
-const EPOCH_ISO = '1970-01-01T00:00:00.000Z';
-
 // ── FB-102 career-counter vocabulary ──────────────────────────────────────────────────────────
 // Five career truths a statistics screen reads (FB-103) and the death summary may reuse:
 // distance flown (odometer), kills by kill-cause family (`killsBy:<cause>`), biggest throw
@@ -137,13 +124,7 @@ function memoryStorage() {
 }
 
 function liveStorage() {
-  if (injectedStorage) return injectedStorage;
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
-  } catch {
-    // disabled / missing
-  }
-  return memoryStorage();
+  return injectedStorage || playerProfile() || memoryStorage();
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -413,10 +394,8 @@ export function readStoredAchievementSavedAt(storage = liveStorage()) {
 
 /**
  * Write the bag after merging whatever the store already holds. Returns the merged bag or null.
- * `savedAt` pins the envelope time (a pre-sync write keeps the stored time); `push: false` keeps the
- * write local to this shell.
  */
-export function saveAchievementBag(bag, storage = liveStorage(), { savedAt: pinnedSavedAt = null, push = true, onPush = null, keepalive = false } = {}) {
+export function saveAchievementBag(bag, storage = liveStorage(), { savedAt: pinnedSavedAt = null } = {}) {
   if (!storage || typeof storage.setItem !== 'function') return null;
   const merged = boundBests(mergeAchievementBags(bag, loadAchievementBag(storage)));
   const savedAt = typeof pinnedSavedAt === 'string' && pinnedSavedAt ? pinnedSavedAt : nowIso();
@@ -436,15 +415,6 @@ export function saveAchievementBag(bag, storage = liveStorage(), { savedAt: pinn
     storage.setItem(ACHIEVEMENTS_STORAGE_KEY, json);
   } catch {
     return null;
-  }
-  if (push && isSharedPlayerStoreKey(ACHIEVEMENTS_STORAGE_KEY) && sharedPlayerStoreAvailable()) {
-    try {
-      const pending = pushSharedPlayerStore({ [ACHIEVEMENTS_STORAGE_KEY]: json }, { keepalive });
-      if (typeof onPush === 'function') onPush(pending);
-      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
-    } catch {
-      // sharing is best-effort; the local bag already wrote
-    }
   }
   return merged;
 }
@@ -978,7 +948,7 @@ function resolveShell(explicit) {
  *   bus        required; the game bus
  *   state      GameState, read only (player id for the ore filter, onboarding for the notice)
  *   telemetry  the local sink; career aggregates seed counters once (max-merge)
- *   storage    override (tests); default injected/localStorage/memory
+ *   storage    override (tests); default injected/profile/memory
  *   shell      override for window.spacefaceShell (tests); `null` disables the Steam mirror
  *   voice      false silences the one-voice notice
  */
@@ -1005,21 +975,12 @@ export function installAchievements({
   let saveTimer = null;
   let disposed = false;
   let preparedForQuit = false;
-  const pendingMirrors = new Set();
   // Clean-round tracker: player hull damage taken since the last `run:waveCleared` (the wave stats
   // carry no per-wave damage, so the ledger keeps its own interval). Reset at every clear and at
   // every run start; a clear arriving with this still at zero earns `clean_round` once.
   let hullDamageSinceWaveCleared = 0;
   let bag = loadAchievementBag(store);
   let crucible = crucibleFactsFromProfile(null);
-  // Until the save system's first shared-store sync lands, the store may still hold the other
-  // shell's newer bag. Writes before then keep the stored envelope's own time and never push, so the
-  // sync cannot mistake this shell's pre-sync copy for the newest one; onStoreSynced then unions both
-  // and one fresh write propagates the result.
-  let synced = !sharedPlayerStoreAvailable();
-  const preSyncSavedAt = readStoredAchievementSavedAt(store) || EPOCH_ISO;
-  let syncFallback = null;
-
   // ── FB-102 career samplers ─────────────────────────────────────────────────────────────────
   // The odometer samples the player's displacement on the near clock — a sim-time-gated read of
   // the live position on economy:tick, never a per-frame accumulation — and the sector clock
@@ -1128,23 +1089,18 @@ export function installAchievements({
     return profile;
   }
 
-  function saveNow({ keepalive = false } = {}) {
+  function saveNow() {
     if (saveTimer !== null) {
       try { clearTimeout(saveTimer); } catch { /* ignore */ }
       saveTimer = null;
     }
     checkpointSectorStamp();
-    let mirror = null;
-    const merged = saveAchievementBag(bag, store, synced ? { keepalive, onPush: (pending) => {
-      mirror = Promise.resolve(pending).then((ok) => ok === true, () => false);
-      pendingMirrors.add(mirror);
-      mirror.then(() => pendingMirrors.delete(mirror));
-    } } : { savedAt: preSyncSavedAt, push: false });
+    const merged = saveAchievementBag(bag, store);
     if (merged) {
       bag = merged;
       reconcileCareerTotals();
     }
-    return { localSaved: !!merged, mirror };
+    return !!merged;
   }
 
   function scheduleSave() {
@@ -1384,11 +1340,6 @@ export function installAchievements({
 
   function onStoreSynced() {
     if (disposed) return;
-    synced = true;
-    if (syncFallback !== null) {
-      try { clearTimeout(syncFallback); } catch { /* ignore */ }
-      syncFallback = null;
-    }
     const stored = loadAchievementBag(store);
     bag = mergeAchievementBags(bag, stored);
     reconcileCareerTotals();
@@ -1406,13 +1357,6 @@ export function installAchievements({
   }
   const retro = evaluate('retroactive', { announce: false });
   if (!retro.length && !sameJson(bag, loadAchievementBag(store))) saveNow();
-  if (!synced && typeof setTimeout === 'function') {
-    // The save system emits save:store-synced on success and on failure alike; this only covers an
-    // origin with a store but no save system, so its unlocks still propagate eventually.
-    syncFallback = setTimeout(() => { syncFallback = null; if (!disposed && !synced) onStoreSynced(); }, SHARED_STORE_SYNC_FALLBACK_MS);
-    if (syncFallback && typeof syncFallback.unref === 'function') syncFallback.unref();
-  }
-
   for (const event of Object.keys(ACHIEVEMENT_EVENT_HANDLERS)) {
     const off = bus.on(event, (payload) => onCounterEvent(event, payload));
     if (typeof off === 'function') unsubs.push(off);
@@ -1474,7 +1418,7 @@ export function installAchievements({
   let onPageHide = null;
   try {
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      onPageHide = () => { if (!disposed && !preparedForQuit) saveNow({ keepalive: true }); };
+      onPageHide = () => { if (!disposed && !preparedForQuit) saveNow(); };
       window.addEventListener('pagehide', onPageHide);
       window.addEventListener('beforeunload', onPageHide);
     }
@@ -1506,17 +1450,9 @@ export function installAchievements({
     flush: () => { if (!disposed) saveNow(); },
     async prepareForQuit() {
       if (disposed) return { ok: false, reason: 'achievements-disposed' };
-      if (!synced && sharedPlayerStoreAvailable() && sharedPlayerStoreCapability().status !== 'absent') {
-        return { ok: false, reason: 'achievements-sync-pending' };
-      }
-      const result = saveNow();
-      if (!result.localSaved) return { ok: false, reason: 'achievements-local-write-failed' };
-      const pending = [...pendingMirrors];
-      const outcomes = await Promise.all(pending);
-      const localOnly = !sharedPlayerStoreAvailable() || sharedPlayerStoreCapability().status === 'absent';
-      if (!localOnly && (!result.mirror || outcomes.some((ok) => !ok))) {
-        return { ok: false, reason: 'achievements-mirror-failed', localSaved: true };
-      }
+      if (!saveNow()) return { ok: false, reason: 'achievements-write-failed' };
+      const result = await store.flush?.();
+      if (result?.ok === false) return result;
       preparedForQuit = true;
       return { ok: true };
     },
@@ -1527,10 +1463,6 @@ export function installAchievements({
         saveNow();
       }
       disposed = true;
-      if (syncFallback !== null) {
-        try { clearTimeout(syncFallback); } catch { /* ignore */ }
-        syncFallback = null;
-      }
       if (saveTimer !== null) {
         try { clearTimeout(saveTimer); } catch { /* ignore */ }
         saveTimer = null;

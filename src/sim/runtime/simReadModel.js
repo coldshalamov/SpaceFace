@@ -1092,7 +1092,6 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // (routePlanner reads machineAccess + machineProtocol only).
   'world.alienEcology',
   // Native store status settles Continue and is read synchronously by save event listeners.
-  'save.sharedStoreStatus',
   // Keep the sector epoch after event replay's temporary emit-time shim ends.
   // Appending preserves existing domain slots and their staggered cadences.
   'world.enterSerial',
@@ -1210,7 +1209,6 @@ export const DOMAIN_CADENCE = Object.freeze({
   salvageOutfits: 10,
   cinderglassJobView: 6, cinderglassJobToken: 1, cinderglassJobPresentationReady: 1,
   onboarding: 10, meta: 30, run: 30, save: 10, aceMemory: 60,
-  'save.sharedStoreStatus': 1,
   'heroManeuverReadModel': 6, 'dockingPresentation': 1,
   'counterweightCircuitGhost': 60,
   // Native phase identity shares the body reply's clock. A paced intro label over already-live

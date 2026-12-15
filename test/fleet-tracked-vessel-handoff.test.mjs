@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
@@ -13,7 +15,10 @@ import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/s
 import { quoteYardOperation } from '../src/shipjack/yardOperations.js';
 import { quoteFleetOperation } from '../src/shipjack/fleetOperations.js';
 
-test('a secured hull joins the wing, survives Continue, and returns to its receiving berth', async () => {
+test('a secured hull joins the wing, survives Continue, and returns to its receiving berth', async t => {
+  const { request } = await campaignStore(t);
+  const { host: writer } = saveWriterHarness(t, { transport: request });
+  const link = writer.connect({ kind: 'campaigns' });
   const host = createSimHost(), main = createGameState(4242), domains = new Map(Object.entries(main));
   const oldDocument = globalThis.document; let screen;
   let serial = 0;
@@ -26,7 +31,7 @@ test('a secured hull joins the wing, survives Continue, and returns to its recei
   };
   const send = async (emit, payload) => { const ring = createSimCommandRing(); ring.pushBus({ emit, payload }); return tick(ring.drain()); };
   try {
-    apply(structuredClone(await host.init({ profile: 'production', seed: 4242, bridgeAll: true,
+    apply(structuredClone(await host.init({ savePort: link.port, profile: 'production', seed: 4242, bridgeAll: true,
       domainMirroring: createDomainMirroringProfile('station'),
       scenarioContract: JSON.parse(readFileSync('src/data/scenarios/47a.scenario.json', 'utf8')) })));
     const { state, registry, runtime, bus } = host.host;
@@ -100,14 +105,17 @@ test('a secured hull joins the wing, survives Continue, and returns to its recei
     const previousBody = structuredClone(vessel.parkedBody);
     const saver = registry.get('save');
     // Save's public request owns the snapshot boundary; retain the resulting envelope for restore below.
+    const done = new Promise(resolve => {
+      bus.on('save:completed', () => resolve(true));
+      bus.on('save:error', () => resolve(false));
+    });
     const saved = await send('game:save', { slot: 'tracked-wing' });
     assert.ok(saved.events.some(e => e.t === 'save:started'));
     assert.deepEqual(state.player.shipjack.vesselsById[id].parkedBody, previousBody);
-    const stored = saved.storageOps?.find(op => op.key === 'sf.save.tracked-wing' && op.op === 'set');
-    assert.ok(stored, JSON.stringify(saved.storageOps?.map(op => ({ op: op.op, key: op.key }))));
-    const current = JSON.parse(stored.value);
+    assert.equal(await done, true);
+    const current = await saver._readCampaign('tracked-wing');
     assert.equal(current.data.player.shipjack.vesselsById[id].parkedBody.hull, 22);
-    assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(current)), 'tracked-wing'), true);
+    assert.equal(await saver.load('tracked-wing'), true);
     state.mode = 'flight';
     await tick([], 1);
     // wingmen runs at 10 Hz (stride [6, 0], 0ea957c4b63 2026-11-22): the wing appears within one 6-tick stride (100 ms), never later.

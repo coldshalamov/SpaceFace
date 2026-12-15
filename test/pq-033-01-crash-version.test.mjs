@@ -330,14 +330,7 @@ async function loadMainWithCrashReporter({ isPackaged = false, isolatedEvidence 
           },
         };
       }
-      if (specifier === '../scripts/lib/playerSaveStore.cjs') {
-        return {
-          LOCAL_STORAGE_DUMP_SOURCE: '({})',
-          PLAYER_STORE_ORIGIN_ROUTE: '/__spaceface_player_store/origin',
-          resolvePlayerSaveDir() { return path.join(tmpRoot, 'player-saves'); },
-          writePlayerStoreKeysSync() { return {}; },
-        };
-      }
+      if (specifier === '../scripts/lib/saveFileHost.cjs') return realRequire(specifier);
       if (specifier === './autoUpdate.cjs' && updaterSpy) return updaterSpy;
       if (specifier === '../scripts/lib/electronLaunchProtocol.cjs') {
         return {

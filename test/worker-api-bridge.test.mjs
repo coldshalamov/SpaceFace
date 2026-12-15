@@ -6,11 +6,9 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
-import { installSimCommandSink } from '../src/core/simLaneCommands.js';
 import { applyDomainPathUpdate, createDomainDiffer, DOMAIN_MIRROR_KEYS } from '../src/sim/runtime/simReadModel.js';
 import { CRUCIBLE_ARENA_ID } from '../src/ui/crucibleLaunch.js';
-import { save } from '../src/save/saveSystem.js';
-import { resetSharedPlayerStoreMemoForTests } from '../src/save/sharedPlayerStore.js';
+import { installRacingProfile } from '../src/save/store/racingStorage.js';
 
 // The lean worker's side of the wire: the harness answers the init and turns each hand-written reply
 // into ring records plus one durable message, the way the browser worker publishes a turn.
@@ -42,16 +40,6 @@ function memoryStorage() {
     getItem(key) { return values.get(String(key)) ?? null; },
     setItem(key, value) { values.set(String(key), String(value)); },
     removeItem(key) { values.delete(String(key)); },
-  };
-}
-
-function installStorage(storage) {
-  const hadOwn = Object.prototype.hasOwnProperty.call(globalThis, 'localStorage');
-  const previous = globalThis.localStorage;
-  globalThis.localStorage = storage;
-  return () => {
-    if (hadOwn) globalThis.localStorage = previous;
-    else delete globalThis.localStorage;
   };
 }
 
@@ -101,77 +89,6 @@ test('worker career/site hydration preserves records and exposes the current rea
   assert.equal(helpers.workerReadGeneration(), -1, 'closed bridges cannot authorize stale read receipts');
 });
 
-test('worker save facade treats unknown shared-store status as pending and unhealthy', async () => {
-  const { createGameState } = await import('../src/core/gameState.js');
-  const { createPresentationRegistry } = await import('../src/runtime/presentationRegistry.js');
-  const state = createGameState(8182);
-  const registry = createPresentationRegistry({
-    state,
-    bus: createBus(),
-    helpers: { workerReadGeneration: () => 0 },
-    simLane: 'worker',
-  });
-  const save = registry.get('save');
-
-  delete state.save.sharedStoreStatus;
-  assert.equal(save.isSharedStoreSyncPending(), true, 'missing status cannot unblock Continue');
-  assert.equal(save.isSharedStoreMirrorHealthy(), false, 'missing status cannot claim mirror health');
-
-  state.save.sharedStoreStatus = { syncPending: true, mirrorHealthy: false };
-  assert.equal(save.isSharedStoreSyncPending(), true);
-  assert.equal(save.isSharedStoreMirrorHealthy(), false);
-
-  state.save.sharedStoreStatus = { syncPending: false, mirrorHealthy: true };
-  assert.equal(save.isSharedStoreSyncPending(), false, 'settled status unblocks Continue');
-  assert.equal(save.isSharedStoreMirrorHealthy(), true, 'settled status reports the exact mirror state');
-});
-
-test('worker ready and tick storage relays precede synchronous save listeners', async (t) => {
-  const storage = memoryStorage();
-  storage.setItem('outside.key', 'keep');
-  const restoreStorage = installStorage(storage);
-  t.after(restoreStorage);
-
-  const state = { entities: new Map(), entityList: [], settings: {}, meta: { seed: 1 },
-    tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] },
-    sites: { localPresentation: true } };
-  const bus = createBus();
-  const seen = [];
-  bus.on('save:store-synced', () => seen.push({ event: 'synced', index: storage.getItem('sf.save.index') }));
-  bus.on('save:completed', () => seen.push({ event: 'completed', index: storage.getItem('sf.save.index') }));
-  const posts = [];
-  let receive;
-  const lean = leanPeer(posts, () => receive, () => lane);
-  const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
-    flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
-    channelFactory: () => ({ post: (message) => posts.push(message), onMessage: (handler) => { receive = handler; }, terminate() {} }),
-  });
-  t.after(() => lane.close());
-
-  lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, storageOps: [
-    { op: 'set', key: 'sf.save.index', value: 'ready-index' },
-  ], domainUpdates: [] });
-  await lane.readyPromise;
-  assert.equal(storage.getItem('sf.save.index'), 'ready-index', 'ready replies relay save bytes');
-
-  lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, storageOps: [
-    { op: 'set', key: 'sf.save.index', value: 'fresh-index' },
-  ], domainUpdates: [], events: [
-    { t: 'save:store-synced', p: { ok: true } },
-    { t: 'save:completed', p: { slot: 'quick' } },
-  ] });
-  assert.deepEqual(seen, [
-    { event: 'synced', index: 'fresh-index' },
-    { event: 'completed', index: 'fresh-index' },
-  ], 'both synchronous listeners see storageOps before replayed events');
-
-  lean.tick({ kind: 'clockTick', stateTick: 2, simTime: 2 / 60, storageOps: [
-    { op: 'clear' },
-  ], domainUpdates: [] });
-  assert.equal(storage.getItem('sf.save.index'), null, 'scoped clear removes sf.* relay keys');
-  assert.equal(storage.getItem('outside.key'), 'keep', 'scoped clear preserves unrelated localStorage');
-});
-
 test('impact replay keeps scalar receipts, synthetic references, and emit-time context in order', async (t) => {
   const state = { entities: new Map(), entityList: [], settings: {}, meta: { seed: 1 },
     tick: 0, simTime: 0, accumulator: 0, timeScale: 1, mode: 'flight',
@@ -215,41 +132,6 @@ test('impact replay keeps scalar receipts, synthetic references, and emit-time c
   assert.equal(state.world.enterSerial, 7);
 });
 
-test('worker load keeps only validated supplied fallback keys beside the local snapshot', async (t) => {
-  const storage = memoryStorage();
-  storage.setItem('sf.save.index', 'local-index');
-  const restoreStorage = installStorage(storage);
-  t.after(restoreStorage);
-  const state = { entities: new Map(), entityList: [], settings: {}, meta: { seed: 2 },
-    tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } };
-  const bus = createBus();
-  const posts = [];
-  let receive;
-  const lean = leanPeer(posts, () => receive, () => lane);
-  const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
-    flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
-    channelFactory: () => ({ post: message => posts.push(message),
-      onMessage: handler => { receive = handler; }, terminate() {} }),
-  });
-  t.after(() => lane.close());
-  lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
-  await lane.readyPromise;
-
-  bus.emit('game:load', { slot: 'quick', __laneStorageFallback: {
-    'sf.save.quick': 'validated-remote-primary',
-    'sf.recovery.quick': 'validated-remote-recovery',
-    'sf.settings.profile.v1': 'validated-profile',
-    'sf.not-allowed': 'must-not-forward',
-    unrelated: 'must-not-forward',
-  } });
-  const wire = JSON.stringify(posts);
-  assert.match(wire, /validated-remote-primary/);
-  assert.match(wire, /validated-remote-recovery/);
-  assert.match(wire, /validated-profile/);
-  assert.match(wire, /local-index/, 'the local snapshot remains present beside fallback bytes');
-  assert.doesNotMatch(wire, /must-not-forward/);
-});
-
 test('worker Circuits storage keeps a prior best at boot and the newer result across Adventure saves', async (t) => {
   const storage = memoryStorage();
   const recordsKey = 'spaceface.raceRecords.v2';
@@ -261,7 +143,8 @@ test('worker Circuits storage keeps a prior best at boot and the newer result ac
   storage.setItem(recordsKey, priorBest);
   storage.setItem(ghostsKey, ghosts);
   storage.setItem('spaceface.unrelated-test', 'do not send');
-  t.after(installStorage(storage));
+  installRacingProfile(storage);
+  t.after(() => installRacingProfile(null));
 
   const state = { entities: new Map(), entityList: [], settings: {}, meta: { seed: 4242 },
     tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } };
@@ -278,77 +161,22 @@ test('worker Circuits storage keeps a prior best at boot and the newer result ac
   lean.ready({ kind: 'ready', seq: init.seq, stateTick: 0, domainUpdates: [] });
   await lane.readyPromise;
   assert.deepEqual(init.initialRacingStorage, { [recordsKey]: priorBest, [ghostsKey]: ghosts });
-  assert.equal(init.initialSharedStoreKeys[recordsKey], undefined, 'racing stays local to the browser');
+  assert.equal('initialSharedStoreKeys' in init, false);
 
-  // The lean clock keeps one command batch in flight; this reply acknowledges the boot batch so the
-  // later game:load / game:save batches can post.
-  lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [],
-    storageOps: [{ op: 'set', key: recordsKey, value: betterFinish }] });
-
+  storage.setItem(recordsKey, betterFinish);
   for (const [i, event] of ['game:load', 'game:save'].entries()) {
     lean.settle(i + 1); // the lean clock keeps one command batch in flight; acknowledge it so the next can post
     bus.emit(event, { slot: 'quick' });
     pumpLane(lane); // the lean frame pump posts the staged command batch
     const post = posts.findLast(message => message.kind === 'clockCommand');
-    const snapshot = post?.commands.find(command => command.p?.emit === event)?.p?.payload?.__laneStorage;
-    assert.equal(snapshot?.[recordsKey], betterFinish, `${event} stages the better finish`);
-    assert.equal(snapshot?.[ghostsKey], ghosts, `${event} stages the ghost store`);
-    assert.equal(snapshot['spaceface.unrelated-test'], undefined);
+    const payload = post?.commands.find(command => command.p?.emit === event)?.p?.payload;
+    assert.equal(payload?.slot, 'quick');
+    assert.doesNotMatch(JSON.stringify(payload), /spaceface\.|__laneStorage/);
+    assert.equal(storage.getItem(recordsKey), betterFinish);
+    assert.equal(storage.getItem(ghostsKey), ghosts);
     lean.tick({ kind: 'clockTick', commandSequence: post.commandSequence, clockSequence: i + 2,
       stateTick: i + 2, simTime: (i + 2) / 60, domainUpdates: [] });
   }
-});
-
-test('newer local or authoritative shared bytes retire a stale failed worker relay', async () => {
-  const captureLoad = async ({ localValue = null, authoritativeValue = null }) => {
-    const storage = memoryStorage();
-    storage.setItem('sf.save.quick', 'baseline-primary');
-    const setItem = storage.setItem.bind(storage);
-    storage.setItem = (key, value) => {
-      if (String(key) === 'sf.save.quick' && String(value) === 'worker-primary-that-failed') {
-        throw Object.assign(new Error('fixture quota exceeded'), { name: 'QuotaExceededError' });
-      }
-      setItem(key, value);
-    };
-    const restoreStorage = installStorage(storage);
-    const state = { entities: new Map(), entityList: [], settings: {}, meta: { seed: 3 },
-      tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } };
-    const bus = createBus();
-    const posts = [];
-    let receive;
-    const lean = leanPeer(posts, () => receive, () => lane);
-    const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
-      flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
-      channelFactory: () => ({ post: message => posts.push(message),
-        onMessage: handler => { receive = handler; }, terminate() {} }),
-    });
-    try {
-      lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
-      await lane.readyPromise;
-      lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [],
-        storageOps: [{ op: 'set', key: 'sf.save.quick', value: 'worker-primary-that-failed' }] });
-      if (localValue != null) storage.setItem('sf.save.quick', localValue);
-      const __laneStorageFallback = authoritativeValue == null ? undefined
-        : { 'sf.save.quick': authoritativeValue };
-      lean.settle(1);
-      bus.emit('game:load', { slot: 'quick', __laneStorageFallback });
-      pumpLane(lane);
-      return JSON.stringify(posts);
-    } finally {
-      lane.close();
-      restoreStorage();
-    }
-  };
-
-  const newerLocalWire = await captureLoad({ localValue: 'main-newer-primary' });
-  assert.match(newerLocalWire, /main-newer-primary/);
-  assert.doesNotMatch(newerLocalWire, /worker-primary-that-failed/,
-    'a changed local key retires the failed worker value');
-
-  const newerSharedWire = await captureLoad({ authoritativeValue: 'shared-newer-primary' });
-  assert.match(newerSharedWire, /shared-newer-primary/);
-  assert.doesNotMatch(newerSharedWire, /worker-primary-that-failed/,
-    'the freshly reconciled shared-store value retires the failed worker value');
 });
 
 test('blocked storage access cannot quarantine otherwise healthy worker replies', async (t) => {
@@ -371,89 +199,11 @@ test('blocked storage access cannot quarantine otherwise healthy worker replies'
   });
   t.after(() => lane.close());
   lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0,
-    storageOps: [{ op: 'set', key: 'sf.save.index', value: 'index' }], domainUpdates: [] });
+    domainUpdates: [] });
   await lane.readyPromise;
   lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60,
-    storageOps: [{ op: 'set', key: 'sf.save.index', value: 'new-index' }], domainUpdates: [] });
+    domainUpdates: [] });
   assert.equal(state.tick, 1, 'the reply still publishes when persistence access is blocked');
-});
-
-test('shared-store bytes rejected by local quota are staged for the worker load owner', async (t) => {
-  const localStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location');
-  const fetchDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
-  const saveKeys = ['state', 'bus', '_restoreFrameYield', '_sharedStoreReady',
-    '_sharedStoreMirrorHealthy', '_sharedStoreUnavailableKeys', '_sharedStoreCollectCache'];
-  const saveDescriptors = new Map(saveKeys.map(key => [key, Object.getOwnPropertyDescriptor(save, key)]));
-  const rows = new Map();
-  const storage = {
-    get length() { return rows.size; },
-    key(index) { return [...rows.keys()][index] ?? null; },
-    getItem(key) { return rows.get(String(key)) ?? null; },
-    setItem(key, value) {
-      const stringKey = String(key), stringValue = String(value);
-      if (stringKey === 'sf.save.quick' && stringValue.length > 20_000) {
-        throw Object.assign(new Error('fixture origin quota exceeded'), { name: 'QuotaExceededError' });
-      }
-      rows.set(stringKey, stringValue);
-    },
-    removeItem(key) { rows.delete(String(key)); },
-  };
-  const remoteQuick = JSON.stringify({ slot: 'quick', payload: 'Q'.repeat(30_000) });
-  const remoteKeys = {
-    'sf.save.quick': remoteQuick,
-    'sf.save.index': JSON.stringify({ quick: { slot: 'quick', savedAt: '2026-10-31T00:00:00.000Z' } }),
-    'sf.not-a-shared-key': 'must not be forwarded',
-    unrelated: 'must not be forwarded',
-  };
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
-  Object.defineProperty(globalThis, 'location', {
-    configurable: true, value: { protocol: 'http:', origin: 'http://save-fallback.test' },
-  });
-  Object.defineProperty(globalThis, 'fetch', {
-    configurable: true, value: async () => ({
-      ok: true, status: 200, json: async () => ({ keys: remoteKeys }),
-    }),
-  });
-  resetSharedPlayerStoreMemoForTests();
-  save.state = { save: {} };
-  save.bus = createBus();
-  save._restoreFrameYield = async () => {};
-  save._sharedStoreReady = false;
-  save._sharedStoreMirrorHealthy = false;
-  save._sharedStoreUnavailableKeys = new Map();
-  save._sharedStoreCollectCache = null;
-  const restoreGlobals = () => {
-    for (const [key, descriptor] of saveDescriptors) {
-      if (descriptor) Object.defineProperty(save, key, descriptor);
-      else delete save[key];
-    }
-    for (const [key, descriptor] of [['localStorage', localStorageDescriptor],
-      ['location', locationDescriptor], ['fetch', fetchDescriptor]]) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else delete globalThis[key];
-    }
-    resetSharedPlayerStoreMemoForTests();
-  };
-  t.after(restoreGlobals);
-
-  await save._syncSharedPlayerStore();
-  assert.equal(rows.has('sf.save.quick'), false, 'local quota rejects the large remote primary');
-  assert.ok(rows.has('sf.save.index'), 'the small Continue index is present locally');
-  assert.equal(save._sharedStoreUnavailableKeys.get('sf.save.quick'), remoteQuick,
-    'the save owner retains the exact merged primary that did not fit locally');
-
-  const descriptors = [];
-  const uninstall = installSimCommandSink(descriptor => { descriptors.push(descriptor); return true; });
-  try {
-    assert.equal(save.load('quick'), true);
-  } finally { uninstall(); }
-  const load = descriptors.find(descriptor => descriptor.kind === 'busEmit' && descriptor.emit === 'game:load');
-  assert.ok(load, 'the public load owner forwards to the sim lane');
-  assert.equal(load.payload.__laneStorageFallback['sf.save.quick'], remoteQuick,
-    'worker load receives the exact slot bytes from the validated durable-store merge');
-  assert.equal(load.payload.__laneStorageFallback['sf.not-a-shared-key'], undefined);
-  assert.equal(load.payload.__laneStorageFallback.unrelated, undefined);
 });
 
 test('large replacement result receipts bypass cold signing on their own reply', () => {

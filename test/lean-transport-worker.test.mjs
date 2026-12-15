@@ -333,9 +333,9 @@ test('each durable key applies at exactly one marker, in the legacy apply order'
   const envelope = new Set(['lifecycleGeneration', 'tick', 'stateTick', 'simTime', 'clockAccumulator']);
   const durable = Object.keys(LEAN_REPLY_CARRIERS).filter((key) => LEAN_REPLY_CARRIERS[key] === 'durable' && !envelope.has(key));
   assert.deepStrictEqual(durable.filter((key) => !phased.includes(key)), [], 'every durable key has a marker');
-  // simLaneMain applyTickReply: storage ops, then input publishes, before the journal and spawns;
+  // simLaneMain applyTickReply: input publishes, before the journal and spawns;
   // aux, domains and time effects after vitals and before events; acks after events.
-  assert.deepStrictEqual([...LEAN_DURABLE_OPEN_KEYS], ['storageOps', 'inputPublishes', 'inputPublishCount']);
+  assert.deepStrictEqual([...LEAN_DURABLE_OPEN_KEYS], ['inputPublishes', 'inputPublishCount']);
   assert.deepStrictEqual(LEAN_DURABLE_PRE_KEYS.slice(0, 4), ['auxUpserts', 'auxRemovals', 'domainUpdates', 'timeEffectsSnapshot']);
   for (const key of ['rpcAcks', 'spawnAcks', 'commandAcks', 'commandSequence']) assert.ok(LEAN_DURABLE_POST_KEYS.includes(key), key);
 });
@@ -343,13 +343,13 @@ test('each durable key applies at exactly one marker, in the legacy apply order'
 test('the durable message carries lists in order, posts the watermark and time effects only on change', () => {
   const memory = {};
   const base = { lifecycleGeneration: 1, tick: 4, stateTick: 40, simTime: 0.6, commandSequence: 3, timeEffectsSnapshot: { generation: 1, revision: 1, requests: {} } };
-  const first = buildLeanDurable({ ...base, storageOps: [{ op: 'set', key: 'a' }, { op: 'remove', key: 'b' }], rpcAcks: [{ id: 'r' }] }, { memory });
+  const first = buildLeanDurable({ ...base, inputPublishes: [{ key: 'a' }, { key: 'b' }], rpcAcks: [{ id: 'r' }] }, { memory });
   assert.equal(first.kind, LEAN_DURABLE_KIND);
-  assert.deepStrictEqual(first.storageOps, [{ op: 'set', key: 'a' }, { op: 'remove', key: 'b' }]);
+  assert.deepStrictEqual(first.inputPublishes, [{ key: 'a' }, { key: 'b' }]);
   assert.deepStrictEqual(first.rpcAcks, [{ id: 'r' }]);
   assert.deepStrictEqual(first.timeEffectsSnapshot, base.timeEffectsSnapshot);
   assert.equal(first.commandSequence, 3);
-  assert.equal(buildLeanDurable({ ...base, storageOps: [], domainUpdates: [] }, { memory }), null,
+  assert.equal(buildLeanDurable({ ...base, inputPublishes: [], domainUpdates: [] }, { memory }), null,
     'nothing new: no message');
   const watermark = buildLeanDurable({ ...base, commandSequence: 4 }, { memory });
   assert.equal(watermark, null, 'a hand-only turn has no marker triplet or durable payload');
@@ -445,7 +445,7 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
     assert.deepStrictEqual(markers, durables.flatMap((message) => [
       { sequence: message.sequence, phase: 'open' }, { sequence: message.sequence, phase: 'pre' },
       { sequence: message.sequence, phase: 'post' }]));
-    for (const key of ['storageOps', 'rpcAcks', 'settingsAcks', 'spawnAcks', 'commandAcks', 'domainUpdates', 'auxUpserts', 'inputPublishes']) {
+    for (const key of ['rpcAcks', 'settingsAcks', 'spawnAcks', 'commandAcks', 'domainUpdates', 'auxUpserts', 'inputPublishes']) {
       assert.deepStrictEqual(durables.flatMap((message) => message[key] || []),
         worker.taps.flatMap((reply) => reply[key] || []), `${key} reach main in order`);
     }

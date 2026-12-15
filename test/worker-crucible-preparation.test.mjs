@@ -28,11 +28,11 @@ function bootCommands(id, opts, ring = createSimCommandRing()) {
 }
 
 function warChestStorage() {
-  const keys = {};
+  const rows = {};
   const profile = emptyCrucibleProfile();
   profile.hangar = migrateHangar({ ranks: { war_chest: 2 } });
-  assert.equal(saveCrucibleMeta(profile, { setItem(key, value) { keys[key] = value; } }), true);
-  return keys;
+  assert.equal(saveCrucibleMeta(profile, { setItem(key, value) { rows.crucible = value; } }), true);
+  return { rows, port: new MessageChannel().port1 };
 }
 
 test('public Swarm preparation settles the selected native hull and kit before boot acknowledgement', async () => {
@@ -43,7 +43,7 @@ test('public Swarm preparation settles the selected native hull and kit before b
   assert.equal(opts.crucibleSetup.survivalSetup.hullId, 'ship_hornet');
   const lane = createSimHost();
   try {
-    const init = await lane.init({ profile: 'production', seed: 4242, initialSharedStoreKeys: warChestStorage(),
+    const init = await lane.init({ profile: 'production', seed: 4242, playerProfile: warChestStorage(),
       scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
     const state = lane.host.state;
     const legacyAwards = [];
@@ -119,7 +119,7 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
     assert.equal(opts.crucibleSetup.zeroScrapOpening, true);
     const lane = createSimHost();
     try {
-      const init = await lane.init({ profile: 'production', bridgeAll: true, seed: 4242, initialSharedStoreKeys: warChestStorage(),
+      const init = await lane.init({ profile: 'production', bridgeAll: true, seed: 4242, playerProfile: warChestStorage(),
         scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
       const { state } = lane.host;
       const ring = createSimCommandRing();

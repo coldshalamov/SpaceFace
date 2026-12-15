@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { createGameServer } = require('./gameServer.cjs');
 
+const { createSaveFileHost } = require('./saveFileHost.cjs');
+
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 function findFreePort() {
@@ -35,7 +37,7 @@ export async function startBenchServer({ sourceOverlay = null } = {}) {
       root: ROOT,
       async: true,
       devDiagnostics: false,
-      playerStoreDir,
+      extraRoutes: [createSaveFileHost(join(playerStoreDir, 'saves'), { temporary: true }).route],
       ...(sourceOverlay ? { sourceOverlay } : {}),
     });
     await new Promise((resolve, reject) => {

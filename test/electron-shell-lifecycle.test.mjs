@@ -372,14 +372,6 @@ async function loadMain({
         return { resolveMountedUserContentDir() { return null; } };
       }
       if (specifier === '../scripts/lib/saveFileHost.cjs') return createRequire(MAIN_PATH)(specifier);
-      if (specifier === '../scripts/lib/playerSaveStore.cjs') {
-        return {
-          LOCAL_STORAGE_DUMP_SOURCE: '({})',
-          PLAYER_STORE_ORIGIN_ROUTE: '/__spaceface_player_store/origin',
-          resolvePlayerSaveDir() { return path.join(ROOT, '.tmp-player-saves'); },
-          writePlayerStoreKeysSync() { return {}; },
-        };
-      }
       if (specifier === '../scripts/lib/electronLaunchProtocol.cjs') {
         return {
           ELECTRON_STARTUP_TIMEOUT_MS: 90_000,

@@ -67,6 +67,10 @@ export function createPageSaveHost({
         throw new Error('Invalid save scope');
       if (!['list', 'campaignIds'].includes(op) && !validSaveName(slot)) throw new Error('Invalid save slot');
       const call = { op, kind, campaignId, slot };
+      if (op === 'delete' && request.expectedGeneration !== undefined) {
+        if (!Number.isSafeInteger(request.expectedGeneration)) throw new Error('Invalid generation');
+        call.expectedGeneration = request.expectedGeneration;
+      }
       if (op === 'write') {
         const { bytes, expectedGeneration } = request;
         if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_SFS_BYTES
@@ -151,13 +155,11 @@ export function createPageSaveHost({
     return { serial, port, close };
   }
 
-  // Racing already uses the SFS profile. Keep its handle contract while
-  // moving encode, digest and decode to the same writer as the simulation.
-  function profile() {
+  function collection(kind) {
     let client, id = 0;
     async function send(payload) {
       if (!client) {
-        const link = connect({ kind: 'profile' }, reason => {
+        const link = connect({ kind }, reason => {
           client.close(reason);
           client = null;
         });
@@ -173,6 +175,7 @@ export function createPageSaveHost({
     }
     return Object.freeze({
       get temporary() { return transport.temporary === true; },
+      delete: (slot, expectedGeneration) => send({ op: 'delete', slot, expectedGeneration }),
       read: slot => send({ op: 'read', slot }),
       write: (slot, header, payload, expectedGeneration) =>
         send({ op: 'write', slot, header, payload, expectedGeneration }),
@@ -201,5 +204,5 @@ export function createPageSaveHost({
     });
     return retiring;
   }
-  return { connect, profile, drain, dispose };
+  return { connect, profile: () => collection('profile'), swarm: () => collection('swarm'), drain, dispose };
 }

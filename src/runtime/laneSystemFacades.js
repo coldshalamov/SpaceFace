@@ -130,9 +130,8 @@ export function createLaneSystemFacade(ctx) {
           exportBrokenSlot: slot => readCampaign('saveExport', { slot, broken: true }),
           getNewGamePlusCandidateAsync: () => readCampaign('saveNewGamePlus'),
           save: (slot) => durableSaveCommand('saveWrite', { slot: slot === undefined ? null : slot }),
-          drainSharedStoreWrites: () => drainSaveCommand('saveDrain'),
+          drainProfileWrites: () => drainSaveCommand('saveDrain'),
           prepareForQuit: () => drainSaveCommand('savePrepareQuit'),
-          cancelPreparedQuit: () => laneRpc('saveCancelPreparedQuit', {}),
           load: async (slot) => {
             const ack = await laneRpc('saveLoad', { slot: slot === undefined ? null : slot });
             return ack?.ok === true && ack.result?.ok === true && ack.result.result === true;
@@ -160,16 +159,6 @@ export function createLaneSystemFacade(ctx) {
             reader.readAsText(file);
           },
           get currentSlot() { return st && st.save ? st.save.currentSlot : null; },
-          isSharedStoreSyncPending: () => {
-            const value = st && st.save && st.save.sharedStoreStatus
-              && st.save.sharedStoreStatus.syncPending;
-            return typeof value === 'boolean' ? value : true;
-          },
-          isSharedStoreMirrorHealthy: () => {
-            const value = st && st.save && st.save.sharedStoreStatus
-              && st.save.sharedStoreStatus.mirrorHealthy;
-            return typeof value === 'boolean' ? value : false;
-          },
           deferRunTransition: () => false,
         };
       case 'physics':

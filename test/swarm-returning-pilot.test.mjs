@@ -4,21 +4,18 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { bindFirstHourVerbs, loadCrucibleMeta } from '../src/systems/survivalRecords.js';
-import { collectSimInitStorageKeys } from '../src/runtime/simWorkerChannel.js';
+import { openPlayerProfile } from '../src/save/store/playerProfile.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { BEATS } from '../src/systems/onboarding.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 import { mountSwarmTeaching, resetSwarmTeachingSession } from '../src/ui/swarmTeaching.js';
 
-function storage() {
-  const values = new Map();
-  return { get length() { return values.size; }, key: i => [...values.keys()][i] ?? null,
-    getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)), removeItem: k => values.delete(k) };
-}
-
-test('successful throws are saved and the next Swarm run skips their card', () => {
-  const store = storage(); globalThis.localStorage = store;
+test('successful throws are saved and the next Swarm run skips their card', async t => {
+  const { store } = await campaignStore(t);
+  const profile = openPlayerProfile(store, 'test');
+  await profile.ready;
   const state = createGameState(7); state.playerId = 1;
   state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 4 };
   const bus = createBus(); const unbind = bindFirstHourVerbs(bus, state);
@@ -34,21 +31,26 @@ test('successful throws are saved and the next Swarm run skips their card', () =
     assert.equal(loadCrucibleMeta().verbsDone.throw, 3);
     bus.emit('run:waveStarted', { wave: 4 });
     assert.ok(!lane.liveIds().includes('swarm:round:4'), 'returning pilot skips the throw lesson');
-  } finally { lane.destroy(); unbind(); resetSwarmTeachingSession(); delete globalThis.document; delete globalThis.localStorage; }
+    assert.deepEqual(await profile.flush(), { ok: true });
+  } finally { lane.destroy(); unbind(); resetSwarmTeachingSession(); delete globalThis.document; }
 });
 
-test('saved uses reach Adventure on the first new game after worker startup', async () => {
-  const store = storage(); globalThis.localStorage = store;
+test('saved uses reach Adventure on the first new game after worker startup', async t => {
+  const { store } = await campaignStore(t);
+  const profile = openPlayerProfile(store, 'test');
+  await profile.ready;
   const bus = createBus(); const unbind = bindFirstHourVerbs(bus, { playerId: 1 });
   for (let i = 0; i < 3; i++) {
     bus.emit('tether:latched', { targetId: 2, sourceId: 1 });
     bus.emit('combat:collisionConsequence', { targetId: 2, otherId: 3, provenance: { actorId: 1, tag: 'massline_throw', appliedTick: i } });
   }
   unbind();
-  const snapshot = collectSimInitStorageKeys({ storage: store });
+  assert.deepEqual(await profile.flush(), { ok: true });
+  const reopened = openPlayerProfile(store, 'test');
+  await reopened.ready;
   const lane = createSimHost();
   try {
-    const init = await lane.init({ profile: 'production', seed: 4242, ...snapshot, scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
+    const init = await lane.init({ profile: 'production', seed: 4242, playerProfile: reopened.connectPlayer(), scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
     const ring = createSimCommandRing();
     pushLaneCommand(ring, { kind: 'mode', mode: 'loading' });
     pushLaneCommand(ring, { kind: 'rpc', id: 'new', op: 'newGameBoot', args: { opts: {} } });
@@ -59,5 +61,5 @@ test('saved uses reach Adventure on the first new game after worker startup', as
     const ob = lane.host.state.onboarding;
     assert.ok(ob.beatDoneAt.rope != null, 'saved rope use skipped the rescue lesson');
     assert.ok(ob.beatDoneAt.raider != null || BEATS[ob.currentBeat]?.key === 'dock', 'saved throws skip the raid lesson');
-  } finally { lane.shutdown(); delete globalThis.localStorage; }
+  } finally { lane.shutdown(); }
 });

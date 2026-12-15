@@ -7,6 +7,7 @@ import {
   normalizeVideoBrightness, normalizeWorldResolution, qualityModeForVideo,
 } from './videoSettingsDefaults.js';
 import { migrateSettings } from '../save/settingsMigrations.js';
+import { playerProfile } from '../save/store/playerProfile.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 
@@ -26,7 +27,7 @@ const LOCKED_GAMEPLAY_KEYS = Object.freeze([
   'aiBackend',
 ]);
 
-export function readProfileSettings(storage = globalThis.localStorage) {
+export function readProfileSettings(storage = playerProfile()) {
   if (!storage || typeof storage.getItem !== 'function') return null;
   try {
     const raw = storage.getItem(PROFILE_SETTINGS_KEY);
@@ -244,7 +245,7 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   return merged;
 }
 
-export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalThis.localStorage) {
+export function bootstrapProfileSettingsBeforeRegistry(state, storage = playerProfile()) {
   if (!state || !isPlainObject(state.settings)) return false;
   const stored = readProfileSettings(storage);
   const profile = migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(
@@ -262,7 +263,7 @@ function hasStoredVideoProfile(storage) {
 }
 
 /** Finish loading the first-run picture as soon as the production GL context is available. */
-export function applyFirstRunGraphicsPreset(state, gpuInfo, storage = globalThis.localStorage, nav = globalThis.navigator, win = globalThis.window) {
+export function applyFirstRunGraphicsPreset(state, gpuInfo, storage = playerProfile(), nav = globalThis.navigator, win = globalThis.window) {
   const video = state?.settings?.video;
   if (!video || video.firstRunPresetChosen === true || hasStoredVideoProfile(storage)) return false;
   if (video.qualityPreset && video.qualityPreset !== DEFAULT_QUALITY_PRESET) return false;
@@ -281,7 +282,7 @@ export function applyFirstRunGraphicsPreset(state, gpuInfo, storage = globalThis
 
 /** Persist the initial pick through the ordinary settings event once the save owner is listening. */
 export function publishChosenGraphicsProfile(state, bus, {
-  storage = globalThis.localStorage, saveOwner, videoBeforeFirstRunChoice, onProfileRestored,
+  storage = playerProfile(), videoBeforeFirstRunChoice, onProfileRestored,
 } = {}) {
   const video = state?.settings?.video;
   if (video?.firstRunPresetChosen !== true && video?.qualityPreset !== 'phone') return false;
@@ -291,16 +292,6 @@ export function publishChosenGraphicsProfile(state, bus, {
       bootstrapProfileSettingsBeforeRegistry(state, storage);
       onProfileRestored?.(state.settings);
     }
-    return false;
-  }
-  // The worker relays restored storage before this event. A fresh default must never win a
-  // timestamp comparison against an existing profile that is still being fetched.
-  if (saveOwner?.isSharedStoreSyncPending?.() || saveOwner?.isSharedStoreMirrorHealthy?.() === false) {
-    const off = bus.on('save:store-synced', ({ ok, error } = {}) => {
-      if (!ok || error) return;
-      off();
-      publishChosenGraphicsProfile(state, bus, { storage, videoBeforeFirstRunChoice, onProfileRestored });
-    });
     return false;
   }
   const key = video.firstRunPresetChosen === true ? 'firstRunPresetChosen' : 'qualityPreset';

@@ -17,6 +17,7 @@ const {
   resolveContainedFile,
 } = require('../scripts/lib/gameServer.cjs');
 
+const { createSaveFileHost, SAVE_ROUTE } = require('../scripts/lib/saveFileHost.cjs');
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 function request(port, { urlPath, headers, method = 'GET' } = {}) {
@@ -75,19 +76,20 @@ test('foreign Host headers cannot read the loopback tree or save store', async (
     root,
     async: true,
     devDiagnostics: false,
-    playerStoreDir: store,
+    extraRoutes: [createSaveFileHost(store).route],
   });
 
+  const urlPath = SAVE_ROUTE + '?' + new URLSearchParams({ op: '"campaignIds"', kind: '"campaign"', campaignId: 'null' });
+  const headers = { 'Content-Type': 'application/octet-stream' };
   const blocked = await request(port, {
-    urlPath: '/__spaceface_player_store',
-    headers: { Host: 'evil.example:8123' },
+    urlPath, method: 'POST', headers: { ...headers, Host: 'evil.example:8123' },
   });
   assert.equal(blocked.status, 403);
   assert.equal(blocked.body, 'Forbidden');
 
-  const allowed = await request(port, { urlPath: '/__spaceface_player_store' });
+  const allowed = await request(port, { urlPath, method: 'POST', headers });
   assert.equal(allowed.status, 200);
-  assert.match(allowed.body, /"keys"/);
+  assert.deepEqual(JSON.parse(allowed.body), []);
 });
 
 test('state-changing extra routes enforce Origin and Sec-Fetch-Site before the handler', async (t) => {

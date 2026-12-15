@@ -548,7 +548,7 @@ test('Continue Retry reserves a fresh restore before replacement ready and route
   assert.deepEqual(failures, [continueAdmission]);
 });
 
-test('replacement cancels queued ready, pending RPCs and a late bye with storage writes', async t => {
+test('replacement cancels queued ready, pending RPCs and a late bye', async t => {
   const rig = fakeWorkerRig(t);
   const options = { ...laneOptions(), host: rig.host };
   const early = rig.start({ initFields: {}, censusFetchText: async () => '{}' });
@@ -564,26 +564,19 @@ test('replacement cancels queued ready, pending RPCs and a late bye with storage
   const rpc = assert.rejects(laneCommandSink()({ kind: 'rpc', id: 'queued', op: 'physicsPrep' }), /closed/);
   lane.close();
   const seq = first.delivered.at(-1).seq;
-  const writes = [];
-  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true,
-    value: { setItem(key, value) { writes.push([key, value]); } } });
-  t.after(() => oldStorage ? Object.defineProperty(globalThis, 'localStorage', oldStorage) : delete globalThis.localStorage);
   const replacement = rig.start();
   assert.equal(createSimLaneRuntime(options), lane);
   await Promise.all([oldReady, rpc]);
   assert.equal(port.onmessage, null);
   assert.equal(first.terminations, 1);
   assert.equal(lane.getDiagnostics().laneReady, false);
-  const storageOps = [{ op: 'set', key: 'sf.save.1', value: 'final' }];
-  oldHandler({ data: { kind: 'bye', seq, storageOps } });
-  assert.deepEqual(writes, []);
+  oldHandler({ data: { kind: 'bye', seq } });
+  assert.equal(replacement.raw.terminations, 0);
   replacement.raw.emit({ kind: 'boot' });
   const closing = assert.rejects(lane.readyPromise, /closed/);
   lane.close();
-  replacement.raw.emit({ kind: 'bye', seq: replacement.raw.delivered.at(-1).seq, storageOps });
+  replacement.raw.emit({ kind: 'bye', seq: replacement.raw.delivered.at(-1).seq });
   await closing;
-  assert.deepEqual(writes, [['sf.save.1', 'final']]);
   assert.equal(replacement.raw.terminations, 1);
 });
 

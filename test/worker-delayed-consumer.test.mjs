@@ -52,7 +52,7 @@ test('closing the title after prepare needs no simulation or storage relay', asy
   context.self.onmessage({ data: { kind: 'shutdown', seq: 2 } });
   await context.fixture.settled();
   assert.deepEqual(posts.map(msg => msg.kind), ['boot', 'prepared', 'bye']);
-  assert.deepEqual(posts.at(-1).storageOps, []);
+  assert.deepEqual(Object.keys(posts.at(-1)).sort(), ['kind', 'seq']);
 });
 
 function packAt(start, tick, records) {
@@ -184,7 +184,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
       return {
         host,
         init: async () => ({}), finalize: async () => ({}), shutdown() {},
-        drainStorageOps: () => [], hasPendingDurable: () => false,
+        hasPendingDurable: () => false,
         applyPresentationTimeEffects() {}, effectiveTimeScale: () => ownerScale,
         flightStepDiagnostics: () => null, releaseFlightControls() {},
         peekFlightActionReceipts: () => null, acknowledgeFlightActions() {},

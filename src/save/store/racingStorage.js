@@ -1,23 +1,16 @@
-// The simulation uses its synchronous, in-memory relay. Only the page owns a
-// profile handle. These names are also the two keys accepted for one-time import.
+// The worker keeps only the two race fields. The page owns the SFS profile.
 export const RACING_RECORD_STORAGE_KEY = 'spaceface.raceRecords.v2';
 export const RACING_GHOST_STORAGE_KEY = 'spaceface.racingGhosts.v1';
 const keys = [RACING_RECORD_STORAGE_KEY, RACING_GHOST_STORAGE_KEY];
 
-let pageProfile;
+let profile;
 
 export function installRacingProfile(storage) {
-  pageProfile = storage;
+  profile = storage;
 }
 
 export function racingStorage() {
-  if (pageProfile) return pageProfile;
-  // The worker's Map shim and headless hosts have no window. Never use the
-  // page's localStorage as a fallback when opening the file fails.
-  if (typeof globalThis.window === 'undefined') {
-    try { return globalThis.localStorage; } catch { return null; }
-  }
-  return null;
+  return profile ?? null;
 }
 
 export function racingSnapshot(storage = racingStorage()) {
@@ -30,11 +23,18 @@ export function racingSnapshot(storage = racingStorage()) {
   return out;
 }
 
-export function stageRacingSnapshot(snapshot) {
+export function stageRacingSnapshot(snapshot, publish) {
   if (!snapshot) return;
   const staged = {};
   for (const key of keys) if (typeof snapshot[key] === 'string') staged[key] = snapshot[key];
-  globalThis.localStorage?.restoreSaveSnapshot?.(staged);
+  profile = {
+    getItem: key => staged[key] ?? null,
+    setItem(key, value) {
+      if (!keys.includes(key) || typeof value !== 'string' || value === staged[key]) return;
+      staged[key] = value;
+      publish?.(key, value);
+    },
+  };
 }
 
 export function applyRacingOp({ op, key, value }) {

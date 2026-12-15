@@ -127,15 +127,7 @@ import {
   parseCrucibleMeta,
   saveCrucibleMeta,
 } from '../systems/survivalRecords.js';
-import {
-  applySharedStoreKeys,
-  fetchSharedPlayerStore,
-  mergeSharedStoreKeys,
-  pushSharedPlayerStore,
-  SHARED_STORE_BOOT_FETCH_MS,
-  sharedPlayerStoreAvailable,
-  sharedPlayerStoreCapability,
-} from './sharedPlayerStore.js';
+import { playerProfile } from './store/playerProfile.js';
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 import { saveSectionTable, nestedSaveSections, prepareSaveSections, bindSectionRestore } from './registry.js';
 import { registerBaseSaveSections } from './sectionTable.js';
@@ -330,27 +322,15 @@ export const save = {
     this._activeAutosaveJob = null;    // terminal receipt owner before the transaction starts
     this._activePacedSave = null;      // in-flight saveAsync job; a new paced write supersedes it
     this._saveClient = ctx.helpers?.saveClient ?? null;
+    this._profile = ctx.helpers?.playerProfile ?? playerProfile();
     this._activeSaveRequests = new Set();
     this._saveWorkerRequestId = 0;
     this._restoreSequence = 0;         // unique transient freeze owner for overlapping visual gates
     this._rollbackCaptureActive = false; // strict serializer mode for the pre-load rollback copy
     this._rollbackInProgress = false;  // prevents a failed rollback from recursively retrying itself
-    this._sharedStoreReady = !sharedPlayerStoreAvailable();
-    // INF-092: mirror health is independent of boot-sync readiness. True when no shared store
-    // is configured (localStorage is then the only — and fully durable — store), false once a
-    // configured mirror demonstrably misses a write, until a later write lands.
-    this._sharedStoreMirrorHealthy = true;
-    this._publishSharedStoreStatus();
-    this._sharedStorePatch = null;
-    this._sharedStoreFlushTimer = null;
-    this._sharedStoreMirrorWaiters = [];
-    this._sharedStoreMirrorPending = new Set();
-    this._sharedStoreMirrorMetadata = new WeakMap();
-    this._sharedStoreMirrorGeneration = (this._sharedStoreMirrorGeneration || 0) + 1;
     this._campaignId = null;
     this._slotEpochs = new Map();
     this._directCampaignIo = this._saveClient ? null : createCampaignQueue();
-    this._profileMirrorDirty = null;
     this._dirtyJournal = createSaveDirtyJournal();
     this._openingAutosaveRequested = false;
     this._lastUnloadHomePlaytimeS = null;
@@ -453,27 +433,17 @@ export const save = {
       // Public New Game already opened the epoch on `game:new`. The live route now also emits
       // the legacy `game:newGame` alias so VFX/title listeners reset; a second bump would
       // orphan the autosave generation started by `game:new`.
-      if (this._epochOpenedByNew) {
-        // resetRunState() replaces state.save before this alias, so carry the shared-store
-        // status onto the fresh transient save bag without minting another run epoch.
-        this._publishSharedStoreStatus();
-        return;
-      }
+      if (this._epochOpenedByNew) return;
       this._beginRunEpoch('game:newGame');
-      this._publishSharedStoreStatus();
     });
     bus.on('game:started', () => {
       this._epochOpenedByNew = false;
-      this._publishSharedStoreStatus();
     });
     bus.on('save:loaded', () => {
       this._erasedPlayer = null;
       this._epochOpenedByNew = false;
       this._ephemeralRacing = false;
       this.state.physicsVenueSession = false;
-      // A restore owner may replace the transient save bag before this boundary; republish the
-      // authoritative shared-store flags before downstream Continue/title listeners run.
-      this._publishSharedStoreStatus();
     });
     bus.on('save:restoring', () => {
       this.state.physicsVenueSession = false;
@@ -523,7 +493,6 @@ export const save = {
     });
     bus.on('player:respawn', () => this.requestAutosave('respawn', { force: true }));
     bus.on('game:exitToMenu', () => this.requestExitAutosave({ paced: true }));
-    this._saveBootPrime = this._syncSharedPlayerStore();
   },
 
   slotEpoch(slot) {
@@ -549,158 +518,8 @@ export const save = {
     return next;
   },
 
-  isSharedStoreSyncPending() {
-    return this._sharedStoreReady === false;
-  },
-
-  // INF-092: truthful mirror health for the status path. Local keys are written synchronously
-  // at every save boundary, so this device is always the durable store; the shared mirror is
-  // best-effort and reported as such.
-  isSharedStoreMirrorHealthy() {
-    return this._sharedStoreMirrorHealthy !== false;
-  },
-
-  // Shared-store readiness is a transient presentation fact. Keep it on state.save so worker
-  // facades can answer synchronously while the authoritative save system remains in the worker.
-  // Use exact booleans here; an incomplete host must never look settled or healthy by accident.
-  _publishSharedStoreStatus() {
-    if (!this.state || !this.state.save || typeof this.state.save !== 'object') return;
-    this.state.save.sharedStoreStatus = {
-      syncPending: this._sharedStoreReady !== true,
-      mirrorHealthy: this._sharedStoreMirrorHealthy === true,
-    };
-  },
-
-  _emitSharedStoreSynced({ ok, mirrorConfigured, error = null }) {
-    if (!this.bus || typeof this.bus.emit !== 'function') return;
-    this.bus.emit('save:store-synced', Object.assign({ ok, durableStore: 'local' },
-      mirrorConfigured ? { mirror: 'shared', storeCapability: sharedPlayerStoreCapability() } : { mirror: 'none' },
-      error ? { error } : null));
-  },
-
-  // The legacy mirror still carries settings and side records until their
-  // profile migration. It has no authority over a flight or its slot list.
-  async _syncSharedPlayerStore() {
-    if (this._sharedStoreReady) return;
-    try {
-      const remote = await fetchSharedPlayerStore({ timeoutMs: SHARED_STORE_BOOT_FETCH_MS });
-      if (remote.status === 'ok') {
-        const local = {}, incoming = {};
-        for (const key of [PROFILE_SETTINGS_KEY, ACHIEVEMENTS_STORAGE_KEY,
-          CRUCIBLE_META_STORAGE_KEY, STORAGE_KEYS.crucibleResumeKey]) {
-          local[key] = globalThis.localStorage?.getItem(key);
-          incoming[key] = remote.keys?.[key];
-        }
-        const merged = mergeSharedStoreKeys(local, incoming);
-        applySharedStoreKeys(merged);
-        if (merged[PROFILE_SETTINGS_KEY] !== local[PROFILE_SETTINGS_KEY]) this._loadProfileSettings();
-        if (Object.keys(merged).some(key => merged[key] !== incoming[key])) this._queueSharedStoreMirror(merged);
-      } else this._sharedStoreMirrorHealthy = remote.status === 'absent';
-    } catch { this._sharedStoreMirrorHealthy = false; }
-    this._sharedStoreReady = true;
-    this._publishSharedStoreStatus();
-    this._emitSharedStoreSynced({ ok: this._sharedStoreMirrorHealthy, mirrorConfigured: true });
-  },
-
-  _queueSharedStoreMirror(patch) {
-    if (!sharedPlayerStoreAvailable() || sharedPlayerStoreCapability().status === 'absent') return Promise.resolve(true);
-    const metadata = { profileOnly: false };
-    const completion = new Promise((resolve) => {
-      (this._sharedStoreMirrorWaiters ||= []).push({ resolve, metadata });
-    });
-    (this._sharedStoreMirrorMetadata ||= new WeakMap()).set(completion, metadata);
-    (this._sharedStoreMirrorPending ||= new Set()).add(completion);
-    completion.then(() => this._sharedStoreMirrorPending.delete(completion));
-    this._sharedStorePatch = this._sharedStorePatch || {};
-    Object.assign(this._sharedStorePatch, patch);
-    if (this._sharedStoreFlushTimer != null) return completion;
-    const flush = () => {
-      this._sharedStoreFlushTimer = null;
-      const keys = this._sharedStorePatch;
-      this._sharedStorePatch = null;
-      const waiters = this._sharedStoreMirrorWaiters || [];
-      this._sharedStoreMirrorWaiters = [];
-      if (!keys) { for (const waiter of waiters) waiter.resolve(false); return; }
-      const batchKeys = Object.keys(keys);
-      const profileOnly = batchKeys.length === 1 && batchKeys[0] === PROFILE_SETTINGS_KEY;
-      for (const waiter of waiters) waiter.metadata.profileOnly = profileOnly;
-      const ownerState = this.state;
-      const ownerEpoch = this._runEpoch;
-      const ownerRestore = this._restoreSequence;
-      const ownerGeneration = this._sharedStoreMirrorGeneration;
-      const ownerCurrent = () => this.state === ownerState && this._runEpoch === ownerEpoch
-        && this._restoreSequence === ownerRestore && this._sharedStoreMirrorGeneration === ownerGeneration;
-      // INF-092: a missed mirror write flips health (no toast per save — the flag is the
-      // status); a later landed write clears it with one recovery notice. Neither arm
-      // duplicates a save nor touches transitions.
-      // Profile generations must remain ordered while retaining page-outliving
-      // keepalive when the payload fits the browser's limit.
-      const profileRaw = typeof keys[PROFILE_SETTINGS_KEY] === 'string' ? keys[PROFILE_SETTINGS_KEY] : null;
-      const storeWrite = pushSharedPlayerStore(keys, { keepalive: true, serialize: true });
-      const work = storeWrite.then((landed) => {
-        if (!ownerCurrent()) return landed || sharedPlayerStoreCapability().status === 'absent';
-        if (!landed && sharedPlayerStoreCapability().status === 'absent'
-          && profileRaw !== null && this._currentDirtyProfile() === profileRaw) this._profileMirrorDirty = null;
-        if (landed) {
-          if (profileRaw !== null && this._currentDirtyProfile() === profileRaw) this._profileMirrorDirty = null;
-          const wasUnhealthy = this._sharedStoreMirrorHealthy === false;
-          this._sharedStoreMirrorHealthy = this._profileMirrorDirty == null;
-          this._publishSharedStoreStatus();
-          if (wasUnhealthy && this._sharedStoreMirrorHealthy) {
-            if (this.bus && typeof this.bus.emit === 'function') {
-              this.bus.emit('save:store-synced', { ok: true, mirror: 'shared', durableStore: 'local', mirrorRecovered: true,
-                storeCapability: sharedPlayerStoreCapability() });
-            }
-          }
-        } else {
-          this._sharedStoreMirrorHealthy = false;
-          this._publishSharedStoreStatus();
-        }
-        return landed || sharedPlayerStoreCapability().status === 'absent';
-      }, () => {
-        if (ownerCurrent()) {
-          this._sharedStoreMirrorHealthy = false;
-          this._publishSharedStoreStatus();
-        }
-        return false;
-      });
-      work.then((ok) => {
-        for (const waiter of waiters) waiter.resolve(ok);
-      });
-    };
-    if (typeof setTimeout === 'function') this._sharedStoreFlushTimer = setTimeout(flush, 0);
-    else flush();
-    return completion;
-  },
-
-  async drainSharedStoreWrites() {
-    const state = this.state, epoch = this._runEpoch, restore = this._restoreSequence;
-    const generation = this._sharedStoreMirrorGeneration;
-    const current = () => this.state === state && this._runEpoch === epoch
-      && this._restoreSequence === restore && this._sharedStoreMirrorGeneration === generation;
-    const pending = [...(this._sharedStoreMirrorPending || [])];
-    const results = await Promise.all(pending);
-    if (!current()) return { ok: false, reason: 'superseded', pending: pending.length };
-    const localOnly = !sharedPlayerStoreAvailable() || sharedPlayerStoreCapability().status === 'absent';
-    const profile = this._currentDirtyProfile();
-    let profileRecovered = false;
-    if (!localOnly && profile != null) {
-      profileRecovered = await this._queueSharedStoreMirror({ [PROFILE_SETTINGS_KEY]: profile });
-    }
-    if (!current()) return { ok: false, reason: 'superseded', pending: pending.length };
-    const failedUncovered = results.some((ok, index) => !ok
-      && !(profileRecovered && this._sharedStoreMirrorMetadata?.get(pending[index])?.profileOnly === true));
-    return { ok: !failedUncovered && (profile == null || localOnly || profileRecovered)
-      && (localOnly || (this._sharedStoreMirrorHealthy !== false
-      && this._profileMirrorDirty == null)), pending: pending.length };
-  },
-
-  _currentDirtyProfile() {
-    if (this._profileMirrorDirty == null) return null;
-    try {
-      if (typeof localStorage !== 'undefined') this._profileMirrorDirty = localStorage.getItem(PROFILE_SETTINGS_KEY);
-    } catch { /* retain the last known local bytes */ }
-    return this._profileMirrorDirty;
+  async drainProfileWrites() {
+    return this._profile?.flush?.() ?? { ok: true };
   },
 
   async prepareForQuit() {
@@ -711,15 +530,11 @@ export const save = {
       && !this._restoring && !this._playerDead
       && state.jump?.state !== 'CHARGING' && state.jump?.state !== 'JUMPING';
     if (eligible && !(await this.requestExitAutosave({ paced: true }))) return { ok: false, reason: 'exit-save-failed' };
-    const result = await this.drainSharedStoreWrites();
-    if (result.ok) this._suppressUnloadExitSave = true;
-    return result;
+    this.registry?.get?.('survivalRun')?.checkpointForQuit?.();
+    return this.drainProfileWrites();
   },
 
-  cancelPreparedQuit() { this._suppressUnloadExitSave = false; },
-
   quarantineAuthority() {
-    this._suppressUnloadExitSave = true;
     this._runEpoch++;
     this._autosavePending = null;
   },
@@ -1199,7 +1014,7 @@ export const save = {
   },
 
   _readProfileSettings() {
-    return readProfileSettings(typeof localStorage === 'undefined' ? null : localStorage);
+    return readProfileSettings(this._profile);
   },
 
   _loadProfileSettings() {
@@ -1212,7 +1027,7 @@ export const save = {
   },
 
   _writeProfileSettings() {
-    if (typeof localStorage === 'undefined') return false;
+    if (!this._profile) return false;
     try {
       const payload = {
         version: 1,
@@ -1220,9 +1035,7 @@ export const save = {
         settings: profileSettingsSnapshot(this.state.settings),
       };
       const raw = JSON.stringify(payload);
-      localStorage.setItem(PROFILE_SETTINGS_KEY, raw);
-      this._profileMirrorDirty = sharedPlayerStoreAvailable() && sharedPlayerStoreCapability().status !== 'absent' ? raw : null;
-      this._queueSharedStoreMirror({ [PROFILE_SETTINGS_KEY]: raw });
+      this._profile.setItem(PROFILE_SETTINGS_KEY, raw);
       return true;
     } catch (err) {
       this.bus && this.bus.emit && this.bus.emit('save:error', { slot: 'settings', reason: 'settings_write_failed' });
@@ -4617,12 +4430,6 @@ export const save = {
     const pendingSuperseded = this._pendingRunTransitionSuperseded;
     this._takePendingRunTransition();
     if (pendingSuperseded) pendingSuperseded();
-    this._sharedStoreMirrorGeneration = (this._sharedStoreMirrorGeneration || 0) + 1;
-    if (this._sharedStoreFlushTimer != null) clearTimeout(this._sharedStoreFlushTimer);
-    this._sharedStoreFlushTimer = null;
-    this._sharedStorePatch = null;
-    for (const waiter of this._sharedStoreMirrorWaiters || []) waiter.resolve(false);
-    this._sharedStoreMirrorWaiters = [];
     this._cancelSaveRequests();
     this._cancelCeresAttachmentRestore();
     this._cancelCeresEntityReferenceRestore();
@@ -5162,7 +4969,7 @@ export const save = {
       ['crucibleMeta', CRUCIBLE_META_STORAGE_KEY],
     ]) {
       let raw = null;
-      try { raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(key) : null; } catch (err) { raw = null; }
+      try { raw = this._profile?.getItem(key); } catch (err) { raw = null; }
       if (typeof raw !== 'string' || !raw) continue;
       try {
         const parsed = JSON.parse(raw);
@@ -5194,32 +5001,32 @@ export const save = {
   },
 
   // FB-104 — the envelope has restored successfully when this runs, so each side bag merges into
-  // localStorage additively: the achievement write keeps the earliest unlock stamp and the max
+  // the profile additively: the achievement write keeps the earliest unlock stamp and the max
   // of every counter, and mergeCrucibleProfiles never lowers a record. A hostile or unreadable
   // bag can forfeit its own transfer; it must never block or corrupt the world load.
   _importProfileSideBags(env, slot) {
     const profile = env && typeof env === 'object' ? env.profile : null;
     if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return;
-    if (typeof localStorage === 'undefined') return;
+    if (!this._profile) return;
     const merged = {};
     try {
       if (profile.achievements != null) {
-        const bag = saveAchievementBag(parseAchievementBag(profile.achievements), localStorage);
+        const bag = saveAchievementBag(parseAchievementBag(profile.achievements), this._profile);
         if (bag) merged.achievements = Object.keys(bag.unlocked || {}).length;
       }
     } catch (err) { /* the bag forfeits; the world load continues */ }
     try {
       if (profile.crucibleMeta != null) {
         const incoming = parseCrucibleMeta(profile.crucibleMeta);
-        const next = mergeCrucibleProfiles(incoming, loadCrucibleMeta(localStorage));
-        if (saveCrucibleMeta(next, localStorage)) merged.crucibleMeta = true;
+        const next = mergeCrucibleProfiles(incoming, loadCrucibleMeta(this._profile));
+        if (saveCrucibleMeta(next, this._profile)) merged.crucibleMeta = true;
       }
     } catch (err) { /* the bag forfeits; the world load continues */ }
     if (!Object.keys(merged).length) return;
     this.bus.emit('save:profile-imported', { slot, ...merged });
     // The live achievement ledger folds store keys back in on this signal — the same one a
     // regular side-bag write emits — so imported medals and records light up without a reload.
-    this.bus.emit('save:store-synced', { ok: true, durableStore: 'local', source: 'import' });
+    this.bus.emit('save:store-synced', { ok: true, source: 'import' });
   },
 
   // Imported flights get their own folder, even if the export names an existing slot.

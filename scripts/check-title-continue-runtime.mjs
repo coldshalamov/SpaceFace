@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // check-title-continue-runtime.mjs - browser smoke for title-screen Continue trust.
 //
-// Boots the canonical player URL with a seeded save index, verifies Continue is enabled with the
+// Boots the canonical player URL with a seeded SFS campaign, verifies Continue is enabled with the
 // latest-slot context visible on the title screen, and verifies the button emits game:load with the
 // same concrete slot shown to the player.
 import assert from 'node:assert/strict';
@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { SHARED_PLAYER_STORE_PATH } from '../src/save/sharedPlayerStore.js';
+import { campaignIo } from '../src/save/store/saveIoWorker.js';
+import { probeStore, seedSettings } from './lib/probeSaves.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { chromium } = await loadPlaywright();
@@ -33,92 +34,68 @@ try {
   browser = await chromium.launch({ headless: true, args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   const issues = collectPageIssues(page);
-  const storeRequests = [];
-  const storeRequestDetails = new Map();
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname !== SHARED_PLAYER_STORE_PATH) return;
-    const details = { method: request.method() };
-    if (details.method === 'PUT') {
-      try { details.keys = Object.keys(request.postDataJSON()?.keys || {}); }
-      catch { details.keys = null; }
-    }
-    storeRequestDetails.set(request, details);
-    storeRequests.push(details);
+  await page.addInitScript(() => sessionStorage.setItem('sf.cinematicSeen', '1'));
+  const store = probeStore(PLAYER_STORE_DIR);
+  await seedSettings(PLAYER_STORE_DIR, {
+    version: 1, updatedAt: '2026-06-27T12:00:00.000Z',
+    settings: { accessibility: { motionPreference: 'system', firstLightOffered: true, firstLightChoice: 'kept' } },
   });
-  page.on('response', (response) => {
-    const details = storeRequestDetails.get(response.request());
-    if (details) details.status = response.status();
-  });
-  page.on('requestfailed', (request) => {
-    const details = storeRequestDetails.get(request);
-    if (details) details.failure = request.failure()?.errorText;
-  });
-  await page.addInitScript((currentVersion) => {
-    try {
-      sessionStorage.setItem('sf.cinematicSeen', '1');
-      localStorage.clear();
-      // These saves belong to a returning player. Seed their settled First Light
-      // choice before boot so the Continue click never doubles as a settings write.
-      localStorage.setItem('sf.settings.profile.v1', JSON.stringify({
-        version: 1,
-        updatedAt: '2026-06-27T12:00:00.000Z',
-        settings: { accessibility: { motionPreference: 'system', firstLightOffered: true, firstLightChoice: 'kept' } },
-      }));
-      const index = {
-        quick: {
-          slot: 'quick',
-          savedAt: '2026-06-27T12:00:00.000Z',
-          playtimeS: 420,
-          credits: 5000,
-          sectorName: 'Helios Reach',
-          shipName: 'ship_kestrel',
-          objectiveSummary: 'Story: Follow the anomaly',
-          version: currentVersion,
-        },
-        3: {
-          slot: '3',
-          savedAt: '2026-06-27T13:15:00.000Z',
-          playtimeS: 3660,
-          credits: 12345,
-          sectorName: 'Tethys Gate',
-          shipName: 'ship_kestrel_runner',
-          objectiveSummary: 'Route: Tethys Trade Hub - Provisions',
-          version: currentVersion,
-        },
-      };
-      for (const [slot, meta] of Object.entries(index)) {
-        const savedAt = meta.savedAt;
-        const envelope = {
-          fmt: 'spaceface-save',
-          version: currentVersion,
-          savedAt,
-          playtimeS: meta.playtimeS,
-          slot,
-          data: {
-            meta: { seed: 47, playtimeS: meta.playtimeS, createdAt: savedAt, lastSavedAt: savedAt },
-            player: { credits: meta.credits, ownedShips: [], activeShipIndex: 0 },
-            cargo: { items: {}, capVolume: 40, capMass: 60 },
-            economy: {},
-            factions: {},
-            world: { currentSectorId: 'sector_helios_prime', fuel: { current: 100, max: 100 } },
-            entities: {
-              player: {
-                type: 'ship', alive: true, pos: { x: 0, z: 0 }, data: { defId: meta.shipName },
-                hull: 120, hullMax: 120, shield: 40, shieldMax: 40, cap: 140, capMax: 140,
-              },
-              persistent: [], simTime: 0, tick: 0,
-            },
-            missions: { boards: {}, active: [], completedLog: [], nextId: 1, story: { beatIndex: 0 } },
-            automation: {},
-            crafting: { queues: {} },
-            settings: {},
+  const index = {
+    quick: {
+      slot: 'quick',
+      savedAt: '2026-06-27T12:00:00.000Z',
+      playtimeS: 420,
+      credits: 5000,
+      sectorName: 'Helios Reach',
+      shipName: 'ship_kestrel',
+      objectiveSummary: 'Story: Follow the anomaly',
+      version: CURRENT_VERSION,
+    },
+    3: {
+      slot: '3',
+      savedAt: '2026-06-27T13:15:00.000Z',
+      playtimeS: 3660,
+      credits: 12345,
+      sectorName: 'Tethys Gate',
+      shipName: 'ship_pelican',
+      objectiveSummary: 'Route: Tethys Trade Hub - Provisions',
+      version: CURRENT_VERSION,
+    },
+  };
+  for (const [slot, meta] of Object.entries(index)) {
+    const savedAt = meta.savedAt;
+    const envelope = {
+      fmt: 'spaceface-save',
+      version: CURRENT_VERSION,
+      savedAt,
+      playtimeS: meta.playtimeS,
+      slot,
+      data: {
+        meta: { seed: 47, playtimeS: meta.playtimeS, createdAt: savedAt, lastSavedAt: savedAt },
+        player: { credits: meta.credits, ownedShips: [], activeShipIndex: 0 },
+        cargo: { items: {}, capVolume: 40, capMass: 60 },
+        economy: {},
+        factions: {},
+        world: { currentSectorId: 'sector_helios_prime', fuel: { current: 100, max: 100 } },
+        entities: {
+          player: {
+            type: 'ship', alive: true, pos: { x: 0, z: 0 }, data: { defId: meta.shipName },
+            hull: 120, hullMax: 120, shield: 40, shieldMax: 40, cap: 140, capMax: 140,
           },
-        };
-        localStorage.setItem('sf.save.' + slot, JSON.stringify(envelope));
-      }
-      localStorage.setItem('sf.save.index', JSON.stringify(index));
-    } catch (_) {}
-  }, CURRENT_VERSION);
+          persistent: [], simTime: 0, tick: 0,
+        },
+        missions: { boards: {}, active: [], completedLog: [], nextId: 1, story: { beatIndex: 0 } },
+        automation: {},
+        crafting: { queues: {} },
+        settings: {},
+      },
+    };
+    const { data, ...descriptor } = envelope;
+    const result = await campaignIo(store, {
+      op: 'write', campaignId: 'title', slot, data, descriptor, card: meta, options: {},
+    });
+    assert.equal(result.ok, true, result.reason);
+  }
 
   await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(new URL(page.url()).search, '', 'title Continue probe must use the canonical root URL with no query flags');
@@ -131,12 +108,6 @@ try {
   // these checks actually assert happens after boot and is untouched.
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx, null, { timeout: 30000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', 45000, 'main menu');
-  await page.waitForFunction(() => {
-    const sys = window.SF && window.SF.ctx && window.SF.ctx.registry
-      && typeof window.SF.ctx.registry.get === 'function'
-      && window.SF.ctx.registry.get('save');
-    return !!(sys && typeof sys.isSharedStoreSyncPending === 'function' && !sys.isSharedStoreSyncPending());
-  }, null, { timeout: 45000 });
   await page.waitForFunction(() => {
     const summary = document.querySelector('[data-screen="mainMenu"] .sf-menu-save-summary');
     return !!(summary && summary.classList.contains('has-save'));
@@ -159,16 +130,16 @@ try {
   });
 
   assert.equal(report.summaryHasSave, true, 'title summary should render occupied-save styling');
-  assert.equal(await continueButton.isEnabled(), true, 'Continue should be enabled when the save index has an occupied slot');
+  assert.equal(await continueButton.isEnabled(), true, 'Continue should be enabled when the campaign has an occupied slot');
   assert(report.lineRect && report.lineRect.width > 20 && report.lineRect.height > 10,
     'the Continue door line should be visible on the title screen');
   assert.match(report.line, /Tethys Gate/, 'the door line should show latest save sector context');
-  assert.match(report.line, /Kestrel Runner/, 'the door line should show latest save ship context');
+  assert.match(report.line, /Pelican/, 'the door line should show latest save ship context');
   assert.match(report.line, /1h 1m/, 'the door line should show latest save playtime context');
   const continueTitle = await continueButton.getAttribute('title') || '';
-  assert.match(continueTitle, /Load .*Slot 3/, 'Continue tooltip should match the resolved latest save (newest occupied slot)');
+  assert.match(continueTitle, /Slot 3/, 'Continue tooltip should match the resolved latest save (newest occupied slot)');
   assert.match(continueTitle, /Route: Tethys Trade Hub - Provisions/, 'the tooltip should show latest save objective context');
-  assert.match(continueTitle, /12,345 CR/, 'the tooltip should show latest save credit context');
+  assert.match(continueTitle, /12,345 cr/i, 'the tooltip should show latest save credit context');
 
   await page.evaluate(() => {
     const sf = window.SF;
@@ -188,40 +159,15 @@ try {
     (window.__sfContinueProbe || []).find((e) => e.name === 'game:load')
   ));
 
-  assert.equal(emitted.payload && emitted.payload.slot, '3',
+  assert.equal(emitted.payload && emitted.payload.slot, 'title:3',
     'Continue should emit the concrete slot shown in the title summary');
   assert.notEqual(emitted.payload && emitted.payload.slot, 'latest',
     'Continue should not ask a second latest resolver to reinterpret the visible summary');
 
-  // The isolated server starts empty. Read back the exact envelope for the slot shown to
-  // the player so handled mirror failures cannot look like successful boot reconciliation.
-  const slotKey = 'sf.save.' + emitted.payload.slot;
-  const localEnvelope = await page.evaluate((key) => localStorage.getItem(key), slotKey);
-  assert.ok(localEnvelope, 'the displayed slot should have a local save envelope');
-  const storeResponse = await fetch(new URL(SHARED_PLAYER_STORE_PATH, server.baseUrl), {
-    signal: AbortSignal.timeout(10000),
-  });
-  assert.equal(storeResponse.status, 200, 'the isolated shared store should be readable');
-  const { keys: sharedKeys } = await storeResponse.json();
-  const slotMirrored = sharedKeys[slotKey] === localEnvelope;
-  const pageErrors = issues.errorIssues().filter((issue) => !isHandledStoreProbeAbort(issue));
-  if (!slotMirrored || pageErrors.length > 0) {
-    console.error('Title Continue shared store outcome:', JSON.stringify({
-      slotMirrored,
-      mirrorHealthy: await page.evaluate(() => window.SF.ctx.registry.get('save').isSharedStoreMirrorHealthy()),
-      storeKeys: Object.keys(sharedKeys),
-      storeRequests,
-    }));
-  }
-  assert.deepEqual(
-    pageErrors,
-    [],
-    'title Continue runtime probe should not record page errors (shared slot persisted: ' + slotMirrored + ')',
-  );
-  assert.equal(slotMirrored, true,
-    'boot reconcile should persist the displayed slot in the initially empty shared store');
-
-  console.log('Title Continue runtime OK: seeded save index -> shared save mirror and visible latest-save summary -> concrete slot load intent.');
+  const latest = await store.campaign('title').read('3');
+  assert.equal(emitted.payload.savedAt, latest.header.savedAt, 'Continue must use the displayed revision');
+  assert.deepEqual(issues.errorIssues(), [], 'title Continue runtime probe should not record page errors');
+  console.log('Title Continue runtime OK: isolated SFS campaign, latest-save summary and concrete load intent.');
 } finally {
   if (browser) await browser.close();
   if (server && server.kill) server.kill();
@@ -246,15 +192,6 @@ async function startFreshServer() {
   const child = spawnProbeServer(port);
   await waitForReachable(url, child);
   return { baseUrl: url, kill: () => child.kill() };
-}
-
-function isHandledStoreProbeAbort(issue) {
-  // Only the boot GET probe is excused (10s client deadline, handled local merge fallback).
-  // A store PUT abort is a mirror regression and must still fail the probe.
-  return issue && issue.type === 'error'
-    && issue.method === 'GET'
-    && String(issue.text).includes('__spaceface_player_store')
-    && String(issue.text).includes('net::ERR_ABORTED');
 }
 
 function spawnProbeServer(port) {

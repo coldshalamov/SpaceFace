@@ -23,6 +23,7 @@
 // It never changes the frame cap, never pauses, never reads GPU timers. Everything is sampled in
 // the page and drained to <out>/raw.ndjson every 20 s, so a killed run still reports. Screenshots
 // and owner scans are stamped; the frame statistics are given with and without those windows.
+import { readSettings, seedSettings } from './lib/probeSaves.mjs';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -168,14 +169,7 @@ const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 const processScheduling = createRequire(import.meta.url)('./lib/processScheduling.cjs');
 Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, KeyE: { key: 'e', vk: 69 }, KeyX: { key: 'x', vk: 88 }, Enter: { key: 'Enter', vk: 13 } });
 
-function readOwnerSettings() {
-  try {
-    const { resolvePlayerSaveDir } = createRequire(import.meta.url)('./lib/playerSaveStore.cjs');
-    const text = readFileSync(path.join(resolvePlayerSaveDir(process.env), 'sf.settings.profile.v1.json'), 'utf8');
-    return { text, parsed: JSON.parse(text) };
-  } catch (_) { return null; }
-}
-const ownerSettings = readOwnerSettings();
+const ownerSettings = await readSettings();
 function cpuTimes() {
   let idle = 0; let total = 0;
   for (const c of os.cpus()) { for (const v of Object.values(c.times)) total += v; idle += c.times.idle; }
@@ -1017,6 +1011,7 @@ try {
   const { _electron: electron } = await loadPlaywright({ disposableScratch: !PROFILE });
   const launchedAt = Date.now();
   report.times.launchedAt = launchedAt;
+  await seedSettings(iso.userDataDir, ownerSettings);
   app = await electron.launch(iso.options);
   ownedRuntime = { electronApp: app, childProcess: app.process() };
   ownedRuntime.processMonitor = createElectronProcessMonitor(ownedRuntime);
@@ -1045,24 +1040,18 @@ try {
   }
   await waitTitle('boot1');
   report.times.launchToTitleS = +((Date.now() - launchedAt) / 1000).toFixed(2);
-  // his settings: seeded into this profile's storage; a boot that already has them is not reloaded
-  const have = await page.evaluate(() => { try { return localStorage.getItem('sf.settings.profile.v1'); } catch (_) { return null; } });
-  const settingsNeedReload = !!(ownerSettings && have !== ownerSettings.text);
-  if (settingsNeedReload) await page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); } catch (_) { /* storage gated */ } }, ownerSettings.text);
   if (NO_TITLE_WARM) {
     await page.evaluate(() => { try { localStorage.setItem('sf.debug.noTitleSwarmWarm', '1'); } catch (_) { /* storage gated */ } });
     report.notes.push('LOAD-2 A/B: the title warms are disabled in this profile');
   }
-  if (settingsNeedReload || referenceTape || NO_TITLE_WARM) {
-    const reloadAt = mark(settingsNeedReload ? 'settings-reference-reload'
-      : (referenceTape ? 'reference-tape-reload' : 'no-title-warm-reload'));
+  report.times.settingsReload = false;
+  if (referenceTape || NO_TITLE_WARM) {
+    const reloadAt = mark(referenceTape ? 'reference-tape-reload' : 'no-title-warm-reload');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitTitle('boot2');
     report.times.reloadToTitleS = +((Date.now() - reloadAt) / 1000).toFixed(2);
-    report.times.settingsReload = settingsNeedReload;
-    if (settingsNeedReload) report.notes.push('his settings were not in this profile: they were seeded and the page reloaded once, so launch -> title is split into a first boot on game defaults and a reload on his settings');
     if (referenceTape) report.notes.push('the pinned reference input tape was attached to the production worker after one controlled reload; live keyboard and mouse input are suppressed during the taped fight');
-  } else report.times.settingsReload = false;
+  }
   if (referenceTape && !await page.evaluate(() => globalThis.__sfReferenceTapeSent === true)) {
     throw new Error('reference input tape was not delivered to the production sim worker');
   }

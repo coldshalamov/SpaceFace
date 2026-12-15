@@ -68,10 +68,7 @@ const {
   probeSpaceFacePort,
   tailDiagnosticText,
 } = require('./lib/electronLaunchProtocol.cjs');
-const {
-  playerStoreHasSaves,
-  resolvePlayerSaveDir,
-} = require('./lib/playerSaveStore.cjs');
+const { resolvePlayerSaveDir, SAVE_ROUTE } = require('./lib/saveFileHost.cjs');
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const BUNDLE_DIR = path.join(ROOT, 'build', 'web');
@@ -81,10 +78,8 @@ const DEV_PORT = 8123;
 const START_TIMEOUT_MS = 120_000;
 const SMOKE_TITLE_TIMEOUT_MS = 180_000;
 const TAKE_OVER_GRACE_MS = 4_000;
-const MIGRATE_TIMEOUT_MS = 25_000;
 const RELEASE_RECEIPT_FILE = 'spaceface-release-build.json';
 const RELEASE_PROBE_MAX_BYTES = 8 * 1024 * 1024;
-const MIGRATION_MARKER = 'electron-migration.done.json';
 
 const TITLE_SELECTOR = '[data-screen="mainMenu"]:visible';
 const SHOT_DIR = path.join(ROOT, '.devshots', 'launchers');
@@ -380,18 +375,19 @@ export async function probeSpaceFace(url, expectedDigest = null) {
   throw new Error(`Existing server at ${url} did not confirm player build ${expectedDigest.slice(0, 12)}. Close it before launching this build.`);
 }
 
-// The store route exists only when the server mounted the shared player-save directory, so the
-// status code alone answers "can this server share desktop saves".
-function probePlayerStore(gameUrl) {
-  return new Promise((resolve) => {
-    const url = new URL('__spaceface_player_store', gameUrl).href;
-    const req = http.get(url, { timeout: 2000 }, (res) => {
-      resolve({ ok: res.statusCode === 200, status: res.statusCode });
-      res.destroy();
+// Reuse a server only if it serves persistent SFS data. Dev harnesses can
+// serve the same game and route backed by a disposable sandbox.
+async function probePlayerStore(gameUrl) {
+  const url = new URL(SAVE_ROUTE, gameUrl);
+  url.search = new URLSearchParams({ op: '"campaignIds"', kind: '"campaign"', campaignId: 'null' });
+  try {
+    const result = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+      redirect: 'error', signal: AbortSignal.timeout(2000),
     });
-    req.on('timeout', () => { req.destroy(); resolve({ ok: false }); });
-    req.on('error', () => resolve({ ok: false }));
-  });
+    return { ok: result.status === 200 && result.headers.get('X-SFS-Temporary') !== '1'
+      && Array.isArray(await result.json()), status: result.status };
+  } catch { return { ok: false }; }
 }
 
 async function probePlayerStoreWithRetry(gameUrl, attempts = 4) {
@@ -639,82 +635,6 @@ function openUrl(url) {
   if (child) { child.on('error', () => {}); child.unref(); }
 }
 
-async function migrateElectronSavesIfNeeded(playerStoreDir) {
-  if (playerStoreHasSaves(playerStoreDir) || electronMigrationDone(playerStoreDir)) return;
-  // Browser migration exists to import saves an older Electron build kept in its own profile.
-  // If Electron was never installed there is nothing to migrate, and a browser launch must not
-  // install a desktop runtime just to look.
-  if (!existsSync(path.join(ROOT, 'node_modules', 'electron', 'package.json'))) return;
-  let electronRuntime = null;
-  try { electronRuntime = provisionElectronRuntime({ root: ROOT }); }
-  catch { return; }
-  if (!electronRuntime) return;
-
-  const launchRoot = path.join(os.tmpdir(), 'spaceface-launcher');
-  mkdirSync(launchRoot, { recursive: true });
-  const launchId = `migrate-${Date.now()}-${process.pid}`;
-  const receiptPath = path.join(launchRoot, `${launchId}.jsonl`);
-  const logPath = path.join(launchRoot, `${launchId}.log`);
-  const logFd = openSync(logPath, 'a');
-  let child;
-  try {
-    child = spawn(electronRuntime.runtimePath, ['.'], {
-      cwd: ROOT,
-      windowsHide: true,
-      stdio: ['ignore', logFd, logFd],
-      env: electronApplicationEnvironment(process.env, {
-        SPACEFACE_PLAYER_STORE_DIR: playerStoreDir,
-        SPACEFACE_MIGRATE_PLAYER_STORE: '1',
-        SPACEFACE_LAUNCH_RECEIPT: receiptPath,
-        SPACEFACE_LAUNCH_LOG: logPath,
-      }),
-    });
-  } catch {
-    closeSync(logFd);
-    return;
-  }
-  closeSync(logFd);
-
-  let childDone = false;
-  const markChildDone = () => { childDone = true; };
-  child.once('error', markChildDone);
-  child.once('exit', markChildDone);
-  const deadline = Date.now() + MIGRATE_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (childDone) break;
-    if (receiptHasMigrateResult(receiptPath)) break;
-    await sleep(150);
-  }
-  if (!childDone) {
-    try { child.kill(); } catch { /* optional migration */ }
-  }
-  try {
-    const text = readFileSync(receiptPath, 'utf8');
-    if (text.includes('player-store-migrated')) {
-      mkdirSync(playerStoreDir, { recursive: true });
-      writeFileSync(
-        path.join(playerStoreDir, MIGRATION_MARKER),
-        `${JSON.stringify({ migratedAt: new Date().toISOString() })}\n`,
-        'utf8',
-      );
-    }
-  } catch { /* a missing marker only means one more migration attempt later */ }
-}
-
-function electronMigrationDone(playerStoreDir) {
-  try { return statSync(path.join(playerStoreDir, MIGRATION_MARKER)).isFile(); }
-  catch { return false; }
-}
-
-function receiptHasMigrateResult(receiptPath) {
-  try {
-    const text = readFileSync(receiptPath, 'utf8');
-    return /player-store-migrated|existing-instance/.test(text);
-  } catch {
-    return false;
-  }
-}
-
 async function launchBrowser({ build, webRoot = null, expectedDigest = null, port, noOpen = false, log = console.log, errorLog = console.error, storeDir = resolvePlayerSaveDir(process.env) }) {
   const url = playerServerUrl(port);
   let existing;
@@ -744,8 +664,6 @@ async function launchBrowser({ build, webRoot = null, expectedDigest = null, por
     errorLog(`Stop that process or launch with a different port: node scripts/launch.mjs --build=${build} --shell=browser --port=${port + 1}`);
     return 1;
   }
-
-  await migrateElectronSavesIfNeeded(storeDir);
 
   log(`Starting the SpaceFace server on ${url}`);
   const child = startBrowserServer({ build, webRoot, port, storeDir });

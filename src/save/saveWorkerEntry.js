@@ -29,7 +29,7 @@ async function fileRequest(scope, serial, id, message) {
     if (op === 'read') result = await handle.read(slot);
     else if (op === 'write') await handle.write(slot, header, payload, expectedGeneration);
     else if (op === 'list') result = await handle.list();
-    else if (op === 'delete') await handle.delete(slot);
+    else if (op === 'delete') await handle.delete(slot, expectedGeneration);
     else throw new Error('Invalid save operation');
     return { type: 'file_result', result };
   } finally { files.delete(key); }

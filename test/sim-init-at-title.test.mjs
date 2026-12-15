@@ -76,7 +76,6 @@ test('init is built at spawn with no game graph imported and carries channel-fet
       censusFetchText: async (url) => { if (url !== 'fake-census-url') throw new Error('wrong census url ' + url); return '{"rows":[]}'; },
       initFields: {
         seed: 42, settings: { gameplay: { physicsBackend: 'rapier-dynamic' } }, sab: true,
-        initialSharedStoreKeys: { 'sf.save.1': 'save-bytes' },
         initialRacingStorage: { 'spaceface.raceRecords.v2': 'records' },
       },
     });
@@ -99,7 +98,6 @@ test('init is built at spawn with no game graph imported and carries channel-fet
         hasPoseTable: !!init.poseTable, progressBytes: init.progressWord?.buffer.byteLength,
         hasRenderTable: !!init.renderTable, hasGameplayFactChannel: !!init.gameplayFactChannel,
         hasEventRing: !!init.eventRing, hasPosePort: !!init.posePort,
-        initialSharedStoreKeys: init.initialSharedStoreKeys,
         initialRacingStorage: init.initialRacingStorage,
       } : null,
       sameChannel: host.current === channel,
@@ -131,7 +129,6 @@ test('init is built at spawn with no game graph imported and carries channel-fet
   assert.equal(init.hasGameplayFactChannel, false, 'the ordered event ring owns all gameplay facts');
   assert.equal(init.hasEventRing, true);
   assert.equal(init.hasPosePort, true);
-  assert.deepEqual(init.initialSharedStoreKeys, { 'sf.save.1': 'save-bytes' });
   assert.deepEqual(init.initialRacingStorage, { 'spaceface.raceRecords.v2': 'records' });
 
   // The channel module itself stays free of the game graph, and the lane no
@@ -170,7 +167,7 @@ test('a lane on the frame-zero channel adopts the posted init and tables; a post
     censusFetchText: async () => '{"rows":[]}',
     initFields: {
       seed: 7, settings: { video: { qualityPreset: 'low' } }, sab: false,
-      initialSharedStoreKeys: {}, initialRacingStorage: {},
+      initialRacingStorage: {},
     },
   });
   const worker = rig.workers[0];

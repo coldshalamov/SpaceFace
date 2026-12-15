@@ -48,12 +48,7 @@ test('the Swarm door, forced checkpoints, exit and run over never write Adventur
   const writer = h.registry.get('save');
   const writes = [];
   h.bus.on('save:started', p => writes.push(p.slot));
-  const send = async mode => {
-    const reply = await h.send(0, { kind: 'mode', mode });
-    for (const op of reply.storageOps || []) {
-      if (/^sf\.(save\.(?!crucible_|achievements)|recovery\.)/.test(op.key)) writes.push(op.key);
-    }
-  };
+  const send = mode => h.send(0, { kind: 'mode', mode });
   await send('flight');
   assert.equal(h.state.player.combatProfile, 'crucible');
   assert.equal(h.state.run.ruleset, 'swarm');
@@ -77,7 +72,6 @@ test('the Swarm door, forced checkpoints, exit and run over never write Adventur
   h.bus.emit('game:exitToMenu');
   assert.equal(writer.requestExitAutosave(), false);
   await writer.prepareForQuit();
-  writer.cancelPreparedQuit();
   await send('flight');
   h.bus.emit('run:endRequested', { outcome: 'defeat', reason: 'death', tick: h.state.tick });
   assert.equal(writer.requestExitAutosave(), false);

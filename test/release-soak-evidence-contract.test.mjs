@@ -711,7 +711,7 @@ test('full-runtime overlay stability fingerprints only uncovered runtime inputs'
     ['scripts/lib/gameServer.cjs', 'module.exports = { revision: 1 };\n'],
     ['scripts/lib/visualProbeServer.mjs', 'export const revision = 1;\n'],
     ['scripts/lib/staticCachePolicy.cjs', 'module.exports = { revision: 1 };\n'],
-    ['scripts/lib/playerSaveStore.cjs', 'module.exports = { revision: 1 };\n'],
+    ['scripts/lib/saveFileHost.cjs', 'module.exports = { revision: 1 };\n'],
     ['scripts/lib/userContentStore.cjs', 'module.exports = { revision: 1 };\n'],
   ];
   for (const [relative, contents] of hostInputs) {
@@ -761,14 +761,14 @@ test('full-runtime overlay stability fingerprints only uncovered runtime inputs'
   await writeFile(path.join(fixture, 'scripts', 'lib', 'gameServer.cjs'), 'module.exports = { revision: 2 };\n');
   await writeFile(path.join(fixture, 'scripts', 'lib', 'visualProbeServer.mjs'), 'export const revision = 2;\n');
   await writeFile(path.join(fixture, 'scripts', 'lib', 'staticCachePolicy.cjs'), 'module.exports = { revision: 2 };\n');
-  await writeFile(path.join(fixture, 'scripts', 'lib', 'playerSaveStore.cjs'), 'module.exports = { revision: 2 };\n');
+  await writeFile(path.join(fixture, 'scripts', 'lib', 'saveFileHost.cjs'), 'module.exports = { revision: 2 };\n');
   await writeFile(path.join(fixture, 'scripts', 'lib', 'userContentStore.cjs'), 'module.exports = { revision: 2 };\n');
   const hostServerChanged = await strictRuntimeInputFingerprint(fixture, strictOptions);
   assert.notEqual(hostServerChanged.digest, strictBaseline.digest,
     'pinned paths executed by the Node server stay in the runtime input fingerprint');
   assert.deepEqual(diffRuntimeInputFiles(strictBaseline.files, hostServerChanged.files).map((entry) => entry.path), [
     'scripts/lib/gameServer.cjs',
-    'scripts/lib/playerSaveStore.cjs',
+    'scripts/lib/saveFileHost.cjs',
     'scripts/lib/staticCachePolicy.cjs',
     'scripts/lib/userContentStore.cjs',
     'scripts/lib/visualProbeServer.mjs',

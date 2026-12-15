@@ -4,16 +4,14 @@ import { writeBootMark } from '../core/loadSession.js';
 import { fetchBootText } from './bootFetch.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
-import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 // Pre-boot queue room for prepare + init + a shutdown that races boot.
 export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
 
 // ---- init at title (fh2 …07) --------------------------------------------------------
 // The whole init payload is built here at spawn, while the title is still up:
-// the shared tables and progress word are plain allocations, the storage keys
-// are a localStorage scan, the census bytes are one fetch, and the 47-A
-// contract is fetched in parallel. None of it needs the game graph
+// the shared tables and progress word are plain allocations, the player profile,
+// racing records, census and 47-A contract load in parallel. None of it needs the game graph
 // (registry, systems, renderer) — every import above is a leaf allocation
 // module both realms already load. createSimLaneRuntime adopts these parts
 // (channel.simInitParts) instead of allocating them at bootBody time, and a
@@ -54,24 +52,6 @@ export function buildSimInitParts({
   };
 }
 
-/** The durable-storage snapshot init seeds the worker's boot reconciliation with. */
-export function collectSimInitStorageKeys({ storage } = {}) {
-  if (storage === undefined) {
-    try { storage = globalThis.localStorage; } catch { return { initialSharedStoreKeys: null }; }
-  }
-  let initialSharedStoreKeys = null;
-  try {
-    initialSharedStoreKeys = {};
-    for (const key of [STORAGE_KEYS.profileKey, STORAGE_KEYS.achievementsKey,
-      STORAGE_KEYS.crucibleMetaKey, STORAGE_KEYS.crucibleResumeKey]) {
-      const value = storage?.getItem(key);
-      if (typeof value === 'string') initialSharedStoreKeys[key] = value;
-    }
-  }
-  catch (_) { initialSharedStoreKeys = null; }
-  return { initialSharedStoreKeys };
-}
-
 function cloneInitSettings(settings) {
   if (!settings || typeof settings !== 'object') return {};
   try { return structuredClone(settings); }
@@ -105,7 +85,7 @@ export function buildSimInitPayload({
   parts, seq, generation = 0, admissionGeneration = 0,
   profile = 'production', clockMode = 'worker-local',
   timeScale = 0, timeEffectsSnapshot = null, seed = 1, settings = {},
-  initialSharedStoreKeys = null, initialRacingStorage = {},
+  initialRacingStorage = {},
   domainMirroring = null, viewport = null, shipInputSnapshots = false,
   scenarioContract = null, scenarioContractPath = null, scenarioContractHash = null,
   modelTruthCensusUrl = null, modelTruthCensusBytes = null,
@@ -122,7 +102,6 @@ export function buildSimInitPayload({
     timeEffectsSnapshot: timeEffectsSnapshot ?? null,
     seed: (Number(seed) >>> 0) || 1,
     settings: cloneInitSettings(settings),
-    initialSharedStoreKeys,
     initialRacingStorage,
     domainMirroring: domainMirroring ?? null,
     bridgeAll: true,
@@ -230,6 +209,11 @@ class WorkerChannel {
         } catch (error) {
           console.warn('[simLane] save writer unavailable', error);
         }
+        const player = this.saveHost.connectPlayer?.();
+        if (player) {
+          msg = { ...msg, playerProfile: player };
+          transfer = [...transfer, player.port];
+        }
       }
       return this.raw.postMessage(msg, transfer);
     }
@@ -256,11 +240,7 @@ class WorkerChannel {
       } catch (error) { this.fail(error); }
     }
     if (this.closed) {
-      if (msg?.kind === 'bye') {
-        if (msg.seq !== this.shutdownSeq) return;
-        this.drain?.(msg);
-        this.terminate();
-      } else if (msg?.storageOps && msg.kind !== 'error') this.drain?.(msg);
+      if (msg?.kind === 'bye' && msg.seq === this.shutdownSeq) this.terminate();
       return;
     }
     if (msg?.kind === 'prepared') writeBootMark('sf:boot:worker-evaluated');
@@ -346,13 +326,10 @@ class WorkerChannel {
     }
   }
 
-  shutdown(seq, drain, failure) {
+  shutdown(seq, failure) {
     this.release(failure);
     if (failure || this.terminated) { this.terminate(); return; }
-    // Only the still-current, gracefully closing channel may deliver final
-    // storage writes. Replacement cancels the grace period immediately.
     this.shutdownSeq = seq;
-    this.drain = drain;
     this.byeTimer = setTimeout(() => this.terminate(), SHUTDOWN_BYE_GRACE_MS);
     this.byeTimer.unref?.();
     try { this.post({ kind: 'shutdown', seq }); }
@@ -370,7 +347,6 @@ class WorkerChannel {
     try { this.unsubscribeMessage?.(); } catch {}
     try { this.unsubscribeError?.(); } catch {}
     clearTimeout(this.byeTimer);
-    this.drain = null;
     this.preBoot.length = 0;
     if (this.raw) {
       this.raw.onmessage = null;
@@ -486,7 +462,7 @@ function startTitleInit(channel, { initFields, censusUrl, censusFetchText, contr
       return new TextEncoder().encode(String(text)).buffer;
     } catch (_) { return null; }
   })();
-  Promise.allSettled([contractPromise, censusPromise, initFields.initialRacingStorage]).then(([contractSettled, censusSettled, racing]) => {
+  Promise.allSettled([contractPromise, censusPromise, initFields.initialRacingStorage, channel.saveHost?.playerReady]).then(([contractSettled, censusSettled, racing]) => {
     if (channel.closed) return;
     const contract = contractSettled.status === 'fulfilled' ? contractSettled.value : null;
     const censusBytes = censusSettled.status === 'fulfilled' ? censusSettled.value : null;

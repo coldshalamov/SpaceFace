@@ -433,7 +433,6 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         if (Number.isSafeInteger(d.lifecycleGeneration)) turn.lg = d.lifecycleGeneration;
         if (Number.isFinite(d.simTime)) turn.simTime = d.simTime;
         lane.applyOpen(d);
-        d.openApplied = true;
         break;
       }
       case C_REBUILD:
@@ -743,22 +742,6 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       if (consumer.spills && consumer.spills.length) return true;
       const header = consumer.header;
       return !!header && ((Atomics.load(header, RING_WRITE_SEQ) >>> 0) !== (consumer.nextSeq >>> 0));
-    },
-
-    /**
-     * Save writes of durable messages whose 'open' marker has not applied yet, in sequence order.
-     * Marks them applied (the lane is closing: they are written now, once).
-     */
-    takeUnappliedStorage() {
-      const out = [];
-      const sequences = [...durables.keys()].sort((a, b) => a - b);
-      for (const sequence of sequences) {
-        const d = durables.get(sequence);
-        if (d.openApplied || !Array.isArray(d.storageOps) || !d.storageOps.length) continue;
-        d.openApplied = true;
-        for (const op of d.storageOps) out.push(op);
-      }
-      return out;
     },
 
     lifeOf(id) { return lives.get(id) || null; },

@@ -58,13 +58,30 @@ assert.doesNotMatch(JSON.stringify(packageLock), /electron-(?:v)?31|"electron"\s
 const packagedFiles = packageJson.build?.files || [];
 assert.deepEqual(packagedFiles, [
   'build/web/**',
+  'assets/brand/exports/spaceface-launcher-256.png',
+  'assets/brand/exports/spaceface.ico',
   'electron/main.cjs',
+  'electron/cacheSwitches.cjs',
   'electron/preload.cjs',
+  'electron/autoUpdate.cjs',
+  'electron/releaseIdentity.cjs',
+  'electron/workshopMods.cjs',
+  'electron/windowState.cjs',
+  'electron/steamworks.cjs',
+  'electron/steamAchievements.json',
   'scripts/lib/gameServer.cjs',
   'scripts/lib/electronLaunchProtocol.cjs',
-  'scripts/lib/playerSaveStore.cjs',
+  'scripts/lib/storeWriter.cjs',
+  'scripts/lib/saveFileHost.cjs',
+  'scripts/lib/playerPresence.cjs',
+  'scripts/lib/processScheduling.cjs',
+  'scripts/lib/userContentStore.cjs',
   'scripts/lib/staticCachePolicy.cjs',
+  'src/save/storageKeys.json',
+  'src/save/store/sfsCodec.js',
+  'src/save/store/saveFileStore.js',
   'package.json',
+  'NOTICE',
 ], 'the packaged shell must include only production Electron entry points and their shared main-process modules');
 
 console.log(JSON.stringify({

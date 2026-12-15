@@ -2,6 +2,20 @@ import { decodeSfs, encodeSfs, readSfsHeader, saveFolder, validSaveName } from '
 
 export const SAVE_ROUTE = '/__spaceface_saves';
 
+// The title needs settings and worker init needs the profile. A silent host
+// must not strand either screen. Timeout is a read failure, never an empty
+// record, and writes still wait for the host's actual commit verdict.
+async function readPlayerRecord(pending) {
+  let timer;
+  try {
+    return await Promise.race([pending, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Player record read timed out')), 10000);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function assertScope(folder, header) {
   if (saveFolder(header) !== folder) throw new Error('Save scope mismatch');
 }
@@ -74,7 +88,10 @@ export function createSaveHandler(backend) {
       const entry = await incumbent(backend, folder, slot);
       return entry && { bytes: entry.bytes, recovery: entry.recovery };
     }
-    if (op === 'delete') return backend.remove(folder, slot);
+    if (op === 'delete') return backend.remove(folder, slot, expectedGeneration === undefined ? null : async () => {
+      const current = await incumbent(backend, folder, slot);
+      if (current?.header.generation !== expectedGeneration) throw new Error('Save generation changed');
+    });
     if (op !== 'write') throw new Error('Invalid save operation');
     const { header } = await decodeSfs(bytes);
     assertScope(folder, header);
@@ -155,8 +172,11 @@ function hostedBackend(indexedDB, locks) {
         await transaction('readwrite', store => store.put({ file, backup }, folder + '/' + slot));
       });
     },
-    remove(folder, slot) {
-      return write(() => transaction('readwrite', store => store.delete(folder + '/' + slot)));
+    remove(folder, slot, compare) {
+      return write(async () => {
+        await compare?.();
+        await transaction('readwrite', store => store.delete(folder + '/' + slot));
+      });
     },
   };
 }
@@ -185,7 +205,7 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
     return Object.freeze({
       get temporary() { return request.temporary === true; },
       list: () => request({ op: 'list', ...scope }),
-      read: slot => read('read', slot),
+      read: slot => kind === 'campaign' ? read('read', slot) : readPlayerRecord(read('read', slot)),
       ...(kind === 'campaign' && {
         readBackup: slot => read('readBackup', slot),
         async raw(slot) {
@@ -199,7 +219,7 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
         const bytes = await encodeSfs(header, payload);
         await request({ op: 'write', ...scope, slot, bytes, expectedGeneration });
       },
-      delete: slot => request({ op: 'delete', ...scope, slot: checkSlot(slot) }),
+      delete: (slot, expectedGeneration) => request({ op: 'delete', ...scope, slot: checkSlot(slot), expectedGeneration }),
     });
   }
   return Object.freeze({

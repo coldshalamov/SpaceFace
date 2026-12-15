@@ -395,31 +395,18 @@ try {
     'Departure Check chips should be labelled buttons that jump to the fix: ' + JSON.stringify(gate.chips));
   assert.equal(gate.launch, true, 'Departure Check must still allow "Launch Anyway"');
 
-  // Launch Anyway really undocks. Undocking rebuilds the flight scene — the same work the check
-  // budgets START_TIMEOUT_MS for on New Game, so give the transition a proportionate budget
-  // instead of one a slow headless GL can miss. The forced autosave must also reach the shared
-  // player store on the wire: the mirror used to ride keepalive with ~220 KB bodies, which
-  // Chromium drops client-side above 64 KiB, so session saves silently never crossed shells.
-  const mirrorPut = page.waitForResponse(
-    (r) => r.url().includes('__spaceface_player_store') && r.request().method() === 'PUT',
-    { timeout: 15000 });
+  // The forced undock checkpoint must reach the campaign file host.
+  const checkpoint = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/__spaceface_saves' && response.request().method() === 'POST'
+      && url.searchParams.get('op') === '"write"' && url.searchParams.get('kind') === '"campaign"';
+  }, { timeout: 15000 });
   await domClick(page, '.sx-pop--dep [data-pop-launch]');
   await page.waitForFunction(() => window.SF.state.ui.docked === false, null, { timeout: 30000 });
-  const mirrorResponse = await mirrorPut;
-  assert.ok(mirrorResponse.ok(),
-    'the undock autosave mirror must reach the shared player store: HTTP ' + mirrorResponse.status());
-
-  // The boot store probe caps itself at 10s (sharedPlayerStore.js) so a stalled store can never
-  // pin the main menu's Continue button; under heavy load the loopback GET can exceed that cap and
-  // abort, and the game handles it by design (local merge fallback). That one handled probe
-  // timeout is not a page error. Store PUT failures are NOT excused here — the positive mirror
-  // assertion above still fails the check if a PUT aborts or errors.
-  const isHandledStoreProbeAbort = (issue) =>
-    issue.type === 'error'
-    && String(issue.text).startsWith('Request failed')
-    && String(issue.text).includes('__spaceface_player_store')
-    && String(issue.text).includes('net::ERR_ABORTED');
-  assert.deepEqual(issues.errorIssues().filter((issue) => !isHandledStoreProbeAbort(issue)), [],
+  const response = await checkpoint;
+  assert.ok(response.ok(), 'the undock checkpoint must reach the campaign store, HTTP ' + response.status());
+  assert.equal(await response.finished(), null, 'the campaign write must finish without a body abort');
+  assert.deepEqual(issues.errorIssues(), [],
     'station dock probe should not record page errors');
   console.log('Station command dock OK: New Game -> dock -> 7 destinations (pointer + keyboard) -> first-dock handoff -> Departure Check -> undock');
   console.log('Dock target:', dockTarget.stationId);

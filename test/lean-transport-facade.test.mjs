@@ -362,7 +362,7 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
   const applied = [];
   const lane = {
     lifecycleGeneration: () => 0,
-    applyOpen(d) { applied.push(['open', d.sequence, d.storageOps?.length ?? 0]); },
+    applyOpen(d) { applied.push(['open', d.sequence, d.inputPublishes?.length ?? 0]); },
     applySpawnInfo() {}, destroyEntities() {}, retireMissingFullRebuild() {}, applyWeaponVfx() {}, applyVitals() {},
     applyPre(d) { applied.push(['pre', d.sequence]); },
     reconcile() {}, coalescedSkips: () => null, noteEvents() {},
@@ -381,7 +381,7 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
   const reply = {
     tick: 1, lifecycleGeneration: 0, stateTick: 5, simTime: 5 / 60, commandSequence: 2,
     pack: { count: 0, start: 0, end: 0 }, events,
-    storageOps: [{ op: 'set', key: 'slot', value: 'x' }], rpcAcks: [{ id: 'buy', ok: true }],
+    inputPublishes: [{ value: 'x' }], rpcAcks: [{ id: 'buy', ok: true }],
   };
   const durable = buildLeanDurable(reply, { memory: {} });
   durable.sequence = 1;
@@ -403,28 +403,27 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
   assert.deepStrictEqual(order, [
     ['open', 1, 1], ['pre', 1], ['event', 0], ['event', 1], ['event', 2], ['event', 3], ['event', 4],
     ['post', 1, 'buy'], ['close'],
-  ], 'save bytes first, events in order, acks and the watermark after the events');
+  ], 'input first, events in order, acks and the watermark after the events');
   const begins = applied.filter((row) => row[0] === 'begin').length;
   assert.equal(begins, applied.filter((row) => row[0] === 'end').length, 'every window closes');
   assert.ok(begins >= 2, 'a parked slice closes its window and the next frame opens a fresh one');
   assert.equal(transport.diagnostics().lastPostApplied, 1);
-  assert.equal(transport.takeUnappliedStorage().length, 0, 'applied save bytes are never written twice');
 
   // Two more turns on a shared ring: their records land before either durable message arrives;
-  // each turn's save writes apply at its own open marker, in turn order, once its message is in.
+  // each turn's input publishes apply at its own open marker, in turn order, once its message is in.
   const { createSimEventRingBuffer } = await import('../src/core/simEventRing.js');
   const ring = createSimEventRingBuffer({ capacity: 1 << 16, shared: true });
   const ringProducer = new SimEventRingProducer(ring);
   const ringApplied = [];
   const ringLane = { ...lane,
-    applyOpen(d) { ringApplied.push(['open', d.sequence, d.storageOps.map((op) => op.value).join()]); },
+    applyOpen(d) { ringApplied.push(['open', d.sequence, d.inputPublishes.map((op) => op.value).join()]); },
     replayEvent(ev) { ringApplied.push(['event', ev.p.n]); } };
   const ringTransport = createLeanTransport({ consumer: new SimEventRingConsumer(ring), tableReader: null, journal,
     entities: new Map(), lane: ringLane, now: () => now });
   const memory = {};
   const turns = [2, 3].map((sequence) => {
     const next = { ...reply, tick: sequence, stateTick: sequence * 5, events: [events[sequence]], commandSequence: sequence + 1,
-      storageOps: [{ op: 'set', key: 'slot', value: `v${sequence}` }], rpcAcks: [] };
+      inputPublishes: [{ value: `v${sequence}` }], rpcAcks: [] };
     const message = buildLeanDurable(next, { memory });
     message.sequence = sequence - 1;
     writeLeanTurnRecords(ringProducer, next, { boundaries: [], durableSequence: sequence - 1 });
@@ -436,7 +435,7 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
   for (let guard = 0; guard < 20 && ringTransport.hasPendingWork(); guard++) ringTransport.drain(Infinity);
   assert.equal(ringTransport.hasPendingWork(), false);
   assert.deepStrictEqual(ringApplied, [['open', 1, 'v2'], ['event', 2], ['open', 2, 'v3'], ['event', 3]],
-    'saves are written in turn order, each before its own events');
+    'inputs are published in turn order, each before its own events');
   assert.equal(ringTransport.diagnostics().lastPostApplied, 2);
 });
 

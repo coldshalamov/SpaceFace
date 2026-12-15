@@ -15,9 +15,10 @@
 // Measurement only: it never sets invulnerability, never edits state to make the beat pass, and
 // never changes the frame cap. The one control it pins is the New Game seed, typed into the New
 // Game screen's own seed field, so a before and after capture deal the same encounter roster.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readSettings, seedSettings, probeStore } from './lib/probeSaves.mjs';
+import { tmpdir } from 'node:os';
+import { appendFileSync, mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { createServer as createNetServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,14 +83,8 @@ const baseEnv = {
   SPACEFACE_EVIDENCE_CONTENT_SIZE: `${WANT.w}x${WANT.h}`,
   ...(SOFTWARE_GL ? {} : { SPACEFACE_EVIDENCE_HARDWARE_GPU: '1' }),
 };
-function readOwnerSettings() {
-  try {
-    const { resolvePlayerSaveDir } = createRequire(import.meta.url)('./lib/playerSaveStore.cjs');
-    const text = readFileSync(path.join(resolvePlayerSaveDir(process.env), 'sf.settings.profile.v1.json'), 'utf8');
-    return { text, parsed: JSON.parse(text) };
-  } catch (_) { return null; }
-}
-const ownerSettings = readOwnerSettings();
+const probeHome = RUNTIME === 'chromium' ? mkdtempSync(path.join(tmpdir(), 'sf-first-haul-')) : null;
+if (probeHome) process.once('exit', () => rmSync(probeHome, { recursive: true, force: true }));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -105,7 +100,7 @@ async function startGameServer() {
   const port = await freePort();
   const child = spawn(process.execPath, ['server.js', String(port)], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), SF_PORT: String(port), SPACEFACE_PLAYER_STORE_DIR: '' },
+    env: { ...process.env, PORT: String(port), SF_PORT: String(port), SPACEFACE_PLAYER_STORE_DIR: probeHome },
     stdio: 'ignore',
   });
   const baseUrl = `http://127.0.0.1:${port}/`;
@@ -120,6 +115,7 @@ async function startGameServer() {
   throw new Error('the browser game server did not start');
 }
 const iso = RUNTIME === 'chromium' ? null : createIsolatedElectronLaunch({ root: ROOT, taskId: 'first-haul', timeout: 180_000, baseEnv });
+const userDataDir = probeHome || iso.userDataDir;
 // In-page capture can pick up live objects (an entity row, a console arg with a scene node).
 // A probe that dies serializing its own report loses the measurement it ran for, so circular
 // references degrade to a marker instead of throwing.
@@ -699,28 +695,16 @@ async function dismissOptionalPrompt() {
 }
 async function dumpSaveFixture() {
   const started = Date.now();
-  const slots = ['1', 'quick', 'autosave'];
-  for (const slot of slots) {
-    await page.evaluate((s) => { try { window.SF.registry.get('save')?.save(s); } catch (_) { /* save owner */ } }, slot).catch(() => {});
-    await sleep(1200);
-    const any = await page.evaluate((list) => list.some((s) => { try { return !!localStorage.getItem(`sf.save.${s}`); } catch (_) { return false; } }), slots).catch(() => false);
-    if (any) break;
-  }
+  const store = probeStore(userDataDir);
+  await page.evaluate(() => window.SF.bus.emit('game:save', { slot: '1' }));
   for (let i = 0; i < 60; i++) {
-    const data = await page.evaluate((list) => {
-      const index = (() => { try { return localStorage.getItem('sf.save.index'); } catch (_) { return null; } })();
-      for (const slot of list) {
-        let save = null;
-        try { save = localStorage.getItem(`sf.save.${slot}`); } catch (_) { save = null; }
-        if (save) return { save, index, slot };
-      }
-      return null;
-    }, slots).catch(() => null);
-    if (data && data.save) {
-      writeFileSync(path.join(OUT, 'fixture-save.json'), data.save);
-      writeFileSync(path.join(OUT, 'fixture-save-index.json'), data.index || '');
-      writeFileSync(path.join(OUT, 'fixture-slot.json'), data.slot || '1');
-      mark('fixture-save-dumped', { bytes: data.save.length, slot: data.slot, ms: Date.now() - started });
+    for (const id of await store.campaignIds()) {
+      const entry = await store.campaign(id).read('1');
+      if (!entry) continue;
+      writeFileSync(path.join(OUT, 'fixture-save.json'), entry.payload);
+      writeFileSync(path.join(OUT, 'fixture-save-index.json'), JSON.stringify({ 1: entry.header.card }));
+      writeFileSync(path.join(OUT, 'fixture-slot.json'), '1');
+      mark('fixture-save-dumped', { bytes: entry.payload.length, slot: '1', ms: Date.now() - started });
       return true;
     }
     await sleep(250);
@@ -736,48 +720,6 @@ function aimAtPoint(p, fx = null, fy = null) {
 
 async function waitTitle(label) {
   await page.waitForLoadState('domcontentloaded', { timeout: 180_000 });
-  if (LOAD_FIXTURE) {
-    try {
-      const save = readFileSync(path.join(LOAD_FIXTURE, 'fixture-save.json'), 'utf8');
-      const index = readFileSync(path.join(LOAD_FIXTURE, 'fixture-save-index.json'), 'utf8');
-      const slot = existsSync(path.join(LOAD_FIXTURE, 'fixture-slot.json'))
-        ? readFileSync(path.join(LOAD_FIXTURE, 'fixture-slot.json'), 'utf8').trim() || '1'
-        : '1';
-      await page.evaluate(({ saveText, indexText, slotId }) => {
-        try {
-          localStorage.setItem(`sf.save.${slotId}`, saveText);
-          if (indexText) localStorage.setItem('sf.save.index', indexText);
-          return true;
-        } catch (_) { return false; }
-      }, { saveText: save, indexText: index, slotId: slot });
-      mark(`${label}-fixture-seed`, { bytes: save.length });
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.waitForLoadState('domcontentloaded', { timeout: 180_000 });
-    } catch (e) {
-      report.notes.push(`the dock fixture could not be seeded: ${String(e && e.message || e).slice(0, 200)}`);
-    }
-  }
-  // Seed the show machine's own settings into this isolated profile before the game builds its
-  // registry, so the title warm runs at the same quality the lead will see. A reload is required
-  // because the profile is read at boot. If the first boot is wedged, the evaluate is bounded and
-  // the wait below still reports where it stopped.
-  if (!LOAD_FIXTURE && SETTINGS_SEED && ownerSettings) {
-    const have = await Promise.race([
-      page.evaluate(() => { try { return localStorage.getItem('sf.settings.profile.v1'); } catch (_) { return null; } }),
-      sleep(5000).then(() => null),
-    ]).catch(() => null);
-    if (have !== ownerSettings.text) {
-      const wrote = await Promise.race([
-        page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); return true; } catch (_) { return false; } }, ownerSettings.text),
-        sleep(5000).then(() => false),
-      ]).catch(() => false);
-      if (wrote) {
-        mark(`${label}-settings-seed`);
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.waitForLoadState('domcontentloaded', { timeout: 180_000 });
-      }
-    }
-  }
   await page.waitForFunction(() => !!(window.SF && window.SF.state && window.SF.bus), null, { timeout: 240_000 });
   const deadline = Date.now() + 240_000;
   let lastProbe = 0;
@@ -845,6 +787,17 @@ async function timeToControl(label, pressedAt, { timeoutMs = 400_000, onPoll = n
 try {
   const launchedAt = Date.now();
   report.times.launchedAt = launchedAt;
+  if (LOAD_FIXTURE) {
+    const bytes = readFileSync(path.join(LOAD_FIXTURE, 'fixture-save.json'));
+    const envelope = JSON.parse(bytes);
+    const index = JSON.parse(readFileSync(path.join(LOAD_FIXTURE, 'fixture-save-index.json'), 'utf8'));
+    const slot = envelope.slot || '1';
+    await probeStore(userDataDir).campaign('first-haul').write(slot, {
+      kind: 'campaign', campaignId: 'first-haul', schema: envelope.version, gameVersion: 'probe',
+      savedAt: envelope.savedAt, generation: 1, playtime: envelope.playtimeS, card: index[slot],
+    }, bytes, null);
+    mark('fixture-seed', { bytes: bytes.length });
+  } else if (SETTINGS_SEED) await seedSettings(userDataDir, await readSettings());
   if (RUNTIME === 'chromium') {
     const { chromium } = await import('playwright');
     const { quietChromium } = await import('./lib/quietLaunch.mjs');

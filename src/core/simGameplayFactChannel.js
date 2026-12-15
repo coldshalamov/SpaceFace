@@ -15,7 +15,7 @@ export function killFactClaimId(lifecycleGeneration, payload) {
 //   2. the event ring (simEventRing.js): every spawn, retirement, vitals patch and bus event in
 //      emission order, written once per worker turn from the turn's projected reply;
 //   3. this ordered durable channel: one `leanDurable` message per turn that has rare ordered items
-//      (save storage ops, domain updates, aux rows, settings and RPC acks, time effects, the applied
+//      (domain updates, aux rows, settings and RPC acks, time effects, the applied
 //      command watermark) plus the ring's spill batch. It travels by postMessage and is never merged or dropped.
 // This section is the wire contract both realms share; it imports nothing and touches no DOM.
 //
@@ -53,8 +53,7 @@ export function killFactClaimId(lifecycleGeneration, payload) {
 //   lane:weaponVfxProjectiles { rows, simTime } - the reply's weaponVfxProjectiles (latest wins).
 //   lane:durable { sequence, phase } - the turn's durable message `sequence` applies here, in three
 //       places that match the legacy apply order (simLaneMain applyTickReply):
-//       'open' is the turn's first record: save storage ops, then input publishes (legacy applied
-//         both before the journal, spawns and vitals; LEAN_DURABLE_OPEN_KEYS);
+//       'open' applies input publishes before the journal, spawns and vitals (LEAN_DURABLE_OPEN_KEYS);
 //       'pre' sits after the vitals and before the turn's bus events: aux rows, domain updates,
 //         time effects, settings acks, warm stubs (LEAN_DURABLE_PRE_KEYS);
 //       'post' sits after the bus events: RPC, spawn and command acks, the command watermark,
@@ -64,16 +63,14 @@ export function killFactClaimId(lifecycleGeneration, payload) {
 // weaponVfxProjectiles, vitals, durable pre, bus events (emission order, each stamped with the
 // tick of the step that queued it), durable post.
 // A turn with only a command watermark ends with a binary COMMAND_APPLIED record.
-// Rich domain updates, save operations and RPC results keep structured-clone
+// Rich domain updates and RPC results keep structured-clone
 // semantics on the durable channel (including Map, Set and typed arrays).
 //
 // The durable message: { kind: 'leanDurable', sequence, lifecycleGeneration, tick, stateTick,
 // simTime, clockAccumulator, commandSequence, ringEpoch, ringSeqStart, ringSeqEvents, ringSeqEnd,
 // ...the non-empty LEAN_DURABLE_OPEN_KEYS / LEAN_DURABLE_PRE_KEYS / LEAN_DURABLE_POST_KEYS,
 // spill? }. Sequences count up from 1 per worker init; `sequence: 0` is a message that only carries
-// a spill (no marker waits on it). Save writes a durable message still owed when the worker is
-// re-initialised or shut down are never dropped: they lead the next `ready` (or the `bye`)
-// storageOps. `spill` is SimEventRingProducer.takeSpill()'s batch: hand it to SimEventRingConsumer
+// a spill (no marker waits on it). `spill` is SimEventRingProducer.takeSpill()'s batch: hand it to SimEventRingConsumer
 // acceptSpill() on arrival, before draining. A realm that cannot share memory inits the worker with
 // eventRing { spillOnly: true }; every record then rides these spills and the ring order holds.
 // The render table is written whenever the init carries a `renderTable` descriptor (both modes);
@@ -92,7 +89,7 @@ export const LEAN_RECORD = Object.freeze({
 });
 /** Durable items a reader applies at the 'open' marker (before the journal, spawns and vitals), in this order. */
 export const LEAN_DURABLE_OPEN_KEYS = Object.freeze([
-  'storageOps', 'inputPublishes', 'inputPublishCount',
+  'inputPublishes', 'inputPublishCount',
 ]);
 /** Durable items a reader applies at the 'pre' marker (after vitals, before the turn's events), in this order. */
 export const LEAN_DURABLE_PRE_KEYS = Object.freeze([

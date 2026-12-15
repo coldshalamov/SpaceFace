@@ -52,15 +52,14 @@ const WORLD_HOLD_PLATE_MS = 200;
 import { flattenEventPayload, observeBridgeTraffic, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
-  buildSimInitParts, buildSimInitPayload, collectSimInitStorageKeys, SimWorkerHost, simInitTransferList,
+  buildSimInitParts, buildSimInitPayload, SimWorkerHost, simInitTransferList,
 } from '../runtime/simWorkerChannel.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
 import { createPointerRay } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
-import { applySharedPlayerStoreCapability, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
-import { applyRacingOp, racingSnapshot } from '../save/store/racingStorage.js';
+import { racingSnapshot } from '../save/store/racingStorage.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
   applyRenderVitals, createRenderTableReader, RENDER_ROW,
@@ -117,91 +116,6 @@ const LANE_COMPLETED_TICK_CAPACITY = 8;
 // (regenerate via `node scripts/lib/eventSurfaceCensus.mjs --forward-set`). The
 // worker's own emits are never bridged back — that is the echo-prevention
 // invariant (worker→main replay runs under suppression).
-
-// Only profile records and racing still use the storage relay.
-export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null, onCheck = null) {
-  if (!Array.isArray(ops) || !ops.length) return;
-  let storage;
-  try { storage = globalThis.localStorage; } catch { storage = null; }
-  const retainFailedWrite = (key, value) => {
-    if (!relayFallback || !isSharedPlayerStoreKey(key)) return;
-    let baseline = null;
-    let baselineKnown = false;
-    try {
-      if (storage) {
-        baseline = storage.getItem(key);
-        baselineKnown = true;
-      }
-    } catch (_) { /* unknown baseline keeps the retained value conservative */ }
-    relayFallback.set(key, { value, baseline, baselineKnown });
-  };
-  for (const op of ops) {
-    if (!op || applyRacingOp(op)) continue;
-    try {
-      if (op.op === 'retire' && Array.isArray(op.value)) {
-        for (const patch of op.value) {
-          for (const [key, rejected] of Object.entries(patch || {})) {
-            const retained = relayFallback?.get(key);
-            if (retained && retained.value === rejected) relayFallback.delete(key);
-          }
-        }
-      } else if (op.op === 'check' && Number.isSafeInteger(op.key) && op.value && typeof op.value === 'object') {
-        const snapshot = {};
-        let ok = !!storage;
-        let quota = false;
-        const quotaKeys = [];
-        for (const [key, expected] of Object.entries(op.value)) {
-          if (!isSharedPlayerStoreKey(key) || (expected !== null && typeof expected !== 'string')) { ok = false; continue; }
-          const actual = storage ? storage.getItem(key) : null;
-          snapshot[key] = actual;
-          if (actual !== expected) {
-            ok = false;
-            if (failedWrites?.get(key) === 'QuotaExceededError') { quota = true; quotaKeys.push(key); }
-          }
-        }
-        onCheck?.(op.key, { ok, quota, quotaKeys, snapshot });
-        for (const key of Object.keys(op.value)) failedWrites?.delete(key);
-      } else if (op.op === 'set' && typeof op.key === 'string' && typeof op.value === 'string') {
-        if (!storage) throw new Error('main storage unavailable');
-        storage.setItem(op.key, op.value);
-        failedWrites?.delete(op.key);
-        if (isSharedPlayerStoreKey(op.key)) relayFallback?.delete(op.key);
-      } else if (op.op === 'remove' && typeof op.key === 'string') {
-        if (!storage) throw new Error('main storage unavailable');
-        storage.removeItem(op.key);
-        failedWrites?.delete(op.key);
-        if (isSharedPlayerStoreKey(op.key)) relayFallback?.delete(op.key);
-      } else if (op.op === 'clear') {
-        const doomed = [];
-        if (relayFallback) relayFallback.clear();
-        if (storage) {
-          for (let i = 0; i < storage.length; i++) {
-            const key = storage.key(i);
-            if (key && key.startsWith('sf.')) doomed.push(key);
-          }
-        }
-        for (const key of doomed) {
-          try {
-            storage.removeItem(key);
-            if (isSharedPlayerStoreKey(key)) relayFallback?.delete(key);
-          } catch {
-            retainFailedWrite(key, null);
-          }
-        }
-      }
-    } catch (error) {
-      if (op?.op === 'check') onCheck?.(op.key, { ok: false, quota: false, snapshot: {} });
-      if (typeof op?.key === 'string') failedWrites?.set(op.key, error?.name || 'storage-error');
-      // A worker save can exceed this browser's localStorage quota even though its durable
-      // shared-store write succeeded. Keep the exact allowlisted bytes for the next worker read.
-      if (op?.op === 'set' && isSharedPlayerStoreKey(op.key) && typeof op.value === 'string') {
-        retainFailedWrite(op.key, op.value);
-      } else if (op?.op === 'remove' && isSharedPlayerStoreKey(op.key)) {
-        retainFailedWrite(op.key, null);
-      }
-    }
-  }
-}
 
 // Changed-notifications whose payload is the full newest value for one ship: within one reply only
 // the last copy per ship carries information.
@@ -339,7 +253,6 @@ export function prepareSimLaneHost(environment, readOptions, saveHost) {
       const options = readOptions();
       host.start({
         ...options, WorkerImpl: environment.Worker,
-        initFields: { ...options.initFields, ...collectSimInitStorageKeys() },
       });
     } catch { host.dispose(); }
   }
@@ -357,12 +270,6 @@ function buildLane({
   state, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers,
 }, channel, host) {
   const resolved = flags || resolveSimLaneFlags();
-  const laneSaveRelayFallback = new Map();
-  const laneSaveStorageFailures = new Map();
-  const acknowledgeLaneSaveStorage = (token, result) => {
-    const ack = enqueueDescriptor({ kind: 'rpc', id: nextToken(), op: 'saveStorageAck', args: { token, result } });
-    ack?.catch?.(() => {});
-  };
   // The worker owns the simulation. A display clock is attached on flight,
   // while headless hosts can still request ordered explicit steps.
   for (const w of resolved.warnings) console.warn(`[simLane] ${w}`);
@@ -1661,12 +1568,6 @@ function buildLane({
           flushDirectives();
         }
         if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) scheduleFreezeSample();
-      } else if (msg.kind === 'done') {
-          try {
-          applyLaneSaveStorageOps(msg.storageOps, laneSaveRelayFallback,
-            laneSaveStorageFailures, acknowledgeLaneSaveStorage);
-        } catch (_) { /* a durable-relay fault must not hold teardown */ }
-        tracked.resolve?.(msg);
       } else {
         tracked.resolve?.(msg);
       }
@@ -2009,7 +1910,6 @@ function buildLane({
   }
 
   function applyInitReply(msg) {
-    applyLaneSaveStorageOps(msg.storageOps, laneSaveRelayFallback, laneSaveStorageFailures, acknowledgeLaneSaveStorage);
     if (msg.initRebuild && msg.initRebuild.pack) {
       const applied = journal.applyRebuildPack(msg.initRebuild);
       retireMissingFullRebuildEntities(msg.initRebuild.start, msg.initRebuild.end, applied);
@@ -2197,11 +2097,6 @@ function buildLane({
           pendingRestore = null;
           supervisor.sync();
         }
-        if (ev.t === 'save:store-synced') {
-          // Main-owned achievement mirrors must honor the worker's definitive boot probe
-          // before synchronous store-synced listeners can schedule another mirror.
-          applySharedPlayerStoreCapability(p?.storeCapability);
-        }
         if (ev.t === 'sector:enter' && p && typeof p === 'object') {
           // The bridge ships a lite {id,name,seed} shell; renderer sector
           // visuals need the full sector — resolve it from the world
@@ -2272,8 +2167,6 @@ function buildLane({
     return {
       lifecycleGeneration: () => lifecycleGeneration,
       applyOpen(d) {
-        // Save bytes before anything else of the turn (legacy: before mirrors and events).
-        applyLaneSaveStorageOps(d.storageOps, laneSaveRelayFallback, laneSaveStorageFailures, acknowledgeLaneSaveStorage);
         applyLaneInputPublishes(d.inputPublishes, d.inputPublishCount);
       },
       applySpawnInfo(info, lg, ag) {
@@ -3564,7 +3457,7 @@ function buildLane({
 
   // ---- init directive --------------------------------------------------------------
   // Production route: simWorkerChannel built the payload (tables, progress word,
-  // storage keys, settings snapshot, census bytes, the 47-A contract) and
+  // racing records, settings snapshot, census bytes, the 47-A contract) and
   // posted init right after prepare at spawn, while the title was up. The
   // lane adopts that init — same seq, same parts — and only waits for its
   // ready; Launch then waits on the run itself (newGameBoot), not on init.
@@ -3585,8 +3478,6 @@ function buildLane({
     failLane(`sim worker error: ${error?.message || error || 'unknown'}`, 'worker-error');
   });
   if (!adoptedInitSeq && !laneClosed) {
-    // Seed the worker's boot reconciliation from the browser's durable storage.
-    const { initialSharedStoreKeys } = collectSimInitStorageKeys();
     const initialRacingStorage = racingSnapshot();
     const initPayload = buildSimInitPayload({
       parts: initParts,
@@ -3600,7 +3491,6 @@ function buildLane({
       timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
       seed: (state.meta && Number.isSafeInteger(state.meta.seed) ? state.meta.seed : 1) >>> 0,
       settings: state.settings || {},
-      initialSharedStoreKeys,
       initialRacingStorage,
       domainMirroring,
       shipInputSnapshots: snapshotObserver !== null,
@@ -3623,12 +3513,6 @@ function buildLane({
     } catch (error) { failLane(String(error), 'init'); }
   }
 
-  function applyClosingStorage(msg) {
-    try {
-      applyLaneSaveStorageOps(msg.storageOps, laneSaveRelayFallback, laneSaveStorageFailures);
-    } catch (_) { /* a durable-relay fault must not hold teardown */ }
-  }
-
   function close() {
     if (laneClosed) return false;
     const closingForLaneFailure = laneError !== null;
@@ -3642,11 +3526,6 @@ function buildLane({
     supervisor.stop();
     queuedOperation = null;
     pendingRestore = null;
-    // Publish already-committed writes before releasing transport resources.
-    if (lean) {
-      const leanStorage = lean.takeUnappliedStorage();
-      if (leanStorage.length) applyClosingStorage({ storageOps: leanStorage });
-    }
     poseFeed.active = false;
     closeCombatPictureSource();
     setActivePoseFeed(null);
@@ -3659,7 +3538,7 @@ function buildLane({
     workerClockLatestCommandFlight = null;
     workerClockCommandInFlight = false;
     workerClockCommandInFlightSequence = 0;
-    channel.shutdown(nextToken(), applyClosingStorage, laneError);
+    channel.shutdown(nextToken(), laneError);
     return true;
   }
 

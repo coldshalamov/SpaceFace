@@ -948,19 +948,11 @@ export const ui = {
         return !!overlay && overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
       },
     });
-    // INF-092: the mirror status is truthful — pending stays pending, a failed mirror says
-    // which store is durable, and a later landed write clears the warning. Toasts only; no
-    // duplicate save and no transition rides on this path. Re-init replaces the handler
-    // instead of stacking a second one onto the same bus.
+    // An imported profile can change the active screen's medals and records.
     if (typeof this._storeSyncedOff === 'function') { try { this._storeSyncedOff(); } catch (_) {} }
-    this._storeSyncedOff = this.bus.on('save:store-synced', (payload = {}) => {
+    this._storeSyncedOff = this.bus.on('save:store-synced', () => {
       if (this.screenManager && typeof this.screenManager.refreshTop === 'function') {
         try { this.screenManager.refreshTop(); } catch (e) { console.error(e); }
-      }
-      if (payload.mirrorRecovered) {
-        this.bus.emit('toast', { text: 'Save sync restored.', kind: 'good', ttl: 2600 });
-      } else if (payload.ok === false && payload.mirror === 'shared') {
-        this.bus.emit('toast', { text: 'Save sync unavailable. Saves stay on this device.', kind: 'warn', ttl: 3600 });
       }
     });
 

@@ -61,6 +61,7 @@
 // table, per-pair ratios and each side's dynamic-resolution scale.
 //
 // Writes <out>/report.json (+ frames.json, loaf.json, samples.json). npm run check:smooth judges.
+import { readSettings, seedSettings } from './lib/probeSaves.mjs';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -195,17 +196,8 @@ const processScheduling = createRequire(import.meta.url)('./lib/processSchedulin
 const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
 
 // His video settings, read-only. Only the settings profile is copied; saves are never touched.
-function readOwnerSettings() {
-  try {
-    const { resolvePlayerSaveDir } = createRequire(import.meta.url)('./lib/playerSaveStore.cjs');
-    const file = join(resolvePlayerSaveDir(process.env), 'sf.settings.profile.v1.json');
-    const text = readFileSync(file, 'utf8');
-    const parsed = JSON.parse(text);
-    return { text, video: (parsed.settings && parsed.settings.video) || null };
-  } catch (_) { return null; }
-}
-const ownerSettings = REFERENCE ? null : readOwnerSettings();
-const WANT = smoothProbeRaster(REFERENCE ? REFERENCE_RESOLUTION : ownerSettings?.video?.resolution);
+const ownerSettings = REFERENCE ? null : await readSettings();
+const WANT = smoothProbeRaster(REFERENCE ? REFERENCE_RESOLUTION : ownerSettings?.settings?.video?.resolution);
 
 let referenceWorker = null;
 if (REFERENCE_WORKER_PATH) {
@@ -270,6 +262,7 @@ function cpuTimes() {
 }
 
 try {
+  if (ownerSettings) await seedSettings(launch.userDataDir, ownerSettings);
   app = await electron.launch(launch.options);
   ownedRuntime = { electronApp: app };
   ownedRuntime.childProcess = app.process();
@@ -283,19 +276,17 @@ try {
   page.on('pageerror', (e) => { if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300)); });
   await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
-  await page.evaluate(async ({ settingsText, reference, preset, resolution }) => {
+  const referenceProfile = await page.evaluate(async ({ reference, preset, resolution }) => {
+    sessionStorage.setItem('sf.cinematicSeen', '1');
     if (reference) {
       const { applyQualityPreset } = await import('/src/core/videoSettingsDefaults.js');
       const settings = { video: { ...window.SF.state.settings.video }, gameplay: { gameSpeed: 1 } };
       applyQualityPreset(settings, preset);
       Object.assign(settings.video, { resolution, frameCap: 60, vsync: true });
-      localStorage.setItem('sf.settings.profile.v1', JSON.stringify({ version: 1, settings }));
+      return { version: 1, settings };
     }
-    try {
-      sessionStorage.setItem('sf.cinematicSeen', '1');
-      if (settingsText) localStorage.setItem('sf.settings.profile.v1', settingsText);
-    } catch { /* storage gated */ }
-  }, { settingsText: ownerSettings?.text ?? null, reference: REFERENCE, preset: REFERENCE_PRESET, resolution: WANT.resolution });
+  }, { reference: REFERENCE, preset: REFERENCE_PRESET, resolution: WANT.resolution });
+  if (referenceProfile) await seedSettings(launch.userDataDir, referenceProfile);
   if (referenceTape) {
     // Attach the tape to the one production worker initialization. The shipped scenario
     // document keeps its normal schema, validation and content identity.
@@ -731,10 +722,10 @@ try {
         height: Math.round(display.size.height * display.scaleFactor),
         scaleFactor: display.scaleFactor, nominalHz: display.displayFrequency ?? null };
     });
-  } else if (ownerSettings && ownerSettings.video) {
+  } else if (ownerSettings && ownerSettings.settings.video) {
     for (const k of ['qualityMode', 'qualityPreset', 'resolution', 'frameCap', 'bloom', 'shadows']) {
-      if (ownerSettings.video[k] !== undefined && bootVideo[k] !== ownerSettings.video[k]) {
-        report.notes.push(`${k}: the saved profile says ${ownerSettings.video[k]}, the game booted it as ${bootVideo[k]}`);
+      if (ownerSettings.settings.video[k] !== undefined && bootVideo[k] !== ownerSettings.settings.video[k]) {
+        report.notes.push(`${k}: the saved profile says ${ownerSettings.settings.video[k]}, the game booted it as ${bootVideo[k]}`);
       }
       if (report.config.video[k] !== bootVideo[k]) report.notes.push(`the game itself changed ${k}: ${bootVideo[k]} -> ${report.config.video[k]} before the fight`);
     }

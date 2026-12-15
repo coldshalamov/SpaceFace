@@ -57,6 +57,7 @@ import {
   clearSwarmResume,
   loadCrucibleMeta,
   sampleGhostPoseFromState,
+  swarmResumeFor,
   writeSwarmResume,
 } from './survivalRecords.js';
 import { swarmEarnedHullDefIds } from '../data/swarmCrossover.js';
@@ -296,7 +297,7 @@ export const survivalRun = {
    * SAVE-AND-SOAK-1 Part B — the interrupted-run record. Written when a Swarm run's draft
    * opens (`_onTransitioned` above): `wave + 1` is the round the resume will replan, and the
    * ship, purse, build and pilot are exactly the values that round starts with. The record is
-   * durable (crucible meta, shared store) so a closed window resumes the same way a menu quit
+   * durable in swarm/resume so a closed window resumes the same way a menu quit
    * does. Non-swarm rulesets and malformed bags write nothing.
    */
   _writeSwarmResume(run) {
@@ -356,16 +357,28 @@ export const survivalRun = {
     } catch { /* the slot is best-effort — a store failure must never stall a transition */ }
   },
 
-  /**
-   * Part B — only a real ending retires the slot: victory, defeat and the player's own
-   * retire clear it. An exit to the menu (or a closed window, which emits nothing) keeps it —
-   * that quit is exactly what Resume exists for.
-   */
-  _onRunEnded(payload) {
-    const reason = payload && typeof payload.reason === 'string' ? payload.reason : '';
-    const outcome = payload && payload.outcome;
-    if (outcome === 'victory' || outcome === 'defeat' || reason === 'player_retired') {
-      try { clearSwarmResume(); } catch { /* best-effort */ }
+  // A quit during combat must replay the round from its break. Capturing
+  // the live purse or advancing the counter here would pay partial kills twice.
+  checkpointForQuit() {
+    const run = liveSurvivalRun(this.state);
+    if (!run || !isSwarmRuleset(run.ruleset) || run.phase === 'victory' || run.phase === 'ended') return;
+    if (run.phase === 'draft' || run.phase === 'refit') return this._writeSwarmResume(run);
+    this._keepCheckpoint(run);
+  },
+
+  _keepCheckpoint(run) {
+    const checkpoint = swarmResumeFor();
+    if (checkpoint && checkpoint.seed === run.seed) writeSwarmResume(checkpoint);
+  },
+
+  _onRunEnded({ reason, outcome } = {}) {
+    const run = this.state?.run;
+    if (run?.kind === 'survival' && isSwarmRuleset(run.ruleset)) {
+      if (outcome === 'victory' || outcome === 'defeat' || reason === 'player_retired' || reason === 'extracted') {
+        clearSwarmResume();
+      } else {
+        this._keepCheckpoint(run);
+      }
     }
     this._resetMachine();
   },
@@ -426,6 +439,8 @@ export const survivalRun = {
     if (!run) return;
     const phase = payload && payload.phase;
     const previous = payload && payload.previousPhase;
+    // The normal finale is a transition, with no run:ended receipt.
+    if (phase === 'victory' && run.phase === phase && isSwarmRuleset(run.ruleset)) clearSwarmResume();
     if (this._pendingFrom == null || this._pendingTo == null) return;
     if (previous !== this._pendingFrom || phase !== this._pendingTo) return;
     if (run.phase !== phase) return;
@@ -451,7 +466,7 @@ export const survivalRun = {
     // build, mutators and pilot are all settled and no pick is in flight. Stamping the
     // interrupted-run slot here means a quit at any later beat of the round replays the whole
     // round — the shop re-offers and the wave replans — never a resume mid-fight or mid-write.
-    if (phase === 'draft' && isSwarmRuleset(run.ruleset)) this._writeSwarmResume(run);
+    if ((phase === 'draft' || phase === 'refit') && isSwarmRuleset(run.ruleset)) this._writeSwarmResume(run);
 
     if (phase === 'wave_intro') {
       this._planCurrentWaveIntro(run);

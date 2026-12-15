@@ -23,7 +23,6 @@ function gpu(renderer) {
 }
 
 function profileStorage(t, raw = null) {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const storage = {
     writes: 0,
     getItem: (key) => key === PROFILE_SETTINGS_KEY ? raw : null,
@@ -33,11 +32,6 @@ function profileStorage(t, raw = null) {
       this.writes++;
     },
   };
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
-  t.after(() => {
-    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
-    else delete globalThis.localStorage;
-  });
   return storage;
 }
 
@@ -81,14 +75,10 @@ test('Balanced at 60 is saved once, skips the slow-frame offer, and keeps later 
   assert.equal(applyFirstRunGraphicsPreset(state, software, storage, nav), false);
   assert.equal(storage.writes, 0);
 
-  owner.init({ state, bus });
+  owner.init({ state, bus, helpers: { playerProfile: storage } });
   t.after(() => owner.destroy());
-  const pendingSaveOwner = { isSharedStoreSyncPending: () => true };
-  assert.equal(publishChosenGraphicsProfile(state, bus, { storage, saveOwner: pendingSaveOwner }), false);
-  owner._emitSharedStoreSynced({ ok: true, mirrorConfigured: true, error: 'mirror_slow' });
-  assert.equal(storage.writes, 0);
-  owner._emitSharedStoreSynced({ ok: true, mirrorConfigured: true });
-  assert.equal(publishChosenGraphicsProfile(state, bus, { storage, saveOwner: owner }), false);
+  assert.equal(publishChosenGraphicsProfile(state, bus, { storage }), true);
+  assert.equal(publishChosenGraphicsProfile(state, bus, { storage }), false);
   assert.equal(storage.writes, 1);
   assert.equal(readProfileSettings(storage).video.firstRunPresetChosen, true);
   assert.equal(readProfileSettings(storage).video.frameCap, 60);
@@ -122,16 +112,14 @@ test('a pre-stamp profile retains its customized picture and raw storage', (t) =
 
   const otherShell = createGameState(41);
   const waitingStorage = profileStorage(t);
-  const pendingSaveOwner = { isSharedStoreSyncPending: () => true };
   const emitted = [];
   bus.on('settings:changed', (payload) => emitted.push(payload));
   const videoBeforeFirstRunChoice = { ...otherShell.settings.video };
   assert.equal(applyFirstRunGraphicsPreset(otherShell, gpu('Google SwiftShader'), waitingStorage), true);
-  assert.equal(publishChosenGraphicsProfile(otherShell, bus, {
-    storage: waitingStorage, saveOwner: pendingSaveOwner, videoBeforeFirstRunChoice,
-  }), false);
   waitingStorage.setItem(PROFILE_SETTINGS_KEY, raw);
-  save._emitSharedStoreSynced.call({ bus }, { ok: true, mirrorConfigured: true });
+  assert.equal(publishChosenGraphicsProfile(otherShell, bus, {
+    storage: waitingStorage, videoBeforeFirstRunChoice,
+  }), false);
   assert.equal(otherShell.settings.video.frameCap, 45);
   assert.equal(otherShell.settings.video.firstRunPresetChosen, undefined);
   assert.deepEqual(emitted, []);

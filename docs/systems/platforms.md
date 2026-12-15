@@ -86,16 +86,16 @@ public web build. Isolation unlocks SharedArrayBuffer and the sim worker transpo
 **Worker startup.** The title starts worker imports alongside the scenario fetch only when the
 page has cross-origin isolation and SharedArrayBuffer. Before launch the page also probes WebGL2
 and retires any early worker if boot fails. After `boot`, each `prepare` gets a `prepared`
-acknowledgement. Only `init` builds the simulation and binds its storage relay. The lane adopts
+acknowledgement. Only `init` builds the simulation and receives its campaign and player ports. The lane adopts
 that same worker and its buffered reply, then waits for `ready` before launching either door.
 
 **Worker lifetime.** The page owns one `SimWorkerHost` in `src/runtime/simWorkerChannel.js`.
 Presentation keeps the same runner and journal. Their methods and the input sink always use
 the current worker. Each channel has a unique incarnation and owns its ports, handlers, timers
 and outstanding calls. Retry before readiness replaces the worker in the page and replays the
-selected launch or load once. Later failures retain checkpoint recovery. A normal close accepts
-the current worker's final storage writes until its matching `bye` or a 400 ms deadline.
-Failure or replacement ends that window immediately. Late replies cannot update the next lane.
+selected launch or load once. Later failures retain checkpoint recovery. Normal quit drains the save owner
+before shutdown. The worker acknowledges shutdown with `bye` and the page closes its ports.
+Replacement retires the old connection so late writes cannot update the new session.
 
 **Bus forwarding.** Each channel binds one `bus.observe` callback on the page and one in
 the worker. The record carries the local source (page or worker), bus sequence, current tick,
@@ -119,7 +119,7 @@ another writer starts. Node simulation fixtures use the codecs directly.
 Adventure sends a plain snapshot to `src/save/store/saveIoWorker.js` over the simulation port.
 The worker chooses a destination in the campaign, serializes the snapshot once and writes a
 compressed, hashed SFS file. The host compares the generation under its writer lock before
-rotating the previous file to .bak. Racing uses a separate profile port. The worker binds
+rotating the previous file to .bak. Each profile or Swarm handle has its own scoped port. The worker binds
 `createSaveFileStore` to a request relay and handles SFS encoding and validation.
 The page selects Electron preload, loopback HTTP or hosted IndexedDB and checks the
 bound scope before forwarding an operation. Only encoded files cross the preload.
@@ -194,7 +194,13 @@ when a pad is lost in flight and nothing else owns the screen. Rumble is `comput
 pad's dual-rumble actuator; `settings.accessibility.haptics` is `off`, `low` or `full`.
 
 **Saves.** The browser player launcher uses `/__spaceface_saves` and Electron uses its
-preload bridge. Both reach the same campaign folders on disk. Hosted web uses IndexedDB.
+preload bridge. Both reach the same save folders on disk. Hosted web uses IndexedDB.
+The title reads settings before the first picture. The page hands that generation to
+`src/save/store/playerProfile.js`, which opens achievements and Crucible records under
+`profile/` and the progress and resume records under `swarm/`. Simulation init receives
+a snapshot and a private player port. Changes and quit receipts use that same port in order.
+Racing uses its existing two-field view and sends finishes on the player port.
+A failed read protects the unread file from replacement.
 Gamepad and touch settings live in the profile (`settings.controls.gamepad` and
 `settings.accessibility.haptics`).
 

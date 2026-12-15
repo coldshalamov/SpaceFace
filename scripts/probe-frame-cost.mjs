@@ -27,6 +27,7 @@
 // It never changes the frame cap, never pauses, never reads GPU timers. Everything is sampled in
 // the page and drained to <out>/raw.ndjson every 20 s, so a killed run still reports. Screenshots
 // and owner scans are stamped; the frame statistics are given with and without those windows.
+import { readSettings, seedSettings } from './lib/probeSaves.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -88,14 +89,7 @@ const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 const processScheduling = createRequire(import.meta.url)('./lib/processScheduling.cjs');
 Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, KeyE: { key: 'e', vk: 69 }, KeyX: { key: 'x', vk: 88 }, Enter: { key: 'Enter', vk: 13 } });
 
-function readOwnerSettings() {
-  try {
-    const { resolvePlayerSaveDir } = createRequire(import.meta.url)('./lib/playerSaveStore.cjs');
-    const text = readFileSync(path.join(resolvePlayerSaveDir(process.env), 'sf.settings.profile.v1.json'), 'utf8');
-    return { text, parsed: JSON.parse(text) };
-  } catch (_) { return null; }
-}
-const ownerSettings = readOwnerSettings();
+const ownerSettings = await readSettings();
 function cpuTimes() {
   let idle = 0; let total = 0;
   for (const c of os.cpus()) { for (const v of Object.values(c.times)) total += v; idle += c.times.idle; }
@@ -630,6 +624,7 @@ try {
   const { _electron: electron } = await loadPlaywright({ disposableScratch: !PROFILE });
   const launchedAt = Date.now();
   report.times.launchedAt = launchedAt;
+  await seedSettings(iso.userDataDir, ownerSettings);
   app = await electron.launch(iso.options);
   ownedRuntime = { electronApp: app, childProcess: app.process() };
   ownedRuntime.processMonitor = createElectronProcessMonitor(ownedRuntime);
@@ -645,18 +640,8 @@ try {
   page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 80) report.bricks.push({ at: Date.now(), text: t.slice(0, 600) }); });
   await waitTitle('boot1');
   report.times.launchToTitleS = +((Date.now() - launchedAt) / 1000).toFixed(2);
-  // his settings: seeded into this profile's storage; a boot that already has them is not reloaded
-  const have = await page.evaluate(() => { try { return localStorage.getItem('sf.settings.profile.v1'); } catch (_) { return null; } });
-  if (ownerSettings && have !== ownerSettings.text) {
-    await page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); } catch (_) { /* storage gated */ } }, ownerSettings.text);
-    const reloadAt = mark('settings-reload');
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await waitTitle('boot2');
-    report.times.reloadToTitleS = +((Date.now() - reloadAt) / 1000).toFixed(2);
-    report.times.settingsReload = true;
-    report.notes.push('his settings were not in this profile: they were seeded and the page reloaded once, so launch -> title is split into a first boot on game defaults and a reload on his settings');
-  } else if (PERF_COUNTERS) { await page.reload({ waitUntil: 'domcontentloaded' }); await waitTitle('boot2'); report.times.settingsReload = false; }
-  else report.times.settingsReload = false;
+  if (PERF_COUNTERS) { await page.reload({ waitUntil: 'domcontentloaded' }); await waitTitle('boot2'); }
+  report.times.settingsReload = false;
   if (!ownerSettings) report.notes.push('his settings file was not found: game defaults were used');
   if (!await page.evaluate(() => typeof window.SF.simLaneDiag === 'function')) {
     await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function', null, { timeout: 120_000 }).catch(() => { report.notes.push('no sim worker lane (simLaneDiag missing): the game fell back to the main-thread simulation'); });

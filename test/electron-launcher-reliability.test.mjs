@@ -313,7 +313,10 @@ assert.doesNotMatch(launcher + main, /taskkill|Stop-Process|process\.kill/i,
 for (const requiredMainModule of [
   'scripts/lib/gameServer.cjs',
   'scripts/lib/electronLaunchProtocol.cjs',
-  'scripts/lib/playerSaveStore.cjs',
+  'scripts/lib/saveFileHost.cjs',
+  'scripts/lib/storeWriter.cjs',
+  'src/save/store/saveFileStore.js',
+  'src/save/store/sfsCodec.js',
   'scripts/lib/staticCachePolicy.cjs',
 ]) {
   assert(packageJson.build.files.includes(requiredMainModule),

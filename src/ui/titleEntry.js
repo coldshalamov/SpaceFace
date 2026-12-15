@@ -19,6 +19,7 @@ import { bootMark, bootMarkOnce } from '../core/bootTimeline.js';
 import { bootLedger } from '../core/loadSession.js';
 import { createBus } from '../core/eventBus.js';
 import { listCampaignSlots } from '../save/saveSlots.js';
+import { readTitleSettings } from '../save/store/playerProfile.js';
 import { createSaveFileStore } from '../save/store/saveFileStore.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { defaultSettings } from '../core/defaultSettings.js';
@@ -104,7 +105,8 @@ export async function mountTitle({ document: doc = document, window: win = windo
   try { win.spacefaceShell?.onPrepareQuit?.(async () => ({ ok: true })); } catch { /* no shell */ }
 
   const state = createTitleState();
-  bootstrapProfileSettingsBeforeRegistry(state);
+  const files = createSaveFileStore();
+  bootstrapProfileSettingsBeforeRegistry(state, await readTitleSettings(files.profile()));
   bootMark('title-state-created');
   await ensureLocaleReady(state.settings?.locale || startupLocale);
   setGameLocale(state.settings?.locale || startupLocale);
@@ -117,7 +119,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   attachErrorBoundary({ getState: () => state });
   const timeEffects = createTimeEffects(state);
   // Continue is already interactive while the worker registry streams in.
-  const save = { listSlots: () => listCampaignSlots(createSaveFileStore()) };
+  const save = { listSlots: () => listCampaignSlots(files) };
   const registry = { get: name => name === 'save' ? save : null };
   const ctx = { state, bus, three: null, registry, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'worker',
     // The doors are live from the first frame; a press on a screen that is not registered yet waits for it

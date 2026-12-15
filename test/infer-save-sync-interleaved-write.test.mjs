@@ -1,55 +1,44 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applySharedStoreKeysChunked } from '../src/save/sharedPlayerStore.js';
+import test from 'node:test';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { openPlayerProfile, readTitleSettings } from '../src/save/store/playerProfile.js';
+import { PROFILE_SETTINGS_KEY as key } from '../src/core/graphicsProfileBootstrap.js';
+import { loadAchievementBag, mergeAchievementBags, saveAchievementBag } from '../src/systems/achievements.js';
 
-const save = (stamp) => JSON.stringify({ savedAt: `2026-10-13T00:00:${stamp}.000Z`, data: {} });
-function storage(keys) {
-  const values = new Map(Object.entries(keys));
-  return { get length() { return values.size; }, key: n => [...values.keys()][n],
-    getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value),
-    removeItem: key => values.delete(key) };
-}
-function corpus() {
-  const keys = {};
-  for (let i = 0; i < 8; i++) keys[`sf.save.${i}`] = save('01');
-  keys['sf.save.quick'] = save('01');
-  return keys;
-}
-
-test('boot reconciliation preserves a newer local save written during a chunk yield', async () => {
-  const baseKeys = corpus();
-  const merged = { ...baseKeys, 'sf.save.quick': save('02') };
-  const store = storage(baseKeys);
-  await applySharedStoreKeysChunked(merged, store, { baseKeys, yieldQueue: async () => {
-    store.setItem('sf.save.quick', save('03'));
-  } });
-  assert.equal(store.getItem('sf.save.quick'), save('03'));
+test('a write between title and boot cannot be overwritten by an old page', async t => {
+  const { store } = await campaignStore(t);
+  const other = openPlayerProfile(store, 'test');
+  await other.ready;
+  await readTitleSettings(store.profile());
+  const newer = JSON.stringify({ settings: { locale: 'es-ES' } });
+  other.setItem(key, newer);
+  assert.ok((await other.flush()).ok);
+  const old = openPlayerProfile(store, 'test');
+  await old.ready;
+  old.setItem(key, JSON.stringify({ settings: { locale: 'de-DE' } }));
+  assert.equal((await old.flush()).ok, false);
+  assert.ok((await old.flush()).ok);
+  assert.equal(old.getItem(key), newer);
+  assert.equal((await readTitleSettings(store.profile())).getItem(key), newer);
 });
 
-test('a local delete while reconciling cannot be resurrected by captured remote bytes', async () => {
-  const baseKeys = corpus();
-  const store = storage(baseKeys);
-  await applySharedStoreKeysChunked(baseKeys, store, { baseKeys, yieldQueue: async () => {
-    store.removeItem('sf.save.quick');
-  } });
-  assert.equal(store.getItem('sf.save.quick'), null);
-});
-
-test('unchanged local saves still receive the fresher remote copy', async () => {
-  const baseKeys = { 'sf.save.quick': save('01') };
-  const store = storage(baseKeys);
-  assert.equal(await applySharedStoreKeysChunked({ 'sf.save.quick': save('02') }, store, { baseKeys }), 1);
-  assert.equal(store.getItem('sf.save.quick'), save('02'));
-});
-
-test('a fresh deletion tombstone also covers a remote slot absent at local capture', async () => {
-  const baseKeys = corpus();
-  delete baseKeys['sf.save.quick'];
-  const store = storage(baseKeys);
-  await applySharedStoreKeysChunked({ ...baseKeys, 'sf.save.quick': save('02') }, store, {
-    baseKeys, yieldQueue: async () => {
-      store.setItem('sf.save.deleted.quick', JSON.stringify({ deletedAt: '2026-10-13T00:00:03.000Z' }));
-    },
-  });
-  assert.equal(store.getItem('sf.save.quick'), null);
+test('interleaved career saves retain both earned counters', async t => {
+  const { store } = await campaignStore(t);
+  const first = openPlayerProfile(store, 'test');
+  const other = openPlayerProfile(store, 'test', { achievements: mergeAchievementBags });
+  await Promise.all([first.ready, other.ready]);
+  const bag = loadAchievementBag(first);
+  const [a, b] = ['kills', 'docks'];
+  bag.counters[a] = 8;
+  saveAchievementBag(bag, first);
+  assert.ok((await first.flush()).ok);
+  const second = loadAchievementBag(other);
+  second.counters[b] = 4;
+  saveAchievementBag(second, other);
+  assert.ok((await other.flush()).ok);
+  const fresh = openPlayerProfile(store, 'test');
+  await fresh.ready;
+  const { counters } = loadAchievementBag(fresh);
+  assert.equal(counters[a], 8);
+  assert.equal(counters[b], 4);
 });

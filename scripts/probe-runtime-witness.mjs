@@ -3,7 +3,7 @@
 // Agents should read .devshots/runtime-witness/report.md instead of guessing from source.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { copyCampaigns } from './lib/probeSaves.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,11 +35,6 @@ import {
 } from './lib/runtimeWitnessProductionMatrix.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const requireCjs = createRequire(import.meta.url);
-const {
-  readPlayerStoreKeysSync,
-  resolvePlayerSaveDir,
-} = requireCjs('./lib/playerSaveStore.cjs');
 const OUTPUT_TAG = process.env.SPACEFACE_WITNESS_TAG || '';
 if (OUTPUT_TAG && !/^[A-Za-z0-9_-]{1,80}$/.test(OUTPUT_TAG)) throw new Error('Invalid SPACEFACE_WITNESS_TAG');
 const OUT = path.join(ROOT, '.devshots', 'runtime-witness', OUTPUT_TAG);
@@ -3306,21 +3301,6 @@ async function stopCpuProfile() {
   }
 }
 
-function readContinueSaveSnapshot() {
-  const dir = resolvePlayerSaveDir(process.env);
-  const all = readPlayerStoreKeysSync(dir);
-  const pairs = Object.fromEntries(Object.entries(all).filter(([key]) => key.startsWith('sf.save.')
-    || (CONTINUE_PROFILE && key === 'sf.settings.profile.v1')));
-  const slots = Object.keys(pairs)
-    .filter((key) => key.startsWith('sf.save.') && key !== 'sf.save.index')
-    .map((key) => key.slice('sf.save.'.length))
-    .sort();
-  if (slots.length === 0 || !pairs['sf.save.index']) {
-    throw new Error(`Continue witness found no indexed player save in ${dir}`);
-  }
-  return { dir, pairs, slots };
-}
-
 async function jumpToCeres(targetPage) {
   await targetPage.keyboard.press('KeyN');
   const map = targetPage.locator('[data-screen="galaxyMap"]').first();
@@ -3457,6 +3437,7 @@ try {
     },
   });
   log('launching isolated Electron');
+  const save = CONTINUE_ROUTE ? await copyCampaigns(launch.userDataDir, { settings: CONTINUE_PROFILE }) : null;
   app = await electron.launch(launch.options);
   childProcess = app.process();
   processMonitor = createElectronProcessMonitor({ electronApp: app, childProcess });
@@ -3534,21 +3515,12 @@ try {
 
   let entered;
   if (CONTINUE_ROUTE) {
-    const save = readContinueSaveSnapshot();
     routeInfo = {
       kind: 'continue',
       label: `Continue from read-only player save (${save.slots.join(', ')})`,
       saveDir: save.dir,
       saveSlots: save.slots,
     };
-    await page.addInitScript((pairs) => {
-      try {
-        for (const [key, value] of Object.entries(pairs)) localStorage.setItem(key, value);
-      } catch (_) {}
-    }, save.pairs);
-    await page.evaluate((pairs) => {
-      for (const [key, value] of Object.entries(pairs)) localStorage.setItem(key, value);
-    }, save.pairs);
     if (glDrawErrorObserver) glDrawErrorPhase = 'continue-title-reload';
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 180_000 });
     await page.waitForFunction(() => window.SF?.state && window.SF?.bus, null, { timeout: 90_000 });

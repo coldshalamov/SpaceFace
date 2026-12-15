@@ -585,7 +585,10 @@ const STRICT_OVERLAY_HOST_INPUTS = new Set([
   'scripts/lib/gameServer.cjs',
   'scripts/lib/visualProbeServer.mjs',
   'scripts/lib/staticCachePolicy.cjs',
-  'scripts/lib/playerSaveStore.cjs',
+  'scripts/lib/saveFileHost.cjs',
+  'scripts/lib/storeWriter.cjs',
+  'src/save/store/saveFileStore.js',
+  'src/save/store/sfsCodec.js',
   'scripts/lib/userContentStore.cjs',
 ]);
 

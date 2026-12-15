@@ -46,13 +46,12 @@ import { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } from './l
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { isExpectedNavigationTextureAbort } from './lib/browser-issues.mjs';
 import { installGlDrawErrorObserver } from './lib/glDrawErrorObserver.mjs';
-import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { createRequire } from 'node:module';
-import { constants as osConstants } from 'node:os';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { probeStore, playerStore, copyCampaigns } from './lib/probeSaves.mjs';
+import { constants as osConstants, tmpdir } from 'node:os';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 import { describePlayerWebRoot, isolatedEvidencePlayerWebRootEnv, playerWebRootEnv, resolvePlayerWebRoot } from './lib/playerWebRoot.mjs';
-const requireCjs = createRequire(import.meta.url);
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
@@ -125,7 +124,7 @@ const T = (ms) => Math.round(ms * BUDGET_SCALE);
 // dev server does not, and runs a real GPU. A green browser check while the desktop app was
 // unplayable is exactly how this check earned its --electron mode.
 const ELECTRON = process.argv.includes('--electron');
-// --real-saves loads the PLAYER'S OWN save files into the isolated profile's localStorage and
+// --real-saves loads the PLAYER'S OWN save files into the isolated profile's SFS folder and
 // presses Continue on them. A save/load round trip inside one build proves the round trip; it
 // says nothing about a save written by an OLDER build, which is the case that broke. Saves are
 // READ ONLY here: they are copied into a throwaway profile, never opened for writing.
@@ -181,7 +180,22 @@ let browser = null;
 let electronApp = null;
 let electronLaunch = null;
 let routeBaseUrl = '';
-let report_realSaves = null;
+let saves;
+let browserHome;
+async function prepareSaves(userDataDir) {
+  if (!userDataDir && REAL_SAVES) throw new Error('--real-saves needs an isolated profile');
+  saves = userDataDir ? probeStore(userDataDir) : playerStore();
+  if (REAL_SAVES) {
+    const { dir, versions } = await copyCampaigns(userDataDir, { slotFilter: SLOT_ARG });
+    console.log('  isolated copies from ' + dir + ': ' + JSON.stringify(versions));
+  }
+}
+
+async function campaignSnapshot() {
+  const rows = {};
+  for (const id of await saves.campaignIds()) rows[id] = await saves.campaign(id).list();
+  return JSON.stringify(rows);
+}
 // A page reload aborts in-flight requests too, so an ERR_ABORTED has to be attributable to a
 // PHASE or the harness ends up blaming the game for its own navigation.
 let phase = 'startup';
@@ -221,7 +235,7 @@ async function startServer() {
   const url = `http://127.0.0.1:${port}/`;
   const child = spawn(process.execPath, ['server.js', String(port)], {
     cwd: ROOT,
-    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '', ...playerWebRootEnv(WEB_ROOT_DIR) },
+    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: browserHome, ...playerWebRootEnv(WEB_ROOT_DIR) },
     stdio: ['ignore', 'ignore', 'ignore'],
     windowsHide: true,
   });
@@ -326,11 +340,10 @@ async function waitForRunningFlight(page) {
 }
 
 async function exerciseSaveScreen(page, { protectedSession = false } = {}) {
+  const before = await campaignSnapshot();
   await page.evaluate(() => {
-    const slots = () => Object.keys(localStorage).filter(key => /^sf\.(save|recovery)\./.test(key))
-      .sort().map(key => [key, localStorage.getItem(key)]);
-    window.__playableSave = { before: JSON.stringify(slots()), completed: [], errors: [], refused: [], attempts: 0 };
-    window.SF.bus.on('game:save', payload => { if (payload?.slot === 'quick') window.__playableSave.attempts++; });
+    window.__playableSave = { completed: [], errors: [], refused: [], attempts: 0 };
+    window.SF.bus.on('game:save', payload => { if (payload?.slot?.split(':').at(-1) === 'quick') window.__playableSave.attempts++; });
     window.SF.bus.on('save:completed', payload => {
       if (payload?.slot === 'quick' && payload.reason === 'manual') window.__playableSave.completed.push(payload);
     });
@@ -345,11 +358,12 @@ async function exerciseSaveScreen(page, { protectedSession = false } = {}) {
   const pause = page.locator('[data-screen="pause"]');
   await pause.waitFor({ state: 'visible', timeout: T(15000) });
   await pause.getByRole('button', { name: /^Save\b/ }).click();
-  const saves = page.locator('[data-screen="saveLoad"]');
-  await saves.waitFor({ state: 'visible', timeout: T(15000) });
-  await saves.locator('.sf-slot[data-id="quick"]').click();
-  const overwrite = await page.evaluate(() => !!localStorage.getItem('sf.save.quick'));
-  await saves.locator('button[data-action="save"]').click();
+  const screen = page.locator('[data-screen="saveLoad"]');
+  await screen.waitFor({ state: 'visible', timeout: T(15000) });
+  const quick = screen.locator('.sf-slot[data-id="quick"], .sf-slot[data-id$=":quick"]').first();
+  await quick.click();
+  const overwrite = await quick.evaluate(row => !row.classList.contains('empty'));
+  await screen.locator('button[data-action="save"]').click();
   if (overwrite) await page.getByRole('dialog', { name: 'Overwrite save?', exact: true })
     .getByRole('button', { name: 'Overwrite', exact: true }).click();
   try {
@@ -360,25 +374,20 @@ async function exerciseSaveScreen(page, { protectedSession = false } = {}) {
   } catch (error) {
     const pending = await page.evaluate(() => ({ attempts: window.__playableSave.attempts,
       completed: window.__playableSave.completed.length, errors: window.__playableSave.errors,
-      refused: window.__playableSave.refused, slotWritten: !!localStorage.getItem('sf.save.quick'),
-      indexWritten: !!localStorage.getItem('sf.save.index'), mode: window.SF.state.mode,
+      refused: window.__playableSave.refused, mode: window.SF.state.mode,
       paused: window.SF.state.ui?.paused, save: window.SF.state.save,
       lane: window.SF.simLaneDiag?.() }));
     throw new Error(`Save UI receipt timed out: ${JSON.stringify(pending)} (${error.message})`);
   }
-  const result = await page.evaluate(() => {
-    const result = window.__playableSave;
-    const after = Object.keys(localStorage).filter(key => /^sf\.(save|recovery)\./.test(key))
-      .sort().map(key => [key, localStorage.getItem(key)]);
-    const receipt = result.completed.at(-1);
-    const index = JSON.parse(localStorage.getItem('sf.save.index') || '{}');
-    return { attempts: result.attempts, saved: receipt?.ok === true && !!localStorage.getItem('sf.save.quick') && !!index.quick,
-      completed: result.completed.length, errors: result.errors, refused: result.refused,
-      slotsUnchanged: result.before === JSON.stringify(after) };
-  });
+  const { attempts, completed, errors, refused } = await page.evaluate(() => window.__playableSave);
+  const receipt = completed.at(-1);
+  const entry = receipt?.ok && receipt.campaignId ? await saves.campaign(receipt.campaignId).read('quick') : null;
+  const result = { attempts, completed: completed.length, errors, refused,
+    saved: !!entry && entry.header.savedAt === receipt.savedAt && !entry.recovery,
+    slotsUnchanged: before === await campaignSnapshot() };
   if (protectedSession) {
     await page.keyboard.press('Escape');
-    await saves.waitFor({ state: 'hidden', timeout: T(15000) });
+    await screen.waitFor({ state: 'hidden', timeout: T(15000) });
     await page.keyboard.press('Escape');
     await pause.waitFor({ state: 'hidden', timeout: T(15000) });
   }
@@ -442,37 +451,12 @@ async function launchSwarmFromMenu(page) {
   throw new Error(`Swarm round 1 did not enter active flight within ${Math.round(T(180000) / 1000)}s`);
 }
 
-// Read the player's real saves off disk (READ ONLY) and hand back the localStorage pairs the game
-// expects. Filenames map 1:1 to keys: sf.save.quick.json -> 'sf.save.quick' (saveSystem.js:48).
-// Only sf.save.* is taken: recovery blobs and the settings profile are not part of the load path.
-function readRealSaves(slotFilter) {
-  const { resolvePlayerSaveDir } = requireCjs('./lib/playerSaveStore.cjs');
-  const dir = resolvePlayerSaveDir(process.env);
-  const pairs = {};
-  const slots = [];
-  for (const file of readdirSync(dir)) {
-    if (!file.startsWith('sf.save.') || !file.endsWith('.json')) continue;
-    const key = file.slice(0, -'.json'.length);
-    const slot = key.slice('sf.save.'.length);
-    if (slot !== 'index' && slotFilter && slot !== slotFilter) continue;
-    pairs[key] = readFileSync(dir + '/' + file, 'utf8');
-    if (slot !== 'index') slots.push(slot);
-  }
-  // When one slot is requested, the index must be trimmed to it or Continue picks the newest by
-  // savedAt and quietly tests a different save than the one asked for.
-  if (slotFilter && pairs['sf.save.index']) {
-    try {
-      const idx = JSON.parse(pairs['sf.save.index']);
-      pairs['sf.save.index'] = JSON.stringify(idx[slotFilter] ? { [slotFilter]: idx[slotFilter] } : idx);
-    } catch (_) {}
-  }
-  return { dir, pairs, slots };
-}
-
 // Bring up whichever route was asked for. Everything downstream is route-agnostic on purpose:
 // the assertions are the contract, and they must be identical on both routes or a green browser
 // run tells you nothing about the desktop app the player actually launches.
 async function openBrowserRoute() {
+  browserHome = mkdtempSync(join(tmpdir(), 'sf-playable-'));
+  await prepareSaves(browserHome);
   server = await startServer();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -497,6 +481,7 @@ async function openElectronRoute() {
       baseEnv: { ...process.env, SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1', ...isolatedEvidencePlayerWebRootEnv(WEB_ROOT_DIR) },
     });
   }
+  await prepareSaves(electronLaunch.userDataDir);
   electronApp = await electron.launch(electronLaunch.options);
   const page = await electronApp.firstWindow({ timeout: T(180_000) });
   // Electron's CSP blocks Playwright's default injected polling, so waitForFunction never
@@ -617,34 +602,6 @@ try {
   // ── 1. BOOT ────────────────────────────────────────────────────────────────────────────────
   // Freezing here is the owner-reported "stuck on the loading screen". A timeout IS the finding.
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
-  if (REAL_SAVES) {
-    const real = readRealSaves(SLOT_ARG);
-    const versions = {};
-    for (const [k, v] of Object.entries(real.pairs)) {
-      if (k === 'sf.save.index') continue;
-      try { versions[k.slice(8)] = (JSON.parse(v).meta || {}).version ?? (JSON.parse(v).version ?? '?'); } catch (_) { versions[k.slice(8)] = 'unparseable'; }
-    }
-    // addInitScript alone is not enough on the desktop route: Electron hands back a page that has
-    // ALREADY loaded, and init scripts only apply to later navigations. Write the keys directly
-    // into the live page as well, then reload so the menu re-reads the save index.
-    await page.addInitScript((pairs) => {
-      try { for (const [k, v] of Object.entries(pairs)) localStorage.setItem(k, v); } catch (_) {}
-    }, real.pairs);
-    const wrote = await page.evaluate((pairs) => {
-      try {
-        for (const [k, v] of Object.entries(pairs)) localStorage.setItem(k, v);
-        return Object.keys(pairs).filter((k) => localStorage.getItem(k)).length;
-      } catch (err) { return 'error: ' + err.message; }
-    }, real.pairs);
-    console.log('  localStorage keys written: ' + wrote + ' of ' + Object.keys(real.pairs).length);
-    phase = 'harness-reload';
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: T(60000) });
-    phase = 'menu';
-    console.log('  real saves injected from ' + real.dir);
-    console.log('  slots: ' + real.slots.join(', ') + '   versions: ' + JSON.stringify(versions));
-    report_realSaves = { dir: real.dir, slots: real.slots, versions };
-  }
   if (!ELECTRON) {
     // Transport budget, not an assertion: DCL waits on the whole ~1200-request static module
     // graph. Measured 14s on a quiet box, 110s+ while the ladder's own parallel checks saturate
@@ -911,8 +868,7 @@ try {
     // Stage 9: the main→sim bus forward set is census-driven (~108 types). Emitting on the
     // main-side bus must reach worker subscribers: a pos-typed ui:setCourse lands a mirrored
     // nav.waypoint and the worker's own nav:waypoint receipt bridges back; settings:changed
-    // drives _writeProfileSettings in the worker whose localStorage write rides the storageOps
-    // relay; a sector-typed setCourse + nav:engageRoute exercises the route executor.
+    // writes through the profile handle. A sector-typed setCourse + nav:engageRoute exercises the route executor.
     // Keyed off the live lane (simLaneDiag installs only under the worker runtime), so the
     // Stage-E default flip keeps this gate armed on bare runs too.
     const laneLive = await page.evaluate(() =>
@@ -943,10 +899,11 @@ try {
         // GPU) it has taken longer than a fixed 900 ms. Wait for it, up to 6 s, then go on either way.
         await page.waitForFunction(() => window.__laneFwdReceipts.probe > 0, null, { timeout: T(6000) }).catch(() => {});
         await page.waitForTimeout(300);
+        const profile = saves.profile();
+        const priorGeneration = (await profile.read('settings'))?.header.generation ?? 0;
         const fwd = await page.evaluate(() => {
           const st = window.SF.state;
           const wp = st.nav && st.nav.waypoint;
-          // settings:changed -> worker saveSystem._writeProfileSettings -> storageOps relay.
           window.SF.bus.emit('settings:changed', { section: 'playable', key: 'laneProbe' });
           const sid = st.world && st.world.currentSectorId;
           const sector = sid && st.world.sectors && st.world.sectors[sid];
@@ -960,15 +917,15 @@ try {
             hopSectorId: hop || null,
           };
         });
-        await page.waitForTimeout(900);
-        const fwd2 = await page.evaluate((hop) => {
-          const st = window.SF.state;
-          const profile = localStorage.getItem('sf.settings.profile.v1');
-          let route = null;
-          if (hop) {
-            window.SF.bus.emit('ui:setCourse', { sectorId: hop, reason: 'laneFwdCheck' });
-          }
-          return { profileWritten: !!profile, hop };
+        const deadline = Date.now() + T(6000);
+        let profileWritten = false;
+        do {
+          await page.waitForTimeout(150);
+          const entry = await profile.read('settings');
+          profileWritten = !!entry && entry.header.generation > priorGeneration;
+        } while (!profileWritten && Date.now() < deadline);
+        if (fwd.hopSectorId) await page.evaluate(sectorId => {
+          window.SF.bus.emit('ui:setCourse', { sectorId, reason: 'laneFwdCheck' });
         }, fwd.hopSectorId);
         await page.waitForTimeout(900);
         const fwd3 = await page.evaluate(() => {
@@ -1018,7 +975,7 @@ try {
         // (marked by our reason) bridged back — tracked missions legitimately
         // re-own state.nav.waypoint every tick, so the receipt is the proof.
         const courseOk = fwd.probeReceipts > 0 && fwd.waypointReceipts > 0;
-        const settingsOk = fwd2.profileWritten === true;
+        const settingsOk = profileWritten === true;
         const routeOk = fwd3.engaged === 'no-route'
           || fwd4.executor === true || fwd4.denied > 0;
         const unforwardedForProbe = fwd4.unforwardedTypes
@@ -1040,7 +997,7 @@ try {
           && coverageOk && startedOk;
         record('LANE-FWD' + tag, ok, ok
           ? `ui:setCourse -> nav.waypoint (${fwd.waypointReceipts} receipt), settings:changed -> profile write, engage=${fwd3.engaged}${fwd4.executor ? '/executor' : fwd4.denied ? '/denied' : ''}, unfwd=0, game:started=${fwd4.gameStartedWorker}/w+${fwd4.gameStartedMain}/m`
-          : `waypoint=${JSON.stringify(fwd.waypointLabel)} receipts=${fwd.waypointReceipts} probeReceipts=${fwd.probeReceipts} profile=${fwd2.profileWritten} route=${fwd3.engaged} exec=${fwd4.executor} status=${fwd4.executorStatus} reason=${fwd4.executorInterruptReason} responses=${JSON.stringify(fwd4.routeResponses)} denied=${fwd4.denied} unfwd=${fwd4.unforwarded}/${JSON.stringify(unforwardedForProbe)} types=${JSON.stringify(fwd4.unforwardedTypes)} started w=${fwd4.gameStartedWorker} m=${fwd4.gameStartedMain}`);
+          : `waypoint=${JSON.stringify(fwd.waypointLabel)} receipts=${fwd.waypointReceipts} probeReceipts=${fwd.probeReceipts} profile=${profileWritten} route=${fwd3.engaged} exec=${fwd4.executor} status=${fwd4.executorStatus} reason=${fwd4.executorInterruptReason} responses=${JSON.stringify(fwd4.routeResponses)} denied=${fwd4.denied} unfwd=${fwd4.unforwarded}/${JSON.stringify(unforwardedForProbe)} types=${JSON.stringify(fwd4.unforwardedTypes)} started w=${fwd4.gameStartedWorker} m=${fwd4.gameStartedMain}`);
       } catch (err) {
         record('LANE-FWD' + tag, false, 'forwarded-surface exercise threw: ' + err.message);
       } finally {
@@ -1449,12 +1406,7 @@ try {
   // Separate from CLEAN on purpose. A 404 is a different failure from a thrown exception, it needs
   // a URL to be actionable, and in this build a missing model has historically meant a corrupt
   // asset rather than a code bug -- a distinction worth keeping in the output.
-  // Endpoints that are OPTIONAL BY CONTRACT. src/save/sharedPlayerStore.js states in its own
-  // header that an absent store must never break anything, and server.js only mounts it when
-  // SPACEFACE_PLAYER_STORE_DIR is set. Reporting a designed-optional 404 as a failure is how a
-  // check earns a reputation for crying wolf and stops being run at all.
   const OPTIONAL_ROUTES = [
-    /__spaceface_player_store/,
     // Packaged-build version receipt. The menu already falls back when it 404s in a local check.
     /spaceface-release-build\.json/,
   ];
@@ -1509,6 +1461,7 @@ try {
 } finally {
   if (browser) await browser.close().catch(() => {});
   if (server) server.kill();
+  if (browserHome) rmSync(browserHome, { recursive: true, force: true });
   if (electronApp) {
     await electronApp.close().catch(() => {});
     // cleanup() demands proof the runtime we owned is down before it will delete a profile.

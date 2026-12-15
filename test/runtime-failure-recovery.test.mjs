@@ -231,19 +231,7 @@ test('a real worker-lane error revokes authority before reporting failure on the
     simulationFailures[0].message);
 });
 
-test('a worker fault preserves already received storage and rejects later writes and jobs', async (t) => {
-  const previousStorage = globalThis.localStorage;
-  const values = new Map();
-  globalThis.localStorage = {
-    get length() { return values.size; },
-    key: index => Array.from(values.keys())[index] ?? null,
-    getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-  };
-  t.after(() => {
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  });
+test('a worker fault rejects pending and late events', async (t) => {
   const posts = [];
   let receive;
   let terminations = 0;
@@ -266,25 +254,23 @@ test('a worker fault preserves already received storage and rejects later writes
   await lane.readyPromise;
   const events = [];
   bus.on('probe:revoked', () => events.push('old world ran'));
-  const storageWrite = value => [{ op: 'set', key: 'sf.save.auto', value }];
-  const reply = (sequence, value) => ({
+  const reply = sequence => ({
     kind: 'clockTick', clockSequence: sequence, lifecycleGeneration: 0, commandSequence: 0,
     tick: sequence, stateTick: sequence, simTime: sequence / 60, journalStart: 0, journalEnd: 0,
-    pack: { count: 0, start: 0, end: 0 }, storageOps: storageWrite(value),
+    pack: { count: 0, start: 0, end: 0 }, rpcAcks: [{ id: 'old' }],
     events: [{ t: 'probe:revoked', p: {}, m: 'flight' }],
   });
 
   // The worker's first turn reaches main as a durable message (with its ring records), then the
   // worker faults before the frame drain has applied it; later turns from the dead worker land after.
   lane.runner.noteAnimationFrame(); // a presented frame owns the drain, so the turn waits for it
-  lean.publish(reply(1, 'committed'), { deliver: m => receive(structuredClone(m)) });
+  lean.publish(reply(1), { deliver: m => receive(structuredClone(m)) });
   receive({ kind: 'error', message: 'ordered worker fault' });
-  lean.publish(reply(2, 'untrusted ring write'), { deliver: m => receive(structuredClone(m)) });
+  lean.publish(reply(2), { deliver: m => receive(structuredClone(m)) });
   assert.throws(() => lane.runner.prepareWithoutAdvance(), /ordered worker fault/, 'the closed runner reports the worker cause');
   await Promise.resolve();
-  receive({ kind: LEAN_DURABLE_KIND, sequence: 99, storageOps: storageWrite('untrusted window write') });
+  receive({ kind: LEAN_DURABLE_KIND, sequence: 99, rpcAcks: [{ id: 'late' }] });
 
-  assert.equal(values.get('sf.save.auto'), 'committed');
   assert.deepEqual(events, []);
   assert.equal(state.tick, 0);
   assert.equal(terminations, 1);
@@ -292,19 +278,7 @@ test('a worker fault preserves already received storage and rejects later writes
   assert.match(lane.getDiagnostics().closeCauseMessage, /ordered worker fault/);
 });
 
-test('a deliberate worker shutdown still accepts its final durable write after a late error', async (t) => {
-  const previousStorage = globalThis.localStorage;
-  const values = new Map();
-  globalThis.localStorage = {
-    get length() { return values.size; },
-    key: index => Array.from(values.keys())[index] ?? null,
-    getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-  };
-  t.after(() => {
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  });
+test('a deliberate worker shutdown ignores a late error', async (t) => {
   const posts = [];
   let receive;
   const state = Object.assign(createFlightState(), {
@@ -326,8 +300,7 @@ test('a deliberate worker shutdown still accepts its final durable write after a
   const shutdown = posts.at(-1);
   assert.equal(shutdown.kind, 'shutdown');
   receive({ kind: 'error', message: 'reported after close' });
-  receive({ kind: 'bye', seq: shutdown.seq, storageOps: [{ op: 'set', key: 'sf.save.auto', value: 'final' }] });
-  assert.equal(values.get('sf.save.auto'), 'final');
+  receive({ kind: 'bye', seq: shutdown.seq });
   assert.equal(lane.getDiagnostics().closeComplete, true);
   assert.equal(lane.getDiagnostics().closeCauseMessage, null);
 });

@@ -49,7 +49,6 @@ test('packaged Electron includes only production shell entry points', () => {
     'electron/steamAchievements.json',
     'scripts/lib/gameServer.cjs',
     'scripts/lib/electronLaunchProtocol.cjs',
-    'scripts/lib/playerSaveStore.cjs',
     'scripts/lib/storeWriter.cjs',
     'scripts/lib/saveFileHost.cjs',
     'scripts/lib/playerPresence.cjs',

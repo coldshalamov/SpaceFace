@@ -171,7 +171,7 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
 export const LEAN_REPLY_CARRIERS = Object.freeze({
   pack: 'ring', spawnInfos: 'ring', admissionGeneration: 'ring', entityVitals: 'ring', events: 'ring',
   weaponVfxProjectiles: 'ring', journalFullRebuild: 'ring', journalRebuildGeneration: 'ring',
-  storageOps: 'durable', domainUpdates: 'durable', auxUpserts: 'durable', auxRemovals: 'durable',
+  domainUpdates: 'durable', auxUpserts: 'durable', auxRemovals: 'durable',
   timeEffectsSnapshot: 'durable', settingsAcks: 'durable', rpcAcks: 'durable', spawnAcks: 'durable',
   commandAcks: 'durable', inputPublishes: 'durable', inputPublishCount: 'durable', warmStubs: 'durable',
   commandSequence: 'durable', lifecycleGeneration: 'durable', tick: 'durable', stateTick: 'durable',
@@ -187,7 +187,7 @@ export const LEAN_REPLY_CARRIERS = Object.freeze({
 });
 
 const LEAN_DURABLE_LISTS = Object.freeze([
-  'storageOps', 'domainUpdates', 'auxUpserts', 'auxRemovals', 'settingsAcks', 'rpcAcks', 'spawnAcks',
+  'domainUpdates', 'auxUpserts', 'auxRemovals', 'settingsAcks', 'rpcAcks', 'spawnAcks',
   'commandAcks', 'inputPublishes', 'warmStubs',
 ]);
 const LEAN_DURABLE_PROBES = Object.freeze([

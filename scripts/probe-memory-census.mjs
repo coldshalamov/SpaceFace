@@ -21,9 +21,9 @@
 //     still held after upload, textures and their retained images), reachability walk from window.SF,
 //     asset residency diagnostics and the settled authored-asset (GLB) list
 // Snapshots are summarised by scripts/analyze-heap-snapshot.mjs (run automatically at the end).
+import { readSettings, seedSettings } from './lib/probeSaves.mjs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,13 +59,7 @@ const { dismissCinematicIntro } = await import('./player-truth/routes.mjs');
 const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, Enter: { key: 'Enter', vk: 13 } });
 
-function readOwnerSettings() {
-  try {
-    const { resolvePlayerSaveDir } = createRequire(import.meta.url)('./lib/playerSaveStore.cjs');
-    return readFileSync(path.join(resolvePlayerSaveDir(process.env), 'sf.settings.profile.v1.json'), 'utf8');
-  } catch (_) { return null; }
-}
-const ownerSettings = readOwnerSettings();
+const ownerSettings = await readSettings();
 const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (_) { return ''; } };
 
 const baseEnv = {
@@ -792,6 +786,7 @@ async function fly(untilMs) {
 
 try {
   const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
+  await seedSettings(iso.userDataDir, ownerSettings);
   app = await electron.launch(iso.options);
   ownedRuntime = { electronApp: app, childProcess: app.process() };
   ownedRuntime.processMonitor = createElectronProcessMonitor(ownedRuntime);
@@ -805,10 +800,9 @@ try {
   page.on('pageerror', (e) => { if (report.errors.length < 40) report.errors.push(String(e.message || e).slice(0, 300)); });
   await waitTitle();
   mark('boot1-title');
-  // the WebGL ledger must exist before the game makes its context: install it, seed his settings, reload once.
+  // the WebGL ledger must exist before the game makes its context: install it and reload once.
   await page.context().addInitScript({ content: LEDGER_SCRIPT });
-  if (ownerSettings) await page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); } catch (_) {} }, ownerSettings);
-  else report.notes.push('owner settings file not found: game defaults');
+  if (!ownerSettings) report.notes.push('owner settings file not found: game defaults');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitTitle();
   mark('boot2-title', { ledger: await page.evaluate(() => !!window.__memLedger) });

@@ -47,6 +47,8 @@ Sectors are charted or fogged. Jumping to a sector or scanning it files a chart 
 
 ### Saves
 
+The Swarm door reads `swarm/resume.sfs`. Each break records the next round, seed, ship, purse, build and pilot. A normal quit saves the break again, so leaving a fight replays the round from its start. Victory, defeat, extraction, retirement and a fresh launch remove the checkpoint and backup. The Swarm hangar, ladder, challenges and pilot progress live in `swarm/meta.sfs`. Erasing Adventure removes campaign slots and backups only.
+
 The supported save-schema window is `SUPPORTED_SAVE_WINDOW` in `src/save/saveVersionWindow.js` (`oldest: 26` to `newest: CURRENT_VERSION`, currently 32; set at each Play release to cover what the owner may still hold). Each supported version has one pure `vN -> vN+1` migration in `src/save/migrations/` and one fixture in `test/fixtures/save-migrations/`; in-window saves migrate to current on load. A save below the floor, or one naming content that no longer exists (retired hulls, sectors or pilot-tree nodes), is refused cleanly with reason `older_version` and the plain message "Older version, can't be continued" — Load offers Delete and New game, and the world is never half-loaded. Restore backup follows the same rule: a backup outside the window or naming retired content is refused the same way, while an intact in-window backup still restores.
 
 `save:started` tells the page that a write has begun. Gameplay owners commit changes on their own ticks and events. The Weir releases captured ships on custody transfer, and the Tool Ledger records the first tow when the line attaches.

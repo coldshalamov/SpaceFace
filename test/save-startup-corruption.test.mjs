@@ -4,17 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-
 import { createBus } from '../src/core/eventBus.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { validateSaveJsonAsync } from '../src/save/saveWorker.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
-
-const require = createRequire(import.meta.url);
-const { writePlayerStoreKeysSync, readPlayerStoreKeysSync } = require('../scripts/lib/playerSaveStore.cjs');
 
 function collect(bus, name) {
   const out = [];
@@ -22,25 +17,20 @@ function collect(bus, name) {
   return out;
 }
 
-test('a partial save is refused by the real load prepare path and is never silently rewritten', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spaceface-save-startup-'));
-  try {
-    const partial = '{"fmt":"spaceface-save","version":14,"savedAt":"2026-06-27T13:15:00.000Z","slot":"3","data":{"entities":{"player":{"type":"ship"';
-    const validation = await validateSaveJsonAsync(partial);
-    assert.equal(validation.ok, false, 'truncated bytes must fail validation before any live state is touched');
-    assert.equal(validation.reason, 'parse_failed');
-
-    writePlayerStoreKeysSync(dir, { 'sf.save.3': partial }, { live: true });
-    const before = readPlayerStoreKeysSync(dir)['sf.save.3'];
-    // The failure panel and retry flow do not write the slot. An unrelated store mutation must
-    // leave the damaged primary byte-for-byte intact for inspection/recovery.
-    writePlayerStoreKeysSync(dir, { 'sf.save.index': '{}' }, { live: true });
-    const after = readPlayerStoreKeysSync(dir)['sf.save.3'];
-    assert.equal(after, before, 'a failed start must not silently overwrite corrupt save bytes');
-    assert.equal(after, partial);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+test('a partial save is refused by the real load prepare path and is never silently rewritten', async t => {
+  const { root, store } = await campaignStore(t);
+  const folder = path.join(root, 'campaigns', 'pilot');
+  fs.mkdirSync(folder, { recursive: true });
+  const partial = '{"fmt":"spaceface-save","version":14,"data":{"entities":{"player":';
+  const validation = await validateSaveJsonAsync(partial);
+  assert.equal(validation.ok, false);
+  assert.equal(validation.reason, 'parse_failed');
+  const file = path.join(folder, '3.sfs');
+  fs.writeFileSync(file, partial);
+  const campaign = store.campaign('pilot');
+  await assert.rejects(campaign.read('3'), /Damaged save/);
+  await campaign.delete('other');
+  assert.equal(fs.readFileSync(file, 'utf8'), partial);
 });
 
 test('Startup could not finish Retry replays the failed intent, then New Game or Swarm can replace it', (t) => {

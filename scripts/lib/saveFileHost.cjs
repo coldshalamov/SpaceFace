@@ -6,12 +6,25 @@ const path = require('node:path');
 const os = require('node:os');
 const { setTimeout: wait } = require('node:timers/promises');
 const { acquireStoreWriter } = require('./storeWriter.cjs');
-const { resolvePlayerSaveDir } = require('./playerSaveStore.cjs');
 const { createSaveHandler, SAVE_ROUTE } = require('../../src/save/store/saveFileStore.js');
 const { MAX_SFS_BYTES } = require('../../src/save/store/sfsCodec.js');
 
-// Only an explicit player launch may share Electron's folders. Keep the legacy
-// route absent on disposable servers so the launcher won't reuse one for play.
+// Keep reports and user-selected overrides at their established locations.
+// Neither shell writes saves to the legacy diagnostics directory.
+function resolvePlayerSaveDir(env = process.env) {
+  const override = String(env && env.SPACEFACE_PLAYER_STORE_DIR || '').trim();
+  if (override) return path.resolve(override);
+  if (process.platform === 'win32') {
+    const appData = env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    return path.join(appData, 'SpaceFace', 'player-saves');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'SpaceFace', 'player-saves');
+  }
+  const dataHome = env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  return path.join(dataHome, 'SpaceFace', 'player-saves');
+}
+
 function browserSaveRoots(env, argv) {
   if (env.SPACEFACE_PLAYER_STORE_DIR?.trim()) {
     const playerStoreDir = resolvePlayerSaveDir(env);
@@ -128,8 +141,9 @@ function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
         }
       });
     },
-    remove(folder, slot) {
+    remove(folder, slot, compare) {
       return withWriter(folder, async dir => {
+        await compare?.();
         for (const suffix of ['.sfs.tmp', '.bak', '.sfs']) {
           await fs.rm(path.join(dir, slot + suffix), { force: true });
         }
@@ -179,4 +193,4 @@ function createSaveFileHost(root, { afterStep, temporary = false } = {}) {
   return { request, route };
 }
 
-module.exports = { createSaveFileHost, browserSaveRoots };
+module.exports = { createSaveFileHost, browserSaveRoots, resolvePlayerSaveDir, SAVE_ROUTE };
