@@ -1,6 +1,6 @@
 # src/economy/
 
-Pure market, customs, freight, and resource-budget math. `src/systems/economy.js` is the only credits writer and the only stock writer.
+Pure market, customs, freight, and resource-budget math. `src/systems/economy.js` is the only credits writer and the only stock writer. See `docs/systems/economy.md` for how the player-facing economy works.
 
 - This folder must not mutate credits, cargo, heat, reputation, or station stock.
 - Quotes return numbers or intent recipes. Callers emit `economy:grantCredits`, `economy:chargeCredits`, or `aiTrader:requestTrade`.

@@ -48,21 +48,17 @@
 
 **There are now TWO likely root causes. Check both before doing anything else.**
 
-### Cause A — You edited a legacy file (the classic trap)
-The engine has flag-selected backend swaps. Defaults pick V3/tactical, but docs and file *names* point at legacy.
+### Cause A — You edited a compatibility file instead of the live owner
+The legacy flight controller and the legacy AI FSM are deleted; the tactical stack and Flight V3 are the only live backends.
 
-**The wrong files (editing these has no effect in normal play):**
-- `src/systems/flight.js` — legacy flight controller
-- `src/core/flightDynamics.js` — legacy flight math (still imported by `aiPorts.js` for compat, but not by the live flight controller)
+**The live files:**
+- Flight: `src/systems/flightV3.js` + `src/core/flight/` (`src/core/flight/propulsionCatalog.js`, `src/core/flight/propulsionKernel.js`, `src/core/flight/driveAuthority.js`, `src/core/flight/orbitAssist.js`, `src/core/flight/flightTelemetry.js`). The flight system is declared once in `src/sim/schedule.js` as system id `flightSlot` with registry name `flight` (alias `flightV3`); generated worker/Node bindings in `src/runtime/nodeSystemFactoryTable.js` and presentation bindings in `src/runtime/presentationRegistry.js` come from `scripts/generate-system-bindings.mjs`.
+- AI: `src/systems/tacticalAI.js` + `src/ai/` + `src/systems/aiPorts.js`. `src/ai/engagementAuthority.js` is the final hostility/fire authorization seam; squad votes, perception and target selection are advisory.
 
-(The legacy AI FSM `src/systems/ai.js` was deleted — the tactical stack is the only AI backend.)
+**Compatibility/support files (not the live controller):**
+- `src/core/flightDynamics.js` is the older authored profile/bank helper, still imported by `src/systems/aiPorts.js` for `resolveFlightProfile` and bank helpers and by some systems/tests; editing it does not change the live player flight step. Restored saves carrying `gameplay.flightBackend` have the field stripped by `src/save/saveSystem.js`; `aiBackend` is normalized to the tactical default.
 
-**The right files (LIVE — defaults `flightBackend:'v3'`, `aiBackend:'sg06-tactical'`):**
-- `src/systems/flightV3.js` + `src/core/flight/` (propulsionCatalog, propulsionKernel, flightTelemetry)
-- `src/systems/tacticalAI.js` + `src/ai/*` + `src/systems/aiPorts.js`
-
-**Selection site:** `src/core/registry.js`. Confirm both static import and default selection before
-editing; an imported compatibility fixture may load in CI without owning normal gameplay.
+**Registration:** system declarations (init order, update slots, modes, clocks, aliases, bindings) live in `src/sim/schedule.js`; generated lane bindings are checked by `test/authoritative-manifest.test.mjs`.
 
 ### Cause B — The fix already exists in the uncommitted working tree (the new trap)
 The repository may contain substantial uncommitted implementation. An agent reading HEAD or a stale
@@ -72,7 +68,7 @@ useful `git log -L <func>,<func>:<file>`** — your "fix" may already be in the 
 **Do NOT run `git checkout`/`git reset --hard`/`git stash`/`git clean`** on tracked files to "get a
 clean baseline" — you can destroy unrelated working-tree implementation.
 
-See `AGENTS.md` §3 + §5 for the full picture.
+See `AGENTS.md` Shared checkout for the full picture.
 
 ---
 
@@ -117,9 +113,9 @@ final authorization reason for any actual shot.
 ### Factor 3 — The team-number model (undocumented until now)
 
 Set at spawn, never changes:
-- **team 0** = player + wingmen (`ships.js` `makeShipEntitySpec` default; `wingmen.js`)
-- **team 1** = ALL combat-spawned enemies, **including lawful patrols AND fleeing traders** (`combat.js:70` `makeEnemySpawnSpec` hardcodes `team:1`; `ai.lawful = !!def.factionLawful` at line 111 is a separate flag)
-- **team 2** = ambient civilian traffic (`traffic.js` all `team:2`, marked `ai.passive`)
+- **team 0** = player + wingmen (`src/systems/ships.js` `makeShipEntitySpec` default; `src/systems/wingmen.js`)
+- **team 1** = ALL combat-spawned enemies, **including lawful patrols AND fleeing traders** (`src/systems/enemySpawnSpec.js` `makeEnemySpawnSpec` hardcodes `team: 1`; `ai.lawful = !!def.factionLawful` is a separate flag)
+- **team 2** = ambient civilian traffic (`src/systems/traffic.js` all `team: 2`, marked `ai.passive`)
 
 So lawful patrols can share the coarse combat team with raiders. Explicit incident targets and the
 engagement authority—not team number alone—decide whether they may attack.
@@ -128,7 +124,7 @@ engagement authority—not team number alone—decide whether they may attack.
 
 1. **Spawn and authored motive:** world/encounter code chooses actor, location, faction, doctrine,
    motive, trigger, telegraph, and initial activity.
-2. **Perception:** `aiPorts.js` calls `isHostileForAI` and writes normalized contact hostility/threat.
+2. **Perception:** `src/systems/aiPorts.js` calls `isHostileForAI` and writes normalized contact hostility/threat.
 3. **Squad/director:** advisory layers choose formation, objective, and candidate focus.
 4. **Action/damage boundary:** `authorizeAIEngagement` revalidates the current target and returns a
    named allow/deny result before an offensive action can land.
@@ -154,56 +150,56 @@ Do not add a second wanted-state writer to AI records. The canonical player WANT
 
 ## 3. My new ship/station model doesn't render
 
-**Symptom:** You added a `.glb`, but the ship looks like a generic placeholder, or invisible, or wrong. No console error.
+**Symptom:** You added a GLB, but the ship looks like a generic placeholder, or invisible, or wrong. No console error.
 
-**Full visual asset catalog (what's live vs reference vs blocked):** `assets/AGENTS.md` §1–§2.
+**Full visual asset catalog (what's live vs reference vs blocked):** `assets/AGENTS.md`.
 
-**Root cause:** The asset pipeline is a **5-step chain with 3 separate registries**, and a broken model **fails silently** (`assetLoader.js:117-125` catch → records failure → returns null → `partsLibrary` falls back to procedural geometry → no throw, no log on screen).
+**Root cause:** The asset pipeline is a **5-step chain with 3 separate registries**, and a broken model **fails silently** (`src/render/assetLoader.js` catch → records failure → returns null → `src/render/partsLibrary.js` falls back to procedural geometry → no throw, no log on screen).
 
 ### The 5-step pipeline
 
 | Step | What | File/script |
 |---|---|---|
-| 1. Author | Sculpt in Blender | `assets/ships/parts/blender/*.blend` |
-| 2. Export to source | Raw GLB, PNG textures, uncompressed | `assets/ships/parts/<category>/<id>.glb` |
-| 3. Finalize (stamp metadata) | Stamps `spacefaceAsset` extras, bakes textures, ensures tangents, audits hull tris (≥800) | `tools/art/finalize_whole_ship.mjs` (npm `build:whole-ships`) / `finalize_part.mjs` |
-| 4. Build release (compress + manifest) | meshopt + KTX2; writes release GLB + `release_manifest.json` | `scripts/build-sg04-release-assets.mjs` |
+| 1. Author | Sculpt in Blender | `assets/ships/parts/blender/` |
+| 2. Export to source | Raw GLB, PNG textures, uncompressed | `assets/ships/parts/` category folders |
+| 3. Finalize (stamp metadata) | Stamps `spacefaceAsset` extras, bakes textures, ensures tangents, audits hull tris (≥800) | `tools/art/finalize_whole_ship.mjs` (npm `build:whole-ships`) / `tools/art/finalize_part.mjs` |
+| 4. Build release (compress + manifest) | meshopt + KTX2; writes release GLB + `assets/ships/release/release_manifest.json` | `scripts/build-sg04-release-assets.mjs` |
 | 5. Runtime load | Fetch + validate contract; null on failure → procedural fallback | `src/render/assetLoader.js` ← `src/render/partsLibrary.js` |
 
-**Runtime loads from RELEASE** (`assets/ships/release/parts/`), not source. `releaseMode.js:1-4` defaults release mode ON; `partsLibrary.js:497` uses `PART_RELEASE_ROOT`.
+**Runtime loads from RELEASE** (`assets/ships/release/parts/`), not source. `src/render/releaseMode.js` defaults release mode ON; `src/render/partsLibrary.js` uses `PART_RELEASE_ROOT`.
 
 ### The 3 registries (all three, or it won't load)
 
 1. **`assets/ships/parts/parts_manifest.json`** — authoring contract; `parts[]` entry + `runtimeSlots.<category>`. Drives the release build.
-2. **`assets/ships/release/release_manifest.json`** — release parity manifest. Auto-written by `build-sg04-release-assets.mjs`.
+2. **`assets/ships/release/release_manifest.json`** — release parity manifest. Auto-written by `scripts/build-sg04-release-assets.mjs`.
 3. **`src/render/partsLibrary.js`** — runtime declaration. Modular definitions use
    `PART_LIBRARY_CONTRACT.slots.<category>` and `HULL_FILE_BY_DEF_ID`; production whole bodies use
    `WHOLE_SHIP_FILE_BY_DEF_ID`. The current map routes Kestrel and Wasp whole-ship bodies, while
    other ship definitions remain modular unless deliberately promoted.
 
-### The shipId→GLB link lives in partsLibrary.js, NOT ships.js
+### The shipId→GLB link lives in `src/render/partsLibrary.js`, NOT `src/data/ships.js`
 
-`src/data/ships.js` defines gameplay stats. `partsLibrary.js` owns both modular hull and production
+`src/data/ships.js` defines gameplay stats. `src/render/partsLibrary.js` owns both modular hull and production
 whole-body routing; inspect the exact `defId` in both maps before assuming which representation loads.
 
 ### Ranked failure modes
 
-1. **Forgot the release build** — dropped GLB in `parts/` but never ran `npm run build:whole-ships` + `build-sg04-release-assets.mjs`. Runtime fetches `release/parts/...glb` → 404 → silent fallback. **#1 trap.**
-2. **Missing `spacefaceAsset` metadata** — finalize skipped; assetLoader rejects it (`assetLoader.js:114` `validateWholeShipGlbJson`, `:117-125`). Use `getAuthoredAssetDiagnostic(renderer, url)` to see the actual error.
+1. **Forgot the release build** — dropped GLB in `assets/ships/parts/` but never ran `npm run build:whole-ships` + `scripts/build-sg04-release-assets.mjs`. Runtime fetches from `assets/ships/release/parts/` → 404 → silent fallback. **#1 trap.**
+2. **Missing `spacefaceAsset` metadata** — finalize skipped; `src/render/assetLoader.js` rejects it (`validateWholeShipGlbJson`). Use `getAuthoredAssetDiagnostic(renderer, url)` to see the actual error.
 3. **Failed hull-body audit** — the whole-ship finalizer rejects accessory-only exports with no
    credible hull body. Check the current finalizer and exact manifest record; do not carry an old
    family-wide blocked claim forward after a ship has been re-exported and accepted.
-4. **Missing `parts_manifest.json` entry** — `build-sg04-release-assets.mjs` won't include it.
-5. **Missing `partsLibrary.js` runtime declaration** — even with a perfect release GLB, the runtime
+4. **Missing `assets/ships/parts/parts_manifest.json` entry** — `scripts/build-sg04-release-assets.mjs` won't include it.
+5. **Missing `src/render/partsLibrary.js` runtime declaration** — even with a perfect release GLB, the runtime
    never requests an unregistered asset. Add a whole-ship route only after exact manifest,
    classification, framing, and normal-route validation; otherwise retain the modular route.
-6. **Missing `ships.js` defId mapping** — a new ship id with no partsLibrary entry gets a seed-pick hull.
+6. **Missing `src/data/ships.js` defId mapping** — a new ship id with no partsLibrary entry gets a seed-pick hull.
 7. **Texture/contract violations** — wrong normal convention (OpenGL green-up), wrong ORM order (R=AO, G=Roughness, B=Metallic), un-chamfered hard edges. All silently rejected.
-8. **Desktop Hitch is a stale cached package, not a missing GLB.** Electron keeps origin `127.0.0.1:41788` so saves persist. Hitch loads through the render-package path, not `loadGltfDocument`. If New Game Launch stays grey, Continue has no ship/controls, and isolated Electron is fine, the player Chromium cache still has an old `render-package.json` / `render.glb` under the same URL. The live loader must revalidate (`no-cache` / `reload` on hash mismatch). Do not "fix" this by weakening the authored-asset gate.
+8. **Desktop Hitch is a stale cached package, not a missing GLB.** Electron keeps origin `127.0.0.1:41788` so saves persist. Hitch loads through the render-package path, not `loadGltfDocument`. If New Game Launch stays grey, Continue has no ship/controls, and isolated Electron is fine, the player Chromium cache still has an old render-package file under the same URL. The live loader must revalidate (`no-cache` / `reload` on hash mismatch). Do not "fix" this by weakening the authored-asset gate.
 
 ### To add a new modular part that renders in ONE pass
 
-1. Author + export to `assets/ships/parts/<category>/<id>.glb`.
+1. Author + export to the matching category folder under `assets/ships/parts/`.
 2. `node tools/art/finalize_part.mjs` (stamps metadata, bakes textures).
 3. Add a `parts[]` entry + `runtimeSlots.<category>` in `assets/ships/parts/parts_manifest.json`.
 4. Add the file string to `PART_LIBRARY_CONTRACT.slots.<category>` in `src/render/partsLibrary.js`.
@@ -215,16 +211,16 @@ whole-body routing; inspect the exact `defId` in both maps before assuming which
 - `npm run check:assets:live` — boots Chrome, loads a seeded flight, asserts authored ships render (not fallback). Currently 66/66 pass.
 - `npm run check:asset-reachability` — scans src/+styles/ for referenced-but-unbundled assets.
 - `npm run check:visual-stability` — 360 sampled frames, no flicker/blank surfaces.
-- `getAuthoredAssetDiagnostic(renderer, url, slot)` in `assetLoader.js` — returns the actual contract failure for a specific URL.
+- `getAuthoredAssetDiagnostic(renderer, url, slot)` in `src/render/assetLoader.js` — returns the actual contract failure for a specific URL.
 
 ### Release build folders
 
 The release asset build (`scripts/build-sg04-release-assets.mjs`) uses three folders beside `assets/ships/release/`; never edit them by hand.
 
-- `release.__lock/` is the build's mutex. `owner.json` inside it records the running build's pid. A second build refuses to start while that pid is alive, and clears the lock itself once the pid has exited. A `release.__lock/` with no readable `owner.json` blocks every build until it is removed; remove it only when no release build process is running.
-- `release.__building/` is the staged release tree. A normal build clears it and rebuilds; `--resume-valid` and `scripts/patch-single-release-place.mjs` read what is already staged there. A failed build leaves it behind. Once no release build process is running a leftover can be deleted; that only discards what those two would have reused.
-- Other tools read the presence of `release.__lock/` or `release.__building/` as a release build in flight: the Helios hub Blender builders (`tools/blender/build_m4_helios_hub_v2.py`, `v3`, `v7`, `v8`, `v9`) refuse to start, and `scripts/check-career-ladder-ui-browser.mjs` skips its browser route as pending retry. A leftover folder therefore stalls them too, and a test that mints `release.__building/` must remove it.
-- `release.__previous/` holds the old live tree for the moment of the swap (`release/` → `release.__previous/`, `release.__building/` → `release/`) and is deleted after. If `release/` is missing and `release.__previous/` exists, a swap failed: rename `release.__previous/` back to `release/` instead of deleting it.
+- The release.__lock folder is the build's mutex. Its owner.json file records the running build's pid. A second build refuses to start while that pid is alive, and clears the lock itself once the pid has exited. A lock folder with no readable owner.json blocks every build until it is removed; remove it only when no release build process is running.
+- The release.__building folder is the staged release tree. A normal build clears it and rebuilds; `--resume-valid` and `scripts/patch-single-release-place.mjs` read what is already staged there. A failed build leaves it behind. Once no release build process is running a leftover can be deleted; that only discards what those two would have reused.
+- Other tools read the presence of release.__lock or release.__building as a release build in flight: the Helios hub Blender builders (`tools/blender/build_m4_helios_hub_v2.py`, v3, v7, v8, v9) refuse to start, and `scripts/check-career-ladder-ui-browser.mjs` skips its browser route as pending retry. A leftover folder therefore stalls them too, and a test that mints release.__building must remove it.
+- The release.__previous folder holds the old live tree for the moment of the swap (release → release.__previous, release.__building → release) and is deleted after. If release is missing and release.__previous exists, a swap failed: rename release.__previous back to release instead of deleting it.
 
 ---
 
@@ -255,9 +251,9 @@ captures. Never bypass a failing classification, and never assume a green loader
 
 **Symptom:** Console error "Authored ship asset library did not preload; refusing to start flight with procedural fallback ships" (or "Initial authored ship visuals did not become ready"). New Game hangs or returns to menu.
 
-**Root cause:** This is **intentional, not a bug.** `src/main.js:196-199, 203-206, 216-223` hard-gates entering flight until authored assets are ready (`waitForAuthoredPartLibrary`, `waitForInitialAuthoredVisuals`, `waitForRenderPipelineWarmup`). The game **refuses to silently degrade to procedural-fallback ships.**
+**Root cause:** This is **intentional, not a bug.** `src/main.js` hard-gates entering flight until authored assets are ready (`waitForAuthoredPartLibrary`, `waitForInitialAuthoredVisuals`, `waitForRenderPipelineWarmup`). The game **refuses to silently degrade to procedural-fallback ships.**
 
-**Do not weaken these gates.** If you're hitting this, the asset pipeline is broken — fix the asset (see §3), don't lower the bar. The readiness signal is `ship.mesh.userData.authoredAssetState === 'authored'` for every live ship (`main.js:291-313` `authoredVisualReadiness`).
+**Do not weaken these gates.** If you're hitting this, the asset pipeline is broken — fix the asset (see §3), don't lower the bar. The readiness signal is `ship.mesh.userData.authoredAssetState === 'authored'` for every live ship (`authoredVisualReadiness` in `src/main.js`).
 
 ---
 
@@ -269,31 +265,31 @@ captures. Never bypass a failing classification, and never assume a green loader
 
 | Concept | What it is | Owner file | Field |
 |---|---|---|---|
-| **WANTED heat** (player criminality) | 0..1 scalar — how hard the law hunts the player. Raised by `faction:aggro`. Gates lawful hostility via `isPlayerWanted`. | `src/systems/heat.js` | `state.player.heat` (`WANTED_THRESHOLD = 0.15` line 33) |
+| **WANTED heat** (player criminality) | 0..1 scalar — how hard the law hunts the player. Raised by `faction:aggro`. Gates lawful hostility via `isPlayerWanted`. | `src/systems/heat.js` | `state.player.heat` (0.15 threshold in `src/systems/heat.js`) |
 | **Weapon heat** (gun overheat) | Per-weapon accumulator; pegs → vent lockout. | `src/systems/weapons.js` | `w._heat`, `runtime.heat` |
-| **Sector danger index** (offscreen sim) | 0..1 difficulty for economy drift + spawn sizing. NOT combat threat. | `src/data/sectors.js:254` `dangerIndex()`, kernel `src/systems/dangerModel.js` | `node.danger` |
+| **Sector danger index** (offscreen sim) | 0..1 difficulty for economy drift + spawn sizing. NOT combat threat. | `src/data/sectors.js` `dangerIndex()`, kernel `src/systems/dangerModel.js` | `node.danger` |
 
-`heatFraction` in AI sensor frames (`aiPorts.js:~487`) is **weapon** heat, not WANTED heat — another trap.
+`heatFraction` in AI sensor frames (`src/systems/aiPorts.js`) is **weapon** heat, not WANTED heat — another trap.
 
 **If "lawful patrol shows hostile on radar":** that's §2 — the radar/IFF reads the AI's hostility classification. Fix the hostility gate/fallback and the radar follows.
 
-**If comms/UI text literally calls a friendly "heat":** it's a copy/label bug pulling the wrong field. Check `src/ui/comms.js`, `src/ui/radar.js` IFF rendering, `src/data/enemies.js` labels. Canonical wanted check: `heat.isPlayerWanted(state)` (`heat.js:147`), NOT `ai.playerWanted` (dead field).
+**If comms/UI text literally calls a friendly "heat":** it's a copy/label bug pulling the wrong field. Check `src/ui/comms.js`, `src/ui/chart/chartMinimap.js` IFF rendering, `src/data/enemies.js` labels. Canonical wanted check: `isPlayerWanted(state)` in `src/systems/heat.js`, NOT `ai.playerWanted` (dead field).
 
 ---
 
 ## 6. I changed a faction/rep number and combat didn't react
 
-**Symptom:** You tuned faction rep / aggro thresholds in `factions.js`/`factions` data, and combat behavior didn't change.
+**Symptom:** You tuned faction rep / aggro thresholds in `src/systems/factions.js` or the factions data, and combat behavior didn't change.
 
-**Root cause:** The live combat AI decides hostility via `aiPorts.isHostile` — which reads `ai.lawful` + team + (via `isPlayerWanted`) `state.player.heat`. **It does NOT read raw `state.factions[id].rep` or the `aggro` flag directly.**
+**Root cause:** The live combat AI decides hostility via `src/systems/aiPorts.js` (`isHostile`) — which reads `ai.lawful` + team + (via `isPlayerWanted`) `state.player.heat`. **It does NOT read raw `state.factions[id].rep` or the `aggro` flag directly.**
 
 **What faction rep/aggro DOES affect:**
-- Docking access (`world.js` / station interaction)
-- Reputation-gated missions (`missions.js`)
-- The WANTED path: `factions.applyRep` emits `faction:aggro` → `heat.js` raises `state.player.heat` → `world.js:~606` spawns WANTED hunters + `isPlayerWanted` flips lawful hostility.
+- Docking access (`src/systems/world.js` / station interaction)
+- Reputation-gated missions (`src/systems/missions.js`)
+- The WANTED path: `applyRep` in `src/systems/factions.js` emits `faction:aggro` → `src/systems/heat.js` raises `state.player.heat` → `src/systems/world.js` spawns WANTED hunters and `isPlayerWanted` flips lawful hostility.
 
 So rep affects combat **indirectly** through heat. If a design deliberately adds direct faction
-first-fire rules, route them through `engagementAuthority.js`; squad voting remains advisory.
+first-fire rules, route them through `src/ai/engagementAuthority.js`; squad voting remains advisory.
 
 ---
 
@@ -301,7 +297,7 @@ first-fire rules, route them through `engagementAuthority.js`; squad voting rema
 
 **Symptom:** A "performance optimization" made frames worse, or browser vs Electron look/behave differently.
 
-**Root cause:** You violated the performance policy — silently lowered visible quality, disabled an authored asset, or made browser/desktop diverge. Forbidden (`AGENTS.md` §Performance).
+**Root cause:** You violated the performance policy — silently lowered visible quality, disabled an authored asset, or made browser/desktop diverge. Forbidden by root `AGENTS.md` ("Build it the way a game released today would"; player features stay).
 
 **Do this instead:**
 1. **Measure before/after** (`npm run check:perf`, `npm run check:flight:clean`). Keep screenshots for render changes.
@@ -314,7 +310,7 @@ first-fire rules, route them through `engagementAuthority.js`; squad voting rema
 - Changing bloom/exposure globally without representative material and same-framing review.
 - Letting shader precompile coverage drift from the live pooled VFX/material variants.
 
-See [`PERFORMANCE-PLAN.md`](../plans/first-hour/PERFORMANCE-PLAN.md) and read the current performance
+See [PERFORMANCE-PLAN.md](../plans/first-hour/PERFORMANCE-PLAN.md) and read the current performance
 artifact; dated numbers in prose are not the performance truth.
 
 ---
@@ -326,15 +322,15 @@ artifact; dated numbers in prose are not the performance truth.
 **Root cause:** You changed a sim path affecting determinism. Expected for legitimate sim-shape changes; the question is whether it's *intended*.
 
 **Rules:**
-- **Never edit `test/*.expected.json` to pass.** Fix the code, or flag the golden for a deliberate re-record batch.
+- **Never edit the expected JSON goldens under `test/` to pass.** Fix the code, or flag the golden for a deliberate re-record batch.
 - All RNG in sim uses `state.rng` / sector-seeded `hash32` — never `Math.random()`.
 - Wall-clock time in sim forbidden — use `state.simTime`.
-- The `typeof window` heat vent in `weapons.js:31` preserves determinism — don't "fix" it.
-- `canonicalStringify` (`simSnapshot.js`) is the hash basis — changing serialization breaks all goldens.
+- The `typeof window` heat vent in `src/systems/weapons.js` preserves determinism — don't "fix" it.
+- `canonicalStringify` (`src/core/simSnapshot.js`) is the hash basis — changing serialization breaks all goldens.
 
 **Current 47-A golden status (2026-09-12):** both envelopes were deliberately re-recorded over
 `73f2cae0c..824c773bb`. The 2026-09-08 fresh root squashed history, so the last commit that actually
-recorded the goldens lives on `archive/pre-squash-2026-09-08` (`73f2cae0c`); pass it as `--ref` to
+recorded the goldens lives on the pre-squash archive branch (commit `73f2cae0c`); pass it as `--ref` to
 the diff tool, otherwise the tool reports that the reference does not reproduce the hash. Verdict for
 both envelopes: `CONTENT_ONLY` — zero motion fields changed. The 36 / 38 moved leaves are hull
 derived stats (cargoCap, shield, weapon heat), `packagedProp*` identity fields from the packaged
@@ -405,11 +401,11 @@ A green `check:sim:compare` does not mean the golden is current. `sf-sim compare
 the two runs agree with *each other*; `scripts/sf-sim.mjs` tolerates `expectedHash` and
 `expectedTraceCount` diffs against the expected envelope. It is a **determinism** check, not a
 **correctness** check. Only `check:sim` / `check:sim:v3` (the `--hash --expect` path) gate
-`test/47a.telemetry*.expected.json`.
+the 47-A expected envelopes under `test/`.
 
 ### 10d. When a sim golden hash fails, run the diff tool before re-recording
 
-Do not re-record `test/*.expected.json` just to pass. Run `node scripts/sim-golden-diff.mjs` first
+Do not re-record the expected JSON goldens under `test/` just to pass. Run `node scripts/sim-golden-diff.mjs` first
 (add `--flight-system v3` for the V3 envelope). It exports a reference commit with `git archive`
 (read-only, no checkout, safe while other agents hold the working tree), runs the sim on both trees,
 diffs the snapshots, and answers the only question that matters:
@@ -447,7 +443,7 @@ without the launcher env do **not** touch the player drawer.
 ## 12. "check:assets:live is just red" — sometimes it is not
 
 **Symptom:** `npm run check:assets:live` fails and the reflex is to skip it, because the working
-agreement lists it as red whenever the tree is dirty or `HEAD` is ahead of `origin/master`.
+agreement lists it as red whenever the tree is dirty or `HEAD` is ahead of the upstream master branch.
 
 **Why that reflex is dangerous:** those two conditions are *guards the probe checks first*. It
 refuses to run at all and says so, naming the dirty paths or the two commits. If it gets past them
@@ -483,7 +479,7 @@ Two policies were disagreeing about the same entity, in the same repo:
 
 One said always worth authoring; the other said not worth keeping.
 
-`shouldKeepPersistentLandmarkResident` in `tabletopPolicy.js` already existed for exactly this,
+`shouldKeepPersistentLandmarkResident` in `src/render/tabletopPolicy.js` already existed for exactly this,
 exported and unit-tested, **with no production consumer** — and its test asserted the buggy
 behaviour (`{ mode: 'flight' }` → `false`). The fix wires it in and extends it: never build a far
 landmark, but never evict one already standing in the sector the player is in. Residency keys on
@@ -552,12 +548,12 @@ place_tally_post           source  31 / 0 unnamed     release  32 / 1 unnamed   
 
 Every place that packages cleanly round-trips its node count exactly. The three blocked ones each
 **gain** one node in the release build, and the gained node is the nameless one — it carries a mesh,
-a scale and a translation. The only structural transform in `build-sg04-release-assets.mjs` is
+a scale and a translation. The only structural transform in `scripts/build-sg04-release-assets.mjs` is
 `meshopt`, so that is where to look. **Re-running the release build will not fix this**, scoped with
 `--only <ids> --no-clean` or otherwise: the builder is what introduces the node, so a rebuild
 reproduces it. The builder needs to name what it creates.
 
-`generate-render-package-pilots.mjs` then skips them — `semantic node names must be non-empty and
+`scripts/generate-render-package-pilots.mjs` then skips them — `semantic node names must be non-empty and
 unique (unnamed)` — and reports `all 113 release assets packaged`, because a skipped asset is not
 counted as missing. That is the same "green check encodes a false claim" shape as the filter above.
 
@@ -567,7 +563,7 @@ one is earlier in the file.
 **Two more checks are red from the same missing-package family, and are not the station either.**
 Both were verified identical with the residency fix reverted, so do not attribute them to it:
 
-- `scripts/check-sector-prewarm.mjs` — "sector archetypes derive from real entity selectors", whose
+- the sector-prewarm check — "sector archetypes derive from real entity selectors", whose
   failing URL list is exactly the unpackaged set (`wasp_production_v1`, the `ashline_*` and
   `helios_*` bodies).
 - `npm run check:authored-place-runtime` — "shared fallback geometry remains valid for failure
@@ -594,12 +590,12 @@ world props render. Flying toward the lock never reveals a hull.
 ### Cause A — the live slot points at an unpackaged remaster file
 `wholeShipVisualForEntity` always selects a complete body for hostile `lootTableId` and traffic
 `trafficRole`. Live play mounts a **zero-draw** admission substrate (`directAuthoredMount: true`)
-and fails closed if that body cannot load. A remaster `*_production_v1.glb` that exists on disk
-but has **no render package** is rejected by `assetLoader` (`released part has no render package`).
+and fails closed if that body cannot load. A remaster *_production_v1 GLB that exists on disk
+but has **no render package** is rejected by `src/render/assetLoader.js` (`released part has no render package`).
 The empty group stays in the scene, so targeting still works.
 
-Traffic was remapped to the packaged names (`helios_lark.glb`, not `helios_lark_production_v1.glb`).
-Hostiles must follow the same rule: `ashline_dart.glb` / `ashline_lode.glb` / `ashline_rig.glb`
+Traffic was remapped to the packaged names (helios_lark, not helios_lark_production_v1).
+Hostiles must follow the same rule: ashline_dart / ashline_lode / ashline_rig
 with `SF_WHOLESHIP_ASHLINE_*` identities that match `assets/ships/render-packages/pilots.json`.
 
 Do not "fix" this by showing a junk procedural hull. Point the live map at a packaged body.
@@ -677,10 +673,10 @@ camera lifts over a station.
 
 **Causes (four, all in `src/render/`):**
 1. *Whole-ship separate-file LOD swap.* `installWholeShipLodFamilyController` let the per-frame
-   selector (`lod.js`: lod0→lod1 below 95 px projected radius) demote every non-player ship the
+   selector (`src/render/lod.js`: lod0→lod1 below 95 px projected radius) demote every non-player ship the
    frame after its full body committed — at the default zoom (144) a 14 WU hull projects ~90 px,
    so LOD1 was the *normal* state and every ship decoded, composed, compiled and swapped a second
-   GLB on screen. **Fix:** `WHOLE_SHIP_LOD_RUNTIME_DEMOTION = false` (`wholeShipLodPolicy.js`);
+   GLB on screen. **Fix:** `WHOLE_SHIP_LOD_RUNTIME_DEMOTION = false` (`src/render/wholeShipLodPolicy.js`);
    the live controller routes through `resolveLiveWholeShipLodTransition` ('load' → 'keep') and
    prewarm decodes LOD0 (`selectPrewarmLodLevel`) because admission always builds LOD0. In-file
    LOD toggles and HLOD greeble hiding still shave detail when zoomed out; they load nothing.
@@ -694,7 +690,7 @@ camera lifts over a station.
    unready-drawable hide) — every rock of that kind blanked together. **Fix:** the outgoing
    batch stays as `bucket.retiring` and keeps drawing its last matrices until the replacement's
    `pipelinesPending` clears (`settleRetiringBucketMesh`).
-4. *Glide dolly blind spot.* `cameraGlide.js` scales the camera offset by `clearanceScale`, but
+4. *Glide dolly blind spot.* `src/render/cameraGlide.js` scales the camera offset by `clearanceScale`, but
    `_entityViewCullBounds` read the composition zoom, so the readable glass, the submit cull box
    and the residency discs under-covered the frame by that factor. **Fix:** `zoom × clearanceScale`.
 
@@ -720,8 +716,8 @@ pass sim positions and reported "no roof" for a station that was right there. Cr
 not match the shipping manifest` (or a provenance/runtime-table variant).
 
 **Root cause (seen 2026-10-19, two commits at once):** a commit re-authored release GLBs and/or
-`pilots.json` but skipped the package recompile or the manifest regeneration, so the generated
-`src/render/renderPackageManifest.js` still pinned the OLD package hashes. The bundle's
+`assets/ships/render-packages/pilots.json` but skipped the package recompile or the manifest regeneration, so the generated
+`src/render/assetIndex.json` still pinned the OLD package hashes. The bundle's
 fail-closed manifest gate (`scripts/lib/releasePackaging.mjs`, `renderPackageSourceOmissions`)
 then refuses to ship. It is the release layer working as designed — the *commit* was incomplete,
 not the check.
@@ -750,7 +746,7 @@ are manual (`vercel build --prod && vercel deploy --prebuilt --prod`).
 `Startup could not finish` with `(Unexpected token 'X')` in the detail line.
 
 **Root cause (seen twice on 2026-10-20):** the game boots the raw ES-module graph, so ONE
-malformed `src/` file fails `bootEntry`'s `import('../main.js')` and bricks the whole launch.
+malformed `src/` file fails the boot entry's dynamic import of the main module and bricks the whole launch.
 Both times an agent lane wrote a truncated editing-tool preview into a file tail —
 `src/render/vfx.js` ended with the literal line `... [truncated for diff preview]` and ~6,900
 lines gone. The browser's `SyntaxError` names the token, never the file — that is what makes
@@ -777,15 +773,15 @@ or a missing asset.
 **Symptom:** every time a lane launches a terminal agent from Git Bash, a new visible console
 window appears on the desktop.
 
-**Cause:** MSYS `timeout.exe` (and `start`, or invoking a `.cmd`/`.bat` shim directly) starting a
+**Cause:** MSYS timeout.exe (and `start`, or invoking a cmd/bat shim directly) starting a
 native Windows console app makes Windows allocate a **new visible console** per launch. The shim
-chain (`batch -> powershell -> node.exe index.js`) is the window; the agent binary itself never
+chain (batch -> powershell -> node.exe index.js) is the window; the agent binary itself never
 opens one.
 
-**Fix protocol:** never launch a terminal agent with bash `timeout`/`start` or a raw `.cmd` on
+**Fix protocol:** never launch a terminal agent with bash `timeout`/`start` or a raw cmd shim on
 Windows. Use `node scripts/agent-run.mjs --log <log> --timeout <seconds> [--stdin <file>] --
 <command> <args>` — it resolves the shim to its real binary (cursor-agent's newest
-`versions/*/node.exe + index.js`; npm shim entries for codex/opencode/claude; `.exe` directly)
+versioned node.exe + index.js; npm shim entries for codex/opencode/claude; exe directly)
 and spawns it with `shell:false, windowsHide:true`, kills the whole tree on timeout (exit 124),
 and writes `[agent-run]` marker lines to the log. See `design/program/finish/TOOLS.md` §top and
 `test/agent-run.test.mjs`.
@@ -797,7 +793,7 @@ and writes `[agent-run]` marker lines to the log. See `design/program/finish/TOO
 queued for tens of minutes. There is no active capture and no owner session.
 
 **Root cause (seen 2026-12-01):** Windows reuses process IDs quickly. A dead waiter left a ticket in
-`.devshots/fleet/game-queue/`; an unrelated Node process then received the same pid, so the queue
+the fleet game-queue folder; an unrelated Node process then received the same pid, so the queue
 judged the dead ticket live by pid alone and every later ticket waited behind it. The observed stall
 was 29 minutes with the lock free.
 
@@ -868,7 +864,7 @@ on demand; the counter movement itself was not proof of leaked heap or GPU memor
 **Fix protocol:** separate three numbers before diagnosing: process working set, process private
 commit, and system commit limit/pagefile size. Treat pagefile growth caused by commit-only allocation
 as capacity management, not as a leak signature. For game-lock runs, the kernel job's peak commit is
-the relevant bounded measurement; host paging behavior belongs to `game-lock-win.cs`, not to the
+the relevant bounded measurement; host paging behavior belongs to `scripts/fleet/game-lock-win.cs`, not to the
 renderer.
 
 *Found a bug that took multiple prompts to diagnose? Add a section here so the next agent doesn't repeat the hunt. Verify claims against the working tree (`git diff`) before writing them — HEAD drifts behind.*

@@ -43,33 +43,33 @@ steering). The shared core keys are `FLIGHT_CORE_KEYS` in `src/data/swarmControl
 `swarmFlightActionAllowed` admits only `SWARM_FLIGHT_ACTIONS`; any other verb resolves to no
 binding. `SWARM_RAIL_SLOTS` is the six-icon power bar. `SWARM_HELP_ROWS` is the Swarm help card.
 
-**Flight system.** `flightV3` in `src/systems/flightV3.js` (system name `flight`) turns the player's
+**Flight system.** `flightV3` in `src/systems/flightV3.js` (declared in `src/sim/schedule.js` as system id `flightSlot` with registry name `flight`, alias `flightV3`) turns the player's
 `state.input` or an NPC's `e.data.intent` into force and torque commands. It never writes position,
 velocity or rotation. It sends `writePhysicsControl` and `queuePhysicsImpulse`
-(`src/core/physicsAuthority.js`) and the physics step integrates. The registry picks it in
-`selectFlightSystem` (`src/core/registry.js`) when `settings.gameplay.flightBackend === 'v3'` and
-`physicsBackend === 'rapier-dynamic'` (both are the defaults in `src/core/defaultSettings.js`);
-otherwise it picks the legacy `flight` in `src/systems/flight.js`. `src/runtime/nodeSystemFactoryTable.js`
-makes the same choice for lane workers. Flight V3's `_diag` report is read through the
-`simDiagnostics` worker RPC (`laneSimulationService.js`, gated by the `simDiagnostics` host flag in
+(`src/core/physicsAuthority.js`) and the physics step integrates. The legacy flight backend is
+deleted; restored saves carrying `gameplay.flightBackend` have the field stripped by
+`src/save/saveSystem.js` and are ignored. `src/runtime/nodeSystemFactoryTable.js` and
+`src/runtime/presentationRegistry.js` carry generated bindings from `src/sim/schedule.js`
+(`scripts/generate-system-bindings.mjs`). Flight V3's `_diag` report is read through the
+`simDiagnostics` worker RPC (`src/runtime/laneSimulationService.js`, gated by the `simDiagnostics` host flag in
 the worker init payload), not a page global.
 
 **Pure cores** in `src/core/flight/`:
-- `propulsionKernel.js`: `stepPropulsion`, `createPropulsionRuntime`, `previewBrakeStop`,
+- `src/core/flight/propulsionKernel.js`: `stepPropulsion`, `createPropulsionRuntime`, `previewBrakeStop`,
   `previewCounterThrust`, `resolveTravelCeiling`. The governor, counter-thrust, lateral kill and
   velocity vectoring live here. Assist modes are `FLIGHT_ASSIST_MODES`.
-- `propulsionCatalog.js`: `PROPULSION_PROFILES` (per drive family: `combatSpeed`, `travelCeiling`,
+- `src/core/flight/propulsionCatalog.js`: `PROPULSION_PROFILES` (per drive family: `combatSpeed`, `travelCeiling`,
   `assist.*`), `resolvePropulsionProfile`, `applyPlayerYawAuthority`, `applyTranslationResponsiveness`.
-- `driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
-- `orbitAssist.js`: `stepAnchorRelativeOrbitAssist`, `orbitHeadingThrustGate`,
+- `src/core/flight/driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
+- `src/core/flight/orbitAssist.js`: `stepAnchorRelativeOrbitAssist`, `orbitHeadingThrustGate`,
   `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Rope.
-- `pursuitSlotAssist.js`: `createPursuitSlot`, `stepPursuitSlotAssist`. Opt-in chase assist.
-- `flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
-- `drawFlightControl.js`, `saucerControl.js`: draw-flight steering and the saucer's velocity command.
+- `src/core/flight/pursuitSlotAssist.js`: `createPursuitSlot`, `stepPursuitSlotAssist`. Opt-in chase assist.
+- `src/core/flight/flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
+- `src/core/flight/saucerControl.js`: the saucer's velocity command.
 
 `src/core/flightDynamics.js` (`resolveFlightProfile`, `stepPlayerFlight`, `stepNpcFlight`,
-`settleBankPose`) is the older authored model. `flightV3` still uses its profile and bank helpers,
-and the legacy backend runs on it.
+`settleBankPose`) is the older authored model. `src/systems/aiPorts.js` and some compatibility
+modules/tests still import its profile and bank helpers; it does not run the live player flight step.
 
 **Feel per hull.** `src/data/flightFeelEnvelopes.js`: `PLAYER_FEEL_ENVELOPES` (one row per hull id
 such as `ship_kestrel`, `ship_wasp`, `ship_drifter`, `ship_atlas`, `ship_hawser`, `ship_saucer`),
@@ -115,7 +115,7 @@ Speed and stop (`src/core/flight/`):
 - `drive_reaction_m` (the baseline drive, used by the starter hull and several others): `combatSpeed` 195, `travelCeiling` 438.75,
   `stopHorizonS` 4.0, `settleFloorAccel` 1.5. `drive_reaction_s`: 210, `stopHorizonS` 2.20, `settleFloorAccel` 2.0.
 - `VELOCITY_VECTORING_DEFAULTS`: `restYawFrac` 0.60, `cruiseYawFrac` 0.57, `boostYawFrac` 0.375,
-  fade between `PI/2` and `PI`. It rotates velocity toward the command and never changes speed.
+  fade between PI/2 and PI. It rotates velocity toward the command and never changes speed.
   `VECTORING_SLIP_LEAD_RAD` 0.12 bounds how far the nose leads the path.
 - Travel ceiling: `TRAVEL_CEILING_FAMILY_MULT` (torch 3.5, pulse plate 2.75, reaction 2.25, sail
   2.0, gravimetric 1.5) times the drive's combat speed, hard cap `TRAVEL_CEILING_ABSOLUTE_WU_S` 1200.
@@ -180,9 +180,10 @@ orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the ass
 
 ## 5. Traps
 
-- Two backends share the system name `flight`. A change in `flightV3.js` does nothing when
-  `selectFlightSystem` falls back to `src/systems/flight.js` (non-Rapier physics or
-  `flightBackend` not `v3`). `registry.js` records the selected one as `flightBackend`.
+- One flight owner: `flightV3` in `src/systems/flightV3.js`, declared in `src/sim/schedule.js` as
+  `flightSlot` with registry name `flight` (alias `flightV3`). The legacy flight backend is deleted;
+  restored saves may carry `gameplay.flightBackend`, which `src/save/saveSystem.js` strips and
+  ignores; `aiBackend` normalizes to the tactical default.
 - Flight must not write velocity, position or rotation. Use `writePhysicsControl` or
   `queuePhysicsImpulse`. A direct write fights the physics owner.
 - `applyMasslineFlightModifiers` is for the player only. Giving NPCs the Rope's travel drive makes
@@ -204,7 +205,7 @@ orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the ass
 ## 6. Where to change X
 
 - A key or the default scheme: `src/data/inputBindingLabels.js`, `FLIGHT_CORE_KEYS`,
-  `DEFAULT_CONTROL_SCHEME` in `saveSystem.js`.
+  `DEFAULT_CONTROL_SCHEME` in `src/save/saveSystem.js`.
 - What Swarm admits: `SWARM_FLIGHT_ACTIONS`, `SWARM_RAIL_SLOTS`, `SWARM_HELP_ROWS`.
 - How one hull handles: its row in `PLAYER_FEEL_ENVELOPES`, its drive row in `PROPULSION_PROFILES`.
 - Speed caps, stop distance, braking: `PROPULSION_PROFILES.*.assist`, `stepPropulsion`.
