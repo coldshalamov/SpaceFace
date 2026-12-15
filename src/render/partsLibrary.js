@@ -9884,6 +9884,7 @@ export function collectPreparedAuthoredCompileRoots(scene) {
 /** Loading-shell wait only. Does not change the flight-start readiness gate. */
 export async function waitForAuthoredUpgradeQueueIdle(scene, options = {}) {
   const timeoutMs = Math.max(0, Number(options.timeoutMs) || 6000);
+  const reportTimeout = options.reportTimeout !== false;
   const stale = typeof options.stale === 'function' ? options.stale : () => false;
   const yieldToMain = typeof options.yieldToMain === 'function'
     ? options.yieldToMain
@@ -9907,19 +9908,24 @@ export async function waitForAuthoredUpgradeQueueIdle(scene, options = {}) {
     if (typeof options.pump === 'function') return options.pump();
     return pumpAuthoredUpgradeQueue(scene);
   };
+  const isIdle = (stats) => stats.pending === 0 && stats.inFlight === 0
+    && stats.running !== true && stats.compiling !== true;
   while (now() - started < timeoutMs) {
     if (stale()) return { idle: false, superseded: true, waitedMs: now() - started, ...snapshot() };
     pump();
     const stats = snapshot();
-    if (stats.pending === 0 && stats.inFlight === 0 && stats.running !== true
-        && stats.compiling !== true) {
+    if (isIdle(stats)) {
       return { idle: true, waitedMs: now() - started, ...stats };
     }
     await yieldToMain();
   }
-  // The window closed with work still queued or in flight: report it, then hand today's answer.
+  // The window closed with work still queued or in flight: report it unless the final snapshot is
+  // already idle or the caller owns the report (a sliced drain with its own budget), then hand
+  // today's answer.
   const stats = snapshot();
-  noteLoadTimerExpired('authored-upgrade-queue', { pending: stats.pending, inFlight: stats.inFlight }, timeoutMs);
+  if (reportTimeout && !isIdle(stats)) {
+    noteLoadTimerExpired('authored-upgrade-queue', { pending: stats.pending, inFlight: stats.inFlight }, timeoutMs);
+  }
   return { idle: false, waitedMs: now() - started, ...stats };
 }
 

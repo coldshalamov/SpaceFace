@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
+import { whenStartupPictureRetired } from '../src/core/bootShellPacing.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { beginBootWork, reportBootWork } from '../src/core/bootWork.js';
 import {
   getLoadSession, loadReport, noteLoadTimerExpired, replaceLoadSession, setLoadTimeoutThrows,
 } from '../src/core/loadSession.js';
+import { enqueueBoundaryUpgrade, waitForAuthoredUpgradeQueueIdle } from '../src/render/partsLibrary.js';
 import * as pipelineReadiness from '../src/render/pipelineReadiness.js';
 import { retryPendingExactTouch } from '../src/render/residencyManager.js';
 import { createLoadingPresenter, createRevealAdmission, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
@@ -107,6 +110,129 @@ test('a wedged stage records one timedOutStages row and the release load continu
   assert.deepEqual(session.report.timedOutStages.slice(before), [
     { stage: 'reveal-drain', ms: 3000, pending: 4 },
   ]);
+});
+
+test('a reveal drain writes one row per admission and none when nothing is pending', () => {
+  const before = loadReport.timedOutStages.length;
+  let t = 0;
+  const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
+  assert.equal(reveal.settled(), false);
+  t = 3000;
+  assert.equal(reveal.settled(), true);
+  assert.equal(reveal.settled(), true);
+  assert.equal(reveal.settled(), true);
+  assert.deepEqual(loadReport.timedOutStages.slice(before), [
+    { stage: 'reveal-drain', ms: 3000, pending: 4 },
+  ], 'repeated polls after the cap do not add another row');
+
+  const beforeQuiet = loadReport.timedOutStages.length;
+  let quietT = 0;
+  const quiet = createRevealAdmission({ drainCapMs: 3000, now: () => quietT, readPending: () => 0 });
+  assert.equal(quiet.settled(), false);
+  quietT = 3000;
+  assert.equal(quiet.settled(), true);
+  assert.equal(quiet.settled(), true);
+  assert.equal(loadReport.timedOutStages.length, beforeQuiet,
+    'a cap that finds nothing pending writes no row');
+});
+
+test('the authored upgrade queue reports once on timeout, skips an idle snapshot, and defers when the caller owns it', async () => {
+  const previousRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1;
+  const scene = new THREE.Scene();
+  const boundary = new THREE.Group();
+  boundary.userData.authoredAssetState = 'loading';
+  scene.add(boundary);
+  try {
+    enqueueBoundaryUpgrade(scene, {
+      boundary,
+      entity: { id: 'hung-boundary', type: 'station', alive: true, mesh: boundary },
+      options: { admissionVisible: true },
+      run: () => new Promise(() => {}),
+    });
+    const before = loadReport.timedOutStages.length;
+    const wait = { timeoutMs: 1, yieldToMain: () => new Promise((resolve) => setTimeout(resolve, 5)), pump: () => {} };
+    const busy = await waitForAuthoredUpgradeQueueIdle(scene, wait);
+    assert.equal(busy.idle, false);
+    assert.equal(busy.pending, 1);
+    assert.deepEqual(loadReport.timedOutStages.slice(before), [
+      { stage: 'authored-upgrade-queue', ms: 1, pending: { pending: 1, inFlight: 0 } },
+    ]);
+
+    const beforeDeferred = loadReport.timedOutStages.length;
+    await waitForAuthoredUpgradeQueueIdle(scene, { ...wait, reportTimeout: false });
+    assert.equal(loadReport.timedOutStages.length, beforeDeferred,
+      'a sliced caller with its own budget owns the row');
+
+    const idleScene = new THREE.Scene();
+    await waitForAuthoredUpgradeQueueIdle(idleScene, wait);
+    assert.equal(loadReport.timedOutStages.length, beforeDeferred,
+      'a final snapshot already idle is not a timeout');
+  } finally {
+    if (previousRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = previousRaf;
+  }
+});
+
+test('a loud-mode startup-picture timeout rejects the wait instead of hanging', async () => {
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    value: { getElementById: (id) => (id === 'boot-overlay' ? { style: { display: '' } } : null) },
+    configurable: true,
+  });
+  let poll = null;
+  let cleared = 0;
+  const host = {
+    setInterval(callback) { poll = callback; return 1; },
+    clearInterval() { cleared += 1; },
+  };
+  setLoadTimeoutThrows(true);
+  try {
+    const wait = whenStartupPictureRetired({ timeoutMs: 0, host });
+    poll();
+    await assert.rejects(wait, (error) => {
+      assert.equal(error.code, 'LOAD_STAGE_TIMED_OUT');
+      assert.equal(error.stage, 'startup-picture');
+      return true;
+    });
+    assert.equal(cleared, 1);
+  } finally {
+    setLoadTimeoutThrows(false);
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
+});
+
+test('a loud-mode opening stall rejects the first-picture wait instead of hanging', async (t) => {
+  const previousNow = performance.now;
+  let fakeNow = 0;
+  performance.now = () => fakeNow;
+  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
+  setLoadTimeoutThrows(true);
+  try {
+    const state = {
+      mode: 'loading',
+      world: { currentSectorId: 'helios', enterSerial: 1 },
+      render: {
+        admissionRunGeneration: 1,
+        renderer: {},
+        beginOpeningLoadingAdmission: () => new Promise(() => {}),
+      },
+    };
+    const opening = pipelineReadiness.waitForOpeningFirstPicture(state);
+    fakeNow = LOAD_STALL_MS / 2;
+    t.mock.timers.tick(1000);
+    await assert.rejects(opening, (error) => {
+      assert.equal(error.code, 'LOAD_STAGE_TIMED_OUT');
+      assert.equal(error.stage, 'opening-idle');
+      return true;
+    });
+    const row = loadReport.timedOutStages.findLast((entry) => entry.stage === 'opening-idle');
+    assert.ok(row && row.ms === LOAD_STALL_MS / 2, 'the row names the stall watch budget');
+  } finally {
+    setLoadTimeoutThrows(false);
+    performance.now = previousNow;
+  }
 });
 
 test('the 20 s exact-touch timer reports the wrappers that never linked', async () => {

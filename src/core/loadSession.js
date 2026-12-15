@@ -213,7 +213,7 @@ export function noteLoadTimerExpired(stage, pending = null, ms = null) {
   }
   if (SF_DEV) {
     try {
-      console.error(`[load] ${row.stage} gave up${row.ms === null ? '' : ` after ${row.ms} ms`} with ${pendingUnitsText(pending)} still pending`);
+      console.warn(`[load] ${row.stage} gave up${row.ms === null ? '' : ` after ${row.ms} ms`} with ${pendingUnitsText(pending)} still pending`);
     } catch (_) { /* a host without console must not fail the load */ }
   }
   return row;

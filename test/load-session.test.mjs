@@ -41,6 +41,23 @@ test('every session exposes the one load report, and a timed-out stage lands in 
   assert.deepEqual(noteLoadTimerExpired('another-stage'), { stage: 'another-stage', ms: null, pending: null });
 });
 
+test('the dev line for a recorded timeout is a warning, not an error', () => {
+  const calls = [];
+  const previousWarn = console.warn;
+  const previousError = console.error;
+  console.warn = (...args) => calls.push(['warn', args.join(' ')]);
+  console.error = (...args) => calls.push(['error', args.join(' ')]);
+  try {
+    noteLoadTimerExpired('warn-stage', 3, 2000);
+  } finally {
+    console.warn = previousWarn;
+    console.error = previousError;
+  }
+  assert.deepEqual(calls.map(([kind]) => kind), ['warn'],
+    'a recorded, non-fatal timeout is a warning, never an error');
+  assert.match(calls[0][1], /warn-stage gave up after 2000 ms with 3 units still pending/);
+});
+
 test('getLoadSession finds the session from a state, a renderer and a render object', () => {
   const state = { render: {} };
   const owner = { state };

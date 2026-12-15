@@ -103,15 +103,22 @@ export function whenStartupPictureRetired({ timeoutMs = 15000, pollMs = 150, hos
   allowWorldLoadingVeil = false } = {}) {
   const pictureRetired = () => startupPictureRetired({ allowWorldLoadingVeil });
   if (pictureRetired()) return Promise.resolve();
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const startedAt = clockNow();
     const timer = host.setInterval(() => {
       const retired = pictureRetired();
       if (retired || clockNow() - startedAt >= timeoutMs) {
         host.clearInterval(timer);
+        if (retired) { resolve(); return; }
         // A timeout retires the startup picture without the picture's own verdict: report the stage
-        // that gave up waiting, then hand today's continuation.
-        if (!retired) noteLoadTimerExpired('startup-picture', { retired: false }, timeoutMs);
+        // that gave up waiting, then hand today's continuation. In loud mode the note's throw
+        // rejects the wait instead of leaving it hanging.
+        try {
+          noteLoadTimerExpired('startup-picture', { retired: false }, timeoutMs);
+        } catch (error) {
+          reject(error);
+          return;
+        }
         resolve();
       }
     }, Math.max(16, pollMs));

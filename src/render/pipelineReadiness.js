@@ -679,7 +679,13 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       onStall: () => {
         // The one record of this wedge. The single-owner retry above may turn it into a ready
         // picture; the row names the stage it gave up on and the work that was still pending.
-        noteLoadTimerExpired('opening-idle', { stage: phase?.stage || null }, LOAD_STALL_MS / 2);
+        // In loud mode the note's throw rejects this wait instead of leaving it hanging.
+        try {
+          noteLoadTimerExpired('opening-idle', { stage: phase?.stage || null }, LOAD_STALL_MS / 2);
+        } catch (error) {
+          reject(error);
+          return;
+        }
         reject(new Error(`opening ${phase?.stage} stopped progressing`));
       },
     });
@@ -828,9 +834,9 @@ export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, opti
         // retirement. Recapture once. Never loop on a genuinely absent key.
         if (attempt || (error?.code !== OPENING_PLAN_INCOMPLETE && error?.code !== 'GPU_RESIDENCY_OWNER_INACTIVE')) {
           const picture = getLoadSession(render).picture;
-          // This is the branch that turns a stall into a ready picture. The 45 s idle watch already
-          // recorded its one row where the timer expired (noteLoadTimerExpired in prepareExactPicture),
-          // so a wedge is reported once, not again for the verdict that swallows it.
+          // This is the branch that turns a stall into a ready picture. The 45 s idle watch in
+          // waitForOpeningFirstPicture's stall watch already recorded its one row where the timer
+          // expired, so a wedge is reported once, not again for the verdict that swallows it.
           noteOpeningFallback(render, picture.phase?.stage || 'opening', error, picture.phase?.startedAt);
           picture.owner = owner;
           picture.ready = true;

@@ -107,7 +107,8 @@ or save across worker replacement. Back clears that choice.
 **Load report.** One page-wide list records every load-stage timer that gave up with its work
 unfinished: `getLoadSession(state).report.timedOutStages`, one `{ stage, ms, pending }` row per
 timer. It covers the 25 s authored-library prepare race and visual hand-off, the 45 s opening
-stall reject, the 60 s shader-link deadline, the 20 s exact-touch retry, the 6 s and 8 s
+stall reject, the 60 s flight-program-table and 20 s per-draw shader-link deadlines, the 20 s
+exact-touch retry, the 6 s and 8 s
 authored-queue settles, the 15 s startup-picture wake and the 500 ms / 3 s reveal drain caps. A row
 never fails a load; it names the stage that skipped its work so a probe can find it. Dev builds log
 one line per row; `setLoadTimeoutThrows(true)` (tests only) makes a timed-out stage throw instead of

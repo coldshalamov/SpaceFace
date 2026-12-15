@@ -641,6 +641,7 @@ import {
   ensureLoadSession,
   getLoadSession,
   loadOwnsFrame,
+  noteLoadTimerExpired,
   replaceLoadSession,
   watchOpeningHandles,
 } from '../core/loadSession.js';
@@ -15328,7 +15329,8 @@ export const render = {
           // 'compiling-pipelines', and its off-frame compiles landed inside the round (+78 s
           // wr:/st:/place cluster). 60 s floor, 90 s cap; the outer gpu-resources gate has the
           // headroom and every step after this one stays individually bounded.
-          const drainDeadline = drainStarted + 90000;
+          const drainBudgetMs = 90000;
+          const drainDeadline = drainStarted + drainBudgetMs;
           let drainResult = null;
           let drainOutcome = 'resolved';
           for (;;) {
@@ -15340,6 +15342,7 @@ export const render = {
                 stale: cookStale,
                 timeoutMs: Math.min(sliceMs, 4000),
                 yieldToMain: yieldLiveSectorGpu,
+                reportTimeout: false,
               });
               if (cookStale()) return cookSuperseded;
             } catch (error) {
@@ -15354,6 +15357,13 @@ export const render = {
             if (drainResult && (drainResult.idle === true
                 || (drainResult.pending === 0 && drainResult.inFlight === 0
                   && drainResult.compiling !== true))) break;
+          }
+          // One row for the drain's own budget, not one per 4 s slice.
+          if (drainOutcome === 'timeout') {
+            noteLoadTimerExpired('authored-upgrade-queue', {
+              pending: drainResult ? drainResult.pending : null,
+              inFlight: drainResult ? drainResult.inFlight : null,
+            }, drainBudgetMs);
           }
           recordOpeningCookStep(state.render, 'live.survivalUpgradeDrain', drainStarted, drainOutcome, {
             pending: drainResult ? drainResult.pending : undefined,
@@ -15501,7 +15511,8 @@ export const render = {
           if (names && names.length > 0) pendingLoadNames = names;
           return pending;
         };
-        const settleDeadline = settleStarted + 120000;
+        const settleBudgetMs = 120000;
+        const settleDeadline = settleStarted + settleBudgetMs;
         let settleResult = null;
         let settleOutcome = 'resolved';
         for (;;) {
@@ -15544,6 +15555,7 @@ export const render = {
               stale: cookStale,
               timeoutMs: Math.min(sliceMs, 4000),
               yieldToMain: yieldLiveSectorGpu,
+              reportTimeout: false,
             });
             if (cookStale()) return cookSuperseded;
           } catch (error) {
@@ -15556,6 +15568,13 @@ export const render = {
               || (settleResult.pending === 0 && settleResult.inFlight === 0
                 && settleResult.compiling !== true));
             if (queueIdle && pendingBoundaryCount === 0) break;
+        }
+        // One row for the settle's own budget, not one per 4 s slice.
+        if (settleOutcome === 'timeout') {
+          noteLoadTimerExpired('authored-upgrade-queue', {
+            pending: settleResult ? settleResult.pending : null,
+            inFlight: settleResult ? settleResult.inFlight : null,
+          }, settleBudgetMs);
         }
         recordOpeningCookStep(state.render, 'live.survivalBoundarySettle', settleStarted, settleOutcome, {
           queuedPipelines: Number(flightTablePending(renderer)),

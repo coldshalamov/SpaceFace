@@ -151,6 +151,7 @@ export function createRevealAdmission({
 } = {}) {
   let firstSeenAt = null;
   let quietSince = null;
+  let drainReported = false;
   let residency = baseline ? 'unknown' : 'no';
   const evaluate = (total) => {
     if (residency === 'no') return;
@@ -172,15 +173,19 @@ export function createRevealAdmission({
       let hard = 0;
       try { hard = Number(readHardPending()) || 0; } catch (_) { hard = 0; }
       if (hard > 0) { quietSince = null; return false; }
+      let pending = null;
+      try { pending = readPending(); } catch (_) { pending = null; }
       // The drain cap opens the veil with admissions still running (the Swarm 500 ms cap and the
-      // 3 s cap are one stage): report the units it gave up waiting for, then lift as today.
+      // 3 s cap are one stage): report the units it gave up waiting for once per admission, and
+      // only when work is still pending, then lift as today.
       if (t - firstSeenAt >= drainCapMs) {
-        let outstanding = null;
-        try { outstanding = readPending(); } catch (_) { outstanding = null; }
-        noteLoadTimerExpired('reveal-drain', outstanding, drainCapMs);
+        if (!drainReported && pending > 0) {
+          drainReported = true;
+          noteLoadTimerExpired('reveal-drain', pending, drainCapMs);
+        }
         return true;
       }
-      const total = readPending();
+      const total = pending;
       if (total === null) return true;
       evaluate(total);
       if (total > 0) { quietSince = null; return false; }
