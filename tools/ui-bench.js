@@ -2045,7 +2045,7 @@ async function openOverlay(kind) {
 /** The phone deck over the flight HUD: the real mobile view with the real gesture model, its contacts
  *  driven through the view's own pointer handlers (synthetic touch PointerEvents on the HUD root and the
  *  powers handle), so the picture is what a thumb produces. shot.mobile picks the pose:
- *  idle | stick | boost | brake | wheel | wheel-pinned | line (a thumb held on the Line key, slid up to reel
+ *  idle | stick | boost | brake | wheel | wheel-pinned | mine | back | line (a thumb held on the Line key, slid up to reel
  *  in, so the reel ladder stands over the arc). ?layout=lefty mirrors the deck. */
 async function mountMobileDeck(shot) {
   const [{ MobileGestures, stickRadius }, { mountMobileView }] = await Promise.all([
@@ -2098,6 +2098,18 @@ async function mountMobileDeck(shot) {
     touch('pointermove', key, kx, ky - 34, 13);
     for (let i = 0; i < 10; i += 1) model.sample(1 / 60);
     view.render({ flight: { brake: false }, actions: {} });
+  } else if (pose === 'mine' || pose === 'back') {
+    // mine: a thumb on the Mine key slid up-left to aim the beam, drawn from mid-screen along that aim;
+    // back: a thumb held on the Back key beside Boost.
+    const key = document.querySelector(pose === 'mine' ? '.mf-mine' : '.mf-reverse');
+    const r = key.getBoundingClientRect();
+    const kx = r.left + r.width / 2, ky = r.top + r.height / 2;
+    touch('pointerdown', key, kx, ky, 14);
+    if (pose === 'mine') touch('pointermove', key, kx - 30, ky - 40, 14);
+    let frame = null;
+    for (let i = 0; i < 10; i += 1) frame = model.sample(1 / 60);
+    view.render({ flight: { brake: false }, actions: frame?.actions || {},
+      ...(pose === 'mine' && frame?.aim && { aim: frame.aim, shipScreen: { x: w * 0.5, y: h * 0.55 } }) });
   } else {
     view.render({ flight: { brake: false }, actions: {} });
   }
@@ -3743,7 +3755,11 @@ window.BENCH = {
     // walk refuses to write the PNG that proves it.
     const tip = document.getElementById('sf-why-tip');
     const tipText = tip && tip.style.display !== 'none' ? `TIP:${tip.textContent}` : '';
-    const text = `${screensEl.innerText || ''}\n${hudEl.innerText || ''}\n${tipText}`.replace(/\s+/g, ' ').slice(0, 5000);
+    // The flight prompt deck mounts under #ui-root, outside #screens/#hud: fold its drawn rows
+    // into the signature so a paged decision (MORE) reads as a changed picture in --walk.
+    const deck = document.getElementById('sf-prompt-deck');
+    const deckText = deck && !deck.hidden ? `DECK:${deck.innerText || ''}` : '';
+    const text = `${screensEl.innerText || ''}\n${hudEl.innerText || ''}\n${tipText}\n${deckText}`.replace(/\s+/g, ' ').slice(0, 5000);
     return {
       screen: current,
       text,
