@@ -10,7 +10,7 @@
 //                        event-light pool through the station owner's preset in
 //                        vfxColorLightDirector.js. Yards and outlaws use sodium.
 //                        The lens is a solid fixture on the station.
-//   one deck pool        ONE soft elliptical splat under each lit mast, written into a
+//   one deck pool        ONE soft elliptical splat on each measured deck, written into a
 //                        single shared mesh with an additive radial mask. The old sodium
 //                        rig cards in apronFloodlights.js are deleted for stations that
 //                        carry these fixtures — the modelled mast replaces the card.
@@ -25,7 +25,7 @@
 import * as THREE from 'three';
 
 import { hash32, mulberry32 } from '../core/rng.js';
-import { proxyScaleFor, resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '../data/collisionProxyManifests.js';
+import { resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '../data/collisionProxyManifests.js';
 import { stationOwnerClass } from '../data/stationOwnerClass.js';
 import { acceptClearanceMesh } from './clearanceQuery.js';
 import { FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL, FLOOR_MARK_SHAPES_PER_KIND } from './floorMarks.js';
@@ -226,27 +226,6 @@ function fixtureNodeScore(name) {
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
-}
-
-/**
- * SHIFT-24: the docking lip for one station, from the same manifest owners the corridor
- * uses — berth point plus one mouthRadius along the corridor axis (mouthRadius scaled
- * exactly as the frozen docking row scales it). Null when the station carries no docking
- * manifest truth, so fixture-centred pools keep their old seat.
- */
-function berthLipPoint(entity) {
-  if (!entity || !entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return null;
-  const manifest = resolveCollisionProxyManifest(entity);
-  const mouth = manifest && manifest.docking && manifest.docking.corridor
-    ? manifest.docking.corridor.mouthRadius : NaN;
-  if (!manifest || !manifest.docking || !Number.isFinite(mouth) || !(mouth > 0)) return null;
-  const berth = resolveBerthWorld(entity, manifest);
-  const axis = resolveCorridorAxisWorld(entity, manifest);
-  const mouthWu = mouth * proxyScaleFor(entity, manifest);
-  if (!berth || !axis || !Number.isFinite(mouthWu)) return null;
-  const x = berth.x + axis.x * mouthWu;
-  const z = berth.z + axis.z * mouthWu;
-  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
 }
 
 /**
@@ -557,10 +536,9 @@ export class StationBerthLightLayer {
   readFixtures(out = []) {
     out.length = 0;
     for (const slot of this.slots.values()) {
-      // SHIFT-24: one lip per station per read; modelled fixtures seat their deck pool
-      // midway along the approach from the actual lens to the docking lip. Work-mast
-      // pools keep their plate-fitted seat (poolRadius was measured inside that plate).
-      const lip = berthLipPoint(slot.entity);
+      // The docking lip is a navigation point in open space. Only a mast fitted to
+      // a measured deck can add a surface wash. The modelled lights still illuminate
+      // passing hulls and the station through the ordinary light pool.
       for (const fixture of (slot.byBerth.size ? slot.byBerth.values() : slot.masts)) {
         const node = fixture.node;
         if (!node?.getWorldPosition) continue;
@@ -573,9 +551,9 @@ export class StationBerthLightLayer {
           berth: fixture.berth,
           ownerClass: slot.ownerClass,
           deckY: slot.apron ? slot.apron.y + 0.16 : undefined,
-          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : lip ? (lip.x + this._world.x) * 0.5 : undefined,
-          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : lip ? (lip.z + this._world.z) * 0.5 : undefined,
-          poolRadius: fixture.mount?.poolRadius,
+          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : undefined,
+          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : undefined,
+          poolRadius: fixture.mount?.poolRadius ?? 0,
           x: this._world.x,
           y: this._world.y,
           z: this._world.z,

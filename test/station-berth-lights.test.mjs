@@ -268,8 +268,7 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   }
   const berth1 = held.find((s) => s.sustainedKey === 'berth-flood:station_helios:1');
   assert.deepEqual([berth1.obj.position.x, berth1.obj.position.z], [40, -30]);
-  assert.equal(host._berthSplat.scratch.indexCount, 4 * BERTH_SPLAT_INDICES_PER_QUAD,
-    'one deck pool per lit berth in the shared splat mesh');
+  assert.equal(host._berthSplat.scratch.indexCount, 0, 'no deck under the approach lights');
   assert.equal(host._berthLayer.hasBerthFixtures('station_helios'), true);
   assert.equal(host.state.render.stationApron, null, 'civil docks get no apron wear');
 
