@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 import { fnv1a } from '../src/save/checksum.js';
+import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js';
 import { slotCardFromEnvelopeData } from '../src/save/saveSystem.js';
 import { SLOT_THUMB_MAX_BYTES, boundSlotThumbnail, captureSlotStill, stampSlotCard } from '../src/save/slotStill.js';
 
@@ -17,7 +18,7 @@ const SEED = 4242;
 function envelope() {
   return {
     fmt: 'spaceface-save',
-    version: 1,
+    version: OLDEST_SUPPORTED_SAVE_VERSION,
     savedAt: '2026-10-08T12:00:00.000Z',
     playtimeS: 90,
     slot: '2',
