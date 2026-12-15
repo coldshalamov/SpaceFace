@@ -3533,12 +3533,30 @@
   /* The fixed panel is bounded independently of the tracker height. Its copy alone scrolls,
      leaving Close visible even when a long objective or tutorial fills the available space. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-mt-details:not([hidden]) {
-    display:flex; flex-direction:column; position:fixed; z-index:30;
+    display:flex; flex-direction:column; position:fixed; z-index:var(--sf-z-sheet,70);
     left:calc(8px + var(--sf-safe-left,0px)); top:calc(46px + var(--sf-safe-top,0px));
     box-sizing:border-box; width:min(280px,calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)));
     max-height:calc(100dvh - 120px - var(--sf-safe-top,0px) - var(--sf-safe-bottom,0px));
     padding:12px; color:var(--dp-ink,#e8e2d4); background:var(--dp-void,#05070a); border:1px solid var(--dp-metal-hi,#777);
-    font:14px/1.4 var(--dp-face-body,system-ui,sans-serif); pointer-events:auto;
+    font:14px/1.4 var(--dp-face-body,system-ui,sans-serif); pointer-events:auto; touch-action:manipulation;
+  }
+  /* MOBILE-DECK-5: an open details sheet is on top of the touch deck. #ui-root, #hud and
+     .sf-leftcontext each sit in their own layer below the deck; while the sheet is open they
+     yield that layer so the one sheet token stacks above the deck's z token, and the sheet
+     captures taps inside its own rect. Closed, every layer keeps its normal stacking order. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"]:has(#sf-objective-details:not([hidden])) #ui-root {
+    position:absolute!important; z-index:auto!important; contain:style!important;
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud:has(.sf-mt-details:not([hidden])) {
+    z-index:auto!important; contain:style!important;
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud:has(.sf-mt-details:not([hidden])) > .sf-leftcontext {
+    z-index:auto!important;
+  }
+  /* A Telekinesis time-stop dims the tracker to .33; that opacity would trap the sheet in the
+     tracker's own stacking context, so the open sheet keeps its owner at full strength. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud[data-sf-timestop="1"]:has(.sf-mt-details:not([hidden])) > .sf-leftcontext > .sf-mission-tracker {
+    opacity:1!important;
   }
   @media (orientation:portrait) {
     :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-mt-details:not([hidden]) {

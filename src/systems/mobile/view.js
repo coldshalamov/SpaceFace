@@ -18,7 +18,7 @@ import { isSwarmControls } from '../../data/swarmControls.js';
 // A thumb starting on one of these is using the page, not flying. Everything else in the flight field,
 // including HUD text and receipts that are not controls, starts the left stick or the right gun.
 const UI_SELECTOR = 'button,a,input,textarea,select,label,[role="button"],[role="dialog"],[role="slider"],[contenteditable="true"],[data-sf-touch-ignore]';
-const NO_FLY_SELECTOR = '.screen,[aria-modal="true"],.sf-radar-wrap,#sf-sector-law';
+const NO_FLY_SELECTOR = '.screen,[aria-modal="true"],.sf-radar-wrap,#sf-sector-law,.sf-mt-details';
 /** The left thumb's share of the screen. Everything from this line right is the gun's. */
 const LEFT_ZONE = 0.4;
 export const inStickZone = (x, width, lefty) => lefty ? x > width * (1 - LEFT_ZONE) : x < width * LEFT_ZONE;

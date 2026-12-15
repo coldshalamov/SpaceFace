@@ -7,6 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MOBILE_CSS } from '../src/systems/mobile/mobileCssSource.js';
 import { MOBILE_FLIGHT_LAYOUT_CSS } from '../src/ui/orrery/mobileFlightLayouts.js';
+import { startBenchServer } from '../scripts/lib/benchServer.mjs';
+import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 
 const rule = (selector) => {
   const at = MOBILE_CSS.indexOf(selector);
@@ -83,6 +85,123 @@ test('phone objective DETAILS: Close sits whole inside the sheet with a 12px ins
   assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
     /\.sf-mission-tracker:has\(\.sf-mt-details:not\(\[hidden\]\)\)\s*\{[^}]*overflow:\s*visible/,
     'the open fixed details sheet is not clipped by the tracker card');
+});
+
+test('phone flight: the open objective DETAILS sheet stacks above the deck through one z-order token', () => {
+  assert.match(MOBILE_CSS,
+    /--sf-z-deck:\s*65;\s*--sf-z-sheet:\s*calc\(var\(--sf-z-deck\) \+ 5\)/,
+    'one deck/sheet z-order token pair, sheet above deck');
+  assert.match(rule('#sf-touch-overlay'), /z-index:\s*var\(--sf-z-deck,\s*65\)/,
+    'the touch deck reads its z token');
+  const sheet = MOBILE_FLIGHT_LAYOUT_CSS.match(/#hud \.sf-mt-details:not\(\[hidden\]\)\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(sheet, /z-index:\s*var\(--sf-z-sheet,\s*70\)/, 'the open sheet reads the sheet z token');
+  assert.doesNotMatch(MOBILE_CSS, /\.mf-power\s*\{[^}]*z-index/, 'no per-key z-index numbers');
+  assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
+    /:has\(#sf-objective-details:not\(\[hidden\]\)\) #ui-root\s*\{[^}]*position:\s*absolute!important;\s*z-index:\s*auto!important/,
+    'the open sheet yields the ancestor layers so it can stack above the deck');
+  assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
+    /#hud:has\(\.sf-mt-details:not\(\[hidden\]\)\)\s*\{[^}]*z-index:\s*auto!important/);
+  assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
+    /#hud:has\(\.sf-mt-details:not\(\[hidden\]\)\)\s*>\s*\.sf-leftcontext\s*\{[^}]*z-index:\s*auto!important/);
+});
+
+test('phone flight live: the open details sheet covers the deck keys under it, takes their taps, keeps outside keys live, and the closed tell clears the objective card', async (t) => {
+  const { chromium } = await loadPlaywright();
+  const server = await startBenchServer();
+  t.after(() => server.close());
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const cells = [
+    { name: 'standard-844x390', width: 844, height: 390, layout: '' },
+    { name: 'lefty-844x390', width: 844, height: 390, layout: '&layout=lefty' },
+    { name: 'compact-844x390', width: 844, height: 390, layout: '&layout=compact' },
+    { name: 'standard-667x375', width: 667, height: 375, layout: '' },
+    { name: 'lefty-667x375', width: 667, height: 375, layout: '&layout=lefty' },
+    { name: 'compact-667x375', width: 667, height: 375, layout: '&layout=compact' },
+  ];
+  for (const cell of cells) {
+    const context = await browser.newContext({
+      viewport: { width: cell.width, height: cell.height }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+    });
+    try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=mobile-flight&phone=1&chrome=0${cell.layout}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.BENCH && window.BENCH.report && window.__benchMobile);
+    const closed = await page.evaluate(() => {
+      const R = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+      const tell = document.querySelector('.sf-tell.is-on');
+      return tell ? { card: R(document.querySelector('#hud > .sf-leftcontext')), tell: R(tell) } : null;
+    });
+    assert.ok(closed?.tell, `${cell.name}: a FLYBY tell chip is shown with the sheet closed`);
+    const { card, tell } = closed;
+    const gapX = Math.max(card.l - tell.r, tell.l - card.r, 0);
+    const gapY = Math.max(card.t - tell.b, tell.t - card.b, 0);
+    assert.ok(gapX >= 8 - 0.5 || gapY >= 8 - 0.5,
+      `${cell.name}: the closed tell plate clears the objective card by >= 8 px (got ${Math.max(gapX, gapY).toFixed(1)} px)`);
+
+    const rects = await page.evaluate(async () => {
+      document.querySelector('.sf-mt-details-button')?.click();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const sheet = document.querySelector('.sf-mt-details').getBoundingClientRect();
+      const keys = [...document.querySelectorAll('.mf-power, .mf-boost, .mf-reverse, .mf-buttons .mf-key')];
+      let inside = null;
+      for (const key of keys) {
+        const r = key.getBoundingClientRect();
+        const x1 = Math.max(r.left, sheet.left), x2 = Math.min(r.right, sheet.right);
+        const y1 = Math.max(r.top, sheet.top), y2 = Math.min(r.bottom, sheet.bottom);
+        if (x2 - x1 > 6 && y2 - y1 > 6) { inside = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }; break; }
+      }
+      const outKey = keys.find((key) => {
+        const r = key.getBoundingClientRect();
+        return r.width > 10 && !(r.left < sheet.right && r.right > sheet.left && r.top < sheet.bottom && r.bottom > sheet.top);
+      });
+      const or = outKey?.getBoundingClientRect();
+      const topInside = inside ? document.elementFromPoint(inside.x, inside.y) : null;
+      return {
+        sheet: { l: sheet.left, t: sheet.top, r: sheet.right, b: sheet.bottom },
+        inside,
+        insideIsSheet: !!(topInside && topInside.closest('.sf-mt-details')),
+        outside: or ? { x: or.left + or.width / 2, y: or.top + or.height / 2 } : null,
+      };
+    });
+    assert.ok(rects.sheet.r - rects.sheet.l > 100 && rects.sheet.b - rects.sheet.t > 100, `${cell.name}: details sheet is open`);
+    assert.ok(rects.inside && rects.insideIsSheet, `${cell.name}: a deck key sits under the open sheet and the sheet is the hit target there`);
+    // A raw touch pointerdown on the sheet must neither fire a power nor start the gun/stick.
+    const rawDown = await page.evaluate(({ x, y }) => {
+      const top = document.elementFromPoint(x, y);
+      window.__benchModel.reset();
+      top?.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: 91, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, composed: true,
+      }));
+      return { pointers: window.__benchModel.pointers.size, captionHidden: document.querySelector('.mf-caption').hidden };
+    }, rects.inside);
+    assert.equal(rawDown.pointers, 0, `${cell.name}: a pointerdown inside the sheet starts no gun/stick contact`);
+    assert.equal(rawDown.captionHidden, true, `${cell.name}: a pointerdown inside the sheet shows no gun/stick caption`);
+    // A real tap at the overlap point fires no power and leaves the sheet open.
+    await page.touchscreen.tap(rects.inside.x, rects.inside.y);
+    await page.waitForTimeout(60);
+    const afterSheetTap = await page.evaluate(() => ({
+      toastHidden: document.querySelector('.mf-toast').hidden,
+      toast: document.querySelector('.mf-toast').textContent,
+      sheetHidden: document.querySelector('.sf-mt-details').hidden,
+    }));
+    assert.equal(afterSheetTap.toastHidden, true, `${cell.name}: a tap inside the sheet fires no power (got "${afterSheetTap.toast}")`);
+    assert.equal(afterSheetTap.sheetHidden, false, `${cell.name}: the sheet stays open after a tap inside it`);
+    // A deck key outside the sheet still works while the sheet is open.
+    assert.ok(rects.outside, `${cell.name}: a deck key sits outside the open sheet`);
+    await page.touchscreen.tap(rects.outside.x, rects.outside.y);
+    await page.waitForTimeout(60);
+    const afterOutsideTap = await page.evaluate(() => ({
+      toastHidden: document.querySelector('.mf-toast').hidden,
+      toast: document.querySelector('.mf-toast').textContent,
+    }));
+    assert.equal(afterOutsideTap.toastHidden, false, `${cell.name}: a key outside the open sheet still fires`);
+    assert.match(afterOutsideTap.toast, /requested$/, `${cell.name}: the outside power key ran its verb`);
+    } finally {
+      await context.close();
+    }
+  }
 });
 
 test('phone flight: every deck key wears one two-tone focus ring (bright Hand-hot inner ring over a dark void halo)', () => {
