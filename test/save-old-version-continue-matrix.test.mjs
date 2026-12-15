@@ -133,15 +133,16 @@ for (const version of versions) for (const attached of [false, true]) {
         assert.deepEqual(domains.get('combat').attachments, h.state.combat.attachments);
 
         // Flight consumes the restored mirror before tetherGameplay can adopt/refresh it.
-        // The orbit chord is a held-keys dwell: a restored session honestly re-arms it, so the
-        // assist engages after ~0.4 s of forward+turn rather than instantly on tick one.
-        h.state.input.moveZ = 1; h.state.input.turnIntent = 1;
+        // The saved crate is on a slack line. Forward thrust must leave the
+        // pilot in control until the solver actually loads that line.
+        h.state.input.moveZ = 1;
         const flight = h.sim.registry.get('flight');
-        for (let i = 0; i < 36; i++) flight.update(1 / 60, h.state);
+        flight.update(1 / 60, h.state);
         if (attached) {
-          assert.equal(player._flightFrame.orbitAssist.active, true, JSON.stringify(player._flightFrame.orbitAssist));
-          assert.ok(Math.abs(player._flightFrame.orbitAssist.radius - 60) < 5,
-            `engaged on the restored line: radius=${player._flightFrame.orbitAssist.radius}`);
+          assert.equal(player._flightFrame.orbitAssist.active, false);
+          assert.equal(player._flightFrame.orbitAssist.reason, 'line-slack');
+          const target = h.state.entities.get(h.state.player.tether.targetId);
+          assert.ok(Math.abs(Math.hypot(player.pos.x - target.pos.x, player.pos.z - target.pos.z) - 60) < 5);
         }
         h.owner.update(1 / 60, h.state);
         if (attached) {
