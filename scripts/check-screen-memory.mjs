@@ -11,8 +11,7 @@
 //   C  recency survives a save/load round trip, and is ordered by a monotonic counter rather than
 //      simTime — MENUS PAUSE THE WORLD, so simTime is frozen for exactly as long as screens are in
 //      use and every bag would otherwise carry an identical timestamp
-//   D  the save wiring exists in BOTH of saveSystem's duplicated key plans, and the schema version
-//      was bumped with a migration
+//   D  a saved selection survives a campaign reload through the registered save system
 //   E  it stays out of the sim snapshot hash — the bag lives on state.ui, which
 //      core/simSnapshot.js's explicit ALLOW-LIST does not include
 //
@@ -23,6 +22,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createScreenMemory, sanitizeValue, MAX_SCREENS, MAX_KEYS_PER_SCREEN } from '../src/ui/screenMemory.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { createSimulation } from '../src/core/sim.js';
+import { save } from '../src/save/saveSystem.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const failures = [];
@@ -141,27 +142,28 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
   notes.push('recency is monotonic and survives save -> load');
 }
 
-// ── D. save wiring, in BOTH duplicated plans ───────────────────────────────────────────────────
+// ── D. save and restore through the campaign envelope ─────────────────────────────────────────
 {
-  const save = read('src/save/saveSystem.js');
-  // Capture lives in ONE ordered section table (src/save/sectionTable.js); every save lane reads it.
-  const table = read('src/save/sectionTable.js');
-  if (!/def\('uiScreenMemory',[^\n]*save\._serializeScreenMemory\(\)/.test(table)) {
-    fail('D/plan', 'uiScreenMemory is missing from the save section table — saves would omit it');
-  }
-  if (!/_restoreScreenMemory\(data\.uiScreenMemory\)/.test(save)) {
-    fail('D/restore', 'nothing restores uiScreenMemory on load — it would be written and never read');
-  }
+  const sim = createSimulation({ seed: 4242, systems: [Object.create(save)] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    state.world.currentSectorId = 'sector_helios_prime';
+    state.playerId = sim.spawn({ type: 'ship', team: 0, isPlayer: true, hull: 100, hullMax: 100,
+      pos: { x: 0, z: 0 }, data: { defId: 'ship_kestrel' } }).id;
+    const owner = sim.registry.get('save');
+    createScreenMemory(state).set('ship', { mode: 'buy' });
+    const envelope = JSON.parse(JSON.stringify(owner.serialize('quick')));
+    createScreenMemory(state).set('ship', { mode: 'fit' });
+    if (!owner.loadEnvelope(envelope, 'quick') || createScreenMemory(state).read('ship', 'mode') !== 'buy') {
+      fail('D/restore', 'Continue did not restore the saved Shipworks selection');
+    }
+  } finally { sim.dispose(); }
   if (CURRENT_VERSION < 13) fail('D/version', `CURRENT_VERSION is ${CURRENT_VERSION}; the new save key needs a bump`);
   const migrations = read('src/save/migrations.js');
   if (!/from:\s*26,\s*to:\s*27/.test(migrations)) fail('D/migration', 'save migrations do not start at the supported window floor');
 
-  // Report the pre-existing divergence without failing on it — it is not J4's to fix, but it is
-  // exactly the class of defect this rule exists to prevent, and it should stay visible.
-  const planRegion = read('src/save/sectionTable.js');
-  if (!/def\('entropy'/.test(planRegion) && /data\.entropy\s*=/.test(save)) {
-    notes.push('WARNING (pre-existing, not J4): `entropy` is in serializeData() but not the plan array, so autosaves omit it; check:sim reloads via the manual path and cannot see this');
-  }
+
 }
 
 // ── E. hash containment ────────────────────────────────────────────────────────────────────────
