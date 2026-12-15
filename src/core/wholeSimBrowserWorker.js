@@ -11,8 +11,7 @@ import {
 } from '../runtime/laneSimulationService.js';
 import { nowNs } from '../sim/runtime/simRealm.js';
 import { PHYSICS_BUILD } from './physicsModules.js';
-import { preloadLaneCore } from './crowdCore/loader.js';
-import { loadRapierCompatRuntime } from './rapierCompatRuntime.js';
+import { initializePhysicsModules } from './initializePhysicsModules.js';
 import {
   PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS,
@@ -1453,20 +1452,6 @@ async function handleLocalClockCommand(msg) {
     await runLocalClockTick(true, explicitSteps, msg.continueAdmissionReady);
   }
   scheduleLocalClock();
-}
-
-async function initializePhysicsModules(modules) {
-  // Direct Node fixtures have no page and load the pinned files in this realm.
-  if (!modules && import.meta.url.startsWith('file:')) return;
-  if (modules?.build !== PHYSICS_BUILD || !(modules.rapier instanceof WebAssembly.Module)
-    || !(modules.crowd instanceof WebAssembly.Module)) {
-    throw new Error('Missing or incompatible simulation physics modules');
-  }
-  const [core] = await Promise.all([
-    preloadLaneCore(modules.crowd),
-    loadRapierCompatRuntime({ compiledModule: modules.rapier }),
-  ]);
-  if (!core) throw new Error('Worker crowd core unavailable');
 }
 
 async function dispatchDirective(msg) {

@@ -4,6 +4,8 @@
 import { createAuthoritativeRuntime } from '/src/runtime/createAuthoritativeRuntime.js';
 import { runNewGameSimBoot } from '/src/core/newGameBoot.js';
 import { applySandboxSetup } from '/src/ui/sandbox/sandboxSetup.js';
+import { compilePhysicsModules } from '/src/runtime/simWorkerChannel.js';
+import { initializePhysicsModules } from '/src/core/initializePhysicsModules.js';
 import { loadModelTruthCensus } from '/src/data/modelTruth.js';
 import { resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '/src/data/collisionProxyManifests.js';
 import { createPresentationJournal } from '/src/core/presentationJournal.js';
@@ -343,7 +345,10 @@ function suppressGpuGroup(group) {
 export const api = {
   /** Boot `spec` (a behaviour-lock manifest entry) with the renderer attached before the run is built. */
   async start(spec, { seed }) {
-    await loadModelTruthCensus('/src/data/modelTruthCensus.json');
+    await Promise.all([
+      loadModelTruthCensus('/src/data/modelTruthCensus.json'),
+      compilePhysicsModules().then(initializePhysicsModules),
+    ]);
     const b = spec.boot;
     const arenaStart = b.kind === 'arena-start';
     const place = b.kind === 'adventure-place';
