@@ -173,6 +173,9 @@ export function captureAndTransfer(owner, request = {}) {
   to.isPlayer = true;
   to.flags ||= {};
   to.flags.persistent = true;
+  // A captured hull is the player's now: no encounter release timer may sweep it.
+  delete to.data.despawnAt;
+  delete to.data.despawnBy;
   to.team = from.team;
   to.factionId = from.factionId;
   to.data.team = from.team;

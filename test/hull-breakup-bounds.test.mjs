@@ -10,7 +10,7 @@ import { registerPool, POOL_CAPS } from '../src/core/poolCaps.js';
 import { createSimulation } from '../src/core/sim.js';
 import { save } from '../src/save/saveSystem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { livePiecesFit, reserveFracture, noteLethalBlow, restoreCollisionTearOffs, spawnCollisionTearOff, spawnFracturePieces } from '../src/systems/hullFracture.js';
+import { livePiecesFit, reserveFracture, noteLethalBlow, restoreCollisionTearOffs, spawnCollisionTearOff, spawnFracturePieces, spawnKillPlates } from '../src/systems/hullFracture.js';
 import { mining } from '../src/systems/mining.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 
@@ -358,4 +358,29 @@ test('new hull pieces and tear-offs start clear of their siblings and surviving 
       owner.dispose();
     }
   }
+});
+
+// SIM-15B: spawnKillPlates reserves its fracture budget before the seam lookup;
+// a lookup that finds no seam (or fails) and a mint that fails must both hand
+// the reservation back, leaving the ledger's free budget unchanged.
+test('kill plates return their fracture budget when the seam lookup or the mint fails', () => {
+  const h = harness();
+  const ship = source(h, 'ship');
+  const remainder = source(h, 'wreck');
+  assert.ok(livePiecesFit(h.state, 32), 'full piece budget free at baseline');
+  const realRng = h.state.rng;
+  h.state.rng = () => { throw new Error('seam draw failed'); };
+  assert.throws(() => spawnKillPlates(h, note(ship), { count: 2, remainder }), /seam draw failed/);
+  h.state.rng = realRng;
+  assert.ok(livePiecesFit(h.state, 32), 'a failed seam lookup returns the reserved plate budget');
+  assert.equal(h.state.entityList.length, 2, 'no plates minted on seam failure');
+  const realBatch = h.helpers.spawnEntityBatch;
+  h.helpers.spawnEntityBatch = () => null;
+  assert.equal(spawnKillPlates(h, note(ship), { count: 2, remainder }), null);
+  h.helpers.spawnEntityBatch = realBatch;
+  assert.ok(livePiecesFit(h.state, 32), 'a failed mint returns the reserved plate budget');
+  const plates = spawnKillPlates(h, note(ship), { count: 2, remainder });
+  assert.equal(plates.length, 2, 'a good call still mints its plates');
+  assert.ok(livePiecesFit(h.state, 30));
+  assert.equal(livePiecesFit(h.state, 31), false, 'minted plates occupy exactly their two slots');
 });

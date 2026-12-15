@@ -7,6 +7,7 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { makeShipEntitySpec, ships, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { cargo } from '../src/systems/cargo.js';
+import { core } from '../src/core/coreSystem.js';
 
 function runtime() {
   const state = createGameState(4242);
@@ -150,4 +151,33 @@ test('Rapier retains both native bodies through handoff; disabled hull continues
     assert.equal(state.playerId, to.id);
     assert.equal(from.alive, true); assert.equal(to.alive, true);
   } finally { native.dispose(); }
+});
+
+// SIM-15B: an encounter resolve stamps despawnAt=now+45 on released ships
+// (encounterDirector) and the Weir stamps despawnBy on fled salvors. A hull the
+// player captures through the physical handoff is theirs, so the stamps must go
+// in the committed transfer — a failed attempt keeps them, a parked prize must
+// survive the core despawn sweep past the old deadline.
+test('captured hull sheds its encounter despawn timer and survives the core sweep after parking', () => {
+  const { state, owner, from, to, request } = runtime();
+  to.data.despawnAt = state.simTime + 45;
+  to.data.despawnBy = 'encounter:resolved-test';
+  const fromPos = { ...from.pos }, timer = to.data.despawnAt;
+  from.pos.x += 10000;
+  assert.equal(owner.captureAndTransfer(request).ok, false, 'out of range attempt refused');
+  assert.equal(to.data.despawnAt, timer, 'a failed handoff keeps the encounter timer');
+  from.pos = fromPos;
+  const result = owner.captureAndTransfer(request);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(to.data.despawnAt, undefined, 'capture revokes the encounter deadline');
+  assert.equal(to.data.despawnBy, undefined);
+  const reverse = owner.captureAndTransfer({ targetId: 1, targetGeneration: 'starter:1', vesselId: 'vessel:starter', operationId: 'bf:transfer:despawn-park' });
+  assert.equal(reverse.ok, true, reverse.reason);
+  assert.equal(state.playerId, 1, 'prize is parked, no longer sweep-exempt as the player ship');
+  state.simTime += 46;
+  const lifecycle = Object.assign(Object.create(core), { bus: owner.bus });
+  lifecycle.lifetimeSweep(1 / 60, state);
+  assert.equal(to.alive, true, 'captured hull is not swept at the old encounter deadline');
+  assert.ok(state.entities.has(to.id));
+  assert.ok(state.player.ownedShips.some(ship => ship.vesselId === 'vessel:prize'), 'owned row retained, not missing');
 });

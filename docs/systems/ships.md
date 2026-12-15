@@ -102,7 +102,9 @@ tree does not list it.
 (`captureAndTransfer`, `admitCapturedVessel`) and `src/systems/shipjack.js`; title, custody and component
 provenance in `src/shipjack/`. State is the optional `player.shipjack`. Handoff range is
 `SHIPJACK_HANDOFF_RANGE_WU` (115). Transfer moves control between two live bodies, keeps each body's damage,
-cargo and modules, and never grants clean title. Kill switches: `state.flags.blackFlagControlTransfer` or
+cargo and modules, and never grants clean title. A successful handoff also clears any encounter despawn timer
+on the captured hull: a prize taken just after an encounter resolves stays the player's instead of vanishing
+when the release deadline lapses. Kill switches: `state.flags.blackFlagControlTransfer` or
 `state.settings.gameplay.shipjackHandoff` set to false. A tracked hull cannot be sold by `sellShip` or
 switched to unless it sits at the docked berth.
 
@@ -114,6 +116,12 @@ switched to unless it sits at the docked berth.
   Hawser 380/130/68/85,000; Bastion 640/460/80/220,000; Atlas 720/300/200/260,000; Ranger 480/380/60/195,000;
   Warden 1100/820/150/340,000; Colossus 1600/1100/300/420,000; Leviathan 3200/2600/600/720,000; Saucer
   2200/2600/520/1,500,000.
+- Tow class (empty fit, `towClassMassFor` in `src/systems/shipCapabilities.js`; cargo lowers the live
+  rating, the dry rating does not move): Hitch 34 t, Pelican 45, Wasp 46, Mule 44, Drifter 69, Hornet 86,
+  Ironback no Line load, Hawser 128, Bastion 132, Atlas 38, Ranger 52, Warden 193, Colossus 1,356,
+  Leviathan 2,228, Saucer 3,666. Every non-capital fit stays under 400 t. The capital XL-torch tier
+  (Colossus, Leviathan) is rated on a 6 s under-way window — its spool is seconds long — and clears the
+  Great Tanker's 800 t tow door; the Saucer clears it on its own inertialess drive.
 - Research gates (`requiresTech`): Hornet `tech_strike_craft`, Ironback `tech_industrial_mining`, Hawser
   `tech_tractor_systems`, Bastion `tech_warship_license`, Atlas `tech_bulk_logistics`, Ranger
   `tech_long_range_survey`, Warden `tech_capital_weapons`, Colossus `tech_capital_hulls`, Leviathan

@@ -927,8 +927,9 @@ export function spawnKillPlates(ctx, note, options = {}) {
   if (!admission) return null;
 
   const classId = hullClassForMass(note.mass);
-  const seam = seamFor(classId, state.rng);
-  if (!seam) return null;
+  let seam;
+  try { seam = seamFor(classId, state.rng); } catch (error) { admission.cancel(); throw error; }
+  if (!seam) { admission.cancel(); return null; }
   const dir = unitDir(seam.impulseDir);
   const victimRadius = Math.max(1, finite(note.radius, finite(victim.radius, 7)));
   const totalMass = Math.min(victimMass - 0.4, victimMass * finite(seam.massFrac, 0.34));
@@ -973,7 +974,7 @@ export function spawnKillPlates(ctx, note, options = {}) {
       queuePhysicsImpulse(remainder, { x: recoilX, z: recoilZ });
     }
   });
-  if (!spawned) return null;
+  if (!spawned) { admission.cancel(); return null; }
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('hull:plateDropped', {
       victimId: note.victimId,
