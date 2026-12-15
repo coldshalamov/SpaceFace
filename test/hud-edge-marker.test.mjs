@@ -9,21 +9,39 @@ import { resolveObjectiveEdgePlacement } from '../src/ui/hud.js';
 // The flight fixture's Helios Relay waypoint is 4.6 km north-east, so its off-screen goal marker
 // reaches the top edge beside the top-right utility row.
 const FLIGHT_OBJECTIVE_URL = 'tools/ui-bench.html?screen=flight&hudState=fight&minimap=objective&chrome=0';
+const LARGE_TEXT_FLIGHT_OBJECTIVE_URL = 'tools/ui-bench.html?screen=flight-large-text&hudState=fight&minimap=objective&chrome=0';
 const PLAYER_AT_ORIGIN = { pos: { x: 0, z: 0 } };
 const HELIOS_RELAY = { pos: { x: -3400, z: 3100 } };
+// Screen right is -X and screen up is +Z (the fixed chase-view radar convention).
+const EAST_LOW = { pos: { x: -4000, z: -1300 } };
+const SOUTH_WEST = { pos: { x: 1600, z: -4000 } };
+const NORTH_BESIDE_UTILITY = { pos: { x: -2208, z: 4000 } };
 
-async function openFlight(page, baseUrl, viewport) {
+async function openFlight(page, baseUrl, viewport, { waypoint = null, largeText = false } = {}) {
   await page.setViewportSize(viewport);
-  await page.goto(`${baseUrl}${FLIGHT_OBJECTIVE_URL}`);
-  await page.waitForFunction(() => window.__BENCH_READY === true && window.__benchHud);
+  await page.goto(`${baseUrl}${largeText ? LARGE_TEXT_FLIGHT_OBJECTIVE_URL : FLIGHT_OBJECTIVE_URL}`);
+  await page.waitForFunction(() => window.__BENCH_READY === true && window.__benchHud && window.__BENCH_STATE);
   // The bench mounts the HUD then stops ticking; drive a few presented frames so the settled
-  // layout reaches the marker through the live HUD frame path.
-  await page.evaluate(async () => {
+  // layout reaches the marker through the live HUD frame path. A requested goal is written to the
+  // bench's live nav state, the same field the game's own navigation owner feeds.
+  await page.evaluate(async (target) => {
+    if (target) {
+      window.__BENCH_STATE.nav.waypoint = {
+        label: 'Helios Relay', pos: target.pos, sectorId: 'sector_helios_prime',
+      };
+    }
     for (let i = 0; i < 12; i += 1) {
       window.__benchHud?.frame?.(1 / 60);
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
-  });
+    // The label's laid-out box is read once after paint through the HUD geometry cache; give that
+    // post-paint callback and the re-seat it triggers a beat before judging the settled frame.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    for (let i = 0; i < 4; i += 1) {
+      window.__benchHud?.frame?.(1 / 60);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  }, waypoint);
 }
 
 async function readMarker(page) {
@@ -43,6 +61,22 @@ async function readMarker(page) {
           && style.visibility !== 'hidden' && style.opacity !== '0';
       })
       .map((button) => ({ text: button.textContent.trim(), rect: box(button) }));
+    const panelSelectors = [
+      ['left context', '#hud .sf-leftcontext'],
+      ['utility row', '#sf-visor-utility-row'],
+      ['overview', '.sf-overview'],
+      ['right dock', '.sf-rightdock'],
+      ['bottom-left cluster', '.orr-cluster'],
+    ];
+    const panels = panelSelectors.flatMap(([name, selector]) => {
+      const el = document.querySelector(selector);
+      if (!el) return [];
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (!(r.width > 0 && r.height > 0) || style.display === 'none'
+        || style.visibility === 'hidden' || Number(style.opacity) === 0) return [];
+      return [{ name, rect: box(el) }];
+    });
     const transform = arrow.style.transform || '';
     const match = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(transform);
     const glyph = arrow.querySelector('.sf-objarrow__glyph')?.style.transform || '';
@@ -63,6 +97,8 @@ async function readMarker(page) {
       labelClientWidth: label.clientWidth,
       labelScrollWidth: label.scrollWidth,
       buttons,
+      panels,
+      textScale: getComputedStyle(document.documentElement).getPropertyValue('--sf-text-scale').trim(),
     };
   });
 }
@@ -119,6 +155,150 @@ test('an off-screen goal strip clears the top-right utility row and returns to t
     assert.equal(absent.edge, plain.edge, 'the plain edge band is unchanged');
     assert.ok(absent.angleRad != null && Math.abs(absent.angleRad - plain.angleRad) < 1e-6,
       'the plain edge marker keeps the true bearing');
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
+
+function assertStripClearsPanels(present, label) {
+  for (const panel of present.panels) {
+    assert.equal(rectsIntersect(present.labelRect, panel.rect), false,
+      `${label}: the goal caption must clear the ${panel.name}`);
+    assert.equal(rectsIntersect(present.arrowRect, panel.rect), false,
+      `${label}: the goal chevron must clear the ${panel.name}`);
+  }
+  for (const button of present.buttons) {
+    assert.equal(rectsIntersect(present.labelRect, button.rect), false,
+      `${label}: the goal caption must clear the ${button.text} button`);
+    assert.equal(rectsIntersect(present.arrowRect, button.rect), false,
+      `${label}: the goal chevron must clear the ${button.text} button`);
+  }
+}
+
+test('an off-screen goal strip steps above the bottom-right dock on the right edge at 1920x1080 and 1280x720', async () => {
+  const { chromium } = await loadPlaywright();
+  const server = await startBenchServer();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    page.setDefaultTimeout(90_000);
+    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
+      const tag = `${viewport.width}x${viewport.height}`;
+      await openFlight(page, server.baseUrl, viewport, { waypoint: EAST_LOW });
+      const present = await readMarker(page);
+      assert.ok(present, `${tag}: the flight HUD paints the goal marker`);
+      assert.match(present.className, /sf-objarrow--edge/, `${tag}: the east-low goal is an edge marker`);
+      assert.equal(present.edge, 'right', `${tag}: the east-low goal sits on the right edge`);
+      assert.equal(present.labelVisibility, 'visible');
+      assert.ok(present.labelRect.width > 150 && present.labelRect.height > 10,
+        `${tag}: the goal strip stays readable`);
+      assert.match(present.labelText, /GOAL · HELIOS RELAY · 4\.2 km/, `${tag}: the full goal strip remains readable`);
+      assert.ok(!present.labelText.includes('…'), `${tag}: the label is not truncated`);
+      assert.ok(present.labelScrollWidth <= present.labelClientWidth + 1,
+        `${tag}: the rendered strip does not clip its text`);
+      const dock = present.panels.find((panel) => panel.name === 'right dock');
+      assert.ok(dock && dock.rect.height > 100, `${tag}: the bottom-right contacts/controls dock is painted`);
+      assert.equal(rectsIntersect(present.labelRect, dock.rect), false,
+        `${tag}: the goal caption must not sit on the bottom-right dock`);
+      assert.equal(rectsIntersect(present.arrowRect, dock.rect), false,
+        `${tag}: the goal chevron must not sit on the bottom-right dock`);
+      assert.ok(present.labelRect.bottom <= dock.rect.top - 11,
+        `${tag}: the caption steps above the dock with the 12px panel gap (bottom ${present.labelRect.bottom}, dock top ${dock.rect.top})`);
+      assertStripClearsPanels(present, tag);
+      const bearing = resolveObjectiveEdgePlacement(viewport.width, viewport.height, PLAYER_AT_ORIGIN, EAST_LOW, 34);
+      assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
+        `${tag}: the chevron still points along the true bearing`);
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
+
+test('an off-screen goal strip steps right of the bottom-left cluster on the bottom edge at 1920x1080 and 1280x720', async () => {
+  const { chromium } = await loadPlaywright();
+  const server = await startBenchServer();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    page.setDefaultTimeout(90_000);
+    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
+      const tag = `${viewport.width}x${viewport.height}`;
+      await openFlight(page, server.baseUrl, viewport, { waypoint: SOUTH_WEST });
+      const present = await readMarker(page);
+      assert.ok(present, `${tag}: the flight HUD paints the goal marker`);
+      assert.match(present.className, /sf-objarrow--edge/, `${tag}: the south-west goal is an edge marker`);
+      assert.equal(present.edge, 'bottom', `${tag}: the south-west goal sits on the bottom edge`);
+      assert.equal(present.labelVisibility, 'visible');
+      assert.ok(present.labelRect.width > 150 && present.labelRect.height > 10,
+        `${tag}: the goal strip stays readable`);
+      assert.match(present.labelText, /GOAL · HELIOS RELAY · 4\.3 km/, `${tag}: the full goal strip remains readable`);
+      assert.ok(!present.labelText.includes('…'), `${tag}: the label is not truncated`);
+      assert.ok(present.labelScrollWidth <= present.labelClientWidth + 1,
+        `${tag}: the rendered strip does not clip its text`);
+      const cluster = present.panels.find((panel) => panel.name === 'bottom-left cluster');
+      assert.ok(cluster && cluster.rect.height > 100, `${tag}: the bottom-left instrument cluster is painted`);
+      assert.equal(rectsIntersect(present.labelRect, cluster.rect), false,
+        `${tag}: the goal caption must not sit on the bottom-left cluster`);
+      assert.equal(rectsIntersect(present.arrowRect, cluster.rect), false,
+        `${tag}: the goal chevron must not sit on the bottom-left cluster`);
+      assert.ok(present.labelRect.left >= cluster.rect.right + 11,
+        `${tag}: the caption steps right of the cluster with the 12px panel gap (left ${present.labelRect.left}, cluster right ${cluster.rect.right})`);
+      assertStripClearsPanels(present, tag);
+      const bearing = resolveObjectiveEdgePlacement(viewport.width, viewport.height, PLAYER_AT_ORIGIN, SOUTH_WEST, 34);
+      assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
+        `${tag}: the chevron still points along the true bearing`);
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
+
+test('at Large text a top-edge goal beside the utility row reserves the measured caption box at 1920x1080 and 1280x720', async () => {
+  const { chromium } = await loadPlaywright();
+  const server = await startBenchServer();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    page.setDefaultTimeout(90_000);
+    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
+      const tag = `${viewport.width}x${viewport.height}`;
+      await openFlight(page, server.baseUrl, viewport, { waypoint: NORTH_BESIDE_UTILITY, largeText: true });
+      const present = await readMarker(page);
+      assert.ok(present, `${tag}: the flight HUD paints the goal marker`);
+      assert.equal(present.textScale, '1.3', `${tag}: Large text is applied`);
+      assert.match(present.className, /sf-objarrow--edge/, `${tag}: the north goal is an edge marker`);
+      assert.equal(present.edge, 'top', `${tag}: the north goal sits on the top edge`);
+      assert.equal(present.labelVisibility, 'visible');
+      assert.ok(present.buttons.length >= 3, `${tag}: the live utility row paints its buttons`);
+      assert.match(present.labelText, /GOAL · HELIOS RELAY · 4\.6 km/, `${tag}: the full goal strip remains readable`);
+      assert.ok(!present.labelText.includes('…'), `${tag}: the label is not truncated`);
+      assert.ok(present.labelScrollWidth <= present.labelClientWidth + 1,
+        `${tag}: the rendered strip does not clip its text`);
+      if (viewport.width >= 1920) {
+        assert.ok(present.labelRect.width > present.labelText.length * 8,
+          `${tag}: Large text widens the laid-out caption past the old 8px-per-character guess (${present.labelRect.width}px)`);
+        assert.ok(present.labelRect.height > 30,
+          `${tag}: Large text grows the caption height past the old 26px constant (${present.labelRect.height}px)`);
+      }
+      const utility = present.panels.find((panel) => panel.name === 'utility row');
+      assert.ok(utility && utility.rect.width > 300, `${tag}: the utility row is painted`);
+      assert.equal(rectsIntersect(present.labelRect, utility.rect), false,
+        `${tag}: the goal caption must not sit on the utility row`);
+      assert.equal(rectsIntersect(present.arrowRect, utility.rect), false,
+        `${tag}: the goal chevron must not sit on the utility row`);
+      assert.ok(present.labelRect.right <= utility.rect.left - 11,
+        `${tag}: the caption reserves its measured width beside the utility row (caption right ${present.labelRect.right}, row left ${utility.rect.left})`);
+      assertStripClearsPanels(present, tag);
+      const bearing = resolveObjectiveEdgePlacement(viewport.width, viewport.height, PLAYER_AT_ORIGIN, NORTH_BESIDE_UTILITY, 34);
+      assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
+        `${tag}: the chevron still points along the true bearing`);
+    }
   } finally {
     await browser?.close();
     await server.close();

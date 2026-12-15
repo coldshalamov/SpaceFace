@@ -650,8 +650,10 @@ const TARGET_EDGE_LABEL_MAX_WIDTH = 360; // .sf-objarrow--edge .sf-objarrow__lab
 
 // The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
 // selected bearing against cached instrument, minimap and touch boxes, keeping the camera angle.
-export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null, maxWidth = TARGET_EDGE_LABEL_MAX_WIDTH) {
-  const labelWidth = Math.min(maxWidth, Math.max(80, String(text || '').length * 8));
+export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null, maxWidth = TARGET_EDGE_LABEL_MAX_WIDTH, labelBox = null) {
+  const measuredWidth = labelBox && Number.isFinite(labelBox.width) && labelBox.width > 0 ? labelBox.width : null;
+  const measuredHeight = labelBox && Number.isFinite(labelBox.height) && labelBox.height > 0 ? labelBox.height : null;
+  const labelWidth = Math.min(maxWidth, measuredWidth || Math.max(80, String(text || '').length * 8));
   const edge = marker.edge, minY = 40, maxY = Math.max(minY, height - 50);
   const x = marker.x;
   let y = marker.y;
@@ -659,8 +661,8 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
   if (edge === 'left') right = Math.max(right, x + 20 + labelWidth);
   else if (edge === 'right') left = Math.min(left, x - 20 - labelWidth);
   else { left = Math.min(left, x + 8 - labelWidth / 2); right = Math.max(right, x + 8 + labelWidth / 2); }
-  const above = edge === 'bottom' ? 36 : 10;
-  const below = edge === 'top' ? 52 : 26;
+  const above = edge === 'bottom' ? (measuredHeight ? Math.max(5, measuredHeight + 4) : 36) : 10;
+  const below = edge === 'top' ? (measuredHeight ? Math.max(21, measuredHeight + 20) : 52) : 26;
   const cards = Array.isArray(obstacles) ? obstacles : [];
   for (let pass = 0; pass <= cards.length + 1; pass++) {
     let blocked = null;
@@ -767,16 +769,20 @@ function edgeMarkerFreePoint(desired, min, max, blocked) {
   return best;
 }
 
-function placeGoalEdgeMarker(marker, text, width, height, panels) {
+function placeGoalEdgeMarker(marker, text, width, height, panels, labelBox = null) {
   const w = Math.max(320, Number(width) || 1280);
   const h = Math.max(240, Number(height) || 720);
   const margin = 34;
   const maxWidth = Math.min(GOAL_EDGE_LABEL_MAX_WIDTH, w - 80);
+  const measured = labelBox
+    && Number.isFinite(labelBox.width) && labelBox.width > 0
+    && Number.isFinite(labelBox.height) && labelBox.height > 0
+    ? labelBox : null;
   const wantedWidth = Math.max(80, String(text || '').length * 8);
-  const labelWidth = Math.min(maxWidth, wantedWidth);
-  const labelHeight = wantedWidth > maxWidth
-    ? EDGE_MARKER_LABEL_TWO_LINE_HEIGHT
-    : EDGE_MARKER_LABEL_ONE_LINE_HEIGHT;
+  const labelWidth = measured ? Math.min(maxWidth, measured.width) : Math.min(maxWidth, wantedWidth);
+  const labelHeight = measured
+    ? measured.height
+    : (wantedWidth > maxWidth ? EDGE_MARKER_LABEL_TWO_LINE_HEIGHT : EDGE_MARKER_LABEL_ONE_LINE_HEIGHT);
   const inset = Math.max(0, (w - h * 16 / 9) / 2);
   const preferred = edgeMarkerPhysicalEdge(marker, w, h, margin);
   const preferredLabelEdge = marker.edge || preferred;
@@ -807,15 +813,15 @@ function placeGoalEdgeMarker(marker, text, width, height, panels) {
     for (let j = 0; j < panels.length; j++) {
       const panel = panels[j];
       if (horizontalMotion) {
-        if (panel.bottom > fixedY + base.top - EDGE_MARKER_PANEL_GAP
-          && panel.top < fixedY + base.bottom + EDGE_MARKER_PANEL_GAP) {
+        if (panel.bottom > base.top - EDGE_MARKER_PANEL_GAP
+          && panel.top < base.bottom + EDGE_MARKER_PANEL_GAP) {
           blocked.push([
             panel.left - base.right - EDGE_MARKER_PANEL_GAP,
             panel.right - base.left + EDGE_MARKER_PANEL_GAP,
           ]);
         }
-      } else if (panel.right > fixedX + base.left - EDGE_MARKER_PANEL_GAP
-        && panel.left < fixedX + base.right + EDGE_MARKER_PANEL_GAP) {
+      } else if (panel.right > base.left - EDGE_MARKER_PANEL_GAP
+        && panel.left < base.right + EDGE_MARKER_PANEL_GAP) {
         blocked.push([
           panel.top - base.bottom - EDGE_MARKER_PANEL_GAP,
           panel.bottom - base.top + EDGE_MARKER_PANEL_GAP,
@@ -2352,6 +2358,14 @@ export function createHud(ctx, alerts) {
   } });
   setAvoidRectReader((el) => geometry.rect(el));
   hudUnsubscribers.push(() => { setAvoidRectReader(null); geometry.destroy(); });
+  // The goal caption's size follows CSS (text scale and wrapping), not a per-character guess. Read
+  // its laid-out box through the geometry cache when its text or the text scale changes; the frame
+  // path only reads the cached rect.
+  function remeasureGoalLabel() {
+    if (!arrowLabel) return;
+    geometry.touch(arrowLabel);
+    geometry.refreshTouched();
+  }
   // Presentation input record (src/ui/hudLeanInputs.js): one per HUD; each family paints only when
   // its slice changed or its own animation is live.
   const hudLean = createHudLeanInputs();
@@ -6512,6 +6526,7 @@ export function createHud(ctx, alerts) {
         applyDistanceSpeech(arrowLabel, travel.distanceText);
         setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel));
         lastObjectiveMarkerText = markerText;
+        remeasureGoalLabel();
       }
     }
     const w = window.innerWidth, h = window.innerHeight;
@@ -6596,12 +6611,13 @@ export function createHud(ctx, alerts) {
     if (!selected) {
       // The goal strip is laid out against the screen edge minus every fixed HUD panel. Its own
       // row (below) still yields to transient overlays such as a decision card or touch controls.
-      placeGoalEdgeMarker(marker, text, w, h, boxes.panels || []);
+      const labelBox = geometry.rect(arrowLabel);
+      placeGoalEdgeMarker(marker, text, w, h, boxes.panels || [], labelBox);
       const transient = (getFlightTextObstacles() || []).filter((obstacle) =>
         obstacle && (obstacle.owner === 'touch-control' || obstacle.owner === 'swarm-callout'
           || obstacle.owner === 'decision'));
       avoidSelectedTargetObstacles(marker, text, transient, h, null, null,
-        Math.min(GOAL_EDGE_LABEL_MAX_WIDTH, w - 80));
+        Math.min(GOAL_EDGE_LABEL_MAX_WIDTH, w - 80), labelBox);
       return;
     }
     if (rail && marker.x < rail.right && marker.y > rail.top - 16) {
@@ -6939,7 +6955,10 @@ export function createHud(ctx, alerts) {
     hudUnsubscribers.push(() => overlayLayoutObserver?.disconnect());
   }
   on('hud:layoutChanged', invalidateAndPlaceHudOverlays);
-  on('settings:changed', invalidateAndPlaceHudOverlays);
+  on('settings:changed', () => {
+    remeasureGoalLabel();
+    invalidateAndPlaceHudOverlays();
+  });
   hudUnsubscribers.push(() => {
     touchOverlayObserver?.disconnect();
     responsiveOverlayElements.clear();
