@@ -678,6 +678,7 @@ function landingFixture(t) {
   git('init', '--quiet', '--template=');
   for (const dir of ['test', 'build', 'electron', 'src', 'styles', 'design/program/engine', 'vendor/rapier3d-compat',
     'assets/wreck-court', 'assets/cooked', 'assets/ships/render-packages', 'assets/ships/release/render-packages/ship',
+    'assets/ships/release/render-packages/_shared/images', 'assets/ui/generated/title', 'assets/ui/brand',
     'docs', 'scripts/engine']) mkdirSync(join(root, dir), { recursive: true });
   for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs']) {
     copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
@@ -696,7 +697,9 @@ function landingFixture(t) {
     'vendor/rapier3d-compat/rapier.mjs', 'assets/wreck-court/variants.json', 'assets/large.bin',
     'docs/MODULE_MAP.md', 'docs/EVENT_ROUTING.md', 'docs/SYSTEM_REGISTRY.md', 'SAVE_SCHEMA.md',
     'assets/cooked/level.json', 'assets/ships/render-packages/pilots.json', 'assets/ships/render-packages/flight-static-v3.json',
-    'assets/ships/release/release_manifest.json',
+    'assets/ships/release/release_manifest.json', 'assets/ships/release/render-packages/ship/render.glb',
+    'assets/ships/release/render-packages/_shared/images/hull.ktx2',
+    'assets/ui/generated/title/hangar-x3.webp', 'assets/ui/brand/punk-mark.webp',
     'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
   write('scripts/generated.mjs', `
     import { readFileSync } from 'node:fs';
@@ -704,6 +707,10 @@ function landingFixture(t) {
     const delayMs = Number(process.env.GATE_FIXTURE_PRODUCTS_DELAY_MS || 0);
     if (delayMs > 0) await new Promise(resolveDelay => setTimeout(resolveDelay, delayMs));
     readFileSync('assets/ships/release/render-packages/ship/render-package.json');
+    readFileSync('assets/ships/release/render-packages/ship/render.glb');
+    readFileSync('assets/ships/release/render-packages/_shared/images/hull.ktx2');
+    readFileSync('assets/ui/generated/title/hangar-x3.webp');
+    readFileSync('assets/ui/brand/punk-mark.webp');
     console.log('[generated] fixture OK');
   `);
   write('scripts/engine/check-arch.mjs', "if (!process.argv[2].startsWith('--export-commit=')) process.exit(12);");
