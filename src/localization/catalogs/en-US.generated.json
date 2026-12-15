@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "e20e2352370ab5c0e36ab550623658538b9af5c07c632a7375d9ac3dea75acae",
+  "inventoryDigest": "f9b9d4dc1e8c1770d55cad3adf82a2c4ffe09b793bca0ca811ae4cf483cd6417",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -15600,6 +15600,7 @@
     "loc.src.ui.line.model.field.arialabel.05b5ef9ec0c7": "Line throw{waypoint} window {state}{offscreenCopy}",
     "loc.src.ui.line.model.field.text.3cb198a8cbd9": "CAN",
     "loc.src.ui.line.model.field.text.ba3ff04dc52b": "DENIED",
+    "loc.src.ui.line.model.field.text.c10cb5bac957": "ANCHOR",
     "loc.src.ui.line.model.field.text.c7471135a9cc": "OUT OF RANGE",
     "loc.src.ui.line.model.field.text.c8be9b135771": "A {source_toFixed_2} · B {target_toFixed_2}",
     "loc.src.ui.line.model.field.text.d28f76b0d878": "x{shown} {tier}",

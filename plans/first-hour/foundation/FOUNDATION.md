@@ -43,11 +43,13 @@ Boxes describe player outcomes. Leave them open when only a component has shippe
 
 ### Integration state
 
-The paired desktop candidate at 00464e3429ae opened both modes from the title. In an isolated profile the pilot beat Iron Maw in round 5, retired in round 6 and entered Adventure. The pilot roped, towed, released, docked, took Cut Iron, mined and resumed at Helios after restarting the app. Cutting a practice rock filled cargo without completing the iron job. The source route paid out the job with actual iron.
+**Play comparison.** The same first two Foundry rounds on this laptop went from 18.4 fps (median frame 50 ms, worst 517 ms) on 8ceca9c86a80 to 22.6 fps (34 ms, 367 ms) on a0cfdb2486b9. There were 21 reported late or discontinuous draws versus 16. Neither run meets the motion target. The deliberate battle pace remained intact.
 
-**The performance target remains open.** The mixed desktop route averaged 15 fps and reached 333 ms between frames. The first two rounds on the old selection averaged 18.4 fps. These runs cover different workloads. Keep Play unchanged pending a direct comparison. Use the existing desktop report and the pilot's actual experience.
+**Desktop route.** a0cfdb2486b9 opened both modes. In an isolated profile Iron Maw fell in round 5, the pilot retired in round 6 and returned to title. In Adventure the pilot reached Helios, docked, accepted the 420-credit iron job, attached a line, towed, released, mined, quit and resumed at Helios with cargo. The run did not establish an iron payout. The route exposed stacked HUD fades, open-space berth reflections, a misleading station mass label, missed drops, and a starter rock that drifted out of reach. Never infer mission completion from total cargo.
 
-Since that candidate, the source uses one edge resolve at native size, skips empty lighting work, retains terrain and moving grid cells, invalidates only the users of evicted graphics resources, and breaks the cockpit measurement loop. The new work still needs a release run. Four partial changes were incorrectly tagged as whole jobs. Rope timing does not complete input ownership (TIME-22), sliced layout work does not complete the link gate (LOAD-20), moving grid reuse does not complete body binding (SIM-7), and post-processing does not complete dynamic buffer publication (DRAW-14). Those jobs stay open.
+**Why work is split this way.** In the existing Swarm 12 workload, AI and physics consumed 5.65 and 5.00 ms of 17.81 ms per step across systems. 241 of 420 steps took over 16.7 ms. These are headless simulation numbers. Draw time independently exceeded budget on the player build. Keep one ordered candidate set for each sensor group, one contact list per solver endpoint, one sampled point per cast and one presented pose for a body and its effects. The window owns CSS extent, the renderer owns the drawing buffer. Keep the last complete picture through a size change. A release must exercise these boundaries together.
+
+Four partial changes were incorrectly tagged as whole jobs. Rope timing does not complete input ownership (TIME-22), sliced layout work does not complete the link gate (LOAD-20), moving grid reuse does not complete body binding (SIM-7), and post-processing does not complete dynamic buffer publication (DRAW-14). Those jobs stay open.
 
 ## Whole-game work that continues beyond the demo
 

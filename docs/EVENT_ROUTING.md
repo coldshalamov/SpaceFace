@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2250 events · 8064 routing sites.
+> 2250 events · 8065 routing sites.
 
 ## By event (alphabetical)
 
@@ -677,7 +677,7 @@
 | `fields:plowCaptured` | `systems/plow.js` | `systems/rockCore.js` |
 | `fields:plowDropped` | `systems/fields.js`, `systems/plow.js` | — |
 | `fields:plowLaunched` | `systems/plow.js` | `render/vfx.js` |
-| `fields:pullMarked` | `systems/fields.js` | — |
+| `fields:pullMarked` | `systems/fields.js` | `render/vfx.js` |
 | `fields:specialistDisrupt` | `systems/fields.js` | `audio/fieldAudio.js` |
 | `fields:thermalCreated` | `systems/fields.js` | — |
 | `fields:thermalHit` | `core/fields/thermalFields.js` | — |
@@ -2861,7 +2861,6 @@
 - `fields:hitchCut` — 1 emitter(s)
 - `fields:hitchLatched` — 1 emitter(s)
 - `fields:plowDropped` — 2 emitter(s)
-- `fields:pullMarked` — 1 emitter(s)
 - `fields:thermalCreated` — 1 emitter(s)
 - `fields:thermalHit` — 1 emitter(s)
 - `firsthour:sentence` — 1 emitter(s)
