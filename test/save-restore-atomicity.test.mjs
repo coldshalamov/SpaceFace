@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { openPlayerProfile } from '../src/save/store/playerProfile.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
 import { ACHIEVEMENTS_STORAGE_KEY, parseAchievementBag } from '../src/systems/achievements.js';
@@ -182,19 +185,18 @@ test('mutating deserialize failure rolls back the target load and returns false'
   });
 });
 
-function installProfileStorage(t) {
-  const previous = globalThis.localStorage;
-  const values = new Map();
-  globalThis.localStorage = {
-    getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, String(value)),
-    removeItem: key => values.delete(key),
-  };
-  t.after(() => {
-    if (previous === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previous;
-  });
-  return values;
+async function installProfileStorage(t, h) {
+  const { store } = await campaignStore(t);
+  const profile = openPlayerProfile(store, 'test');
+  await profile.ready;
+  const bus = createBus();
+  for (const name of ['save:error', 'save:loaded', 'save:restoreCommitted', 'save:profile-imported']) {
+    bus.on(name, payload => h.events.push({ name, payload }));
+  }
+  h.save.init({ state: h.state, bus, registry: h.save.registry,
+    helpers: { ...h.save.helpers, saveFileStore: store, playerProfile: profile } });
+  t.after(() => profile.flush());
+  return profile;
 }
 
 function importedEnvelope(harness) {
@@ -213,11 +215,12 @@ for (const lane of ['sync', 'async']) {
     : h.save.importString(JSON.stringify(env), 'imported');
 
   test(`${lane} import commits profile records after its world and stays additive on retry`, async t => {
-    const values = installProfileStorage(t);
     const h = makeHarness({ failFirstDeserialize: false });
+    const values = await installProfileStorage(t, h);
+
     const envelope = importedEnvelope(h);
-    assert.equal(await load(h, envelope), true);
-    const first = parseAchievementBag(values.get(ACHIEVEMENTS_STORAGE_KEY));
+    assert.equal(await load(h, envelope), true, JSON.stringify(h.events.filter(e => e.name === 'save:error')));
+    const first = parseAchievementBag(values.getItem(ACHIEVEMENTS_STORAGE_KEY));
     assert.ok(first.unlocked.into_the_crucible);
     assert.equal(first.counters.kills, 37);
     assert.equal(h.state.economy.marker, 'target');
@@ -225,31 +228,33 @@ for (const lane of ['sync', 'async']) {
     assert.ok(names.indexOf('save:profile-imported') > names.indexOf('save:restoreCommitted'),
       'profile acceptance follows native world commit, not validation or save:loaded');
     assert.equal(await load(h, envelope), true);
-    assert.deepEqual(parseAchievementBag(values.get(ACHIEVEMENTS_STORAGE_KEY)), first,
+    assert.deepEqual(parseAchievementBag(values.getItem(ACHIEVEMENTS_STORAGE_KEY)), first,
       'retry cannot multiply achievements or counters');
   });
 
   test(`${lane} failed native adoption rolls back world without importing profile records`, async t => {
-    const values = installProfileStorage(t);
-    const priorBag = JSON.stringify({ schemaVersion: 1, unlocked: {}, counters: { kills: 5 } });
-    values.set(ACHIEVEMENTS_STORAGE_KEY, priorBag);
     const h = makeHarness({ failFirstDeserialize: false, failNativeRestore: true });
+    const values = await installProfileStorage(t, h);
+    const priorBag = JSON.stringify({ schemaVersion: 1, unlocked: {}, counters: { kills: 5 } });
+    values.setItem(ACHIEVEMENTS_STORAGE_KEY, priorBag);
+
     const before = liveSnapshot(h.state);
     assert.equal(await load(h, importedEnvelope(h)), false);
     assert.deepEqual(liveSnapshot(h.state), before);
-    assert.equal(values.get(ACHIEVEMENTS_STORAGE_KEY), priorBag,
+    assert.equal(values.getItem(ACHIEVEMENTS_STORAGE_KEY), priorBag,
       'even a failure after save:loaded must not merge an uncommitted import');
     assert.equal(h.events.filter(row => row.name === 'save:profile-imported').length, 0);
     assert.equal(h.events.at(-1).payload.rollback, 'restored');
   });
 
   test(`${lane} import superseded by a queued route cannot publish medals afterward`, async t => {
-    const values = installProfileStorage(t);
     const h = makeHarness({ failFirstDeserialize: false, queueTransitionOnDeserialize: true });
+    const values = await installProfileStorage(t, h);
+
     assert.equal(await load(h, importedEnvelope(h)), lane === 'sync',
       'direct slot supersession stays handled; the async import UI must not claim it imported');
     assert.equal(h.state.fixtureRoute, 'newer-route');
-    assert.equal(values.has(ACHIEVEMENTS_STORAGE_KEY), false);
+    assert.equal(values.getItem(ACHIEVEMENTS_STORAGE_KEY), null);
     assert.equal(h.events.filter(row => row.name === 'save:profile-imported').length, 0);
   });
 }
