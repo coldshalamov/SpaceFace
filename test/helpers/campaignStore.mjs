@@ -6,7 +6,7 @@ import { createSaveFileStore } from '../../src/save/store/saveFileStore.js';
 import { slotCardFromEnvelopeData } from '../../src/save/saveSystem.js';
 import { adventureSaveIssue } from '../../src/save/saveSlotIdentity.js';
 import { saveWriterHarness } from './save-worker-bundle.mjs';
-import { createSimTestHost } from '../../src/testing/simTestHost.js';
+import { checkpointFlight } from './checkpoint-flight.mjs';
 
 // Load Undici before Rapier temporarily replaces Function during boot.
 void globalThis.MessageEvent;
@@ -27,7 +27,20 @@ export async function campaignStore(t) {
   return { root, request, store, seed };
 }
 
+// Headless flight using the same file handler, without the page worker.
+export async function campaignFlight(t, extra = []) {
+  const disk = await campaignStore(t);
+  const flight = checkpointFlight(t, extra);
+  flight.save.helpers.saveFileStore = disk.store;
+  const events = [];
+  for (const name of ['save:started', 'save:completed', 'save:error', 'save:recovered', 'save:backup', 'save:loaded']) {
+    flight.sim.bus.on(name, payload => events.push({ name, payload }));
+  }
+  return { ...disk, ...flight, bus: flight.sim.bus, events };
+}
+
 export async function campaignHost(t, options = {}) {
+  const { createSimTestHost } = await import('../../src/testing/simTestHost.js');
   const disk = await campaignStore(t);
   const calls = [];
   const { host, workers } = saveWriterHarness(t, { transport: request => {
