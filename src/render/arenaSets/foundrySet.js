@@ -1592,8 +1592,10 @@ function* createFoundrySetSteps(scene, {
     mesh.position.set(FOUNDRY_CRANE.x, 0, FOUNDRY_CRANE.z + (mesh === craneTrolley ? FOUNDRY_CRANE.stockZ : 0));
     mesh.updateMatrix();
   }
-  // The house is cut away when it stands between the camera and the pilot, as the hall's machines are.
+  // The rails and house are fixed. The trolley's jaws can open while cut away.
+  const publishRailCutaway = createMachinerySightlineCutaway(crane, CRANE_RAIL_ROWS);
   const publishCraneHouseCutaway = createMachinerySightlineCutaway(craneHouse, CRANE_HOUSE_ROWS);
+  const publishTrolleyCutaway = createMovingRowSightlineCutaway(craneTrolley, CRANE_TROLLEY_ROWS.length, { edgeWu: 0 });
   // The load the trolley takes home when a round clear takes the live billet off the clamp: the
   // billet's own build, hidden the rest of the time.
   const craneLoadProxy = buildFoundryBillet({ radius: FOUNDRY_BILLET.radius });
@@ -1995,7 +1997,10 @@ function* createFoundrySetSteps(scene, {
       const ramChanged = publishRamCutaway(camera, focusWorld);
       syncPressRacks();
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
-      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged || craneHouseChanged;
+      const railChanged = publishRailCutaway(camera, focusWorld);
+      const trolleyChanged = publishTrolleyCutaway(camera, focusWorld);
+      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
+        || craneHouseChanged || railChanged || trolleyChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },

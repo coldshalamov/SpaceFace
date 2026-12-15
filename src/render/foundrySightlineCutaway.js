@@ -92,7 +92,7 @@ export function foundryRowBlocksSightline(row, camera, focus, opts = {}) {
  */
 export function createMovingRowSightlineCutaway(mesh, count, opts = {}) {
   const n = Math.max(0, Math.floor(Number(count) || 0));
-  const edgeWu = Number.isFinite(opts.edgeWu) && opts.edgeWu > 0 ? opts.edgeWu : 1;
+  const edgeWu = Number.isFinite(opts.edgeWu) && opts.edgeWu >= 0 ? opts.edgeWu : 1;
   const presented = new Float32Array(n * 16);
   const hidden = new Uint8Array(n);
   const snapshotted = new Uint8Array(n);
@@ -113,6 +113,10 @@ export function createMovingRowSightlineCutaway(mesh, count, opts = {}) {
 
   // The bottom-edge strip for instance i's presented snapshot, in stripM.
   function stripFor(i) {
+    // Overhead hardware has no collision edge to show. Flattening just its
+    // height would still leave the entire top face between camera and ship.
+    if (edgeWu === 0) return stripM.makeScale(0.0001, 0.0001, 0.0001)
+      .setPosition(presented[i * 16 + 12], presented[i * 16 + 13], presented[i * 16 + 14]).elements;
     const el = stripM.elements;
     const base = i * 16;
     for (let k = 0; k < 16; k++) el[k] = presented[base + k];

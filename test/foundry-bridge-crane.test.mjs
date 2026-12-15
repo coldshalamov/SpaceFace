@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Matrix4, Scene } from 'three';
+import { Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { physics } from '../src/core/physics.js';
@@ -44,6 +44,32 @@ function jawX(set, row) {
   set.root.getObjectByName('Foundry crane trolley').getMatrixAt(row, pose);
   return pose.elements[12];
 }
+
+test('the crane clears the pilot underneath it and restores the full trolley and rails after passing', async () => {
+  const set = createFoundrySet(new Scene());
+  try {
+    await set.ready;
+    set.root.updateMatrixWorld(true);
+    const trolley = set.root.getObjectByName('Foundry crane trolley');
+    const rail = set.root.getObjectByName('Foundry bridge crane');
+    const before = trolley.instanceMatrix.array.slice();
+    const rails = rail.instanceMatrix.array.slice();
+    const pilot = trolley.localToWorld(new Vector3(46, 0, 0));
+    const camera = new PerspectiveCamera();
+    camera.position.copy(pilot);
+    camera.position.y += 350;
+    camera.updateMatrixWorld(true);
+    set.applyStaticSectorVisibility(camera, pilot);
+    assert.ok(trolley.instanceMatrix.array[0] < 0.001, 'the girder top face clears the view');
+    assert.ok(rail.userData.sightlineCutawayCount > 0);
+    pilot.x += 300;
+    camera.position.x += 300;
+    camera.updateMatrixWorld(true);
+    set.applyStaticSectorVisibility(camera, pilot);
+    assert.deepEqual(trolley.instanceMatrix.array, before);
+    assert.deepEqual(rail.instanceMatrix.array, rails);
+  } finally { set.dispose(); }
+});
 
 async function room(wave, set = null) {
   const sim = createSimulation({ seed: 4242, systems: [survivalArena, fields, physics, combat] });
