@@ -113,6 +113,50 @@ test('a published wreck gets its first boundary before the pose query without dr
   assert.deepEqual(built, [body.id, approach.id], 'the retry queue does not rebuild the mounted body');
 });
 
+test('the widened follow view admits published rocks and drops without exposing the off-camera queue', () => {
+  for (const kind of ['adventure', 'survival']) {
+    const { owner, state, player, body } = flight();
+    state.run = { kind, phase: 'active' };
+    const origin = state.world.frameOrigin = { x: 1000, z: -800 };
+    player.pos = { ...origin };
+    owner._frameMembrane.toLocal = (p, out) => {
+      out.x = p.x - origin.x; out.z = p.z - origin.z; return out;
+    };
+    // The follow shot has widened since the 144 WU scalar view was recorded.
+    const camera = state.render.camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 14000);
+    camera.position.set(0, 310 * Math.sqrt(3) / 2, -155);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    body.type = 'asteroid';
+    body.pos = { x: origin.x + 260, z: origin.z + 96 };
+    const drop = { ...body, id: 3, occupantGeneration: 4, type: 'pickup', data: { kind: 'credit_chip' },
+      pos: { x: origin.x - 260, z: origin.z + 96 } };
+    const outside = { ...body, id: 4, occupantGeneration: 5, pos: { x: origin.x + 260, z: origin.z - 96 } };
+    const world = owner._presentationWorld = createPresentationWorld();
+    const journal = createPresentationJournal(64);
+    const publisher = createPresentationPublisher(world, state, { journal });
+    owner.vf = { build: () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()) };
+    owner._drainMeshBuildQueue = render._drainMeshBuildQueue;
+    owner._queueHiddenSubtreeFreeze = render._queueHiddenSubtreeFreeze;
+    for (const entity of [outside, body, drop]) {
+      if (entity !== body) {
+        state.entities.set(entity.id, entity);
+        state.entityList.push(entity);
+      }
+      journal.recordSpawn(1, entity);
+    }
+    publisher.consume(null, { atomic: true });
+    render._bindPublishedPresentationMeshes.call(owner);
+    for (const entity of [body, drop]) {
+      assert.equal(entity.mesh?.parent, owner.scene, kind);
+      assert.equal(world.meshRefs[world.getSlotForEntityId(entity.id)], entity.mesh);
+      assert.notEqual(entity.mesh.userData.geometryPending, true, 'a visible body is not inserted hidden');
+    }
+    assert.equal(owner._meshes.has(outside.id), false);
+    assert.equal(owner._meshBuildQueueHead, 0);
+  }
+});
+
 test('published pickups reach their warm draws on the birth picture before the ambient queue drains', () => {
   const { owner, state, body } = flight();
   const world = owner._presentationWorld = createPresentationWorld();

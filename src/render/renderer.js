@@ -82,7 +82,7 @@ import {
   _landmarkKeepOptsFor,
   _landmarkKeepOptsForScan,
   entityIsOnReadableGlassScan,
-  dormantRockOnLiveCamera,
+  entityOnLiveCamera,
   authoredBoundaryPreparationSignature,
 } from './runtime/residencyAdmissionQueries.js';
 import { clearEntityMeshReference } from './entityMeshReference.js';
@@ -1672,7 +1672,7 @@ function runGlassSweptFieldDiscovery(owner, scan, strictCamera = false) {
     if (rock.alive === false || rock.liveEntityId != null
         || owner._meshes.has(rock.id) || owner._meshBuildQueuedIds.has(rock.id)) continue;
     const visible = strictCamera
-      ? dormantRockOnLiveCamera(rock, state, scan)
+      ? entityOnLiveCamera(rock, state, scan)
       : entityIsOnReadableGlassScan(rock, state, scan) || inFlightLead(rock, state, scan);
     if (visible
         && resolveWorldPresentationEntity(state, rock.id) === rock
@@ -4742,16 +4742,19 @@ export function entityIsOnReadableGlass(entity, state) {
   if (!player || !player.pos || !entity.pos) return false;
   const cam = liveTableCamera(state);
   const glass = glassHalfExtents(cam.zoom, cam.fov, cam.aspect, cam.tilt);
-  const delta = tableLookAtDelta(state, player.pos, ledgerAwarePos(entity, state), _residencyLookDelta);
+  const position = ledgerAwarePos(entity, state);
+  const delta = tableLookAtDelta(state, player.pos, position, _residencyLookDelta);
+  const radius = entityVisualCullRadius(entity, entity.mesh);
   const band = classifyTableBand(_bandArgsFor(
     delta.x,
     delta.z,
     glass.halfX,
     glass.halfZ,
     TABLE_FRAME_SKIRT_WU,
-    entityVisualCullRadius(entity, entity.mesh),
+    radius,
   ));
-  return band === TABLE_BAND.GLASS || band === TABLE_BAND.RUNWAY;
+  return band === TABLE_BAND.GLASS || band === TABLE_BAND.RUNWAY
+    || entityOnLiveCamera(entity, state, null, position, radius);
 }
 
 /**
