@@ -935,7 +935,7 @@ export function setEntityType(state, e, type) {
   // Far encounter rows can share a numeric id with a different live body.
   if (e.alive === false || state?.entities?.get?.(e.id) !== e) return e;
   const index = state.entityIndex;
-  if (typeLaneSync && e._indexType !== type) typeLaneSync(index, e);
+  if (typeLaneSync && e._indexType !== type) typeLaneSync(index, e, state);
   else syncEntityTagsInIndex(index, e);
   if (previousType !== type) typeChangeListeners.get(state)?.(e, isCombatRosterMember(e));
   return e;

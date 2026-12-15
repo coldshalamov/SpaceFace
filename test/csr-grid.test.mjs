@@ -8,6 +8,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import { buildStepSpatialQuery, queryStepColliders, queryStepRadius, queryStepCandidates,
   STEP_MASK, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { queryProxySweepCandidates } from '../src/core/collisionProxySweep.js';
+import { setEntityType } from '../src/core/entityQuery.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { flyProjectiles } from '../src/core/projectileFlight.js';
@@ -116,7 +117,8 @@ test('the two query layers keep ordered live hits across motion, birth and a dre
   assert.ok(query.cover.rows.includes(wall) && query.cover.rows.includes(prop));
   assert.ok(!query.rows.includes(wall) && !query.rows.includes(prop));
   const cover = query.cover.roster;
-  const buffer = query.hits;
+  assert.ok(query.shots.rows.includes(shot));
+  const buffer = query.shots.hits;
   const born = spawn('ship', 162, 5);
   spawn('station', 166, 3, { physicsBody: { dynamic: false } });
   flyProjectiles(state.entityIndex.projectiles, flightContext());
@@ -136,7 +138,8 @@ test('the two query layers keep ordered live hits across motion, birth and a dre
   assert.notEqual(query.cover.roster, cover, 'a new static collider refreshed cover');
   const revised = query.cover.roster;
   sim.step();
-  assert.equal(query.hits, buffer);
+  assert.equal(query.shots.hits, buffer, 'the existing shot layer reuses its buffer when the first ship arrives');
+  assert.ok(query.rows.includes(born));
   assert.equal(query.cover.roster, revised);
   assert.ok(queryStepColliders(state, center, 36, out).includes(prop));
   dropDressingRow(state, prop.id);
@@ -181,6 +184,58 @@ test('a long live sweep finds both hulls in ID order and hits the nearer hull fi
   assert.deepEqual(candidates.map(b => b.id), [far.id, near.id]);
   sim.registry.get('physics').sweepProjectiles(1 / 60, state);
   assert.deepEqual(hits, [near.id]);
+});
+
+test('dense same-tick shots stay visible to radius queries without being visited by proxy sweeps', t => {
+  const sim = createSimulation({ seed: 112, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const target = (type, x, z, radius, extra = {}) => sim.spawn({
+    type, pos: { x, z }, radius, collides: true, hull: 100, hullMax: 100, ...extra,
+  });
+  const rock = target('asteroid', 30, 6, 12);
+  const hull = target('ship', 140, -8, 10, { team: 1 });
+  const spawnShot = (x, z) => sim.spawn({
+    type: 'projectile', ownerId: 999, team: 0, pos: { x, z }, vel: { x: 0, z: 0 },
+    radius: 1, ttl: 2, collides: true, data: { kind: 'bullet', damage: 5 },
+  });
+  const shots = [];
+  for (let i = 0; i < 16; i++) {
+    shots.push(spawnShot(80 + (i % 4) * 12, [-6, -2, 2, 6][Math.floor(i / 4)]));
+  }
+  buildStepSpatialQuery(state);
+  shots.push(spawnShot(100, 18));
+  syncStepSpatialQuery(state);
+
+  const start = { x: -40, z: 0 }, end = { x: 200, z: 0 };
+  let visits = 0;
+  const saved = shots.map(shot => {
+    const descriptor = Object.getOwnPropertyDescriptor(shot, 'collides');
+    Object.defineProperty(shot, 'collides', {
+      configurable: true, enumerable: true, get() { visits++; return descriptor.value; },
+    });
+    return [shot, descriptor];
+  });
+  const sweep = () => queryProxySweepCandidates(state, start, end, 2, 0, []).map(body => body.id);
+  try {
+    assert.deepEqual(sweep(), [rock.id, hull.id]);
+    assert.equal(visits, 0, 'proxy sweep does not visit projectile objects');
+  } finally {
+    for (const [shot, descriptor] of saved) Object.defineProperty(shot, 'collides', descriptor);
+  }
+
+  const expected = shots.map(shot => shot.id).sort((a, b) => a - b);
+  const nearby = () => queryStepRadius(state, { x: 100, z: 0 }, 30, []).map(body => body.id);
+  assert.deepEqual(nearby(), expected);
+
+  const flipped = shots[4];
+  setEntityType(state, flipped, 'wreck');
+  assert.deepEqual(sweep(), [rock.id, hull.id, flipped.id]);
+  assert.deepEqual(nearby(), expected);
+  setEntityType(state, flipped, 'projectile');
+  assert.deepEqual(sweep(), [rock.id, hull.id]);
+  assert.deepEqual(nearby(), expected);
 });
 
 function flightContext() {

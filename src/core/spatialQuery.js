@@ -37,6 +37,7 @@ function createLayer() {
     grid: createCsrGrid(), rows: [], exceptions: [], relocated: [], exceptional: new Uint8Array(0),
     x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
     originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
+    count: 0, rebuild: false,
   };
 }
 
@@ -80,43 +81,73 @@ function includeRelocatedRows(layer) {
   }
 }
 
-function binLayer(layer, source, origin, exclude) {
-  const { grid, rows, relocated } = layer;
+function beginBins(layer, origin, moving) {
   // Cover is already revision-gated. Moving slots can keep their cell across
   // ticks even if the body occupying a slot changed. Refit live poses, radii
   // and membership in the same walk, without a second roster comparison.
-  let rebuild = !exclude || grid.count === 0;
-  relocated.length = 0;
-  if (layer.hits.length < source.length) {
-    rebuild = true;
-    const capacity = Math.max(source.length, layer.hits.length * 2, 128);
-    layer.x = new Float64Array(capacity);
-    layer.z = new Float64Array(capacity);
-    layer.hits = new Int32Array(capacity);
-    layer.exceptional = new Uint8Array(capacity);
-  }
+  layer.rebuild = !moving || layer.grid.count === 0;
+  layer.relocated.length = 0;
+  layer.count = 0;
   layer.originX = origin?.x ?? 0;
   layer.originZ = origin?.z ?? 0;
   resetBounds(layer);
-  const { x, z } = layer;
-  let count = 0;
+}
+
+function binBody(layer, body) {
+  const row = layer.count++;
+  if (row === layer.hits.length) {
+    const capacity = Math.max(row * 2, 128);
+    const x = new Float64Array(capacity), z = new Float64Array(capacity);
+    const exceptional = new Uint8Array(capacity);
+    x.set(layer.x);
+    z.set(layer.z);
+    exceptional.set(layer.exceptional);
+    layer.x = x;
+    layer.z = z;
+    layer.exceptional = exceptional;
+    layer.hits = new Int32Array(capacity);
+    layer.rebuild = true;
+  }
+  layer.rows[row] = body;
+  const x = layer.x[row] = body.pos.x - layer.originX;
+  const z = layer.z[row] = body.pos.z - layer.originZ;
+  if (!layer.rebuild && !layer.grid.containsRow(row, x, z)) {
+    if (layer.relocated.length === MAX_RELOCATED_ROWS) layer.rebuild = true;
+    else layer.relocated.push(row);
+  }
+  boundRow(layer, row, body, 0);
+}
+
+function finishBins(layer) {
+  const { rows, count, grid } = layer;
+  rows.length = count;
+  if (!count) return;
+  if (layer.rebuild || grid.count - count > MAX_RELOCATED_ROWS) {
+    layer.relocated.length = 0;
+    grid.build(layer.x, layer.z, count);
+  } else includeRelocatedRows(layer);
+}
+
+// A solid sweep can never hit another round. Partition during the one source
+// walk so a volley neither expands the hull search bounds nor visits itself.
+function binLayer(layer, source, origin, exclude) {
+  const shots = layer.shots;
+  beginBins(layer, origin, !!shots);
+  if (shots) beginBins(shots, origin, true);
   for (let i = 0; i < source.length; i++) {
     const body = source[i];
     if (!body?.pos || body.alive === false || exclude?.has(body) || !hasFinitePose(body.pos)) continue;
-    rows[count] = body;
-    x[count] = body.pos.x - layer.originX;
-    z[count] = body.pos.z - layer.originZ;
-    if (!rebuild && !grid.containsRow(count, x[count], z[count])) {
-      if (relocated.length === MAX_RELOCATED_ROWS) rebuild = true;
-      else relocated.push(count);
-    }
-    boundRow(layer, count++, body, 0);
+    binBody(shots && body.type === 'projectile' ? shots : layer, body);
   }
-  rows.length = count;
-  if (rebuild || grid.count - count > MAX_RELOCATED_ROWS) {
-    relocated.length = 0;
-    grid.build(x, z, count);
-  } else includeRelocatedRows(layer);
+  finishBins(layer);
+  if (shots) finishBins(shots);
+}
+
+function addSupplement(query, body) {
+  const shot = body.type === 'projectile';
+  const previous = shot ? query.spawned : query.shots.spawned;
+  if (previous.size) previous.delete(body);
+  (shot ? query.shots : query).spawned.add(body);
 }
 
 // Core publishes spatialStaticVersion on repair removal, reclassification
@@ -141,7 +172,7 @@ function refreshCover(query, state, midStep) {
     for (let i = 0; i < cover.entityCount; i++) {
       const body = cover.rows[i];
       if (body.alive !== false && !cover.members.has(body) && state.entities?.get(body.id) === body) {
-        query.spawned.add(body);
+        addSupplement(query, body);
       }
     }
   }
@@ -154,6 +185,8 @@ export function buildStepSpatialQuery(state) {
   let query = STEP_QUERIES.get(state);
   if (!query) {
     query = createLayer();
+    query.shots = createLayer();
+    query.shots.spawned = new Set();
     query.cover = createLayer();
     query.cover.members = new Set();
     query.spawned = new Set();
@@ -164,6 +197,7 @@ export function buildStepSpatialQuery(state) {
   query.tick = state.tick;
   query.source = state.entityList || NO_BODIES;
   query.spawned.clear();
+  query.shots.spawned.clear();
   refreshCover(query, state, false);
   binLayer(query, query.source, state.world?.frameOrigin, query.cover.members);
   return query;
@@ -180,13 +214,18 @@ function stepSpatialQuery(state) {
 
 export function recordStepSpatialSpawn(state, body) {
   const query = STEP_QUERIES.get(state);
-  if (query && query.tick === state.tick) query.spawned.add(body);
+  if (query && query.tick === state.tick) addSupplement(query, body);
 }
 
 // The prelude bins once. At the fields, mine and projectile phase boundaries
 // refresh only moving bounds. Mines also test the previous velocity segment.
 export function syncStepSpatialQuery(state, stepS = 0) {
   const query = stepSpatialQuery(state);
+  refitBounds(query, stepS);
+  if (query.shots.rows.length) refitBounds(query.shots, 0);
+}
+
+function refitBounds(query, stepS) {
   resetBounds(query);
   const { rows, x, z, originX, originZ } = query;
   for (let row = 0; row < rows.length; row++) {
@@ -268,7 +307,8 @@ function gatherLayer(query, layer, request, out) {
     const row = i < count ? hits[i] : exceptions[i - count];
     if (i < count && (row >= rows.length || exceptional[row])) continue;
     const body = rows[row];
-    if (layer !== cover && (query.spawned.has(body) || cover.members.has(body))) continue;
+    if (layer !== cover && (cover.members.has(body)
+      || (body.type === 'projectile' ? query.shots : query).spawned.has(body))) continue;
     appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
   }
 }
@@ -291,8 +331,13 @@ export function queryStepCandidates(state, pos, radius, out, mask, end = null, s
   request.top = end ? Math.min(pos.z, end.z) : pos.z;
   request.bottom = end ? Math.max(pos.z, end.z) : pos.z;
   gatherLayer(query, query, request, out);
+  const includeShots = (mask & OTHER) && !(mask & SOLID);
+  if (includeShots) gatherLayer(query, query.shots, request, out);
   if (mask & (MASS | OTHER | DRESSING)) gatherLayer(query, query.cover, request, out);
   for (const body of query.spawned) {
+    if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
+  }
+  if (includeShots) for (const body of query.shots.spawned) {
     if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
   return out.length > 1 ? orderBodies(out, query.byOffset) : out;

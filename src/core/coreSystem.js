@@ -1866,7 +1866,7 @@ function removeTypedLaneMembership(index, e, m = IDX_MASK_ALL) {
  * (movables, radar split, spatial/physics static-dynamic tiers); data-keyed buckets and
  * the collidables set itself are untouched.
  */
-export function syncEntityTypeLaneMembership(index, e) {
+export function syncEntityTypeLaneMembership(index, e, state = null) {
   if (!index || !index.__spacefaceEntityIndexV1 || !e || e.alive === false) return;
   repairEntityIndex(index);
   if (e.id != null && !index._indexedIds.has(e.id)) return;
@@ -1948,6 +1948,11 @@ export function syncEntityTypeLaneMembership(index, e) {
   syncEntityTagsInIndex(index, e);
   index.version++;
   index.classifiableVersion++;
+  // A live type flip can move a body across the shot/solid boundary between
+  // two contacts. Reuse the same supplemental slot as a mid-step birth.
+  if (state?.mode === 'flight' && (prev === 'projectile') !== (next === 'projectile')) {
+    recordStepSpatialSpawn(state, e);
+  }
   noteActivityEntityTypeChangedForIndex(index, e);
 }
 bindTypeLaneSync(syncEntityTypeLaneMembership);
